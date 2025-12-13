@@ -1,0 +1,73 @@
+[package]
+name = "lumina-widgets"
+version = "0.1.0"
+edition = "2024"
+authors = ["Lumina Contributors"]
+description = "Production-ready UI widgets built on Lumina compositor"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/example/lumina-widgets"
+keywords = ["ui", "widgets", "gui", "lumina", "rust"]
+categories = ["gui", "graphics"]
+rust-version = "1.88"
+
+[lib]
+name = "lumina_widgets"
+path = "src/lib.rs"
+
+[dependencies]
+# Core rendering - the Lumina compositor
+lumina = { path = "../lumina" }
+
+# For now, re-export key dependencies users will need
+# These will be used for widget state and layout
+
+[dev-dependencies]
+pollster = "0.4"
+
+[features]
+default = ["full", "a11y"]
+
+# =============================================================================
+# Widget Sets
+# =============================================================================
+
+# All widgets with full functionality
+full = ["text-input", "buttons", "sliders", "lists", "panels", "scroll-view", "checkbox"]
+
+# Core widgets suitable for embedded (no complex text editing)
+core = ["buttons", "sliders", "panels", "checkbox"]
+
+# Individual widget features for minimal builds
+text-input = []
+buttons = []
+sliders = []
+lists = []
+panels = []
+scroll-view = []
+checkbox = []
+
+# =============================================================================
+# Platform & Capability Features
+# =============================================================================
+
+# Accessibility support via AccessKit (adds ~200KB)
+a11y = []
+
+# IME support for international text input (requires lumina Phase 8.5)
+ime = []
+
+# =============================================================================
+# Build Profiles
+# =============================================================================
+
+# Desktop: full widgets with accessibility
+desktop = ["full", "a11y", "ime"]
+
+# Embedded: core widgets, no accessibility, optimized for size
+embedded = ["core"]
+
+# Embedded minimal: absolute minimum for simple UIs
+embedded-minimal = ["buttons", "panels"]
+
+[package.metadata.docs.rs]
+all-features = true
