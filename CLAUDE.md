@@ -70,6 +70,90 @@ Lumina provides: QuadInstance, TextInstance, Color, Signal, Effect, Computed, Ac
 
 Lumina UI provides: Interactive widgets, input handling, focus management, theming.
 
+## CRITICAL: Lumina Integration Architecture
+
+**BEFORE implementing any new system, read this section carefully.**
+
+### Lumina's Core Architecture
+
+Lumina uses a **retained-mode, reactive** architecture:
+
+1. **`lumina::View` is a data STRUCT, not a trait**
+   ```rust
+   // This is how lumina::View works - it's DATA, not behavior
+   pub struct View {
+       id: ViewId,
+       style: Style,
+       children: Vec<View>,
+       a11y: AccessibilityAttrs,
+   }
+   ```
+
+2. **State is managed via reactive Signals**
+   ```rust
+   let count = Signal::new(0);
+   let _effect = Effect::new(move || {
+       println!("Count changed: {}", count.get());
+   });
+   count.set(5);  // Effect runs automatically
+   ```
+
+3. **Layout is handled by ViewTree + Taffy** - lumina already has this
+
+4. **Views are built with builder pattern**
+   ```rust
+   View::new()
+       .style(Style::new().background(Color::RED))
+       .child(other_view)
+   ```
+
+### What lumina-ui MUST Do
+
+**Extend lumina's architecture, don't compete with it:**
+
+- ✅ Create widget **functions** that return `lumina::View`
+- ✅ Use `Signal<T>` for widget state (checked, value, text)
+- ✅ Add event handling to lumina's View/ViewTree
+- ✅ Provide theming that works with lumina::Style
+
+### What lumina-ui MUST NOT Do
+
+**Never create parallel/competing abstractions:**
+
+- ❌ Don't create a `View` trait (lumina::View is a struct)
+- ❌ Don't create a new `UI` coordinator (use ViewTree)
+- ❌ Don't create new layout contexts (use lumina's Layout)
+- ❌ Don't create new ID types that duplicate lumina's ViewId
+- ❌ Don't manage state internally when Signals exist
+
+### Correct Widget Pattern
+
+```rust
+// CORRECT: Widget function returns lumina::View
+pub fn button(label: &str) -> lumina::View {
+    View::new()
+        .role(Role::Button)
+        .label(label)
+        .style(button_style())
+}
+
+// CORRECT: State via Signals
+let checked = Signal::new(false);
+let ui = View::new().children([
+    checkbox(&checked, "Enable feature"),
+]);
+
+// CORRECT: Events modify Signals (mechanism TBD - needs lumina extension)
+```
+
+### Before Implementing Any New Module
+
+Ask yourself:
+1. Does lumina already provide this? → Use it
+2. Does this duplicate lumina concepts? → Don't do it
+3. Does this extend lumina naturally? → Good, proceed
+4. Am I creating a parallel architecture? → Stop, rethink
+
 ## Architecture
 
 ### Module Overview
@@ -270,15 +354,34 @@ impl Widget for MyWidget {
 - [x] Light and dark theme variants
 - [x] Animation primitives (Spring, Tween) - `src/animation.rs`
 
-### Phase 1.5: Layout & Composition System (CURRENT PRIORITY)
-**The README shows a declarative API that doesn't exist yet.** See `docs/LAYOUT_SYSTEM.md` for design.
+### Phase 1.5: Event Handling & Widget Functions (CURRENT PRIORITY)
+**Extending lumina's View with interactivity.** See `docs/LAYOUT_SYSTEM.md` for original design (now superseded).
 
-- [ ] View trait - composable UI elements
-- [ ] Layout containers (VStack, HStack, Grid) using Taffy
-- [ ] View modifiers (Padding, Frame, Background)
-- [ ] UI context - automatic layout, focus, input routing
-- [ ] App scaffold - `App::new().run()` entry point
-- [ ] Widget adaptation - existing widgets implement View
+**Approach**: Extend lumina's existing architecture rather than creating parallel systems.
+
+#### Step 1: Event System (in lumina crate)
+- [ ] Add event callback storage to `lumina::View`
+- [ ] Add `on_click`, `on_change`, `on_focus` builder methods to View
+- [ ] Extend ViewTree to handle input events and dispatch to views
+- [ ] Connect to platform input (winit events → ViewTree → View callbacks)
+
+#### Step 2: Widget Functions (in lumina-ui crate)
+- [ ] `button(label) -> View` with click handling
+- [ ] `checkbox(signal, label) -> View` bound to Signal<bool>
+- [ ] `slider(signal, min, max) -> View` bound to Signal<f32>
+- [ ] `text_input(signal) -> View` bound to Signal<String>
+- [ ] `label(text) -> View` for static text display
+
+#### Step 3: Layout Helpers (in lumina-ui crate)
+- [ ] `vstack(children) -> View` - vertical layout
+- [ ] `hstack(children) -> View` - horizontal layout
+- [ ] `spacer() -> View` - flexible space
+- [ ] Padding/margin helper functions
+
+#### Step 4: Theming Integration
+- [ ] Theme applies to lumina::Style
+- [ ] Widget functions use theme for default styling
+- [ ] Theme can be overridden per-widget
 
 ### Phase 2: Production Widgets
 - [ ] Complete text rendering integration with Lumina

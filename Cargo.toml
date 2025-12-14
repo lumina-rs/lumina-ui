@@ -16,10 +16,10 @@ path = "src/lib.rs"
 
 [dependencies]
 # Core rendering - the Lumina compositor
+# Provides: View, Style, Signal, Effect, Computed, Layout (Taffy), Accessibility
 lumina = { path = "../lumina" }
 
-# For now, re-export key dependencies users will need
-# These will be used for widget state and layout
+# NOTE: Do not add taffy directly - use lumina's layout system instead
 
 [dev-dependencies]
 pollster = "0.4"
