@@ -1,6 +1,6 @@
-# Lumina Widgets
+# Lumina UI
 
-**The Rust GUI toolkit that finally matches macOS quality.**
+**The Rust GUI framework that finally matches macOS quality.**
 
 [![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](LICENSE)
 [![Rust Version](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](https://www.rust-lang.org/)
@@ -19,13 +19,13 @@ Building great GUI toolkits is extraordinarily difficult. The Rust community has
 
 These projects taught us what works, what's hard, and what users need. The [2025 Survey of Rust GUI Libraries](https://www.boringcactus.com/2025/04/13/2025-survey-of-rust-gui-libraries.html) shows there's still work to do—but that's not a criticism of past efforts. It's recognition that GUI development is one of the hardest problems in software.
 
-Lumina Widgets builds on these lessons, focusing specifically on the areas where we believe we can contribute: accessibility, internationalization, and native feel.
+Lumina UI builds on these lessons, focusing specifically on the areas where we believe we can contribute: accessibility, internationalization, and native feel.
 
 ## The Solution
 
-Lumina Widgets is built on [Lumina](https://github.com/example/lumina), a GPU-accelerated compositor designed from the ground up to solve these problems:
+Lumina UI is built on [Lumina](https://github.com/example/lumina), a GPU-accelerated compositor designed from the ground up to solve these problems:
 
-| Problem | How Others Fail | Lumina Widgets |
+| Problem | How Others Fail | Lumina UI |
 |---------|-----------------|----------------|
 | **Text Quality** | Blurry, pixelated, poor HiDPI | System text APIs (CoreText/DirectWrite/FreeType), proper subpixel rendering |
 | **IME Support** | Broken, awkward, or missing | First-class composition display, cursor positioning, platform integration |
@@ -38,7 +38,7 @@ Lumina Widgets is built on [Lumina](https://github.com/example/lumina), a GPU-ac
 
 ```rust
 use lumina::Signal;
-use lumina_widgets::prelude::*;
+use lumina_ui::prelude::*;
 
 fn login_form() -> impl Widget {
     let username = Signal::new(String::new());
@@ -160,7 +160,7 @@ Minimal allocations. Retained mode with precise invalidation.
 Every aspect of widget appearance is customizable:
 
 ```rust
-use lumina_widgets::{DefaultTheme, ThemeColors, ButtonTheme};
+use lumina_ui::{DefaultTheme, ThemeColors, ButtonTheme};
 use lumina::Color;
 
 let theme = DefaultTheme {
@@ -206,7 +206,7 @@ focus.register(submit_button.id());
 ┌─────────────────────────────────────────────────────────┐
 │                   Your Application                       │
 ├─────────────────────────────────────────────────────────┤
-│                   lumina-widgets                         │
+│                   lumina-ui                         │
 │   Button, TextInput, Slider, List, Panel, ScrollView    │
 ├─────────────────────────────────────────────────────────┤
 │                       lumina                             │
@@ -224,12 +224,12 @@ Lumina handles the hard parts—GPU rendering, text shaping, accessibility tree,
 ```toml
 [dependencies]
 lumina = "0.1"
-lumina-widgets = "0.1"
+lumina-ui = "0.1"
 ```
 
 ```rust
 use lumina::{App, Window};
-use lumina_widgets::prelude::*;
+use lumina_ui::prelude::*;
 
 fn main() {
     App::new()
@@ -255,9 +255,9 @@ If you only target Apple platforms, SwiftUI is a great choice. If you want Rust'
 
 ## How We Fit In
 
-Each Rust GUI library makes different trade-offs. Here's how Lumina Widgets compares—not to suggest others are inferior, but to help you choose the right tool:
+Each Rust GUI library makes different trade-offs. Here's how Lumina UI compares—not to suggest others are inferior, but to help you choose the right tool:
 
-| | Lumina Widgets | egui | iced | Slint |
+| | Lumina UI | egui | iced | Slint |
 |---|---|---|---|---|
 | Rendering | GPU (wgpu) | GPU (wgpu/glow) | GPU (wgpu) | GPU/Software |
 | Architecture | Retained | Immediate | Elm-like | Declarative DSL |
@@ -273,15 +273,15 @@ Each Rust GUI library makes different trade-offs. Here's how Lumina Widgets comp
 
 ## Embedded Support
 
-Lumina Widgets supports Linux-based embedded systems with careful feature gating:
+Lumina UI supports Linux-based embedded systems with careful feature gating:
 
 ```toml
 # For kiosks, HMIs, and embedded displays
 [dependencies]
-lumina-widgets = { version = "0.1", default-features = false, features = ["embedded"] }
+lumina-ui = { version = "0.1", default-features = false, features = ["embedded"] }
 
 # For minimal UI (buttons + panels only)
-lumina-widgets = { version = "0.1", default-features = false, features = ["embedded-minimal"] }
+lumina-ui = { version = "0.1", default-features = false, features = ["embedded-minimal"] }
 ```
 
 ### Feature Profiles
@@ -297,7 +297,7 @@ lumina-widgets = { version = "0.1", default-features = false, features = ["embed
 Use `StaticRenderOutput` to avoid allocations during rendering:
 
 ```rust
-use lumina_widgets::embedded::*;
+use lumina_ui::embedded::*;
 
 // Pre-allocate at startup
 let mut output = StaticRenderOutput::new(200, 50);
@@ -329,10 +329,23 @@ loop {
 - [x] Focus management
 - [x] Comprehensive theming system
 - [x] Base widget implementations
+- [x] Animation primitives (Spring, Tween)
 
-### Phase 2: Production Widgets (Current)
+### Phase 1.5: Layout & Composition System (Current Priority)
+The declarative API shown in this README is the target, not the current state. This phase enables it:
+
+- [ ] **View trait** - Composable UI elements
+- [ ] **Layout containers** - VStack, HStack, Grid (using Taffy)
+- [ ] **View modifiers** - Padding, Frame, Background, Border
+- [ ] **UI context** - Automatic layout, focus, input routing
+- [ ] **App scaffold** - Simple `App::new().run()` entry point
+- [ ] **Widget adaptation** - Existing widgets implement View
+
+See [docs/LAYOUT_SYSTEM.md](docs/LAYOUT_SYSTEM.md) for the full design.
+
+### Phase 2: Production Widgets
 - [ ] Complete text rendering integration
-- [ ] TextInput with cursor, selection, scroll
+- [ ] TextInput with cursor, selection, scroll, IME display
 - [ ] Button with spring animations
 - [ ] Slider with value tooltip
 - [ ] Checkbox with check animation
@@ -348,14 +361,14 @@ loop {
 - [ ] Data grid
 
 ### Phase 4: Polish
-- [ ] Animation system
+- [ ] Animation system integration
 - [ ] Comprehensive testing
 - [ ] Performance optimization
 - [ ] Documentation and examples
 
 ## Acknowledgments
 
-Lumina Widgets is built on the work of many:
+Lumina UI is built on the work of many:
 
 - The **egui**, **iced**, **Druid**, **Slint**, and **Tauri** teams for pioneering Rust GUI
 - **AccessKit** for making cross-platform accessibility possible
@@ -385,4 +398,4 @@ at your option.
 
 ---
 
-**Lumina Widgets**: Because Rust developers deserve native-quality UI.
+**Lumina UI**: Because Rust developers deserve native-quality UI.

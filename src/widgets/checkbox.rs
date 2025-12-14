@@ -4,6 +4,7 @@ use crate::{
     widget::{Widget, WidgetState, WidgetResponse, WidgetRenderOutput, CursorStyle},
     input::InputState,
     theme::Theme,
+    text::{TextLayout, TextAlign, TextVerticalAlign},
 };
 use lumina::{Color, QuadInstance};
 
@@ -138,16 +139,30 @@ impl Widget for Checkbox {
     }
 
     fn update(&mut self, input: &InputState) -> WidgetResponse {
+        use crate::input::KeyCode;
+
         let mut response = WidgetResponse::none();
         let [x, y, w, h] = self.state.bounds;
 
         self.state.hovered = input.pointer_in_rect(x, y, w, h);
 
-        // Handle click
+        // Handle pointer click
         if self.state.hovered && input.pointer_just_released && self.state.enabled {
             self.toggle();
             response.clicked = true;
             response.changed = true;
+        }
+
+        // Handle keyboard activation when focused
+        if self.state.focused && self.state.enabled {
+            for key in &input.keys_pressed {
+                if matches!(key, KeyCode::Space | KeyCode::Enter) {
+                    self.toggle();
+                    response.clicked = true;
+                    response.changed = true;
+                    break;
+                }
+            }
         }
 
         if self.state.hovered {
@@ -179,12 +194,21 @@ impl Widget for Checkbox {
         checkbox.border_color = color_to_array(border);
         output.push_quad(checkbox);
 
-        // Check mark (would be rendered with proper path in full impl)
+        // Check mark - rendered as a centered horizontal bar (dash style)
+        // This is a clean, recognizable "selected" indicator that works well
+        // with axis-aligned quads and looks good at all sizes
         if self.checked {
-            let inset = self.style.size * 0.25;
-            let mut check = quad([x + inset, box_y + inset], [self.style.size - inset * 2.0, self.style.size - inset * 2.0], color_to_array(colors.background));
-            check.radii = [2.0; 4];
-            output.push_quad(check);
+            let check_color = color_to_array(colors.background);
+            let size = self.style.size;
+            let stroke = (size * 0.18).max(2.5); // Line thickness
+
+            // Centered horizontal dash - simple and clean
+            let dash_w = size * 0.5;
+            let dash_x = x + (size - dash_w) / 2.0;
+            let dash_y = box_y + (size - stroke) / 2.0;
+            let mut dash = quad([dash_x, dash_y], [dash_w, stroke], check_color);
+            dash.radii = [stroke / 2.0; 4];
+            output.push_quad(dash);
         }
 
         // Focus ring
@@ -194,6 +218,25 @@ impl Widget for Checkbox {
             ring.border_width = 2.0;
             ring.border_color = color_to_array(colors.focus_ring);
             output.push_quad(ring);
+        }
+
+        // Label text (to the right of the checkbox box)
+        if let Some(label_text) = &self.label {
+            let checkbox_theme = theme.checkbox();
+            let label_x = x + self.style.size + self.style.gap;
+            let text_color = if self.state.enabled {
+                colors.text
+            } else {
+                colors.text_secondary
+            };
+
+            let text_layout = TextLayout::new(label_text)
+                .font_size(checkbox_theme.font_size)
+                .color_value(text_color)
+                .align(TextAlign::Left)
+                .vertical_align(TextVerticalAlign::Middle);
+
+            output.push_text_layout(text_layout, [label_x, y], [self.state.bounds[2] - self.style.size - self.style.gap, h]);
         }
 
         output
@@ -207,5 +250,93 @@ impl Widget for Checkbox {
             checked: Some(self.checked),
             ..Default::default()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::{InputEvent, KeyCode, Modifiers};
+
+    #[test]
+    fn checkbox_keyboard_toggle() {
+        let mut checkbox = Checkbox::new();
+        checkbox.state.bounds = [0.0, 0.0, 100.0, 24.0];
+        checkbox.state.focused = true;
+
+        assert!(!checkbox.checked);
+
+        let mut input = InputState::new();
+
+        // Space should toggle
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Space,
+            modifiers: Modifiers::default(),
+        });
+        let response = checkbox.update(&input);
+        assert!(response.clicked);
+        assert!(response.changed);
+        assert!(checkbox.checked);
+
+        // Release Space, then press again to toggle back
+        input.begin_frame();
+        input.handle_event(&InputEvent::KeyUp {
+            key: KeyCode::Space,
+            modifiers: Modifiers::default(),
+        });
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Space,
+            modifiers: Modifiers::default(),
+        });
+        checkbox.update(&input);
+        assert!(!checkbox.checked);
+
+        // Enter should also work (release Space first)
+        input.begin_frame();
+        input.handle_event(&InputEvent::KeyUp {
+            key: KeyCode::Space,
+            modifiers: Modifiers::default(),
+        });
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Enter,
+            modifiers: Modifiers::default(),
+        });
+        checkbox.update(&input);
+        assert!(checkbox.checked);
+    }
+
+    #[test]
+    fn checkbox_unfocused_ignores_keyboard() {
+        let mut checkbox = Checkbox::new();
+        checkbox.state.bounds = [0.0, 0.0, 100.0, 24.0];
+        checkbox.state.focused = false;
+
+        let mut input = InputState::new();
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Space,
+            modifiers: Modifiers::default(),
+        });
+        let response = checkbox.update(&input);
+
+        assert!(!response.clicked);
+        assert!(!checkbox.checked);
+    }
+
+    #[test]
+    fn checkbox_disabled_ignores_keyboard() {
+        let mut checkbox = Checkbox::new();
+        checkbox.state.bounds = [0.0, 0.0, 100.0, 24.0];
+        checkbox.state.focused = true;
+        checkbox.state.enabled = false;
+
+        let mut input = InputState::new();
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Space,
+            modifiers: Modifiers::default(),
+        });
+        let response = checkbox.update(&input);
+
+        assert!(!response.clicked);
+        assert!(!checkbox.checked);
     }
 }

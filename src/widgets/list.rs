@@ -110,10 +110,14 @@ pub struct List {
     scroll_offset: f32,
     /// Index of hovered item.
     hovered_index: Option<usize>,
+    /// Index of selected item (keyboard navigation).
+    selected_index: Option<usize>,
     /// Total number of items.
     item_count: usize,
     /// Selection callback.
     on_select: Option<Box<dyn Fn(u64)>>,
+    /// Activation callback (Enter pressed on item).
+    on_activate: Option<Box<dyn Fn(usize)>>,
 }
 
 impl List {
@@ -124,8 +128,10 @@ impl List {
             style: ListStyle::default(),
             scroll_offset: 0.0,
             hovered_index: None,
+            selected_index: None,
             item_count: 0,
             on_select: None,
+            on_activate: None,
         }
     }
 
@@ -135,10 +141,31 @@ impl List {
         self
     }
 
-    /// Set the selection callback.
+    /// Set the selection callback (called when selection changes via click).
     pub fn on_select<F: Fn(u64) + 'static>(mut self, callback: F) -> Self {
         self.on_select = Some(Box::new(callback));
         self
+    }
+
+    /// Set the activation callback (called when Enter is pressed on selected item).
+    pub fn on_activate<F: Fn(usize) + 'static>(mut self, callback: F) -> Self {
+        self.on_activate = Some(Box::new(callback));
+        self
+    }
+
+    /// Get the currently selected index.
+    pub fn selected_index(&self) -> Option<usize> {
+        self.selected_index
+    }
+
+    /// Set the selected index.
+    pub fn set_selected(&mut self, index: Option<usize>) {
+        self.selected_index = index;
+        if let Some(idx) = index {
+            if idx < self.item_count {
+                self.scroll_to_item(idx);
+            }
+        }
     }
 
     /// Get visible item range for virtualization.
@@ -197,6 +224,8 @@ impl Widget for List {
     }
 
     fn update(&mut self, input: &InputState) -> WidgetResponse {
+        use crate::input::KeyCode;
+
         let mut response = WidgetResponse::none();
         let [x, y, w, h] = self.state.bounds;
 
@@ -223,6 +252,81 @@ impl Widget for List {
             }
         }
 
+        // Handle click to select
+        if self.state.hovered && input.pointer_just_released {
+            if let Some(index) = self.hovered_index {
+                self.selected_index = Some(index);
+                response.changed = true;
+                response.clicked = true;
+            }
+        }
+
+        // Handle keyboard navigation when focused
+        if self.state.focused && self.item_count > 0 {
+            let page_size = (h / (self.style.item_height + self.style.gap)).floor() as usize;
+
+            for key in &input.keys_pressed {
+                match key {
+                    KeyCode::Down => {
+                        let new_index = match self.selected_index {
+                            Some(idx) => (idx + 1).min(self.item_count - 1),
+                            None => 0,
+                        };
+                        self.selected_index = Some(new_index);
+                        self.scroll_to_item(new_index);
+                        response.changed = true;
+                    }
+                    KeyCode::Up => {
+                        let new_index = match self.selected_index {
+                            Some(idx) => idx.saturating_sub(1),
+                            None => 0,
+                        };
+                        self.selected_index = Some(new_index);
+                        self.scroll_to_item(new_index);
+                        response.changed = true;
+                    }
+                    KeyCode::Home => {
+                        self.selected_index = Some(0);
+                        self.scroll_to_item(0);
+                        response.changed = true;
+                    }
+                    KeyCode::End => {
+                        let last = self.item_count.saturating_sub(1);
+                        self.selected_index = Some(last);
+                        self.scroll_to_item(last);
+                        response.changed = true;
+                    }
+                    KeyCode::PageDown => {
+                        let new_index = match self.selected_index {
+                            Some(idx) => (idx + page_size).min(self.item_count - 1),
+                            None => page_size.min(self.item_count - 1),
+                        };
+                        self.selected_index = Some(new_index);
+                        self.scroll_to_item(new_index);
+                        response.changed = true;
+                    }
+                    KeyCode::PageUp => {
+                        let new_index = match self.selected_index {
+                            Some(idx) => idx.saturating_sub(page_size),
+                            None => 0,
+                        };
+                        self.selected_index = Some(new_index);
+                        self.scroll_to_item(new_index);
+                        response.changed = true;
+                    }
+                    KeyCode::Enter | KeyCode::Space => {
+                        if let Some(index) = self.selected_index {
+                            if let Some(callback) = &self.on_activate {
+                                callback(index);
+                            }
+                            response.clicked = true;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
         response
     }
 
@@ -232,22 +336,26 @@ impl Widget for List {
         let colors = theme.colors();
 
         let hover_color = self.style.hover_color.unwrap_or(colors.hover_overlay);
-        let selected_color = self.style.selected_color.unwrap_or(colors.primary.with_alpha(0.1));
+        let selected_color = self.style.selected_color.unwrap_or(colors.primary.with_alpha(0.15));
 
         // Render visible items only
         for index in self.visible_range() {
             let item_y = self.item_y(index);
             let is_hovered = self.hovered_index == Some(index);
+            let is_selected = self.selected_index == Some(index);
 
-            // Item background (hover state)
-            if is_hovered {
+            // Item background (selected has priority over hover)
+            if is_selected {
+                let mut item_bg = quad([x, item_y], [w, self.style.item_height], color_to_array(selected_color));
+                item_bg.radii = [4.0; 4];
+                output.push_quad(item_bg);
+            } else if is_hovered {
                 let mut item_bg = quad([x, item_y], [w, self.style.item_height], color_to_array(hover_color));
                 item_bg.radii = [4.0; 4];
                 output.push_quad(item_bg);
             }
 
-            // Text would be rendered here
-            let _ = selected_color; // Suppress unused warning
+            // Text would be rendered here using TextInstance
         }
 
         output
@@ -259,5 +367,136 @@ impl Widget for List {
             role: Role::List,
             ..Default::default()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::{InputEvent, KeyCode, Modifiers};
+
+    #[test]
+    fn list_keyboard_navigation() {
+        let mut list = List::new().item_count(10);
+        list.state.bounds = [0.0, 0.0, 200.0, 200.0]; // 5 items visible at 40px each
+        list.state.focused = true;
+
+        let mut input = InputState::new();
+
+        // Down arrow should select first item when none selected
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Down,
+            modifiers: Modifiers::default(),
+        });
+        let response = list.update(&input);
+        assert!(response.changed);
+        assert_eq!(list.selected_index(), Some(0));
+
+        // Down again should select second item
+        input.begin_frame();
+        input.handle_event(&InputEvent::KeyUp {
+            key: KeyCode::Down,
+            modifiers: Modifiers::default(),
+        });
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Down,
+            modifiers: Modifiers::default(),
+        });
+        list.update(&input);
+        assert_eq!(list.selected_index(), Some(1));
+
+        // Up should go back to first
+        input.begin_frame();
+        input.handle_event(&InputEvent::KeyUp {
+            key: KeyCode::Down,
+            modifiers: Modifiers::default(),
+        });
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Up,
+            modifiers: Modifiers::default(),
+        });
+        list.update(&input);
+        assert_eq!(list.selected_index(), Some(0));
+    }
+
+    #[test]
+    fn list_home_end_keys() {
+        let mut list = List::new().item_count(10);
+        list.state.bounds = [0.0, 0.0, 200.0, 200.0];
+        list.state.focused = true;
+        list.selected_index = Some(5); // Start in middle
+
+        let mut input = InputState::new();
+
+        // Home should go to first item
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Home,
+            modifiers: Modifiers::default(),
+        });
+        list.update(&input);
+        assert_eq!(list.selected_index(), Some(0));
+
+        // End should go to last item
+        input.begin_frame();
+        input.handle_event(&InputEvent::KeyUp {
+            key: KeyCode::Home,
+            modifiers: Modifiers::default(),
+        });
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::End,
+            modifiers: Modifiers::default(),
+        });
+        list.update(&input);
+        assert_eq!(list.selected_index(), Some(9));
+    }
+
+    #[test]
+    fn list_unfocused_ignores_keyboard() {
+        let mut list = List::new().item_count(10);
+        list.state.bounds = [0.0, 0.0, 200.0, 200.0];
+        list.state.focused = false;
+
+        let mut input = InputState::new();
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Down,
+            modifiers: Modifiers::default(),
+        });
+        let response = list.update(&input);
+
+        assert!(!response.changed);
+        assert_eq!(list.selected_index(), None);
+    }
+
+    #[test]
+    fn list_navigation_bounds() {
+        let mut list = List::new().item_count(5);
+        list.state.bounds = [0.0, 0.0, 200.0, 200.0];
+        list.state.focused = true;
+        list.selected_index = Some(0);
+
+        let mut input = InputState::new();
+
+        // Up at first item should stay at 0
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Up,
+            modifiers: Modifiers::default(),
+        });
+        list.update(&input);
+        assert_eq!(list.selected_index(), Some(0));
+
+        // Go to last item
+        list.selected_index = Some(4);
+        input.begin_frame();
+        input.handle_event(&InputEvent::KeyUp {
+            key: KeyCode::Up,
+            modifiers: Modifiers::default(),
+        });
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Down,
+            modifiers: Modifiers::default(),
+        });
+        list.update(&input);
+        // Down at last item should stay at 4
+        assert_eq!(list.selected_index(), Some(4));
     }
 }

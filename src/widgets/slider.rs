@@ -175,6 +175,8 @@ impl Widget for Slider {
     }
 
     fn update(&mut self, input: &InputState) -> WidgetResponse {
+        use crate::input::KeyCode;
+
         let mut response = WidgetResponse::none();
         let [x, y, w, h] = self.state.bounds;
 
@@ -206,6 +208,52 @@ impl Widget for Slider {
         // End drag
         if self.slider_state.dragging && input.pointer_just_released {
             self.slider_state.dragging = false;
+        }
+
+        // Handle keyboard control when focused
+        if self.state.focused && self.state.enabled {
+            // Calculate increment: use step if set, otherwise 1% of range
+            let increment = if self.step > 0.0 {
+                self.step
+            } else {
+                (self.max - self.min) * 0.01
+            };
+
+            // Large increment for PageUp/PageDown (10% of range)
+            let large_increment = (self.max - self.min) * 0.1;
+
+            for key in &input.keys_pressed {
+                let old_value = self.value;
+                match key {
+                    KeyCode::Left | KeyCode::Down => {
+                        self.value = (self.value - increment).clamp(self.min, self.max);
+                    }
+                    KeyCode::Right | KeyCode::Up => {
+                        self.value = (self.value + increment).clamp(self.min, self.max);
+                    }
+                    KeyCode::Home => {
+                        self.value = self.min;
+                    }
+                    KeyCode::End => {
+                        self.value = self.max;
+                    }
+                    KeyCode::PageUp => {
+                        self.value = (self.value + large_increment).clamp(self.min, self.max);
+                    }
+                    KeyCode::PageDown => {
+                        self.value = (self.value - large_increment).clamp(self.min, self.max);
+                    }
+                    _ => {}
+                }
+
+                // If value changed, trigger callback and mark response
+                if (self.value - old_value).abs() > f32::EPSILON {
+                    response.changed = true;
+                    if let Some(callback) = &self.on_change {
+                        callback(self.value);
+                    }
+                }
+            }
         }
 
         response
@@ -256,5 +304,98 @@ impl Widget for Slider {
             value: Some(format!("{:.1}", self.value)),
             ..Default::default()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::{InputEvent, KeyCode, Modifiers};
+
+    #[test]
+    fn slider_keyboard_arrow_keys() {
+        let mut slider = Slider::new().range(0.0, 100.0).value(50.0);
+        slider.state.bounds = [0.0, 0.0, 200.0, 20.0];
+        slider.state.focused = true;
+
+        let mut input = InputState::new();
+
+        // Right arrow should increase value by 1% (1.0)
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Right,
+            modifiers: Modifiers::default(),
+        });
+        let response = slider.update(&input);
+        assert!(response.changed);
+        assert!((slider.value - 51.0).abs() < 0.01);
+
+        // Left arrow should decrease value
+        input.begin_frame();
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Left,
+            modifiers: Modifiers::default(),
+        });
+        slider.update(&input);
+        assert!((slider.value - 50.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn slider_keyboard_home_end() {
+        let mut slider = Slider::new().range(0.0, 100.0).value(50.0);
+        slider.state.bounds = [0.0, 0.0, 200.0, 20.0];
+        slider.state.focused = true;
+
+        let mut input = InputState::new();
+
+        // Home should go to min
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Home,
+            modifiers: Modifiers::default(),
+        });
+        slider.update(&input);
+        assert!((slider.value - 0.0).abs() < f32::EPSILON);
+
+        // End should go to max
+        input.begin_frame();
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::End,
+            modifiers: Modifiers::default(),
+        });
+        slider.update(&input);
+        assert!((slider.value - 100.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn slider_keyboard_with_step() {
+        let mut slider = Slider::new().range(0.0, 100.0).value(50.0).step(5.0);
+        slider.state.bounds = [0.0, 0.0, 200.0, 20.0];
+        slider.state.focused = true;
+
+        let mut input = InputState::new();
+
+        // Right arrow should increase by step (5.0)
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Right,
+            modifiers: Modifiers::default(),
+        });
+        slider.update(&input);
+        assert!((slider.value - 55.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn slider_unfocused_ignores_keyboard() {
+        let mut slider = Slider::new().range(0.0, 100.0).value(50.0);
+        slider.state.bounds = [0.0, 0.0, 200.0, 20.0];
+        slider.state.focused = false;
+
+        let mut input = InputState::new();
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Right,
+            modifiers: Modifiers::default(),
+        });
+        let response = slider.update(&input);
+
+        assert!(!response.changed);
+        assert!((slider.value - 50.0).abs() < f32::EPSILON);
     }
 }

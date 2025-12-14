@@ -147,6 +147,8 @@ impl Widget for ScrollView {
     }
 
     fn update(&mut self, input: &InputState) -> WidgetResponse {
+        use crate::input::KeyCode;
+
         let mut response = WidgetResponse::none();
         let [x, y, w, h] = self.state.bounds;
 
@@ -157,6 +159,41 @@ impl Widget for ScrollView {
             self.scroll_state.scroll_offset -= input.scroll_delta.1 * 40.0;
             self.clamp_scroll();
             response.changed = true;
+        }
+
+        // Handle keyboard navigation when focused
+        if self.state.focused {
+            let line_scroll = 40.0; // Scroll amount for arrow keys
+            let page_scroll = h * 0.9; // Scroll amount for page up/down
+
+            for key in &input.keys_pressed {
+                let old_offset = self.scroll_state.scroll_offset;
+                match key {
+                    KeyCode::Up => {
+                        self.scroll_state.scroll_offset -= line_scroll;
+                    }
+                    KeyCode::Down => {
+                        self.scroll_state.scroll_offset += line_scroll;
+                    }
+                    KeyCode::PageUp => {
+                        self.scroll_state.scroll_offset -= page_scroll;
+                    }
+                    KeyCode::PageDown => {
+                        self.scroll_state.scroll_offset += page_scroll;
+                    }
+                    KeyCode::Home => {
+                        self.scroll_state.scroll_offset = 0.0;
+                    }
+                    KeyCode::End => {
+                        self.scroll_state.scroll_offset = self.max_scroll();
+                    }
+                    _ => {}
+                }
+                self.clamp_scroll();
+                if (self.scroll_state.scroll_offset - old_offset).abs() > f32::EPSILON {
+                    response.changed = true;
+                }
+            }
         }
 
         // Apply momentum (simplified - would use spring physics in full impl)
@@ -204,5 +241,92 @@ impl Widget for ScrollView {
         }
 
         output
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::{InputEvent, KeyCode, Modifiers};
+
+    #[test]
+    fn scroll_view_keyboard_navigation() {
+        let mut scroll = ScrollView::new().content_height(1000.0);
+        scroll.state.bounds = [0.0, 0.0, 200.0, 300.0]; // 300px viewport, 1000px content
+        scroll.state.focused = true;
+
+        let mut input = InputState::new();
+
+        // Down arrow should scroll down
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Down,
+            modifiers: Modifiers::default(),
+        });
+        let response = scroll.update(&input);
+        assert!(response.changed);
+        assert!(scroll.scroll_state.scroll_offset > 0.0);
+
+        // Up arrow should scroll back up
+        let prev_offset = scroll.scroll_state.scroll_offset;
+        input.begin_frame();
+        input.handle_event(&InputEvent::KeyUp {
+            key: KeyCode::Down,
+            modifiers: Modifiers::default(),
+        });
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Up,
+            modifiers: Modifiers::default(),
+        });
+        scroll.update(&input);
+        assert!(scroll.scroll_state.scroll_offset < prev_offset);
+    }
+
+    #[test]
+    fn scroll_view_home_end() {
+        let mut scroll = ScrollView::new().content_height(1000.0);
+        scroll.state.bounds = [0.0, 0.0, 200.0, 300.0];
+        scroll.state.focused = true;
+        scroll.scroll_state.scroll_offset = 500.0; // Start in middle
+
+        let mut input = InputState::new();
+
+        // Home should go to top
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Home,
+            modifiers: Modifiers::default(),
+        });
+        scroll.update(&input);
+        assert!((scroll.scroll_state.scroll_offset - 0.0).abs() < f32::EPSILON);
+
+        // End should go to bottom
+        input.begin_frame();
+        input.handle_event(&InputEvent::KeyUp {
+            key: KeyCode::Home,
+            modifiers: Modifiers::default(),
+        });
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::End,
+            modifiers: Modifiers::default(),
+        });
+        scroll.update(&input);
+        let max = scroll.max_scroll();
+        assert!((scroll.scroll_state.scroll_offset - max).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn scroll_view_unfocused_ignores_keyboard() {
+        let mut scroll = ScrollView::new().content_height(1000.0);
+        scroll.state.bounds = [0.0, 0.0, 200.0, 300.0];
+        scroll.state.focused = false;
+
+        let mut input = InputState::new();
+        input.handle_event(&InputEvent::KeyDown {
+            key: KeyCode::Down,
+            modifiers: Modifiers::default(),
+        });
+        let response = scroll.update(&input);
+
+        assert!(!response.changed);
+        assert!((scroll.scroll_state.scroll_offset - 0.0).abs() < f32::EPSILON);
     }
 }

@@ -5,6 +5,8 @@
 
 use lumina::{QuadInstance, TextInstance};
 
+use crate::text::TextLayout;
+
 #[cfg(feature = "a11y")]
 use lumina::AccessibilityAttrs;
 
@@ -161,12 +163,34 @@ pub enum CursorStyle {
 }
 
 /// Render output from a widget.
+///
+/// Contains both immediate render primitives (`quads`, `text`) and
+/// declarative text descriptions (`text_layouts`). The application layer
+/// processes `text_layouts` using `TextRenderer` to create actual `TextInstance`
+/// objects.
 #[derive(Debug, Default)]
 pub struct WidgetRenderOutput {
     /// Quad instances to render.
     pub quads: Vec<QuadInstance>,
-    /// Text instances to render.
+    /// Text instances to render (pre-rendered with UVs from glyph atlas).
     pub text: Vec<TextInstance>,
+    /// Declarative text descriptions for deferred rendering.
+    ///
+    /// Widgets populate this with text they want rendered. The application
+    /// layer processes these using `TextRenderer` to create `TextInstance`
+    /// objects. Each layout includes position, size, color, and alignment info.
+    pub text_layouts: Vec<PositionedTextLayout>,
+}
+
+/// A text layout with its render position.
+#[derive(Debug, Clone)]
+pub struct PositionedTextLayout {
+    /// The text layout describing content and style.
+    pub layout: TextLayout,
+    /// Position [x, y] for the text (interpretation depends on alignment).
+    pub position: [f32; 2],
+    /// Bounds [width, height] for text wrapping and alignment.
+    pub bounds: [f32; 2],
 }
 
 impl WidgetRenderOutput {
@@ -185,10 +209,23 @@ impl WidgetRenderOutput {
         self.text.push(text);
     }
 
+    /// Add a text layout for deferred rendering.
+    ///
+    /// The application layer will process this using `TextRenderer` to
+    /// create actual `TextInstance` objects for rendering.
+    pub fn push_text_layout(&mut self, layout: TextLayout, position: [f32; 2], bounds: [f32; 2]) {
+        self.text_layouts.push(PositionedTextLayout {
+            layout,
+            position,
+            bounds,
+        });
+    }
+
     /// Merge with another render output.
     pub fn extend(&mut self, other: Self) {
         self.quads.extend(other.quads);
         self.text.extend(other.text);
+        self.text_layouts.extend(other.text_layouts);
     }
 }
 

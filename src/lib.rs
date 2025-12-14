@@ -1,4 +1,4 @@
-//! # Lumina Widgets
+//! # Lumina UI
 //!
 //! Production-ready UI widgets built on the [Lumina](https://github.com/example/lumina) compositor.
 //!
@@ -23,7 +23,7 @@
 //! ## Quick Start
 //!
 //! ```ignore
-//! use lumina_widgets::{TextInput, Button, Theme};
+//! use lumina_ui::{TextInput, Button, Theme};
 //! use lumina::{Signal, View};
 //!
 //! // Create reactive state
@@ -48,7 +48,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//! lumina-widgets = { version = "0.1", default-features = false, features = ["text-input", "buttons"] }
+//! lumina-ui = { version = "0.1", default-features = false, features = ["text-input", "buttons"] }
 //! ```
 //!
 //! ### Build Profiles
@@ -65,7 +65,7 @@
 //! For embedded systems, use the `memory` module for allocation-free rendering:
 //!
 //! ```ignore
-//! use lumina_widgets::memory::{StaticBuffer, StaticRenderOutput};
+//! use lumina_ui::memory::{StaticBuffer, StaticRenderOutput};
 //!
 //! // Fixed-size output buffer - no heap allocation during rendering
 //! let mut output: StaticRenderOutput<200, 50> = StaticRenderOutput::new();
@@ -83,7 +83,15 @@
 
 // Core widget trait and types
 mod widget;
-pub use widget::{Widget, WidgetId, WidgetState, WidgetResponse, WidgetRenderOutput, CursorStyle};
+pub use widget::{Widget, WidgetId, WidgetState, WidgetResponse, WidgetRenderOutput, PositionedTextLayout, CursorStyle};
+
+// Animation utilities (springs, tweens)
+pub mod animation;
+pub use animation::{Spring, Spring2D, Tween};
+
+// Text rendering helpers
+pub mod text;
+pub use text::{TextLayout, TextAlign, TextVerticalAlign};
 
 // Memory utilities for embedded/allocation-free rendering
 pub mod memory;
@@ -133,13 +141,18 @@ pub mod prelude {
     //! Convenient imports for common usage.
     //!
     //! ```ignore
-    //! use lumina_widgets::prelude::*;
+    //! use lumina_ui::prelude::*;
     //! ```
 
     pub use crate::{
         Widget, WidgetId, WidgetState, WidgetResponse, WidgetRenderOutput, CursorStyle,
         InputEvent, InputState, KeyCode, Modifiers,
         FocusManager, FocusDirection, Focusable,
+        // Animation
+        Spring, Spring2D, Tween,
+        // Text helpers
+        TextLayout, TextAlign, TextVerticalAlign,
+        text::{position_text_centered, position_text, estimate_text_width_default},
         // Core theming
         Theme, DefaultTheme, ThemeColors,
         // Widget-specific theming
@@ -163,7 +176,7 @@ pub mod prelude {
 /// Use this for embedded systems where binary size matters:
 ///
 /// ```ignore
-/// use lumina_widgets::embedded::*;
+/// use lumina_ui::embedded::*;
 /// ```
 pub mod embedded {
     //! Minimal imports for embedded systems.

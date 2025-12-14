@@ -161,14 +161,22 @@ impl InputState {
                 self.text_input.push_str(text);
             }
             InputEvent::PointerDown { x, y, button } => {
-                self.pointer_pos = Some((*x, *y));
+                // Only update position if valid (non-zero or we already have no position)
+                // This prevents corrupting position when caller doesn't have position info
+                // (e.g., winit's MouseInput doesn't include position)
+                if *x != 0.0 || *y != 0.0 || self.pointer_pos.is_none() {
+                    self.pointer_pos = Some((*x, *y));
+                }
                 if *button == 0 {
                     self.pointer_down = true;
                     self.pointer_just_pressed = true;
                 }
             }
             InputEvent::PointerUp { x, y, button } => {
-                self.pointer_pos = Some((*x, *y));
+                // Only update position if valid (non-zero or we already have no position)
+                if *x != 0.0 || *y != 0.0 || self.pointer_pos.is_none() {
+                    self.pointer_pos = Some((*x, *y));
+                }
                 if *button == 0 {
                     self.pointer_down = false;
                     self.pointer_just_released = true;

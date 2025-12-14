@@ -1,10 +1,10 @@
-# Claude Code Context for Lumina Widgets
+# Claude Code Context for Lumina UI
 
-This file provides context for AI assistants working on the Lumina Widgets project. Keep this file updated as the project evolves.
+This file provides context for AI assistants working on the Lumina UI project. Keep this file updated as the project evolves.
 
 ## Project Overview
 
-**Lumina Widgets** is a production-ready UI widget library built on the [Lumina](https://github.com/example/lumina) compositor. While Lumina handles GPU rendering, text shaping, layout, and effects, this crate provides the interactive components that make up complete user interfaces.
+**Lumina UI** is a production-ready UI widget library built on the [Lumina](https://github.com/example/lumina) compositor. While Lumina handles GPU rendering, text shaping, layout, and effects, this crate provides the interactive components that make up complete user interfaces.
 
 ### Core Mission
 
@@ -27,11 +27,11 @@ This project exists because of the pioneering work of others in the Rust GUI eco
 - **winit** handles the unglamorous but essential work of cross-platform windowing
 - **wgpu** abstracts GPU APIs so we can focus on rendering, not driver quirks
 
-We're not here because others failed—we're here because they succeeded in teaching us what's possible. Lumina Widgets focuses on a specific niche (accessibility, internationalization, native feel) where we believe we can contribute.
+We're not here because others failed—we're here because they succeeded in teaching us what's possible. Lumina UI focuses on a specific niche (accessibility, internationalization, native feel) where we believe we can contribute.
 
 ### Project Philosophy: User-Centered Development
 
-**Lumina Widgets exists to serve users.**
+**Lumina UI exists to serve users.**
 
 Like all good software, the goal is creating something that genuinely improves people's lives. We try to keep real users in mind with every decision:
 
@@ -55,7 +55,7 @@ These aren't unique insights—every GUI toolkit shares these goals. We're just 
 ┌─────────────────────────────────────────────────────────┐
 │                   User Application                       │
 ├─────────────────────────────────────────────────────────┤
-│                   lumina-widgets                         │
+│                   lumina-ui                         │
 │   Button, TextInput, Slider, List, Panel, ScrollView    │
 ├─────────────────────────────────────────────────────────┤
 │                       lumina                             │
@@ -68,7 +68,7 @@ These aren't unique insights—every GUI toolkit shares these goals. We're just 
 
 Lumina provides: QuadInstance, TextInstance, Color, Signal, Effect, Computed, AccessibilityAttrs, spring physics, layout via Taffy.
 
-Lumina Widgets provides: Interactive widgets, input handling, focus management, theming.
+Lumina UI provides: Interactive widgets, input handling, focus management, theming.
 
 ## Architecture
 
@@ -104,7 +104,7 @@ Per Frame:
 
 ## Embedded Support
 
-Lumina Widgets supports embedded systems through careful feature gating and memory-efficient data structures.
+Lumina UI supports embedded systems through careful feature gating and memory-efficient data structures.
 
 ### Feature Profiles
 
@@ -130,7 +130,7 @@ cargo build --release --no-default-features --features embedded-minimal
 Use `StaticVec` and `StaticRenderOutput` for predictable memory usage:
 
 ```rust
-use lumina_widgets::embedded::*;
+use lumina_ui::embedded::*;
 
 // Pre-allocate buffers at startup
 let mut output = StaticRenderOutput::new(200, 50);  // 200 quads, 50 text
@@ -154,7 +154,7 @@ loop {
 Use the embedded-specific prelude for minimal imports:
 
 ```rust
-use lumina_widgets::embedded::*;
+use lumina_ui::embedded::*;
 
 // Includes only: Widget, StaticVec, StaticRenderOutput,
 // InputState, FocusManager, Theme, and core widgets
@@ -175,7 +175,7 @@ use lumina_widgets::embedded::*;
 
 ### Target Platforms
 
-Lumina Widgets targets **Linux-based embedded systems** with GPU support:
+Lumina UI targets **Linux-based embedded systems** with GPU support:
 
 **Supported:**
 - Raspberry Pi 4+ (Vulkan/GLES)
@@ -268,8 +268,19 @@ impl Widget for MyWidget {
 - [x] Comprehensive theming system - `src/theme/mod.rs`
 - [x] Widget-specific theme configurations
 - [x] Light and dark theme variants
+- [x] Animation primitives (Spring, Tween) - `src/animation.rs`
 
-### Phase 2: Production Widgets (CURRENT)
+### Phase 1.5: Layout & Composition System (CURRENT PRIORITY)
+**The README shows a declarative API that doesn't exist yet.** See `docs/LAYOUT_SYSTEM.md` for design.
+
+- [ ] View trait - composable UI elements
+- [ ] Layout containers (VStack, HStack, Grid) using Taffy
+- [ ] View modifiers (Padding, Frame, Background)
+- [ ] UI context - automatic layout, focus, input routing
+- [ ] App scaffold - `App::new().run()` entry point
+- [ ] Widget adaptation - existing widgets implement View
+
+### Phase 2: Production Widgets
 - [ ] Complete text rendering integration with Lumina
 - [ ] TextInput with cursor, selection, scroll, IME display
 - [ ] Button with spring animations and variants
