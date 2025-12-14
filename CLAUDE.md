@@ -278,6 +278,7 @@ impl Widget for MyWidget {
 - [ ] Full accessibility attributes for all widgets
 
 ### Phase 3: Advanced Widgets
+- [ ] Tooltip (hover hints with delay, positioning, theming)
 - [ ] Dropdown/Select
 - [ ] Tabs
 - [ ] Modal dialogs
@@ -324,6 +325,7 @@ impl Widget for MyWidget {
 | `Panel` | Container with glass effects, shadows | `Role::Group` | Scaffolded |
 | `ScrollView` | Momentum scrolling, auto-hide scrollbar | `Role::ScrollArea` | Scaffolded |
 | `List` | Virtualized for large datasets | `Role::List` | Scaffolded |
+| `Tooltip` | Hover hints with delay and positioning | `Role::Tooltip` | Planned |
 
 ## Theme System
 

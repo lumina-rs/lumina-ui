@@ -149,6 +149,7 @@ Minimal allocations. Retained mode with precise invalidation.
 | `Panel` | Container with glass effects, shadows | Ready |
 | `ScrollView` | Momentum scrolling, auto-hide scrollbar | Ready |
 | `List` | Virtualized for large datasets | Ready |
+| `Tooltip` | Hover hints with delay and positioning | Planned |
 | `Dropdown` | Selection from options | Planned |
 | `Tabs` | Tab navigation | Planned |
 | `Modal` | Dialog overlay | Planned |
@@ -338,6 +339,7 @@ loop {
 - [ ] Full accessibility attributes
 
 ### Phase 3: Advanced Widgets
+- [ ] Tooltip (hover hints with delay, positioning, theming)
 - [ ] Dropdown/Select
 - [ ] Tabs
 - [ ] Modal dialogs
