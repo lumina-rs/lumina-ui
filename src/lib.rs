@@ -109,15 +109,28 @@ pub use focus::{FocusManager, FocusDirection, Focusable};
 pub mod theme;
 pub use theme::{
     Theme, ThemeColors, ThemeSpacing, ThemeRadii, ThemeAnimation, DefaultTheme,
+    // Production themes
+    FrostedTheme, frosted_palette,
     // Widget-specific theme configurations
     ButtonTheme, TextInputTheme, CheckboxTheme, SliderTheme,
     LabelTheme, PanelTheme, ListTheme, ScrollViewTheme,
 };
 
+// Layout helpers
+pub mod layout;
+pub use layout::{vstack, hstack, zstack, spacer, divider, VStack, HStack, ZStack, Spacer, Divider};
+
 // Widget implementations
 pub mod widgets;
+
+// New View-based widget exports
+pub use widgets::{button, Button, ButtonTextInfo, ButtonVariant};
+
+// Legacy Widget trait-based exports (to be removed)
 pub use widgets::{
-    button::{Button, ButtonStyle, ButtonState},
+    button::Button as LegacyButton,
+    button::ButtonStyle as LegacyButtonStyle,
+    button::ButtonState as LegacyButtonState,
     label::{Label, LabelStyle},
     text_input::{TextInput, TextInputStyle, TextInputState},
     slider::{Slider, SliderStyle, SliderState},
@@ -145,6 +158,7 @@ pub mod prelude {
     //! ```
 
     pub use crate::{
+        // Core widget infrastructure (legacy - being phased out)
         Widget, WidgetId, WidgetState, WidgetResponse, WidgetRenderOutput, CursorStyle,
         InputEvent, InputState, KeyCode, Modifiers,
         FocusManager, FocusDirection, Focusable,
@@ -158,8 +172,10 @@ pub mod prelude {
         // Widget-specific theming
         ButtonTheme, TextInputTheme, CheckboxTheme, SliderTheme,
         LabelTheme, PanelTheme, ListTheme, ScrollViewTheme,
-        // Widgets
-        Button, Label, TextInput, Slider, Panel, ScrollView, Checkbox, List,
+        // New View-based widgets
+        button, Button, ButtonVariant,
+        // Legacy widgets (to be replaced)
+        Label, TextInput, Slider, Panel, ScrollView, Checkbox, List,
         // Memory utilities for embedded
         StaticVec, StaticBuffer, StaticRenderOutput, BufferFullError,
     };
@@ -167,7 +183,7 @@ pub mod prelude {
     // Re-export commonly used lumina types
     pub use lumina::{
         View, Style, Color, Signal, Effect, Computed,
-        QuadInstance, TextInstance,
+        QuadInstance, TextInstance, EventResult,
     };
 }
 

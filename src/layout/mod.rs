@@ -1,0 +1,511 @@
+//! Layout helpers for composing Views.
+//!
+//! This module provides SwiftUI-inspired layout functions that return
+//! `lumina::View` instances configured with flexbox styling.
+//!
+//! # Example
+//!
+//! ```ignore
+//! use lumina_ui::layout::{vstack, hstack, spacer};
+//! use lumina_ui::widgets::button;
+//!
+//! let ui = vstack([
+//!     hstack([
+//!         button("Cancel").build(),
+//!         spacer(),
+//!         button("Save").build(),
+//!     ]),
+//!     spacer(),
+//!     hstack([
+//!         button("Help").build(),
+//!     ]).gap(8.0),
+//! ]).padding(16.0).gap(12.0);
+//! ```
+
+use lumina::{AlignItems, FlexDirection, JustifyContent, Style, View};
+
+// =============================================================================
+// Stack Builders
+// =============================================================================
+
+/// A vertical stack layout builder.
+///
+/// Creates a flexbox column layout. Chain methods to configure styling,
+/// then use as a `View` via `Into<View>`.
+pub struct VStack {
+    children: Vec<View>,
+    gap: f32,
+    padding: f32,
+    align: AlignItems,
+    justify: JustifyContent,
+}
+
+impl VStack {
+    /// Creates a new vertical stack with the given children.
+    pub fn new(children: impl IntoIterator<Item = View>) -> Self {
+        Self {
+            children: children.into_iter().collect(),
+            gap: 0.0,
+            padding: 0.0,
+            align: AlignItems::Stretch,
+            justify: JustifyContent::Start,
+        }
+    }
+
+    /// Sets the gap between children.
+    pub fn gap(mut self, gap: f32) -> Self {
+        self.gap = gap;
+        self
+    }
+
+    /// Sets uniform padding on all sides.
+    pub fn padding(mut self, padding: f32) -> Self {
+        self.padding = padding;
+        self
+    }
+
+    /// Sets cross-axis alignment (horizontal for vstack).
+    pub fn align(mut self, align: AlignItems) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// Sets main-axis alignment (vertical for vstack).
+    pub fn justify(mut self, justify: JustifyContent) -> Self {
+        self.justify = justify;
+        self
+    }
+
+    /// Centers children on both axes.
+    pub fn center(mut self) -> Self {
+        self.align = AlignItems::Center;
+        self.justify = JustifyContent::Center;
+        self
+    }
+
+    /// Builds the stack as a View.
+    pub fn build(self) -> View {
+        let style = Style::new()
+            .flex_direction(FlexDirection::Column)
+            .gap(self.gap)
+            .padding(self.padding)
+            .align(self.align)
+            .justify(self.justify);
+
+        View::new().style(style).children(self.children)
+    }
+}
+
+impl From<VStack> for View {
+    fn from(stack: VStack) -> Self {
+        stack.build()
+    }
+}
+
+/// A horizontal stack layout builder.
+///
+/// Creates a flexbox row layout. Chain methods to configure styling,
+/// then use as a `View` via `Into<View>`.
+pub struct HStack {
+    children: Vec<View>,
+    gap: f32,
+    padding: f32,
+    align: AlignItems,
+    justify: JustifyContent,
+}
+
+impl HStack {
+    /// Creates a new horizontal stack with the given children.
+    pub fn new(children: impl IntoIterator<Item = View>) -> Self {
+        Self {
+            children: children.into_iter().collect(),
+            gap: 0.0,
+            padding: 0.0,
+            align: AlignItems::Center, // Default to vertical centering for hstack
+            justify: JustifyContent::Start,
+        }
+    }
+
+    /// Sets the gap between children.
+    pub fn gap(mut self, gap: f32) -> Self {
+        self.gap = gap;
+        self
+    }
+
+    /// Sets uniform padding on all sides.
+    pub fn padding(mut self, padding: f32) -> Self {
+        self.padding = padding;
+        self
+    }
+
+    /// Sets cross-axis alignment (vertical for hstack).
+    pub fn align(mut self, align: AlignItems) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// Sets main-axis alignment (horizontal for hstack).
+    pub fn justify(mut self, justify: JustifyContent) -> Self {
+        self.justify = justify;
+        self
+    }
+
+    /// Centers children on both axes.
+    pub fn center(mut self) -> Self {
+        self.align = AlignItems::Center;
+        self.justify = JustifyContent::Center;
+        self
+    }
+
+    /// Builds the stack as a View.
+    pub fn build(self) -> View {
+        let style = Style::new()
+            .flex_direction(FlexDirection::Row)
+            .gap(self.gap)
+            .padding(self.padding)
+            .align(self.align)
+            .justify(self.justify);
+
+        View::new().style(style).children(self.children)
+    }
+}
+
+impl From<HStack> for View {
+    fn from(stack: HStack) -> Self {
+        stack.build()
+    }
+}
+
+/// A layered stack layout builder (z-axis stacking).
+///
+/// Creates an overlay layout where children are stacked on top of each other.
+/// Uses absolute positioning for overlays.
+pub struct ZStack {
+    children: Vec<View>,
+    align: AlignItems,
+    justify: JustifyContent,
+}
+
+impl ZStack {
+    /// Creates a new z-stack with the given children.
+    ///
+    /// Children are rendered in order, with later children on top.
+    pub fn new(children: impl IntoIterator<Item = View>) -> Self {
+        Self {
+            children: children.into_iter().collect(),
+            align: AlignItems::Center,
+            justify: JustifyContent::Center,
+        }
+    }
+
+    /// Sets alignment for children within the stack.
+    pub fn align(mut self, align: AlignItems) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// Sets justification for children within the stack.
+    pub fn justify(mut self, justify: JustifyContent) -> Self {
+        self.justify = justify;
+        self
+    }
+
+    /// Builds the stack as a View.
+    ///
+    /// The first child defines the size, subsequent children are overlaid.
+    pub fn build(self) -> View {
+        // For z-stack, we use a relative container with absolute children
+        let style = Style::new()
+            .align(self.align)
+            .justify(self.justify);
+
+        // Make overlay children absolute positioned
+        let children: Vec<View> = self
+            .children
+            .into_iter()
+            .enumerate()
+            .map(|(i, child)| {
+                if i == 0 {
+                    // First child defines size (relative positioning)
+                    child
+                } else {
+                    // Overlay children are absolute positioned to fill
+                    child.with_style(|s| s.absolute().inset(0.0, 0.0, 0.0, 0.0))
+                }
+            })
+            .collect();
+
+        View::new().style(style).children(children)
+    }
+}
+
+impl From<ZStack> for View {
+    fn from(stack: ZStack) -> Self {
+        stack.build()
+    }
+}
+
+// =============================================================================
+// Spacer
+// =============================================================================
+
+/// A flexible spacer that fills available space.
+///
+/// In a stack layout, spacer will grow to fill remaining space,
+/// pushing other elements apart.
+#[derive(Default)]
+pub struct Spacer {
+    min_size: Option<f32>,
+}
+
+impl Spacer {
+    /// Creates a new flexible spacer.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets a minimum size for the spacer.
+    pub fn min(mut self, size: f32) -> Self {
+        self.min_size = Some(size);
+        self
+    }
+
+    /// Builds the spacer as a View.
+    pub fn build(self) -> View {
+        let mut style = Style::new().flex_grow(1.0);
+
+        if let Some(min) = self.min_size {
+            style = style.min_width(min).min_height(min);
+        }
+
+        View::new().style(style)
+    }
+}
+
+impl From<Spacer> for View {
+    fn from(spacer: Spacer) -> Self {
+        spacer.build()
+    }
+}
+
+// =============================================================================
+// Divider
+// =============================================================================
+
+/// A visual divider line.
+pub struct Divider {
+    thickness: f32,
+    color: lumina::Color,
+    vertical: bool,
+}
+
+impl Default for Divider {
+    fn default() -> Self {
+        Self {
+            thickness: 1.0,
+            color: lumina::Color::from_rgba(0.0, 0.0, 0.0, 0.1),
+            vertical: false,
+        }
+    }
+}
+
+impl Divider {
+    /// Creates a new horizontal divider.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Creates a vertical divider.
+    pub fn vertical() -> Self {
+        Self {
+            vertical: true,
+            ..Self::default()
+        }
+    }
+
+    /// Sets the divider thickness.
+    pub fn thickness(mut self, thickness: f32) -> Self {
+        self.thickness = thickness;
+        self
+    }
+
+    /// Sets the divider color.
+    pub fn color(mut self, color: lumina::Color) -> Self {
+        self.color = color;
+        self
+    }
+
+    /// Builds the divider as a View.
+    pub fn build(self) -> View {
+        let style = if self.vertical {
+            Style::new()
+                .width(self.thickness)
+                .height_percent(100.0)
+                .background(self.color)
+        } else {
+            Style::new()
+                .height(self.thickness)
+                .width_percent(100.0)
+                .background(self.color)
+        };
+
+        View::new().style(style)
+    }
+}
+
+impl From<Divider> for View {
+    fn from(divider: Divider) -> Self {
+        divider.build()
+    }
+}
+
+// =============================================================================
+// Public Functions
+// =============================================================================
+
+/// Creates a vertical stack layout.
+///
+/// # Example
+///
+/// ```ignore
+/// let ui = vstack([
+///     label("Title"),
+///     button("Click me").build(),
+/// ]).gap(8.0).padding(16.0);
+/// ```
+pub fn vstack(children: impl IntoIterator<Item = View>) -> VStack {
+    VStack::new(children)
+}
+
+/// Creates a horizontal stack layout.
+///
+/// # Example
+///
+/// ```ignore
+/// let ui = hstack([
+///     button("Cancel").build(),
+///     spacer(),
+///     button("Save").build(),
+/// ]).gap(8.0);
+/// ```
+pub fn hstack(children: impl IntoIterator<Item = View>) -> HStack {
+    HStack::new(children)
+}
+
+/// Creates a z-axis stack layout (overlays).
+///
+/// # Example
+///
+/// ```ignore
+/// let ui = zstack([
+///     image("background.png"),
+///     vstack([label("Overlay text")]).center(),
+/// ]);
+/// ```
+pub fn zstack(children: impl IntoIterator<Item = View>) -> ZStack {
+    ZStack::new(children)
+}
+
+/// Creates a flexible spacer.
+///
+/// # Example
+///
+/// ```ignore
+/// let ui = hstack([
+///     button("Left").build(),
+///     spacer(),  // Pushes buttons apart
+///     button("Right").build(),
+/// ]);
+/// ```
+pub fn spacer() -> Spacer {
+    Spacer::new()
+}
+
+/// Creates a horizontal divider.
+///
+/// # Example
+///
+/// ```ignore
+/// let ui = vstack([
+///     label("Section 1"),
+///     divider(),
+///     label("Section 2"),
+/// ]).gap(8.0);
+/// ```
+pub fn divider() -> Divider {
+    Divider::new()
+}
+
+// =============================================================================
+// Tests
+// =============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vstack_creates_view() {
+        let view = vstack([View::new(), View::new()]).gap(8.0).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn hstack_creates_view() {
+        let view = hstack([View::new(), View::new()]).gap(8.0).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn zstack_creates_view() {
+        let view = zstack([View::new(), View::new()]).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn spacer_creates_view() {
+        let view = spacer().build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn spacer_with_min_size() {
+        let view = spacer().min(20.0).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn divider_creates_view() {
+        let view = divider().thickness(2.0).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn vertical_divider() {
+        let view = Divider::vertical().build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn stacks_convert_to_view() {
+        let _: View = vstack([]).into();
+        let _: View = hstack([]).into();
+        let _: View = zstack([]).into();
+        let _: View = spacer().into();
+        let _: View = divider().into();
+    }
+
+    #[test]
+    fn nested_stacks() {
+        let view = vstack([
+            hstack([View::new(), spacer().into(), View::new()]).into(),
+            divider().into(),
+            hstack([View::new()]).into(),
+        ])
+        .gap(8.0)
+        .padding(16.0)
+        .build();
+
+        let _ = view.id();
+    }
+}

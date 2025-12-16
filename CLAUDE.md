@@ -6,6 +6,36 @@ This file provides context for AI assistants working on the Lumina UI project. K
 
 **Lumina UI** is a production-ready UI widget library built on the [Lumina](https://github.com/example/lumina) compositor. While Lumina handles GPU rendering, text shaping, layout, and effects, this crate provides the interactive components that make up complete user interfaces.
 
+### Development Status
+
+**This project is pre-release.** Key implications:
+
+- **No backward compatibility required** - We can break APIs freely
+- **No deprecation warnings needed** - Just delete/replace old code
+- **Clean breaks preferred** - Don't maintain parallel implementations
+- **Iterate fast** - Get it right, don't preserve mistakes
+
+### Lumina Dependency
+
+Lumina is a local crate at `<workspace>/lumina`. When you need to understand the API:
+
+```
+<workspace>/lumina/src/
+├── api/
+│   ├── view.rs      # View struct, builder methods
+│   ├── style.rs     # Style struct, layout/visual properties
+│   ├── state.rs     # Signal, Effect, Computed
+│   └── events.rs    # Event handlers, PointerEvent, KeyEvent
+├── layout/
+│   └── mod.rs       # ViewTree, layout computation
+├── compositor/
+│   └── mod.rs       # BackdropConfig, blur effects
+└── text/
+    └── mod.rs       # TextRenderer, GlyphAtlas
+```
+
+**Always check the lumina source** for current API signatures - it's co-developed with lumina-ui and may have new features not yet documented.
+
 ### Core Mission
 
 To provide **native-quality UI widgets for Rust** that:
@@ -52,23 +82,43 @@ These aren't unique insights—every GUI toolkit shares these goals. We're just 
 ### Relationship to Lumina
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                   User Application                       │
-├─────────────────────────────────────────────────────────┤
-│                   lumina-ui                         │
-│   Button, TextInput, Slider, List, Panel, ScrollView    │
-├─────────────────────────────────────────────────────────┤
-│                       lumina                             │
-│   Compositor · SDF Renderer · Text · Layout · Signals   │
-├─────────────────────────────────────────────────────────┤
-│                        wgpu                              │
-│              Vulkan · Metal · DX12 · WebGPU             │
-└─────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────┐
+│                        User Application                              │
+│         fn my_ui(state: &AppState) -> View { ... }                  │
+├─────────────────────────────────────────────────────────────────────┤
+│                         lumina-ui                                    │
+│   ┌─────────────┐  ┌─────────────┐  ┌─────────────┐                │
+│   │   Widgets   │  │   Themes    │  │   Layouts   │                │
+│   │  button()   │  │ AppleLight  │  │  vstack()   │                │
+│   │ checkbox()  │  │ AppleDark   │  │  hstack()   │                │
+│   │  slider()   │  │  Material   │  │   grid()    │                │
+│   │text_input() │  │   Custom    │  │  spacer()   │                │
+│   └─────────────┘  └─────────────┘  └─────────────┘                │
+├─────────────────────────────────────────────────────────────────────┤
+│                           lumina                                     │
+│   View · ViewTree · Style · Signal · Effect · QuadInstance          │
+│   BackdropConfig · Spring · Color · AccessibilityAttrs              │
+├─────────────────────────────────────────────────────────────────────┤
+│                            wgpu                                      │
+│                  Vulkan · Metal · DX12 · WebGPU                     │
+└─────────────────────────────────────────────────────────────────────┘
 ```
 
-Lumina provides: QuadInstance, TextInstance, Color, Signal, Effect, Computed, AccessibilityAttrs, spring physics, layout via Taffy.
+**Lumina provides:**
+- **View/ViewTree**: Retained-mode view hierarchy with event dispatch
+- **QuadInstance**: Rounded corners, gradients, shadows, SDF distortion, textures
+- **BackdropConfig**: Apple-quality glassmorphism with vibrancy, blur, tint
+- **Signal/Effect/Computed**: Reactive state management
+- **Spring/Spring1D**: Critically-damped spring physics
+- **Layout**: Taffy-based flexbox/grid layout
+- **AccessibilityAttrs**: AccessKit integration
 
-Lumina UI provides: Interactive widgets, input handling, focus management, theming.
+**Lumina UI provides:**
+- Widget functions that return `lumina::View`
+- Polished themes with glassmorphism (Frosted Light, Obsidian Dark, Material, High Contrast)
+- Layout helpers (vstack, hstack, grid, spacer)
+- Performance profiles (Ultra, Quality, Balanced, Performance, Minimal)
+- Golden image visual regression testing
 
 ## CRITICAL: Lumina Integration Architecture
 
@@ -344,178 +394,255 @@ impl Widget for MyWidget {
 
 ## Current Implementation Status
 
-### Phase 1: Foundation (COMPLETE)
-- [x] Core widget trait and lifecycle - `src/widget.rs`
-- [x] Input handling with full IME support - `src/input/mod.rs`
-- [x] KeyCode and Modifiers - `src/input/keys.rs`
-- [x] Focus management - `src/focus/mod.rs`
-- [x] Comprehensive theming system - `src/theme/mod.rs`
-- [x] Widget-specific theme configurations
-- [x] Light and dark theme variants
-- [x] Animation primitives (Spring, Tween) - `src/animation.rs`
+> See `docs/IMPLEMENTATION_PLAN.md` for the complete plan.
 
-### Phase 1.5: Event Handling & Widget Functions (CURRENT PRIORITY)
-**Extending lumina's View with interactivity.** See `docs/LAYOUT_SYSTEM.md` for original design (now superseded).
+### Completed
 
-**Approach**: Extend lumina's existing architecture rather than creating parallel systems.
+- [x] **View-based button** - `button(label) -> View` with variants, states, focus ring
+- [x] **Layout helpers** - `vstack()`, `hstack()`, `zstack()`, `spacer()`, `divider()`
+- [x] **FrostedTheme** - Light mode with Apple HIG colors
+- [x] **frosted_palette** - Color constants exported
+- [x] **ButtonTextInfo** - Text rendering info for render layer
 
-#### Step 1: Event System (in lumina crate)
-- [ ] Add event callback storage to `lumina::View`
-- [ ] Add `on_click`, `on_change`, `on_focus` builder methods to View
-- [ ] Extend ViewTree to handle input events and dispatch to views
-- [ ] Connect to platform input (winit events → ViewTree → View callbacks)
+### Phase 1: Golden Image Testing (NEXT)
+**Goal:** Visual regression testing infrastructure.
 
-#### Step 2: Widget Functions (in lumina-ui crate)
-- [ ] `button(label) -> View` with click handling
-- [ ] `checkbox(signal, label) -> View` bound to Signal<bool>
-- [ ] `slider(signal, min, max) -> View` bound to Signal<f32>
-- [ ] `text_input(signal) -> View` bound to Signal<String>
-- [ ] `label(text) -> View` for static text display
+- [ ] Test infrastructure with image comparison
+- [ ] Headless rendering to texture
+- [ ] Golden images for button widget
+- [ ] CI integration with diff artifacts
 
-#### Step 3: Layout Helpers (in lumina-ui crate)
-- [ ] `vstack(children) -> View` - vertical layout
-- [ ] `hstack(children) -> View` - horizontal layout
-- [ ] `spacer() -> View` - flexible space
-- [ ] Padding/margin helper functions
+### Phase 2: Demo Application
+**Goal:** Validate architecture end-to-end.
 
-#### Step 4: Theming Integration
-- [ ] Theme applies to lumina::Style
-- [ ] Widget functions use theme for default styling
-- [ ] Theme can be overridden per-widget
+- [ ] Demo app scaffold with ViewTree integration
+- [ ] Text rendering integration
+- [ ] Widget showcase scene
+- [ ] Theme switcher UI
 
-### Phase 2: Production Widgets
-- [ ] Complete text rendering integration with Lumina
-- [ ] TextInput with cursor, selection, scroll, IME display
-- [ ] Button with spring animations and variants
-- [ ] Slider with value tooltip and spring physics
-- [ ] Checkbox with check animation
-- [ ] Full accessibility attributes for all widgets
+### Phase 3: ObsidianTheme (Dark Mode)
+**Goal:** Validate theme system with second theme.
 
-### Phase 3: Advanced Widgets
-- [ ] Tooltip (hover hints with delay, positioning, theming)
-- [ ] Dropdown/Select
-- [ ] Tabs
-- [ ] Modal dialogs
-- [ ] Toast notifications
-- [ ] Tree view
-- [ ] Data grid
+- [ ] `ObsidianTheme` - Dark mode with vibrancy
+- [ ] `obsidian_palette` - Dark mode colors
+- [ ] Theme-aware button styling
+- [ ] Golden images for dark theme
 
-### Phase 4: Polish
-- [ ] Animation system integration
-- [ ] Comprehensive test suite
-- [ ] Performance optimization
-- [ ] Documentation and examples
+### Phase 4: Remaining Widgets
+**Goal:** Complete widget set with stable signatures.
+
+- [ ] `checkbox(signal, label) -> View` with spring animations
+- [ ] `slider(signal, min, max) -> View` with spring physics
+- [ ] `text_input(signal) -> View` with full IME support
+- [ ] `panel()` with glassmorphism
+- [ ] `scroll_view()` with momentum scrolling
+- [ ] `list(items)` with virtualization
+- [ ] `tooltip(content)` with delay and positioning
+
+### Phase 5: Visual Effects Integration
+**Goal:** Leverage lumina's full visual effects system.
+
+- [ ] Backdrop blur with `BackdropConfig`
+- [ ] Shadow presets (raised, floating, modal, elevated)
+- [ ] Gradient support for buttons
+- [ ] Spring animations for all interactions
+
+### Phase 6: Additional Themes & Profiles
+**Goal:** Complete theme and profile coverage.
+
+- [ ] `MaterialTheme` - Material Design 3
+- [ ] `HighContrastTheme` - WCAG AAA
+- [ ] Performance profiles (Ultra, Quality, Balanced, Performance, Minimal)
+
+## Documentation
+
+| Document | Purpose |
+|----------|---------|
+| `docs/IMPLEMENTATION_PLAN.md` | Complete architectural redesign plan |
+| `docs/THEME_SPECIFICATION.md` | Exact theme colors, materials, and configurations |
+| `docs/GOLDEN_IMAGE_TESTING.md` | Visual regression testing infrastructure |
+| `docs/LAYOUT_SYSTEM.md` | Original layout design (historical reference) |
 
 ## Key Files
 
-| File | Purpose | Tests |
-|------|---------|-------|
+### Core Files
+| File | Purpose | Status |
+|------|---------|--------|
 | `Cargo.toml` | Dependencies and feature flags | - |
-| `src/lib.rs` | Crate root, public exports, prelude, embedded prelude | - |
-| `src/widget.rs` | Core `Widget` trait, `WidgetState`, `WidgetResponse` | 3 tests |
-| `src/memory.rs` | `StaticVec`, `StaticRenderOutput` for embedded | 18 tests |
-| `src/input/mod.rs` | `InputState`, `InputEvent`, event handling | 4 tests |
-| `src/input/keys.rs` | `KeyCode`, `Modifiers` enums | - |
-| `src/focus/mod.rs` | `FocusManager`, keyboard navigation | 3 tests |
-| `src/theme/mod.rs` | `Theme` trait, `DefaultTheme`, widget theme configs | 2 tests |
-| `src/widgets/button.rs` | `Button` widget | 2 tests |
-| `src/widgets/label.rs` | `Label` widget | - |
-| `src/widgets/text_input.rs` | `TextInput` widget | 4 tests |
-| `src/widgets/slider.rs` | `Slider` widget | - |
-| `src/widgets/checkbox.rs` | `Checkbox` widget | - |
-| `src/widgets/panel.rs` | `Panel` container widget | - |
-| `src/widgets/list.rs` | `List` virtualized widget | - |
-| `src/widgets/scroll_view.rs` | `ScrollView` widget | - |
+| `src/lib.rs` | Crate root, public exports, prelude | - |
+| `src/widgets/button.rs` | `button(label) -> View` | Planned |
+| `src/widgets/checkbox.rs` | `checkbox(signal, label) -> View` | Planned |
+| `src/widgets/slider.rs` | `slider(signal, min, max) -> View` | Planned |
+| `src/widgets/text_input.rs` | `text_input(signal) -> View` | Planned |
+| `src/layout/stack.rs` | `vstack()`, `hstack()`, `zstack()` | Planned |
+| `src/theme/frosted.rs` | `FrostedTheme` - light glass | Planned |
+| `src/theme/obsidian.rs` | `ObsidianTheme` - dark vibrancy | Planned |
+| `src/profile/mod.rs` | Performance profiles | Planned |
+| `src/memory.rs` | `StaticVec`, `StaticRenderOutput` for embedded | Existing |
+| `src/input/mod.rs` | `InputState`, `InputEvent`, event handling | Existing |
+| `src/focus/mod.rs` | `FocusManager`, keyboard navigation | Existing |
 
-## Widget Reference
+## Widget Reference (Target Architecture)
 
-| Widget | Description | Accessibility Role | Status |
-|--------|-------------|-------------------|--------|
-| `Button` | Primary, secondary, ghost, danger variants | `Role::Button` | Scaffolded |
-| `TextInput` | Full IME, selection, password masking | `Role::TextField` | Scaffolded |
-| `Label` | Text display with styling | `Role::StaticText` | Scaffolded |
-| `Slider` | Value selection with spring physics | `Role::Slider` | Scaffolded |
-| `Checkbox` | Toggle with animation | `Role::Checkbox` | Scaffolded |
-| `Panel` | Container with glass effects, shadows | `Role::Group` | Scaffolded |
-| `ScrollView` | Momentum scrolling, auto-hide scrollbar | `Role::ScrollArea` | Scaffolded |
-| `List` | Virtualized for large datasets | `Role::List` | Scaffolded |
-| `Tooltip` | Hover hints with delay and positioning | `Role::Tooltip` | Planned |
+| Widget Function | Description | Visual Effects | Status |
+|-----------------|-------------|----------------|--------|
+| `button(label)` | Primary, secondary, ghost, danger variants | Spring press, gradients, shadows | Planned |
+| `text_input(signal)` | Full IME, selection, password masking | Focus ring, cursor blink | Planned |
+| `label(text)` | Text display with styling | Text shadows, colors | Planned |
+| `slider(signal, range)` | Value selection with spring physics | Thumb shadow, track gradient | Planned |
+| `checkbox(signal, label)` | Toggle with animation | Spring check, focus ring | Planned |
+| `panel()` | Container with glass effects | Backdrop blur, vibrancy | Planned |
+| `scroll_view()` | Momentum scrolling, auto-hide scrollbar | Fade scrollbar | Planned |
+| `list(items)` | Virtualized for large datasets | Selection highlight | Planned |
+| `tooltip(content)` | Hover hints with delay | Shadow, fade animation | Planned |
+
+### Layout Helpers
+
+| Function | Description | Status |
+|----------|-------------|--------|
+| `vstack(children)` | Vertical flexbox layout | Planned |
+| `hstack(children)` | Horizontal flexbox layout | Planned |
+| `zstack(children)` | Overlay/layered layout | Planned |
+| `grid(children)` | CSS Grid-style layout | Planned |
+| `spacer()` | Flexible space | Planned |
+| `divider()` | Visual separator | Planned |
 
 ## Theme System
 
-### Base Theme Colors
+See `docs/THEME_SPECIFICATION.md` for complete theme specifications.
 
-| Color | Light Default | Dark Default | Purpose |
-|-------|--------------|--------------|---------|
-| `primary` | `#0066CC` | `#3B82F6` | Brand, buttons, selections |
-| `secondary` | `#6B7280` | `#9CA3AF` | Secondary actions |
-| `background` | `#FFFFFF` | `#111827` | App background |
-| `surface` | `#F9FAFB` | `#1F2937` | Cards, dialogs |
-| `text` | `#111827` | `#F9FAFB` | Primary text |
-| `text_secondary` | `#6B7280` | `#9CA3AF` | Muted text |
-| `error` | `#DC2626` | `#EF4444` | Error states |
-| `focus_ring` | `#3B82F6` (50%) | `#60A5FA` (50%) | Focus indicator |
+### Available Themes
 
-### Widget-Specific Themes
+| Theme | Description | Glassmorphism | Status |
+|-------|-------------|---------------|--------|
+| `FrostedTheme` | Light mode with frosted glass | Frosted glass, thick sidebar | Planned |
+| `ObsidianTheme` | Dark mode with vibrancy | Vibrant dark, blur effects | Planned |
+| `MaterialTheme` | Material Design 3 adaptation | Surface tints | Planned |
+| `HighContrastTheme` | WCAG AAA accessibility | Solid colors only | Planned |
 
-Each widget type has its own theme struct (e.g., `ButtonTheme`, `TextInputTheme`) with `Option<Color>` fields. When `None`, widgets fall back to base theme colors. This allows fine-grained customization:
+### Color Palette
 
-```rust
-let theme = DefaultTheme {
-    button: ButtonTheme {
-        corner_radius: 20.0,  // Pill-shaped
-        primary_background: Some(Color::from_hex(0x7C3AED)),  // Purple
-        ..Default::default()
-    },
-    ..Default::default()
-};
-```
+| Token | Frosted (Light) | Obsidian (Dark) | Purpose |
+|-------|-----------------|-----------------|---------|
+| `accent` | `#007AFF` | `#0A84FF` | Primary accent (blue) |
+| `success` | `#34C759` | `#30D158` | Success states (green) |
+| `warning` | `#FF9500` | `#FF9F0A` | Warning states (orange) |
+| `error` | `#FF3B30` | `#FF453A` | Error states (red) |
+| `text_primary` | `#1D1D1F` | `#FFFFFF` | Primary text |
+| `text_secondary` | `#86868B` | `#98989D` | Secondary text |
+| `background` | `#FFFFFF` | `#000000` | App background |
+| `surface` | `#F2F2F7` | `#1C1C1E` | Cards, panels |
+
+### Material Presets (Glassmorphism)
+
+| Preset | Blur | Vibrancy | Brightness | Use Case |
+|--------|------|----------|------------|----------|
+| `frosted_glass()` | 20 | 1.8 | +0.05 | Sheets, popovers |
+| `vibrant_dark()` | 20 | 1.6 | -0.15 | Dark sidebars |
+| `ultra_thin()` | 30 | 1.3 | 0.0 | Menu bars |
+| `thick()` | 40 | 1.5 | -0.05 | Sidebars |
+
+### Shadow Presets
+
+| Level | Softness | Y-Offset | Alpha | Use Case |
+|-------|----------|----------|-------|----------|
+| Raised | 8px | 2px | 10% | Buttons, cards |
+| Floating | 16px | 4px | 15% | Dropdowns |
+| Modal | 24px | 8px | 20% | Modals |
+| Elevated | 32px | 12px | 25% | Context menus |
 
 ## Common Tasks
 
 ### Adding a new widget
 
 1. Create `src/widgets/my_widget.rs`
-2. Implement `Widget` trait with `update()`, `render()`, `accessibility()`
-3. Add widget-specific theme struct to `src/theme/mod.rs`
+2. Create a function that returns `lumina::View`:
+   ```rust
+   pub fn my_widget(signal: &Signal<T>) -> View {
+       View::new()
+           .role(Role::MyRole)
+           .style(my_widget_style())
+           .on_click(...)
+   }
+   ```
+3. Add widget-specific theme configuration to theme module
 4. Export from `src/widgets/mod.rs` and `src/lib.rs`
 5. Add to prelude
-6. Update this CLAUDE.md file
+6. Add golden image test
+7. Update this CLAUDE.md file
 
-### Adding a new input event
+### Adding a new theme
 
-1. Add variant to `InputEvent` enum in `src/input/mod.rs`
-2. Handle in `InputState::handle_event()`
-3. Add query methods if needed
-4. Add tests
+1. Create `src/theme/my_theme.rs`
+2. Implement `Theme` trait with all required methods
+3. Define colors using the `ThemeColors` structure
+4. Define materials using `BackdropConfig` presets
+5. Add to theme exports
+6. Add golden images for new theme
 
-### Adding a new theme property
+### Adding a new performance profile
 
-1. Add field to appropriate struct in `src/theme/mod.rs`
-2. Add to `Default` implementation
-3. Add to both light and dark themes if color-related
-4. Update widgets that use the property
+1. Add variant to `PerformanceProfile` enum
+2. Configure blur algorithm and downsample factor
+3. Define which effects are enabled/disabled
+4. Add golden images for new profile
 
 ## Testing Strategy
 
+See `docs/GOLDEN_IMAGE_TESTING.md` for visual regression testing details.
+
 - **Unit tests**: Widget state logic, input handling, focus navigation
 - **Integration tests**: Full widget lifecycle with mock input
-- **Accessibility tests**: Screen reader compatibility (manual)
-- **IME tests**: Input method editor compatibility (manual)
-- **Visual tests**: Golden image comparison (future, via Lumina's testing infrastructure)
+- **Golden image tests**: Visual regression with ~60 reference images
+- **Accessibility tests**: Screen reader compatibility (manual with VoiceOver/NVDA/Orca)
+- **IME tests**: Input method editor compatibility (manual with Japanese/Chinese/Korean IME)
 
-Run tests with:
+### Running Tests
+
 ```bash
+# Unit and integration tests
 cargo test
+
+# Golden image tests
+cargo test --features golden-tests
+
+# Update golden images after visual review
+GOLDEN_UPDATE=1 cargo test --features golden-tests
 ```
 
+### Golden Image Matrix
+
+Tests are run for each combination of:
+- **Themes**: Frosted, Obsidian, Material, High Contrast
+- **Profiles**: Ultra, Quality, Balanced, Performance, Minimal
+- **Scenes**: Widget showcase, glass effects, typography, etc.
+
 ## Performance Considerations
+
+### Performance Profiles
+
+| Profile | Target Device | Blur Algorithm | Frame Budget |
+|---------|---------------|----------------|--------------|
+| Ultra | Pro workstations | Gaussian 2-pass | <4ms |
+| Quality | Dedicated GPU | Kawase 6-iter | <8ms |
+| Balanced | Integrated GPU | Kawase 4-iter | <12ms |
+| Performance | Embedded/Mobile | Kawase 2-iter | <16ms |
+| Minimal | Low-end | DualFilter/solid | <20ms |
+
+### Guidelines
 
 - **Minimize allocations**: Reuse `Vec` buffers where possible
 - **Virtualize lists**: Only render visible items
 - **Batch rendering**: Group quads by texture/shader state
 - **Lazy layout**: Only recompute layout when needed
-- **Frame budget**: Target <2ms for all widget updates combined
+- **Adaptive quality**: Auto-downgrade profile if frame budget exceeded
+
+### Blur Performance Reference
+
+From lumina benchmarks at 1080p:
+- Gaussian: ~2.1ms (highest quality)
+- Kawase: ~0.3ms (7x faster)
+- DualFilter: ~0.15ms (14x faster)
 
 ## Documentation Sync Checklist
 

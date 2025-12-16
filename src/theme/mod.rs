@@ -4,24 +4,39 @@
 //! that widgets use for rendering. The default theme provides a clean,
 //! accessible baseline that can be customized.
 //!
+//! # Available Themes
+//!
+//! | Theme | Description |
+//! |-------|-------------|
+//! | [`FrostedTheme`] | Light mode with Apple-inspired glassmorphism |
+//! | [`DefaultTheme`] | Clean, accessible baseline theme |
+//!
 //! # Widget-Specific Theming
 //!
 //! Each widget type has its own theme configuration, allowing fine-grained
 //! customization without creating custom widget implementations:
 //!
 //! ```ignore
-//! use lumina_widgets::{DefaultTheme, ButtonTheme};
+//! use lumina_ui::{FrostedTheme, ButtonTheme};
 //! use lumina::Color;
 //!
+//! // Use Frosted theme for Apple-style UI
+//! let theme = FrostedTheme::new();
+//!
+//! // Or customize the default theme
 //! let theme = DefaultTheme {
 //!     button: ButtonTheme {
 //!         corner_radius: 20.0,  // Pill-shaped buttons
-//!         primary_background: Color::from_hex(0x7C3AED),  // Purple
+//!         primary_background: Some(Color::from_hex(0x7C3AED)),  // Purple
 //!         ..Default::default()
 //!     },
 //!     ..Default::default()
 //! };
 //! ```
+
+mod frosted;
+
+pub use frosted::{palette as frosted_palette, FrostedTheme};
 
 use lumina::Color;
 
