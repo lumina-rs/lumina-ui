@@ -332,6 +332,53 @@ Lumina UI targets **Linux-based embedded systems** with GPU support:
 4. **Test IME**: Text widgets must handle CJK input correctly
 5. **Test HiDPI**: All coordinates are logical pixels; scaling is automatic
 
+### Visual Verification (CRITICAL FOR AI AGENTS)
+
+**After ANY visual change to widgets, you MUST generate and inspect preview images.**
+
+This catches rendering bugs that compile-time checks and unit tests cannot detect (e.g., text not centered, wrong sizes, layout issues).
+
+#### Generate Preview Images
+
+```bash
+cargo run --example visual_preview
+```
+
+This creates PNG files in `previews/`:
+- `button_variants.png` - All button types
+- `button_states.png` - Normal, hovered, pressed
+- `button_focused.png` - Focus ring visibility
+- `text_centering.png` - Text vertical centering verification
+- `demo_layout.png` - Full demo layout
+- And more...
+
+#### Inspect the Images
+
+Use the Read tool to view the generated PNG files:
+
+```
+Read previews/text_centering.png
+Read previews/button_variants.png
+```
+
+#### What to Check
+
+- [ ] Text is vertically centered in buttons (not too high or low)
+- [ ] Button heights match specification (36px default)
+- [ ] Focus rings are visible and properly positioned
+- [ ] Colors match the theme specification
+- [ ] Spacing and padding look correct
+- [ ] No visual artifacts or rendering glitches
+
+#### Why This Matters
+
+A previous bug in text measurement caused buttons to be 47px instead of 36px, with text appearing too high. This wasn't caught because:
+1. Code compiled without errors
+2. Unit tests passed
+3. No one actually *looked* at the rendered output
+
+**Always verify visual output after changes.**
+
 ### The Accessibility Checklist
 
 Before marking any widget complete:
