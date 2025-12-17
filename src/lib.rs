@@ -118,7 +118,7 @@ pub use theme::{
 
 // Layout helpers
 pub mod layout;
-pub use layout::{vstack, hstack, zstack, spacer, divider, VStack, HStack, ZStack, Spacer, Divider};
+pub use layout::{vstack, hstack, zstack, spacer, divider, label, VStack, HStack, ZStack, Spacer, Divider, Label as LabelView};
 
 // Widget implementations
 pub mod widgets;
@@ -174,6 +174,8 @@ pub mod prelude {
         LabelTheme, PanelTheme, ListTheme, ScrollViewTheme,
         // New View-based widgets
         button, Button, ButtonVariant,
+        // Layout helpers including label
+        label, LabelView,
         // Legacy widgets (to be replaced)
         Label, TextInput, Slider, Panel, ScrollView, Checkbox, List,
         // Memory utilities for embedded

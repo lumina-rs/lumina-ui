@@ -22,7 +22,7 @@
 //! ]).padding(16.0).gap(12.0);
 //! ```
 
-use lumina::{AlignItems, FlexDirection, JustifyContent, Style, View};
+use lumina::{AlignItems, Color, FlexDirection, JustifyContent, Style, View};
 
 // =============================================================================
 // Stack Builders
@@ -360,8 +360,102 @@ impl From<Divider> for View {
 }
 
 // =============================================================================
+// Label (Text View)
+// =============================================================================
+
+/// A text label builder.
+///
+/// Creates a View with text content. Lumina handles text measurement
+/// and positioning during layout.
+pub struct Label {
+    text: String,
+    font_size: f32,
+    color: Option<Color>,
+    line_height: Option<f32>,
+    centered: bool,
+}
+
+impl Label {
+    /// Creates a new label with the given text.
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            font_size: 14.0,
+            color: None,
+            line_height: None,
+            centered: false,
+        }
+    }
+
+    /// Sets the font size.
+    pub fn font_size(mut self, size: f32) -> Self {
+        self.font_size = size;
+        self
+    }
+
+    /// Sets the text color.
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
+    }
+
+    /// Sets the line height.
+    pub fn line_height(mut self, height: f32) -> Self {
+        self.line_height = Some(height);
+        self
+    }
+
+    /// Centers the text horizontally and vertically.
+    pub fn centered(mut self) -> Self {
+        self.centered = true;
+        self
+    }
+
+    /// Builds the label as a View.
+    pub fn build(self) -> View {
+        // Default line height to 1.2x font size for tight layout
+        let line_height = self.line_height.unwrap_or(self.font_size * 1.2);
+
+        let mut view = View::new()
+            .text(&self.text)
+            .font_size(self.font_size)
+            .line_height(line_height);
+
+        if let Some(color) = self.color {
+            view = view.text_color(color);
+        }
+
+        if self.centered {
+            view = view.text_centered();
+        }
+
+        view
+    }
+}
+
+impl From<Label> for View {
+    fn from(label: Label) -> Self {
+        label.build()
+    }
+}
+
+// =============================================================================
 // Public Functions
 // =============================================================================
+
+/// Creates a text label.
+///
+/// # Example
+///
+/// ```ignore
+/// let title = label("Hello World")
+///     .font_size(24.0)
+///     .color(palette::TEXT_PRIMARY)
+///     .build();
+/// ```
+pub fn label(text: impl Into<String>) -> Label {
+    Label::new(text)
+}
 
 /// Creates a vertical stack layout.
 ///
@@ -507,5 +601,27 @@ mod tests {
         .build();
 
         let _ = view.id();
+    }
+
+    #[test]
+    fn label_creates_view() {
+        let view = label("Hello").build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn label_with_styling() {
+        let view = label("Styled")
+            .font_size(24.0)
+            .color(Color::from_rgb(1.0, 0.0, 0.0))
+            .line_height(28.0)
+            .centered()
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn label_converts_to_view() {
+        let _: View = label("Convert").into();
     }
 }

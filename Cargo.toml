@@ -27,6 +27,7 @@ winit = "0.30.12"
 wgpu = "27.0.1"
 env_logger = "0.11"
 bytemuck = { version = "1.24", features = ["derive"] }
+image = "0.25"
 
 [features]
 default = ["full", "a11y"]
@@ -72,6 +73,14 @@ embedded = ["core"]
 
 # Embedded minimal: absolute minimum for simple UIs
 embedded-minimal = ["buttons", "panels"]
+
+# =============================================================================
+# Testing Features
+# =============================================================================
+
+# Golden image visual regression tests
+# Enables lumina's testing module for headless rendering and golden comparison
+golden-tests = ["lumina/testing"]
 
 [package.metadata.docs.rs]
 all-features = true

@@ -1,7 +1,7 @@
 //! View-based button widget.
 //!
 //! Provides a `button()` function that returns a `lumina::View` with proper
-//! styling, accessibility, and event handling.
+//! styling, accessibility, text content, and event handling.
 //!
 //! # Example
 //!
@@ -11,7 +11,7 @@
 //!
 //! let count = Signal::new(0);
 //!
-//! // Simple button
+//! // Simple button - text is rendered automatically via View.text()
 //! let btn = button("Click me")
 //!     .build()
 //!     .on_click({
@@ -207,7 +207,7 @@ impl Button {
 
     /// Builds the button `View`.
     pub fn build(self) -> View {
-        let (bg, _text_color, border_color, border_width) = self.compute_colors();
+        let (bg, text_color, border_color, border_width) = self.compute_colors();
 
         let style = Style::new()
             .height(DEFAULT_HEIGHT)
@@ -217,16 +217,27 @@ impl Button {
             .border(border_width, border_color)
             .center();
 
-        // Build the base view with accessibility
+        // Build the base view with text content and accessibility
         #[cfg(feature = "a11y")]
         let mut view = View::new()
             .style(style)
+            .text(&self.label)
+            .font_size(FONT_SIZE)
+            .line_height(FONT_SIZE * 1.2)
+            .text_color(text_color)
+            .text_centered()
             .role(Role::Button)
             .label(&self.label)
             .a11y_disabled(self.disabled);
 
         #[cfg(not(feature = "a11y"))]
-        let mut view = View::new().style(style);
+        let mut view = View::new()
+            .style(style)
+            .text(&self.label)
+            .font_size(FONT_SIZE)
+            .line_height(FONT_SIZE * 1.2)
+            .text_color(text_color)
+            .text_centered();
 
         // Add focus ring as child when focused
         if self.focused && !self.disabled {

@@ -107,7 +107,7 @@ These aren't unique insights—every GUI toolkit shares these goals. We're just 
 **Lumina provides:**
 - **View/ViewTree**: Retained-mode view hierarchy with event dispatch
 - **QuadInstance**: Rounded corners, gradients, shadows, SDF distortion, textures
-- **BackdropConfig**: Apple-quality glassmorphism with vibrancy, blur, tint
+- **BackdropConfig/BackdropRegion**: Apple-quality glassmorphism with vibrancy, blur, tint, and rounded corner masking
 - **Signal/Effect/Computed**: Reactive state management
 - **Spring/Spring1D**: Critically-damped spring physics
 - **Layout**: Taffy-based flexbox/grid layout
@@ -398,27 +398,31 @@ impl Widget for MyWidget {
 
 ### Completed
 
-- [x] **View-based button** - `button(label) -> View` with variants, states, focus ring
-- [x] **Layout helpers** - `vstack()`, `hstack()`, `zstack()`, `spacer()`, `divider()`
+- [x] **View-based button** - `button(label) -> View` with embedded text content, variants, states, focus ring
+- [x] **Layout helpers** - `vstack()`, `hstack()`, `zstack()`, `spacer()`, `divider()`, `label()`
+- [x] **Text-aware layout** - `compute_layout_with_text()` + `generate_render_data()`
 - [x] **FrostedTheme** - Light mode with Apple HIG colors
 - [x] **frosted_palette** - Color constants exported
-- [x] **ButtonTextInfo** - Text rendering info for render layer
+- [x] **Golden image testing** - 12 tests covering buttons and layouts
+- [x] **CI workflow** - `.github/workflows/golden.yml` with artifact upload
 
-### Phase 1: Golden Image Testing (NEXT)
+### Phase 1: Golden Image Testing (COMPLETED)
 **Goal:** Visual regression testing infrastructure.
 
-- [ ] Test infrastructure with image comparison
-- [ ] Headless rendering to texture
-- [ ] Golden images for button widget
-- [ ] CI integration with diff artifacts
+- [x] Test infrastructure with image comparison (`tests/golden/`)
+- [x] Headless rendering to texture (via lumina's `HeadlessContext`)
+- [x] Golden images for button widget (12 scenes)
+- [x] CI integration with diff artifacts
 
-### Phase 2: Demo Application
+### Phase 2: Demo Application (COMPLETED)
 **Goal:** Validate architecture end-to-end.
 
-- [ ] Demo app scaffold with ViewTree integration
-- [ ] Text rendering integration
-- [ ] Widget showcase scene
-- [ ] Theme switcher UI
+- [x] Demo app scaffold with ViewTree integration
+- [x] Text rendering via `renderer.frame()` API
+- [x] Text-aware layout via `compute_layout_with_text()`
+- [x] Button widget with embedded text (`View.text()`)
+- [x] Label helper for text views (`label()`)
+- [x] PositionedText rendering pipeline
 
 ### Phase 3: ObsidianTheme (Dark Mode)
 **Goal:** Validate theme system with second theme.

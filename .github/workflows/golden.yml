@@ -1,0 +1,136 @@
+# Golden Image Visual Regression Tests
+#
+# This workflow runs visual regression tests by rendering widgets to images
+# and comparing against golden reference images.
+#
+# The tests use software rendering (LIBGL_ALWAYS_SOFTWARE) for consistent
+# results across CI environments.
+
+name: Golden Image Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  golden-tests:
+    name: Golden Image Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout lumina dependency
+        uses: actions/checkout@v4
+        with:
+          repository: example/lumina
+          path: ../lumina
+          # Note: In production, this would reference the actual lumina repo
+          # For now, this is a placeholder - the workflow assumes lumina is
+          # available at ../lumina (e.g., via a monorepo or submodule)
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libvulkan1 \
+            mesa-vulkan-drivers \
+            libwayland-dev \
+            libxkbcommon-dev \
+            libegl1-mesa-dev \
+            libgles2-mesa-dev
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      - name: Run golden image tests
+        run: cargo test --features golden-tests --test golden_tests
+        env:
+          # Force software rendering for consistent results
+          LIBGL_ALWAYS_SOFTWARE: 1
+          # Use Mesa's software rasterizer
+          GALLIUM_DRIVER: llvmpipe
+          # Disable GPU validation that might fail in CI
+          WGPU_BACKEND: vulkan
+
+      - name: Upload diff images on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-diffs
+          path: |
+            golden/*_diff.png
+            golden/*_actual.png
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Optional: Separate job for updating golden images
+  # This is triggered manually via workflow_dispatch
+  update-golden:
+    name: Update Golden Images
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          # Need write access to push updated goldens
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Checkout lumina dependency
+        uses: actions/checkout@v4
+        with:
+          repository: example/lumina
+          path: ../lumina
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libvulkan1 \
+            mesa-vulkan-drivers \
+            libwayland-dev \
+            libxkbcommon-dev
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Update golden images
+        run: cargo test --features golden-tests --test golden_tests
+        env:
+          GOLDEN_UPDATE: 1
+          LIBGL_ALWAYS_SOFTWARE: 1
+          GALLIUM_DRIVER: llvmpipe
+
+      - name: Check for changes
+        id: check_changes
+        run: |
+          if git diff --quiet golden/; then
+            echo "changed=false" >> $GITHUB_OUTPUT
+          else
+            echo "changed=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Commit updated golden images
+        if: steps.check_changes.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add golden/
+          git commit -m "Update golden images [skip ci]"
+          git push

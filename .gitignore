@@ -1,3 +1,7 @@
 /target/
 /tmp/
 Cargo.lock
+
+# Golden test diff images (generated on failure, not committed)
+golden/*_diff.png
+golden/*_actual.png
