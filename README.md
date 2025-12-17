@@ -34,6 +34,31 @@ Lumina UI is built on [Lumina](https://github.com/example/lumina), a GPU-acceler
 | **Developer Experience** | DSLs, macros, boilerplate | Pure Rust, builder pattern, strong types |
 | **Performance** | CPU-hungry redraws | GPU-accelerated, virtualized lists, retained mode with precise invalidation |
 
+### Completing the Visual Effects Story
+
+[Lumina's README](https://github.com/example/lumina#consistent-visual-effects-everywhere) explains why macOS has beautiful materials while Windows and Linux have been stuck with inconsistent effects: Apple's vertical integration lets them mandate GPU capabilities and control the entire stack. Windows APIs keep changing. Linux compositors each do their own thing.
+
+Lumina solves this at the compositor level—blur, backdrop effects, shadows, and materials work identically whether you're on KWin, Mutter, Sway, Windows, or macOS.
+
+**Lumina UI completes the picture.** Where Lumina gives you portable visual effects, Lumina UI gives you widgets that *use* those effects to feel native everywhere:
+
+```rust
+// A frosted glass panel that looks right on every platform
+let settings_panel = Panel::new()
+    .backdrop_blur(24.0)                    // Real blur, not compositor-dependent
+    .background(Color::WHITE.with_alpha(0.1))
+    .border(1.0, Color::WHITE.with_alpha(0.2))
+    .corner_radius(16.0)
+    .children([
+        Label::new("Settings").bold(),
+        // ... your content
+    ]);
+```
+
+No platform checks. No fallback code paths. No "on Linux, we skip the blur because Mutter doesn't support it." The same code produces the same visual result everywhere.
+
+This is what "native feel, cross-platform" actually means: not lowest-common-denominator, but highest-common-quality.
+
 ## Show Me The Code
 
 ```rust
