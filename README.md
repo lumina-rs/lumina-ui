@@ -348,48 +348,41 @@ loop {
 
 ## Roadmap
 
-### Phase 1: Foundation (Complete)
-- [x] Core widget trait and lifecycle
-- [x] Input handling with full IME support
-- [x] Focus management
-- [x] Comprehensive theming system
-- [x] Base widget implementations
-- [x] Animation primitives (Spring, Tween)
+### Phase 1: Foundation ✅
+- [x] View-based widget architecture (using `lumina::View`)
+- [x] Layout helpers: `vstack()`, `hstack()`, `zstack()`, `spacer()`, `divider()`, `label()`
+- [x] Button widget with variants (Primary, Secondary, Ghost, Danger)
+- [x] Focus ring support
+- [x] FrostedTheme with Apple HIG colors
+- [x] Golden image visual regression testing
+- [x] CI workflow with artifact upload
 
-### Phase 1.5: Layout & Composition System (Current Priority)
-The declarative API shown in this README is the target, not the current state. This phase enables it:
+### Phase 2: Dark Theme (Current Priority)
+- [ ] `obsidian_palette` - Dark mode colors
+- [ ] `ObsidianTheme` - Dark theme struct
+- [ ] Theme-aware widget styling
+- [ ] Golden images for dark theme
 
-- [ ] **View trait** - Composable UI elements
-- [ ] **Layout containers** - VStack, HStack, Grid (using Taffy)
-- [ ] **View modifiers** - Padding, Frame, Background, Border
-- [ ] **UI context** - Automatic layout, focus, input routing
-- [ ] **App scaffold** - Simple `App::new().run()` entry point
-- [ ] **Widget adaptation** - Existing widgets implement View
-
-See [docs/LAYOUT_SYSTEM.md](docs/LAYOUT_SYSTEM.md) for the full design.
-
-### Phase 2: Production Widgets
-- [ ] Complete text rendering integration
-- [ ] TextInput with cursor, selection, scroll, IME display
-- [ ] Button with spring animations
-- [ ] Slider with value tooltip
-- [ ] Checkbox with check animation
+### Phase 3: Core Widgets
+- [ ] `checkbox(signal, label)` - Toggle with Signal binding
+- [ ] `slider(signal, min, max)` - Value slider with spring physics
+- [ ] `text_input(signal)` - Text field with IME support
+- [ ] `panel()` - Container with glassmorphism
 - [ ] Full accessibility attributes
 
-### Phase 3: Advanced Widgets
-- [ ] Tooltip (hover hints with delay, positioning, theming)
+### Phase 4: Advanced Widgets
+- [ ] `scroll_view()` - Scrollable container with momentum
+- [ ] `list(items)` - Virtualized list
+- [ ] `tooltip(content)` - Hover tooltip
 - [ ] Dropdown/Select
-- [ ] Tabs
 - [ ] Modal dialogs
-- [ ] Toast notifications
-- [ ] Tree view
-- [ ] Data grid
 
-### Phase 4: Polish
-- [ ] Animation system integration
-- [ ] Comprehensive testing
-- [ ] Performance optimization
-- [ ] Documentation and examples
+### Phase 5: Polish
+- [ ] Material presets for glassmorphism
+- [ ] Shadow presets
+- [ ] Spring animations for all interactions
+- [ ] `MaterialTheme` - Material Design 3
+- [ ] `HighContrastTheme` - WCAG AAA
 
 ## Acknowledgments
 

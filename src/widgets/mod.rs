@@ -48,22 +48,9 @@
 //! ```
 
 // =============================================================================
-// New View-based widgets
+// View-based widgets
 // =============================================================================
 
 mod button_view;
 
 pub use button_view::{button, Button, ButtonTextInfo, ButtonVariant};
-
-// =============================================================================
-// Legacy widgets (to be removed)
-// =============================================================================
-
-pub mod button;
-pub mod label;
-pub mod text_input;
-pub mod slider;
-pub mod panel;
-pub mod scroll_view;
-pub mod checkbox;
-pub mod list;

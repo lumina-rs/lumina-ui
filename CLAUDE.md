@@ -17,24 +17,26 @@ This file provides context for AI assistants working on the Lumina UI project. K
 
 ### Lumina Dependency
 
-Lumina is a local crate at `<workspace>/lumina`. When you need to understand the API:
+Lumina is a local crate at `<workspace>/lumina`. Key high-level APIs:
 
 ```
 <workspace>/lumina/src/
 ├── api/
-│   ├── view.rs      # View struct, builder methods
-│   ├── style.rs     # Style struct, layout/visual properties
-│   ├── state.rs     # Signal, Effect, Computed
-│   └── events.rs    # Event handlers, PointerEvent, KeyEvent
+│   ├── view.rs          # View struct, builder (.text(), .on_click(), etc.)
+│   ├── style.rs         # Style struct (.width(), .background(), etc.)
+│   ├── state.rs         # Signal, Effect, Computed
+│   ├── events.rs        # PointerEvent, KeyEvent, EventResult
+│   └── quad.rs          # Quad (high-level, uses Style)
 ├── layout/
-│   └── mod.rs       # ViewTree, layout computation
-├── compositor/
-│   └── mod.rs       # BackdropConfig, blur effects
+│   ├── view_tree.rs     # ViewTree - layout, events, focus
+│   └── text_measurer.rs # TextMeasurer trait
+├── backend/
+│   └── renderer.rs      # Renderer - frame().quads().present()
 └── text/
-    └── mod.rs       # TextRenderer, GlyphAtlas
+    └── mod.rs           # TextRenderer (used internally by Renderer)
 ```
 
-**Always check the lumina source** for current API signatures - it's co-developed with lumina-ui and may have new features not yet documented.
+**Principle:** Always use the highest-level API. If something doesn't work with high-level APIs, flag it for fixing in Lumina rather than working around with low-level code.
 
 ### Core Mission
 
@@ -104,14 +106,17 @@ These aren't unique insights—every GUI toolkit shares these goals. We're just 
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-**Lumina provides:**
-- **View/ViewTree**: Retained-mode view hierarchy with event dispatch
-- **QuadInstance**: Rounded corners, gradients, shadows, SDF distortion, textures
-- **BackdropConfig/BackdropRegion**: Apple-quality glassmorphism with vibrancy, blur, tint, and rounded corner masking
+**Lumina High-Level APIs (USE THESE):**
+- **Renderer**: Owns GPU, provides `frame().quads().present()` and `text().queue()` APIs
+- **View**: Data struct for UI composition with builder pattern
+- **ViewTree**: Layout computation (`compute_layout_with_text()`), event dispatch, focus management
 - **Signal/Effect/Computed**: Reactive state management
-- **Spring/Spring1D**: Critically-damped spring physics
-- **Layout**: Taffy-based flexbox/grid layout
-- **AccessibilityAttrs**: AccessKit integration
+- **Quad**: High-level quad with Style reference (NOT QuadInstance - that's low-level)
+
+**Lumina Lower-Level APIs (DON'T USE DIRECTLY):**
+- **Compositor**: Borrows GPU - use Renderer instead
+- **QuadInstance**: Raw GPU buffer data - use Quad instead
+- **BackdropConfig**: Material system - access via Style.inline_material or Material
 
 **Lumina UI provides:**
 - Widget functions that return `lumina::View`
@@ -206,34 +211,46 @@ Ask yourself:
 
 ## Architecture
 
+### High-Level Rendering Pipeline
+
+```
+User Application
+     │
+     ├── Build UI: vstack([button("Save").build()]).build() → View
+     │
+     ├── Create tree: ViewTree::new(ui)
+     │
+     ├── Layout: renderer.layout_view_tree(&mut tree, w, h)
+     │
+     └── Render: renderer.frame(clear, time).view_tree(&tree).present()
+```
+
 ### Module Overview
 
 | Module | Purpose | Key Types |
 |--------|---------|-----------|
-| `widget` | Core widget trait and types | `Widget`, `WidgetId`, `WidgetState`, `WidgetResponse` |
-| `memory` | Static buffers for embedded | `StaticVec`, `StaticRenderOutput`, `BufferFullError` |
-| `input/` | Keyboard, mouse, touch, IME handling | `InputState`, `InputEvent`, `KeyCode`, `Modifiers` |
-| `focus/` | Focus tracking and keyboard navigation | `FocusManager`, `FocusDirection`, `Focusable` |
-| `theme/` | Theming system with widget-specific configs | `Theme`, `DefaultTheme`, `ThemeColors`, `*Theme` structs |
-| `widgets/` | Widget implementations | `Button`, `TextInput`, `Label`, `Slider`, `Checkbox`, `Panel`, `List`, `ScrollView` |
+| `widgets/` | Widget functions returning View | `button()`, `checkbox()`, `slider()` |
+| `layout/` | Layout helpers | `vstack()`, `hstack()`, `zstack()`, `spacer()`, `label()` |
+| `theme/` | Color palettes and materials | `frosted_palette`, `obsidian_palette` |
+| `memory` | Static buffers for embedded | `StaticVec`, `StaticRenderOutput` |
 
 ### Design Patterns
 
-1. **Widget Trait**: All widgets implement `Widget` trait with `update()`, `render()`, `accessibility()`
-2. **Input Abstraction**: Platform events → `InputState` → widgets query state, don't process events
-3. **Retained State**: Widgets maintain state between frames; updates return `WidgetResponse`
-4. **Theme Fallbacks**: Widget themes use `Option<Color>` fields that fall back to base theme colors
-5. **Focus Ring Visibility**: Focus ring shown only during keyboard navigation, hidden after mouse interaction
+1. **Widget Functions**: Return `lumina::View` with styling and event handlers
+2. **Builder Pattern**: `button("Label").variant(Primary).disabled(true).build()`
+3. **State via Signals**: `checkbox(&checked_signal, "Label")` binds to reactive state
+4. **Events on Views**: `.on_click(|e| EventResult::Consume)`
+5. **Palette Constants**: `frosted_palette::ACCENT`, `frosted_palette::TEXT_PRIMARY`
+6. **Focus via ViewTree**: `tree.focused()`, `tree.set_focus(view_id)`
 
-### Widget Lifecycle
+### Frame Lifecycle
 
 ```
 Per Frame:
-1. input.begin_frame()           // Clear per-frame state
-2. input.handle_event(...)       // Process platform events
-3. widget.update(&input)         // Returns WidgetResponse
-4. widget.render(&theme)         // Returns WidgetRenderOutput
-5. widget.accessibility()        // Returns AccessibilityAttrs
+1. Rebuild UI if state changed: tree.set_root(build_ui(&state))
+2. Layout: renderer.layout_view_tree(&mut tree, w, h)
+3. Render: renderer.frame(clear, time).view_tree(&tree).present()
+4. Handle events: tree.handle_pointer_event(event, kind)
 ```
 
 ## Embedded Support
@@ -406,37 +423,47 @@ Before marking any text widget complete:
 ### Widget Implementation Pattern
 
 ```rust
-pub struct MyWidget {
-    state: WidgetState,
-    // Widget-specific state...
-}
+use lumina::{View, Style, Color, EventResult, Signal};
+use crate::frosted_palette as palette;
 
-impl Widget for MyWidget {
-    fn state(&self) -> &WidgetState { &self.state }
-    fn state_mut(&mut self) -> &mut WidgetState { &mut self.state }
+/// Creates a toggle widget bound to a Signal.
+pub fn toggle(enabled: &Signal<bool>, label: &str) -> View {
+    let is_on = enabled.get();
 
-    fn update(&mut self, input: &InputState) -> WidgetResponse {
-        // 1. Update hover state from pointer position
-        // 2. Handle press/release
-        // 3. Handle keyboard input if focused
-        // 4. Return response indicating what happened
-    }
-
-    fn render(&self, theme: &dyn Theme) -> WidgetRenderOutput {
-        // 1. Get widget-specific theme config
-        // 2. Build QuadInstance for background/shape
-        // 3. Build TextInstance for labels
-        // 4. Return render output
-    }
-
-    fn accessibility(&self) -> Option<AccessibilityAttrs> {
-        Some(AccessibilityAttrs {
-            role: Role::Button, // or appropriate role
-            label: Some("My Widget".into()),
-            ..Default::default()
+    View::new()
+        .style(Style::new()
+            .flex_direction(FlexDirection::Row)
+            .align(AlignItems::Center)
+            .gap(8.0))
+        .children(vec![
+            // Toggle track
+            View::new()
+                .style(Style::new()
+                    .width(44.0)
+                    .height(24.0)
+                    .corner_radius(12.0)
+                    .background(if is_on { palette::ACCENT } else { palette::SURFACE })),
+            // Label
+            View::new()
+                .text(label)
+                .text_color(palette::TEXT_PRIMARY),
+        ])
+        .role(Role::Switch)
+        .label(label)
+        .on_click({
+            let enabled = enabled.clone();
+            move |_| {
+                enabled.set(!enabled.get());
+                EventResult::Consume
+            }
         })
-    }
 }
+
+// Usage:
+let dark_mode = Signal::new(false);
+let ui = vstack([
+    toggle(&dark_mode, "Dark Mode"),
+]).build();
 ```
 
 ## Current Implementation Status
@@ -509,39 +536,36 @@ impl Widget for MyWidget {
 
 | Document | Purpose |
 |----------|---------|
-| `docs/IMPLEMENTATION_PLAN.md` | Complete architectural redesign plan |
-| `docs/THEME_SPECIFICATION.md` | Exact theme colors, materials, and configurations |
+| `docs/IMPLEMENTATION_PLAN.md` | Lumina API reference for widget development |
+| `docs/THEME_SPECIFICATION.md` | Theme colors, materials, and configurations |
 | `docs/GOLDEN_IMAGE_TESTING.md` | Visual regression testing infrastructure |
-| `docs/LAYOUT_SYSTEM.md` | Original layout design (historical reference) |
 
 ## Key Files
 
 ### Core Files
 | File | Purpose | Status |
 |------|---------|--------|
-| `Cargo.toml` | Dependencies and feature flags | - |
-| `src/lib.rs` | Crate root, public exports, prelude | - |
-| `src/widgets/button.rs` | `button(label) -> View` | Planned |
+| `Cargo.toml` | Dependencies and feature flags | ✅ |
+| `src/lib.rs` | Crate root, public exports, prelude | ✅ |
+| `src/widgets/button_view.rs` | `button(label) -> View` with builder | ✅ |
 | `src/widgets/checkbox.rs` | `checkbox(signal, label) -> View` | Planned |
 | `src/widgets/slider.rs` | `slider(signal, min, max) -> View` | Planned |
 | `src/widgets/text_input.rs` | `text_input(signal) -> View` | Planned |
-| `src/layout/stack.rs` | `vstack()`, `hstack()`, `zstack()` | Planned |
-| `src/theme/frosted.rs` | `FrostedTheme` - light glass | Planned |
-| `src/theme/obsidian.rs` | `ObsidianTheme` - dark vibrancy | Planned |
-| `src/profile/mod.rs` | Performance profiles | Planned |
-| `src/memory.rs` | `StaticVec`, `StaticRenderOutput` for embedded | Existing |
-| `src/input/mod.rs` | `InputState`, `InputEvent`, event handling | Existing |
-| `src/focus/mod.rs` | `FocusManager`, keyboard navigation | Existing |
+| `src/layout/mod.rs` | `vstack()`, `hstack()`, `zstack()`, `spacer()`, `label()` | ✅ |
+| `src/theme/frosted.rs` | `frosted_palette` color constants | ✅ |
+| `src/theme/obsidian.rs` | `obsidian_palette` - dark vibrancy | Planned |
+| `examples/visual_preview.rs` | Golden image generation | ✅ |
+| `tests/golden/mod.rs` | Visual regression tests | ✅ |
 
 ## Widget Reference (Target Architecture)
 
 | Widget Function | Description | Visual Effects | Status |
 |-----------------|-------------|----------------|--------|
-| `button(label)` | Primary, secondary, ghost, danger variants | Spring press, gradients, shadows | Planned |
-| `text_input(signal)` | Full IME, selection, password masking | Focus ring, cursor blink | Planned |
-| `label(text)` | Text display with styling | Text shadows, colors | Planned |
-| `slider(signal, range)` | Value selection with spring physics | Thumb shadow, track gradient | Planned |
+| `button(label)` | Primary, secondary, ghost, danger variants | Hover/press states, focus ring | ✅ |
+| `label(text)` | Text display with styling | Text colors | ✅ |
 | `checkbox(signal, label)` | Toggle with animation | Spring check, focus ring | Planned |
+| `slider(signal, range)` | Value selection with spring physics | Thumb shadow, track gradient | Planned |
+| `text_input(signal)` | Full IME, selection, password masking | Focus ring, cursor blink | Planned |
 | `panel()` | Container with glass effects | Backdrop blur, vibrancy | Planned |
 | `scroll_view()` | Momentum scrolling, auto-hide scrollbar | Fade scrollbar | Planned |
 | `list(items)` | Virtualized for large datasets | Selection highlight | Planned |
@@ -551,25 +575,25 @@ impl Widget for MyWidget {
 
 | Function | Description | Status |
 |----------|-------------|--------|
-| `vstack(children)` | Vertical flexbox layout | Planned |
-| `hstack(children)` | Horizontal flexbox layout | Planned |
-| `zstack(children)` | Overlay/layered layout | Planned |
+| `vstack(children)` | Vertical flexbox layout | ✅ |
+| `hstack(children)` | Horizontal flexbox layout | ✅ |
+| `zstack(children)` | Overlay/layered layout | ✅ |
+| `spacer()` | Flexible space | ✅ |
+| `divider()` | Visual separator | ✅ |
 | `grid(children)` | CSS Grid-style layout | Planned |
-| `spacer()` | Flexible space | Planned |
-| `divider()` | Visual separator | Planned |
 
 ## Theme System
 
 See `docs/THEME_SPECIFICATION.md` for complete theme specifications.
 
-### Available Themes
+### Available Palettes
 
-| Theme | Description | Glassmorphism | Status |
-|-------|-------------|---------------|--------|
-| `FrostedTheme` | Light mode with frosted glass | Frosted glass, thick sidebar | Planned |
-| `ObsidianTheme` | Dark mode with vibrancy | Vibrant dark, blur effects | Planned |
-| `MaterialTheme` | Material Design 3 adaptation | Surface tints | Planned |
-| `HighContrastTheme` | WCAG AAA accessibility | Solid colors only | Planned |
+| Palette | Description | Status |
+|---------|-------------|--------|
+| `frosted_palette` | Light mode Apple HIG colors | ✅ |
+| `obsidian_palette` | Dark mode with vibrancy | Planned |
+| `material_palette` | Material Design 3 adaptation | Planned |
+| `high_contrast_palette` | WCAG AAA accessibility | Planned |
 
 ### Color Palette
 
@@ -607,36 +631,46 @@ See `docs/THEME_SPECIFICATION.md` for complete theme specifications.
 ### Adding a new widget
 
 1. Create `src/widgets/my_widget.rs`
-2. Create a function that returns `lumina::View`:
+2. Create a builder struct and function:
    ```rust
-   pub fn my_widget(signal: &Signal<T>) -> View {
-       View::new()
-           .role(Role::MyRole)
-           .style(my_widget_style())
-           .on_click(...)
+   pub fn my_widget(label: &str) -> MyWidgetBuilder {
+       MyWidgetBuilder::new(label)
+   }
+
+   pub struct MyWidgetBuilder { /* fields */ }
+
+   impl MyWidgetBuilder {
+       pub fn variant(mut self, v: Variant) -> Self { ... }
+       pub fn disabled(mut self, d: bool) -> Self { ... }
+
+       pub fn build(self) -> View {
+           View::new()
+               .style(self.compute_style())
+               .text(&self.label)
+               .role(Role::MyRole)
+               .on_click(|_| EventResult::Consume)
+       }
    }
    ```
-3. Add widget-specific theme configuration to theme module
-4. Export from `src/widgets/mod.rs` and `src/lib.rs`
-5. Add to prelude
-6. Add golden image test
-7. Update this CLAUDE.md file
+3. Export from `src/widgets/mod.rs` and `src/lib.rs`
+4. Add visual preview scene in `examples/visual_preview.rs`
+5. Add golden image test in `tests/golden/`
+6. Update this CLAUDE.md file
 
-### Adding a new theme
+### Adding a new palette
 
-1. Create `src/theme/my_theme.rs`
-2. Implement `Theme` trait with all required methods
-3. Define colors using the `ThemeColors` structure
-4. Define materials using `BackdropConfig` presets
-5. Add to theme exports
-6. Add golden images for new theme
-
-### Adding a new performance profile
-
-1. Add variant to `PerformanceProfile` enum
-2. Configure blur algorithm and downsample factor
-3. Define which effects are enabled/disabled
-4. Add golden images for new profile
+1. Create `src/theme/my_palette.rs`
+2. Define color constants:
+   ```rust
+   pub mod my_palette {
+       use lumina::Color;
+       pub const ACCENT: Color = Color::from_rgb_u8(r, g, b);
+       pub const TEXT_PRIMARY: Color = ...;
+       // etc.
+   }
+   ```
+3. Export from `src/theme/mod.rs` and `src/lib.rs`
+4. Add golden images for new palette
 
 ## Testing Strategy
 
