@@ -34,11 +34,10 @@ use winit::window::{CursorIcon, Window, WindowId};
 /// Creates a primary button with hover/focus/pressed animations.
 fn create_button(text: &str, variant: ButtonVariant, dark_mode: bool) -> View {
     let (bg, hover_bg, pressed_bg, text_color, border_color) = variant.colors(dark_mode);
-    // Use stronger focus ring for better visibility
     let focus_ring = if dark_mode {
-        obsidian_palette::ACCENT.with_alpha(0.8)
+        obsidian_palette::FOCUS_RING
     } else {
-        frosted_palette::ACCENT.with_alpha(0.6)
+        frosted_palette::FOCUS_RING
     };
 
     let base_style = Style::new()

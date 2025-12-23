@@ -50,8 +50,8 @@ pub mod palette {
     pub const TEXT_TERTIARY: Color = Color::from_rgb(0.388, 0.388, 0.4); // #636366
     pub const TEXT_DISABLED: Color = Color::from_rgb(0.282, 0.282, 0.29); // #48484A
 
-    // Backgrounds
-    pub const BACKGROUND: Color = Color::BLACK; // #000000
+    // Backgrounds (soft dark gray, not pure black)
+    pub const BACKGROUND: Color = Color::from_rgb(0.07, 0.07, 0.08); // #121214
     pub const SURFACE: Color = Color::from_rgb(0.11, 0.11, 0.118); // #1C1C1E
     pub const SURFACE_ELEVATED: Color = Color::from_rgb(0.173, 0.173, 0.18); // #2C2C2E
 
@@ -60,8 +60,8 @@ pub mod palette {
     pub const BORDER_FOCUSED: Color = ACCENT;
     pub const DIVIDER: Color = Color::from_rgb(0.22, 0.22, 0.227); // #38383A
 
-    // Focus
-    pub const FOCUS_RING: Color = Color::from_rgba(0.039, 0.518, 1.0, 0.5);
+    // Focus (higher alpha for visibility)
+    pub const FOCUS_RING: Color = Color::from_rgba(0.039, 0.518, 1.0, 0.8);
 
     // Selection
     pub const SELECTION: Color = Color::from_rgba(0.039, 0.518, 1.0, 0.35);
