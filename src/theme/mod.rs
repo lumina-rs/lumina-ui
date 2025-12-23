@@ -9,7 +9,23 @@
 //! | Theme | Description |
 //! |-------|-------------|
 //! | [`FrostedTheme`] | Light mode with Apple-inspired glassmorphism |
+//! | [`ObsidianTheme`] | Dark mode with vibrancy and depth |
 //! | [`DefaultTheme`] | Clean, accessible baseline theme |
+//!
+//! # Choosing a Theme
+//!
+//! ```ignore
+//! use lumina_ui::{FrostedTheme, ObsidianTheme};
+//!
+//! // Light mode
+//! let light = FrostedTheme::new();
+//!
+//! // Dark mode
+//! let dark = ObsidianTheme::new();
+//!
+//! // Use with widgets
+//! let btn = button("Save").theme(&dark).build();
+//! ```
 //!
 //! # Widget-Specific Theming
 //!
@@ -35,8 +51,10 @@
 //! ```
 
 mod frosted;
+mod obsidian;
 
 pub use frosted::{palette as frosted_palette, FrostedTheme};
+pub use obsidian::{palette as obsidian_palette, ObsidianTheme};
 
 use lumina::Color;
 

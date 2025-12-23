@@ -7,11 +7,12 @@
 //!
 //! ```ignore
 //! use lumina_ui::widgets::button;
+//! use lumina_ui::{FrostedTheme, ObsidianTheme};
 //! use lumina::Signal;
 //!
 //! let count = Signal::new(0);
 //!
-//! // Simple button - text is rendered automatically via View.text()
+//! // Simple button (uses FrostedTheme by default)
 //! let btn = button("Click me")
 //!     .build()
 //!     .on_click({
@@ -21,6 +22,12 @@
 //!             EventResult::Consume
 //!         }
 //!     });
+//!
+//! // Dark theme button
+//! let dark = ObsidianTheme::new();
+//! let dark_btn = button("Dark Mode")
+//!     .theme(&dark)
+//!     .build();
 //!
 //! // Styled button with focus ring
 //! let danger_btn = button("Delete")
@@ -34,7 +41,7 @@ use lumina::{Color, Position, Style, View};
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::frosted_palette as palette;
+use crate::theme::{frosted_palette, obsidian_palette, Theme};
 
 // =============================================================================
 // Button Variant
@@ -52,6 +59,102 @@ pub enum ButtonVariant {
     Ghost,
     /// Danger/destructive action - red, warns user of destructive action.
     Danger,
+}
+
+// =============================================================================
+// Theme Colors Snapshot
+// =============================================================================
+
+/// Snapshot of colors extracted from a theme for button rendering.
+///
+/// This avoids storing theme references and enables efficient color lookup.
+#[derive(Debug, Clone)]
+struct ButtonThemeColors {
+    // Accent colors
+    accent: Color,
+    accent_hover: Color,
+    accent_pressed: Color,
+
+    // Text colors
+    text_primary: Color,
+
+    // Semantic
+    error: Color,
+
+    // Interactive overlays
+    hover_overlay: Color,
+    press_overlay: Color,
+
+    // Focus
+    focus_ring: Color,
+
+    // Disabled
+    disabled_bg: Color,
+    disabled_text: Color,
+
+    // Whether this is a dark theme (affects some calculations)
+    is_dark: bool,
+}
+
+impl ButtonThemeColors {
+    /// Creates colors from the frosted (light) theme.
+    fn frosted() -> Self {
+        Self {
+            accent: frosted_palette::ACCENT,
+            accent_hover: frosted_palette::ACCENT_HOVER,
+            accent_pressed: frosted_palette::ACCENT_PRESSED,
+            text_primary: frosted_palette::TEXT_PRIMARY,
+            error: frosted_palette::ERROR,
+            hover_overlay: frosted_palette::HOVER_OVERLAY,
+            press_overlay: frosted_palette::PRESS_OVERLAY,
+            focus_ring: frosted_palette::FOCUS_RING,
+            disabled_bg: frosted_palette::DISABLED_BG,
+            disabled_text: frosted_palette::DISABLED_TEXT,
+            is_dark: false,
+        }
+    }
+
+    /// Creates colors from the obsidian (dark) theme.
+    fn obsidian() -> Self {
+        Self {
+            accent: obsidian_palette::ACCENT,
+            accent_hover: obsidian_palette::ACCENT_HOVER,
+            accent_pressed: obsidian_palette::ACCENT_PRESSED,
+            text_primary: obsidian_palette::TEXT_PRIMARY,
+            error: obsidian_palette::ERROR,
+            hover_overlay: obsidian_palette::HOVER_OVERLAY,
+            press_overlay: obsidian_palette::PRESS_OVERLAY,
+            focus_ring: obsidian_palette::FOCUS_RING,
+            disabled_bg: obsidian_palette::DISABLED_BG,
+            disabled_text: obsidian_palette::DISABLED_TEXT,
+            is_dark: true,
+        }
+    }
+
+    /// Creates colors from any Theme implementation.
+    fn from_theme(theme: &dyn Theme) -> Self {
+        let colors = theme.colors();
+        let button = theme.button();
+
+        // Determine if dark theme by checking background luminance
+        let bg = colors.background;
+        let luminance = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+        let is_dark = luminance < 0.5;
+
+        Self {
+            accent: button.primary_background.unwrap_or(colors.primary),
+            accent_hover: colors.primary, // Darken/lighten based on is_dark would be ideal
+            accent_pressed: colors.primary,
+            text_primary: colors.text,
+            error: colors.error,
+            hover_overlay: colors.hover_overlay,
+            press_overlay: colors.press_overlay,
+            focus_ring: colors.focus_ring,
+            disabled_bg: button.disabled_background.unwrap_or(colors.disabled),
+            disabled_text: button.disabled_text.unwrap_or(colors.text_secondary),
+            is_dark,
+        }
+    }
 }
 
 // =============================================================================
@@ -110,6 +213,16 @@ const FONT_SIZE: f32 = 14.0;
 ///
 /// Use `button("label")` to create a builder, then chain methods to configure
 /// the button, and finally use it as a `View` (it implements `Into<View>`).
+///
+/// # Theme Support
+///
+/// By default, buttons use the Frosted (light) theme. Use `.theme()` to
+/// specify a different theme:
+///
+/// ```ignore
+/// let dark = ObsidianTheme::new();
+/// let btn = button("Save").theme(&dark).build();
+/// ```
 pub struct Button {
     label: String,
     variant: ButtonVariant,
@@ -117,6 +230,7 @@ pub struct Button {
     hovered: bool,
     pressed: bool,
     focused: bool,
+    colors: ButtonThemeColors,
 }
 
 impl Button {
@@ -129,7 +243,39 @@ impl Button {
             hovered: false,
             pressed: false,
             focused: false,
+            colors: ButtonThemeColors::frosted(), // Default to light theme
         }
+    }
+
+    /// Sets the theme for this button.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// use lumina_ui::{button, ObsidianTheme};
+    ///
+    /// let dark = ObsidianTheme::new();
+    /// let btn = button("Save").theme(&dark).build();
+    /// ```
+    pub fn theme(mut self, theme: &dyn Theme) -> Self {
+        self.colors = ButtonThemeColors::from_theme(theme);
+        self
+    }
+
+    /// Uses the dark (Obsidian) theme for this button.
+    ///
+    /// Convenience method equivalent to `.theme(&ObsidianTheme::new())`.
+    pub fn dark(mut self) -> Self {
+        self.colors = ButtonThemeColors::obsidian();
+        self
+    }
+
+    /// Uses the light (Frosted) theme for this button.
+    ///
+    /// This is the default, but can be used explicitly for clarity.
+    pub fn light(mut self) -> Self {
+        self.colors = ButtonThemeColors::frosted();
+        self
     }
 
     /// Sets the button variant (visual style).
@@ -250,8 +396,8 @@ impl Button {
     /// Builds the focus ring as an absolutely positioned child View.
     fn build_focus_ring(&self) -> View {
         let ring_color = match self.variant {
-            ButtonVariant::Danger => palette::ERROR.with_alpha(0.4),
-            _ => palette::FOCUS_RING,
+            ButtonVariant::Danger => self.colors.error.with_alpha(0.4),
+            _ => self.colors.focus_ring,
         };
 
         // Focus ring is slightly larger than button, positioned outside
@@ -277,10 +423,12 @@ impl Button {
 
     /// Computes the colors based on variant and state.
     fn compute_colors(&self) -> (Color, Color, Color, f32) {
+        let colors = &self.colors;
+
         if self.disabled {
             return (
-                palette::DISABLED_BG,
-                palette::DISABLED_TEXT,
+                colors.disabled_bg,
+                colors.disabled_text,
                 Color::TRANSPARENT,
                 0.0,
             );
@@ -289,41 +437,64 @@ impl Button {
         match self.variant {
             ButtonVariant::Primary => {
                 let bg = if self.pressed {
-                    palette::ACCENT_PRESSED
+                    colors.accent_pressed
                 } else if self.hovered {
-                    palette::ACCENT_HOVER
+                    colors.accent_hover
                 } else {
-                    palette::ACCENT
+                    colors.accent
                 };
                 (bg, Color::WHITE, Color::TRANSPARENT, 0.0)
             }
             ButtonVariant::Secondary => {
+                // Secondary uses accent color with alpha for hover/press states
+                let alpha_pressed = if colors.is_dark { 0.2 } else { 0.15 };
+                let alpha_hovered = if colors.is_dark { 0.12 } else { 0.08 };
+
                 let bg = if self.pressed {
-                    Color::from_rgba(0.0, 0.478, 1.0, 0.15)
+                    colors.accent.with_alpha(alpha_pressed)
                 } else if self.hovered {
-                    Color::from_rgba(0.0, 0.478, 1.0, 0.08)
+                    colors.accent.with_alpha(alpha_hovered)
                 } else {
                     Color::TRANSPARENT
                 };
-                (bg, palette::ACCENT, palette::ACCENT, BORDER_WIDTH)
+                (bg, colors.accent, colors.accent, BORDER_WIDTH)
             }
             ButtonVariant::Ghost => {
                 let bg = if self.pressed {
-                    palette::PRESS_OVERLAY
+                    colors.press_overlay
                 } else if self.hovered {
-                    palette::HOVER_OVERLAY
+                    colors.hover_overlay
                 } else {
                     Color::TRANSPARENT
                 };
-                (bg, palette::TEXT_PRIMARY, Color::TRANSPARENT, 0.0)
+                (bg, colors.text_primary, Color::TRANSPARENT, 0.0)
             }
             ButtonVariant::Danger => {
+                // Danger button uses error color, adjusted for hover/press
                 let bg = if self.pressed {
-                    Color::from_rgb(0.8, 0.15, 0.1)
+                    // Darken the error color
+                    Color::from_rgb(
+                        colors.error.r * 0.8,
+                        colors.error.g * 0.8,
+                        colors.error.b * 0.8,
+                    )
                 } else if self.hovered {
-                    Color::from_rgb(0.9, 0.2, 0.15)
+                    // Slightly darken/lighten based on theme
+                    if colors.is_dark {
+                        Color::from_rgb(
+                            (colors.error.r * 1.1).min(1.0),
+                            (colors.error.g * 1.1).min(1.0),
+                            (colors.error.b * 1.1).min(1.0),
+                        )
+                    } else {
+                        Color::from_rgb(
+                            colors.error.r * 0.9,
+                            colors.error.g * 0.9,
+                            colors.error.b * 0.9,
+                        )
+                    }
                 } else {
-                    palette::ERROR
+                    colors.error
                 };
                 (bg, Color::WHITE, Color::TRANSPARENT, 0.0)
             }
@@ -445,5 +616,51 @@ mod tests {
     fn button_label_accessor() {
         let btn = button("My Label");
         assert_eq!(btn.label(), "My Label");
+    }
+
+    #[test]
+    fn button_dark_theme() {
+        use crate::theme::ObsidianTheme;
+
+        let dark = ObsidianTheme::new();
+        let view = button("Dark").theme(&dark).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn button_dark_convenience() {
+        // Test the .dark() convenience method
+        let view = button("Dark").dark().build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn button_light_convenience() {
+        // Test the .light() convenience method (explicit default)
+        let view = button("Light").light().build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn button_theme_affects_colors() {
+        // Test that ghost buttons use text_primary color which differs by theme
+        let light_ghost = button("Ghost").variant(ButtonVariant::Ghost);
+        let dark_ghost = button("Ghost").variant(ButtonVariant::Ghost).dark();
+
+        let light_ghost_info = light_ghost.text_info();
+        let dark_ghost_info = dark_ghost.text_info();
+
+        // Light theme text should be dark (low luminance)
+        let light_lum = 0.2126 * light_ghost_info.color.r
+            + 0.7152 * light_ghost_info.color.g
+            + 0.0722 * light_ghost_info.color.b;
+
+        // Dark theme text should be light (high luminance)
+        let dark_lum = 0.2126 * dark_ghost_info.color.r
+            + 0.7152 * dark_ghost_info.color.g
+            + 0.0722 * dark_ghost_info.color.b;
+
+        assert!(light_lum < 0.5, "Light theme ghost text should be dark");
+        assert!(dark_lum > 0.5, "Dark theme ghost text should be light");
     }
 }

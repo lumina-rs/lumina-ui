@@ -357,13 +357,14 @@ loop {
 - [x] Golden image visual regression testing
 - [x] CI workflow with artifact upload
 
-### Phase 2: Dark Theme (Current Priority)
-- [ ] `obsidian_palette` - Dark mode colors
-- [ ] `ObsidianTheme` - Dark theme struct
-- [ ] Theme-aware widget styling
-- [ ] Golden images for dark theme
+### Phase 2: Dark Theme ✅
+- [x] `obsidian_palette` - Dark mode colors (Apple HIG dark)
+- [x] `ObsidianTheme` - Dark theme struct
+- [x] Theme-aware button: `.theme(&theme)`, `.dark()`, `.light()`
+- [x] Golden images for dark theme (7 scenes)
+- [x] Demo app with dark mode toggle (press D)
 
-### Phase 3: Core Widgets
+### Phase 3: Core Widgets (Current Priority)
 - [ ] `checkbox(signal, label)` - Toggle with Signal binding
 - [ ] `slider(signal, min, max)` - Value slider with spring physics
 - [ ] `text_input(signal)` - Text field with IME support
@@ -380,9 +381,17 @@ loop {
 ### Phase 5: Polish
 - [ ] Material presets for glassmorphism
 - [ ] Shadow presets
-- [ ] Spring animations for all interactions
 - [ ] `MaterialTheme` - Material Design 3
 - [ ] `HighContrastTheme` - WCAG AAA
+
+### Pending: Lumina Compositor Features
+The following features are being implemented in lumina (compositor level):
+- [ ] Declarative hover styles: `View::hover_style(Style)`
+- [ ] Declarative transitions: `View::transition(Transition::spring(...))`
+- [ ] Automatic cursor changes for interactive views
+- [ ] Press/active state animations
+
+Once available in lumina, widgets will use these automatically.
 
 ## Acknowledgments
 

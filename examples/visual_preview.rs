@@ -28,7 +28,7 @@ use lumina::{
 };
 use lumina_ui::layout::{hstack, label, vstack, spacer};
 use lumina_ui::widgets::{button, ButtonVariant};
-use lumina_ui::frosted_palette as palette;
+use lumina_ui::{frosted_palette, obsidian_palette};
 
 const PREVIEW_WIDTH: u32 = 600;
 const PREVIEW_HEIGHT: u32 = 400;
@@ -38,6 +38,8 @@ struct PreviewScene {
     name: &'static str,
     description: &'static str,
     view: View,
+    /// Background color for this scene (light vs dark)
+    background: lumina::Color,
 }
 
 fn main() {
@@ -81,6 +83,7 @@ fn main() {
             &mut text_renderer,
             &mut glyph_atlas,
             scene.view,
+            scene.background,
         ) {
             Ok(pixels) => {
                 let path = preview_dir.join(format!("{}.png", scene.name));
@@ -102,10 +105,15 @@ fn main() {
 
 fn create_scenes() -> Vec<PreviewScene> {
     vec![
+        // ==========================================================================
+        // LIGHT THEME SCENES (Frosted)
+        // ==========================================================================
+
         // Button variants
         PreviewScene {
             name: "button_variants",
             description: "All button variants in a row",
+            background: frosted_palette::BACKGROUND,
             view: centered(
                 hstack([
                     button("Primary").variant(ButtonVariant::Primary).build(),
@@ -122,9 +130,10 @@ fn create_scenes() -> Vec<PreviewScene> {
         PreviewScene {
             name: "button_states",
             description: "Normal, hovered, pressed states",
+            background: frosted_palette::BACKGROUND,
             view: centered(
                 vstack([
-                    label("Button States").font_size(18.0).color(palette::TEXT_PRIMARY).build(),
+                    label("Button States").font_size(18.0).color(frosted_palette::TEXT_PRIMARY).build(),
                     hstack([
                         button("Normal").build(),
                         button("Hovered").hovered(true).build(),
@@ -142,6 +151,7 @@ fn create_scenes() -> Vec<PreviewScene> {
         PreviewScene {
             name: "button_focused",
             description: "Focused button with focus ring",
+            background: frosted_palette::BACKGROUND,
             view: centered(
                 button("Focused Button")
                     .focused(true)
@@ -153,6 +163,7 @@ fn create_scenes() -> Vec<PreviewScene> {
         PreviewScene {
             name: "button_disabled",
             description: "Disabled button states",
+            background: frosted_palette::BACKGROUND,
             view: centered(
                 hstack([
                     button("Disabled Primary")
@@ -173,6 +184,7 @@ fn create_scenes() -> Vec<PreviewScene> {
         PreviewScene {
             name: "layout_vstack",
             description: "Vertical stack layout",
+            background: frosted_palette::BACKGROUND,
             view: centered(
                 vstack([
                     button("Top").build(),
@@ -188,6 +200,7 @@ fn create_scenes() -> Vec<PreviewScene> {
         PreviewScene {
             name: "layout_hstack_spacer",
             description: "Horizontal stack with spacer",
+            background: frosted_palette::BACKGROUND,
             view: vstack([
                 hstack([
                     button("Left").build(),
@@ -204,10 +217,11 @@ fn create_scenes() -> Vec<PreviewScene> {
         PreviewScene {
             name: "text_centering",
             description: "Verify text is vertically centered",
+            background: frosted_palette::BACKGROUND,
             view: centered(
                 vstack([
-                    label("Text Centering Test").font_size(18.0).color(palette::TEXT_PRIMARY).build(),
-                    label("Text should be vertically centered in buttons:").font_size(13.0).color(palette::TEXT_SECONDARY).build(),
+                    label("Text Centering Test").font_size(18.0).color(frosted_palette::TEXT_PRIMARY).build(),
+                    label("Text should be vertically centered in buttons:").font_size(13.0).color(frosted_palette::TEXT_SECONDARY).build(),
                     hstack([
                         button("Ay").build(),  // Has ascenders and descenders
                         button("gj").build(),  // Has descenders
@@ -216,7 +230,7 @@ fn create_scenes() -> Vec<PreviewScene> {
                     ])
                     .gap(8.0)
                     .build(),
-                    label("Button height should be 36px, not larger").font_size(13.0).color(palette::TEXT_SECONDARY).build(),
+                    label("Button height should be 36px, not larger").font_size(13.0).color(frosted_palette::TEXT_SECONDARY).build(),
                 ])
                 .gap(12.0)
                 .build()
@@ -227,8 +241,9 @@ fn create_scenes() -> Vec<PreviewScene> {
         PreviewScene {
             name: "demo_layout",
             description: "Demo app layout",
+            background: frosted_palette::BACKGROUND,
             view: vstack([
-                label("Lumina UI Demo").font_size(24.0).color(palette::TEXT_PRIMARY).build(),
+                label("Lumina UI Demo").font_size(24.0).color(frosted_palette::TEXT_PRIMARY).build(),
                 hstack([
                     button("Primary").variant(ButtonVariant::Primary).build(),
                     button("Secondary").variant(ButtonVariant::Secondary).build(),
@@ -238,17 +253,182 @@ fn create_scenes() -> Vec<PreviewScene> {
                 .gap(12.0)
                 .build(),
                 spacer().min(16.0).into(),
-                label("Clicks: 0").font_size(16.0).color(palette::TEXT_PRIMARY).build(),
+                label("Clicks: 0").font_size(16.0).color(frosted_palette::TEXT_PRIMARY).build(),
                 spacer().into(),
                 vstack([
-                    label("Tab / Arrow keys: Navigate buttons").font_size(13.0).color(palette::TEXT_SECONDARY).build(),
-                    label("Enter / Space: Click focused button").font_size(13.0).color(palette::TEXT_SECONDARY).build(),
+                    label("Tab / Arrow keys: Navigate buttons").font_size(13.0).color(frosted_palette::TEXT_SECONDARY).build(),
+                    label("Enter / Space: Click focused button").font_size(13.0).color(frosted_palette::TEXT_SECONDARY).build(),
                 ])
                 .gap(4.0)
                 .build(),
             ])
             .gap(8.0)
             .padding(32.0)
+            .build(),
+        },
+
+        // ==========================================================================
+        // DARK THEME SCENES (Obsidian)
+        // ==========================================================================
+
+        // Dark button variants
+        PreviewScene {
+            name: "dark_button_variants",
+            description: "Dark theme button variants",
+            background: obsidian_palette::BACKGROUND,
+            view: centered(
+                hstack([
+                    button("Primary").dark().variant(ButtonVariant::Primary).build(),
+                    button("Secondary").dark().variant(ButtonVariant::Secondary).build(),
+                    button("Ghost").dark().variant(ButtonVariant::Ghost).build(),
+                    button("Danger").dark().variant(ButtonVariant::Danger).build(),
+                ])
+                .gap(12.0)
+                .build()
+            ),
+        },
+
+        // Dark button states
+        PreviewScene {
+            name: "dark_button_states",
+            description: "Dark theme hover/pressed states",
+            background: obsidian_palette::BACKGROUND,
+            view: centered(
+                vstack([
+                    label("Button States (Dark)").font_size(18.0).color(obsidian_palette::TEXT_PRIMARY).build(),
+                    hstack([
+                        button("Normal").dark().build(),
+                        button("Hovered").dark().hovered(true).build(),
+                        button("Pressed").dark().pressed(true).build(),
+                    ])
+                    .gap(12.0)
+                    .build(),
+                ])
+                .gap(16.0)
+                .build()
+            ),
+        },
+
+        // Dark button with focus
+        PreviewScene {
+            name: "dark_button_focused",
+            description: "Dark theme focused button",
+            background: obsidian_palette::BACKGROUND,
+            view: centered(
+                button("Focused Button")
+                    .dark()
+                    .focused(true)
+                    .build()
+            ),
+        },
+
+        // Dark disabled buttons
+        PreviewScene {
+            name: "dark_button_disabled",
+            description: "Dark theme disabled states",
+            background: obsidian_palette::BACKGROUND,
+            view: centered(
+                hstack([
+                    button("Disabled Primary")
+                        .dark()
+                        .variant(ButtonVariant::Primary)
+                        .disabled(true)
+                        .build(),
+                    button("Disabled Secondary")
+                        .dark()
+                        .variant(ButtonVariant::Secondary)
+                        .disabled(true)
+                        .build(),
+                ])
+                .gap(12.0)
+                .build()
+            ),
+        },
+
+        // Dark text centering
+        PreviewScene {
+            name: "dark_text_centering",
+            description: "Dark theme text centering",
+            background: obsidian_palette::BACKGROUND,
+            view: centered(
+                vstack([
+                    label("Text Centering (Dark)").font_size(18.0).color(obsidian_palette::TEXT_PRIMARY).build(),
+                    hstack([
+                        button("Ay").dark().build(),
+                        button("gj").dark().build(),
+                        button("MI").dark().build(),
+                        button("ace").dark().build(),
+                    ])
+                    .gap(8.0)
+                    .build(),
+                ])
+                .gap(12.0)
+                .build()
+            ),
+        },
+
+        // Dark demo layout
+        PreviewScene {
+            name: "dark_demo_layout",
+            description: "Dark theme demo layout",
+            background: obsidian_palette::BACKGROUND,
+            view: vstack([
+                label("Lumina UI Demo (Dark)").font_size(24.0).color(obsidian_palette::TEXT_PRIMARY).build(),
+                hstack([
+                    button("Primary").dark().variant(ButtonVariant::Primary).build(),
+                    button("Secondary").dark().variant(ButtonVariant::Secondary).build(),
+                    button("Ghost").dark().variant(ButtonVariant::Ghost).build(),
+                    button("Danger").dark().variant(ButtonVariant::Danger).build(),
+                ])
+                .gap(12.0)
+                .build(),
+                spacer().min(16.0).into(),
+                label("Clicks: 0").font_size(16.0).color(obsidian_palette::TEXT_PRIMARY).build(),
+                spacer().into(),
+                vstack([
+                    label("Tab / Arrow keys: Navigate buttons").font_size(13.0).color(obsidian_palette::TEXT_SECONDARY).build(),
+                    label("Enter / Space: Click focused button").font_size(13.0).color(obsidian_palette::TEXT_SECONDARY).build(),
+                ])
+                .gap(4.0)
+                .build(),
+            ])
+            .gap(8.0)
+            .padding(32.0)
+            .build(),
+        },
+
+        // ==========================================================================
+        // COMPARISON SCENE
+        // ==========================================================================
+
+        // Side by side comparison (on neutral gray)
+        PreviewScene {
+            name: "theme_comparison",
+            description: "Light vs dark side by side",
+            background: lumina::Color::from_rgb(0.5, 0.5, 0.5), // Neutral gray
+            view: hstack([
+                // Light theme buttons
+                vstack([
+                    label("Frosted (Light)").font_size(14.0).color(frosted_palette::TEXT_PRIMARY).build(),
+                    button("Primary").light().build(),
+                    button("Ghost").light().variant(ButtonVariant::Ghost).build(),
+                ])
+                .gap(8.0)
+                .padding(16.0)
+                .build(),
+
+                // Dark theme buttons
+                vstack([
+                    label("Obsidian (Dark)").font_size(14.0).color(obsidian_palette::TEXT_PRIMARY).build(),
+                    button("Primary").dark().build(),
+                    button("Ghost").dark().variant(ButtonVariant::Ghost).build(),
+                ])
+                .gap(8.0)
+                .padding(16.0)
+                .build(),
+            ])
+            .gap(32.0)
+            .center()
             .build(),
         },
     ]
@@ -268,8 +448,9 @@ fn render_scene(
     text_renderer: &mut TextRenderer,
     glyph_atlas: &mut GlyphAtlas,
     view: View,
+    background: lumina::Color,
 ) -> Result<Vec<u8>, String> {
-    let mut tree = ViewTree::new(view);
+    let mut tree = ViewTree::new(view).map_err(|e| e.to_string())?;
 
     // Compute layout WITH text measurement
     tree.compute_layout_with_text(
@@ -289,16 +470,19 @@ fn render_scene(
         context.queue(),
     );
 
-    // Clear color (light background)
+    // Clear color from scene background
     let clear_color = wgpu::Color {
-        r: palette::BACKGROUND.r as f64,
-        g: palette::BACKGROUND.g as f64,
-        b: palette::BACKGROUND.b as f64,
+        r: background.r as f64,
+        g: background.g as f64,
+        b: background.b as f64,
         a: 1.0,
     };
 
+    // Convert high-level Quads to GPU instances
+    let instances: Vec<lumina::QuadInstance> = quads.into_iter().map(Into::into).collect();
+
     // Render quads first (with clear)
-    context.render(&quads, clear_color);
+    context.render(&instances, clear_color);
 
     // Render text on top (without clear, preserving quads)
     if !text_instances.is_empty() {

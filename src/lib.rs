@@ -52,7 +52,7 @@
 
 // Theming system
 pub mod theme;
-pub use theme::{frosted_palette, FrostedTheme};
+pub use theme::{frosted_palette, obsidian_palette, FrostedTheme, ObsidianTheme};
 
 // Layout helpers
 pub mod layout;
@@ -75,7 +75,7 @@ pub mod prelude {
 
     pub use crate::{
         // Theming
-        frosted_palette, FrostedTheme,
+        frosted_palette, obsidian_palette, FrostedTheme, ObsidianTheme,
         // View-based widgets
         button, Button, ButtonVariant,
         // Layout helpers
