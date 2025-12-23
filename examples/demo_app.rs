@@ -40,12 +40,20 @@ fn create_button(text: &str, variant: ButtonVariant, dark_mode: bool) -> View {
         frosted_palette::FOCUS_RING
     };
 
+    // Calculate approximate min width based on text length
+    // This is a workaround for text wrapping issue - should be fixed in Lumina
+    let approx_char_width = 8.0; // ~8px per char at 14px font
+    let text_width = text.len() as f32 * approx_char_width;
+    let min_width = text_width + 32.0; // + horizontal padding
+
     let base_style = Style::new()
         .height(36.0)
+        .min_width(min_width)
         .padding_edges(8.0, 16.0, 8.0, 16.0)
         .background(bg)
         .corner_radius(8.0)
         .border(variant.border_width(), border_color)
+        .flex_shrink(0.0)
         .center();
 
     View::new()
