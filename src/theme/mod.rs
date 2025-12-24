@@ -200,6 +200,57 @@ impl Default for ThemeAnimation {
     }
 }
 
+/// Focus ring style configuration.
+///
+/// Controls the appearance of keyboard focus indicators across widgets.
+/// Focus rings are critical for accessibility, making it clear which
+/// element has keyboard focus.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::theme::FocusRingTheme;
+/// use lumina::Color;
+///
+/// let focus = FocusRingTheme {
+///     width: 3.0,
+///     offset: 2.0,
+///     color: Color::from_hex(0x007AFF).with_alpha(0.5),
+///     corner_radius_offset: 2.0,
+///     ..Default::default()
+/// };
+/// ```
+#[derive(Debug, Clone)]
+pub struct FocusRingTheme {
+    /// Width of the focus ring border.
+    pub width: f32,
+    /// Offset from the element edge (positive = outward).
+    pub offset: f32,
+    /// Color of the focus ring.
+    pub color: Color,
+    /// Additional corner radius added to the element's radius.
+    /// The focus ring's corner radius = element radius + this offset.
+    pub corner_radius_offset: f32,
+    /// Color for destructive/danger elements (e.g., delete buttons).
+    pub danger_color: Color,
+    /// Whether focus ring should only show on keyboard navigation.
+    /// When true, clicking an element won't show the focus ring.
+    pub keyboard_only: bool,
+}
+
+impl Default for FocusRingTheme {
+    fn default() -> Self {
+        Self {
+            width: 3.0,
+            offset: 2.0,
+            color: Color::from_hex(0x007AFF).with_alpha(0.5),
+            corner_radius_offset: 2.0,
+            danger_color: Color::from_hex(0xFF3B30).with_alpha(0.4),
+            keyboard_only: true,
+        }
+    }
+}
+
 // =============================================================================
 // Widget-Specific Theme Configurations
 // =============================================================================
@@ -560,6 +611,9 @@ pub trait Theme {
     /// Get animation timing.
     fn animation(&self) -> &ThemeAnimation;
 
+    /// Get focus ring configuration.
+    fn focus_ring(&self) -> &FocusRingTheme;
+
     // =========================================================================
     // Widget-Specific Theme Accessors
     // =========================================================================
@@ -619,12 +673,12 @@ pub trait Theme {
 
     /// Focus ring width.
     fn focus_ring_width(&self) -> f32 {
-        2.0
+        self.focus_ring().width
     }
 
     /// Focus ring offset from element.
     fn focus_ring_offset(&self) -> f32 {
-        2.0
+        self.focus_ring().offset
     }
 }
 
@@ -658,6 +712,8 @@ pub struct DefaultTheme {
     pub radii: ThemeRadii,
     /// Animation timing.
     pub animation: ThemeAnimation,
+    /// Focus ring configuration.
+    pub focus_ring: FocusRingTheme,
     /// Button widget configuration.
     pub button: ButtonTheme,
     /// Text input widget configuration.
@@ -721,6 +777,10 @@ impl Theme for DefaultTheme {
 
     fn animation(&self) -> &ThemeAnimation {
         &self.animation
+    }
+
+    fn focus_ring(&self) -> &FocusRingTheme {
+        &self.focus_ring
     }
 
     fn button(&self) -> &ButtonTheme {

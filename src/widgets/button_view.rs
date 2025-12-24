@@ -36,7 +36,7 @@
 //!     .build();
 //! ```
 
-use lumina::{Color, Position, Style, View};
+use lumina::{Color, Position, Style, TextOverflow, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -231,6 +231,7 @@ pub struct Button {
     pressed: bool,
     focused: bool,
     colors: ButtonThemeColors,
+    overflow: TextOverflow,
 }
 
 impl Button {
@@ -244,6 +245,7 @@ impl Button {
             pressed: false,
             focused: false,
             colors: ButtonThemeColors::frosted(), // Default to light theme
+            overflow: TextOverflow::Clip,
         }
     }
 
@@ -314,6 +316,21 @@ impl Button {
         self
     }
 
+    /// Sets the text overflow behavior for the button label.
+    ///
+    /// Useful when buttons have a fixed width constraint.
+    pub fn overflow(mut self, overflow: TextOverflow) -> Self {
+        self.overflow = overflow;
+        self
+    }
+
+    /// Truncates the button label with ellipsis ("...") when it overflows.
+    ///
+    /// Shorthand for `.overflow(TextOverflow::Ellipsis)`.
+    pub fn truncate(self) -> Self {
+        self.overflow(TextOverflow::Ellipsis)
+    }
+
     /// Returns the label text.
     pub fn label(&self) -> &str {
         &self.label
@@ -372,6 +389,7 @@ impl Button {
             .line_height(FONT_SIZE * 1.2)
             .text_color(text_color)
             .text_centered()
+            .text_overflow(self.overflow)
             .role(Role::Button)
             .label(&self.label)
             .a11y_disabled(self.disabled);
@@ -383,7 +401,8 @@ impl Button {
             .font_size(FONT_SIZE)
             .line_height(FONT_SIZE * 1.2)
             .text_color(text_color)
-            .text_centered();
+            .text_centered()
+            .text_overflow(self.overflow);
 
         // Add focus ring as child when focused
         if self.focused && !self.disabled {
@@ -662,5 +681,20 @@ mod tests {
 
         assert!(light_lum < 0.5, "Light theme ghost text should be dark");
         assert!(dark_lum > 0.5, "Dark theme ghost text should be light");
+    }
+
+    #[test]
+    fn button_truncate() {
+        let view = button("Very Long Button Label").truncate().build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn button_overflow() {
+        use lumina::TextOverflow;
+        let view = button("Overflow")
+            .overflow(TextOverflow::Ellipsis)
+            .build();
+        let _ = view.id();
     }
 }

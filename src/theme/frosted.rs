@@ -19,8 +19,9 @@
 use lumina::Color;
 
 use super::{
-    ButtonTheme, CheckboxTheme, LabelTheme, ListTheme, PanelTheme, ScrollViewTheme, SliderTheme,
-    TextInputTheme, Theme, ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing,
+    ButtonTheme, CheckboxTheme, FocusRingTheme, LabelTheme, ListTheme, PanelTheme,
+    ScrollViewTheme, SliderTheme, TextInputTheme, Theme, ThemeAnimation, ThemeColors, ThemeRadii,
+    ThemeSpacing,
 };
 
 /// Frosted theme color palette - Apple HIG light mode.
@@ -89,6 +90,7 @@ pub struct FrostedTheme {
     spacing: ThemeSpacing,
     radii: ThemeRadii,
     animation: ThemeAnimation,
+    focus_ring: FocusRingTheme,
     button: ButtonTheme,
     text_input: TextInputTheme,
     checkbox: CheckboxTheme,
@@ -147,6 +149,14 @@ impl FrostedTheme {
                 slow: 0.3,
                 spring_stiffness: 300.0,
                 spring_damping: 1.0, // Critically damped
+            },
+            focus_ring: FocusRingTheme {
+                width: 3.0,
+                offset: 2.0,
+                color: palette::FOCUS_RING,
+                corner_radius_offset: 2.0,
+                danger_color: palette::ERROR.with_alpha(0.4),
+                keyboard_only: true,
             },
             button: ButtonTheme {
                 height: 36.0,
@@ -279,6 +289,10 @@ impl Theme for FrostedTheme {
         &self.animation
     }
 
+    fn focus_ring(&self) -> &FocusRingTheme {
+        &self.focus_ring
+    }
+
     fn button(&self) -> &ButtonTheme {
         &self.button
     }
@@ -309,14 +323,6 @@ impl Theme for FrostedTheme {
 
     fn scroll_view(&self) -> &ScrollViewTheme {
         &self.scroll_view
-    }
-
-    fn focus_ring_width(&self) -> f32 {
-        3.0
-    }
-
-    fn focus_ring_offset(&self) -> f32 {
-        2.0
     }
 }
 

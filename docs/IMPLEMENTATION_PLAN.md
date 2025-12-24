@@ -29,22 +29,24 @@ These features bridge the gap between basic rendering and a usable UI toolkit.
 
 ### Phase 2.7: Text Display Features ✅
 **Goal**: Production-ready text display with truncation and overflow handling.
-**Status**: Lumina now provides all primitives - ready for widget integration.
+**Status**: Complete
 
 Lumina now provides:
 - [x] `TextOverflow` enum: `Clip`, `Ellipsis`, `MiddleEllipsis`, `Wrap { max_lines }`
 - [x] View API: `.text_overflow()`, `.text_wrap()`
 
-lumina-ui integration needed:
-- [ ] **Label Widget**: Expose truncation options in `label()` builder
-- [ ] **Button Widget**: Apply truncation to button labels with fixed width
+lumina-ui integration:
+- [x] **Label Widget**: `.truncate()`, `.truncate_middle()`, `.wrap(max_lines)`, `.overflow(TextOverflow)`
+- [x] **Button Widget**: `.truncate()`, `.overflow(TextOverflow)` for constrained-width buttons
 
-### Phase 2.8: Focus Management Enhancements
+### Phase 2.8: Focus Management Enhancements ✅
 **Goal**: Complete focus system with custom tab order and styled focus rings.
+**Status**: Partially Complete (tab order blocked on Lumina)
 
-- [ ] **Custom Tab Order**: `FocusManager::set_tab_index` and widget builder `.tab_index(i32)`
-- [ ] **Focus Groups**: Spatial navigation (arrow keys) within groups
-- [ ] **Custom Focus Rings**: `FocusRingStyle` in theme and per-widget overrides
+- [x] **FocusRingTheme**: Theme struct for focus ring customization (width, offset, color, corner_radius_offset, danger_color, keyboard_only)
+- [x] **Theme Integration**: `focus_ring()` method on Theme trait, integrated into FrostedTheme and ObsidianTheme
+- [ ] **Custom Tab Order**: Blocked - requires Lumina ViewTree `tab_index` support
+- [ ] **Focus Groups**: Blocked - requires Lumina ViewTree spatial navigation support
 
 ### Phase 2.9: Scroll Container
 **Goal**: Production-ready scrollable container with inertial scrolling and momentum physics.
@@ -170,6 +172,8 @@ Features still pending in Lumina:
 |---------|--------|--------------|
 | Z-Ordering / Overlays | Pending | Tooltips, Modals, Dropdowns |
 | Clipping | Pending | ScrollView content clipping |
+| Tab Index | Pending | Custom focus order in ViewTree |
+| Focus Groups | Pending | Spatial navigation with arrow keys |
 
 ---
 

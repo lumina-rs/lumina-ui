@@ -22,7 +22,7 @@
 //! ]).padding(16.0).gap(12.0);
 //! ```
 
-use lumina::{AlignItems, Color, FlexDirection, JustifyContent, Style, View};
+use lumina::{AlignItems, Color, FlexDirection, JustifyContent, Style, TextOverflow, View};
 
 // =============================================================================
 // Stack Builders
@@ -367,12 +367,38 @@ impl From<Divider> for View {
 ///
 /// Creates a View with text content. Lumina handles text measurement
 /// and positioning during layout.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::layout::label;
+/// use lumina::TextOverflow;
+///
+/// // Simple label
+/// let title = label("Hello World").build();
+///
+/// // Truncated label with ellipsis
+/// let truncated = label("This is a very long text that might overflow")
+///     .truncate()
+///     .build();
+///
+/// // Label with custom overflow behavior
+/// let middle = label("path/to/some/very/long/filename.txt")
+///     .overflow(TextOverflow::MiddleEllipsis)
+///     .build();
+///
+/// // Wrapped label with max lines
+/// let wrapped = label("Multi-line text that wraps")
+///     .wrap(Some(3))
+///     .build();
+/// ```
 pub struct Label {
     text: String,
     font_size: f32,
     color: Option<Color>,
     line_height: Option<f32>,
     centered: bool,
+    overflow: TextOverflow,
 }
 
 impl Label {
@@ -384,6 +410,7 @@ impl Label {
             color: None,
             line_height: None,
             centered: false,
+            overflow: TextOverflow::Clip,
         }
     }
 
@@ -411,6 +438,39 @@ impl Label {
         self
     }
 
+    /// Sets the text overflow behavior.
+    ///
+    /// Controls what happens when text exceeds the available space.
+    pub fn overflow(mut self, overflow: TextOverflow) -> Self {
+        self.overflow = overflow;
+        self
+    }
+
+    /// Truncates text with ellipsis ("...") when it overflows.
+    ///
+    /// Shorthand for `.overflow(TextOverflow::Ellipsis)`.
+    pub fn truncate(self) -> Self {
+        self.overflow(TextOverflow::Ellipsis)
+    }
+
+    /// Truncates text with ellipsis in the middle.
+    ///
+    /// Useful for paths or filenames where the end is important.
+    /// Shorthand for `.overflow(TextOverflow::MiddleEllipsis)`.
+    pub fn truncate_middle(self) -> Self {
+        self.overflow(TextOverflow::MiddleEllipsis)
+    }
+
+    /// Enables text wrapping with an optional line limit.
+    ///
+    /// # Arguments
+    ///
+    /// * `max_lines` - Maximum number of lines, or `None` for unlimited.
+    pub fn wrap(mut self, max_lines: Option<u32>) -> Self {
+        self.overflow = TextOverflow::Wrap { max_lines };
+        self
+    }
+
     /// Builds the label as a View.
     pub fn build(self) -> View {
         // Default line height to 1.2x font size for tight layout
@@ -419,7 +479,8 @@ impl Label {
         let mut view = View::new()
             .text(&self.text)
             .font_size(self.font_size)
-            .line_height(line_height);
+            .line_height(line_height)
+            .text_overflow(self.overflow);
 
         if let Some(color) = self.color {
             view = view.text_color(color);
@@ -623,5 +684,35 @@ mod tests {
     #[test]
     fn label_converts_to_view() {
         let _: View = label("Convert").into();
+    }
+
+    #[test]
+    fn label_truncate() {
+        let view = label("Truncated").truncate().build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn label_truncate_middle() {
+        let view = label("path/to/file.txt").truncate_middle().build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn label_wrap() {
+        let view = label("Wrapped text").wrap(Some(3)).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn label_wrap_unlimited() {
+        let view = label("Wrapped text").wrap(None).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn label_overflow() {
+        let view = label("Ellipsis").overflow(TextOverflow::Ellipsis).build();
+        let _ = view.id();
     }
 }
