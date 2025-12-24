@@ -50,13 +50,19 @@ lumina-ui integration:
 
 ### Phase 2.9: Scroll Container
 **Goal**: Production-ready scrollable container with inertial scrolling and momentum physics.
-**Status**: Unblocked (Lumina clipping now available)
+**Status**: Unblocked (Lumina clipping and hit-testing now available)
 
+Lumina now provides:
+- [x] Scissor rect clipping for text and quads
+- [x] `Overflow::Hidden` style property
+- [x] Hit-testing for scroll position tracking
+- [x] Coordinate space conversion helpers
+
+lumina-ui integration needed:
 - [ ] **View-based ScrollView**: Migrate from Widget trait to View-based implementation
 - [ ] **Inertial Scrolling**: Calculate velocity from input events (accumulate impulse) rather than direct offset mapping
 - [ ] **Physics**: Momentum decay and friction logic for "modern UI" feel
 - [ ] **Scrollbars**: Auto-hiding, themable scrollbars with `ScrollViewTheme`
-- [ ] **Clipping**: Use Lumina's clipping to hide overflow content
 - [ ] **Interaction**: Drag to scroll, mouse wheel support
 - [ ] **API**: `scroll_view(content).bounce(bool).snap_to_items(bool)`
 
@@ -83,23 +89,63 @@ lumina-ui integration needed:
 
 ### Phase 3.1.1: TextInput Foundation ✅ (Lumina ready)
 **Goal**: Full-featured text input with selection and editing.
-**Status**: Lumina now provides all text editing primitives.
+**Status**: Lumina now provides **complete native text parity** (11 phases complete).
 
-Lumina now provides:
+Lumina provides comprehensive text editing infrastructure:
+
+**Hit-Testing & Cursor Positioning:**
+- [x] `TextRenderer::hit_test()` - click position to cursor index
+- [x] `TextRenderer::get_cursor_pos()` - cursor index to (x, y, height)
 - [x] `TextCursor`, `CursorAffinity` - cursor position and affinity
-- [x] `TextSelection` - selection state
+
+**Selection & Navigation:**
+- [x] `TextSelection` - selection state with anchor/active
 - [x] Selection expansion: `expand_selection()` with `SelectionGranularity` (Character, Word, Line, Paragraph)
 - [x] Cursor navigation: `next_grapheme`, `prev_grapheme`, `next_word`, `prev_word`, `line_start`, `line_end`
 - [x] Boundary detection: `find_word_boundaries`, `find_line_boundaries`, `find_paragraph_boundaries`
-- [x] Grapheme-aware movement: `grapheme_at`
-- [x] IME events: `ImeEvent`, `ImeState`, `PreeditStyle`
+- [x] Vertical cursor movement: `cursor_up`, `cursor_down` with X affinity preservation
+- [x] `TextRenderer::get_selection_rects()` - selection highlight rectangles
+
+**Platform-Aware Keyboard Shortcuts:**
+- [x] `TextEditAction` enum - all text editing actions (movement, selection, deletion, clipboard, undo)
+- [x] `match_text_edit_action()` - maps key events to actions
+- [x] Platform-aware modifiers: Cmd on macOS, Ctrl on Linux/Windows
+- [x] Word movement: Option+Arrow (macOS), Ctrl+Arrow (Linux/Windows)
+- [x] Line start/end, document start/end shortcuts
+
+**Clipboard Integration:**
+- [x] `Clipboard` - cross-platform clipboard access (arboard-based)
+- [x] `TextClipboard` trait - copy, cut, paste for text buffers
+- [x] `EditableText` - editable text buffer with selection
+- [x] Rich text HTML clipboard: `RichText::to_html()`
+- [x] WASM support via Browser Clipboard API
+
+**IME Integration:**
+- [x] `TextField` struct - complete text field with IME support
+- [x] `ImeEvent`, `ImeState`, `PreeditStyle` - composition handling
+- [x] `create_buffer_with_preedit()` - preedit rendering
+- [x] `get_preedit_underline_rects()`, `get_preedit_cursor_pos()` - preedit visuals
+- [x] CJK input support (Japanese, Chinese, Korean tested)
+
+**Undo/Redo:**
+- [x] `UndoManager` - command-pattern undo stack with history limit
+- [x] `EditCommand` trait - `InsertText`, `DeleteText`, `ReplaceSelection`
+- [x] Automatic grouping: consecutive characters merge, space/punctuation breaks groups
+- [x] Timeout-based grouping (500ms default)
+- [x] TextField integration: `undo()`, `redo()`, `can_undo()`, `can_redo()`
+
+**Text Accessibility:**
+- [x] `TextAnnouncer` - screen reader announcements for cursor/selection changes
+- [x] `AccessibilityAttrs` - text_selection, editable, multiline, placeholder
+- [x] AccessKit integration for VoiceOver/NVDA/Narrator
+- [x] WASM/ARIA support: aria-multiline, aria-placeholder, contenteditable
 
 lumina-ui integration needed:
-- [ ] **TextInput widget**: Compose cursor, selection, and editing into a widget
-- [ ] **Selection rendering**: Visual selection highlight
-- [ ] **Cursor rendering**: Blinking cursor with proper positioning
-- [ ] **Keyboard shortcuts**: Ctrl+A, Ctrl+C, Ctrl+V, etc.
-- [ ] **IME composition display**: Underlined preedit text
+- [ ] **TextInput widget**: Compose `TextField` + rendering into a View-based widget
+- [ ] **Selection rendering**: Use `get_selection_rects()` with theme colors
+- [ ] **Cursor rendering**: Blinking cursor with `get_cursor_pos()`
+- [ ] **Focus integration**: Request focus, show/hide cursor on focus change
+- [ ] **Theme integration**: Selection color, cursor color, placeholder styling
 
 ### Phase 3.5: Form Validation
 **Goal**: Declarative validation for form inputs.
@@ -128,13 +174,25 @@ lumina-ui integration needed:
 - [ ] **RichTextLabel widget**: `rich_label(RichText) -> View` helper function
 - [ ] **Theme integration**: Default styles for rich text that respect current theme
 
-### Phase 3.7: Tooltip System
-**Goal**: Contextual help that appears on hover.
-**Dependency**: Lumina Z-ordering (Phase 15A.3)
+### Phase 3.7: Overlay System & Tooltips
+**Goal**: Overlay infrastructure for tooltips, modals, and dropdowns.
+**Status**: Unblocked (Lumina provides `Style::z_index()` for render ordering)
 
-- [ ] **TooltipManager**: Global state for active tooltip, delay, and positioning
-- [ ] **Widget API**: `.tooltip(text)` and `.tooltip_rich(content)`
-- [ ] **Rendering**: Overlay rendering with animations
+> **See**: [OVERLAY_IMPLEMENTATION_PLAN.md](./OVERLAY_IMPLEMENTATION_PLAN.md) for detailed design decisions and implementation phases (~810 LOC).
+
+Lumina provides:
+- [x] `Style::z_index(f32)` - z-order for views (higher renders on top)
+- [x] ViewTree quad sorting by z_index (stable sort preserves tree order)
+- [x] `Transition` presets for animations (SNAPPY, SMOOTH, BOUNCY)
+- [x] `BackdropRegion` for blur effects
+
+lumina-ui needs to build:
+- [ ] **OverlayManager**: Parallel to ViewTree, owns `Vec<OverlayEntry>`, intercepts events
+- [ ] **Positioning**: `Alignment` enum (12 positions), auto-flip, arrow support
+- [ ] **Animations**: Enter/exit transitions (fade + scale, ~150ms)
+- [ ] **ModalBackdrop**: Scrim (default) or blur opt-in
+- [ ] **Convenience API**: `tooltip()`, `dropdown()`, `modal()` builders
+- [ ] **Focus trapping**: Tab cycles within modal, restore on close
 
 ### Other Advanced Widgets
 - [ ] **List**: Virtualized list implementation
@@ -165,23 +223,42 @@ Features previously blocked on Lumina that are **now available**:
 | Rich Text (`RichText`, `TextSpan`, `SpanStyle`) | ✅ Available | Full support for styled spans |
 | Text Overflow (`Clip`, `Ellipsis`, `MiddleEllipsis`, `Wrap`) | ✅ Available | Via View API |
 | Text Effects (`TextShadow`, `TextOutline`) | ✅ Available | Via View API |
-| Text Editing Primitives | ✅ Available | Cursor, selection, boundaries |
 | Interactive Styles | ✅ Available | `.hover_style()`, `.pressed_style()`, etc. |
 | Transitions | ✅ Available | Spring-based with presets |
+| Clipping / Scissor Rects | ✅ Available | Enables ScrollView content clipping |
 
-Features still pending in Lumina:
+### Native Text Parity (Complete) ✅
+
+Lumina has achieved **complete native text editing parity** with 11 phases implemented:
+
+| Feature | Status | Key APIs |
+|---------|--------|----------|
+| Hit-Testing & Coordinate Mapping | ✅ Complete | `hit_test()`, `get_cursor_pos()`, `TextCursor` |
+| Selection Logic & Boundaries | ✅ Complete | `TextSelection`, `expand_selection()`, `SelectionGranularity` |
+| Middle Truncation | ✅ Complete | `TextOverflow::MiddleEllipsis` (40/60 split) |
+| Rich Text Primitives | ✅ Complete | `RichText`, `TextSpan`, `SpanStyle`, `TextBody` |
+| Verification & Clipping | ✅ Complete | Scissor rect support, ScrollView integration |
+| Vertical Cursor Movement | ✅ Complete | `cursor_up`, `cursor_down` with X affinity |
+| Platform-Aware Shortcuts | ✅ Complete | `TextEditAction`, `match_text_edit_action()` |
+| Clipboard Integration | ✅ Complete | `Clipboard`, `TextClipboard`, `EditableText`, HTML clipboard |
+| IME Integration | ✅ Complete | `TextField`, `ImeEvent`, preedit rendering, CJK tested |
+| Undo/Redo | ✅ Complete | `UndoManager`, `EditCommand`, auto-grouping, 500ms timeout |
+| Text Accessibility | ✅ Complete | `TextAnnouncer`, AccessKit integration, ARIA support |
+
+This means lumina-ui's **TextInput widget** can now be implemented as a thin wrapper around `lumina::text::TextField`, focusing on View composition and theme integration rather than text editing logic.
+
+### Features Still Pending in Lumina
 
 | Feature | Status | Required for |
 |---------|--------|--------------|
-| Z-Ordering / Overlays | Pending | Tooltips, Modals, Dropdowns |
 | Tab Index | Pending | Custom focus order in ViewTree |
 | Focus Groups | Pending | Spatial navigation with arrow keys |
 
-Features now available (previously pending):
+### Previously Thought Pending (Now Available)
 
 | Feature | Status | Notes |
 |---------|--------|-------|
-| Clipping | ✅ Available | Enables ScrollView content clipping |
+| Z-Ordering | ✅ Available | `Style::z_index(f32)` + ViewTree sorting |
 
 ---
 
