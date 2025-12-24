@@ -50,12 +50,15 @@ lumina-ui integration:
 
 ### Phase 2.9: Scroll Container
 **Goal**: Production-ready scrollable container with inertial scrolling and momentum physics.
+**Status**: Unblocked (Lumina clipping now available)
 
+- [ ] **View-based ScrollView**: Migrate from Widget trait to View-based implementation
 - [ ] **Inertial Scrolling**: Calculate velocity from input events (accumulate impulse) rather than direct offset mapping
 - [ ] **Physics**: Momentum decay and friction logic for "modern UI" feel
-- [ ] **Scrollbars**: Auto-hiding, themable scrollbars
+- [ ] **Scrollbars**: Auto-hiding, themable scrollbars with `ScrollViewTheme`
+- [ ] **Clipping**: Use Lumina's clipping to hide overflow content
 - [ ] **Interaction**: Drag to scroll, mouse wheel support
-- [ ] **API**: `ScrollView::bounce(bool)`, `ScrollView::snap_to_items(bool)`
+- [ ] **API**: `scroll_view(content).bounce(bool).snap_to_items(bool)`
 
 ## Phase 3: Core & Advanced Widgets
 **Status**: Planned (Lumina dependencies now available)
@@ -171,9 +174,14 @@ Features still pending in Lumina:
 | Feature | Status | Required for |
 |---------|--------|--------------|
 | Z-Ordering / Overlays | Pending | Tooltips, Modals, Dropdowns |
-| Clipping | Pending | ScrollView content clipping |
 | Tab Index | Pending | Custom focus order in ViewTree |
 | Focus Groups | Pending | Spatial navigation with arrow keys |
+
+Features now available (previously pending):
+
+| Feature | Status | Notes |
+|---------|--------|-------|
+| Clipping | ✅ Available | Enables ScrollView content clipping |
 
 ---
 
