@@ -1,172 +1,176 @@
-# Lumina UI: Lumina API Reference
+# Lumina UI Implementation Plan
 
-This document covers the Lumina APIs used by lumina-ui. For implementation status, see README.md. For coding guidelines, see CLAUDE.md.
+This document outlines the development roadmap for **lumina-ui**, consolidating the original roadmap with the detailed "Gap Features" analysis. It serves as the central source of truth for feature planning and implementation status.
 
-**Principle:** Always use the highest-level API available. If a feature doesn't work with high-level APIs, flag it for fixing in Lumina rather than working around with low-level code.
+## Phase 1: Foundation ✅
+**Status**: Complete
+
+- [x] **View-based Architecture**: `lumina::View` integration
+- [x] **Layout Helpers**: `vstack`, `hstack`, `zstack`, `spacer`, `divider`, `label`
+- [x] **Basic Button**: Primary, Secondary, Ghost, Danger variants
+- [x] **Focus System**: Basic focus ring support
+- [x] **Frosted Theme**: Apple HIG colors
+- [x] **Testing**: Golden image visual regression testing
+- [x] **CI**: Workflow with artifact upload
+
+## Phase 2: Dark Theme & Core Enhancements ✅
+**Status**: Mostly Complete
+
+- [x] **Dark Mode Colors**: `obsidian_palette` (Apple HIG dark)
+- [x] **Dark Theme**: `ObsidianTheme` struct
+- [x] **Theme Awareness**: `.theme()`, `.dark()`, `.light()` overrides
+- [x] **Testing**: Golden images for dark theme (7 scenes)
+- [x] **Demo**: Dark mode toggle (press D)
+
+## Phase 2 Extensions: Text & Focus (Current Priority)
+**Status**: In Progress (Derived from Gap Analysis)
+
+These features bridge the gap between basic rendering and a usable UI toolkit.
+
+### Phase 2.7: Text Display Features ✅
+**Goal**: Production-ready text display with truncation and overflow handling.
+**Status**: Lumina now provides all primitives - ready for widget integration.
+
+Lumina now provides:
+- [x] `TextOverflow` enum: `Clip`, `Ellipsis`, `MiddleEllipsis`, `Wrap { max_lines }`
+- [x] View API: `.text_overflow()`, `.text_wrap()`
+
+lumina-ui integration needed:
+- [ ] **Label Widget**: Expose truncation options in `label()` builder
+- [ ] **Button Widget**: Apply truncation to button labels with fixed width
+
+### Phase 2.8: Focus Management Enhancements
+**Goal**: Complete focus system with custom tab order and styled focus rings.
+
+- [ ] **Custom Tab Order**: `FocusManager::set_tab_index` and widget builder `.tab_index(i32)`
+- [ ] **Focus Groups**: Spatial navigation (arrow keys) within groups
+- [ ] **Custom Focus Rings**: `FocusRingStyle` in theme and per-widget overrides
+
+### Phase 2.9: Scroll Container
+**Goal**: Production-ready scrollable container with inertial scrolling and momentum physics.
+
+- [ ] **Inertial Scrolling**: Calculate velocity from input events (accumulate impulse) rather than direct offset mapping
+- [ ] **Physics**: Momentum decay and friction logic for "modern UI" feel
+- [ ] **Scrollbars**: Auto-hiding, themable scrollbars
+- [ ] **Interaction**: Drag to scroll, mouse wheel support
+- [ ] **API**: `ScrollView::bounce(bool)`, `ScrollView::snap_to_items(bool)`
+
+## Phase 3: Core & Advanced Widgets
+**Status**: Planned (Lumina dependencies now available)
+
+### Phase 3.0: Animation Foundation
+**Goal**: Implicit animations and orchestration.
+
+Lumina already provides:
+- [x] `Transition` presets (INSTANT, SNAPPY, SMOOTH, BOUNCY, GENTLE)
+- [x] Interactive styles with transitions (`.hover_style()`, `.pressed_style()`, etc.)
+- [x] Spring physics via `lumina::Spring`
+
+lumina-ui integration needed:
+- [ ] **Animated<T>**: High-level wrapper for automatic property interpolation
+- [ ] **Animation Groups**: Coordinate parallel or sequential animations
+
+### Phase 3.1: Core Widgets
+- [ ] **Checkbox**: `checkbox(signal, label)` - Toggle with Signal binding
+- [ ] **Slider**: `slider(signal, min, max)` - Value slider with spring physics
+- [ ] **TextInput**: `text_input(signal)` - Text field with IME support (see Phase 3.1.1)
+- [ ] **Panel**: `panel()` - Container with glassmorphism
+
+### Phase 3.1.1: TextInput Foundation ✅ (Lumina ready)
+**Goal**: Full-featured text input with selection and editing.
+**Status**: Lumina now provides all text editing primitives.
+
+Lumina now provides:
+- [x] `TextCursor`, `CursorAffinity` - cursor position and affinity
+- [x] `TextSelection` - selection state
+- [x] Selection expansion: `expand_selection()` with `SelectionGranularity` (Character, Word, Line, Paragraph)
+- [x] Cursor navigation: `next_grapheme`, `prev_grapheme`, `next_word`, `prev_word`, `line_start`, `line_end`
+- [x] Boundary detection: `find_word_boundaries`, `find_line_boundaries`, `find_paragraph_boundaries`
+- [x] Grapheme-aware movement: `grapheme_at`
+- [x] IME events: `ImeEvent`, `ImeState`, `PreeditStyle`
+
+lumina-ui integration needed:
+- [ ] **TextInput widget**: Compose cursor, selection, and editing into a widget
+- [ ] **Selection rendering**: Visual selection highlight
+- [ ] **Cursor rendering**: Blinking cursor with proper positioning
+- [ ] **Keyboard shortcuts**: Ctrl+A, Ctrl+C, Ctrl+V, etc.
+- [ ] **IME composition display**: Underlined preedit text
+
+### Phase 3.5: Form Validation
+**Goal**: Declarative validation for form inputs.
+
+- [ ] **Validation System**: `ValidationRule` trait and `ValidationResult` enum
+- [ ] **Built-in Rules**: Required, MinLength, Email, Pattern, etc.
+- [ ] **TextInput Integration**: `.validate(Rule)` builder method
+- [ ] **Visual Feedback**: Error styling (inline) and message display
+- [ ] **Warning State**: Distinct "warning" visual state separate from error
+
+### Phase 3.6: Rich Text Widget ✅ (Lumina ready)
+**Goal**: Display formatted text with multiple styles.
+**Status**: Lumina now provides all rich text primitives.
+
+Lumina now provides:
+- [x] `RichText` - builder for multi-styled text
+- [x] `TextSpan` - individual styled segments with helpers: `TextSpan::bold()`, `TextSpan::italic()`, `TextSpan::colored()`
+- [x] `SpanStyle` - per-span overrides: font_size, color, weight, style, font_family, underline, strikethrough
+- [x] `FontWeight` - Thin, ExtraLight, Light, Normal, Medium, SemiBold, Bold, ExtraBold, Black
+- [x] `FontStyle` - Normal, Italic, Oblique
+- [x] `TextBody` - enum for Plain vs Rich text
+- [x] Text effects: `TextShadow`, `TextOutline` (via View API: `.text_shadow()`, `.text_outline()`)
+- [x] Text transform: `TextStyle` with skew/italic, rotation, scale
+
+lumina-ui integration needed:
+- [ ] **RichTextLabel widget**: `rich_label(RichText) -> View` helper function
+- [ ] **Theme integration**: Default styles for rich text that respect current theme
+
+### Phase 3.7: Tooltip System
+**Goal**: Contextual help that appears on hover.
+**Dependency**: Lumina Z-ordering (Phase 15A.3)
+
+- [ ] **TooltipManager**: Global state for active tooltip, delay, and positioning
+- [ ] **Widget API**: `.tooltip(text)` and `.tooltip_rich(content)`
+- [ ] **Rendering**: Overlay rendering with animations
+
+### Other Advanced Widgets
+- [ ] **List**: Virtualized list implementation
+- [ ] **Dropdown/Select**: Selection from options
+- [ ] **Modal**: Dialog overlay
+- [ ] **Toast**: Notifications
+- [ ] **Tabs**: Tab navigation
+
+## Phase 4: Polish
+**Status**: Planned
+
+- [ ] **Context Menus**: Right-click menus (moved from Future)
+- [ ] **Theme Presets**: Material Design 3, High Contrast (WCAG AAA)
+- [ ] **Shadow Presets**: Standardized shadow levels
+
+## Phase 5: Future Features
+**Status**: Research
+
+- [ ] **Shared Element Transitions**: Morphing widgets between views/routes
+- [ ] **Drag and Drop**: Cross-application and internal drag and drop
+
+## Lumina Compositor Feature Status
+
+Features previously blocked on Lumina that are **now available**:
+
+| Feature | Status | Notes |
+|---------|--------|-------|
+| Rich Text (`RichText`, `TextSpan`, `SpanStyle`) | ✅ Available | Full support for styled spans |
+| Text Overflow (`Clip`, `Ellipsis`, `MiddleEllipsis`, `Wrap`) | ✅ Available | Via View API |
+| Text Effects (`TextShadow`, `TextOutline`) | ✅ Available | Via View API |
+| Text Editing Primitives | ✅ Available | Cursor, selection, boundaries |
+| Interactive Styles | ✅ Available | `.hover_style()`, `.pressed_style()`, etc. |
+| Transitions | ✅ Available | Spring-based with presets |
+
+Features still pending in Lumina:
+
+| Feature | Status | Required for |
+|---------|--------|--------------|
+| Z-Ordering / Overlays | Pending | Tooltips, Modals, Dropdowns |
+| Clipping | Pending | ScrollView content clipping |
 
 ---
 
-## Rendering Pipeline
-
-```
-User Application
-     │
-     ├── Build UI: vstack([button("Save").build()]).build()
-     │
-     ├── Create tree: ViewTree::new(ui)
-     │
-     ├── Layout: renderer.layout_view_tree(&mut tree, w, h)
-     │
-     └── Render: renderer.frame(clear, time).view_tree(&tree).present()
-```
-
----
-
-## Renderer
-
-The `Renderer` owns the GPU context:
-
-```rust
-use lumina::Renderer;
-
-let mut renderer = Renderer::from_arc_window(window, width, height).await?;
-
-// Layout and render a ViewTree (preferred)
-renderer.layout_view_tree(&mut tree, width, height)?;
-renderer.frame(wgpu::Color::WHITE, time)?
-    .view_tree(&tree)
-    .present()?;
-
-// Or render raw quads (lower level)
-renderer.frame(wgpu::Color::BLACK, time)?
-    .quads(&quads)
-    .present()?;
-```
-
-Key methods: `layout_view_tree()`, `frame()`, `resize()`, `set_scale_factor()`, `to_logical()`
-
----
-
-## View
-
-`View` is a data struct for UI elements:
-
-```rust
-use lumina::{View, Style, Color, EventResult};
-
-View::new()
-    .style(Style::new()
-        .width(200.0)
-        .height(100.0)
-        .background(Color::WHITE)
-        .corner_radius(8.0))
-    .text("Hello")
-    .font_size(16.0)
-    .text_color(Color::BLACK)
-    .text_centered()
-    .children(vec![child1, child2])
-    .on_click(|e| EventResult::Consume)
-    .role(Role::Button)
-    .label("Accessible name")
-```
-
----
-
-## ViewTree
-
-`ViewTree` manages layout and events:
-
-```rust
-use lumina::{ViewTree, PointerEvent, PointerEventKind};
-
-let mut tree = ViewTree::new(ui)?;
-
-// Layout is handled by renderer.layout_view_tree()
-// Rendering is handled by frame.view_tree()
-
-// Event handling
-tree.handle_pointer_event(event, PointerEventKind::Down);
-tree.handle_key_event(key_event);
-
-// State queries
-let focused = tree.focused();
-let hovered = tree.hovered();
-let cursor = tree.hovered_cursor();
-let bounds = tree.get_bounds(view_id);
-```
-
----
-
-## Reactive State
-
-```rust
-use lumina::{Signal, Effect, Computed, batch};
-
-let count = Signal::new(0);
-
-let _effect = Effect::new({
-    let count = count.clone();
-    move || println!("Count: {}", count.get())
-});
-
-let doubled = Computed::new({
-    let count = count.clone();
-    move || count.get() * 2
-});
-
-count.set(5);  // Effect runs
-batch(|| { count.set(10); count.set(20); });  // Effect runs once
-```
-
----
-
-## Style
-
-```rust
-Style::new()
-    // Layout
-    .width(200.0).height(100.0).width_fill()
-    .padding(16.0).gap(8.0)
-    .flex_direction(FlexDirection::Column)
-    .align(AlignItems::Center).justify(JustifyContent::Center)
-
-    // Visual
-    .background(Color::WHITE)
-    .corner_radius(8.0)
-    .border(1.0, Color::BLACK)
-    .shadow(16.0, Color::BLACK.with_alpha(0.2), [0.0, 4.0])
-
-    // Transforms
-    .rotate(0.1)
-    .rotation_3d(Rotation3D::rotate_y(15.0))
-
-    // Cursor
-    .cursor(CursorStyle::Pointer)
-```
-
----
-
-## EventResult
-
-```rust
-EventResult::Propagate        // Continue bubbling
-EventResult::Consume          // Stop propagation
-EventResult::ConsumeAndCapture // Stop + capture pointer (for drag)
-EventResult::Release          // Release pointer capture
-```
-
----
-
-## High-Level ViewTree Integration
-
-Lumina provides a convenience API for rendering ViewTree directly:
-
-```rust
-// Layout and render in one go
-renderer.layout_view_tree(&mut tree, width, height)?;
-renderer.frame(clear_color, time)?
-    .view_tree(&tree)
-    .present()?;
-```
-
-No manual text queuing or measurer implementation needed - `TextRenderer` implements `TextMeasurer` and `Frame::view_tree()` handles everything internally.
+**Note**: This plan supersedes the roadmap previously found in README.md.

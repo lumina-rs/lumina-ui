@@ -348,50 +348,7 @@ loop {
 
 ## Roadmap
 
-### Phase 1: Foundation ✅
-- [x] View-based widget architecture (using `lumina::View`)
-- [x] Layout helpers: `vstack()`, `hstack()`, `zstack()`, `spacer()`, `divider()`, `label()`
-- [x] Button widget with variants (Primary, Secondary, Ghost, Danger)
-- [x] Focus ring support
-- [x] FrostedTheme with Apple HIG colors
-- [x] Golden image visual regression testing
-- [x] CI workflow with artifact upload
-
-### Phase 2: Dark Theme ✅
-- [x] `obsidian_palette` - Dark mode colors (Apple HIG dark)
-- [x] `ObsidianTheme` - Dark theme struct
-- [x] Theme-aware button: `.theme(&theme)`, `.dark()`, `.light()`
-- [x] Golden images for dark theme (7 scenes)
-- [x] Demo app with dark mode toggle (press D)
-
-### Phase 3: Core Widgets (Current Priority)
-- [ ] `checkbox(signal, label)` - Toggle with Signal binding
-- [ ] `slider(signal, min, max)` - Value slider with spring physics
-- [ ] `text_input(signal)` - Text field with IME support
-- [ ] `panel()` - Container with glassmorphism
-- [ ] Full accessibility attributes
-
-### Phase 4: Advanced Widgets
-- [ ] `scroll_view()` - Scrollable container with momentum
-- [ ] `list(items)` - Virtualized list
-- [ ] `tooltip(content)` - Hover tooltip
-- [ ] Dropdown/Select
-- [ ] Modal dialogs
-
-### Phase 5: Polish
-- [ ] Material presets for glassmorphism
-- [ ] Shadow presets
-- [ ] `MaterialTheme` - Material Design 3
-- [ ] `HighContrastTheme` - WCAG AAA
-
-### Pending: Lumina Compositor Features
-The following features are being implemented in lumina (compositor level):
-- [ ] Declarative hover styles: `View::hover_style(Style)`
-- [ ] Declarative transitions: `View::transition(Transition::spring(...))`
-- [ ] Automatic cursor changes for interactive views
-- [ ] Press/active state animations
-
-Once available in lumina, widgets will use these automatically.
+The detailed implementation plan has been moved to [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Acknowledgments
 
