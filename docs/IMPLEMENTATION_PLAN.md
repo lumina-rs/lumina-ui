@@ -174,11 +174,11 @@ lumina-ui integration needed:
 - [ ] **RichTextLabel widget**: `rich_label(RichText) -> View` helper function
 - [ ] **Theme integration**: Default styles for rich text that respect current theme
 
-### Phase 3.7: Overlay System & Tooltips
+### Phase 3.7: Overlay System & Tooltips ✅
 **Goal**: Overlay infrastructure for tooltips, modals, and dropdowns.
-**Status**: Unblocked (Lumina provides `Style::z_index()` for render ordering)
+**Status**: Complete
 
-> **See**: [OVERLAY_IMPLEMENTATION_PLAN.md](./OVERLAY_IMPLEMENTATION_PLAN.md) for detailed design decisions and implementation phases (~810 LOC).
+> **See**: [OVERLAY_IMPLEMENTATION_PLAN.md](./OVERLAY_IMPLEMENTATION_PLAN.md) for detailed design decisions.
 
 Lumina provides:
 - [x] `Style::z_index(f32)` - z-order for views (higher renders on top)
@@ -186,13 +186,18 @@ Lumina provides:
 - [x] `Transition` presets for animations (SNAPPY, SMOOTH, BOUNCY)
 - [x] `BackdropRegion` for blur effects
 
-lumina-ui needs to build:
-- [ ] **OverlayManager**: Parallel to ViewTree, owns `Vec<OverlayEntry>`, intercepts events
-- [ ] **Positioning**: `Alignment` enum (12 positions), auto-flip, arrow support
-- [ ] **Animations**: Enter/exit transitions (fade + scale, ~150ms)
-- [ ] **ModalBackdrop**: Scrim (default) or blur opt-in
-- [ ] **Convenience API**: `tooltip()`, `dropdown()`, `modal()` builders
-- [ ] **Focus trapping**: Tab cycles within modal, restore on close
+lumina-ui implementation:
+- [x] **OverlayManager**: Parallel to ViewTree, owns `Vec<OverlayEntry>`, intercepts events
+- [x] **Core Types**: `OverlayId`, `OverlayKind` (Tooltip, Dropdown, Modal, Alert), `DismissReason`, `AnimationState`
+- [x] **Positioning**: `Alignment` enum (12 positions), `OverlayPosition` (Absolute, Anchored, Centered), auto-flip
+- [x] **Animations**: Enter/exit transitions via Lumina `Transition` (fade + scale)
+- [x] **ModalBackdrop**: `Scrim(Color)`, `Blur { radius, tint }`, `None`
+- [x] **Convenience API**: `tooltip()`, `tooltip_anchored()`, `dropdown()`, `modal()` builders
+- [x] **Options**: `TooltipOptions`, `DropdownOptions`, `ModalOptions` with sensible defaults
+- [x] **Event Handling**: Escape key dismissal, click-outside dismissal
+- [x] **Focus**: `focused()`, `set_focus()`, `focus_next()`, focus restoration on close
+- [x] **Demo**: `examples/overlay_demo.rs` - modal with scrim over background content
+- [x] **Tests**: 17 unit tests for types, options, and manager behavior
 
 ### Other Advanced Widgets
 - [ ] **List**: Virtualized list implementation

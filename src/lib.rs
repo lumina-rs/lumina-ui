@@ -62,6 +62,15 @@ pub use layout::{vstack, hstack, zstack, spacer, divider, label, VStack, HStack,
 pub mod widgets;
 pub use widgets::{button, Button, ButtonTextInfo, ButtonVariant};
 
+// Overlay system (tooltips, dropdowns, modals)
+#[cfg(feature = "overlays")]
+pub mod overlay;
+#[cfg(feature = "overlays")]
+pub use overlay::{
+    Alignment, DismissReason, DropdownOptions, ModalBackdrop, ModalOptions,
+    OverlayId, OverlayManager, TooltipOptions,
+};
+
 /// Library version
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -81,6 +90,13 @@ pub mod prelude {
         // Layout helpers
         vstack, hstack, zstack, spacer, divider, label,
         VStack, HStack, ZStack, Spacer, Divider, LabelView,
+    };
+
+    // Overlay system
+    #[cfg(feature = "overlays")]
+    pub use crate::{
+        Alignment, DismissReason, DropdownOptions, ModalBackdrop, ModalOptions,
+        OverlayId, OverlayManager, TooltipOptions,
     };
 
     // Re-export commonly used lumina types
