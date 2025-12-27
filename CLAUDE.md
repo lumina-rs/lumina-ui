@@ -81,6 +81,39 @@ Like all good software, the goal is creating something that genuinely improves p
 
 These aren't unique insights—every GUI toolkit shares these goals. We're just being explicit about our priorities so contributors understand what we optimize for.
 
+### No Workarounds Policy
+
+**Workarounds are never acceptable in lumina-ui.**
+
+Lumina UI aims to be accessible to developers of all skill levels. Workarounds—code that bypasses a problem rather than solving it—go directly against this goal because they:
+
+1. **Create hidden complexity**: Workarounds add cognitive load that accumulates over time
+2. **Leak implementation details**: Users shouldn't need to know about internal limitations
+3. **Prevent proper fixes**: Workarounds reduce pressure to fix the actual problem
+4. **Harm accessibility**: Workarounds often break screen readers, keyboard navigation, or other assistive technology
+
+**When you encounter a limitation in Lumina:**
+
+1. **Document the issue** - Create a handover doc explaining the problem and its root cause
+2. **Fix it in Lumina** - If the issue is in Lumina, fix it there rather than working around it here
+3. **Fix it properly here** - If the issue is in lumina-ui, implement a correct solution
+
+**Examples of what NOT to do:**
+
+- ❌ Adding z-index hacks to work around rendering order issues
+- ❌ Using timeouts or delays to work around race conditions
+- ❌ Duplicating functionality because the existing API is awkward
+- ❌ Adding special cases that only work in certain scenarios
+
+**Examples of correct approaches:**
+
+- ✅ Filing an issue and fixing the rendering order in Lumina's compositor
+- ✅ Fixing the race condition at its source
+- ✅ Improving the existing API in Lumina
+- ✅ Designing a general solution that works for all cases
+
+This policy ensures that lumina-ui remains a clean, maintainable codebase that developers can trust.
+
 ### Relationship to Lumina
 
 ```

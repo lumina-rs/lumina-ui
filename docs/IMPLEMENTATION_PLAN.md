@@ -41,12 +41,13 @@ lumina-ui integration:
 
 ### Phase 2.8: Focus Management Enhancements ✅
 **Goal**: Complete focus system with custom tab order and styled focus rings.
-**Status**: Partially Complete (tab order blocked on Lumina)
+**Status**: Complete
 
 - [x] **FocusRingTheme**: Theme struct for focus ring customization (width, offset, color, corner_radius_offset, danger_color, keyboard_only)
 - [x] **Theme Integration**: `focus_ring()` method on Theme trait, integrated into FrostedTheme and ObsidianTheme
-- [ ] **Custom Tab Order**: Blocked - requires Lumina ViewTree `tab_index` support
-- [ ] **Focus Groups**: Blocked - requires Lumina ViewTree spatial navigation support
+- [x] **Custom Tab Order**: Via Lumina `View::tab_index(i32)` - positive for order, -1 to exclude
+- [x] **Focus Groups**: Via Lumina `View::focus_group(str)` and `ViewTree::navigate_in_group(FocusDirection)`
+- [x] **Focusability Override**: Via Lumina `View::focusable(bool)` for explicit control
 
 ### Phase 2.9: Scroll Container
 **Goal**: Production-ready scrollable container with inertial scrolling and momentum physics.
@@ -185,6 +186,8 @@ Lumina provides:
 - [x] ViewTree quad sorting by z_index (stable sort preserves tree order)
 - [x] `Transition` presets for animations (SNAPPY, SMOOTH, BOUNCY)
 - [x] `BackdropRegion` for blur effects
+- [x] `Frame::add_animated_view_tree()` - render multiple ViewTrees with z-order
+- [x] `ViewTree::merge_animated_render_data()` - combine quads from multiple trees
 
 lumina-ui implementation:
 - [x] **OverlayManager**: Parallel to ViewTree, owns `Vec<OverlayEntry>`, intercepts events
@@ -252,12 +255,14 @@ Lumina has achieved **complete native text editing parity** with 11 phases imple
 
 This means lumina-ui's **TextInput widget** can now be implemented as a thin wrapper around `lumina::text::TextField`, focusing on View composition and theme integration rather than text editing logic.
 
-### Features Still Pending in Lumina
+### Features Now Available in Lumina (Previously Pending)
 
-| Feature | Status | Required for |
-|---------|--------|--------------|
-| Tab Index | Pending | Custom focus order in ViewTree |
-| Focus Groups | Pending | Spatial navigation with arrow keys |
+| Feature | Status | Notes |
+|---------|--------|-------|
+| Tab Index | ✅ Available | `View::tab_index(i32)` - custom Tab order |
+| Focus Groups | ✅ Available | `View::focus_group(str)` + `ViewTree::navigate_in_group()` |
+| Focusability | ✅ Available | `View::focusable(bool)` - explicit control |
+| Multiple ViewTrees | ✅ Available | `Frame::add_animated_view_tree()` for overlays |
 
 ### Previously Thought Pending (Now Available)
 

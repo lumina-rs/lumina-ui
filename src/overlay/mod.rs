@@ -91,3 +91,6 @@ pub use types::{
     Alignment, AnimationState, DismissReason, ModalBackdrop, OverlayId, OverlayKind,
     OverlayPosition,
 };
+
+// Re-export FocusDirection for arrow key navigation in overlays
+pub use lumina::FocusDirection;

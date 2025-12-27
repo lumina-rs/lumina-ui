@@ -4,6 +4,7 @@
 //! - Modal dialogs with scrim backdrop
 //! - Click-outside and Escape dismissal
 //! - Animations (fade + scale)
+//! - Proper use of OverlayManager
 //!
 //! # Running
 //!
@@ -20,11 +21,9 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use lumina::{
-    Color, Engine, Quad, Renderer, Signal, Style, StyleOverride, Transition, View, ViewTree,
-};
+use lumina::{Color, Engine, Renderer, Signal, Style, StyleOverride, Transition, View, ViewTree};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
-use lumina_ui::overlay::OverlayManager;
+use lumina_ui::overlay::{ModalBackdrop, ModalOptions, OverlayId, OverlayManager};
 use lumina_ui::{frosted_palette, obsidian_palette};
 
 use winit::application::ApplicationHandler;
@@ -109,15 +108,19 @@ fn create_danger_button(text: &str, dark_mode: bool) -> View {
     create_button(text, bg, hover, text_color)
 }
 
-/// Creates a card/panel style
-fn card_style(dark_mode: bool) -> Style {
-    let bg = if dark_mode {
+/// Returns the card background color for the current theme
+fn card_bg(dark_mode: bool) -> Color {
+    if dark_mode {
         obsidian_palette::SURFACE
     } else {
         frosted_palette::SURFACE
-    };
+    }
+}
+
+/// Creates a card/panel style (use only for leaf views, not containers)
+fn card_style(dark_mode: bool) -> Style {
     Style::new()
-        .background(bg)
+        .background(card_bg(dark_mode))
         .corner_radius(12.0)
         .padding(24.0)
 }
@@ -131,13 +134,11 @@ struct App {
     renderer: Option<Renderer<'static>>,
     engine: Engine,
     view_tree: Option<ViewTree>,
-    modal_tree: Option<ViewTree>,
     overlays: OverlayManager,
 
     // State
     dark_mode: Signal<bool>,
-    modal_open: bool,
-    modal_animation: f32, // 0.0 = closed, 1.0 = open
+    modal_id: Option<OverlayId>,
     start_time: Instant,
     mouse_pos: (f32, f32),
     modifiers: ModifiersState,
@@ -152,11 +153,9 @@ impl App {
             renderer: None,
             engine: Engine::new(240),
             view_tree: None,
-            modal_tree: None,
             overlays: OverlayManager::new(800.0, 600.0),
             dark_mode: Signal::new(true),
-            modal_open: false,
-            modal_animation: 0.0,
+            modal_id: None,
             start_time: Instant::now(),
             mouse_pos: (0.0, 0.0),
             modifiers: ModifiersState::empty(),
@@ -216,7 +215,7 @@ impl App {
         ])
         .gap(8.0)
         .build()
-        .style(card_style(dark_mode));
+        .with_style(|s| s.background(card_bg(dark_mode)).corner_radius(12.0).padding(24.0));
 
         // More background content
         let more_content = hstack([
@@ -326,11 +325,13 @@ impl App {
         ])
         .gap(4.0)
         .build()
-        .style(
-            card_style(dark_mode)
+        .with_style(|s| {
+            s.background(card_bg(dark_mode))
+                .corner_radius(12.0)
+                .padding(24.0)
                 .width(340.0)
-                .shadow(16.0, Color::BLACK.with_alpha(0.3), [0.0, 8.0]),
-        )
+                .shadow(16.0, Color::BLACK.with_alpha(0.3), [0.0, 8.0])
+        })
     }
 
     fn rebuild_ui(&mut self) {
@@ -343,24 +344,14 @@ impl App {
 
         self.viewport = (width, height);
 
-        // Build both views first (before borrowing renderer)
+        // Build main UI view
         let view = self.build_main_ui();
-        let modal_view = self.build_modal_content();
 
-        // Build main UI
+        // Build main UI tree
         let mut tree = match ViewTree::new(view) {
             Ok(t) => t,
             Err(e) => {
                 eprintln!("Failed to create ViewTree: {e}");
-                return;
-            }
-        };
-
-        // Build modal UI
-        let mut modal_tree = match ViewTree::new(modal_view) {
-            Ok(t) => t,
-            Err(e) => {
-                eprintln!("Failed to create modal ViewTree: {e}");
                 return;
             }
         };
@@ -375,94 +366,40 @@ impl App {
             return;
         }
 
-        if let Err(e) = renderer.layout_view_tree(&mut modal_tree, width, height) {
-            eprintln!("Modal layout error: {e}");
-            return;
+        // Compute layout for overlays using the renderer's text measurer
+        if let Some(text_measurer) = renderer.compositor_mut().text_renderer_mut() {
+            if let Err(e) = self.overlays.compute_layout(&tree, text_measurer) {
+                eprintln!("Overlay layout error: {e}");
+            }
         }
 
         self.view_tree = Some(tree);
-        self.modal_tree = Some(modal_tree);
         self.overlays.set_viewport(width, height);
         self.needs_rebuild = false;
     }
 
     fn open_modal(&mut self) {
-        self.modal_open = true;
-        println!("Modal opened");
-    }
-
-    fn close_modal(&mut self) {
-        self.modal_open = false;
-        println!("Modal closed");
-    }
-
-    /// Generate quads for the modal overlay
-    fn generate_modal_quads(&self) -> Vec<Quad> {
-        let mut quads = Vec::new();
-
-        if self.modal_animation <= 0.0 {
-            return quads;
+        if self.modal_id.is_some() {
+            return; // Already open
         }
 
-        let progress = self.modal_animation;
+        let modal_content = self.build_modal_content();
+        let options = ModalOptions::default()
+            .backdrop(ModalBackdrop::Scrim(Color::BLACK.with_alpha(0.5)));
 
-        // Scrim backdrop
-        let scrim_alpha = 0.5 * progress;
-        let scrim = Quad::new()
-            .at(0.0, 0.0)
-            .size(self.viewport.0, self.viewport.1)
-            .color(Color::BLACK.with_alpha(scrim_alpha))
-            .z_index(1000.0);
-        quads.push(scrim);
-
-        // Modal content
-        if let Some(modal_tree) = &self.modal_tree {
-            let modal_quads = modal_tree.generate_animated_quads();
-
-            // Get modal size from tree
-            let modal_bounds = modal_tree.get_bounds(modal_tree.root().id());
-            let (modal_w, modal_h) = modal_bounds
-                .map(|b| (b.width, b.height))
-                .unwrap_or((340.0, 200.0));
-
-            // Center the modal
-            let modal_x = (self.viewport.0 - modal_w) / 2.0;
-            let modal_y = (self.viewport.1 - modal_h) / 2.0;
-
-            // Apply animation
-            let scale = 0.95 + 0.05 * progress;
-
-            for quad in modal_quads {
-                // Transform position
-                let qx = quad.position[0];
-                let qy = quad.position[1];
-                let qw = quad.size[0];
-                let qh = quad.size[1];
-
-                // Apply scale around modal center
-                let center_x = modal_x + modal_w / 2.0;
-                let center_y = modal_y + modal_h / 2.0;
-
-                let scaled_w = qw * scale;
-                let scaled_h = qh * scale;
-                let scaled_x = center_x + (qx + modal_x - center_x + qw / 2.0) * scale - scaled_w / 2.0;
-                let scaled_y = center_y + (qy + modal_y - center_y + qh / 2.0) * scale - scaled_h / 2.0;
-
-                // Apply fade - extract background color before consuming style
-                let bg_color = quad.style.background;
-                let new_alpha = bg_color.a * progress;
-                let new_bg = bg_color.with_alpha(new_alpha);
-
-                let animated_quad = Quad {
-                    position: [scaled_x, scaled_y, 1001.0],
-                    size: [scaled_w, scaled_h],
-                    style: quad.style.background(new_bg),
-                };
-                quads.push(animated_quad);
+        match self.overlays.modal(modal_content, options) {
+            Ok(id) => {
+                self.modal_id = Some(id);
+                self.needs_rebuild = true;
+            }
+            Err(e) => {
+                eprintln!("Failed to open modal: {e}");
             }
         }
+    }
 
-        quads
+    fn is_modal_open(&self) -> bool {
+        self.modal_id.is_some() && !self.overlays.is_empty()
     }
 }
 
@@ -515,19 +452,30 @@ impl ApplicationHandler for App {
             WindowEvent::KeyboardInput { event, .. } => {
                 let pressed = event.state.is_pressed();
 
+                // Let overlay manager handle key events first
+                if pressed {
+                    if let PhysicalKey::Code(KeyCode::Escape) = event.physical_key {
+                        // Try overlay first
+                        let key_event = lumina::KeyEvent::Down {
+                            key: lumina::Key::Escape,
+                            modifiers: lumina::Modifiers::default(),
+                        };
+                        if self.overlays.handle_key_event(key_event) {
+                            self.modal_id = None; // Clear our tracking
+                            return;
+                        }
+                    }
+                }
+
                 match event.physical_key {
                     PhysicalKey::Code(KeyCode::Escape) if pressed => {
-                        if self.modal_open {
-                            self.close_modal();
-                        } else {
-                            event_loop.exit();
-                        }
+                        event_loop.exit();
                     }
                     PhysicalKey::Code(KeyCode::KeyQ) if pressed => {
                         event_loop.exit();
                     }
                     PhysicalKey::Code(KeyCode::KeyM) if pressed => {
-                        if !self.modal_open {
+                        if !self.is_modal_open() {
                             self.open_modal();
                         }
                     }
@@ -550,28 +498,31 @@ impl ApplicationHandler for App {
             }
 
             WindowEvent::MouseInput { state, button, .. } => {
-                if button == MouseButton::Left && state == ElementState::Pressed {
-                    // If modal is open and click is outside modal, close it
-                    if self.modal_open {
-                        if let Some(modal_tree) = &self.modal_tree {
-                            let modal_bounds = modal_tree.get_bounds(modal_tree.root().id());
-                            if let Some(bounds) = modal_bounds {
-                                let modal_x = (self.viewport.0 - bounds.width) / 2.0;
-                                let modal_y = (self.viewport.1 - bounds.height) / 2.0;
+                if button == MouseButton::Left {
+                    let kind = if state == ElementState::Pressed {
+                        lumina::PointerEventKind::Down
+                    } else {
+                        lumina::PointerEventKind::Up
+                    };
 
-                                let in_modal = self.mouse_pos.0 >= modal_x
-                                    && self.mouse_pos.0 <= modal_x + bounds.width
-                                    && self.mouse_pos.1 >= modal_y
-                                    && self.mouse_pos.1 <= modal_y + bounds.height;
+                    let pointer_event = lumina::PointerEvent {
+                        x: self.mouse_pos.0,
+                        y: self.mouse_pos.1,
+                        button: 0, // Left button
+                        click_count: 1,
+                        modifiers: lumina::Modifiers::default(),
+                        pointer_type: lumina::PointerType::Mouse,
+                    };
 
-                                if !in_modal {
-                                    // Click outside - close modal
-                                    // (For this demo, we don't close on outside click to match ModalOptions default)
-                                    // Uncomment to enable:
-                                    // self.close_modal();
-                                }
-                            }
-                        }
+                    // Let overlay manager handle pointer events first
+                    if self.overlays.handle_pointer_event(pointer_event, kind) {
+                        // Event consumed by overlay
+                        return;
+                    }
+
+                    // Otherwise, pass to main view tree
+                    if let Some(tree) = &mut self.view_tree {
+                        tree.handle_pointer_event(pointer_event, kind);
                     }
                 }
             }
@@ -596,16 +547,14 @@ impl ApplicationHandler for App {
                     self.rebuild_ui();
                 }
 
-                // Animate modal (update animation state before generating quads)
+                // Advance overlay animations
                 let dt = 1.0 / 60.0; // Approximate frame time
-                if self.modal_open {
-                    self.modal_animation = (self.modal_animation + dt * 8.0).min(1.0);
-                } else {
-                    self.modal_animation = (self.modal_animation - dt * 8.0).max(0.0);
-                }
+                self.overlays.tick(dt);
 
-                // Generate modal quads first (before borrowing renderer/tree)
-                let modal_quads = self.generate_modal_quads();
+                // Check if modal was closed by overlay manager
+                if self.modal_id.is_some() && self.overlays.is_empty() {
+                    self.modal_id = None;
+                }
 
                 let Some(renderer) = &mut self.renderer else {
                     return;
@@ -618,9 +567,6 @@ impl ApplicationHandler for App {
                 self.engine.update_timing();
                 while self.engine.consume_tick() {
                     self.engine.tick_view_tree_animations(tree);
-                    if let Some(modal_tree) = &mut self.modal_tree {
-                        self.engine.tick_view_tree_animations(modal_tree);
-                    }
                 }
 
                 let dark_mode = self.dark_mode.get_untracked();
@@ -639,16 +585,24 @@ impl ApplicationHandler for App {
 
                 let time = self.start_time.elapsed().as_secs_f32();
 
-                // Generate main UI quads
-                let mut all_quads = tree.generate_animated_quads();
+                // Update overlay transforms for positioning and animation
+                self.overlays.update_transforms();
 
-                // Add modal quads (includes scrim)
-                all_quads.extend(modal_quads);
+                // Render: main tree, then backdrop quads, then overlay trees
+                let result = renderer.frame(clear_color, time).map(|frame| {
+                    let mut f = frame.add_animated_view_tree(tree);
 
-                // Render
-                let result = renderer
-                    .frame(clear_color, time)
-                    .map(|frame| frame.quads(&all_quads).present());
+                    // Add backdrop quads (scrim) between main UI and overlays
+                    let backdrop_quads = self.overlays.generate_backdrop_quads();
+                    f = f.quads(&backdrop_quads);
+
+                    // Add overlay trees
+                    for overlay_tree in self.overlays.trees() {
+                        f = f.add_animated_view_tree(overlay_tree);
+                    }
+
+                    f.present()
+                });
 
                 match result {
                     Ok(Ok(())) => {}

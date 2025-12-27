@@ -1,5 +1,6 @@
 //! Overlay entry - represents a single overlay in the stack.
 
+use lumina::math::Spring1D;
 use lumina::{Transition, ViewId};
 
 use super::options::{DropdownOptions, ModalOptions, TooltipOptions};
@@ -54,14 +55,18 @@ pub struct OverlayEntry {
     /// View that had focus before this overlay opened (for restoration).
     pub(crate) previous_focus: Option<ViewId>,
 
-    /// Animation for entering.
+    /// Animation for entering (used to configure progress_spring on creation).
+    #[allow(dead_code)]
     pub(crate) enter_transition: Transition,
 
-    /// Animation for exiting.
+    /// Animation for exiting (used to reconfigure progress_spring on close).
     pub(crate) exit_transition: Transition,
 
     /// Current animation state.
     pub(crate) animation_state: AnimationState,
+
+    /// Spring for smooth animation (position = progress 0.0 to 1.0).
+    pub(crate) progress_spring: Spring1D,
 
     /// For modals: backdrop configuration.
     pub(crate) backdrop: Option<ModalBackdrop>,
@@ -78,6 +83,13 @@ pub struct OverlayEntry {
 }
 
 impl OverlayEntry {
+    /// Creates a spring configured for opening animation.
+    fn create_opening_spring(transition: Transition) -> Spring1D {
+        let mut spring = Spring1D::new(0.0).configure(transition.stiffness, transition.damping);
+        spring.set_target(1.0); // Animate toward fully open
+        spring
+    }
+
     /// Creates a tooltip overlay entry.
     pub(crate) fn tooltip(id: OverlayId, x: f32, y: f32, options: TooltipOptions) -> Self {
         Self {
@@ -98,6 +110,7 @@ impl OverlayEntry {
             enter_transition: options.enter_transition,
             exit_transition: options.exit_transition,
             animation_state: AnimationState::default(),
+            progress_spring: Self::create_opening_spring(options.enter_transition),
             backdrop: None,
             show_arrow: false,
             arrow_size: 0.0,
@@ -133,6 +146,7 @@ impl OverlayEntry {
             enter_transition: options.enter_transition,
             exit_transition: options.exit_transition,
             animation_state: AnimationState::default(),
+            progress_spring: Self::create_opening_spring(options.enter_transition),
             backdrop: None,
             show_arrow: false,
             arrow_size: 0.0,
@@ -164,6 +178,7 @@ impl OverlayEntry {
             enter_transition: options.enter_transition,
             exit_transition: options.exit_transition,
             animation_state: AnimationState::default(),
+            progress_spring: Self::create_opening_spring(options.enter_transition),
             backdrop: None,
             show_arrow: options.arrow,
             arrow_size: options.arrow_size,
@@ -190,6 +205,7 @@ impl OverlayEntry {
             enter_transition: options.enter_transition,
             exit_transition: options.exit_transition,
             animation_state: AnimationState::default(),
+            progress_spring: Self::create_opening_spring(options.enter_transition),
             backdrop: Some(options.backdrop),
             show_arrow: false,
             arrow_size: 0.0,
@@ -209,6 +225,16 @@ impl OverlayEntry {
     /// Returns the current animation state.
     pub fn animation_state(&self) -> AnimationState {
         self.animation_state
+    }
+
+    /// Returns the computed content dimensions (set after layout).
+    pub fn content_size(&self) -> (f32, f32) {
+        (self.content_width, self.content_height)
+    }
+
+    /// Returns the computed screen position (set after layout).
+    pub fn computed_position(&self) -> (f32, f32) {
+        (self.computed_x, self.computed_y)
     }
 
     /// Returns true if this overlay is fully visible (not animating).
@@ -234,6 +260,10 @@ impl OverlayEntry {
     pub(crate) fn start_closing(&mut self) {
         if !self.is_closing() {
             self.animation_state = AnimationState::Closing { progress: 1.0 };
+            // Reconfigure spring with exit transition and animate toward 0
+            self.progress_spring.stiffness = self.exit_transition.stiffness;
+            self.progress_spring.damping = self.exit_transition.damping;
+            self.progress_spring.set_target(0.0);
         }
     }
 

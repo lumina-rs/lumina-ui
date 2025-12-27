@@ -212,8 +212,8 @@ impl Default for ModalOptions {
             dismiss_on_escape: true,
             dismiss_on_outside: false,
             trap_focus: true,
-            enter_transition: Transition::SMOOTH,
-            exit_transition: Transition::SMOOTH,
+            enter_transition: Transition::SNAPPY,
+            exit_transition: Transition::SNAPPY,
         }
     }
 }

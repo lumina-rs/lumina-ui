@@ -3,7 +3,7 @@
 //! The OverlayManager sits alongside ViewTree, intercepting events and
 //! rendering overlays above the main UI.
 
-use lumina::{Color, LayoutError, Quad, Rect, TextMeasurer, View, ViewId, ViewTree};
+use lumina::{Color, LayoutError, Quad, Rect, RenderTransform, TextMeasurer, View, ViewId, ViewTree};
 
 use super::entry::OverlayEntry;
 use super::options::{DropdownOptions, ModalOptions, TooltipOptions};
@@ -93,6 +93,11 @@ impl OverlayManager {
     /// Returns true if there are no overlays.
     pub fn is_empty(&self) -> bool {
         self.stack.is_empty()
+    }
+
+    /// Returns an iterator over overlay entries.
+    pub fn iter(&self) -> impl Iterator<Item = &OverlayEntry> {
+        self.stack.iter()
     }
 
     /// Returns true if there's a modal or alert blocking background interaction.
@@ -188,8 +193,12 @@ impl OverlayManager {
         let kind_z = entry.kind.priority() as f32 * Z_INDEX_PER_PRIORITY;
         entry.z_base = stack_z + kind_z;
 
+        // Wrap content with z-index so it renders above the backdrop/scrim
+        // Backdrop uses z_base - 1, so content at z_base renders on top
+        let content_with_z = content.with_style(|s| s.z_index(entry.z_base));
+
         // Create ViewTree for overlay content
-        let tree = ViewTree::new(content)?;
+        let tree = ViewTree::new(content_with_z)?;
 
         self.stack.push(entry);
         self.trees.push(tree);
@@ -242,7 +251,7 @@ impl OverlayManager {
     // Animation
     // =========================================================================
 
-    /// Advances overlay animations.
+    /// Advances overlay animations using spring physics.
     ///
     /// Call this every frame with delta time in seconds.
     /// Returns true if any overlays are still animating.
@@ -251,31 +260,31 @@ impl OverlayManager {
 
         for entry in &mut self.stack {
             match entry.animation_state {
-                AnimationState::Opening { progress } => {
-                    // Simple linear animation for now
-                    // TODO: Use spring physics from Transition
-                    let speed = entry.enter_transition.stiffness / 100.0;
-                    let new_progress = (progress + dt * speed).min(1.0);
+                AnimationState::Opening { .. } => {
+                    // Update spring physics
+                    let still_animating = entry.progress_spring.update(dt);
+                    let progress = entry.progress_spring.current;
 
-                    if new_progress >= 1.0 {
+                    // Use 0.98 threshold - the last 2% is imperceptible
+                    if !still_animating || progress >= 0.98 {
                         entry.animation_state = AnimationState::Open;
+                        entry.progress_spring.current = 1.0;
                     } else {
-                        entry.animation_state = AnimationState::Opening {
-                            progress: new_progress,
-                        };
+                        entry.animation_state = AnimationState::Opening { progress };
                         any_animating = true;
                     }
                 }
-                AnimationState::Closing { progress } => {
-                    let speed = entry.exit_transition.stiffness / 100.0;
-                    let new_progress = (progress - dt * speed).max(0.0);
+                AnimationState::Closing { .. } => {
+                    // Update spring physics
+                    let still_animating = entry.progress_spring.update(dt);
+                    let progress = entry.progress_spring.current;
 
-                    if new_progress <= 0.0 {
+                    // Use 0.02 threshold - the last 2% is imperceptible
+                    if !still_animating || progress <= 0.02 {
                         entry.animation_state = AnimationState::Closed;
+                        entry.progress_spring.current = 0.0;
                     } else {
-                        entry.animation_state = AnimationState::Closing {
-                            progress: new_progress,
-                        };
+                        entry.animation_state = AnimationState::Closing { progress };
                         any_animating = true;
                     }
                 }
@@ -378,76 +387,89 @@ impl OverlayManager {
     // Rendering
     // =========================================================================
 
-    /// Generates quads for all visible overlays.
+    /// Updates RenderTransform on each overlay's ViewTree.
     ///
-    /// Returns quads with z-index already set for proper layering.
-    pub fn generate_quads(&self) -> Vec<Quad> {
+    /// Call this before rendering to apply position, scale, and opacity
+    /// transforms based on overlay positioning and animation state.
+    /// Then use [`trees()`](Self::trees) to get the trees for rendering.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// overlays.update_transforms();
+    ///
+    /// let mut frame = renderer.frame(clear, time)?;
+    /// frame = frame.animated_view_tree(&main_tree);
+    ///
+    /// // Add backdrop quads (z-indexed between main and overlays)
+    /// frame = frame.quads(&overlays.generate_backdrop_quads());
+    ///
+    /// // Add overlay trees
+    /// for tree in overlays.trees() {
+    ///     frame = frame.add_animated_view_tree(tree);
+    /// }
+    ///
+    /// frame.present()?;
+    /// ```
+    pub fn update_transforms(&mut self) {
+        for (entry, tree) in self.stack.iter().zip(self.trees.iter_mut()) {
+            if !entry.animation_state.is_visible() {
+                tree.clear_transform();
+                continue;
+            }
+
+            let progress = entry.animation_state.progress();
+            // Subtle scale animation: 0.98 -> 1.0
+            let scale = 0.98 + (0.02 * progress);
+
+            tree.set_transform(RenderTransform {
+                offset: (entry.computed_x, entry.computed_y),
+                scale,
+                opacity: progress,
+                pivot: None,
+            });
+        }
+    }
+
+    /// Returns an iterator over the overlay ViewTrees.
+    ///
+    /// Call [`update_transforms()`](Self::update_transforms) before rendering
+    /// to ensure transforms are up-to-date.
+    pub fn trees(&self) -> impl Iterator<Item = &ViewTree> {
+        self.trees.iter()
+    }
+
+    /// Returns a mutable iterator over the overlay ViewTrees.
+    pub fn trees_mut(&mut self) -> impl Iterator<Item = &mut ViewTree> {
+        self.trees.iter_mut()
+    }
+
+    /// Generates backdrop quads for modal overlays.
+    ///
+    /// Returns quads for scrim/blur backdrops, z-indexed to render
+    /// between the main UI and overlay content.
+    pub fn generate_backdrop_quads(&self) -> Vec<Quad> {
         let mut quads = Vec::new();
 
-        for (entry, tree) in self.stack.iter().zip(self.trees.iter()) {
+        for entry in &self.stack {
             if !entry.animation_state.is_visible() {
                 continue;
             }
 
             let progress = entry.animation_state.progress();
 
-            // Generate backdrop quad for modals
             if let Some(ref backdrop) = entry.backdrop {
-                if let Some(backdrop_quad) =
-                    self.generate_backdrop_quad(backdrop, entry.z_base - 1.0, progress)
-                {
-                    quads.push(backdrop_quad);
+                if let Some(quad) = self.create_backdrop_quad(backdrop, entry.z_base - 1.0, progress) {
+                    quads.push(quad);
                 }
-            }
-
-            // Generate content quads from overlay's ViewTree
-            let content_quads = tree.generate_animated_quads();
-
-            // Offset quads to computed position and apply z-index + animation
-            for quad in content_quads {
-                let animated_quad = self.apply_overlay_transform(quad, entry, progress);
-                quads.push(animated_quad);
             }
         }
 
         quads
     }
 
-    /// Applies overlay position offset and animation transforms to a quad.
-    fn apply_overlay_transform(&self, quad: Quad, entry: &OverlayEntry, progress: f32) -> Quad {
-        // Get current position and size
-        let mut x = quad.position[0] + entry.computed_x;
-        let mut y = quad.position[1] + entry.computed_y;
-        let z = entry.z_base;
-        let mut width = quad.size[0];
-        let mut height = quad.size[1];
-
-        // Apply scale animation during opening/closing
-        if progress < 1.0 {
-            let scale = 0.95 + (0.05 * progress);
-            let center_x = x + width / 2.0;
-            let center_y = y + height / 2.0;
-            width *= scale;
-            height *= scale;
-            x = center_x - width / 2.0;
-            y = center_y - height / 2.0;
-        }
-
-        // Apply fade animation by modifying alpha
-        let bg_color = quad.style.background;
-        let new_alpha = bg_color.a * progress;
-        let new_color = bg_color.with_alpha(new_alpha);
-
-        // Build new quad with transforms applied
-        Quad {
-            position: [x, y, z],
-            size: [width, height],
-            style: quad.style.background(new_color),
-        }
-    }
-
-    /// Generates a backdrop quad for modal overlays.
-    fn generate_backdrop_quad(
+    /// Creates a single backdrop quad.
+    fn create_backdrop_quad(
         &self,
         backdrop: &super::types::ModalBackdrop,
         z_index: f32,
@@ -621,6 +643,26 @@ impl OverlayManager {
             }
         }
         None
+    }
+
+    /// Navigates focus within a focus group using arrow keys.
+    ///
+    /// Views can be grouped using `View::focus_group("name")`. Arrow keys
+    /// navigate between focusable views in the same group:
+    /// - Left/Right for horizontal layouts
+    /// - Up/Down for vertical layouts
+    ///
+    /// Returns true if focus was moved.
+    pub fn navigate_in_group(&mut self, direction: lumina::FocusDirection) -> bool {
+        // Only operate on topmost overlay
+        if let Some(tree) = self.trees.last_mut() {
+            if let Some(entry) = self.stack.last() {
+                if entry.animation_state.is_visible() && !entry.is_closing() {
+                    return tree.navigate_in_group(direction);
+                }
+            }
+        }
+        false
     }
 
     /// Stores the previous focus when opening a modal.
