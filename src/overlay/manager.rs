@@ -3,7 +3,9 @@
 //! The OverlayManager sits alongside ViewTree, intercepting events and
 //! rendering overlays above the main UI.
 
-use lumina::{Color, LayoutError, Quad, Rect, RenderTransform, TextMeasurer, View, ViewId, ViewTree};
+use lumina::{
+    Color, LayoutError, Quad, Rect, RenderTransform, TextMeasurer, View, ViewId, ViewTree,
+};
 
 use super::entry::OverlayEntry;
 use super::options::{DropdownOptions, ModalOptions, TooltipOptions};
@@ -167,7 +169,11 @@ impl OverlayManager {
     }
 
     /// Shows a centered modal.
-    pub fn modal(&mut self, content: View, options: ModalOptions) -> Result<OverlayId, LayoutError> {
+    pub fn modal(
+        &mut self,
+        content: View,
+        options: ModalOptions,
+    ) -> Result<OverlayId, LayoutError> {
         let id = self.allocate_id();
         let entry = OverlayEntry::modal(id, options);
         self.push_overlay(entry, content)
@@ -422,12 +428,12 @@ impl OverlayManager {
             // Subtle scale animation: 0.98 -> 1.0
             let scale = 0.98 + (0.02 * progress);
 
-            tree.set_transform(RenderTransform {
-                offset: (entry.computed_x, entry.computed_y),
-                scale,
-                opacity: progress,
-                pivot: None,
-            });
+            tree.set_transform(
+                RenderTransform::new()
+                    .offset(entry.computed_x, entry.computed_y)
+                    .scale(scale)
+                    .opacity(progress), // .force_rtt(false) // Let lumina auto-manage based on scale/opacity
+            );
         }
     }
 
@@ -459,7 +465,9 @@ impl OverlayManager {
             let progress = entry.animation_state.progress();
 
             if let Some(ref backdrop) = entry.backdrop {
-                if let Some(quad) = self.create_backdrop_quad(backdrop, entry.z_base - 1.0, progress) {
+                if let Some(quad) =
+                    self.create_backdrop_quad(backdrop, entry.z_base - 1.0, progress)
+                {
                     quads.push(quad);
                 }
             }
@@ -698,14 +706,21 @@ fn compute_anchored_position(
     viewport_width: f32,
     viewport_height: f32,
 ) -> (f32, f32, Alignment) {
-    let (mut x, mut y) = compute_alignment_position(anchor, content_width, content_height, preferred, offset);
+    let (mut x, mut y) =
+        compute_alignment_position(anchor, content_width, content_height, preferred, offset);
 
     let mut actual = preferred;
 
     // Check if we need to flip
     if flip {
-        let would_clip =
-            would_clip_viewport(x, y, content_width, content_height, viewport_width, viewport_height);
+        let would_clip = would_clip_viewport(
+            x,
+            y,
+            content_width,
+            content_height,
+            viewport_width,
+            viewport_height,
+        );
 
         if would_clip {
             let opposite = preferred.opposite();
