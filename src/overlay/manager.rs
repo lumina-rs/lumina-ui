@@ -547,14 +547,12 @@ impl OverlayManager {
                 && local_y < entry.content_height;
 
             if hit {
-                // Dispatch to overlay's ViewTree
-                let local_event = lumina::PointerEvent {
-                    x: local_x,
-                    y: local_y,
-                    ..event
-                };
+                // Dispatch to overlay's ViewTree with SCREEN coordinates.
+                // The ViewTree's RenderTransform already encodes the overlay offset,
+                // so it will inverse-transform from screen space to local space
+                // when hit-testing in node_at().
                 let tree = &mut self.trees[i];
-                tree.handle_pointer_event(local_event, kind);
+                tree.handle_pointer_event(event, kind);
                 return true;
             }
         }

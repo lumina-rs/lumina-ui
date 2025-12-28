@@ -21,9 +21,10 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use lumina::{Color, Engine, Renderer, Signal, Style, StyleOverride, Transition, View, ViewTree};
+use lumina::{Color, Engine, Renderer, Signal, Style, View, ViewTree};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::overlay::{ModalBackdrop, ModalOptions, OverlayId, OverlayManager};
+use lumina_ui::widgets::{button, ButtonVariant};
 use lumina_ui::{frosted_palette, obsidian_palette};
 
 use winit::application::ApplicationHandler;
@@ -37,75 +38,42 @@ use winit::window::{Window, WindowId};
 // UI Building Helpers
 // =============================================================================
 
-fn create_button(text: &str, bg: Color, hover_bg: Color, text_color: Color) -> View {
-    View::new()
-        .style(
-            Style::new()
-                .height(36.0)
-                .padding_edges(8.0, 16.0, 8.0, 16.0)
-                .background(bg)
-                .corner_radius(8.0)
-                .center(),
-        )
-        .text(text)
-        .font_size(14.0)
-        .text_color(text_color)
-        .text_centered()
-        .hover_style(StyleOverride::new().background(hover_bg))
-        .pressed_style(StyleOverride::new().background(hover_bg).scale(0.98))
-        .transition(Transition::SMOOTH)
+#[allow(dead_code)]
+fn primary_button(text: &str, dark_mode: bool) -> View {
+    let btn = button(text).variant(ButtonVariant::Primary);
+    if dark_mode {
+        btn.dark().build()
+    } else {
+        btn.build()
+    }
+}
+
+fn secondary_button(text: &str, dark_mode: bool) -> View {
+    let btn = button(text).variant(ButtonVariant::Secondary);
+    if dark_mode {
+        btn.dark().build()
+    } else {
+        btn.build()
+    }
 }
 
 #[allow(dead_code)]
-fn create_primary_button(text: &str, dark_mode: bool) -> View {
-    let (bg, hover, text_color) = if dark_mode {
-        (
-            obsidian_palette::ACCENT,
-            obsidian_palette::ACCENT_HOVER,
-            Color::WHITE,
-        )
+fn ghost_button(text: &str, dark_mode: bool) -> View {
+    let btn = button(text).variant(ButtonVariant::Ghost);
+    if dark_mode {
+        btn.dark().build()
     } else {
-        (
-            frosted_palette::ACCENT,
-            frosted_palette::ACCENT_HOVER,
-            Color::WHITE,
-        )
-    };
-    create_button(text, bg, hover, text_color)
+        btn.build()
+    }
 }
 
-fn create_secondary_button(text: &str, dark_mode: bool) -> View {
-    let (bg, hover, text_color) = if dark_mode {
-        (
-            obsidian_palette::SURFACE,
-            obsidian_palette::HOVER_OVERLAY,
-            obsidian_palette::TEXT_PRIMARY,
-        )
+fn danger_button(text: &str, dark_mode: bool) -> View {
+    let btn = button(text).variant(ButtonVariant::Danger);
+    if dark_mode {
+        btn.dark().build()
     } else {
-        (
-            frosted_palette::SURFACE,
-            frosted_palette::HOVER_OVERLAY,
-            frosted_palette::TEXT_PRIMARY,
-        )
-    };
-    create_button(text, bg, hover, text_color)
-}
-
-fn create_danger_button(text: &str, dark_mode: bool) -> View {
-    let (bg, hover, text_color) = if dark_mode {
-        (
-            obsidian_palette::ERROR,
-            obsidian_palette::ERROR.with_alpha(0.8),
-            Color::WHITE,
-        )
-    } else {
-        (
-            frosted_palette::ERROR,
-            frosted_palette::ERROR.with_alpha(0.8),
-            Color::WHITE,
-        )
-    };
-    create_button(text, bg, hover, text_color)
+        btn.build()
+    }
 }
 
 /// Returns the card background color for the current theme
@@ -206,9 +174,9 @@ impl App {
                 .build(),
             spacer().min(16.0).into(),
             hstack([
-                create_secondary_button("Button A", dark_mode),
-                create_secondary_button("Button B", dark_mode),
-                create_secondary_button("Button C", dark_mode),
+                secondary_button("Button A", dark_mode),
+                secondary_button("Button B", dark_mode),
+                secondary_button("Button C", dark_mode),
             ])
             .gap(8.0)
             .build(),
@@ -310,8 +278,8 @@ impl App {
                 .build();
 
         let buttons = hstack([
-            create_secondary_button("Cancel", dark_mode),
-            create_danger_button("Delete", dark_mode),
+            secondary_button("Cancel", dark_mode),
+            danger_button("Delete", dark_mode),
         ])
         .gap(12.0)
         .build();
@@ -495,6 +463,25 @@ impl ApplicationHandler for App {
                 if let Some(renderer) = &self.renderer {
                     self.mouse_pos = renderer.to_logical(position.x as f32, position.y as f32);
                 }
+
+                // Dispatch Move events for hover states
+                let pointer_event = lumina::PointerEvent {
+                    x: self.mouse_pos.0,
+                    y: self.mouse_pos.1,
+                    button: 0,
+                    click_count: 0,
+                    modifiers: lumina::Modifiers::default(),
+                    pointer_type: lumina::PointerType::Mouse,
+                };
+
+                // Let overlay manager handle first
+                if !self.overlays.handle_pointer_event(pointer_event, lumina::PointerEventKind::Move)
+                {
+                    // Pass to main view tree
+                    if let Some(tree) = &mut self.view_tree {
+                        tree.handle_pointer_event(pointer_event, lumina::PointerEventKind::Move);
+                    }
+                }
             }
 
             WindowEvent::MouseInput { state, button, .. } => {
@@ -567,6 +554,10 @@ impl ApplicationHandler for App {
                 self.engine.update_timing();
                 while self.engine.consume_tick() {
                     self.engine.tick_view_tree_animations(tree);
+                    // Also update animations for overlay trees
+                    for overlay_tree in self.overlays.trees_mut() {
+                        self.engine.tick_view_tree_animations(overlay_tree);
+                    }
                 }
 
                 let dark_mode = self.dark_mode.get_untracked();

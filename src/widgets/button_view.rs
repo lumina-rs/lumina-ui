@@ -36,7 +36,7 @@
 //!     .build();
 //! ```
 
-use lumina::{Color, Position, Style, TextOverflow, View};
+use lumina::{Color, CursorStyle, Position, Style, StyleOverride, TextOverflow, Transition, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -371,14 +371,20 @@ impl Button {
     /// Builds the button `View`.
     pub fn build(self) -> View {
         let (bg, text_color, border_color, border_width) = self.compute_colors();
+        let (hover_bg, pressed_bg) = self.compute_interactive_colors();
 
-        let style = Style::new()
+        let mut style = Style::new()
             .height(DEFAULT_HEIGHT)
             .padding_edges(PADDING_V, PADDING_H, PADDING_V, PADDING_H)
             .background(bg)
             .corner_radius(CORNER_RADIUS)
             .border(border_width, border_color)
             .center();
+
+        // Add pointer cursor for enabled buttons
+        if !self.disabled {
+            style = style.cursor(CursorStyle::Pointer);
+        }
 
         // Build the base view with text content and accessibility
         #[cfg(feature = "a11y")]
@@ -403,6 +409,14 @@ impl Button {
             .text_color(text_color)
             .text_centered()
             .text_overflow(self.overflow);
+
+        // Add hover/pressed styles for automatic state feedback (only if not disabled)
+        if !self.disabled {
+            view = view
+                .hover_style(StyleOverride::new().background(hover_bg))
+                .pressed_style(StyleOverride::new().background(pressed_bg).scale(0.98))
+                .transition(Transition::SMOOTH);
+        }
 
         // Add focus ring as child when focused
         if self.focused && !self.disabled {
@@ -516,6 +530,45 @@ impl Button {
                     colors.error
                 };
                 (bg, Color::WHITE, Color::TRANSPARENT, 0.0)
+            }
+        }
+    }
+
+    /// Computes hover and pressed background colors for StyleOverride.
+    fn compute_interactive_colors(&self) -> (Color, Color) {
+        let colors = &self.colors;
+
+        match self.variant {
+            ButtonVariant::Primary => (colors.accent_hover, colors.accent_pressed),
+            ButtonVariant::Secondary => {
+                let alpha_hovered = if colors.is_dark { 0.12 } else { 0.08 };
+                let alpha_pressed = if colors.is_dark { 0.2 } else { 0.15 };
+                (
+                    colors.accent.with_alpha(alpha_hovered),
+                    colors.accent.with_alpha(alpha_pressed),
+                )
+            }
+            ButtonVariant::Ghost => (colors.hover_overlay, colors.press_overlay),
+            ButtonVariant::Danger => {
+                let hover = if colors.is_dark {
+                    Color::from_rgb(
+                        (colors.error.r * 1.1).min(1.0),
+                        (colors.error.g * 1.1).min(1.0),
+                        (colors.error.b * 1.1).min(1.0),
+                    )
+                } else {
+                    Color::from_rgb(
+                        colors.error.r * 0.9,
+                        colors.error.g * 0.9,
+                        colors.error.b * 0.9,
+                    )
+                };
+                let pressed = Color::from_rgb(
+                    colors.error.r * 0.8,
+                    colors.error.g * 0.8,
+                    colors.error.b * 0.8,
+                );
+                (hover, pressed)
             }
         }
     }
