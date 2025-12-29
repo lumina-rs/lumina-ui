@@ -1,0 +1,542 @@
+//! High-level overlay components (Modal, Tooltip, Dropdown).
+//!
+//! These components provide a container-based API familiar to web developers.
+//! Each component wraps a trigger view and attaches registration data via `user_data`.
+//!
+//! # Example
+//!
+//! ```ignore
+//! use lumina::Signal;
+//! use lumina_ui::{Modal, Tooltip, Dropdown, button, vstack, label};
+//!
+//! // Modal with trigger
+//! let show_settings = Signal::new(false);
+//! let modal = Modal::new(&show_settings)
+//!     .trigger(button("Settings").build())
+//!     .content(|| settings_panel())
+//!     .build();
+//!
+//! // Tooltip
+//! let tooltip = Tooltip::new("Keyboard shortcut: ⌘S")
+//!     .trigger(button("Save").build())
+//!     .build();
+//!
+//! // Dropdown
+//! let show_menu = Signal::new(false);
+//! let dropdown = Dropdown::new(&show_menu)
+//!     .trigger(button("Options").build())
+//!     .content(|| menu_items())
+//!     .build();
+//! ```
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use lumina::{EventResult, Signal, View};
+
+use super::registration::{
+    generate_overlay_key, DropdownRegistration, ModalRegistration, OverlayRegistration,
+    TooltipContent, TooltipRegistration, UserDismissReason,
+};
+use super::types::{Alignment, ModalBackdrop};
+
+// =============================================================================
+// Modal Component
+// =============================================================================
+
+/// Builder for modal dialogs.
+///
+/// Modals are centered overlays that optionally block background interaction,
+/// trap focus, and show a backdrop (scrim or blur).
+///
+/// # Example
+///
+/// ```ignore
+/// let show = Signal::new(false);
+///
+/// let modal = Modal::new(&show)
+///     .trigger(button("Open").build())
+///     .content(|| {
+///         vstack([
+///             label("Modal Content").build(),
+///             button("Close")
+///                 .on_click({
+///                     let show = show.clone();
+///                     move |_| {
+///                         show.set(false);
+///                         EventResult::Consume
+///                     }
+///                 })
+///                 .build(),
+///         ]).build()
+///     })
+///     .build();
+/// ```
+pub struct Modal {
+    key: Option<String>,
+    visible: Signal<bool>,
+    trigger: Option<View>,
+    content: Option<Arc<dyn Fn() -> View>>,
+    backdrop: ModalBackdrop,
+    dismiss_on_outside: bool,
+    dismiss_on_escape: bool,
+    trap_focus: bool,
+    on_dismiss: Option<Arc<dyn Fn(UserDismissReason)>>,
+}
+
+impl Modal {
+    /// Creates a modal bound to a visibility signal.
+    ///
+    /// The modal shows when the signal is true and hides when false.
+    /// User interactions (Escape, click-outside) set the signal to false.
+    pub fn new(visible: &Signal<bool>) -> Self {
+        Self {
+            key: None,
+            visible: visible.clone(),
+            trigger: None,
+            content: None,
+            backdrop: ModalBackdrop::default(),
+            dismiss_on_outside: true,
+            dismiss_on_escape: true,
+            trap_focus: true,
+            on_dismiss: None,
+        }
+    }
+
+    /// Sets a stable key for this modal.
+    ///
+    /// If not set, a unique key is auto-generated. Use this when you need
+    /// to reference the modal by a known key.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// Sets the trigger view (e.g., button that opens the modal).
+    ///
+    /// Click events on the trigger automatically set the visibility signal to true.
+    /// If not provided, the modal is "headless" and controlled entirely via the signal.
+    pub fn trigger(mut self, view: View) -> Self {
+        self.trigger = Some(view);
+        self
+    }
+
+    /// Sets the content shown in the modal when visible.
+    ///
+    /// The content function is called each time the modal opens.
+    ///
+    /// # Panics
+    ///
+    /// `build()` will panic if content is not set.
+    pub fn content<F: Fn() -> View + 'static>(mut self, f: F) -> Self {
+        self.content = Some(Arc::new(f));
+        self
+    }
+
+    /// Sets the backdrop style (default: scrim with 50% black).
+    pub fn backdrop(mut self, backdrop: ModalBackdrop) -> Self {
+        self.backdrop = backdrop;
+        self
+    }
+
+    /// Sets whether clicking outside dismisses the modal (default: true).
+    pub fn dismiss_on_outside(mut self, dismiss: bool) -> Self {
+        self.dismiss_on_outside = dismiss;
+        self
+    }
+
+    /// Sets whether Escape key dismisses the modal (default: true).
+    pub fn dismiss_on_escape(mut self, dismiss: bool) -> Self {
+        self.dismiss_on_escape = dismiss;
+        self
+    }
+
+    /// Sets whether to trap focus within the modal (default: true).
+    pub fn trap_focus(mut self, trap: bool) -> Self {
+        self.trap_focus = trap;
+        self
+    }
+
+    /// Sets a callback invoked when the modal is dismissed by user interaction.
+    pub fn on_dismiss<F: Fn(UserDismissReason) + 'static>(mut self, f: F) -> Self {
+        self.on_dismiss = Some(Arc::new(f));
+        self
+    }
+
+    /// Builds the modal container view.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `.content()` was not called.
+    pub fn build(self) -> View {
+        let content = self
+            .content
+            .expect("Modal::build() called without .content() - did you forget to call .content(f)?");
+
+        // Generate stable key if not provided
+        let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("modal"));
+
+        let registration = OverlayRegistration::Modal(ModalRegistration {
+            visible: self.visible.clone(),
+            content,
+            backdrop: self.backdrop,
+            dismiss_on_outside: self.dismiss_on_outside,
+            dismiss_on_escape: self.dismiss_on_escape,
+            trap_focus: self.trap_focus,
+            on_dismiss: self.on_dismiss,
+        });
+
+        // Get or create trigger view
+        let trigger = self.trigger.unwrap_or_else(|| {
+            // Headless modal - invisible zero-sized container
+            View::new()
+        });
+
+        // Attach key, registration, and click handler
+        let visible = self.visible;
+        trigger
+            .key(stable_key)
+            .user_data(registration)
+            .on_click(move |_| {
+                visible.set(true);
+                EventResult::Consume
+            })
+    }
+}
+
+// =============================================================================
+// Tooltip Component
+// =============================================================================
+
+/// Builder for tooltips.
+///
+/// Tooltips appear on hover after a delay and auto-dismiss when the mouse leaves.
+///
+/// # Example
+///
+/// ```ignore
+/// // Simple text tooltip
+/// let tooltip = Tooltip::new("Save document (⌘S)")
+///     .trigger(button("Save").build())
+///     .build();
+///
+/// // Custom content tooltip
+/// let tooltip = Tooltip::custom(|| {
+///         vstack([
+///             label("Pro Tip").build(),
+///             label("Hold Shift for more options").build(),
+///         ]).build()
+///     })
+///     .trigger(button("Options").build())
+///     .build();
+/// ```
+pub struct Tooltip {
+    key: Option<String>,
+    trigger: Option<View>,
+    content: TooltipContent,
+    placement: Alignment,
+    delay: Duration,
+    offset: f32,
+    flip: bool,
+}
+
+impl Tooltip {
+    /// Creates a text tooltip.
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            key: None,
+            trigger: None,
+            content: TooltipContent::Text(text.into()),
+            placement: Alignment::Top,
+            delay: Duration::from_millis(500),
+            offset: 4.0,
+            flip: true,
+        }
+    }
+
+    /// Creates a tooltip with custom content.
+    pub fn custom<F: Fn() -> View + Send + Sync + 'static>(content: F) -> Self {
+        Self {
+            key: None,
+            trigger: None,
+            content: TooltipContent::Custom(Arc::new(content)),
+            placement: Alignment::Top,
+            delay: Duration::from_millis(500),
+            offset: 4.0,
+            flip: true,
+        }
+    }
+
+    /// Sets a stable key for this tooltip.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// Sets the trigger view (hover target).
+    ///
+    /// # Panics
+    ///
+    /// `build()` will panic if trigger is not set.
+    pub fn trigger(mut self, view: View) -> Self {
+        self.trigger = Some(view);
+        self
+    }
+
+    /// Sets the preferred placement (default: Top).
+    pub fn placement(mut self, placement: Alignment) -> Self {
+        self.placement = placement;
+        self
+    }
+
+    /// Sets the delay before showing (default: 500ms).
+    pub fn delay(mut self, delay: Duration) -> Self {
+        self.delay = delay;
+        self
+    }
+
+    /// Sets the offset from trigger edge (default: 4.0).
+    pub fn offset(mut self, offset: f32) -> Self {
+        self.offset = offset;
+        self
+    }
+
+    /// Sets whether to flip if clipped by viewport (default: true).
+    pub fn flip(mut self, flip: bool) -> Self {
+        self.flip = flip;
+        self
+    }
+
+    /// Builds the tooltip container view.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `.trigger()` was not called.
+    pub fn build(self) -> View {
+        let trigger = self
+            .trigger
+            .expect("Tooltip::build() called without .trigger() - did you forget to call .trigger(view)?");
+
+        // Generate stable key if not provided
+        let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("tooltip"));
+
+        let registration = OverlayRegistration::Tooltip(TooltipRegistration {
+            content: self.content,
+            placement: self.placement,
+            delay: self.delay,
+            offset: self.offset,
+            flip: self.flip,
+        });
+
+        trigger.key(stable_key).user_data(registration)
+    }
+}
+
+// =============================================================================
+// Dropdown Component
+// =============================================================================
+
+/// Builder for dropdown menus.
+///
+/// Dropdowns are anchored overlays that appear on click and dismiss on
+/// click-outside or selection.
+///
+/// # Example
+///
+/// ```ignore
+/// let show_menu = Signal::new(false);
+///
+/// let dropdown = Dropdown::new(&show_menu)
+///     .trigger(button("Options ▾").build())
+///     .content(|| {
+///         vstack([
+///             menu_item("Edit"),
+///             menu_item("Duplicate"),
+///             divider(),
+///             menu_item("Delete").variant(Danger),
+///         ]).build()
+///     })
+///     .placement(Alignment::BottomStart)
+///     .build();
+/// ```
+pub struct Dropdown {
+    key: Option<String>,
+    visible: Signal<bool>,
+    trigger: Option<View>,
+    content: Option<Arc<dyn Fn() -> View>>,
+    placement: Alignment,
+    offset: f32,
+    flip: bool,
+    dismiss_on_outside: bool,
+    dismiss_on_select: bool,
+}
+
+impl Dropdown {
+    /// Creates a dropdown bound to a visibility signal.
+    ///
+    /// The dropdown shows when the signal is true and hides when false.
+    pub fn new(visible: &Signal<bool>) -> Self {
+        Self {
+            key: None,
+            visible: visible.clone(),
+            trigger: None,
+            content: None,
+            placement: Alignment::BottomStart,
+            offset: 4.0,
+            flip: true,
+            dismiss_on_outside: true,
+            dismiss_on_select: true,
+        }
+    }
+
+    /// Sets a stable key for this dropdown.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// Sets the trigger view (e.g., button that opens the dropdown).
+    ///
+    /// # Panics
+    ///
+    /// `build()` will panic if trigger is not set.
+    pub fn trigger(mut self, view: View) -> Self {
+        self.trigger = Some(view);
+        self
+    }
+
+    /// Sets the content shown in the dropdown when visible.
+    ///
+    /// # Panics
+    ///
+    /// `build()` will panic if content is not set.
+    pub fn content<F: Fn() -> View + 'static>(mut self, f: F) -> Self {
+        self.content = Some(Arc::new(f));
+        self
+    }
+
+    /// Sets the preferred placement (default: BottomStart).
+    pub fn placement(mut self, placement: Alignment) -> Self {
+        self.placement = placement;
+        self
+    }
+
+    /// Sets the offset from trigger edge (default: 4.0).
+    pub fn offset(mut self, offset: f32) -> Self {
+        self.offset = offset;
+        self
+    }
+
+    /// Sets whether to flip if clipped by viewport (default: true).
+    pub fn flip(mut self, flip: bool) -> Self {
+        self.flip = flip;
+        self
+    }
+
+    /// Sets whether clicking outside dismisses (default: true).
+    pub fn dismiss_on_outside(mut self, dismiss: bool) -> Self {
+        self.dismiss_on_outside = dismiss;
+        self
+    }
+
+    /// Sets whether selection dismisses (default: true).
+    pub fn dismiss_on_select(mut self, dismiss: bool) -> Self {
+        self.dismiss_on_select = dismiss;
+        self
+    }
+
+    /// Builds the dropdown container view.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `.trigger()` or `.content()` were not called.
+    pub fn build(self) -> View {
+        let trigger = self
+            .trigger
+            .expect("Dropdown::build() called without .trigger() - did you forget to call .trigger(view)?");
+
+        let content = self
+            .content
+            .expect("Dropdown::build() called without .content() - did you forget to call .content(f)?");
+
+        // Generate stable key if not provided
+        let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("dropdown"));
+
+        let registration = OverlayRegistration::Dropdown(DropdownRegistration {
+            visible: self.visible.clone(),
+            content,
+            placement: self.placement,
+            offset: self.offset,
+            flip: self.flip,
+            dismiss_on_outside: self.dismiss_on_outside,
+            dismiss_on_select: self.dismiss_on_select,
+        });
+
+        let visible = self.visible;
+        trigger
+            .key(stable_key)
+            .user_data(registration)
+            .on_click(move |_| {
+                visible.set(!visible.get());
+                EventResult::Consume
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn modal_builder_defaults() {
+        let visible = Signal::new(false);
+        let modal = Modal::new(&visible);
+
+        assert!(modal.dismiss_on_outside);
+        assert!(modal.dismiss_on_escape);
+        assert!(modal.trap_focus);
+    }
+
+    #[test]
+    fn tooltip_text_builder() {
+        let tooltip = Tooltip::new("Help text");
+
+        assert_eq!(tooltip.delay, Duration::from_millis(500));
+        assert_eq!(tooltip.offset, 4.0);
+        assert!(tooltip.flip);
+    }
+
+    #[test]
+    fn dropdown_builder_defaults() {
+        let visible = Signal::new(false);
+        let dropdown = Dropdown::new(&visible);
+
+        assert_eq!(dropdown.placement, Alignment::BottomStart);
+        assert!(dropdown.dismiss_on_outside);
+        assert!(dropdown.dismiss_on_select);
+    }
+
+    #[test]
+    #[should_panic(expected = "content")]
+    fn modal_panics_without_content() {
+        let visible = Signal::new(false);
+        Modal::new(&visible)
+            .trigger(View::new())
+            .build();
+    }
+
+    #[test]
+    #[should_panic(expected = "trigger")]
+    fn tooltip_panics_without_trigger() {
+        Tooltip::new("Test").build();
+    }
+
+    #[test]
+    #[should_panic(expected = "trigger")]
+    fn dropdown_panics_without_trigger() {
+        let visible = Signal::new(false);
+        Dropdown::new(&visible)
+            .content(|| View::new())
+            .build();
+    }
+}

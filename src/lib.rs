@@ -67,8 +67,9 @@ pub use widgets::{button, Button, ButtonTextInfo, ButtonVariant};
 pub mod overlay;
 #[cfg(feature = "overlays")]
 pub use overlay::{
-    Alignment, DismissReason, DropdownOptions, ModalBackdrop, ModalOptions,
-    OverlayId, OverlayManager, TooltipOptions,
+    Alignment, Backdrop, Dropdown, DropdownRegistration, Modal, ModalBackdrop, ModalRegistration,
+    OverlayLayer, OverlayRegistration, OverlayResolver, StandardResolver, Tooltip, TooltipContent,
+    TooltipRegistration, UserDismissReason,
 };
 
 /// Library version
@@ -95,13 +96,14 @@ pub mod prelude {
     // Overlay system
     #[cfg(feature = "overlays")]
     pub use crate::{
-        Alignment, DismissReason, DropdownOptions, ModalBackdrop, ModalOptions,
-        OverlayId, OverlayManager, TooltipOptions,
+        Alignment, Backdrop, Dropdown, DropdownRegistration, Modal, ModalBackdrop,
+        ModalRegistration, OverlayLayer, OverlayRegistration, OverlayResolver, StandardResolver,
+        Tooltip, TooltipContent, TooltipRegistration, UserDismissReason,
     };
 
     // Re-export commonly used lumina types
     pub use lumina::{
         View, ViewTree, Style, Color, Signal, Effect, Computed,
-        Quad, EventResult, PointerEvent, KeyEvent,
+        Quad, EventResult, PointerEvent, KeyEvent, CursorStyle,
     };
 }

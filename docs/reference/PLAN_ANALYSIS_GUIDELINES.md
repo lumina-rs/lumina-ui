@@ -1,0 +1,1 @@
+Show me one question at a time show tradeoffs and what other competitors do (we aim to match or exceed). Try to be concise without omitting any important info and don't recommend options that _obviously_ go against project guidelines of ergonomics and code safety.

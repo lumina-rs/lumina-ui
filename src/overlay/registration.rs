@@ -1,0 +1,178 @@
+//! Registration types for overlay components.
+//!
+//! These types are attached to Views via `user_data` and discovered by
+//! `OverlayContext::sync_with_tree()` to manage overlay lifecycle.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use lumina::{Signal, View};
+
+use super::types::{Alignment, ModalBackdrop};
+
+/// Generates a unique stable key for overlay registrations.
+pub fn generate_overlay_key(prefix: &str) -> String {
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    format!("{}-{}", prefix, id)
+}
+
+/// Reason an overlay was dismissed by user interaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UserDismissReason {
+    /// User clicked outside the overlay.
+    ClickedOutside,
+    /// User pressed Escape key.
+    PressedEscape,
+    /// Programmatic close.
+    Programmatic,
+}
+
+/// Overlay registration data attached to Views via `user_data`.
+///
+/// `OverlayContext::sync_with_tree()` discovers these registrations
+/// and creates/destroys overlays based on their state.
+#[derive(Clone)]
+pub enum OverlayRegistration {
+    /// Modal dialog registration.
+    Modal(ModalRegistration),
+    /// Tooltip registration.
+    Tooltip(TooltipRegistration),
+    /// Dropdown menu registration.
+    Dropdown(DropdownRegistration),
+}
+
+/// Registration data for a modal dialog.
+///
+/// Modals are centered overlays that block background interaction
+/// and optionally trap focus.
+#[derive(Clone)]
+pub struct ModalRegistration {
+    /// Controls visibility - when true, modal is shown.
+    pub visible: Signal<bool>,
+
+    /// Content builder function.
+    /// Called when modal opens to create the content View.
+    pub content: Arc<dyn Fn() -> View>,
+
+    /// Backdrop style (scrim, blur, or none).
+    pub backdrop: ModalBackdrop,
+
+    /// Dismiss when clicking outside the modal content.
+    pub dismiss_on_outside: bool,
+
+    /// Dismiss when pressing Escape key.
+    pub dismiss_on_escape: bool,
+
+    /// Trap focus within the modal (Tab cycles within).
+    pub trap_focus: bool,
+
+    /// Optional callback when modal is dismissed by user interaction.
+    pub on_dismiss: Option<Arc<dyn Fn(UserDismissReason)>>,
+}
+
+/// Content for a tooltip - either simple text or custom View.
+#[derive(Clone)]
+pub enum TooltipContent {
+    /// Simple text tooltip.
+    Text(String),
+    /// Custom content builder.
+    Custom(Arc<dyn Fn() -> View>),
+}
+
+/// Registration data for a tooltip.
+///
+/// Tooltips appear on hover after a delay and auto-dismiss on mouse leave.
+#[derive(Clone)]
+pub struct TooltipRegistration {
+    /// Tooltip content (text or custom).
+    pub content: TooltipContent,
+
+    /// Preferred placement relative to trigger.
+    pub placement: Alignment,
+
+    /// Delay before showing tooltip.
+    pub delay: Duration,
+
+    /// Gap between trigger and tooltip edge.
+    pub offset: f32,
+
+    /// Flip placement if tooltip would clip viewport.
+    pub flip: bool,
+}
+
+impl Default for TooltipRegistration {
+    fn default() -> Self {
+        Self {
+            content: TooltipContent::Text(String::new()),
+            placement: Alignment::Top,
+            delay: Duration::from_millis(500),
+            offset: 4.0,
+            flip: true,
+        }
+    }
+}
+
+/// Registration data for a dropdown menu.
+///
+/// Dropdowns are anchored overlays that dismiss on click-outside or selection.
+#[derive(Clone)]
+pub struct DropdownRegistration {
+    /// Controls visibility - when true, dropdown is shown.
+    pub visible: Signal<bool>,
+
+    /// Content builder function.
+    pub content: Arc<dyn Fn() -> View>,
+
+    /// Preferred placement relative to trigger.
+    pub placement: Alignment,
+
+    /// Gap between trigger and dropdown edge.
+    pub offset: f32,
+
+    /// Flip placement if dropdown would clip viewport.
+    pub flip: bool,
+
+    /// Dismiss when clicking outside the dropdown.
+    pub dismiss_on_outside: bool,
+
+    /// Dismiss when a child fires a click event.
+    pub dismiss_on_select: bool,
+}
+
+impl Default for DropdownRegistration {
+    fn default() -> Self {
+        Self {
+            visible: Signal::new(false),
+            content: Arc::new(|| View::new()),
+            placement: Alignment::BottomStart,
+            offset: 4.0,
+            flip: true,
+            dismiss_on_outside: true,
+            dismiss_on_select: true,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tooltip_registration_defaults() {
+        let reg = TooltipRegistration::default();
+        assert_eq!(reg.placement, Alignment::Top);
+        assert_eq!(reg.delay, Duration::from_millis(500));
+        assert_eq!(reg.offset, 4.0);
+        assert!(reg.flip);
+    }
+
+    #[test]
+    fn dropdown_registration_defaults() {
+        let reg = DropdownRegistration::default();
+        assert_eq!(reg.placement, Alignment::BottomStart);
+        assert!(reg.dismiss_on_outside);
+        assert!(reg.dismiss_on_select);
+    }
+}

@@ -1,84 +1,6 @@
 //! Core types for the overlay system.
-//!
-//! This module provides the fundamental enums and structs used throughout
-//! the overlay system: overlay kinds, positioning, animations, and backdrops.
 
-use lumina::{Color, ViewId};
-
-/// Unique identifier for an overlay instance.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct OverlayId(pub(crate) u64);
-
-impl OverlayId {
-    /// Creates a new overlay ID from a raw value.
-    pub(crate) fn new(id: u64) -> Self {
-        Self(id)
-    }
-}
-
-/// Kind of overlay, which determines behavior and z-ordering priority.
-///
-/// Higher priority overlays render above lower priority ones and may
-/// have different interaction behaviors (focus trapping, dismiss rules).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OverlayKind {
-    /// Tooltip: lowest priority, no focus trap, auto-dismisses on mouse leave.
-    /// Priority: 1
-    Tooltip,
-
-    /// Dropdown: medium priority, click-outside dismisses, no focus trap by default.
-    /// Priority: 2
-    Dropdown,
-
-    /// Modal: high priority, focus trap, blocks background interaction.
-    /// Priority: 3
-    Modal,
-
-    /// Alert: highest priority, focus trap, explicit dismiss only (no click-outside).
-    /// Priority: 4
-    Alert,
-}
-
-impl OverlayKind {
-    /// Returns the priority level for z-ordering (higher = renders on top).
-    pub fn priority(self) -> u32 {
-        match self {
-            Self::Tooltip => 1,
-            Self::Dropdown => 2,
-            Self::Modal => 3,
-            Self::Alert => 4,
-        }
-    }
-
-    /// Returns whether this overlay kind traps focus (Tab cycles within).
-    pub fn traps_focus(self) -> bool {
-        matches!(self, Self::Modal | Self::Alert)
-    }
-
-    /// Returns whether this overlay blocks background interaction.
-    pub fn blocks_background(self) -> bool {
-        matches!(self, Self::Modal | Self::Alert)
-    }
-}
-
-/// Reason an overlay was dismissed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DismissReason {
-    /// User pressed Escape key.
-    Escape,
-
-    /// User clicked outside the overlay.
-    ClickOutside,
-
-    /// Programmatic close via `OverlayManager::close()`.
-    Programmatic,
-
-    /// For tooltips: mouse left the trigger element.
-    MouseLeave,
-
-    /// Another overlay took priority (e.g., modal opened above dropdown).
-    Superseded,
-}
+use lumina::Color;
 
 /// Alignment position for anchored overlays.
 ///
@@ -163,56 +85,6 @@ impl Alignment {
     }
 }
 
-/// Animation state for overlay enter/exit transitions.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum AnimationState {
-    /// Overlay is animating in. Progress goes from 0.0 to 1.0.
-    Opening {
-        /// Animation progress from 0.0 (invisible) to 1.0 (fully visible).
-        progress: f32,
-    },
-
-    /// Overlay is fully visible.
-    Open,
-
-    /// Overlay is animating out. Progress goes from 1.0 to 0.0.
-    Closing {
-        /// Animation progress from 1.0 (visible) to 0.0 (invisible).
-        progress: f32,
-    },
-
-    /// Overlay animation complete and should be removed.
-    Closed,
-}
-
-impl AnimationState {
-    /// Returns the current animation progress (0.0 = invisible, 1.0 = fully visible).
-    pub fn progress(self) -> f32 {
-        match self {
-            Self::Opening { progress } => progress,
-            Self::Open => 1.0,
-            Self::Closing { progress } => progress,
-            Self::Closed => 0.0,
-        }
-    }
-
-    /// Returns true if the overlay is visible (not Closed).
-    pub fn is_visible(self) -> bool {
-        !matches!(self, Self::Closed)
-    }
-
-    /// Returns true if the overlay is currently animating.
-    pub fn is_animating(self) -> bool {
-        matches!(self, Self::Opening { .. } | Self::Closing { .. })
-    }
-}
-
-impl Default for AnimationState {
-    fn default() -> Self {
-        Self::Opening { progress: 0.0 }
-    }
-}
-
 /// Backdrop effect for modal overlays.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ModalBackdrop {
@@ -262,60 +134,9 @@ impl ModalBackdrop {
     }
 }
 
-/// Position specification for an overlay.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum OverlayPosition {
-    /// Fixed screen coordinates (top-left of overlay content).
-    Absolute {
-        /// X coordinate in logical pixels.
-        x: f32,
-        /// Y coordinate in logical pixels.
-        y: f32,
-    },
-
-    /// Positioned relative to an anchor view.
-    Anchored {
-        /// The view to anchor to.
-        anchor_id: ViewId,
-        /// Preferred alignment relative to anchor.
-        alignment: Alignment,
-        /// Gap between anchor and overlay edge.
-        offset: f32,
-        /// Whether to flip alignment if overlay would clip viewport.
-        flip: bool,
-    },
-
-    /// Centered in the viewport (typical for modals).
-    Centered,
-}
-
-impl Default for OverlayPosition {
-    fn default() -> Self {
-        Self::Centered
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn overlay_kind_priority_ordering() {
-        assert!(OverlayKind::Alert.priority() > OverlayKind::Modal.priority());
-        assert!(OverlayKind::Modal.priority() > OverlayKind::Dropdown.priority());
-        assert!(OverlayKind::Dropdown.priority() > OverlayKind::Tooltip.priority());
-    }
-
-    #[test]
-    fn overlay_kind_behavior() {
-        assert!(OverlayKind::Modal.traps_focus());
-        assert!(OverlayKind::Alert.traps_focus());
-        assert!(!OverlayKind::Dropdown.traps_focus());
-        assert!(!OverlayKind::Tooltip.traps_focus());
-
-        assert!(OverlayKind::Modal.blocks_background());
-        assert!(!OverlayKind::Dropdown.blocks_background());
-    }
 
     #[test]
     fn alignment_opposite() {
@@ -331,22 +152,6 @@ mod tests {
         assert!(Alignment::BottomEnd.is_vertical());
         assert!(Alignment::Start.is_horizontal());
         assert!(Alignment::EndTop.is_horizontal());
-    }
-
-    #[test]
-    fn animation_state_progress() {
-        assert_eq!(AnimationState::Opening { progress: 0.5 }.progress(), 0.5);
-        assert_eq!(AnimationState::Open.progress(), 1.0);
-        assert_eq!(AnimationState::Closing { progress: 0.3 }.progress(), 0.3);
-        assert_eq!(AnimationState::Closed.progress(), 0.0);
-    }
-
-    #[test]
-    fn animation_state_visibility() {
-        assert!(AnimationState::Opening { progress: 0.1 }.is_visible());
-        assert!(AnimationState::Open.is_visible());
-        assert!(AnimationState::Closing { progress: 0.9 }.is_visible());
-        assert!(!AnimationState::Closed.is_visible());
     }
 
     #[test]

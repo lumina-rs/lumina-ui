@@ -1,0 +1,551 @@
+//! Standard overlay resolver implementation.
+//!
+//! This module provides [`StandardResolver`], an implementation of Lumina's
+//! [`OverlayResolver`](lumina::layout::OverlayResolver) trait that discovers
+//! Modal, Tooltip, and Dropdown registrations from the view tree.
+//!
+//! # Usage
+//!
+//! ```ignore
+//! use lumina::ViewTree;
+//! use lumina_ui::overlay::StandardResolver;
+//!
+//! let mut tree = ViewTree::new(build_ui())?;
+//!
+//! // One-time setup - install the resolver
+//! tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+//!
+//! // From now on, overlays are managed automatically:
+//! // - compute_layout_with_text() discovers and creates overlay layers
+//! // - handle_pointer_event() routes to overlays first
+//! // - frame.view_tree() renders overlays automatically
+//! ```
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::time::Instant;
+
+use lumina::layout::{Backdrop, OverlayLayer, OverlayResolver, RenderTransform, TextMeasurer};
+use lumina::{Rect, Style, View, ViewId, ViewTree};
+
+use super::registration::{
+    DropdownRegistration, ModalRegistration, OverlayRegistration, TooltipContent,
+    TooltipRegistration, UserDismissReason,
+};
+use super::types::{Alignment, ModalBackdrop};
+use crate::frosted_palette;
+
+/// State tracked per tooltip for hover delay handling.
+#[derive(Debug, Clone)]
+struct TooltipState {
+    /// When hover started (for delay tracking).
+    hover_start: Option<Instant>,
+    /// Whether tooltip is currently showing.
+    is_showing: bool,
+}
+
+impl Default for TooltipState {
+    fn default() -> Self {
+        Self {
+            hover_start: None,
+            is_showing: false,
+        }
+    }
+}
+
+/// Standard overlay resolver for lumina-ui components.
+///
+/// This resolver discovers [`Modal`](super::Modal), [`Tooltip`](super::Tooltip),
+/// and [`Dropdown`](super::Dropdown) registrations from the view tree and
+/// creates corresponding [`OverlayLayer`]s.
+///
+/// # How It Works
+///
+/// 1. During layout, Lumina calls [`resolve()`](Self::resolve)
+/// 2. The resolver queries `tree.query_user_data::<OverlayRegistration>()`
+/// 3. For each visible registration, it creates an `OverlayLayer`
+/// 4. Lumina adds these layers and handles rendering/events automatically
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::overlay::StandardResolver;
+///
+/// // One-time setup
+/// tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+///
+/// // Build UI with overlay components
+/// let ui = vstack([
+///     Modal::new(&show_modal)
+///         .trigger(button("Open").build())
+///         .content(|| dialog_content())
+///         .build(),
+/// ]).build();
+///
+/// // Standard ViewTree usage - ZERO overlay-specific code
+/// tree.set_root(ui)?;
+/// tree.compute_layout_with_text(w, h, &mut measurer)?;
+/// tree.handle_pointer_event(event, kind);
+/// renderer.frame(clear, time).view_tree(&tree).present()?;
+/// ```
+pub struct StandardResolver {
+    /// Tooltip hover state per registration key (interior mutability for resolve()).
+    tooltip_states: RefCell<HashMap<String, TooltipState>>,
+    /// Currently hovered view ID (for tooltip delay tracking).
+    hovered_view: RefCell<Option<ViewId>>,
+}
+
+impl StandardResolver {
+    /// Creates a new standard resolver.
+    pub fn new() -> Self {
+        Self {
+            tooltip_states: RefCell::new(HashMap::new()),
+            hovered_view: RefCell::new(None),
+        }
+    }
+
+    /// Resolves a modal registration into an overlay layer.
+    fn resolve_modal(
+        &self,
+        key: &str,
+        reg: &ModalRegistration,
+        measurer: &mut &mut dyn TextMeasurer,
+        viewport: (f32, f32),
+    ) -> Option<OverlayLayer> {
+        if !reg.visible.get() {
+            return None;
+        }
+
+        // Build modal content
+        let content = (reg.content)();
+
+        // Create overlay tree
+        let mut overlay_tree = ViewTree::new(content).ok()?;
+        overlay_tree
+            .compute_layout_with_text(viewport.0, viewport.1, measurer)
+            .ok()?;
+
+        // Get content size and center in viewport
+        let bounds = overlay_tree.cached_bounds()?;
+        let offset_x = (viewport.0 - bounds.width) / 2.0;
+        let offset_y = (viewport.1 - bounds.height) / 2.0;
+        overlay_tree.set_transform(RenderTransform::with_offset(offset_x, offset_y));
+
+        // Convert backdrop
+        let backdrop = match reg.backdrop {
+            ModalBackdrop::Scrim(color) => Some(Backdrop::color(color)),
+            ModalBackdrop::Blur { radius, tint } => {
+                if let Some(tint) = tint {
+                    Some(Backdrop {
+                        color: Some(tint),
+                        blur_radius: radius,
+                    })
+                } else {
+                    Some(Backdrop::blur(radius))
+                }
+            }
+            ModalBackdrop::None => None,
+        };
+
+        // Use as_modal for proper entry/exit animations
+        let dim = match &backdrop {
+            Some(b) => b.color.map(|c| c.a).unwrap_or(0.5),
+            None => 0.0,
+        };
+        let mut layer = OverlayLayer::new(key, overlay_tree)
+            .as_modal(dim)
+            .traps_focus(reg.trap_focus);
+
+        // Override backdrop if custom blur/color specified
+        if let Some(backdrop) = backdrop {
+            layer = layer.backdrop(backdrop);
+        }
+
+        Some(layer)
+    }
+
+    /// Resolves a tooltip registration into an overlay layer.
+    fn resolve_tooltip(
+        &self,
+        key: &str,
+        reg: &TooltipRegistration,
+        anchor_bounds: Rect,
+        anchor_id: ViewId,
+        measurer: &mut &mut dyn TextMeasurer,
+        viewport: (f32, f32),
+    ) -> Option<OverlayLayer> {
+        // Check if anchor is hovered
+        let is_hovered = *self.hovered_view.borrow() == Some(anchor_id);
+
+        // Get or create tooltip state
+        let mut states = self.tooltip_states.borrow_mut();
+        let state = states.entry(key.to_string()).or_default();
+
+        match (is_hovered, state.hover_start, state.is_showing) {
+            // Started hovering - begin delay timer
+            (true, None, false) => {
+                state.hover_start = Some(Instant::now());
+                return None;
+            }
+
+            // Still hovering, no tooltip yet - check if delay elapsed
+            (true, Some(start), false) => {
+                if start.elapsed() < reg.delay {
+                    return None;
+                }
+                // Delay elapsed - show tooltip
+                state.is_showing = true;
+            }
+
+            // Hovering with tooltip showing - keep it
+            (true, _, true) => {}
+
+            // Stopped hovering - hide tooltip
+            (false, _, _) => {
+                state.hover_start = None;
+                state.is_showing = false;
+                return None;
+            }
+        }
+        drop(states); // Release borrow before creating ViewTree
+
+        // Build tooltip content
+        let content = match &reg.content {
+            TooltipContent::Text(s) => create_tooltip_text_view(s),
+            TooltipContent::Custom(f) => f(),
+        };
+
+        // Create overlay tree
+        let mut overlay_tree = ViewTree::new(content).ok()?;
+        overlay_tree
+            .compute_layout_with_text(viewport.0, viewport.1, measurer)
+            .ok()?;
+
+        // Position relative to anchor
+        let bounds = overlay_tree.cached_bounds()?;
+        let tooltip_size = (bounds.width, bounds.height);
+        let (x, y) = compute_anchored_position(
+            &anchor_bounds,
+            tooltip_size,
+            reg.placement,
+            reg.offset,
+            reg.flip,
+            viewport,
+        );
+        overlay_tree.set_transform(RenderTransform::with_offset(x, y));
+
+        Some(OverlayLayer::new(key, overlay_tree).as_tooltip())
+    }
+
+    /// Resolves a dropdown registration into an overlay layer.
+    fn resolve_dropdown(
+        &self,
+        key: &str,
+        reg: &DropdownRegistration,
+        anchor_bounds: Rect,
+        measurer: &mut &mut dyn TextMeasurer,
+        viewport: (f32, f32),
+    ) -> Option<OverlayLayer> {
+        if !reg.visible.get() {
+            return None;
+        }
+
+        // Build dropdown content
+        let content = (reg.content)();
+
+        // Create overlay tree
+        let mut overlay_tree = ViewTree::new(content).ok()?;
+        overlay_tree
+            .compute_layout_with_text(viewport.0, viewport.1, measurer)
+            .ok()?;
+
+        // Position relative to anchor
+        let bounds = overlay_tree.cached_bounds()?;
+        let dropdown_size = (bounds.width, bounds.height);
+        let (x, y) = compute_anchored_position(
+            &anchor_bounds,
+            dropdown_size,
+            reg.placement,
+            reg.offset,
+            reg.flip,
+            viewport,
+        );
+        overlay_tree.set_transform(RenderTransform::with_offset(x, y));
+
+        Some(OverlayLayer::new(key, overlay_tree).as_dropdown())
+    }
+}
+
+impl Default for StandardResolver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl OverlayResolver for StandardResolver {
+    fn resolve(
+        &self,
+        tree: &ViewTree,
+        text_measurer: &mut dyn TextMeasurer,
+        viewport: (f32, f32),
+    ) -> Vec<OverlayLayer> {
+        let mut layers = Vec::new();
+
+        // Update hovered view from tree
+        *self.hovered_view.borrow_mut() = tree.hovered();
+
+        // We need a double reference: &mut &mut dyn TextMeasurer
+        // because compute_layout_with_text takes &mut M where M: TextMeasurer,
+        // and we have impl TextMeasurer for &mut dyn TextMeasurer
+        let mut measurer = text_measurer;
+
+        // Discover all overlay registrations
+        for (view_id, stable_key, registration, bounds) in
+            tree.query_user_data::<OverlayRegistration>()
+        {
+            // Use the View's stable key as identity; skip views without keys
+            let Some(key) = stable_key else {
+                continue;
+            };
+
+            let layer = match registration {
+                OverlayRegistration::Modal(reg) => {
+                    self.resolve_modal(key, reg, &mut measurer, viewport)
+                }
+                OverlayRegistration::Tooltip(reg) => {
+                    self.resolve_tooltip(key, reg, bounds, view_id, &mut measurer, viewport)
+                }
+                OverlayRegistration::Dropdown(reg) => {
+                    self.resolve_dropdown(key, reg, bounds, &mut measurer, viewport)
+                }
+            };
+
+            if let Some(layer) = layer {
+                layers.push(layer);
+            }
+        }
+
+        // Clean up stale tooltip states
+        let active_keys: std::collections::HashSet<_> = tree
+            .query_user_data::<OverlayRegistration>()
+            .filter_map(|(_, key, _, _)| key.map(|k| k.to_string()))
+            .collect();
+
+        self.tooltip_states
+            .borrow_mut()
+            .retain(|k, _| active_keys.contains(k));
+
+        layers
+    }
+
+    fn handle_backdrop_click(&self, tree: &ViewTree, overlay_key: &str) -> bool {
+        // Find the registration and check dismiss_on_outside
+        for (_, key, registration, _) in tree.query_user_data::<OverlayRegistration>() {
+            if key != Some(overlay_key) {
+                continue;
+            }
+
+            match registration {
+                OverlayRegistration::Modal(reg) => {
+                    if reg.dismiss_on_outside {
+                        // Set visibility to false
+                        reg.visible.set(false);
+
+                        // Invoke callback if provided
+                        if let Some(ref on_dismiss) = reg.on_dismiss {
+                            on_dismiss(UserDismissReason::ClickedOutside);
+                        }
+
+                        return true;
+                    }
+                }
+                OverlayRegistration::Dropdown(reg) => {
+                    if reg.dismiss_on_outside {
+                        reg.visible.set(false);
+                        return true;
+                    }
+                }
+                OverlayRegistration::Tooltip(_) => {
+                    // Tooltips don't dismiss on backdrop click
+                }
+            }
+
+            break;
+        }
+
+        false
+    }
+}
+
+/// Creates a simple text tooltip view.
+fn create_tooltip_text_view(text: &str) -> View {
+    View::new()
+        .style(
+            Style::new()
+                .background(frosted_palette::SURFACE)
+                .corner_radius(6.0)
+                .padding_left(8.0)
+                .padding_right(8.0)
+                .padding_top(4.0)
+                .padding_bottom(4.0)
+                .shadow(8.0, lumina::Color::BLACK.with_alpha(0.15), [0.0, 2.0]),
+        )
+        .text(text)
+        .font_size(12.0)
+        .text_color(frosted_palette::TEXT_PRIMARY)
+}
+
+/// Computes position for an anchored overlay with optional flip.
+fn compute_anchored_position(
+    anchor: &Rect,
+    content_size: (f32, f32),
+    alignment: Alignment,
+    offset: f32,
+    flip: bool,
+    viewport: (f32, f32),
+) -> (f32, f32) {
+    let (content_width, content_height) = content_size;
+    let (viewport_width, viewport_height) = viewport;
+
+    // Compute initial position
+    let (mut x, mut y) = compute_alignment_position(anchor, content_size, alignment, offset);
+
+    // Check if we need to flip
+    if flip {
+        let would_clip = x < 0.0
+            || y < 0.0
+            || x + content_width > viewport_width
+            || y + content_height > viewport_height;
+
+        if would_clip {
+            let opposite = alignment.opposite();
+            let (flip_x, flip_y) =
+                compute_alignment_position(anchor, content_size, opposite, offset);
+
+            // Use flipped position if it fits better
+            let flip_clips = flip_x < 0.0
+                || flip_y < 0.0
+                || flip_x + content_width > viewport_width
+                || flip_y + content_height > viewport_height;
+
+            if !flip_clips {
+                x = flip_x;
+                y = flip_y;
+            }
+        }
+    }
+
+    // Clamp to viewport
+    x = x.max(0.0).min(viewport_width - content_width);
+    y = y.max(0.0).min(viewport_height - content_height);
+
+    (x, y)
+}
+
+/// Computes raw position for a given alignment.
+fn compute_alignment_position(
+    anchor: &Rect,
+    content_size: (f32, f32),
+    alignment: Alignment,
+    offset: f32,
+) -> (f32, f32) {
+    let (content_width, content_height) = content_size;
+
+    match alignment {
+        // Top variants
+        Alignment::TopStart => (anchor.x, anchor.y - content_height - offset),
+        Alignment::Top => (
+            anchor.x + (anchor.width - content_width) / 2.0,
+            anchor.y - content_height - offset,
+        ),
+        Alignment::TopEnd => (
+            anchor.x + anchor.width - content_width,
+            anchor.y - content_height - offset,
+        ),
+
+        // Bottom variants
+        Alignment::BottomStart => (anchor.x, anchor.y + anchor.height + offset),
+        Alignment::Bottom => (
+            anchor.x + (anchor.width - content_width) / 2.0,
+            anchor.y + anchor.height + offset,
+        ),
+        Alignment::BottomEnd => (
+            anchor.x + anchor.width - content_width,
+            anchor.y + anchor.height + offset,
+        ),
+
+        // Start (left) variants
+        Alignment::StartTop => (anchor.x - content_width - offset, anchor.y),
+        Alignment::Start => (
+            anchor.x - content_width - offset,
+            anchor.y + (anchor.height - content_height) / 2.0,
+        ),
+        Alignment::StartBottom => (
+            anchor.x - content_width - offset,
+            anchor.y + anchor.height - content_height,
+        ),
+
+        // End (right) variants
+        Alignment::EndTop => (anchor.x + anchor.width + offset, anchor.y),
+        Alignment::End => (
+            anchor.x + anchor.width + offset,
+            anchor.y + (anchor.height - content_height) / 2.0,
+        ),
+        Alignment::EndBottom => (
+            anchor.x + anchor.width + offset,
+            anchor.y + anchor.height - content_height,
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn standard_resolver_starts_empty() {
+        let resolver = StandardResolver::new();
+        assert!(resolver.tooltip_states.borrow().is_empty());
+        assert!(resolver.hovered_view.borrow().is_none());
+    }
+
+    #[test]
+    fn compute_bottom_start_position() {
+        let anchor = Rect {
+            x: 100.0,
+            y: 50.0,
+            width: 80.0,
+            height: 30.0,
+        };
+        let (x, y) = compute_anchored_position(
+            &anchor,
+            (120.0, 60.0), // content size
+            Alignment::BottomStart,
+            4.0,   // offset
+            false, // no flip
+            (800.0, 600.0),
+        );
+        assert_eq!(x, 100.0); // Same x as anchor
+        assert_eq!(y, 84.0); // anchor.y + anchor.height + offset
+    }
+
+    #[test]
+    fn flip_when_clipping() {
+        let anchor = Rect {
+            x: 100.0,
+            y: 10.0, // Very close to top
+            width: 80.0,
+            height: 30.0,
+        };
+        let (_, y) = compute_anchored_position(
+            &anchor,
+            (60.0, 50.0),
+            Alignment::Top, // Would clip at top
+            4.0,
+            true, // Enable flip
+            (800.0, 600.0),
+        );
+        // Should flip to Bottom since Top would clip
+        assert!(y >= anchor.y + anchor.height); // Should be below anchor
+    }
+}

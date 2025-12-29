@@ -16,7 +16,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use lumina::{Engine, Renderer, Signal, Style, StyleOverride, Transition, View, ViewId, ViewTree};
+use lumina::{CursorStyle, Engine, Renderer, Signal, Style, StyleOverride, Transition, View, ViewId, ViewTree};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::{frosted_palette, obsidian_palette};
 
@@ -25,7 +25,7 @@ use winit::dpi::LogicalSize;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
-use winit::window::{CursorIcon, Window, WindowId};
+use winit::window::{Window, WindowId};
 
 // =============================================================================
 // Button Creation with Interactive Styles
@@ -46,6 +46,7 @@ fn create_button(text: &str, variant: ButtonVariant, dark_mode: bool) -> View {
         .background(bg)
         .corner_radius(8.0)
         .border(variant.border_width(), border_color)
+        .cursor(CursorStyle::Pointer)
         .center();
 
     View::new()
@@ -188,7 +189,6 @@ struct App {
     mouse_pos: (f32, f32),
     mouse_pressed: bool,
     modifiers: ModifiersState,
-    current_cursor: CursorIcon,
     needs_rebuild: bool,
 }
 
@@ -207,7 +207,6 @@ impl App {
             mouse_pos: (0.0, 0.0),
             mouse_pressed: false,
             modifiers: ModifiersState::empty(),
-            current_cursor: CursorIcon::Default,
             needs_rebuild: false,
         }
     }
@@ -336,19 +335,8 @@ impl App {
             tree.set_pressed(id, is_pressed);
         }
 
-        // Update cursor
-        let new_cursor = if interactive.is_some() {
-            CursorIcon::Pointer
-        } else {
-            CursorIcon::Default
-        };
-
-        if new_cursor != self.current_cursor {
-            self.current_cursor = new_cursor;
-            if let Some(window) = &self.window {
-                window.set_cursor(new_cursor);
-            }
-        }
+        // Note: cursor is now handled automatically via PlatformOutput
+        // when rendering. Views set their cursor via Style::cursor().
     }
 
     fn cycle_focus(&mut self, forward: bool) {
@@ -507,12 +495,7 @@ impl ApplicationHandler for App {
                 if let Some(tree) = &mut self.view_tree {
                     tree.set_hovered(None);
                 }
-                if self.current_cursor != CursorIcon::Default {
-                    self.current_cursor = CursorIcon::Default;
-                    if let Some(window) = &self.window {
-                        window.set_cursor(CursorIcon::Default);
-                    }
-                }
+                // Note: cursor reset is handled by PlatformOutput on next frame
             }
 
             WindowEvent::MouseInput { state, button, .. } => {
@@ -609,7 +592,12 @@ impl ApplicationHandler for App {
                     .map(|frame| frame.animated_view_tree(tree).present());
 
                 match result {
-                    Ok(Ok(())) => {}
+                    Ok(Ok(output)) => {
+                        // Apply cursor from platform output
+                        if let Some(window) = &self.window {
+                            lumina::platform::winit::apply_cursor(window, output.cursor);
+                        }
+                    }
                     Ok(Err(e)) => eprintln!("Render error: {e}"),
                     Err(e) => eprintln!("Frame error: {e}"),
                 }
