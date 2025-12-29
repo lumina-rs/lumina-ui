@@ -49,23 +49,26 @@ lumina-ui integration:
 - [x] **Focus Groups**: Via Lumina `View::focus_group(str)` and `ViewTree::navigate_in_group(FocusDirection)`
 - [x] **Focusability Override**: Via Lumina `View::focusable(bool)` for explicit control
 
-### Phase 2.9: Scroll Container
+### Phase 2.9: Scroll Container ✅
 **Goal**: Production-ready scrollable container with inertial scrolling and momentum physics.
-**Status**: Unblocked (Lumina clipping and hit-testing now available)
+**Status**: Complete (via ListView implementation)
 
 Lumina now provides:
 - [x] Scissor rect clipping for text and quads
 - [x] `Overflow::Hidden` style property
 - [x] Hit-testing for scroll position tracking
 - [x] Coordinate space conversion helpers
+- [x] `ViewTree::handle_window_event()` - unified event dispatch
+- [x] Scroll event bubbling to scrollable ancestors
+- [x] `lumina::math::spring_step()` for smooth bounce-back physics
 
-lumina-ui integration needed:
-- [ ] **View-based ScrollView**: Migrate from Widget trait to View-based implementation
-- [ ] **Inertial Scrolling**: Calculate velocity from input events (accumulate impulse) rather than direct offset mapping
-- [ ] **Physics**: Momentum decay and friction logic for "modern UI" feel
-- [ ] **Scrollbars**: Auto-hiding, themable scrollbars with `ScrollViewTheme`
-- [ ] **Interaction**: Drag to scroll, mouse wheel support
-- [ ] **API**: `scroll_view(content).bounce(bool).snap_to_items(bool)`
+lumina-ui implementation:
+- [x] **ScrollState**: Momentum physics with spring bounce at edges
+- [x] **Inertial Scrolling**: Friction-based velocity decay (240Hz physics)
+- [x] **Physics**: Uses `spring_step()` for Apple-like bounce-back
+- [x] **Interaction**: Mouse wheel support with proper delta handling
+- [ ] **Scrollbars**: Auto-hiding, themable scrollbars (future)
+- [ ] **General ScrollView**: Standalone scroll container widget (future)
 
 ## Phase 3: Core & Advanced Widgets
 **Status**: Planned (Lumina dependencies now available)
@@ -202,10 +205,20 @@ lumina-ui implementation:
 - [x] **Demo**: `examples/overlay_demo.rs` - modal with scrim over background content
 - [x] **Tests**: 17 unit tests for types, options, and manager behavior
 
+### Phase 3.8: Virtualized List ✅
+**Goal**: Efficient list for large datasets with multi-selection.
+**Status**: Complete
+
+- [x] **ListView widget**: `list_view(items, render_fn)` with builder pattern
+- [x] **Virtualization**: Only renders visible items + 2-item buffer
+- [x] **Multi-selection**: Click, Cmd+click (toggle), Shift+click (range)
+- [x] **ScrollState**: Momentum scrolling with spring bounce-back
+- [x] **Keyboard navigation**: Arrow keys, Page Up/Down, Home/End, Cmd+A, Escape
+- [x] **Theme support**: Dark/light mode with selection highlighting
+- [x] **Demo**: `examples/list_demo.rs` with 10,000 items
+
 ### Other Advanced Widgets
-- [ ] **List**: Virtualized list implementation
 - [ ] **Dropdown/Select**: Selection from options
-- [ ] **Modal**: Dialog overlay
 - [ ] **Toast**: Notifications
 - [ ] **Tabs**: Tab navigation
 
@@ -223,6 +236,16 @@ lumina-ui implementation:
 - [ ] **Drag and Drop**: Cross-application and internal drag and drop
 
 ## Lumina Compositor Feature Status
+
+### Recent Infrastructure Additions
+
+| Feature | API | Notes |
+|---------|-----|-------|
+| Unified Event Handling | `ViewTree::handle_window_event()` | Handles pointer, scroll, keyboard, IME |
+| Scroll Event Bubbling | `scrollable_view_at()`, `find_scrollable_ancestor()` | Events bubble to scrollable ancestors |
+| Automatic Scale Factor | `Renderer::layout_view_tree()` | Auto-syncs scale factor to ViewTree |
+| Keyboard Activation | `ViewTree::dispatch_click()` | Enter/Space triggers on_click handlers |
+| Keyboard Pointer Type | `PointerType::Keyboard` | Distinguishes keyboard vs mouse clicks |
 
 Features previously blocked on Lumina that are **now available**:
 
