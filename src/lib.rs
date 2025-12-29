@@ -61,6 +61,10 @@ pub use layout::{vstack, hstack, zstack, spacer, divider, label, VStack, HStack,
 // Widget implementations
 pub mod widgets;
 pub use widgets::{button, Button, ButtonTextInfo, ButtonVariant};
+pub use widgets::{
+    list_view, ListItem, ListView, ScrollState, SelectionState,
+    DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY,
+};
 
 // Overlay system (tooltips, dropdowns, modals)
 #[cfg(feature = "overlays")]
@@ -88,6 +92,7 @@ pub mod prelude {
         frosted_palette, obsidian_palette, FrostedTheme, ObsidianTheme,
         // View-based widgets
         button, Button, ButtonVariant,
+        list_view, ListItem, ListView, ScrollState, SelectionState,
         // Layout helpers
         vstack, hstack, zstack, spacer, divider, label,
         VStack, HStack, ZStack, Spacer, Divider, LabelView,
