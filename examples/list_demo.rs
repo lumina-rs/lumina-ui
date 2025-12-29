@@ -229,11 +229,6 @@ impl App {
             return;
         }
 
-        // Set initial scale factor from window
-        if let Some(window) = &self.window {
-            tree.set_scale_factor(window.scale_factor() as f32);
-        }
-
         self.view_tree = Some(tree);
         self.needs_rebuild = false;
 

@@ -24,7 +24,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
+use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 // =============================================================================
@@ -186,9 +186,6 @@ struct App {
     click_count: Signal<u32>,
     dark_mode: Signal<bool>,
     start_time: Instant,
-    mouse_pos: (f32, f32),
-    mouse_pressed: bool,
-    modifiers: ModifiersState,
     needs_rebuild: bool,
 }
 

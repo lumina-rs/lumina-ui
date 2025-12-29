@@ -27,9 +27,9 @@ use lumina_ui::{frosted_palette, obsidian_palette, Alignment, ModalBackdrop};
 
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
-use winit::event::{ElementState, MouseButton, WindowEvent};
+use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
+use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 // =============================================================================
@@ -52,8 +52,6 @@ struct App {
     rebuild_effect: Option<Effect>,
 
     start_time: Instant,
-    mouse_pos: (f32, f32),
-    modifiers: ModifiersState,
 }
 
 impl App {
@@ -86,8 +84,6 @@ impl App {
             needs_rebuild,
             rebuild_effect: Some(rebuild_effect),
             start_time: Instant::now(),
-            mouse_pos: (0.0, 0.0),
-            modifiers: ModifiersState::empty(),
         }
     }
 
@@ -419,105 +415,47 @@ impl ApplicationHandler for App {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        // Renderer handles resize, scale factor
+        if let Some(renderer) = &mut self.renderer {
+            renderer.handle_window_event(&event);
+        }
+
+        // ViewTree handles input dispatch (pointer, scroll, keyboard)
+        if let Some(tree) = &mut self.view_tree {
+            if let Some(output) = tree.handle_window_event(&event) {
+                if let Some(window) = &self.window {
+                    if let Some(cursor) = output.cursor {
+                        window.set_cursor(cursor.to_winit());
+                    }
+                }
+            }
+        }
+
+        // App-specific event handling
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
 
             WindowEvent::KeyboardInput { event, .. } => {
-                let pressed = event.state.is_pressed();
-
-                // Let ViewTree handle key events (routes to overlays automatically)
-                if pressed {
-                    if let PhysicalKey::Code(KeyCode::Escape) = event.physical_key {
-                        if let Some(tree) = &mut self.view_tree {
-                            let key_event = lumina::KeyEvent::Down {
-                                key: lumina::Key::Escape,
-                                modifiers: lumina::Modifiers::default(),
-                            };
-                            if tree.handle_key_event(key_event) {
-                                // Overlay handled it - rebuild to reflect state change
-                                *self.needs_rebuild.borrow_mut() = true;
-                                return;
+                if event.state == ElementState::Pressed {
+                    match event.physical_key {
+                        PhysicalKey::Code(KeyCode::Escape) => {
+                            // If modal is open, the ViewTree already handled Escape
+                            // Only exit if modal is closed
+                            if !self.show_modal.get() {
+                                event_loop.exit();
                             }
                         }
-                    }
-                }
-
-                match event.physical_key {
-                    PhysicalKey::Code(KeyCode::Escape) if pressed => {
-                        event_loop.exit();
-                    }
-                    PhysicalKey::Code(KeyCode::KeyQ) if pressed => {
-                        event_loop.exit();
-                    }
-                    PhysicalKey::Code(KeyCode::KeyD) if pressed => {
-                        // Toggle dark mode - Effect will automatically trigger rebuild
-                        self.dark_mode.set(!self.dark_mode.get());
-                    }
-                    _ => {}
-                }
-            }
-
-            WindowEvent::ModifiersChanged(modifiers) => {
-                self.modifiers = modifiers.state();
-            }
-
-            WindowEvent::CursorMoved { position, .. } => {
-                if let Some(renderer) = &self.renderer {
-                    self.mouse_pos = renderer.to_logical(position.x as f32, position.y as f32);
-                }
-
-                let pointer_event = lumina::PointerEvent {
-                    x: self.mouse_pos.0,
-                    y: self.mouse_pos.1,
-                    button: 0,
-                    click_count: 0,
-                    modifiers: lumina::Modifiers::default(),
-                    pointer_type: lumina::PointerType::Mouse,
-                };
-
-                // ViewTree handles hover tracking automatically
-                if let Some(tree) = &mut self.view_tree {
-                    tree.handle_pointer_event(pointer_event, lumina::PointerEventKind::Move);
-                }
-            }
-
-            WindowEvent::MouseInput { state, button, .. } => {
-                if button == MouseButton::Left {
-                    let kind = if state == ElementState::Pressed {
-                        lumina::PointerEventKind::Down
-                    } else {
-                        lumina::PointerEventKind::Up
-                    };
-
-                    let pointer_event = lumina::PointerEvent {
-                        x: self.mouse_pos.0,
-                        y: self.mouse_pos.1,
-                        button: 0,
-                        click_count: 1,
-                        modifiers: lumina::Modifiers::default(),
-                        pointer_type: lumina::PointerType::Mouse,
-                    };
-
-                    // ViewTree routes to overlays automatically
-                    if let Some(tree) = &mut self.view_tree {
-                        tree.handle_pointer_event(pointer_event, kind);
-                        // Click handlers set signals → Effect triggers rebuild automatically
+                        PhysicalKey::Code(KeyCode::KeyQ) => event_loop.exit(),
+                        PhysicalKey::Code(KeyCode::KeyD) => {
+                            self.dark_mode.set(!self.dark_mode.get());
+                        }
+                        _ => {}
                     }
                 }
             }
 
-            WindowEvent::Resized(size) => {
-                if let Some(renderer) = &mut self.renderer {
-                    renderer.resize(size.width, size.height);
-                }
-                // Resize isn't signal-based, so manually trigger rebuild
+            WindowEvent::Resized(_) => {
                 *self.needs_rebuild.borrow_mut() = true;
-            }
-
-            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                if let Some(renderer) = &mut self.renderer {
-                    renderer.set_scale_factor(scale_factor as f32);
-                }
             }
 
             WindowEvent::RedrawRequested => {
@@ -567,12 +505,7 @@ impl ApplicationHandler for App {
                 });
 
                 match result {
-                    Ok(Ok(output)) => {
-                        // Apply cursor from platform output
-                        if let Some(window) = &self.window {
-                            lumina::platform::winit::apply_cursor(window, output.cursor);
-                        }
-                    }
+                    Ok(Ok(_)) => {}
                     Ok(Err(e)) => eprintln!("Render error: {e}"),
                     Err(e) => eprintln!("Frame error: {e}"),
                 }
