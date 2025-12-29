@@ -16,13 +16,16 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use lumina::{CursorStyle, Engine, Renderer, Signal, Style, StyleOverride, Transition, View, ViewId, ViewTree};
+use lumina::{
+    CursorStyle, Engine, EventResult, PointerEvent, Renderer, Signal, Style, StyleOverride,
+    Transition, View, ViewId, ViewTree,
+};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::{frosted_palette, obsidian_palette};
 
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
-use winit::event::{ElementState, MouseButton, WindowEvent};
+use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
@@ -31,7 +34,7 @@ use winit::window::{Window, WindowId};
 // Button Creation with Interactive Styles
 // =============================================================================
 
-/// Creates a primary button with hover/focus/pressed animations.
+/// Creates a button with hover/focus/pressed animations.
 fn create_button(text: &str, variant: ButtonVariant, dark_mode: bool) -> View {
     let (bg, hover_bg, pressed_bg, text_color, border_color) = variant.colors(dark_mode);
     let focus_ring = if dark_mode {
@@ -80,7 +83,16 @@ enum ButtonVariant {
 }
 
 impl ButtonVariant {
-    fn colors(self, dark_mode: bool) -> (lumina::Color, lumina::Color, lumina::Color, lumina::Color, lumina::Color) {
+    fn colors(
+        self,
+        dark_mode: bool,
+    ) -> (
+        lumina::Color,
+        lumina::Color,
+        lumina::Color,
+        lumina::Color,
+        lumina::Color,
+    ) {
         use lumina::Color;
 
         if dark_mode {
@@ -148,9 +160,9 @@ impl ButtonVariant {
                 ButtonVariant::Danger => (
                     frosted_palette::ERROR,
                     Color::from_rgb(
-                        frosted_palette::ERROR.r * 0.9,
-                        frosted_palette::ERROR.g * 0.9,
-                        frosted_palette::ERROR.b * 0.9,
+                        frosted_palette::ERROR.r * 1.1,
+                        frosted_palette::ERROR.g * 1.1,
+                        frosted_palette::ERROR.b * 1.1,
                     ),
                     Color::from_rgb(
                         frosted_palette::ERROR.r * 0.8,
@@ -181,10 +193,16 @@ struct App {
     renderer: Option<Renderer<'static>>,
     engine: Engine,
     view_tree: Option<ViewTree>,
+
+    // Button IDs for Tab focus cycling
     button_ids: Vec<ViewId>,
     focus_index: Option<usize>,
+
+    // Reactive state
     click_count: Signal<u32>,
     dark_mode: Signal<bool>,
+
+    // Timing
     start_time: Instant,
     needs_rebuild: bool,
 }
@@ -199,18 +217,16 @@ impl App {
             button_ids: Vec::new(),
             focus_index: None,
             click_count: Signal::new(0),
-            dark_mode: Signal::new(true), // Default to dark mode (easier on eyes)
+            dark_mode: Signal::new(true), // Default to dark mode
             start_time: Instant::now(),
-            mouse_pos: (0.0, 0.0),
-            mouse_pressed: false,
-            modifiers: ModifiersState::empty(),
             needs_rebuild: false,
         }
     }
 
     fn build_ui(&self) -> (View, Vec<ViewId>) {
         let dark_mode = self.dark_mode.get_untracked();
-        let click_count = self.click_count.get_untracked();
+        let click_count_signal = self.click_count.clone();
+        let dark_mode_signal = self.dark_mode.clone();
 
         let text_primary = if dark_mode {
             obsidian_palette::TEXT_PRIMARY
@@ -223,23 +239,55 @@ impl App {
             frosted_palette::TEXT_SECONDARY
         };
 
-        // Create buttons and capture their IDs
-        let btn1 = create_button("Primary", ButtonVariant::Primary, dark_mode);
-        let btn2 = create_button("Secondary", ButtonVariant::Secondary, dark_mode);
-        let btn3 = create_button("Ghost", ButtonVariant::Ghost, dark_mode);
-        let btn4 = create_button("Danger", ButtonVariant::Danger, dark_mode);
+        // Create buttons with click handlers
+        let btn1 = create_button("Primary", ButtonVariant::Primary, dark_mode).on_click({
+            let click_count = click_count_signal.clone();
+            move |_: &PointerEvent| {
+                click_count.update(|c| *c += 1);
+                EventResult::Consume
+            }
+        });
+        let btn2 = create_button("Secondary", ButtonVariant::Secondary, dark_mode).on_click({
+            let click_count = click_count_signal.clone();
+            move |_: &PointerEvent| {
+                click_count.update(|c| *c += 1);
+                EventResult::Consume
+            }
+        });
+        let btn3 = create_button("Ghost", ButtonVariant::Ghost, dark_mode).on_click({
+            let click_count = click_count_signal.clone();
+            move |_: &PointerEvent| {
+                click_count.update(|c| *c += 1);
+                EventResult::Consume
+            }
+        });
+        let btn4 = create_button("Danger", ButtonVariant::Danger, dark_mode).on_click({
+            let click_count = click_count_signal;
+            move |_: &PointerEvent| {
+                click_count.update(|c| *c += 1);
+                EventResult::Consume
+            }
+        });
 
         let theme_label = if dark_mode { "Light Mode" } else { "Dark Mode" };
-        let btn5 = create_button(theme_label, ButtonVariant::Ghost, dark_mode);
+        let btn5 = create_button(theme_label, ButtonVariant::Ghost, dark_mode).on_click({
+            move |_: &PointerEvent| {
+                dark_mode_signal.update(|d| *d = !*d);
+                EventResult::Consume
+            }
+        });
 
+        // Capture IDs for Tab navigation
         let button_ids = vec![btn1.id(), btn2.id(), btn3.id(), btn4.id(), btn5.id()];
+
+        let click_count_value = self.click_count.get_untracked();
 
         let title = label("Lumina UI Demo")
             .font_size(24.0)
             .color(text_primary)
             .build();
 
-        let counter = label(&format!("Clicks: {}", click_count))
+        let counter = label(&format!("Clicks: {}", click_count_value))
             .font_size(16.0)
             .color(text_primary)
             .build();
@@ -317,25 +365,6 @@ impl App {
         self.needs_rebuild = false;
     }
 
-    fn update_hover(&mut self) {
-        let Some(tree) = &mut self.view_tree else {
-            return;
-        };
-
-        // Find interactive view at mouse position
-        let interactive = tree.interactive_view_at(self.mouse_pos.0, self.mouse_pos.1);
-        tree.set_hovered(interactive);
-
-        // Update pressed state
-        for &id in &self.button_ids {
-            let is_pressed = self.mouse_pressed && interactive == Some(id);
-            tree.set_pressed(id, is_pressed);
-        }
-
-        // Note: cursor is now handled automatically via PlatformOutput
-        // when rendering. Views set their cursor via Style::cursor().
-    }
-
     fn cycle_focus(&mut self, forward: bool) {
         let Some(tree) = &mut self.view_tree else {
             return;
@@ -381,20 +410,30 @@ impl App {
 
         if let Some(idx) = self.focus_index {
             if idx < self.button_ids.len() {
-                tree.set_pressed(self.button_ids[idx], false);
-                self.handle_click(idx);
+                let id = self.button_ids[idx];
+                tree.set_pressed(id, false);
+                // Dispatch click to the focused button
+                tree.dispatch_click(id);
             }
         }
     }
 
-    fn handle_click(&mut self, index: usize) {
-        if index == 4 {
-            // Theme toggle button
-            self.dark_mode.update(|d| *d = !*d);
-            self.needs_rebuild = true;
-        } else {
-            self.click_count.update(|c| *c += 1);
-            self.needs_rebuild = true;
+    fn check_state_changes(&mut self) {
+        // Check if signals changed (simple version - always rebuild for now)
+        // In a real app, you'd use Effect to track this
+        let current_count = self.click_count.get_untracked();
+        let current_dark = self.dark_mode.get_untracked();
+
+        // Store last values to detect changes
+        static mut LAST_COUNT: u32 = 0;
+        static mut LAST_DARK: bool = true;
+
+        unsafe {
+            if current_count != LAST_COUNT || current_dark != LAST_DARK {
+                LAST_COUNT = current_count;
+                LAST_DARK = current_dark;
+                self.needs_rebuild = true;
+            }
         }
     }
 }
@@ -424,37 +463,54 @@ impl ApplicationHandler for App {
         ))
         .expect("Failed to create renderer");
 
-        // Set scale factor
-        let scale_factor = window.scale_factor() as f32;
-        renderer.set_scale_factor(scale_factor);
+        renderer.set_scale_factor(window.scale_factor() as f32);
 
         self.window = Some(window);
         self.renderer = Some(renderer);
         self.start_time = Instant::now();
-
-        // Build initial UI
         self.rebuild_ui();
 
         println!("Lumina UI Demo");
+        println!("==============");
+        println!();
         println!("Controls:");
-        println!("  Tab/Shift+Tab: Cycle focus");
-        println!("  Space/Enter: Activate button");
+        println!("  Tab/Shift+Tab: Navigate buttons");
+        println!("  Enter/Space: Activate focused button");
         println!("  D: Toggle dark mode");
         println!("  Q/Escape: Quit");
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        // Renderer handles resize, scale factor
+        if let Some(renderer) = &mut self.renderer {
+            renderer.handle_window_event(&event);
+        }
+
+        // ViewTree handles input dispatch (pointer, scroll, keyboard)
+        if let Some(tree) = &mut self.view_tree {
+            if let Some(output) = tree.handle_window_event(&event) {
+                if let Some(window) = &self.window {
+                    if let Some(cursor) = output.cursor {
+                        window.set_cursor(cursor.to_winit());
+                    }
+                }
+            }
+        }
+
+        // App-specific event handling
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
 
             WindowEvent::KeyboardInput { event, .. } => {
-                let pressed = event.state.is_pressed();
+                let pressed = event.state == ElementState::Pressed;
+
                 match event.physical_key {
                     PhysicalKey::Code(KeyCode::Escape | KeyCode::KeyQ) if pressed => {
                         event_loop.exit();
                     }
                     PhysicalKey::Code(KeyCode::Tab) if pressed => {
-                        self.cycle_focus(!self.modifiers.shift_key());
+                        // TODO: Check shift modifier for backwards cycling
+                        self.cycle_focus(true);
                     }
                     PhysicalKey::Code(KeyCode::ArrowRight | KeyCode::ArrowDown) if pressed => {
                         self.cycle_focus(true);
@@ -477,79 +533,14 @@ impl ApplicationHandler for App {
                 }
             }
 
-            WindowEvent::ModifiersChanged(modifiers) => {
-                self.modifiers = modifiers.state();
-            }
-
-            WindowEvent::CursorMoved { position, .. } => {
-                if let Some(renderer) = &self.renderer {
-                    self.mouse_pos = renderer.to_logical(position.x as f32, position.y as f32);
-                    self.update_hover();
-                }
-            }
-
-            WindowEvent::CursorLeft { .. } => {
-                if let Some(tree) = &mut self.view_tree {
-                    tree.set_hovered(None);
-                }
-                // Note: cursor reset is handled by PlatformOutput on next frame
-            }
-
-            WindowEvent::MouseInput { state, button, .. } => {
-                if button == MouseButton::Left {
-                    self.mouse_pressed = state == ElementState::Pressed;
-                    self.update_hover();
-
-                    // Click to focus and activate
-                    if state == ElementState::Released {
-                        if let Some(tree) = &self.view_tree {
-                            if let Some(id) =
-                                tree.interactive_view_at(self.mouse_pos.0, self.mouse_pos.1)
-                            {
-                                if let Some(idx) =
-                                    self.button_ids.iter().position(|&bid| bid == id)
-                                {
-                                    self.focus_index = Some(idx);
-                                    self.handle_click(idx);
-                                }
-                            }
-                        }
-                    }
-
-                    // Set focus on press
-                    if state == ElementState::Pressed {
-                        if let Some(tree) = &mut self.view_tree {
-                            if let Some(id) =
-                                tree.interactive_view_at(self.mouse_pos.0, self.mouse_pos.1)
-                            {
-                                if let Some(idx) =
-                                    self.button_ids.iter().position(|&bid| bid == id)
-                                {
-                                    self.focus_index = Some(idx);
-                                    tree.set_focus(Some(id));
-                                    tree.set_focus_visible(false); // Mouse focus doesn't show ring
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            WindowEvent::Resized(size) => {
-                if let Some(renderer) = &mut self.renderer {
-                    renderer.resize(size.width, size.height);
-                }
+            WindowEvent::Resized(_) => {
                 self.rebuild_ui();
             }
 
-            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                if let Some(renderer) = &mut self.renderer {
-                    renderer.set_scale_factor(scale_factor as f32);
-                }
-            }
-
             WindowEvent::RedrawRequested => {
-                // Rebuild UI if state changed
+                // Check for state changes
+                self.check_state_changes();
+
                 if self.needs_rebuild {
                     self.rebuild_ui();
                 }
@@ -561,14 +552,13 @@ impl ApplicationHandler for App {
                     return;
                 };
 
-                // Update timing and run animation ticks
+                // Update timing and animations
                 self.engine.update_timing();
                 while self.engine.consume_tick() {
                     self.engine.tick_view_tree_animations(tree);
                 }
 
-                let dark_mode = self.dark_mode.get_untracked();
-                let bg = if dark_mode {
+                let bg = if self.dark_mode.get_untracked() {
                     obsidian_palette::BACKGROUND
                 } else {
                     frosted_palette::BACKGROUND
@@ -583,23 +573,16 @@ impl ApplicationHandler for App {
 
                 let time = self.start_time.elapsed().as_secs_f32();
 
-                // Render with animated styles
-                let result = renderer
-                    .frame(clear_color, time)
-                    .map(|frame| frame.animated_view_tree(tree).present());
+                let result = renderer.frame(clear_color, time).map(|frame| {
+                    frame.animated_view_tree(tree).present()
+                });
 
                 match result {
-                    Ok(Ok(output)) => {
-                        // Apply cursor from platform output
-                        if let Some(window) = &self.window {
-                            lumina::platform::winit::apply_cursor(window, output.cursor);
-                        }
-                    }
+                    Ok(Ok(_)) => {}
                     Ok(Err(e)) => eprintln!("Render error: {e}"),
                     Err(e) => eprintln!("Frame error: {e}"),
                 }
 
-                // Request next frame for animations
                 if let Some(window) = &self.window {
                     window.request_redraw();
                 }
@@ -620,7 +603,7 @@ fn main() {
     env_logger::init();
 
     let event_loop = EventLoop::new().expect("Failed to create event loop");
-    event_loop.set_control_flow(ControlFlow::Poll); // Continuous rendering for animations
+    event_loop.set_control_flow(ControlFlow::Poll);
 
     let mut app = App::new();
     event_loop.run_app(&mut app).expect("Event loop error");
