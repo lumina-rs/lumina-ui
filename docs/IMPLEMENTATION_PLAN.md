@@ -50,8 +50,8 @@ lumina-ui integration:
 - [x] **Focusability Override**: Via Lumina `View::focusable(bool)` for explicit control
 
 ### Phase 2.9: Scroll Container ✅
-**Goal**: Production-ready scrollable container with inertial scrolling and momentum physics.
-**Status**: Complete (via ListView implementation)
+**Goal**: Production-ready scrollable container with inertial scrolling, momentum physics, and scrollbars.
+**Status**: Complete
 
 Lumina now provides:
 - [x] Scissor rect clipping for text and quads
@@ -67,8 +67,11 @@ lumina-ui implementation:
 - [x] **Inertial Scrolling**: Friction-based velocity decay (240Hz physics)
 - [x] **Physics**: Uses `spring_step()` for Apple-like bounce-back
 - [x] **Interaction**: Mouse wheel support with proper delta handling
-- [ ] **Scrollbars**: Auto-hiding, themable scrollbars (future)
-- [ ] **General ScrollView**: Standalone scroll container widget (future)
+- [x] **Scrollbars**: Auto-hiding, themable scrollbars with fade animation
+- [x] **ScrollbarState**: Visibility tracking and animation state
+- [x] **ScrollbarConfig**: Theme-aware styling (width, colors, radius)
+- [x] **General ScrollView**: `scroll_view(content)` builder for any content
+- [x] **Demo**: `examples/scroll_demo.rs` with momentum and scrollbar animation
 
 ## Phase 3: Core & Advanced Widgets
 **Status**: Planned (Lumina dependencies now available)
