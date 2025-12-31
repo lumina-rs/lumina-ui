@@ -53,6 +53,456 @@ use lumina::Role;
 use crate::theme::{frosted_palette, obsidian_palette, Theme};
 
 // =============================================================================
+// Scrollbar State
+// =============================================================================
+
+/// State for scrollbar visibility and animation.
+///
+/// Tracks hover state, visibility timing, and drag state for scrollbars.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ScrollbarState {
+    /// Whether the scrollbar is currently visible (opacity > 0).
+    pub visible: bool,
+    /// Current opacity (0.0 to 1.0) for fade animation.
+    pub opacity: f32,
+    /// Whether the mouse is hovering over the scrollbar.
+    pub hovered: bool,
+    /// Whether the user is dragging the scrollbar thumb.
+    pub dragging: bool,
+    /// Time (in seconds) since last scroll activity.
+    pub time_since_activity: f32,
+    /// Y position where drag started (in screen coordinates).
+    pub drag_start_y: f32,
+    /// Scroll offset when drag started.
+    pub drag_start_offset: f32,
+}
+
+impl ScrollbarState {
+    /// Creates a new scrollbar state.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Updates scrollbar visibility based on scroll activity.
+    ///
+    /// Call this in your tick loop to handle auto-hide animation.
+    ///
+    /// # Arguments
+    /// * `dt` - Delta time in seconds
+    /// * `is_scrolling` - Whether scroll is currently active (velocity > threshold)
+    /// * `auto_hide` - Whether to auto-hide when inactive
+    /// * `hide_delay` - Seconds to wait before starting fade out
+    /// * `fade_duration` - Duration of fade animation in seconds
+    pub fn tick(
+        &mut self,
+        dt: f32,
+        is_scrolling: bool,
+        auto_hide: bool,
+        hide_delay: f32,
+        fade_duration: f32,
+    ) {
+        if is_scrolling || self.hovered || self.dragging {
+            // Reset activity timer and show scrollbar
+            self.time_since_activity = 0.0;
+            self.visible = true;
+        } else {
+            self.time_since_activity += dt;
+        }
+
+        // Calculate target opacity
+        let target_opacity = if !auto_hide {
+            1.0
+        } else if self.hovered || self.dragging {
+            1.0
+        } else if self.time_since_activity < hide_delay {
+            1.0
+        } else {
+            0.0
+        };
+
+        // Animate opacity
+        if fade_duration > 0.0 {
+            let speed = 1.0 / fade_duration;
+            if self.opacity < target_opacity {
+                self.opacity = (self.opacity + speed * dt).min(target_opacity);
+            } else if self.opacity > target_opacity {
+                self.opacity = (self.opacity - speed * dt).max(target_opacity);
+            }
+        } else {
+            self.opacity = target_opacity;
+        }
+
+        self.visible = self.opacity > 0.001;
+    }
+
+    /// Called when scroll activity occurs (wheel, drag, programmatic).
+    pub fn on_scroll_activity(&mut self) {
+        self.time_since_activity = 0.0;
+        self.visible = true;
+        self.opacity = 1.0;
+    }
+}
+
+// =============================================================================
+// Scrollbar Rendering
+// =============================================================================
+
+/// Configuration for scrollbar rendering.
+#[derive(Debug, Clone)]
+pub struct ScrollbarConfig {
+    /// Width of the scrollbar.
+    pub width: f32,
+    /// Corner radius of the scrollbar.
+    pub radius: f32,
+    /// Minimum height of the thumb.
+    pub min_thumb_height: f32,
+    /// Track color (behind the thumb).
+    pub track_color: Color,
+    /// Thumb color (the draggable part).
+    pub thumb_color: Color,
+    /// Thumb color when hovered.
+    pub thumb_hover_color: Color,
+    /// Padding from the edge of the container.
+    pub padding: f32,
+}
+
+impl Default for ScrollbarConfig {
+    fn default() -> Self {
+        Self {
+            width: 8.0,
+            radius: 4.0,
+            min_thumb_height: 32.0,
+            track_color: Color::BLACK.with_alpha(0.1),
+            thumb_color: Color::BLACK.with_alpha(0.3),
+            thumb_hover_color: Color::BLACK.with_alpha(0.5),
+            padding: 2.0,
+        }
+    }
+}
+
+impl ScrollbarConfig {
+    /// Creates a config from a theme.
+    pub fn from_theme(theme: &dyn Theme) -> Self {
+        let sv = theme.scroll_view();
+        let colors = theme.colors();
+
+        Self {
+            width: sv.scrollbar_width,
+            radius: sv.scrollbar_radius,
+            min_thumb_height: sv.min_thumb_height,
+            track_color: sv.track_color.unwrap_or(colors.border.with_alpha(0.2)),
+            thumb_color: sv.thumb_color.unwrap_or(colors.text_secondary.with_alpha(0.4)),
+            thumb_hover_color: sv
+                .thumb_hover_color
+                .unwrap_or(colors.text_secondary.with_alpha(0.6)),
+            padding: 2.0,
+        }
+    }
+
+    /// Creates a dark theme config.
+    pub fn dark() -> Self {
+        Self {
+            width: 8.0,
+            radius: 4.0,
+            min_thumb_height: 32.0,
+            track_color: Color::WHITE.with_alpha(0.08),
+            thumb_color: Color::WHITE.with_alpha(0.25),
+            thumb_hover_color: Color::WHITE.with_alpha(0.45),
+            padding: 2.0,
+        }
+    }
+
+    /// Creates a light theme config.
+    pub fn light() -> Self {
+        Self::default()
+    }
+}
+
+/// Creates a vertical scrollbar View with drag support using the unified controller pattern.
+///
+/// # Unified Controller Pattern
+///
+/// Instead of splitting handlers across thumb and track views, a single parent
+/// "controller" view handles all pointer events and uses simple math to determine
+/// intent (drag thumb vs. click track). This eliminates hit-box conflicts where
+/// the thumb accidentally blocks track clicks.
+///
+/// # Arguments
+/// * `scroll_offset` - Current scroll position in pixels
+/// * `content_height` - Total height of scrollable content
+/// * `viewport_height` - Height of the visible viewport
+/// * `opacity` - Opacity for fade animation (0.0 to 1.0)
+/// * `hovered` - Whether the scrollbar is hovered
+/// * `config` - Scrollbar visual configuration
+/// * `scroll_signal` - Optional signal for scroll state (enables dragging)
+/// * `scrollbar_signal` - Optional signal for scrollbar state (enables dragging)
+pub fn scrollbar_view_interactive(
+    scroll_offset: f32,
+    content_height: f32,
+    viewport_height: f32,
+    opacity: f32,
+    hovered: bool,
+    config: &ScrollbarConfig,
+    scroll_signal: Option<Signal<ScrollState>>,
+    scrollbar_signal: Option<Signal<ScrollbarState>>,
+) -> Option<View> {
+    // Don't render if content fits in viewport
+    let max_scroll = content_height - viewport_height;
+    if max_scroll <= 0.0 {
+        return None;
+    }
+
+    // Don't render if fully transparent
+    if opacity < 0.001 {
+        return None;
+    }
+
+    // Calculate thumb dimensions
+    let visible_ratio = (viewport_height / content_height).min(1.0);
+    let track_height = viewport_height - config.padding * 2.0;
+    let thumb_height = (track_height * visible_ratio).max(config.min_thumb_height);
+
+    // Calculate thumb position
+    let scroll_ratio = (scroll_offset / max_scroll).clamp(0.0, 1.0);
+    let thumb_travel = track_height - thumb_height;
+    let thumb_y = scroll_ratio * thumb_travel;
+
+    // Check if currently dragging (for cursor style)
+    let is_dragging = scrollbar_signal
+        .as_ref()
+        .map(|s| s.get().dragging)
+        .unwrap_or(false);
+
+    // Apply opacity to colors
+    let track_color = config.track_color.with_alpha(config.track_color.a * opacity);
+    let thumb_color = if hovered {
+        config
+            .thumb_hover_color
+            .with_alpha(config.thumb_hover_color.a * opacity)
+    } else {
+        config
+            .thumb_color
+            .with_alpha(config.thumb_color.a * opacity)
+    };
+
+    // === Visual-only children (no handlers, pointer_events disabled) ===
+
+    // Track visual - background for the scrollbar
+    // pointer_events_none() lets clicks pass through to parent
+    let track_visual = View::new()
+        .key("scrollbar-track")
+        .style(
+            Style::new()
+                .position(Position::Absolute)
+                .right(config.padding)
+                .top(config.padding)
+                .width(config.width)
+                .height(track_height)
+                .background(track_color)
+                .corner_radius(config.radius)
+                .pointer_events_none(),
+        );
+
+    // Thumb visual - the draggable indicator
+    // pointer_events_none() lets clicks pass through to parent
+    let thumb_visual = View::new()
+        .key("scrollbar-thumb")
+        .style(
+            Style::new()
+                .position(Position::Absolute)
+                .right(config.padding)
+                .top(config.padding + thumb_y)
+                .width(config.width)
+                .height(thumb_height)
+                .background(thumb_color)
+                .corner_radius(config.radius)
+                .pointer_events_none(),
+        );
+
+    // === Unified Controller ===
+    // The scrollbar container handles ALL events and uses math to determine intent.
+    // Children have pointer_events_none() so events reach this parent controller.
+
+    let cursor = if is_dragging {
+        CursorStyle::Grabbing
+    } else if hovered {
+        CursorStyle::Grab
+    } else {
+        CursorStyle::Pointer
+    };
+
+    // Scrollbar container - handles all events, children are visual-only
+    let mut scrollbar = View::new()
+        .key("scrollbar")
+        .style(
+            Style::new()
+                .position(Position::Absolute)
+                .right(0.0)
+                .top(0.0)
+                .width(config.width + config.padding * 2.0)
+                .height(viewport_height)
+                .z_index(10.0)
+                .cursor(cursor),
+        )
+        .children([track_visual, thumb_visual]);
+
+    // Add unified event handlers if signals are provided
+    if let (Some(scroll_sig), Some(scrollbar_sig)) = (scroll_signal, scrollbar_signal) {
+        // Store dimensions for closures
+        let padding = config.padding;
+
+        // === on_pointer_down: Decide thumb drag vs track click ===
+        let scroll_for_down = scroll_sig.clone();
+        let scrollbar_for_down = scrollbar_sig.clone();
+        scrollbar = scrollbar.on_pointer_down(move |event| {
+            // local_y is relative to the scrollbar container (computed by ViewTree)
+            // Track starts at `padding`, so subtract padding to get Y relative to track top
+            let click_y = event.local_y - padding;
+
+            // Calculate current thumb position (must recalculate from current scroll state)
+            let current_offset = scroll_for_down.get().offset;
+            let current_ratio = (current_offset / max_scroll).clamp(0.0, 1.0);
+            let current_thumb_y = current_ratio * thumb_travel;
+
+            // Check if click is on the thumb
+            let thumb_top = current_thumb_y;
+            let thumb_bottom = current_thumb_y + thumb_height;
+            let on_thumb = click_y >= thumb_top && click_y <= thumb_bottom;
+
+            if on_thumb {
+                // Start dragging the thumb
+                let mut scrollbar_state = scrollbar_for_down.get();
+                scrollbar_state.dragging = true;
+                scrollbar_state.drag_start_y = event.local_y;
+                scrollbar_state.drag_start_offset = current_offset;
+                scrollbar_for_down.set(scrollbar_state);
+                EventResult::ConsumeAndCapture
+            } else {
+                // Click on track - jump to position (center thumb on click point)
+                let desired_thumb_top = click_y - thumb_height / 2.0;
+                let clamped_thumb_top = desired_thumb_top.clamp(0.0, thumb_travel);
+
+                let new_ratio = if thumb_travel > 0.0 {
+                    clamped_thumb_top / thumb_travel
+                } else {
+                    0.0
+                };
+                let target_offset = (new_ratio * max_scroll).clamp(0.0, max_scroll);
+
+                let mut scroll_state = scroll_for_down.get();
+                scroll_state.offset = target_offset;
+                scroll_state.velocity = 0.0;
+                scroll_for_down.set(scroll_state);
+
+                EventResult::Consume
+            }
+        });
+
+        // === on_pointer_move: Handle drag and hover ===
+        let scroll_for_move = scroll_sig.clone();
+        let scrollbar_for_move = scrollbar_sig.clone();
+        scrollbar = scrollbar.on_pointer_move(move |event| {
+            let scrollbar_state = scrollbar_for_move.get();
+
+            if scrollbar_state.dragging {
+                // Update scroll position based on drag delta (using local coordinates)
+                let drag_delta = event.local_y - scrollbar_state.drag_start_y;
+                let scroll_delta = if thumb_travel > 0.0 {
+                    drag_delta / thumb_travel * max_scroll
+                } else {
+                    0.0
+                };
+
+                let mut scroll_state = scroll_for_move.get();
+                scroll_state.offset =
+                    (scrollbar_state.drag_start_offset + scroll_delta).clamp(0.0, max_scroll);
+                scroll_state.velocity = 0.0;
+                scroll_for_move.set(scroll_state);
+
+                return EventResult::Consume;
+            }
+
+            // Update hover state based on whether pointer is over thumb
+            let click_y = event.local_y - padding;
+            let current_offset = scroll_for_move.get().offset;
+            let current_ratio = (current_offset / max_scroll).clamp(0.0, 1.0);
+            let current_thumb_y = current_ratio * thumb_travel;
+            let thumb_top = current_thumb_y;
+            let thumb_bottom = current_thumb_y + thumb_height;
+            let on_thumb = click_y >= thumb_top && click_y <= thumb_bottom;
+
+            let mut new_state = scrollbar_for_move.get();
+            if new_state.hovered != on_thumb {
+                new_state.hovered = on_thumb;
+                scrollbar_for_move.set(new_state);
+            }
+
+            EventResult::Propagate
+        });
+
+        // === on_pointer_up: End drag ===
+        let scrollbar_for_up = scrollbar_sig.clone();
+        scrollbar = scrollbar.on_pointer_up(move |_| {
+            let mut scrollbar_state = scrollbar_for_up.get();
+            if scrollbar_state.dragging {
+                scrollbar_state.dragging = false;
+                scrollbar_for_up.set(scrollbar_state);
+                return EventResult::Release;
+            }
+            EventResult::Propagate
+        });
+
+        // === on_mouse_enter: Show scrollbar as hovered area ===
+        let scrollbar_for_enter = scrollbar_sig.clone();
+        scrollbar = scrollbar.on_mouse_enter(move |_| {
+            let mut scrollbar_state = scrollbar_for_enter.get();
+            scrollbar_state.on_scroll_activity(); // Keep visible while hovering
+            scrollbar_for_enter.set(scrollbar_state);
+            EventResult::Propagate
+        });
+
+        // === on_mouse_leave: Clear hover state (but not while dragging) ===
+        let scrollbar_for_leave = scrollbar_sig;
+        scrollbar = scrollbar.on_mouse_leave(move |_| {
+            let scrollbar_state = scrollbar_for_leave.get();
+            // Don't clear hover while dragging - we need to preserve capture
+            // Hover will be recalculated when drag ends
+            if !scrollbar_state.dragging {
+                let mut state = scrollbar_state;
+                state.hovered = false;
+                scrollbar_for_leave.set(state);
+            }
+            EventResult::Propagate
+        });
+    }
+
+    Some(scrollbar)
+}
+
+/// Creates a vertical scrollbar View (non-interactive version).
+///
+/// For drag support, use `scrollbar_view_interactive` instead.
+pub fn scrollbar_view(
+    scroll_offset: f32,
+    content_height: f32,
+    viewport_height: f32,
+    opacity: f32,
+    hovered: bool,
+    config: &ScrollbarConfig,
+) -> Option<View> {
+    scrollbar_view_interactive(
+        scroll_offset,
+        content_height,
+        viewport_height,
+        opacity,
+        hovered,
+        config,
+        None,
+        None,
+    )
+}
+
+// =============================================================================
 // List Item
 // =============================================================================
 
@@ -182,13 +632,21 @@ impl SelectionState {
 // Scroll State
 // =============================================================================
 
-/// Scroll state with momentum physics.
+/// Time constant for input smoothing (seconds).
+/// Lower = more responsive, higher = smoother.
+/// 50ms gives good balance of responsiveness and smoothness.
+pub const INPUT_SMOOTHING_TIME_CONSTANT: f32 = 0.05;
+
+/// Scroll state with momentum physics and input smoothing.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ScrollState {
     /// Current scroll offset in pixels.
     pub offset: f32,
     /// Current scroll velocity in pixels/second.
     pub velocity: f32,
+    /// Pending input velocity to be smoothed into actual velocity.
+    /// Raw input accumulates here and is gradually transferred to velocity.
+    pending_input: f32,
 }
 
 impl ScrollState {
@@ -202,18 +660,59 @@ impl ScrollState {
         Self {
             offset,
             velocity: 0.0,
+            pending_input: 0.0,
         }
     }
 
     /// Applies scroll delta (from scroll event).
+    ///
+    /// Input is accumulated in a pending buffer and smoothly transferred
+    /// to velocity during `tick()`. This filters out trackpad noise and
+    /// gives the scroll view "weight" like Apple's UIScrollView.
     pub fn apply_delta(&mut self, delta: f32, sensitivity: f32) {
-        self.velocity += delta * sensitivity;
+        // Accumulate input in pending buffer (smoothed in tick)
+        let added_velocity = delta * sensitivity;
+        self.pending_input += added_velocity;
+
+        // Clamp pending to reasonable max (pixels per second)
+        const MAX_PENDING: f32 = 8000.0;
+        self.pending_input = self.pending_input.clamp(-MAX_PENDING, MAX_PENDING);
     }
 
     /// Updates scroll position with momentum physics.
     ///
     /// Call this in your physics tick loop (e.g., 240Hz via Engine::consume_tick).
+    ///
+    /// # Arguments
+    /// * `dt` - Delta time in seconds
+    /// * `content_height` - Total height of scrollable content
+    /// * `viewport_height` - Height of visible viewport
+    /// * `friction` - Velocity retained after 1 second (0.05 = 5% remaining, iOS-like)
     pub fn tick(&mut self, dt: f32, content_height: f32, viewport_height: f32, friction: f32) {
+        // === Input Smoothing ===
+        // Transfer pending input to velocity using exponential smoothing.
+        // This gives the scroll view "mass" - it can't instantly change velocity.
+        // Time-invariant: same smoothing regardless of tick rate.
+        if self.pending_input.abs() > 0.001 {
+            // Exponential approach: transfer portion based on time constant
+            // smoothing = 1 - e^(-dt/tc) gives fraction to transfer this tick
+            let smoothing = 1.0 - (-dt / INPUT_SMOOTHING_TIME_CONSTANT).exp();
+            let transfer = self.pending_input * smoothing;
+            self.velocity += transfer;
+            self.pending_input -= transfer;
+
+            // Clear tiny remainders to avoid float accumulation
+            if self.pending_input.abs() < 0.1 {
+                self.velocity += self.pending_input;
+                self.pending_input = 0.0;
+            }
+        }
+
+        // Clamp velocity after input transfer
+        const MAX_VELOCITY: f32 = 8000.0;
+        self.velocity = self.velocity.clamp(-MAX_VELOCITY, MAX_VELOCITY);
+
+        // === Position Physics ===
         let max_scroll = (content_height - viewport_height).max(0.0);
 
         // Check if we're past bounds
@@ -231,11 +730,18 @@ impl ScrollState {
             (self.offset, self.velocity) =
                 spring_step(self.offset, self.velocity, target, 180.0, 1.0, dt);
         } else {
-            // Normal momentum scrolling with friction
-            self.velocity *= friction;
+            // Normal momentum scrolling with time-based exponential decay
+            // friction^1.0 = velocity remaining after 1 second
+            // For dt seconds: velocity *= friction^dt
+            // Using ln for numerical stability: velocity *= e^(dt * ln(friction))
+            if friction > 0.0 && friction < 1.0 {
+                let decay = (friction.ln() * dt).exp();
+                self.velocity *= decay;
+            }
             self.offset += self.velocity * dt;
 
-            if self.velocity.abs() < 0.1 {
+            // Stop when velocity is negligible (less than 0.5 px/s)
+            if self.velocity.abs() < 0.5 && self.pending_input.abs() < 0.1 {
                 self.velocity = 0.0;
             }
         }
@@ -253,6 +759,251 @@ impl ScrollState {
             self.offset = item_bottom - viewport_height;
             self.velocity = 0.0;
         }
+    }
+}
+
+// =============================================================================
+// Scroll Controller
+// =============================================================================
+
+/// High-level scroll controller that manages all scroll state and logic.
+///
+/// Encapsulates scroll physics, scrollbar visibility, and rebuild detection
+/// so applications don't need to manage these details manually.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::widgets::ScrollController;
+///
+/// // Create controller with viewport and content dimensions
+/// let mut scroll = ScrollController::new(400.0, 1200.0);
+///
+/// // In your event loop:
+/// loop {
+///     // 1. Tick physics (call at high rate, e.g., 240Hz)
+///     scroll.tick(dt);
+///
+///     // 2. Check if UI needs rebuild (call at frame rate)
+///     if scroll.needs_rebuild() {
+///         let ui = scroll_view(content)
+///             .controller(&scroll)
+///             .build();
+///         tree.set_root(ui);
+///     }
+///
+///     // 3. Render
+///     renderer.frame(...).view_tree(&tree).present();
+/// }
+/// ```
+#[derive(Debug, Clone)]
+pub struct ScrollController {
+    /// Scroll state signal (owned)
+    scroll: Signal<ScrollState>,
+    /// Scrollbar state signal (owned)
+    scrollbar: Signal<ScrollbarState>,
+    /// Viewport height in pixels
+    viewport_height: f32,
+    /// Content height in pixels
+    content_height: f32,
+    /// Friction coefficient (velocity retained after 1 second)
+    friction: f32,
+    /// Whether scrollbar auto-hides
+    auto_hide_scrollbar: bool,
+    /// Delay before scrollbar starts fading (seconds)
+    hide_delay: f32,
+    /// Scrollbar fade duration (seconds)
+    fade_duration: f32,
+    // Change tracking for rebuild detection
+    prev_offset: f32,
+    prev_dragging: bool,
+    prev_hovered: bool,
+    prev_scrolling: bool,
+    needs_rebuild: bool,
+}
+
+impl ScrollController {
+    /// Creates a new scroll controller.
+    ///
+    /// # Arguments
+    /// * `viewport_height` - Height of the visible area
+    /// * `content_height` - Total height of scrollable content
+    pub fn new(viewport_height: f32, content_height: f32) -> Self {
+        Self {
+            scroll: Signal::new(ScrollState::new()),
+            scrollbar: Signal::new(ScrollbarState::new()),
+            viewport_height,
+            content_height,
+            friction: DEFAULT_FRICTION,
+            auto_hide_scrollbar: true,
+            hide_delay: 1.0,
+            fade_duration: 0.3,
+            prev_offset: 0.0,
+            prev_dragging: false,
+            prev_hovered: false,
+            prev_scrolling: false,
+            needs_rebuild: true, // Initial build needed
+        }
+    }
+
+    /// Sets the viewport height.
+    pub fn set_viewport_height(&mut self, height: f32) {
+        if (self.viewport_height - height).abs() > 0.5 {
+            self.viewport_height = height;
+            self.needs_rebuild = true;
+        }
+    }
+
+    /// Sets the content height.
+    pub fn set_content_height(&mut self, height: f32) {
+        if (self.content_height - height).abs() > 0.5 {
+            self.content_height = height;
+            self.needs_rebuild = true;
+        }
+    }
+
+    /// Sets the friction coefficient (0.0-1.0, lower = more friction).
+    pub fn set_friction(&mut self, friction: f32) {
+        self.friction = friction.clamp(0.0, 1.0);
+    }
+
+    /// Sets whether the scrollbar auto-hides when inactive.
+    pub fn set_auto_hide(&mut self, auto_hide: bool) {
+        self.auto_hide_scrollbar = auto_hide;
+    }
+
+    /// Returns the scroll state signal for binding to ScrollView.
+    pub fn scroll_signal(&self) -> &Signal<ScrollState> {
+        &self.scroll
+    }
+
+    /// Returns the scrollbar state signal for binding to ScrollView.
+    pub fn scrollbar_signal(&self) -> &Signal<ScrollbarState> {
+        &self.scrollbar
+    }
+
+    /// Returns the current scroll offset.
+    pub fn offset(&self) -> f32 {
+        self.scroll.get().offset
+    }
+
+    /// Returns the current scroll velocity.
+    pub fn velocity(&self) -> f32 {
+        self.scroll.get().velocity
+    }
+
+    /// Sets the scroll offset directly (stops any momentum).
+    pub fn set_offset(&mut self, offset: f32) {
+        let max = (self.content_height - self.viewport_height).max(0.0);
+        let clamped = offset.clamp(0.0, max);
+        let mut state = self.scroll.get();
+        state.offset = clamped;
+        state.velocity = 0.0;
+        self.scroll.set(state);
+    }
+
+    /// Returns true if currently scrolling (has velocity).
+    pub fn is_scrolling(&self) -> bool {
+        self.scroll.get().velocity.abs() > 1.0
+    }
+
+    /// Returns true if the scrollbar is being dragged.
+    pub fn is_dragging(&self) -> bool {
+        self.scrollbar.get().dragging
+    }
+
+    /// Updates scroll physics and scrollbar animation.
+    ///
+    /// Call this at a high rate (e.g., 240Hz) for smooth physics.
+    pub fn tick(&mut self, dt: f32) {
+        // Update scroll physics
+        let mut scroll = self.scroll.get_untracked();
+        let old_offset = scroll.offset;
+        let old_velocity = scroll.velocity;
+        scroll.tick(dt, self.content_height, self.viewport_height, self.friction);
+
+        // Only set if changed (to avoid unnecessary observer notifications)
+        if (scroll.offset - old_offset).abs() > 0.001 || (scroll.velocity - old_velocity).abs() > 0.1
+        {
+            self.scroll.set(scroll);
+        }
+
+        // Update scrollbar visibility
+        let is_scrolling = self.scroll.get_untracked().velocity.abs() > 1.0;
+        let mut scrollbar = self.scrollbar.get_untracked();
+        let old_opacity = scrollbar.opacity;
+        scrollbar.tick(
+            dt,
+            is_scrolling,
+            self.auto_hide_scrollbar,
+            self.hide_delay,
+            self.fade_duration,
+        );
+
+        // Only set if changed
+        if (scrollbar.opacity - old_opacity).abs() > 0.001 {
+            self.scrollbar.set(scrollbar);
+        }
+
+        // Detect state changes for rebuild
+        self.detect_changes();
+    }
+
+    /// Detects state changes and sets `needs_rebuild` flag.
+    fn detect_changes(&mut self) {
+        let scroll = self.scroll.get_untracked();
+        let scrollbar = self.scrollbar.get_untracked();
+        let is_scrolling = scroll.velocity.abs() > 1.0;
+
+        // Rebuild when dragging state changes
+        if scrollbar.dragging != self.prev_dragging {
+            self.needs_rebuild = true;
+        }
+
+        // Rebuild when hover state changes (but not during drag)
+        if scrollbar.hovered != self.prev_hovered && !scrollbar.dragging {
+            self.needs_rebuild = true;
+        }
+
+        // Rebuild when scrolling stops
+        if self.prev_scrolling && !is_scrolling {
+            self.needs_rebuild = true;
+        }
+
+        // Rebuild when offset changes significantly (for thumb position)
+        if (scroll.offset - self.prev_offset).abs() > 0.5 {
+            self.needs_rebuild = true;
+        }
+
+        // Update previous state
+        self.prev_offset = scroll.offset;
+        self.prev_dragging = scrollbar.dragging;
+        self.prev_hovered = scrollbar.hovered;
+        self.prev_scrolling = is_scrolling;
+    }
+
+    /// Returns true if the UI needs to be rebuilt.
+    ///
+    /// Call this at frame rate. Clears the flag after returning true.
+    pub fn needs_rebuild(&mut self) -> bool {
+        let result = self.needs_rebuild;
+        self.needs_rebuild = false;
+        result
+    }
+
+    /// Forces a rebuild on the next `needs_rebuild()` check.
+    pub fn request_rebuild(&mut self) {
+        self.needs_rebuild = true;
+    }
+
+    /// Returns viewport height.
+    pub fn viewport_height(&self) -> f32 {
+        self.viewport_height
+    }
+
+    /// Returns content height.
+    pub fn content_height(&self) -> f32 {
+        self.content_height
     }
 }
 
@@ -316,7 +1067,9 @@ const DEFAULT_VIEWPORT_HEIGHT: f32 = 300.0;
 pub const DEFAULT_SCROLL_SENSITIVITY: f32 = 40.0;
 
 /// Default friction for momentum scrolling.
-pub const DEFAULT_FRICTION: f32 = 0.95;
+/// This is the velocity multiplier applied per SECOND (not per frame).
+/// 0.05 means velocity drops to 5% after 1 second (smooth iOS-like deceleration).
+pub const DEFAULT_FRICTION: f32 = 0.05;
 
 // =============================================================================
 // ListView Builder
@@ -334,9 +1087,12 @@ where
     render_item: F,
     selection: Option<Signal<SelectionState>>,
     scroll: Option<Signal<ScrollState>>,
+    scrollbar: Option<Signal<ScrollbarState>>,
     item_height: f32,
     viewport_height: f32,
     colors: ListThemeColors,
+    scrollbar_config: ScrollbarConfig,
+    show_scrollbar: bool,
     striped: bool,
     on_activate: Option<Box<dyn Fn(u64) + 'static>>,
 }
@@ -352,9 +1108,12 @@ where
             render_item,
             selection: None,
             scroll: None,
+            scrollbar: None,
             item_height: DEFAULT_ITEM_HEIGHT,
             viewport_height: DEFAULT_VIEWPORT_HEIGHT,
             colors: ListThemeColors::frosted(),
+            scrollbar_config: ScrollbarConfig::light(),
+            show_scrollbar: true,
             striped: false,
             on_activate: None,
         }
@@ -386,21 +1145,39 @@ where
         self
     }
 
+    /// Binds scrollbar state to a Signal for animated visibility.
+    ///
+    /// When provided, the scrollbar will animate in/out based on scroll activity.
+    /// You must call `ScrollbarState::tick()` in your render loop for animation.
+    pub fn scrollbar(mut self, state: Signal<ScrollbarState>) -> Self {
+        self.scrollbar = Some(state);
+        self
+    }
+
+    /// Sets whether to show the scrollbar (default: true).
+    pub fn show_scrollbar(mut self, show: bool) -> Self {
+        self.show_scrollbar = show;
+        self
+    }
+
     /// Sets the theme.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = ListThemeColors::from_theme(theme);
+        self.scrollbar_config = ScrollbarConfig::from_theme(theme);
         self
     }
 
     /// Uses dark theme.
     pub fn dark(mut self) -> Self {
         self.colors = ListThemeColors::obsidian();
+        self.scrollbar_config = ScrollbarConfig::dark();
         self
     }
 
     /// Uses light theme.
     pub fn light(mut self) -> Self {
         self.colors = ListThemeColors::frosted();
+        self.scrollbar_config = ScrollbarConfig::light();
         self
     }
 
@@ -631,6 +1408,41 @@ where
         #[cfg(feature = "a11y")]
         {
             outer = outer.role(Role::List).label("List");
+        }
+
+        // Add scrollbar if enabled
+        if self.show_scrollbar {
+            let content_height = self.content_height();
+            let scrollbar_opacity = self
+                .scrollbar
+                .as_ref()
+                .map(|s| s.get().opacity)
+                .unwrap_or(1.0);
+            let scrollbar_hovered = self
+                .scrollbar
+                .as_ref()
+                .map(|s| s.get().hovered)
+                .unwrap_or(false);
+
+            if let Some(scrollbar) = scrollbar_view(
+                scroll_offset,
+                content_height,
+                viewport_height,
+                scrollbar_opacity,
+                scrollbar_hovered,
+                &self.scrollbar_config,
+            ) {
+                // Wrap outer and scrollbar in a container with Position::Relative
+                outer = View::new()
+                    .key("list-with-scrollbar")
+                    .style(
+                        Style::new()
+                            .width_percent(100.0)
+                            .height(viewport_height)
+                            .position(Position::Relative),
+                    )
+                    .children([outer, scrollbar]);
+            }
         }
 
         outer

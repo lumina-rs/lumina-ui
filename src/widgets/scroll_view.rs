@@ -1,332 +1,418 @@
-//! ScrollView widget with momentum scrolling and spring physics.
+//! View-based scroll container widget.
+//!
+//! Provides a `scroll_view()` function that returns a `lumina::View` with
+//! momentum scrolling, spring physics, and auto-hiding scrollbars.
+//!
+//! # Features
+//!
+//! - **Momentum scrolling**: Physics-based scroll with friction
+//! - **Spring bounce**: Apple-style bounce at edges using `spring_step()`
+//! - **Auto-hiding scrollbar**: Fades out when not scrolling
+//! - **Keyboard navigation**: Page Up/Down, Home/End support
+//! - **Themable**: Works with light and dark themes
+//!
+//! # Example
+//!
+//! ```ignore
+//! use lumina_ui::prelude::*;
+//! use lumina::Signal;
+//!
+//! // Create scroll state signal
+//! let scroll = Signal::new(ScrollState::new());
+//!
+//! // Build content (any View)
+//! let content = vstack([
+//!     label("Item 1").build(),
+//!     label("Item 2").build(),
+//!     // ... more items
+//! ]).build();
+//!
+//! // Wrap in scroll view
+//! let scrollable = scroll_view(content)
+//!     .scroll(&scroll)
+//!     .viewport_height(300.0)
+//!     .content_height(1000.0)
+//!     .build();
+//! ```
 
-use crate::{
-    widget::{Widget, WidgetState, WidgetResponse, WidgetRenderOutput},
-    input::InputState,
-    theme::Theme,
+use lumina::{EventResult, Key, KeyEvent, Overflow, Position, Signal, Style, View};
+
+#[cfg(feature = "a11y")]
+use lumina::Role;
+
+use crate::theme::Theme;
+use crate::widgets::list_view::{
+    scrollbar_view_interactive, ScrollbarConfig, ScrollbarState, ScrollController, ScrollState,
+    DEFAULT_SCROLL_SENSITIVITY,
 };
-use lumina::{Color, QuadInstance};
 
-/// Convert Color to [f32; 4] array for QuadInstance.
-fn color_to_array(c: Color) -> [f32; 4] {
-    [c.r, c.g, c.b, c.a]
+// =============================================================================
+// Constants
+// =============================================================================
+
+const DEFAULT_VIEWPORT_HEIGHT: f32 = 300.0;
+
+// =============================================================================
+// ScrollView Builder
+// =============================================================================
+
+/// Builder for scroll view containers.
+///
+/// Created via `scroll_view()`. Configure with builder methods, then call `.build()`.
+pub struct ScrollViewBuilder {
+    content: View,
+    scroll: Option<Signal<ScrollState>>,
+    scrollbar: Option<Signal<ScrollbarState>>,
+    viewport_height: f32,
+    content_height: f32,
+    scrollbar_config: ScrollbarConfig,
+    show_scrollbar: bool,
+    is_dark: bool,
 }
 
-/// Create a basic QuadInstance with sensible defaults.
-fn quad(position: [f32; 2], size: [f32; 2], color: [f32; 4]) -> QuadInstance {
-    QuadInstance {
-        position,
-        size,
-        color,
-        radii: [0.0; 4],
-        border_width: 0.0,
-        border_color: [0.0; 4],
-        shadow_softness: 0.0,
-        shadow_color: [0.0; 4],
-        shadow_offset: [0.0; 2],
-        transform_style: [0.0; 4],
-        texture_params: [0.0; 4],
-        gradient_start: [0.0; 4],
-        gradient_end: [0.0; 4],
-        gradient_params: [0.0; 4],
-    }
-}
-
-/// ScrollView style configuration.
-#[derive(Debug, Clone)]
-pub struct ScrollViewStyle {
-    /// Scrollbar width.
-    pub scrollbar_width: f32,
-    /// Scrollbar color.
-    pub scrollbar_color: Option<Color>,
-    /// Scrollbar track color.
-    pub track_color: Option<Color>,
-    /// Minimum thumb height.
-    pub min_thumb_height: f32,
-    /// Show scrollbar only on hover.
-    pub auto_hide: bool,
-}
-
-impl Default for ScrollViewStyle {
-    fn default() -> Self {
+impl ScrollViewBuilder {
+    fn new(content: View) -> Self {
         Self {
-            scrollbar_width: 8.0,
-            scrollbar_color: None,
-            track_color: None,
-            min_thumb_height: 32.0,
-            auto_hide: true,
-        }
-    }
-}
-
-/// ScrollView internal state.
-#[derive(Debug, Clone, Default)]
-pub struct ScrollViewState {
-    /// Current scroll offset.
-    pub scroll_offset: f32,
-    /// Scroll velocity (for momentum).
-    pub velocity: f32,
-    /// Content height.
-    pub content_height: f32,
-    /// Whether scrollbar is hovered.
-    pub scrollbar_hovered: bool,
-    /// Whether currently dragging scrollbar.
-    pub dragging: bool,
-}
-
-/// A scrollable container widget.
-pub struct ScrollView {
-    /// Common widget state.
-    pub state: WidgetState,
-    /// Scroll-specific state.
-    pub scroll_state: ScrollViewState,
-    /// Custom styling.
-    pub style: ScrollViewStyle,
-}
-
-impl ScrollView {
-    /// Create a new scroll view.
-    pub fn new() -> Self {
-        Self {
-            state: WidgetState::new(),
-            scroll_state: ScrollViewState::default(),
-            style: ScrollViewStyle::default(),
+            content,
+            scroll: None,
+            scrollbar: None,
+            viewport_height: DEFAULT_VIEWPORT_HEIGHT,
+            content_height: 0.0,
+            scrollbar_config: ScrollbarConfig::light(),
+            show_scrollbar: true,
+            is_dark: false,
         }
     }
 
-    /// Set the content height.
+    /// Binds scroll state to a Signal.
+    ///
+    /// The widget will automatically handle scroll events.
+    /// You must call `ScrollState::tick()` in your render loop for momentum.
+    pub fn scroll(mut self, state: &Signal<ScrollState>) -> Self {
+        self.scroll = Some(state.clone());
+        self
+    }
+
+    /// Binds scrollbar state to a Signal for animated visibility.
+    ///
+    /// When provided, the scrollbar will animate in/out based on scroll activity.
+    /// You must call `ScrollbarState::tick()` in your render loop for animation.
+    pub fn scrollbar(mut self, state: &Signal<ScrollbarState>) -> Self {
+        self.scrollbar = Some(state.clone());
+        self
+    }
+
+    /// Binds to a ScrollController for managed scroll state.
+    ///
+    /// This is the recommended way to use scroll views. The controller
+    /// handles physics, scrollbar animation, and rebuild detection.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// let controller = ScrollController::new(400.0, 1200.0);
+    ///
+    /// let view = scroll_view(content)
+    ///     .controller(&controller)
+    ///     .build();
+    /// ```
+    pub fn controller(mut self, controller: &ScrollController) -> Self {
+        self.scroll = Some(controller.scroll_signal().clone());
+        self.scrollbar = Some(controller.scrollbar_signal().clone());
+        self.viewport_height = controller.viewport_height();
+        self.content_height = controller.content_height();
+        self
+    }
+
+    /// Sets the viewport (visible area) height.
+    pub fn viewport_height(mut self, height: f32) -> Self {
+        self.viewport_height = height;
+        self
+    }
+
+    /// Sets the total content height.
+    ///
+    /// This is required for scrollbar calculations. If not set, the scrollbar
+    /// won't appear (content is assumed to fit in viewport).
     pub fn content_height(mut self, height: f32) -> Self {
-        self.scroll_state.content_height = height;
+        self.content_height = height;
         self
     }
 
-    /// Set initial scroll offset.
-    pub fn scroll_offset(mut self, offset: f32) -> Self {
-        self.scroll_state.scroll_offset = offset;
+    /// Sets whether to show the scrollbar (default: true).
+    pub fn show_scrollbar(mut self, show: bool) -> Self {
+        self.show_scrollbar = show;
         self
     }
 
-    /// Scroll to top.
-    pub fn scroll_to_top(&mut self) {
-        self.scroll_state.scroll_offset = 0.0;
-        self.scroll_state.velocity = 0.0;
+    /// Sets the theme.
+    pub fn theme(mut self, theme: &dyn Theme) -> Self {
+        self.scrollbar_config = ScrollbarConfig::from_theme(theme);
+        let bg = theme.colors().background;
+        self.is_dark = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b < 0.5;
+        self
     }
 
-    /// Scroll to bottom.
-    pub fn scroll_to_bottom(&mut self) {
-        let max = self.max_scroll();
-        self.scroll_state.scroll_offset = max;
-        self.scroll_state.velocity = 0.0;
+    /// Uses dark theme.
+    pub fn dark(mut self) -> Self {
+        self.scrollbar_config = ScrollbarConfig::dark();
+        self.is_dark = true;
+        self
     }
 
-    /// Get maximum scroll offset.
-    fn max_scroll(&self) -> f32 {
-        (self.scroll_state.content_height - self.state.bounds[3]).max(0.0)
+    /// Uses light theme.
+    pub fn light(mut self) -> Self {
+        self.scrollbar_config = ScrollbarConfig::light();
+        self.is_dark = false;
+        self
     }
 
-    /// Clamp scroll offset to valid range.
-    fn clamp_scroll(&mut self) {
-        let max = self.max_scroll();
-        self.scroll_state.scroll_offset = self.scroll_state.scroll_offset.clamp(0.0, max);
-    }
-}
+    /// Builds the scroll view.
+    ///
+    /// # Scroll Offset Application
+    ///
+    /// The scroll offset is NOT baked into the View's style. Instead, use
+    /// `ViewTree::set_scroll_offset_by_key("scroll-content", 0.0, -offset)` to
+    /// apply the scroll position at render time. This allows efficient scrolling
+    /// without rebuilding the entire ViewTree.
+    pub fn build(self) -> View {
+        let scroll_offset = self.scroll.as_ref().map(|s| s.get().offset).unwrap_or(0.0);
+        let viewport_height = self.viewport_height;
+        let content_height = self.content_height;
 
-impl Default for ScrollView {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+        // Inner container that holds the content
+        // Note: Scroll offset is applied via ViewTree::set_scroll_offset_by_key(),
+        // NOT via Style::top(), to enable efficient render-time updates.
+        let inner = View::new()
+            .key("scroll-content")
+            .style(
+                Style::new()
+                    .position(Position::Relative)
+                    .width_percent(100.0)
+                    .min_width(0.0),  // Allow shrinking below content width
+            )
+            .child(self.content);
 
-impl Widget for ScrollView {
-    fn state(&self) -> &WidgetState {
-        &self.state
-    }
+        // Clipping container
+        let outer_style = Style::new()
+            .height(viewport_height)
+            .width_percent(100.0)
+            .min_width(0.0)  // Allow shrinking below content width
+            .overflow(Overflow::Hidden)
+            .position(Position::Relative);
 
-    fn state_mut(&mut self) -> &mut WidgetState {
-        &mut self.state
-    }
+        let mut outer = View::new()
+            .key("scroll-viewport")
+            .style(outer_style)
+            .child(inner);
 
-    fn update(&mut self, input: &InputState) -> WidgetResponse {
-        use crate::input::KeyCode;
-
-        let mut response = WidgetResponse::none();
-        let [x, y, w, h] = self.state.bounds;
-
-        self.state.hovered = input.pointer_in_rect(x, y, w, h);
-
-        // Handle scroll wheel
-        if self.state.hovered && input.scroll_delta.1.abs() > 0.0 {
-            self.scroll_state.scroll_offset -= input.scroll_delta.1 * 40.0;
-            self.clamp_scroll();
-            response.changed = true;
+        // Add scroll handler
+        if let Some(scroll_signal) = self.scroll.clone() {
+            outer = outer.on_scroll(move |event| {
+                let mut state = scroll_signal.get();
+                // Negate delta_y: positive scroll delta = scroll up = decrease offset
+                state.apply_delta(-event.delta_y, DEFAULT_SCROLL_SENSITIVITY);
+                scroll_signal.set(state);
+                EventResult::Consume
+            });
         }
 
-        // Handle keyboard navigation when focused
-        if self.state.focused {
-            let line_scroll = 40.0; // Scroll amount for arrow keys
-            let page_scroll = h * 0.9; // Scroll amount for page up/down
+        // Add keyboard handler
+        let scroll_for_keys = self.scroll.clone();
 
-            for key in &input.keys_pressed {
-                let old_offset = self.scroll_state.scroll_offset;
-                match key {
-                    KeyCode::Up => {
-                        self.scroll_state.scroll_offset -= line_scroll;
-                    }
-                    KeyCode::Down => {
-                        self.scroll_state.scroll_offset += line_scroll;
-                    }
-                    KeyCode::PageUp => {
-                        self.scroll_state.scroll_offset -= page_scroll;
-                    }
-                    KeyCode::PageDown => {
-                        self.scroll_state.scroll_offset += page_scroll;
-                    }
-                    KeyCode::Home => {
-                        self.scroll_state.scroll_offset = 0.0;
-                    }
-                    KeyCode::End => {
-                        self.scroll_state.scroll_offset = self.max_scroll();
-                    }
-                    _ => {}
-                }
-                self.clamp_scroll();
-                if (self.scroll_state.scroll_offset - old_offset).abs() > f32::EPSILON {
-                    response.changed = true;
-                }
+        outer = outer.on_key_down(move |event| {
+            let (key, _modifiers) = match event {
+                KeyEvent::Down { key, modifiers } => (key, modifiers),
+                _ => return EventResult::Propagate,
+            };
+
+            let Some(ref scroll_sig) = scroll_for_keys else {
+                return EventResult::Propagate;
+            };
+
+            let mut scroll = scroll_sig.get();
+            let line_scroll = 40.0;
+            let page_scroll = viewport_height * 0.9;
+            let max_scroll = (content_height - viewport_height).max(0.0);
+
+            let old_offset = scroll.offset;
+
+            match key {
+                Key::Up => scroll.offset -= line_scroll,
+                Key::Down => scroll.offset += line_scroll,
+                Key::PageUp => scroll.offset -= page_scroll,
+                Key::PageDown => scroll.offset += page_scroll,
+                Key::Home => scroll.offset = 0.0,
+                Key::End => scroll.offset = max_scroll,
+                _ => return EventResult::Propagate,
+            }
+
+            scroll.offset = scroll.offset.clamp(0.0, max_scroll);
+
+            if (scroll.offset - old_offset).abs() > 0.1 {
+                scroll.velocity = 0.0; // Stop momentum on keyboard nav
+                scroll_sig.set(scroll);
+                return EventResult::Consume;
+            }
+
+            EventResult::Propagate
+        });
+
+        #[cfg(feature = "a11y")]
+        {
+            outer = outer.role(Role::Group).label("Scrollable region");
+        }
+
+        // Add scrollbar if enabled
+        if self.show_scrollbar {
+            let scrollbar_opacity = self
+                .scrollbar
+                .as_ref()
+                .map(|s| s.get().opacity)
+                .unwrap_or(1.0);
+            let scrollbar_hovered = self
+                .scrollbar
+                .as_ref()
+                .map(|s| s.get().hovered)
+                .unwrap_or(false);
+
+            if let Some(scrollbar) = scrollbar_view_interactive(
+                scroll_offset,
+                content_height,
+                viewport_height,
+                scrollbar_opacity,
+                scrollbar_hovered,
+                &self.scrollbar_config,
+                self.scroll.clone(),
+                self.scrollbar.clone(),
+            ) {
+                // Wrap outer and scrollbar in a container
+                // Scrollbar must come first for hit testing (checked before outer which is 100% width)
+                outer = View::new()
+                    .key("scroll-with-scrollbar")
+                    .style(
+                        Style::new()
+                            .width_percent(100.0)
+                            .height(viewport_height)
+                            .position(Position::Relative),
+                    )
+                    .children([scrollbar, outer]);
             }
         }
 
-        // Apply momentum (simplified - would use spring physics in full impl)
-        if self.scroll_state.velocity.abs() > 0.1 {
-            self.scroll_state.scroll_offset += self.scroll_state.velocity;
-            self.scroll_state.velocity *= 0.95; // Decay
-            self.clamp_scroll();
-            response.changed = true;
-        } else {
-            self.scroll_state.velocity = 0.0;
-        }
-
-        response
-    }
-
-    fn render(&self, theme: &dyn Theme) -> WidgetRenderOutput {
-        let mut output = WidgetRenderOutput::new();
-        let [x, y, w, h] = self.state.bounds;
-        let colors = theme.colors();
-
-        // Only show scrollbar if content overflows
-        let max_scroll = self.max_scroll();
-        if max_scroll > 0.0 {
-            let scrollbar_x = x + w - self.style.scrollbar_width;
-            let visible_ratio = h / self.scroll_state.content_height;
-            let thumb_height = (h * visible_ratio).max(self.style.min_thumb_height);
-            let scroll_ratio = self.scroll_state.scroll_offset / max_scroll;
-            let thumb_y = y + scroll_ratio * (h - thumb_height);
-
-            // Scrollbar track (only if not auto-hiding or hovered)
-            if !self.style.auto_hide || self.state.hovered {
-                let track_color = self.style.track_color
-                    .unwrap_or(colors.border.with_alpha(0.3));
-                let mut track = quad([scrollbar_x, y], [self.style.scrollbar_width, h], color_to_array(track_color));
-                track.radii = [self.style.scrollbar_width / 2.0; 4];
-                output.push_quad(track);
-
-                // Scrollbar thumb
-                let thumb_color = self.style.scrollbar_color
-                    .unwrap_or(colors.text_secondary.with_alpha(0.5));
-                let mut thumb = quad([scrollbar_x, thumb_y], [self.style.scrollbar_width, thumb_height], color_to_array(thumb_color));
-                thumb.radii = [self.style.scrollbar_width / 2.0; 4];
-                output.push_quad(thumb);
-            }
-        }
-
-        output
+        outer
     }
 }
+
+// =============================================================================
+// Public API
+// =============================================================================
+
+/// Applies scroll offset to a scroll_view's content.
+///
+/// This updates the content position using the ViewTree's scroll offset system,
+/// enabling smooth interpolated scrolling without rebuilding the UI.
+///
+/// Note: The scrollbar thumb is positioned via Style, updated on rebuild.
+///
+/// # Arguments
+///
+/// * `tree` - The ViewTree containing the scroll_view
+/// * `offset` - Current scroll offset in pixels
+/// * `_content_height` - Unused, kept for API compatibility
+/// * `_viewport_height` - Unused, kept for API compatibility
+pub fn apply_scroll_offset(
+    tree: &mut lumina::ViewTree,
+    offset: f32,
+    _content_height: f32,
+    _viewport_height: f32,
+) {
+    tree.set_scroll_offset_by_key("scroll-content", 0.0, -offset);
+}
+
+/// Same as `apply_scroll_offset` but only updates the "current" value for interpolation.
+///
+/// Use this during physics ticks, after calling `tree.tick_scroll_offsets()` once at frame start.
+pub fn apply_scroll_offset_current(
+    tree: &mut lumina::ViewTree,
+    offset: f32,
+    _content_height: f32,
+    _viewport_height: f32,
+) {
+    tree.set_scroll_offset_current_by_key("scroll-content", 0.0, -offset);
+}
+
+/// Creates a scrollable container for any content.
+///
+/// # Arguments
+///
+/// * `content` - The View to make scrollable
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::prelude::*;
+/// use lumina::Signal;
+///
+/// let scroll = Signal::new(ScrollState::new());
+///
+/// let content = vstack([
+///     label("Line 1").build(),
+///     label("Line 2").build(),
+///     label("Line 3").build(),
+/// ]).build();
+///
+/// let scrollable = scroll_view(content)
+///     .scroll(&scroll)
+///     .viewport_height(200.0)
+///     .content_height(600.0)
+///     .build();
+/// ```
+pub fn scroll_view(content: View) -> ScrollViewBuilder {
+    ScrollViewBuilder::new(content)
+}
+
+// =============================================================================
+// Tests
+// =============================================================================
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::input::{InputEvent, KeyCode, Modifiers};
 
     #[test]
-    fn scroll_view_keyboard_navigation() {
-        let mut scroll = ScrollView::new().content_height(1000.0);
-        scroll.state.bounds = [0.0, 0.0, 200.0, 300.0]; // 300px viewport, 1000px content
-        scroll.state.focused = true;
-
-        let mut input = InputState::new();
-
-        // Down arrow should scroll down
-        input.handle_event(&InputEvent::KeyDown {
-            key: KeyCode::Down,
-            modifiers: Modifiers::default(),
-        });
-        let response = scroll.update(&input);
-        assert!(response.changed);
-        assert!(scroll.scroll_state.scroll_offset > 0.0);
-
-        // Up arrow should scroll back up
-        let prev_offset = scroll.scroll_state.scroll_offset;
-        input.begin_frame();
-        input.handle_event(&InputEvent::KeyUp {
-            key: KeyCode::Down,
-            modifiers: Modifiers::default(),
-        });
-        input.handle_event(&InputEvent::KeyDown {
-            key: KeyCode::Up,
-            modifiers: Modifiers::default(),
-        });
-        scroll.update(&input);
-        assert!(scroll.scroll_state.scroll_offset < prev_offset);
+    fn scroll_view_builds() {
+        let content = View::new().text("Hello");
+        let view = scroll_view(content)
+            .viewport_height(200.0)
+            .content_height(500.0)
+            .build();
+        let _ = view.id();
     }
 
     #[test]
-    fn scroll_view_home_end() {
-        let mut scroll = ScrollView::new().content_height(1000.0);
-        scroll.state.bounds = [0.0, 0.0, 200.0, 300.0];
-        scroll.state.focused = true;
-        scroll.scroll_state.scroll_offset = 500.0; // Start in middle
-
-        let mut input = InputState::new();
-
-        // Home should go to top
-        input.handle_event(&InputEvent::KeyDown {
-            key: KeyCode::Home,
-            modifiers: Modifiers::default(),
-        });
-        scroll.update(&input);
-        assert!((scroll.scroll_state.scroll_offset - 0.0).abs() < f32::EPSILON);
-
-        // End should go to bottom
-        input.begin_frame();
-        input.handle_event(&InputEvent::KeyUp {
-            key: KeyCode::Home,
-            modifiers: Modifiers::default(),
-        });
-        input.handle_event(&InputEvent::KeyDown {
-            key: KeyCode::End,
-            modifiers: Modifiers::default(),
-        });
-        scroll.update(&input);
-        let max = scroll.max_scroll();
-        assert!((scroll.scroll_state.scroll_offset - max).abs() < f32::EPSILON);
+    fn scroll_view_with_signal() {
+        let scroll = Signal::new(ScrollState::new());
+        let content = View::new().text("Content");
+        let view = scroll_view(content)
+            .scroll(&scroll)
+            .viewport_height(300.0)
+            .content_height(1000.0)
+            .build();
+        let _ = view.id();
     }
 
     #[test]
-    fn scroll_view_unfocused_ignores_keyboard() {
-        let mut scroll = ScrollView::new().content_height(1000.0);
-        scroll.state.bounds = [0.0, 0.0, 200.0, 300.0];
-        scroll.state.focused = false;
+    fn scroll_view_dark_theme() {
+        let content = View::new().text("Dark content");
+        let view = scroll_view(content).dark().build();
+        let _ = view.id();
+    }
 
-        let mut input = InputState::new();
-        input.handle_event(&InputEvent::KeyDown {
-            key: KeyCode::Down,
-            modifiers: Modifiers::default(),
-        });
-        let response = scroll.update(&input);
-
-        assert!(!response.changed);
-        assert!((scroll.scroll_state.scroll_offset - 0.0).abs() < f32::EPSILON);
+    #[test]
+    fn scroll_view_no_scrollbar() {
+        let content = View::new().text("No scrollbar");
+        let view = scroll_view(content).show_scrollbar(false).build();
+        let _ = view.id();
     }
 }

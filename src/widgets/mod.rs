@@ -53,9 +53,12 @@
 
 mod button_view;
 mod list_view;
+mod scroll_view;
 
 pub use button_view::{button, Button, ButtonTextInfo, ButtonVariant};
 pub use list_view::{
-    list_view, ListItem, ListView, ScrollState, SelectionState,
-    DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY,
+    list_view, scrollbar_view, scrollbar_view_interactive, ListItem, ListView, ScrollbarConfig,
+    ScrollbarState, ScrollController, ScrollState, SelectionState, DEFAULT_FRICTION,
+    DEFAULT_SCROLL_SENSITIVITY, INPUT_SMOOTHING_TIME_CONSTANT,
 };
+pub use scroll_view::{scroll_view, apply_scroll_offset, apply_scroll_offset_current, ScrollViewBuilder};
