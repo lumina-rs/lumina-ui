@@ -62,11 +62,14 @@ pub use layout::{vstack, hstack, zstack, spacer, divider, label, VStack, HStack,
 pub mod widgets;
 pub use widgets::{button, Button, ButtonTextInfo, ButtonVariant};
 pub use widgets::{
-    list_view, scrollbar_view, ListItem, ListView, ScrollbarConfig, ScrollbarState,
+    list_view, scrollbar_view, ListItem, ListView, ScrollAxis, ScrollbarConfig, ScrollbarState,
     ScrollController, ScrollState, SelectionState, DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY,
     INPUT_SMOOTHING_TIME_CONSTANT,
 };
-pub use widgets::{scroll_view, apply_scroll_offset, apply_scroll_offset_current, ScrollViewBuilder};
+pub use widgets::{
+    apply_scroll_offset, apply_scroll_offset_2d, apply_scroll_offset_2d_current,
+    apply_scroll_offset_current, scroll_view, ScrollViewBuilder,
+};
 
 // Overlay system (tooltips, dropdowns, modals)
 #[cfg(feature = "overlays")]
@@ -94,7 +97,7 @@ pub mod prelude {
         frosted_palette, obsidian_palette, FrostedTheme, ObsidianTheme,
         // View-based widgets
         button, Button, ButtonVariant,
-        list_view, ListItem, ListView, ScrollController, ScrollState, SelectionState,
+        list_view, ListItem, ListView, ScrollAxis, ScrollController, ScrollState, SelectionState,
         scroll_view, ScrollViewBuilder, ScrollbarState, ScrollbarConfig,
         // Layout helpers
         vstack, hstack, zstack, spacer, divider, label,

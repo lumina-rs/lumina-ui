@@ -71,8 +71,10 @@ pub struct ScrollbarState {
     pub dragging: bool,
     /// Time (in seconds) since last scroll activity.
     pub time_since_activity: f32,
-    /// Y position where drag started (in screen coordinates).
+    /// Y position where drag started (for vertical scrollbar).
     pub drag_start_y: f32,
+    /// X position where drag started (for horizontal scrollbar).
+    pub drag_start_x: f32,
     /// Scroll offset when drag started.
     pub drag_start_offset: f32,
 }
@@ -629,6 +631,22 @@ impl SelectionState {
 }
 
 // =============================================================================
+// Scroll Axis
+// =============================================================================
+
+/// Scroll direction(s) for a scroll view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ScrollAxis {
+    /// Vertical scrolling only (default).
+    #[default]
+    Vertical,
+    /// Horizontal scrolling only.
+    Horizontal,
+    /// Both vertical and horizontal scrolling.
+    Both,
+}
+
+// =============================================================================
 // Scroll State
 // =============================================================================
 
@@ -638,15 +656,23 @@ impl SelectionState {
 pub const INPUT_SMOOTHING_TIME_CONSTANT: f32 = 0.05;
 
 /// Scroll state with momentum physics and input smoothing.
+///
+/// Supports both vertical and horizontal scrolling. Use `offset` and `velocity`
+/// for vertical, `offset_x` and `velocity_x` for horizontal.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ScrollState {
-    /// Current scroll offset in pixels.
+    /// Current vertical scroll offset in pixels.
     pub offset: f32,
-    /// Current scroll velocity in pixels/second.
+    /// Current vertical scroll velocity in pixels/second.
     pub velocity: f32,
-    /// Pending input velocity to be smoothed into actual velocity.
-    /// Raw input accumulates here and is gradually transferred to velocity.
+    /// Current horizontal scroll offset in pixels.
+    pub offset_x: f32,
+    /// Current horizontal scroll velocity in pixels/second.
+    pub velocity_x: f32,
+    /// Pending vertical input velocity to be smoothed into actual velocity.
     pending_input: f32,
+    /// Pending horizontal input velocity to be smoothed into actual velocity.
+    pending_input_x: f32,
 }
 
 impl ScrollState {
@@ -655,16 +681,31 @@ impl ScrollState {
         Self::default()
     }
 
-    /// Creates scroll state at a specific offset.
+    /// Creates scroll state at a specific vertical offset.
     pub fn at(offset: f32) -> Self {
         Self {
             offset,
             velocity: 0.0,
+            offset_x: 0.0,
+            velocity_x: 0.0,
             pending_input: 0.0,
+            pending_input_x: 0.0,
         }
     }
 
-    /// Applies scroll delta (from scroll event).
+    /// Creates scroll state at specific offsets.
+    pub fn at_xy(offset_x: f32, offset: f32) -> Self {
+        Self {
+            offset,
+            velocity: 0.0,
+            offset_x,
+            velocity_x: 0.0,
+            pending_input: 0.0,
+            pending_input_x: 0.0,
+        }
+    }
+
+    /// Applies vertical scroll delta (from scroll event).
     ///
     /// Input is accumulated in a pending buffer and smoothly transferred
     /// to velocity during `tick()`. This filters out trackpad noise and
@@ -679,7 +720,22 @@ impl ScrollState {
         self.pending_input = self.pending_input.clamp(-MAX_PENDING, MAX_PENDING);
     }
 
-    /// Updates scroll position with momentum physics.
+    /// Applies horizontal scroll delta (from scroll event).
+    pub fn apply_delta_x(&mut self, delta: f32, sensitivity: f32) {
+        let added_velocity = delta * sensitivity;
+        self.pending_input_x += added_velocity;
+
+        const MAX_PENDING: f32 = 8000.0;
+        self.pending_input_x = self.pending_input_x.clamp(-MAX_PENDING, MAX_PENDING);
+    }
+
+    /// Applies both horizontal and vertical scroll deltas.
+    pub fn apply_delta_xy(&mut self, delta_x: f32, delta_y: f32, sensitivity: f32) {
+        self.apply_delta_x(delta_x, sensitivity);
+        self.apply_delta(delta_y, sensitivity);
+    }
+
+    /// Updates vertical scroll position with momentum physics.
     ///
     /// Call this in your physics tick loop (e.g., 240Hz via Engine::consume_tick).
     ///
@@ -689,6 +745,51 @@ impl ScrollState {
     /// * `viewport_height` - Height of visible viewport
     /// * `friction` - Velocity retained after 1 second (0.05 = 5% remaining, iOS-like)
     pub fn tick(&mut self, dt: f32, content_height: f32, viewport_height: f32, friction: f32) {
+        self.tick_axis_vertical(dt, content_height, viewport_height, friction);
+    }
+
+    /// Updates both horizontal and vertical scroll positions with momentum physics.
+    ///
+    /// Call this in your physics tick loop (e.g., 240Hz via Engine::consume_tick).
+    ///
+    /// # Arguments
+    /// * `dt` - Delta time in seconds
+    /// * `content_width` - Total width of scrollable content
+    /// * `viewport_width` - Width of visible viewport
+    /// * `content_height` - Total height of scrollable content
+    /// * `viewport_height` - Height of visible viewport
+    /// * `friction` - Velocity retained after 1 second (0.05 = 5% remaining, iOS-like)
+    pub fn tick_2d(
+        &mut self,
+        dt: f32,
+        content_width: f32,
+        viewport_width: f32,
+        content_height: f32,
+        viewport_height: f32,
+        friction: f32,
+    ) {
+        self.tick_axis_horizontal(dt, content_width, viewport_width, friction);
+        self.tick_axis_vertical(dt, content_height, viewport_height, friction);
+    }
+
+    /// Updates horizontal scroll position with momentum physics.
+    pub fn tick_horizontal(
+        &mut self,
+        dt: f32,
+        content_width: f32,
+        viewport_width: f32,
+        friction: f32,
+    ) {
+        self.tick_axis_horizontal(dt, content_width, viewport_width, friction);
+    }
+
+    fn tick_axis_vertical(
+        &mut self,
+        dt: f32,
+        content_height: f32,
+        viewport_height: f32,
+        friction: f32,
+    ) {
         // === Input Smoothing ===
         // Transfer pending input to velocity using exponential smoothing.
         // This gives the scroll view "mass" - it can't instantly change velocity.
@@ -747,6 +848,56 @@ impl ScrollState {
         }
     }
 
+    fn tick_axis_horizontal(
+        &mut self,
+        dt: f32,
+        content_width: f32,
+        viewport_width: f32,
+        friction: f32,
+    ) {
+        // === Input Smoothing (horizontal) ===
+        if self.pending_input_x.abs() > 0.001 {
+            let smoothing = 1.0 - (-dt / INPUT_SMOOTHING_TIME_CONSTANT).exp();
+            let transfer = self.pending_input_x * smoothing;
+            self.velocity_x += transfer;
+            self.pending_input_x -= transfer;
+
+            if self.pending_input_x.abs() < 0.1 {
+                self.velocity_x += self.pending_input_x;
+                self.pending_input_x = 0.0;
+            }
+        }
+
+        const MAX_VELOCITY: f32 = 8000.0;
+        self.velocity_x = self.velocity_x.clamp(-MAX_VELOCITY, MAX_VELOCITY);
+
+        // === Position Physics (horizontal) ===
+        let max_scroll = (content_width - viewport_width).max(0.0);
+
+        let target = if self.offset_x < 0.0 {
+            Some(0.0)
+        } else if self.offset_x > max_scroll {
+            Some(max_scroll)
+        } else {
+            None
+        };
+
+        if let Some(target) = target {
+            (self.offset_x, self.velocity_x) =
+                spring_step(self.offset_x, self.velocity_x, target, 180.0, 1.0, dt);
+        } else {
+            if friction > 0.0 && friction < 1.0 {
+                let decay = (friction.ln() * dt).exp();
+                self.velocity_x *= decay;
+            }
+            self.offset_x += self.velocity_x * dt;
+
+            if self.velocity_x.abs() < 0.5 && self.pending_input_x.abs() < 0.1 {
+                self.velocity_x = 0.0;
+            }
+        }
+    }
+
     /// Scrolls to ensure an item is visible.
     pub fn scroll_to_item(&mut self, index: usize, item_height: f32, viewport_height: f32) {
         let item_top = index as f32 * item_height;
@@ -776,8 +927,14 @@ impl ScrollState {
 /// ```ignore
 /// use lumina_ui::widgets::ScrollController;
 ///
-/// // Create controller with viewport and content dimensions
+/// // Create vertical scroll controller
 /// let mut scroll = ScrollController::new(400.0, 1200.0);
+///
+/// // Or horizontal scroll controller
+/// let mut hscroll = ScrollController::horizontal(600.0, 2000.0);
+///
+/// // Or both axes
+/// let mut scroll2d = ScrollController::both(600.0, 2000.0, 400.0, 1200.0);
 ///
 /// // In your event loop:
 /// loop {
@@ -800,10 +957,18 @@ impl ScrollState {
 pub struct ScrollController {
     /// Scroll state signal (owned)
     scroll: Signal<ScrollState>,
-    /// Scrollbar state signal (owned)
+    /// Scrollbar state signal (owned) - vertical
     scrollbar: Signal<ScrollbarState>,
+    /// Scrollbar state signal (owned) - horizontal
+    scrollbar_h: Signal<ScrollbarState>,
+    /// Scroll axis configuration
+    axis: ScrollAxis,
+    /// Viewport width in pixels
+    viewport_width: f32,
     /// Viewport height in pixels
     viewport_height: f32,
+    /// Content width in pixels
+    content_width: f32,
     /// Content height in pixels
     content_height: f32,
     /// Friction coefficient (velocity retained after 1 second)
@@ -816,14 +981,17 @@ pub struct ScrollController {
     fade_duration: f32,
     // Change tracking for rebuild detection
     prev_offset: f32,
+    prev_offset_x: f32,
     prev_dragging: bool,
+    prev_dragging_h: bool,
     prev_hovered: bool,
+    prev_hovered_h: bool,
     prev_scrolling: bool,
     needs_rebuild: bool,
 }
 
 impl ScrollController {
-    /// Creates a new scroll controller.
+    /// Creates a new vertical scroll controller.
     ///
     /// # Arguments
     /// * `viewport_height` - Height of the visible area
@@ -832,18 +1000,97 @@ impl ScrollController {
         Self {
             scroll: Signal::new(ScrollState::new()),
             scrollbar: Signal::new(ScrollbarState::new()),
+            scrollbar_h: Signal::new(ScrollbarState::new()),
+            axis: ScrollAxis::Vertical,
+            viewport_width: 0.0,
             viewport_height,
+            content_width: 0.0,
             content_height,
             friction: DEFAULT_FRICTION,
             auto_hide_scrollbar: true,
             hide_delay: 1.0,
             fade_duration: 0.3,
             prev_offset: 0.0,
+            prev_offset_x: 0.0,
             prev_dragging: false,
+            prev_dragging_h: false,
             prev_hovered: false,
+            prev_hovered_h: false,
             prev_scrolling: false,
             needs_rebuild: true, // Initial build needed
         }
+    }
+
+    /// Creates a new horizontal scroll controller.
+    ///
+    /// # Arguments
+    /// * `viewport_width` - Width of the visible area
+    /// * `content_width` - Total width of scrollable content
+    pub fn horizontal(viewport_width: f32, content_width: f32) -> Self {
+        Self {
+            scroll: Signal::new(ScrollState::new()),
+            scrollbar: Signal::new(ScrollbarState::new()),
+            scrollbar_h: Signal::new(ScrollbarState::new()),
+            axis: ScrollAxis::Horizontal,
+            viewport_width,
+            viewport_height: 0.0,
+            content_width,
+            content_height: 0.0,
+            friction: DEFAULT_FRICTION,
+            auto_hide_scrollbar: true,
+            hide_delay: 1.0,
+            fade_duration: 0.3,
+            prev_offset: 0.0,
+            prev_offset_x: 0.0,
+            prev_dragging: false,
+            prev_dragging_h: false,
+            prev_hovered: false,
+            prev_hovered_h: false,
+            prev_scrolling: false,
+            needs_rebuild: true,
+        }
+    }
+
+    /// Creates a scroll controller that supports both axes.
+    ///
+    /// # Arguments
+    /// * `viewport_width` - Width of the visible area
+    /// * `content_width` - Total width of scrollable content
+    /// * `viewport_height` - Height of the visible area
+    /// * `content_height` - Total height of scrollable content
+    pub fn both(
+        viewport_width: f32,
+        content_width: f32,
+        viewport_height: f32,
+        content_height: f32,
+    ) -> Self {
+        Self {
+            scroll: Signal::new(ScrollState::new()),
+            scrollbar: Signal::new(ScrollbarState::new()),
+            scrollbar_h: Signal::new(ScrollbarState::new()),
+            axis: ScrollAxis::Both,
+            viewport_width,
+            viewport_height,
+            content_width,
+            content_height,
+            friction: DEFAULT_FRICTION,
+            auto_hide_scrollbar: true,
+            hide_delay: 1.0,
+            fade_duration: 0.3,
+            prev_offset: 0.0,
+            prev_offset_x: 0.0,
+            prev_dragging: false,
+            prev_dragging_h: false,
+            prev_hovered: false,
+            prev_hovered_h: false,
+            prev_scrolling: false,
+            needs_rebuild: true,
+        }
+    }
+
+    /// Returns the scroll axis configuration.
+    pub fn axis(&self) -> ScrollAxis {
+        self.axis
     }
 
     /// Sets the viewport height.
@@ -854,10 +1101,26 @@ impl ScrollController {
         }
     }
 
+    /// Sets the viewport width.
+    pub fn set_viewport_width(&mut self, width: f32) {
+        if (self.viewport_width - width).abs() > 0.5 {
+            self.viewport_width = width;
+            self.needs_rebuild = true;
+        }
+    }
+
     /// Sets the content height.
     pub fn set_content_height(&mut self, height: f32) {
         if (self.content_height - height).abs() > 0.5 {
             self.content_height = height;
+            self.needs_rebuild = true;
+        }
+    }
+
+    /// Sets the content width.
+    pub fn set_content_width(&mut self, width: f32) {
+        if (self.content_width - width).abs() > 0.5 {
+            self.content_width = width;
             self.needs_rebuild = true;
         }
     }
@@ -877,22 +1140,37 @@ impl ScrollController {
         &self.scroll
     }
 
-    /// Returns the scrollbar state signal for binding to ScrollView.
+    /// Returns the vertical scrollbar state signal for binding to ScrollView.
     pub fn scrollbar_signal(&self) -> &Signal<ScrollbarState> {
         &self.scrollbar
     }
 
-    /// Returns the current scroll offset.
+    /// Returns the horizontal scrollbar state signal for binding to ScrollView.
+    pub fn scrollbar_h_signal(&self) -> &Signal<ScrollbarState> {
+        &self.scrollbar_h
+    }
+
+    /// Returns the current vertical scroll offset.
     pub fn offset(&self) -> f32 {
         self.scroll.get().offset
     }
 
-    /// Returns the current scroll velocity.
+    /// Returns the current horizontal scroll offset.
+    pub fn offset_x(&self) -> f32 {
+        self.scroll.get().offset_x
+    }
+
+    /// Returns the current vertical scroll velocity.
     pub fn velocity(&self) -> f32 {
         self.scroll.get().velocity
     }
 
-    /// Sets the scroll offset directly (stops any momentum).
+    /// Returns the current horizontal scroll velocity.
+    pub fn velocity_x(&self) -> f32 {
+        self.scroll.get().velocity_x
+    }
+
+    /// Sets the vertical scroll offset directly (stops any momentum).
     pub fn set_offset(&mut self, offset: f32) {
         let max = (self.content_height - self.viewport_height).max(0.0);
         let clamped = offset.clamp(0.0, max);
@@ -902,47 +1180,102 @@ impl ScrollController {
         self.scroll.set(state);
     }
 
-    /// Returns true if currently scrolling (has velocity).
-    pub fn is_scrolling(&self) -> bool {
-        self.scroll.get().velocity.abs() > 1.0
+    /// Sets the horizontal scroll offset directly (stops any momentum).
+    pub fn set_offset_x(&mut self, offset: f32) {
+        let max = (self.content_width - self.viewport_width).max(0.0);
+        let clamped = offset.clamp(0.0, max);
+        let mut state = self.scroll.get();
+        state.offset_x = clamped;
+        state.velocity_x = 0.0;
+        self.scroll.set(state);
     }
 
-    /// Returns true if the scrollbar is being dragged.
+    /// Returns true if currently scrolling (has velocity on any active axis).
+    pub fn is_scrolling(&self) -> bool {
+        let state = self.scroll.get();
+        match self.axis {
+            ScrollAxis::Vertical => state.velocity.abs() > 1.0,
+            ScrollAxis::Horizontal => state.velocity_x.abs() > 1.0,
+            ScrollAxis::Both => state.velocity.abs() > 1.0 || state.velocity_x.abs() > 1.0,
+        }
+    }
+
+    /// Returns true if either scrollbar is being dragged.
     pub fn is_dragging(&self) -> bool {
-        self.scrollbar.get().dragging
+        self.scrollbar.get().dragging || self.scrollbar_h.get().dragging
     }
 
     /// Updates scroll physics and scrollbar animation.
     ///
     /// Call this at a high rate (e.g., 240Hz) for smooth physics.
     pub fn tick(&mut self, dt: f32) {
-        // Update scroll physics
         let mut scroll = self.scroll.get_untracked();
         let old_offset = scroll.offset;
+        let old_offset_x = scroll.offset_x;
         let old_velocity = scroll.velocity;
-        scroll.tick(dt, self.content_height, self.viewport_height, self.friction);
+        let old_velocity_x = scroll.velocity_x;
+
+        // Update scroll physics based on axis
+        match self.axis {
+            ScrollAxis::Vertical => {
+                scroll.tick(dt, self.content_height, self.viewport_height, self.friction);
+            }
+            ScrollAxis::Horizontal => {
+                scroll.tick_horizontal(dt, self.content_width, self.viewport_width, self.friction);
+            }
+            ScrollAxis::Both => {
+                scroll.tick_2d(
+                    dt,
+                    self.content_width,
+                    self.viewport_width,
+                    self.content_height,
+                    self.viewport_height,
+                    self.friction,
+                );
+            }
+        }
 
         // Only set if changed (to avoid unnecessary observer notifications)
-        if (scroll.offset - old_offset).abs() > 0.001 || (scroll.velocity - old_velocity).abs() > 0.1
-        {
+        let v_changed = (scroll.offset - old_offset).abs() > 0.001
+            || (scroll.velocity - old_velocity).abs() > 0.1;
+        let h_changed = (scroll.offset_x - old_offset_x).abs() > 0.001
+            || (scroll.velocity_x - old_velocity_x).abs() > 0.1;
+        if v_changed || h_changed {
             self.scroll.set(scroll);
         }
 
-        // Update scrollbar visibility
-        let is_scrolling = self.scroll.get_untracked().velocity.abs() > 1.0;
-        let mut scrollbar = self.scrollbar.get_untracked();
-        let old_opacity = scrollbar.opacity;
-        scrollbar.tick(
-            dt,
-            is_scrolling,
-            self.auto_hide_scrollbar,
-            self.hide_delay,
-            self.fade_duration,
-        );
+        // Update vertical scrollbar visibility
+        if matches!(self.axis, ScrollAxis::Vertical | ScrollAxis::Both) {
+            let is_scrolling_v = self.scroll.get_untracked().velocity.abs() > 1.0;
+            let mut scrollbar = self.scrollbar.get_untracked();
+            let old_opacity = scrollbar.opacity;
+            scrollbar.tick(
+                dt,
+                is_scrolling_v,
+                self.auto_hide_scrollbar,
+                self.hide_delay,
+                self.fade_duration,
+            );
+            if (scrollbar.opacity - old_opacity).abs() > 0.001 {
+                self.scrollbar.set(scrollbar);
+            }
+        }
 
-        // Only set if changed
-        if (scrollbar.opacity - old_opacity).abs() > 0.001 {
-            self.scrollbar.set(scrollbar);
+        // Update horizontal scrollbar visibility
+        if matches!(self.axis, ScrollAxis::Horizontal | ScrollAxis::Both) {
+            let is_scrolling_h = self.scroll.get_untracked().velocity_x.abs() > 1.0;
+            let mut scrollbar_h = self.scrollbar_h.get_untracked();
+            let old_opacity = scrollbar_h.opacity;
+            scrollbar_h.tick(
+                dt,
+                is_scrolling_h,
+                self.auto_hide_scrollbar,
+                self.hide_delay,
+                self.fade_duration,
+            );
+            if (scrollbar_h.opacity - old_opacity).abs() > 0.001 {
+                self.scrollbar_h.set(scrollbar_h);
+            }
         }
 
         // Detect state changes for rebuild
@@ -953,15 +1286,22 @@ impl ScrollController {
     fn detect_changes(&mut self) {
         let scroll = self.scroll.get_untracked();
         let scrollbar = self.scrollbar.get_untracked();
-        let is_scrolling = scroll.velocity.abs() > 1.0;
+        let scrollbar_h = self.scrollbar_h.get_untracked();
+        let is_scrolling = self.is_scrolling();
 
-        // Rebuild when dragging state changes
+        // Vertical scrollbar changes
         if scrollbar.dragging != self.prev_dragging {
             self.needs_rebuild = true;
         }
-
-        // Rebuild when hover state changes (but not during drag)
         if scrollbar.hovered != self.prev_hovered && !scrollbar.dragging {
+            self.needs_rebuild = true;
+        }
+
+        // Horizontal scrollbar changes
+        if scrollbar_h.dragging != self.prev_dragging_h {
+            self.needs_rebuild = true;
+        }
+        if scrollbar_h.hovered != self.prev_hovered_h && !scrollbar_h.dragging {
             self.needs_rebuild = true;
         }
 
@@ -970,15 +1310,23 @@ impl ScrollController {
             self.needs_rebuild = true;
         }
 
-        // Rebuild when offset changes significantly (for thumb position)
+        // Rebuild when vertical offset changes significantly (for thumb position)
         if (scroll.offset - self.prev_offset).abs() > 0.5 {
+            self.needs_rebuild = true;
+        }
+
+        // Rebuild when horizontal offset changes significantly
+        if (scroll.offset_x - self.prev_offset_x).abs() > 0.5 {
             self.needs_rebuild = true;
         }
 
         // Update previous state
         self.prev_offset = scroll.offset;
+        self.prev_offset_x = scroll.offset_x;
         self.prev_dragging = scrollbar.dragging;
+        self.prev_dragging_h = scrollbar_h.dragging;
         self.prev_hovered = scrollbar.hovered;
+        self.prev_hovered_h = scrollbar_h.hovered;
         self.prev_scrolling = is_scrolling;
     }
 
@@ -1001,9 +1349,19 @@ impl ScrollController {
         self.viewport_height
     }
 
+    /// Returns viewport width.
+    pub fn viewport_width(&self) -> f32 {
+        self.viewport_width
+    }
+
     /// Returns content height.
     pub fn content_height(&self) -> f32 {
         self.content_height
+    }
+
+    /// Returns content width.
+    pub fn content_width(&self) -> f32 {
+        self.content_width
     }
 }
 
