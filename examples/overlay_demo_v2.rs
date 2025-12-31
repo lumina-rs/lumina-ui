@@ -22,8 +22,8 @@ use std::time::Instant;
 use lumina::{Color, Effect, Engine, Renderer, Signal, Style, View, ViewTree};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::overlay::{Modal, StandardResolver, Tooltip};
-use lumina_ui::widgets::{button, ButtonVariant};
-use lumina_ui::{frosted_palette, obsidian_palette, Alignment, ModalBackdrop};
+use lumina_ui::widgets::{ButtonVariant, button};
+use lumina_ui::{Alignment, ModalBackdrop, frosted_palette, obsidian_palette};
 
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
@@ -132,7 +132,11 @@ impl App {
                 let show_modal = self.show_modal.clone();
                 move || Self::build_modal_content(dark_mode.get(), show_modal.clone())
             })
-            .backdrop(ModalBackdrop::Scrim(Color::BLACK.with_alpha(0.5)))
+            // .backdrop(ModalBackdrop::Scrim(Color::BLACK.with_alpha(0.5)))
+            .backdrop(ModalBackdrop::Blur {
+                radius: 16.0,
+                tint: Some(Color::BLACK.with_alpha(0.5)),
+            })
             .dismiss_on_escape(true)
             .dismiss_on_outside(true)
             .build();
@@ -178,9 +182,7 @@ impl App {
                 .build(),
             spacer().min(24.0).into(),
             // Action buttons
-            hstack([modal, save_button, help_button])
-                .gap(12.0)
-                .build(),
+            hstack([modal, save_button, help_button]).gap(12.0).build(),
             spacer().min(24.0).into(),
             // Background content
             View::new()
@@ -190,7 +192,7 @@ impl App {
                         .corner_radius(12.0)
                         .padding(24.0),
                 )
-                .children(vec![
+                .children([vstack([
                     label("Background Content")
                         .font_size(18.0)
                         .color(self.text_primary())
@@ -203,7 +205,8 @@ impl App {
                         .font_size(13.0)
                         .color(self.text_secondary())
                         .build(),
-                ]),
+                ])
+                .build()]),
             spacer().into(),
             // Instructions
             vstack([
@@ -498,11 +501,9 @@ impl ApplicationHandler for App {
                 let time = self.start_time.elapsed().as_secs_f32();
 
                 // Render - animated_view_tree() renders with hover/press/focus animations
-                let result = renderer.frame(clear_color, time).map(|frame| {
-                    frame
-                        .animated_view_tree(tree)
-                        .present()
-                });
+                let result = renderer
+                    .frame(clear_color, time)
+                    .map(|frame| frame.animated_view_tree(tree).present());
 
                 match result {
                     Ok(Ok(_)) => {}
