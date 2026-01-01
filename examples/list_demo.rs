@@ -27,8 +27,7 @@ use std::time::Instant;
 use lumina::{Color, Engine, Renderer, Signal, Style, View, ViewTree};
 use lumina_ui::layout::{label, spacer, vstack};
 use lumina_ui::{
-    frosted_palette, list_view, obsidian_palette, ListItem, ScrollState, SelectionState,
-    DEFAULT_FRICTION,
+    frosted_palette, list_view, obsidian_palette, ListItem, ScrollController, SelectionState,
 };
 
 use winit::application::ApplicationHandler;
@@ -51,18 +50,17 @@ struct App {
     // List data
     items: Vec<ListItem<String>>,
 
-    // Reactive state - widget binds to these Signals
+    // Reactive state
     selection: Signal<SelectionState>,
-    scroll: Signal<ScrollState>,
+    scroll: ScrollController,
     dark_mode: Signal<bool>,
 
     // Timing
     start_time: Instant,
-    needs_rebuild: bool,
 
     // State tracking for rebuild detection
     last_selection_count: usize,
-    last_scroll_offset: f32,
+    dark_mode_changed: bool,
 }
 
 impl App {
@@ -71,6 +69,8 @@ impl App {
             .map(|i| ListItem::new(i as u64, format!("Item {} - Lorem ipsum dolor sit amet", i)))
             .collect();
 
+        let content_height = items.len() as f32 * ITEM_HEIGHT;
+
         Self {
             window: None,
             renderer: None,
@@ -78,19 +78,18 @@ impl App {
             view_tree: None,
             items,
             selection: Signal::new(SelectionState::new()),
-            scroll: Signal::new(ScrollState::new()),
+            scroll: ScrollController::new(LIST_HEIGHT, content_height),
             dark_mode: Signal::new(true),
             start_time: Instant::now(),
-            needs_rebuild: false,
             last_selection_count: 0,
-            last_scroll_offset: 0.0,
+            dark_mode_changed: false,
         }
     }
 
     fn build_ui(&mut self) -> View {
         let dark_mode = self.dark_mode.get_untracked();
         let selection_state = self.selection.get_untracked();
-        let scroll_state = self.scroll.get_untracked();
+        let scroll_offset = self.scroll.offset();
 
         let (text_primary, text_secondary, bg_surface) = if dark_mode {
             (
@@ -117,10 +116,9 @@ impl App {
                 label(data).font_size(14.0).color(text_color).build()
             })
             .selection(self.selection.clone())
-            .scroll(self.scroll.clone())
+            .controller(&self.scroll)
             .dark()
             .item_height(ITEM_HEIGHT)
-            .viewport_height(LIST_HEIGHT)
             .build()
         } else {
             list_view(&self.items, |data, selected| {
@@ -132,16 +130,15 @@ impl App {
                 label(data).font_size(14.0).color(text_color).build()
             })
             .selection(self.selection.clone())
-            .scroll(self.scroll.clone())
+            .controller(&self.scroll)
             .light()
             .item_height(ITEM_HEIGHT)
-            .viewport_height(LIST_HEIGHT)
             .build()
         };
 
         // Stats
-        let visible_start = (scroll_state.offset() / ITEM_HEIGHT).floor() as usize;
-        let visible_end = ((scroll_state.offset() + LIST_HEIGHT) / ITEM_HEIGHT).ceil() as usize;
+        let visible_start = (scroll_offset / ITEM_HEIGHT).floor() as usize;
+        let visible_end = ((scroll_offset + LIST_HEIGHT) / ITEM_HEIGHT).ceil() as usize;
         let visible_count = visible_end.saturating_sub(visible_start).min(ITEM_COUNT);
 
         let title = label("Virtualized List Demo")
@@ -154,7 +151,7 @@ impl App {
             ITEM_COUNT,
             selection_state.selected.len(),
             visible_count,
-            scroll_state.offset()
+            scroll_offset
         ))
         .font_size(13.0)
         .color(text_secondary)
@@ -242,36 +239,14 @@ impl App {
             return;
         }
 
-        self.needs_rebuild = false;
-
         // Update tracking
         let selection = self.selection.get_untracked();
-        let scroll = self.scroll.get_untracked();
         self.last_selection_count = selection.selected.len();
-        self.last_scroll_offset = scroll.offset();
     }
 
-    fn tick_scroll(&mut self) {
-        let content_height = self.items.len() as f32 * ITEM_HEIGHT;
-        let dt = 1.0 / 240.0;
-
-        let mut scroll = self.scroll.get_untracked();
-        scroll.tick(dt, content_height, LIST_HEIGHT, DEFAULT_FRICTION);
-
-        if scroll.velocity().abs() > 0.01 || scroll.offset() != self.last_scroll_offset {
-            self.scroll.set(scroll);
-        }
-    }
-
-    fn check_state_changes(&mut self) {
+    fn check_state_changes(&mut self) -> bool {
         let selection = self.selection.get_untracked();
-        let scroll = self.scroll.get_untracked();
-
-        if selection.selected.len() != self.last_selection_count
-            || (scroll.offset() - self.last_scroll_offset).abs() > 0.5
-        {
-            self.needs_rebuild = true;
-        }
+        selection.selected.len() != self.last_selection_count
     }
 }
 
@@ -335,7 +310,7 @@ impl ApplicationHandler for App {
                         PhysicalKey::Code(KeyCode::KeyQ) => event_loop.exit(),
                         PhysicalKey::Code(KeyCode::KeyD) => {
                             self.dark_mode.update(|d| *d = !*d);
-                            self.needs_rebuild = true;
+                            self.dark_mode_changed = true;
                         }
                         _ => {}
                     }
@@ -345,13 +320,19 @@ impl ApplicationHandler for App {
             WindowEvent::Resized(_) => self.rebuild_ui(),
 
             WindowEvent::RedrawRequested => {
+                // Fixed timestep physics with interpolation
                 self.engine.update_timing();
+
+                // Run physics at fixed 240Hz intervals
+                let dt = 1.0 / 240.0;
                 while self.engine.consume_tick() {
-                    self.tick_scroll();
+                    self.scroll.tick(dt);
                 }
 
-                self.check_state_changes();
-                if self.needs_rebuild {
+                // Rebuild if scroll state changed, selection changed, or dark mode toggled
+                let selection_changed = self.check_state_changes();
+                if self.scroll.needs_rebuild() || selection_changed || self.dark_mode_changed {
+                    self.dark_mode_changed = false;
                     self.rebuild_ui();
                 }
 

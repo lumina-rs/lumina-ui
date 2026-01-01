@@ -42,8 +42,7 @@ use lumina::Role;
 
 use crate::theme::Theme;
 use crate::widgets::list_view::{
-    scrollbar_view_interactive, ScrollAxis, ScrollbarConfig, ScrollbarState, ScrollController,
-    ScrollState,
+    scrollbar_view, ScrollAxis, ScrollbarConfig, ScrollbarState, ScrollController, ScrollState,
 };
 
 // =============================================================================
@@ -414,7 +413,7 @@ impl ScrollViewBuilder {
                     .map(|s| s.get().hovered)
                     .unwrap_or(false);
 
-                if let Some(scrollbar) = scrollbar_view_interactive(
+                if let Some(scrollbar) = scrollbar_view(
                     scroll_offset,
                     content_height,
                     viewport_height,

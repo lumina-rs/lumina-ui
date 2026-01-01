@@ -238,7 +238,7 @@ impl ScrollbarConfig {
 /// * `config` - Scrollbar visual configuration
 /// * `scroll_signal` - Optional signal for scroll state (enables dragging)
 /// * `scrollbar_signal` - Optional signal for scrollbar state (enables dragging)
-pub fn scrollbar_view_interactive(
+pub fn scrollbar_view(
     scroll_offset: f32,
     content_height: f32,
     viewport_height: f32,
@@ -478,29 +478,6 @@ pub fn scrollbar_view_interactive(
     }
 
     Some(scrollbar)
-}
-
-/// Creates a vertical scrollbar View (non-interactive version).
-///
-/// For drag support, use `scrollbar_view_interactive` instead.
-pub fn scrollbar_view(
-    scroll_offset: f32,
-    content_height: f32,
-    viewport_height: f32,
-    opacity: f32,
-    hovered: bool,
-    config: &ScrollbarConfig,
-) -> Option<View> {
-    scrollbar_view_interactive(
-        scroll_offset,
-        content_height,
-        viewport_height,
-        opacity,
-        hovered,
-        config,
-        None,
-        None,
-    )
 }
 
 // =============================================================================
@@ -1806,6 +1783,30 @@ where
         self
     }
 
+    /// Binds to a ScrollController for managed scroll state.
+    ///
+    /// This is the recommended way to use list views. The controller
+    /// handles physics, scrollbar animation, and rebuild detection.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// let controller = ScrollController::new(400.0, items.len() as f32 * 44.0);
+    ///
+    /// let view = list_view(&items, |data, selected| {
+    ///     label(data).build()
+    /// })
+    /// .controller(&controller)
+    /// .selection(selection)
+    /// .build();
+    /// ```
+    pub fn controller(mut self, controller: &ScrollController) -> Self {
+        self.scroll = Some(controller.scroll_signal().clone());
+        self.scrollbar = Some(controller.scrollbar_signal().clone());
+        self.viewport_height = controller.viewport_height();
+        self
+    }
+
     /// Sets whether to show the scrollbar (default: true).
     pub fn show_scrollbar(mut self, show: bool) -> Self {
         self.show_scrollbar = show;
@@ -1879,6 +1880,13 @@ where
         let item_height = self.item_height;
         let viewport_height = self.viewport_height;
 
+        // Calculate scrollbar space to reserve
+        let scrollbar_space = if self.show_scrollbar {
+            self.scrollbar_config.width + self.scrollbar_config.padding * 2.0
+        } else {
+            0.0
+        };
+
         // Build visible items
         let visible = self.visible_range(scroll_offset);
         let items: Vec<View> = visible
@@ -1901,7 +1909,7 @@ where
                     .position(Position::Absolute)
                     .top(y_offset)
                     .left(0.0)
-                    .width_percent(100.0)
+                    .right(0.0)
                     .height(item_height)
                     .background(bg)
                     .corner_radius(self.colors.item_radius)
@@ -1952,20 +1960,23 @@ where
             })
             .collect();
 
-        // Inner container
+        // Inner container - leave room for scrollbar
         let inner = View::new()
             .style(
                 Style::new()
-                    .width_percent(100.0)
-                    .height(viewport_height)
-                    .position(Position::Relative),
+                    .position(Position::Relative)
+                    .left(0.0)
+                    .right(0.0)
+                    .height(viewport_height),
             )
             .children(items);
 
-        // Outer container with scroll handling
+        // Outer container with scroll handling - leave room for scrollbar
         let outer_style = Style::new()
+            .position(Position::Absolute)
+            .left(0.0)
+            .right(scrollbar_space)
             .height(viewport_height)
-            .width_percent(100.0)
             .overflow(Overflow::Hidden);
 
         let mut outer = View::new().style(outer_style).child(inner);
@@ -1973,15 +1984,10 @@ where
         // Add scroll handler
         let content_height = self.content_height();
         if let Some(scroll_signal) = self.scroll.clone() {
-            // Set bounds on scroll state for rubber-band physics
-            {
-                let mut state = scroll_signal.get();
-                state.set_vertical_bounds(content_height, viewport_height);
-                scroll_signal.set(state);
-            }
-
             outer = outer.on_scroll(move |event| {
                 let mut state = scroll_signal.get();
+                // Set bounds before applying delta (must be set each time as state is cloned)
+                state.set_vertical_bounds(content_height, viewport_height);
                 // Negate delta_y: positive scroll delta = scroll up = decrease offset
                 // Pass `precise` to determine if OS provides momentum (trackpad) or not (mouse)
                 state.apply_delta(-event.delta_y, event.precise);
@@ -2092,6 +2098,8 @@ where
                 scrollbar_opacity,
                 scrollbar_hovered,
                 &self.scrollbar_config,
+                self.scroll.clone(),
+                self.scrollbar.clone(),
             ) {
                 // Wrap outer and scrollbar in a container with Position::Relative
                 outer = View::new()
