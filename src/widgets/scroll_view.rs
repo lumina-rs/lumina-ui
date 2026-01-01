@@ -475,6 +475,11 @@ impl ScrollViewBuilder {
 }
 
 /// Creates a horizontal scrollbar view with interactive drag support.
+///
+/// Uses the same unified controller pattern as the vertical scrollbar:
+/// - Click on thumb: start drag with pointer capture
+/// - Click on track: jump to position
+/// - Drag: update scroll position based on drag delta
 fn scrollbar_view_horizontal(
     scroll_offset: f32,
     content_width: f32,
@@ -499,12 +504,18 @@ fn scrollbar_view_horizontal(
     // Calculate thumb size and position
     let visible_ratio = (viewport_width / content_width).min(1.0);
     let track_width = viewport_width - config.padding * 2.0;
-    let thumb_width = (track_width * visible_ratio).max(config.min_thumb_height); // reuse min_thumb_height for width
+    let thumb_width = (track_width * visible_ratio).max(config.min_thumb_height);
 
     // Calculate thumb position
     let scroll_ratio = (scroll_offset / max_scroll).clamp(0.0, 1.0);
     let thumb_travel = track_width - thumb_width;
     let thumb_left = scroll_ratio * thumb_travel;
+
+    // Check if currently dragging (for cursor style)
+    let is_dragging = scrollbar_signal
+        .as_ref()
+        .map(|s| s.get().dragging)
+        .unwrap_or(false);
 
     // Apply opacity to colors
     let track_color = config.track_color.with_alpha(config.track_color.a * opacity);
@@ -517,6 +528,8 @@ fn scrollbar_view_horizontal(
             .thumb_color
             .with_alpha(config.thumb_color.a * opacity)
     };
+
+    // === Visual-only children (pointer_events disabled) ===
 
     // Track visual
     let track_visual = View::new()
@@ -548,115 +561,155 @@ fn scrollbar_view_horizontal(
                 .pointer_events_none(),
         );
 
-    // Container with event handlers
+    // === Unified Controller ===
+    // Like the vertical scrollbar, a single parent handles ALL events.
+
+    let cursor = if is_dragging {
+        lumina::CursorStyle::Grabbing
+    } else if hovered {
+        lumina::CursorStyle::Grab
+    } else {
+        lumina::CursorStyle::Pointer
+    };
+
     let mut container = View::new()
-        .key("scrollbar-h-container")
+        .key("scrollbar-h")
         .style(
             Style::new()
                 .position(Position::Absolute)
                 .left(0.0)
                 .right(0.0)
                 .bottom(0.0)
-                .height(config.width + config.padding * 2.0),
+                .height(config.width + config.padding * 2.0)
+                .z_index(10.0)
+                .cursor(cursor),
         )
         .children([track_visual, thumb_visual]);
 
-    // Add event handlers
-    if let Some(scroll_sig) = scroll_signal.clone() {
-        let scrollbar_sig = scrollbar_signal.clone();
-        let c_width = content_width;
-        let v_width = viewport_width;
+    // Add unified event handlers if signals are provided
+    if let (Some(scroll_sig), Some(scrollbar_sig)) = (scroll_signal, scrollbar_signal) {
         let padding = config.padding;
 
+        // === on_pointer_down: Decide thumb drag vs track click ===
+        let scroll_for_down = scroll_sig.clone();
+        let scrollbar_for_down = scrollbar_sig.clone();
         container = container.on_pointer_down(move |event| {
-            if let Some(ref sb_sig) = scrollbar_sig {
-                let mut sb = sb_sig.get();
-                sb.dragging = true;
-                sb.drag_start_offset = scroll_sig.get().offset_x;
-                sb.drag_start_x = event.local_x;
-                sb_sig.set(sb);
-            }
-
-            // Calculate click position on track
-            let track_width = v_width - padding * 2.0;
+            // local_x is relative to the scrollbar container
+            // Track starts at `padding`, so subtract to get X relative to track left
             let click_x = event.local_x - padding;
-            let click_ratio = (click_x / track_width).clamp(0.0, 1.0);
-            let max_scroll = c_width - v_width;
-            let target_offset = click_ratio * max_scroll;
 
-            let mut scroll = scroll_sig.get();
-            scroll.offset_x = target_offset;
-            scroll.velocity_x = 0.0;
-            scroll_sig.set(scroll);
+            // Calculate current thumb position from scroll state
+            let current_offset = scroll_for_down.get().offset_x;
+            let current_ratio = (current_offset / max_scroll).clamp(0.0, 1.0);
+            let current_thumb_x = current_ratio * thumb_travel;
 
-            EventResult::Consume
+            // Check if click is on the thumb
+            let thumb_left_edge = current_thumb_x;
+            let thumb_right_edge = current_thumb_x + thumb_width;
+            let on_thumb = click_x >= thumb_left_edge && click_x <= thumb_right_edge;
+
+            if on_thumb {
+                // Start dragging the thumb
+                let mut scrollbar_state = scrollbar_for_down.get();
+                scrollbar_state.dragging = true;
+                scrollbar_state.drag_start_x = event.local_x;
+                scrollbar_state.drag_start_offset = current_offset;
+                scrollbar_for_down.set(scrollbar_state);
+                EventResult::ConsumeAndCapture
+            } else {
+                // Click on track - jump to position (center thumb on click point)
+                let desired_thumb_left = click_x - thumb_width / 2.0;
+                let clamped_thumb_left = desired_thumb_left.clamp(0.0, thumb_travel);
+
+                let new_ratio = if thumb_travel > 0.0 {
+                    clamped_thumb_left / thumb_travel
+                } else {
+                    0.0
+                };
+                let target_offset = (new_ratio * max_scroll).clamp(0.0, max_scroll);
+
+                let mut scroll_state = scroll_for_down.get();
+                scroll_state.offset_x = target_offset;
+                scroll_state.velocity_x = 0.0;
+                scroll_for_down.set(scroll_state);
+
+                EventResult::Consume
+            }
         });
-    }
 
-    if let Some(scroll_sig) = scroll_signal.clone() {
-        let scrollbar_sig = scrollbar_signal.clone();
-        let c_width = content_width;
-        let v_width = viewport_width;
-        let padding = config.padding;
-        let min_thumb = config.min_thumb_height;
-
+        // === on_pointer_move: Handle drag and hover ===
+        let scroll_for_move = scroll_sig.clone();
+        let scrollbar_for_move = scrollbar_sig.clone();
         container = container.on_pointer_move(move |event| {
-            let Some(ref sb_sig) = scrollbar_sig else {
-                return EventResult::Propagate;
-            };
+            let scrollbar_state = scrollbar_for_move.get();
 
-            let sb = sb_sig.get();
-            if !sb.dragging {
-                return EventResult::Propagate;
+            if scrollbar_state.dragging {
+                // Update scroll position based on drag delta
+                let drag_delta = event.local_x - scrollbar_state.drag_start_x;
+                let scroll_delta = if thumb_travel > 0.0 {
+                    drag_delta / thumb_travel * max_scroll
+                } else {
+                    0.0
+                };
+
+                let mut scroll_state = scroll_for_move.get();
+                scroll_state.offset_x =
+                    (scrollbar_state.drag_start_offset + scroll_delta).clamp(0.0, max_scroll);
+                scroll_state.velocity_x = 0.0;
+                scroll_for_move.set(scroll_state);
+
+                return EventResult::Consume;
             }
 
-            let track_width = v_width - padding * 2.0;
-            let visible_ratio = (v_width / c_width).min(1.0);
-            let thumb_width = (track_width * visible_ratio).max(min_thumb);
-            let thumb_travel = track_width - thumb_width;
-            let max_scroll = c_width - v_width;
+            // Update hover state based on whether pointer is over thumb
+            let click_x = event.local_x - padding;
+            let current_offset = scroll_for_move.get().offset_x;
+            let current_ratio = (current_offset / max_scroll).clamp(0.0, 1.0);
+            let current_thumb_x = current_ratio * thumb_travel;
+            let thumb_left_edge = current_thumb_x;
+            let thumb_right_edge = current_thumb_x + thumb_width;
+            let on_thumb = click_x >= thumb_left_edge && click_x <= thumb_right_edge;
 
-            let drag_delta = event.local_x - sb.drag_start_x;
-            let scroll_delta = if thumb_travel > 0.0 {
-                drag_delta * (max_scroll / thumb_travel)
-            } else {
-                0.0
-            };
+            let mut new_state = scrollbar_for_move.get();
+            if new_state.hovered != on_thumb {
+                new_state.hovered = on_thumb;
+                scrollbar_for_move.set(new_state);
+            }
 
-            let new_offset = (sb.drag_start_offset + scroll_delta).clamp(0.0, max_scroll);
-
-            let mut scroll = scroll_sig.get();
-            scroll.offset_x = new_offset;
-            scroll.velocity_x = 0.0;
-            scroll_sig.set(scroll);
-
-            EventResult::Consume
-        });
-    }
-
-    if let Some(scrollbar_sig) = scrollbar_signal.clone() {
-        container = container.on_pointer_up(move |_| {
-            let mut sb = scrollbar_sig.get();
-            sb.dragging = false;
-            scrollbar_sig.set(sb);
-            EventResult::Consume
-        });
-    }
-
-    if let Some(scrollbar_sig) = scrollbar_signal.clone() {
-        container = container.on_mouse_enter(move |_| {
-            let mut sb = scrollbar_sig.get();
-            sb.hovered = true;
-            scrollbar_sig.set(sb);
             EventResult::Propagate
         });
-    }
 
-    if let Some(scrollbar_sig) = scrollbar_signal.clone() {
+        // === on_pointer_up: End drag ===
+        let scrollbar_for_up = scrollbar_sig.clone();
+        container = container.on_pointer_up(move |_| {
+            let mut scrollbar_state = scrollbar_for_up.get();
+            if scrollbar_state.dragging {
+                scrollbar_state.dragging = false;
+                scrollbar_for_up.set(scrollbar_state);
+                return EventResult::Release;
+            }
+            EventResult::Propagate
+        });
+
+        // === on_mouse_enter: Show scrollbar as hovered area ===
+        let scrollbar_for_enter = scrollbar_sig.clone();
+        container = container.on_mouse_enter(move |_| {
+            let mut scrollbar_state = scrollbar_for_enter.get();
+            scrollbar_state.on_scroll_activity(); // Keep visible while hovering
+            scrollbar_for_enter.set(scrollbar_state);
+            EventResult::Propagate
+        });
+
+        // === on_mouse_leave: Clear hover state (but not while dragging) ===
+        let scrollbar_for_leave = scrollbar_sig;
         container = container.on_mouse_leave(move |_| {
-            let mut sb = scrollbar_sig.get();
-            sb.hovered = false;
-            scrollbar_sig.set(sb);
+            let scrollbar_state = scrollbar_for_leave.get();
+            // Don't clear hover while dragging - preserve capture
+            if !scrollbar_state.dragging {
+                let mut state = scrollbar_state;
+                state.hovered = false;
+                scrollbar_for_leave.set(state);
+            }
             EventResult::Propagate
         });
     }

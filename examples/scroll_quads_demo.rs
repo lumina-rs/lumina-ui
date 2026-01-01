@@ -133,28 +133,39 @@ impl App {
         };
 
         let view = self.build_ui();
-        let mut tree = match ViewTree::new(view) {
-            Ok(t) => t,
-            Err(e) => {
-                eprintln!("Failed to create ViewTree: {e}");
+
+        // Use set_root on existing tree to preserve state (like captured_view for drags)
+        // Only create a new tree if none exists
+        let tree = if let Some(ref mut existing_tree) = self.view_tree {
+            if let Err(e) = existing_tree.set_root(view) {
+                eprintln!("Failed to set root: {e}");
                 return;
             }
+            existing_tree
+        } else {
+            let new_tree = match ViewTree::new(view) {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("Failed to create ViewTree: {e}");
+                    return;
+                }
+            };
+            self.view_tree = Some(new_tree);
+            self.view_tree.as_mut().unwrap()
         };
 
         let Some(renderer) = &mut self.renderer else {
             return;
         };
 
-        if let Err(e) = renderer.layout_view_tree(&mut tree, width, height) {
+        if let Err(e) = renderer.layout_view_tree(tree, width, height) {
             eprintln!("Layout error: {e}");
             return;
         }
 
-        // Re-apply scroll offset to the new ViewTree
+        // Re-apply scroll offset to the ViewTree
         let offset = self.scroll.offset();
-        apply_scroll_offset(&mut tree, offset, CONTENT_HEIGHT, VIEWPORT_HEIGHT);
-
-        self.view_tree = Some(tree);
+        apply_scroll_offset(tree, offset, CONTENT_HEIGHT, VIEWPORT_HEIGHT);
     }
 }
 
