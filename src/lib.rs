@@ -50,6 +50,12 @@
 #![warn(clippy::all)]
 #![deny(unsafe_code)]
 
+// Animation utilities
+pub mod animation;
+pub use animation::{
+    Animated, AnimationGroup, GroupMode, Interpolate, Spring, Spring2D, Tween,
+};
+
 // Theming system
 pub mod theme;
 pub use theme::{frosted_palette, obsidian_palette, FrostedTheme, ObsidianTheme};
@@ -94,6 +100,8 @@ pub mod prelude {
     //! ```
 
     pub use crate::{
+        // Animation
+        Animated, AnimationGroup, GroupMode, Interpolate, Spring, Spring2D, Tween,
         // Theming
         frosted_palette, obsidian_palette, FrostedTheme, ObsidianTheme,
         // View-based widgets
@@ -117,5 +125,6 @@ pub mod prelude {
     pub use lumina::{
         View, ViewTree, Style, Color, Signal, Effect, Computed,
         Quad, EventResult, PointerEvent, KeyEvent, CursorStyle,
+        Transition,  // Animation timing presets
     };
 }

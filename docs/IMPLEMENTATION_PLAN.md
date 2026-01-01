@@ -77,19 +77,32 @@ lumina-ui implementation:
 - [x] **Documentation**: `docs/HANDOVER_SCROLL_PHYSICS.md` with all physics constants
 
 ## Phase 3: Core & Advanced Widgets
-**Status**: Planned (Lumina dependencies now available)
+**Status**: In Progress
 
-### Phase 3.0: Animation Foundation
+### Phase 3.0: Animation Foundation ✅
 **Goal**: Implicit animations and orchestration.
+**Status**: Complete
 
 Lumina already provides:
 - [x] `Transition` presets (INSTANT, SNAPPY, SMOOTH, BOUNCY, GENTLE)
 - [x] Interactive styles with transitions (`.hover_style()`, `.pressed_style()`, etc.)
 - [x] Spring physics via `lumina::Spring`
 
-lumina-ui integration needed:
-- [ ] **Animated<T>**: High-level wrapper for automatic property interpolation
-- [ ] **Animation Groups**: Coordinate parallel or sequential animations
+lumina-ui implementation:
+- [x] **Interpolate trait**: For types that can be linearly interpolated (f32, Color, arrays)
+- [x] **Animated<T>**: High-level wrapper for automatic property interpolation with spring physics
+  - Supports any `Interpolate` type (f32, Color, [f32; N])
+  - Uses Lumina's `Transition` presets for timing
+  - Optional delay for staggered animations
+  - Smooth interruption when target changes mid-animation
+- [x] **AnimationGroup**: Coordinate multiple animations
+  - `GroupMode::Parallel` - all animations run simultaneously
+  - `GroupMode::Sequential` - one after another
+  - `GroupMode::Staggered { delay_secs }` - cascading/wave effect
+  - Forward/backward/reset control
+  - Progress query per animation index
+- [x] **Spring::from_transition()**: Proper conversion from Lumina's Transition to spring damping
+- [x] **Tests**: 20 unit tests covering interpolation, animated values, and groups
 
 ### Phase 3.1: Core Widgets
 - [ ] **Checkbox**: `checkbox(signal, label)` - Toggle with Signal binding
