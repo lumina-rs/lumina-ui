@@ -65,13 +65,16 @@ Lumina now provides:
 lumina-ui implementation:
 - [x] **ScrollState**: Momentum physics with spring bounce at edges
 - [x] **Inertial Scrolling**: Friction-based velocity decay (240Hz physics)
-- [x] **Physics**: Uses `spring_step()` for Apple-like bounce-back
+- [x] **Physics**: Uses `spring_step()` for Apple-like bounce-back (stiffness=1750, damping=1.0)
+- [x] **Rubber-Band Resistance**: iOS formula `(d*c)/(d+c*x)` with c=0.55 during overscroll drag
+- [x] **OS Momentum Detection**: Trackpad (precise=true) vs mouse wheel handling
 - [x] **Interaction**: Mouse wheel support with proper delta handling
 - [x] **Scrollbars**: Auto-hiding, themable scrollbars with fade animation
 - [x] **ScrollbarState**: Visibility tracking and animation state
 - [x] **ScrollbarConfig**: Theme-aware styling (width, colors, radius)
 - [x] **General ScrollView**: `scroll_view(content)` builder for any content
 - [x] **Demo**: `examples/scroll_demo.rs` with momentum and scrollbar animation
+- [x] **Documentation**: `docs/HANDOVER_SCROLL_PHYSICS.md` with all physics constants
 
 ## Phase 3: Core & Advanced Widgets
 **Status**: Planned (Lumina dependencies now available)

@@ -140,8 +140,8 @@ impl App {
         };
 
         // Stats
-        let visible_start = (scroll_state.offset / ITEM_HEIGHT).floor() as usize;
-        let visible_end = ((scroll_state.offset + LIST_HEIGHT) / ITEM_HEIGHT).ceil() as usize;
+        let visible_start = (scroll_state.offset() / ITEM_HEIGHT).floor() as usize;
+        let visible_end = ((scroll_state.offset() + LIST_HEIGHT) / ITEM_HEIGHT).ceil() as usize;
         let visible_count = visible_end.saturating_sub(visible_start).min(ITEM_COUNT);
 
         let title = label("Virtualized List Demo")
@@ -154,7 +154,7 @@ impl App {
             ITEM_COUNT,
             selection_state.selected.len(),
             visible_count,
-            scroll_state.offset
+            scroll_state.offset()
         ))
         .font_size(13.0)
         .color(text_secondary)
@@ -248,7 +248,7 @@ impl App {
         let selection = self.selection.get_untracked();
         let scroll = self.scroll.get_untracked();
         self.last_selection_count = selection.selected.len();
-        self.last_scroll_offset = scroll.offset;
+        self.last_scroll_offset = scroll.offset();
     }
 
     fn tick_scroll(&mut self) {
@@ -258,7 +258,7 @@ impl App {
         let mut scroll = self.scroll.get_untracked();
         scroll.tick(dt, content_height, LIST_HEIGHT, DEFAULT_FRICTION);
 
-        if scroll.velocity.abs() > 0.01 || scroll.offset != self.last_scroll_offset {
+        if scroll.velocity().abs() > 0.01 || scroll.offset() != self.last_scroll_offset {
             self.scroll.set(scroll);
         }
     }
@@ -268,7 +268,7 @@ impl App {
         let scroll = self.scroll.get_untracked();
 
         if selection.selected.len() != self.last_selection_count
-            || (scroll.offset - self.last_scroll_offset).abs() > 0.5
+            || (scroll.offset() - self.last_scroll_offset).abs() > 0.5
         {
             self.needs_rebuild = true;
         }
@@ -375,10 +375,11 @@ impl ApplicationHandler for App {
                     a: 1.0,
                 };
 
+                let alpha = self.engine.interpolation_alpha();
                 let time = self.start_time.elapsed().as_secs_f32();
                 let _ = renderer
                     .frame(clear_color, time)
-                    .map(|frame| frame.animated_clipped_view_tree(tree).present());
+                    .map(|frame| frame.animated_clipped_view_tree(tree, alpha).present());
 
                 if let Some(window) = &self.window {
                     window.request_redraw();

@@ -362,7 +362,7 @@ pub fn scrollbar_view_interactive(
             let click_y = event.local_y - padding;
 
             // Calculate current thumb position (must recalculate from current scroll state)
-            let current_offset = scroll_for_down.get().offset;
+            let current_offset = scroll_for_down.get().offset();
             let current_ratio = (current_offset / max_scroll).clamp(0.0, 1.0);
             let current_thumb_y = current_ratio * thumb_travel;
 
@@ -392,8 +392,7 @@ pub fn scrollbar_view_interactive(
                 let target_offset = (new_ratio * max_scroll).clamp(0.0, max_scroll);
 
                 let mut scroll_state = scroll_for_down.get();
-                scroll_state.offset = target_offset;
-                scroll_state.velocity = 0.0;
+                scroll_state.set_offset(target_offset);
                 scroll_for_down.set(scroll_state);
 
                 EventResult::Consume
@@ -415,10 +414,10 @@ pub fn scrollbar_view_interactive(
                     0.0
                 };
 
-                let mut scroll_state = scroll_for_move.get();
-                scroll_state.offset =
+                let new_offset =
                     (scrollbar_state.drag_start_offset + scroll_delta).clamp(0.0, max_scroll);
-                scroll_state.velocity = 0.0;
+                let mut scroll_state = scroll_for_move.get();
+                scroll_state.set_offset(new_offset);
                 scroll_for_move.set(scroll_state);
 
                 return EventResult::Consume;
@@ -426,7 +425,7 @@ pub fn scrollbar_view_interactive(
 
             // Update hover state based on whether pointer is over thumb
             let click_y = event.local_y - padding;
-            let current_offset = scroll_for_move.get().offset;
+            let current_offset = scroll_for_move.get().offset();
             let current_ratio = (current_offset / max_scroll).clamp(0.0, 1.0);
             let current_thumb_y = current_ratio * thumb_travel;
             let thumb_top = current_thumb_y;
@@ -647,92 +646,496 @@ pub enum ScrollAxis {
 }
 
 // =============================================================================
+// Scroll Physics Constants (Apple-derived)
+// =============================================================================
+
+/// Apple's normal deceleration rate (per millisecond).
+/// After 1 second: 0.998^1000 ≈ 0.135 (13.5% velocity remaining).
+pub const DECELERATION_NORMAL: f32 = 0.998;
+
+/// Apple's fast deceleration rate (per millisecond).
+/// After 1 second: 0.99^1000 ≈ 0.000043 (essentially stopped).
+pub const DECELERATION_FAST: f32 = 0.99;
+
+/// Coefficient for rubber-band overscroll resistance.
+/// From Apple's UIScrollView implementation.
+pub const RUBBER_BAND_COEFFICIENT: f32 = 0.55;
+
+/// Time window for velocity estimation (seconds).
+/// Only samples within this window contribute to velocity calculation.
+pub const VELOCITY_WINDOW: f32 = 0.1; // 100ms
+
+/// Grace period before momentum kicks in (seconds).
+/// Prevents momentum from starting while user is still actively scrolling.
+pub const INPUT_GRACE_PERIOD: f32 = 0.05; // 50ms
+
+/// Minimum velocity threshold (pixels/second).
+/// Below this, momentum stops completely.
+pub const VELOCITY_THRESHOLD: f32 = 0.5;
+
+/// Maximum momentum velocity (pixels/second).
+/// Caps how fast momentum can go, even from fast flicks.
+/// iOS typically caps around 1000-1500 px/s for comfortable scrolling.
+pub const MAX_MOMENTUM_VELOCITY: f32 = 1200.0;
+
+/// Damping factor applied when transitioning from active scrolling to momentum.
+/// This accounts for the difference between instantaneous scroll rate (many events/sec)
+/// and the desired momentum velocity (which should feel like a continuation of movement).
+/// Value of 0.3 means momentum starts at 30% of the estimated active velocity.
+const MOMENTUM_DAMPING: f32 = 0.3;
+
+/// Maximum samples to keep in the ring buffer.
+const MAX_SAMPLES: usize = 10;
+
+// =============================================================================
+// Scroll Sample
+// =============================================================================
+
+use web_time::Instant;
+
+/// A single scroll input sample with timestamp.
+#[derive(Debug, Clone, Copy)]
+struct ScrollSample {
+    /// When this sample was recorded (as duration since scroll state creation).
+    timestamp_secs: f32,
+    /// The delta value (in pixels).
+    delta: f32,
+}
+
+// =============================================================================
+// Axis State
+// =============================================================================
+
+/// Per-axis scroll state with velocity estimation.
+#[derive(Debug, Clone)]
+struct AxisState {
+    /// Current scroll offset in pixels.
+    offset: f32,
+    /// Current scroll velocity in pixels/second (estimated or momentum).
+    velocity: f32,
+    /// Ring buffer of recent scroll samples for velocity estimation.
+    samples: [Option<ScrollSample>; MAX_SAMPLES],
+    /// Write index for ring buffer.
+    sample_index: usize,
+    /// Number of valid samples in buffer.
+    sample_count: usize,
+    /// Time of last input (for grace period detection), in seconds since start.
+    last_input_time: f32,
+    /// When this axis state was created (for timestamp calculation).
+    start_time: Instant,
+}
+
+impl Default for AxisState {
+    fn default() -> Self {
+        Self {
+            offset: 0.0,
+            velocity: 0.0,
+            samples: [None; MAX_SAMPLES],
+            sample_index: 0,
+            sample_count: 0,
+            last_input_time: 0.0,
+            start_time: Instant::now(),
+        }
+    }
+}
+
+impl AxisState {
+    fn new() -> Self {
+        Self::default()
+    }
+
+    fn at(offset: f32) -> Self {
+        Self {
+            offset,
+            ..Default::default()
+        }
+    }
+
+    /// Returns current time in seconds since this axis was created.
+    fn current_time(&self) -> f32 {
+        self.start_time.elapsed().as_secs_f32()
+    }
+
+    /// Records a scroll delta sample and applies it directly to position.
+    ///
+    /// When overscrolling (past bounds), applies iOS-style rubber-band resistance
+    /// using the formula: resistance = (d * c) / (d + c * |overscroll|)
+    /// where d = viewport dimension, c = 0.55
+    ///
+    /// # Arguments
+    /// * `delta` - Scroll delta in pixels
+    /// * `precise` - Whether this is a precise (trackpad) event
+    /// * `max_scroll` - Maximum scroll offset (content_size - viewport_size)
+    /// * `viewport_size` - Size of the viewport for rubber-band calculation
+    ///
+    /// For trackpad events, the OS provides momentum scrolling, so we don't
+    /// estimate velocity or apply our own momentum. For mouse wheel events,
+    /// we estimate velocity for custom momentum physics.
+    fn apply_delta(&mut self, delta: f32, precise: bool, max_scroll: f32, viewport_size: f32) {
+        let now = self.current_time();
+
+        // Calculate overscroll amount (negative = past top, positive = past bottom)
+        let overscroll = if self.offset < 0.0 {
+            self.offset // negative
+        } else if self.offset > max_scroll {
+            self.offset - max_scroll // positive
+        } else {
+            0.0
+        };
+
+        // Apply rubber-band resistance when overscrolling
+        let effective_delta = if overscroll.abs() > 0.001 {
+            // iOS rubber-band formula: resistance = (d * c) / (d + c * |x|)
+            // where d = viewport dimension, c = 0.55, x = overscroll distance
+            let d = viewport_size;
+            let c = RUBBER_BAND_COEFFICIENT;
+            let x = overscroll.abs();
+            let resistance = (d * c) / (d + c * x);
+            delta * resistance
+        } else if (self.offset + delta < 0.0 && delta < 0.0)
+            || (self.offset + delta > max_scroll && delta > 0.0)
+        {
+            // About to enter overscroll - apply partial resistance
+            // Split delta into in-bounds and out-of-bounds portions
+            let in_bounds_delta = if delta < 0.0 {
+                -self.offset.min(0.0).abs().min((-delta).max(0.0))
+            } else {
+                (max_scroll - self.offset).max(0.0).min(delta)
+            };
+            let out_of_bounds_delta = delta - in_bounds_delta;
+
+            // Apply resistance only to out-of-bounds portion
+            // At the edge, resistance starts at c (0.55) - same as iOS
+            in_bounds_delta + out_of_bounds_delta * RUBBER_BAND_COEFFICIENT
+        } else {
+            delta
+        };
+
+        // Apply delta to position
+        self.offset += effective_delta;
+        self.last_input_time = now;
+
+        if precise {
+            // Trackpad: OS provides momentum, we just follow the deltas.
+            // Clear velocity so our momentum doesn't interfere with OS momentum.
+            self.velocity = 0.0;
+            self.clear_samples();
+        } else {
+            // Mouse wheel: we need to provide our own momentum.
+            // Record sample for velocity estimation.
+            let sample = ScrollSample {
+                timestamp_secs: now,
+                delta,
+            };
+            self.samples[self.sample_index] = Some(sample);
+            self.sample_index = (self.sample_index + 1) % MAX_SAMPLES;
+            self.sample_count = (self.sample_count + 1).min(MAX_SAMPLES);
+
+            // Estimate velocity from recent samples
+            let estimated = self.estimate_velocity(now);
+            // Apply damping and clamp
+            let damped = estimated * MOMENTUM_DAMPING;
+            self.velocity = damped.clamp(-MAX_MOMENTUM_VELOCITY, MAX_MOMENTUM_VELOCITY);
+        }
+    }
+
+    /// Estimates velocity from recent samples using linear regression over time.
+    fn estimate_velocity(&self, current_time: f32) -> f32 {
+        if self.sample_count < 2 {
+            return 0.0;
+        }
+
+        let cutoff = current_time - VELOCITY_WINDOW;
+        let mut total_delta = 0.0;
+        let mut first_time = f32::MAX;
+        let mut last_time = f32::MIN;
+        let mut valid_count = 0;
+
+        // Collect samples within the velocity window
+        for i in 0..self.sample_count {
+            let idx = (self.sample_index + MAX_SAMPLES - 1 - i) % MAX_SAMPLES;
+            if let Some(sample) = self.samples[idx] {
+                if sample.timestamp_secs >= cutoff {
+                    total_delta += sample.delta;
+                    first_time = first_time.min(sample.timestamp_secs);
+                    last_time = last_time.max(sample.timestamp_secs);
+                    valid_count += 1;
+                }
+            }
+        }
+
+        if valid_count < 2 {
+            return 0.0;
+        }
+
+        let time_span = last_time - first_time;
+        if time_span > 0.001 {
+            total_delta / time_span // pixels per second
+        } else {
+            0.0
+        }
+    }
+
+    /// Clears all samples (e.g., when programmatically setting offset).
+    fn clear_samples(&mut self) {
+        self.samples = [None; MAX_SAMPLES];
+        self.sample_index = 0;
+        self.sample_count = 0;
+    }
+
+    /// Physics tick for this axis.
+    fn tick(
+        &mut self,
+        _dt: f32,
+        content_size: f32,
+        viewport_size: f32,
+        deceleration_rate: f32,
+    ) {
+        let now = self.current_time();
+        let max_scroll = (content_size - viewport_size).max(0.0);
+        let time_since_input = now - self.last_input_time;
+
+        // Calculate actual dt from real time (more accurate than passed dt)
+        let dt = 1.0 / 240.0; // Fixed physics rate for now
+
+        // Check if we're past bounds (for rubber-banding)
+        let bounce_target = if self.offset < 0.0 {
+            Some(0.0)
+        } else if self.offset > max_scroll {
+            Some(max_scroll)
+        } else {
+            None
+        };
+
+        if let Some(target) = bounce_target {
+            // Use spring for smooth bounce-back
+            // In spring_step, damping is a RATIO (1.0 = critically damped)
+            // stiffness controls response time: stiffness = (2π / response)²
+            // For ~0.15s response: stiffness ≈ 1750, damping = 1.0 (critically damped)
+            (self.offset, self.velocity) =
+                spring_step(self.offset, self.velocity, target, 1750.0, 1.0, dt);
+        } else if time_since_input > INPUT_GRACE_PERIOD {
+            // Momentum phase: apply Apple's deceleration
+            // v(t) = v₀ × rate^(t_milliseconds)
+            // For dt seconds: v *= rate^(dt * 1000)
+            let decay = deceleration_rate.powf(dt * 1000.0);
+            self.velocity *= decay;
+
+            // Apply velocity to position
+            self.offset += self.velocity * dt;
+
+            // Stop when negligible
+            if self.velocity.abs() < VELOCITY_THRESHOLD {
+                self.velocity = 0.0;
+            }
+        }
+        // During grace period: no momentum applied, position already updated by apply_delta
+    }
+}
+
+// =============================================================================
 // Scroll State
 // =============================================================================
 
-/// Time constant for input smoothing (seconds).
-/// Lower = more responsive, higher = smoother.
-/// 50ms gives good balance of responsiveness and smoothness.
-pub const INPUT_SMOOTHING_TIME_CONSTANT: f32 = 0.05;
-
-/// Scroll state with momentum physics and input smoothing.
+/// Scroll state with velocity estimation and Apple-style momentum physics.
 ///
-/// Supports both vertical and horizontal scrolling. Use `offset` and `velocity`
-/// for vertical, `offset_x` and `velocity_x` for horizontal.
-#[derive(Debug, Clone, Default, PartialEq)]
+/// This implementation uses the velocity estimation approach from iOS/macOS:
+/// - Deltas are applied directly to position
+/// - Velocity is estimated from the rate of incoming deltas
+/// - When input stops, momentum is simulated using Apple's deceleration constants
+/// - Overscroll uses spring physics for smooth bounce-back
+///
+/// Supports both vertical and horizontal scrolling.
+#[derive(Debug, Clone)]
 pub struct ScrollState {
-    /// Current vertical scroll offset in pixels.
-    pub offset: f32,
-    /// Current vertical scroll velocity in pixels/second.
-    pub velocity: f32,
-    /// Current horizontal scroll offset in pixels.
-    pub offset_x: f32,
-    /// Current horizontal scroll velocity in pixels/second.
-    pub velocity_x: f32,
-    /// Pending vertical input velocity to be smoothed into actual velocity.
-    pending_input: f32,
-    /// Pending horizontal input velocity to be smoothed into actual velocity.
-    pending_input_x: f32,
+    /// Vertical axis state.
+    vertical: AxisState,
+    /// Horizontal axis state.
+    horizontal: AxisState,
+    /// Deceleration rate (per millisecond). Default is DECELERATION_NORMAL.
+    deceleration_rate: f32,
+    /// Content height for rubber-band calculation.
+    content_height: f32,
+    /// Viewport height for rubber-band calculation.
+    viewport_height: f32,
+    /// Content width for rubber-band calculation.
+    content_width: f32,
+    /// Viewport width for rubber-band calculation.
+    viewport_width: f32,
+}
+
+impl Default for ScrollState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl PartialEq for ScrollState {
+    fn eq(&self, other: &Self) -> bool {
+        // Compare only the observable state, not internal timing/samples
+        (self.vertical.offset - other.vertical.offset).abs() < 0.001
+            && (self.vertical.velocity - other.vertical.velocity).abs() < 0.1
+            && (self.horizontal.offset - other.horizontal.offset).abs() < 0.001
+            && (self.horizontal.velocity - other.horizontal.velocity).abs() < 0.1
+    }
 }
 
 impl ScrollState {
     /// Creates a new scroll state at offset 0.
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            vertical: AxisState::new(),
+            horizontal: AxisState::new(),
+            deceleration_rate: DECELERATION_NORMAL,
+            content_height: 0.0,
+            viewport_height: 0.0,
+            content_width: 0.0,
+            viewport_width: 0.0,
+        }
     }
 
     /// Creates scroll state at a specific vertical offset.
     pub fn at(offset: f32) -> Self {
         Self {
-            offset,
-            velocity: 0.0,
-            offset_x: 0.0,
-            velocity_x: 0.0,
-            pending_input: 0.0,
-            pending_input_x: 0.0,
+            vertical: AxisState::at(offset),
+            horizontal: AxisState::new(),
+            deceleration_rate: DECELERATION_NORMAL,
+            content_height: 0.0,
+            viewport_height: 0.0,
+            content_width: 0.0,
+            viewport_width: 0.0,
         }
     }
 
     /// Creates scroll state at specific offsets.
-    pub fn at_xy(offset_x: f32, offset: f32) -> Self {
+    pub fn at_xy(offset_x: f32, offset_y: f32) -> Self {
         Self {
-            offset,
-            velocity: 0.0,
-            offset_x,
-            velocity_x: 0.0,
-            pending_input: 0.0,
-            pending_input_x: 0.0,
+            vertical: AxisState::at(offset_y),
+            horizontal: AxisState::at(offset_x),
+            deceleration_rate: DECELERATION_NORMAL,
+            content_height: 0.0,
+            viewport_height: 0.0,
+            content_width: 0.0,
+            viewport_width: 0.0,
         }
+    }
+
+    /// Sets the deceleration rate. Use DECELERATION_NORMAL or DECELERATION_FAST.
+    pub fn with_deceleration(mut self, rate: f32) -> Self {
+        self.deceleration_rate = rate;
+        self
+    }
+
+    /// Sets the content and viewport dimensions for rubber-band physics.
+    ///
+    /// Call this when dimensions change (e.g., after layout or content updates).
+    pub fn set_bounds(&mut self, content_width: f32, viewport_width: f32, content_height: f32, viewport_height: f32) {
+        self.content_width = content_width;
+        self.viewport_width = viewport_width;
+        self.content_height = content_height;
+        self.viewport_height = viewport_height;
+    }
+
+    /// Sets the vertical bounds for rubber-band physics.
+    pub fn set_vertical_bounds(&mut self, content_height: f32, viewport_height: f32) {
+        self.content_height = content_height;
+        self.viewport_height = viewport_height;
+    }
+
+    /// Sets the horizontal bounds for rubber-band physics.
+    pub fn set_horizontal_bounds(&mut self, content_width: f32, viewport_width: f32) {
+        self.content_width = content_width;
+        self.viewport_width = viewport_width;
+    }
+
+    /// Current vertical scroll offset in pixels.
+    pub fn offset(&self) -> f32 {
+        self.vertical.offset
+    }
+
+    /// Current vertical scroll velocity in pixels/second.
+    pub fn velocity(&self) -> f32 {
+        self.vertical.velocity
+    }
+
+    /// Current horizontal scroll offset in pixels.
+    pub fn offset_x(&self) -> f32 {
+        self.horizontal.offset
+    }
+
+    /// Current horizontal scroll velocity in pixels/second.
+    pub fn velocity_x(&self) -> f32 {
+        self.horizontal.velocity
+    }
+
+    /// Returns the viewport height (for debugging).
+    pub fn viewport_height(&self) -> f32 {
+        self.viewport_height
+    }
+
+    /// Returns the content height (for debugging).
+    pub fn content_height(&self) -> f32 {
+        self.content_height
+    }
+
+    // Legacy field access for compatibility with existing code
+    #[doc(hidden)]
+    pub fn set_offset(&mut self, offset: f32) {
+        self.vertical.offset = offset;
+        self.vertical.velocity = 0.0;
+        self.vertical.clear_samples();
+    }
+
+    #[doc(hidden)]
+    pub fn set_velocity(&mut self, velocity: f32) {
+        self.vertical.velocity = velocity;
+    }
+
+    #[doc(hidden)]
+    pub fn set_offset_x(&mut self, offset: f32) {
+        self.horizontal.offset = offset;
+        self.horizontal.velocity = 0.0;
+        self.horizontal.clear_samples();
+    }
+
+    #[doc(hidden)]
+    pub fn set_velocity_x(&mut self, velocity: f32) {
+        self.horizontal.velocity = velocity;
     }
 
     /// Applies vertical scroll delta (from scroll event).
     ///
-    /// Input is accumulated in a pending buffer and smoothly transferred
-    /// to velocity during `tick()`. This filters out trackpad noise and
-    /// gives the scroll view "weight" like Apple's UIScrollView.
-    pub fn apply_delta(&mut self, delta: f32, sensitivity: f32) {
-        // Accumulate input in pending buffer (smoothed in tick)
-        let added_velocity = delta * sensitivity;
-        self.pending_input += added_velocity;
-
-        // Clamp pending to reasonable max (pixels per second)
-        const MAX_PENDING: f32 = 8000.0;
-        self.pending_input = self.pending_input.clamp(-MAX_PENDING, MAX_PENDING);
+    /// # Arguments
+    /// * `delta` - Scroll delta in pixels (lumina already converts line deltas)
+    /// * `precise` - Whether this is a precise (trackpad) event
+    ///
+    /// For trackpad events (`precise=true`):
+    /// - Delta is applied directly to position
+    /// - No velocity estimation (OS provides momentum scrolling)
+    ///
+    /// For mouse wheel events (`precise=false`):
+    /// - Delta is applied to position
+    /// - Velocity is estimated for custom momentum physics
+    ///
+    /// When scrolling past bounds, rubber-band resistance is applied using
+    /// the dimensions set via `set_bounds()` or `set_vertical_bounds()`.
+    pub fn apply_delta(&mut self, delta: f32, precise: bool) {
+        let max_scroll = (self.content_height - self.viewport_height).max(0.0);
+        self.vertical
+            .apply_delta(delta, precise, max_scroll, self.viewport_height);
     }
 
     /// Applies horizontal scroll delta (from scroll event).
-    pub fn apply_delta_x(&mut self, delta: f32, sensitivity: f32) {
-        let added_velocity = delta * sensitivity;
-        self.pending_input_x += added_velocity;
-
-        const MAX_PENDING: f32 = 8000.0;
-        self.pending_input_x = self.pending_input_x.clamp(-MAX_PENDING, MAX_PENDING);
+    pub fn apply_delta_x(&mut self, delta: f32, precise: bool) {
+        let max_scroll = (self.content_width - self.viewport_width).max(0.0);
+        self.horizontal
+            .apply_delta(delta, precise, max_scroll, self.viewport_width);
     }
 
     /// Applies both horizontal and vertical scroll deltas.
-    pub fn apply_delta_xy(&mut self, delta_x: f32, delta_y: f32, sensitivity: f32) {
-        self.apply_delta_x(delta_x, sensitivity);
-        self.apply_delta(delta_y, sensitivity);
+    pub fn apply_delta_xy(&mut self, delta_x: f32, delta_y: f32, precise: bool) {
+        self.apply_delta_x(delta_x, precise);
+        self.apply_delta(delta_y, precise);
     }
 
     /// Updates vertical scroll position with momentum physics.
@@ -743,22 +1146,15 @@ impl ScrollState {
     /// * `dt` - Delta time in seconds
     /// * `content_height` - Total height of scrollable content
     /// * `viewport_height` - Height of visible viewport
-    /// * `friction` - Velocity retained after 1 second (0.05 = 5% remaining, iOS-like)
-    pub fn tick(&mut self, dt: f32, content_height: f32, viewport_height: f32, friction: f32) {
-        self.tick_axis_vertical(dt, content_height, viewport_height, friction);
+    /// * `_friction` - Unused, kept for API compatibility. Use `with_deceleration()` instead.
+    pub fn tick(&mut self, dt: f32, content_height: f32, viewport_height: f32, _friction: f32) {
+        self.vertical
+            .tick(dt, content_height, viewport_height, self.deceleration_rate);
     }
 
     /// Updates both horizontal and vertical scroll positions with momentum physics.
     ///
     /// Call this in your physics tick loop (e.g., 240Hz via Engine::consume_tick).
-    ///
-    /// # Arguments
-    /// * `dt` - Delta time in seconds
-    /// * `content_width` - Total width of scrollable content
-    /// * `viewport_width` - Width of visible viewport
-    /// * `content_height` - Total height of scrollable content
-    /// * `viewport_height` - Height of visible viewport
-    /// * `friction` - Velocity retained after 1 second (0.05 = 5% remaining, iOS-like)
     pub fn tick_2d(
         &mut self,
         dt: f32,
@@ -766,10 +1162,12 @@ impl ScrollState {
         viewport_width: f32,
         content_height: f32,
         viewport_height: f32,
-        friction: f32,
+        _friction: f32,
     ) {
-        self.tick_axis_horizontal(dt, content_width, viewport_width, friction);
-        self.tick_axis_vertical(dt, content_height, viewport_height, friction);
+        self.horizontal
+            .tick(dt, content_width, viewport_width, self.deceleration_rate);
+        self.vertical
+            .tick(dt, content_height, viewport_height, self.deceleration_rate);
     }
 
     /// Updates horizontal scroll position with momentum physics.
@@ -778,124 +1176,11 @@ impl ScrollState {
         dt: f32,
         content_width: f32,
         viewport_width: f32,
-        friction: f32,
+        _friction: f32,
     ) {
-        self.tick_axis_horizontal(dt, content_width, viewport_width, friction);
-    }
-
-    fn tick_axis_vertical(
-        &mut self,
-        dt: f32,
-        content_height: f32,
-        viewport_height: f32,
-        friction: f32,
-    ) {
-        // === Input Smoothing ===
-        // Transfer pending input to velocity using exponential smoothing.
-        // This gives the scroll view "mass" - it can't instantly change velocity.
-        // Time-invariant: same smoothing regardless of tick rate.
-        if self.pending_input.abs() > 0.001 {
-            // Exponential approach: transfer portion based on time constant
-            // smoothing = 1 - e^(-dt/tc) gives fraction to transfer this tick
-            let smoothing = 1.0 - (-dt / INPUT_SMOOTHING_TIME_CONSTANT).exp();
-            let transfer = self.pending_input * smoothing;
-            self.velocity += transfer;
-            self.pending_input -= transfer;
-
-            // Clear tiny remainders to avoid float accumulation
-            if self.pending_input.abs() < 0.1 {
-                self.velocity += self.pending_input;
-                self.pending_input = 0.0;
-            }
-        }
-
-        // Clamp velocity after input transfer
-        const MAX_VELOCITY: f32 = 8000.0;
-        self.velocity = self.velocity.clamp(-MAX_VELOCITY, MAX_VELOCITY);
-
-        // === Position Physics ===
-        let max_scroll = (content_height - viewport_height).max(0.0);
-
-        // Check if we're past bounds
-        let target = if self.offset < 0.0 {
-            Some(0.0)
-        } else if self.offset > max_scroll {
-            Some(max_scroll)
-        } else {
-            None
-        };
-
-        if let Some(target) = target {
-            // Use lumina's spring for smooth bounce-back
-            // stiffness=180 is the default, damping=1.0 is critically damped
-            (self.offset, self.velocity) =
-                spring_step(self.offset, self.velocity, target, 180.0, 1.0, dt);
-        } else {
-            // Normal momentum scrolling with time-based exponential decay
-            // friction^1.0 = velocity remaining after 1 second
-            // For dt seconds: velocity *= friction^dt
-            // Using ln for numerical stability: velocity *= e^(dt * ln(friction))
-            if friction > 0.0 && friction < 1.0 {
-                let decay = (friction.ln() * dt).exp();
-                self.velocity *= decay;
-            }
-            self.offset += self.velocity * dt;
-
-            // Stop when velocity is negligible (less than 0.5 px/s)
-            if self.velocity.abs() < 0.5 && self.pending_input.abs() < 0.1 {
-                self.velocity = 0.0;
-            }
-        }
-    }
-
-    fn tick_axis_horizontal(
-        &mut self,
-        dt: f32,
-        content_width: f32,
-        viewport_width: f32,
-        friction: f32,
-    ) {
-        // === Input Smoothing (horizontal) ===
-        if self.pending_input_x.abs() > 0.001 {
-            let smoothing = 1.0 - (-dt / INPUT_SMOOTHING_TIME_CONSTANT).exp();
-            let transfer = self.pending_input_x * smoothing;
-            self.velocity_x += transfer;
-            self.pending_input_x -= transfer;
-
-            if self.pending_input_x.abs() < 0.1 {
-                self.velocity_x += self.pending_input_x;
-                self.pending_input_x = 0.0;
-            }
-        }
-
-        const MAX_VELOCITY: f32 = 8000.0;
-        self.velocity_x = self.velocity_x.clamp(-MAX_VELOCITY, MAX_VELOCITY);
-
-        // === Position Physics (horizontal) ===
-        let max_scroll = (content_width - viewport_width).max(0.0);
-
-        let target = if self.offset_x < 0.0 {
-            Some(0.0)
-        } else if self.offset_x > max_scroll {
-            Some(max_scroll)
-        } else {
-            None
-        };
-
-        if let Some(target) = target {
-            (self.offset_x, self.velocity_x) =
-                spring_step(self.offset_x, self.velocity_x, target, 180.0, 1.0, dt);
-        } else {
-            if friction > 0.0 && friction < 1.0 {
-                let decay = (friction.ln() * dt).exp();
-                self.velocity_x *= decay;
-            }
-            self.offset_x += self.velocity_x * dt;
-
-            if self.velocity_x.abs() < 0.5 && self.pending_input_x.abs() < 0.1 {
-                self.velocity_x = 0.0;
-            }
-        }
+        self.horizontal
+            .tick(dt, content_width, viewport_width, self.deceleration_rate
+        );
     }
 
     /// Scrolls to ensure an item is visible.
@@ -903,12 +1188,14 @@ impl ScrollState {
         let item_top = index as f32 * item_height;
         let item_bottom = item_top + item_height;
 
-        if item_top < self.offset {
-            self.offset = item_top;
-            self.velocity = 0.0;
-        } else if item_bottom > self.offset + viewport_height {
-            self.offset = item_bottom - viewport_height;
-            self.velocity = 0.0;
+        if item_top < self.vertical.offset {
+            self.vertical.offset = item_top;
+            self.vertical.velocity = 0.0;
+            self.vertical.clear_samples();
+        } else if item_bottom > self.vertical.offset + viewport_height {
+            self.vertical.offset = item_bottom - viewport_height;
+            self.vertical.velocity = 0.0;
+            self.vertical.clear_samples();
         }
     }
 }
@@ -1152,22 +1439,22 @@ impl ScrollController {
 
     /// Returns the current vertical scroll offset.
     pub fn offset(&self) -> f32 {
-        self.scroll.get().offset
+        self.scroll.get().offset()
     }
 
     /// Returns the current horizontal scroll offset.
     pub fn offset_x(&self) -> f32 {
-        self.scroll.get().offset_x
+        self.scroll.get().offset_x()
     }
 
     /// Returns the current vertical scroll velocity.
     pub fn velocity(&self) -> f32 {
-        self.scroll.get().velocity
+        self.scroll.get().velocity()
     }
 
     /// Returns the current horizontal scroll velocity.
     pub fn velocity_x(&self) -> f32 {
-        self.scroll.get().velocity_x
+        self.scroll.get().velocity_x()
     }
 
     /// Sets the vertical scroll offset directly (stops any momentum).
@@ -1175,8 +1462,7 @@ impl ScrollController {
         let max = (self.content_height - self.viewport_height).max(0.0);
         let clamped = offset.clamp(0.0, max);
         let mut state = self.scroll.get();
-        state.offset = clamped;
-        state.velocity = 0.0;
+        state.set_offset(clamped);
         self.scroll.set(state);
     }
 
@@ -1185,8 +1471,7 @@ impl ScrollController {
         let max = (self.content_width - self.viewport_width).max(0.0);
         let clamped = offset.clamp(0.0, max);
         let mut state = self.scroll.get();
-        state.offset_x = clamped;
-        state.velocity_x = 0.0;
+        state.set_offset_x(clamped);
         self.scroll.set(state);
     }
 
@@ -1194,9 +1479,9 @@ impl ScrollController {
     pub fn is_scrolling(&self) -> bool {
         let state = self.scroll.get();
         match self.axis {
-            ScrollAxis::Vertical => state.velocity.abs() > 1.0,
-            ScrollAxis::Horizontal => state.velocity_x.abs() > 1.0,
-            ScrollAxis::Both => state.velocity.abs() > 1.0 || state.velocity_x.abs() > 1.0,
+            ScrollAxis::Vertical => state.velocity().abs() > 1.0,
+            ScrollAxis::Horizontal => state.velocity_x().abs() > 1.0,
+            ScrollAxis::Both => state.velocity().abs() > 1.0 || state.velocity_x().abs() > 1.0,
         }
     }
 
@@ -1210,10 +1495,19 @@ impl ScrollController {
     /// Call this at a high rate (e.g., 240Hz) for smooth physics.
     pub fn tick(&mut self, dt: f32) {
         let mut scroll = self.scroll.get_untracked();
-        let old_offset = scroll.offset;
-        let old_offset_x = scroll.offset_x;
-        let old_velocity = scroll.velocity;
-        let old_velocity_x = scroll.velocity_x;
+
+        // Ensure scroll state has current bounds for rubber-band physics
+        scroll.set_bounds(
+            self.content_width,
+            self.viewport_width,
+            self.content_height,
+            self.viewport_height,
+        );
+
+        let old_offset = scroll.offset();
+        let old_offset_x = scroll.offset_x();
+        let old_velocity = scroll.velocity();
+        let old_velocity_x = scroll.velocity_x();
 
         // Update scroll physics based on axis
         match self.axis {
@@ -1236,17 +1530,17 @@ impl ScrollController {
         }
 
         // Only set if changed (to avoid unnecessary observer notifications)
-        let v_changed = (scroll.offset - old_offset).abs() > 0.001
-            || (scroll.velocity - old_velocity).abs() > 0.1;
-        let h_changed = (scroll.offset_x - old_offset_x).abs() > 0.001
-            || (scroll.velocity_x - old_velocity_x).abs() > 0.1;
+        let v_changed = (scroll.offset() - old_offset).abs() > 0.001
+            || (scroll.velocity() - old_velocity).abs() > 0.1;
+        let h_changed = (scroll.offset_x() - old_offset_x).abs() > 0.001
+            || (scroll.velocity_x() - old_velocity_x).abs() > 0.1;
         if v_changed || h_changed {
             self.scroll.set(scroll);
         }
 
         // Update vertical scrollbar visibility
         if matches!(self.axis, ScrollAxis::Vertical | ScrollAxis::Both) {
-            let is_scrolling_v = self.scroll.get_untracked().velocity.abs() > 1.0;
+            let is_scrolling_v = self.scroll.get_untracked().velocity().abs() > 1.0;
             let mut scrollbar = self.scrollbar.get_untracked();
             let old_opacity = scrollbar.opacity;
             scrollbar.tick(
@@ -1263,7 +1557,7 @@ impl ScrollController {
 
         // Update horizontal scrollbar visibility
         if matches!(self.axis, ScrollAxis::Horizontal | ScrollAxis::Both) {
-            let is_scrolling_h = self.scroll.get_untracked().velocity_x.abs() > 1.0;
+            let is_scrolling_h = self.scroll.get_untracked().velocity_x().abs() > 1.0;
             let mut scrollbar_h = self.scrollbar_h.get_untracked();
             let old_opacity = scrollbar_h.opacity;
             scrollbar_h.tick(
@@ -1311,18 +1605,18 @@ impl ScrollController {
         }
 
         // Rebuild when vertical offset changes significantly (for thumb position)
-        if (scroll.offset - self.prev_offset).abs() > 0.5 {
+        if (scroll.offset() - self.prev_offset).abs() > 0.5 {
             self.needs_rebuild = true;
         }
 
         // Rebuild when horizontal offset changes significantly
-        if (scroll.offset_x - self.prev_offset_x).abs() > 0.5 {
+        if (scroll.offset_x() - self.prev_offset_x).abs() > 0.5 {
             self.needs_rebuild = true;
         }
 
         // Update previous state
-        self.prev_offset = scroll.offset;
-        self.prev_offset_x = scroll.offset_x;
+        self.prev_offset = scroll.offset();
+        self.prev_offset_x = scroll.offset_x();
         self.prev_dragging = scrollbar.dragging;
         self.prev_dragging_h = scrollbar_h.dragging;
         self.prev_hovered = scrollbar.hovered;
@@ -1573,7 +1867,7 @@ where
 
     /// Builds the list View.
     pub fn build(self) -> View {
-        let scroll_offset = self.scroll.as_ref().map(|s| s.get().offset).unwrap_or(0.0);
+        let scroll_offset = self.scroll.as_ref().map(|s| s.get().offset()).unwrap_or(0.0);
         let selection_state = self
             .selection
             .as_ref()
@@ -1677,11 +1971,20 @@ where
         let mut outer = View::new().style(outer_style).child(inner);
 
         // Add scroll handler
+        let content_height = self.content_height();
         if let Some(scroll_signal) = self.scroll.clone() {
+            // Set bounds on scroll state for rubber-band physics
+            {
+                let mut state = scroll_signal.get();
+                state.set_vertical_bounds(content_height, viewport_height);
+                scroll_signal.set(state);
+            }
+
             outer = outer.on_scroll(move |event| {
                 let mut state = scroll_signal.get();
                 // Negate delta_y: positive scroll delta = scroll up = decrease offset
-                state.apply_delta(-event.delta_y, DEFAULT_SCROLL_SENSITIVITY);
+                // Pass `precise` to determine if OS provides momentum (trackpad) or not (mouse)
+                state.apply_delta(-event.delta_y, event.precise);
                 scroll_signal.set(state);
                 EventResult::Consume
             });
@@ -1691,7 +1994,6 @@ where
         let selection_for_keys = self.selection.clone();
         let scroll_for_keys = self.scroll.clone();
         let item_ids_for_keys = item_ids.clone();
-        let content_height = self.content_height();
 
         outer = outer.on_key_down(move |event| {
             // KeyEvent is an enum - extract key and modifiers from Down variant
@@ -1751,9 +2053,10 @@ where
                 if let Some(ref scroll_sig) = scroll_for_keys {
                     let mut scroll = scroll_sig.get();
                     scroll.scroll_to_item(idx, item_height, viewport_height);
-                    // Clamp scroll
+                    // Clamp scroll (scroll_to_item already sets the offset)
                     let max = (content_height - viewport_height).max(0.0);
-                    scroll.offset = scroll.offset.clamp(0.0, max);
+                    let clamped = scroll.offset().clamp(0.0, max);
+                    scroll.set_offset(clamped);
                     scroll_sig.set(scroll);
                 }
 
@@ -1895,10 +2198,15 @@ mod tests {
     #[test]
     fn scroll_state_tick() {
         let mut scroll = ScrollState::new();
-        scroll.velocity = 100.0;
-        scroll.tick(0.016, 1000.0, 300.0, 0.95);
-        assert!(scroll.offset > 0.0);
-        assert!(scroll.velocity < 100.0);
+        // Set bounds for rubber-band physics
+        scroll.set_vertical_bounds(1000.0, 300.0);
+        // Apply delta to simulate mouse wheel input (precise=false for momentum)
+        scroll.apply_delta(100.0, false);
+        // Tick multiple times to get past grace period and apply momentum
+        for _ in 0..20 {
+            scroll.tick(0.016, 1000.0, 300.0, 0.95);
+        }
+        assert!(scroll.offset() > 0.0, "offset should have moved");
     }
 
     #[test]

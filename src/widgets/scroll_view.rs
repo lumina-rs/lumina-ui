@@ -43,7 +43,7 @@ use lumina::Role;
 use crate::theme::Theme;
 use crate::widgets::list_view::{
     scrollbar_view_interactive, ScrollAxis, ScrollbarConfig, ScrollbarState, ScrollController,
-    ScrollState, DEFAULT_SCROLL_SENSITIVITY,
+    ScrollState,
 };
 
 // =============================================================================
@@ -224,8 +224,8 @@ impl ScrollViewBuilder {
     /// the entire ViewTree.
     pub fn build(self) -> View {
         let scroll_state = self.scroll.as_ref().map(|s| s.get());
-        let scroll_offset = scroll_state.as_ref().map(|s| s.offset).unwrap_or(0.0);
-        let scroll_offset_x = scroll_state.as_ref().map(|s| s.offset_x).unwrap_or(0.0);
+        let scroll_offset = scroll_state.as_ref().map(|s| s.offset()).unwrap_or(0.0);
+        let scroll_offset_x = scroll_state.as_ref().map(|s| s.offset_x()).unwrap_or(0.0);
         let viewport_height = self.viewport_height;
         let viewport_width = self.viewport_width;
         let content_height = self.content_height;
@@ -273,12 +273,23 @@ impl ScrollViewBuilder {
 
         // Add scroll handler based on axis
         if let Some(scroll_signal) = self.scroll.clone() {
+            // Set initial bounds on scroll state for rubber-band physics
+            {
+                let mut state = scroll_signal.get();
+                state.set_bounds(content_width, viewport_width, content_height, viewport_height);
+                scroll_signal.set(state);
+            }
+
             outer = outer.on_scroll(move |event| {
                 let mut state = scroll_signal.get();
+                // Ensure bounds are set before applying delta (Signal cloning may lose them)
+                state.set_bounds(content_width, viewport_width, content_height, viewport_height);
+                // Pass `precise` to determine if OS provides momentum (trackpad) or not (mouse)
+                let precise = event.precise;
                 match axis {
                     ScrollAxis::Vertical => {
                         // Negate delta_y: positive scroll delta = scroll up = decrease offset
-                        state.apply_delta(-event.delta_y, DEFAULT_SCROLL_SENSITIVITY);
+                        state.apply_delta(-event.delta_y, precise);
                     }
                     ScrollAxis::Horizontal => {
                         // Negate delta_x for horizontal scrolling
@@ -288,14 +299,10 @@ impl ScrollViewBuilder {
                         } else {
                             event.delta_y
                         };
-                        state.apply_delta_x(-delta, DEFAULT_SCROLL_SENSITIVITY);
+                        state.apply_delta_x(-delta, precise);
                     }
                     ScrollAxis::Both => {
-                        state.apply_delta_xy(
-                            -event.delta_x,
-                            -event.delta_y,
-                            DEFAULT_SCROLL_SENSITIVITY,
-                        );
+                        state.apply_delta_xy(-event.delta_x, -event.delta_y, precise);
                     }
                 }
                 scroll_signal.set(state);
@@ -316,64 +323,68 @@ impl ScrollViewBuilder {
                 return EventResult::Propagate;
             };
 
-            let mut scroll = scroll_sig.get();
+            let scroll = scroll_sig.get();
             let line_scroll = 40.0;
             let page_scroll_v = viewport_height * 0.9;
             let page_scroll_h = viewport_width * 0.9;
             let max_scroll_v = (content_height - viewport_height).max(0.0);
             let max_scroll_h = (content_width - viewport_width).max(0.0);
 
-            let old_offset = scroll.offset;
-            let old_offset_x = scroll.offset_x;
+            let old_offset = scroll.offset();
+            let old_offset_x = scroll.offset_x();
+
+            // Calculate new offset values
+            let mut new_offset = old_offset;
+            let mut new_offset_x = old_offset_x;
 
             match (axis, key) {
                 // Vertical keys (for Vertical and Both)
-                (ScrollAxis::Vertical | ScrollAxis::Both, Key::Up) => scroll.offset -= line_scroll,
-                (ScrollAxis::Vertical | ScrollAxis::Both, Key::Down) => {
-                    scroll.offset += line_scroll
-                }
+                (ScrollAxis::Vertical | ScrollAxis::Both, Key::Up) => new_offset -= line_scroll,
+                (ScrollAxis::Vertical | ScrollAxis::Both, Key::Down) => new_offset += line_scroll,
                 (ScrollAxis::Vertical | ScrollAxis::Both, Key::PageUp) => {
-                    scroll.offset -= page_scroll_v
+                    new_offset -= page_scroll_v
                 }
                 (ScrollAxis::Vertical | ScrollAxis::Both, Key::PageDown) => {
-                    scroll.offset += page_scroll_v
+                    new_offset += page_scroll_v
                 }
-                (ScrollAxis::Vertical, Key::Home) => scroll.offset = 0.0,
-                (ScrollAxis::Vertical, Key::End) => scroll.offset = max_scroll_v,
+                (ScrollAxis::Vertical, Key::Home) => new_offset = 0.0,
+                (ScrollAxis::Vertical, Key::End) => new_offset = max_scroll_v,
 
                 // Horizontal keys (for Horizontal and Both)
                 (ScrollAxis::Horizontal | ScrollAxis::Both, Key::Left) => {
-                    scroll.offset_x -= line_scroll
+                    new_offset_x -= line_scroll
                 }
                 (ScrollAxis::Horizontal | ScrollAxis::Both, Key::Right) => {
-                    scroll.offset_x += line_scroll
+                    new_offset_x += line_scroll
                 }
-                (ScrollAxis::Horizontal, Key::Home) => scroll.offset_x = 0.0,
-                (ScrollAxis::Horizontal, Key::End) => scroll.offset_x = max_scroll_h,
-                (ScrollAxis::Horizontal, Key::PageUp) => scroll.offset_x -= page_scroll_h,
-                (ScrollAxis::Horizontal, Key::PageDown) => scroll.offset_x += page_scroll_h,
+                (ScrollAxis::Horizontal, Key::Home) => new_offset_x = 0.0,
+                (ScrollAxis::Horizontal, Key::End) => new_offset_x = max_scroll_h,
+                (ScrollAxis::Horizontal, Key::PageUp) => new_offset_x -= page_scroll_h,
+                (ScrollAxis::Horizontal, Key::PageDown) => new_offset_x += page_scroll_h,
 
                 // Home/End for Both - go to corners
                 (ScrollAxis::Both, Key::Home) => {
-                    scroll.offset = 0.0;
-                    scroll.offset_x = 0.0;
+                    new_offset = 0.0;
+                    new_offset_x = 0.0;
                 }
                 (ScrollAxis::Both, Key::End) => {
-                    scroll.offset = max_scroll_v;
-                    scroll.offset_x = max_scroll_h;
+                    new_offset = max_scroll_v;
+                    new_offset_x = max_scroll_h;
                 }
 
                 _ => return EventResult::Propagate,
             }
 
-            scroll.offset = scroll.offset.clamp(0.0, max_scroll_v);
-            scroll.offset_x = scroll.offset_x.clamp(0.0, max_scroll_h);
+            // Clamp to valid range
+            new_offset = new_offset.clamp(0.0, max_scroll_v);
+            new_offset_x = new_offset_x.clamp(0.0, max_scroll_h);
 
-            let changed = (scroll.offset - old_offset).abs() > 0.1
-                || (scroll.offset_x - old_offset_x).abs() > 0.1;
+            let changed =
+                (new_offset - old_offset).abs() > 0.1 || (new_offset_x - old_offset_x).abs() > 0.1;
             if changed {
-                scroll.velocity = 0.0; // Stop momentum on keyboard nav
-                scroll.velocity_x = 0.0;
+                let mut scroll = scroll_sig.get();
+                scroll.set_offset(new_offset);
+                scroll.set_offset_x(new_offset_x);
                 scroll_sig.set(scroll);
                 return EventResult::Consume;
             }
@@ -599,7 +610,7 @@ fn scrollbar_view_horizontal(
             let click_x = event.local_x - padding;
 
             // Calculate current thumb position from scroll state
-            let current_offset = scroll_for_down.get().offset_x;
+            let current_offset = scroll_for_down.get().offset_x();
             let current_ratio = (current_offset / max_scroll).clamp(0.0, 1.0);
             let current_thumb_x = current_ratio * thumb_travel;
 
@@ -629,8 +640,7 @@ fn scrollbar_view_horizontal(
                 let target_offset = (new_ratio * max_scroll).clamp(0.0, max_scroll);
 
                 let mut scroll_state = scroll_for_down.get();
-                scroll_state.offset_x = target_offset;
-                scroll_state.velocity_x = 0.0;
+                scroll_state.set_offset_x(target_offset);
                 scroll_for_down.set(scroll_state);
 
                 EventResult::Consume
@@ -652,10 +662,10 @@ fn scrollbar_view_horizontal(
                     0.0
                 };
 
-                let mut scroll_state = scroll_for_move.get();
-                scroll_state.offset_x =
+                let new_offset =
                     (scrollbar_state.drag_start_offset + scroll_delta).clamp(0.0, max_scroll);
-                scroll_state.velocity_x = 0.0;
+                let mut scroll_state = scroll_for_move.get();
+                scroll_state.set_offset_x(new_offset);
                 scroll_for_move.set(scroll_state);
 
                 return EventResult::Consume;
@@ -663,7 +673,7 @@ fn scrollbar_view_horizontal(
 
             // Update hover state based on whether pointer is over thumb
             let click_x = event.local_x - padding;
-            let current_offset = scroll_for_move.get().offset_x;
+            let current_offset = scroll_for_move.get().offset_x();
             let current_ratio = (current_offset / max_scroll).clamp(0.0, 1.0);
             let current_thumb_x = current_ratio * thumb_travel;
             let thumb_left_edge = current_thumb_x;

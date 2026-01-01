@@ -59,7 +59,9 @@ pub use button_view::{button, Button, ButtonTextInfo, ButtonVariant};
 pub use list_view::{
     list_view, scrollbar_view, scrollbar_view_interactive, ListItem, ListView, ScrollAxis,
     ScrollbarConfig, ScrollbarState, ScrollController, ScrollState, SelectionState,
-    DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY, INPUT_SMOOTHING_TIME_CONSTANT,
+    DECELERATION_FAST, DECELERATION_NORMAL, DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY,
+    INPUT_GRACE_PERIOD, MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT, VELOCITY_THRESHOLD,
+    VELOCITY_WINDOW,
 };
 pub use scroll_view::{
     apply_scroll_offset, apply_scroll_offset_2d, apply_scroll_offset_2d_current,
