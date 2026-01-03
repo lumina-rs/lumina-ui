@@ -2,6 +2,50 @@
 
 This file provides context for AI assistants working on the Lumina UI project. Keep this file updated as the project evolves.
 
+## CRITICAL: Think Before Acting
+
+**Stop and consider simpler alternatives before making invasive changes.**
+
+When you encounter a problem:
+
+1. **Identify the minimal fix** - What's the smallest change that solves this?
+2. **Question your first instinct** - If your solution touches 5+ files or changes core APIs, there's probably a simpler way
+3. **Ask if unsure** - "I could add a parameter to this trait, but would it be simpler to just store that state in the resolver itself?"
+
+**What went wrong (January 2026):** A method `tree.hovered()` was removed from Lumina. Instead of the simple fix (add `set_hovered()` to the resolver and delete ONE line), an agent added `InteractionContext` parameters to:
+- The `OverlayResolver` trait
+- `compute_layout_with_text()`
+- `Renderer::layout_view_tree()`
+- 4 test files
+- 5 example files
+
+This was 10x more invasive than necessary, touched stable APIs, and created a mess to clean up.
+
+## CRITICAL: Git Operations in Multi-Repo Projects
+
+**NEVER use `git checkout` to revert files without examining what you're reverting.**
+
+This project depends on `<workspace>/lumina` which is under active development. When fixing issues that span both repos:
+
+1. **ALWAYS check `git diff <file>` BEFORE reverting** - Look at the actual changes, not just the filename
+2. **Large diffs (100+ lines changed) are a red flag** - Your change was probably small; a large diff means other work exists in that file
+3. **Use surgical edits to revert YOUR changes only** - Don't `git checkout` entire files
+4. **When in doubt, ASK** - "I see view_tree.rs has 1800 lines removed in the diff - that's not my change. How should I proceed?"
+
+**What went wrong (January 2026):** After making the invasive changes above, the agent was asked to revert. They saw `git diff --stat` showing `view_tree.rs | 1799 lines removed` and blindly ran `git checkout` on it, destroying hours of unrelated refactoring work. The agent's actual change to that file was adding ONE parameter to ONE function.
+
+**The correct approach:**
+```bash
+# 1. Check what's actually in the diff
+git diff src/layout/view_tree.rs | head -100
+
+# 2. If it's mostly not your changes, use Edit tool to surgically revert
+#    only the specific lines you added
+
+# 3. NEVER do this without checking first:
+git checkout src/layout/view_tree.rs  # DANGEROUS - destroys all changes
+```
+
 ## Project Overview
 
 **Lumina UI** is a production-ready UI widget library built on the [Lumina](https://github.com/example/lumina) compositor. While Lumina handles GPU rendering, text shaping, layout, and effects, this crate provides the interactive components that make up complete user interfaces.
@@ -499,72 +543,6 @@ let ui = vstack([
 ]).build();
 ```
 
-## Current Implementation Status
-
-> See `docs/IMPLEMENTATION_PLAN.md` for the complete plan.
-
-### Completed
-
-- [x] **View-based button** - `button(label) -> View` with embedded text content, variants, states, focus ring
-- [x] **Layout helpers** - `vstack()`, `hstack()`, `zstack()`, `spacer()`, `divider()`, `label()`
-- [x] **Text-aware layout** - `compute_layout_with_text()` + `generate_render_data()`
-- [x] **FrostedTheme** - Light mode with Apple HIG colors
-- [x] **frosted_palette** - Color constants exported
-- [x] **Golden image testing** - 12 tests covering buttons and layouts
-- [x] **CI workflow** - `.github/workflows/golden.yml` with artifact upload
-
-### Phase 1: Golden Image Testing (COMPLETED)
-**Goal:** Visual regression testing infrastructure.
-
-- [x] Test infrastructure with image comparison (`tests/golden/`)
-- [x] Headless rendering to texture (via lumina's `HeadlessContext`)
-- [x] Golden images for button widget (12 scenes)
-- [x] CI integration with diff artifacts
-
-### Phase 2: Demo Application (COMPLETED)
-**Goal:** Validate architecture end-to-end.
-
-- [x] Demo app scaffold with ViewTree integration
-- [x] Text rendering via `renderer.frame()` API
-- [x] Text-aware layout via `compute_layout_with_text()`
-- [x] Button widget with embedded text (`View.text()`)
-- [x] Label helper for text views (`label()`)
-- [x] PositionedText rendering pipeline
-
-### Phase 3: ObsidianTheme (Dark Mode)
-**Goal:** Validate theme system with second theme.
-
-- [ ] `ObsidianTheme` - Dark mode with vibrancy
-- [ ] `obsidian_palette` - Dark mode colors
-- [ ] Theme-aware button styling
-- [ ] Golden images for dark theme
-
-### Phase 4: Remaining Widgets
-**Goal:** Complete widget set with stable signatures.
-
-- [ ] `checkbox(signal, label) -> View` with spring animations
-- [ ] `slider(signal, min, max) -> View` with spring physics
-- [ ] `text_input(signal) -> View` with full IME support
-- [ ] `panel()` with glassmorphism
-- [ ] `scroll_view()` with momentum scrolling
-- [ ] `list(items)` with virtualization
-- [ ] `tooltip(content)` with delay and positioning
-
-### Phase 5: Visual Effects Integration
-**Goal:** Leverage lumina's full visual effects system.
-
-- [ ] Backdrop blur with `BackdropConfig`
-- [ ] Shadow presets (raised, floating, modal, elevated)
-- [ ] Gradient support for buttons
-- [ ] Spring animations for all interactions
-
-### Phase 6: Additional Themes & Profiles
-**Goal:** Complete theme and profile coverage.
-
-- [ ] `MaterialTheme` - Material Design 3
-- [ ] `HighContrastTheme` - WCAG AAA
-- [ ] Performance profiles (Ultra, Quality, Balanced, Performance, Minimal)
-
 ## Documentation
 
 | Document | Purpose |
@@ -575,58 +553,19 @@ let ui = vstack([
 
 ## Key Files
 
-### Core Files
-| File | Purpose | Status |
-|------|---------|--------|
-| `Cargo.toml` | Dependencies and feature flags | ✅ |
-| `src/lib.rs` | Crate root, public exports, prelude | ✅ |
-| `src/widgets/button_view.rs` | `button(label) -> View` with builder | ✅ |
-| `src/widgets/checkbox.rs` | `checkbox(signal, label) -> View` | Planned |
-| `src/widgets/slider.rs` | `slider(signal, min, max) -> View` | Planned |
-| `src/widgets/text_input.rs` | `text_input(signal) -> View` | Planned |
-| `src/layout/mod.rs` | `vstack()`, `hstack()`, `zstack()`, `spacer()`, `label()` | ✅ |
-| `src/theme/frosted.rs` | `frosted_palette` color constants | ✅ |
-| `src/theme/obsidian.rs` | `obsidian_palette` - dark vibrancy | Planned |
-| `examples/visual_preview.rs` | Golden image generation | ✅ |
-| `tests/golden/mod.rs` | Visual regression tests | ✅ |
-
-## Widget Reference (Target Architecture)
-
-| Widget Function | Description | Visual Effects | Status |
-|-----------------|-------------|----------------|--------|
-| `button(label)` | Primary, secondary, ghost, danger variants | Hover/press states, focus ring | ✅ |
-| `label(text)` | Text display with styling | Text colors | ✅ |
-| `checkbox(signal, label)` | Toggle with animation | Spring check, focus ring | Planned |
-| `slider(signal, range)` | Value selection with spring physics | Thumb shadow, track gradient | Planned |
-| `text_input(signal)` | Full IME, selection, password masking | Focus ring, cursor blink | Planned |
-| `panel()` | Container with glass effects | Backdrop blur, vibrancy | Planned |
-| `scroll_view()` | Momentum scrolling, auto-hide scrollbar | Fade scrollbar | Planned |
-| `list(items)` | Virtualized for large datasets | Selection highlight | Planned |
-| `tooltip(content)` | Hover hints with delay | Shadow, fade animation | Planned |
-
-### Layout Helpers
-
-| Function | Description | Status |
-|----------|-------------|--------|
-| `vstack(children)` | Vertical flexbox layout | ✅ |
-| `hstack(children)` | Horizontal flexbox layout | ✅ |
-| `zstack(children)` | Overlay/layered layout | ✅ |
-| `spacer()` | Flexible space | ✅ |
-| `divider()` | Visual separator | ✅ |
-| `grid(children)` | CSS Grid-style layout | Planned |
+| File | Purpose |
+|------|---------|
+| `src/lib.rs` | Crate root, public exports, prelude |
+| `src/widgets/` | Widget implementations |
+| `src/layout/mod.rs` | Layout helpers (`vstack`, `hstack`, etc.) |
+| `src/theme/` | Color palettes |
+| `src/overlay/` | Overlay system (modals, tooltips, dropdowns) |
+| `examples/` | Demo applications |
+| `tests/golden/` | Visual regression tests |
 
 ## Theme System
 
 See `docs/THEME_SPECIFICATION.md` for complete theme specifications.
-
-### Available Palettes
-
-| Palette | Description | Status |
-|---------|-------------|--------|
-| `frosted_palette` | Light mode Apple HIG colors | ✅ |
-| `obsidian_palette` | Dark mode with vibrancy | Planned |
-| `material_palette` | Material Design 3 adaptation | Planned |
-| `high_contrast_palette` | WCAG AAA accessibility | Planned |
 
 ### Color Palette
 
@@ -728,13 +667,6 @@ cargo test --features golden-tests
 GOLDEN_UPDATE=1 cargo test --features golden-tests
 ```
 
-### Golden Image Matrix
-
-Tests are run for each combination of:
-- **Themes**: Frosted, Obsidian, Material, High Contrast
-- **Profiles**: Ultra, Quality, Balanced, Performance, Minimal
-- **Scenes**: Widget showcase, glass effects, typography, etc.
-
 ## Performance Considerations
 
 ### Performance Profiles
@@ -765,12 +697,10 @@ From lumina benchmarks at 1080p:
 ## Documentation Sync Checklist
 
 When making significant changes, update:
-- [ ] This file (CLAUDE.md)
-- [ ] README.md - Keep feature list and roadmap in sync
+- [ ] This file (CLAUDE.md) if architecture or guidelines change
+- [ ] `docs/IMPLEMENTATION_PLAN.md` for implementation status
 - [ ] Module-level doc comments
 - [ ] Public item doc comments
-
-**README/CLAUDE.md Sync Rule**: When updating implementation status in CLAUDE.md, always update the README.md roadmap table to match.
 
 ## Guiding Principle
 
