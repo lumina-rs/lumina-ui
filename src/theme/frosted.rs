@@ -32,14 +32,14 @@ pub mod palette {
     use lumina::Color;
 
     // Accent colors
-    pub const ACCENT: Color = Color::from_rgb(0.0, 0.478, 1.0); // #007AFF
-    pub const ACCENT_HOVER: Color = Color::from_rgb(0.0, 0.4, 0.8);
-    pub const ACCENT_PRESSED: Color = Color::from_rgb(0.0, 0.3, 0.6);
+    pub const ACCENT: Color = Color::from_rgb(0.0, 0.4, 1.0); // #0066FF
+    pub const ACCENT_HOVER: Color = Color::from_rgb(0.0, 0.333, 0.833); // #0055D5
+    pub const ACCENT_PRESSED: Color = Color::from_rgb(0.0, 0.267, 0.667); // #0044AA
 
     // Semantic colors
     pub const SUCCESS: Color = Color::from_rgb(0.204, 0.78, 0.349); // #34C759
     pub const WARNING: Color = Color::from_rgb(1.0, 0.584, 0.0); // #FF9500
-    pub const ERROR: Color = Color::from_rgb(1.0, 0.231, 0.188); // #FF3B30
+    pub const ERROR: Color = Color::from_rgb(0.91, 0.106, 0.106); // #E81B1B
     pub const INFO: Color = Color::from_rgb(0.353, 0.784, 0.98); // #5AC8FA
 
     // Text colors

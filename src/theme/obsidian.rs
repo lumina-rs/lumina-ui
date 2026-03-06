@@ -35,14 +35,14 @@ pub mod palette {
     use lumina::Color;
 
     // Accent colors (elevated for dark mode visibility)
-    pub const ACCENT: Color = Color::from_rgb(0.039, 0.518, 1.0); // #0A84FF
-    pub const ACCENT_HOVER: Color = Color::from_rgb(0.251, 0.612, 1.0); // #409CFF
-    pub const ACCENT_PRESSED: Color = Color::from_rgb(0.0, 0.4, 0.8); // #0066CC
+    pub const ACCENT: Color = Color::from_rgb(0.161, 0.475, 1.0); // #2979FF
+    pub const ACCENT_HOVER: Color = Color::from_rgb(0.318, 0.576, 1.0); // #5193FF
+    pub const ACCENT_PRESSED: Color = Color::from_rgb(0.098, 0.369, 0.808); // #195ECE
 
     // Semantic colors (elevated for dark mode)
     pub const SUCCESS: Color = Color::from_rgb(0.188, 0.82, 0.345); // #30D158
     pub const WARNING: Color = Color::from_rgb(1.0, 0.624, 0.039); // #FF9F0A
-    pub const ERROR: Color = Color::from_rgb(1.0, 0.271, 0.227); // #FF453A
+    pub const ERROR: Color = Color::from_rgb(1.0, 0.15, 0.15); // #FF2626
     pub const INFO: Color = Color::from_rgb(0.392, 0.824, 1.0); // #64D2FF
 
     // Text colors

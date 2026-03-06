@@ -377,18 +377,18 @@ impl Default for ThemeColors {
     fn default() -> Self {
         Self {
             // Modern, accessible defaults
-            primary: Color::from_hex(0x0066CC),        // Blue
+            primary: Color::from_hex(0x0066FF),        // Blue
             secondary: Color::from_hex(0x6B7280),      // Gray
             background: Color::from_hex(0xFFFFFF),     // White
             surface: Color::from_hex(0xF9FAFB),        // Light gray
             text: Color::from_hex(0x111827),           // Near black
             text_secondary: Color::from_hex(0x6B7280), // Medium gray
             disabled: Color::from_hex(0xD1D5DB),       // Light gray
-            error: Color::from_hex(0xDC2626),          // Red
+            error: Color::from_hex(0xE81B1B),          // Red
             success: Color::from_hex(0x059669),        // Green
             warning: Color::from_hex(0xD97706),        // Amber
             border: Color::from_hex(0xE5E7EB),         // Light border
-            focus_ring: Color::from_hex(0x3B82F6).with_alpha(0.5), // Blue with alpha
+            focus_ring: Color::from_hex(0x0066FF).with_alpha(0.5), // Blue with alpha
             hover_overlay: Color::BLACK.with_alpha(0.04),
             press_overlay: Color::BLACK.with_alpha(0.08),
         }
@@ -1072,18 +1072,18 @@ impl DefaultTheme {
     pub fn dark() -> Self {
         Self {
             colors: ThemeColors {
-                primary: Color::from_hex(0x3B82F6),        // Brighter blue
+                primary: Color::from_hex(0x2979FF),        // Brighter blue
                 secondary: Color::from_hex(0x9CA3AF),      // Light gray
                 background: Color::from_hex(0x111827),     // Dark blue-gray
                 surface: Color::from_hex(0x1F2937),        // Slightly lighter
                 text: Color::from_hex(0xF9FAFB),           // Near white
                 text_secondary: Color::from_hex(0x9CA3AF), // Light gray
                 disabled: Color::from_hex(0x4B5563),       // Medium gray
-                error: Color::from_hex(0xEF4444),          // Bright red
+                error: Color::from_hex(0xFF2626),          // Bright red
                 success: Color::from_hex(0x10B981),        // Bright green
                 warning: Color::from_hex(0xF59E0B),        // Bright amber
                 border: Color::from_hex(0x374151),         // Dark border
-                focus_ring: Color::from_hex(0x60A5FA).with_alpha(0.5),
+                focus_ring: Color::from_hex(0x2979FF).with_alpha(0.5),
                 hover_overlay: Color::WHITE.with_alpha(0.04),
                 press_overlay: Color::WHITE.with_alpha(0.08),
             },
