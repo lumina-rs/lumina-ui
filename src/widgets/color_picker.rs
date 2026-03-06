@@ -296,6 +296,7 @@ impl ColorPicker {
 
         let picker_style = Style::new()
             .column()
+            .width_percent(100.0)
             .gap(tc.spacing)
             .padding(tc.spacing);
 
@@ -378,16 +379,18 @@ fn build_hue_bar(
             });
         }
 
+    let row_style = Style::new().row().width_percent(100.0).align(AlignItems::Center).gap(8.0);
+
     #[cfg(feature = "a11y")]
     let row = View::new()
-        .style(Style::new().row().align(AlignItems::Center).gap(8.0))
+        .style(row_style)
         .children(vec![label, bar_with_thumb])
         .role(Role::Slider)
         .label(&format!("Hue: {:.0}\u{00B0}", hsl.h));
 
     #[cfg(not(feature = "a11y"))]
     let row = View::new()
-        .style(Style::new().row().align(AlignItems::Center).gap(8.0))
+        .style(row_style)
         .children(vec![label, bar_with_thumb]);
 
     row
@@ -461,17 +464,18 @@ fn build_channel_bar(
         }
 
         let a11y_label = format!("{}: {:.0}%", channel_label, value * 100.0);
+        let row_style = Style::new().row().width_percent(100.0).align(AlignItems::Center).gap(8.0);
 
         #[cfg(feature = "a11y")]
         let row = View::new()
-            .style(Style::new().row().align(AlignItems::Center).gap(8.0))
+            .style(row_style)
             .children(vec![label, bar_with_thumb])
             .role(Role::Slider)
             .label(&a11y_label);
 
         #[cfg(not(feature = "a11y"))]
         let row = View::new()
-            .style(Style::new().row().align(AlignItems::Center).gap(8.0))
+            .style(row_style)
             .children(vec![label, bar_with_thumb]);
 
     row
