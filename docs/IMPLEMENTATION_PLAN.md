@@ -121,7 +121,7 @@ lumina-ui implementation:
 - [x] **Tests**: 8 tests covering resolve priority, fallbacks, macOS-style configuration
 
 ### Phase 3.1: Core Widgets
-- [ ] **Checkbox**: `checkbox(signal, label)` - Toggle with Signal binding (View-based rewrite)
+- [x] **Checkbox**: `checkbox(checked, label)` - View-based with hover/press transitions, focus ring, a11y
 - [ ] **Slider**: `slider(signal, min, max)` - Value slider with spring physics (View-based rewrite using InteractionStates)
 - [ ] **TextInput**: `text_input(signal)` - Text field with IME support (see Phase 3.1.1)
 - [x] **Panel**: `panel()` - View-based container with shadow, border, glassmorphism

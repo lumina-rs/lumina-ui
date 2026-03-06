@@ -67,6 +67,7 @@ pub use layout::{vstack, hstack, zstack, spacer, divider, label, VStack, HStack,
 // Widget implementations
 pub mod widgets;
 pub use widgets::{button, Button, ButtonTextInfo, ButtonVariant};
+pub use widgets::{checkbox, Checkbox};
 pub use widgets::{panel, Panel};
 pub use widgets::{
     list_view, scrollbar_view, ListItem, ListView, ScrollAxis, ScrollbarConfig, ScrollbarState,
@@ -107,6 +108,7 @@ pub mod prelude {
         frosted_palette, obsidian_palette, FrostedTheme, ObsidianTheme, ThemeContext,
         // View-based widgets
         button, Button, ButtonVariant,
+        checkbox, Checkbox,
         panel, Panel,
         list_view, ListItem, ListView, ScrollAxis, ScrollController, ScrollState, SelectionState,
         scroll_view, ScrollViewBuilder, ScrollbarState, ScrollbarConfig,
