@@ -55,13 +55,16 @@ mod button;
 mod checkbox;
 mod list;
 mod panel;
+mod rich_label;
 mod scroll_view;
 mod slider;
 mod text_input;
+pub mod validation;
 
 pub use button::{button, Button, ButtonTextInfo, ButtonVariant};
 pub use checkbox::{checkbox, Checkbox};
 pub use panel::{panel, Panel};
+pub use rich_label::{rich_label, RichLabel};
 pub use slider::{slider, Slider};
 pub use text_input::{text_input, TextFieldState, TextInput};
 pub use list::{

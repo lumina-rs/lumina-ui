@@ -38,6 +38,7 @@ use lumina::text::{
 };
 
 use crate::theme::{FrostedTheme, Theme};
+use crate::widgets::validation::{ValidationResult, ValidationRule};
 
 // =============================================================================
 // TextFieldState — persistent editing state
@@ -218,6 +219,9 @@ struct TextInputThemeData {
     focus_ring_width: f32,
     focus_ring_color: Color,
     font_family: String,
+    error_color: Color,
+    warning_color: Color,
+    error_message_size: f32,
 }
 
 impl TextInputThemeData {
@@ -245,6 +249,9 @@ impl TextInputThemeData {
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
             font_family: theme.font_family().to_string(),
+            error_color: colors.error,
+            warning_color: colors.warning,
+            error_message_size: theme.small_size(),
         }
     }
 }
@@ -266,6 +273,8 @@ pub struct TextInput {
     on_submit: Option<Box<dyn Fn(&str) + 'static>>,
     theme_data: TextInputThemeData,
     key: String,
+    rules: Vec<Box<dyn ValidationRule>>,
+    validation_override: Option<ValidationResult>,
 }
 
 impl TextInput {
@@ -279,6 +288,8 @@ impl TextInput {
             on_submit: None,
             theme_data: TextInputThemeData::from_theme(&FrostedTheme::new()),
             key: "text-input".into(),
+            rules: Vec::new(),
+            validation_override: None,
         }
     }
 
@@ -331,6 +342,35 @@ impl TextInput {
         )
     }
 
+    /// Adds a validation rule. Rules are checked in order; the first error wins.
+    ///
+    /// Validation runs against the current text value at build time. The
+    /// result affects border color and shows an inline message below the input.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// use lumina_ui::widgets::validation::{Required, MinLength};
+    ///
+    /// text_input(&state)
+    ///     .key("name")
+    ///     .validate(Required)
+    ///     .validate(MinLength(3))
+    ///     .build(ctx);
+    /// ```
+    pub fn validate(mut self, rule: impl ValidationRule + 'static) -> Self {
+        self.rules.push(Box::new(rule));
+        self
+    }
+
+    /// Overrides the validation result directly, bypassing rules.
+    ///
+    /// Useful when validation is performed externally (e.g., server-side).
+    pub fn validation(mut self, result: ValidationResult) -> Self {
+        self.validation_override = Some(result);
+        self
+    }
+
     /// Builds the text input into a [`View`].
     ///
     /// The view includes a styled container with text content and a cursor.
@@ -363,11 +403,21 @@ impl TextInput {
 
         let show_placeholder = text.is_empty() && !is_composing;
 
-        // --- Container style ---
-        let border_color = if focused && !disabled {
-            td.focus_border_color
+        // --- Validation ---
+        let validation = if let Some(result) = self.validation_override {
+            result
+        } else if self.rules.is_empty() {
+            ValidationResult::Valid
         } else {
-            td.border_color
+            crate::widgets::validation::validate_all(&text, &self.rules)
+        };
+
+        // --- Container style ---
+        let border_color = match &validation {
+            ValidationResult::Error(_) => td.error_color,
+            ValidationResult::Warning(_) => td.warning_color,
+            ValidationResult::Valid if focused && !disabled => td.focus_border_color,
+            _ => td.border_color,
         };
 
         let container_style = Style::new()
@@ -521,12 +571,17 @@ impl TextInput {
         // --- Focus ring ---
         let mut final_style = container_style;
         if focused && !disabled {
-            final_style = final_style.outline(td.focus_ring_width, td.focus_ring_color);
+            let ring_color = match &validation {
+                ValidationResult::Error(_) => td.error_color.with_alpha(0.4),
+                ValidationResult::Warning(_) => td.warning_color.with_alpha(0.4),
+                _ => td.focus_ring_color,
+            };
+            final_style = final_style.outline(td.focus_ring_width, ring_color);
         }
 
-        let mut container = View::new()
+        let mut input_view = View::new()
             .style(final_style)
-            .key(key)
+            .key(key.clone())
             .focusable(!disabled)
             .focused_style(StyleOverride::new())
             .transition(Transition::SNAPPY)
@@ -540,7 +595,7 @@ impl TextInput {
                 self.on_submit.map(|f| Rc::from(f) as Rc<dyn Fn(&str)>);
 
             // Keyboard input
-            container = container.on_key_down({
+            input_view = input_view.on_key_down({
                 let state = state.clone();
                 let on_change = on_change.clone();
                 let on_submit = on_submit.clone();
@@ -595,7 +650,7 @@ impl TextInput {
             });
 
             // IME composition
-            container = container.on_ime({
+            input_view = input_view.on_ime({
                 let state = state.clone();
                 let on_change = on_change.clone();
                 move |event: &ImeEvent| {
@@ -614,7 +669,7 @@ impl TextInput {
 
             // Click to focus (cursor positioning requires text metrics —
             // for now, clicking places cursor at end)
-            container = container.on_pointer_down({
+            input_view = input_view.on_pointer_down({
                 let state = state.clone();
                 move |_e: &PointerEvent| {
                     let len = state.with_field_ref(|f| f.text().len());
@@ -626,13 +681,33 @@ impl TextInput {
 
         #[cfg(feature = "a11y")]
         {
-            container = container
+            input_view = input_view
                 .role(Role::TextField)
                 .label(if text.is_empty() { &placeholder } else { &text })
                 .a11y_disabled(disabled);
         }
 
-        container
+        // --- Validation message ---
+        if let Some(msg) = validation.message() {
+            let msg_color = if validation.is_error() {
+                td.error_color
+            } else {
+                td.warning_color
+            };
+
+            let message_view = View::new()
+                .text(msg)
+                .font_size(td.error_message_size)
+                .text_color(msg_color)
+                .font_family(&td.font_family)
+                .style(Style::new().pointer_events(false));
+
+            View::new()
+                .style(Style::new().column().gap(4.0).width_percent(100.0))
+                .children(vec![input_view, message_view])
+        } else {
+            input_view
+        }
     }
 }
 
@@ -1085,6 +1160,56 @@ mod tests {
         let _view = text_input(&state)
             .key("obsidian")
             .theme(&obsidian)
+            .build(&ctx());
+    }
+
+    #[test]
+    fn validation_required_empty() {
+        use crate::widgets::validation::Required;
+        let state = TextFieldState::new("");
+        let _view = text_input(&state)
+            .key("name")
+            .validate(Required)
+            .build(&ctx());
+    }
+
+    #[test]
+    fn validation_required_filled() {
+        use crate::widgets::validation::Required;
+        let state = TextFieldState::new("hello");
+        let _view = text_input(&state)
+            .key("name")
+            .validate(Required)
+            .build(&ctx());
+    }
+
+    #[test]
+    fn validation_multiple_rules() {
+        use crate::widgets::validation::{Required, MinLength, Email};
+        let state = TextFieldState::new("a");
+        let _view = text_input(&state)
+            .key("email")
+            .validate(Required)
+            .validate(MinLength(3))
+            .validate(Email)
+            .build(&ctx());
+    }
+
+    #[test]
+    fn validation_override() {
+        let state = TextFieldState::new("test");
+        let _view = text_input(&state)
+            .key("field")
+            .validation(ValidationResult::Error("Server error".into()))
+            .build(&ctx());
+    }
+
+    #[test]
+    fn validation_warning_builds() {
+        let state = TextFieldState::new("test");
+        let _view = text_input(&state)
+            .key("field")
+            .validation(ValidationResult::Warning("Almost full".into()))
             .build(&ctx());
     }
 }

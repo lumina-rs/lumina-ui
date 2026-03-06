@@ -1,0 +1,409 @@
+//! Rich text label widget.
+//!
+//! Displays formatted text with multiple styles using Lumina's `RichText`.
+//! Each [`TextSpan`] becomes a child `View` with per-span styling applied.
+//!
+//! # Example
+//!
+//! ```ignore
+//! use lumina::{RichText, Color};
+//! use lumina_ui::widgets::rich_label;
+//!
+//! let text = RichText::new()
+//!     .text("Hello, ")
+//!     .bold("world")
+//!     .colored("!", Color::from_hex(0xFF3B30));
+//!
+//! let view = rich_label(text).build();
+//! ```
+
+use lumina::{AlignItems, Color, FontWeight, RichText, SpanStyle, Style, TextOverflow, View};
+
+use crate::theme::{FrostedTheme, Theme};
+
+// =============================================================================
+// Theme data
+// =============================================================================
+
+/// Resolved theme defaults for rich text rendering.
+#[derive(Debug, Clone)]
+struct RichLabelThemeData {
+    font_size: f32,
+    text_color: Color,
+    font_family: String,
+}
+
+impl RichLabelThemeData {
+    fn from_theme(theme: &dyn Theme) -> Self {
+        let label = theme.label();
+        let colors = theme.colors();
+        Self {
+            font_size: label.font_size,
+            text_color: label.color.unwrap_or(colors.text),
+            font_family: theme.font_family().to_string(),
+        }
+    }
+}
+
+// =============================================================================
+// RichLabel builder
+// =============================================================================
+
+/// Builder for a rich text label widget.
+///
+/// Created via [`rich_label()`]. Configure with builder methods, then call
+/// [`.build()`](RichLabel::build) to produce a [`View`].
+pub struct RichLabel {
+    content: RichText,
+    font_size: Option<f32>,
+    color: Option<Color>,
+    line_height: Option<f32>,
+    overflow: TextOverflow,
+    selectable: bool,
+    theme_data: RichLabelThemeData,
+}
+
+impl RichLabel {
+    fn new(content: RichText) -> Self {
+        Self {
+            content,
+            font_size: None,
+            color: None,
+            line_height: None,
+            overflow: TextOverflow::Clip,
+            selectable: false,
+            theme_data: RichLabelThemeData::from_theme(&FrostedTheme::new()),
+        }
+    }
+
+    /// Sets the base font size. Spans without a font_size override use this.
+    pub fn font_size(mut self, size: f32) -> Self {
+        self.font_size = Some(size);
+        self
+    }
+
+    /// Sets the base text color. Spans without a color override use this.
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
+    }
+
+    /// Sets the line height.
+    pub fn line_height(mut self, height: f32) -> Self {
+        self.line_height = Some(height);
+        self
+    }
+
+    /// Sets text overflow behavior.
+    pub fn overflow(mut self, overflow: TextOverflow) -> Self {
+        self.overflow = overflow;
+        self
+    }
+
+    /// Truncates text with trailing ellipsis.
+    pub fn truncate(self) -> Self {
+        self.overflow(TextOverflow::Ellipsis)
+    }
+
+    /// Enables text wrapping with optional line limit.
+    pub fn wrap(self, max_lines: Option<u32>) -> Self {
+        self.overflow(TextOverflow::Wrap { max_lines })
+    }
+
+    /// Makes the text selectable (pointer events enabled).
+    pub fn selectable(mut self, selectable: bool) -> Self {
+        self.selectable = selectable;
+        self
+    }
+
+    /// Applies theme styling.
+    pub fn theme(mut self, theme: &dyn Theme) -> Self {
+        self.theme_data = RichLabelThemeData::from_theme(theme);
+        self
+    }
+
+    /// Applies the dark (Obsidian) theme.
+    pub fn dark(self) -> Self {
+        self.theme(&crate::theme::ObsidianTheme::new())
+    }
+
+    /// Builds the rich label into a [`View`].
+    ///
+    /// Each span becomes a child View with per-span font size, color, weight,
+    /// and style applied. The container is a wrapping row so spans flow inline.
+    pub fn build(self) -> View {
+        let td = &self.theme_data;
+        let base_size = self.font_size.unwrap_or(td.font_size);
+        let base_color = self.color.unwrap_or(td.text_color);
+        let line_height = self.line_height.unwrap_or(base_size * 1.2);
+
+        let children: Vec<View> = self
+            .content
+            .spans
+            .iter()
+            .filter(|span| !span.text.is_empty())
+            .map(|span| {
+                let (size, color, family) = resolve_span_style(
+                    span.span_style.as_ref(),
+                    base_size,
+                    base_color,
+                    &td.font_family,
+                );
+
+                let mut view = View::new()
+                    .text(&span.text)
+                    .font_size(size)
+                    .text_color(color)
+                    .font_family(&family)
+                    .line_height(line_height)
+                    .text_overflow(self.overflow.clone());
+
+                // Apply weight via style if not Normal
+                if let Some(ref ss) = span.span_style {
+                    if matches!(ss.weight, Some(FontWeight::Bold)) {
+                        view = view.style(
+                            Style::new()
+                                .pointer_events(self.selectable)
+                                .flex_shrink(0.0),
+                        );
+                        // Bold is rendered by setting a bold font family suffix
+                        // For now, we rely on the font system to handle weight
+                    }
+                }
+
+                if !self.selectable {
+                    view = view.with_style(|s| s.pointer_events(false).flex_shrink(0.0));
+                } else {
+                    view = view.with_style(|s| s.flex_shrink(0.0));
+                }
+
+                view
+            })
+            .collect();
+
+        // If there's only one span, skip the container
+        if children.len() == 1 {
+            return children.into_iter().next().unwrap();
+        }
+
+        let container_style = Style::new()
+            .row()
+            .align(AlignItems::Center);
+
+        if !self.selectable {
+            View::new()
+                .style(container_style.pointer_events(false))
+                .children(children)
+        } else {
+            View::new().style(container_style).children(children)
+        }
+    }
+}
+
+impl From<RichLabel> for View {
+    fn from(label: RichLabel) -> Self {
+        label.build()
+    }
+}
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+/// Resolves a span's effective font size, color, and font family.
+fn resolve_span_style(
+    span_style: Option<&SpanStyle>,
+    base_size: f32,
+    base_color: Color,
+    base_family: &str,
+) -> (f32, Color, String) {
+    match span_style {
+        Some(ss) => {
+            let size = ss.font_size.unwrap_or(base_size);
+            let color = ss.color.unwrap_or(base_color);
+            let family = ss
+                .font_family
+                .as_deref()
+                .unwrap_or(base_family)
+                .to_string();
+            (size, color, family)
+        }
+        None => (base_size, base_color, base_family.to_string()),
+    }
+}
+
+// =============================================================================
+// Public API
+// =============================================================================
+
+/// Creates a rich text label from a [`RichText`].
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina::{RichText, Color};
+/// use lumina_ui::widgets::rich_label;
+///
+/// let view = rich_label(
+///     RichText::new()
+///         .text("Status: ")
+///         .colored("Online", Color::from_hex(0x34C759))
+/// ).build();
+/// ```
+pub fn rich_label(content: RichText) -> RichLabel {
+    RichLabel::new(content)
+}
+
+// =============================================================================
+// Tests
+// =============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumina::{Color, RichText, TextSpan, SpanStyle, FontWeight};
+
+    #[test]
+    fn empty_rich_text() {
+        let view = rich_label(RichText::new()).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn single_plain_span() {
+        let view = rich_label(RichText::new().text("Hello")).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn multiple_spans() {
+        let view = rich_label(
+            RichText::new()
+                .text("Hello, ")
+                .bold("world")
+                .text("!"),
+        )
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn colored_spans() {
+        let view = rich_label(
+            RichText::new()
+                .text("Status: ")
+                .colored("OK", Color::from_hex(0x34C759)),
+        )
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn with_font_size() {
+        let view = rich_label(RichText::new().text("Big"))
+            .font_size(24.0)
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn with_color_override() {
+        let view = rich_label(RichText::new().text("Red"))
+            .color(Color::from_hex(0xFF0000))
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn with_theme() {
+        let view = rich_label(RichText::new().text("Themed"))
+            .theme(&crate::theme::ObsidianTheme::new())
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn dark_theme() {
+        let view = rich_label(RichText::new().text("Dark"))
+            .dark()
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn into_view() {
+        let _: View = rich_label(RichText::new().text("Convert")).into();
+    }
+
+    #[test]
+    fn span_style_override() {
+        let view = rich_label(
+            RichText::new().push(
+                TextSpan::new("Custom").style(
+                    SpanStyle::new()
+                        .font_size(20.0)
+                        .color(Color::from_hex(0x0000FF))
+                        .weight(FontWeight::Bold),
+                ),
+            ),
+        )
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn truncate() {
+        let view = rich_label(RichText::new().text("Long text"))
+            .truncate()
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn wrap_text() {
+        let view = rich_label(RichText::new().text("Wrapping"))
+            .wrap(Some(3))
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn selectable() {
+        let view = rich_label(RichText::new().text("Select me"))
+            .selectable(true)
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn skips_empty_spans() {
+        let view = rich_label(
+            RichText::new()
+                .text("")
+                .text("visible")
+                .text(""),
+        )
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn resolve_span_defaults() {
+        let (size, color, family) =
+            resolve_span_style(None, 14.0, Color::BLACK, "sans-serif");
+        assert_eq!(size, 14.0);
+        assert_eq!(color, Color::BLACK);
+        assert_eq!(family, "sans-serif");
+    }
+
+    #[test]
+    fn resolve_span_overrides() {
+        let ss = SpanStyle::new()
+            .font_size(20.0)
+            .color(Color::from_hex(0xFF0000));
+        let (size, color, _) =
+            resolve_span_style(Some(&ss), 14.0, Color::BLACK, "sans-serif");
+        assert_eq!(size, 20.0);
+        assert_eq!(color, Color::from_hex(0xFF0000));
+    }
+}

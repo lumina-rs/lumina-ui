@@ -1,17 +1,16 @@
-//! Text Input Demo
+//! Form Demo
 //!
-//! Demonstrates the View-based text input widget with:
-//! - Multiple text fields with independent state
-//! - Full keyboard editing (arrows, word jump, select, delete, undo/redo)
-//! - Clipboard support (Cmd+C/X/V)
+//! Demonstrates rich text labels and form validation:
+//! - Rich text with bold, colored, and sized spans
+//! - Text input with declarative validation (Required, MinLength, Email, MaxLength)
+//! - Error and warning visual states (border, focus ring, inline message)
 //! - Theme switching (Frosted / Obsidian)
-//! - Placeholder text, disabled state, focus ring
-//! - Live value preview
+//! - Live value preview, submission handling
 //!
 //! # Running
 //!
 //! ```bash
-//! cargo run --example text_input_demo
+//! cargo run --example form_demo
 //! ```
 
 use std::cell::RefCell;
@@ -19,11 +18,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
-use lumina::{Effect, Engine, InteractionContext, Renderer, Signal, Style, View, ViewTree};
+use lumina::{
+    Color, Effect, Engine, EventResult, InteractionContext, PointerEvent, RichText, Renderer,
+    Signal, SpanStyle, Style, View, ViewTree,
+};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Theme};
-use lumina_ui::widgets::{button, ButtonVariant};
-use lumina_ui::{frosted_palette, obsidian_palette, text_input, TextFieldState};
+use lumina_ui::widgets::validation::{Email, MaxLength, MinLength, Required};
+use lumina_ui::widgets::{button, rich_label, text_input, ButtonVariant};
+use lumina_ui::{frosted_palette, obsidian_palette, TextFieldState};
 
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
@@ -45,10 +48,10 @@ struct App {
     // Theme
     dark_mode: Signal<bool>,
 
-    // Text field states (persistent across rebuilds)
+    // Text field states
     name_field: TextFieldState,
     email_field: TextFieldState,
-    search_field: TextFieldState,
+    bio_field: TextFieldState,
     disabled_field: TextFieldState,
 
     // Submission log
@@ -59,9 +62,7 @@ struct App {
     #[allow(dead_code)]
     rebuild_effect: Option<Effect>,
 
-    // Revision tracking for text field change detection
     last_revision: u64,
-    // Focus tracking for instant rebuild on Tab
     last_focused: Option<String>,
 
     start_time: Instant,
@@ -92,7 +93,7 @@ impl App {
             dark_mode,
             name_field: TextFieldState::new(""),
             email_field: TextFieldState::new(""),
-            search_field: TextFieldState::new("lumina"),
+            bio_field: TextFieldState::new(""),
             disabled_field: TextFieldState::new("This field is read-only"),
             submitted,
             needs_rebuild,
@@ -103,18 +104,16 @@ impl App {
         }
     }
 
-    /// Detects if any text field state changed since last render.
     fn check_field_changes(&mut self) -> bool {
         let rev = self.name_field.revision()
             + self.email_field.revision()
-            + self.search_field.revision()
+            + self.bio_field.revision()
             + self.disabled_field.revision();
         let rev_changed = rev != self.last_revision;
         if rev_changed {
             self.last_revision = rev;
         }
 
-        // Rebuild instantly when focus changes (e.g. Tab)
         let current_focused = self
             .renderer
             .as_ref()
@@ -124,17 +123,16 @@ impl App {
             self.last_focused = current_focused;
         }
 
-        // Also rebuild when cursor blink phase changes (530ms default)
         let blink_changed = self.name_field.needs_redraw(530)
             || self.email_field.needs_redraw(530)
-            || self.search_field.needs_redraw(530);
+            || self.bio_field.needs_redraw(530);
 
         rev_changed || focus_changed || blink_changed
     }
 
     fn build_ui(&self) -> View {
-        let dark_mode = self.dark_mode.get_untracked();
-        let theme: Box<dyn Theme> = if dark_mode {
+        let dark = self.dark_mode.get_untracked();
+        let theme: Box<dyn Theme> = if dark {
             Box::new(ObsidianTheme::new())
         } else {
             Box::new(FrostedTheme::new())
@@ -149,29 +147,130 @@ impl App {
             .map(|r| r.interaction_state().clone())
             .unwrap_or_else(InteractionContext::new);
 
-        // --- Title ---
-        let title = label("Text Input Demo")
-            .font_size(28.0)
-            .color(text_primary)
-            .build();
-        let subtitle =
-            label("Click a field to focus, then type. Tab to move between fields.")
-                .font_size(13.0)
-                .color(text_secondary)
-                .build();
+        // =====================================================================
+        // Rich Text Header
+        // =====================================================================
 
-        // --- Form fields (focus is derived automatically from ctx) ---
+        let title = rich_label(
+            RichText::new()
+                .text("Form ")
+                .push(lumina::TextSpan::new("Demo").style(
+                    SpanStyle::new()
+                        .color(colors.primary)
+                        .bold(),
+                )),
+        )
+        .font_size(28.0)
+        .color(text_primary)
+        .theme(&*theme)
+        .build();
+
+        let subtitle = rich_label(
+            RichText::new()
+                .text("Rich text labels and ")
+                .bold("declarative validation")
+                .text(" for text inputs."),
+        )
+        .font_size(13.0)
+        .color(text_secondary)
+        .theme(&*theme)
+        .build();
+
+        // =====================================================================
+        // Rich Text Showcase
+        // =====================================================================
+
+        let rich_section_title = label("Rich Text")
+            .font_size(11.0)
+            .color(text_secondary)
+            .build();
+
+        let rich_example_1 = rich_label(
+            RichText::new()
+                .text("Status: ")
+                .colored("Online", Color::from_hex(0x34C759)),
+        )
+        .font_size(14.0)
+        .color(text_primary)
+        .theme(&*theme)
+        .build();
+
+        let rich_example_2 = rich_label(
+            RichText::new()
+                .text("Press ")
+                .push(lumina::TextSpan::new("Cmd+S").style(
+                    SpanStyle::new()
+                        .bold()
+                        .color(colors.primary),
+                ))
+                .text(" to save, ")
+                .push(lumina::TextSpan::new("Esc").style(
+                    SpanStyle::new()
+                        .bold()
+                        .color(colors.primary),
+                ))
+                .text(" to quit."),
+        )
+        .font_size(13.0)
+        .color(text_secondary)
+        .theme(&*theme)
+        .build();
+
+        let rich_example_3 = rich_label(
+            RichText::new()
+                .push(lumina::TextSpan::new("Error: ").style(
+                    SpanStyle::new().bold().color(colors.error),
+                ))
+                .colored("Connection timed out after 30s", colors.error),
+        )
+        .font_size(13.0)
+        .color(text_primary)
+        .theme(&*theme)
+        .build();
+
+        let rich_card = View::new()
+            .style(
+                Style::new()
+                    .background(colors.surface)
+                    .corner_radius(12.0)
+                    .padding(20.0)
+                    .width(500.0),
+            )
+            .children([vstack([
+                rich_section_title,
+                rich_example_1,
+                rich_example_2,
+                rich_example_3,
+            ])
+            .gap(10.0)
+            .build()]);
+
+        // =====================================================================
+        // Validated Form
+        // =====================================================================
+
+        let form_section_title = label("Form Validation")
+            .font_size(11.0)
+            .color(text_secondary)
+            .build();
+
+        // Name: required, min 2 chars
         let name_input = text_input(&self.name_field)
             .key("name")
             .placeholder("Enter your name")
+            .validate(Required)
+            .validate(MinLength(2))
             .theme(&*theme)
             .build(&ctx);
 
+        // Email: required, valid email
         let email_input = {
             let submitted = self.submitted.clone();
             text_input(&self.email_field)
                 .key("email")
                 .placeholder("user@example.com")
+                .validate(Required)
+                .validate(Email)
                 .on_submit(move |text: &str| {
                     submitted.set(format!("Submitted: {}", text));
                 })
@@ -179,20 +278,22 @@ impl App {
                 .build(&ctx)
         };
 
-        let search_input = text_input(&self.search_field)
-            .key("search")
-            .placeholder("Search...")
+        // Bio: max 80 chars (shows warning when approaching)
+        let bio_input = text_input(&self.bio_field)
+            .key("bio")
+            .placeholder("Tell us about yourself")
+            .validate(MaxLength(80))
             .theme(&*theme)
             .build(&ctx);
 
+        // Disabled field
         let disabled_input = text_input(&self.disabled_field)
             .key("disabled")
             .disabled(true)
             .theme(&*theme)
             .build(&ctx);
 
-        // Helper to build a labeled field row
-        fn field_row(lbl: &str, input: View, color: lumina::Color) -> View {
+        fn field_row(lbl: &str, input: View, color: Color) -> View {
             vstack([
                 label(lbl).font_size(12.0).color(color).build(),
                 input,
@@ -206,61 +307,110 @@ impl App {
                 Style::new()
                     .background(colors.surface)
                     .corner_radius(12.0)
-                    .padding(24.0)
-                    .width(480.0),
+                    .padding(20.0)
+                    .width(500.0),
             )
             .children([vstack([
-                field_row("Name", name_input, text_secondary),
-                field_row("Email (Enter to submit)", email_input, text_secondary),
-                field_row("Search (pre-filled)", search_input, text_secondary),
+                form_section_title,
+                field_row("Name *", name_input, text_secondary),
+                field_row("Email * (Enter to submit)", email_input, text_secondary),
+                field_row("Bio (max 80 chars)", bio_input, text_secondary),
                 field_row("Disabled", disabled_input, text_secondary),
             ])
-            .gap(16.0)
+            .gap(12.0)
             .build()]);
 
-        // --- Live preview ---
-        let preview_card = View::new()
-            .style(
-                Style::new()
-                    .background(colors.surface)
-                    .corner_radius(8.0)
-                    .padding(16.0)
-                    .width(480.0),
-            )
-            .children([vstack([
-                label("Live Values")
-                    .font_size(13.0)
-                    .color(text_primary)
+        // =====================================================================
+        // Live Preview
+        // =====================================================================
+
+        let preview = {
+            let name_val = self.name_field.get_untracked();
+            let email_val = self.email_field.get_untracked();
+            let bio_val = self.bio_field.get_untracked();
+
+            let name_display = if name_val.is_empty() {
+                RichText::new().colored("(empty)", text_secondary)
+            } else {
+                RichText::new().text(&name_val)
+            };
+
+            let email_display = if email_val.is_empty() {
+                RichText::new().colored("(empty)", text_secondary)
+            } else {
+                RichText::new().text(&email_val)
+            };
+
+            let bio_display = if bio_val.is_empty() {
+                RichText::new().colored("(empty)", text_secondary)
+            } else {
+                let count = bio_val.chars().count();
+                RichText::new()
+                    .text(&bio_val)
+                    .colored(format!(" ({}/80)", count), text_secondary)
+            };
+
+            View::new()
+                .style(
+                    Style::new()
+                        .background(colors.surface)
+                        .corner_radius(8.0)
+                        .padding(16.0)
+                        .width(500.0),
+                )
+                .children([vstack([
+                    label("Live Values")
+                        .font_size(11.0)
+                        .color(text_secondary)
+                        .build(),
+                    hstack([
+                        label("Name: ").font_size(12.0).color(text_secondary).build(),
+                        rich_label(name_display)
+                            .font_size(12.0)
+                            .color(text_primary)
+                            .theme(&*theme)
+                            .build(),
+                    ])
                     .build(),
-                label(&format!(
-                    "Name: {}\nEmail: {}\nSearch: {}",
-                    {
-                        let v = self.name_field.get_untracked();
-                        if v.is_empty() { "(empty)".into() } else { v }
-                    },
-                    {
-                        let v = self.email_field.get_untracked();
-                        if v.is_empty() { "(empty)".into() } else { v }
-                    },
-                    {
-                        let v = self.search_field.get_untracked();
-                        if v.is_empty() { "(empty)".into() } else { v }
-                    },
-                ))
-                .font_size(12.0)
-                .color(text_secondary)
-                .build(),
-            ])
-            .gap(8.0)
-            .build()]);
+                    hstack([
+                        label("Email: ").font_size(12.0).color(text_secondary).build(),
+                        rich_label(email_display)
+                            .font_size(12.0)
+                            .color(text_primary)
+                            .theme(&*theme)
+                            .build(),
+                    ])
+                    .build(),
+                    hstack([
+                        label("Bio: ").font_size(12.0).color(text_secondary).build(),
+                        rich_label(bio_display)
+                            .font_size(12.0)
+                            .color(text_primary)
+                            .theme(&*theme)
+                            .build(),
+                    ])
+                    .build(),
+                ])
+                .gap(6.0)
+                .build()])
+        };
 
-        // --- Submit status ---
+        // =====================================================================
+        // Submit Status
+        // =====================================================================
+
         let submit_msg = self.submitted.get_untracked();
         let submit_label = if submit_msg.is_empty() {
-            label("Press Enter in the email field to submit")
-                .font_size(12.0)
-                .color(text_secondary)
-                .build()
+            rich_label(
+                RichText::new()
+                    .text("Press ")
+                    .bold("Enter")
+                    .text(" in the email field to submit"),
+            )
+            .font_size(12.0)
+            .color(text_secondary)
+            .theme(&*theme)
+            .build()
         } else {
             label(&submit_msg)
                 .font_size(13.0)
@@ -268,46 +418,54 @@ impl App {
                 .build()
         };
 
-        // --- Theme toggle ---
+        // =====================================================================
+        // Theme Toggle
+        // =====================================================================
+
         let dark_mode_signal = self.dark_mode.clone();
-        let theme_button = button(if dark_mode { "Light Mode" } else { "Dark Mode" })
+        let theme_button = button(if dark { "Light Mode" } else { "Dark Mode" })
             .variant(ButtonVariant::Secondary)
             .theme(&*theme)
             .build()
-            .on_click(move |_: &lumina::PointerEvent| {
+            .on_click(move |_: &PointerEvent| {
                 dark_mode_signal.set(!dark_mode_signal.get());
-                lumina::EventResult::Consume
+                EventResult::Consume
             });
 
-        // --- Instructions ---
-        let instructions = vstack([
-            label("Tab: Next field  |  Shift+Tab: Previous")
-                .font_size(11.0)
-                .color(text_secondary)
-                .build(),
-            label("Cmd+A: Select all  |  Cmd+Z / Shift+Cmd+Z: Undo/Redo")
-                .font_size(11.0)
-                .color(text_secondary)
-                .build(),
-            label("Cmd+C/X/V: Copy/Cut/Paste  |  D: Dark mode  |  Esc: Quit")
-                .font_size(11.0)
-                .color(text_secondary)
-                .build(),
-        ])
-        .gap(2.0)
+        // =====================================================================
+        // Instructions
+        // =====================================================================
+
+        let instructions = rich_label(
+            RichText::new()
+                .text("Tab")
+                .text(": Next field  |  ")
+                .push(lumina::TextSpan::new("D").style(SpanStyle::new().bold()))
+                .text(": Dark mode  |  ")
+                .push(lumina::TextSpan::new("Esc").style(SpanStyle::new().bold()))
+                .text(": Quit"),
+        )
+        .font_size(11.0)
+        .color(text_secondary)
+        .theme(&*theme)
         .build();
 
-        // --- Main layout ---
+        // =====================================================================
+        // Main Layout
+        // =====================================================================
+
         vstack([
             title,
             subtitle,
-            spacer().min(16.0).into(),
-            hstack([theme_button]).build(),
-            spacer().min(16.0).into(),
-            form_card,
             spacer().min(12.0).into(),
-            preview_card,
+            hstack([theme_button]).build(),
+            spacer().min(12.0).into(),
+            rich_card,
             spacer().min(8.0).into(),
+            form_card,
+            spacer().min(8.0).into(),
+            preview,
+            spacer().min(6.0).into(),
             submit_label,
             spacer().into(),
             instructions,
@@ -359,9 +517,9 @@ impl ApplicationHandler for App {
             event_loop
                 .create_window(
                     Window::default_attributes()
-                        .with_title("Text Input Demo — lumina-ui")
-                        .with_inner_size(LogicalSize::new(640, 700))
-                        .with_min_inner_size(LogicalSize::new(400, 500)),
+                        .with_title("Form Demo — lumina-ui")
+                        .with_inner_size(LogicalSize::new(640, 820))
+                        .with_min_inner_size(LogicalSize::new(400, 600)),
                 )
                 .expect("Failed to create window"),
         );
@@ -382,15 +540,14 @@ impl ApplicationHandler for App {
 
         self.rebuild_ui();
 
-        println!("Text Input Demo");
-        println!("===============");
-        println!("Click a text field to focus, then type.");
-        println!("Tab/Shift+Tab to navigate fields.");
+        println!("Form Demo");
+        println!("=========");
+        println!("Rich text labels + form validation.");
+        println!("Try typing in the fields — validation runs live.");
         println!("D: Toggle dark mode  |  Esc: Quit");
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
-        // Renderer + ViewTree handle all input dispatch and platform output (cursor, IME)
         if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
             renderer.dispatch_event(tree, &event);
         }
@@ -400,14 +557,13 @@ impl ApplicationHandler for App {
 
             WindowEvent::KeyboardInput { event, .. } => {
                 if event.state == ElementState::Pressed {
-                    // App-level shortcuts — only when not typing in a text field
                     let focused = self
                         .renderer
                         .as_ref()
                         .and_then(|r| r.interaction_state().focused().map(|s| s.to_string()));
                     let in_text_field = matches!(
                         focused.as_deref(),
-                        Some("name" | "email" | "search")
+                        Some("name" | "email" | "bio")
                     );
 
                     match event.physical_key {
@@ -425,7 +581,6 @@ impl ApplicationHandler for App {
             }
 
             WindowEvent::RedrawRequested => {
-                // Rebuild only when state actually changed
                 if *self.needs_rebuild.borrow() || self.check_field_changes() {
                     self.rebuild_ui();
                 }

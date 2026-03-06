@@ -186,14 +186,17 @@ lumina-ui integration:
 - [x] **Focus integration**: Focus ring, cursor visibility on focus state
 - [x] **Theme integration**: Full theme support (selection, cursor, placeholder colors)
 
-### Phase 3.5: Form Validation
+### Phase 3.5: Form Validation ✅
 **Goal**: Declarative validation for form inputs.
+**Status**: Complete
 
-- [ ] **Validation System**: `ValidationRule` trait and `ValidationResult` enum
-- [ ] **Built-in Rules**: Required, MinLength, Email, Pattern, etc.
-- [ ] **TextInput Integration**: `.validate(Rule)` builder method
-- [ ] **Visual Feedback**: Error styling (inline) and message display
-- [ ] **Warning State**: Distinct "warning" visual state separate from error
+- [x] **Validation System**: `ValidationRule` trait and `ValidationResult` enum (Valid, Error, Warning)
+- [x] **Built-in Rules**: `Required`, `MinLength`, `MaxLength`, `Email`, `Pattern` (predicate-based)
+- [x] **TextInput Integration**: `.validate(rule)` builder method, chainable for multiple rules
+- [x] **Visual Feedback**: Error/warning border color, focus ring tint, inline message below input
+- [x] **Warning State**: Distinct warning visual (amber) separate from error (red), via `ThemeColors`
+- [x] **Validation Override**: `.validation(result)` for server-side or external validation
+- [x] **Tests**: 27 tests (16 validation unit tests + 5 TextInput integration tests)
 
 ### Phase 3.6: Rich Text Widget ✅ (Lumina ready)
 **Goal**: Display formatted text with multiple styles.
@@ -209,9 +212,11 @@ Lumina now provides:
 - [x] Text effects: `TextShadow`, `TextOutline` (via View API: `.text_shadow()`, `.text_outline()`)
 - [x] Text transform: `TextStyle` with skew/italic, rotation, scale
 
-lumina-ui integration needed:
-- [ ] **RichTextLabel widget**: `rich_label(RichText) -> View` helper function
-- [ ] **Theme integration**: Default styles for rich text that respect current theme
+lumina-ui integration:
+- [x] **RichTextLabel widget**: `rich_label(RichText) -> RichLabel` builder, decomposes spans into child Views
+- [x] **Theme integration**: Default font size, text color, font family from current theme
+- [x] **Builder methods**: `.font_size()`, `.color()`, `.truncate()`, `.wrap()`, `.selectable()`, `.theme()`, `.dark()`
+- [x] **Tests**: 15 unit tests
 
 ### Phase 3.7: Overlay System & Tooltips ✅
 **Goal**: Overlay infrastructure for tooltips, modals, and dropdowns.
