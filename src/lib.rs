@@ -58,7 +58,7 @@ pub use animation::{
 
 // Theming system
 pub mod theme;
-pub use theme::{frosted_palette, obsidian_palette, FrostedTheme, ObsidianTheme};
+pub use theme::{frosted_palette, obsidian_palette, FrostedTheme, ObsidianTheme, ThemeContext};
 
 // Layout helpers
 pub mod layout;
@@ -103,7 +103,7 @@ pub mod prelude {
         // Animation
         Animated, AnimationGroup, GroupMode, Interpolate, Spring, Spring2D, Tween,
         // Theming
-        frosted_palette, obsidian_palette, FrostedTheme, ObsidianTheme,
+        frosted_palette, obsidian_palette, FrostedTheme, ObsidianTheme, ThemeContext,
         // View-based widgets
         button, Button, ButtonVariant,
         list_view, ListItem, ListView, ScrollAxis, ScrollController, ScrollState, SelectionState,

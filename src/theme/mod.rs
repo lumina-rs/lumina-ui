@@ -56,7 +56,101 @@ mod obsidian;
 pub use frosted::{palette as frosted_palette, FrostedTheme};
 pub use obsidian::{palette as obsidian_palette, ObsidianTheme};
 
-use lumina::Color;
+use std::rc::Rc;
+
+use lumina::{Color, Signal};
+
+// =============================================================================
+// Theme Context (Runtime Switching)
+// =============================================================================
+
+/// Reactive theme provider for runtime theme switching.
+///
+/// Wraps a [`Signal`] holding the current theme, enabling widgets to
+/// reactively update when the theme changes. Use inside a Lumina `Effect`
+/// to automatically rebuild UI when the theme is switched.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::theme::{ThemeContext, FrostedTheme, ObsidianTheme};
+/// use lumina::{Signal, Effect};
+///
+/// let ctx = ThemeContext::new(FrostedTheme::new());
+///
+/// // Build UI reactively — re-runs when theme changes
+/// let effect = Effect::new({
+///     let ctx = ctx.clone();
+///     move || {
+///         let theme = ctx.get();
+///         let btn = button("Save").theme(&*theme).build();
+///         // ... use btn in ViewTree
+///     }
+/// });
+///
+/// // Switch to dark mode — effect re-runs automatically
+/// ctx.set(ObsidianTheme::new());
+/// ```
+#[derive(Clone)]
+pub struct ThemeContext {
+    signal: Signal<Rc<dyn Theme>>,
+}
+
+impl ThemeContext {
+    /// Creates a new theme context with the given initial theme.
+    pub fn new(theme: impl Theme + 'static) -> Self {
+        Self {
+            signal: Signal::new(Rc::new(theme) as Rc<dyn Theme>),
+        }
+    }
+
+    /// Returns the current theme, tracking this read for reactive updates.
+    ///
+    /// When called inside an `Effect`, the effect will re-run when the
+    /// theme is changed via [`set()`](Self::set).
+    ///
+    /// # Usage with widgets
+    ///
+    /// ```ignore
+    /// let theme = ctx.get();
+    /// let btn = button("OK").theme(&*theme).build();
+    /// ```
+    pub fn get(&self) -> Rc<dyn Theme> {
+        self.signal.get()
+    }
+
+    /// Returns the current theme without tracking dependencies.
+    ///
+    /// Use in event handlers where you don't want to create a reactive dependency.
+    pub fn get_untracked(&self) -> Rc<dyn Theme> {
+        self.signal.get_untracked()
+    }
+
+    /// Switches to a new theme, notifying all reactive observers.
+    pub fn set(&self, theme: impl Theme + 'static) {
+        self.signal.set_unchecked(Rc::new(theme) as Rc<dyn Theme>);
+    }
+
+    /// Switches to a new theme from an `Rc<dyn Theme>`.
+    ///
+    /// Useful when you already have a boxed theme (e.g., from a theme registry).
+    pub fn set_rc(&self, theme: Rc<dyn Theme>) {
+        self.signal.set_unchecked(theme);
+    }
+
+    /// Returns a reference to the underlying signal.
+    ///
+    /// Useful for creating `Computed` values or passing to framework APIs.
+    pub fn signal(&self) -> &Signal<Rc<dyn Theme>> {
+        &self.signal
+    }
+}
+
+impl std::fmt::Debug for ThemeContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ThemeContext").finish_non_exhaustive()
+    }
+}
 
 // =============================================================================
 // Interaction State System
@@ -1139,5 +1233,94 @@ mod tests {
         let pressed_vis = theme.thumb.resolve(false, true, false, false);
         assert_eq!(pressed_vis.size, 26.0);
         assert!(matches!(pressed_vis.material, ThumbMaterial::Glass { .. }));
+    }
+
+    // =========================================================================
+    // ThemeContext tests
+    // =========================================================================
+
+    #[test]
+    fn theme_context_creates_with_theme() {
+        let ctx = ThemeContext::new(FrostedTheme::new());
+        let theme = ctx.get();
+        // Frosted theme background is light
+        let bg = theme.colors().background;
+        let lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+        assert!(lum > 0.5, "Frosted theme should have light background");
+    }
+
+    #[test]
+    fn theme_context_switches_theme() {
+        let ctx = ThemeContext::new(FrostedTheme::new());
+
+        // Start with light
+        let light_bg = ctx.get().colors().background;
+
+        // Switch to dark
+        ctx.set(ObsidianTheme::new());
+        let dark_bg = ctx.get().colors().background;
+
+        let light_lum = 0.2126 * light_bg.r + 0.7152 * light_bg.g + 0.0722 * light_bg.b;
+        let dark_lum = 0.2126 * dark_bg.r + 0.7152 * dark_bg.g + 0.0722 * dark_bg.b;
+
+        assert!(light_lum > dark_lum, "Light bg should be brighter than dark bg");
+    }
+
+    #[test]
+    fn theme_context_clone_shares_state() {
+        let ctx1 = ThemeContext::new(FrostedTheme::new());
+        let ctx2 = ctx1.clone();
+
+        // Switch via ctx1
+        ctx1.set(ObsidianTheme::new());
+
+        // ctx2 should see the change
+        let bg = ctx2.get().colors().background;
+        let lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+        assert!(lum < 0.5, "Cloned context should see the dark theme");
+    }
+
+    #[test]
+    fn theme_context_get_untracked() {
+        let ctx = ThemeContext::new(DefaultTheme::new());
+        // get_untracked should return the same value as get
+        let tracked = ctx.get();
+        let untracked = ctx.get_untracked();
+        // Both should refer to the same theme (same colors)
+        assert_eq!(tracked.colors().primary.r, untracked.colors().primary.r);
+    }
+
+    #[test]
+    fn theme_context_set_rc() {
+        let ctx = ThemeContext::new(FrostedTheme::new());
+        let dark: Rc<dyn Theme> = Rc::new(ObsidianTheme::new());
+        ctx.set_rc(dark);
+
+        let bg = ctx.get().colors().background;
+        let lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+        assert!(lum < 0.5, "Should have switched to dark theme via set_rc");
+    }
+
+    #[test]
+    fn theme_context_debug() {
+        let ctx = ThemeContext::new(FrostedTheme::new());
+        let debug = format!("{:?}", ctx);
+        assert!(debug.contains("ThemeContext"));
+    }
+
+    #[test]
+    fn theme_context_works_with_widgets() {
+        // Demonstrate the ergonomics of using ThemeContext with widget builders
+        let ctx = ThemeContext::new(FrostedTheme::new());
+        let theme = ctx.get();
+
+        // Widget builders accept &dyn Theme, Rc<dyn Theme> derefs to &dyn Theme
+        let btn_theme: &dyn Theme = &*theme;
+        let _colors = btn_theme.colors();
+
+        // Switch and rebuild
+        ctx.set(ObsidianTheme::new());
+        let theme = ctx.get();
+        let _colors = theme.colors();
     }
 }
