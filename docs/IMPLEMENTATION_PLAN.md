@@ -122,7 +122,7 @@ lumina-ui implementation:
 
 ### Phase 3.1: Core Widgets
 - [x] **Checkbox**: `checkbox(checked, label)` - View-based with hover/press transitions, focus ring, a11y
-- [ ] **Slider**: `slider(signal, min, max)` - Value slider with spring physics (View-based rewrite using InteractionStates)
+- [x] **Slider**: `slider(value)` - View-based with InteractionStates\<ThumbVisuals\> for per-state thumb (glass on press)
 - [ ] **TextInput**: `text_input(signal)` - Text field with IME support (see Phase 3.1.1)
 - [x] **Panel**: `panel()` - View-based container with shadow, border, glassmorphism
 

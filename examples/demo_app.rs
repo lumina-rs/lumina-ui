@@ -21,7 +21,8 @@ use lumina::{
     Transition, View, ViewTree,
 };
 use lumina_ui::layout::{hstack, label, spacer, vstack};
-use lumina_ui::{frosted_palette, obsidian_palette};
+use lumina_ui::widgets::slider;
+use lumina_ui::{frosted_palette, obsidian_palette, FrostedTheme, ObsidianTheme};
 
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
@@ -188,6 +189,16 @@ impl ButtonVariant {
 // Application
 // =============================================================================
 
+/// Interaction state for all sliders, queried from InteractionContext each frame.
+struct SliderInteraction {
+    main_pressed: bool,
+    main_hovered: bool,
+    focused_pressed: bool,
+    focused_hovered: bool,
+    main_press_progress: Option<f32>,
+    focused_press_progress: Option<f32>,
+}
+
 struct App {
     window: Option<Arc<Window>>,
     renderer: Option<Renderer<'static>>,
@@ -201,6 +212,9 @@ struct App {
     // Reactive state
     click_count: Signal<u32>,
     dark_mode: Signal<bool>,
+    slider_value: Signal<f32>,
+    slider_disabled_value: Signal<f32>,
+    slider_focused_value: Signal<f32>,
 
     // Timing
     start_time: Instant,
@@ -218,12 +232,15 @@ impl App {
             focus_index: None,
             click_count: Signal::new(0),
             dark_mode: Signal::new(true), // Default to dark mode
+            slider_value: Signal::new(50.0),
+            slider_disabled_value: Signal::new(30.0),
+            slider_focused_value: Signal::new(60.0),
             start_time: Instant::now(),
             needs_rebuild: false,
         }
     }
 
-    fn build_ui(&self) -> (View, Vec<&'static str>) {
+    fn build_ui(&self, interaction: &SliderInteraction) -> (View, Vec<&'static str>) {
         let dark_mode = self.dark_mode.get_untracked();
         let click_count_signal = self.click_count.clone();
         let dark_mode_signal = self.dark_mode.clone();
@@ -291,6 +308,7 @@ impl App {
         let button_keys = vec!["btn-primary", "btn-secondary", "btn-ghost", "btn-danger", "btn-theme"];
 
         let click_count_value = self.click_count.get_untracked();
+        let slider_val = self.slider_value.get_untracked();
 
         let title = label("Lumina UI Demo")
             .font_size(24.0)
@@ -302,16 +320,93 @@ impl App {
             .color(text_primary)
             .build();
 
+        // Sliders section
+        let theme: Box<dyn lumina_ui::theme::Theme> = if dark_mode {
+            Box::new(ObsidianTheme::new())
+        } else {
+            Box::new(FrostedTheme::new())
+        };
+
+        let slider_label = label(&format!("Value: {:.0}", slider_val))
+            .font_size(13.0)
+            .color(text_secondary)
+            .build();
+
+        let mut slider_main = slider(&self.slider_value)
+            .key("slider-main")
+            .range(0.0, 100.0)
+            .theme(&*theme)
+            .pressed(interaction.main_pressed)
+            .hovered(interaction.main_hovered);
+        if let Some(p) = interaction.main_press_progress {
+            slider_main = slider_main.press_progress(p);
+        }
+        let slider_interactive = slider_main.build();
+
+        let slider_disabled_demo = slider(&self.slider_disabled_value)
+            .key("slider-disabled")
+            .range(0.0, 100.0)
+            .theme(&*theme)
+            .disabled(true)
+            .build();
+
+        let mut slider_focus = slider(&self.slider_focused_value)
+            .key("slider-focused")
+            .range(0.0, 100.0)
+            .theme(&*theme)
+            .focused(true)
+            .pressed(interaction.focused_pressed)
+            .hovered(interaction.focused_hovered);
+        if let Some(p) = interaction.focused_press_progress {
+            slider_focus = slider_focus.press_progress(p);
+        }
+        let slider_focused_demo = slider_focus.build();
+
+        let sliders_section = vstack([
+            label("Sliders")
+                .font_size(16.0)
+                .color(text_primary)
+                .build(),
+            hstack([
+                slider_label,
+                View::new()
+                    .style(Style::new().width_fill())
+                    .child(slider_interactive),
+            ])
+            .gap(12.0)
+            .build(),
+            hstack([
+                label("Disabled:")
+                    .font_size(13.0)
+                    .color(text_secondary)
+                    .build(),
+                View::new()
+                    .style(Style::new().width_fill())
+                    .child(slider_disabled_demo),
+            ])
+            .gap(12.0)
+            .build(),
+            hstack([
+                label("Focused:")
+                    .font_size(13.0)
+                    .color(text_secondary)
+                    .build(),
+                View::new()
+                    .style(Style::new().width_fill())
+                    .child(slider_focused_demo),
+            ])
+            .gap(12.0)
+            .build(),
+        ])
+        .gap(8.0)
+        .build();
+
         let instructions = vstack([
-            label("Tab / Arrow keys: Navigate")
+            label("Tab / Arrow keys: Navigate  |  Enter / Space: Activate")
                 .font_size(13.0)
                 .color(text_secondary)
                 .build(),
-            label("Enter / Space: Activate")
-                .font_size(13.0)
-                .color(text_secondary)
-                .build(),
-            label("D: Toggle dark mode")
+            label("D: Toggle dark mode  |  Drag sliders with mouse")
                 .font_size(13.0)
                 .color(text_secondary)
                 .build(),
@@ -323,7 +418,9 @@ impl App {
             title,
             hstack([btn1, btn2, btn3, btn4]).gap(12.0).build(),
             hstack([btn5]).build(),
-            spacer().min(16.0).into(),
+            spacer().min(8.0).into(),
+            sliders_section,
+            spacer().min(8.0).into(),
             counter,
             spacer().into(),
             instructions,
@@ -336,14 +433,24 @@ impl App {
     }
 
     fn rebuild_ui(&mut self) {
-        let (width, height) = {
+        let (width, height, interaction) = {
             let Some(renderer) = &self.renderer else {
                 return;
             };
-            renderer.size()
+            let state = renderer.interaction_state();
+            let hovered = state.hovered();
+            let interaction = SliderInteraction {
+                main_pressed: state.is_pressed("slider-main"),
+                main_hovered: hovered.is_some_and(|k| k == "slider-main"),
+                focused_pressed: state.is_pressed("slider-focused"),
+                focused_hovered: hovered.is_some_and(|k| k == "slider-focused"),
+                main_press_progress: state.get_animation("slider-main").map(|a| a.pressed.current),
+                focused_press_progress: state.get_animation("slider-focused").map(|a| a.pressed.current),
+            };
+            (renderer.size().0, renderer.size().1, interaction)
         };
 
-        let (view, button_keys) = self.build_ui();
+        let (view, button_keys) = self.build_ui(&interaction);
 
         // Use set_root on existing tree to preserve state (like captured_view for drags)
         // Only create a new tree if none exists
@@ -373,6 +480,9 @@ impl App {
             eprintln!("Layout error: {e}");
             return;
         }
+
+        // Register slider animations so pressed spring progress is available
+        renderer.interaction_state_mut().init_animations_from_tree(tree, Transition::SNAPPY);
 
         // Restore focus state using InteractionContext (keys instead of ViewIds)
         if let Some(idx) = self.focus_index {
@@ -444,20 +554,67 @@ impl App {
     }
 
     fn check_state_changes(&mut self) {
-        // Check if signals changed (simple version - always rebuild for now)
-        // In a real app, you'd use Effect to track this
+        // Check if signals or interaction state changed
         let current_count = self.click_count.get_untracked();
         let current_dark = self.dark_mode.get_untracked();
+        let current_slider = self.slider_value.get_untracked();
+        let current_disabled_slider = self.slider_disabled_value.get_untracked();
+        let current_focused_slider = self.slider_focused_value.get_untracked();
+
+        // Also check interaction state for slider visual changes
+        let (current_any_pressed, current_hovered_key) =
+            if let Some(renderer) = &self.renderer {
+                let state = renderer.interaction_state();
+                let any_pressed = state.is_pressed("slider-main")
+                    || state.is_pressed("slider-focused");
+                let hovered = state.hovered().map(|k| k.to_owned());
+                (any_pressed, hovered)
+            } else {
+                (false, None)
+            };
 
         // Store last values to detect changes
         static mut LAST_COUNT: u32 = 0;
         static mut LAST_DARK: bool = true;
+        static mut LAST_SLIDER: f32 = 50.0;
+        static mut LAST_DISABLED_SLIDER: f32 = 30.0;
+        static mut LAST_FOCUSED_SLIDER: f32 = 60.0;
+        static mut LAST_ANY_PRESSED: bool = false;
+        static mut LAST_HOVERED: Option<String> = None;
 
         unsafe {
-            if current_count != LAST_COUNT || current_dark != LAST_DARK {
+            if current_count != LAST_COUNT
+                || current_dark != LAST_DARK
+                || current_slider != LAST_SLIDER
+                || current_disabled_slider != LAST_DISABLED_SLIDER
+                || current_focused_slider != LAST_FOCUSED_SLIDER
+                || current_any_pressed != LAST_ANY_PRESSED
+                || current_hovered_key != LAST_HOVERED
+            {
                 LAST_COUNT = current_count;
                 LAST_DARK = current_dark;
+                LAST_SLIDER = current_slider;
+                LAST_DISABLED_SLIDER = current_disabled_slider;
+                LAST_FOCUSED_SLIDER = current_focused_slider;
+                LAST_ANY_PRESSED = current_any_pressed;
+                LAST_HOVERED = current_hovered_key;
                 self.needs_rebuild = true;
+            }
+        }
+
+        // Force rebuild while slider press animations are settling
+        if !self.needs_rebuild {
+            if let Some(renderer) = &self.renderer {
+                let state = renderer.interaction_state();
+                let settling = ["slider-main", "slider-focused"].iter().any(|key| {
+                    state.get_animation(key).is_some_and(|a| {
+                        (a.pressed.current - a.pressed.target).abs() > 0.001
+                            || a.pressed.velocity.abs() > 0.001
+                    })
+                });
+                if settling {
+                    self.needs_rebuild = true;
+                }
             }
         }
     }
@@ -502,6 +659,7 @@ impl ApplicationHandler for App {
         println!("  Tab/Shift+Tab: Navigate buttons");
         println!("  Enter/Space: Activate focused button");
         println!("  D: Toggle dark mode");
+        println!("  Left/Right: Adjust slider value (when no button focused)");
         println!("  Q/Escape: Quit");
     }
 
@@ -538,10 +696,21 @@ impl ApplicationHandler for App {
                         self.cycle_focus(true);
                     }
                     PhysicalKey::Code(KeyCode::ArrowRight | KeyCode::ArrowDown) if pressed => {
-                        self.cycle_focus(true);
+                        if self.focus_index.is_some() {
+                            self.cycle_focus(true);
+                        } else {
+                            // Adjust slider when no button is focused
+                            self.slider_value.update(|v| *v = (*v + 2.0).min(100.0));
+                            self.needs_rebuild = true;
+                        }
                     }
                     PhysicalKey::Code(KeyCode::ArrowLeft | KeyCode::ArrowUp) if pressed => {
-                        self.cycle_focus(false);
+                        if self.focus_index.is_some() {
+                            self.cycle_focus(false);
+                        } else {
+                            self.slider_value.update(|v| *v = (*v - 2.0).max(0.0));
+                            self.needs_rebuild = true;
+                        }
                     }
                     PhysicalKey::Code(KeyCode::Space | KeyCode::Enter) => {
                         if pressed {

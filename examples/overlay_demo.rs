@@ -134,7 +134,7 @@ impl App {
             })
             // .backdrop(ModalBackdrop::Scrim(Color::BLACK.with_alpha(0.5)))
             .backdrop(ModalBackdrop::Blur {
-                radius: 16.0,
+                radius: 4.0,
                 tint: Some(Color::BLACK.with_alpha(0.5)),
             })
             .dismiss_on_escape(true)
