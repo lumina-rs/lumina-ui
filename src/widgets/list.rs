@@ -48,7 +48,7 @@ use lumina::{
 };
 
 #[cfg(feature = "a11y")]
-use lumina::Role;
+use lumina::{AccessibilityAttrs, Role};
 
 use crate::theme::{frosted_palette, obsidian_palette, Theme};
 
@@ -700,6 +700,8 @@ struct AxisState {
     last_input_time: f32,
     /// When this axis state was created (for timestamp calculation).
     start_time: Instant,
+    /// Target offset for animated scroll-to (None = no animation in progress).
+    scroll_target: Option<f32>,
 }
 
 impl Default for AxisState {
@@ -712,6 +714,7 @@ impl Default for AxisState {
             sample_count: 0,
             last_input_time: 0.0,
             start_time: Instant::now(),
+            scroll_target: None,
         }
     }
 }
@@ -749,6 +752,8 @@ impl AxisState {
     /// estimate velocity or apply our own momentum. For mouse wheel events,
     /// we estimate velocity for custom momentum physics.
     fn apply_delta(&mut self, delta: f32, precise: bool, max_scroll: f32, viewport_size: f32) {
+        // User interaction cancels any in-progress animated scroll
+        self.scroll_target = None;
         let now = self.current_time();
 
         // Calculate overscroll amount (negative = past top, positive = past bottom)
@@ -875,6 +880,22 @@ impl AxisState {
         // Calculate actual dt from real time (more accurate than passed dt)
         let dt = 1.0 / 240.0; // Fixed physics rate for now
 
+        // Animated scroll-to target takes priority over everything else
+        if let Some(target) = self.scroll_target {
+            // Smooth spring animation toward target
+            // stiffness=200, damping=1.0 gives a ~0.35s smooth ease-out (Apple-like)
+            (self.offset, self.velocity) =
+                spring_step(self.offset, self.velocity, target, 200.0, 1.0, dt);
+
+            // Settle when close enough
+            if (self.offset - target).abs() < 0.5 && self.velocity.abs() < 0.5 {
+                self.offset = target;
+                self.velocity = 0.0;
+                self.scroll_target = None;
+            }
+            return;
+        }
+
         // Check if we're past bounds (for rubber-banding)
         let bounce_target = if self.offset < 0.0 {
             Some(0.0)
@@ -954,6 +975,8 @@ impl PartialEq for ScrollState {
             && (self.vertical.velocity - other.vertical.velocity).abs() < 0.1
             && (self.horizontal.offset - other.horizontal.offset).abs() < 0.001
             && (self.horizontal.velocity - other.horizontal.velocity).abs() < 0.1
+            && self.vertical.scroll_target == other.vertical.scroll_target
+            && self.horizontal.scroll_target == other.horizontal.scroll_target
     }
 }
 
@@ -1160,19 +1183,42 @@ impl ScrollState {
         );
     }
 
-    /// Scrolls to ensure an item is visible.
+    /// Scrolls to ensure an item is visible (instant).
     pub fn scroll_to_item(&mut self, index: usize, item_height: f32, viewport_height: f32) {
+        self.scroll_to_item_ex(index, item_height, viewport_height, false);
+    }
+
+    /// Scrolls to ensure an item is visible, optionally with smooth animation.
+    ///
+    /// When `animated` is true, the scroll uses spring physics for a smooth
+    /// transition (Apple-style). When false, the scroll is instant.
+    pub fn scroll_to_item_ex(
+        &mut self,
+        index: usize,
+        item_height: f32,
+        viewport_height: f32,
+        animated: bool,
+    ) {
         let item_top = index as f32 * item_height;
         let item_bottom = item_top + item_height;
 
-        if item_top < self.vertical.offset {
-            self.vertical.offset = item_top;
-            self.vertical.velocity = 0.0;
-            self.vertical.clear_samples();
+        let target = if item_top < self.vertical.offset {
+            Some(item_top)
         } else if item_bottom > self.vertical.offset + viewport_height {
-            self.vertical.offset = item_bottom - viewport_height;
-            self.vertical.velocity = 0.0;
-            self.vertical.clear_samples();
+            Some(item_bottom - viewport_height)
+        } else {
+            None // Already visible
+        };
+
+        if let Some(target) = target {
+            if animated {
+                self.vertical.scroll_target = Some(target);
+            } else {
+                self.vertical.offset = target;
+                self.vertical.velocity = 0.0;
+                self.vertical.clear_samples();
+                self.vertical.scroll_target = None;
+            }
         }
     }
 }
@@ -1441,6 +1487,31 @@ impl ScrollController {
         let mut state = self.scroll.get();
         state.set_offset(clamped);
         self.scroll.set(state);
+    }
+
+    /// Scrolls to ensure the item at the given index is visible (instant).
+    ///
+    /// If the item is already visible, this is a no-op. Otherwise, scrolls
+    /// the minimum amount needed to bring the item into view.
+    ///
+    /// # Arguments
+    /// * `index` - Zero-based index of the item
+    /// * `item_height` - Height of each item in pixels
+    pub fn scroll_to_item(&mut self, index: usize, item_height: f32) {
+        let mut state = self.scroll.get();
+        state.scroll_to_item(index, item_height, self.viewport_height);
+        self.scroll.set(state);
+        self.needs_rebuild = true;
+    }
+
+    /// Scrolls to ensure the item at the given index is visible, with smooth animation.
+    ///
+    /// Uses spring physics for an Apple-style smooth scroll transition.
+    pub fn scroll_to_item_animated(&mut self, index: usize, item_height: f32) {
+        let mut state = self.scroll.get();
+        state.scroll_to_item_ex(index, item_height, self.viewport_height, true);
+        self.scroll.set(state);
+        self.needs_rebuild = true;
     }
 
     /// Sets the horizontal scroll offset directly (stops any momentum).
@@ -1888,6 +1959,7 @@ where
         };
 
         // Build visible items
+        let total_items = self.items.len();
         let visible = self.visible_range(scroll_offset);
         let items: Vec<View> = visible
             .map(|i| {
@@ -1953,7 +2025,12 @@ where
 
                 #[cfg(feature = "a11y")]
                 {
-                    item_view = item_view.role(Role::ListItem);
+                    item_view = item_view.accessibility(
+                        AccessibilityAttrs::new()
+                            .role(Role::ListItem)
+                            .label(format!("item {} of {}", i + 1, total_items))
+                            .selected(is_selected),
+                    );
                 }
 
                 item_view
@@ -2074,7 +2151,9 @@ where
 
         #[cfg(feature = "a11y")]
         {
-            outer = outer.role(Role::List).label("List");
+            outer = outer
+                .role(Role::List)
+                .label(format!("List, {} items", total_items));
         }
 
         // Add scrollbar if enabled
@@ -2222,5 +2301,50 @@ mod tests {
         let items = make_items(100);
         let view = list_view(&items, |data, _| View::new().text(data)).build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn scroll_controller_scroll_to_item() {
+        let mut controller = ScrollController::new(200.0, 4400.0);
+
+        // Item 50 at height 44.0 is at y=2200, well below viewport (0..200)
+        controller.scroll_to_item(50, 44.0);
+        let offset = controller.offset();
+        // Item bottom = 50*44 + 44 = 2244, viewport = 200
+        // Expected offset = 2244 - 200 = 2044
+        assert!(
+            (offset - 2044.0).abs() < 1.0,
+            "Expected offset ~2044, got {}",
+            offset
+        );
+
+        // Item 0 should scroll back to top
+        controller.scroll_to_item(0, 44.0);
+        assert!(
+            controller.offset().abs() < 1.0,
+            "Expected offset ~0, got {}",
+            controller.offset()
+        );
+
+        // Item already visible should not change offset
+        controller.scroll_to_item(2, 44.0); // item at y=88..132, viewport 0..200
+        assert!(
+            controller.offset().abs() < 1.0,
+            "Visible item should not change offset, got {}",
+            controller.offset()
+        );
+    }
+
+    #[test]
+    fn scroll_state_scroll_to_item_visible_noop() {
+        let mut scroll = ScrollState::at(100.0);
+        // Item 3 at height 40: y=120..160. Viewport at offset 100 shows 100..400.
+        // Item is visible, so no change.
+        scroll.scroll_to_item(3, 40.0, 300.0);
+        assert!(
+            (scroll.offset() - 100.0).abs() < 0.01,
+            "offset should stay at 100, got {}",
+            scroll.offset()
+        );
     }
 }

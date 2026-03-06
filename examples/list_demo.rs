@@ -62,6 +62,7 @@ struct App {
     // State tracking for rebuild detection
     last_selection_count: usize,
     dark_mode_changed: bool,
+    animated_scroll: bool,
 }
 
 impl App {
@@ -84,6 +85,7 @@ impl App {
             start_time: Instant::now(),
             last_selection_count: 0,
             dark_mode_changed: false,
+            animated_scroll: true,
         }
     }
 
@@ -157,6 +159,13 @@ impl App {
                 .font_size(12.0)
                 .color(text_secondary)
                 .build(),
+            label(&format!(
+                "T: Top | B: Bottom | G: Item 5000 | S: Toggle animation [{}]",
+                if self.animated_scroll { "smooth" } else { "instant" }
+            ))
+            .font_size(12.0)
+            .color(text_secondary)
+            .build(),
         ])
         .gap(2.0)
         .build();
@@ -271,6 +280,36 @@ impl ApplicationHandler for App {
                             self.dark_mode.update(|d| *d = !*d);
                             self.dark_mode_changed = true;
                         }
+                        PhysicalKey::Code(KeyCode::KeyS) if !event.repeat => {
+                            self.animated_scroll = !self.animated_scroll;
+                            println!(
+                                "Scroll animation: {}",
+                                if self.animated_scroll { "smooth" } else { "instant" }
+                            );
+                            self.rebuild_ui();
+                        }
+                        PhysicalKey::Code(KeyCode::KeyT) => {
+                            if self.animated_scroll {
+                                self.scroll.scroll_to_item_animated(0, ITEM_HEIGHT);
+                            } else {
+                                self.scroll.scroll_to_item(0, ITEM_HEIGHT);
+                            }
+                        }
+                        PhysicalKey::Code(KeyCode::KeyB) => {
+                            if self.animated_scroll {
+                                self.scroll
+                                    .scroll_to_item_animated(ITEM_COUNT - 1, ITEM_HEIGHT);
+                            } else {
+                                self.scroll.scroll_to_item(ITEM_COUNT - 1, ITEM_HEIGHT);
+                            }
+                        }
+                        PhysicalKey::Code(KeyCode::KeyG) => {
+                            if self.animated_scroll {
+                                self.scroll.scroll_to_item_animated(5000, ITEM_HEIGHT);
+                            } else {
+                                self.scroll.scroll_to_item(5000, ITEM_HEIGHT);
+                            }
+                        }
                         _ => {}
                     }
                 }
@@ -317,6 +356,8 @@ impl ApplicationHandler for App {
 
                 let alpha = self.engine.interpolation_alpha();
                 let time = self.start_time.elapsed().as_secs_f32();
+                let (w, h) = renderer.size();
+                let _ = renderer.layout_view_tree(tree, w as f32, h as f32);
                 let _ = renderer
                     .frame(clear_color, time)
                     .map(|frame| frame.animated_clipped_view_tree(tree, alpha).present());

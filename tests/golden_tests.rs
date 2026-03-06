@@ -42,6 +42,10 @@ const WIDGET_HEIGHT: u32 = 200;
 const LAYOUT_WIDTH: u32 = 600;
 const LAYOUT_HEIGHT: u32 = 300;
 
+/// Test dimensions for list widget scenes.
+const LIST_WIDTH: u32 = 400;
+const LIST_HEIGHT: u32 = 260;
+
 // =============================================================================
 // Button Tests
 // =============================================================================
@@ -272,6 +276,86 @@ fn layout_form() {
     assert!(
         result.matches,
         "Golden image mismatch for 'layout_form': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
+// List Tests
+// =============================================================================
+
+#[test]
+fn list_basic() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(LIST_WIDTH, LIST_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::list_basic();
+    let result = harness.render_and_compare("list_basic", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'list_basic': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn list_with_selection() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(LIST_WIDTH, LIST_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::list_with_selection();
+    let result = harness.render_and_compare("list_with_selection", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'list_with_selection': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn list_striped() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(LIST_WIDTH, LIST_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::list_striped();
+    let result = harness.render_and_compare("list_striped", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'list_striped': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn list_dark() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(LIST_WIDTH, LIST_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::list_dark();
+    let result = harness.render_and_compare("list_dark", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'list_dark': {:.2}% different ({} pixels, max error: {})",
         result.diff_percentage(),
         result.differing_pixels,
         result.max_error

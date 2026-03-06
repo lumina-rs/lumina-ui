@@ -245,9 +245,9 @@ lumina-ui implementation:
 - [x] **Demo**: `examples/overlay_demo.rs` - modal with scrim over background content
 - [x] **Tests**: 17 unit tests for types, options, and manager behavior
 
-### Phase 3.8: Virtualized List
+### Phase 3.8: Virtualized List ✅
 **Goal**: Efficient list for large datasets with multi-selection.
-**Status**: Core Complete, Polish Remaining
+**Status**: Complete
 
 - [x] **ListView widget**: `list_view(items, render_fn)` with builder pattern
 - [x] **Virtualization**: Only renders visible items + 2-item buffer
@@ -256,11 +256,9 @@ lumina-ui implementation:
 - [x] **Keyboard navigation**: Arrow keys, Page Up/Down, Home/End, Cmd+A, Escape
 - [x] **Theme support**: Dark/light mode with selection highlighting
 - [x] **Demo**: `examples/list_demo.rs` with 10,000 items
-
-Remaining:
-- [ ] **Accessibility**: Screen reader roles and labels (Role::List, Role::ListItem, position-in-set)
-- [ ] **Golden image tests**: Visual regression tests for list states
-- [ ] **Scroll-to-item API**: `scroll_to(item_id)` for programmatic scrolling
+- [x] **Accessibility**: `Role::List` with item count label, `Role::ListItem` with position labels and `selected` state
+- [x] **Golden image tests**: 4 visual regression tests (basic, selection, striped, dark)
+- [x] **Scroll-to-item API**: `ScrollState::scroll_to_item(index)` and `ScrollController::scroll_to_item(index, item_height)`
 
 ### Phase 3.9: Builder-Critical Widgets
 **Goal**: Widgets required for the UI builder application.

@@ -3,9 +3,11 @@
 //! Each scene creates a View that can be rendered and compared against
 //! a golden reference image.
 
-use lumina::View;
-use lumina_ui::layout::{hstack, vstack, spacer};
-use lumina_ui::widgets::{button, ButtonVariant};
+use lumina::{Signal, Style, View};
+use lumina_ui::layout::{hstack, vstack, spacer, label};
+use lumina_ui::widgets::{
+    button, list_view, ButtonVariant, ListItem, ScrollState, SelectionState,
+};
 
 // =============================================================================
 // Button Scenes
@@ -162,6 +164,82 @@ pub fn layout_form() -> View {
     .padding(16.0)
     .gap(16.0)
     .build()
+}
+
+// =============================================================================
+// List Scenes
+// =============================================================================
+
+fn make_list_items(count: usize) -> Vec<ListItem<String>> {
+    (0..count)
+        .map(|i| ListItem::new(i as u64, format!("Item {}", i)))
+        .collect()
+}
+
+/// Basic list with 8 items, no selection.
+pub fn list_basic() -> View {
+    let items = make_list_items(8);
+    list_view(&items, |data, _selected| {
+        label(data).build()
+    })
+    .viewport_height(200.0)
+    .item_height(32.0)
+    .build()
+}
+
+/// List with items 1 and 3 selected.
+pub fn list_with_selection() -> View {
+    let items = make_list_items(8);
+    let selection = Signal::new({
+        let mut s = SelectionState::new();
+        s.select_single(1);
+        s.toggle(3);
+        s
+    });
+    list_view(&items, |data, selected| {
+        label(data)
+            .color(if selected {
+                lumina::Color::WHITE
+            } else {
+                lumina::Color::BLACK
+            })
+            .build()
+    })
+    .selection(selection)
+    .viewport_height(200.0)
+    .item_height(32.0)
+    .build()
+}
+
+/// List with alternating row stripes.
+pub fn list_striped() -> View {
+    let items = make_list_items(8);
+    list_view(&items, |data, _selected| {
+        label(data).build()
+    })
+    .striped(true)
+    .viewport_height(200.0)
+    .item_height(32.0)
+    .build()
+}
+
+/// List in dark theme.
+pub fn list_dark() -> View {
+    let items = make_list_items(8);
+    // Wrap in a dark background
+    View::new()
+        .style(Style::new().background(lumina::Color::new(0.1, 0.1, 0.12, 1.0)))
+        .child(
+            list_view(&items, |data, _selected| {
+                label(data)
+                    .color(lumina::Color::new(0.9, 0.9, 0.9, 1.0))
+                    .build()
+            })
+            .dark()
+            .viewport_height(200.0)
+            .item_height(32.0)
+            .build(),
+        )
 }
 
 // =============================================================================

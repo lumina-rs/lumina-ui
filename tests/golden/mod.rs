@@ -30,7 +30,6 @@ pub mod scenes;
 use std::env;
 use std::path::{Path, PathBuf};
 
-use lumina::backend::buffers::QuadInstance;
 use lumina::backend::headless::{HeadlessConfig, HeadlessContext, HeadlessError};
 use lumina::layout::ViewTree;
 use lumina::testing::{ComparisonResult, GoldenTest, GoldenTestError};
@@ -127,9 +126,8 @@ impl WidgetTestHarness {
         name: &str,
         view: View,
     ) -> Result<ComparisonResult, WidgetTestError> {
-        let quads = self.view_to_quads(view)?;
-        self.context.render(&quads, clear_color());
-        let pixels = self.context.read_pixels();
+        let tree = self.view_to_tree(view)?;
+        let pixels = self.context.render_view_tree(&tree, clear_color());
 
         let result = self.golden.compare(name, &pixels, self.width, self.height)?;
         Ok(result)
@@ -144,20 +142,20 @@ impl WidgetTestHarness {
         name: &str,
         view: View,
     ) -> Result<(), WidgetTestError> {
-        let quads = self.view_to_quads(view)?;
-        self.context.render(&quads, clear_color());
-        let pixels = self.context.read_pixels();
+        let tree = self.view_to_tree(view)?;
+        let pixels = self.context.render_view_tree(&tree, clear_color());
 
         self.golden.update_golden(name, &pixels, self.width, self.height)?;
         Ok(())
     }
 
-    /// Converts a View to QuadInstances via ViewTree layout.
-    fn view_to_quads(&self, view: View) -> Result<Vec<QuadInstance>, WidgetTestError> {
-        let mut tree = ViewTree::new(view);
+    /// Converts a View into a laid-out ViewTree.
+    fn view_to_tree(&self, view: View) -> Result<ViewTree, WidgetTestError> {
+        let mut tree = ViewTree::new(view)
+            .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
         tree.compute_layout(self.width as f32, self.height as f32)
             .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
-        Ok(tree.generate_quads())
+        Ok(tree)
     }
 
     /// Returns the dimensions of the render target.
