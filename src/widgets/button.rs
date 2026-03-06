@@ -94,6 +94,9 @@ struct ButtonThemeColors {
 
     // Whether this is a dark theme (affects some calculations)
     is_dark: bool,
+
+    // Font family
+    font_family: String,
 }
 
 impl ButtonThemeColors {
@@ -138,6 +141,7 @@ impl ButtonThemeColors {
             disabled_bg: button.disabled_background.unwrap_or(colors.disabled),
             disabled_text: button.disabled_text.unwrap_or(colors.text_secondary),
             is_dark,
+            font_family: theme.font_family().to_string(),
         }
     }
 }
@@ -393,6 +397,7 @@ impl Button {
             .text(&self.label)
             .font_size(FONT_SIZE)
             .line_height(FONT_SIZE * 1.2)
+            .font_family(&self.colors.font_family)
             .text_color(text_color)
             .text_centered()
             .text_overflow(self.overflow)
@@ -406,6 +411,7 @@ impl Button {
             .text(&self.label)
             .font_size(FONT_SIZE)
             .line_height(FONT_SIZE * 1.2)
+            .font_family(&self.colors.font_family)
             .text_color(text_color)
             .text_centered()
             .text_overflow(self.overflow);
@@ -760,6 +766,17 @@ mod tests {
         let view = button("Overflow")
             .overflow(TextOverflow::Ellipsis)
             .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn button_theme_sets_font_family() {
+        let frosted = crate::theme::FrostedTheme::new();
+        let view = button("Test").theme(&frosted).build();
+        let _ = view.id();
+
+        let obsidian = crate::theme::ObsidianTheme::new();
+        let view = button("Test").theme(&obsidian).build();
         let _ = view.id();
     }
 }

@@ -56,6 +56,7 @@ struct CheckboxThemeColors {
     border_width: f32,
     label_gap: f32,
     font_size: f32,
+    font_family: String,
 }
 
 impl CheckboxThemeColors {
@@ -77,6 +78,7 @@ impl CheckboxThemeColors {
             border_width: cb.border_width,
             label_gap: cb.label_gap,
             font_size: cb.font_size,
+            font_family: theme.font_family().to_string(),
         }
     }
 }
@@ -203,6 +205,7 @@ impl Checkbox {
             .text(&self.label)
             .font_size(tc.font_size)
             .line_height(tc.font_size * 1.4)
+            .font_family(&tc.font_family)
             .text_color(label_color);
 
         // Container row
@@ -357,5 +360,16 @@ mod tests {
         let light_lum = 0.2126 * light.unchecked_bg.r + 0.7152 * light.unchecked_bg.g + 0.0722 * light.unchecked_bg.b;
         let dark_lum = 0.2126 * dark.unchecked_bg.r + 0.7152 * dark.unchecked_bg.g + 0.0722 * dark.unchecked_bg.b;
         assert!(light_lum > dark_lum, "Light bg should be brighter");
+    }
+
+    #[test]
+    fn checkbox_theme_sets_font_family() {
+        let frosted = crate::theme::FrostedTheme::new();
+        let view = checkbox(true, "Frosted").theme(&frosted).build();
+        let _ = view.id();
+
+        let obsidian = ObsidianTheme::new();
+        let view = checkbox(false, "Obsidian").theme(&obsidian).build();
+        let _ = view.id();
     }
 }

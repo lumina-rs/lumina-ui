@@ -61,6 +61,30 @@ use std::rc::Rc;
 use lumina::{Color, Signal};
 
 // =============================================================================
+// Platform Font Detection
+// =============================================================================
+
+/// Returns the system UI font family for the current platform.
+///
+/// - **macOS**: `.AppleSystemUIFont` (San Francisco)
+/// - **Windows**: `Segoe UI`
+/// - **Linux/other**: `sans-serif`
+pub fn system_font_family() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        ".AppleSystemUIFont"
+    }
+    #[cfg(target_os = "windows")]
+    {
+        "Segoe UI"
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        "sans-serif"
+    }
+}
+
+// =============================================================================
 // Theme Context (Runtime Switching)
 // =============================================================================
 
@@ -931,6 +955,27 @@ pub trait Theme {
     // Convenience Methods (with defaults)
     // =========================================================================
 
+    /// Font family name for widget text.
+    ///
+    /// Returns the preferred font family for the current platform. Widgets use
+    /// this when creating text views to ensure consistent typography.
+    ///
+    /// The default picks the platform's system UI font:
+    /// - **macOS**: `.AppleSystemUIFont` (San Francisco)
+    /// - **Windows**: `Segoe UI`
+    /// - **Linux**: `sans-serif` (typically Cantarell, Noto Sans, or Ubuntu)
+    ///
+    /// Override this in custom themes to use a specific typeface:
+    ///
+    /// ```ignore
+    /// fn font_family(&self) -> &str {
+    ///     "Inter"
+    /// }
+    /// ```
+    fn font_family(&self) -> &str {
+        system_font_family()
+    }
+
     /// Base font size in logical pixels.
     fn font_size(&self) -> f32 {
         14.0
@@ -1331,5 +1376,51 @@ mod tests {
         ctx.set(ObsidianTheme::new());
         let theme = ctx.get();
         let _colors = theme.colors();
+    }
+
+    #[test]
+    fn system_font_family_returns_nonempty() {
+        let family = system_font_family();
+        assert!(!family.is_empty(), "system_font_family() should not be empty");
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn system_font_family_on_macos() {
+        assert_eq!(
+            system_font_family(),
+            ".AppleSystemUIFont",
+            "On macOS, system font should be .AppleSystemUIFont"
+        );
+    }
+
+    #[test]
+    fn default_theme_font_family() {
+        let theme = DefaultTheme::new();
+        assert_eq!(
+            theme.font_family(),
+            system_font_family(),
+            "DefaultTheme should use system_font_family()"
+        );
+    }
+
+    #[test]
+    fn frosted_theme_font_family() {
+        let theme = FrostedTheme::new();
+        assert_eq!(
+            theme.font_family(),
+            system_font_family(),
+            "FrostedTheme should use system_font_family()"
+        );
+    }
+
+    #[test]
+    fn obsidian_theme_font_family() {
+        let theme = ObsidianTheme::new();
+        assert_eq!(
+            theme.font_family(),
+            system_font_family(),
+            "ObsidianTheme should use system_font_family()"
+        );
     }
 }

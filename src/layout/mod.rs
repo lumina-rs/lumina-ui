@@ -399,6 +399,7 @@ pub struct Label {
     line_height: Option<f32>,
     centered: bool,
     overflow: TextOverflow,
+    font_family: Option<String>,
 }
 
 impl Label {
@@ -411,6 +412,7 @@ impl Label {
             line_height: None,
             centered: false,
             overflow: TextOverflow::Clip,
+            font_family: None,
         }
     }
 
@@ -471,6 +473,12 @@ impl Label {
         self
     }
 
+    /// Sets the font family.
+    pub fn font_family(mut self, family: impl Into<String>) -> Self {
+        self.font_family = Some(family.into());
+        self
+    }
+
     /// Builds the label as a View.
     pub fn build(self) -> View {
         // Default line height to 1.2x font size for tight layout
@@ -481,6 +489,10 @@ impl Label {
             .font_size(self.font_size)
             .line_height(line_height)
             .text_overflow(self.overflow);
+
+        if let Some(family) = &self.font_family {
+            view = view.font_family(family);
+        }
 
         if let Some(color) = self.color {
             view = view.text_color(color);
@@ -713,6 +725,18 @@ mod tests {
     #[test]
     fn label_overflow() {
         let view = label("Ellipsis").overflow(TextOverflow::Ellipsis).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn label_with_font_family() {
+        let view = label("text").font_family("Inter").build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn label_without_font_family() {
+        let view = label("text").build();
         let _ = view.id();
     }
 }

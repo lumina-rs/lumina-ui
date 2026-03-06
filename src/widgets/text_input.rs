@@ -217,6 +217,7 @@ struct TextInputThemeData {
     font_size: f32,
     focus_ring_width: f32,
     focus_ring_color: Color,
+    font_family: String,
 }
 
 impl TextInputThemeData {
@@ -243,6 +244,7 @@ impl TextInputThemeData {
             font_size: ti.font_size,
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
+            font_family: theme.font_family().to_string(),
         }
     }
 }
@@ -396,6 +398,7 @@ impl TextInput {
             vec![View::new()
                 .text(&placeholder)
                 .font_size(td.font_size)
+                .font_family(&td.font_family)
                 .style(
                     Style::new()
                         .text_color(td.placeholder_color)
@@ -431,6 +434,7 @@ impl TextInput {
                         View::new()
                             .text(pre_sel)
                             .font_size(td.font_size)
+                            .font_family(&td.font_family)
                             .style(text_style.clone()),
                     );
                 }
@@ -441,6 +445,7 @@ impl TextInput {
                         View::new()
                             .text(selected)
                             .font_size(td.font_size)
+                            .font_family(&td.font_family)
                             .style(
                                 text_style
                                     .clone()
@@ -469,6 +474,7 @@ impl TextInput {
                         View::new()
                             .text(post_sel)
                             .font_size(td.font_size)
+                            .font_family(&td.font_family)
                             .style(text_style.clone()),
                     );
                 }
@@ -479,6 +485,7 @@ impl TextInput {
                         View::new()
                             .text(before)
                             .font_size(td.font_size)
+                            .font_family(&td.font_family)
                             .style(text_style.clone()),
                     );
                 }
@@ -502,6 +509,7 @@ impl TextInput {
                         View::new()
                             .text(after)
                             .font_size(td.font_size)
+                            .font_family(&td.font_family)
                             .style(text_style.clone()),
                     );
                 }
@@ -1060,6 +1068,23 @@ mod tests {
         let _view = text_input(&state)
             .key("test")
             .theme(&crate::theme::ObsidianTheme::new())
+            .build(&ctx());
+    }
+
+    #[test]
+    fn text_input_theme_sets_font_family() {
+        let state = TextFieldState::new("hello");
+
+        let frosted = crate::theme::FrostedTheme::new();
+        let _view = text_input(&state)
+            .key("frosted")
+            .theme(&frosted)
+            .build(&ctx());
+
+        let obsidian = crate::theme::ObsidianTheme::new();
+        let _view = text_input(&state)
+            .key("obsidian")
+            .theme(&obsidian)
             .build(&ctx());
     }
 }
