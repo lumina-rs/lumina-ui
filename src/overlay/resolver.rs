@@ -104,6 +104,13 @@ impl StandardResolver {
         }
     }
 
+    /// Sets the currently hovered view ID for tooltip tracking.
+    ///
+    /// Call this before layout to update hover state for tooltips.
+    pub fn set_hovered(&self, view_id: Option<ViewId>) {
+        *self.hovered_view.borrow_mut() = view_id;
+    }
+
     /// Resolves a modal registration into an overlay layer.
     fn resolve_modal(
         &self,
@@ -290,9 +297,6 @@ impl OverlayResolver for StandardResolver {
         viewport: (f32, f32),
     ) -> Vec<OverlayLayer> {
         let mut layers = Vec::new();
-
-        // Update hovered view from tree
-        *self.hovered_view.borrow_mut() = tree.hovered();
 
         // We need a double reference: &mut &mut dyn TextMeasurer
         // because compute_layout_with_text takes &mut M where M: TextMeasurer,

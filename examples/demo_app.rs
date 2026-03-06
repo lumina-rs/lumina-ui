@@ -18,7 +18,7 @@ use std::time::Instant;
 
 use lumina::{
     CursorStyle, Engine, EventResult, PointerEvent, Renderer, Signal, Style, StyleOverride,
-    Transition, View, ViewId, ViewTree,
+    Transition, View, ViewTree,
 };
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::{frosted_palette, obsidian_palette};
@@ -194,8 +194,8 @@ struct App {
     engine: Engine,
     view_tree: Option<ViewTree>,
 
-    // Button IDs for Tab focus cycling
-    button_ids: Vec<ViewId>,
+    // Button keys for Tab focus cycling
+    button_keys: Vec<&'static str>,
     focus_index: Option<usize>,
 
     // Reactive state
@@ -214,7 +214,7 @@ impl App {
             renderer: None,
             engine: Engine::new(240), // 240Hz physics for smooth animations
             view_tree: None,
-            button_ids: Vec::new(),
+            button_keys: Vec::new(),
             focus_index: None,
             click_count: Signal::new(0),
             dark_mode: Signal::new(true), // Default to dark mode
@@ -223,7 +223,7 @@ impl App {
         }
     }
 
-    fn build_ui(&self) -> (View, Vec<ViewId>) {
+    fn build_ui(&self) -> (View, Vec<&'static str>) {
         let dark_mode = self.dark_mode.get_untracked();
         let click_count_signal = self.click_count.clone();
         let dark_mode_signal = self.dark_mode.clone();
@@ -239,46 +239,56 @@ impl App {
             frosted_palette::TEXT_SECONDARY
         };
 
-        // Create buttons with click handlers
-        let btn1 = create_button("Primary", ButtonVariant::Primary, dark_mode).on_click({
-            let click_count = click_count_signal.clone();
-            move |_: &PointerEvent| {
-                click_count.update(|c| *c += 1);
-                EventResult::Consume
-            }
-        });
-        let btn2 = create_button("Secondary", ButtonVariant::Secondary, dark_mode).on_click({
-            let click_count = click_count_signal.clone();
-            move |_: &PointerEvent| {
-                click_count.update(|c| *c += 1);
-                EventResult::Consume
-            }
-        });
-        let btn3 = create_button("Ghost", ButtonVariant::Ghost, dark_mode).on_click({
-            let click_count = click_count_signal.clone();
-            move |_: &PointerEvent| {
-                click_count.update(|c| *c += 1);
-                EventResult::Consume
-            }
-        });
-        let btn4 = create_button("Danger", ButtonVariant::Danger, dark_mode).on_click({
-            let click_count = click_count_signal;
-            move |_: &PointerEvent| {
-                click_count.update(|c| *c += 1);
-                EventResult::Consume
-            }
-        });
+        // Create buttons with click handlers and stable keys for focus management
+        let btn1 = create_button("Primary", ButtonVariant::Primary, dark_mode)
+            .key("btn-primary")
+            .on_click({
+                let click_count = click_count_signal.clone();
+                move |_: &PointerEvent| {
+                    click_count.update(|c| *c += 1);
+                    EventResult::Consume
+                }
+            });
+        let btn2 = create_button("Secondary", ButtonVariant::Secondary, dark_mode)
+            .key("btn-secondary")
+            .on_click({
+                let click_count = click_count_signal.clone();
+                move |_: &PointerEvent| {
+                    click_count.update(|c| *c += 1);
+                    EventResult::Consume
+                }
+            });
+        let btn3 = create_button("Ghost", ButtonVariant::Ghost, dark_mode)
+            .key("btn-ghost")
+            .on_click({
+                let click_count = click_count_signal.clone();
+                move |_: &PointerEvent| {
+                    click_count.update(|c| *c += 1);
+                    EventResult::Consume
+                }
+            });
+        let btn4 = create_button("Danger", ButtonVariant::Danger, dark_mode)
+            .key("btn-danger")
+            .on_click({
+                let click_count = click_count_signal;
+                move |_: &PointerEvent| {
+                    click_count.update(|c| *c += 1);
+                    EventResult::Consume
+                }
+            });
 
         let theme_label = if dark_mode { "Light Mode" } else { "Dark Mode" };
-        let btn5 = create_button(theme_label, ButtonVariant::Ghost, dark_mode).on_click({
-            move |_: &PointerEvent| {
-                dark_mode_signal.update(|d| *d = !*d);
-                EventResult::Consume
-            }
-        });
+        let btn5 = create_button(theme_label, ButtonVariant::Ghost, dark_mode)
+            .key("btn-theme")
+            .on_click({
+                move |_: &PointerEvent| {
+                    dark_mode_signal.update(|d| *d = !*d);
+                    EventResult::Consume
+                }
+            });
 
-        // Capture IDs for Tab navigation
-        let button_ids = vec![btn1.id(), btn2.id(), btn3.id(), btn4.id(), btn5.id()];
+        // Button keys for Tab navigation (stable keys instead of ViewIds)
+        let button_keys = vec!["btn-primary", "btn-secondary", "btn-ghost", "btn-danger", "btn-theme"];
 
         let click_count_value = self.click_count.get_untracked();
 
@@ -322,7 +332,7 @@ impl App {
         .padding(32.0)
         .build();
 
-        (view, button_ids)
+        (view, button_keys)
     }
 
     fn rebuild_ui(&mut self) {
@@ -333,7 +343,7 @@ impl App {
             renderer.size()
         };
 
-        let (view, button_ids) = self.build_ui();
+        let (view, button_keys) = self.build_ui();
 
         // Use set_root on existing tree to preserve state (like captured_view for drags)
         // Only create a new tree if none exists
@@ -364,24 +374,25 @@ impl App {
             return;
         }
 
-        // Restore focus state (set_root preserves focus by key, but we need to update button_ids)
+        // Restore focus state using InteractionContext (keys instead of ViewIds)
         if let Some(idx) = self.focus_index {
-            if idx < button_ids.len() {
-                tree.set_focus(Some(button_ids[idx]));
-                tree.set_focus_visible(true);
+            if idx < button_keys.len() {
+                let state = renderer.interaction_state_mut();
+                state.set_focused(Some(button_keys[idx]));
+                state.set_focus_visible(true);
             }
         }
 
-        self.button_ids = button_ids;
+        self.button_keys = button_keys;
         self.needs_rebuild = false;
     }
 
     fn cycle_focus(&mut self, forward: bool) {
-        let Some(tree) = &mut self.view_tree else {
+        let Some(renderer) = &mut self.renderer else {
             return;
         };
 
-        let num_buttons = self.button_ids.len();
+        let num_buttons = self.button_keys.len();
         if num_buttons == 0 {
             return;
         }
@@ -398,33 +409,36 @@ impl App {
         };
 
         self.focus_index = Some(new_index);
-        tree.set_focus(Some(self.button_ids[new_index]));
-        tree.set_focus_visible(true);
+        let state = renderer.interaction_state_mut();
+        state.set_focused(Some(self.button_keys[new_index]));
+        state.set_focus_visible(true);
     }
 
     fn activate_focused(&mut self) {
-        let Some(tree) = &mut self.view_tree else {
+        let Some(renderer) = &mut self.renderer else {
             return;
         };
 
         if let Some(idx) = self.focus_index {
-            if idx < self.button_ids.len() {
-                tree.set_pressed(self.button_ids[idx], true);
+            if idx < self.button_keys.len() {
+                renderer.interaction_state_mut().set_pressed(self.button_keys[idx], true);
             }
         }
     }
 
     fn release_focused(&mut self) {
-        let Some(tree) = &mut self.view_tree else {
+        let (Some(tree), Some(renderer)) = (&mut self.view_tree, &mut self.renderer) else {
             return;
         };
 
         if let Some(idx) = self.focus_index {
-            if idx < self.button_ids.len() {
-                let id = self.button_ids[idx];
-                tree.set_pressed(id, false);
-                // Dispatch click to the focused button
-                tree.dispatch_click(id);
+            if idx < self.button_keys.len() {
+                let key = self.button_keys[idx];
+                renderer.interaction_state_mut().set_pressed(key, false);
+                // Dispatch click to the focused button (need to resolve key to id)
+                if let Some(id) = tree.find_view_by_key(key) {
+                    tree.dispatch_click(id);
+                }
             }
         }
     }
@@ -498,8 +512,8 @@ impl ApplicationHandler for App {
         }
 
         // ViewTree handles input dispatch (pointer, scroll, keyboard)
-        if let Some(tree) = &mut self.view_tree {
-            if let Some(output) = tree.handle_window_event(&event) {
+        if let (Some(tree), Some(renderer)) = (&mut self.view_tree, &mut self.renderer) {
+            if let Some(output) = tree.handle_window_event(renderer.interaction_state_mut(), &event) {
                 if let Some(window) = &self.window {
                     if let Some(cursor) = output.cursor {
                         window.set_cursor(cursor.to_winit());
@@ -566,7 +580,8 @@ impl ApplicationHandler for App {
                 // Update timing and animations
                 self.engine.update_timing();
                 while self.engine.consume_tick() {
-                    self.engine.tick_view_tree_animations(tree);
+                    self.engine.tick_animations(renderer.interaction_state_mut());
+                    tree.update_overlay_animations(self.engine.tick_rate().as_secs_f32());
                 }
 
                 let bg = if self.dark_mode.get_untracked() {

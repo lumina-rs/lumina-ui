@@ -11,7 +11,7 @@
 //! # Running
 //!
 //! ```bash
-//! cargo run --example overlay_demo_v2 --features overlays
+//! cargo run --example overlay_demo --features overlays
 //! ```
 
 use std::cell::RefCell;
@@ -424,8 +424,9 @@ impl ApplicationHandler for App {
         }
 
         // ViewTree handles input dispatch (pointer, scroll, keyboard)
-        if let Some(tree) = &mut self.view_tree {
-            if let Some(output) = tree.handle_window_event(&event) {
+        if let (Some(tree), Some(renderer)) = (&mut self.view_tree, &mut self.renderer) {
+            let state = renderer.interaction_state_mut();
+            if let Some(output) = tree.handle_window_event(state, &event) {
                 if let Some(window) = &self.window {
                     if let Some(cursor) = output.cursor {
                         window.set_cursor(cursor.to_winit());
@@ -482,7 +483,9 @@ impl ApplicationHandler for App {
 
                 // Tick animations AFTER layout so new overlay trees get their animations updated
                 while self.engine.consume_tick() {
-                    self.engine.tick_view_tree_animations(tree);
+                    self.engine
+                        .tick_animations(renderer.interaction_state_mut());
+                    tree.update_overlay_animations(self.engine.tick_rate().as_secs_f32());
                 }
 
                 let bg = if self.dark_mode.get() {

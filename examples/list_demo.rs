@@ -290,8 +290,8 @@ impl ApplicationHandler for App {
         }
 
         // ViewTree handles input dispatch
-        if let Some(tree) = &mut self.view_tree {
-            if let Some(output) = tree.handle_window_event(&event) {
+        if let (Some(tree), Some(renderer)) = (&mut self.view_tree, &mut self.renderer) {
+            if let Some(output) = tree.handle_window_event(renderer.interaction_state_mut(), &event) {
                 if let Some(window) = &self.window {
                     if let Some(cursor) = output.cursor {
                         window.set_cursor(cursor.to_winit());
