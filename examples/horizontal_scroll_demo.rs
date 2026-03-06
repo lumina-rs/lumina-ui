@@ -209,18 +209,8 @@ impl ApplicationHandler for App {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
-        if let Some(renderer) = &mut self.renderer {
-            renderer.handle_window_event(&event);
-        }
-
-        if let (Some(tree), Some(renderer)) = (&mut self.view_tree, &mut self.renderer) {
-            if let Some(output) = tree.handle_window_event(renderer.interaction_state_mut(), &event) {
-                if let Some(window) = &self.window {
-                    if let Some(cursor) = output.cursor {
-                        window.set_cursor(cursor.to_winit());
-                    }
-                }
-            }
+        if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
+            renderer.dispatch_event(tree, &event);
         }
 
         match event {

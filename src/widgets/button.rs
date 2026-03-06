@@ -217,6 +217,7 @@ pub struct Button {
     focused: bool,
     colors: ButtonThemeColors,
     overflow: TextOverflow,
+    key: Option<String>,
 }
 
 impl Button {
@@ -231,6 +232,7 @@ impl Button {
             focused: false,
             colors: ButtonThemeColors::from_theme(&FrostedTheme::new()),
             overflow: TextOverflow::Clip,
+            key: None,
         }
     }
 
@@ -262,6 +264,16 @@ impl Button {
     /// This is the default, but can be used explicitly for clarity.
     pub fn light(mut self) -> Self {
         self.colors = ButtonThemeColors::from_theme(&FrostedTheme::new());
+        self
+    }
+
+    /// Sets a stable key for this button.
+    ///
+    /// Required for hover/press animations and focus tracking to work.
+    /// Without a key, the button will still render but won't have
+    /// interactive visual feedback.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
         self
     }
 
@@ -354,7 +366,8 @@ impl Button {
     }
 
     /// Builds the button `View`.
-    pub fn build(self) -> View {
+    pub fn build(mut self) -> View {
+        let key = self.key.take();
         let (bg, text_color, border_color, border_width) = self.compute_colors();
         let (hover_bg, pressed_bg) = self.compute_interactive_colors();
 
@@ -394,6 +407,11 @@ impl Button {
             .text_color(text_color)
             .text_centered()
             .text_overflow(self.overflow);
+
+        // Set key for interaction tracking (hover/press/focus)
+        if let Some(key) = key {
+            view = view.key(key);
+        }
 
         // Add hover/pressed styles for automatic state feedback (only if not disabled)
         if !self.disabled {

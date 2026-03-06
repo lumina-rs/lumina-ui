@@ -57,11 +57,13 @@ mod list;
 mod panel;
 mod scroll_view;
 mod slider;
+mod text_input;
 
 pub use button::{button, Button, ButtonTextInfo, ButtonVariant};
 pub use checkbox::{checkbox, Checkbox};
 pub use panel::{panel, Panel};
 pub use slider::{slider, Slider};
+pub use text_input::{text_input, TextFieldState, TextInput};
 pub use list::{
     list_view, scrollbar_view, ListItem, ListView, ScrollAxis, ScrollbarConfig, ScrollbarState,
     ScrollController, ScrollState, SelectionState, DECELERATION_FAST, DECELERATION_NORMAL,

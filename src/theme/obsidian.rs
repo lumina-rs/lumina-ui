@@ -184,7 +184,7 @@ impl ObsidianTheme {
                 padding_vertical: 8.0,
                 corner_radius: 8.0,
                 border_width: 1.0,
-                background: Some(palette::SURFACE),
+                background: Some(palette::SURFACE_ELEVATED),
                 border_color: Some(palette::BORDER),
                 focus_border_color: Some(palette::ACCENT),
                 text_color: Some(palette::TEXT_PRIMARY),

@@ -123,7 +123,7 @@ lumina-ui implementation:
 ### Phase 3.1: Core Widgets
 - [x] **Checkbox**: `checkbox(checked, label)` - View-based with hover/press transitions, focus ring, a11y
 - [x] **Slider**: `slider(value)` - View-based with InteractionStates\<ThumbVisuals\> for per-state thumb (glass on press)
-- [ ] **TextInput**: `text_input(signal)` - Text field with IME support (see Phase 3.1.1). Old Widget-trait version exists at `widgets/text_input.rs` — needs View-based replacement.
+- [x] **TextInput**: `text_input(state)` - View-based with TextField, split-text cursor/selection rendering, IME, clipboard, undo/redo
 - [x] **Panel**: `panel()` - View-based container with shadow, border, glassmorphism
 
 ### Phase 3.1.1: TextInput Foundation ✅ (Lumina ready)
@@ -179,12 +179,12 @@ Lumina provides comprehensive text editing infrastructure:
 - [x] AccessKit integration for VoiceOver/NVDA/Narrator
 - [x] WASM/ARIA support: aria-multiline, aria-placeholder, contenteditable
 
-lumina-ui integration needed:
-- [ ] **TextInput widget**: Compose `TextField` + rendering into a View-based widget
-- [ ] **Selection rendering**: Use `get_selection_rects()` with theme colors
-- [ ] **Cursor rendering**: Blinking cursor with `get_cursor_pos()`
-- [ ] **Focus integration**: Request focus, show/hide cursor on focus change
-- [ ] **Theme integration**: Selection color, cursor color, placeholder styling
+lumina-ui integration:
+- [x] **TextInput widget**: View-based widget composing `TextField` with split-text rendering
+- [x] **Selection rendering**: Split-text approach with themed selection background
+- [x] **Cursor rendering**: Thin View between text segments, visible when focused
+- [x] **Focus integration**: Focus ring, cursor visibility on focus state
+- [x] **Theme integration**: Full theme support (selection, cursor, placeholder colors)
 
 ### Phase 3.5: Form Validation
 **Goal**: Declarative validation for form inputs.

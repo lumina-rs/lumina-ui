@@ -70,6 +70,7 @@ pub use widgets::{button, Button, ButtonTextInfo, ButtonVariant};
 pub use widgets::{checkbox, Checkbox};
 pub use widgets::{panel, Panel};
 pub use widgets::{slider, Slider};
+pub use widgets::{text_input, TextFieldState, TextInput};
 pub use widgets::{
     list_view, scrollbar_view, ListItem, ListView, ScrollAxis, ScrollbarConfig, ScrollbarState,
     ScrollController, ScrollState, SelectionState, DECELERATION_FAST, DECELERATION_NORMAL,
@@ -112,6 +113,7 @@ pub mod prelude {
         checkbox, Checkbox,
         panel, Panel,
         slider, Slider,
+        text_input, TextFieldState, TextInput,
         list_view, ListItem, ListView, ScrollAxis, ScrollController, ScrollState, SelectionState,
         scroll_view, ScrollViewBuilder, ScrollbarState, ScrollbarConfig,
         // Layout helpers
