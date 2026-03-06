@@ -342,33 +342,22 @@ fn build_hue_bar(
             );
         }
 
-        let bar = View::new()
+        let mut bar = View::new()
             .style(
                 Style::new()
                     .row()
-                    .width_percent(100.0)
+                    .flex_grow(1.0)
                     .height(bar_height)
                     .corner_radius(bar_height / 2.0)
-                    .overflow(Overflow::Hidden),
+                    .overflow(Overflow::Hidden)
+                    .cursor(CursorStyle::Pointer),
             )
             .children(stops);
-
-        // Label
-        let label = View::new()
-            .text("H")
-            .font_size(tc.font_size)
-            .font_family(&tc.font_family)
-            .text_color(tc.text_secondary)
-            .style(Style::new().width(16.0));
-
-        let mut bar_with_thumb = View::new()
-            .style(Style::new().flex_grow(1.0).cursor(CursorStyle::Pointer))
-            .child(bar);
 
         // Click handler for hue bar
         if let Some(sig) = hsl_signal.clone() {
             let on_change = on_change.clone();
-            bar_with_thumb = bar_with_thumb.on_click(move |e: &PointerEvent| {
+            bar = bar.on_click(move |e: &PointerEvent| {
                 if e.view_width > 0.0 {
                     let norm = (e.local_x / e.view_width).clamp(0.0, 1.0);
                     sig.update(|hsl| hsl.h = norm * 360.0);
@@ -380,19 +369,27 @@ fn build_hue_bar(
             });
         }
 
+        // Label
+        let label = View::new()
+            .text("H")
+            .font_size(tc.font_size)
+            .font_family(&tc.font_family)
+            .text_color(tc.text_secondary)
+            .style(Style::new().width(16.0));
+
     let row_style = Style::new().row().width_percent(100.0).align(AlignItems::Center).gap(8.0);
 
     #[cfg(feature = "a11y")]
     let row = View::new()
         .style(row_style)
-        .children(vec![label, bar_with_thumb])
+        .children(vec![label, bar])
         .role(Role::Slider)
         .label(&format!("Hue: {:.0}\u{00B0}", hsl.h));
 
     #[cfg(not(feature = "a11y"))]
     let row = View::new()
         .style(row_style)
-        .children(vec![label, bar_with_thumb]);
+        .children(vec![label, bar]);
 
     row
 }
@@ -424,33 +421,22 @@ fn build_channel_bar(
                 .background(end_color),
         );
 
-        let bar = View::new()
+        let mut bar = View::new()
             .style(
                 Style::new()
                     .row()
-                    .width_percent(100.0)
+                    .flex_grow(1.0)
                     .height(bar_height)
                     .corner_radius(bar_height / 2.0)
-                    .overflow(Overflow::Hidden),
+                    .overflow(Overflow::Hidden)
+                    .cursor(CursorStyle::Pointer),
             )
             .children(vec![left, right]);
-
-        // Label
-        let label = View::new()
-            .text(channel_label)
-            .font_size(tc.font_size)
-            .font_family(&tc.font_family)
-            .text_color(tc.text_secondary)
-            .style(Style::new().width(16.0));
-
-        let mut bar_with_thumb = View::new()
-            .style(Style::new().flex_grow(1.0).cursor(CursorStyle::Pointer))
-            .child(bar);
 
         // Click handler for channel bar
         if let Some(sig) = hsl_signal.clone() {
             let on_change = on_change.clone();
-            bar_with_thumb = bar_with_thumb.on_click(move |e: &PointerEvent| {
+            bar = bar.on_click(move |e: &PointerEvent| {
                 if e.view_width > 0.0 {
                     let norm = (e.local_x / e.view_width).clamp(0.0, 1.0);
                     sig.update(|hsl| match channel {
@@ -465,20 +451,28 @@ fn build_channel_bar(
             });
         }
 
+        // Label
+        let label = View::new()
+            .text(channel_label)
+            .font_size(tc.font_size)
+            .font_family(&tc.font_family)
+            .text_color(tc.text_secondary)
+            .style(Style::new().width(16.0));
+
         let a11y_label = format!("{}: {:.0}%", channel_label, value * 100.0);
         let row_style = Style::new().row().width_percent(100.0).align(AlignItems::Center).gap(8.0);
 
         #[cfg(feature = "a11y")]
         let row = View::new()
             .style(row_style)
-            .children(vec![label, bar_with_thumb])
+            .children(vec![label, bar])
             .role(Role::Slider)
             .label(&a11y_label);
 
         #[cfg(not(feature = "a11y"))]
         let row = View::new()
             .style(row_style)
-            .children(vec![label, bar_with_thumb]);
+            .children(vec![label, bar]);
 
     row
 }
