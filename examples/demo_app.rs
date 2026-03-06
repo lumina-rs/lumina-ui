@@ -452,9 +452,6 @@ impl App {
             return;
         }
 
-        // Register slider animations so pressed spring progress is available
-        renderer.interaction_state_mut().init_animations_from_tree(tree, Transition::SNAPPY);
-
         // Restore focus state using InteractionContext (keys instead of ViewIds)
         if let Some(idx) = self.focus_index {
             if idx < button_keys.len() {

@@ -344,10 +344,6 @@ impl App {
             return;
         }
 
-        renderer
-            .interaction_state_mut()
-            .init_animations_from_tree(&tree, lumina::Transition::SMOOTH);
-
         self.view_tree = Some(tree);
         *self.needs_rebuild.borrow_mut() = false;
     }
