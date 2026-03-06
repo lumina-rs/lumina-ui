@@ -21,8 +21,8 @@ use lumina::Color;
 
 use super::{
     ButtonTheme, CheckboxTheme, FocusRingTheme, InteractionStates, LabelTheme, ListTheme,
-    PanelTheme, ScrollViewTheme, SliderTheme, TextInputTheme, Theme, ThemeAnimation, ThemeColors,
-    ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals,
+    PanelTheme, ScrollViewTheme, SliderTheme, TabsTheme, TextInputTheme, Theme, ThemeAnimation,
+    ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
 };
 
 /// Obsidian theme color palette - Apple HIG dark mode.
@@ -102,6 +102,8 @@ pub struct ObsidianTheme {
     panel: PanelTheme,
     list: ListTheme,
     scroll_view: ScrollViewTheme,
+    tabs: TabsTheme,
+    toast: ToastTheme,
 }
 
 impl Default for ObsidianTheme {
@@ -294,6 +296,32 @@ impl ObsidianTheme {
                 auto_hide: true,
                 fade_duration: 0.3,
             },
+            tabs: TabsTheme {
+                height: 40.0,
+                padding_horizontal: 16.0,
+                gap: 0.0,
+                indicator_height: 2.0,
+                indicator_color: Some(palette::ACCENT),
+                active_text: Some(palette::ACCENT),
+                inactive_text: Some(palette::TEXT_SECONDARY),
+                hover_background: Some(palette::HOVER_OVERLAY),
+                border_width: 1.0,
+                border_color: Some(palette::BORDER),
+                indicator_radius: 1.0,
+                font_size: 14.0,
+            },
+            toast: ToastTheme {
+                min_height: 44.0,
+                padding_horizontal: 16.0,
+                padding_vertical: 12.0,
+                corner_radius: 10.0,
+                background: Some(palette::SURFACE_ELEVATED),
+                text_color: Some(palette::TEXT_PRIMARY),
+                shadow: 12.0,
+                shadow_color: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.4)),
+                font_size: 14.0,
+                max_width: 360.0,
+            },
         }
     }
 
@@ -364,6 +392,14 @@ impl Theme for ObsidianTheme {
 
     fn scroll_view(&self) -> &ScrollViewTheme {
         &self.scroll_view
+    }
+
+    fn tabs(&self) -> &TabsTheme {
+        &self.tabs
+    }
+
+    fn toast(&self) -> &ToastTheme {
+        &self.toast
     }
 }
 

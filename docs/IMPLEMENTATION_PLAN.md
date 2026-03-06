@@ -260,32 +260,42 @@ lumina-ui implementation:
 - [x] **Golden image tests**: 4 visual regression tests (basic, selection, striped, dark)
 - [x] **Scroll-to-item API**: `ScrollState::scroll_to_item(index)` and `ScrollController::scroll_to_item(index, item_height)`
 
-### Phase 3.9: Builder-Critical Widgets
+### Phase 3.9: Builder-Critical Widgets ✅
 **Goal**: Widgets required for the UI builder application.
+**Status**: Complete
 
-- [ ] **Dropdown/Select**: Selection from options with overlay positioning
-- [ ] **Tabs**: Tab navigation with keyboard support
-- [ ] **Tree View**: Hierarchical collapsible list (extends list_view), for widget tree inspection
-- [ ] **Color Picker**: HSL/hex color selection with preview swatch
-- [ ] **Toast**: Notifications for save/export feedback
+- [x] **Select**: `select(options, selected)` - trigger button with dropdown menu, theme support, a11y (Role::Menu)
+- [x] **Tabs**: `tabs(labels, active)` - horizontal tab bar with active indicator, keyboard focus, a11y (Role::Tab)
+- [x] **Tree View**: `tree_view(nodes, render_fn)` - hierarchical collapsible list with expand/collapse, selection, indentation, a11y (Role::Tree/TreeItem)
+- [x] **Color Picker**: `color_picker(color)` - HSL color space with hue/saturation/lightness bars, preview swatch, hex display, a11y (Role::Slider per channel)
+- [x] **Toast**: `toast(message)` - notification bar with Info/Success/Warning/Error variants, accent bar, optional action button, a11y (Role::Alert)
+- [x] **Theme Support**: `TabsTheme` and `ToastTheme` added to Theme trait, DefaultTheme, FrostedTheme, ObsidianTheme
+- [x] **Golden Image Tests**: 13 new visual regression tests (tabs: 3, select: 3, toast: 2, tree: 2, color picker: 2)
+- [x] **Unit Tests**: 50+ new tests across all widgets
 
-## Phase 4: Builder Infrastructure
+## Phase 4: Builder Prerequisites (lumina-ui)
 **Status**: Planned
-**Goal**: Primitives and systems that the UI builder requires beyond widgets.
+**Goal**: Widgets and Lumina primitives needed before the builder can be built.
 
-- [ ] **Drag and Drop**: Internal drag-and-drop for canvas placement and tree reordering (Lumina-level primitive)
+These items stay in lumina / lumina-ui because they are general-purpose:
+
+- [ ] **Drag and Drop**: Internal drag-and-drop primitive (Lumina-level: events, hit-test, visual feedback)
+- [ ] **Context Menus**: Right-click menus for general widget/tree operations (lumina-ui widget)
+
+## Phase 5: UI Builder — `lumina-builder` (separate crate)
+**Status**: Planned
+**Repo**: `<workspace>/lumina-builder`
+**Goal**: Ship the flagship application — a visual UI builder built entirely with Lumina UI.
+
+The builder is a **separate application crate** (`lumina-builder`), not part of the lumina-ui widget library. It depends on `lumina` and `lumina-ui` but contains no general-purpose widget code. This keeps lumina-ui focused as a lean toolkit while the builder owns all editor-specific infrastructure.
+
+### Builder Infrastructure (Phase 5a)
 - [ ] **UI Description Format**: Serializable representation of a View tree (JSON/RON), round-trips to Lumina UI views
 - [ ] **Property Inspector**: Typed property editors bound to the description format (color, number, enum, text, spacing)
 - [ ] **Canvas**: Pannable/zoomable workspace for placing and arranging widgets
 - [ ] **Code Export**: Template-based Rust code generation from the UI description
-- [ ] **Context Menus**: Right-click menus for widget/tree operations
 
-## Phase 5: UI Builder Application
-**Status**: Planned
-**Goal**: Ship the flagship application — a visual UI builder built entirely with Lumina UI.
-
-The builder is Lumina UI's "coming out" application. It proves the toolkit by being the most complex thing built with it. Users create UIs visually, save them locally, and get Lumina's debug infrastructure (animation timing, layout boundaries, accessibility tree) as a built-in learning and debugging tool.
-
+### Builder Application (Phase 5b)
 - [ ] **Workspace**: Split-pane layout — widget palette, canvas, property inspector, tree view
 - [ ] **Widget Palette**: Drag widgets from sidebar onto canvas
 - [ ] **Live Preview**: Real-time rendering of the UI being designed (it IS Lumina UI rendering)

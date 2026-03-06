@@ -53,20 +53,30 @@
 
 mod button;
 mod checkbox;
+mod color_picker;
 mod list;
 mod panel;
 mod rich_label;
 mod scroll_view;
+mod select;
 mod slider;
+mod tabs;
 mod text_input;
+mod toast;
+mod tree_view;
 pub mod validation;
 
 pub use button::{button, Button, ButtonTextInfo, ButtonVariant};
 pub use checkbox::{checkbox, Checkbox};
+pub use color_picker::{color_picker, ColorPicker, Hsl};
 pub use panel::{panel, Panel};
 pub use rich_label::{rich_label, RichLabel};
+pub use select::{select, Select};
 pub use slider::{slider, Slider};
+pub use tabs::{tabs, Tabs};
 pub use text_input::{text_input, TextFieldState, TextInput};
+pub use toast::{toast, Toast, ToastVariant};
+pub use tree_view::{tree_view, TreeNode, TreeView};
 pub use list::{
     list_view, scrollbar_view, ListItem, ListView, ScrollAxis, ScrollbarConfig, ScrollbarState,
     ScrollController, ScrollState, SelectionState, DECELERATION_FAST, DECELERATION_NORMAL,

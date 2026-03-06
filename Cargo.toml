@@ -40,7 +40,7 @@ default = ["full", "a11y"]
 # =============================================================================
 
 # All widgets with full functionality
-full = ["text-input", "buttons", "sliders", "lists", "panels", "scroll-view", "checkbox", "overlays"]
+full = ["text-input", "buttons", "sliders", "lists", "panels", "scroll-view", "checkbox", "overlays", "tabs", "select", "toast", "tree-view", "color-picker"]
 
 # Core widgets suitable for embedded (no complex text editing)
 core = ["buttons", "sliders", "panels", "checkbox"]
@@ -54,6 +54,11 @@ panels = []
 scroll-view = []
 checkbox = []
 overlays = []
+tabs = []
+select = []
+toast = []
+tree-view = []
+color-picker = []
 
 # =============================================================================
 # Platform & Capability Features

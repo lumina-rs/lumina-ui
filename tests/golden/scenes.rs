@@ -3,10 +3,11 @@
 //! Each scene creates a View that can be rendered and compared against
 //! a golden reference image.
 
-use lumina::{Signal, Style, View};
+use lumina::{Color, Signal, Style, View};
 use lumina_ui::layout::{hstack, vstack, spacer, label};
 use lumina_ui::widgets::{
-    button, list_view, ButtonVariant, ListItem, ScrollState, SelectionState,
+    button, color_picker, list_view, select, tabs, toast, tree_view,
+    ButtonVariant, ListItem, ScrollState, SelectionState, ToastVariant, TreeNode,
 };
 
 // =============================================================================
@@ -239,6 +240,172 @@ pub fn list_dark() -> View {
             .viewport_height(200.0)
             .item_height(32.0)
             .build(),
+        )
+}
+
+// =============================================================================
+// Tabs Scenes
+// =============================================================================
+
+/// Tab bar with three tabs, first active.
+pub fn tabs_basic() -> View {
+    center_in_frame(
+        tabs(&["General", "Appearance", "Advanced"], 0).build()
+    )
+}
+
+/// Tab bar with middle tab active.
+pub fn tabs_active_middle() -> View {
+    center_in_frame(
+        tabs(&["General", "Appearance", "Advanced"], 1).build()
+    )
+}
+
+/// Tab bar in dark mode.
+pub fn tabs_dark() -> View {
+    View::new()
+        .style(Style::new().background(Color::new(0.1, 0.1, 0.12, 1.0)))
+        .child(
+            center_in_frame(
+                tabs(&["General", "Appearance", "Advanced"], 0)
+                    .dark()
+                    .build()
+            )
+        )
+}
+
+// =============================================================================
+// Select Scenes
+// =============================================================================
+
+/// Select with a chosen option.
+pub fn select_basic() -> View {
+    center_in_frame(
+        select(&["Small", "Medium", "Large"], Some(1)).build()
+    )
+}
+
+/// Select with no selection (placeholder).
+pub fn select_placeholder() -> View {
+    center_in_frame(
+        select(&["Red", "Green", "Blue"], None)
+            .placeholder("Pick a color")
+            .build()
+    )
+}
+
+/// Select in open state showing dropdown.
+pub fn select_open() -> View {
+    select(&["Small", "Medium", "Large"], Some(1))
+        .open(true)
+        .build()
+}
+
+// =============================================================================
+// Toast Scenes
+// =============================================================================
+
+/// Toast variants stacked vertically.
+pub fn toast_variants() -> View {
+    vstack([
+        toast("Information message").build(),
+        toast("File saved successfully")
+            .variant(ToastVariant::Success)
+            .build(),
+        toast("Disk space running low")
+            .variant(ToastVariant::Warning)
+            .build(),
+        toast("Upload failed")
+            .variant(ToastVariant::Error)
+            .build(),
+    ])
+    .gap(8.0)
+    .padding(16.0)
+    .build()
+}
+
+/// Toast with action button.
+pub fn toast_with_action() -> View {
+    center_in_frame(
+        toast("Item deleted")
+            .variant(ToastVariant::Success)
+            .action("Undo")
+            .build()
+    )
+}
+
+// =============================================================================
+// Tree View Scenes
+// =============================================================================
+
+fn sample_tree() -> Vec<TreeNode<String>> {
+    vec![
+        TreeNode::new(0, "src".to_string()).children(vec![
+            TreeNode::new(1, "widgets".to_string()).children(vec![
+                TreeNode::leaf(2, "button.rs".to_string()),
+                TreeNode::leaf(3, "tabs.rs".to_string()),
+                TreeNode::leaf(4, "toast.rs".to_string()),
+            ]),
+            TreeNode::leaf(5, "lib.rs".to_string()),
+        ]),
+        TreeNode::new(6, "tests".to_string()).children(vec![
+            TreeNode::leaf(7, "golden_tests.rs".to_string()),
+        ]),
+    ]
+}
+
+/// Basic tree view with expanded nodes.
+pub fn tree_basic() -> View {
+    let nodes = sample_tree();
+    let mut expanded = std::collections::HashSet::new();
+    expanded.insert(0);
+    expanded.insert(1);
+    expanded.insert(6);
+
+    tree_view(&nodes, |data, _depth| {
+        label(data).build()
+    })
+    .expanded(expanded)
+    .build()
+}
+
+/// Tree view with selection.
+pub fn tree_with_selection() -> View {
+    let nodes = sample_tree();
+    let mut expanded = std::collections::HashSet::new();
+    expanded.insert(0);
+    expanded.insert(1);
+    expanded.insert(6);
+
+    tree_view(&nodes, |data, _depth| {
+        label(data).build()
+    })
+    .expanded(expanded)
+    .selected(3)
+    .build()
+}
+
+// =============================================================================
+// Color Picker Scenes
+// =============================================================================
+
+/// Color picker with an orange color.
+pub fn color_picker_basic() -> View {
+    center_in_frame(
+        color_picker(Color::from_rgb(1.0, 0.4, 0.0)).build()
+    )
+}
+
+/// Color picker in dark mode.
+pub fn color_picker_dark() -> View {
+    View::new()
+        .style(Style::new().background(Color::new(0.1, 0.1, 0.12, 1.0)))
+        .child(
+            center_in_frame(
+                color_picker(Color::from_rgb(0.0, 0.5, 1.0))
+                    .dark()
+                    .build()
+            )
         )
 }
 

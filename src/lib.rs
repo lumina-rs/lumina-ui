@@ -68,10 +68,15 @@ pub use layout::{vstack, hstack, zstack, spacer, divider, label, VStack, HStack,
 pub mod widgets;
 pub use widgets::{button, Button, ButtonTextInfo, ButtonVariant};
 pub use widgets::{checkbox, Checkbox};
+pub use widgets::{color_picker, ColorPicker, Hsl};
 pub use widgets::{panel, Panel};
 pub use widgets::{rich_label, RichLabel};
+pub use widgets::{select, Select};
 pub use widgets::{slider, Slider};
+pub use widgets::{tabs, Tabs};
 pub use widgets::{text_input, TextFieldState, TextInput};
+pub use widgets::{toast, Toast, ToastVariant};
+pub use widgets::{tree_view, TreeNode, TreeView};
 pub use widgets::validation::{
     self, Email, MaxLength, MinLength, Pattern, Required, ValidationResult, ValidationRule,
 };
@@ -115,10 +120,15 @@ pub mod prelude {
         // View-based widgets
         button, Button, ButtonVariant,
         checkbox, Checkbox,
+        color_picker, ColorPicker, Hsl,
         panel, Panel,
         rich_label, RichLabel,
+        select, Select,
         slider, Slider,
+        tabs, Tabs,
         text_input, TextFieldState, TextInput,
+        toast, Toast, ToastVariant,
+        tree_view, TreeNode, TreeView,
         Required, MinLength, MaxLength, Email, Pattern, ValidationResult, ValidationRule,
         list_view, ListItem, ListView, ScrollAxis, ScrollController, ScrollState, SelectionState,
         scroll_view, ScrollViewBuilder, ScrollbarState, ScrollbarConfig,

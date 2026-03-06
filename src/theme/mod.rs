@@ -861,6 +861,96 @@ impl Default for ListTheme {
     }
 }
 
+/// Tabs widget theme configuration.
+#[derive(Debug, Clone)]
+pub struct TabsTheme {
+    /// Tab bar height.
+    pub height: f32,
+    /// Horizontal padding per tab.
+    pub padding_horizontal: f32,
+    /// Gap between tabs.
+    pub gap: f32,
+    /// Active indicator height (bottom bar).
+    pub indicator_height: f32,
+    /// Active indicator color.
+    pub indicator_color: Option<Color>,
+    /// Active tab text color.
+    pub active_text: Option<Color>,
+    /// Inactive tab text color.
+    pub inactive_text: Option<Color>,
+    /// Tab hover background.
+    pub hover_background: Option<Color>,
+    /// Bottom border width for the tab bar.
+    pub border_width: f32,
+    /// Bottom border color for the tab bar.
+    pub border_color: Option<Color>,
+    /// Corner radius for the indicator.
+    pub indicator_radius: f32,
+    /// Font size.
+    pub font_size: f32,
+}
+
+impl Default for TabsTheme {
+    fn default() -> Self {
+        Self {
+            height: 40.0,
+            padding_horizontal: 16.0,
+            gap: 0.0,
+            indicator_height: 2.0,
+            indicator_color: None, // Uses theme.colors.primary
+            active_text: None,     // Uses theme.colors.primary
+            inactive_text: None,   // Uses theme.colors.text_secondary
+            hover_background: None,
+            border_width: 1.0,
+            border_color: None,
+            indicator_radius: 1.0,
+            font_size: 14.0,
+        }
+    }
+}
+
+/// Toast notification theme configuration.
+#[derive(Debug, Clone)]
+pub struct ToastTheme {
+    /// Toast height (minimum).
+    pub min_height: f32,
+    /// Horizontal padding.
+    pub padding_horizontal: f32,
+    /// Vertical padding.
+    pub padding_vertical: f32,
+    /// Corner radius.
+    pub corner_radius: f32,
+    /// Background color.
+    pub background: Option<Color>,
+    /// Text color.
+    pub text_color: Option<Color>,
+    /// Shadow softness.
+    pub shadow: f32,
+    /// Shadow color.
+    pub shadow_color: Option<Color>,
+    /// Font size.
+    pub font_size: f32,
+    /// Max width (0 = auto).
+    pub max_width: f32,
+}
+
+impl Default for ToastTheme {
+    fn default() -> Self {
+        Self {
+            min_height: 44.0,
+            padding_horizontal: 16.0,
+            padding_vertical: 12.0,
+            corner_radius: 8.0,
+            background: None, // Uses theme.colors.surface
+            text_color: None, // Uses theme.colors.text
+            shadow: 8.0,
+            shadow_color: None,
+            font_size: 14.0,
+            max_width: 360.0,
+        }
+    }
+}
+
 /// ScrollView widget theme configuration.
 #[derive(Debug, Clone)]
 pub struct ScrollViewTheme {
@@ -950,6 +1040,12 @@ pub trait Theme {
 
     /// Get scroll view-specific theme configuration.
     fn scroll_view(&self) -> &ScrollViewTheme;
+
+    /// Get tabs-specific theme configuration.
+    fn tabs(&self) -> &TabsTheme;
+
+    /// Get toast-specific theme configuration.
+    fn toast(&self) -> &ToastTheme;
 
     // =========================================================================
     // Convenience Methods (with defaults)
@@ -1060,6 +1156,10 @@ pub struct DefaultTheme {
     pub list: ListTheme,
     /// Scroll view widget configuration.
     pub scroll_view: ScrollViewTheme,
+    /// Tabs widget configuration.
+    pub tabs: TabsTheme,
+    /// Toast notification configuration.
+    pub toast: ToastTheme,
 }
 
 impl DefaultTheme {
@@ -1143,6 +1243,14 @@ impl Theme for DefaultTheme {
 
     fn scroll_view(&self) -> &ScrollViewTheme {
         &self.scroll_view
+    }
+
+    fn tabs(&self) -> &TabsTheme {
+        &self.tabs
+    }
+
+    fn toast(&self) -> &ToastTheme {
+        &self.toast
     }
 }
 

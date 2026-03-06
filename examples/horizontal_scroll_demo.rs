@@ -181,6 +181,7 @@ impl ApplicationHandler for App {
             window.clone(),
             size.width,
             size.height,
+            event_loop,
         ))
         .expect("Failed to create renderer");
 
