@@ -41,7 +41,7 @@ use lumina::{EventResult, Key, KeyEvent, Overflow, Position, Signal, Style, View
 use lumina::Role;
 
 use crate::theme::Theme;
-use crate::widgets::list_view::{
+use crate::widgets::list::{
     scrollbar_view, ScrollAxis, ScrollbarConfig, ScrollbarState, ScrollController, ScrollState,
 };
 
