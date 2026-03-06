@@ -69,6 +69,8 @@ pub struct TextFieldState {
 struct TextFieldInner {
     field: TextField,
     value: Signal<String>,
+    /// Incremented on every mutation (text, cursor, selection) for change detection.
+    revision: u64,
 }
 
 impl TextFieldState {
@@ -83,6 +85,7 @@ impl TextFieldState {
             inner: Rc::new(RefCell::new(TextFieldInner {
                 field,
                 value,
+                revision: 0,
             })),
         }
     }
@@ -124,10 +127,18 @@ impl TextFieldState {
         self.inner.borrow().field.is_composing()
     }
 
+    /// Returns a revision counter that increments on every mutation.
+    ///
+    /// Use this for efficient change detection instead of rebuilding every frame.
+    pub fn revision(&self) -> u64 {
+        self.inner.borrow().revision
+    }
+
     /// Applies a mutation to the inner TextField and syncs the value signal.
     fn with_field<R>(&self, f: impl FnOnce(&mut TextField) -> R) -> R {
         let mut inner = self.inner.borrow_mut();
         let result = f(&mut inner.field);
+        inner.revision += 1;
         // Sync text → signal if it changed
         let text = inner.field.text().to_string();
         if text != inner.value.get_untracked() {

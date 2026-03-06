@@ -267,11 +267,10 @@ impl Button {
         self
     }
 
-    /// Sets a stable key for this button.
+    /// Overrides the auto-derived key for this button.
     ///
-    /// Required for hover/press animations and focus tracking to work.
-    /// Without a key, the button will still render but won't have
-    /// interactive visual feedback.
+    /// By default, the key is derived from the label (e.g. "Save Changes" → "save-changes").
+    /// Use this when you have multiple buttons with the same label.
     pub fn key(mut self, key: impl Into<String>) -> Self {
         self.key = Some(key.into());
         self
@@ -367,7 +366,10 @@ impl Button {
 
     /// Builds the button `View`.
     pub fn build(mut self) -> View {
-        let key = self.key.take();
+        let key = self
+            .key
+            .take()
+            .unwrap_or_else(|| self.label.to_lowercase().replace(' ', "-"));
         let (bg, text_color, border_color, border_width) = self.compute_colors();
         let (hover_bg, pressed_bg) = self.compute_interactive_colors();
 
@@ -408,10 +410,7 @@ impl Button {
             .text_centered()
             .text_overflow(self.overflow);
 
-        // Set key for interaction tracking (hover/press/focus)
-        if let Some(key) = key {
-            view = view.key(key);
-        }
+        view = view.key(key);
 
         // Add hover/pressed styles for automatic state feedback (only if not disabled)
         if !self.disabled {

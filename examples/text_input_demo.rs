@@ -59,10 +59,8 @@ struct App {
     #[allow(dead_code)]
     rebuild_effect: Option<Effect>,
 
-    // Snapshot of last-rendered text values for change detection
-    last_name: String,
-    last_email: String,
-    last_search: String,
+    // Revision tracking for text field change detection
+    last_revision: u64,
 
     start_time: Instant,
 }
@@ -97,28 +95,23 @@ impl App {
             submitted,
             needs_rebuild,
             rebuild_effect: Some(rebuild_effect),
-            last_name: String::new(),
-            last_email: String::new(),
-            last_search: "lumina".into(),
+            last_revision: 0,
             start_time: Instant::now(),
         }
     }
 
-    /// Detects if any text field value changed since last render.
-    fn check_text_changes(&mut self) -> bool {
-        let name = self.name_field.get_untracked();
-        let email = self.email_field.get_untracked();
-        let search = self.search_field.get_untracked();
-
-        let changed =
-            name != self.last_name || email != self.last_email || search != self.last_search;
-
-        if changed {
-            self.last_name = name;
-            self.last_email = email;
-            self.last_search = search;
+    /// Detects if any text field state changed since last render.
+    fn check_field_changes(&mut self) -> bool {
+        let rev = self.name_field.revision()
+            + self.email_field.revision()
+            + self.search_field.revision()
+            + self.disabled_field.revision();
+        if rev != self.last_revision {
+            self.last_revision = rev;
+            true
+        } else {
+            false
         }
-        changed
     }
 
     fn build_ui(&self) -> View {
@@ -223,20 +216,17 @@ impl App {
                     .build(),
                 label(&format!(
                     "Name: {}\nEmail: {}\nSearch: {}",
-                    if self.last_name.is_empty() {
-                        "(empty)"
-                    } else {
-                        &self.last_name
+                    {
+                        let v = self.name_field.get_untracked();
+                        if v.is_empty() { "(empty)".into() } else { v }
                     },
-                    if self.last_email.is_empty() {
-                        "(empty)"
-                    } else {
-                        &self.last_email
+                    {
+                        let v = self.email_field.get_untracked();
+                        if v.is_empty() { "(empty)".into() } else { v }
                     },
-                    if self.last_search.is_empty() {
-                        "(empty)"
-                    } else {
-                        &self.last_search
+                    {
+                        let v = self.search_field.get_untracked();
+                        if v.is_empty() { "(empty)".into() } else { v }
                     },
                 ))
                 .font_size(12.0)
@@ -263,7 +253,6 @@ impl App {
         // --- Theme toggle ---
         let dark_mode_signal = self.dark_mode.clone();
         let theme_button = button(if dark_mode { "Light Mode" } else { "Dark Mode" })
-            .key("theme-toggle")
             .variant(ButtonVariant::Secondary)
             .theme(&*theme)
             .build()
@@ -355,6 +344,10 @@ impl App {
             return;
         }
 
+        renderer
+            .interaction_state_mut()
+            .init_animations_from_tree(&tree, lumina::Transition::SMOOTH);
+
         self.view_tree = Some(tree);
         *self.needs_rebuild.borrow_mut() = false;
     }
@@ -436,15 +429,8 @@ impl ApplicationHandler for App {
             }
 
             WindowEvent::RedrawRequested => {
-                // Rebuild when state changed, or when a text field is focused
-                // (cursor/selection position changes aren't tracked by signals)
-                let text_changed = self.check_text_changes();
-                let text_field_focused = self
-                    .renderer
-                    .as_ref()
-                    .and_then(|r| r.interaction_state().focused())
-                    .is_some_and(|k| matches!(k, "name" | "email" | "search" | "disabled"));
-                if *self.needs_rebuild.borrow() || text_changed || text_field_focused {
+                // Rebuild only when state actually changed
+                if *self.needs_rebuild.borrow() || self.check_field_changes() {
                     self.rebuild_ui();
                 }
 
