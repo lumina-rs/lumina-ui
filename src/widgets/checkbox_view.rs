@@ -27,7 +27,7 @@ use lumina::{AlignItems, Color, CursorStyle, Position, Style, StyleOverride, Tra
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{frosted_palette, obsidian_palette, Theme};
+use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
 
 // =============================================================================
 // Theme Colors Snapshot
@@ -59,42 +59,6 @@ struct CheckboxThemeColors {
 }
 
 impl CheckboxThemeColors {
-    fn frosted() -> Self {
-        Self {
-            unchecked_bg: Color::WHITE,
-            unchecked_border: frosted_palette::TEXT_SECONDARY,
-            checked_bg: frosted_palette::ACCENT,
-            check_color: Color::WHITE,
-            hover_bg: frosted_palette::HOVER_OVERLAY,
-            text_primary: frosted_palette::TEXT_PRIMARY,
-            text_disabled: frosted_palette::TEXT_DISABLED,
-            focus_ring: frosted_palette::FOCUS_RING,
-            size: 18.0,
-            corner_radius: 4.0,
-            border_width: 2.0,
-            label_gap: 8.0,
-            font_size: 14.0,
-        }
-    }
-
-    fn obsidian() -> Self {
-        Self {
-            unchecked_bg: obsidian_palette::SURFACE,
-            unchecked_border: obsidian_palette::TEXT_SECONDARY,
-            checked_bg: obsidian_palette::ACCENT,
-            check_color: Color::WHITE,
-            hover_bg: obsidian_palette::HOVER_OVERLAY,
-            text_primary: obsidian_palette::TEXT_PRIMARY,
-            text_disabled: obsidian_palette::TEXT_DISABLED,
-            focus_ring: obsidian_palette::FOCUS_RING,
-            size: 18.0,
-            corner_radius: 4.0,
-            border_width: 2.0,
-            label_gap: 8.0,
-            font_size: 14.0,
-        }
-    }
-
     fn from_theme(theme: &dyn Theme) -> Self {
         let colors = theme.colors();
         let cb = theme.checkbox();
@@ -135,12 +99,13 @@ pub struct Checkbox {
 
 impl Checkbox {
     fn new(checked: bool, label: impl Into<String>) -> Self {
+        let default_theme = FrostedTheme::new();
         Self {
             checked,
             label: label.into(),
             disabled: false,
             focused: false,
-            colors: CheckboxThemeColors::frosted(),
+            colors: CheckboxThemeColors::from_theme(&default_theme),
         }
     }
 
@@ -152,7 +117,7 @@ impl Checkbox {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = CheckboxThemeColors::obsidian();
+        self.colors = CheckboxThemeColors::from_theme(&ObsidianTheme::new());
         self
     }
 
@@ -383,8 +348,10 @@ mod tests {
 
     #[test]
     fn checkbox_theme_colors_differ() {
-        let light = CheckboxThemeColors::frosted();
-        let dark = CheckboxThemeColors::obsidian();
+        let frosted = crate::theme::FrostedTheme::new();
+        let obsidian = ObsidianTheme::new();
+        let light = CheckboxThemeColors::from_theme(&frosted);
+        let dark = CheckboxThemeColors::from_theme(&obsidian);
 
         // Light unchecked bg should be brighter than dark
         let light_lum = 0.2126 * light.unchecked_bg.r + 0.7152 * light.unchecked_bg.g + 0.0722 * light.unchecked_bg.b;

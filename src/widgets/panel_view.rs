@@ -82,11 +82,6 @@ impl PanelThemeColors {
             shadow_softness: panel.shadow,
         }
     }
-
-    fn frosted() -> Self {
-        let theme = FrostedTheme::new();
-        Self::from_theme(&theme)
-    }
 }
 
 impl Panel {
@@ -103,7 +98,7 @@ impl Panel {
             padding: None,
             glass_blur: None,
             gap: None,
-            colors: PanelThemeColors::frosted(),
+            colors: PanelThemeColors::from_theme(&FrostedTheme::new()),
         }
     }
 
