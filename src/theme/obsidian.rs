@@ -193,6 +193,7 @@ impl ObsidianTheme {
                 selection_color: Some(palette::SELECTION),
                 cursor_color: Some(palette::ACCENT),
                 cursor_width: 2.0,
+                cursor_blink_ms: 530,
                 font_size: 14.0,
             },
             checkbox: CheckboxTheme {

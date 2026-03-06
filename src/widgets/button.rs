@@ -412,15 +412,25 @@ impl Button {
 
         view = view.key(key);
 
-        // Add hover/pressed styles for automatic state feedback (only if not disabled)
+        // Focusable when enabled — shows focus ring via focused_style
         if !self.disabled {
+            let ring_color = match self.variant {
+                ButtonVariant::Danger => self.colors.error.with_alpha(0.4),
+                _ => self.colors.focus_ring,
+            };
             view = view
+                .focusable(true)
                 .hover_style(StyleOverride::new().background(hover_bg))
                 .pressed_style(StyleOverride::new().background(pressed_bg).scale(0.98))
+                .focused_style(
+                    StyleOverride::new()
+                        .outline(FOCUS_RING_WIDTH, ring_color)
+                        .outline_offset(FOCUS_RING_OFFSET),
+                )
                 .transition(Transition::SMOOTH);
         }
 
-        // Add focus ring as child when focused
+        // Manual focus ring override (for programmatic .focused(true) without InteractionContext)
         if self.focused && !self.disabled {
             view = view.child(self.build_focus_ring());
         }

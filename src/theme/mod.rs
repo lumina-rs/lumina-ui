@@ -599,6 +599,8 @@ pub struct TextInputTheme {
     pub cursor_color: Option<Color>,
     /// Cursor width.
     pub cursor_width: f32,
+    /// Cursor blink interval in milliseconds (0 = no blink). Default: 530ms (macOS).
+    pub cursor_blink_ms: u64,
     /// Font size.
     pub font_size: f32,
 }
@@ -619,6 +621,7 @@ impl Default for TextInputTheme {
             selection_color: None,
             cursor_color: None,
             cursor_width: 2.0,
+            cursor_blink_ms: 530,
             font_size: 14.0,
         }
     }

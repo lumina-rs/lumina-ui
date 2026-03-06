@@ -61,6 +61,8 @@ struct App {
 
     // Revision tracking for text field change detection
     last_revision: u64,
+    // Focus tracking for instant rebuild on Tab
+    last_focused: Option<String>,
 
     start_time: Instant,
 }
@@ -96,6 +98,7 @@ impl App {
             needs_rebuild,
             rebuild_effect: Some(rebuild_effect),
             last_revision: 0,
+            last_focused: None,
             start_time: Instant::now(),
         }
     }
@@ -106,12 +109,27 @@ impl App {
             + self.email_field.revision()
             + self.search_field.revision()
             + self.disabled_field.revision();
-        if rev != self.last_revision {
+        let rev_changed = rev != self.last_revision;
+        if rev_changed {
             self.last_revision = rev;
-            true
-        } else {
-            false
         }
+
+        // Rebuild instantly when focus changes (e.g. Tab)
+        let current_focused = self
+            .renderer
+            .as_ref()
+            .and_then(|r| r.interaction_state().focused().map(|s| s.to_string()));
+        let focus_changed = current_focused != self.last_focused;
+        if focus_changed {
+            self.last_focused = current_focused;
+        }
+
+        // Also rebuild when cursor blink phase changes (530ms default)
+        let blink_changed = self.name_field.needs_redraw(530)
+            || self.email_field.needs_redraw(530)
+            || self.search_field.needs_redraw(530);
+
+        rev_changed || focus_changed || blink_changed
     }
 
     fn build_ui(&self) -> View {

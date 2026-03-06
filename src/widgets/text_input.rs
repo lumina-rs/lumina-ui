@@ -22,6 +22,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Instant;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeEvent, JustifyContent, KeyEvent,
@@ -71,6 +72,10 @@ struct TextFieldInner {
     value: Signal<String>,
     /// Incremented on every mutation (text, cursor, selection) for change detection.
     revision: u64,
+    /// Reset on every mutation so cursor stays solid briefly after typing.
+    last_activity: Instant,
+    /// Cached blink phase for `needs_redraw()` change detection.
+    last_blink_phase: bool,
 }
 
 impl TextFieldState {
@@ -86,6 +91,8 @@ impl TextFieldState {
                 field,
                 value,
                 revision: 0,
+                last_activity: Instant::now(),
+                last_blink_phase: true,
             })),
         }
     }
@@ -134,11 +141,43 @@ impl TextFieldState {
         self.inner.borrow().revision
     }
 
+    /// Returns whether the cursor should be visible right now.
+    ///
+    /// The cursor stays solid for one blink interval after any edit/movement,
+    /// then alternates on/off. Pass `blink_ms = 0` to disable blinking.
+    pub fn cursor_visible(&self, blink_ms: u64) -> bool {
+        if blink_ms == 0 {
+            return true;
+        }
+        let inner = self.inner.borrow();
+        let elapsed = inner.last_activity.elapsed().as_millis() as u64;
+        // Solid for one full interval after activity, then blink
+        if elapsed < blink_ms {
+            return true;
+        }
+        (elapsed / blink_ms) % 2 == 0
+    }
+
+    /// Returns `true` if the cursor blink phase changed since the last call.
+    ///
+    /// Use this in your render loop to trigger rebuilds for cursor blinking.
+    pub fn needs_redraw(&self, blink_ms: u64) -> bool {
+        let visible = self.cursor_visible(blink_ms);
+        let mut inner = self.inner.borrow_mut();
+        if visible != inner.last_blink_phase {
+            inner.last_blink_phase = visible;
+            true
+        } else {
+            false
+        }
+    }
+
     /// Applies a mutation to the inner TextField and syncs the value signal.
     fn with_field<R>(&self, f: impl FnOnce(&mut TextField) -> R) -> R {
         let mut inner = self.inner.borrow_mut();
         let result = f(&mut inner.field);
         inner.revision += 1;
+        inner.last_activity = Instant::now();
         // Sync text → signal if it changed
         let text = inner.field.text().to_string();
         if text != inner.value.get_untracked() {
@@ -172,6 +211,7 @@ struct TextInputThemeData {
     placeholder_color: Color,
     cursor_color: Color,
     cursor_width: f32,
+    cursor_blink_ms: u64,
     selection_color: Color,
     selection_text_color: Color,
     font_size: f32,
@@ -197,6 +237,7 @@ impl TextInputThemeData {
             placeholder_color: ti.placeholder_color.unwrap_or(colors.text_secondary),
             cursor_color: ti.cursor_color.unwrap_or(colors.primary),
             cursor_width: ti.cursor_width,
+            cursor_blink_ms: ti.cursor_blink_ms,
             selection_color: ti.selection_color.unwrap_or(colors.primary.with_alpha(0.3)),
             selection_text_color: ti.text_color.unwrap_or(colors.text),
             font_size: ti.font_size,
@@ -303,6 +344,8 @@ impl TextInput {
         let focused = self.focused
             || ctx.focused().is_some_and(|k| k == key);
 
+        let cursor_visible = focused && !disabled && state.cursor_visible(td.cursor_blink_ms);
+
         let _is_pressed = ctx.is_pressed(&key);
         let _is_hovered = ctx.hovered().is_some_and(|k| k == key);
 
@@ -348,8 +391,8 @@ impl TextInput {
             .flex_shrink(0.0)
             .pointer_events(false);
 
-        let children = if show_placeholder {
-            // Placeholder text
+        let children = if show_placeholder && !focused {
+            // Placeholder text (hidden when focused — cursor takes over)
             vec![View::new()
                 .text(&placeholder)
                 .font_size(td.font_size)
@@ -408,16 +451,18 @@ impl TextInput {
                 }
 
                 // Cursor sits at selection edge
-                parts.push(
-                    View::new().style(
-                        Style::new()
-                            .width(td.cursor_width)
-                            .height(td.font_size)
-                            .background(td.cursor_color)
-                            .flex_shrink(0.0)
-                            .pointer_events(false),
-                    ),
-                );
+                if cursor_visible {
+                    parts.push(
+                        View::new().style(
+                            Style::new()
+                                .width(td.cursor_width)
+                                .height(td.font_size)
+                                .background(td.cursor_color)
+                                .flex_shrink(0.0)
+                                .pointer_events(false),
+                        ),
+                    );
+                }
 
                 if !post_sel.is_empty() {
                     parts.push(
@@ -438,8 +483,8 @@ impl TextInput {
                     );
                 }
 
-                // Cursor — visible only when focused and not disabled
-                if focused && !disabled {
+                // Cursor — visible only when focused, not disabled, and blink is on
+                if cursor_visible {
                     parts.push(
                         View::new().style(
                             Style::new()
@@ -474,7 +519,7 @@ impl TextInput {
         let mut container = View::new()
             .style(final_style)
             .key(key)
-            .focusable(true)
+            .focusable(!disabled)
             .focused_style(StyleOverride::new())
             .transition(Transition::SNAPPY)
             .children(children);
