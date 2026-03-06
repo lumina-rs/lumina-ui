@@ -20,9 +20,9 @@
 use lumina::Color;
 
 use super::{
-    ButtonTheme, CheckboxTheme, FocusRingTheme, LabelTheme, ListTheme, PanelTheme,
-    ScrollViewTheme, SliderTheme, TextInputTheme, Theme, ThemeAnimation, ThemeColors, ThemeRadii,
-    ThemeSpacing,
+    ButtonTheme, CheckboxTheme, FocusRingTheme, InteractionStates, LabelTheme, ListTheme,
+    PanelTheme, ScrollViewTheme, SliderTheme, TextInputTheme, Theme, ThemeAnimation, ThemeColors,
+    ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals,
 };
 
 /// Obsidian theme color palette - Apple HIG dark mode.
@@ -206,14 +206,46 @@ impl ObsidianTheme {
             },
             slider: SliderTheme {
                 track_height: 4.0,
-                thumb_size: 20.0,
                 track_radius: 2.0,
                 track_background: Some(Color::from_rgba(1.0, 1.0, 1.0, 0.1)),
                 track_fill: Some(palette::ACCENT),
-                thumb_color: Some(Color::WHITE),
-                thumb_border_color: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.2)),
-                thumb_border_width: 0.5,
-                thumb_shadow: 4.0,
+                thumb: InteractionStates {
+                    idle: ThumbVisuals {
+                        size: 20.0,
+                        color: Color::WHITE,
+                        border_width: 0.5,
+                        border_color: Color::from_rgba(0.0, 0.0, 0.0, 0.2),
+                        shadow_softness: 4.0,
+                        shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.3),
+                        shadow_offset: [0.0, 1.0],
+                        material: ThumbMaterial::Solid,
+                    },
+                    hover: None,
+                    pressed: Some(ThumbVisuals {
+                        size: 26.0,
+                        color: Color::TRANSPARENT,
+                        border_width: 0.5,
+                        border_color: Color::from_rgba(1.0, 1.0, 1.0, 0.15),
+                        shadow_softness: 6.0,
+                        shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.4),
+                        shadow_offset: [0.0, 2.0],
+                        material: ThumbMaterial::Glass {
+                            blur_radius: 10.0,
+                            tint: Color::from_rgba(1.0, 1.0, 1.0, 0.15),
+                        },
+                    }),
+                    disabled: Some(ThumbVisuals {
+                        size: 20.0,
+                        color: Color::from_rgba(0.3, 0.3, 0.3, 1.0),
+                        border_width: 0.5,
+                        border_color: Color::from_rgba(1.0, 1.0, 1.0, 0.05),
+                        shadow_softness: 2.0,
+                        shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.15),
+                        shadow_offset: [0.0, 0.5],
+                        material: ThumbMaterial::Solid,
+                    }),
+                    focused: None,
+                },
                 show_tooltip: true,
             },
             label: LabelTheme {

@@ -104,9 +104,25 @@ lumina-ui implementation:
 - [x] **Spring::from_transition()**: Proper conversion from Lumina's Transition to spring damping
 - [x] **Tests**: 20 unit tests covering interpolation, animated values, and groups
 
+### Phase 3.05: Interaction-State Theme System ✅
+**Goal**: Theme-driven per-state widget visuals for macOS-style interactions.
+**Status**: Complete
+
+- [x] **InteractionStates\<T\>**: Generic container for idle/hover/pressed/disabled/focused visuals
+  - `resolve(hovered, pressed, disabled, focused) -> &T` with fallback chain
+  - `uniform(idle)` convenience constructor (all states fall back to idle)
+- [x] **ThumbVisuals**: Per-state slider thumb visual properties (size, color, border, shadow, material)
+  - `ThumbVisuals::solid()` - solid fill constructor
+  - `ThumbVisuals::glass()` - glass/backdrop-blur constructor
+- [x] **ThumbMaterial**: Solid vs Glass enum (supports macOS pressed-thumb-becomes-glass effect)
+- [x] **SliderTheme updated**: Uses `InteractionStates<ThumbVisuals>` instead of flat thumb fields
+- [x] **FrostedTheme**: macOS-style slider — thumb grows 20→26px and switches to Glass on press
+- [x] **ObsidianTheme**: Dark variant — glass thumb with lighter border tint on press
+- [x] **Tests**: 8 tests covering resolve priority, fallbacks, macOS-style configuration
+
 ### Phase 3.1: Core Widgets
-- [ ] **Checkbox**: `checkbox(signal, label)` - Toggle with Signal binding
-- [ ] **Slider**: `slider(signal, min, max)` - Value slider with spring physics
+- [ ] **Checkbox**: `checkbox(signal, label)` - Toggle with Signal binding (View-based rewrite)
+- [ ] **Slider**: `slider(signal, min, max)` - Value slider with spring physics (View-based rewrite using InteractionStates)
 - [ ] **TextInput**: `text_input(signal)` - Text field with IME support (see Phase 3.1.1)
 - [ ] **Panel**: `panel()` - Container with glassmorphism
 

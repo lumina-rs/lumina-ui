@@ -58,6 +58,170 @@ pub use obsidian::{palette as obsidian_palette, ObsidianTheme};
 
 use lumina::Color;
 
+// =============================================================================
+// Interaction State System
+// =============================================================================
+
+/// Per-interaction-state visuals for a widget element.
+///
+/// Widgets look different when idle, hovered, pressed, or disabled.
+/// This struct holds the visual properties for each state. `None` means
+/// "fall back to `idle`."
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::theme::{InteractionStates, ThumbVisuals};
+///
+/// // Minimal: just an idle state, everything else falls back
+/// let simple = InteractionStates::uniform(ThumbVisuals::solid(16.0, Color::WHITE));
+///
+/// // macOS-style: thumb grows and becomes glass when pressed
+/// let macos = InteractionStates {
+///     idle: ThumbVisuals::solid(20.0, Color::WHITE),
+///     hover: None,
+///     pressed: Some(ThumbVisuals {
+///         size: 26.0,
+///         material: ThumbMaterial::Glass {
+///             blur_radius: 10.0,
+///             tint: Color::from_rgba(1.0, 1.0, 1.0, 0.3),
+///         },
+///         ..ThumbVisuals::solid(26.0, Color::TRANSPARENT)
+///     }),
+///     disabled: None,
+///     focused: None,
+/// };
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct InteractionStates<T: Clone> {
+    /// Default/resting appearance.
+    pub idle: T,
+    /// Appearance when the pointer is over the widget. Falls back to `idle`.
+    pub hover: Option<T>,
+    /// Appearance when the widget is being pressed/dragged. Falls back to `idle`.
+    pub pressed: Option<T>,
+    /// Appearance when the widget is disabled. Falls back to `idle`.
+    pub disabled: Option<T>,
+    /// Appearance when the widget has keyboard focus. Falls back to `idle`.
+    pub focused: Option<T>,
+}
+
+impl<T: Clone> InteractionStates<T> {
+    /// Creates states where all interaction states fall back to `idle`.
+    pub fn uniform(idle: T) -> Self {
+        Self {
+            idle,
+            hover: None,
+            pressed: None,
+            disabled: None,
+            focused: None,
+        }
+    }
+
+    /// Resolves the visuals for the current interaction state.
+    ///
+    /// Priority: disabled > pressed > hover > focused > idle.
+    pub fn resolve(&self, hovered: bool, pressed: bool, disabled: bool, focused: bool) -> &T {
+        if disabled {
+            self.disabled.as_ref().unwrap_or(&self.idle)
+        } else if pressed {
+            self.pressed.as_ref().unwrap_or(&self.idle)
+        } else if hovered {
+            self.hover.as_ref().unwrap_or(&self.idle)
+        } else if focused {
+            self.focused.as_ref().unwrap_or(&self.idle)
+        } else {
+            &self.idle
+        }
+    }
+}
+
+// =============================================================================
+// Slider Thumb Visuals
+// =============================================================================
+
+/// Material type for a slider thumb.
+///
+/// Most themes use `Solid` — the thumb is an opaque circle. macOS-style themes
+/// can use `Glass` to make the thumb translucent when pressed, revealing the
+/// track beneath it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ThumbMaterial {
+    /// Solid opaque fill.
+    Solid,
+    /// Glass/frosted effect — the thumb becomes translucent.
+    ///
+    /// When active, the thumb shows the track through a blurred, tinted surface,
+    /// letting the user see the precise track position under their finger.
+    Glass {
+        /// Backdrop blur radius in pixels.
+        blur_radius: f32,
+        /// Tint color overlay on the blurred backdrop.
+        tint: Color,
+    },
+}
+
+impl Default for ThumbMaterial {
+    fn default() -> Self {
+        Self::Solid
+    }
+}
+
+/// Visual properties for a slider thumb in a specific interaction state.
+///
+/// Each field describes the thumb's appearance. Different interaction states
+/// (idle, hover, pressed) can use different `ThumbVisuals` to create effects
+/// like the macOS slider handle that grows and becomes glass on press.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ThumbVisuals {
+    /// Thumb diameter in logical pixels.
+    pub size: f32,
+    /// Thumb fill color.
+    pub color: Color,
+    /// Thumb border width.
+    pub border_width: f32,
+    /// Thumb border color.
+    pub border_color: Color,
+    /// Shadow blur radius (0 = no shadow).
+    pub shadow_softness: f32,
+    /// Shadow color.
+    pub shadow_color: Color,
+    /// Shadow offset [x, y].
+    pub shadow_offset: [f32; 2],
+    /// Material type (solid or glass).
+    pub material: ThumbMaterial,
+}
+
+impl ThumbVisuals {
+    /// Creates a solid thumb with sensible defaults.
+    pub fn solid(size: f32, color: Color) -> Self {
+        Self {
+            size,
+            color,
+            border_width: 0.0,
+            border_color: Color::TRANSPARENT,
+            shadow_softness: 4.0,
+            shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.2),
+            shadow_offset: [0.0, 1.0],
+            material: ThumbMaterial::Solid,
+        }
+    }
+
+    /// Creates a glass thumb for macOS-style pressed state.
+    pub fn glass(size: f32, blur_radius: f32, tint: Color) -> Self {
+        Self {
+            size,
+            color: Color::TRANSPARENT,
+            border_width: 0.5,
+            border_color: Color::from_rgba(1.0, 1.0, 1.0, 0.3),
+            shadow_softness: 6.0,
+            shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.25),
+            shadow_offset: [0.0, 2.0],
+            material: ThumbMaterial::Glass { blur_radius, tint },
+        }
+    }
+}
+
 /// Theme colors for widget rendering.
 #[derive(Debug, Clone)]
 pub struct ThemeColors {
@@ -403,27 +567,49 @@ impl Default for CheckboxTheme {
 }
 
 /// Slider widget theme configuration.
+///
+/// The thumb uses [`InteractionStates<ThumbVisuals>`] to support per-state
+/// visual changes. For example, a macOS-style theme can make the thumb grow
+/// and switch to a glass material when the user presses it.
+///
+/// # Simple Usage
+///
+/// ```ignore
+/// // Flat theme: same thumb in all states
+/// SliderTheme {
+///     thumb: InteractionStates::uniform(ThumbVisuals::solid(16.0, Color::WHITE)),
+///     ..Default::default()
+/// }
+/// ```
+///
+/// # macOS-Style
+///
+/// ```ignore
+/// // Thumb grows and becomes glass on press
+/// SliderTheme {
+///     thumb: InteractionStates {
+///         idle: ThumbVisuals::solid(20.0, Color::WHITE),
+///         hover: None,
+///         pressed: Some(ThumbVisuals::glass(26.0, 10.0, Color::from_rgba(1.0, 1.0, 1.0, 0.3))),
+///         disabled: None,
+///         focused: None,
+///     },
+///     ..Default::default()
+/// }
+/// ```
 #[derive(Debug, Clone)]
 pub struct SliderTheme {
     /// Track height.
     pub track_height: f32,
-    /// Thumb diameter.
-    pub thumb_size: f32,
     /// Track corner radius.
     pub track_radius: f32,
     /// Track background color (unfilled portion).
     pub track_background: Option<Color>,
     /// Track fill color (filled portion).
     pub track_fill: Option<Color>,
-    /// Thumb color.
-    pub thumb_color: Option<Color>,
-    /// Thumb border color.
-    pub thumb_border_color: Option<Color>,
-    /// Thumb border width.
-    pub thumb_border_width: f32,
-    /// Thumb shadow softness.
-    pub thumb_shadow: f32,
-    /// Show value tooltip.
+    /// Thumb visuals for each interaction state.
+    pub thumb: InteractionStates<ThumbVisuals>,
+    /// Show value tooltip while dragging.
     pub show_tooltip: bool,
 }
 
@@ -431,14 +617,10 @@ impl Default for SliderTheme {
     fn default() -> Self {
         Self {
             track_height: 4.0,
-            thumb_size: 16.0,
             track_radius: 2.0,
             track_background: None,
             track_fill: None, // Uses theme.colors.primary
-            thumb_color: None,
-            thumb_border_color: None,
-            thumb_border_width: 0.0,
-            thumb_shadow: 4.0,
+            thumb: InteractionStates::uniform(ThumbVisuals::solid(16.0, Color::WHITE)),
             show_tooltip: true,
         }
     }
@@ -824,16 +1006,12 @@ mod tests {
     fn default_theme_colors_are_accessible() {
         let theme = DefaultTheme::new();
 
-        // Primary text on background should have good contrast
-        // (This is a simplified check - real contrast checking would use WCAG formulas)
         let text = theme.colors.text;
         let bg = theme.colors.background;
 
-        // Compute relative luminance (simplified, colors are already linear)
         let text_lum = 0.2126 * text.r + 0.7152 * text.g + 0.0722 * text.b;
         let bg_lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
 
-        // Text should be dark, background should be light (for light theme)
         assert!(text_lum < 0.2, "Text luminance {} should be < 0.2", text_lum);
         assert!(bg_lum > 0.8, "Background luminance {} should be > 0.8", bg_lum);
     }
@@ -843,14 +1021,123 @@ mod tests {
         let light = DefaultTheme::new();
         let dark = DefaultTheme::dark();
 
-        // Compute luminance for comparison
         let light_text_lum = 0.2126 * light.colors.text.r + 0.7152 * light.colors.text.g + 0.0722 * light.colors.text.b;
         let dark_text_lum = 0.2126 * dark.colors.text.r + 0.7152 * dark.colors.text.g + 0.0722 * dark.colors.text.b;
         let light_bg_lum = 0.2126 * light.colors.background.r + 0.7152 * light.colors.background.g + 0.0722 * light.colors.background.b;
         let dark_bg_lum = 0.2126 * dark.colors.background.r + 0.7152 * dark.colors.background.g + 0.0722 * dark.colors.background.b;
 
-        // Text and background should be inverted
         assert!(light_text_lum < dark_text_lum, "Light text should be darker than dark theme text");
         assert!(light_bg_lum > dark_bg_lum, "Light background should be lighter than dark theme background");
+    }
+
+    // =========================================================================
+    // InteractionStates tests
+    // =========================================================================
+
+    #[test]
+    fn interaction_states_uniform_returns_idle_for_all() {
+        let states = InteractionStates::uniform(42.0_f32);
+        assert_eq!(*states.resolve(false, false, false, false), 42.0);
+        assert_eq!(*states.resolve(true, false, false, false), 42.0);
+        assert_eq!(*states.resolve(false, true, false, false), 42.0);
+        assert_eq!(*states.resolve(false, false, true, false), 42.0);
+        assert_eq!(*states.resolve(false, false, false, true), 42.0);
+    }
+
+    #[test]
+    fn interaction_states_resolve_priority() {
+        let states = InteractionStates {
+            idle: 0.0_f32,
+            hover: Some(1.0),
+            pressed: Some(2.0),
+            disabled: Some(3.0),
+            focused: Some(4.0),
+        };
+
+        // Idle
+        assert_eq!(*states.resolve(false, false, false, false), 0.0);
+        // Hover
+        assert_eq!(*states.resolve(true, false, false, false), 1.0);
+        // Pressed beats hover
+        assert_eq!(*states.resolve(true, true, false, false), 2.0);
+        // Disabled beats everything
+        assert_eq!(*states.resolve(true, true, true, false), 3.0);
+        // Focused (when nothing else)
+        assert_eq!(*states.resolve(false, false, false, true), 4.0);
+        // Hover beats focused
+        assert_eq!(*states.resolve(true, false, false, true), 1.0);
+    }
+
+    #[test]
+    fn interaction_states_fallback_to_idle() {
+        let states = InteractionStates {
+            idle: 0.0_f32,
+            hover: None,
+            pressed: Some(2.0),
+            disabled: None,
+            focused: None,
+        };
+
+        // Hover falls back to idle
+        assert_eq!(*states.resolve(true, false, false, false), 0.0);
+        // Pressed uses its value
+        assert_eq!(*states.resolve(false, true, false, false), 2.0);
+        // Disabled falls back to idle
+        assert_eq!(*states.resolve(false, false, true, false), 0.0);
+    }
+
+    // =========================================================================
+    // ThumbVisuals tests
+    // =========================================================================
+
+    #[test]
+    fn thumb_visuals_solid_defaults() {
+        let thumb = ThumbVisuals::solid(20.0, Color::WHITE);
+        assert_eq!(thumb.size, 20.0);
+        assert_eq!(thumb.material, ThumbMaterial::Solid);
+        assert!(thumb.shadow_softness > 0.0);
+    }
+
+    #[test]
+    fn thumb_visuals_glass_constructor() {
+        let thumb = ThumbVisuals::glass(26.0, 10.0, Color::from_rgba(1.0, 1.0, 1.0, 0.3));
+        assert_eq!(thumb.size, 26.0);
+        assert!(matches!(thumb.material, ThumbMaterial::Glass { blur_radius, .. } if blur_radius == 10.0));
+    }
+
+    #[test]
+    fn slider_theme_default_has_solid_thumb() {
+        let theme = SliderTheme::default();
+        assert_eq!(theme.thumb.idle.material, ThumbMaterial::Solid);
+        assert!(theme.thumb.hover.is_none());
+        assert!(theme.thumb.pressed.is_none());
+    }
+
+    #[test]
+    fn slider_theme_macos_style() {
+        // Demonstrate macOS-style configuration: thumb grows and becomes glass on press
+        let idle = ThumbVisuals::solid(20.0, Color::WHITE);
+        let pressed = ThumbVisuals::glass(26.0, 10.0, Color::from_rgba(1.0, 1.0, 1.0, 0.3));
+
+        let theme = SliderTheme {
+            thumb: InteractionStates {
+                idle,
+                hover: None,
+                pressed: Some(pressed),
+                disabled: None,
+                focused: None,
+            },
+            ..Default::default()
+        };
+
+        // Idle: solid, 20px
+        let idle_vis = theme.thumb.resolve(false, false, false, false);
+        assert_eq!(idle_vis.size, 20.0);
+        assert_eq!(idle_vis.material, ThumbMaterial::Solid);
+
+        // Pressed: glass, 26px
+        let pressed_vis = theme.thumb.resolve(false, true, false, false);
+        assert_eq!(pressed_vis.size, 26.0);
+        assert!(matches!(pressed_vis.material, ThumbMaterial::Glass { .. }));
     }
 }
