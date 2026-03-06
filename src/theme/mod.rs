@@ -500,7 +500,7 @@ impl Default for FocusRingTheme {
     fn default() -> Self {
         Self {
             width: 3.0,
-            offset: 2.0,
+            offset: 0.0,
             color: Color::from_hex(0x007AFF).with_alpha(0.5),
             corner_radius_offset: 2.0,
             danger_color: Color::from_hex(0xFF3B30).with_alpha(0.4),

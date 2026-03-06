@@ -189,16 +189,6 @@ impl ButtonVariant {
 // Application
 // =============================================================================
 
-/// Interaction state for all sliders, queried from InteractionContext each frame.
-struct SliderInteraction {
-    main_pressed: bool,
-    main_hovered: bool,
-    focused_pressed: bool,
-    focused_hovered: bool,
-    main_press_progress: Option<f32>,
-    focused_press_progress: Option<f32>,
-}
-
 struct App {
     window: Option<Arc<Window>>,
     renderer: Option<Renderer<'static>>,
@@ -240,7 +230,7 @@ impl App {
         }
     }
 
-    fn build_ui(&self, interaction: &SliderInteraction) -> (View, Vec<&'static str>) {
+    fn build_ui(&self, ctx: &lumina::InteractionContext) -> (View, Vec<&'static str>) {
         let dark_mode = self.dark_mode.get_untracked();
         let click_count_signal = self.click_count.clone();
         let dark_mode_signal = self.dark_mode.clone();
@@ -332,35 +322,25 @@ impl App {
             .color(text_secondary)
             .build();
 
-        let mut slider_main = slider(&self.slider_value)
+        let slider_interactive = slider(&self.slider_value)
             .key("slider-main")
             .range(0.0, 100.0)
             .theme(&*theme)
-            .pressed(interaction.main_pressed)
-            .hovered(interaction.main_hovered);
-        if let Some(p) = interaction.main_press_progress {
-            slider_main = slider_main.press_progress(p);
-        }
-        let slider_interactive = slider_main.build();
+            .build(ctx);
 
         let slider_disabled_demo = slider(&self.slider_disabled_value)
             .key("slider-disabled")
             .range(0.0, 100.0)
             .theme(&*theme)
             .disabled(true)
-            .build();
+            .build(ctx);
 
-        let mut slider_focus = slider(&self.slider_focused_value)
+        let slider_focused_demo = slider(&self.slider_focused_value)
             .key("slider-focused")
             .range(0.0, 100.0)
             .theme(&*theme)
             .focused(true)
-            .pressed(interaction.focused_pressed)
-            .hovered(interaction.focused_hovered);
-        if let Some(p) = interaction.focused_press_progress {
-            slider_focus = slider_focus.press_progress(p);
-        }
-        let slider_focused_demo = slider_focus.build();
+            .build(ctx);
 
         let sliders_section = vstack([
             label("Sliders")
@@ -433,24 +413,15 @@ impl App {
     }
 
     fn rebuild_ui(&mut self) {
-        let (width, height, interaction) = {
+        let (width, height, view, button_keys) = {
             let Some(renderer) = &self.renderer else {
                 return;
             };
-            let state = renderer.interaction_state();
-            let hovered = state.hovered();
-            let interaction = SliderInteraction {
-                main_pressed: state.is_pressed("slider-main"),
-                main_hovered: hovered.is_some_and(|k| k == "slider-main"),
-                focused_pressed: state.is_pressed("slider-focused"),
-                focused_hovered: hovered.is_some_and(|k| k == "slider-focused"),
-                main_press_progress: state.get_animation("slider-main").map(|a| a.pressed.current),
-                focused_press_progress: state.get_animation("slider-focused").map(|a| a.pressed.current),
-            };
-            (renderer.size().0, renderer.size().1, interaction)
+            let (w, h) = renderer.size();
+            let ctx = renderer.interaction_state();
+            let (view, keys) = self.build_ui(ctx);
+            (w, h, view, keys)
         };
-
-        let (view, button_keys) = self.build_ui(&interaction);
 
         // Use set_root on existing tree to preserve state (like captured_view for drags)
         // Only create a new tree if none exists
@@ -554,33 +525,17 @@ impl App {
     }
 
     fn check_state_changes(&mut self) {
-        // Check if signals or interaction state changed
         let current_count = self.click_count.get_untracked();
         let current_dark = self.dark_mode.get_untracked();
         let current_slider = self.slider_value.get_untracked();
         let current_disabled_slider = self.slider_disabled_value.get_untracked();
         let current_focused_slider = self.slider_focused_value.get_untracked();
 
-        // Also check interaction state for slider visual changes
-        let (current_any_pressed, current_hovered_key) =
-            if let Some(renderer) = &self.renderer {
-                let state = renderer.interaction_state();
-                let any_pressed = state.is_pressed("slider-main")
-                    || state.is_pressed("slider-focused");
-                let hovered = state.hovered().map(|k| k.to_owned());
-                (any_pressed, hovered)
-            } else {
-                (false, None)
-            };
-
-        // Store last values to detect changes
         static mut LAST_COUNT: u32 = 0;
         static mut LAST_DARK: bool = true;
         static mut LAST_SLIDER: f32 = 50.0;
         static mut LAST_DISABLED_SLIDER: f32 = 30.0;
         static mut LAST_FOCUSED_SLIDER: f32 = 60.0;
-        static mut LAST_ANY_PRESSED: bool = false;
-        static mut LAST_HOVERED: Option<String> = None;
 
         unsafe {
             if current_count != LAST_COUNT
@@ -588,21 +543,17 @@ impl App {
                 || current_slider != LAST_SLIDER
                 || current_disabled_slider != LAST_DISABLED_SLIDER
                 || current_focused_slider != LAST_FOCUSED_SLIDER
-                || current_any_pressed != LAST_ANY_PRESSED
-                || current_hovered_key != LAST_HOVERED
             {
                 LAST_COUNT = current_count;
                 LAST_DARK = current_dark;
                 LAST_SLIDER = current_slider;
                 LAST_DISABLED_SLIDER = current_disabled_slider;
                 LAST_FOCUSED_SLIDER = current_focused_slider;
-                LAST_ANY_PRESSED = current_any_pressed;
-                LAST_HOVERED = current_hovered_key;
                 self.needs_rebuild = true;
             }
         }
 
-        // Force rebuild while slider press animations are settling
+        // Rebuild while slider press animations are settling or interaction state changed
         if !self.needs_rebuild {
             if let Some(renderer) = &self.renderer {
                 let state = renderer.interaction_state();
@@ -612,8 +563,20 @@ impl App {
                             || a.pressed.velocity.abs() > 0.001
                     })
                 });
-                if settling {
-                    self.needs_rebuild = true;
+                // Also rebuild on hover/press changes so thumb visuals update
+                let any_pressed = state.is_pressed("slider-main")
+                    || state.is_pressed("slider-focused");
+                let hovered = state.hovered().map(|k| k.to_owned());
+
+                static mut LAST_ANY_PRESSED: bool = false;
+                static mut LAST_HOVERED: Option<String> = None;
+
+                unsafe {
+                    if settling || any_pressed != LAST_ANY_PRESSED || hovered != LAST_HOVERED {
+                        LAST_ANY_PRESSED = any_pressed;
+                        LAST_HOVERED = hovered;
+                        self.needs_rebuild = true;
+                    }
                 }
             }
         }

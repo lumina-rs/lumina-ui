@@ -23,7 +23,7 @@ use lumina::{Engine, Renderer, Signal, Style, View, ViewTree};
 use lumina_ui::layout::{label, spacer, vstack};
 use lumina_ui::{
     apply_scroll_offset, apply_scroll_offset_current, frosted_palette, obsidian_palette,
-    scroll_view, ScrollController,
+    scroll_view, FrostedTheme, ObsidianTheme, ScrollController,
 };
 
 use winit::application::ApplicationHandler;
@@ -107,35 +107,24 @@ impl App {
     fn build_ui(&mut self) -> View {
         let dark_mode = self.dark_mode.get_untracked();
 
-        let (text_primary, text_secondary, bg_surface) = if dark_mode {
-            (
-                obsidian_palette::TEXT_PRIMARY,
-                obsidian_palette::TEXT_SECONDARY,
-                obsidian_palette::SURFACE,
-            )
+        let theme: Box<dyn lumina_ui::theme::Theme> = if dark_mode {
+            Box::new(ObsidianTheme::new())
         } else {
-            (
-                frosted_palette::TEXT_PRIMARY,
-                frosted_palette::TEXT_SECONDARY,
-                frosted_palette::SURFACE,
-            )
+            Box::new(FrostedTheme::new())
         };
+        let colors = theme.colors();
+        let text_primary = colors.text;
+        let text_secondary = colors.text_secondary;
+        let bg_surface = colors.surface;
 
         // Build content
         let content = self.build_content(dark_mode);
 
         // Wrap in scroll view using controller
-        let scrollable = if dark_mode {
-            scroll_view(content)
-                .controller(&self.scroll)
-                .dark()
-                .build()
-        } else {
-            scroll_view(content)
-                .controller(&self.scroll)
-                .light()
-                .build()
-        };
+        let scrollable = scroll_view(content)
+            .controller(&self.scroll)
+            .theme(&*theme)
+            .build();
 
         // Stats display
         let max_scroll = (CONTENT_HEIGHT - VIEWPORT_HEIGHT).max(0.0);

@@ -23,7 +23,9 @@ use lumina::{Color, Effect, Engine, Renderer, Signal, Style, View, ViewTree};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::overlay::{Modal, StandardResolver, Tooltip};
 use lumina_ui::widgets::{ButtonVariant, button};
-use lumina_ui::{Alignment, ModalBackdrop, frosted_palette, obsidian_palette};
+use lumina_ui::{
+    Alignment, FrostedTheme, ModalBackdrop, ObsidianTheme, frosted_palette, obsidian_palette,
+};
 
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
@@ -87,46 +89,28 @@ impl App {
         }
     }
 
-    fn text_primary(&self) -> Color {
-        if self.dark_mode.get() {
-            obsidian_palette::TEXT_PRIMARY
-        } else {
-            frosted_palette::TEXT_PRIMARY
-        }
-    }
-
-    fn text_secondary(&self) -> Color {
-        if self.dark_mode.get() {
-            obsidian_palette::TEXT_SECONDARY
-        } else {
-            frosted_palette::TEXT_SECONDARY
-        }
-    }
-
-    fn card_bg(&self) -> Color {
-        if self.dark_mode.get() {
-            obsidian_palette::SURFACE
-        } else {
-            frosted_palette::SURFACE
-        }
-    }
-
     /// Builds the main UI using high-level overlay components
     fn build_ui(&self) -> View {
         let dark_mode = self.dark_mode.get();
+        let theme: Box<dyn lumina_ui::theme::Theme> = if dark_mode {
+            Box::new(ObsidianTheme::new())
+        } else {
+            Box::new(FrostedTheme::new())
+        };
+        let colors = theme.colors();
+        let text_primary = colors.text;
+        let text_secondary = colors.text_secondary;
 
         // Modal component - wraps trigger button
         // IMPORTANT: Use explicit key so the modal is tracked across rebuilds
         let modal = Modal::new(&self.show_modal)
             .key("settings-modal")
-            .trigger({
-                let btn = button("Open Modal").variant(ButtonVariant::Primary);
-                if dark_mode {
-                    btn.dark().build()
-                } else {
-                    btn.build()
-                }
-            })
+            .trigger(
+                button("Open Modal")
+                    .variant(ButtonVariant::Primary)
+                    .theme(&*theme)
+                    .build(),
+            )
             .content({
                 let dark_mode = self.dark_mode.clone();
                 let show_modal = self.show_modal.clone();
@@ -144,28 +128,24 @@ impl App {
         // Button with tooltip
         let save_button = Tooltip::new("Save document (Cmd+S)")
             .key("save-tooltip")
-            .trigger({
-                let btn = button("Save").variant(ButtonVariant::Secondary);
-                if dark_mode {
-                    btn.dark().build()
-                } else {
-                    btn.build()
-                }
-            })
+            .trigger(
+                button("Save")
+                    .variant(ButtonVariant::Secondary)
+                    .theme(&*theme)
+                    .build(),
+            )
             .placement(Alignment::Top)
             .build();
 
         // Another tooltip
         let help_button = Tooltip::new("Get help with this feature")
             .key("help-tooltip")
-            .trigger({
-                let btn = button("Help").variant(ButtonVariant::Ghost);
-                if dark_mode {
-                    btn.dark().build()
-                } else {
-                    btn.build()
-                }
-            })
+            .trigger(
+                button("Help")
+                    .variant(ButtonVariant::Ghost)
+                    .theme(&*theme)
+                    .build(),
+            )
             .placement(Alignment::Bottom)
             .build();
 
@@ -174,11 +154,11 @@ impl App {
             // Title
             label("High-Level Overlay Demo")
                 .font_size(28.0)
-                .color(self.text_primary())
+                .color(text_primary)
                 .build(),
             label("Zero overlay-specific code in the event loop!")
                 .font_size(14.0)
-                .color(self.text_secondary())
+                .color(text_secondary)
                 .build(),
             spacer().min(24.0).into(),
             // Action buttons
@@ -188,22 +168,22 @@ impl App {
             View::new()
                 .style(
                     Style::new()
-                        .background(self.card_bg())
+                        .background(colors.surface)
                         .corner_radius(12.0)
                         .padding(24.0),
                 )
                 .children([vstack([
                     label("Background Content")
                         .font_size(18.0)
-                        .color(self.text_primary())
+                        .color(text_primary)
                         .build(),
                     label("This content will be dimmed when the modal opens.")
                         .font_size(13.0)
-                        .color(self.text_secondary())
+                        .color(text_secondary)
                         .build(),
                     label("Hover over buttons to see tooltips.")
                         .font_size(13.0)
-                        .color(self.text_secondary())
+                        .color(text_secondary)
                         .build(),
                 ])
                 .build()]),
@@ -212,19 +192,19 @@ impl App {
             vstack([
                 label("Keyboard Controls:")
                     .font_size(14.0)
-                    .color(self.text_primary())
+                    .color(text_primary)
                     .build(),
                 label("  D: Toggle dark mode")
                     .font_size(12.0)
-                    .color(self.text_secondary())
+                    .color(text_secondary)
                     .build(),
                 label("  Escape: Close modal (or quit)")
                     .font_size(12.0)
-                    .color(self.text_secondary())
+                    .color(text_secondary)
                     .build(),
                 label("  Q: Quit")
                     .font_size(12.0)
-                    .color(self.text_secondary())
+                    .color(text_secondary)
                     .build(),
             ])
             .gap(4.0)
@@ -237,38 +217,26 @@ impl App {
 
     /// Builds modal content
     fn build_modal_content(dark_mode: bool, show_modal: Signal<bool>) -> View {
-        let text_primary = if dark_mode {
-            obsidian_palette::TEXT_PRIMARY
+        let theme: Box<dyn lumina_ui::theme::Theme> = if dark_mode {
+            Box::new(ObsidianTheme::new())
         } else {
-            frosted_palette::TEXT_PRIMARY
+            Box::new(FrostedTheme::new())
         };
-        let text_secondary = if dark_mode {
-            obsidian_palette::TEXT_SECONDARY
-        } else {
-            frosted_palette::TEXT_SECONDARY
-        };
-        let card_bg = if dark_mode {
-            obsidian_palette::SURFACE
-        } else {
-            frosted_palette::SURFACE
-        };
+        let colors = theme.colors();
+        let text_primary = colors.text;
+        let text_secondary = colors.text_secondary;
+        let card_bg = colors.surface;
 
-        let cancel_btn = {
-            let btn = button("Cancel").variant(ButtonVariant::Secondary);
-            if dark_mode {
-                btn.dark().build().key("modal-cancel-btn")
-            } else {
-                btn.build().key("modal-cancel-btn")
-            }
-        };
-        let delete_btn = {
-            let btn = button("Delete").variant(ButtonVariant::Danger);
-            if dark_mode {
-                btn.dark().build().key("modal-delete-btn")
-            } else {
-                btn.build().key("modal-delete-btn")
-            }
-        };
+        let cancel_btn = button("Cancel")
+            .variant(ButtonVariant::Secondary)
+            .theme(&*theme)
+            .build()
+            .key("modal-cancel-btn");
+        let delete_btn = button("Delete")
+            .variant(ButtonVariant::Danger)
+            .theme(&*theme)
+            .build()
+            .key("modal-delete-btn");
 
         let show_modal_cancel = show_modal.clone();
         let show_modal_delete = show_modal;

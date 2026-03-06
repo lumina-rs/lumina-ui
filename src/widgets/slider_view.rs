@@ -13,15 +13,16 @@
 //! let volume = Signal::new(50.0_f32);
 //!
 //! let view = slider(&volume)
+//!     .key("volume")
 //!     .range(0.0, 100.0)
-//!     .build();
+//!     .build(ctx);
 //! ```
 
 use std::rc::Rc;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, JustifyContent, PointerEvent, Position, Signal,
-    Style, StyleOverride, Transition, View,
+    AlignItems, Color, CursorStyle, EventResult, InteractionContext, PointerEvent, Position,
+    Signal, Style, StyleOverride, Transition, View,
 };
 
 #[cfg(feature = "a11y")]
@@ -44,7 +45,6 @@ struct SliderThemeData {
     thumb_states: InteractionStates<ThumbVisuals>,
     focus_ring_color: Color,
     focus_ring_width: f32,
-    focus_ring_offset: f32,
 }
 
 impl SliderThemeData {
@@ -61,7 +61,6 @@ impl SliderThemeData {
             thumb_states: slider.thumb.clone(),
             focus_ring_color: focus.color,
             focus_ring_width: focus.width,
-            focus_ring_offset: focus.offset,
         }
     }
 }
@@ -123,18 +122,25 @@ fn value_from_pointer(local_x: f32, view_width: f32, thumb_radius: f32, min: f32
 
 /// A slider builder that creates an interactive `View` when finalized.
 ///
-/// The slider handles pointer drag internally and updates the bound
-/// `Signal<f32>` in real time.
+/// The slider queries `InteractionContext` for its own pressed/hovered/animation
+/// state using its key, so the developer only needs to provide the value signal,
+/// range, and key.
+///
+/// # Example
+///
+/// ```ignore
+/// let view = slider(&volume)
+///     .key("volume")
+///     .range(0.0, 100.0)
+///     .build(ctx);
+/// ```
 pub struct Slider {
     value: Signal<f32>,
     min: f32,
     max: f32,
     step: f32,
-    hovered: bool,
-    pressed: bool,
     disabled: bool,
     focused: bool,
-    press_progress: Option<f32>,
     on_change: Option<Box<dyn Fn(f32) + 'static>>,
     theme_data: SliderThemeData,
     key: String,
@@ -147,11 +153,8 @@ impl Slider {
             min: 0.0,
             max: 100.0,
             step: 0.0,
-            hovered: false,
-            pressed: false,
             disabled: false,
             focused: false,
-            press_progress: None,
             on_change: None,
             theme_data: SliderThemeData::from_theme(&FrostedTheme::new()),
             key: String::from("slider"),
@@ -192,24 +195,6 @@ impl Slider {
         self
     }
 
-    /// Sets the hovered state (affects thumb visuals).
-    ///
-    /// In a reactive app, query `InteractionContext::hovered()` and compare
-    /// against this slider's key to determine hover state.
-    pub fn hovered(mut self, hovered: bool) -> Self {
-        self.hovered = hovered;
-        self
-    }
-
-    /// Sets the pressed/dragging state (affects thumb visuals).
-    ///
-    /// In a reactive app, query `InteractionContext::is_pressed(key)` to
-    /// determine pressed state across view tree rebuilds.
-    pub fn pressed(mut self, pressed: bool) -> Self {
-        self.pressed = pressed;
-        self
-    }
-
     /// Sets the disabled state.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -222,18 +207,6 @@ impl Slider {
         self
     }
 
-    /// Sets the press animation progress (0.0 = idle, 1.0 = fully pressed).
-    ///
-    /// When set, the thumb visuals are smoothly interpolated between idle and
-    /// pressed states. Read this from `InteractionContext::get_animation(key)`'s
-    /// pressed spring position for spring-based animation.
-    ///
-    /// If not set, the thumb snaps instantly based on the `pressed` bool.
-    pub fn press_progress(mut self, progress: f32) -> Self {
-        self.press_progress = Some(progress.clamp(0.0, 1.0));
-        self
-    }
-
     /// Registers a callback invoked when the value changes.
     pub fn on_change<F: Fn(f32) + 'static>(mut self, f: F) -> Self {
         self.on_change = Some(Box::new(f));
@@ -241,7 +214,11 @@ impl Slider {
     }
 
     /// Builds the slider `View` with pointer event handlers.
-    pub fn build(self) -> View {
+    ///
+    /// The slider queries `ctx` for its own pressed/hovered/animation state
+    /// using its key. Animation springs are automatically registered on first
+    /// build; subsequent builds read the spring position for smooth transitions.
+    pub fn build(self, ctx: &InteractionContext) -> View {
         let td = self.theme_data;
         let value_signal = self.value;
         let min = self.min;
@@ -251,19 +228,21 @@ impl Slider {
         let focused = self.focused;
         let key = self.key;
 
-        let is_hovered = self.hovered;
-        let is_pressed = self.pressed;
+        // Query interaction state from context
+        let is_pressed = ctx.is_pressed(&key);
+        let is_hovered = ctx.hovered().is_some_and(|k| k == key);
+        let press_progress = ctx.get_animation(&key).map(|a| a.pressed.current);
 
         let current_value = value_signal.get_untracked();
         let norm = normalize(current_value, min, max);
 
         // Compute effective thumb visual properties.
-        // When press_progress is set, interpolate between idle and pressed for
-        // smooth spring-animated transitions. Otherwise, snap to resolved state.
+        // When animation is registered, interpolate between idle and pressed
+        // using the spring position. Otherwise, snap to resolved state.
         let idle_thumb = &td.thumb_states.idle;
         let (thumb_size, thumb_bg, thumb_border_w, thumb_border_c,
              thumb_shadow_s, thumb_shadow_c, thumb_shadow_o, thumb_blur) =
-            if let Some(t) = self.press_progress {
+            if let Some(t) = press_progress {
                 let pressed = td.thumb_states.pressed.as_ref().unwrap_or(idle_thumb);
                 let size = lerp(idle_thumb.size, pressed.size, t);
                 let (idle_blur, idle_bg) = match idle_thumb.material {
@@ -296,14 +275,7 @@ impl Slider {
             };
         let thumb_radius = idle_thumb.size / 2.0;
 
-        // When focused, the container must be tall enough for the focus ring
-        // so it isn't clipped by compositor bounds.
-        let min_visual_size = if focused && !disabled {
-            idle_thumb.size + td.focus_ring_offset * 2.0 + td.focus_ring_width * 2.0
-        } else {
-            idle_thumb.size
-        };
-        let container_height = td.track_height.max(min_visual_size);
+        let container_height = td.track_height.max(idle_thumb.size);
 
         let cursor = if disabled {
             CursorStyle::Default
@@ -392,6 +364,12 @@ impl Slider {
             thumb_style = thumb_style.backdrop(thumb_blur);
         }
 
+        // Focus ring — rendered as an outline on the thumb so it tracks
+        // the interpolated size and doesn't conflict with theme borders.
+        if focused && !disabled {
+            thumb_style = thumb_style.outline(td.focus_ring_width, td.focus_ring_color);
+        }
+
         // Disable hit testing on visual layers so the container gets pointer events
         let thumb_track = View::new()
             .style(thumb_track_style.pointer_events(false))
@@ -400,47 +378,11 @@ impl Slider {
                 View::new().style(thumb_style.pointer_events(false)),
             ]);
 
-        let mut children = vec![
+        let children = vec![
             track_bg,
             track_fill,
             thumb_track,
         ];
-
-        // Focus ring — sized relative to idle thumb for stable positioning
-        if focused && !disabled {
-            let idle_size = idle_thumb.size;
-            let ring_size = idle_size + td.focus_ring_offset * 2.0 + td.focus_ring_width * 2.0;
-
-            let ring_track_style = Style::new()
-                .position(Position::Absolute)
-                .top(0.0).left(0.0).right(0.0)
-                .height(container_height)
-                .padding_edges(0.0, thumb_radius, 0.0, thumb_radius)
-                .row()
-                .align(AlignItems::Center)
-                .justify(JustifyContent::Start)
-                .pointer_events(false);
-
-            let ring_spacer = Style::new()
-                .width_percent(norm * 100.0)
-                .height(0.0)
-                .flex_shrink(0.0);
-
-            let ring_offset = (ring_size - idle_size) / 2.0;
-            let ring_style = Style::new()
-                .size(ring_size, ring_size)
-                .corner_radius(ring_size / 2.0)
-                .border(td.focus_ring_width, td.focus_ring_color)
-                .background(Color::TRANSPARENT)
-                .margin_left(-thumb_radius - ring_offset)
-                .flex_shrink(0.0)
-                .pointer_events(false);
-
-            children.push(View::new().style(ring_track_style).children(vec![
-                View::new().style(ring_spacer),
-                View::new().style(ring_style),
-            ]));
-        }
 
         let mut container = View::new()
             .style(container_style)
@@ -504,11 +446,6 @@ impl Slider {
     }
 }
 
-impl From<Slider> for View {
-    fn from(slider: Slider) -> Self {
-        slider.build()
-    }
-}
 
 // =============================================================================
 // Public API
@@ -528,8 +465,9 @@ impl From<Slider> for View {
 /// let volume = Signal::new(50.0_f32);
 ///
 /// let view = slider(&volume)
+///     .key("volume")
 ///     .range(0.0, 100.0)
-///     .build();
+///     .build(ctx);
 /// ```
 pub fn slider(value: &Signal<f32>) -> Slider {
     Slider::new(value)
@@ -544,52 +482,50 @@ mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
 
+    fn ctx() -> InteractionContext {
+        InteractionContext::new()
+    }
+
     #[test]
     fn slider_creates_view() {
         let v = Signal::new(50.0);
-        let view = slider(&v).build();
+        let view = slider(&v).build(&ctx());
         let _ = view.id();
     }
 
     #[test]
     fn slider_with_range() {
         let v = Signal::new(0.5);
-        let view = slider(&v).range(0.0, 1.0).build();
+        let view = slider(&v).range(0.0, 1.0).build(&ctx());
         let _ = view.id();
     }
 
     #[test]
     fn slider_with_step() {
         let v = Signal::new(25.0);
-        let view = slider(&v).range(0.0, 100.0).step(5.0).build();
+        let view = slider(&v).range(0.0, 100.0).step(5.0).build(&ctx());
         let _ = view.id();
     }
 
     #[test]
     fn slider_disabled() {
         let v = Signal::new(50.0);
-        let view = slider(&v).disabled(true).build();
+        let view = slider(&v).disabled(true).build(&ctx());
         let _ = view.id();
     }
 
     #[test]
     fn slider_focused() {
         let v = Signal::new(50.0);
-        let view = slider(&v).focused(true).build();
+        let view = slider(&v).focused(true).build(&ctx());
         let _ = view.id();
     }
 
     #[test]
     fn slider_dark_theme() {
         let v = Signal::new(50.0);
-        let view = slider(&v).theme(&ObsidianTheme::new()).build();
+        let view = slider(&v).theme(&ObsidianTheme::new()).build(&ctx());
         let _ = view.id();
-    }
-
-    #[test]
-    fn slider_converts_to_view() {
-        let v = Signal::new(75.0);
-        let _view: View = slider(&v).into();
     }
 
     #[test]

@@ -27,7 +27,8 @@ use std::time::Instant;
 use lumina::{Color, Engine, Renderer, Signal, Style, View, ViewTree};
 use lumina_ui::layout::{label, spacer, vstack};
 use lumina_ui::{
-    frosted_palette, list_view, obsidian_palette, ListItem, ScrollController, SelectionState,
+    frosted_palette, list_view, obsidian_palette, FrostedTheme, ListItem, ObsidianTheme,
+    ScrollController, SelectionState,
 };
 
 use winit::application::ApplicationHandler;
@@ -91,50 +92,36 @@ impl App {
         let selection_state = self.selection.get_untracked();
         let scroll_offset = self.scroll.offset();
 
-        let (text_primary, text_secondary, bg_surface) = if dark_mode {
-            (
-                obsidian_palette::TEXT_PRIMARY,
-                obsidian_palette::TEXT_SECONDARY,
-                obsidian_palette::SURFACE,
-            )
+        let theme: Box<dyn lumina_ui::theme::Theme> = if dark_mode {
+            Box::new(ObsidianTheme::new())
         } else {
-            (
-                frosted_palette::TEXT_PRIMARY,
-                frosted_palette::TEXT_SECONDARY,
-                frosted_palette::SURFACE,
-            )
+            Box::new(FrostedTheme::new())
         };
+        let colors = theme.colors();
+        let text_primary = colors.text;
+        let text_secondary = colors.text_secondary;
+        let bg_surface = colors.surface;
 
         // Build list view - widget handles all interaction internally
-        let list = if dark_mode {
-            list_view(&self.items, |data, selected| {
-                let text_color = if selected {
-                    Color::WHITE
-                } else {
-                    obsidian_palette::TEXT_PRIMARY
-                };
-                label(data).font_size(14.0).color(text_color).build()
-            })
-            .selection(self.selection.clone())
-            .controller(&self.scroll)
-            .dark()
-            .item_height(ITEM_HEIGHT)
-            .build()
+        let selected_color = if dark_mode {
+            Color::WHITE
         } else {
-            list_view(&self.items, |data, selected| {
-                let text_color = if selected {
-                    frosted_palette::ACCENT
-                } else {
-                    frosted_palette::TEXT_PRIMARY
-                };
-                label(data).font_size(14.0).color(text_color).build()
-            })
-            .selection(self.selection.clone())
-            .controller(&self.scroll)
-            .light()
-            .item_height(ITEM_HEIGHT)
-            .build()
+            colors.primary
         };
+        let unselected_color = text_primary;
+        let list = list_view(&self.items, move |data, selected| {
+            let text_color = if selected {
+                selected_color
+            } else {
+                unselected_color
+            };
+            label(data).font_size(14.0).color(text_color).build()
+        })
+        .selection(self.selection.clone())
+        .controller(&self.scroll)
+        .theme(&*theme)
+        .item_height(ITEM_HEIGHT)
+        .build();
 
         // Stats
         let visible_start = (scroll_offset / ITEM_HEIGHT).floor() as usize;

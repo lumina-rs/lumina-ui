@@ -155,7 +155,7 @@ impl ObsidianTheme {
             },
             focus_ring: FocusRingTheme {
                 width: 3.0,
-                offset: 2.0,
+                offset: 0.0,
                 color: palette::FOCUS_RING,
                 corner_radius_offset: 2.0,
                 danger_color: palette::ERROR.with_alpha(0.5),
