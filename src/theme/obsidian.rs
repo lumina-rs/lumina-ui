@@ -168,6 +168,8 @@ impl ObsidianTheme {
                 corner_radius: 8.0,
                 border_width: 1.0,
                 primary_background: Some(palette::ACCENT),
+                primary_hover: Some(palette::ACCENT_HOVER),
+                primary_pressed: Some(palette::ACCENT_PRESSED),
                 primary_text: Some(Color::WHITE),
                 secondary_background: Some(Color::TRANSPARENT),
                 secondary_text: Some(palette::ACCENT),

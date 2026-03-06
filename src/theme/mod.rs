@@ -528,6 +528,10 @@ pub struct ButtonTheme {
     pub border_width: f32,
     /// Primary variant background color.
     pub primary_background: Option<Color>,
+    /// Primary variant hover background color.
+    pub primary_hover: Option<Color>,
+    /// Primary variant pressed background color.
+    pub primary_pressed: Option<Color>,
     /// Primary variant text color.
     pub primary_text: Option<Color>,
     /// Secondary variant background color.
@@ -553,6 +557,8 @@ impl Default for ButtonTheme {
             corner_radius: 6.0,
             border_width: 1.0,
             primary_background: None, // Uses theme.colors.primary
+            primary_hover: None,      // Auto-derived from primary
+            primary_pressed: None,    // Auto-derived from primary
             primary_text: None,       // Uses theme.colors.background
             secondary_background: None,
             secondary_text: None,

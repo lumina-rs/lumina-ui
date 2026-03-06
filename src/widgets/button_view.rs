@@ -41,7 +41,7 @@ use lumina::{Color, CursorStyle, Position, Style, StyleOverride, TextOverflow, T
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{frosted_palette, obsidian_palette, Theme};
+use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
 
 // =============================================================================
 // Button Variant
@@ -97,41 +97,7 @@ struct ButtonThemeColors {
 }
 
 impl ButtonThemeColors {
-    /// Creates colors from the frosted (light) theme.
-    fn frosted() -> Self {
-        Self {
-            accent: frosted_palette::ACCENT,
-            accent_hover: frosted_palette::ACCENT_HOVER,
-            accent_pressed: frosted_palette::ACCENT_PRESSED,
-            text_primary: frosted_palette::TEXT_PRIMARY,
-            error: frosted_palette::ERROR,
-            hover_overlay: frosted_palette::HOVER_OVERLAY,
-            press_overlay: frosted_palette::PRESS_OVERLAY,
-            focus_ring: frosted_palette::FOCUS_RING,
-            disabled_bg: frosted_palette::DISABLED_BG,
-            disabled_text: frosted_palette::DISABLED_TEXT,
-            is_dark: false,
-        }
-    }
-
-    /// Creates colors from the obsidian (dark) theme.
-    fn obsidian() -> Self {
-        Self {
-            accent: obsidian_palette::ACCENT,
-            accent_hover: obsidian_palette::ACCENT_HOVER,
-            accent_pressed: obsidian_palette::ACCENT_PRESSED,
-            text_primary: obsidian_palette::TEXT_PRIMARY,
-            error: obsidian_palette::ERROR,
-            hover_overlay: obsidian_palette::HOVER_OVERLAY,
-            press_overlay: obsidian_palette::PRESS_OVERLAY,
-            focus_ring: obsidian_palette::FOCUS_RING,
-            disabled_bg: obsidian_palette::DISABLED_BG,
-            disabled_text: obsidian_palette::DISABLED_TEXT,
-            is_dark: true,
-        }
-    }
-
-    /// Creates colors from any Theme implementation.
+    /// Creates colors from a Theme implementation.
     fn from_theme(theme: &dyn Theme) -> Self {
         let colors = theme.colors();
         let button = theme.button();
@@ -141,10 +107,29 @@ impl ButtonThemeColors {
         let luminance = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
         let is_dark = luminance < 0.5;
 
+        let accent = button.primary_background.unwrap_or(colors.primary);
+
+        // Derive hover/pressed from theme or auto-adjust from accent
+        let accent_hover = button.primary_hover.unwrap_or_else(|| {
+            if is_dark {
+                Color::from_rgb(
+                    (accent.r * 1.15).min(1.0),
+                    (accent.g * 1.15).min(1.0),
+                    (accent.b * 1.15).min(1.0),
+                )
+            } else {
+                Color::from_rgb(accent.r * 0.85, accent.g * 0.85, accent.b * 0.85)
+            }
+        });
+
+        let accent_pressed = button.primary_pressed.unwrap_or_else(|| {
+            Color::from_rgb(accent.r * 0.75, accent.g * 0.75, accent.b * 0.75)
+        });
+
         Self {
-            accent: button.primary_background.unwrap_or(colors.primary),
-            accent_hover: colors.primary, // Darken/lighten based on is_dark would be ideal
-            accent_pressed: colors.primary,
+            accent,
+            accent_hover,
+            accent_pressed,
             text_primary: colors.text,
             error: colors.error,
             hover_overlay: colors.hover_overlay,
@@ -244,7 +229,7 @@ impl Button {
             hovered: false,
             pressed: false,
             focused: false,
-            colors: ButtonThemeColors::frosted(), // Default to light theme
+            colors: ButtonThemeColors::from_theme(&FrostedTheme::new()),
             overflow: TextOverflow::Clip,
         }
     }
@@ -268,7 +253,7 @@ impl Button {
     ///
     /// Convenience method equivalent to `.theme(&ObsidianTheme::new())`.
     pub fn dark(mut self) -> Self {
-        self.colors = ButtonThemeColors::obsidian();
+        self.colors = ButtonThemeColors::from_theme(&ObsidianTheme::new());
         self
     }
 
@@ -276,7 +261,7 @@ impl Button {
     ///
     /// This is the default, but can be used explicitly for clarity.
     pub fn light(mut self) -> Self {
-        self.colors = ButtonThemeColors::frosted();
+        self.colors = ButtonThemeColors::from_theme(&FrostedTheme::new());
         self
     }
 
