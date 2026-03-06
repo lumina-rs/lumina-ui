@@ -1,29 +1,42 @@
 # Lumina UI
 
-**The Rust GUI framework that finally matches macOS quality.**
+**Type-safe visual infrastructure for Rust.**
 
 [![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](LICENSE)
 [![Rust Version](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](https://www.rust-lang.org/)
 
 ---
 
-## The Challenge
+Every layer of a Rust application gets the compiler's guarantees — networking is memory-safe, data processing is type-checked, concurrency is free of data races. But the visual layer has always been the exception. You either drop into a garbage-collected runtime, bind to an unsafe C++ toolkit, or accept a Rust framework that still reaches for `unsafe` when things get hard.
 
-Building great GUI toolkits is extraordinarily difficult. The Rust community has produced remarkable work over the years, and we stand on the shoulders of giants:
+Lumina UI extends Rust's guarantees all the way to the pixel.
 
-- **egui** pioneered immediate-mode GUI in Rust and proved that productive, ergonomic UI development was possible
-- **iced** brought the elegant Elm architecture to Rust with beautiful, clean APIs
-- **Druid** advanced the state of research in Rust GUI and its ideas live on in Xilem
-- **Slint** demonstrated that declarative UI with a custom language could deliver native performance
+| Property | What it means |
+|----------|---------------|
+| **`#![deny(unsafe_code)]`** | Zero unsafe in the entire widget layer. Not a guideline — a compiler-enforced invariant. |
+| **Deterministic rendering** | Same code produces the same pixels on every platform. Visual output is a pure function of state. |
+| **Typed state** | `Signal<T>` means your UI state is checked at compile time. No stringly-typed attributes, no nil widget refs at runtime. |
+| **Accessible by construction** | Every widget carries `Role`, `label`, and keyboard support. Accessibility isn't a feature — it's a protocol that widgets must implement to be complete. |
+
+This is infrastructure you can build on without looking inside.
+
+## Standing on shoulders
+
+Building great GUI toolkits is extraordinarily difficult. The Rust community has produced remarkable work, and Lumina UI exists because of it:
+
+- **egui** proved that productive, ergonomic UI development was possible in Rust
+- **iced** brought the elegant Elm architecture with beautiful, clean APIs
+- **Druid** advanced GUI research and its ideas live on in Xilem
+- **Slint** showed that declarative UI with a custom language could deliver native performance
 - **Tauri** made cross-platform desktop apps accessible to web developers everywhere
 
-These projects taught us what works, what's hard, and what users need. The [2025 Survey of Rust GUI Libraries](https://www.boringcactus.com/2025/04/13/2025-survey-of-rust-gui-libraries.html) shows there's still work to do—but that's not a criticism of past efforts. It's recognition that GUI development is one of the hardest problems in software.
+These projects taught us what works, what's hard, and what users need. The [2025 Survey of Rust GUI Libraries](https://www.boringcactus.com/2025/04/13/2025-survey-of-rust-gui-libraries.html) shows there's still work to do — not a criticism of past efforts, but recognition that GUI development is one of the hardest problems in software.
 
-Lumina UI builds on these lessons, focusing specifically on the areas where we believe we can contribute: accessibility, internationalization, and native feel.
+Lumina UI builds on these lessons, focusing on the areas where we believe we can contribute: safety guarantees, accessibility, internationalization, and native feel.
 
-## The Solution
+## How it works
 
-Lumina UI is built on [Lumina](https://github.com/example/lumina), a GPU-accelerated compositor designed from the ground up to solve these problems:
+Lumina UI is built on [Lumina](https://github.com/example/lumina), a GPU-accelerated compositor designed from the ground up for these properties:
 
 | Problem | How Others Fail | Lumina UI |
 |---------|-----------------|----------------|
@@ -382,4 +395,4 @@ at your option.
 
 ---
 
-**Lumina UI**: Because Rust developers deserve native-quality UI.
+**Lumina UI**: Type-safe visual infrastructure. From state to pixel, the compiler has your back.
