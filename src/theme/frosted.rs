@@ -12,7 +12,7 @@
 //! | Warning | #FF9500 | Warning states (orange) |
 //! | Error | #FF3B30 | Error states (red) |
 //! | Text Primary | #1D1D1F | Primary text |
-//! | Text Secondary | #86868B | Secondary text |
+//! | Text Secondary | #6E6E73 | Secondary text |
 //! | Background | #FFFFFF | App background |
 //! | Surface | #F2F2F7 | Cards, panels |
 
@@ -44,19 +44,19 @@ pub mod palette {
 
     // Text colors
     pub const TEXT_PRIMARY: Color = Color::from_rgb(0.114, 0.114, 0.122); // #1D1D1F
-    pub const TEXT_SECONDARY: Color = Color::from_rgb(0.525, 0.525, 0.545); // #86868B
-    pub const TEXT_TERTIARY: Color = Color::from_rgb(0.682, 0.682, 0.698); // #AEAEB2
-    pub const TEXT_DISABLED: Color = Color::from_rgb(0.78, 0.78, 0.8); // #C7C7CC
+    pub const TEXT_SECONDARY: Color = Color::from_rgb(0.431, 0.431, 0.451); // #6E6E73 — 4.5:1 on surface
+    pub const TEXT_TERTIARY: Color = Color::from_rgb(0.557, 0.557, 0.576); // #8E8E93 — 3.3:1 on white
+    pub const TEXT_DISABLED: Color = Color::from_rgb(0.682, 0.682, 0.698); // #AEAEB2
 
-    // Backgrounds (soft off-white, not pure white)
-    pub const BACKGROUND: Color = Color::from_rgb(0.96, 0.96, 0.97); // #F5F5F7
+    // Backgrounds — gray page so white cards pop (Apple uses ~#ECECEE)
+    pub const BACKGROUND: Color = Color::from_rgb(0.925, 0.925, 0.933); // #ECECEE
     pub const SURFACE: Color = Color::from_rgb(0.949, 0.949, 0.969); // #F2F2F7
     pub const SURFACE_ELEVATED: Color = Color::WHITE;
 
     // Borders
-    pub const BORDER: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.1);
+    pub const BORDER: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.18);
     pub const BORDER_FOCUSED: Color = ACCENT;
-    pub const DIVIDER: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.1);
+    pub const DIVIDER: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.12);
 
     // Focus (higher alpha for visibility)
     pub const FOCUS_RING: Color = Color::from_rgba(0.0, 0.478, 1.0, 0.6);
@@ -71,7 +71,7 @@ pub mod palette {
 
     // Disabled
     pub const DISABLED_BG: Color = Color::from_rgb(0.9, 0.9, 0.9);
-    pub const DISABLED_TEXT: Color = Color::from_rgb(0.6, 0.6, 0.6);
+    pub const DISABLED_TEXT: Color = Color::from_rgb(0.486, 0.486, 0.502); // #7C7C80 — 3:1 on disabled bg
 }
 
 /// Frosted theme - Light mode with Apple-inspired glassmorphism.
@@ -115,7 +115,7 @@ impl FrostedTheme {
                 primary: palette::ACCENT,
                 secondary: palette::TEXT_SECONDARY,
                 background: palette::BACKGROUND,
-                surface: palette::SURFACE,
+                surface: palette::SURFACE_ELEVATED,
                 text: palette::TEXT_PRIMARY,
                 text_secondary: palette::TEXT_SECONDARY,
                 disabled: palette::DISABLED_BG,
@@ -260,7 +260,7 @@ impl FrostedTheme {
                 padding: 16.0,
                 corner_radius: 12.0,
                 border_width: 1.0,
-                background: Some(palette::SURFACE),
+                background: Some(palette::SURFACE_ELEVATED),
                 border_color: Some(palette::BORDER),
                 shadow: 8.0,
                 shadow_color: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.1)),

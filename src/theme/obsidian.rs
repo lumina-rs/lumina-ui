@@ -57,7 +57,7 @@ pub mod palette {
     pub const SURFACE_ELEVATED: Color = Color::from_rgb(0.173, 0.173, 0.18); // #2C2C2E
 
     // Borders (white-based for dark mode)
-    pub const BORDER: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.1);
+    pub const BORDER: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.15);
     pub const BORDER_FOCUSED: Color = ACCENT;
     pub const DIVIDER: Color = Color::from_rgb(0.22, 0.22, 0.227); // #38383A
 
@@ -118,7 +118,7 @@ impl ObsidianTheme {
                 primary: palette::ACCENT,
                 secondary: palette::TEXT_SECONDARY,
                 background: palette::BACKGROUND,
-                surface: palette::SURFACE,
+                surface: palette::SURFACE_ELEVATED,
                 text: palette::TEXT_PRIMARY,
                 text_secondary: palette::TEXT_SECONDARY,
                 disabled: palette::DISABLED_BG,
@@ -184,7 +184,8 @@ impl ObsidianTheme {
                 padding_vertical: 8.0,
                 corner_radius: 8.0,
                 border_width: 1.0,
-                background: Some(palette::SURFACE_ELEVATED),
+                // One step above card surface (#3A3A3C — Apple's tertiarySystemBackground)
+                background: Some(Color::from_rgb(0.227, 0.227, 0.235)),
                 border_color: Some(palette::BORDER),
                 focus_border_color: Some(palette::ACCENT),
                 text_color: Some(palette::TEXT_PRIMARY),
@@ -263,7 +264,7 @@ impl ObsidianTheme {
                 padding: 16.0,
                 corner_radius: 12.0,
                 border_width: 1.0,
-                background: Some(palette::SURFACE),
+                background: Some(palette::SURFACE_ELEVATED),
                 border_color: Some(palette::BORDER),
                 shadow: 8.0,
                 // Darker shadows for dark theme
