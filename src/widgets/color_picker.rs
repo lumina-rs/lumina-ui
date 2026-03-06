@@ -346,6 +346,7 @@ fn build_hue_bar(
             .style(
                 Style::new()
                     .row()
+                    .width_percent(100.0)
                     .height(bar_height)
                     .corner_radius(bar_height / 2.0)
                     .overflow(Overflow::Hidden),
@@ -427,6 +428,7 @@ fn build_channel_bar(
             .style(
                 Style::new()
                     .row()
+                    .width_percent(100.0)
                     .height(bar_height)
                     .corner_radius(bar_height / 2.0)
                     .overflow(Overflow::Hidden),
