@@ -124,7 +124,7 @@ lumina-ui implementation:
 - [ ] **Checkbox**: `checkbox(signal, label)` - Toggle with Signal binding (View-based rewrite)
 - [ ] **Slider**: `slider(signal, min, max)` - Value slider with spring physics (View-based rewrite using InteractionStates)
 - [ ] **TextInput**: `text_input(signal)` - Text field with IME support (see Phase 3.1.1)
-- [ ] **Panel**: `panel()` - Container with glassmorphism
+- [x] **Panel**: `panel()` - View-based container with shadow, border, glassmorphism
 
 ### Phase 3.1.1: TextInput Foundation ✅ (Lumina ready)
 **Goal**: Full-featured text input with selection and editing.

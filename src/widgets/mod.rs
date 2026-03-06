@@ -53,9 +53,11 @@
 
 mod button_view;
 mod list_view;
+mod panel_view;
 mod scroll_view;
 
 pub use button_view::{button, Button, ButtonTextInfo, ButtonVariant};
+pub use panel_view::{panel, Panel};
 pub use list_view::{
     list_view, scrollbar_view, ListItem, ListView, ScrollAxis, ScrollbarConfig, ScrollbarState,
     ScrollController, ScrollState, SelectionState, DECELERATION_FAST, DECELERATION_NORMAL,
