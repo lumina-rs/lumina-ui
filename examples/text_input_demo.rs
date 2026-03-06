@@ -300,13 +300,6 @@ impl App {
     }
 
     fn rebuild_ui(&mut self) {
-        let (width, height) = {
-            let Some(renderer) = &self.renderer else {
-                return;
-            };
-            renderer.size()
-        };
-
         let view = self.build_ui();
 
         let tree = if let Some(mut existing) = self.view_tree.take() {
@@ -332,17 +325,6 @@ impl App {
                 }
             }
         };
-
-        let Some(renderer) = &mut self.renderer else {
-            self.view_tree = Some(tree);
-            return;
-        };
-
-        let mut tree = tree;
-        if let Err(e) = renderer.layout_view_tree(&mut tree, width, height) {
-            eprintln!("Layout error: {e}");
-            return;
-        }
 
         self.view_tree = Some(tree);
         *self.needs_rebuild.borrow_mut() = false;
@@ -438,9 +420,6 @@ impl ApplicationHandler for App {
                 };
 
                 self.engine.update_timing();
-
-                let (w, h) = renderer.size();
-                let _ = renderer.layout_view_tree(tree, w, h);
 
                 while self.engine.consume_tick() {
                     self.engine

@@ -131,13 +131,6 @@ impl App {
     }
 
     fn rebuild_ui(&mut self) {
-        let (width, height) = {
-            let Some(renderer) = &self.renderer else {
-                return;
-            };
-            renderer.size()
-        };
-
         let view = self.build_ui();
 
         // Use set_root on existing tree to preserve state (like captured_view for drags)
@@ -159,15 +152,6 @@ impl App {
             self.view_tree = Some(new_tree);
             self.view_tree.as_mut().unwrap()
         };
-
-        let Some(renderer) = &mut self.renderer else {
-            return;
-        };
-
-        if let Err(e) = renderer.layout_view_tree(tree, width, height) {
-            eprintln!("Layout error: {e}");
-            return;
-        }
 
         // Apply scroll offset (horizontal)
         let offset_x = self.scroll.offset_x();

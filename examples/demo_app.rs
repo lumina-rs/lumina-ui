@@ -413,19 +413,17 @@ impl App {
     }
 
     fn rebuild_ui(&mut self) {
-        let (width, height, view, button_keys) = {
+        let (view, button_keys) = {
             let Some(renderer) = &self.renderer else {
                 return;
             };
-            let (w, h) = renderer.size();
             let ctx = renderer.interaction_state();
-            let (view, keys) = self.build_ui(ctx);
-            (w, h, view, keys)
+            self.build_ui(ctx)
         };
 
         // Use set_root on existing tree to preserve state (like captured_view for drags)
         // Only create a new tree if none exists
-        let tree = if let Some(ref mut existing_tree) = self.view_tree {
+        let _tree = if let Some(ref mut existing_tree) = self.view_tree {
             if let Err(e) = existing_tree.set_root(view) {
                 eprintln!("Failed to set root: {e}");
                 return;
@@ -446,11 +444,6 @@ impl App {
         let Some(renderer) = &mut self.renderer else {
             return;
         };
-
-        if let Err(e) = renderer.layout_view_tree(tree, width, height) {
-            eprintln!("Layout error: {e}");
-            return;
-        }
 
         // Restore focus state using InteractionContext (keys instead of ViewIds)
         if let Some(idx) = self.focus_index {

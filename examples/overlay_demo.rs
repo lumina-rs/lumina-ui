@@ -278,13 +278,6 @@ impl App {
     }
 
     fn rebuild_ui(&mut self) {
-        let (width, height) = {
-            let Some(renderer) = &self.renderer else {
-                return;
-            };
-            renderer.size()
-        };
-
         // Build UI view
         let view = self.build_ui();
 
@@ -321,18 +314,6 @@ impl App {
             tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
             tree
         };
-
-        // Layout (automatically discovers and creates overlay layers)
-        let Some(renderer) = &mut self.renderer else {
-            self.view_tree = Some(tree);
-            return;
-        };
-
-        let mut tree = tree;
-        if let Err(e) = renderer.layout_view_tree(&mut tree, width, height) {
-            eprintln!("Layout error: {e}");
-            return;
-        }
 
         self.view_tree = Some(tree);
         *self.needs_rebuild.borrow_mut() = false;
@@ -432,11 +413,7 @@ impl ApplicationHandler for App {
                 // Update timing
                 self.engine.update_timing();
 
-                // Layout first - this triggers the resolver which creates/updates overlays
-                let (w, h) = renderer.size();
-                let _ = renderer.layout_view_tree(tree, w, h);
-
-                // Tick animations AFTER layout so new overlay trees get their animations updated
+                // Tick animations
                 while self.engine.consume_tick() {
                     self.engine
                         .tick_animations(renderer.interaction_state_mut());
