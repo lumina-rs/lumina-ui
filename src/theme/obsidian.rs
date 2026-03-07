@@ -20,9 +20,10 @@
 use lumina::Color;
 
 use super::{
-    ButtonTheme, CheckboxTheme, FocusRingTheme, IconButtonMetrics, InteractionStates, LabelTheme,
-    ListTheme, PanelTheme, ScrollViewTheme, SliderTheme, TabsTheme, TextInputTheme, Theme,
-    ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
+    ButtonTheme, CheckboxTheme, ControlPlacement, FocusRingTheme, IconButtonMetrics,
+    InteractionStates, LabelTheme, ListTheme, PanelTheme, ScrollViewTheme, SliderTheme, TabsTheme,
+    TextInputTheme, Theme, ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial,
+    ThumbVisuals, ToastTheme,
 };
 
 /// Obsidian theme color palette - Apple HIG dark mode.
@@ -322,6 +323,8 @@ impl ObsidianTheme {
                 shadow_color: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.4)),
                 font_size: 14.0,
                 max_width: 360.0,
+                dismiss_placement: ControlPlacement::Inline,
+                dismiss_inset: 8.0,
             },
             icon_button: IconButtonMetrics {
                 visual_size: 24.0,

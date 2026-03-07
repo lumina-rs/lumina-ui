@@ -13,12 +13,12 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, EventResult, JustifyContent, PointerEvent, Style, StyleOverride, Transition, View};
+use lumina::{AlignItems, Color, CursorStyle, EventResult, JustifyContent, PointerEvent, Position, Style, StyleOverride, Transition, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{FrostedTheme, IconButtonMetrics, ObsidianTheme, Theme};
+use crate::theme::{ControlPlacement, FrostedTheme, IconButtonMetrics, ObsidianTheme, Theme};
 
 // =============================================================================
 // Toast Variant
@@ -72,6 +72,10 @@ struct ToastThemeColors {
 
     // Icon button metrics (for dismiss button)
     icon_button: IconButtonMetrics,
+
+    // Dismiss placement
+    dismiss_placement: ControlPlacement,
+    dismiss_inset: f32,
 }
 
 impl ToastThemeColors {
@@ -100,6 +104,9 @@ impl ToastThemeColors {
             max_width: t.max_width,
 
             icon_button: theme.icon_button().clone(),
+
+            dismiss_placement: t.dismiss_placement,
+            dismiss_inset: t.dismiss_inset,
         }
     }
 }
@@ -255,16 +262,31 @@ impl Toast {
         if self.dismissible {
             let ib = &tc.icon_button;
             let dismiss_hover = Color::from_rgba(tc.text.r, tc.text.g, tc.text.b, ib.hover_opacity);
+            let placement = tc.dismiss_placement;
+            let inset = tc.dismiss_inset;
 
-            let dismiss_style = Style::new()
+            let mut dismiss_style = Style::new()
                 .size(ib.visual_size, ib.visual_size)
-                .align(AlignItems::Center)
-                .center()
                 .corner_radius(ib.corner_radius)
                 .cursor(CursorStyle::Pointer);
 
+            // Apply absolute positioning for non-inline placements
+            if placement != ControlPlacement::Inline {
+                dismiss_style = dismiss_style.position(Position::Absolute);
+                dismiss_style = match placement {
+                    ControlPlacement::Inline => unreachable!(),
+                    ControlPlacement::TopStart => dismiss_style.top(inset).left(inset),
+                    ControlPlacement::TopCenter => dismiss_style.top(inset).left_percent(0.5),
+                    ControlPlacement::TopEnd => dismiss_style.top(inset).right(inset),
+                    ControlPlacement::BottomStart => dismiss_style.bottom(inset).left(inset),
+                    ControlPlacement::BottomCenter => dismiss_style.bottom(inset).left_percent(0.5),
+                    ControlPlacement::BottomEnd => dismiss_style.bottom(inset).right(inset),
+                };
+            }
+
             let mut dismiss_view = View::new()
                 .text("\u{2715}") // ✕
+                .text_centered()
                 .font_size(ib.glyph_size)
                 .text_color(tc.text.with_alpha(0.4))
                 .style(dismiss_style)

@@ -58,7 +58,7 @@ pub use obsidian::{palette as obsidian_palette, ObsidianTheme};
 
 use std::rc::Rc;
 
-use lumina::{Color, Signal};
+use lumina::{Color, ColorScheme, Signal};
 
 // =============================================================================
 // Platform Font Detection
@@ -118,6 +118,8 @@ pub fn system_font_family() -> &'static str {
 #[derive(Clone)]
 pub struct ThemeContext {
     signal: Signal<Rc<dyn Theme>>,
+    /// Tracks the last applied color scheme to avoid redundant theme switches.
+    scheme: Signal<Option<ColorScheme>>,
 }
 
 impl ThemeContext {
@@ -125,6 +127,63 @@ impl ThemeContext {
     pub fn new(theme: impl Theme + 'static) -> Self {
         Self {
             signal: Signal::new(Rc::new(theme) as Rc<dyn Theme>),
+            scheme: Signal::new(None),
+        }
+    }
+
+    /// Creates a theme context matching the system color scheme.
+    ///
+    /// Calls [`ColorScheme::detect()`] to query the OS preference and
+    /// returns a context with [`FrostedTheme`] (light) or [`ObsidianTheme`] (dark).
+    ///
+    /// To track runtime changes, call [`apply_color_scheme()`](Self::apply_color_scheme)
+    /// with [`Renderer::color_scheme()`] after handling events.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// use lumina_ui::theme::ThemeContext;
+    ///
+    /// let ctx = ThemeContext::system();
+    /// ```
+    pub fn system() -> Self {
+        Self::from_color_scheme(ColorScheme::detect())
+    }
+
+    /// Creates a theme context from an explicit color scheme.
+    ///
+    /// Maps `Light` → [`FrostedTheme`], `Dark` → [`ObsidianTheme`].
+    pub fn from_color_scheme(scheme: ColorScheme) -> Self {
+        let theme: Rc<dyn Theme> = match scheme {
+            ColorScheme::Light => Rc::new(FrostedTheme::new()),
+            ColorScheme::Dark => Rc::new(ObsidianTheme::new()),
+        };
+        Self {
+            signal: Signal::new(theme),
+            scheme: Signal::new(Some(scheme)),
+        }
+    }
+
+    /// Switches the theme to match the given color scheme.
+    ///
+    /// Call this when `Renderer::color_scheme()` changes (e.g., after
+    /// handling `WindowEvent::ThemeChanged`). Only updates the signal
+    /// if the scheme actually changed, avoiding unnecessary reactive updates.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// // In your event loop, after dispatch_event:
+    /// ctx.apply_color_scheme(renderer.color_scheme());
+    /// ```
+    pub fn apply_color_scheme(&self, scheme: ColorScheme) {
+        if self.scheme.get_untracked() == Some(scheme) {
+            return;
+        }
+        self.scheme.set(Some(scheme));
+        match scheme {
+            ColorScheme::Light => self.set(FrostedTheme::new()),
+            ColorScheme::Dark => self.set(ObsidianTheme::new()),
         }
     }
 
@@ -932,6 +991,10 @@ pub struct ToastTheme {
     pub font_size: f32,
     /// Max width (0 = auto).
     pub max_width: f32,
+    /// Where to place the dismiss button.
+    pub dismiss_placement: ControlPlacement,
+    /// Distance from the corner/edge for non-inline dismiss placement.
+    pub dismiss_inset: f32,
 }
 
 impl Default for ToastTheme {
@@ -947,6 +1010,8 @@ impl Default for ToastTheme {
             shadow_color: None,
             font_size: 14.0,
             max_width: 360.0,
+            dismiss_placement: ControlPlacement::Inline,
+            dismiss_inset: 8.0,
         }
     }
 }
@@ -985,6 +1050,32 @@ impl Default for ScrollViewTheme {
             fade_duration: 0.3,
         }
     }
+}
+
+/// Anchor position for placing a control within its parent container.
+///
+/// Used by widget themes to let users customize where controls like dismiss
+/// buttons or window action buttons are positioned. Widgets translate these
+/// to concrete `Style` properties (absolute positioning, insets, etc.).
+///
+/// Uses Start/End instead of Left/Right so widgets can respect RTL layouts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ControlPlacement {
+    /// Flows inline with content (e.g., at the end of a row).
+    #[default]
+    Inline,
+    /// Absolutely positioned at the top-start corner (top-left in LTR).
+    TopStart,
+    /// Absolutely positioned at the center of the top edge.
+    TopCenter,
+    /// Absolutely positioned at the top-end corner (top-right in LTR).
+    TopEnd,
+    /// Absolutely positioned at the bottom-start corner (bottom-left in LTR).
+    BottomStart,
+    /// Absolutely positioned at the center of the bottom edge.
+    BottomCenter,
+    /// Absolutely positioned at the bottom-end corner (bottom-right in LTR).
+    BottomEnd,
 }
 
 /// Metrics for small icon buttons (close, clear, disclosure chevrons).
