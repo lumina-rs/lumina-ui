@@ -987,6 +987,37 @@ impl Default for ScrollViewTheme {
     }
 }
 
+/// Metrics for small icon buttons (close, clear, disclosure chevrons).
+///
+/// Used for inline action buttons that display a single glyph rather than text.
+/// The visual size should be proportional to surrounding content — do NOT inflate
+/// to touch-target minimums (44pt is for mobile touch interfaces, not desktop).
+///
+/// On hover, the visible area gets a subtle circular background. The glyph is
+/// centered within `visual_size`.
+#[derive(Debug, Clone)]
+pub struct IconButtonMetrics {
+    /// Visual size of the button (width and height).
+    pub visual_size: f32,
+    /// Corner radius (half of `visual_size` for circular).
+    pub corner_radius: f32,
+    /// Glyph/icon font size.
+    pub glyph_size: f32,
+    /// Hover background opacity (applied to theme text color).
+    pub hover_opacity: f32,
+}
+
+impl Default for IconButtonMetrics {
+    fn default() -> Self {
+        Self {
+            visual_size: 24.0,
+            corner_radius: 12.0,
+            glyph_size: 11.0,
+            hover_opacity: 0.08,
+        }
+    }
+}
+
 /// The main theme trait.
 ///
 /// Implement this to create custom themes. Widgets query the theme
@@ -1046,6 +1077,9 @@ pub trait Theme {
 
     /// Get toast-specific theme configuration.
     fn toast(&self) -> &ToastTheme;
+
+    /// Get icon button metrics (close, clear, disclosure glyphs).
+    fn icon_button(&self) -> &IconButtonMetrics;
 
     // =========================================================================
     // Convenience Methods (with defaults)
@@ -1160,6 +1194,8 @@ pub struct DefaultTheme {
     pub tabs: TabsTheme,
     /// Toast notification configuration.
     pub toast: ToastTheme,
+    /// Icon button metrics (close, clear, disclosure).
+    pub icon_button: IconButtonMetrics,
 }
 
 impl DefaultTheme {
@@ -1251,6 +1287,10 @@ impl Theme for DefaultTheme {
 
     fn toast(&self) -> &ToastTheme {
         &self.toast
+    }
+
+    fn icon_button(&self) -> &IconButtonMetrics {
+        &self.icon_button
     }
 }
 

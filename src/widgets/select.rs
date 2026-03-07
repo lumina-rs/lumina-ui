@@ -370,18 +370,18 @@ fn build_menu(
 
         let mut item = View::new()
             .style(item_style)
-            .child(
-                View::new()
-                    .text(option)
-                    .font_size(tc.font_size)
-                    .font_family(&tc.font_family)
-                    .text_color(item_text)
-                    .style(Style::new().pointer_events(false)),
-            );
+            .text(option)
+            .font_size(tc.font_size)
+            .font_family(&tc.font_family)
+            .text_color(item_text);
 
         if !is_selected {
             item = item
-                .hover_style(StyleOverride::new().background(tc.item_hover));
+                .hover_style(
+                    StyleOverride::new()
+                        .background(tc.selected_bg)
+                        .text_color(tc.selected_text),
+                );
         }
 
         // Click handler for item selection
