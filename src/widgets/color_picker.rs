@@ -482,11 +482,13 @@ fn build_sv_area(
         event_layer = event_layer.on_pointer_up(|_| EventResult::Release);
     }
 
-    // Crosshair indicator
-    let cross_y = (1.0 - hsv.v) * SV_AREA_HEIGHT;
-    let crosshair = View::new()
-        .style(fill.pointer_events(false))
-        .child(build_crosshair(hsv.s, cross_y));
+    // Crosshair indicator — 0x0 anchor at the exact point, dot offset by -radius
+    let crosshair = build_indicator(
+        hsv.s * 100.0,
+        (1.0 - hsv.v) * 100.0,
+        INDICATOR_DIAMETER,
+        false,
+    );
 
     // Container
     let container_style = Style::new()
@@ -515,40 +517,35 @@ fn build_sv_area(
     container
 }
 
-fn build_crosshair(s_norm: f32, y_px: f32) -> View {
-    // Row positioned at the correct Y, using a spacer for X positioning.
-    // The dot uses `position: relative; left: -radius` to center itself.
+/// Builds an indicator dot (crosshair or thumb) using a 0x0 anchor positioned
+/// with `left_percent`/`top_percent`. The visible dot is offset by -radius so
+/// it's centered on the anchor point. Parent `overflow:hidden` clips at edges.
+fn build_indicator(left_pct: f32, top_pct: f32, size: f32, filled: bool) -> View {
+    let r = size / 2.0;
+    let mut dot_style = Style::new()
+        .position(Position::Absolute)
+        .left(-r)
+        .top(-r)
+        .size(size, size)
+        .corner_radius(r)
+        .border(INDICATOR_BORDER, Color::WHITE)
+        .shadow(2.0, Color::new(0.0, 0.0, 0.0, 0.4), [0.0, 1.0])
+        .pointer_events(false);
+
+    if filled {
+        dot_style = dot_style.background(Color::WHITE);
+    }
+
     View::new()
         .style(
             Style::new()
                 .position(Position::Absolute)
-                .top(y_px - INDICATOR_RADIUS)
-                .left(0.0)
-                .right(0.0)
-                .row()
-                .align(AlignItems::Center)
+                .left_percent(left_pct)
+                .top_percent(top_pct)
+                .size(0.0, 0.0)
                 .pointer_events(false),
         )
-        .children(vec![
-            // Spacer to push dot to the correct X
-            View::new().style(
-                Style::new()
-                    .width_percent(s_norm * 100.0)
-                    .height(0.0)
-                    .flex_shrink(0.0),
-            ),
-            // Crosshair dot, shifted left by its radius to center on the point
-            View::new().style(
-                Style::new()
-                    .size(INDICATOR_DIAMETER, INDICATOR_DIAMETER)
-                    .corner_radius(INDICATOR_RADIUS)
-                    .border(INDICATOR_BORDER, Color::WHITE)
-                    .shadow(2.0, Color::new(0.0, 0.0, 0.0, 0.4), [0.0, 1.0])
-                    .position(Position::Relative)
-                    .left(-INDICATOR_RADIUS)
-                    .pointer_events(false),
-            ),
-        ])
+        .child(View::new().style(dot_style))
 }
 
 fn update_sv(sig: &Signal<Hsv>, on_change: &Option<Rc<dyn Fn(Color)>>, e: &PointerEvent) {
@@ -640,9 +637,10 @@ fn build_hue_bar(
         event_layer = event_layer.on_pointer_up(|_| EventResult::Release);
     }
 
-    // Hue thumb indicator
+    // Hue thumb indicator — centered vertically on the bar
     let hue_norm = hsv.h / 360.0;
-    let thumb = build_hue_thumb(hue_norm);
+    let thumb_size = HUE_BAR_HEIGHT + 4.0;
+    let thumb = build_indicator(hue_norm * 100.0, 50.0, thumb_size, true);
 
     // Container
     let container_style = Style::new()
@@ -665,44 +663,6 @@ fn build_hue_bar(
     container
 }
 
-fn build_hue_thumb(hue_norm: f32) -> View {
-    let thumb_size = HUE_BAR_HEIGHT + 4.0;
-    let thumb_r = thumb_size / 2.0;
-    let overhang = (thumb_size - HUE_BAR_HEIGHT) / 2.0;
-
-    View::new()
-        .style(
-            Style::new()
-                .position(Position::Absolute)
-                .top(-overhang)
-                .left(0.0)
-                .right(0.0)
-                .row()
-                .align(AlignItems::Center)
-                .pointer_events(false),
-        )
-        .children(vec![
-            // Spacer for horizontal positioning
-            View::new().style(
-                Style::new()
-                    .width_percent(hue_norm * 100.0)
-                    .height(0.0)
-                    .flex_shrink(0.0),
-            ),
-            // Thumb dot, shifted left by its radius to center
-            View::new().style(
-                Style::new()
-                    .size(thumb_size, thumb_size)
-                    .corner_radius(thumb_r)
-                    .background(Color::WHITE)
-                    .border(INDICATOR_BORDER, Color::WHITE)
-                    .shadow(2.0, Color::new(0.0, 0.0, 0.0, 0.4), [0.0, 1.0])
-                    .position(Position::Relative)
-                    .left(-thumb_r)
-                    .pointer_events(false),
-            ),
-        ])
-}
 
 fn update_hue(sig: &Signal<Hsv>, on_change: &Option<Rc<dyn Fn(Color)>>, e: &PointerEvent) {
     if e.view_width > 0.0 {
