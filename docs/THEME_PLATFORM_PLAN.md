@@ -16,7 +16,7 @@ This document tracks the work needed in **Lumina** and **lumina-ui** to make all
 | `ControlShape::Sharp` | **Ready** | Nothing — `corner_radius(0.0)` |
 | `ControlShape::Squircle` | **Ready** | Nothing — `Style::with_material(Material::new().corner_smoothing(0.6))` |
 | `ElevationStyle::Shadow` | **Ready** | Nothing — `Style::shadow()` |
-| `ElevationStyle::Tonal` | **Blocked** | Lumina: tonal elevation API |
+| `ElevationStyle::Tonal` | **Needs impl** | lumina-ui: `tonal_surface()` utility |
 | `ElevationStyle::Blur` | **Ready** | Nothing — `Style::backdrop()` |
 | `ElevationStyle::Flat` | **Ready** | Nothing — omit shadow/blur |
 | `ScrollOverscroll::Bounce` | **Partial** | lumina-ui: already works for scroll_view/list |
@@ -32,7 +32,7 @@ This document tracks the work needed in **Lumina** and **lumina-ui** to make all
 | `TypeScale` (weights) | **Blocked** | Lumina: font weight on simple text |
 | `MotionProfile` | **Ready** | Nothing — `Transition::spring(stiffness, damping)` |
 
-**Summary**: 18/28 variants ready, 7 blocked on Lumina, 3 blocked on lumina-ui.
+**Summary**: 18/25 ready, 1 partial, 3 blocked on Lumina, 3 blocked on lumina-ui.
 
 ---
 
@@ -84,7 +84,7 @@ let fade = 1.0 - smoothstep(0.6, 1.0, ripple_progress); // fade out in final 40%
 color = mix(color, ripple_color.rgb, edge * ripple_color.a * fade);
 ```
 
-**State tracking** (`view_tree.rs` or new `ripple.rs`) — ~60 lines
+**State tracking** (new `src/ripple.rs` module in Lumina) — ~60 lines
 
 ```rust
 pub(crate) struct RippleInstance {
@@ -99,7 +99,7 @@ pub(crate) struct RippleInstance {
 }
 ```
 
-ViewTree stores `HashMap<ViewId, Vec<RippleInstance>>` for views that opt in. On each frame tick, advance progress and remove completed ripples.
+ViewTree stores `HashMap<ViewId, Vec<RippleInstance>>` for views that opt in. Maximum 3 concurrent ripples per view — when a 4th is created, the oldest is immediately completed. On each frame tick, advance progress and remove completed ripples.
 
 **View API** (`view.rs`) — ~10 lines
 
@@ -113,7 +113,7 @@ pub fn ripple(mut self, color: Color) -> Self { ... }
 
 **Quad uniform expansion** (`materials.rs`, `buffers.rs`) — ~20 lines
 
-Pass ripple origin + progress to the material shader via the per-quad uniform space. Only the most recent active ripple needs GPU-side data (older ripples can be composited CPU-side or limited to 1-2 concurrent).
+Pass ripple data to the material shader via the per-quad uniform space. Send all active ripples (up to 3) as an array of `(origin, progress, color)` tuples. The shader loops over active ripples and composites them in order.
 
 **ViewTree integration** (`view_tree.rs`) — ~40 lines
 
@@ -219,11 +219,7 @@ pub fn border_bottom(mut self, width: f32, color: Color) -> Self {
 // ... same for top, right, left
 ```
 
-**Shader/compositor** — The quad renderer needs to draw per-edge borders instead of a uniform inset. This may require separate border quads or a shader that samples per-edge widths. The simplest approach: render each visible border edge as a thin filled rectangle child quad.
-
-#### Alternative: Simpler path
-
-If per-edge shader borders are complex, an acceptable first pass is for `TextFieldVariant::Underlined` to render the bottom border as a 1px absolute-positioned child view at the bottom of the input. This avoids Lumina changes entirely but is less general. The full per-edge border can come later.
+**Quad generation** (`view_tree.rs` or `compositor`) — Render per-edge borders as thin filled rectangle quads. For each edge that has a border set, emit a quad positioned along that edge with the specified width and color. This is simpler than modifying the SDF shader and works with any corner radius (the edge quads are inset within the rounded rect). When all four edges have the same width and color, the existing uniform outline path is used as an optimization.
 
 #### Testing
 
@@ -232,22 +228,18 @@ If per-edge shader borders are complex, an acceptable first pass is for `TextFie
 
 ---
 
+## lumina-ui Work Items
+
 ### 4. Tonal Elevation
 
 **Priority**: Low
-**Scope**: ~40 lines in 1 file
-**Branch**: `feature/tonal-elevation`
+**Scope**: ~15 lines in 1 file
 
-Material 3 expresses depth through surface color tinting rather than shadows. Higher elevation = more primary color blended into the surface. This needs a utility function and optionally a `Style` helper.
+Material 3 expresses depth through surface color tinting rather than shadows. Higher elevation = more primary color blended into the surface.
 
-#### Current state
+#### Decision
 
-- No elevation concept in Lumina
-- Colors are always explicit — no automatic tinting
-
-#### Implementation
-
-**Option A: Utility function in lumina-ui** (simplest, no Lumina changes)
+Implement as a **public utility function in `src/theme/mod.rs`** in lumina-ui. No Lumina changes needed — this is pure color math called at widget build time.
 
 ```rust
 /// Computes a tonal surface color for the given elevation level.
@@ -272,19 +264,12 @@ pub fn tonal_surface(surface: Color, primary: Color, level: u8) -> Color {
 }
 ```
 
-This is called at widget build time to compute the background color. No Lumina API needed.
+Widgets that use `ElevationStyle::Tonal` call `tonal_surface(theme.colors().surface, theme.colors().primary, level)` to compute their background color.
 
-**Option B: `Style::elevation(level)` on Lumina** (nicer API, more work)
+#### Testing
 
-Add an `elevation: u8` field to `Style` that the compositor uses alongside `ElevationStyle` from the theme to decide whether to apply shadow, tonal tint, or blur. This is more architectural and can wait.
-
-#### Recommendation
-
-Start with Option A (utility in lumina-ui). Promote to Lumina if multiple widgets benefit from automatic elevation.
-
----
-
-## lumina-ui Work Items
+- Unit test: `tonal_surface(WHITE, BLUE, 3)` produces the expected tinted color
+- Visual test: panel at elevation levels 0-5 side by side, golden image comparison
 
 ### 5. Scroll Overscroll Modes
 
