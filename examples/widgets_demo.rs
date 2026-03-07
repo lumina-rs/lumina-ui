@@ -21,7 +21,8 @@ use lumina::{Color, Engine, EventResult, PointerEvent, Renderer, Signal, Style, 
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Theme};
 use lumina_ui::widgets::{
-    button, color_picker, select, tabs, toast, tree_view, ButtonVariant, ToastVariant, TreeNode,
+    button, color_picker, select, select_static, tabs, toast, tree_view, ButtonVariant,
+    ToastVariant, TreeNode,
 };
 use lumina_ui::Hsv;
 use lumina_ui::{frosted_palette, obsidian_palette};
@@ -157,10 +158,13 @@ impl App {
             .padding(0.0)
             .build();
 
-        // Tabs
-        let tab_labels = ["Tabs & Select", "Toast", "Tree View", "Color Picker"];
-        // Tab navigation using button bar (tabs widget is shown in the panel)
-        let tab_bar = self.build_tab_bar_with_clicks(&tab_labels, active_tab, &*theme);
+        // Tab bar — using the actual tabs widget with Signal binding
+        let tab_bar = tabs(
+            &["Tabs & Select", "Toast", "Tree View", "Color Picker"],
+            &self.active_tab,
+        )
+        .theme(&*theme)
+        .build();
 
         // Tab content
         let content = match active_tab {
@@ -177,31 +181,6 @@ impl App {
             .build()
     }
 
-    fn build_tab_bar_with_clicks(&self, labels: &[&str], active: usize, theme: &dyn Theme) -> View {
-        let mut tab_views: Vec<View> = Vec::new();
-
-        for (i, &lbl) in labels.iter().enumerate() {
-            let tab_btn = button(lbl)
-                .variant(if i == active {
-                    ButtonVariant::Primary
-                } else {
-                    ButtonVariant::Ghost
-                })
-                .theme(theme)
-                .build()
-                .on_click({
-                    let active_tab = self.active_tab.clone();
-                    move |_: &PointerEvent| {
-                        active_tab.set(i);
-                        EventResult::Consume
-                    }
-                });
-            tab_views.push(tab_btn);
-        }
-
-        hstack(tab_views).gap(4.0).build()
-    }
-
     fn build_tabs_select_panel(&self, theme: &dyn Theme) -> View {
         let tc = theme.colors();
 
@@ -212,11 +191,13 @@ impl App {
                 .color(tc.text)
                 .build();
 
-            let tabs_demo = tabs(&["General", "Appearance", "Advanced", "About"], 1)
+            let demo_tab = Signal::new(1usize);
+            let tabs_demo = tabs(&["General", "Appearance", "Advanced", "About"], &demo_tab)
                 .theme(theme)
                 .build();
 
-            let tabs_focused = tabs(&["Files", "Edit", "View"], 0)
+            let focused_tab = Signal::new(0usize);
+            let tabs_focused = tabs(&["Files", "Edit", "View"], &focused_tab)
                 .theme(theme)
                 .focused_tab(0)
                 .build();
@@ -234,49 +215,34 @@ impl App {
             .build()
         };
 
-        // Select widget demonstration
+        // Select widget demonstration — using Signal binding
         let select_section = {
             let section_label = label("Select Widget")
                 .font_size(16.0)
                 .color(tc.text)
                 .build();
 
-            let selected_size = self.selected_size.get_untracked();
-            let selected_color = self.selected_color.get_untracked();
+            let size_select = select(
+                &["Small", "Medium", "Large", "Extra Large"],
+                &self.selected_size,
+            )
+            .theme(theme)
+            .build();
 
-            let size_select = select(&["Small", "Medium", "Large", "Extra Large"], selected_size)
-                .theme(theme)
-                .build()
-                .on_click({
-                    let sig = self.selected_size.clone();
-                    move |_: &PointerEvent| {
-                        // Cycle through options for demo purposes
-                        let current = sig.get_untracked().unwrap_or(0);
-                        let next = (current + 1) % 4;
-                        sig.set(Some(next));
-                        EventResult::Consume
-                    }
-                });
+            let color_select = select(
+                &["Red", "Green", "Blue", "Yellow"],
+                &self.selected_color,
+            )
+            .placeholder("Pick a color...")
+            .theme(theme)
+            .build();
 
-            let color_select = select(&["Red", "Green", "Blue", "Yellow"], selected_color)
-                .placeholder("Pick a color...")
-                .theme(theme)
-                .build()
-                .on_click({
-                    let sig = self.selected_color.clone();
-                    move |_: &PointerEvent| {
-                        let current = sig.get_untracked().map(|v| v + 1).unwrap_or(0);
-                        sig.set(Some(current % 4));
-                        EventResult::Consume
-                    }
-                });
-
-            let disabled_select = select(&["Can't touch this"], Some(0))
+            let disabled_select = select_static(&["Can't touch this"], Some(0))
                 .theme(theme)
                 .disabled(true)
                 .build();
 
-            let open_select = select(&["Alpha", "Beta", "Gamma"], Some(1))
+            let open_select = select_static(&["Alpha", "Beta", "Gamma"], Some(1))
                 .theme(theme)
                 .open(true)
                 .build();
@@ -320,6 +286,7 @@ impl App {
         let info = toast("Processing your request...")
             .variant(ToastVariant::Info)
             .theme(theme)
+            .dismissible(true)
             .build();
 
         let success = toast("File saved successfully")
@@ -331,12 +298,14 @@ impl App {
         let warning = toast("Disk space running low (2.1 GB remaining)")
             .variant(ToastVariant::Warning)
             .theme(theme)
+            .dismissible(true)
             .build();
 
         let error = toast("Upload failed: connection timed out")
             .variant(ToastVariant::Error)
             .theme(theme)
             .action("Retry")
+            .dismissible(true)
             .build();
 
         // Toast trigger buttons
@@ -424,6 +393,14 @@ impl App {
                         EventResult::Consume
                     }
                 })
+                .dismissible(true)
+                .on_dismiss({
+                    let sig = self.toast_shown.clone();
+                    move |_: &PointerEvent| {
+                        sig.set(None);
+                        EventResult::Consume
+                    }
+                })
                 .build();
             children.push(
                 label("Active:").font_size(12.0).color(tc.text_secondary).build(),
@@ -466,6 +443,7 @@ impl App {
             let sig = self.tree_selected.clone();
             move |id| { sig.set(Some(id)); }
         })
+        .a11y_label(|data: &String| data.clone())
         .theme(theme);
 
         if let Some(id) = selected {
@@ -562,7 +540,7 @@ impl App {
         // Show current color info
         let hex = hsv.to_hex_string();
         let info = label(&format!(
-            "Current: {}  |  H: {:.0}°  S: {:.0}%  V: {:.0}%",
+            "Current: {}  |  H: {:.0}\u{00B0}  S: {:.0}%  V: {:.0}%",
             hex,
             hsv.h,
             hsv.s * 100.0,
@@ -648,7 +626,7 @@ impl ApplicationHandler for App {
 
         let (renderer, window) = pollster::block_on(Renderer::create_window(
             Window::default_attributes()
-                .with_title("Lumina UI — Phase 3.9 Widgets Demo")
+                .with_title("Lumina UI \u{2014} Phase 3.9 Widgets Demo")
                 .with_inner_size(LogicalSize::new(900, 700))
                 .with_min_inner_size(LogicalSize::new(600, 400)),
             event_loop,
@@ -660,7 +638,7 @@ impl ApplicationHandler for App {
         self.start_time = Instant::now();
         self.rebuild_ui();
 
-        println!("Lumina UI — Phase 3.9 Widgets Demo");
+        println!("Lumina UI \u{2014} Phase 3.9 Widgets Demo");
         println!("===================================");
         println!();
         println!("Controls:");

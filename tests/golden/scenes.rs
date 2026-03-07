@@ -6,7 +6,7 @@
 use lumina::{Color, Signal, Style, View};
 use lumina_ui::layout::{hstack, vstack, spacer, label};
 use lumina_ui::widgets::{
-    button, color_picker, list_view, select, tabs, toast, tree_view,
+    button, color_picker, list_view, select_static, tabs_static, toast, tree_view,
     ButtonVariant, ListItem, ScrollState, SelectionState, ToastVariant, TreeNode,
 };
 
@@ -250,14 +250,14 @@ pub fn list_dark() -> View {
 /// Tab bar with three tabs, first active.
 pub fn tabs_basic() -> View {
     center_in_frame(
-        tabs(&["General", "Appearance", "Advanced"], 0).build()
+        tabs_static(&["General", "Appearance", "Advanced"], 0).build()
     )
 }
 
 /// Tab bar with middle tab active.
 pub fn tabs_active_middle() -> View {
     center_in_frame(
-        tabs(&["General", "Appearance", "Advanced"], 1).build()
+        tabs_static(&["General", "Appearance", "Advanced"], 1).build()
     )
 }
 
@@ -267,7 +267,7 @@ pub fn tabs_dark() -> View {
         .style(Style::new().background(Color::new(0.1, 0.1, 0.12, 1.0)))
         .child(
             center_in_frame(
-                tabs(&["General", "Appearance", "Advanced"], 0)
+                tabs_static(&["General", "Appearance", "Advanced"], 0)
                     .dark()
                     .build()
             )
@@ -281,14 +281,14 @@ pub fn tabs_dark() -> View {
 /// Select with a chosen option.
 pub fn select_basic() -> View {
     center_in_frame(
-        select(&["Small", "Medium", "Large"], Some(1)).build()
+        select_static(&["Small", "Medium", "Large"], Some(1)).build()
     )
 }
 
 /// Select with no selection (placeholder).
 pub fn select_placeholder() -> View {
     center_in_frame(
-        select(&["Red", "Green", "Blue"], None)
+        select_static(&["Red", "Green", "Blue"], None)
             .placeholder("Pick a color")
             .build()
     )
@@ -296,7 +296,7 @@ pub fn select_placeholder() -> View {
 
 /// Select in open state showing dropdown.
 pub fn select_open() -> View {
-    select(&["Small", "Medium", "Large"], Some(1))
+    select_static(&["Small", "Medium", "Large"], Some(1))
         .open(true)
         .build()
 }

@@ -7,13 +7,16 @@
 //!
 //! ```ignore
 //! use lumina_ui::widgets::select;
+//! use lumina::Signal;
 //!
-//! let view = select(&["Small", "Medium", "Large"], 1)
+//! let selected = Signal::new(Some(1usize));
+//!
+//! let view = select(&["Small", "Medium", "Large"], &selected)
 //!     .placeholder("Choose size")
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, JustifyContent, Position, Style, StyleOverride, Transition, View};
+use lumina::{AlignItems, Color, CursorStyle, EventResult, JustifyContent, PointerEvent, Position, Signal, Style, StyleOverride, Transition, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -104,6 +107,8 @@ impl SelectThemeColors {
 pub struct Select {
     options: Vec<String>,
     selected: Option<usize>,
+    selected_signal: Option<Signal<Option<usize>>>,
+    on_change: Option<Box<dyn Fn(usize) + 'static>>,
     placeholder: String,
     disabled: bool,
     focused: bool,
@@ -117,6 +122,8 @@ impl Select {
         Self {
             options,
             selected,
+            selected_signal: None,
+            on_change: None,
             placeholder: "Select...".to_string(),
             disabled: false,
             focused: false,
@@ -161,58 +168,84 @@ impl Select {
         self
     }
 
+    /// Sets a callback for when a menu item is selected.
+    pub fn on_change(mut self, handler: impl Fn(usize) + 'static) -> Self {
+        self.on_change = Some(Box::new(handler));
+        self
+    }
+
     /// Builds the select `View`.
     ///
-    /// This renders the trigger button. When used with the overlay system,
-    /// wrap with `Dropdown::new()` for the popup behavior.
+    /// This renders the trigger button. When `open` is true, also renders
+    /// the dropdown menu below with clickable items.
     pub fn build(self) -> View {
-        let tc = &self.colors;
+        let Self {
+            options,
+            selected,
+            selected_signal,
+            on_change,
+            placeholder,
+            disabled,
+            focused,
+            open,
+            colors: tc,
+        } = self;
+
+        let on_change: Option<std::rc::Rc<dyn Fn(usize)>> =
+            on_change.map(|f| std::rc::Rc::from(f));
 
         // Display text
-        let (display_text, text_color) = if let Some(idx) = self.selected {
-            if idx < self.options.len() {
-                (self.options[idx].clone(), tc.text)
+        let (display_text, text_color) = if let Some(idx) = selected {
+            if idx < options.len() {
+                (options[idx].clone(), tc.text)
             } else {
-                (self.placeholder.clone(), tc.placeholder)
+                (placeholder.clone(), tc.placeholder)
             }
         } else {
-            (self.placeholder.clone(), tc.placeholder)
+            (placeholder, tc.placeholder)
         };
 
-        let text_color = if self.disabled {
+        let text_color = if disabled {
             text_color.with_alpha(0.5)
         } else {
             text_color
         };
 
-        // Text label
+        // Text label (pointer_events off so trigger container gets hover/cursor)
         let label_view = View::new()
             .text(&display_text)
             .font_size(tc.font_size)
             .line_height(tc.font_size * 1.4)
             .font_family(&tc.font_family)
             .text_color(text_color)
-            .style(Style::new().flex_grow(1.0));
+            .style(Style::new().flex_grow(1.0).pointer_events(false));
 
-        // Chevron indicator
-        let chevron_color = if self.disabled {
+        // Chevron indicator — visually prominent, pass-through for pointer
+        let chevron_color = if disabled {
             tc.text.with_alpha(0.3)
         } else {
             tc.text.with_alpha(0.5)
         };
         let chevron = View::new()
             .text("\u{25BE}") // ▾ down-pointing triangle
-            .font_size(tc.font_size)
-            .text_color(chevron_color);
+            .font_size(tc.font_size + 4.0)
+            .text_color(chevron_color)
+            .style(
+                Style::new()
+                    .size(44.0, 44.0)
+                    .align(AlignItems::Center)
+                    .center()
+                    .pointer_events(false),
+            );
 
         // Trigger style
-        let border_color = if self.focused && !self.disabled {
+        let border_color = if focused && !disabled {
             tc.focus_border
         } else {
             tc.border
         };
 
-        let bg = if self.disabled {
+        let bg = if disabled {
             tc.background.with_alpha(0.5)
         } else {
             tc.background
@@ -229,7 +262,7 @@ impl Select {
             .border(tc.border_width, border_color)
             .corner_radius(tc.corner_radius);
 
-        if !self.disabled {
+        if !disabled {
             trigger_style = trigger_style.cursor(CursorStyle::Pointer);
         }
 
@@ -238,18 +271,23 @@ impl Select {
             .children(vec![label_view, chevron]);
 
         // Interactive styles
-        if !self.disabled {
+        if !disabled {
             trigger = trigger
                 .hover_style(StyleOverride::new().background(tc.hover_bg))
                 .transition(Transition::SNAPPY);
         }
 
+        // Focusable
+        if !disabled {
+            trigger = trigger.focusable(true).tab_index(0);
+        }
+
         // Accessibility
         #[cfg(feature = "a11y")]
         {
-            let a11y_label = if let Some(idx) = self.selected {
-                if idx < self.options.len() {
-                    format!("Select: {}", self.options[idx])
+            let a11y_label = if let Some(idx) = selected {
+                if idx < options.len() {
+                    format!("Select: {}", options[idx])
                 } else {
                     "Select".to_string()
                 }
@@ -259,11 +297,11 @@ impl Select {
             trigger = trigger
                 .role(Role::Menu)
                 .label(&a11y_label)
-                .a11y_disabled(self.disabled);
+                .a11y_disabled(disabled);
         }
 
         // Focus ring
-        if self.focused && !self.disabled {
+        if focused && !disabled {
             let offset = 2.0;
             let ring_style = Style::new()
                 .position(Position::Absolute)
@@ -273,7 +311,8 @@ impl Select {
                 .bottom(-offset)
                 .corner_radius(tc.corner_radius + offset)
                 .border(3.0, tc.focus_ring)
-                .background(Color::TRANSPARENT);
+                .background(Color::TRANSPARENT)
+                .pointer_events(false);
 
             #[cfg(feature = "a11y")]
             let ring = View::new().style(ring_style).a11y_hidden(true);
@@ -284,10 +323,10 @@ impl Select {
             trigger = trigger.child(ring);
         }
 
-        // If open, render menu below (for static/golden test rendering)
-        if self.open && !self.disabled {
+        // If open, render menu below with clickable items
+        if open && !disabled {
             let container_style = Style::new().column();
-            let menu = self.build_menu();
+            let menu = build_menu(&options, selected, &selected_signal, &on_change, &tc);
 
             return View::new()
                 .style(container_style)
@@ -296,78 +335,100 @@ impl Select {
 
         trigger
     }
+}
 
-    /// Builds the dropdown menu view (for static rendering).
-    fn build_menu(&self) -> View {
-        let tc = &self.colors;
-        let mut items: Vec<View> = Vec::with_capacity(self.options.len());
+/// Builds the dropdown menu view with clickable items.
+fn build_menu(
+    options: &[String],
+    selected: Option<usize>,
+    selected_signal: &Option<Signal<Option<usize>>>,
+    on_change: &Option<std::rc::Rc<dyn Fn(usize)>>,
+    tc: &SelectThemeColors,
+) -> View {
+    let mut items: Vec<View> = Vec::with_capacity(options.len());
 
-        for (i, option) in self.options.iter().enumerate() {
-            let is_selected = self.selected == Some(i);
+    for (i, option) in options.iter().enumerate() {
+        let is_selected = selected == Some(i);
 
-            let (item_bg, item_text) = if is_selected {
-                (tc.selected_bg, tc.selected_text)
-            } else {
-                (Color::TRANSPARENT, tc.text)
-            };
+        let (item_bg, item_text) = if is_selected {
+            (tc.selected_bg, tc.selected_text)
+        } else {
+            (Color::TRANSPARENT, tc.text)
+        };
 
-            let mut item_style = Style::new()
-                .height(tc.item_height)
-                .padding_left(tc.item_padding)
-                .padding_right(tc.item_padding)
-                .align(AlignItems::Center)
-                .background(item_bg);
+        let mut item_style = Style::new()
+            .height(tc.item_height)
+            .padding_left(tc.item_padding)
+            .padding_right(tc.item_padding)
+            .align(AlignItems::Center)
+            .background(item_bg)
+            .cursor(CursorStyle::Pointer);
 
-            if !is_selected {
-                item_style = item_style.cursor(CursorStyle::Pointer);
-            }
-
-            let mut item = View::new()
-                .style(item_style)
-                .child(
-                    View::new()
-                        .text(option)
-                        .font_size(tc.font_size)
-                        .font_family(&tc.font_family)
-                        .text_color(item_text),
-                );
-
-            if !is_selected {
-                item = item
-                    .hover_style(StyleOverride::new().background(tc.item_hover));
-            }
-
-            #[cfg(feature = "a11y")]
-            {
-                item = item
-                    .role(Role::MenuItem)
-                    .label(option);
-            }
-
-            items.push(item);
+        if is_selected {
+            item_style = item_style.cursor(CursorStyle::Default);
         }
 
-        let menu_style = Style::new()
-            .column()
-            .background(tc.menu_bg)
-            .border(tc.border_width, tc.menu_border)
-            .corner_radius(tc.corner_radius)
-            .shadow(tc.menu_shadow, tc.menu_shadow_color, [0.0, 4.0])
-            .margin_top(4.0);
+        let mut item = View::new()
+            .style(item_style)
+            .child(
+                View::new()
+                    .text(option)
+                    .font_size(tc.font_size)
+                    .font_family(&tc.font_family)
+                    .text_color(item_text)
+                    .style(Style::new().pointer_events(false)),
+            );
+
+        if !is_selected {
+            item = item
+                .hover_style(StyleOverride::new().background(tc.item_hover));
+        }
+
+        // Click handler for item selection
+        {
+            let sig = selected_signal.clone();
+            let cb = on_change.clone();
+            item = item.on_click(move |_: &PointerEvent| {
+                if let Some(ref s) = sig {
+                    s.set(Some(i));
+                }
+                if let Some(ref f) = cb {
+                    f(i);
+                }
+                EventResult::Consume
+            });
+        }
 
         #[cfg(feature = "a11y")]
-        let menu = View::new()
-            .style(menu_style)
-            .children(items)
-            .role(Role::List);
+        {
+            item = item
+                .role(Role::MenuItem)
+                .label(option);
+        }
 
-        #[cfg(not(feature = "a11y"))]
-        let menu = View::new()
-            .style(menu_style)
-            .children(items);
-
-        menu
+        items.push(item);
     }
+
+    let menu_style = Style::new()
+        .column()
+        .background(tc.menu_bg)
+        .border(tc.border_width, tc.menu_border)
+        .corner_radius(tc.corner_radius)
+        .shadow(tc.menu_shadow, tc.menu_shadow_color, [0.0, 4.0])
+        .margin_top(4.0);
+
+    #[cfg(feature = "a11y")]
+    let menu = View::new()
+        .style(menu_style)
+        .children(items)
+        .role(Role::List);
+
+    #[cfg(not(feature = "a11y"))]
+    let menu = View::new()
+        .style(menu_style)
+        .children(items);
+
+    menu
 }
 
 impl From<Select> for View {
@@ -380,24 +441,33 @@ impl From<Select> for View {
 // Public API
 // =============================================================================
 
-/// Creates a select widget with the given options and selected index.
+/// Creates a select widget bound to a signal.
 ///
-/// Pass `None` for the selected index to show the placeholder.
+/// The signal is updated when an item is selected from the dropdown.
 ///
 /// # Example
 ///
 /// ```ignore
 /// use lumina_ui::widgets::select;
+/// use lumina::Signal;
 ///
-/// // With a selected option
-/// let view = select(&["Small", "Medium", "Large"], Some(1)).build();
+/// let selected = Signal::new(Some(1usize));
 ///
-/// // With no selection (shows placeholder)
-/// let view = select(&["Red", "Green", "Blue"], None)
-///     .placeholder("Pick a color")
-///     .build();
+/// let view = select(&["Small", "Medium", "Large"], &selected).build();
 /// ```
-pub fn select(options: &[&str], selected: Option<usize>) -> Select {
+pub fn select(options: &[&str], selected: &Signal<Option<usize>>) -> Select {
+    let mut s = Select::new(
+        options.iter().map(|s| s.to_string()).collect(),
+        selected.get_untracked(),
+    );
+    s.selected_signal = Some(selected.clone());
+    s
+}
+
+/// Creates a select widget with a static selected index (no signal binding).
+///
+/// Use this for non-interactive/display-only selects (e.g., golden tests).
+pub fn select_static(options: &[&str], selected: Option<usize>) -> Select {
     Select::new(
         options.iter().map(|s| s.to_string()).collect(),
         selected,
@@ -415,19 +485,22 @@ mod tests {
 
     #[test]
     fn select_creates_view() {
-        let view = select(&["A", "B", "C"], Some(0)).build();
+        let sig = Signal::new(Some(0usize));
+        let view = select(&["A", "B", "C"], &sig).build();
         let _ = view.id();
     }
 
     #[test]
     fn select_no_selection() {
-        let view = select(&["A", "B"], None).build();
+        let sig = Signal::new(None);
+        let view = select(&["A", "B"], &sig).build();
         let _ = view.id();
     }
 
     #[test]
     fn select_with_placeholder() {
-        let view = select(&["A", "B"], None)
+        let sig = Signal::new(None);
+        let view = select(&["A", "B"], &sig)
             .placeholder("Choose...")
             .build();
         let _ = view.id();
@@ -435,7 +508,8 @@ mod tests {
 
     #[test]
     fn select_disabled() {
-        let view = select(&["A", "B"], Some(0))
+        let sig = Signal::new(Some(0usize));
+        let view = select(&["A", "B"], &sig)
             .disabled(true)
             .build();
         let _ = view.id();
@@ -443,7 +517,8 @@ mod tests {
 
     #[test]
     fn select_focused() {
-        let view = select(&["A", "B"], Some(1))
+        let sig = Signal::new(Some(1usize));
+        let view = select(&["A", "B"], &sig)
             .focused(true)
             .build();
         let _ = view.id();
@@ -451,7 +526,8 @@ mod tests {
 
     #[test]
     fn select_open() {
-        let view = select(&["Red", "Green", "Blue"], Some(1))
+        let sig = Signal::new(Some(1usize));
+        let view = select(&["Red", "Green", "Blue"], &sig)
             .open(true)
             .build();
         let _ = view.id();
@@ -460,7 +536,8 @@ mod tests {
     #[test]
     fn select_dark_theme() {
         let dark = ObsidianTheme::new();
-        let view = select(&["A", "B"], Some(0))
+        let sig = Signal::new(Some(0usize));
+        let view = select(&["A", "B"], &sig)
             .theme(&dark)
             .build();
         let _ = view.id();
@@ -468,19 +545,42 @@ mod tests {
 
     #[test]
     fn select_dark_convenience() {
-        let view = select(&["A", "B"], Some(0)).dark().build();
+        let sig = Signal::new(Some(0usize));
+        let view = select(&["A", "B"], &sig).dark().build();
         let _ = view.id();
     }
 
     #[test]
     fn select_converts_to_view() {
-        let _view: View = select(&["X", "Y"], Some(0)).into();
+        let sig = Signal::new(Some(0usize));
+        let _view: View = select(&["X", "Y"], &sig).into();
     }
 
     #[test]
     fn select_out_of_bounds_shows_placeholder() {
-        // Selected index beyond options should show placeholder
-        let view = select(&["A", "B"], Some(99)).build();
+        let sig = Signal::new(Some(99usize));
+        let view = select(&["A", "B"], &sig).build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn select_static_creates_view() {
+        let view = select_static(&["A", "B", "C"], Some(0)).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn select_on_change_callback() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        let sig = Signal::new(None);
+        let called = Rc::new(Cell::new(false));
+        let called_clone = called.clone();
+        let _view = select(&["A", "B"], &sig)
+            .on_change(move |_idx| { called_clone.set(true); })
+            .open(true)
+            .build();
+        assert!(!called.get()); // Not called during build
     }
 }

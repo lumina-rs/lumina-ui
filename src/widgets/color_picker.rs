@@ -33,7 +33,6 @@ const SV_AREA_HEIGHT: f32 = 180.0;
 const HUE_BAR_HEIGHT: f32 = 14.0;
 const HUE_STOPS: usize = 6;
 const INDICATOR_DIAMETER: f32 = 14.0;
-const INDICATOR_RADIUS: f32 = INDICATOR_DIAMETER / 2.0;
 const INDICATOR_BORDER: f32 = 2.0;
 
 // =============================================================================
@@ -459,7 +458,9 @@ fn build_sv_area(
     // Event capture layer (transparent, handles drag)
     let mut event_layer = View::new().style(
         fill.clone().cursor(CursorStyle::Crosshair),
-    );
+    )
+    .focusable(true)
+    .tab_index(0);
 
     if let Some(sig) = hsv_signal.clone() {
         let on_change_down = on_change.clone();
@@ -615,7 +616,9 @@ fn build_hue_bar(
     // Event capture layer
     let mut event_layer = View::new().style(
         fill.cursor(CursorStyle::Pointer),
-    );
+    )
+    .focusable(true)
+    .tab_index(0);
 
     if let Some(sig) = hsv_signal.clone() {
         let on_change_down = on_change.clone();

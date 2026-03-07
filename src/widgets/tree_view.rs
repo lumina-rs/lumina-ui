@@ -82,19 +82,15 @@ impl<T: Clone> TreeNode<T> {
 #[derive(Debug, Clone)]
 struct TreeThemeColors {
     text: Color,
-    text_secondary: Color,
     hover_bg: Color,
     selected_bg: Color,
     selected_text: Color,
-    focus_ring: Color,
-    border: Color,
     chevron_color: Color,
 
     item_height: f32,
     item_padding: f32,
     indent_width: f32,
     font_size: f32,
-    font_family: String,
 }
 
 impl TreeThemeColors {
@@ -104,19 +100,15 @@ impl TreeThemeColors {
 
         Self {
             text: colors.text,
-            text_secondary: colors.text_secondary,
             hover_bg: list.hover_background.unwrap_or(colors.hover_overlay),
             selected_bg: list.selected_background.unwrap_or(colors.primary),
             selected_text: list.selected_text.unwrap_or(Color::WHITE),
-            focus_ring: colors.focus_ring,
-            border: colors.border,
             chevron_color: colors.text_secondary,
 
             item_height: list.item_height,
             item_padding: list.item_padding,
             indent_width: 20.0,
             font_size: 14.0,
-            font_family: theme.font_family().to_string(),
         }
     }
 }
@@ -129,6 +121,7 @@ impl TreeThemeColors {
 pub struct TreeView<T: Clone, F: Fn(&T, usize) -> View> {
     nodes: Vec<TreeNode<T>>,
     render_fn: F,
+    label_fn: Option<Box<dyn Fn(&T) -> String>>,
     expanded: HashSet<u64>,
     expanded_signal: Option<Signal<HashSet<u64>>>,
     selected: Option<u64>,
@@ -145,6 +138,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         Self {
             nodes,
             render_fn,
+            label_fn: None,
             expanded,
             expanded_signal: None,
             selected: None,
@@ -190,11 +184,22 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         self
     }
 
+    /// Sets a function that provides a11y labels from node data.
+    ///
+    /// By default, tree items use `"Tree item {id}"` as their label.
+    /// This method provides meaningful labels derived from the actual data.
+    pub fn a11y_label(mut self, label_fn: impl Fn(&T) -> String + 'static) -> Self {
+        self.label_fn = Some(Box::new(label_fn));
+        self
+    }
+
     /// Builds the tree view `View`.
     pub fn build(self) -> View {
         let expanded_signal = self.expanded_signal;
         let on_select: Option<std::rc::Rc<dyn Fn(u64)>> =
             self.on_select.map(|f| std::rc::Rc::from(f));
+        let label_fn: Option<std::rc::Rc<dyn Fn(&T) -> String>> =
+            self.label_fn.map(|f| std::rc::Rc::from(f));
 
         let mut rows: Vec<View> = Vec::new();
         Self::flatten_nodes(
@@ -204,6 +209,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             self.selected,
             &self.colors,
             &self.render_fn,
+            &label_fn,
             &expanded_signal,
             &on_select,
             &mut rows,
@@ -233,6 +239,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         selected: Option<u64>,
         colors: &TreeThemeColors,
         render_fn: &F,
+        label_fn: &Option<std::rc::Rc<dyn Fn(&T) -> String>>,
         expanded_signal: &Option<Signal<HashSet<u64>>>,
         on_select: &Option<std::rc::Rc<dyn Fn(u64)>>,
         rows: &mut Vec<View>,
@@ -244,13 +251,13 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
 
             rows.push(Self::build_row(
                 node, depth, is_selected, is_expanded, has_children,
-                colors, render_fn, expanded_signal, on_select,
+                colors, render_fn, label_fn, expanded_signal, on_select,
             ));
 
             if has_children && is_expanded {
                 Self::flatten_nodes(
                     &node.children, depth + 1, expanded, selected,
-                    colors, render_fn, expanded_signal, on_select, rows,
+                    colors, render_fn, label_fn, expanded_signal, on_select, rows,
                 );
             }
         }
@@ -265,6 +272,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         has_children: bool,
         tc: &TreeThemeColors,
         render_fn: &F,
+        label_fn: &Option<std::rc::Rc<dyn Fn(&T) -> String>>,
         expanded_signal: &Option<Signal<HashSet<u64>>>,
         on_select: &Option<std::rc::Rc<dyn Fn(u64)>>,
     ) -> View {
@@ -287,10 +295,13 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             .text(chevron_text)
             .font_size(tc.font_size)
             .text_color(chevron_color)
-            .style(Style::new().width(16.0).align(AlignItems::Center));
+            .style(Style::new().width(16.0).align(AlignItems::Center).pointer_events(false));
 
-        // User content
-        let content = render_fn(&node.data, depth);
+        // User content wrapped so pointer passes through to row for hover/click
+        let content_inner = render_fn(&node.data, depth);
+        let content = View::new()
+            .style(Style::new().pointer_events(false).flex_grow(1.0))
+            .child(content_inner);
 
         // Row background
         let (bg, _text_color) = if is_selected {
@@ -311,7 +322,9 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
 
         let mut row = View::new()
             .style(row_style)
-            .children(vec![chevron, content]);
+            .children(vec![chevron, content])
+            .focusable(true)
+            .tab_index(-1);
 
         // Hover/press (only if not selected)
         if !is_selected {
@@ -344,12 +357,17 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             });
         }
 
-        // Accessibility
+        // Accessibility — use label_fn for meaningful labels, fall back to id
         #[cfg(feature = "a11y")]
         {
+            let a11y_label = if let Some(lf) = label_fn {
+                lf(&node.data)
+            } else {
+                format!("Tree item {}", node.id)
+            };
             row = row
                 .role(Role::TreeItem)
-                .label(&format!("Tree item {}", node.id));
+                .label(&a11y_label);
         }
 
         row
@@ -490,6 +508,15 @@ mod tests {
             TreeNode::leaf(2, "C".to_string()),
         ];
         let view = tree_view(&nodes, render_label).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn tree_with_a11y_label() {
+        let nodes = sample_tree();
+        let view = tree_view(&nodes, render_label)
+            .a11y_label(|data| data.clone())
+            .build();
         let _ = view.id();
     }
 }

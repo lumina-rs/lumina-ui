@@ -112,6 +112,8 @@ pub struct Toast {
     variant: ToastVariant,
     action_label: Option<String>,
     on_action: Option<Box<dyn Fn(&PointerEvent) -> EventResult + 'static>>,
+    dismissible: bool,
+    on_dismiss: Option<Box<dyn Fn(&PointerEvent) -> EventResult + 'static>>,
     colors: ToastThemeColors,
 }
 
@@ -123,6 +125,8 @@ impl Toast {
             variant: ToastVariant::Info,
             action_label: None,
             on_action: None,
+            dismissible: false,
+            on_dismiss: None,
             colors: ToastThemeColors::from_theme(&default_theme),
         }
     }
@@ -157,6 +161,19 @@ impl Toast {
         self
     }
 
+    /// Adds a dismiss (X) button to the toast.
+    pub fn dismissible(mut self, dismissible: bool) -> Self {
+        self.dismissible = dismissible;
+        self
+    }
+
+    /// Sets the callback for when the dismiss button is clicked.
+    pub fn on_dismiss(mut self, handler: impl Fn(&PointerEvent) -> EventResult + 'static) -> Self {
+        self.dismissible = true;
+        self.on_dismiss = Some(Box::new(handler));
+        self
+    }
+
     /// Builds the toast `View`.
     pub fn build(self) -> View {
         let tc = &self.colors;
@@ -168,23 +185,24 @@ impl Toast {
             ToastVariant::Error => tc.error_accent,
         };
 
-        // Left accent bar
+        // Left accent bar (decorative — pass pointer to toast container)
         let accent_bar = View::new().style(
             Style::new()
                 .width(3.0)
                 .height(tc.min_height - tc.padding_vertical * 2.0)
                 .background(accent)
-                .corner_radius(1.5),
+                .corner_radius(1.5)
+                .pointer_events(false),
         );
 
-        // Message text
+        // Message text (decorative — pass pointer to toast container)
         let message_view = View::new()
             .text(&self.message)
             .font_size(tc.font_size)
             .line_height(tc.font_size * 1.5)
             .font_family(&tc.font_family)
             .text_color(tc.text)
-            .style(Style::new().flex_grow(1.0));
+            .style(Style::new().flex_grow(1.0).pointer_events(false));
 
         let mut children = vec![accent_bar, message_view];
 
@@ -210,7 +228,9 @@ impl Toast {
                 .text_color(accent)
                 .style(action_style)
                 .hover_style(StyleOverride::new().background(hover_bg))
-                .transition(Transition::SNAPPY);
+                .transition(Transition::SNAPPY)
+                .focusable(true)
+                .tab_index(0);
 
             #[cfg(feature = "a11y")]
             {
@@ -224,6 +244,41 @@ impl Toast {
             }
 
             children.push(action_view);
+        }
+
+        // Dismiss button (X) — 44x44 minimum touch target per Apple HIG / WCAG
+        if self.dismissible {
+            let dismiss_hover = Color::from_rgba(tc.text.r, tc.text.g, tc.text.b, 0.08);
+
+            let dismiss_style = Style::new()
+                .size(44.0, 44.0)
+                .align(AlignItems::Center)
+                .center()
+                .corner_radius(8.0)
+                .cursor(CursorStyle::Pointer);
+
+            let mut dismiss_view = View::new()
+                .text("\u{2715}") // ✕
+                .font_size(tc.font_size)
+                .text_color(tc.text.with_alpha(0.5))
+                .style(dismiss_style)
+                .hover_style(StyleOverride::new().background(dismiss_hover))
+                .transition(Transition::SNAPPY)
+                .focusable(true)
+                .tab_index(0);
+
+            #[cfg(feature = "a11y")]
+            {
+                dismiss_view = dismiss_view
+                    .role(Role::Button)
+                    .label("Dismiss");
+            }
+
+            if let Some(handler) = self.on_dismiss {
+                dismiss_view = dismiss_view.on_click(handler);
+            }
+
+            children.push(dismiss_view);
         }
 
         // Toast container
@@ -287,9 +342,10 @@ impl From<Toast> for View {
 ///     .action("Undo")
 ///     .build();
 ///
-/// // Error toast
+/// // Dismissible error toast
 /// let view = toast("Upload failed")
 ///     .variant(ToastVariant::Error)
+///     .dismissible(true)
 ///     .build();
 /// ```
 pub fn toast(message: impl Into<String>) -> Toast {
@@ -361,5 +417,21 @@ mod tests {
         let light_lum = 0.2126 * light.background.r + 0.7152 * light.background.g + 0.0722 * light.background.b;
         let dark_lum = 0.2126 * dark.background.r + 0.7152 * dark.background.g + 0.0722 * dark.background.b;
         assert!(light_lum > dark_lum, "Light bg should be brighter");
+    }
+
+    #[test]
+    fn toast_dismissible() {
+        let view = toast("Dismissible")
+            .dismissible(true)
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn toast_with_dismiss_handler() {
+        let view = toast("With handler")
+            .on_dismiss(|_| EventResult::Consume)
+            .build();
+        let _ = view.id();
     }
 }

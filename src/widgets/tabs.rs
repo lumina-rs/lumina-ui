@@ -7,12 +7,15 @@
 //!
 //! ```ignore
 //! use lumina_ui::widgets::tabs;
+//! use lumina::{Signal, EventResult};
 //!
-//! let view = tabs(&["General", "Appearance", "Advanced"], 0)
+//! let active = Signal::new(0usize);
+//!
+//! let view = tabs(&["General", "Appearance", "Advanced"], &active)
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Position, Style, StyleOverride, Transition, View};
+use lumina::{AlignItems, Color, CursorStyle, EventResult, PointerEvent, Position, Signal, Style, StyleOverride, Transition, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -78,6 +81,8 @@ impl TabsThemeColors {
 pub struct Tabs {
     labels: Vec<String>,
     active: usize,
+    active_signal: Option<Signal<usize>>,
+    on_tab_change: Option<Box<dyn Fn(usize) + 'static>>,
     disabled: bool,
     focused_tab: Option<usize>,
     colors: TabsThemeColors,
@@ -89,6 +94,8 @@ impl Tabs {
         Self {
             labels,
             active,
+            active_signal: None,
+            on_tab_change: None,
             disabled: false,
             focused_tab: None,
             colors: TabsThemeColors::from_theme(&default_theme),
@@ -119,11 +126,20 @@ impl Tabs {
         self
     }
 
+    /// Sets a callback for when a tab is clicked.
+    pub fn on_tab_change(mut self, handler: impl Fn(usize) + 'static) -> Self {
+        self.on_tab_change = Some(Box::new(handler));
+        self
+    }
+
     /// Builds the tab bar `View`.
     pub fn build(self) -> View {
         let tc = &self.colors;
+        let on_change: Option<std::rc::Rc<dyn Fn(usize)>> =
+            self.on_tab_change.map(|f| std::rc::Rc::from(f));
+        let tab_count = self.labels.len();
 
-        let mut tab_views: Vec<View> = Vec::with_capacity(self.labels.len());
+        let mut tab_views: Vec<View> = Vec::with_capacity(tab_count);
 
         for (i, label_text) in self.labels.iter().enumerate() {
             let is_active = i == self.active;
@@ -149,13 +165,14 @@ impl Tabs {
                 tab_style = tab_style.cursor(CursorStyle::Pointer);
             }
 
-            // Tab content: text
+            // Tab content: text (pointer_events off so parent gets hover/cursor)
             let text_view = View::new()
                 .text(label_text)
                 .font_size(tc.font_size)
                 .line_height(tc.font_size * 1.4)
                 .font_family(&tc.font_family)
-                .text_color(text_color);
+                .text_color(text_color)
+                .style(Style::new().pointer_events(false));
 
             let mut tab_view = View::new()
                 .style(tab_style)
@@ -170,7 +187,8 @@ impl Tabs {
                     .right(0.0)
                     .height(tc.indicator_height)
                     .background(tc.indicator_color)
-                    .corner_radius(tc.indicator_radius);
+                    .corner_radius(tc.indicator_radius)
+                    .pointer_events(false);
 
                 tab_view = tab_view.child(View::new().style(indicator_style));
             }
@@ -183,6 +201,21 @@ impl Tabs {
                         Color::from_rgba(tc.hover_bg.r, tc.hover_bg.g, tc.hover_bg.b, tc.hover_bg.a * 2.0),
                     ))
                     .transition(Transition::SNAPPY);
+            }
+
+            // Click handler
+            if !self.disabled {
+                let sig = self.active_signal.clone();
+                let cb = on_change.clone();
+                tab_view = tab_view.on_click(move |_: &PointerEvent| {
+                    if let Some(ref s) = sig {
+                        s.set(i);
+                    }
+                    if let Some(ref f) = cb {
+                        f(i);
+                    }
+                    EventResult::Consume
+                });
             }
 
             // Accessibility
@@ -205,7 +238,8 @@ impl Tabs {
                     .bottom(offset)
                     .corner_radius(4.0)
                     .border(2.0, tc.focus_ring)
-                    .background(Color::TRANSPARENT);
+                    .background(Color::TRANSPARENT)
+                    .pointer_events(false);
 
                 #[cfg(feature = "a11y")]
                 let ring = View::new().style(ring_style).a11y_hidden(true);
@@ -214,6 +248,16 @@ impl Tabs {
                 let ring = View::new().style(ring_style);
 
                 tab_view = tab_view.child(ring);
+            }
+
+            // Keyboard: focusable
+            if !self.disabled {
+                tab_view = tab_view.focusable(true);
+                if i == 0 {
+                    tab_view = tab_view.tab_index(0);
+                } else {
+                    tab_view = tab_view.tab_index(-1);
+                }
             }
 
             tab_views.push(tab_view);
@@ -252,29 +296,34 @@ impl From<Tabs> for View {
 // Public API
 // =============================================================================
 
-/// Creates a tab bar with the given labels and active tab index.
+/// Creates a tab bar with the given labels and active tab signal.
 ///
-/// Returns a `Tabs` builder that can be configured and converted to a `View`.
+/// The signal is automatically updated when a tab is clicked.
 ///
 /// # Example
 ///
 /// ```ignore
 /// use lumina_ui::widgets::tabs;
-/// use lumina::{Signal, EventResult};
+/// use lumina::Signal;
 ///
 /// let active = Signal::new(0usize);
 ///
-/// let view = tabs(&["General", "Appearance", "Advanced"], active.get())
-///     .build()
-///     .on_click({
-///         let active = active.clone();
-///         move |event| {
-///             // Handle tab click - determine which tab was clicked
-///             EventResult::Consume
-///         }
-///     });
+/// let view = tabs(&["General", "Appearance", "Advanced"], &active)
+///     .build();
 /// ```
-pub fn tabs(labels: &[&str], active: usize) -> Tabs {
+pub fn tabs(labels: &[&str], active: &Signal<usize>) -> Tabs {
+    let mut t = Tabs::new(
+        labels.iter().map(|s| s.to_string()).collect(),
+        active.get_untracked(),
+    );
+    t.active_signal = Some(active.clone());
+    t
+}
+
+/// Creates a tab bar with the given labels and a static active index.
+///
+/// Use this for non-interactive/display-only tab bars (e.g., golden tests).
+pub fn tabs_static(labels: &[&str], active: usize) -> Tabs {
     Tabs::new(
         labels.iter().map(|s| s.to_string()).collect(),
         active,
@@ -292,49 +341,64 @@ mod tests {
 
     #[test]
     fn tabs_creates_view() {
-        let view = tabs(&["Tab 1", "Tab 2", "Tab 3"], 0).build();
+        let sig = Signal::new(0usize);
+        let view = tabs(&["Tab 1", "Tab 2", "Tab 3"], &sig).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn tabs_static_creates_view() {
+        let view = tabs_static(&["Tab 1", "Tab 2", "Tab 3"], 0).build();
         let _ = view.id();
     }
 
     #[test]
     fn tabs_active_tab() {
-        let _ = tabs(&["A", "B", "C"], 1).build();
-        let _ = tabs(&["A", "B", "C"], 2).build();
+        let sig = Signal::new(1usize);
+        let _ = tabs(&["A", "B", "C"], &sig).build();
+        let sig2 = Signal::new(2usize);
+        let _ = tabs(&["A", "B", "C"], &sig2).build();
     }
 
     #[test]
     fn tabs_disabled() {
-        let view = tabs(&["A", "B"], 0).disabled(true).build();
+        let sig = Signal::new(0usize);
+        let view = tabs(&["A", "B"], &sig).disabled(true).build();
         let _ = view.id();
     }
 
     #[test]
     fn tabs_focused() {
-        let view = tabs(&["A", "B", "C"], 0).focused_tab(1).build();
+        let sig = Signal::new(0usize);
+        let view = tabs(&["A", "B", "C"], &sig).focused_tab(1).build();
         let _ = view.id();
     }
 
     #[test]
     fn tabs_dark_theme() {
         let dark = ObsidianTheme::new();
-        let view = tabs(&["A", "B"], 0).theme(&dark).build();
+        let sig = Signal::new(0usize);
+        let view = tabs(&["A", "B"], &sig).theme(&dark).build();
         let _ = view.id();
     }
 
     #[test]
     fn tabs_dark_convenience() {
-        let view = tabs(&["A", "B"], 0).dark().build();
+        let sig = Signal::new(0usize);
+        let view = tabs(&["A", "B"], &sig).dark().build();
         let _ = view.id();
     }
 
     #[test]
     fn tabs_converts_to_view() {
-        let _view: View = tabs(&["X", "Y"], 0).into();
+        let sig = Signal::new(0usize);
+        let _view: View = tabs(&["X", "Y"], &sig).into();
     }
 
     #[test]
     fn tabs_single_tab() {
-        let view = tabs(&["Only"], 0).build();
+        let sig = Signal::new(0usize);
+        let view = tabs(&["Only"], &sig).build();
         let _ = view.id();
     }
 
@@ -347,5 +411,27 @@ mod tests {
 
         // Active text should differ between themes
         assert_ne!(light.inactive_text.r, dark.inactive_text.r);
+    }
+
+    #[test]
+    fn tabs_on_tab_change_callback() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        let sig = Signal::new(0usize);
+        let called = Rc::new(Cell::new(false));
+        let called_clone = called.clone();
+        let _view = tabs(&["A", "B"], &sig)
+            .on_tab_change(move |_idx| { called_clone.set(true); })
+            .build();
+        assert!(!called.get()); // Not called during build
+    }
+
+    #[test]
+    fn tabs_signal_binding() {
+        let sig = Signal::new(0usize);
+        let _view = tabs(&["A", "B", "C"], &sig).build();
+        // Signal should be readable
+        assert_eq!(sig.get_untracked(), 0);
     }
 }
