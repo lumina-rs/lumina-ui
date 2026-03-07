@@ -68,7 +68,7 @@ pub mod validation;
 
 pub use button::{button, Button, ButtonTextInfo, ButtonVariant};
 pub use checkbox::{checkbox, Checkbox};
-pub use color_picker::{color_picker, ColorPicker, Hsl};
+pub use color_picker::{color_picker, ColorPicker, Hsl, Hsv};
 pub use panel::{panel, Panel};
 pub use rich_label::{rich_label, RichLabel};
 pub use select::{select, Select};

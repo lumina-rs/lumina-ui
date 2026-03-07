@@ -5,7 +5,7 @@
 //! - Select: dropdown trigger with option list
 //! - Toast: notification variants with accent bars
 //! - Tree View: collapsible hierarchical list
-//! - Color Picker: HSL channel sliders with swatch
+//! - Color Picker: 2D saturation-value area with hue bar
 //!
 //! # Running
 //!
@@ -23,7 +23,7 @@ use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Theme};
 use lumina_ui::widgets::{
     button, color_picker, select, tabs, toast, tree_view, ButtonVariant, ToastVariant, TreeNode,
 };
-use lumina_ui::Hsl;
+use lumina_ui::Hsv;
 use lumina_ui::{frosted_palette, obsidian_palette};
 
 use winit::application::ApplicationHandler;
@@ -77,7 +77,7 @@ struct App {
     active_tab: Signal<usize>,
     selected_size: Signal<Option<usize>>,
     selected_color: Signal<Option<usize>>,
-    picker_hsl: Signal<Hsl>,
+    picker_hsv: Signal<Hsv>,
     picker_color: Signal<Color>,
     tree_expanded: Signal<HashSet<u64>>,
     tree_selected: Signal<Option<u64>>,
@@ -101,7 +101,7 @@ impl App {
             active_tab: Signal::new(0),
             selected_size: Signal::new(Some(1)),
             selected_color: Signal::new(None),
-            picker_hsl: Signal::new(Hsl::from_color(Color::from_rgb(0.0, 0.4, 1.0))),
+            picker_hsv: Signal::new(Hsv::from_color(Color::from_rgb(0.0, 0.4, 1.0))),
             picker_color: Signal::new(Color::from_rgb(0.0, 0.4, 1.0)),
             tree_expanded: Signal::new({
                 let mut set = HashSet::new();
@@ -497,18 +497,18 @@ impl App {
             .color(tc.text)
             .build();
 
-        let description = label("Click on the H/S/L bars to change the color")
+        let description = label("Drag on the area and hue bar to pick a color")
             .font_size(12.0)
             .color(tc.text_secondary)
             .build();
 
-        let hsl = self.picker_hsl.get_untracked();
-        let current_color = hsl.to_color();
+        let hsv = self.picker_hsv.get_untracked();
+        let current_color = hsv.to_color();
 
         let picker = color_picker(current_color)
             .theme(theme)
-            .swatch_size(48.0)
-            .signal(self.picker_hsl.clone())
+            .swatch_size(32.0)
+            .signal(self.picker_hsv.clone())
             .on_change({
                 let sig = self.picker_color.clone();
                 move |c| { sig.set(c); }
@@ -545,11 +545,11 @@ impl App {
             .gap(6.0)
             .build()
             .on_click({
-                let hsl_sig = self.picker_hsl.clone();
+                let hsv_sig = self.picker_hsv.clone();
                 let color_sig = self.picker_color.clone();
                 let c = *color;
                 move |_: &PointerEvent| {
-                    hsl_sig.set(Hsl::from_color(c));
+                    hsv_sig.set(Hsv::from_color(c));
                     color_sig.set(c);
                     EventResult::Consume
                 }
@@ -560,13 +560,13 @@ impl App {
         let presets = hstack(preset_btns).gap(12.0).build();
 
         // Show current color info
-        let hex = hsl.to_hex_string();
+        let hex = hsv.to_hex_string();
         let info = label(&format!(
-            "Current: {}  |  H: {:.0}°  S: {:.0}%  L: {:.0}%",
+            "Current: {}  |  H: {:.0}°  S: {:.0}%  V: {:.0}%",
             hex,
-            hsl.h,
-            hsl.s * 100.0,
-            hsl.l * 100.0,
+            hsv.h,
+            hsv.s * 100.0,
+            hsv.v * 100.0,
         ))
         .font_size(12.0)
         .color(tc.text_secondary)
@@ -615,13 +615,13 @@ impl App {
         let tree_sel = self.tree_selected.get_untracked();
         let tree_exp_len = self.tree_expanded.get_untracked().len();
         let toast_v = self.toast_shown.get_untracked();
-        let hsl = self.picker_hsl.get_untracked();
+        let hsv = self.picker_hsv.get_untracked();
 
         // Encode state into comparable bits
         let toast_key = toast_v.is_some();
-        let hsl_bits = ((hsl.h * 10.0) as u64) << 20
-            | ((hsl.s * 1000.0) as u64) << 10
-            | (hsl.l * 1000.0) as u64;
+        let hsl_bits = ((hsv.h * 10.0) as u64) << 20
+            | ((hsv.s * 1000.0) as u64) << 10
+            | (hsv.v * 1000.0) as u64;
 
         use std::cell::Cell;
         thread_local! {

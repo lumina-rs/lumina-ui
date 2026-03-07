@@ -68,7 +68,7 @@ pub use layout::{vstack, hstack, zstack, spacer, divider, label, VStack, HStack,
 pub mod widgets;
 pub use widgets::{button, Button, ButtonTextInfo, ButtonVariant};
 pub use widgets::{checkbox, Checkbox};
-pub use widgets::{color_picker, ColorPicker, Hsl};
+pub use widgets::{color_picker, ColorPicker, Hsl, Hsv};
 pub use widgets::{panel, Panel};
 pub use widgets::{rich_label, RichLabel};
 pub use widgets::{select, Select};
@@ -120,7 +120,7 @@ pub mod prelude {
         // View-based widgets
         button, Button, ButtonVariant,
         checkbox, Checkbox,
-        color_picker, ColorPicker, Hsl,
+        color_picker, ColorPicker, Hsl, Hsv,
         panel, Panel,
         rich_label, RichLabel,
         select, Select,
