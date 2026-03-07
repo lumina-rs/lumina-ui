@@ -513,27 +513,14 @@ impl ApplicationHandler for App {
             return;
         }
 
-        let window = Arc::new(
-            event_loop
-                .create_window(
-                    Window::default_attributes()
-                        .with_title("Form Demo — lumina-ui")
-                        .with_inner_size(LogicalSize::new(640, 820))
-                        .with_min_inner_size(LogicalSize::new(400, 600)),
-                )
-                .expect("Failed to create window"),
-        );
-
-        let size = window.inner_size();
-        let mut renderer = pollster::block_on(Renderer::from_arc_window(
-            window.clone(),
-            size.width,
-            size.height,
+        let (renderer, window) = pollster::block_on(Renderer::create_window(
+            Window::default_attributes()
+                .with_title("Form Demo — lumina-ui")
+                .with_inner_size(LogicalSize::new(640, 820))
+                .with_min_inner_size(LogicalSize::new(400, 600)),
             event_loop,
         ))
         .expect("Failed to create renderer");
-
-        renderer.set_scale_factor(window.scale_factor() as f32);
 
         self.window = Some(window);
         self.renderer = Some(renderer);

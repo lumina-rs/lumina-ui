@@ -159,22 +159,11 @@ impl ApplicationHandler for App {
             return;
         }
 
-        let window = Arc::new(
-            event_loop
-                .create_window(
-                    Window::default_attributes()
-                        .with_title("Scroll Demo (Quads Only)")
-                        .with_inner_size(LogicalSize::new(500, 500))
-                        .with_min_inner_size(LogicalSize::new(300, 300)),
-                )
-                .expect("Failed to create window"),
-        );
-
-        let size = window.inner_size();
-        let renderer = pollster::block_on(Renderer::from_arc_window(
-            window.clone(),
-            size.width,
-            size.height,
+        let (renderer, window) = pollster::block_on(Renderer::create_window(
+            Window::default_attributes()
+                .with_title("Scroll Demo (Quads Only)")
+                .with_inner_size(LogicalSize::new(500, 500))
+                .with_min_inner_size(LogicalSize::new(300, 300)),
             event_loop,
         ))
         .expect("Failed to create renderer");

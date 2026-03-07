@@ -236,22 +236,11 @@ impl ApplicationHandler for App {
             return;
         }
 
-        let window = Arc::new(
-            event_loop
-                .create_window(
-                    Window::default_attributes()
-                        .with_title("Lumina UI - Virtualized List Demo")
-                        .with_inner_size(LogicalSize::new(600, 700))
-                        .with_min_inner_size(LogicalSize::new(400, 400)),
-                )
-                .expect("Failed to create window"),
-        );
-
-        let size = window.inner_size();
-        let renderer = pollster::block_on(Renderer::from_arc_window(
-            window.clone(),
-            size.width,
-            size.height,
+        let (renderer, window) = pollster::block_on(Renderer::create_window(
+            Window::default_attributes()
+                .with_title("Lumina UI - Virtualized List Demo")
+                .with_inner_size(LogicalSize::new(600, 700))
+                .with_min_inner_size(LogicalSize::new(400, 400)),
             event_loop,
         ))
         .expect("Failed to create renderer");
