@@ -17,7 +17,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Instant;
 
-use lumina::{Color, Engine, EventResult, PointerEvent, Renderer, Signal, Style, View, ViewTree};
+use lumina::{Color, ColorScheme, Engine, EventResult, PointerEvent, Renderer, Signal, Style, View, ViewTree};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Theme};
 use lumina_ui::widgets::{
@@ -97,7 +97,7 @@ impl App {
             engine: Engine::new(240),
             view_tree: None,
 
-            dark_mode: Signal::new(false),
+            dark_mode: Signal::new(ColorScheme::detect().is_dark()),
 
             active_tab: Signal::new(0),
             selected_size: Signal::new(Some(1)),
@@ -651,6 +651,13 @@ impl ApplicationHandler for App {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
             renderer.dispatch_event(tree, &event);
+
+            // Sync theme with OS light/dark preference
+            let system_dark = renderer.color_scheme().is_dark();
+            if self.dark_mode.get_untracked() != system_dark {
+                self.dark_mode.set(system_dark);
+                self.needs_rebuild = true;
+            }
         }
 
         match event {
