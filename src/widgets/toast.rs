@@ -18,7 +18,7 @@ use lumina::{AlignItems, Color, CursorStyle, EventResult, JustifyContent, Pointe
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
+use crate::theme::{FrostedTheme, IconButtonMetrics, ObsidianTheme, Theme};
 
 // =============================================================================
 // Toast Variant
@@ -69,6 +69,9 @@ struct ToastThemeColors {
     font_size: f32,
     font_family: String,
     max_width: f32,
+
+    // Icon button metrics (for dismiss button)
+    icon_button: IconButtonMetrics,
 }
 
 impl ToastThemeColors {
@@ -95,6 +98,8 @@ impl ToastThemeColors {
             font_size: t.font_size,
             font_family: theme.font_family().to_string(),
             max_width: t.max_width,
+
+            icon_button: theme.icon_button().clone(),
         }
     }
 }
@@ -246,21 +251,22 @@ impl Toast {
             children.push(action_view);
         }
 
-        // Dismiss button (X) — 44x44 minimum touch target per Apple HIG / WCAG
+        // Dismiss button (X)
         if self.dismissible {
-            let dismiss_hover = Color::from_rgba(tc.text.r, tc.text.g, tc.text.b, 0.08);
+            let ib = &tc.icon_button;
+            let dismiss_hover = Color::from_rgba(tc.text.r, tc.text.g, tc.text.b, ib.hover_opacity);
 
             let dismiss_style = Style::new()
-                .size(44.0, 44.0)
+                .size(ib.visual_size, ib.visual_size)
                 .align(AlignItems::Center)
                 .center()
-                .corner_radius(8.0)
+                .corner_radius(ib.corner_radius)
                 .cursor(CursorStyle::Pointer);
 
             let mut dismiss_view = View::new()
                 .text("\u{2715}") // ✕
-                .font_size(tc.font_size)
-                .text_color(tc.text.with_alpha(0.5))
+                .font_size(ib.glyph_size)
+                .text_color(tc.text.with_alpha(0.4))
                 .style(dismiss_style)
                 .hover_style(StyleOverride::new().background(dismiss_hover))
                 .transition(Transition::SNAPPY)

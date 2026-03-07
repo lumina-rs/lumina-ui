@@ -20,9 +20,9 @@
 use lumina::Color;
 
 use super::{
-    ButtonTheme, CheckboxTheme, FocusRingTheme, InteractionStates, LabelTheme, ListTheme,
-    PanelTheme, ScrollViewTheme, SliderTheme, TabsTheme, TextInputTheme, Theme, ThemeAnimation,
-    ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
+    ButtonTheme, CheckboxTheme, FocusRingTheme, IconButtonMetrics, InteractionStates, LabelTheme,
+    ListTheme, PanelTheme, ScrollViewTheme, SliderTheme, TabsTheme, TextInputTheme, Theme,
+    ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
 };
 
 /// Obsidian theme color palette - Apple HIG dark mode.
@@ -104,6 +104,7 @@ pub struct ObsidianTheme {
     scroll_view: ScrollViewTheme,
     tabs: TabsTheme,
     toast: ToastTheme,
+    icon_button: IconButtonMetrics,
 }
 
 impl Default for ObsidianTheme {
@@ -322,6 +323,12 @@ impl ObsidianTheme {
                 font_size: 14.0,
                 max_width: 360.0,
             },
+            icon_button: IconButtonMetrics {
+                visual_size: 24.0,
+                corner_radius: 12.0, // Circular
+                glyph_size: 11.0,
+                hover_opacity: 0.10, // Slightly brighter on dark backgrounds
+            },
         }
     }
 
@@ -400,6 +407,10 @@ impl Theme for ObsidianTheme {
 
     fn toast(&self) -> &ToastTheme {
         &self.toast
+    }
+
+    fn icon_button(&self) -> &IconButtonMetrics {
+        &self.icon_button
     }
 }
 
