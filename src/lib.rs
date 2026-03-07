@@ -58,7 +58,12 @@ pub use animation::{
 
 // Theming system
 pub mod theme;
-pub use theme::{frosted_palette, obsidian_palette, system_font_family, ControlPlacement, FrostedTheme, ObsidianTheme, ThemeContext};
+pub use theme::{
+    frosted_palette, obsidian_palette, system_font_family,
+    ButtonOrder, ControlPlacement, ControlShape, Density, ElevationStyle, InteractionFeedback,
+    MotionProfile, ScrollOverscroll, SeparatorStyle, TextFieldVariant, TypeScale,
+    FrostedTheme, ObsidianTheme, ThemeContext,
+};
 
 // Layout helpers
 pub mod layout;

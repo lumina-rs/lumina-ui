@@ -593,6 +593,213 @@ impl Default for FocusRingTheme {
 }
 
 // =============================================================================
+// Cross-Cutting Platform Abstractions
+// =============================================================================
+
+/// How hover/press/focus interactions visually manifest.
+///
+/// macOS darkens on press, iOS scales down, Android ripples from the touch
+/// point, Windows uses a reveal highlight. Widgets read this to decide how
+/// to render interactive feedback.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum InteractionFeedback {
+    /// Darken or lighten the background on hover/press (macOS/Windows default).
+    #[default]
+    Tint,
+    /// Scale down slightly on press (iOS style).
+    Scale {
+        /// Scale factor on press (e.g., 0.97).
+        factor: f32,
+    },
+    /// Radial ripple from the touch/click point (Material/Android style).
+    Ripple,
+    /// No visual interaction feedback.
+    None,
+}
+
+/// Spacing density and minimum touch/click target sizing.
+///
+/// iOS requires 44pt touch targets, Android 48dp, macOS is comfortable at 24px,
+/// and Windows has compact/normal/expanded modes. The `scale` multiplier adjusts
+/// padding, gap, and min-height proportionally.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Density {
+    /// Multiplier applied to padding, gap, and min-height (1.0 = default).
+    pub scale: f32,
+    /// Minimum interactive target size in logical pixels.
+    pub min_target_size: f32,
+}
+
+impl Default for Density {
+    fn default() -> Self {
+        Self {
+            scale: 1.0,
+            min_target_size: 24.0,
+        }
+    }
+}
+
+/// Shape language for controls beyond simple corner radius.
+///
+/// macOS uses rounded rectangles, iOS uses pill/capsule shapes, Material uses
+/// a shape token system, and some designs use sharp corners or superellipses.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ControlShape {
+    /// Fixed corner radius in logical pixels.
+    Rounded {
+        /// Corner radius.
+        radius: f32,
+    },
+    /// Corner radius = half the control height (capsule/pill shape).
+    Pill,
+    /// No rounding — sharp 90° corners.
+    Sharp,
+    /// Superellipse (Apple's actual shape — smoother than circular arcs).
+    Squircle {
+        /// Approximate corner radius.
+        radius: f32,
+    },
+}
+
+impl Default for ControlShape {
+    fn default() -> Self {
+        Self::Rounded { radius: 8.0 }
+    }
+}
+
+/// How depth and elevation are visually expressed.
+///
+/// macOS uses drop shadows, Material 3 uses tonal surface tints,
+/// Windows uses acrylic/mica blur, and some designs are intentionally flat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ElevationStyle {
+    /// Drop shadow with softness and offset (macOS default).
+    #[default]
+    Shadow,
+    /// Higher elevation = lighter surface tint, no shadow (Material 3).
+    Tonal,
+    /// Background blur / vibrancy (macOS vibrancy, Windows acrylic).
+    Blur,
+    /// No visual elevation — completely flat.
+    Flat,
+}
+
+/// Behavior when scrolling past content boundaries.
+///
+/// macOS/iOS use rubber-band bounce, Android shows an edge glow,
+/// and Windows clamps to a hard stop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ScrollOverscroll {
+    /// Rubber-band bounce (macOS/iOS).
+    #[default]
+    Bounce,
+    /// Colored edge glow (Android).
+    Glow,
+    /// Hard stop — no overscroll (Windows).
+    Clamp,
+}
+
+/// Ordering of action buttons in dialogs and confirmation bars.
+///
+/// macOS puts the confirm/primary button on the trailing (right) end,
+/// Windows puts it on the leading (left) end, and iOS stacks buttons
+/// vertically with destructive actions last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ButtonOrder {
+    /// Confirm/primary on the trailing end (macOS).
+    #[default]
+    ConfirmTrailing,
+    /// Confirm/primary on the leading end (Windows).
+    ConfirmLeading,
+    /// Buttons stacked vertically, destructive last (iOS alerts).
+    Stacked,
+}
+
+/// How list/table separators are rendered.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum SeparatorStyle {
+    /// Full-width line (Android, Windows).
+    #[default]
+    FullWidth,
+    /// Inset from the leading edge (iOS style).
+    Inset {
+        /// Leading inset in logical pixels (typically 16–20).
+        leading: f32,
+    },
+    /// No visible separator.
+    None,
+}
+
+/// Structural variant for text input fields.
+///
+/// macOS uses bordered rectangles, Windows Fluent uses underlined inputs,
+/// and Material offers both outlined and filled variants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TextFieldVariant {
+    /// Bordered rectangle (macOS default).
+    #[default]
+    Outlined,
+    /// Bottom border only (Windows Fluent).
+    Underlined,
+    /// Filled background with no visible border (Material filled).
+    Filled,
+}
+
+/// Font weight and sizing conventions that vary by platform.
+///
+/// macOS favors medium/semibold weights, Windows uses regular/bold,
+/// and mobile platforms support dynamic type scaling.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TypeScale {
+    /// Font weight for body text (400 = regular, 500 = medium).
+    pub body_weight: u16,
+    /// Font weight for headings (600 = semibold, 700 = bold).
+    pub heading_weight: u16,
+    /// Font weight for labels and captions.
+    pub label_weight: u16,
+    /// Line height multiplier for body text.
+    pub line_height: f32,
+}
+
+impl Default for TypeScale {
+    fn default() -> Self {
+        Self {
+            body_weight: 400,
+            heading_weight: 600,
+            label_weight: 500,
+            line_height: 1.4,
+        }
+    }
+}
+
+/// Animation personality — how motion feels across the theme.
+///
+/// iOS uses responsive springs, Material uses emphasized easing,
+/// and some UIs need snappier or more restrained motion.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MotionProfile {
+    /// Spring response time in seconds (lower = snappier).
+    pub spring_response: f32,
+    /// Spring damping ratio (0–1, where 1.0 = critically damped).
+    pub spring_damping: f32,
+    /// Whether press-and-hold triggers continuous feedback.
+    pub continuous_press: bool,
+    /// Whether animations are interruptible by new gestures.
+    pub interruptible: bool,
+}
+
+impl Default for MotionProfile {
+    fn default() -> Self {
+        Self {
+            spring_response: 0.3,
+            spring_damping: 1.0,
+            continuous_press: false,
+            interruptible: true,
+        }
+    }
+}
+
+// =============================================================================
 // Widget-Specific Theme Configurations
 // =============================================================================
 
@@ -1173,6 +1380,60 @@ pub trait Theme {
     fn icon_button(&self) -> &IconButtonMetrics;
 
     // =========================================================================
+    // Platform Abstractions (with defaults)
+    // =========================================================================
+
+    /// How hover/press interactions are visualized (tint, scale, ripple).
+    fn interaction_feedback(&self) -> InteractionFeedback {
+        InteractionFeedback::default()
+    }
+
+    /// Spacing density and minimum target sizing.
+    fn density(&self) -> Density {
+        Density::default()
+    }
+
+    /// Shape language for controls (rounded, pill, sharp, squircle).
+    fn control_shape(&self) -> ControlShape {
+        ControlShape::Rounded { radius: self.radii().lg }
+    }
+
+    /// How depth/elevation is expressed (shadow, tonal, blur, flat).
+    fn elevation_style(&self) -> ElevationStyle {
+        ElevationStyle::default()
+    }
+
+    /// Scroll overscroll behavior (bounce, glow, clamp).
+    fn scroll_overscroll(&self) -> ScrollOverscroll {
+        ScrollOverscroll::default()
+    }
+
+    /// Button ordering in dialogs (confirm trailing/leading, stacked).
+    fn button_order(&self) -> ButtonOrder {
+        ButtonOrder::default()
+    }
+
+    /// List/table separator style (full-width, inset, none).
+    fn separator_style(&self) -> SeparatorStyle {
+        SeparatorStyle::default()
+    }
+
+    /// Text input field structural variant (outlined, underlined, filled).
+    fn text_field_variant(&self) -> TextFieldVariant {
+        TextFieldVariant::default()
+    }
+
+    /// Font weight and sizing conventions.
+    fn type_scale(&self) -> TypeScale {
+        TypeScale::default()
+    }
+
+    /// Animation personality (spring params, interruptibility).
+    fn motion_profile(&self) -> MotionProfile {
+        MotionProfile::default()
+    }
+
+    // =========================================================================
     // Convenience Methods (with defaults)
     // =========================================================================
 
@@ -1287,6 +1548,26 @@ pub struct DefaultTheme {
     pub toast: ToastTheme,
     /// Icon button metrics (close, clear, disclosure).
     pub icon_button: IconButtonMetrics,
+    /// Interaction feedback style.
+    pub interaction_feedback: InteractionFeedback,
+    /// Spacing density and minimum target size.
+    pub density: Density,
+    /// Control shape language.
+    pub control_shape: ControlShape,
+    /// Elevation/depth style.
+    pub elevation_style: ElevationStyle,
+    /// Scroll overscroll behavior.
+    pub scroll_overscroll: ScrollOverscroll,
+    /// Dialog button ordering.
+    pub button_order: ButtonOrder,
+    /// List separator style.
+    pub separator_style: SeparatorStyle,
+    /// Text field structural variant.
+    pub text_field_variant: TextFieldVariant,
+    /// Font weight conventions.
+    pub type_scale: TypeScale,
+    /// Animation personality.
+    pub motion_profile: MotionProfile,
 }
 
 impl DefaultTheme {
@@ -1382,6 +1663,46 @@ impl Theme for DefaultTheme {
 
     fn icon_button(&self) -> &IconButtonMetrics {
         &self.icon_button
+    }
+
+    fn interaction_feedback(&self) -> InteractionFeedback {
+        self.interaction_feedback
+    }
+
+    fn density(&self) -> Density {
+        self.density
+    }
+
+    fn control_shape(&self) -> ControlShape {
+        self.control_shape
+    }
+
+    fn elevation_style(&self) -> ElevationStyle {
+        self.elevation_style
+    }
+
+    fn scroll_overscroll(&self) -> ScrollOverscroll {
+        self.scroll_overscroll
+    }
+
+    fn button_order(&self) -> ButtonOrder {
+        self.button_order
+    }
+
+    fn separator_style(&self) -> SeparatorStyle {
+        self.separator_style
+    }
+
+    fn text_field_variant(&self) -> TextFieldVariant {
+        self.text_field_variant
+    }
+
+    fn type_scale(&self) -> TypeScale {
+        self.type_scale
+    }
+
+    fn motion_profile(&self) -> MotionProfile {
+        self.motion_profile
     }
 }
 
