@@ -17,6 +17,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
 use web_time::Instant;
 
 use winit::application::ApplicationHandler;
@@ -622,13 +623,15 @@ impl ApplicationHandler for App {
         }
         self.init_started = true;
 
+        use winit::platform::web::WindowAttributesExtWebSys;
         let window = Arc::new(
             event_loop
                 .create_window(
                     Window::default_attributes()
                         .with_title("Lumina UI \u{2014} Widgets Demo")
                         .with_inner_size(LogicalSize::new(900, 700))
-                        .with_min_inner_size(LogicalSize::new(600, 400)),
+                        .with_min_inner_size(LogicalSize::new(600, 400))
+                        .with_append(true),
                 )
                 .expect("Failed to create window"),
         );
@@ -638,20 +641,48 @@ impl ApplicationHandler for App {
         // Spawn async GPU initialization
         let render_ref = self.render.clone();
         wasm_bindgen_futures::spawn_local(async move {
-            let size = window.inner_size();
             let scale = window.scale_factor() as f32;
 
-            match Renderer::new(window.clone(), size.width, size.height).await {
+            // On WASM, winit's inner_size() returns 0x0 before layout.
+            // Query the browser viewport directly for the real size.
+            let (w, h) = {
+                let size = window.inner_size();
+                if size.width > 0 && size.height > 0 {
+                    (size.width, size.height)
+                } else if let Some(win) = web_sys::window() {
+                    let dpr = win.device_pixel_ratio();
+                    let vw = win.inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(900.0);
+                    let vh = win.inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(700.0);
+                    ((vw * dpr) as u32, (vh * dpr) as u32)
+                } else {
+                    (900, 700)
+                }
+            };
+
+            match Renderer::new(window.clone(), w, h).await {
                 Ok(mut renderer) => {
                     renderer.set_scale_factor(scale);
+                    renderer.set_window(window.clone());
                     *render_ref.borrow_mut() = Some(RenderState {
                         renderer,
                         engine: Engine::new(240),
                         view_tree: None,
                     });
-                    web_sys::console::log_1(
-                        &format!("Lumina renderer initialized: {}x{} @ {:.1}x", size.width, size.height, scale).into(),
-                    );
+                    // Size canvas to fill viewport and hide loading overlay
+                    if let Some(win) = web_sys::window() {
+                        if let Some(doc) = win.document() {
+                            if let Some(el) = doc.get_element_by_id("loading") {
+                                let _ = el.remove();
+                            }
+                            // Set canvas CSS size to fill the viewport (logical pixels)
+                            if let Some(canvas) = doc.query_selector("canvas").ok().flatten() {
+                                let style = canvas.unchecked_ref::<web_sys::HtmlElement>().style();
+                                let _ = style.set_property("width", "100vw");
+                                let _ = style.set_property("height", "100vh");
+                            }
+                        }
+                    }
+                    window.request_redraw();
                 }
                 Err(e) => {
                     web_sys::console::error_1(
@@ -664,13 +695,15 @@ impl ApplicationHandler for App {
         self.start_time = Instant::now();
         self.needs_rebuild = true;
 
-        web_sys::console::log_1(&"Lumina UI \u{2014} Widgets Demo (WASM)".into());
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         {
             let mut render = self.render.borrow_mut();
             if let Some(rs) = render.as_mut() {
+                // Always let the renderer handle window events (resize, scale factor)
+                rs.renderer.handle_window_event(&event);
+
                 if let Some(tree) = rs.view_tree.as_mut() {
                     rs.renderer.dispatch_event(tree, &event);
                 }
@@ -685,16 +718,13 @@ impl ApplicationHandler for App {
         }
 
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::CloseRequested => {} // No-op on WASM (browser manages lifecycle)
 
             WindowEvent::KeyboardInput { event, .. } => {
                 if event.state != ElementState::Pressed {
                     return;
                 }
                 match event.physical_key {
-                    PhysicalKey::Code(KeyCode::Escape | KeyCode::KeyQ) => {
-                        event_loop.exit();
-                    }
                     PhysicalKey::Code(KeyCode::KeyD) => {
                         self.dark_mode.update(|d| *d = !*d);
                         self.needs_rebuild = true;

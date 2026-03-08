@@ -158,6 +158,7 @@ impl ObsidianTheme {
                 spring_damping: 1.0, // Critically damped
             },
             focus_ring: FocusRingTheme {
+                style: super::FocusIndicatorStyle::Ring,
                 width: 3.0,
                 offset: 0.0,
                 color: palette::FOCUS_RING,
@@ -181,6 +182,7 @@ impl ObsidianTheme {
                 disabled_background: Some(palette::DISABLED_BG),
                 disabled_text: Some(palette::DISABLED_TEXT),
                 font_size: 14.0,
+                gradient_strength: 0.0,
             },
             text_input: TextInputTheme {
                 height: 36.0,
@@ -281,6 +283,7 @@ impl ObsidianTheme {
                 item_padding: 16.0,
                 gap: 0.0,
                 item_radius: 0.0, // Full-width items
+                highlight_inset: 0.0,
                 hover_background: Some(palette::HOVER_OVERLAY),
                 selected_background: Some(palette::ACCENT),
                 selected_text: Some(Color::WHITE),
