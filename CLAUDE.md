@@ -88,6 +88,10 @@ pub fn toggle(enabled: &Signal<bool>, label: &str) -> View {
 - **Keep modules <1000 lines** - Split by responsibility
 - **Test visually** - Golden image tests are mandatory for visual features
 
+### Verify Before Claiming
+
+**Before stating that a feature doesn't exist or is unavailable on a platform, search the codebase** (both lumina and lumina-ui) for related modules, `#[cfg]` gates, and type definitions. The codebase is the source of truth.
+
 ### Decision Making
 
 1. **Write pseudocode for ALL viable approaches before implementing.** "30 seconds of analysis" is not analysis.
