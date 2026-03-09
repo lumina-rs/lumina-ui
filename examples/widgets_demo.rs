@@ -80,6 +80,8 @@ struct App {
     active_tab: Signal<usize>,
     selected_size: Signal<Option<usize>>,
     selected_color: Signal<Option<usize>>,
+    size_open: Signal<bool>,
+    color_open: Signal<bool>,
     picker_hsv: Signal<Hsv>,
     picker_color: Signal<Color>,
     tree_expanded: Signal<HashSet<u64>>,
@@ -106,6 +108,8 @@ impl App {
             active_tab: Signal::new(0),
             selected_size: Signal::new(Some(1)),
             selected_color: Signal::new(None),
+            size_open: Signal::new(false),
+            color_open: Signal::new(false),
             picker_hsv: Signal::new(Hsv::from_color(Color::from_rgb(0.0, 0.4, 1.0))),
             picker_color: Signal::new(Color::from_rgb(0.0, 0.4, 1.0)),
             tree_expanded: Signal::new({
@@ -232,6 +236,7 @@ impl App {
                 &["Small", "Medium", "Large", "Extra Large"],
                 &self.selected_size,
             )
+            .open_signal(&self.size_open)
             .theme(theme)
             .build();
 
@@ -239,6 +244,7 @@ impl App {
                 &["Red", "Green", "Blue", "Yellow"],
                 &self.selected_color,
             )
+            .open_signal(&self.color_open)
             .placeholder("Pick a color...")
             .theme(theme)
             .build();
@@ -246,11 +252,6 @@ impl App {
             let disabled_select = select_static(&["Can't touch this"], Some(0))
                 .theme(theme)
                 .disabled(true)
-                .build();
-
-            let open_select = select_static(&["Alpha", "Beta", "Gamma"], Some(1))
-                .theme(theme)
-                .open(true)
                 .build();
 
             vstack([
@@ -269,8 +270,6 @@ impl App {
                         disabled_select,
                     ]).gap(4.0).build(),
                 ]).gap(16.0).build(),
-                label("Open state:").font_size(12.0).color(tc.text_secondary).build(),
-                open_select,
             ])
             .gap(8.0)
             .build()
@@ -577,13 +576,16 @@ impl App {
                 return;
             }
         } else {
-            let new_tree = match ViewTree::new(view) {
+            let mut new_tree = match ViewTree::new(view) {
                 Ok(t) => t,
                 Err(e) => {
                     eprintln!("Failed to create ViewTree: {e}");
                     return;
                 }
             };
+            new_tree.set_overlay_resolver(Some(Box::new(
+                lumina_ui::overlay::StandardResolver::new(),
+            )));
             self.view_tree = Some(new_tree);
         }
 
@@ -595,6 +597,8 @@ impl App {
         let tab = self.active_tab.get_untracked();
         let size = self.selected_size.get_untracked();
         let color_sel = self.selected_color.get_untracked();
+        let size_open = self.size_open.get_untracked();
+        let color_open = self.color_open.get_untracked();
         let dark = self.dark_mode.get_untracked();
         let tree_sel = self.tree_selected.get_untracked();
         let tree_exp_len = self.tree_expanded.get_untracked().len();
@@ -609,13 +613,13 @@ impl App {
 
         use std::cell::Cell;
         thread_local! {
-            static LAST: Cell<(usize, Option<usize>, Option<usize>, bool, Option<u64>, usize, bool, u64)> =
-                Cell::new((999, None, None, false, None, 999, false, 0));
+            static LAST: Cell<(usize, Option<usize>, Option<usize>, bool, bool, bool, Option<u64>, usize, bool, u64)> =
+                Cell::new((999, None, None, false, false, false, None, 999, false, 0));
         }
 
         LAST.with(|last| {
             let prev = last.get();
-            let curr = (tab, size, color_sel, dark, tree_sel, tree_exp_len, toast_key, hsl_bits);
+            let curr = (tab, size, color_sel, size_open, color_open, dark, tree_sel, tree_exp_len, toast_key, hsl_bits);
             if prev != curr {
                 last.set(curr);
                 self.needs_rebuild = true;

@@ -16,11 +16,12 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, EventResult, JustifyContent, PointerEvent, Position, Signal, Style, StyleOverride, Transition, View};
+use lumina::{AlignItems, Color, CursorStyle, EventResult, JustifyContent, Overflow, PointerEvent, Position, Signal, Style, StyleOverride, Transition, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
+use crate::overlay::Dropdown;
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
 
 // =============================================================================
@@ -108,6 +109,7 @@ pub struct Select {
     options: Vec<String>,
     selected: Option<usize>,
     selected_signal: Option<Signal<Option<usize>>>,
+    open_signal: Option<Signal<bool>>,
     on_change: Option<Box<dyn Fn(usize) + 'static>>,
     placeholder: String,
     disabled: bool,
@@ -123,6 +125,7 @@ impl Select {
             options,
             selected,
             selected_signal: None,
+            open_signal: None,
             on_change: None,
             placeholder: "Select...".to_string(),
             disabled: false,
@@ -168,6 +171,15 @@ impl Select {
         self
     }
 
+    /// Binds a signal that controls the open/closed state of the dropdown.
+    ///
+    /// When set, clicking the trigger toggles the signal, and selecting an
+    /// item closes the dropdown automatically.
+    pub fn open_signal(mut self, signal: &Signal<bool>) -> Self {
+        self.open_signal = Some(signal.clone());
+        self
+    }
+
     /// Sets a callback for when a menu item is selected.
     pub fn on_change(mut self, handler: impl Fn(usize) + 'static) -> Self {
         self.on_change = Some(Box::new(handler));
@@ -183,6 +195,7 @@ impl Select {
             options,
             selected,
             selected_signal,
+            open_signal,
             on_change,
             placeholder,
             disabled,
@@ -190,6 +203,12 @@ impl Select {
             open,
             colors: tc,
         } = self;
+
+        // Resolve open state: signal takes priority over static bool
+        let open = open_signal
+            .as_ref()
+            .map(|s| s.get_untracked())
+            .unwrap_or(open);
 
         let on_change: Option<std::rc::Rc<dyn Fn(usize)>> =
             on_change.map(|f| std::rc::Rc::from(f));
@@ -323,13 +342,40 @@ impl Select {
             trigger = trigger.child(ring);
         }
 
-        // If open, render menu below with clickable items
-        if open && !disabled {
-            let container_style = Style::new().column();
-            let menu = build_menu(&options, selected, &selected_signal, &on_change, &tc);
+        // Interactive mode: use the Dropdown overlay system for proper
+        // positioning, event routing, and click-outside dismissal.
+        if let Some(open_sig) = open_signal {
+            if !disabled {
+                let menu_options = options;
+                let menu_selected_signal = selected_signal;
+                let menu_open_signal = open_sig.clone();
+                let menu_on_change = on_change;
+                let menu_tc = tc;
 
+                return Dropdown::new(&open_sig)
+                    .trigger(trigger)
+                    .content(move || {
+                        let current = menu_selected_signal
+                            .as_ref()
+                            .and_then(|s| s.get_untracked());
+                        build_menu(
+                            &menu_options,
+                            current,
+                            &menu_selected_signal,
+                            &Some(menu_open_signal.clone()),
+                            &menu_on_change,
+                            &menu_tc,
+                        )
+                    })
+                    .build();
+            }
+        }
+
+        // Static mode: inline column layout (for golden tests / previews).
+        if open && !disabled {
+            let menu = build_menu(&options, selected, &selected_signal, &None, &on_change, &tc);
             return View::new()
-                .style(container_style)
+                .style(Style::new().column())
                 .children(vec![trigger, menu]);
         }
 
@@ -342,13 +388,19 @@ fn build_menu(
     options: &[String],
     selected: Option<usize>,
     selected_signal: &Option<Signal<Option<usize>>>,
+    open_signal: &Option<Signal<bool>>,
     on_change: &Option<std::rc::Rc<dyn Fn(usize)>>,
     tc: &SelectThemeColors,
 ) -> View {
     let mut items: Vec<View> = Vec::with_capacity(options.len());
+    let last_idx = options.len().saturating_sub(1);
+    // Inset radius slightly to stay inside the menu's border
+    let inner_radius = (tc.corner_radius - tc.border_width).max(0.0);
 
     for (i, option) in options.iter().enumerate() {
         let is_selected = selected == Some(i);
+        let is_first = i == 0;
+        let is_last = i == last_idx;
 
         let (item_bg, item_text) = if is_selected {
             (tc.selected_bg, tc.selected_text)
@@ -363,6 +415,16 @@ fn build_menu(
             .align(AlignItems::Center)
             .background(item_bg)
             .cursor(CursorStyle::Pointer);
+
+        // Round corners on first/last items to match menu border radius
+        // corner_radii order: [top-left, top-right, bottom-right, bottom-left]
+        if is_first && is_last {
+            item_style = item_style.corner_radii([inner_radius; 4]);
+        } else if is_first {
+            item_style = item_style.corner_radii([inner_radius, inner_radius, 0.0, 0.0]);
+        } else if is_last {
+            item_style = item_style.corner_radii([0.0, 0.0, inner_radius, inner_radius]);
+        }
 
         if is_selected {
             item_style = item_style.cursor(CursorStyle::Default);
@@ -379,18 +441,21 @@ fn build_menu(
             item = item
                 .hover_style(
                     StyleOverride::new()
-                        .background(tc.selected_bg)
-                        .text_color(tc.selected_text),
+                        .background(tc.item_hover),
                 );
         }
 
         // Click handler for item selection
         {
             let sig = selected_signal.clone();
+            let open = open_signal.clone();
             let cb = on_change.clone();
             item = item.on_click(move |_: &PointerEvent| {
                 if let Some(ref s) = sig {
                     s.set(Some(i));
+                }
+                if let Some(ref o) = open {
+                    o.set(false);
                 }
                 if let Some(ref f) = cb {
                     f(i);
@@ -411,11 +476,12 @@ fn build_menu(
 
     let menu_style = Style::new()
         .column()
+        .min_width(160.0)
         .background(tc.menu_bg)
         .border(tc.border_width, tc.menu_border)
         .corner_radius(tc.corner_radius)
-        .shadow(tc.menu_shadow, tc.menu_shadow_color, [0.0, 4.0])
-        .margin_top(4.0);
+        .overflow(Overflow::Hidden)
+        .shadow(tc.menu_shadow, tc.menu_shadow_color, [0.0, 4.0]);
 
     #[cfg(feature = "a11y")]
     let menu = View::new()
