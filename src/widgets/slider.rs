@@ -134,6 +134,8 @@ fn thumb_override(idle: &ThumbVisuals, target: &ThumbVisuals) -> StyleOverride {
     if (target.size - idle.size).abs() > f32::EPSILON && idle.size > 0.0 {
         let s = target.size / idle.size;
         ovr = ovr.scale_3d(s, s, 1.0);
+        // Push outline (focus ring) outward to clear the scaled visual boundary
+        ovr = ovr.outline_offset((target.size - idle.size) / 2.0);
     }
 
     // Corner radius scales with size, so override to keep it circular
