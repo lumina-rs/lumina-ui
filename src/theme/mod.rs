@@ -563,25 +563,29 @@ impl Default for ThemeAnimation {
 /// ```
 #[derive(Debug, Clone)]
 pub struct FocusRingTheme {
-    /// Width of the focus ring border.
+    /// How the focus indicator is rendered.
+    pub style: FocusIndicatorStyle,
+    /// Width of the focus ring border (or underline thickness).
     pub width: f32,
-    /// Offset from the element edge (positive = outward).
+    /// Offset from the element edge (positive = outward). Only used for `Ring`.
     pub offset: f32,
-    /// Color of the focus ring.
+    /// Color of the focus indicator.
     pub color: Color,
     /// Additional corner radius added to the element's radius.
     /// The focus ring's corner radius = element radius + this offset.
+    /// Only used for `Ring`.
     pub corner_radius_offset: f32,
     /// Color for destructive/danger elements (e.g., delete buttons).
     pub danger_color: Color,
-    /// Whether focus ring should only show on keyboard navigation.
-    /// When true, clicking an element won't show the focus ring.
+    /// Whether focus indicator should only show on keyboard navigation.
+    /// When true, clicking an element won't show the indicator.
     pub keyboard_only: bool,
 }
 
 impl Default for FocusRingTheme {
     fn default() -> Self {
         Self {
+            style: FocusIndicatorStyle::Ring,
             width: 3.0,
             offset: 0.0,
             color: Color::from_hex(0x007AFF).with_alpha(0.5),
@@ -590,6 +594,19 @@ impl Default for FocusRingTheme {
             keyboard_only: true,
         }
     }
+}
+
+/// How the focus indicator is rendered around/below focused elements.
+///
+/// macOS and GNOME use outline rings; KDE Breeze and some Windows controls
+/// use a bottom underline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FocusIndicatorStyle {
+    /// Outline ring around the element (macOS, GNOME).
+    #[default]
+    Ring,
+    /// Horizontal line below the element (KDE Breeze, some Fluent controls).
+    Underline,
 }
 
 // =============================================================================
@@ -613,6 +630,10 @@ pub enum InteractionFeedback {
     },
     /// Radial ripple from the touch/click point (Material/Android style).
     Ripple,
+    /// Cursor-tracking radial light that follows the pointer across surfaces
+    /// (Windows Fluent "reveal highlight"). The light is a soft radial gradient
+    /// centered on the pointer, visible on hover over interactive elements.
+    Reveal,
     /// No visual interaction feedback.
     None,
 }
@@ -836,6 +857,11 @@ pub struct ButtonTheme {
     pub disabled_text: Option<Color>,
     /// Font size.
     pub font_size: f32,
+    /// Subtle vertical gradient strength on button backgrounds.
+    ///
+    /// `0.0` = flat solid color (macOS, Material). Positive values lighten the
+    /// top edge relative to the background color (KDE Breeze style ~0.03).
+    pub gradient_strength: f32,
 }
 
 impl Default for ButtonTheme {
@@ -856,6 +882,7 @@ impl Default for ButtonTheme {
             disabled_background: None,
             disabled_text: None,
             font_size: 14.0,
+            gradient_strength: 0.0,
         }
     }
 }
@@ -1099,6 +1126,12 @@ pub struct ListTheme {
     pub gap: f32,
     /// Item corner radius.
     pub item_radius: f32,
+    /// Horizontal inset for hover/selection highlight.
+    ///
+    /// When non-zero, the highlight pill is inset from the row edges
+    /// by this many logical pixels on each side (Apple-style menus use ~4px).
+    /// Set to `0.0` for full-bleed highlights.
+    pub highlight_inset: f32,
     /// Item background on hover.
     pub hover_background: Option<Color>,
     /// Selected item background.
@@ -1118,6 +1151,7 @@ impl Default for ListTheme {
             item_padding: 12.0,
             gap: 0.0,
             item_radius: 4.0,
+            highlight_inset: 0.0,
             hover_background: None,
             selected_background: None,
             selected_text: None,

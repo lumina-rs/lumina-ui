@@ -9,6 +9,7 @@ This document tracks the work needed in **Lumina** and **lumina-ui** to make all
 | `InteractionFeedback::Tint` | **Ready** | Nothing — already works via `hover_style`/`pressed_style` |
 | `InteractionFeedback::Scale` | **Ready** | Nothing — `StyleOverride::scale()` exists |
 | `InteractionFeedback::Ripple` | **Blocked** | Lumina: ripple effect system |
+| `InteractionFeedback::Reveal` | **Blocked** | Lumina: cursor-tracking radial light shader |
 | `InteractionFeedback::None` | **Ready** | Nothing — skip interaction styles |
 | `Density` | **Ready** | Nothing — pure math at widget build time |
 | `ControlShape::Rounded` | **Ready** | Nothing — `Style::corner_radius()` |
@@ -31,8 +32,11 @@ This document tracks the work needed in **Lumina** and **lumina-ui** to make all
 | `TextFieldVariant::Filled` | **Ready** | Nothing — background with no border |
 | `TypeScale` (weights) | **Blocked** | Lumina: font weight on simple text |
 | `MotionProfile` | **Ready** | Nothing — `Transition::spring(stiffness, damping)` |
+| `FocusIndicatorStyle::Ring` | **Ready** | Nothing — existing focus ring rendering |
+| `FocusIndicatorStyle::Underline` | **Needs impl** | lumina-ui: underline focus rendering in widgets |
+| `ButtonTheme::gradient_strength` | **Needs impl** | lumina-ui: vertical gradient on button backgrounds |
 
-**Summary**: 18/25 ready, 1 partial, 3 blocked on Lumina, 3 blocked on lumina-ui.
+**Summary**: 20/29 ready, 1 partial, 4 blocked on Lumina, 4 blocked on lumina-ui.
 
 ---
 
@@ -122,10 +126,22 @@ Pass ripple data to the material shader via the per-quad uniform space. Send all
 - On tick: advance `progress` based on elapsed time, remove instances where `progress >= 1.0 && released`
 - During quad generation: pass active ripple data to the material uniform
 
+#### Reveal Highlight (shares infrastructure)
+
+`InteractionFeedback::Reveal` (Windows Fluent) uses the same shader infrastructure as Ripple but with different behavior: a soft radial gradient follows the pointer position continuously on hover (no click needed), and fades when the pointer leaves. Implementation:
+
+- Reuse the ripple shader's radial gradient logic, but driven by live pointer coordinates instead of a static origin
+- Single instance per view (no stacking), updated every frame while hovered
+- Radius is fixed (not expanding), opacity modulated by pointer proximity to the view center
+- Add `View::reveal_highlight(color: Color)` alongside `View::ripple(color: Color)`
+
+This should be implemented as part of the ripple work item since the shader and uniform plumbing are shared.
+
 #### Testing
 
 - Unit test: ripple instance lifecycle (create, advance, release, complete)
 - Visual test: render a button with ripple at known coordinates, compare golden image at 50% progress
+- Visual test: render a button with reveal highlight at known pointer position
 
 ---
 
@@ -221,6 +237,8 @@ pub fn border_bottom(mut self, width: f32, color: Color) -> Self {
 
 **Quad generation** (`view_tree.rs` or `compositor`) — Render per-edge borders as thin filled rectangle quads. For each edge that has a border set, emit a quad positioned along that edge with the specified width and color. This is simpler than modifying the SDF shader and works with any corner radius (the edge quads are inset within the rounded rect). When all four edges have the same width and color, the existing uniform outline path is used as an optimization.
 
+Each edge stores its own `(f32, Color)` tuple, so edges can have different colors. This enables GTK2/MATE-style 3D-effect borders (light top-left edges, dark bottom-right edges).
+
 #### Testing
 
 - Unit test: `Style::new().border_bottom(1.0, Color::BLACK)` only sets bottom
@@ -235,41 +253,42 @@ pub fn border_bottom(mut self, width: f32, color: Color) -> Self {
 **Priority**: Low
 **Scope**: ~15 lines in 1 file
 
-Material 3 expresses depth through surface color tinting rather than shadows. Higher elevation = more primary color blended into the surface.
+Material 3 expresses depth through surface color tinting rather than shadows. Higher elevation = more primary color blended into the surface. The tint alpha follows a logarithmic curve from the [Material 3 specification](https://github.com/purofle/material3/blob/main/ColorScheme.kt): `alpha = (4.5 * ln(dp + 1) + 2) / 100`.
 
 #### Decision
 
-Implement as a **public utility function in `src/theme/mod.rs`** in lumina-ui. No Lumina changes needed — this is pure color math called at widget build time.
+Implement as a **public utility function in `src/theme/mod.rs`** in lumina-ui. No Lumina changes needed — this is pure color math called at widget build time. The function takes elevation in dp (as `f32`) and uses the real M3 logarithmic formula.
 
 ```rust
-/// Computes a tonal surface color for the given elevation level.
+/// Computes a tonal surface color at the given elevation.
 ///
-/// Blends the primary color into the surface at increasing opacity
-/// per Material 3 specification.
-pub fn tonal_surface(surface: Color, primary: Color, level: u8) -> Color {
-    let alpha = match level {
-        0 => 0.0,
-        1 => 0.05,
-        2 => 0.08,
-        3 => 0.11,
-        4 => 0.12,
-        5.. => 0.14,
-    };
+/// Uses the Material 3 logarithmic formula: `alpha = (4.5 × ln(dp + 1) + 2) / 100`.
+/// The `tint` color (typically the theme's primary color) is composited over
+/// `surface` at the computed alpha.
+///
+/// Reference values:
+///   0dp → 0%,  1dp → 5.1%,  2dp → 6.9%,  3dp → 8.2%,
+///   4dp → 9.2%,  6dp → 10.8%,  8dp → 11.9%,  12dp → 13.5%,  24dp → 16.5%
+pub fn tonal_surface(surface: Color, tint: Color, elevation_dp: f32) -> Color {
+    if elevation_dp <= 0.0 {
+        return surface;
+    }
+    let alpha = ((4.5 * (elevation_dp + 1.0).ln()) + 2.0) / 100.0;
     Color::from_rgba(
-        surface.r + (primary.r - surface.r) * alpha,
-        surface.g + (primary.g - surface.g) * alpha,
-        surface.b + (primary.b - surface.b) * alpha,
+        surface.r + (tint.r - surface.r) * alpha,
+        surface.g + (tint.g - surface.g) * alpha,
+        surface.b + (tint.b - surface.b) * alpha,
         surface.a,
     )
 }
 ```
 
-Widgets that use `ElevationStyle::Tonal` call `tonal_surface(theme.colors().surface, theme.colors().primary, level)` to compute their background color.
+Widgets that use `ElevationStyle::Tonal` call `tonal_surface(theme.colors().surface, theme.colors().primary, dp)` to compute their background color. The `dp` value comes from the widget's semantic elevation (e.g., cards at 1dp, menus at 2dp, FABs at 3dp, modals at 6dp).
 
 #### Testing
 
-- Unit test: `tonal_surface(WHITE, BLUE, 3)` produces the expected tinted color
-- Visual test: panel at elevation levels 0-5 side by side, golden image comparison
+- Unit test: `tonal_surface(WHITE, BLUE, 0.0)` returns pure white; `tonal_surface(surface, tint, 6.0)` produces ~10.8% alpha blend
+- Visual test: panel at elevation levels 0, 1, 3, 6, 12, 24 side by side, golden image comparison
 
 ### 5. Scroll Overscroll Modes
 
@@ -319,20 +338,57 @@ Once the Lumina features are available, each widget needs to actually read the t
 
 | Widget | Properties to consume |
 |--------|-----------------------|
-| `button` | `InteractionFeedback`, `ControlShape`, `Density`, `MotionProfile` |
+| `button` | `InteractionFeedback`, `ControlShape`, `Density`, `MotionProfile`, `gradient_strength` |
 | `checkbox` | `InteractionFeedback`, `ControlShape`, `Density` |
 | `slider` | `InteractionFeedback`, `Density` |
 | `text_input` | `TextFieldVariant`, `ControlShape`, `Density`, `TypeScale` (weight) |
 | `panel` | `ElevationStyle`, `ControlShape` |
 | `toast` | `ControlPlacement` (done), `ElevationStyle`, `ControlShape` |
-| `list` / `scroll_view` | `ScrollOverscroll`, `SeparatorStyle` |
+| `list` / `scroll_view` | `ScrollOverscroll`, `SeparatorStyle`, `highlight_inset` + `item_radius` |
 | `tabs` | `InteractionFeedback`, `SeparatorStyle`, `Density` |
 | `select` | `InteractionFeedback`, `ControlShape`, `Density` |
-| `tree_view` | `InteractionFeedback`, `SeparatorStyle`, `Density` |
+| `tree_view` | `InteractionFeedback`, `SeparatorStyle`, `Density`, `highlight_inset` + `item_radius` |
 | Dialog (future) | `ButtonOrder`, `ElevationStyle`, `ControlShape` |
 | Labels | `TypeScale` (weights via `text_weight()`) |
+| All focusable | `FocusIndicatorStyle` (ring vs underline) |
 
 This does NOT need to happen all at once. Each widget can be updated independently as themes that need the properties are created.
+
+#### Highlight inset wiring (`list`, `tree_view`)
+
+`ListTheme` has `highlight_inset` and `item_radius` fields. Currently neither `list` nor `tree_view` applies them to hover/selection backgrounds. During Phase D, the row style in both widgets needs:
+
+```rust
+// Row gets horizontal margin + corner radius from theme
+let row_style = Style::new()
+    .row()
+    .height(tc.item_height)
+    .corner_radius(tc.item_radius)
+    .margin_left(tc.highlight_inset)
+    .margin_right(tc.highlight_inset)
+    .padding_left(tc.item_padding - tc.highlight_inset) // keep content alignment
+    .padding_right(tc.item_padding - tc.highlight_inset)
+    // ...
+```
+
+With `highlight_inset: 0.0` and `item_radius: 0.0` (current default), behavior is unchanged. An Apple-style theme sets `highlight_inset: 4.0` and `item_radius: 6.0` for inset pill highlights.
+
+#### Button gradient wiring (`button`)
+
+When `ButtonTheme::gradient_strength > 0.0`, the button widget should apply a vertical gradient instead of a solid background. The top color is lightened by `gradient_strength` relative to the base color:
+
+```rust
+if tc.gradient_strength > 0.0 {
+    let top = lighten(bg, tc.gradient_strength); // e.g., 3% lighter
+    style = style.gradient(top, bg); // top-to-bottom linear gradient
+}
+```
+
+With `gradient_strength: 0.0` (default), the button uses a flat solid color as today.
+
+#### Focus indicator wiring (all focusable widgets)
+
+When `FocusRingTheme::style` is `FocusIndicatorStyle::Underline`, the focus indicator is rendered as a horizontal line below the element instead of an outline ring. The line uses `FocusRingTheme::width` for thickness and `FocusRingTheme::color` for color. Widgets that render focus rings (button, checkbox, text_input, slider, tabs, list items) need to branch on this field. The underline is an absolute-positioned child view at the bottom of the element.
 
 ---
 
@@ -342,7 +398,7 @@ This does NOT need to happen all at once. Each widget can be updated independent
 Phase A — Lumina prerequisites (unblocks theme properties)
   1. Font weight on simple text         [~30 lines, high priority]
   2. Per-edge borders                    [~60 lines, medium priority]
-  3. Ripple effect system                [~150 lines, high priority]
+  3. Ripple + reveal effect system       [~180 lines, high priority]
 
 Phase B — lumina-ui scroll modes
   4. ScrollOverscroll::Clamp             [~20 lines]
@@ -366,6 +422,7 @@ After all phases complete, every variant of every theme property should be demon
 - [ ] `InteractionFeedback::Tint` — button darkens on hover (existing)
 - [ ] `InteractionFeedback::Scale` — button shrinks to 0.97 on press
 - [ ] `InteractionFeedback::Ripple` — button shows radial ink splash from click point
+- [ ] `InteractionFeedback::Reveal` — button shows cursor-tracking radial light on hover (Fluent)
 - [ ] `InteractionFeedback::None` — button has no hover/press visual
 - [ ] `Density` — same layout at 0.8x (compact) and 1.2x (spacious)
 - [ ] `ControlShape::Rounded` — 8px corner radius button
@@ -390,3 +447,7 @@ After all phases complete, every variant of every theme property should be demon
 - [ ] `TextFieldVariant::Filled` — filled background input
 - [ ] `TypeScale` — heading in semibold, body in regular, label in medium
 - [ ] `MotionProfile` — snappy (0.15s) vs gentle (0.4s) spring transitions
+- [ ] `FocusIndicatorStyle::Ring` — outline ring around focused element (existing)
+- [ ] `FocusIndicatorStyle::Underline` — bottom line under focused element (KDE Breeze)
+- [ ] `ButtonTheme::gradient_strength` — subtle top-to-bottom gradient on button (KDE Breeze)
+- [ ] `ListTheme::highlight_inset` — inset pill highlight vs full-bleed (Apple menus)
