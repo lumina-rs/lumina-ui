@@ -438,6 +438,24 @@ pub fn menu_full() -> View {
     .build()
 }
 
+/// Menu with submenu items showing chevron indicators.
+pub fn menu_with_submenus() -> View {
+    menu(vec![
+        menu_item("New").shortcut("⌘N").into(),
+        menu_item("Open Recent").submenu(vec![
+            menu_item("File 1.rs").into(),
+            menu_item("File 2.rs").into(),
+        ]).into(),
+        menu_separator(),
+        menu_item("Format").submenu(vec![
+            menu_item("Bold").into(),
+            menu_item("Italic").into(),
+        ]).into(),
+        menu_item("Save").shortcut("⌘S").into(),
+    ])
+    .build()
+}
+
 /// Menu with a selected item, in dark mode.
 pub fn menu_dark() -> View {
     View::new()

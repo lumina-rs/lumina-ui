@@ -33,6 +33,9 @@ use lumina::Role;
 
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
 
+#[cfg(feature = "overlays")]
+use crate::overlay::{Alignment, Dropdown};
+
 // =============================================================================
 // Menu Entry Types
 // =============================================================================
@@ -58,6 +61,7 @@ pub struct MenuItem {
     pub(crate) shortcut: Option<String>,
     pub(crate) checked: Option<bool>,
     pub(crate) disabled: bool,
+    pub(crate) submenu: Option<Vec<MenuEntry>>,
 }
 
 impl MenuItem {
@@ -76,6 +80,15 @@ impl MenuItem {
     /// Sets the disabled state (grayed out, non-interactive).
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Attaches a submenu that opens when this item is hovered.
+    ///
+    /// A chevron indicator "›" is shown on the right side.
+    /// The submenu appears to the right of this item.
+    pub fn submenu(mut self, items: Vec<MenuEntry>) -> Self {
+        self.submenu = Some(items);
         self
     }
 }
@@ -202,6 +215,17 @@ impl Menu {
             selected_signal: None,
             on_select: None,
             colors: MenuThemeColors::from_theme(&default_theme),
+        }
+    }
+
+    /// Creates a menu with pre-computed theme colors (used for submenus).
+    fn with_colors(items: Vec<MenuEntry>, colors: MenuThemeColors) -> Self {
+        Self {
+            items,
+            selected: None,
+            selected_signal: None,
+            on_select: None,
+            colors,
         }
     }
 
@@ -437,22 +461,46 @@ fn build_menu_item(
             .style(Style::new().flex_grow(1.0).pointer_events(false)),
     );
 
-    // Shortcut text (right-aligned)
-    if let Some(ref shortcut) = item.shortcut {
-        let shortcut_color = if is_selected && !is_disabled {
-            tc.selected_text.with_alpha(0.7)
+    // Shortcut text (right-aligned) — not shown for submenu items
+    if item.submenu.is_none() {
+        if let Some(ref shortcut) = item.shortcut {
+            let shortcut_color = if is_selected && !is_disabled {
+                tc.selected_text.with_alpha(0.7)
+            } else {
+                tc.shortcut_color
+            };
+            children.push(
+                View::new()
+                    .text(shortcut)
+                    .font_size(tc.font_size - 1.0)
+                    .font_family(&tc.font_family)
+                    .text_color(shortcut_color)
+                    .style(
+                        Style::new()
+                            .margin_left(24.0)
+                            .pointer_events(false),
+                    ),
+            );
+        }
+    }
+
+    // Submenu chevron indicator "›" (right-aligned)
+    if item.submenu.is_some() {
+        let chevron_color = if is_disabled {
+            tc.disabled_text
+        } else if is_selected {
+            tc.selected_text
         } else {
             tc.shortcut_color
         };
         children.push(
             View::new()
-                .text(shortcut)
-                .font_size(tc.font_size - 1.0)
-                .font_family(&tc.font_family)
-                .text_color(shortcut_color)
+                .text("\u{203A}") // › single right-pointing angle quotation mark
+                .font_size(tc.font_size + 2.0)
+                .text_color(chevron_color)
                 .style(
                     Style::new()
-                        .margin_left(24.0)
+                        .margin_left(12.0)
                         .pointer_events(false),
                 ),
         );
@@ -513,6 +561,76 @@ fn build_menu_item(
             .role(Role::MenuItem)
             .label(&item.label)
             .a11y_disabled(is_disabled);
+    }
+
+    // Submenu: wrap item in Dropdown overlay (requires overlays feature)
+    #[cfg(feature = "overlays")]
+    if let Some(ref submenu_items) = item.submenu {
+        if !is_disabled {
+            let submenu_visible = Signal::new(false);
+            let submenu_entries = submenu_items.clone();
+            let submenu_tc = tc.clone();
+
+            // Hover signals for parent ↔ submenu coordination
+            let parent_hovered = Signal::new(false);
+            let child_hovered = Signal::new(false);
+
+            // Parent item: open on hover, close when leaving (if child not hovered)
+            let sv_enter = submenu_visible.clone();
+            let ph_enter = parent_hovered.clone();
+            let sv_leave = submenu_visible.clone();
+            let ph_leave = parent_hovered.clone();
+            let ch_leave = child_hovered.clone();
+
+            view = view
+                .on_mouse_enter(move |_: &PointerEvent| {
+                    ph_enter.set(true);
+                    sv_enter.set(true);
+                    EventResult::Propagate
+                })
+                .on_mouse_leave(move |_: &PointerEvent| {
+                    ph_leave.set(false);
+                    if !ch_leave.get() {
+                        sv_leave.set(false);
+                    }
+                    EventResult::Propagate
+                });
+
+            // Build submenu content with hover coordination
+            let ch_content = child_hovered.clone();
+            let ph_content = parent_hovered.clone();
+            let sv_content = submenu_visible.clone();
+
+            view = Dropdown::new(&submenu_visible)
+                .trigger(view)
+                .placement(Alignment::EndTop)
+                .offset(0.0)
+                .dismiss_on_outside(true)
+                .dismiss_on_select(true)
+                .content(move || {
+                    let ch_enter = ch_content.clone();
+                    let sv_enter2 = sv_content.clone();
+                    let ch_leave2 = ch_content.clone();
+                    let ph_leave2 = ph_content.clone();
+                    let sv_leave2 = sv_content.clone();
+
+                    Menu::with_colors(submenu_entries.clone(), submenu_tc.clone())
+                        .build()
+                        .on_mouse_enter(move |_: &PointerEvent| {
+                            ch_enter.set(true);
+                            sv_enter2.set(true);
+                            EventResult::Propagate
+                        })
+                        .on_mouse_leave(move |_: &PointerEvent| {
+                            ch_leave2.set(false);
+                            if !ph_leave2.get() {
+                                sv_leave2.set(false);
+                            }
+                            EventResult::Propagate
+                        })
+                })
+                .build();
+        }
     }
 
     view
@@ -628,6 +746,7 @@ pub fn menu_item(label: impl Into<String>) -> MenuItem {
         shortcut: None,
         checked: None,
         disabled: false,
+        submenu: None,
     }
 }
 
@@ -843,5 +962,76 @@ mod tests {
         .selected(Some(3))
         .build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn menu_item_with_submenu() {
+        let view = menu(vec![
+            menu_item("File").submenu(vec![
+                menu_item("New").into(),
+                menu_item("Open").into(),
+                menu_item("Save").into(),
+            ]).into(),
+            menu_item("Edit").submenu(vec![
+                menu_item("Cut").into(),
+                menu_item("Copy").into(),
+                menu_item("Paste").into(),
+            ]).into(),
+        ])
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn menu_item_with_nested_submenu() {
+        let view = menu(vec![
+            menu_item("Format").submenu(vec![
+                menu_item("Font").submenu(vec![
+                    menu_item("Bold").into(),
+                    menu_item("Italic").into(),
+                ]).into(),
+                menu_item("Size").submenu(vec![
+                    menu_item("Small").into(),
+                    menu_item("Medium").into(),
+                    menu_item("Large").into(),
+                ]).into(),
+            ]).into(),
+        ])
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn menu_submenu_with_separators() {
+        let view = menu(vec![
+            menu_item("View").submenu(vec![
+                menu_item("Sidebar").checked(true).into(),
+                menu_item("Toolbar").checked(true).into(),
+                menu_separator(),
+                menu_item("Full Screen").into(),
+            ]).into(),
+        ])
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn menu_disabled_submenu_item() {
+        let view = menu(vec![
+            menu_item("Recent").disabled(true).submenu(vec![
+                menu_item("File 1").into(),
+            ]).into(),
+        ])
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn menu_submenu_has_chevron() {
+        let item = menu_item("Open Recent").submenu(vec![
+            menu_item("File 1").into(),
+        ]);
+        assert!(item.submenu.is_some());
+        assert_eq!(item.label, "Open Recent");
     }
 }

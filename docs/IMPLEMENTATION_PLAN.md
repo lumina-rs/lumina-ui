@@ -292,7 +292,7 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 
 **MenuItem Widget:**
 - [x] `menu_item(label)` builder with: `.shortcut("⌘V")` right-aligned accelerator text, `.checked(bool)` checkmark prefix, `.disabled(bool)` grayed + non-interactive
-- [ ] `.submenu(|| { ... })` child menu (requires nested submenu support)
+- [x] `.submenu(items)` child menu with chevron indicator, Dropdown overlay, hover-to-open/close
 - [ ] `.icon(view)` leading icon (requires Phase 3.11 icons)
 - [x] `menu_separator()` divider between item groups
 - [x] `menu_section(label)` — non-interactive section header for grouping items
@@ -308,12 +308,14 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 - [ ] When inside a `MenuBar`: Left/Right also moves between top-level menus
 
 **Nested/Cascading Submenus:**
-- [ ] Submenu anchored to parent item at `Alignment::EndTop` with auto-flip
+- [x] Submenu anchored to parent item at `Alignment::EndTop` with auto-flip
+- [x] Hover-to-open: parent item on_mouse_enter opens submenu
+- [x] Hover coordination: shared signals prevent premature close when moving between parent and submenu
+- [x] Parent menu stays open while any child submenu is open (dismiss_on_outside=true per submenu)
+- [x] Chevron indicator ("›") on items with `.submenu()`
+- [x] Arbitrary nesting depth (recursive Menu building)
 - [ ] Hover-to-open with delay (~200ms) to prevent flicker
-- [ ] Hover-to-close with delay (~300ms) — moving toward submenu keeps it open (triangular "safe zone")
-- [ ] Parent menu stays open while any child submenu is open
-- [ ] Chevron indicator ("›") on items with `.submenu()`
-- [ ] Arbitrary nesting depth
+- [ ] Hover-to-close with delay (~300ms) — triangular "safe zone"
 
 **MenuBar Widget:**
 - [ ] `menu_bar(menus)` — arranges menu titles with click-to-open dropdowns

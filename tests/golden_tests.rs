@@ -670,6 +670,25 @@ fn menu_full() {
 }
 
 #[test]
+fn menu_with_submenus() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(MENU_WIDTH, MENU_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::menu_with_submenus();
+    let result = harness.render_and_compare("menu_with_submenus", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'menu_with_submenus': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
 fn menu_dark() {
     let mut harness = pollster::block_on(
         WidgetTestHarness::new(MENU_WIDTH, MENU_HEIGHT)
