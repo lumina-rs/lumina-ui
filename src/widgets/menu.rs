@@ -1007,6 +1007,7 @@ impl MenuBar {
                 flip: true,
                 dismiss_on_outside: true,
                 dismiss_on_select: true,
+                blocks_pointer: false,
             });
 
             let key = generate_overlay_key("menu_bar");

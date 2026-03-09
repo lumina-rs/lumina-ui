@@ -279,7 +279,11 @@ impl StandardResolver {
         );
         overlay_tree.set_transform(RenderTransform::with_offset(x, y));
 
-        Some(OverlayLayer::new(key, overlay_tree).as_dropdown())
+        let mut layer = OverlayLayer::new(key, overlay_tree).as_dropdown();
+        if !reg.blocks_pointer {
+            layer = layer.blocks_pointer(false);
+        }
+        Some(layer)
     }
 }
 

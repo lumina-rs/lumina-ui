@@ -139,6 +139,12 @@ pub struct DropdownRegistration {
 
     /// Dismiss when a child fires a click event.
     pub dismiss_on_select: bool,
+
+    /// Whether this dropdown blocks pointer events from reaching the main tree.
+    ///
+    /// Default: `true`. Set to `false` for menu bars where hover on the main
+    /// tree titles should work while a dropdown is open.
+    pub blocks_pointer: bool,
 }
 
 impl Default for DropdownRegistration {
@@ -151,6 +157,7 @@ impl Default for DropdownRegistration {
             flip: true,
             dismiss_on_outside: true,
             dismiss_on_select: true,
+            blocks_pointer: true,
         }
     }
 }

@@ -470,6 +470,7 @@ impl Dropdown {
             flip: self.flip,
             dismiss_on_outside: self.dismiss_on_outside,
             dismiss_on_select: self.dismiss_on_select,
+            blocks_pointer: true,
         });
 
         let visible = self.visible;
