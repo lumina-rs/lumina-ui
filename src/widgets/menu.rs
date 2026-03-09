@@ -607,6 +607,7 @@ fn build_menu_item(
                 .offset(0.0)
                 .dismiss_on_outside(true)
                 .dismiss_on_select(true)
+                .blocks_pointer(false)
                 .content(move || {
                     let ch_enter = ch_content.clone();
                     let sv_enter2 = sv_content.clone();

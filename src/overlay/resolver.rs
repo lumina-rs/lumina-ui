@@ -333,6 +333,59 @@ impl OverlayResolver for StandardResolver {
             }
         }
 
+        // Phase 2: Scan overlay trees for nested registrations (e.g., submenus
+        // inside menu bar dropdowns). One level of nesting is supported.
+        let mut nested_layers = Vec::new();
+        for parent_layer in &layers {
+            let parent_offset = parent_layer
+                .tree
+                .transform()
+                .map(|t| t.offset)
+                .unwrap_or((0.0, 0.0));
+
+            for (view_id, stable_key, registration, local_bounds) in
+                parent_layer
+                    .tree
+                    .query_user_data::<OverlayRegistration>()
+            {
+                let Some(key) = stable_key else {
+                    continue;
+                };
+
+                // Transform anchor bounds from overlay-local to screen coordinates
+                let screen_bounds = Rect {
+                    x: local_bounds.x + parent_offset.0,
+                    y: local_bounds.y + parent_offset.1,
+                    width: local_bounds.width,
+                    height: local_bounds.height,
+                };
+
+                let layer = match registration {
+                    OverlayRegistration::Modal(reg) => {
+                        self.resolve_modal(key, reg, &mut measurer, viewport)
+                    }
+                    OverlayRegistration::Tooltip(reg) => {
+                        self.resolve_tooltip(
+                            key,
+                            reg,
+                            screen_bounds,
+                            view_id,
+                            &mut measurer,
+                            viewport,
+                        )
+                    }
+                    OverlayRegistration::Dropdown(reg) => {
+                        self.resolve_dropdown(key, reg, screen_bounds, &mut measurer, viewport)
+                    }
+                };
+
+                if let Some(layer) = layer {
+                    nested_layers.push(layer);
+                }
+            }
+        }
+        layers.extend(nested_layers);
+
         // Clean up stale tooltip states
         let active_keys: std::collections::HashSet<_> = tree
             .query_user_data::<OverlayRegistration>()

@@ -369,6 +369,7 @@ pub struct Dropdown {
     flip: bool,
     dismiss_on_outside: bool,
     dismiss_on_select: bool,
+    blocks_pointer: bool,
 }
 
 impl Dropdown {
@@ -386,6 +387,7 @@ impl Dropdown {
             flip: true,
             dismiss_on_outside: true,
             dismiss_on_select: true,
+            blocks_pointer: true,
         }
     }
 
@@ -445,6 +447,15 @@ impl Dropdown {
         self
     }
 
+    /// Sets whether this dropdown blocks pointer events from reaching the main tree (default: true).
+    ///
+    /// Set to `false` for submenus or menu bar dropdowns where hover events
+    /// should propagate to parent layers.
+    pub fn blocks_pointer(mut self, blocks: bool) -> Self {
+        self.blocks_pointer = blocks;
+        self
+    }
+
     /// Builds the dropdown container view.
     ///
     /// # Panics
@@ -470,7 +481,7 @@ impl Dropdown {
             flip: self.flip,
             dismiss_on_outside: self.dismiss_on_outside,
             dismiss_on_select: self.dismiss_on_select,
-            blocks_pointer: true,
+            blocks_pointer: self.blocks_pointer,
         });
 
         let visible = self.visible;
