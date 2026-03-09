@@ -273,6 +273,166 @@ lumina-ui implementation:
 - [x] **Golden Image Tests**: 13 new visual regression tests (tabs: 3, select: 3, toast: 2, tree: 2, color picker: 2)
 - [x] **Unit Tests**: 50+ new tests across all widgets
 
+### Phase 3.10: Menu System
+**Status**: Planned
+**Goal**: Standalone menu widget, menu bar, nested dropdowns, and context menus.
+
+The existing `Dropdown` and `select()` cover single-level menus. A full menu system requires dedicated widgets and interaction logic for menu bars, cascading submenus, and keyboard-driven navigation — none of which exist today. The `select.rs` `build_menu()` function is essentially a vertical menu, but it's private and hardwired to Select's signals.
+
+**Design principle:** `Menu` is a **standalone vertical widget** first — usable inline (sidebar nav, action list, settings panel) — that also works as content inside `Dropdown`, `MenuBar`, and context menus. It is not overlay-only.
+
+**Menu Widget (standalone):**
+- [ ] `menu(items)` — vertical list of `MenuItem`s, rendered directly in the view tree
+- [ ] Works in three contexts: inline (sidebar/nav), inside `Dropdown` overlays, inside context menus
+- [ ] Builder: `.selected(Signal<Option<usize>>)`, `.on_select(|idx|)`, `.theme()`, `.dark()`
+- [ ] Replaces `select.rs`'s private `build_menu()` — Select refactored to use `Menu` internally
+- [ ] Theme support: `MenuTheme` on Theme trait (item height, hover color, shortcut text color, separator style, checkmark glyph, corner radius, highlight inset)
+
+**MenuItem Widget:**
+- [ ] `menu_item(label)` builder with: `.shortcut("⌘V")` right-aligned accelerator text, `.checked(bool)` checkmark prefix, `.disabled(bool)` grayed + non-interactive, `.submenu(|| { ... })` child menu, `.icon(view)` leading icon
+- [ ] `menu_separator()` divider between item groups
+- [ ] `menu_section(label)` — non-interactive section header for grouping items
+- [ ] Accessibility: `Role::MenuItem` with label, disabled state, `aria-checked` when available
+
+**Nested/Cascading Submenus:**
+- [ ] Submenu anchored to parent item at `Alignment::EndTop` with auto-flip
+- [ ] Hover-to-open with delay (~200ms) to prevent flicker
+- [ ] Hover-to-close with delay (~300ms) — moving toward submenu keeps it open (triangular "safe zone")
+- [ ] Parent menu stays open while any child submenu is open
+- [ ] Chevron indicator ("›") on items with `.submenu()`
+- [ ] Arbitrary nesting depth
+
+**Keyboard Navigation:**
+- [ ] Up/Down arrow keys move highlighted index through items (skip separators and disabled items)
+- [ ] Right arrow opens submenu of highlighted item, Left arrow closes current submenu and returns to parent
+- [ ] Enter/Space activates highlighted item
+- [ ] Type-ahead: typing characters jumps to matching item
+- [ ] Escape closes innermost open menu
+- [ ] When inside a `MenuBar`: Left/Right also moves between top-level menus
+
+**MenuBar Widget:**
+- [ ] `menu_bar(menus)` — arranges menu titles with click-to-open dropdowns
+- [ ] `.direction(Axis)` — `Horizontal` (default, top-of-window) or `Vertical` (sidebar-style, left/right edge)
+- [ ] Click a title to open its dropdown; hover/move across titles to switch without re-clicking ("armed" state)
+- [ ] Escape or click-outside closes the bar and all open menus
+- [ ] Keyboard: axis-primary arrows move between menu titles when a menu is open (Left/Right for horizontal, Up/Down for vertical); axis-secondary arrows navigate within the open dropdown
+- [ ] Submenu direction adapts to bar orientation — horizontal bar opens dropdowns below with submenus to the right; vertical bar opens dropdowns to the right with submenus further right (all with auto-flip)
+- [ ] Theme support: `MenuBarTheme` (background, title padding, active title highlight, orientation-specific spacing)
+
+**Context Menus:**
+- [ ] `.on_context_menu(|| { ... })` on any View — right-click opens a `Menu` at pointer position
+- [ ] Reuses `Menu`, `MenuItem`, and submenu infrastructure
+- [ ] Positioned at click coordinates with viewport clamping and auto-flip
+
+### Phase 3.11: Icons & Images
+**Status**: Planned
+**Goal**: First-class icon and image support — the foundation for icon buttons, menu icons, tree view icons, toolbars, and any UI with visual assets.
+
+Today, icons are Unicode glyphs via `View::text("\u{2715}")` and images require manual `Renderer::load_rgba_texture()` + `Style::texture()`. This is insufficient for real applications.
+
+**Lumina prerequisites (renderer-level):**
+- [ ] `View::image(TextureId)` — display a texture as a View's content (not just a background blend), sized to the View's layout box, with aspect-ratio options (fill, fit, stretch)
+- [ ] `Renderer::load_image(bytes)` — load PNG/JPEG from in-memory bytes, returns `TextureId`. Wraps the existing `load_rgba_texture()` with `image` crate decoding
+- [ ] `Renderer::load_image_file(path)` — convenience for loading from disk
+- [ ] DPI-aware rendering — automatically select @2x assets or scale appropriately for the window's scale factor
+
+**SVG rendering:**
+- [ ] `Renderer::load_svg(bytes, size)` — rasterize SVG to texture at a given size. Dependency: `resvg` or similar
+- [ ] Re-rasterize on DPI change or explicit size change (cache by (svg_hash, size, scale_factor))
+- [ ] Supports single-color icons with tint — rasterize as alpha mask, apply `text_color` or a dedicated `.tint(Color)` at render time
+
+**lumina-ui Image widget:**
+- [ ] `image(texture_id)` — builder pattern widget wrapping `View::image()`
+- [ ] Builder: `.fit(ImageFit::Contain | Cover | Fill | ScaleDown)`, `.tint(Color)`, `.alt(label)` for accessibility
+- [ ] `Image::from_bytes(bytes)` — loads image and creates widget (requires `Renderer` access via context)
+- [ ] Accessibility: `Role::Image` with `.alt()` as label
+
+**lumina-ui Icon widget:**
+- [ ] `icon(source)` — small image widget specifically for UI icons, sized via `IconButtonMetrics`
+- [ ] `IconSource` enum: `Glyph(char)` (backwards-compatible Unicode), `Svg(bytes)` (embedded SVG), `Texture(TextureId)` (preloaded bitmap)
+- [ ] Builder: `.size(f32)`, `.color(Color)` (tints SVG/glyph icons), `.theme()`
+- [ ] `icon_button(source, label)` — icon with `IconButtonMetrics` hit area, hover/press feedback, a11y label
+- [ ] Refactor existing glyph icons (toast dismiss, select disclosure, tree arrows) to use `icon(IconSource::Glyph(...))`
+
+**Icon set support:**
+- [ ] `IconSet` trait — `fn icon(&self, name: &str) -> Option<IconSource>` for named icon lookup
+- [ ] `EmbeddedIconSet` — compile-time embedded SVGs via `include_bytes!`, registered by name
+- [ ] Example bundled set or documentation showing how to integrate Material Icons, Lucide, etc.
+
+**Integration with existing widgets:**
+- [ ] `MenuItem::icon(IconSource)` — leading icon in menu items
+- [ ] `Button::icon(IconSource)` — leading or trailing icon alongside label
+- [ ] `TreeView` render callback receives `icon()` helper for file/folder icons
+- [ ] `MenuBar` vertical mode with `IconSource` titles instead of text
+
+### Phase 3.12: Missing Core Widgets
+**Status**: Planned
+**Goal**: Essential form controls and feedback widgets that block real application development.
+
+**Toggle/Switch:**
+- [ ] `toggle(enabled, label)` — inline switch with animated knob, track color change on toggle
+- [ ] Builder: `.disabled(bool)`, `.theme()`, `.on_change()`
+- [ ] Theme support: `ToggleTheme` (track width/height, knob size, on/off colors, transition)
+- [ ] Accessibility: `Role::Switch`, label, checked state
+
+**Radio Group:**
+- [ ] `radio_group(options, selected)` — vertical or horizontal list of mutually exclusive options
+- [ ] `radio_button(label, selected)` — individual radio button (circle with filled dot)
+- [ ] Builder: `.direction(Axis)`, `.disabled(bool)`, `.on_change()`
+- [ ] Theme support: `RadioTheme` (circle size, dot size, colors, gap between options)
+- [ ] Accessibility: `Role::Group` container with `Role::Radio` items
+
+**Progress Indicator:**
+- [ ] `progress_bar(value)` — determinate horizontal bar (0.0–1.0), animated fill
+- [ ] `spinner()` — indeterminate circular loading indicator, continuous rotation
+- [ ] Builder: `.label(text)`, `.theme()`, `.size(f32)` (spinner diameter)
+- [ ] Theme support: `ProgressTheme` (bar height, corner radius, fill color, track color, spinner stroke width)
+- [ ] Accessibility: `Role::Slider` for determinate (with value), `Role::Image` + "Loading" label for spinner
+
+**Multi-line Text Area:**
+- [ ] `text_area(state)` — multi-line text input wrapping Lumina's `TextField` multiline mode
+- [ ] Builder: `.rows(usize)` visible rows, `.max_rows(usize)`, `.resize(bool)` drag-to-resize handle
+- [ ] Vertical scrolling when content exceeds visible area (integrates with `ScrollState`)
+- [ ] Line wrapping with proper cursor movement (Up/Down arrows, Page Up/Down)
+- [ ] Accessibility: `Role::TextField` with `multiline` attribute
+
+**Number Input / Stepper:**
+- [ ] `number_input(value)` — text input constrained to numeric values with increment/decrement buttons
+- [ ] Builder: `.range(min, max)`, `.step(f32)`, `.precision(usize)` decimal places, `.disabled(bool)`
+- [ ] Keyboard: Up/Down arrows to increment/decrement, direct text entry with validation
+- [ ] Theme support: reuses `TextInputTheme` + `IconButtonMetrics` for stepper buttons
+- [ ] Accessibility: `Role::Slider` with value, min, max
+
+### Phase 3.13: Compound Widgets
+**Status**: Planned
+**Goal**: Higher-level widgets for application-grade layouts and data display.
+
+**Split View / Resizable Panes:**
+- [ ] `split_view(left, right)` — two panes with a draggable divider
+- [ ] Builder: `.direction(Axis)` horizontal or vertical split, `.initial_ratio(f32)`, `.min_size(f32)` per pane, `.collapsible(bool)` double-click divider to collapse
+- [ ] Divider drag with live resize, cursor changes to `ColResize`/`RowResize`
+- [ ] Theme support: `SplitViewTheme` (divider width, divider color, handle style)
+- [ ] Nestable — split views inside split views for multi-pane layouts
+
+**Table / Data Grid:**
+- [ ] `table(columns, rows, render_cell)` — multi-column data display
+- [ ] Column definition: `TableColumn::new(header, width)` with `.resizable(bool)`, `.sortable(bool)`, `.min_width(f32)`
+- [ ] Fixed header row that stays visible during vertical scroll
+- [ ] Column resize by dragging header borders
+- [ ] Sort indicator (▲/▼) in headers, `.on_sort()` callback
+- [ ] Row selection (single and multi, reusing ListView selection logic)
+- [ ] Virtualized rows for large datasets (reuses `ScrollState` + virtualization from ListView)
+- [ ] Theme support: `TableTheme` (header background, header text color, cell padding, row stripe, border style)
+- [ ] Accessibility: header cells as `Role::Heading`, data cells with column label context
+
+**Dialog:**
+- [ ] `confirm_dialog(title, message)` — modal with Cancel/Confirm buttons, returns user choice
+- [ ] `alert_dialog(title, message)` — modal with single OK button
+- [ ] `input_dialog(title, prompt)` — modal with text input and Cancel/Confirm
+- [ ] Builder: `.confirm_label(str)`, `.cancel_label(str)`, `.danger(bool)` destructive confirm style
+- [ ] Built on `Modal` — adds standardized title/body/actions layout, keyboard handling (Enter to confirm, Escape to cancel)
+- [ ] Theme support: reuses `ModalBackdrop` + `ButtonTheme`, adds `DialogTheme` (width, padding, title size, button order via `ButtonOrder`)
+
 ## Phase 4: Builder Prerequisites (lumina-ui)
 **Status**: Planned
 **Goal**: Widgets and Lumina primitives needed before the builder can be built.
@@ -280,7 +440,6 @@ lumina-ui implementation:
 These items stay in lumina / lumina-ui because they are general-purpose:
 
 - [ ] **Drag and Drop**: Internal drag-and-drop primitive (Lumina-level: events, hit-test, visual feedback)
-- [ ] **Context Menus**: Right-click menus for general widget/tree operations (lumina-ui widget)
 
 ## Phase 5: UI Builder — `lumina-builder` (separate crate)
 **Status**: Planned
