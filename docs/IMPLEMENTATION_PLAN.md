@@ -274,7 +274,7 @@ lumina-ui implementation:
 - [x] **Unit Tests**: 50+ new tests across all widgets
 
 ### Phase 3.10: Menu System
-**Status**: Planned
+**Status**: In Progress (Core complete, advanced features planned)
 **Goal**: Standalone menu widget, menu bar, nested dropdowns, and context menus.
 
 The existing `Dropdown` and `select()` cover single-level menus. A full menu system requires dedicated widgets and interaction logic for menu bars, cascading submenus, and keyboard-driven navigation — none of which exist today. The `select.rs` `build_menu()` function is essentially a vertical menu, but it's private and hardwired to Select's signals.
@@ -282,17 +282,30 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 **Design principle:** `Menu` is a **standalone vertical widget** first — usable inline (sidebar nav, action list, settings panel) — that also works as content inside `Dropdown`, `MenuBar`, and context menus. It is not overlay-only.
 
 **Menu Widget (standalone):**
-- [ ] `menu(items)` — vertical list of `MenuItem`s, rendered directly in the view tree
-- [ ] Works in three contexts: inline (sidebar/nav), inside `Dropdown` overlays, inside context menus
-- [ ] Builder: `.selected(Signal<Option<usize>>)`, `.on_select(|idx|)`, `.theme()`, `.dark()`
+- [x] `menu(items)` — vertical list of `MenuEntry`s, rendered directly in the view tree
+- [x] Works in three contexts: inline (sidebar/nav), inside `Dropdown` overlays, inside context menus
+- [x] Builder: `.selected(Option<usize>)`, `.selected_signal(&Signal)`, `.on_select(|idx|)`, `.theme()`, `.dark()`
 - [ ] Replaces `select.rs`'s private `build_menu()` — Select refactored to use `Menu` internally
-- [ ] Theme support: `MenuTheme` on Theme trait (item height, hover color, shortcut text color, separator style, checkmark glyph, corner radius, highlight inset)
+- [x] Theme support: `MenuTheme` on Theme trait (item height, hover color, shortcut text color, separator style, checkmark glyph, corner radius, highlight inset)
+- [x] **Golden Image Tests**: 3 visual regression tests (menu_basic, menu_full, menu_dark)
+- [x] **Unit Tests**: 17 tests covering all features
 
 **MenuItem Widget:**
-- [ ] `menu_item(label)` builder with: `.shortcut("⌘V")` right-aligned accelerator text, `.checked(bool)` checkmark prefix, `.disabled(bool)` grayed + non-interactive, `.submenu(|| { ... })` child menu, `.icon(view)` leading icon
-- [ ] `menu_separator()` divider between item groups
-- [ ] `menu_section(label)` — non-interactive section header for grouping items
-- [ ] Accessibility: `Role::MenuItem` with label, disabled state, `aria-checked` when available
+- [x] `menu_item(label)` builder with: `.shortcut("⌘V")` right-aligned accelerator text, `.checked(bool)` checkmark prefix, `.disabled(bool)` grayed + non-interactive
+- [ ] `.submenu(|| { ... })` child menu (requires nested submenu support)
+- [ ] `.icon(view)` leading icon (requires Phase 3.11 icons)
+- [x] `menu_separator()` divider between item groups
+- [x] `menu_section(label)` — non-interactive section header for grouping items
+- [x] Accessibility: `Role::Menu` container, `Role::MenuItem` with label, disabled state
+
+**Keyboard Navigation:**
+- [x] Enter/Space activates focused item (via focusable items + on_key_down)
+- [x] Tab/Shift+Tab navigation between items (via focus group)
+- [ ] Up/Down arrow keys move highlighted index through items (skip separators and disabled items)
+- [ ] Right arrow opens submenu of highlighted item, Left arrow closes current submenu and returns to parent
+- [ ] Type-ahead: typing characters jumps to matching item
+- [ ] Escape closes innermost open menu
+- [ ] When inside a `MenuBar`: Left/Right also moves between top-level menus
 
 **Nested/Cascading Submenus:**
 - [ ] Submenu anchored to parent item at `Alignment::EndTop` with auto-flip
@@ -301,14 +314,6 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 - [ ] Parent menu stays open while any child submenu is open
 - [ ] Chevron indicator ("›") on items with `.submenu()`
 - [ ] Arbitrary nesting depth
-
-**Keyboard Navigation:**
-- [ ] Up/Down arrow keys move highlighted index through items (skip separators and disabled items)
-- [ ] Right arrow opens submenu of highlighted item, Left arrow closes current submenu and returns to parent
-- [ ] Enter/Space activates highlighted item
-- [ ] Type-ahead: typing characters jumps to matching item
-- [ ] Escape closes innermost open menu
-- [ ] When inside a `MenuBar`: Left/Right also moves between top-level menus
 
 **MenuBar Widget:**
 - [ ] `menu_bar(menus)` — arranges menu titles with click-to-open dropdowns

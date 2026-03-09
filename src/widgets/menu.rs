@@ -1,0 +1,847 @@
+//! Menu widget for displaying a vertical list of actionable items.
+//!
+//! Provides `menu()`, `menu_item()`, `menu_separator()`, and `menu_section()`
+//! for building standalone menus. Works inline, inside dropdowns, and in context
+//! menus.
+//!
+//! # Example
+//!
+//! ```ignore
+//! use lumina_ui::widgets::{menu, menu_item, menu_separator, menu_section};
+//!
+//! let view = menu(vec![
+//!     menu_item("Cut").shortcut("⌘X").into(),
+//!     menu_item("Copy").shortcut("⌘C").into(),
+//!     menu_item("Paste").shortcut("⌘V").into(),
+//!     menu_separator(),
+//!     menu_section("Format"),
+//!     menu_item("Bold").shortcut("⌘B").checked(true).into(),
+//!     menu_item("Italic").shortcut("⌘I").into(),
+//! ])
+//! .build();
+//! ```
+
+use std::rc::Rc;
+
+use lumina::{
+    AlignItems, Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, PointerEvent, Signal,
+    Style, StyleOverride, Transition, View,
+};
+
+#[cfg(feature = "a11y")]
+use lumina::Role;
+
+use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
+
+// =============================================================================
+// Menu Entry Types
+// =============================================================================
+
+/// A single entry in a menu (item, separator, or section header).
+#[derive(Clone)]
+pub enum MenuEntry {
+    /// An actionable menu item.
+    Item(MenuItem),
+    /// A horizontal divider between groups.
+    Separator,
+    /// A non-interactive section header for grouping items.
+    Section {
+        /// Section header text.
+        label: String,
+    },
+}
+
+/// An actionable menu item with optional shortcut, checkmark, and disabled state.
+#[derive(Clone)]
+pub struct MenuItem {
+    pub(crate) label: String,
+    pub(crate) shortcut: Option<String>,
+    pub(crate) checked: Option<bool>,
+    pub(crate) disabled: bool,
+}
+
+impl MenuItem {
+    /// Sets the right-aligned accelerator/shortcut text (e.g., "⌘V").
+    pub fn shortcut(mut self, shortcut: impl Into<String>) -> Self {
+        self.shortcut = Some(shortcut.into());
+        self
+    }
+
+    /// Sets whether this item displays a checkmark prefix.
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = Some(checked);
+        self
+    }
+
+    /// Sets the disabled state (grayed out, non-interactive).
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+impl From<MenuItem> for MenuEntry {
+    fn from(item: MenuItem) -> Self {
+        MenuEntry::Item(item)
+    }
+}
+
+// =============================================================================
+// Theme Colors Snapshot
+// =============================================================================
+
+#[derive(Debug, Clone)]
+struct MenuThemeColors {
+    // Container
+    background: Color,
+    border: Color,
+    corner_radius: f32,
+    border_width: f32,
+    padding: f32,
+    min_width: f32,
+    shadow: f32,
+    shadow_color: Color,
+
+    // Items
+    item_height: f32,
+    item_padding: f32,
+    item_radius: f32,
+    highlight_inset: f32,
+    item_hover: Color,
+    selected_bg: Color,
+    selected_text: Color,
+    text: Color,
+    disabled_text: Color,
+
+    // Shortcut
+    shortcut_color: Color,
+
+    // Separator
+    separator_height: f32,
+    separator_color: Color,
+    separator_inset: f32,
+
+    // Section
+    section_font_size: f32,
+    section_color: Color,
+    section_padding_top: f32,
+
+    // Checkmark
+    checkmark_glyph: char,
+
+    // Typography
+    font_size: f32,
+    font_family: String,
+}
+
+impl MenuThemeColors {
+    fn from_theme(theme: &dyn Theme) -> Self {
+        let colors = theme.colors();
+        let menu = theme.menu();
+
+        Self {
+            background: menu.background.unwrap_or(colors.surface),
+            border: menu.border_color.unwrap_or(colors.border),
+            corner_radius: menu.corner_radius,
+            border_width: menu.border_width,
+            padding: menu.padding,
+            min_width: menu.min_width,
+            shadow: menu.shadow,
+            shadow_color: menu.shadow_color,
+
+            item_height: menu.item_height,
+            item_padding: menu.item_padding,
+            item_radius: menu.item_radius,
+            highlight_inset: menu.highlight_inset,
+            item_hover: menu.hover_background.unwrap_or(colors.hover_overlay),
+            selected_bg: menu.selected_background.unwrap_or(colors.primary),
+            selected_text: menu.selected_text.unwrap_or(Color::WHITE),
+            text: colors.text,
+            disabled_text: colors.text.with_alpha(0.4),
+
+            shortcut_color: menu.shortcut_color.unwrap_or(colors.text_secondary),
+
+            separator_height: menu.separator_height,
+            separator_color: menu.separator_color.unwrap_or(colors.border),
+            separator_inset: menu.separator_inset,
+
+            section_font_size: menu.section_font_size,
+            section_color: menu.section_color.unwrap_or(colors.text_secondary),
+            section_padding_top: menu.section_padding_top,
+
+            checkmark_glyph: menu.checkmark_glyph,
+
+            font_size: theme.font_size(),
+            font_family: theme.font_family().to_string(),
+        }
+    }
+}
+
+// =============================================================================
+// Menu Builder
+// =============================================================================
+
+/// A menu builder that creates a vertical list of items as a `View`.
+///
+/// Use `menu(items)` to create a builder, then configure and call `.build()`
+/// to produce the `View`.
+pub struct Menu {
+    items: Vec<MenuEntry>,
+    selected: Option<usize>,
+    selected_signal: Option<Signal<Option<usize>>>,
+    on_select: Option<Box<dyn Fn(usize) + 'static>>,
+    colors: MenuThemeColors,
+}
+
+impl Menu {
+    fn new(items: Vec<MenuEntry>) -> Self {
+        let default_theme = FrostedTheme::new();
+        Self {
+            items,
+            selected: None,
+            selected_signal: None,
+            on_select: None,
+            colors: MenuThemeColors::from_theme(&default_theme),
+        }
+    }
+
+    /// Sets the theme for this menu.
+    pub fn theme(mut self, theme: &dyn Theme) -> Self {
+        self.colors = MenuThemeColors::from_theme(theme);
+        self
+    }
+
+    /// Uses the dark (Obsidian) theme.
+    pub fn dark(mut self) -> Self {
+        self.colors = MenuThemeColors::from_theme(&ObsidianTheme::new());
+        self
+    }
+
+    /// Sets the currently selected item index.
+    ///
+    /// The selected item is visually highlighted with the selection background.
+    pub fn selected(mut self, index: Option<usize>) -> Self {
+        self.selected = index;
+        self
+    }
+
+    /// Binds a signal that tracks the selected item index.
+    ///
+    /// When an item is clicked, the signal is updated with the item's index.
+    pub fn selected_signal(mut self, signal: &Signal<Option<usize>>) -> Self {
+        self.selected_signal = Some(signal.clone());
+        self.selected = signal.get_untracked();
+        self
+    }
+
+    /// Sets a callback for when a menu item is selected.
+    pub fn on_select(mut self, handler: impl Fn(usize) + 'static) -> Self {
+        self.on_select = Some(Box::new(handler));
+        self
+    }
+
+    /// Builds the menu `View`.
+    pub fn build(self) -> View {
+        let Self {
+            items,
+            selected,
+            selected_signal,
+            on_select,
+            colors: tc,
+        } = self;
+
+        let on_select: Option<Rc<dyn Fn(usize)>> = on_select.map(|f| Rc::from(f));
+
+        let mut views: Vec<View> = Vec::with_capacity(items.len());
+        let inset = tc.highlight_inset;
+        let menu_inner_radius = (tc.corner_radius - tc.border_width).max(0.0);
+        let actionable_count = items
+            .iter()
+            .filter(|e| matches!(e, MenuEntry::Item(_)))
+            .count();
+        let _ = actionable_count; // used for a11y below
+
+        // Track which actionable items are first/last for corner radius
+        let first_actionable_idx = items
+            .iter()
+            .position(|e| matches!(e, MenuEntry::Item(_)));
+        let last_actionable_idx = items
+            .iter()
+            .rposition(|e| matches!(e, MenuEntry::Item(_)));
+
+        for (i, entry) in items.iter().enumerate() {
+            match entry {
+                MenuEntry::Item(item) => {
+                    let view = build_menu_item(
+                        i,
+                        item,
+                        selected,
+                        &selected_signal,
+                        &on_select,
+                        &tc,
+                        inset,
+                        menu_inner_radius,
+                        i == first_actionable_idx.unwrap_or(usize::MAX),
+                        i == last_actionable_idx.unwrap_or(usize::MAX),
+                    );
+                    views.push(view);
+                }
+                MenuEntry::Separator => {
+                    views.push(build_separator(&tc));
+                }
+                MenuEntry::Section { label } => {
+                    views.push(build_section_header(label, &tc));
+                }
+            }
+        }
+
+        let mut menu_style = Style::new()
+            .column()
+            .min_width(tc.min_width)
+            .background(tc.background)
+            .border(tc.border_width, tc.border)
+            .corner_radius(tc.corner_radius)
+            .overflow(Overflow::Hidden)
+            .shadow(tc.shadow, tc.shadow_color, [0.0, 4.0]);
+
+        if tc.padding > 0.0 {
+            menu_style = menu_style
+                .padding_top(tc.padding)
+                .padding_bottom(tc.padding);
+        }
+
+        let mut menu_view = View::new()
+            .style(menu_style)
+            .children(views)
+            .focus_group("menu");
+
+        #[cfg(feature = "a11y")]
+        {
+            menu_view = menu_view
+                .role(Role::Menu)
+                .label(&format!("Menu, {} items", actionable_count));
+        }
+
+        menu_view
+    }
+}
+
+impl From<Menu> for View {
+    fn from(menu: Menu) -> Self {
+        menu.build()
+    }
+}
+
+// =============================================================================
+// Internal Builders
+// =============================================================================
+
+/// Builds a single actionable menu item view.
+fn build_menu_item(
+    index: usize,
+    item: &MenuItem,
+    selected: Option<usize>,
+    selected_signal: &Option<Signal<Option<usize>>>,
+    on_select: &Option<Rc<dyn Fn(usize)>>,
+    tc: &MenuThemeColors,
+    inset: f32,
+    menu_inner_radius: f32,
+    is_first: bool,
+    is_last: bool,
+) -> View {
+    let is_selected = selected == Some(index);
+    let is_disabled = item.disabled;
+    let is_checked = item.checked.unwrap_or(false);
+    let has_check_column = item.checked.is_some();
+
+    // Determine colors
+    let (item_bg, item_text) = if is_selected && !is_disabled {
+        (tc.selected_bg, tc.selected_text)
+    } else if is_disabled {
+        (Color::TRANSPARENT, tc.disabled_text)
+    } else {
+        (Color::TRANSPARENT, tc.text)
+    };
+
+    // Item container style
+    let mut item_style = Style::new()
+        .height(tc.item_height)
+        .row()
+        .align(AlignItems::Center)
+        .padding_left(tc.item_padding)
+        .padding_right(tc.item_padding)
+        .background(item_bg);
+
+    if !is_disabled {
+        item_style = item_style.cursor(CursorStyle::Pointer);
+    }
+
+    // Corner radius handling
+    if inset > 0.0 {
+        item_style = item_style
+            .margin_left(inset)
+            .margin_right(inset)
+            .corner_radius(tc.item_radius);
+    } else {
+        let r = tc.item_radius;
+        if is_first && is_last {
+            item_style = item_style.corner_radii([menu_inner_radius; 4]);
+        } else if is_first {
+            let top = menu_inner_radius.max(r);
+            item_style = item_style.corner_radii([top, top, r, r]);
+        } else if is_last {
+            let bot = menu_inner_radius.max(r);
+            item_style = item_style.corner_radii([r, r, bot, bot]);
+        } else if r > 0.0 {
+            item_style = item_style.corner_radius(r);
+        }
+    }
+
+    // Build children
+    let mut children: Vec<View> = Vec::new();
+
+    // Checkmark column (fixed width so labels align)
+    if has_check_column {
+        let check_text = if is_checked {
+            tc.checkmark_glyph.to_string()
+        } else {
+            String::new()
+        };
+        let check_color = if is_selected && !is_disabled {
+            tc.selected_text
+        } else {
+            item_text
+        };
+        children.push(
+            View::new()
+                .text(&check_text)
+                .font_size(tc.font_size)
+                .text_color(check_color)
+                .style(
+                    Style::new()
+                        .width(20.0)
+                        .align(AlignItems::Center)
+                        .center()
+                        .pointer_events(false),
+                ),
+        );
+    }
+
+    // Label
+    children.push(
+        View::new()
+            .text(&item.label)
+            .font_size(tc.font_size)
+            .font_family(&tc.font_family)
+            .text_color(item_text)
+            .style(Style::new().flex_grow(1.0).pointer_events(false)),
+    );
+
+    // Shortcut text (right-aligned)
+    if let Some(ref shortcut) = item.shortcut {
+        let shortcut_color = if is_selected && !is_disabled {
+            tc.selected_text.with_alpha(0.7)
+        } else {
+            tc.shortcut_color
+        };
+        children.push(
+            View::new()
+                .text(shortcut)
+                .font_size(tc.font_size - 1.0)
+                .font_family(&tc.font_family)
+                .text_color(shortcut_color)
+                .style(
+                    Style::new()
+                        .margin_left(24.0)
+                        .pointer_events(false),
+                ),
+        );
+    }
+
+    let mut view = View::new()
+        .style(item_style)
+        .children(children);
+
+    // Hover and focused styles (for non-selected, non-disabled items)
+    if !is_selected && !is_disabled {
+        let hover_override = StyleOverride::new().background(tc.item_hover);
+        view = view
+            .hover_style(hover_override.clone())
+            .focused_style(hover_override)
+            .transition(Transition::SNAPPY);
+    }
+
+    // Click handler
+    if !is_disabled {
+        let sig = selected_signal.clone();
+        let cb = on_select.clone();
+        view = view.on_click(move |_: &PointerEvent| {
+            if let Some(ref s) = sig {
+                s.set(Some(index));
+            }
+            if let Some(ref f) = cb {
+                f(index);
+            }
+            EventResult::Consume
+        });
+    }
+
+    // Keyboard activation (Enter/Space) and focusability
+    if !is_disabled {
+        view = view.focusable(true).tab_index(0);
+
+        let sig_k = selected_signal.clone();
+        let cb_k = on_select.clone();
+        view = view.on_key_down(move |e: &KeyEvent| {
+            if e.key() == Some(Key::Enter) || e.key() == Some(Key::Space) {
+                if let Some(ref s) = sig_k {
+                    s.set(Some(index));
+                }
+                if let Some(ref f) = cb_k {
+                    f(index);
+                }
+                return EventResult::Consume;
+            }
+            EventResult::Propagate
+        });
+    }
+
+    // Accessibility
+    #[cfg(feature = "a11y")]
+    {
+        view = view
+            .role(Role::MenuItem)
+            .label(&item.label)
+            .a11y_disabled(is_disabled);
+    }
+
+    view
+}
+
+/// Builds a separator line.
+fn build_separator(tc: &MenuThemeColors) -> View {
+    let line = View::new().style(
+        Style::new()
+            .height(tc.separator_height)
+            .background(tc.separator_color)
+            .pointer_events(false),
+    );
+
+    let mut container_style = Style::new()
+        .padding_top(4.0)
+        .padding_bottom(4.0)
+        .pointer_events(false);
+
+    if tc.separator_inset > 0.0 {
+        container_style = container_style
+            .padding_left(tc.separator_inset)
+            .padding_right(tc.separator_inset);
+    }
+
+    #[cfg(feature = "a11y")]
+    let container = View::new()
+        .style(container_style)
+        .child(line)
+        .a11y_hidden(true);
+
+    #[cfg(not(feature = "a11y"))]
+    let container = View::new().style(container_style).child(line);
+
+    container
+}
+
+/// Builds a section header label.
+fn build_section_header(label: &str, tc: &MenuThemeColors) -> View {
+    let mut style = Style::new()
+        .height(tc.item_height)
+        .align(AlignItems::Center)
+        .padding_left(tc.item_padding)
+        .padding_right(tc.item_padding)
+        .pointer_events(false);
+
+    if tc.section_padding_top > 0.0 {
+        style = style.padding_top(tc.section_padding_top);
+    }
+
+    if tc.highlight_inset > 0.0 {
+        style = style
+            .margin_left(tc.highlight_inset)
+            .margin_right(tc.highlight_inset);
+    }
+
+    let mut view = View::new()
+        .text(label)
+        .font_size(tc.section_font_size)
+        .font_family(&tc.font_family)
+        .text_color(tc.section_color)
+        .style(style);
+
+    #[cfg(feature = "a11y")]
+    {
+        view = view.role(Role::Label).label(label);
+    }
+
+    view
+}
+
+// =============================================================================
+// Public API
+// =============================================================================
+
+/// Creates a menu with the given entries.
+///
+/// Returns a `Menu` builder that can be configured and finalized with `.build()`.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::widgets::{menu, menu_item, menu_separator};
+///
+/// let view = menu(vec![
+///     menu_item("Cut").shortcut("⌘X").into(),
+///     menu_item("Copy").shortcut("⌘C").into(),
+///     menu_separator(),
+///     menu_item("Paste").shortcut("⌘V").into(),
+/// ])
+/// .build();
+/// ```
+pub fn menu(items: Vec<MenuEntry>) -> Menu {
+    Menu::new(items)
+}
+
+/// Creates an actionable menu item.
+///
+/// Use builder methods to add shortcuts, checkmarks, or disabled state.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::widgets::menu_item;
+///
+/// let item = menu_item("Bold")
+///     .shortcut("⌘B")
+///     .checked(true);
+/// ```
+pub fn menu_item(label: impl Into<String>) -> MenuItem {
+    MenuItem {
+        label: label.into(),
+        shortcut: None,
+        checked: None,
+        disabled: false,
+    }
+}
+
+/// Creates a menu separator (horizontal divider).
+pub fn menu_separator() -> MenuEntry {
+    MenuEntry::Separator
+}
+
+/// Creates a non-interactive section header.
+pub fn menu_section(label: impl Into<String>) -> MenuEntry {
+    MenuEntry::Section {
+        label: label.into(),
+    }
+}
+
+// =============================================================================
+// Tests
+// =============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::ObsidianTheme;
+
+    #[test]
+    fn menu_creates_view() {
+        let view = menu(vec![
+            menu_item("Cut").into(),
+            menu_item("Copy").into(),
+            menu_item("Paste").into(),
+        ])
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn menu_with_shortcuts() {
+        let view = menu(vec![
+            menu_item("Cut").shortcut("⌘X").into(),
+            menu_item("Copy").shortcut("⌘C").into(),
+            menu_item("Paste").shortcut("⌘V").into(),
+        ])
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn menu_with_separators() {
+        let view = menu(vec![
+            menu_item("Undo").into(),
+            menu_item("Redo").into(),
+            menu_separator(),
+            menu_item("Cut").into(),
+            menu_item("Copy").into(),
+        ])
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn menu_with_sections() {
+        let view = menu(vec![
+            menu_section("Editing"),
+            menu_item("Cut").into(),
+            menu_item("Copy").into(),
+            menu_separator(),
+            menu_section("Format"),
+            menu_item("Bold").into(),
+        ])
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn menu_with_checked_items() {
+        let view = menu(vec![
+            menu_item("Bold").checked(true).into(),
+            menu_item("Italic").checked(false).into(),
+            menu_item("Underline").checked(true).into(),
+        ])
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn menu_with_disabled_items() {
+        let view = menu(vec![
+            menu_item("Cut").into(),
+            menu_item("Paste").disabled(true).into(),
+        ])
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn menu_with_selected() {
+        let view = menu(vec![
+            menu_item("Red").into(),
+            menu_item("Green").into(),
+            menu_item("Blue").into(),
+        ])
+        .selected(Some(1))
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn menu_with_signal() {
+        let sig = Signal::new(Some(0usize));
+        let view = menu(vec![
+            menu_item("A").into(),
+            menu_item("B").into(),
+            menu_item("C").into(),
+        ])
+        .selected_signal(&sig)
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn menu_on_select_callback() {
+        use std::cell::Cell;
+
+        let called = Rc::new(Cell::new(false));
+        let called_clone = called.clone();
+        let _view = menu(vec![
+            menu_item("A").into(),
+            menu_item("B").into(),
+        ])
+        .on_select(move |_idx| {
+            called_clone.set(true);
+        })
+        .build();
+        assert!(!called.get()); // Not called during build
+    }
+
+    #[test]
+    fn menu_dark_theme() {
+        let dark = ObsidianTheme::new();
+        let view = menu(vec![
+            menu_item("A").into(),
+            menu_item("B").into(),
+        ])
+        .theme(&dark)
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn menu_dark_convenience() {
+        let view = menu(vec![
+            menu_item("A").into(),
+        ])
+        .dark()
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn menu_converts_to_view() {
+        let _view: View = menu(vec![
+            menu_item("X").into(),
+            menu_item("Y").into(),
+        ])
+        .into();
+    }
+
+    #[test]
+    fn menu_empty() {
+        let view = menu(vec![]).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn menu_item_builder_chain() {
+        let item = menu_item("Format")
+            .shortcut("⌘F")
+            .checked(true)
+            .disabled(false);
+        assert_eq!(item.label, "Format");
+        assert_eq!(item.shortcut.as_deref(), Some("⌘F"));
+        assert_eq!(item.checked, Some(true));
+        assert!(!item.disabled);
+    }
+
+    #[test]
+    fn menu_separator_entry() {
+        let entry = menu_separator();
+        assert!(matches!(entry, MenuEntry::Separator));
+    }
+
+    #[test]
+    fn menu_section_entry() {
+        let entry = menu_section("Edit");
+        assert!(matches!(entry, MenuEntry::Section { label } if label == "Edit"));
+    }
+
+    #[test]
+    fn menu_mixed_all_features() {
+        let view = menu(vec![
+            menu_section("File"),
+            menu_item("New").shortcut("⌘N").into(),
+            menu_item("Open").shortcut("⌘O").into(),
+            menu_separator(),
+            menu_section("Edit"),
+            menu_item("Cut").shortcut("⌘X").into(),
+            menu_item("Copy").shortcut("⌘C").into(),
+            menu_item("Paste").shortcut("⌘V").disabled(true).into(),
+            menu_separator(),
+            menu_item("Auto-Save").checked(true).into(),
+            menu_item("Line Numbers").checked(false).into(),
+        ])
+        .selected(Some(3))
+        .build();
+        let _ = view.id();
+    }
+}

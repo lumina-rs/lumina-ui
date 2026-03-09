@@ -6,7 +6,8 @@
 use lumina::{Color, Signal, Style, View};
 use lumina_ui::layout::{hstack, vstack, spacer, label};
 use lumina_ui::widgets::{
-    button, color_picker, list_view, select_static, tabs_static, toast, tree_view,
+    button, color_picker, list_view, menu, menu_item, menu_section, menu_separator,
+    select_static, tabs_static, toast, tree_view,
     ButtonVariant, ListItem, ScrollState, SelectionState, ToastVariant, TreeNode,
 };
 
@@ -405,6 +406,54 @@ pub fn color_picker_dark() -> View {
                 color_picker(Color::from_rgb(0.0, 0.5, 1.0))
                     .dark()
                     .build()
+            )
+        )
+}
+
+// =============================================================================
+// Menu Scenes
+// =============================================================================
+
+/// Basic menu with items and shortcuts.
+pub fn menu_basic() -> View {
+    menu(vec![
+        menu_item("Cut").shortcut("⌘X").into(),
+        menu_item("Copy").shortcut("⌘C").into(),
+        menu_item("Paste").shortcut("⌘V").into(),
+    ])
+    .build()
+}
+
+/// Menu with sections, separators, checked items, and a disabled item.
+pub fn menu_full() -> View {
+    menu(vec![
+        menu_section("Edit"),
+        menu_item("Undo").shortcut("⌘Z").into(),
+        menu_item("Redo").shortcut("⇧⌘Z").disabled(true).into(),
+        menu_separator(),
+        menu_section("Format"),
+        menu_item("Bold").shortcut("⌘B").checked(true).into(),
+        menu_item("Italic").shortcut("⌘I").checked(false).into(),
+    ])
+    .build()
+}
+
+/// Menu with a selected item, in dark mode.
+pub fn menu_dark() -> View {
+    View::new()
+        .style(Style::new().background(Color::new(0.1, 0.1, 0.12, 1.0)))
+        .child(
+            center_in_frame(
+                menu(vec![
+                    menu_item("New File").shortcut("⌘N").into(),
+                    menu_item("Open...").shortcut("⌘O").into(),
+                    menu_separator(),
+                    menu_item("Save").shortcut("⌘S").into(),
+                    menu_item("Save As...").shortcut("⇧⌘S").into(),
+                ])
+                .selected(Some(2))
+                .dark()
+                .build()
             )
         )
 }

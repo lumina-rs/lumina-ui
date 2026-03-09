@@ -21,9 +21,9 @@ use lumina::Color;
 
 use super::{
     ButtonTheme, CheckboxTheme, ControlPlacement, FocusRingTheme, IconButtonMetrics,
-    InteractionStates, LabelTheme, ListTheme, PanelTheme, ScrollViewTheme, SelectTheme, SliderTheme, TabsTheme,
-    TextInputTheme, Theme, ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial,
-    ThumbVisuals, ToastTheme,
+    InteractionStates, LabelTheme, ListTheme, MenuTheme, PanelTheme, ScrollViewTheme, SelectTheme,
+    SliderTheme, TabsTheme, TextInputTheme, Theme, ThemeAnimation, ThemeColors, ThemeRadii,
+    ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
 };
 
 /// Obsidian theme color palette - Apple HIG dark mode.
@@ -102,6 +102,7 @@ pub struct ObsidianTheme {
     label: LabelTheme,
     panel: PanelTheme,
     list: ListTheme,
+    menu: MenuTheme,
     select: SelectTheme,
     scroll_view: ScrollViewTheme,
     tabs: TabsTheme,
@@ -292,6 +293,36 @@ impl ObsidianTheme {
                 striped: false,
                 stripe_color: None,
             },
+            menu: MenuTheme {
+                corner_radius: 8.0,
+                border_width: 0.5,
+                padding: 4.0,
+                min_width: 180.0,
+                shadow: 12.0,
+                shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.35),
+                background: Some(palette::SURFACE),
+                border_color: Some(palette::BORDER),
+
+                item_height: 28.0,
+                item_padding: 12.0,
+                item_radius: 4.0,
+                highlight_inset: 4.0,
+                hover_background: Some(palette::ACCENT),
+                selected_background: Some(palette::ACCENT),
+                selected_text: Some(Color::WHITE),
+
+                shortcut_color: Some(palette::TEXT_SECONDARY),
+
+                separator_height: 1.0,
+                separator_color: Some(palette::BORDER),
+                separator_inset: 12.0,
+
+                section_font_size: 11.0,
+                section_color: Some(palette::TEXT_SECONDARY),
+                section_padding_top: 8.0,
+
+                checkmark_glyph: '\u{2713}',
+            },
             select: SelectTheme {
                 menu_corner_radius: 8.0,
                 menu_border_width: 0.5,
@@ -417,6 +448,10 @@ impl Theme for ObsidianTheme {
 
     fn list(&self) -> &ListTheme {
         &self.list
+    }
+
+    fn menu(&self) -> &MenuTheme {
+        &self.menu
     }
 
     fn select(&self) -> &SelectTheme {

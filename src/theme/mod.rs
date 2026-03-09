@@ -1164,6 +1164,111 @@ impl Default for ListTheme {
     }
 }
 
+/// Menu widget theme configuration.
+///
+/// Controls the visual appearance of standalone menus, dropdown menus,
+/// and context menus. The menu is a vertical list of items with optional
+/// shortcuts, checkmarks, separators, and section headers.
+#[derive(Debug, Clone)]
+pub struct MenuTheme {
+    // Container
+    /// Corner radius of the menu container.
+    pub corner_radius: f32,
+    /// Border width of the menu container.
+    pub border_width: f32,
+    /// Vertical padding inside the menu container.
+    pub padding: f32,
+    /// Minimum width of the menu.
+    pub min_width: f32,
+    /// Shadow softness for the menu.
+    pub shadow: f32,
+    /// Shadow color for the menu.
+    pub shadow_color: Color,
+    /// Menu background color (falls back to `ThemeColors::surface`).
+    pub background: Option<Color>,
+    /// Menu border color (falls back to `ThemeColors::border`).
+    pub border_color: Option<Color>,
+
+    // Items
+    /// Height of each menu item.
+    pub item_height: f32,
+    /// Horizontal padding inside each menu item.
+    pub item_padding: f32,
+    /// Corner radius of the item highlight.
+    pub item_radius: f32,
+    /// Horizontal inset for hover/selection highlight.
+    ///
+    /// When non-zero, the highlight pill is inset from the menu edges
+    /// by this many logical pixels on each side (Apple-style menus use ~4px).
+    /// Set to `0.0` for full-bleed highlights.
+    pub highlight_inset: f32,
+    /// Item background on hover (falls back to `ThemeColors::hover_overlay`).
+    pub hover_background: Option<Color>,
+    /// Selected/active item background (falls back to `ThemeColors::primary`).
+    pub selected_background: Option<Color>,
+    /// Selected/active item text color.
+    pub selected_text: Option<Color>,
+
+    // Shortcut text
+    /// Color for right-aligned shortcut text (falls back to `ThemeColors::text_secondary`).
+    pub shortcut_color: Option<Color>,
+
+    // Separator
+    /// Height of separator lines.
+    pub separator_height: f32,
+    /// Separator color (falls back to `ThemeColors::border`).
+    pub separator_color: Option<Color>,
+    /// Horizontal margin for separator lines.
+    pub separator_inset: f32,
+
+    // Section header
+    /// Font size for section header text.
+    pub section_font_size: f32,
+    /// Section header text color (falls back to `ThemeColors::text_secondary`).
+    pub section_color: Option<Color>,
+    /// Extra top padding above section headers.
+    pub section_padding_top: f32,
+
+    // Checkmark
+    /// Glyph used for checked items.
+    pub checkmark_glyph: char,
+}
+
+impl Default for MenuTheme {
+    fn default() -> Self {
+        Self {
+            corner_radius: 6.0,
+            border_width: 1.0,
+            padding: 4.0,
+            min_width: 160.0,
+            shadow: 8.0,
+            shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.15),
+            background: None,
+            border_color: None,
+
+            item_height: 32.0,
+            item_padding: 12.0,
+            item_radius: 4.0,
+            highlight_inset: 4.0,
+            hover_background: None,
+            selected_background: None,
+            selected_text: None,
+
+            shortcut_color: None,
+
+            separator_height: 1.0,
+            separator_color: None,
+            separator_inset: 12.0,
+
+            section_font_size: 11.0,
+            section_color: None,
+            section_padding_top: 8.0,
+
+            checkmark_glyph: '\u{2713}', // ✓
+        }
+    }
+}
+
 /// Select (dropdown) widget theme configuration.
 ///
 /// Controls the dropdown menu container. The trigger button inherits from
@@ -1464,6 +1569,9 @@ pub trait Theme {
     /// Get tabs-specific theme configuration.
     fn tabs(&self) -> &TabsTheme;
 
+    /// Get menu-specific theme configuration.
+    fn menu(&self) -> &MenuTheme;
+
     /// Get toast-specific theme configuration.
     fn toast(&self) -> &ToastTheme;
 
@@ -1631,6 +1739,8 @@ pub struct DefaultTheme {
     pub panel: PanelTheme,
     /// List widget configuration.
     pub list: ListTheme,
+    /// Menu widget configuration.
+    pub menu: MenuTheme,
     /// Select (dropdown) widget configuration.
     pub select: SelectTheme,
     /// Scroll view widget configuration.
@@ -1740,6 +1850,10 @@ impl Theme for DefaultTheme {
 
     fn list(&self) -> &ListTheme {
         &self.list
+    }
+
+    fn menu(&self) -> &MenuTheme {
+        &self.menu
     }
 
     fn select(&self) -> &SelectTheme {

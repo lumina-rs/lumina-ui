@@ -76,6 +76,7 @@ pub use widgets::{checkbox, Checkbox};
 pub use widgets::{color_picker, ColorPicker, Hsl, Hsv};
 pub use widgets::{panel, Panel};
 pub use widgets::{rich_label, RichLabel};
+pub use widgets::{menu, menu_item, menu_section, menu_separator, Menu, MenuEntry, MenuItem};
 pub use widgets::{select, Select};
 pub use widgets::{slider, Slider};
 pub use widgets::{tabs, Tabs};
@@ -128,6 +129,7 @@ pub mod prelude {
         color_picker, ColorPicker, Hsl, Hsv,
         panel, Panel,
         rich_label, RichLabel,
+        menu, menu_item, menu_section, menu_separator, Menu, MenuEntry, MenuItem,
         select, Select,
         slider, Slider,
         tabs, Tabs,

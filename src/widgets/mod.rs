@@ -55,6 +55,7 @@ mod button;
 mod checkbox;
 mod color_picker;
 mod list;
+mod menu;
 mod panel;
 mod rich_label;
 mod scroll_view;
@@ -77,6 +78,7 @@ pub use tabs::{tabs, tabs_static, Tabs};
 pub use text_input::{text_input, TextFieldState, TextInput};
 pub use toast::{toast, Toast, ToastVariant};
 pub use tree_view::{tree_view, TreeNode, TreeView};
+pub use menu::{menu, menu_item, menu_section, menu_separator, Menu, MenuEntry, MenuItem};
 pub use list::{
     list_view, scrollbar_view, ListItem, ListView, ScrollAxis, ScrollbarConfig, ScrollbarState,
     ScrollController, ScrollState, SelectionState, DECELERATION_FAST, DECELERATION_NORMAL,

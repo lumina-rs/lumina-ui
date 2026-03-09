@@ -81,6 +81,7 @@ impl Theme for DemoTheme {
     fn label(&self) -> &lumina_ui::theme::LabelTheme { self.inner.label() }
     fn panel(&self) -> &lumina_ui::theme::PanelTheme { self.inner.panel() }
     fn list(&self) -> &ListTheme { &self.list_override }
+    fn menu(&self) -> &lumina_ui::theme::MenuTheme { self.inner.menu() }
     fn select(&self) -> &SelectTheme { &self.select_override }
     fn scroll_view(&self) -> &lumina_ui::theme::ScrollViewTheme { self.inner.scroll_view() }
     fn tabs(&self) -> &lumina_ui::theme::TabsTheme { self.inner.tabs() }

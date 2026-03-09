@@ -58,6 +58,11 @@ const TREE_HEIGHT: u32 = 350;
 const PICKER_WIDTH: u32 = 350;
 const PICKER_HEIGHT: u32 = 250;
 
+/// Test dimensions for menu widgets.
+const MENU_WIDTH: u32 = 300;
+const MENU_HEIGHT: u32 = 250;
+const MENU_FULL_HEIGHT: u32 = 350;
+
 // =============================================================================
 // Button Tests
 // =============================================================================
@@ -616,6 +621,67 @@ fn color_picker_dark() {
     assert!(
         result.matches,
         "Golden image mismatch for 'color_picker_dark': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
+// Menu Tests
+// =============================================================================
+
+#[test]
+fn menu_basic() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(MENU_WIDTH, MENU_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::menu_basic();
+    let result = harness.render_and_compare("menu_basic", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'menu_basic': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn menu_full() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(MENU_WIDTH, MENU_FULL_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::menu_full();
+    let result = harness.render_and_compare("menu_full", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'menu_full': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn menu_dark() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(MENU_WIDTH, MENU_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::menu_dark();
+    let result = harness.render_and_compare("menu_dark", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'menu_dark': {:.2}% different ({} pixels, max error: {})",
         result.diff_percentage(),
         result.differing_pixels,
         result.max_error
