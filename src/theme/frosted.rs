@@ -266,6 +266,7 @@ impl FrostedTheme {
             },
             panel: PanelTheme {
                 padding: 16.0,
+                gap: 8.0,
                 corner_radius: 12.0,
                 border_width: 1.0,
                 background: Some(palette::SURFACE_ELEVATED),

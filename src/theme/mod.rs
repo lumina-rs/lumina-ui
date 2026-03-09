@@ -1084,6 +1084,8 @@ impl Default for LabelTheme {
 pub struct PanelTheme {
     /// Default padding.
     pub padding: f32,
+    /// Default gap between children (0 = no gap).
+    pub gap: f32,
     /// Corner radius.
     pub corner_radius: f32,
     /// Border width.
@@ -1104,6 +1106,7 @@ impl Default for PanelTheme {
     fn default() -> Self {
         Self {
             padding: 16.0,
+            gap: 8.0,
             corner_radius: 8.0,
             border_width: 1.0,
             background: None, // Uses theme.colors.surface

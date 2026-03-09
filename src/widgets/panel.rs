@@ -66,6 +66,7 @@ struct PanelThemeColors {
     shadow_color: Color,
     corner_radius: f32,
     padding: f32,
+    gap: f32,
     shadow_softness: f32,
 }
 
@@ -79,6 +80,7 @@ impl PanelThemeColors {
             shadow_color: panel.shadow_color.unwrap_or(Color::from_rgba(0.0, 0.0, 0.0, 0.15)),
             corner_radius: panel.corner_radius,
             padding: panel.padding,
+            gap: panel.gap,
             shadow_softness: panel.shadow,
         }
     }
@@ -194,7 +196,8 @@ impl Panel {
             style = style.backdrop(blur);
         }
 
-        if let Some(gap) = self.gap {
+        let gap = self.gap.unwrap_or(tc.gap);
+        if gap > 0.0 {
             style = style.gap(gap);
         }
 
