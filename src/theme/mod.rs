@@ -1161,6 +1161,42 @@ impl Default for ListTheme {
     }
 }
 
+/// Select (dropdown) widget theme configuration.
+///
+/// Controls the dropdown menu container. The trigger button inherits from
+/// [`TextInputTheme`] and menu items inherit from [`ListTheme`].
+#[derive(Debug, Clone)]
+pub struct SelectTheme {
+    /// Corner radius of the dropdown menu container.
+    pub menu_corner_radius: f32,
+    /// Border width of the dropdown menu container.
+    pub menu_border_width: f32,
+    /// Minimum width of the dropdown menu.
+    pub menu_min_width: f32,
+    /// Shadow softness for the dropdown menu.
+    pub menu_shadow: f32,
+    /// Shadow color for the dropdown menu.
+    pub menu_shadow_color: Color,
+    /// Menu background color (falls back to `ThemeColors::surface`).
+    pub menu_background: Option<Color>,
+    /// Menu border color (falls back to `ThemeColors::border`).
+    pub menu_border_color: Option<Color>,
+}
+
+impl Default for SelectTheme {
+    fn default() -> Self {
+        Self {
+            menu_corner_radius: 6.0,
+            menu_border_width: 1.0,
+            menu_min_width: 160.0,
+            menu_shadow: 8.0,
+            menu_shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.15),
+            menu_background: None,
+            menu_border_color: None,
+        }
+    }
+}
+
 /// Tabs widget theme configuration.
 #[derive(Debug, Clone)]
 pub struct TabsTheme {
@@ -1401,6 +1437,9 @@ pub trait Theme {
     /// Get list-specific theme configuration.
     fn list(&self) -> &ListTheme;
 
+    /// Get select (dropdown) specific theme configuration.
+    fn select(&self) -> &SelectTheme;
+
     /// Get scroll view-specific theme configuration.
     fn scroll_view(&self) -> &ScrollViewTheme;
 
@@ -1574,6 +1613,8 @@ pub struct DefaultTheme {
     pub panel: PanelTheme,
     /// List widget configuration.
     pub list: ListTheme,
+    /// Select (dropdown) widget configuration.
+    pub select: SelectTheme,
     /// Scroll view widget configuration.
     pub scroll_view: ScrollViewTheme,
     /// Tabs widget configuration.
@@ -1681,6 +1722,10 @@ impl Theme for DefaultTheme {
 
     fn list(&self) -> &ListTheme {
         &self.list
+    }
+
+    fn select(&self) -> &SelectTheme {
+        &self.select
     }
 
     fn scroll_view(&self) -> &ScrollViewTheme {

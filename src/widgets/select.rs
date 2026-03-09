@@ -40,17 +40,22 @@ struct SelectThemeColors {
     // Dropdown menu
     menu_bg: Color,
     menu_border: Color,
+    menu_corner_radius: f32,
+    menu_border_width: f32,
+    menu_min_width: f32,
     menu_shadow: f32,
     menu_shadow_color: Color,
     item_hover: Color,
     selected_bg: Color,
     selected_text: Color,
+    item_radius: f32,
+    highlight_inset: f32,
 
     // Focus
     focus_border: Color,
     focus_ring: Color,
 
-    // Dimensions
+    // Trigger dimensions
     height: f32,
     corner_radius: f32,
     border_width: f32,
@@ -66,6 +71,7 @@ impl SelectThemeColors {
         let colors = theme.colors();
         let ti = theme.text_input();
         let list = theme.list();
+        let sel = theme.select();
 
         Self {
             background: ti.background.unwrap_or(colors.background),
@@ -74,13 +80,18 @@ impl SelectThemeColors {
             placeholder: ti.placeholder_color.unwrap_or(colors.text_secondary),
             hover_bg: colors.hover_overlay,
 
-            menu_bg: colors.surface,
-            menu_border: colors.border,
-            menu_shadow: 8.0,
-            menu_shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.15),
+            menu_bg: sel.menu_background.unwrap_or(colors.surface),
+            menu_border: sel.menu_border_color.unwrap_or(colors.border),
+            menu_corner_radius: sel.menu_corner_radius,
+            menu_border_width: sel.menu_border_width,
+            menu_min_width: sel.menu_min_width,
+            menu_shadow: sel.menu_shadow,
+            menu_shadow_color: sel.menu_shadow_color,
             item_hover: list.hover_background.unwrap_or(colors.hover_overlay),
             selected_bg: list.selected_background.unwrap_or(colors.primary),
             selected_text: list.selected_text.unwrap_or(Color::WHITE),
+            item_radius: list.item_radius,
+            highlight_inset: list.highlight_inset,
 
             focus_border: ti.focus_border_color.unwrap_or(colors.primary),
             focus_ring: colors.focus_ring,
@@ -394,8 +405,9 @@ fn build_menu(
 ) -> View {
     let mut items: Vec<View> = Vec::with_capacity(options.len());
     let last_idx = options.len().saturating_sub(1);
-    // Inset radius slightly to stay inside the menu's border
-    let inner_radius = (tc.corner_radius - tc.border_width).max(0.0);
+    let inset = tc.highlight_inset;
+    // Inner radius for full-bleed first/last items to match the menu container
+    let menu_inner_radius = (tc.menu_corner_radius - tc.menu_border_width).max(0.0);
 
     for (i, option) in options.iter().enumerate() {
         let is_selected = selected == Some(i);
@@ -416,14 +428,29 @@ fn build_menu(
             .background(item_bg)
             .cursor(CursorStyle::Pointer);
 
-        // Round corners on first/last items to match menu border radius
-        // corner_radii order: [top-left, top-right, bottom-right, bottom-left]
-        if is_first && is_last {
-            item_style = item_style.corner_radii([inner_radius; 4]);
-        } else if is_first {
-            item_style = item_style.corner_radii([inner_radius, inner_radius, 0.0, 0.0]);
-        } else if is_last {
-            item_style = item_style.corner_radii([0.0, 0.0, inner_radius, inner_radius]);
+        if inset > 0.0 {
+            // Inset mode: highlight pill is inset from menu edges (Apple-style).
+            // All items use item_radius; no first/last special-casing needed.
+            item_style = item_style
+                .margin_left(inset)
+                .margin_right(inset)
+                .corner_radius(tc.item_radius);
+        } else {
+            // Full-bleed mode: items span the full menu width.
+            // First/last items conform to the menu's inner corner radius.
+            // corner_radii order: [top-left, top-right, bottom-right, bottom-left]
+            let r = tc.item_radius;
+            if is_first && is_last {
+                item_style = item_style.corner_radii([menu_inner_radius; 4]);
+            } else if is_first {
+                let top = menu_inner_radius.max(r);
+                item_style = item_style.corner_radii([top, top, r, r]);
+            } else if is_last {
+                let bot = menu_inner_radius.max(r);
+                item_style = item_style.corner_radii([r, r, bot, bot]);
+            } else if r > 0.0 {
+                item_style = item_style.corner_radius(r);
+            }
         }
 
         if is_selected {
@@ -476,10 +503,10 @@ fn build_menu(
 
     let menu_style = Style::new()
         .column()
-        .min_width(160.0)
+        .min_width(tc.menu_min_width)
         .background(tc.menu_bg)
-        .border(tc.border_width, tc.menu_border)
-        .corner_radius(tc.corner_radius)
+        .border(tc.menu_border_width, tc.menu_border)
+        .corner_radius(tc.menu_corner_radius)
         .overflow(Overflow::Hidden)
         .shadow(tc.menu_shadow, tc.menu_shadow_color, [0.0, 4.0]);
 

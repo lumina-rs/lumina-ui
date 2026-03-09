@@ -20,7 +20,7 @@ use lumina::Color;
 
 use super::{
     ButtonTheme, CheckboxTheme, ControlPlacement, FocusRingTheme, IconButtonMetrics,
-    InteractionStates, LabelTheme, ListTheme, PanelTheme, ScrollViewTheme, SliderTheme, TabsTheme,
+    InteractionStates, LabelTheme, ListTheme, PanelTheme, ScrollViewTheme, SelectTheme, SliderTheme, TabsTheme,
     TextInputTheme, Theme, ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial,
     ThumbVisuals, ToastTheme,
 };
@@ -99,6 +99,7 @@ pub struct FrostedTheme {
     label: LabelTheme,
     panel: PanelTheme,
     list: ListTheme,
+    select: SelectTheme,
     scroll_view: ScrollViewTheme,
     tabs: TabsTheme,
     toast: ToastTheme,
@@ -285,6 +286,15 @@ impl FrostedTheme {
                 striped: false,
                 stripe_color: None,
             },
+            select: SelectTheme {
+                menu_corner_radius: 8.0,
+                menu_border_width: 0.5,
+                menu_min_width: 160.0,
+                menu_shadow: 12.0,
+                menu_shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.2),
+                menu_background: Some(palette::SURFACE),
+                menu_border_color: Some(palette::BORDER),
+            },
             scroll_view: ScrollViewTheme {
                 scrollbar_width: 8.0,
                 min_thumb_height: 32.0,
@@ -395,6 +405,10 @@ impl Theme for FrostedTheme {
 
     fn list(&self) -> &ListTheme {
         &self.list
+    }
+
+    fn select(&self) -> &SelectTheme {
+        &self.select
     }
 
     fn scroll_view(&self) -> &ScrollViewTheme {
