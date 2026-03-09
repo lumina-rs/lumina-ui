@@ -424,11 +424,27 @@ impl TextInput {
             _ => td.border_color,
         };
 
+        let bg = if disabled {
+            td.background.with_alpha(td.background.a * 0.5)
+        } else {
+            td.background
+        };
+        let border_col = if disabled {
+            border_color.with_alpha(border_color.a * 0.5)
+        } else {
+            border_color
+        };
+        let text_col = if disabled {
+            td.text_color.with_alpha(td.text_color.a * 0.5)
+        } else {
+            td.text_color
+        };
+
         let container_style = Style::new()
             .width_percent(100.0)
             .height(td.height)
-            .background(td.background)
-            .border(td.border_width, border_color)
+            .background(bg)
+            .border(td.border_width, border_col)
             .corner_radius(td.corner_radius)
             .padding_edges(0.0, td.padding_h, 0.0, td.padding_h)
             .row()
@@ -443,19 +459,24 @@ impl TextInput {
 
         // --- Content children ---
         let text_style = Style::new()
-            .text_color(td.text_color)
+            .text_color(text_col)
             .flex_shrink(0.0)
             .pointer_events(false);
 
         let children = if show_placeholder && !focused {
             // Placeholder text (hidden when focused — cursor takes over)
+            let ph_color = if disabled {
+                td.placeholder_color.with_alpha(td.placeholder_color.a * 0.5)
+            } else {
+                td.placeholder_color
+            };
             vec![View::new()
                 .text(&placeholder)
                 .font_size(td.font_size)
                 .font_family(&td.font_family)
                 .style(
                     Style::new()
-                        .text_color(td.placeholder_color)
+                        .text_color(ph_color)
                         .pointer_events(false),
                 )]
         } else {
