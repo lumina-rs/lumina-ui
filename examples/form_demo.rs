@@ -19,7 +19,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use lumina::{
-    Color, Effect, Engine, EventResult, InteractionContext, PointerEvent, RichText, Renderer,
+    Color, Effect, Engine, EventResult, PointerEvent, RichText, Renderer,
     Signal, SpanStyle, Style, View, ViewTree,
 };
 use lumina_ui::layout::{hstack, label, spacer, vstack};
@@ -141,11 +141,6 @@ impl App {
         let text_primary = colors.text;
         let text_secondary = colors.text_secondary;
 
-        let ctx = self
-            .renderer
-            .as_ref()
-            .map(|r| r.interaction_state().clone())
-            .unwrap_or_else(InteractionContext::new);
 
         // =====================================================================
         // Rich Text Header
@@ -261,7 +256,7 @@ impl App {
             .validate(Required)
             .validate(MinLength(2))
             .theme(&*theme)
-            .build(&ctx);
+            .build();
 
         // Email: required, valid email
         let email_input = {
@@ -275,7 +270,7 @@ impl App {
                     submitted.set(format!("Submitted: {}", text));
                 })
                 .theme(&*theme)
-                .build(&ctx)
+                .build()
         };
 
         // Bio: max 80 chars (shows warning when approaching)
@@ -284,14 +279,14 @@ impl App {
             .placeholder("Tell us about yourself")
             .validate(MaxLength(80))
             .theme(&*theme)
-            .build(&ctx);
+            .build();
 
         // Disabled field
         let disabled_input = text_input(&self.disabled_field)
             .key("disabled")
             .disabled(true)
             .theme(&*theme)
-            .build(&ctx);
+            .build();
 
         fn field_row(lbl: &str, input: View, color: Color) -> View {
             vstack([

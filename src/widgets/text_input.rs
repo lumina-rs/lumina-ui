@@ -14,7 +14,7 @@
 //! let view = text_input(&name)
 //!     .key("name-input")
 //!     .placeholder("Enter your name")
-//!     .build(ctx);
+//!     .build();
 //!
 //! // Read the current value:
 //! let current = name.get();
@@ -58,7 +58,7 @@ use crate::widgets::validation::{ValidationResult, ValidationRule};
 /// let view = text_input(&email)
 ///     .key("email")
 ///     .placeholder("user@example.com")
-///     .build(ctx);
+///     .build();
 ///
 /// // Read the current value anywhere:
 /// let current = email.get();
@@ -71,6 +71,8 @@ pub struct TextFieldState {
 struct TextFieldInner {
     field: TextField,
     value: Signal<String>,
+    /// Whether this field currently has focus (updated via on_focus/on_blur).
+    focused: Signal<bool>,
     /// Incremented on every mutation (text, cursor, selection) for change detection.
     revision: u64,
     /// Reset on every mutation so cursor stays solid briefly after typing.
@@ -91,6 +93,7 @@ impl TextFieldState {
             inner: Rc::new(RefCell::new(TextFieldInner {
                 field,
                 value,
+                focused: Signal::new(false),
                 revision: 0,
                 last_activity: Instant::now(),
                 last_blink_phase: true,
@@ -118,6 +121,11 @@ impl TextFieldState {
     /// Returns the reactive signal for observing text changes.
     pub fn signal(&self) -> Signal<String> {
         self.inner.borrow().value.clone()
+    }
+
+    /// Returns the reactive signal tracking whether this field has focus.
+    pub fn focused_signal(&self) -> Signal<bool> {
+        self.inner.borrow().focused.clone()
     }
 
     /// Returns the current cursor byte position.
@@ -263,7 +271,7 @@ impl TextInputThemeData {
 /// Builder for a text input widget.
 ///
 /// Created via [`text_input()`]. Configure with builder methods, then call
-/// [`.build(ctx)`](TextInput::build) to produce a [`View`].
+/// [`.build()`](TextInput::build) to produce a [`View`].
 pub struct TextInput {
     state: TextFieldState,
     placeholder: String,
@@ -356,7 +364,7 @@ impl TextInput {
     ///     .key("name")
     ///     .validate(Required)
     ///     .validate(MinLength(3))
-    ///     .build(ctx);
+    ///     .build();
     /// ```
     pub fn validate(mut self, rule: impl ValidationRule + 'static) -> Self {
         self.rules.push(Box::new(rule));
@@ -375,21 +383,17 @@ impl TextInput {
     ///
     /// The view includes a styled container with text content and a cursor.
     /// All keyboard, IME, and pointer events are wired up internally.
-    pub fn build(self, ctx: &lumina::InteractionContext) -> View {
+    pub fn build(self) -> View {
         let td = self.theme_data;
         let state = self.state;
         let disabled = self.disabled;
         let key = self.key;
         let placeholder = self.placeholder;
 
-        // Derive focus from InteractionContext unless explicitly overridden
-        let focused = self.focused
-            || ctx.focused().is_some_and(|k| k == key);
+        // Focus is tracked via on_focus/on_blur callbacks updating the signal
+        let focused = self.focused || state.focused_signal().get();
 
         let cursor_visible = focused && !disabled && state.cursor_visible(td.cursor_blink_ms);
-
-        let _is_pressed = ctx.is_pressed(&key);
-        let _is_hovered = ctx.hovered().is_some_and(|k| k == key);
 
         // Read current text and cursor position
         let (text, cursor_pos, is_composing, display_text) = state.with_field_ref(|f| {
@@ -675,6 +679,22 @@ impl TextInput {
                     let len = state.with_field_ref(|f| f.text().len());
                     state.with_field(|f| f.set_cursor(len));
                     EventResult::Consume
+                }
+            });
+
+            // Focus/blur tracking
+            input_view = input_view.on_focus({
+                let focused = state.focused_signal();
+                move || {
+                    focused.set(true);
+                    EventResult::Propagate
+                }
+            });
+            input_view = input_view.on_blur({
+                let focused = state.focused_signal();
+                move || {
+                    focused.set(false);
+                    EventResult::Propagate
                 }
             });
         }
@@ -1001,7 +1021,7 @@ fn apply_edit_action(
 /// let view = text_input(&email)
 ///     .key("email")
 ///     .placeholder("user@example.com")
-///     .build(ctx);
+///     .build();
 /// ```
 pub fn text_input(state: &TextFieldState) -> TextInput {
     TextInput::new(state)
@@ -1014,16 +1034,11 @@ pub fn text_input(state: &TextFieldState) -> TextInput {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lumina::InteractionContext;
-
-    fn ctx() -> InteractionContext {
-        InteractionContext::new()
-    }
 
     #[test]
     fn creates_view() {
         let state = TextFieldState::new("hello");
-        let view = text_input(&state).key("test").build(&ctx());
+        let view = text_input(&state).key("test").build();
         let _ = view.id();
     }
 
@@ -1124,7 +1139,7 @@ mod tests {
         let _view = text_input(&state)
             .key("test")
             .placeholder("Type here...")
-            .build(&ctx());
+            .build();
         // Widget builds without panic; placeholder rendering is visual
     }
 
@@ -1134,7 +1149,7 @@ mod tests {
         let _view = text_input(&state)
             .key("test")
             .disabled(true)
-            .build(&ctx());
+            .build();
     }
 
     #[test]
@@ -1143,7 +1158,7 @@ mod tests {
         let _view = text_input(&state)
             .key("test")
             .theme(&crate::theme::ObsidianTheme::new())
-            .build(&ctx());
+            .build();
     }
 
     #[test]
@@ -1154,13 +1169,13 @@ mod tests {
         let _view = text_input(&state)
             .key("frosted")
             .theme(&frosted)
-            .build(&ctx());
+            .build();
 
         let obsidian = crate::theme::ObsidianTheme::new();
         let _view = text_input(&state)
             .key("obsidian")
             .theme(&obsidian)
-            .build(&ctx());
+            .build();
     }
 
     #[test]
@@ -1170,7 +1185,7 @@ mod tests {
         let _view = text_input(&state)
             .key("name")
             .validate(Required)
-            .build(&ctx());
+            .build();
     }
 
     #[test]
@@ -1180,7 +1195,7 @@ mod tests {
         let _view = text_input(&state)
             .key("name")
             .validate(Required)
-            .build(&ctx());
+            .build();
     }
 
     #[test]
@@ -1192,7 +1207,7 @@ mod tests {
             .validate(Required)
             .validate(MinLength(3))
             .validate(Email)
-            .build(&ctx());
+            .build();
     }
 
     #[test]
@@ -1201,7 +1216,7 @@ mod tests {
         let _view = text_input(&state)
             .key("field")
             .validation(ValidationResult::Error("Server error".into()))
-            .build(&ctx());
+            .build();
     }
 
     #[test]
@@ -1210,6 +1225,6 @@ mod tests {
         let _view = text_input(&state)
             .key("field")
             .validation(ValidationResult::Warning("Almost full".into()))
-            .build(&ctx());
+            .build();
     }
 }

@@ -230,7 +230,7 @@ impl App {
         }
     }
 
-    fn build_ui(&self, _ctx: &lumina::InteractionContext) -> (View, Vec<&'static str>) {
+    fn build_ui(&self) -> (View, Vec<&'static str>) {
         let dark_mode = self.dark_mode.get_untracked();
         let click_count_signal = self.click_count.clone();
         let dark_mode_signal = self.dark_mode.clone();
@@ -414,11 +414,10 @@ impl App {
 
     fn rebuild_ui(&mut self) {
         let (view, button_keys) = {
-            let Some(renderer) = &self.renderer else {
+            if self.renderer.is_none() {
                 return;
-            };
-            let ctx = renderer.interaction_state();
-            self.build_ui(ctx)
+            }
+            self.build_ui()
         };
 
         // Use set_root on existing tree to preserve state (like captured_view for drags)
