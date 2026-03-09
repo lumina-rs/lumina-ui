@@ -290,6 +290,7 @@ impl FrostedTheme {
             select: SelectTheme {
                 menu_corner_radius: 8.0,
                 menu_border_width: 0.5,
+                menu_padding: 4.0,
                 menu_min_width: 160.0,
                 menu_shadow: 12.0,
                 menu_shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.2),
@@ -333,6 +334,10 @@ impl FrostedTheme {
                 max_width: 360.0,
                 dismiss_placement: ControlPlacement::Inline,
                 dismiss_inset: 8.0,
+                info_background: None,
+                success_background: None,
+                warning_background: None,
+                error_background: None,
             },
             icon_button: IconButtonMetrics {
                 visual_size: 24.0,

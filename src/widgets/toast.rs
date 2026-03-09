@@ -61,6 +61,12 @@ struct ToastThemeColors {
     warning_accent: Color,
     error_accent: Color,
 
+    // Per-variant backgrounds (None = use base background)
+    info_background: Option<Color>,
+    success_background: Option<Color>,
+    warning_background: Option<Color>,
+    error_background: Option<Color>,
+
     // Dimensions
     min_height: f32,
     padding_horizontal: f32,
@@ -94,6 +100,11 @@ impl ToastThemeColors {
             success_accent: colors.success,
             warning_accent: colors.warning,
             error_accent: colors.error,
+
+            info_background: t.info_background,
+            success_background: t.success_background,
+            warning_background: t.warning_background,
+            error_background: t.error_background,
 
             min_height: t.min_height,
             padding_horizontal: t.padding_horizontal,
@@ -195,6 +206,13 @@ impl Toast {
             ToastVariant::Success => tc.success_accent,
             ToastVariant::Warning => tc.warning_accent,
             ToastVariant::Error => tc.error_accent,
+        };
+
+        let background = match self.variant {
+            ToastVariant::Info => tc.info_background.unwrap_or(tc.background),
+            ToastVariant::Success => tc.success_background.unwrap_or(tc.background),
+            ToastVariant::Warning => tc.warning_background.unwrap_or(tc.background),
+            ToastVariant::Error => tc.error_background.unwrap_or(tc.background),
         };
 
         // Left accent bar (decorative — pass pointer to toast container)
@@ -321,7 +339,7 @@ impl Toast {
             .padding_right(tc.padding_horizontal)
             .padding_top(tc.padding_vertical)
             .padding_bottom(tc.padding_vertical)
-            .background(tc.background)
+            .background(background)
             .border(1.0, tc.border)
             .corner_radius(tc.corner_radius)
             .shadow(tc.shadow, tc.shadow_color, [0.0, 4.0]);

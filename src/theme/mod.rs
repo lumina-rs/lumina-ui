@@ -1174,6 +1174,8 @@ pub struct SelectTheme {
     pub menu_corner_radius: f32,
     /// Border width of the dropdown menu container.
     pub menu_border_width: f32,
+    /// Vertical padding inside the dropdown menu.
+    pub menu_padding: f32,
     /// Minimum width of the dropdown menu.
     pub menu_min_width: f32,
     /// Shadow softness for the dropdown menu.
@@ -1191,6 +1193,7 @@ impl Default for SelectTheme {
         Self {
             menu_corner_radius: 6.0,
             menu_border_width: 1.0,
+            menu_padding: 4.0,
             menu_min_width: 160.0,
             menu_shadow: 8.0,
             menu_shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.15),
@@ -1259,7 +1262,7 @@ pub struct ToastTheme {
     pub padding_vertical: f32,
     /// Corner radius.
     pub corner_radius: f32,
-    /// Background color.
+    /// Background color (used when no variant-specific background is set).
     pub background: Option<Color>,
     /// Text color.
     pub text_color: Option<Color>,
@@ -1275,6 +1278,14 @@ pub struct ToastTheme {
     pub dismiss_placement: ControlPlacement,
     /// Distance from the corner/edge for non-inline dismiss placement.
     pub dismiss_inset: f32,
+    /// Background for info variant (None = use `background`).
+    pub info_background: Option<Color>,
+    /// Background for success variant (None = use `background`).
+    pub success_background: Option<Color>,
+    /// Background for warning variant (None = use `background`).
+    pub warning_background: Option<Color>,
+    /// Background for error variant (None = use `background`).
+    pub error_background: Option<Color>,
 }
 
 impl Default for ToastTheme {
@@ -1292,6 +1303,10 @@ impl Default for ToastTheme {
             max_width: 360.0,
             dismiss_placement: ControlPlacement::Inline,
             dismiss_inset: 8.0,
+            info_background: None,
+            success_background: None,
+            warning_background: None,
+            error_background: None,
         }
     }
 }

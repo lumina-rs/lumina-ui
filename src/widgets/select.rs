@@ -42,6 +42,7 @@ struct SelectThemeColors {
     menu_border: Color,
     menu_corner_radius: f32,
     menu_border_width: f32,
+    menu_padding: f32,
     menu_min_width: f32,
     menu_shadow: f32,
     menu_shadow_color: Color,
@@ -84,6 +85,7 @@ impl SelectThemeColors {
             menu_border: sel.menu_border_color.unwrap_or(colors.border),
             menu_corner_radius: sel.menu_corner_radius,
             menu_border_width: sel.menu_border_width,
+            menu_padding: sel.menu_padding,
             menu_min_width: sel.menu_min_width,
             menu_shadow: sel.menu_shadow,
             menu_shadow_color: sel.menu_shadow_color,
@@ -501,7 +503,7 @@ fn build_menu(
         items.push(item);
     }
 
-    let menu_style = Style::new()
+    let mut menu_style = Style::new()
         .column()
         .min_width(tc.menu_min_width)
         .background(tc.menu_bg)
@@ -509,6 +511,12 @@ fn build_menu(
         .corner_radius(tc.menu_corner_radius)
         .overflow(Overflow::Hidden)
         .shadow(tc.menu_shadow, tc.menu_shadow_color, [0.0, 4.0]);
+
+    if tc.menu_padding > 0.0 {
+        menu_style = menu_style
+            .padding_top(tc.menu_padding)
+            .padding_bottom(tc.menu_padding);
+    }
 
     #[cfg(feature = "a11y")]
     let menu = View::new()
