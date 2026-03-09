@@ -230,7 +230,7 @@ impl App {
         }
     }
 
-    fn build_ui(&self, ctx: &lumina::InteractionContext) -> (View, Vec<&'static str>) {
+    fn build_ui(&self, _ctx: &lumina::InteractionContext) -> (View, Vec<&'static str>) {
         let dark_mode = self.dark_mode.get_untracked();
         let click_count_signal = self.click_count.clone();
         let dark_mode_signal = self.dark_mode.clone();
@@ -326,21 +326,21 @@ impl App {
             .key("slider-main")
             .range(0.0, 100.0)
             .theme(&*theme)
-            .build(ctx);
+            .build();
 
         let slider_disabled_demo = slider(&self.slider_disabled_value)
             .key("slider-disabled")
             .range(0.0, 100.0)
             .theme(&*theme)
             .disabled(true)
-            .build(ctx);
+            .build();
 
         let slider_focused_demo = slider(&self.slider_focused_value)
             .key("slider-focused")
             .range(0.0, 100.0)
             .theme(&*theme)
             .focused(true)
-            .build(ctx);
+            .build();
 
         let sliders_section = vstack([
             label("Sliders")

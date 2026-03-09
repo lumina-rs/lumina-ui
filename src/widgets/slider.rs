@@ -4,6 +4,13 @@
 //! to seek, or drag the thumb to scrub. Thumb appearance changes based on
 //! interaction state as defined by the theme (e.g., macOS glass-on-press).
 //!
+//! # Architecture
+//!
+//! The container owns pointer capture and delegates pressed state to the thumb
+//! via `pressed_also`. Lumina's animation system (`apply_override` with spring
+//! interpolation) handles all visual transitions automatically — no manual lerp
+//! code needed.
+//!
 //! # Example
 //!
 //! ```ignore
@@ -15,13 +22,13 @@
 //! let view = slider(&volume)
 //!     .key("volume")
 //!     .range(0.0, 100.0)
-//!     .build(ctx);
+//!     .build();
 //! ```
 
 use std::rc::Rc;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, InteractionContext, PointerEvent, Position,
+    AlignItems, Color, CursorStyle, EventResult, PointerEvent, Position,
     Signal, Style, StyleOverride, Transition, View,
 };
 
@@ -29,7 +36,7 @@ use lumina::{
 use lumina::Role;
 
 use crate::theme::{
-    FrostedTheme, InteractionStates, ObsidianTheme, Theme, ThumbMaterial, ThumbVisuals,
+    FrostedTheme, ObsidianTheme, Theme, ThumbMaterial, ThumbVisuals,
 };
 
 // =============================================================================
@@ -42,7 +49,10 @@ struct SliderThemeData {
     track_radius: f32,
     track_bg: Color,
     track_fill: Color,
-    thumb_states: InteractionStates<ThumbVisuals>,
+    idle_thumb: ThumbVisuals,
+    pressed_thumb: Option<ThumbVisuals>,
+    hover_thumb: Option<ThumbVisuals>,
+    disabled_thumb: Option<ThumbVisuals>,
     focus_ring_color: Color,
     focus_ring_width: f32,
 }
@@ -58,7 +68,10 @@ impl SliderThemeData {
             track_radius: slider.track_radius,
             track_bg: slider.track_background.unwrap_or(colors.border),
             track_fill: slider.track_fill.unwrap_or(colors.primary),
-            thumb_states: slider.thumb.clone(),
+            idle_thumb: slider.thumb.idle.clone(),
+            pressed_thumb: slider.thumb.pressed.clone(),
+            hover_thumb: slider.thumb.hover.clone(),
+            disabled_thumb: slider.thumb.disabled.clone(),
             focus_ring_color: focus.color,
             focus_ring_width: focus.width,
         }
@@ -75,23 +88,6 @@ fn normalize(value: f32, min: f32, max: f32) -> f32 {
         0.0
     } else {
         ((value - min) / (max - min)).clamp(0.0, 1.0)
-    }
-}
-
-/// Linear interpolation between two f32 values.
-#[inline]
-fn lerp(a: f32, b: f32, t: f32) -> f32 {
-    a + (b - a) * t
-}
-
-/// Linear interpolation between two colors.
-#[inline]
-fn lerp_color(a: Color, b: Color, t: f32) -> Color {
-    Color {
-        r: lerp(a.r, b.r, t),
-        g: lerp(a.g, b.g, t),
-        b: lerp(a.b, b.b, t),
-        a: lerp(a.a, b.a, t),
     }
 }
 
@@ -116,15 +112,50 @@ fn value_from_pointer(local_x: f32, view_width: f32, thumb_radius: f32, min: f32
     val.clamp(min, max)
 }
 
+/// Build a `StyleOverride` that transitions from `idle` to `target` thumb visuals.
+///
+/// Size changes use `scale()` (a visual transform) rather than layout dimensions,
+/// since `StyleOverride` cannot animate width/height.
+fn thumb_override(idle: &ThumbVisuals, target: &ThumbVisuals) -> StyleOverride {
+    let (target_bg, target_blur) = match target.material {
+        ThumbMaterial::Glass { blur_radius, tint } => (tint, blur_radius),
+        ThumbMaterial::Solid => (target.color, 0.0),
+    };
+
+    let mut ovr = StyleOverride::new()
+        .background(target_bg)
+        .border_width(target.border_width)
+        .border_color(target.border_color)
+        .shadow_softness(target.shadow_softness)
+        .shadow_color(target.shadow_color)
+        .shadow_offset(target.shadow_offset);
+
+    // Size change via scale transform
+    if (target.size - idle.size).abs() > f32::EPSILON && idle.size > 0.0 {
+        let s = target.size / idle.size;
+        ovr = ovr.scale_3d(s, s, 1.0);
+    }
+
+    // Corner radius scales with size, so override to keep it circular
+    ovr = ovr.corner_radius(target.size / 2.0);
+
+    // Backdrop blur (Glass material)
+    if target_blur > 0.0 {
+        ovr = ovr.backdrop_blur(target_blur);
+    }
+
+    ovr
+}
+
 // =============================================================================
 // Slider Builder
 // =============================================================================
 
 /// A slider builder that creates an interactive `View` when finalized.
 ///
-/// The slider queries `InteractionContext` for its own pressed/hovered/animation
-/// state using its key, so the developer only needs to provide the value signal,
-/// range, and key.
+/// The thumb is a real interactive child view with `pressed_style` and
+/// `hover_style` — Lumina's animation system handles all visual transitions
+/// automatically via spring interpolation.
 ///
 /// # Example
 ///
@@ -132,7 +163,7 @@ fn value_from_pointer(local_x: f32, view_width: f32, thumb_radius: f32, min: f32
 /// let view = slider(&volume)
 ///     .key("volume")
 ///     .range(0.0, 100.0)
-///     .build(ctx);
+///     .build();
 /// ```
 pub struct Slider {
     value: Signal<f32>,
@@ -215,10 +246,10 @@ impl Slider {
 
     /// Builds the slider `View` with pointer event handlers.
     ///
-    /// The slider queries `ctx` for its own pressed/hovered/animation state
-    /// using its key. Animation springs are automatically registered on first
-    /// build; subsequent builds read the spring position for smooth transitions.
-    pub fn build(self, ctx: &InteractionContext) -> View {
+    /// The thumb is a child view with `pressed_style` — Lumina's animation
+    /// system handles all visual interpolation via spring physics. The
+    /// container delegates pressed state to the thumb via `pressed_also`.
+    pub fn build(self) -> View {
         let td = self.theme_data;
         let value_signal = self.value;
         let min = self.min;
@@ -227,60 +258,17 @@ impl Slider {
         let disabled = self.disabled;
         let focused = self.focused;
         let key = self.key;
-
-        // Query interaction state from context
-        let is_pressed = ctx.is_pressed(&key);
-        let is_hovered = ctx.hovered().is_some_and(|k| k == key);
-        let press_progress = ctx.get_animation(&key).map(|a| a.pressed.current);
+        let thumb_key = format!("{}__thumb", key);
 
         let current_value = value_signal.get_untracked();
         let norm = normalize(current_value, min, max);
 
-        // Compute effective thumb visual properties.
-        // When animation is registered, interpolate between idle and pressed
-        // using the spring position. Otherwise, snap to resolved state.
-        let idle_thumb = &td.thumb_states.idle;
-        let (thumb_size, thumb_bg, thumb_border_w, thumb_border_c,
-             thumb_shadow_s, thumb_shadow_c, thumb_shadow_o, thumb_blur) =
-            if let Some(t) = press_progress {
-                let pressed = td.thumb_states.pressed.as_ref().unwrap_or(idle_thumb);
-                let size = lerp(idle_thumb.size, pressed.size, t);
-                let (idle_blur, idle_bg) = match idle_thumb.material {
-                    ThumbMaterial::Glass { blur_radius, tint } => (blur_radius, tint),
-                    ThumbMaterial::Solid => (0.0, idle_thumb.color),
-                };
-                let (pressed_blur, pressed_bg) = match pressed.material {
-                    ThumbMaterial::Glass { blur_radius, tint } => (blur_radius, tint),
-                    ThumbMaterial::Solid => (0.0, pressed.color),
-                };
-                (
-                    size,
-                    lerp_color(idle_bg, pressed_bg, t),
-                    lerp(idle_thumb.border_width, pressed.border_width, t),
-                    lerp_color(idle_thumb.border_color, pressed.border_color, t),
-                    lerp(idle_thumb.shadow_softness, pressed.shadow_softness, t),
-                    lerp_color(idle_thumb.shadow_color, pressed.shadow_color, t),
-                    [lerp(idle_thumb.shadow_offset[0], pressed.shadow_offset[0], t),
-                     lerp(idle_thumb.shadow_offset[1], pressed.shadow_offset[1], t)],
-                    lerp(idle_blur, pressed_blur, t),
-                )
-            } else {
-                let thumb = td.thumb_states.resolve(is_hovered, is_pressed, disabled, focused);
-                let (blur, bg) = match thumb.material {
-                    ThumbMaterial::Glass { blur_radius, tint } => (blur_radius, tint),
-                    ThumbMaterial::Solid => (0.0, thumb.color),
-                };
-                (thumb.size, bg, thumb.border_width, thumb.border_color,
-                 thumb.shadow_softness, thumb.shadow_color, thumb.shadow_offset, blur)
-            };
-        let thumb_radius = idle_thumb.size / 2.0;
-
-        let container_height = td.track_height.max(idle_thumb.size);
+        let idle = &td.idle_thumb;
+        let thumb_radius = idle.size / 2.0;
+        let container_height = td.track_height.max(idle.size);
 
         let cursor = if disabled {
             CursorStyle::Default
-        } else if is_pressed {
-            CursorStyle::Grabbing
         } else {
             CursorStyle::Pointer
         };
@@ -331,7 +319,7 @@ impl Slider {
             .style(track_wrapper)
             .child(View::new().style(fill_inner));
 
-        // Thumb
+        // Thumb — interactive child with style overrides
         let thumb_track_style = Style::new()
             .position(Position::Absolute)
             .top(0.0)
@@ -340,42 +328,77 @@ impl Slider {
             .height(container_height)
             .padding_edges(0.0, thumb_radius, 0.0, thumb_radius)
             .row()
-            .align(AlignItems::Center);
+            .align(AlignItems::Center)
+            .pointer_events(false);
 
         let spacer_style = Style::new()
             .width_percent(norm * 100.0)
             .height(0.0)
             .flex_shrink(0.0);
 
+        // Resolve idle thumb visual as base style
+        let (idle_bg, idle_blur) = match idle.material {
+            ThumbMaterial::Glass { blur_radius, tint } => (tint, blur_radius),
+            ThumbMaterial::Solid => (idle.color, 0.0),
+        };
+
+        let effective_idle = if disabled {
+            td.disabled_thumb.as_ref().unwrap_or(idle)
+        } else {
+            idle
+        };
+        let (eff_bg, eff_blur) = if disabled {
+            match effective_idle.material {
+                ThumbMaterial::Glass { blur_radius, tint } => (tint, blur_radius),
+                ThumbMaterial::Solid => (effective_idle.color, 0.0),
+            }
+        } else {
+            (idle_bg, idle_blur)
+        };
+
         let mut thumb_style = Style::new()
-            .size(thumb_size, thumb_size)
-            .corner_radius(thumb_size / 2.0)
-            .background(thumb_bg)
-            .shadow(thumb_shadow_s, thumb_shadow_c, thumb_shadow_o)
+            .size(effective_idle.size, effective_idle.size)
+            .corner_radius(effective_idle.size / 2.0)
+            .background(eff_bg)
+            .shadow(effective_idle.shadow_softness, effective_idle.shadow_color, effective_idle.shadow_offset)
             .cursor(cursor)
             .flex_shrink(0.0)
-            .margin_left(-thumb_size / 2.0);
+            .margin_left(-effective_idle.size / 2.0);
 
-        if thumb_border_w > 0.0 {
-            thumb_style = thumb_style.border(thumb_border_w, thumb_border_c);
+        if effective_idle.border_width > 0.0 {
+            thumb_style = thumb_style.border(effective_idle.border_width, effective_idle.border_color);
+        }
+        if eff_blur > 0.0 {
+            thumb_style = thumb_style.backdrop(eff_blur);
         }
 
-        if thumb_blur > 0.0 {
-            thumb_style = thumb_style.backdrop(thumb_blur);
-        }
-
-        // Focus ring — rendered as an outline on the thumb so it tracks
-        // the interpolated size and doesn't conflict with theme borders.
+        // Focus ring on the thumb
         if focused && !disabled {
             thumb_style = thumb_style.outline(td.focus_ring_width, td.focus_ring_color);
         }
 
-        // Disable hit testing on visual layers so the container gets pointer events
+        // Build thumb view — interactive child with animation overrides
+        let mut thumb_view = View::new()
+            .key(thumb_key.clone())
+            .style(thumb_style.pointer_events(false));
+
+        if !disabled {
+            // Pressed style override — Lumina interpolates automatically via spring
+            if let Some(pressed) = &td.pressed_thumb {
+                thumb_view = thumb_view.pressed_style(thumb_override(idle, pressed));
+            }
+            // Hover style override
+            if let Some(hover) = &td.hover_thumb {
+                thumb_view = thumb_view.hover_style(thumb_override(idle, hover));
+            }
+            thumb_view = thumb_view.transition(Transition::SNAPPY);
+        }
+
         let thumb_track = View::new()
-            .style(thumb_track_style.pointer_events(false))
+            .style(thumb_track_style)
             .children(vec![
                 View::new().style(spacer_style),
-                View::new().style(thumb_style.pointer_events(false)),
+                thumb_view,
             ]);
 
         let children = vec![
@@ -387,15 +410,18 @@ impl Slider {
         let mut container = View::new()
             .style(container_style)
             .key(key)
-            // Empty pressed_style registers this view with the animation system
-            // so we can read the pressed spring position for thumb interpolation.
+            // Empty pressed_style registers container with animation system
             .pressed_style(StyleOverride::new())
             .transition(Transition::SNAPPY)
             .children(children);
 
+        // Delegate pressed state to thumb
+        if !disabled {
+            container = container.pressed_also(thumb_key);
+        }
+
         // Wire up pointer events
         if !disabled {
-            // Wrap on_change in Rc so it can be shared across closures
             let on_change: Option<Rc<dyn Fn(f32)>> =
                 self.on_change.map(|f| Rc::from(f) as Rc<dyn Fn(f32)>);
 
@@ -418,7 +444,6 @@ impl Slider {
                     let value_signal = value_signal.clone();
                     let on_change = on_change.clone();
                     move |e: &PointerEvent| {
-                        // Check if left mouse button is held (survives view tree rebuilds)
                         if e.buttons_down & 1 != 0 {
                             let new_val = value_from_pointer(
                                 e.local_x, e.view_width, thumb_radius, min, max, step,
@@ -467,7 +492,7 @@ impl Slider {
 /// let view = slider(&volume)
 ///     .key("volume")
 ///     .range(0.0, 100.0)
-///     .build(ctx);
+///     .build();
 /// ```
 pub fn slider(value: &Signal<f32>) -> Slider {
     Slider::new(value)
@@ -482,49 +507,45 @@ mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
 
-    fn ctx() -> InteractionContext {
-        InteractionContext::new()
-    }
-
     #[test]
     fn slider_creates_view() {
         let v = Signal::new(50.0);
-        let view = slider(&v).build(&ctx());
+        let view = slider(&v).build();
         let _ = view.id();
     }
 
     #[test]
     fn slider_with_range() {
         let v = Signal::new(0.5);
-        let view = slider(&v).range(0.0, 1.0).build(&ctx());
+        let view = slider(&v).range(0.0, 1.0).build();
         let _ = view.id();
     }
 
     #[test]
     fn slider_with_step() {
         let v = Signal::new(25.0);
-        let view = slider(&v).range(0.0, 100.0).step(5.0).build(&ctx());
+        let view = slider(&v).range(0.0, 100.0).step(5.0).build();
         let _ = view.id();
     }
 
     #[test]
     fn slider_disabled() {
         let v = Signal::new(50.0);
-        let view = slider(&v).disabled(true).build(&ctx());
+        let view = slider(&v).disabled(true).build();
         let _ = view.id();
     }
 
     #[test]
     fn slider_focused() {
         let v = Signal::new(50.0);
-        let view = slider(&v).focused(true).build(&ctx());
+        let view = slider(&v).focused(true).build();
         let _ = view.id();
     }
 
     #[test]
     fn slider_dark_theme() {
         let v = Signal::new(50.0);
-        let view = slider(&v).theme(&ObsidianTheme::new()).build(&ctx());
+        let view = slider(&v).theme(&ObsidianTheme::new()).build();
         let _ = view.id();
     }
 
@@ -540,23 +561,18 @@ mod tests {
 
     #[test]
     fn value_from_pointer_works() {
-        // Container 200px wide, thumb_radius 10 → track from 10..190 (180px)
         let val = value_from_pointer(100.0, 200.0, 10.0, 0.0, 100.0, 0.0);
         assert!((val - 50.0).abs() < 0.1);
 
-        // Left edge
         let val = value_from_pointer(10.0, 200.0, 10.0, 0.0, 100.0, 0.0);
         assert!(val.abs() < f32::EPSILON);
 
-        // Right edge
         let val = value_from_pointer(190.0, 200.0, 10.0, 0.0, 100.0, 0.0);
         assert!((val - 100.0).abs() < f32::EPSILON);
 
-        // With stepping
         let val = value_from_pointer(100.0, 200.0, 10.0, 0.0, 100.0, 10.0);
         assert!((val - 50.0).abs() < f32::EPSILON);
 
-        // Clamped beyond edges
         let val = value_from_pointer(0.0, 200.0, 10.0, 0.0, 100.0, 0.0);
         assert!(val.abs() < f32::EPSILON);
 
@@ -565,11 +581,11 @@ mod tests {
     }
 
     #[test]
-    fn slider_theme_resolves_pressed_visuals() {
+    fn slider_theme_resolves_pressed_override() {
         let td = SliderThemeData::from_theme(&FrostedTheme::new());
-        let idle = td.thumb_states.resolve(false, false, false, false);
-        let pressed = td.thumb_states.resolve(false, true, false, false);
-        assert!(pressed.size > idle.size);
+        assert!(td.pressed_thumb.is_some());
+        let pressed = td.pressed_thumb.unwrap();
+        assert!(pressed.size > td.idle_thumb.size);
         assert!(matches!(pressed.material, ThumbMaterial::Glass { .. }));
     }
 
@@ -582,5 +598,26 @@ mod tests {
                 || light.track_bg.g != dark.track_bg.g
                 || light.track_bg.a != dark.track_bg.a,
         );
+    }
+
+    #[test]
+    fn thumb_override_produces_scale() {
+        let idle = ThumbVisuals::solid(20.0, Color::WHITE);
+        let pressed = ThumbVisuals::solid(26.0, Color::from_hex(0xCCCCCC));
+        let ovr = thumb_override(&idle, &pressed);
+        // scale_3d should be set since sizes differ
+        assert!(ovr.scale_3d.is_some());
+        let [sx, sy, _] = ovr.scale_3d.unwrap();
+        assert!((sx - 1.3).abs() < 0.01);
+        assert!((sy - 1.3).abs() < 0.01);
+    }
+
+    #[test]
+    fn thumb_override_glass_has_backdrop() {
+        let idle = ThumbVisuals::solid(20.0, Color::WHITE);
+        let pressed = ThumbVisuals::glass(26.0, 10.0, Color::from_rgba(1.0, 1.0, 1.0, 0.3));
+        let ovr = thumb_override(&idle, &pressed);
+        assert!(ovr.backdrop_blur.is_some());
+        assert!((ovr.backdrop_blur.unwrap() - 10.0).abs() < f32::EPSILON);
     }
 }
