@@ -315,8 +315,9 @@ impl ObsidianTheme {
                 shortcut_color: Some(palette::TEXT_SECONDARY),
 
                 separator_height: 1.0,
-                separator_color: Some(palette::BORDER),
+                separator_color: Some(palette::DIVIDER),
                 separator_inset: 12.0,
+                separator_padding: 4.0,
 
                 section_font_size: 11.0,
                 section_color: Some(palette::TEXT_SECONDARY),

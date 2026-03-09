@@ -312,6 +312,7 @@ impl FrostedTheme {
                 separator_height: 1.0,
                 separator_color: Some(palette::BORDER),
                 separator_inset: 12.0,
+                separator_padding: 4.0,
 
                 section_font_size: 11.0,
                 section_color: Some(palette::TEXT_SECONDARY),

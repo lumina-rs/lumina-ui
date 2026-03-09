@@ -36,6 +36,14 @@ use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
 #[cfg(feature = "overlays")]
 use crate::overlay::{Alignment, Dropdown};
 
+/// Generates a unique ID for menu-related keys.
+fn generate_menu_id(prefix: &str) -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    format!("{}-{}", prefix, id)
+}
+
 // =============================================================================
 // Menu Entry Types
 // =============================================================================
@@ -62,6 +70,27 @@ pub struct MenuItem {
     pub(crate) checked: Option<bool>,
     pub(crate) disabled: bool,
     pub(crate) submenu: Option<Vec<MenuEntry>>,
+    /// Persistent submenu state that survives overlay content rebuilds.
+    /// Created automatically when `.submenu()` is called.
+    pub(crate) submenu_state: Option<SubmenuState>,
+}
+
+/// Persistent signals for submenu hover coordination.
+///
+/// These must live on `MenuItem` (not be created in `build_item()`) because
+/// the overlay resolver rebuilds content each frame. Signals created inside
+/// the content closure would be replaced by fresh `Signal::new(false)` values,
+/// losing the hover state that triggered the submenu to open.
+///
+/// The `key` field provides a stable overlay key so the submenu overlay
+/// persists across content rebuilds (allowing entry animations to complete).
+#[derive(Clone)]
+pub(crate) struct SubmenuState {
+    key: String,
+    menu_id: String,
+    visible: Signal<bool>,
+    parent_hovered: Signal<bool>,
+    child_hovered: Signal<bool>,
 }
 
 impl MenuItem {
@@ -89,6 +118,13 @@ impl MenuItem {
     /// The submenu appears to the right of this item.
     pub fn submenu(mut self, items: Vec<MenuEntry>) -> Self {
         self.submenu = Some(items);
+        self.submenu_state = Some(SubmenuState {
+            key: generate_menu_id("submenu"),
+            menu_id: generate_menu_id("menu"),
+            visible: Signal::new(false),
+            parent_hovered: Signal::new(false),
+            child_hovered: Signal::new(false),
+        });
         self
     }
 }
@@ -133,6 +169,7 @@ struct MenuThemeColors {
     separator_height: f32,
     separator_color: Color,
     separator_inset: f32,
+    separator_padding: f32,
 
     // Section
     section_font_size: f32,
@@ -177,6 +214,7 @@ impl MenuThemeColors {
             separator_height: menu.separator_height,
             separator_color: menu.separator_color.unwrap_or(colors.border),
             separator_inset: menu.separator_inset,
+            separator_padding: menu.separator_padding,
 
             section_font_size: menu.section_font_size,
             section_color: menu.section_color.unwrap_or(colors.text_secondary),
@@ -200,6 +238,7 @@ impl MenuThemeColors {
 /// to produce the `View`.
 pub struct Menu {
     items: Vec<MenuEntry>,
+    id: String,
     selected: Option<usize>,
     selected_signal: Option<Signal<Option<usize>>>,
     on_select: Option<Box<dyn Fn(usize) + 'static>>,
@@ -211,6 +250,7 @@ impl Menu {
         let default_theme = FrostedTheme::new();
         Self {
             items,
+            id: generate_menu_id("menu"),
             selected: None,
             selected_signal: None,
             on_select: None,
@@ -222,6 +262,7 @@ impl Menu {
     fn with_colors(items: Vec<MenuEntry>, colors: MenuThemeColors) -> Self {
         Self {
             items,
+            id: generate_menu_id("menu"),
             selected: None,
             selected_signal: None,
             on_select: None,
@@ -268,6 +309,7 @@ impl Menu {
     pub fn build(self) -> View {
         let Self {
             items,
+            id: menu_id,
             selected,
             selected_signal,
             on_select,
@@ -307,6 +349,7 @@ impl Menu {
                         menu_inner_radius,
                         i == first_actionable_idx.unwrap_or(usize::MAX),
                         i == last_actionable_idx.unwrap_or(usize::MAX),
+                        &menu_id,
                     );
                     views.push(view);
                 }
@@ -372,17 +415,26 @@ fn build_menu_item(
     menu_inner_radius: f32,
     is_first: bool,
     is_last: bool,
+    menu_id: &str,
 ) -> View {
     let is_selected = selected == Some(index);
     let is_disabled = item.disabled;
     let is_checked = item.checked.unwrap_or(false);
     let has_check_column = item.checked.is_some();
 
-    // Determine colors
+    // Check if this item's submenu is currently open
+    let submenu_open = item
+        .submenu_state
+        .as_ref()
+        .is_some_and(|s| s.visible.get());
+
+    // Determine colors — submenu-open items keep the hover highlight (like macOS)
     let (item_bg, item_text) = if is_selected && !is_disabled {
         (tc.selected_bg, tc.selected_text)
     } else if is_disabled {
         (Color::TRANSPARENT, tc.disabled_text)
+    } else if submenu_open {
+        (tc.item_hover, tc.text)
     } else {
         (Color::TRANSPARENT, tc.text)
     };
@@ -464,10 +516,12 @@ fn build_menu_item(
     // Shortcut text (right-aligned) — not shown for submenu items
     if item.submenu.is_none() {
         if let Some(ref shortcut) = item.shortcut {
-            let shortcut_color = if is_selected && !is_disabled {
+            let shortcut_color = if is_selected && !is_disabled || submenu_open {
                 tc.selected_text.with_alpha(0.7)
             } else {
-                tc.shortcut_color
+                // Use muted primary text instead of shortcut_color (text_secondary)
+                // so it remains readable on the hover highlight background
+                tc.text.with_alpha(0.5)
             };
             children.push(
                 View::new()
@@ -507,6 +561,7 @@ fn build_menu_item(
     }
 
     let mut view = View::new()
+        .key(format!("{menu_id}/{index}"))
         .style(item_style)
         .children(children);
 
@@ -567,13 +622,20 @@ fn build_menu_item(
     #[cfg(feature = "overlays")]
     if let Some(ref submenu_items) = item.submenu {
         if !is_disabled {
-            let submenu_visible = Signal::new(false);
+            // Use persistent signals from MenuItem (survive overlay content rebuilds)
+            let state = item.submenu_state.clone().unwrap_or_else(|| SubmenuState {
+                key: generate_menu_id("submenu"),
+                menu_id: generate_menu_id("menu"),
+                visible: Signal::new(false),
+                parent_hovered: Signal::new(false),
+                child_hovered: Signal::new(false),
+            });
+            let submenu_visible = state.visible;
             let submenu_entries = submenu_items.clone();
             let submenu_tc = tc.clone();
 
-            // Hover signals for parent ↔ submenu coordination
-            let parent_hovered = Signal::new(false);
-            let child_hovered = Signal::new(false);
+            let parent_hovered = state.parent_hovered;
+            let child_hovered = state.child_hovered;
 
             // Parent item: open on hover, close when leaving (if child not hovered)
             let sv_enter = submenu_visible.clone();
@@ -600,8 +662,10 @@ fn build_menu_item(
             let ch_content = child_hovered.clone();
             let ph_content = parent_hovered.clone();
             let sv_content = submenu_visible.clone();
+            let submenu_menu_id = state.menu_id.clone();
 
             view = Dropdown::new(&submenu_visible)
+                .key(state.key)
                 .trigger(view)
                 .placement(Alignment::EndTop)
                 .offset(0.0)
@@ -615,8 +679,9 @@ fn build_menu_item(
                     let ph_leave2 = ph_content.clone();
                     let sv_leave2 = sv_content.clone();
 
-                    Menu::with_colors(submenu_entries.clone(), submenu_tc.clone())
-                        .build()
+                    let mut submenu = Menu::with_colors(submenu_entries.clone(), submenu_tc.clone());
+                    submenu.id = submenu_menu_id.clone();
+                    submenu.build()
                         .on_mouse_enter(move |_: &PointerEvent| {
                             ch_enter.set(true);
                             sv_enter2.set(true);
@@ -641,14 +706,15 @@ fn build_menu_item(
 fn build_separator(tc: &MenuThemeColors) -> View {
     let line = View::new().style(
         Style::new()
+            .width_percent(100.0)
             .height(tc.separator_height)
             .background(tc.separator_color)
             .pointer_events(false),
     );
 
     let mut container_style = Style::new()
-        .padding_top(4.0)
-        .padding_bottom(4.0)
+        .padding_top(tc.separator_padding)
+        .padding_bottom(tc.separator_padding)
         .pointer_events(false);
 
     if tc.separator_inset > 0.0 {
@@ -748,6 +814,7 @@ pub fn menu_item(label: impl Into<String>) -> MenuItem {
         checked: None,
         disabled: false,
         submenu: None,
+        submenu_state: None,
     }
 }
 
@@ -995,9 +1062,12 @@ impl MenuBar {
             let visible = signals[i].clone();
             let menu_colors = tc.menu_colors.clone();
             let entries = bar_item.entries;
+            let stable_menu_id = generate_menu_id("menu");
 
             let content_fn: Arc<dyn Fn() -> View> = Arc::new(move || {
-                Menu::with_colors(entries.clone(), menu_colors.clone()).build()
+                let mut m = Menu::with_colors(entries.clone(), menu_colors.clone());
+                m.id = stable_menu_id.clone();
+                m.build()
             });
 
             let registration = OverlayRegistration::Dropdown(DropdownRegistration {

@@ -1220,6 +1220,8 @@ pub struct MenuTheme {
     pub separator_color: Option<Color>,
     /// Horizontal margin for separator lines.
     pub separator_inset: f32,
+    /// Vertical padding above and below separator lines.
+    pub separator_padding: f32,
 
     // Section header
     /// Font size for section header text.
@@ -1259,6 +1261,7 @@ impl Default for MenuTheme {
             separator_height: 1.0,
             separator_color: None,
             separator_inset: 12.0,
+            separator_padding: 4.0,
 
             section_font_size: 11.0,
             section_color: None,
