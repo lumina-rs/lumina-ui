@@ -221,6 +221,135 @@ let dark = DefaultTheme::dark();
 
 Widget themes use `Option<Color>` for fallback—unset values inherit from base colors.
 
+### Themes Are Just Data
+
+A Lumina theme is plain structured data — colors, spacing, radii, spring parameters. No code, no shaders, no platform bindings. This means themes can be shared as simple text files:
+
+```toml
+# macos-sequoia.theme.toml — drop this in and your app matches macOS 15
+name = "Sequoia Light"
+dark = false
+
+[colors]
+accent = "#007AFF"
+accent_hover = "#0066CC"
+accent_pressed = "#004C99"
+accent_subtle = "rgba(0, 122, 255, 0.10)"
+background = "#FFFFFF"
+background_secondary = "#F2F2F7"
+background_tertiary = "#FFFFFF"
+surface = "#FFFFFF"
+surface_elevated = "#FFFFFF"
+text_primary = "#1D1D1F"
+text_secondary = "#86868B"
+text_tertiary = "#AEAEB2"
+text_disabled = "#C7C7CC"
+text_on_accent = "#FFFFFF"
+border = "rgba(0, 0, 0, 0.10)"
+border_focused = "#007AFF"
+divider = "#C6C6C8"
+focus_ring = "rgba(0, 122, 255, 0.40)"
+selection = "rgba(0, 122, 255, 0.25)"
+error = "#FF3B30"
+warning = "#FF9500"
+success = "#34C759"
+
+[spacing]
+unit = 4.0
+sm = 8.0
+md = 12.0
+lg = 16.0
+xl = 24.0
+
+[radii]
+sm = 6.0
+md = 8.0
+lg = 12.0
+xl = 16.0
+full = 9999.0
+
+[typography]
+font_size_base = 13.0
+font_size_sm = 12.0
+font_size_lg = 17.0
+font_weight_regular = 400
+font_weight_medium = 500
+line_height_normal = 1.4
+
+[shadows.raised]
+softness = 8.0
+offset = [0.0, 2.0]
+color = "rgba(0, 0, 0, 0.10)"
+
+[shadows.floating]
+softness = 16.0
+offset = [0.0, 4.0]
+color = "rgba(0, 0, 0, 0.15)"
+
+[shadows.modal]
+softness = 24.0
+offset = [0.0, 8.0]
+color = "rgba(0, 0, 0, 0.20)"
+
+[materials.panel]
+blur_radius = 20.0
+vibrancy = 1.8
+brightness = 0.05
+tint = [1.0, 1.0, 1.0, 0.72]
+noise_intensity = 0.025
+
+[materials.sidebar]
+blur_radius = 40.0
+vibrancy = 1.5
+brightness = -0.05
+tint = [0.9, 0.9, 0.92, 0.9]
+noise_intensity = 0.035
+
+[materials.popover]
+blur_radius = 30.0
+vibrancy = 1.3
+tint = [1.0, 1.0, 1.0, 0.4]
+noise_intensity = 0.02
+
+[animation.spring]
+snappy = { stiffness = 300.0, damping = 1.0 }
+smooth = { stiffness = 150.0, damping = 1.0 }
+bouncy = { stiffness = 200.0, damping = 0.7 }
+gentle = { stiffness = 100.0, damping = 1.0 }
+
+[button]
+height = 28.0
+corner_radius = 6.0
+press_scale = 0.97
+font_size = 13.0
+font_weight = 500
+padding_x = 12.0
+
+[text_input]
+height = 22.0
+corner_radius = 4.0
+cursor_width = 1.0
+cursor_blink_rate = 500.0
+
+[checkbox]
+box_size = 14.0
+corner_radius = 4.0
+border_width = 1.0
+
+[slider.thumb]
+idle = { size = 20.0, material = "solid" }
+pressed = { size = 26.0, material = "glass" }
+```
+
+**Why this matters:**
+
+- **Community themes are free.** Anyone can share a `.theme.toml` file. No crate to publish, no code to review — just color values and numbers.
+- **Platform tracking is fast.** When an OS ships a new visual style, updating a theme file to match is hours of work, not months. It's just colors and numbers — compare, adjust, done.
+- **AI can generate themes.** The format is structured data with obvious semantics. Ask any LLM "create a warm dark theme with orange accents" and it can produce a valid theme file. This extends to the upcoming Lumina Builder — describe your design, get a working theme.
+- **No runtime cost.** Theme files are parsed once at startup and become the same `Theme` trait objects as built-in themes. Zero overhead compared to hardcoded Rust.
+
+Built-in themes (`FrostedTheme`, `ObsidianTheme`) are just pre-populated instances of this same data. They have no special status.
+
 ## Focus Management
 
 Keyboard navigation is built-in:
