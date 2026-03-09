@@ -318,13 +318,13 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 - [ ] Hover-to-close with delay (~300ms) — triangular "safe zone"
 
 **MenuBar Widget:**
-- [ ] `menu_bar(menus)` — arranges menu titles with click-to-open dropdowns
+- [x] `menu_bar(menus)` — arranges menu titles with click-to-open dropdowns
 - [ ] `.direction(Axis)` — `Horizontal` (default, top-of-window) or `Vertical` (sidebar-style, left/right edge)
-- [ ] Click a title to open its dropdown; hover/move across titles to switch without re-clicking ("armed" state)
-- [ ] Escape or click-outside closes the bar and all open menus
+- [x] Click a title to open its dropdown; hover/move across titles to switch without re-clicking ("armed" state)
+- [x] Escape or click-outside closes the bar and all open menus
 - [ ] Keyboard: axis-primary arrows move between menu titles when a menu is open (Left/Right for horizontal, Up/Down for vertical); axis-secondary arrows navigate within the open dropdown
 - [ ] Submenu direction adapts to bar orientation — horizontal bar opens dropdowns below with submenus to the right; vertical bar opens dropdowns to the right with submenus further right (all with auto-flip)
-- [ ] Theme support: `MenuBarTheme` (background, title padding, active title highlight, orientation-specific spacing)
+- [x] Theme support: `MenuBarTheme` (background, title padding, active title highlight, orientation-specific spacing)
 
 **Context Menus:**
 - [ ] `.on_context_menu(|| { ... })` on any View — right-click opens a `Menu` at pointer position

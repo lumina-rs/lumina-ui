@@ -62,6 +62,8 @@ const PICKER_HEIGHT: u32 = 250;
 const MENU_WIDTH: u32 = 300;
 const MENU_HEIGHT: u32 = 250;
 const MENU_FULL_HEIGHT: u32 = 350;
+const MENU_BAR_WIDTH: u32 = 500;
+const MENU_BAR_HEIGHT: u32 = 60;
 
 // =============================================================================
 // Button Tests
@@ -701,6 +703,48 @@ fn menu_dark() {
     assert!(
         result.matches,
         "Golden image mismatch for 'menu_dark': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
+// Menu Bar Tests
+// =============================================================================
+
+#[test]
+fn menu_bar_basic() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(MENU_BAR_WIDTH, MENU_BAR_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::menu_bar_basic();
+    let result = harness.render_and_compare("menu_bar_basic", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'menu_bar_basic': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn menu_bar_dark() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(MENU_BAR_WIDTH, MENU_BAR_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::menu_bar_dark();
+    let result = harness.render_and_compare("menu_bar_dark", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'menu_bar_dark': {:.2}% different ({} pixels, max error: {})",
         result.diff_percentage(),
         result.differing_pixels,
         result.max_error

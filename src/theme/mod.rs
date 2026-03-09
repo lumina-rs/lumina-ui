@@ -1269,6 +1269,54 @@ impl Default for MenuTheme {
     }
 }
 
+/// Menu bar theme configuration.
+///
+/// Controls the horizontal (or vertical) bar of menu titles. Each title
+/// opens a dropdown menu when clicked, with "armed" hover-to-switch behavior.
+#[derive(Debug, Clone)]
+pub struct MenuBarTheme {
+    /// Height of the menu bar.
+    pub height: f32,
+    /// Background color (falls back to `ThemeColors::surface`).
+    pub background: Option<Color>,
+    /// Bottom border width.
+    pub border_width: f32,
+    /// Bottom border color (falls back to `ThemeColors::border`).
+    pub border_color: Option<Color>,
+    /// Horizontal padding per title.
+    pub title_padding_horizontal: f32,
+    /// Font size for title labels.
+    pub title_font_size: f32,
+    /// Title text color (falls back to `ThemeColors::text`).
+    pub title_color: Option<Color>,
+    /// Background color when the title's menu is open.
+    pub active_background: Option<Color>,
+    /// Text color when the title's menu is open.
+    pub active_text: Option<Color>,
+    /// Background color on hover (falls back to `ThemeColors::hover_overlay`).
+    pub hover_background: Option<Color>,
+    /// Gap between title items.
+    pub gap: f32,
+}
+
+impl Default for MenuBarTheme {
+    fn default() -> Self {
+        Self {
+            height: 28.0,
+            background: None,
+            border_width: 1.0,
+            border_color: None,
+            title_padding_horizontal: 12.0,
+            title_font_size: 13.0,
+            title_color: None,
+            active_background: None,
+            active_text: None,
+            hover_background: None,
+            gap: 0.0,
+        }
+    }
+}
+
 /// Select (dropdown) widget theme configuration.
 ///
 /// Controls the dropdown menu container. The trigger button inherits from
@@ -1572,6 +1620,9 @@ pub trait Theme {
     /// Get menu-specific theme configuration.
     fn menu(&self) -> &MenuTheme;
 
+    /// Get menu bar-specific theme configuration.
+    fn menu_bar(&self) -> &MenuBarTheme;
+
     /// Get toast-specific theme configuration.
     fn toast(&self) -> &ToastTheme;
 
@@ -1741,6 +1792,8 @@ pub struct DefaultTheme {
     pub list: ListTheme,
     /// Menu widget configuration.
     pub menu: MenuTheme,
+    /// Menu bar widget configuration.
+    pub menu_bar: MenuBarTheme,
     /// Select (dropdown) widget configuration.
     pub select: SelectTheme,
     /// Scroll view widget configuration.
@@ -1854,6 +1907,10 @@ impl Theme for DefaultTheme {
 
     fn menu(&self) -> &MenuTheme {
         &self.menu
+    }
+
+    fn menu_bar(&self) -> &MenuBarTheme {
+        &self.menu_bar
     }
 
     fn select(&self) -> &SelectTheme {

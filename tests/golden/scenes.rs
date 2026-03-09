@@ -6,8 +6,8 @@
 use lumina::{Color, Signal, Style, View};
 use lumina_ui::layout::{hstack, vstack, spacer, label};
 use lumina_ui::widgets::{
-    button, color_picker, list_view, menu, menu_item, menu_section, menu_separator,
-    select_static, tabs_static, toast, tree_view,
+    button, color_picker, list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
+    menu_separator, select_static, tabs_static, toast, tree_view,
     ButtonVariant, ListItem, ScrollState, SelectionState, ToastVariant, TreeNode,
 };
 
@@ -473,6 +473,59 @@ pub fn menu_dark() -> View {
                 .dark()
                 .build()
             )
+        )
+}
+
+// =============================================================================
+// Menu Bar Scenes
+// =============================================================================
+
+/// Menu bar with File, Edit, View titles.
+pub fn menu_bar_basic() -> View {
+    vstack([
+        menu_bar(vec![
+            menu_bar_item("File", vec![
+                menu_item("New").shortcut("⌘N").into(),
+                menu_item("Open").shortcut("⌘O").into(),
+                menu_separator(),
+                menu_item("Save").shortcut("⌘S").into(),
+            ]),
+            menu_bar_item("Edit", vec![
+                menu_item("Undo").shortcut("⌘Z").into(),
+                menu_item("Redo").shortcut("⇧⌘Z").into(),
+            ]),
+            menu_bar_item("View", vec![
+                menu_item("Sidebar").checked(true).into(),
+                menu_item("Toolbar").checked(true).into(),
+            ]),
+        ])
+        .build(),
+    ])
+    .build()
+}
+
+/// Menu bar in dark mode.
+pub fn menu_bar_dark() -> View {
+    View::new()
+        .style(Style::new().background(Color::new(0.1, 0.1, 0.12, 1.0)))
+        .child(
+            vstack([
+                menu_bar(vec![
+                    menu_bar_item("File", vec![
+                        menu_item("New").shortcut("⌘N").into(),
+                        menu_item("Open").shortcut("⌘O").into(),
+                    ]),
+                    menu_bar_item("Edit", vec![
+                        menu_item("Undo").shortcut("⌘Z").into(),
+                    ]),
+                    menu_bar_item("Help", vec![
+                        menu_item("About").into(),
+                    ]),
+                ])
+                .dark()
+                .build(),
+            ])
+            .build()
         )
 }
 

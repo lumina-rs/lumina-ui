@@ -763,6 +763,323 @@ pub fn menu_section(label: impl Into<String>) -> MenuEntry {
 }
 
 // =============================================================================
+// Menu Bar
+// =============================================================================
+
+/// A single menu in a menu bar, consisting of a title and its dropdown entries.
+#[derive(Clone)]
+pub struct MenuBarItem {
+    pub(crate) label: String,
+    pub(crate) entries: Vec<MenuEntry>,
+}
+
+/// Creates a menu bar item with a title and dropdown entries.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::widgets::{menu_bar_item, menu_item, menu_separator};
+///
+/// let file_menu = menu_bar_item("File", vec![
+///     menu_item("New").shortcut("⌘N").into(),
+///     menu_item("Open").shortcut("⌘O").into(),
+///     menu_separator(),
+///     menu_item("Save").shortcut("⌘S").into(),
+/// ]);
+/// ```
+pub fn menu_bar_item(label: impl Into<String>, entries: Vec<MenuEntry>) -> MenuBarItem {
+    MenuBarItem {
+        label: label.into(),
+        entries,
+    }
+}
+
+/// Theme color snapshot for menu bar rendering.
+#[cfg(feature = "overlays")]
+#[derive(Debug, Clone)]
+struct MenuBarThemeColors {
+    height: f32,
+    background: Color,
+    border_width: f32,
+    border_color: Color,
+    title_padding: f32,
+    title_font_size: f32,
+    title_color: Color,
+    active_background: Color,
+    active_text: Color,
+    hover_background: Color,
+    gap: f32,
+    font_family: String,
+    /// The menu theme colors used for dropdown menus.
+    menu_colors: MenuThemeColors,
+}
+
+#[cfg(feature = "overlays")]
+impl MenuBarThemeColors {
+    fn from_theme(theme: &dyn crate::theme::Theme) -> Self {
+        let colors = theme.colors();
+        let bar = theme.menu_bar();
+
+        Self {
+            height: bar.height,
+            background: bar.background.unwrap_or(colors.surface),
+            border_width: bar.border_width,
+            border_color: bar.border_color.unwrap_or(colors.border),
+            title_padding: bar.title_padding_horizontal,
+            title_font_size: bar.title_font_size,
+            title_color: bar.title_color.unwrap_or(colors.text),
+            active_background: bar.active_background.unwrap_or(colors.primary),
+            active_text: bar.active_text.unwrap_or(Color::WHITE),
+            hover_background: bar.hover_background.unwrap_or(colors.hover_overlay),
+            gap: bar.gap,
+            font_family: theme.font_family().to_string(),
+            menu_colors: MenuThemeColors::from_theme(theme),
+        }
+    }
+}
+
+/// A menu bar builder that creates a horizontal (or vertical) row of menu titles.
+///
+/// Clicking a title opens its dropdown menu. While a menu is open, hovering
+/// over other titles instantly switches to their menu ("armed" behavior).
+///
+/// Requires the `overlays` feature for dropdown positioning.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::widgets::{menu_bar, menu_bar_item, menu_item, menu_separator};
+///
+/// let bar = menu_bar(vec![
+///     menu_bar_item("File", vec![
+///         menu_item("New").shortcut("⌘N").into(),
+///         menu_item("Open").shortcut("⌘O").into(),
+///         menu_separator(),
+///         menu_item("Save").shortcut("⌘S").into(),
+///     ]),
+///     menu_bar_item("Edit", vec![
+///         menu_item("Undo").shortcut("⌘Z").into(),
+///         menu_item("Redo").shortcut("⇧⌘Z").into(),
+///     ]),
+/// ])
+/// .build();
+/// ```
+#[cfg(feature = "overlays")]
+pub struct MenuBar {
+    items: Vec<MenuBarItem>,
+    colors: MenuBarThemeColors,
+}
+
+#[cfg(feature = "overlays")]
+impl MenuBar {
+    fn new(items: Vec<MenuBarItem>) -> Self {
+        let default_theme = FrostedTheme::new();
+        Self {
+            items,
+            colors: MenuBarThemeColors::from_theme(&default_theme),
+        }
+    }
+
+    /// Sets the theme for this menu bar and its dropdown menus.
+    pub fn theme(mut self, theme: &dyn crate::theme::Theme) -> Self {
+        self.colors = MenuBarThemeColors::from_theme(theme);
+        self
+    }
+
+    /// Uses the dark (Obsidian) theme.
+    pub fn dark(mut self) -> Self {
+        self.colors = MenuBarThemeColors::from_theme(&ObsidianTheme::new());
+        self
+    }
+
+    /// Builds the menu bar `View`.
+    pub fn build(self) -> View {
+        use std::sync::Arc;
+        use crate::overlay::{
+            generate_overlay_key, Alignment, DropdownRegistration, OverlayRegistration,
+        };
+
+        let Self { items, colors: tc } = self;
+        let n = items.len();
+
+        // Create a visibility signal per menu title
+        let signals: Rc<Vec<Signal<bool>>> =
+            Rc::new((0..n).map(|_| Signal::new(false)).collect());
+
+        let mut title_views: Vec<View> = Vec::with_capacity(n);
+
+        for (i, bar_item) in items.into_iter().enumerate() {
+            // Build the title label view
+            let title_style = Style::new()
+                .height(tc.height)
+                .padding_left(tc.title_padding)
+                .padding_right(tc.title_padding)
+                .align(AlignItems::Center)
+                .center()
+                .cursor(CursorStyle::Pointer);
+
+            let mut title_view = View::new()
+                .text(&bar_item.label)
+                .font_size(tc.title_font_size)
+                .font_family(&tc.font_family)
+                .text_color(tc.title_color)
+                .style(title_style);
+
+            // Hover style
+            title_view = title_view
+                .hover_style(StyleOverride::new().background(tc.hover_background))
+                .transition(Transition::SNAPPY);
+
+            // Click handler: toggle this menu, close others
+            let sigs_click = signals.clone();
+            title_view = title_view.on_click(move |_: &PointerEvent| {
+                let currently_open = sigs_click[i].get();
+                // Close all
+                for s in sigs_click.iter() {
+                    s.set(false);
+                }
+                // Toggle this one
+                if !currently_open {
+                    sigs_click[i].set(true);
+                }
+                EventResult::Consume
+            });
+
+            // Armed hover: if any menu is open and mouse enters this title, switch
+            let sigs_hover = signals.clone();
+            title_view = title_view.on_mouse_enter(move |_: &PointerEvent| {
+                let any_open = sigs_hover.iter().any(|s| s.get());
+                if any_open && !sigs_hover[i].get() {
+                    for (j, s) in sigs_hover.iter().enumerate() {
+                        s.set(j == i);
+                    }
+                }
+                EventResult::Propagate
+            });
+
+            // Keyboard activation
+            let sigs_key = signals.clone();
+            title_view = title_view
+                .focusable(true)
+                .tab_index(0)
+                .on_key_down(move |e: &KeyEvent| {
+                    if e.key() == Some(Key::Enter) || e.key() == Some(Key::Space) {
+                        let currently_open = sigs_key[i].get();
+                        for s in sigs_key.iter() {
+                            s.set(false);
+                        }
+                        if !currently_open {
+                            sigs_key[i].set(true);
+                        }
+                        return EventResult::Consume;
+                    }
+                    if e.key() == Some(Key::Escape) {
+                        for s in sigs_key.iter() {
+                            s.set(false);
+                        }
+                        return EventResult::Consume;
+                    }
+                    EventResult::Propagate
+                });
+
+            // Accessibility
+            #[cfg(feature = "a11y")]
+            {
+                title_view = title_view
+                    .role(Role::MenuItem)
+                    .label(&bar_item.label);
+            }
+
+            // Wrap in Dropdown overlay via manual OverlayRegistration
+            let visible = signals[i].clone();
+            let menu_colors = tc.menu_colors.clone();
+            let entries = bar_item.entries;
+
+            let content_fn: Arc<dyn Fn() -> View> = Arc::new(move || {
+                Menu::with_colors(entries.clone(), menu_colors.clone()).build()
+            });
+
+            let registration = OverlayRegistration::Dropdown(DropdownRegistration {
+                visible: visible.clone(),
+                content: content_fn,
+                placement: Alignment::BottomStart,
+                offset: 0.0,
+                flip: true,
+                dismiss_on_outside: true,
+                dismiss_on_select: true,
+            });
+
+            let key = generate_overlay_key("menu_bar");
+            title_view = title_view.key(key).user_data(registration);
+
+            title_views.push(title_view);
+        }
+
+        // Build the bar container
+        let mut bar_style = Style::new()
+            .row()
+            .height(tc.height)
+            .align(AlignItems::Center)
+            .background(tc.background);
+
+        if tc.border_width > 0.0 {
+            bar_style = bar_style.border(tc.border_width, tc.border_color);
+        }
+
+        if tc.gap > 0.0 {
+            bar_style = bar_style.gap(tc.gap);
+        }
+
+        let mut bar_view = View::new()
+            .style(bar_style)
+            .children(title_views);
+
+        #[cfg(feature = "a11y")]
+        {
+            bar_view = bar_view
+                .role(Role::Menu)
+                .label(&format!("Menu bar, {} menus", n));
+        }
+
+        bar_view
+    }
+}
+
+#[cfg(feature = "overlays")]
+impl From<MenuBar> for View {
+    fn from(bar: MenuBar) -> Self {
+        bar.build()
+    }
+}
+
+/// Creates a menu bar with the given items.
+///
+/// Returns a `MenuBar` builder that can be configured and finalized with `.build()`.
+///
+/// Requires the `overlays` feature.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::widgets::{menu_bar, menu_bar_item, menu_item, menu_separator};
+///
+/// let bar = menu_bar(vec![
+///     menu_bar_item("File", vec![
+///         menu_item("New").shortcut("⌘N").into(),
+///         menu_item("Save").shortcut("⌘S").into(),
+///     ]),
+///     menu_bar_item("Edit", vec![
+///         menu_item("Undo").shortcut("⌘Z").into(),
+///     ]),
+/// ])
+/// .build();
+/// ```
+#[cfg(feature = "overlays")]
+pub fn menu_bar(items: Vec<MenuBarItem>) -> MenuBar {
+    MenuBar::new(items)
+}
+
+// =============================================================================
 // Tests
 // =============================================================================
 
@@ -1033,5 +1350,134 @@ mod tests {
         ]);
         assert!(item.submenu.is_some());
         assert_eq!(item.label, "Open Recent");
+    }
+
+    // =========================================================================
+    // MenuBarItem tests (always available)
+    // =========================================================================
+
+    #[test]
+    fn menu_bar_item_builder() {
+        let item = menu_bar_item("File", vec![
+            menu_item("New").into(),
+            menu_item("Open").into(),
+        ]);
+        assert_eq!(item.label, "File");
+        assert_eq!(item.entries.len(), 2);
+    }
+
+    #[test]
+    fn menu_bar_item_empty() {
+        let item = menu_bar_item("Help", vec![]);
+        assert_eq!(item.label, "Help");
+        assert!(item.entries.is_empty());
+    }
+
+    // =========================================================================
+    // MenuBar tests (requires overlays)
+    // =========================================================================
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn menu_bar_creates_view() {
+        let view = menu_bar(vec![
+            menu_bar_item("File", vec![
+                menu_item("New").into(),
+                menu_item("Open").into(),
+            ]),
+            menu_bar_item("Edit", vec![
+                menu_item("Undo").into(),
+            ]),
+        ])
+        .build();
+        let _ = view.id();
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn menu_bar_dark_theme() {
+        let view = menu_bar(vec![
+            menu_bar_item("File", vec![
+                menu_item("New").into(),
+            ]),
+        ])
+        .dark()
+        .build();
+        let _ = view.id();
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn menu_bar_custom_theme() {
+        let theme = ObsidianTheme::new();
+        let view = menu_bar(vec![
+            menu_bar_item("View", vec![
+                menu_item("Sidebar").checked(true).into(),
+            ]),
+        ])
+        .theme(&theme)
+        .build();
+        let _ = view.id();
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn menu_bar_empty() {
+        let view = menu_bar(vec![]).build();
+        let _ = view.id();
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn menu_bar_single_item() {
+        let view = menu_bar(vec![
+            menu_bar_item("Help", vec![
+                menu_item("About").into(),
+            ]),
+        ])
+        .build();
+        let _ = view.id();
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn menu_bar_converts_to_view() {
+        let _view: View = menu_bar(vec![
+            menu_bar_item("File", vec![
+                menu_item("New").into(),
+            ]),
+        ])
+        .into();
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn menu_bar_with_full_menus() {
+        let view = menu_bar(vec![
+            menu_bar_item("File", vec![
+                menu_item("New").shortcut("⌘N").into(),
+                menu_item("Open").shortcut("⌘O").into(),
+                menu_separator(),
+                menu_item("Save").shortcut("⌘S").into(),
+                menu_item("Save As...").shortcut("⇧⌘S").into(),
+            ]),
+            menu_bar_item("Edit", vec![
+                menu_item("Undo").shortcut("⌘Z").into(),
+                menu_item("Redo").shortcut("⇧⌘Z").disabled(true).into(),
+                menu_separator(),
+                menu_section("Clipboard"),
+                menu_item("Cut").shortcut("⌘X").into(),
+                menu_item("Copy").shortcut("⌘C").into(),
+                menu_item("Paste").shortcut("⌘V").into(),
+            ]),
+            menu_bar_item("View", vec![
+                menu_item("Sidebar").checked(true).into(),
+                menu_item("Toolbar").checked(true).into(),
+                menu_separator(),
+                menu_item("Full Screen").into(),
+            ]),
+        ])
+        .build();
+        let _ = view.id();
     }
 }

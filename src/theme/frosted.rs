@@ -20,9 +20,9 @@ use lumina::Color;
 
 use super::{
     ButtonTheme, CheckboxTheme, ControlPlacement, FocusRingTheme, IconButtonMetrics,
-    InteractionStates, LabelTheme, ListTheme, MenuTheme, PanelTheme, ScrollViewTheme, SelectTheme,
-    SliderTheme, TabsTheme, TextInputTheme, Theme, ThemeAnimation, ThemeColors, ThemeRadii,
-    ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
+    InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme, PanelTheme,
+    ScrollViewTheme, SelectTheme, SliderTheme, TabsTheme, TextInputTheme, Theme, ThemeAnimation,
+    ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
 };
 
 /// Frosted theme color palette - Apple HIG light mode.
@@ -100,6 +100,7 @@ pub struct FrostedTheme {
     panel: PanelTheme,
     list: ListTheme,
     menu: MenuTheme,
+    menu_bar: MenuBarTheme,
     select: SelectTheme,
     scroll_view: ScrollViewTheme,
     tabs: TabsTheme,
@@ -318,6 +319,19 @@ impl FrostedTheme {
 
                 checkmark_glyph: '\u{2713}',
             },
+            menu_bar: MenuBarTheme {
+                height: 24.0,
+                background: Some(Color::from_rgba(0.96, 0.96, 0.98, 0.9)),
+                border_width: 0.5,
+                border_color: Some(palette::BORDER),
+                title_padding_horizontal: 12.0,
+                title_font_size: 13.0,
+                title_color: Some(palette::TEXT_PRIMARY),
+                active_background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.1)),
+                active_text: Some(palette::TEXT_PRIMARY),
+                hover_background: Some(palette::HOVER_OVERLAY),
+                gap: 0.0,
+            },
             select: SelectTheme {
                 menu_corner_radius: 8.0,
                 menu_border_width: 0.5,
@@ -446,6 +460,10 @@ impl Theme for FrostedTheme {
 
     fn menu(&self) -> &MenuTheme {
         &self.menu
+    }
+
+    fn menu_bar(&self) -> &MenuBarTheme {
+        &self.menu_bar
     }
 
     fn select(&self) -> &SelectTheme {
