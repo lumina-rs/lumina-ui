@@ -1,11 +1,12 @@
-//! Phase 3.9 Widgets Demo
+//! Lumina UI Widgets Demo
 //!
-//! Demonstrates all new builder-critical widgets:
+//! Demonstrates interactive widgets:
 //! - Tabs: horizontal tab bar with active indicator
 //! - Select: dropdown trigger with option list
 //! - Toast: notification variants with accent bars
 //! - Tree View: collapsible hierarchical list
 //! - Color Picker: 2D saturation-value area with hue bar
+//! - Menu: standalone menus and menu bar with dropdown menus
 //!
 //! # Running
 //!
@@ -21,8 +22,8 @@ use lumina::{Color, ColorScheme, Engine, EventResult, PointerEvent, Renderer, Si
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Theme};
 use lumina_ui::widgets::{
-    button, color_picker, select, select_static, tabs, toast, tree_view, ButtonVariant,
-    ToastVariant, TreeNode,
+    button, color_picker, menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator,
+    select, select_static, tabs, toast, tree_view, ButtonVariant, ToastVariant, TreeNode,
 };
 use lumina_ui::Hsv;
 use lumina_ui::{frosted_palette, obsidian_palette};
@@ -144,7 +145,7 @@ impl App {
         let active_tab = self.active_tab.get_untracked();
 
         // Header
-        let title = label("Phase 3.9: Builder-Critical Widgets")
+        let title = label("Lumina UI Widgets Demo")
             .font_size(22.0)
             .color(tc.text)
             .build();
@@ -170,7 +171,7 @@ impl App {
 
         // Tab bar — using the actual tabs widget with Signal binding
         let tab_bar = tabs(
-            &["Tabs & Select", "Toast", "Tree View", "Color Picker"],
+            &["Tabs & Select", "Toast", "Tree View", "Color Picker", "Menu"],
             &self.active_tab,
         )
         .theme(&*theme)
@@ -182,6 +183,7 @@ impl App {
             1 => self.build_toast_panel(&*theme),
             2 => self.build_tree_panel(&*theme),
             3 => self.build_color_picker_panel(&*theme),
+            4 => self.build_menu_panel(&*theme),
             _ => View::new(),
         };
 
@@ -567,6 +569,91 @@ impl App {
         .build()
     }
 
+    fn build_menu_panel(&self, theme: &dyn Theme) -> View {
+        let tc = theme.colors();
+
+        // --- Menu Bar section ---
+        let bar_label = label("Menu Bar")
+            .font_size(16.0)
+            .color(tc.text)
+            .build();
+
+        let bar_desc = label("Click a title to open. While open, hover to switch menus.")
+            .font_size(12.0)
+            .color(tc.text_secondary)
+            .build();
+
+        let bar = menu_bar(vec![
+            menu_bar_item("File", vec![
+                menu_item("New").shortcut("⌘N").into(),
+                menu_item("Open…").shortcut("⌘O").into(),
+                menu_item("Open Recent").submenu(vec![
+                    menu_item("project.rs").into(),
+                    menu_item("main.rs").into(),
+                    menu_item("lib.rs").into(),
+                ]).into(),
+                menu_separator(),
+                menu_item("Save").shortcut("⌘S").into(),
+                menu_item("Save As…").shortcut("⇧⌘S").into(),
+            ]),
+            menu_bar_item("Edit", vec![
+                menu_item("Undo").shortcut("⌘Z").into(),
+                menu_item("Redo").shortcut("⇧⌘Z").disabled(true).into(),
+                menu_separator(),
+                menu_item("Cut").shortcut("⌘X").into(),
+                menu_item("Copy").shortcut("⌘C").into(),
+                menu_item("Paste").shortcut("⌘V").into(),
+            ]),
+            menu_bar_item("View", vec![
+                menu_item("Sidebar").checked(true).into(),
+                menu_item("Toolbar").checked(true).into(),
+                menu_item("Status Bar").checked(false).into(),
+                menu_separator(),
+                menu_item("Zoom In").shortcut("⌘+").into(),
+                menu_item("Zoom Out").shortcut("⌘-").into(),
+            ]),
+            menu_bar_item("Help", vec![
+                menu_item("Documentation").into(),
+                menu_item("Release Notes").into(),
+                menu_separator(),
+                menu_item("About").into(),
+            ]),
+        ])
+        .theme(theme)
+        .build();
+
+        // --- Standalone Menu section ---
+        let menu_label = label("Standalone Menu")
+            .font_size(16.0)
+            .color(tc.text)
+            .build();
+
+        let standalone = menu(vec![
+            menu_section("Edit"),
+            menu_item("Undo").shortcut("⌘Z").into(),
+            menu_item("Redo").shortcut("⇧⌘Z").disabled(true).into(),
+            menu_separator(),
+            menu_section("Format"),
+            menu_item("Bold").shortcut("⌘B").checked(true).into(),
+            menu_item("Italic").shortcut("⌘I").checked(false).into(),
+            menu_item("Underline").shortcut("⌘U").checked(false).into(),
+        ])
+        .theme(theme)
+        .selected(Some(3))
+        .build();
+
+        vstack([
+            bar_label,
+            bar_desc,
+            bar,
+            spacer().min(16.0).into(),
+            menu_label,
+            standalone,
+        ])
+        .gap(8.0)
+        .build()
+    }
+
     fn rebuild_ui(&mut self) {
         let view = self.build_ui();
 
@@ -636,7 +723,7 @@ impl ApplicationHandler for App {
 
         let (renderer, window) = pollster::block_on(Renderer::create_window(
             Window::default_attributes()
-                .with_title("Lumina UI \u{2014} Phase 3.9 Widgets Demo")
+                .with_title("Lumina UI \u{2014} Widgets Demo")
                 .with_inner_size(LogicalSize::new(900, 700))
                 .with_min_inner_size(LogicalSize::new(600, 400)),
             event_loop,
@@ -648,13 +735,13 @@ impl ApplicationHandler for App {
         self.start_time = Instant::now();
         self.rebuild_ui();
 
-        println!("Lumina UI \u{2014} Phase 3.9 Widgets Demo");
-        println!("===================================");
+        println!("Lumina UI \u{2014} Widgets Demo");
+        println!("=============================");
         println!();
         println!("Controls:");
         println!("  Click tabs/buttons to interact");
         println!("  D: Toggle dark/light mode");
-        println!("  1-4: Switch tab panels");
+        println!("  1-5: Switch tab panels");
         println!("  Q/Escape: Quit");
     }
 
@@ -708,6 +795,9 @@ impl ApplicationHandler for App {
                     }
                     PhysicalKey::Code(KeyCode::Digit4) => {
                         self.active_tab.set(3);
+                    }
+                    PhysicalKey::Code(KeyCode::Digit5) => {
+                        self.active_tab.set(4);
                     }
                     _ => {}
                 }
