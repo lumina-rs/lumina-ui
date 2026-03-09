@@ -73,6 +73,8 @@ struct App {
 
     // Theme
     dark_mode: Signal<bool>,
+    manual_theme_override: Signal<bool>,
+    last_system_dark: bool,
 
     // Widget state
     active_tab: Signal<usize>,
@@ -98,6 +100,8 @@ impl App {
             view_tree: None,
 
             dark_mode: Signal::new(ColorScheme::detect().is_dark()),
+            manual_theme_override: Signal::new(false),
+            last_system_dark: ColorScheme::detect().is_dark(),
 
             active_tab: Signal::new(0),
             selected_size: Signal::new(Some(1)),
@@ -141,15 +145,17 @@ impl App {
             .color(tc.text)
             .build();
 
-        let theme_btn_label = if dark { "Light Mode" } else { "Dark Mode" };
+        let theme_btn_label = if dark { "☀ Light Mode" } else { "☾ Dark Mode" };
         let theme_btn = button(theme_btn_label)
             .variant(ButtonVariant::Ghost)
             .theme(&*theme)
             .build()
             .on_click({
                 let dark_mode = self.dark_mode.clone();
+                let manual_override = self.manual_theme_override.clone();
                 move |_: &PointerEvent| {
                     dark_mode.update(|d| *d = !*d);
+                    manual_override.set(true);
                     EventResult::Consume
                 }
             });
@@ -654,7 +660,16 @@ impl ApplicationHandler for App {
 
             // Sync theme with OS light/dark preference
             let system_dark = renderer.color_scheme().is_dark();
-            if self.dark_mode.get_untracked() != system_dark {
+            if system_dark != self.last_system_dark {
+                // System preference actually changed — follow it and clear manual override
+                self.last_system_dark = system_dark;
+                self.manual_theme_override.set(false);
+                self.dark_mode.set(system_dark);
+                self.needs_rebuild = true;
+            } else if !self.manual_theme_override.get_untracked()
+                && self.dark_mode.get_untracked() != system_dark
+            {
+                // No manual override active — stay in sync with system
                 self.dark_mode.set(system_dark);
                 self.needs_rebuild = true;
             }
@@ -675,6 +690,7 @@ impl ApplicationHandler for App {
                     }
                     PhysicalKey::Code(KeyCode::KeyD) => {
                         self.dark_mode.update(|d| *d = !*d);
+                        self.manual_theme_override.set(true);
                         self.needs_rebuild = true;
                     }
                     PhysicalKey::Code(KeyCode::Digit1) => {
