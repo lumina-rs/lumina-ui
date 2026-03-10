@@ -6,6 +6,7 @@
 //! - Auto-hiding scrollbar with fade animation
 //! - Keyboard navigation (arrows, Page Up/Down, Home/End)
 //! - Dark/light theme support
+//! - **Overscroll modes**: Bounce (rubber-band), Clamp (hard stop), Glow (edge glow)
 //!
 //! # Controls
 //!
@@ -13,6 +14,7 @@
 //! - **Arrow Up/Down**: Scroll by line
 //! - **Page Up/Down**: Scroll by page
 //! - **Home/End**: Jump to top/bottom
+//! - **O**: Cycle overscroll mode (Bounce → Clamp → Glow)
 //! - **D**: Toggle dark mode
 //! - **Q**: Quit
 
@@ -23,7 +25,7 @@ use lumina::{Engine, Renderer, Signal, Style, View, ViewTree};
 use lumina_ui::layout::{label, spacer, vstack};
 use lumina_ui::{
     apply_scroll_offset, apply_scroll_offset_current, frosted_palette, obsidian_palette,
-    scroll_view, FrostedTheme, ObsidianTheme, ScrollController,
+    scroll_view, FrostedTheme, ObsidianTheme, ScrollController, ScrollOverscroll,
 };
 
 use winit::application::ApplicationHandler;
@@ -47,6 +49,7 @@ struct App {
 
     // Other reactive state
     dark_mode: Signal<bool>,
+    overscroll_mode: ScrollOverscroll,
 
     // Timing
     start_time: Instant,
@@ -65,9 +68,27 @@ impl App {
             view_tree: None,
             scroll: ScrollController::new(VIEWPORT_HEIGHT, CONTENT_HEIGHT),
             dark_mode: Signal::new(true),
+            overscroll_mode: ScrollOverscroll::Bounce,
             start_time: Instant::now(),
             rebuild_count: 0,
             dark_mode_changed: false,
+        }
+    }
+
+    fn cycle_overscroll(&mut self) {
+        self.overscroll_mode = match self.overscroll_mode {
+            ScrollOverscroll::Bounce => ScrollOverscroll::Clamp,
+            ScrollOverscroll::Clamp => ScrollOverscroll::Glow,
+            ScrollOverscroll::Glow => ScrollOverscroll::Bounce,
+        };
+        self.scroll.set_overscroll_mode(self.overscroll_mode);
+    }
+
+    fn overscroll_label(&self) -> &'static str {
+        match self.overscroll_mode {
+            ScrollOverscroll::Bounce => "Bounce (macOS/iOS rubber-band)",
+            ScrollOverscroll::Clamp => "Clamp (hard stop at edges)",
+            ScrollOverscroll::Glow => "Glow (Android-style edge glow)",
         }
     }
 
@@ -124,6 +145,7 @@ impl App {
         let scrollable = scroll_view(content)
             .controller(&self.scroll)
             .theme(&*theme)
+            .overscroll(self.overscroll_mode)
             .build();
 
         // Stats display
@@ -149,6 +171,11 @@ impl App {
         .color(text_secondary)
         .build();
 
+        let overscroll_info = label(&format!("Overscroll: {}", self.overscroll_label()))
+            .font_size(13.0)
+            .color(text_secondary)
+            .build();
+
         let rebuild_info = label(&format!("Rebuilds: {}", self.rebuild_count))
             .font_size(13.0)
             .color(text_secondary)
@@ -159,7 +186,7 @@ impl App {
                 .font_size(12.0)
                 .color(text_secondary)
                 .build(),
-            label("Home/End: Jump to top/bottom | D: Dark mode | Q: Quit")
+            label("Home/End: Jump to top/bottom | O: Cycle overscroll | D: Dark mode | Q: Quit")
                 .font_size(12.0)
                 .color(text_secondary)
                 .build(),
@@ -180,6 +207,7 @@ impl App {
         let content = vstack([
             title,
             stats,
+            overscroll_info,
             rebuild_info,
             spacer().min(8.0).into(),
             scroll_container,
@@ -246,7 +274,7 @@ impl ApplicationHandler for App {
         self.start_time = Instant::now();
         self.rebuild_ui();
 
-        println!("ScrollView Demo - Press D for dark mode, Q to quit");
+        println!("ScrollView Demo - Press O to cycle overscroll mode, D for dark mode, Q to quit");
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
@@ -265,6 +293,10 @@ impl ApplicationHandler for App {
                         PhysicalKey::Code(KeyCode::KeyD) => {
                             self.dark_mode.update(|d| *d = !*d);
                             self.dark_mode_changed = true;
+                        }
+                        PhysicalKey::Code(KeyCode::KeyO) => {
+                            self.cycle_overscroll();
+                            self.dark_mode_changed = true; // triggers rebuild
                         }
                         _ => {}
                     }
@@ -322,6 +354,8 @@ impl ApplicationHandler for App {
 
                 let alpha = self.engine.interpolation_alpha();
                 let time = self.start_time.elapsed().as_secs_f32();
+                let (w, h) = renderer.size();
+                let _ = renderer.layout_view_tree(tree, w as f32, h as f32);
                 let _ = renderer
                     .frame(clear_color, time)
                     .map(|frame| frame.animated_clipped_view_tree(tree, alpha).present());

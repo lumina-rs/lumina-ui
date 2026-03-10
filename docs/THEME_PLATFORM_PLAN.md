@@ -20,23 +20,23 @@ This document tracks the work needed in **Lumina** and **lumina-ui** to make all
 | `ElevationStyle::Tonal` | **Needs impl** | lumina-ui: `tonal_surface()` utility |
 | `ElevationStyle::Blur` | **Ready** | Nothing — `Style::backdrop()` |
 | `ElevationStyle::Flat` | **Ready** | Nothing — omit shadow/blur |
-| `ScrollOverscroll::Bounce` | **Partial** | lumina-ui: already works for scroll_view/list |
-| `ScrollOverscroll::Glow` | **Blocked** | lumina-ui: edge glow overlay in scroll widgets |
-| `ScrollOverscroll::Clamp` | **Blocked** | lumina-ui: clamp mode in scroll widgets |
+| `ScrollOverscroll::Bounce` | **Ready** | Nothing — already works for scroll_view/list |
+| `ScrollOverscroll::Glow` | **Ready** | Nothing — implemented with gradient overlays |
+| `ScrollOverscroll::Clamp` | **Ready** | Nothing — hard stop at boundaries |
 | `ButtonOrder` | **Ready** | Nothing — reorder children vec |
 | `SeparatorStyle::FullWidth` | **Ready** | Nothing — full-width divider view |
 | `SeparatorStyle::Inset` | **Ready** | Nothing — `Style::margin_left()` |
 | `SeparatorStyle::None` | **Ready** | Nothing — omit divider |
 | `TextFieldVariant::Outlined` | **Ready** | Nothing — `Style::border()` |
-| `TextFieldVariant::Underlined` | **Blocked** | Lumina: per-edge borders |
+| `TextFieldVariant::Underlined` | **Ready** | Nothing — `Style::border_bottom()` landed in Lumina cc17d14 |
 | `TextFieldVariant::Filled` | **Ready** | Nothing — background with no border |
-| `TypeScale` (weights) | **Blocked** | Lumina: font weight on simple text |
+| `TypeScale` (weights) | **Ready** | Nothing — `View::text_weight()` / `text_bold()` landed in Lumina |
 | `MotionProfile` | **Ready** | Nothing — `Transition::spring(stiffness, damping)` |
 | `FocusIndicatorStyle::Ring` | **Ready** | Nothing — existing focus ring rendering |
 | `FocusIndicatorStyle::Underline` | **Needs impl** | lumina-ui: underline focus rendering in widgets |
 | `ButtonTheme::gradient_strength` | **Needs impl** | lumina-ui: vertical gradient on button backgrounds |
 
-**Summary**: 20/29 ready, 1 partial, 4 blocked on Lumina, 4 blocked on lumina-ui.
+**Summary**: 25/29 ready, 0 partial, 0 blocked on Lumina, 4 need lumina-ui impl.
 
 ---
 
@@ -145,64 +145,25 @@ This should be implemented as part of the ripple work item since the shader and 
 
 ---
 
-### 2. Font Weight on Simple Text
+### 2. Font Weight on Simple Text — DONE ✓
 
-**Priority**: High
-**Scope**: ~30 lines across 2 files
-**Branch**: `feature/text-weight`
+**Landed**: Lumina `617caac` on `main` (merged from `feature/text-weight`)
 
-Simple text (`View::text("hello")`) currently has no way to set font weight. The `TextContent` struct lacks a weight field, even though the cosmic-text backend fully supports all 9 weights and rich text (`SpanStyle`) already exposes them.
+Added `weight: Option<FontWeight>` to `TextContent` and threaded it through the full rendering pipeline: `TextContent` → `PositionedText` → `QueuedText` → `TextRenderer` → cosmic-text `Attrs::weight()`. Buffer cache key includes font weight for correct caching.
 
-#### Current state
+**New public API:**
+- `TextContent::weight()` / `bold()`
+- `View::text_weight(FontWeight)` / `text_bold()`
+- `TextBuilder::font_weight(u16)` (compositor API)
+- `TextRenderer::create_buffer_family_weight()` / `create_buffer_with_width_family_weight()`
 
-- `TextContent` has: `text`, `font_size`, `line_height`, `color`, `align`, `valign`, `overflow`, `shadow`, `outline`, `font_family`
-- `SpanStyle` (rich text) has: `weight: Option<FontWeight>` — works correctly
-- `FontWeight` enum exists: Thin(100) through Black(900)
-
-#### Implementation
-
-**`text_content.rs`** — Add `weight` field to `TextContent`:
-
-```rust
-pub struct TextContent {
-    // ... existing fields ...
-    /// Font weight (None = Normal/400).
-    pub weight: Option<FontWeight>,
-}
-```
-
-**`view.rs`** — Add builder method:
-
-```rust
-/// Sets the font weight for this view's text content.
-pub fn text_weight(mut self, weight: FontWeight) -> Self {
-    self.ensure_text().weight = Some(weight);
-    self
-}
-
-/// Shorthand for `.text_weight(FontWeight::Bold)`.
-pub fn text_bold(mut self) -> Self {
-    self.ensure_text().weight = Some(FontWeight::Bold);
-    self
-}
-```
-
-**`text/renderer.rs`** — Pass weight to cosmic-text buffer creation (it already accepts `FontWeight` for rich text; same path for simple text).
-
-#### Testing
-
-- Unit test: `View::new().text("Bold").text_weight(FontWeight::Bold)` sets weight correctly
-- Visual test: render Normal vs Bold side by side, golden image comparison
+**Visual demo:** `cargo run --example text_demo` shows Thin→Black weight samples.
 
 ---
 
-### 3. Per-Edge Borders
+### 3. Per-Edge Borders — DONE ✓
 
-**Priority**: Medium
-**Scope**: ~60 lines across 2 files
-**Branch**: `feature/per-edge-borders`
-
-Currently `Style::border(width, color)` applies a uniform border on all four edges. There is no `border_bottom()`, `border_top()`, etc. This blocks `TextFieldVariant::Underlined` (Fluent/Windows style input with only a bottom border).
+**Landed**: Lumina `cc17d14` on `main` (merged from `feature/per-edge-borders`)
 
 #### Current state
 
@@ -396,13 +357,13 @@ When `FocusRingTheme::style` is `FocusIndicatorStyle::Underline`, the focus indi
 
 ```
 Phase A — Lumina prerequisites (unblocks theme properties)
-  1. Font weight on simple text         [~30 lines, high priority]
-  2. Per-edge borders                    [~60 lines, medium priority]
-  3. Ripple + reveal effect system       [~180 lines, high priority]
+  1. Font weight on simple text         [DONE ✓ — Lumina 617caac]
+  2. Per-edge borders                    [DONE ✓ — Lumina cc17d14]
+  3. Ripple + reveal effect system       [DONE ✓ — Lumina 636e957]
 
 Phase B — lumina-ui scroll modes
-  4. ScrollOverscroll::Clamp             [~20 lines]
-  5. ScrollOverscroll::Glow              [~60 lines]
+  4. ScrollOverscroll::Clamp             [DONE ✓]
+  5. ScrollOverscroll::Glow              [DONE ✓]
 
 Phase C — lumina-ui utilities
   6. tonal_surface() helper              [~15 lines]
@@ -445,7 +406,7 @@ After all phases complete, every variant of every theme property should be demon
 - [ ] `TextFieldVariant::Outlined` — bordered input (existing)
 - [ ] `TextFieldVariant::Underlined` — bottom-border-only input
 - [ ] `TextFieldVariant::Filled` — filled background input
-- [ ] `TypeScale` — heading in semibold, body in regular, label in medium
+- [x] `TypeScale` — heading in semibold, body in regular, label in medium
 - [ ] `MotionProfile` — snappy (0.15s) vs gentle (0.4s) spring transitions
 - [ ] `FocusIndicatorStyle::Ring` — outline ring around focused element (existing)
 - [ ] `FocusIndicatorStyle::Underline` — bottom line under focused element (KDE Breeze)

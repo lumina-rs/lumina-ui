@@ -35,12 +35,12 @@
 //!     .build();
 //! ```
 
-use lumina::{EventResult, Key, KeyEvent, Overflow, Position, Signal, Style, View};
+use lumina::{Color, EventResult, Key, KeyEvent, Overflow, Position, Signal, Style, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::Theme;
+use crate::theme::{ScrollOverscroll, Theme};
 use crate::widgets::list::{
     scrollbar_view, ScrollAxis, ScrollbarConfig, ScrollbarState, ScrollController, ScrollState,
 };
@@ -51,6 +51,10 @@ use crate::widgets::list::{
 
 const DEFAULT_VIEWPORT_HEIGHT: f32 = 300.0;
 const DEFAULT_VIEWPORT_WIDTH: f32 = 300.0;
+/// Default glow color for Android-style overscroll.
+const DEFAULT_GLOW_COLOR: Color = Color::new(0.6, 0.6, 0.6, 0.7);
+/// Height of the glow gradient overlay as a fraction of the viewport.
+const GLOW_HEIGHT_FRACTION: f32 = 0.2;
 
 // =============================================================================
 // ScrollView Builder
@@ -72,6 +76,8 @@ pub struct ScrollViewBuilder {
     scrollbar_config: ScrollbarConfig,
     show_scrollbar: bool,
     is_dark: bool,
+    overscroll_mode: ScrollOverscroll,
+    glow_color: Color,
 }
 
 impl ScrollViewBuilder {
@@ -89,6 +95,8 @@ impl ScrollViewBuilder {
             scrollbar_config: ScrollbarConfig::light(),
             show_scrollbar: true,
             is_dark: false,
+            overscroll_mode: ScrollOverscroll::default(),
+            glow_color: DEFAULT_GLOW_COLOR,
         }
     }
 
@@ -196,6 +204,19 @@ impl ScrollViewBuilder {
         self.scrollbar_config = ScrollbarConfig::from_theme(theme);
         let bg = theme.colors().background;
         self.is_dark = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b < 0.5;
+        self.overscroll_mode = theme.scroll_overscroll();
+        self
+    }
+
+    /// Sets the overscroll behavior directly.
+    pub fn overscroll(mut self, mode: ScrollOverscroll) -> Self {
+        self.overscroll_mode = mode;
+        self
+    }
+
+    /// Sets the glow color for `ScrollOverscroll::Glow` mode.
+    pub fn glow_color(mut self, color: Color) -> Self {
+        self.glow_color = color;
         self
     }
 
@@ -222,9 +243,28 @@ impl ScrollViewBuilder {
     /// positions at render time. This allows efficient scrolling without rebuilding
     /// the entire ViewTree.
     pub fn build(self) -> View {
+        // Ensure the scroll state has the correct overscroll mode
+        if let Some(ref scroll_signal) = self.scroll {
+            let mut state = scroll_signal.get();
+            if state.overscroll_mode() != self.overscroll_mode {
+                state.set_overscroll_mode(self.overscroll_mode);
+                scroll_signal.set(state);
+            }
+        }
+
         let scroll_state = self.scroll.as_ref().map(|s| s.get());
         let scroll_offset = scroll_state.as_ref().map(|s| s.offset()).unwrap_or(0.0);
         let scroll_offset_x = scroll_state.as_ref().map(|s| s.offset_x()).unwrap_or(0.0);
+
+        // Read glow intensities for overlay rendering
+        let (glow_top, glow_bottom) = scroll_state
+            .as_ref()
+            .map(|s| s.glow_vertical())
+            .unwrap_or((0.0, 0.0));
+        let (glow_left, glow_right) = scroll_state
+            .as_ref()
+            .map(|s| s.glow_horizontal())
+            .unwrap_or((0.0, 0.0));
         let viewport_height = self.viewport_height;
         let viewport_width = self.viewport_width;
         let content_height = self.content_height;
@@ -394,6 +434,89 @@ impl ScrollViewBuilder {
         #[cfg(feature = "a11y")]
         {
             outer = outer.role(Role::Group).label("Scrollable region");
+        }
+
+        // Add glow overlays for Glow overscroll mode
+        if self.overscroll_mode == ScrollOverscroll::Glow {
+            let glow_color = self.glow_color;
+
+            // Vertical glow (top/bottom)
+            if matches!(axis, ScrollAxis::Vertical | ScrollAxis::Both) {
+                let glow_h = viewport_height * GLOW_HEIGHT_FRACTION;
+
+                if glow_top > 0.0 {
+                    outer = outer.child(
+                        View::new()
+                            .key("glow-top")
+                            .style(
+                                Style::new()
+                                    .position(Position::Absolute)
+                                    .top(0.0)
+                                    .left(0.0)
+                                    .right(0.0)
+                                    .height(glow_h)
+                                    .gradient(glow_color.with_alpha(glow_color.a * glow_top), Color::TRANSPARENT)
+                                    .gradient_angle_degrees(90.0)
+                                    .pointer_events(false),
+                            ),
+                    );
+                }
+                if glow_bottom > 0.0 {
+                    outer = outer.child(
+                        View::new()
+                            .key("glow-bottom")
+                            .style(
+                                Style::new()
+                                    .position(Position::Absolute)
+                                    .bottom(0.0)
+                                    .left(0.0)
+                                    .right(0.0)
+                                    .height(glow_h)
+                                    .gradient(Color::TRANSPARENT, glow_color.with_alpha(glow_color.a * glow_bottom))
+                                    .gradient_angle_degrees(90.0)
+                                    .pointer_events(false),
+                            ),
+                    );
+                }
+            }
+
+            // Horizontal glow (left/right)
+            if matches!(axis, ScrollAxis::Horizontal | ScrollAxis::Both) {
+                let glow_w = viewport_width * GLOW_HEIGHT_FRACTION;
+
+                if glow_left > 0.0 {
+                    outer = outer.child(
+                        View::new()
+                            .key("glow-left")
+                            .style(
+                                Style::new()
+                                    .position(Position::Absolute)
+                                    .top(0.0)
+                                    .left(0.0)
+                                    .bottom(0.0)
+                                    .width(glow_w)
+                                    .gradient(glow_color.with_alpha(glow_color.a * glow_left), Color::TRANSPARENT)
+                                    .pointer_events(false),
+                            ),
+                    );
+                }
+                if glow_right > 0.0 {
+                    outer = outer.child(
+                        View::new()
+                            .key("glow-right")
+                            .style(
+                                Style::new()
+                                    .position(Position::Absolute)
+                                    .top(0.0)
+                                    .right(0.0)
+                                    .bottom(0.0)
+                                    .width(glow_w)
+                                    .gradient(Color::TRANSPARENT, glow_color.with_alpha(glow_color.a * glow_right))
+                                    .pointer_events(false),
+                            ),
+                    );
+                }
+            }
         }
 
         // Add scrollbar(s) if enabled

@@ -50,7 +50,7 @@ use lumina::{
 #[cfg(feature = "a11y")]
 use lumina::{AccessibilityAttrs, Role};
 
-use crate::theme::{frosted_palette, obsidian_palette, Theme};
+use crate::theme::{frosted_palette, obsidian_palette, ScrollOverscroll, Theme};
 
 // =============================================================================
 // Scrollbar State
@@ -638,6 +638,14 @@ pub const DECELERATION_FAST: f32 = 0.99;
 /// From Apple's UIScrollView implementation.
 pub const RUBBER_BAND_COEFFICIENT: f32 = 0.55;
 
+/// Sensitivity multiplier for edge glow intensity.
+/// Higher = glow appears faster from small overscroll amounts.
+const GLOW_SENSITIVITY: f32 = 4.0;
+
+/// Exponential decay rate for edge glow (per second).
+/// Higher = faster fade. At 8.0, full decay ≈ 0.6s (matches Android EdgeEffect recede).
+const GLOW_DECAY_RATE: f32 = 8.0;
+
 /// Time window for velocity estimation (seconds).
 /// Only samples within this window contribute to velocity calculation.
 pub const VELOCITY_WINDOW: f32 = 0.1; // 100ms
@@ -702,6 +710,10 @@ struct AxisState {
     start_time: Instant,
     /// Target offset for animated scroll-to (None = no animation in progress).
     scroll_target: Option<f32>,
+    /// Glow intensity at the start edge (top/left), 0.0–1.0.
+    glow_start: f32,
+    /// Glow intensity at the end edge (bottom/right), 0.0–1.0.
+    glow_end: f32,
 }
 
 impl Default for AxisState {
@@ -715,6 +727,8 @@ impl Default for AxisState {
             last_input_time: 0.0,
             start_time: Instant::now(),
             scroll_target: None,
+            glow_start: 0.0,
+            glow_end: 0.0,
         }
     }
 }
@@ -738,63 +752,95 @@ impl AxisState {
 
     /// Records a scroll delta sample and applies it directly to position.
     ///
-    /// When overscrolling (past bounds), applies iOS-style rubber-band resistance
-    /// using the formula: resistance = (d * c) / (d + c * |overscroll|)
-    /// where d = viewport dimension, c = 0.55
+    /// When overscrolling (past bounds), behavior depends on `overscroll_mode`:
+    /// - **Bounce**: iOS-style rubber-band resistance
+    /// - **Clamp**: Hard stop at boundaries
+    /// - **Glow**: Hard stop + tracks glow intensity for edge overlay
     ///
     /// # Arguments
     /// * `delta` - Scroll delta in pixels
     /// * `precise` - Whether this is a precise (trackpad) event
     /// * `max_scroll` - Maximum scroll offset (content_size - viewport_size)
     /// * `viewport_size` - Size of the viewport for rubber-band calculation
+    /// * `overscroll_mode` - How to handle overscroll
     ///
     /// For trackpad events, the OS provides momentum scrolling, so we don't
     /// estimate velocity or apply our own momentum. For mouse wheel events,
     /// we estimate velocity for custom momentum physics.
-    fn apply_delta(&mut self, delta: f32, precise: bool, max_scroll: f32, viewport_size: f32) {
+    fn apply_delta(
+        &mut self,
+        delta: f32,
+        precise: bool,
+        max_scroll: f32,
+        viewport_size: f32,
+        overscroll_mode: ScrollOverscroll,
+    ) {
         // User interaction cancels any in-progress animated scroll
         self.scroll_target = None;
         let now = self.current_time();
 
-        // Calculate overscroll amount (negative = past top, positive = past bottom)
-        let overscroll = if self.offset < 0.0 {
-            self.offset // negative
-        } else if self.offset > max_scroll {
-            self.offset - max_scroll // positive
-        } else {
-            0.0
-        };
+        match overscroll_mode {
+            ScrollOverscroll::Bounce => {
+                // Calculate overscroll amount (negative = past top, positive = past bottom)
+                let overscroll = if self.offset < 0.0 {
+                    self.offset // negative
+                } else if self.offset > max_scroll {
+                    self.offset - max_scroll // positive
+                } else {
+                    0.0
+                };
 
-        // Apply rubber-band resistance when overscrolling
-        let effective_delta = if overscroll.abs() > 0.001 {
-            // iOS rubber-band formula: resistance = (d * c) / (d + c * |x|)
-            // where d = viewport dimension, c = 0.55, x = overscroll distance
-            let d = viewport_size;
-            let c = RUBBER_BAND_COEFFICIENT;
-            let x = overscroll.abs();
-            let resistance = (d * c) / (d + c * x);
-            delta * resistance
-        } else if (self.offset + delta < 0.0 && delta < 0.0)
-            || (self.offset + delta > max_scroll && delta > 0.0)
-        {
-            // About to enter overscroll - apply partial resistance
-            // Split delta into in-bounds and out-of-bounds portions
-            let in_bounds_delta = if delta < 0.0 {
-                -self.offset.min(0.0).abs().min((-delta).max(0.0))
-            } else {
-                (max_scroll - self.offset).max(0.0).min(delta)
-            };
-            let out_of_bounds_delta = delta - in_bounds_delta;
+                // Apply rubber-band resistance when overscrolling
+                let effective_delta = if overscroll.abs() > 0.001 {
+                    // iOS rubber-band formula: resistance = (d * c) / (d + c * |x|)
+                    // where d = viewport dimension, c = 0.55, x = overscroll distance
+                    let d = viewport_size;
+                    let c = RUBBER_BAND_COEFFICIENT;
+                    let x = overscroll.abs();
+                    let resistance = (d * c) / (d + c * x);
+                    delta * resistance
+                } else if (self.offset + delta < 0.0 && delta < 0.0)
+                    || (self.offset + delta > max_scroll && delta > 0.0)
+                {
+                    // About to enter overscroll - apply partial resistance
+                    // Split delta into in-bounds and out-of-bounds portions
+                    let in_bounds_delta = if delta < 0.0 {
+                        -self.offset.min(0.0).abs().min((-delta).max(0.0))
+                    } else {
+                        (max_scroll - self.offset).max(0.0).min(delta)
+                    };
+                    let out_of_bounds_delta = delta - in_bounds_delta;
 
-            // Apply resistance only to out-of-bounds portion
-            // At the edge, resistance starts at c (0.55) - same as iOS
-            in_bounds_delta + out_of_bounds_delta * RUBBER_BAND_COEFFICIENT
-        } else {
-            delta
-        };
+                    // Apply resistance only to out-of-bounds portion
+                    // At the edge, resistance starts at c (0.55) - same as iOS
+                    in_bounds_delta + out_of_bounds_delta * RUBBER_BAND_COEFFICIENT
+                } else {
+                    delta
+                };
 
-        // Apply delta to position
-        self.offset += effective_delta;
+                self.offset += effective_delta;
+            }
+            ScrollOverscroll::Clamp => {
+                self.offset = (self.offset + delta).clamp(0.0, max_scroll);
+            }
+            ScrollOverscroll::Glow => {
+                let new_offset = self.offset + delta;
+                // Track glow from attempted overscroll
+                if new_offset < 0.0 {
+                    let overscroll_amount = -new_offset;
+                    self.glow_start = (self.glow_start
+                        + overscroll_amount * GLOW_SENSITIVITY / viewport_size)
+                        .min(1.0);
+                } else if new_offset > max_scroll && max_scroll > 0.0 {
+                    let overscroll_amount = new_offset - max_scroll;
+                    self.glow_end = (self.glow_end
+                        + overscroll_amount * GLOW_SENSITIVITY / viewport_size)
+                        .min(1.0);
+                }
+                self.offset = new_offset.clamp(0.0, max_scroll);
+            }
+        }
+
         self.last_input_time = now;
 
         if precise {
@@ -872,6 +918,7 @@ impl AxisState {
         content_size: f32,
         viewport_size: f32,
         deceleration_rate: f32,
+        overscroll_mode: ScrollOverscroll,
     ) {
         let now = self.current_time();
         let max_scroll = (content_size - viewport_size).max(0.0);
@@ -879,6 +926,19 @@ impl AxisState {
 
         // Calculate actual dt from real time (more accurate than passed dt)
         let dt = 1.0 / 240.0; // Fixed physics rate for now
+
+        // Decay glow intensity (exponential: half-life ≈ 0.35s)
+        if overscroll_mode == ScrollOverscroll::Glow {
+            let glow_decay = (-dt * GLOW_DECAY_RATE).exp();
+            self.glow_start *= glow_decay;
+            self.glow_end *= glow_decay;
+            if self.glow_start < 0.01 {
+                self.glow_start = 0.0;
+            }
+            if self.glow_end < 0.01 {
+                self.glow_end = 0.0;
+            }
+        }
 
         // Animated scroll-to target takes priority over everything else
         if let Some(target) = self.scroll_target {
@@ -896,35 +956,69 @@ impl AxisState {
             return;
         }
 
-        // Check if we're past bounds (for rubber-banding)
-        let bounce_target = if self.offset < 0.0 {
-            Some(0.0)
-        } else if self.offset > max_scroll {
-            Some(max_scroll)
-        } else {
-            None
-        };
+        match overscroll_mode {
+            ScrollOverscroll::Bounce => {
+                // Check if we're past bounds (for rubber-banding)
+                let bounce_target = if self.offset < 0.0 {
+                    Some(0.0)
+                } else if self.offset > max_scroll {
+                    Some(max_scroll)
+                } else {
+                    None
+                };
 
-        if let Some(target) = bounce_target {
-            // Use spring for smooth bounce-back
-            // In spring_step, damping is a RATIO (1.0 = critically damped)
-            // stiffness controls response time: stiffness = (2π / response)²
-            // For ~0.15s response: stiffness ≈ 1750, damping = 1.0 (critically damped)
-            (self.offset, self.velocity) =
-                spring_step(self.offset, self.velocity, target, 1750.0, 1.0, dt);
-        } else if time_since_input > INPUT_GRACE_PERIOD {
-            // Momentum phase: apply Apple's deceleration
-            // v(t) = v₀ × rate^(t_milliseconds)
-            // For dt seconds: v *= rate^(dt * 1000)
-            let decay = deceleration_rate.powf(dt * 1000.0);
-            self.velocity *= decay;
+                if let Some(target) = bounce_target {
+                    // Use spring for smooth bounce-back
+                    // stiffness = (2π / response)², for ~0.15s response: ≈ 1750
+                    (self.offset, self.velocity) =
+                        spring_step(self.offset, self.velocity, target, 1750.0, 1.0, dt);
+                } else if time_since_input > INPUT_GRACE_PERIOD {
+                    // Momentum phase: apply Apple's deceleration
+                    let decay = deceleration_rate.powf(dt * 1000.0);
+                    self.velocity *= decay;
+                    self.offset += self.velocity * dt;
 
-            // Apply velocity to position
-            self.offset += self.velocity * dt;
+                    if self.velocity.abs() < VELOCITY_THRESHOLD {
+                        self.velocity = 0.0;
+                    }
+                }
+            }
+            ScrollOverscroll::Clamp | ScrollOverscroll::Glow => {
+                if time_since_input > INPUT_GRACE_PERIOD {
+                    // Momentum phase: apply deceleration
+                    let decay = deceleration_rate.powf(dt * 1000.0);
+                    self.velocity *= decay;
+                    self.offset += self.velocity * dt;
 
-            // Stop when negligible
-            if self.velocity.abs() < VELOCITY_THRESHOLD {
-                self.velocity = 0.0;
+                    // Glow: momentum hitting the edge creates a glow burst
+                    if overscroll_mode == ScrollOverscroll::Glow {
+                        if self.offset <= 0.0 && self.velocity < -VELOCITY_THRESHOLD {
+                            self.glow_start = (self.glow_start
+                                + self.velocity.abs() * dt * GLOW_SENSITIVITY
+                                    / viewport_size)
+                                .min(1.0);
+                        }
+                        if self.offset >= max_scroll && self.velocity > VELOCITY_THRESHOLD {
+                            self.glow_end = (self.glow_end
+                                + self.velocity.abs() * dt * GLOW_SENSITIVITY
+                                    / viewport_size)
+                                .min(1.0);
+                        }
+                    }
+
+                    // Clamp to bounds and stop velocity at edges
+                    if self.offset < 0.0 {
+                        self.offset = 0.0;
+                        self.velocity = 0.0;
+                    } else if self.offset > max_scroll {
+                        self.offset = max_scroll;
+                        self.velocity = 0.0;
+                    }
+
+                    if self.velocity.abs() < VELOCITY_THRESHOLD {
+                        self.velocity = 0.0;
+                    }
+                }
             }
         }
         // During grace period: no momentum applied, position already updated by apply_delta
@@ -941,7 +1035,7 @@ impl AxisState {
 /// - Deltas are applied directly to position
 /// - Velocity is estimated from the rate of incoming deltas
 /// - When input stops, momentum is simulated using Apple's deceleration constants
-/// - Overscroll uses spring physics for smooth bounce-back
+/// - Overscroll behavior depends on the mode (bounce, clamp, or glow)
 ///
 /// Supports both vertical and horizontal scrolling.
 #[derive(Debug, Clone)]
@@ -960,6 +1054,8 @@ pub struct ScrollState {
     content_width: f32,
     /// Viewport width for rubber-band calculation.
     viewport_width: f32,
+    /// Overscroll behavior (bounce, clamp, glow).
+    overscroll_mode: ScrollOverscroll,
 }
 
 impl Default for ScrollState {
@@ -970,13 +1066,20 @@ impl Default for ScrollState {
 
 impl PartialEq for ScrollState {
     fn eq(&self, other: &Self) -> bool {
-        // Compare only the observable state, not internal timing/samples
-        (self.vertical.offset - other.vertical.offset).abs() < 0.001
+        // Compare observable state and configuration, not internal timing/samples.
+        // overscroll_mode MUST be compared — Signal::set() skips updates when PartialEq
+        // returns true, so omitting it would silently drop mode changes.
+        self.overscroll_mode == other.overscroll_mode
+            && (self.vertical.offset - other.vertical.offset).abs() < 0.001
             && (self.vertical.velocity - other.vertical.velocity).abs() < 0.1
             && (self.horizontal.offset - other.horizontal.offset).abs() < 0.001
             && (self.horizontal.velocity - other.horizontal.velocity).abs() < 0.1
             && self.vertical.scroll_target == other.vertical.scroll_target
             && self.horizontal.scroll_target == other.horizontal.scroll_target
+            && (self.vertical.glow_start - other.vertical.glow_start).abs() < 0.001
+            && (self.vertical.glow_end - other.vertical.glow_end).abs() < 0.001
+            && (self.horizontal.glow_start - other.horizontal.glow_start).abs() < 0.001
+            && (self.horizontal.glow_end - other.horizontal.glow_end).abs() < 0.001
     }
 }
 
@@ -991,6 +1094,7 @@ impl ScrollState {
             viewport_height: 0.0,
             content_width: 0.0,
             viewport_width: 0.0,
+            overscroll_mode: ScrollOverscroll::default(),
         }
     }
 
@@ -1004,6 +1108,7 @@ impl ScrollState {
             viewport_height: 0.0,
             content_width: 0.0,
             viewport_width: 0.0,
+            overscroll_mode: ScrollOverscroll::default(),
         }
     }
 
@@ -1017,6 +1122,7 @@ impl ScrollState {
             viewport_height: 0.0,
             content_width: 0.0,
             viewport_width: 0.0,
+            overscroll_mode: ScrollOverscroll::default(),
         }
     }
 
@@ -1024,6 +1130,22 @@ impl ScrollState {
     pub fn with_deceleration(mut self, rate: f32) -> Self {
         self.deceleration_rate = rate;
         self
+    }
+
+    /// Sets the overscroll behavior.
+    pub fn with_overscroll(mut self, mode: ScrollOverscroll) -> Self {
+        self.overscroll_mode = mode;
+        self
+    }
+
+    /// Sets the overscroll mode (mutating).
+    pub fn set_overscroll_mode(&mut self, mode: ScrollOverscroll) {
+        self.overscroll_mode = mode;
+    }
+
+    /// Returns the current overscroll mode.
+    pub fn overscroll_mode(&self) -> ScrollOverscroll {
+        self.overscroll_mode
     }
 
     /// Sets the content and viewport dimensions for rubber-band physics.
@@ -1117,19 +1239,29 @@ impl ScrollState {
     /// - Delta is applied to position
     /// - Velocity is estimated for custom momentum physics
     ///
-    /// When scrolling past bounds, rubber-band resistance is applied using
-    /// the dimensions set via `set_bounds()` or `set_vertical_bounds()`.
+    /// When scrolling past bounds, behavior depends on the overscroll mode
+    /// set via `with_overscroll()` or `set_overscroll_mode()`.
     pub fn apply_delta(&mut self, delta: f32, precise: bool) {
         let max_scroll = (self.content_height - self.viewport_height).max(0.0);
-        self.vertical
-            .apply_delta(delta, precise, max_scroll, self.viewport_height);
+        self.vertical.apply_delta(
+            delta,
+            precise,
+            max_scroll,
+            self.viewport_height,
+            self.overscroll_mode,
+        );
     }
 
     /// Applies horizontal scroll delta (from scroll event).
     pub fn apply_delta_x(&mut self, delta: f32, precise: bool) {
         let max_scroll = (self.content_width - self.viewport_width).max(0.0);
-        self.horizontal
-            .apply_delta(delta, precise, max_scroll, self.viewport_width);
+        self.horizontal.apply_delta(
+            delta,
+            precise,
+            max_scroll,
+            self.viewport_width,
+            self.overscroll_mode,
+        );
     }
 
     /// Applies both horizontal and vertical scroll deltas.
@@ -1148,8 +1280,13 @@ impl ScrollState {
     /// * `viewport_height` - Height of visible viewport
     /// * `_friction` - Unused, kept for API compatibility. Use `with_deceleration()` instead.
     pub fn tick(&mut self, dt: f32, content_height: f32, viewport_height: f32, _friction: f32) {
-        self.vertical
-            .tick(dt, content_height, viewport_height, self.deceleration_rate);
+        self.vertical.tick(
+            dt,
+            content_height,
+            viewport_height,
+            self.deceleration_rate,
+            self.overscroll_mode,
+        );
     }
 
     /// Updates both horizontal and vertical scroll positions with momentum physics.
@@ -1164,10 +1301,11 @@ impl ScrollState {
         viewport_height: f32,
         _friction: f32,
     ) {
+        let mode = self.overscroll_mode;
         self.horizontal
-            .tick(dt, content_width, viewport_width, self.deceleration_rate);
+            .tick(dt, content_width, viewport_width, self.deceleration_rate, mode);
         self.vertical
-            .tick(dt, content_height, viewport_height, self.deceleration_rate);
+            .tick(dt, content_height, viewport_height, self.deceleration_rate, mode);
     }
 
     /// Updates horizontal scroll position with momentum physics.
@@ -1178,9 +1316,26 @@ impl ScrollState {
         viewport_width: f32,
         _friction: f32,
     ) {
-        self.horizontal
-            .tick(dt, content_width, viewport_width, self.deceleration_rate
+        self.horizontal.tick(
+            dt,
+            content_width,
+            viewport_width,
+            self.deceleration_rate,
+            self.overscroll_mode,
         );
+    }
+
+    /// Returns the vertical glow intensities (top, bottom) for `ScrollOverscroll::Glow`.
+    ///
+    /// Both values range from 0.0 (no glow) to 1.0 (maximum glow).
+    /// Only meaningful when `overscroll_mode` is `Glow`; always (0, 0) otherwise.
+    pub fn glow_vertical(&self) -> (f32, f32) {
+        (self.vertical.glow_start, self.vertical.glow_end)
+    }
+
+    /// Returns the horizontal glow intensities (left, right) for `ScrollOverscroll::Glow`.
+    pub fn glow_horizontal(&self) -> (f32, f32) {
+        (self.horizontal.glow_start, self.horizontal.glow_end)
     }
 
     /// Scrolls to ensure an item is visible (instant).
@@ -1297,6 +1452,7 @@ pub struct ScrollController {
     prev_hovered: bool,
     prev_hovered_h: bool,
     prev_scrolling: bool,
+    prev_glow_active: bool,
     needs_rebuild: bool,
 }
 
@@ -1327,6 +1483,7 @@ impl ScrollController {
             prev_hovered: false,
             prev_hovered_h: false,
             prev_scrolling: false,
+            prev_glow_active: false,
             needs_rebuild: true, // Initial build needed
         }
     }
@@ -1357,6 +1514,7 @@ impl ScrollController {
             prev_hovered: false,
             prev_hovered_h: false,
             prev_scrolling: false,
+            prev_glow_active: false,
             needs_rebuild: true,
         }
     }
@@ -1394,6 +1552,7 @@ impl ScrollController {
             prev_hovered: false,
             prev_hovered_h: false,
             prev_scrolling: false,
+            prev_glow_active: false,
             needs_rebuild: true,
         }
     }
@@ -1440,6 +1599,13 @@ impl ScrollController {
         self.friction = friction.clamp(0.0, 1.0);
     }
 
+    /// Sets the overscroll behavior on the underlying scroll state.
+    pub fn set_overscroll_mode(&mut self, mode: ScrollOverscroll) {
+        let mut state = self.scroll.get();
+        state.set_overscroll_mode(mode);
+        self.scroll.set(state);
+    }
+
     /// Sets whether the scrollbar auto-hides when inactive.
     pub fn set_auto_hide(&mut self, auto_hide: bool) {
         self.auto_hide_scrollbar = auto_hide;
@@ -1478,6 +1644,16 @@ impl ScrollController {
     /// Returns the current horizontal scroll velocity.
     pub fn velocity_x(&self) -> f32 {
         self.scroll.get().velocity_x()
+    }
+
+    /// Returns the vertical glow intensities (top, bottom) for `ScrollOverscroll::Glow`.
+    pub fn glow_vertical(&self) -> (f32, f32) {
+        self.scroll.get().glow_vertical()
+    }
+
+    /// Returns the horizontal glow intensities (left, right) for `ScrollOverscroll::Glow`.
+    pub fn glow_horizontal(&self) -> (f32, f32) {
+        self.scroll.get().glow_horizontal()
     }
 
     /// Sets the vertical scroll offset directly (stops any momentum).
@@ -1556,6 +1732,8 @@ impl ScrollController {
         let old_offset_x = scroll.offset_x();
         let old_velocity = scroll.velocity();
         let old_velocity_x = scroll.velocity_x();
+        let old_glow_v = scroll.glow_vertical();
+        let old_glow_h = scroll.glow_horizontal();
 
         // Update scroll physics based on axis
         match self.axis {
@@ -1582,7 +1760,13 @@ impl ScrollController {
             || (scroll.velocity() - old_velocity).abs() > 0.1;
         let h_changed = (scroll.offset_x() - old_offset_x).abs() > 0.001
             || (scroll.velocity_x() - old_velocity_x).abs() > 0.1;
-        if v_changed || h_changed {
+        let new_glow_v = scroll.glow_vertical();
+        let new_glow_h = scroll.glow_horizontal();
+        let glow_changed = (new_glow_v.0 - old_glow_v.0).abs() > 0.001
+            || (new_glow_v.1 - old_glow_v.1).abs() > 0.001
+            || (new_glow_h.0 - old_glow_h.0).abs() > 0.001
+            || (new_glow_h.1 - old_glow_h.1).abs() > 0.001;
+        if v_changed || h_changed || glow_changed {
             self.scroll.set(scroll);
         }
 
@@ -1662,6 +1846,17 @@ impl ScrollController {
             self.needs_rebuild = true;
         }
 
+        // Rebuild when glow intensities change (for Glow overscroll mode)
+        let (glow_v_start, glow_v_end) = scroll.glow_vertical();
+        let (glow_h_start, glow_h_end) = scroll.glow_horizontal();
+        let glow_active = glow_v_start > 0.01
+            || glow_v_end > 0.01
+            || glow_h_start > 0.01
+            || glow_h_end > 0.01;
+        if glow_active || self.prev_glow_active {
+            self.needs_rebuild = true;
+        }
+
         // Update previous state
         self.prev_offset = scroll.offset();
         self.prev_offset_x = scroll.offset_x();
@@ -1670,6 +1865,7 @@ impl ScrollController {
         self.prev_hovered = scrollbar.hovered;
         self.prev_hovered_h = scrollbar_h.hovered;
         self.prev_scrolling = is_scrolling;
+        self.prev_glow_active = glow_active;
     }
 
     /// Returns true if the UI needs to be rebuilt.
@@ -1762,6 +1958,10 @@ impl ListThemeColors {
 
 const DEFAULT_ITEM_HEIGHT: f32 = 44.0;
 const DEFAULT_VIEWPORT_HEIGHT: f32 = 300.0;
+/// Default glow color for Android-style overscroll (semi-transparent gray).
+const DEFAULT_GLOW_COLOR: Color = Color::new(0.6, 0.6, 0.6, 0.7);
+/// Height of the glow gradient overlay as a fraction of the viewport.
+const GLOW_HEIGHT_FRACTION: f32 = 0.2;
 
 /// Default scroll sensitivity.
 pub const DEFAULT_SCROLL_SENSITIVITY: f32 = 40.0;
@@ -1795,6 +1995,8 @@ where
     show_scrollbar: bool,
     striped: bool,
     on_activate: Option<Box<dyn Fn(u64) + 'static>>,
+    overscroll_mode: ScrollOverscroll,
+    glow_color: Color,
 }
 
 impl<'a, T, F> ListView<'a, T, F>
@@ -1816,6 +2018,8 @@ where
             show_scrollbar: true,
             striped: false,
             on_activate: None,
+            overscroll_mode: ScrollOverscroll::default(),
+            glow_color: DEFAULT_GLOW_COLOR,
         }
     }
 
@@ -1888,6 +2092,7 @@ where
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = ListThemeColors::from_theme(theme);
         self.scrollbar_config = ScrollbarConfig::from_theme(theme);
+        self.overscroll_mode = theme.scroll_overscroll();
         self
     }
 
@@ -1902,6 +2107,18 @@ where
     pub fn light(mut self) -> Self {
         self.colors = ListThemeColors::frosted();
         self.scrollbar_config = ScrollbarConfig::light();
+        self
+    }
+
+    /// Sets the overscroll behavior directly.
+    pub fn overscroll(mut self, mode: ScrollOverscroll) -> Self {
+        self.overscroll_mode = mode;
+        self
+    }
+
+    /// Sets the glow color for `ScrollOverscroll::Glow` mode.
+    pub fn glow_color(mut self, color: Color) -> Self {
+        self.glow_color = color;
         self
     }
 
@@ -1939,7 +2156,22 @@ where
 
     /// Builds the list View.
     pub fn build(self) -> View {
-        let scroll_offset = self.scroll.as_ref().map(|s| s.get().offset()).unwrap_or(0.0);
+        // Ensure the scroll state has the correct overscroll mode
+        if let Some(ref scroll_signal) = self.scroll {
+            let mut state = scroll_signal.get();
+            if state.overscroll_mode() != self.overscroll_mode {
+                state.set_overscroll_mode(self.overscroll_mode);
+                scroll_signal.set(state);
+            }
+        }
+
+        let scroll_state = self.scroll.as_ref().map(|s| s.get());
+        let scroll_offset = scroll_state.as_ref().map(|s| s.offset()).unwrap_or(0.0);
+        let (glow_top, glow_bottom) = scroll_state
+            .as_ref()
+            .map(|s| s.glow_vertical())
+            .unwrap_or((0.0, 0.0));
+
         let selection_state = self
             .selection
             .as_ref()
@@ -2156,6 +2388,53 @@ where
                 .label(format!("List, {} items", total_items));
         }
 
+        // Add glow overlays for Glow overscroll mode
+        if self.overscroll_mode == ScrollOverscroll::Glow {
+            let glow_color = self.glow_color;
+            let glow_h = viewport_height * GLOW_HEIGHT_FRACTION;
+
+            if glow_top > 0.0 {
+                outer = outer.child(
+                    View::new()
+                        .key("glow-top")
+                        .style(
+                            Style::new()
+                                .position(Position::Absolute)
+                                .top(0.0)
+                                .left(0.0)
+                                .right(0.0)
+                                .height(glow_h)
+                                .gradient(
+                                    glow_color.with_alpha(glow_color.a * glow_top),
+                                    Color::TRANSPARENT,
+                                )
+                                .gradient_angle_degrees(90.0)
+                                .pointer_events(false),
+                        ),
+                );
+            }
+            if glow_bottom > 0.0 {
+                outer = outer.child(
+                    View::new()
+                        .key("glow-bottom")
+                        .style(
+                            Style::new()
+                                .position(Position::Absolute)
+                                .bottom(0.0)
+                                .left(0.0)
+                                .right(0.0)
+                                .height(glow_h)
+                                .gradient(
+                                    Color::TRANSPARENT,
+                                    glow_color.with_alpha(glow_color.a * glow_bottom),
+                                )
+                                .gradient_angle_degrees(90.0)
+                                .pointer_events(false),
+                        ),
+                );
+            }
+        }
+
         // Add scrollbar if enabled
         if self.show_scrollbar {
             let content_height = self.content_height();
@@ -2346,5 +2625,108 @@ mod tests {
             "offset should stay at 100, got {}",
             scroll.offset()
         );
+    }
+
+    #[test]
+    fn scroll_clamp_prevents_overscroll() {
+        let mut scroll = ScrollState::new().with_overscroll(ScrollOverscroll::Clamp);
+        scroll.set_vertical_bounds(1000.0, 300.0);
+        // Try to scroll past the top (negative)
+        scroll.apply_delta(-100.0, false);
+        assert!(
+            scroll.offset().abs() < 0.01,
+            "Clamp should prevent negative offset, got {}",
+            scroll.offset()
+        );
+
+        // Scroll to end
+        let max = 700.0; // 1000 - 300
+        scroll.set_offset(max);
+        scroll.apply_delta(100.0, false);
+        assert!(
+            (scroll.offset() - max).abs() < 0.01,
+            "Clamp should prevent overscroll past max, got {}",
+            scroll.offset()
+        );
+    }
+
+    #[test]
+    fn scroll_clamp_allows_normal_scrolling() {
+        let mut scroll = ScrollState::new().with_overscroll(ScrollOverscroll::Clamp);
+        scroll.set_vertical_bounds(1000.0, 300.0);
+        scroll.apply_delta(50.0, false);
+        assert!(
+            (scroll.offset() - 50.0).abs() < 0.01,
+            "Clamp should allow normal scrolling, got {}",
+            scroll.offset()
+        );
+    }
+
+    #[test]
+    fn scroll_glow_tracks_overscroll_intensity() {
+        let mut scroll = ScrollState::new().with_overscroll(ScrollOverscroll::Glow);
+        scroll.set_vertical_bounds(1000.0, 300.0);
+        // Glow should start at zero
+        let (top, bottom) = scroll.glow_vertical();
+        assert!(top < 0.01 && bottom < 0.01, "Glow should start at zero");
+
+        // Scroll past top edge — should create top glow
+        scroll.apply_delta(-60.0, false);
+        let (top, _) = scroll.glow_vertical();
+        assert!(
+            top > 0.0,
+            "Scrolling past top should create glow, got {}",
+            top
+        );
+        // Offset should be clamped to 0
+        assert!(
+            scroll.offset().abs() < 0.01,
+            "Glow should clamp offset to bounds, got {}",
+            scroll.offset()
+        );
+    }
+
+    #[test]
+    fn scroll_glow_decays_over_time() {
+        let mut scroll = ScrollState::new().with_overscroll(ScrollOverscroll::Glow);
+        scroll.set_vertical_bounds(1000.0, 300.0);
+        // Create glow
+        scroll.apply_delta(-60.0, false);
+        let (initial_glow, _) = scroll.glow_vertical();
+        assert!(initial_glow > 0.0);
+
+        // Tick many times — glow should decay
+        for _ in 0..1000 {
+            scroll.tick(1.0 / 240.0, 1000.0, 300.0, 0.95);
+        }
+        let (decayed_glow, _) = scroll.glow_vertical();
+        assert!(
+            decayed_glow < initial_glow * 0.1,
+            "Glow should have decayed significantly: {} -> {}",
+            initial_glow,
+            decayed_glow
+        );
+    }
+
+    #[test]
+    fn scroll_bounce_allows_overscroll() {
+        let mut scroll = ScrollState::new().with_overscroll(ScrollOverscroll::Bounce);
+        scroll.set_vertical_bounds(1000.0, 300.0);
+        // Bounce allows scrolling past bounds (rubber-band)
+        scroll.apply_delta(-100.0, false);
+        assert!(
+            scroll.offset() < 0.0,
+            "Bounce should allow negative offset, got {}",
+            scroll.offset()
+        );
+    }
+
+    #[test]
+    fn scroll_with_overscroll_builder() {
+        let scroll = ScrollState::new().with_overscroll(ScrollOverscroll::Clamp);
+        assert_eq!(scroll.overscroll_mode(), ScrollOverscroll::Clamp);
+
+        let scroll = ScrollState::new().with_overscroll(ScrollOverscroll::Glow);
+        assert_eq!(scroll.overscroll_mode(), ScrollOverscroll::Glow);
     }
 }
