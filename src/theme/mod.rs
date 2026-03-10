@@ -8,7 +8,7 @@
 //!
 //! | Theme | Description |
 //! |-------|-------------|
-//! | [`FrostedTheme`] | Light mode with Apple-inspired glassmorphism |
+//! | [`FrostedTheme`] | Light mode with glassmorphism |
 //! | [`ObsidianTheme`] | Dark mode with vibrancy and depth |
 //! | [`DefaultTheme`] | Clean, accessible baseline theme |
 //!
@@ -36,7 +36,7 @@
 //! use lumina_ui::{FrostedTheme, ButtonTheme};
 //! use lumina::Color;
 //!
-//! // Use Frosted theme for Apple-style UI
+//! // Use Frosted theme for light glassmorphic UI
 //! let theme = FrostedTheme::new();
 //!
 //! // Or customize the default theme

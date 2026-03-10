@@ -1,7 +1,7 @@
-//! Frosted Theme - Light mode with Apple-inspired glassmorphism.
+//! Frosted Theme - Light mode with glassmorphism.
 //!
-//! This theme follows Apple Human Interface Guidelines for light mode,
-//! featuring frosted glass effects, subtle shadows, and the SF-style color palette.
+//! A light theme featuring frosted glass effects, subtle shadows,
+//! and a warm neutral palette designed for legibility and clarity.
 //!
 //! # Color Palette
 //!
@@ -25,9 +25,10 @@ use super::{
     ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
 };
 
-/// Frosted theme color palette - Apple HIG light mode.
+/// Frosted theme color palette.
 ///
-/// These colors follow Apple's SF color palette for iOS/macOS light mode.
+/// A balanced light-mode palette with strong text contrast and subtle
+/// interactive overlays.
 #[allow(missing_docs)] // Palette constants are self-documenting via names
 pub mod palette {
     use lumina::Color;
@@ -47,10 +48,9 @@ pub mod palette {
     pub const TEXT_PRIMARY: Color = Color::from_rgb(0.114, 0.114, 0.122); // #1D1D1F
     pub const TEXT_SECONDARY: Color = Color::from_rgb(0.431, 0.431, 0.451); // #6E6E73 — 4.5:1 on surface
     pub const TEXT_TERTIARY: Color = Color::from_rgb(0.557, 0.557, 0.576); // #8E8E93 — 3.3:1 on white
-    pub const TEXT_DISABLED: Color = Color::from_rgb(0.682, 0.682, 0.698); // #AEAEB2
+    // Backgrounds — gray page so white cards pop
 
-    // Backgrounds — gray page so white cards pop (Apple uses ~#ECECEE)
-    pub const BACKGROUND: Color = Color::from_rgb(0.925, 0.925, 0.933); // #ECECEE
+    pub const BACKGROUND: Color = Color::from_rgb(0.894, 0.894, 0.906); // #E4E4E7
     pub const SURFACE: Color = Color::from_rgb(0.949, 0.949, 0.969); // #F2F2F7
     pub const SURFACE_ELEVATED: Color = Color::WHITE;
 
@@ -75,7 +75,7 @@ pub mod palette {
     pub const DISABLED_TEXT: Color = Color::from_rgb(0.486, 0.486, 0.502); // #7C7C80 — 3:1 on disabled bg
 }
 
-/// Frosted theme - Light mode with Apple-inspired glassmorphism.
+/// Frosted theme - Light mode with glassmorphism.
 ///
 /// # Example
 ///
@@ -278,7 +278,7 @@ impl FrostedTheme {
                 glass_blur: 0.0, // No blur for standard panels
             },
             list: ListTheme {
-                item_height: 44.0, // Apple standard
+                item_height: 44.0,
                 item_padding: 16.0,
                 gap: 0.0,
                 item_radius: 0.0, // Full-width items
@@ -302,7 +302,7 @@ impl FrostedTheme {
                 item_height: 28.0,
                 item_padding: 12.0,
                 item_radius: 4.0,
-                highlight_inset: 4.0, // Apple-style inset highlight
+                highlight_inset: 4.0,
                 hover_background: Some(palette::ACCENT),
                 selected_background: Some(palette::ACCENT),
                 selected_text: Some(Color::WHITE),
@@ -371,7 +371,7 @@ impl FrostedTheme {
                 min_height: 44.0,
                 padding_horizontal: 16.0,
                 padding_vertical: 12.0,
-                corner_radius: 10.0,
+                corner_radius: 12.0,
                 background: Some(palette::SURFACE_ELEVATED),
                 text_color: Some(palette::TEXT_PRIMARY),
                 shadow: 12.0,
@@ -380,10 +380,10 @@ impl FrostedTheme {
                 max_width: 360.0,
                 dismiss_placement: ControlPlacement::Inline,
                 dismiss_inset: 8.0,
-                info_background: None,
-                success_background: None,
-                warning_background: None,
-                error_background: None,
+                info_background: Some(Color::from_rgb(0.922, 0.949, 1.0)),    // light blue tint
+                success_background: Some(Color::from_rgb(0.910, 0.973, 0.929)), // light green tint
+                warning_background: Some(Color::from_rgb(1.0, 0.965, 0.902)),   // light amber tint
+                error_background: Some(Color::from_rgb(1.0, 0.922, 0.922)),     // light red tint
             },
             icon_button: IconButtonMetrics {
                 visual_size: 24.0,

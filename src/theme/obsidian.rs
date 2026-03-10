@@ -1,8 +1,7 @@
 //! Obsidian Theme - Dark mode with vibrancy and depth.
 //!
-//! This theme follows Apple Human Interface Guidelines for dark mode,
-//! featuring elevated colors for visibility, subtle vibrancy effects,
-//! and the SF-style dark color palette.
+//! A dark theme featuring elevated accent colors for visibility,
+//! subtle vibrancy effects, and strong shadow depth cues.
 //!
 //! # Color Palette
 //!
@@ -26,11 +25,10 @@ use super::{
     ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
 };
 
-/// Obsidian theme color palette - Apple HIG dark mode.
+/// Obsidian theme color palette.
 ///
-/// These colors follow Apple's SF color palette for iOS/macOS dark mode.
-/// Colors are "elevated" (brighter) compared to light mode for visibility
-/// against dark backgrounds.
+/// Colors are elevated (brighter) compared to the Frosted palette for
+/// legibility against dark backgrounds.
 #[allow(missing_docs)] // Palette constants are self-documenting via names
 pub mod palette {
     use lumina::Color;
@@ -50,8 +48,6 @@ pub mod palette {
     pub const TEXT_PRIMARY: Color = Color::WHITE;
     pub const TEXT_SECONDARY: Color = Color::from_rgb(0.596, 0.596, 0.616); // #98989D
     pub const TEXT_TERTIARY: Color = Color::from_rgb(0.388, 0.388, 0.4); // #636366
-    pub const TEXT_DISABLED: Color = Color::from_rgb(0.282, 0.282, 0.29); // #48484A
-
     // Backgrounds (soft dark gray, not pure black)
     pub const BACKGROUND: Color = Color::from_rgb(0.07, 0.07, 0.08); // #121214
     pub const SURFACE: Color = Color::from_rgb(0.11, 0.11, 0.118); // #1C1C1E
@@ -73,8 +69,9 @@ pub mod palette {
     pub const HOVER_OVERLAY: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.05);
     pub const PRESS_OVERLAY: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.1);
 
-    // Disabled
-    pub const DISABLED_BG: Color = Color::from_rgb(0.173, 0.173, 0.18); // #2C2C2E
+    // Disabled — DISABLED_BG must differ from SURFACE_ELEVATED so disabled
+    // buttons remain visible on panels.
+    pub const DISABLED_BG: Color = Color::from_rgb(0.20, 0.20, 0.208); // #333335
     pub const DISABLED_TEXT: Color = Color::from_rgb(0.388, 0.388, 0.4); // #636366
 }
 
@@ -193,7 +190,7 @@ impl ObsidianTheme {
                 padding_vertical: 8.0,
                 corner_radius: 8.0,
                 border_width: 1.0,
-                // One step above card surface (#3A3A3C — Apple's tertiarySystemBackground)
+                // One step above card surface (#3A3A3C)
                 background: Some(Color::from_rgb(0.227, 0.227, 0.235)),
                 border_color: Some(palette::BORDER),
                 focus_border_color: Some(palette::ACCENT),
@@ -283,7 +280,7 @@ impl ObsidianTheme {
                 glass_blur: 0.0,
             },
             list: ListTheme {
-                item_height: 44.0, // Apple standard
+                item_height: 44.0,
                 item_padding: 16.0,
                 gap: 0.0,
                 item_radius: 0.0, // Full-width items
@@ -377,7 +374,7 @@ impl ObsidianTheme {
                 min_height: 44.0,
                 padding_horizontal: 16.0,
                 padding_vertical: 12.0,
-                corner_radius: 10.0,
+                corner_radius: 12.0,
                 background: Some(palette::SURFACE_ELEVATED),
                 text_color: Some(palette::TEXT_PRIMARY),
                 shadow: 12.0,
@@ -386,10 +383,10 @@ impl ObsidianTheme {
                 max_width: 360.0,
                 dismiss_placement: ControlPlacement::Inline,
                 dismiss_inset: 8.0,
-                info_background: None,
-                success_background: None,
-                warning_background: None,
-                error_background: None,
+                info_background: Some(Color::from_rgb(0.13, 0.16, 0.26)),    // dark blue tint
+                success_background: Some(Color::from_rgb(0.11, 0.19, 0.13)), // dark green tint
+                warning_background: Some(Color::from_rgb(0.24, 0.19, 0.10)), // dark amber tint
+                error_background: Some(Color::from_rgb(0.26, 0.12, 0.12)),   // dark red tint
             },
             icon_button: IconButtonMetrics {
                 visual_size: 24.0,

@@ -428,25 +428,29 @@ fn build_menu_item(
         .as_ref()
         .is_some_and(|s| s.visible.get());
 
-    // Determine colors — submenu-open items keep the hover highlight (like macOS)
-    let (item_bg, item_text) = if is_selected && !is_disabled {
-        (tc.selected_bg, tc.selected_text)
+    // Determine colors — submenu-open items keep the hover highlight.
+    // `item_text` is Some only when we need to override the default text color
+    // (selected, disabled, submenu-open). When None, children inherit from the
+    // container's Style::text_color, which hover_style can override.
+    let (item_bg, item_text): (Color, Option<Color>) = if is_selected && !is_disabled {
+        (tc.selected_bg, Some(tc.selected_text))
     } else if is_disabled {
-        (Color::TRANSPARENT, tc.disabled_text)
+        (Color::TRANSPARENT, Some(tc.disabled_text))
     } else if submenu_open {
-        (tc.item_hover, tc.text)
+        (tc.item_hover, Some(tc.selected_text))
     } else {
-        (Color::TRANSPARENT, tc.text)
+        (Color::TRANSPARENT, None)
     };
 
-    // Item container style
+    // Item container style — set text_color for inheritance to children
     let mut item_style = Style::new()
         .height(tc.item_height)
         .row()
         .align(AlignItems::Center)
         .padding_left(tc.item_padding)
         .padding_right(tc.item_padding)
-        .background(item_bg);
+        .background(item_bg)
+        .text_color(item_text.unwrap_or(tc.text));
 
     if !is_disabled {
         item_style = item_style.cursor(CursorStyle::Pointer);
@@ -483,45 +487,45 @@ fn build_menu_item(
         } else {
             String::new()
         };
-        let check_color = if is_selected && !is_disabled {
-            tc.selected_text
-        } else {
-            item_text
-        };
-        children.push(
-            View::new()
-                .text(&check_text)
-                .font_size(tc.font_size)
-                .text_color(check_color)
-                .style(
-                    Style::new()
-                        .width(20.0)
-                        .align(AlignItems::Center)
-                        .center()
-                        .pointer_events(false),
-                ),
-        );
+        let mut check_view = View::new()
+            .text(&check_text)
+            .font_size(tc.font_size)
+            .style(
+                Style::new()
+                    .width(20.0)
+                    .align(AlignItems::Center)
+                    .center()
+                    .pointer_events(false),
+            );
+        // Only set explicit color when overriding inheritance
+        if let Some(color) = item_text {
+            check_view = check_view.text_color(color);
+        }
+        children.push(check_view);
     }
 
-    // Label
-    children.push(
-        View::new()
-            .text(&item.label)
-            .font_size(tc.font_size)
-            .font_family(&tc.font_family)
-            .text_color(item_text)
-            .style(Style::new().flex_grow(1.0).pointer_events(false)),
-    );
+    // Label — inherits text_color from container (including hover overrides)
+    let mut label_view = View::new()
+        .text(&item.label)
+        .font_size(tc.font_size)
+        .font_family(&tc.font_family)
+        .style(Style::new().flex_grow(1.0).pointer_events(false));
+    if let Some(color) = item_text {
+        label_view = label_view.text_color(color);
+    }
+    children.push(label_view);
 
-    // Shortcut text (right-aligned) — not shown for submenu items
+    // Shortcut text (right-aligned) — not shown for submenu items.
+    // Shortcuts always use an explicit muted color since they can't inherit
+    // at a different opacity from the label.
     if item.submenu.is_none() {
         if let Some(ref shortcut) = item.shortcut {
-            let shortcut_color = if is_selected && !is_disabled || submenu_open {
-                tc.selected_text.with_alpha(0.7)
+            let shortcut_color = if item_text.is_some() {
+                // Highlighted state (selected/disabled/submenu-open): muted version
+                // of the explicit text color
+                item_text.unwrap().with_alpha(0.7)
             } else {
-                // Use muted primary text instead of shortcut_color (text_secondary)
-                // so it remains readable on the hover highlight background
-                tc.text.with_alpha(0.5)
+                tc.shortcut_color
             };
             children.push(
                 View::new()
@@ -539,25 +543,23 @@ fn build_menu_item(
     }
 
     // Submenu chevron indicator "›" (right-aligned)
+    // Inherits text_color from container except when disabled
     if item.submenu.is_some() {
-        let chevron_color = if is_disabled {
-            tc.disabled_text
-        } else if is_selected {
-            tc.selected_text
+        let mut chevron_view = View::new()
+            .text("\u{203A}") // › single right-pointing angle quotation mark
+            .font_size(tc.font_size + 2.0)
+            .style(
+                Style::new()
+                    .margin_left(12.0)
+                    .pointer_events(false),
+            );
+        if let Some(color) = item_text {
+            chevron_view = chevron_view.text_color(color);
         } else {
-            tc.shortcut_color
-        };
-        children.push(
-            View::new()
-                .text("\u{203A}") // › single right-pointing angle quotation mark
-                .font_size(tc.font_size + 2.0)
-                .text_color(chevron_color)
-                .style(
-                    Style::new()
-                        .margin_left(12.0)
-                        .pointer_events(false),
-                ),
-        );
+            // Normal state: muted color for chevron
+            chevron_view = chevron_view.text_color(tc.shortcut_color);
+        }
+        children.push(chevron_view);
     }
 
     let mut view = View::new()
@@ -567,7 +569,9 @@ fn build_menu_item(
 
     // Hover and focused styles (for non-selected, non-disabled items)
     if !is_selected && !is_disabled {
-        let hover_override = StyleOverride::new().background(tc.item_hover);
+        let hover_override = StyleOverride::new()
+            .background(tc.item_hover)
+            .text_color(tc.selected_text);
         view = view
             .hover_style(hover_override.clone())
             .focused_style(hover_override)
