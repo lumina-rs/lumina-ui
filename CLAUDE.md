@@ -144,6 +144,36 @@ cargo run --example visual_preview      # Generate preview images
 | `docs/THEME_SPECIFICATION.md` | Theme colors and materials |
 | `docs/GOLDEN_IMAGE_TESTING.md` | Visual regression testing |
 
+## Visual Verification with MCP Server
+
+An MCP server is available in `lumina-devtools` (`<workspace>/lumina-devtools`) that enables AI agents to visually verify demos and examples. **When creating or modifying examples or widgets, use the MCP server to confirm they render and behave correctly.**
+
+### Setup
+
+Add to your MCP configuration:
+```json
+{
+  "mcpServers": {
+    "lumina": {
+      "command": "cargo",
+      "args": ["run", "--features", "mcp", "--bin", "lumina-mcp"],
+      "cwd": "<workspace>/lumina-devtools"
+    }
+  }
+}
+```
+
+### Workflow for Examples and Widgets
+
+1. **`launch`** — start an example (`example: "my_example"`)
+2. **`screenshot`** — capture what's on screen and visually inspect it
+3. **`list_elements`** — get the widget tree with IDs, types, labels, and bounds
+4. **`click`/`hover`/`type_text`/`press_key`/`scroll`** — interact with the UI by element ID, label, or coordinates
+5. **`wait_for_idle`** — wait for animations to settle before taking screenshots
+6. **`screenshot`** again — verify the result after interaction
+
+This is not optional for visual work. If you're building a widget or example, use the MCP server to confirm it looks and behaves correctly rather than guessing.
+
 ---
 
 When in doubt, choose quality. Widgets are what users touch every day.
