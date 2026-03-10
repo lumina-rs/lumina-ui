@@ -164,6 +164,11 @@ struct MenuThemeColors {
 
     // Shortcut
     shortcut_color: Color,
+    selected_shortcut_color: Color,
+
+    // Chevron
+    chevron_color: Color,
+    selected_chevron_color: Color,
 
     // Separator
     separator_height: f32,
@@ -210,6 +215,16 @@ impl MenuThemeColors {
             disabled_text: colors.text.with_alpha(0.4),
 
             shortcut_color: menu.shortcut_color.unwrap_or(colors.text_secondary),
+            selected_shortcut_color: menu.selected_shortcut_color.unwrap_or_else(|| {
+                menu.selected_text.unwrap_or(Color::WHITE).with_alpha(0.7)
+            }),
+
+            chevron_color: menu.chevron_color.unwrap_or_else(|| {
+                menu.shortcut_color.unwrap_or(colors.text_secondary)
+            }),
+            selected_chevron_color: menu.selected_chevron_color.unwrap_or_else(|| {
+                menu.selected_text.unwrap_or(Color::WHITE)
+            }),
 
             separator_height: menu.separator_height,
             separator_color: menu.separator_color.unwrap_or(colors.border),
@@ -516,14 +531,11 @@ fn build_menu_item(
     children.push(label_view);
 
     // Shortcut text (right-aligned) — not shown for submenu items.
-    // Shortcuts always use an explicit muted color since they can't inherit
-    // at a different opacity from the label.
+    // Uses theme-defined colors for both normal and highlighted states.
     if item.submenu.is_none() {
         if let Some(ref shortcut) = item.shortcut {
             let shortcut_color = if item_text.is_some() {
-                // Highlighted state (selected/disabled/submenu-open): muted version
-                // of the explicit text color
-                item_text.unwrap().with_alpha(0.7)
+                tc.selected_shortcut_color
             } else {
                 tc.shortcut_color
             };
@@ -543,22 +555,22 @@ fn build_menu_item(
     }
 
     // Submenu chevron indicator "›" (right-aligned)
-    // Inherits text_color from container except when disabled
+    // Uses dedicated theme colors for normal and highlighted states
     if item.submenu.is_some() {
-        let mut chevron_view = View::new()
+        let chevron_color = if item_text.is_some() {
+            tc.selected_chevron_color
+        } else {
+            tc.chevron_color
+        };
+        let chevron_view = View::new()
             .text("\u{203A}") // › single right-pointing angle quotation mark
             .font_size(tc.font_size + 2.0)
+            .text_color(chevron_color)
             .style(
                 Style::new()
                     .margin_left(12.0)
                     .pointer_events(false),
             );
-        if let Some(color) = item_text {
-            chevron_view = chevron_view.text_color(color);
-        } else {
-            // Normal state: muted color for chevron
-            chevron_view = chevron_view.text_color(tc.shortcut_color);
-        }
         children.push(chevron_view);
     }
 

@@ -310,6 +310,10 @@ impl ObsidianTheme {
                 selected_text: Some(Color::WHITE),
 
                 shortcut_color: Some(palette::TEXT_SECONDARY),
+                selected_shortcut_color: Some(Color::from_rgba(1.0, 1.0, 1.0, 0.7)),
+
+                chevron_color: Some(palette::TEXT_SECONDARY),
+                selected_chevron_color: Some(Color::WHITE),
 
                 separator_height: 1.0,
                 separator_color: Some(palette::DIVIDER),

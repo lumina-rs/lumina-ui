@@ -1212,6 +1212,15 @@ pub struct MenuTheme {
     // Shortcut text
     /// Color for right-aligned shortcut text (falls back to `ThemeColors::text_secondary`).
     pub shortcut_color: Option<Color>,
+    /// Shortcut text color when the item is highlighted (hover/selected/submenu-open).
+    /// Falls back to `selected_text` at 70% alpha.
+    pub selected_shortcut_color: Option<Color>,
+
+    // Chevron
+    /// Color for submenu chevron indicator in normal state (falls back to `shortcut_color`).
+    pub chevron_color: Option<Color>,
+    /// Chevron color when the item is highlighted (falls back to `selected_text`).
+    pub selected_chevron_color: Option<Color>,
 
     // Separator
     /// Height of separator lines.
@@ -1257,6 +1266,10 @@ impl Default for MenuTheme {
             selected_text: None,
 
             shortcut_color: None,
+            selected_shortcut_color: None,
+
+            chevron_color: None,
+            selected_chevron_color: None,
 
             separator_height: 1.0,
             separator_color: None,
