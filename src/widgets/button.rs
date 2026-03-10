@@ -36,12 +36,13 @@
 //!     .build();
 //! ```
 
-use lumina::{Color, CursorStyle, Position, Style, StyleOverride, TextOverflow, Transition, View};
+use lumina::{AlignItems, Color, CursorStyle, JustifyContent, Position, Style, StyleOverride, TextOverflow, Transition, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
+use crate::widgets::icon::{icon, IconSource};
 
 // =============================================================================
 // Button Variant
@@ -222,6 +223,7 @@ pub struct Button {
     colors: ButtonThemeColors,
     overflow: TextOverflow,
     key: Option<String>,
+    icon: Option<IconSource>,
 }
 
 impl Button {
@@ -237,6 +239,7 @@ impl Button {
             colors: ButtonThemeColors::from_theme(&FrostedTheme::new()),
             overflow: TextOverflow::Clip,
             key: None,
+            icon: None,
         }
     }
 
@@ -331,6 +334,22 @@ impl Button {
         self.overflow(TextOverflow::Ellipsis)
     }
 
+    /// Adds a leading icon to the button.
+    ///
+    /// The icon appears to the left of the label text.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// button("Settings")
+    ///     .icon(IconSource::glyph('⚙'))
+    ///     .build();
+    /// ```
+    pub fn icon(mut self, source: IconSource) -> Self {
+        self.icon = Some(source);
+        self
+    }
+
     /// Returns the label text.
     pub fn label(&self) -> &str {
         &self.label
@@ -376,6 +395,7 @@ impl Button {
             .unwrap_or_else(|| self.label.to_lowercase().replace(' ', "-"));
         let (bg, text_color, border_color, border_width) = self.compute_colors();
         let (hover_bg, pressed_bg) = self.compute_interactive_colors();
+        let has_icon = self.icon.is_some();
 
         let mut style = Style::new()
             .height(DEFAULT_HEIGHT)
@@ -385,36 +405,59 @@ impl Button {
             .border(border_width, border_color)
             .center();
 
+        // When icon is present, use row layout with gap
+        if has_icon {
+            style = style
+                .row()
+                .align(AlignItems::Center)
+                .justify(JustifyContent::Center)
+                .gap(6.0);
+        }
+
         // Add pointer cursor for enabled buttons
         if !self.disabled {
             style = style.cursor(CursorStyle::Pointer);
         }
 
-        // Build the base view with text content and accessibility
-        #[cfg(feature = "a11y")]
-        let mut view = View::new()
-            .style(style)
-            .text(&self.label)
-            .font_size(FONT_SIZE)
-            .line_height(FONT_SIZE * 1.2)
-            .font_family(&self.colors.font_family)
-            .text_color(text_color)
-            .text_centered()
-            .text_overflow(self.overflow)
-            .role(Role::Button)
-            .label(&self.label)
-            .a11y_disabled(self.disabled);
+        // Build the base view — when icon present, text goes in a child
+        let mut view = if has_icon {
+            let icon_view = icon(self.icon.take().unwrap())
+                .size(FONT_SIZE)
+                .color(text_color)
+                .build()
+                .with_style(|s| s.pointer_events(false));
 
-        #[cfg(not(feature = "a11y"))]
-        let mut view = View::new()
-            .style(style)
-            .text(&self.label)
-            .font_size(FONT_SIZE)
-            .line_height(FONT_SIZE * 1.2)
-            .font_family(&self.colors.font_family)
-            .text_color(text_color)
-            .text_centered()
-            .text_overflow(self.overflow);
+            let label_view = View::new()
+                .text(&self.label)
+                .font_size(FONT_SIZE)
+                .line_height(FONT_SIZE * 1.2)
+                .font_family(&self.colors.font_family)
+                .text_color(text_color)
+                .text_overflow(self.overflow)
+                .with_style(|s| s.pointer_events(false));
+
+            View::new()
+                .style(style)
+                .children(vec![icon_view, label_view])
+        } else {
+            View::new()
+                .style(style)
+                .text(&self.label)
+                .font_size(FONT_SIZE)
+                .line_height(FONT_SIZE * 1.2)
+                .font_family(&self.colors.font_family)
+                .text_color(text_color)
+                .text_centered()
+                .text_overflow(self.overflow)
+        };
+
+        #[cfg(feature = "a11y")]
+        {
+            view = view
+                .role(Role::Button)
+                .label(&self.label)
+                .a11y_disabled(self.disabled);
+        }
 
         view = view.key(key);
 
@@ -778,5 +821,30 @@ mod tests {
         let obsidian = crate::theme::ObsidianTheme::new();
         let view = button("Test").theme(&obsidian).build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn button_with_glyph_icon() {
+        let view = button("Settings")
+            .icon(IconSource::glyph('⚙'))
+            .build();
+        // Should have two children (icon + label)
+        assert_eq!(view.child_views().len(), 2);
+    }
+
+    #[test]
+    fn button_with_texture_icon() {
+        let view = button("Open")
+            .icon(IconSource::Texture(lumina::TextureId(1)))
+            .build();
+        assert_eq!(view.child_views().len(), 2);
+    }
+
+    #[test]
+    fn button_without_icon_has_no_children() {
+        let view = button("Plain").build();
+        // No icon means text is directly on the view, not as a child
+        // (may have focus ring child if focused)
+        assert!(view.child_views().is_empty());
     }
 }

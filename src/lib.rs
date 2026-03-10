@@ -72,6 +72,8 @@ pub use layout::{vstack, hstack, zstack, spacer, divider, label, VStack, HStack,
 // Widget implementations
 pub mod widgets;
 pub use widgets::{button, Button, ButtonTextInfo, ButtonVariant};
+pub use widgets::{icon, icon_button, Icon, IconButton, IconSource};
+pub use widgets::{image, Image};
 pub use widgets::{checkbox, Checkbox};
 pub use widgets::{color_picker, ColorPicker, Hsl, Hsv};
 pub use widgets::{panel, Panel};
@@ -127,6 +129,8 @@ pub mod prelude {
         frosted_palette, obsidian_palette, FrostedTheme, ObsidianTheme, ThemeContext,
         // View-based widgets
         button, Button, ButtonVariant,
+        icon, icon_button, Icon, IconButton, IconSource,
+        image, Image,
         checkbox, Checkbox,
         color_picker, ColorPicker, Hsl, Hsv,
         panel, Panel,

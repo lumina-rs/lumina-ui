@@ -32,6 +32,7 @@ use lumina::{
 use lumina::Role;
 
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
+use crate::widgets::icon::{icon, IconSource};
 
 #[cfg(feature = "overlays")]
 use crate::overlay::{Alignment, Dropdown};
@@ -73,6 +74,8 @@ pub struct MenuItem {
     /// Persistent submenu state that survives overlay content rebuilds.
     /// Created automatically when `.submenu()` is called.
     pub(crate) submenu_state: Option<SubmenuState>,
+    /// Optional leading icon displayed before the label.
+    pub(crate) icon: Option<IconSource>,
 }
 
 /// Persistent signals for submenu hover coordination.
@@ -109,6 +112,14 @@ impl MenuItem {
     /// Sets the disabled state (grayed out, non-interactive).
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Adds a leading icon to this menu item.
+    ///
+    /// The icon appears before the label, in a fixed-width column.
+    pub fn icon(mut self, source: IconSource) -> Self {
+        self.icon = Some(source);
         self
     }
 
@@ -519,6 +530,21 @@ fn build_menu_item(
         children.push(check_view);
     }
 
+    // Icon column (fixed width, before label)
+    if let Some(ref icon_source) = item.icon {
+        let icon_color = item_text.unwrap_or(tc.text);
+        let icon_view = icon(icon_source.clone())
+            .size(tc.font_size)
+            .color(icon_color)
+            .build()
+            .with_style(|s| s
+                .width(20.0)
+                .align(AlignItems::Center)
+                .center()
+                .pointer_events(false));
+        children.push(icon_view);
+    }
+
     // Label — inherits text_color from container (including hover overrides)
     let mut label_view = View::new()
         .text(&item.label)
@@ -831,6 +857,7 @@ pub fn menu_item(label: impl Into<String>) -> MenuItem {
         disabled: false,
         submenu: None,
         submenu_state: None,
+        icon: None,
     }
 }
 
@@ -1567,5 +1594,18 @@ mod tests {
         ])
         .build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn menu_item_with_icon() {
+        let item = menu_item("Settings")
+            .icon(IconSource::glyph('⚙'));
+        assert!(item.icon.is_some());
+    }
+
+    #[test]
+    fn menu_item_icon_default_none() {
+        let item = menu_item("Plain");
+        assert!(item.icon.is_none());
     }
 }

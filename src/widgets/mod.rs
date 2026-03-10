@@ -54,6 +54,8 @@
 mod button;
 mod checkbox;
 mod color_picker;
+mod icon;
+mod image;
 mod list;
 mod menu;
 mod panel;
@@ -68,6 +70,8 @@ mod tree_view;
 pub mod validation;
 
 pub use button::{button, Button, ButtonTextInfo, ButtonVariant};
+pub use icon::{icon, icon_button, Icon, IconButton, IconSource};
+pub use image::{image, Image};
 pub use checkbox::{checkbox, Checkbox};
 pub use color_picker::{color_picker, ColorPicker, Hsl, Hsv};
 pub use panel::{panel, Panel};

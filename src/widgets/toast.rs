@@ -19,6 +19,7 @@ use lumina::{AlignItems, Color, CursorStyle, EventResult, JustifyContent, Pointe
 use lumina::Role;
 
 use crate::theme::{ControlPlacement, FrostedTheme, IconButtonMetrics, ObsidianTheme, Theme};
+use crate::widgets::icon::{icon, IconSource};
 
 // =============================================================================
 // Toast Variant
@@ -138,6 +139,7 @@ pub struct Toast {
     dismissible: bool,
     on_dismiss: Option<Box<dyn Fn(&PointerEvent) -> EventResult + 'static>>,
     colors: ToastThemeColors,
+    icon: Option<IconSource>,
 }
 
 impl Toast {
@@ -151,6 +153,7 @@ impl Toast {
             dismissible: false,
             on_dismiss: None,
             colors: ToastThemeColors::from_theme(&default_theme),
+            icon: None,
         }
     }
 
@@ -197,6 +200,21 @@ impl Toast {
         self
     }
 
+    /// Adds a leading icon to the toast, displayed after the accent bar.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// toast("Saved!")
+    ///     .variant(ToastVariant::Success)
+    ///     .icon(IconSource::glyph('✓'))
+    ///     .build();
+    /// ```
+    pub fn icon(mut self, source: IconSource) -> Self {
+        self.icon = Some(source);
+        self
+    }
+
     /// Builds the toast `View`.
     pub fn build(self) -> View {
         let tc = &self.colors;
@@ -234,7 +252,19 @@ impl Toast {
             .text_color(tc.text)
             .style(Style::new().flex_grow(1.0).pointer_events(false));
 
-        let mut children = vec![accent_bar, message_view];
+        let mut children = vec![accent_bar];
+
+        // Optional icon (between accent bar and message)
+        if let Some(icon_source) = self.icon {
+            let icon_view = icon(icon_source)
+                .size(tc.font_size + 2.0)
+                .color(accent)
+                .build()
+                .with_style(|s| s.pointer_events(false));
+            children.push(icon_view);
+        }
+
+        children.push(message_view);
 
         // Optional action button
         if self.action_label.is_some() {
@@ -479,5 +509,22 @@ mod tests {
             .on_dismiss(|_| EventResult::Consume)
             .build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn toast_with_icon() {
+        let view = toast("Saved!")
+            .variant(ToastVariant::Success)
+            .icon(IconSource::glyph('✓'))
+            .build();
+        // Should have 3 children: accent_bar, icon, message
+        assert_eq!(view.child_views().len(), 3);
+    }
+
+    #[test]
+    fn toast_without_icon() {
+        let view = toast("Info").build();
+        // Should have 2 children: accent_bar, message
+        assert_eq!(view.child_views().len(), 2);
     }
 }
