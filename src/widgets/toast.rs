@@ -97,7 +97,7 @@ impl ToastThemeColors {
         let motion = theme.motion_profile();
 
         Self {
-            background: t.background.unwrap_or(colors.surface),
+            background: t.background.unwrap_or(colors.surface_elevated),
             text: t.text_color.unwrap_or(colors.text),
             shadow: t.shadow,
             shadow_color: t.shadow_color.unwrap_or(Color::from_rgba(0.0, 0.0, 0.0, 0.15)),
@@ -244,10 +244,18 @@ impl Toast {
         };
 
         let background = match self.variant {
-            ToastVariant::Info => tc.info_background.unwrap_or(tc.background),
-            ToastVariant::Success => tc.success_background.unwrap_or(tc.background),
-            ToastVariant::Warning => tc.warning_background.unwrap_or(tc.background),
-            ToastVariant::Error => tc.error_background.unwrap_or(tc.background),
+            ToastVariant::Info => tc
+                .info_background
+                .unwrap_or_else(|| tc.background.lerp(tc.info_accent, 0.08)),
+            ToastVariant::Success => tc
+                .success_background
+                .unwrap_or_else(|| tc.background.lerp(tc.success_accent, 0.08)),
+            ToastVariant::Warning => tc
+                .warning_background
+                .unwrap_or_else(|| tc.background.lerp(tc.warning_accent, 0.10)),
+            ToastVariant::Error => tc
+                .error_background
+                .unwrap_or_else(|| tc.background.lerp(tc.error_accent, 0.08)),
         };
 
         // Left accent bar (decorative — pass pointer to toast container)

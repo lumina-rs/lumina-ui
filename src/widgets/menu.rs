@@ -548,7 +548,7 @@ impl MenuThemeColors {
         let menu = theme.menu();
 
         Self {
-            background: menu.background.unwrap_or(colors.surface),
+            background: menu.background.unwrap_or(colors.surface_elevated),
             border: menu.border_color.unwrap_or(colors.border),
             corner_radius: menu.corner_radius,
             border_width: menu.border_width,
@@ -580,7 +580,7 @@ impl MenuThemeColors {
             }),
 
             separator_height: menu.separator_height,
-            separator_color: menu.separator_color.unwrap_or(colors.border),
+            separator_color: menu.separator_color.unwrap_or(colors.divider),
             separator_inset: menu.separator_inset,
             separator_padding: menu.separator_padding,
 

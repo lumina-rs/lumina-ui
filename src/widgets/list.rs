@@ -50,7 +50,7 @@ use lumina::{
 #[cfg(feature = "a11y")]
 use lumina::{AccessibilityAttrs, Role};
 
-use crate::theme::{frosted_palette, obsidian_palette, MotionProfile, ScrollOverscroll, Theme};
+use crate::theme::{ScrollOverscroll, Theme};
 
 // =============================================================================
 // Scrollbar State
@@ -1921,32 +1921,6 @@ struct ListThemeColors {
 }
 
 impl ListThemeColors {
-    fn frosted() -> Self {
-        let motion = MotionProfile::default();
-        Self {
-            hover_background: frosted_palette::HOVER_OVERLAY,
-            selected_background: frosted_palette::ACCENT.with_alpha(0.15),
-            item_radius: 4.0,
-            highlight_inset: 0.0,
-            stripe_color: None,
-            spring_response: motion.spring_response,
-            spring_damping: motion.spring_damping,
-        }
-    }
-
-    fn obsidian() -> Self {
-        let motion = MotionProfile::default();
-        Self {
-            hover_background: obsidian_palette::HOVER_OVERLAY,
-            selected_background: obsidian_palette::ACCENT.with_alpha(0.2),
-            item_radius: 4.0,
-            highlight_inset: 0.0,
-            stripe_color: None,
-            spring_response: motion.spring_response,
-            spring_damping: motion.spring_damping,
-        }
-    }
-
     fn from_theme(theme: &dyn Theme) -> Self {
         let colors = theme.colors();
         let list = theme.list();
@@ -2030,7 +2004,7 @@ where
             scrollbar: None,
             item_height: DEFAULT_ITEM_HEIGHT,
             viewport_height: DEFAULT_VIEWPORT_HEIGHT,
-            colors: ListThemeColors::frosted(),
+            colors: ListThemeColors::from_theme(&crate::theme::FrostedTheme::new()),
             scrollbar_config: ScrollbarConfig::light(),
             show_scrollbar: true,
             striped: false,
@@ -2115,15 +2089,17 @@ where
 
     /// Uses dark theme.
     pub fn dark(mut self) -> Self {
-        self.colors = ListThemeColors::obsidian();
-        self.scrollbar_config = ScrollbarConfig::dark();
+        let theme = crate::theme::ObsidianTheme::new();
+        self.colors = ListThemeColors::from_theme(&theme);
+        self.scrollbar_config = ScrollbarConfig::from_theme(&theme);
         self
     }
 
     /// Uses light theme.
     pub fn light(mut self) -> Self {
-        self.colors = ListThemeColors::frosted();
-        self.scrollbar_config = ScrollbarConfig::light();
+        let theme = crate::theme::FrostedTheme::new();
+        self.colors = ListThemeColors::from_theme(&theme);
+        self.scrollbar_config = ScrollbarConfig::from_theme(&theme);
         self
     }
 

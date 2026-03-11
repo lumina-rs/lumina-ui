@@ -68,6 +68,16 @@ pub enum ButtonVariant {
 // Theme Colors Snapshot
 // =============================================================================
 
+/// Returns white or dark text depending on the background luminance.
+fn contrast_text(bg: Color) -> Color {
+    let lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+    if lum > 0.5 {
+        Color::from_hex(0x111827) // Dark text for light backgrounds
+    } else {
+        Color::WHITE // Light text for dark backgrounds
+    }
+}
+
 /// Snapshot of theme data extracted for button rendering.
 ///
 /// Captures colors, dimensions, and platform abstractions so widgets don't
@@ -81,6 +91,8 @@ struct ButtonThemeColors {
 
     // Text colors
     text_primary: Color,
+    text_on_accent: Color,
+    text_on_error: Color,
 
     // Semantic
     error: Color,
@@ -162,6 +174,10 @@ impl ButtonThemeColors {
             accent_hover,
             accent_pressed,
             text_primary: colors.text,
+            text_on_accent: button.primary_text.unwrap_or_else(|| {
+                contrast_text(accent)
+            }),
+            text_on_error: contrast_text(colors.error),
             error: colors.error,
             hover_overlay: colors.hover_overlay,
             press_overlay: colors.press_overlay,
@@ -646,7 +662,7 @@ impl Button {
                 } else {
                     colors.accent
                 };
-                (bg, Color::WHITE, Color::TRANSPARENT, 0.0)
+                (bg, colors.text_on_accent, Color::TRANSPARENT, 0.0)
             }
             ButtonVariant::Secondary => {
                 // Secondary uses accent color with alpha for hover/press states
@@ -699,7 +715,7 @@ impl Button {
                 } else {
                     colors.error
                 };
-                (bg, Color::WHITE, Color::TRANSPARENT, 0.0)
+                (bg, colors.text_on_error, Color::TRANSPARENT, 0.0)
             }
         }
     }

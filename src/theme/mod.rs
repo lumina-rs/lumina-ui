@@ -406,14 +406,19 @@ pub struct ThemeColors {
     pub primary: Color,
     /// Secondary/accent color.
     pub secondary: Color,
-    /// Background color for surfaces.
+    /// Background color for the page / app chrome.
     pub background: Color,
-    /// Elevated surface background (cards, dialogs).
+    /// Surface background for cards, panels, sidebars.
     pub surface: Color,
+    /// Elevated surface background for popovers, dropdowns, modals.
+    pub surface_elevated: Color,
     /// Primary text color.
     pub text: Color,
     /// Secondary/muted text color.
     pub text_secondary: Color,
+    /// Tertiary text color for placeholders, timestamps, hints.
+    /// Should meet WCAG 3:1 minimum on `background`.
+    pub text_tertiary: Color,
     /// Disabled element color.
     pub disabled: Color,
     /// Error/danger color.
@@ -424,8 +429,13 @@ pub struct ThemeColors {
     pub warning: Color,
     /// Border color.
     pub border: Color,
+    /// Divider/separator color — thinner, lower-contrast than `border`.
+    /// Used for horizontal rules, list separators, and internal panel divisions.
+    pub divider: Color,
     /// Focus ring color.
     pub focus_ring: Color,
+    /// Selection background for text or items (typically accent at low alpha).
+    pub selection: Color,
     /// Hover overlay color (typically semi-transparent).
     pub hover_overlay: Color,
     /// Press overlay color.
@@ -439,15 +449,19 @@ impl Default for ThemeColors {
             primary: Color::from_hex(0x0066FF),        // Blue
             secondary: Color::from_hex(0x6B7280),      // Gray
             background: Color::from_hex(0xFFFFFF),     // White
-            surface: Color::from_hex(0xF9FAFB),        // Light gray
+            surface: Color::from_hex(0xF9FAFB),        // Light gray — cards, panels
+            surface_elevated: Color::from_hex(0xFFFFFF), // White — popovers, modals
             text: Color::from_hex(0x111827),           // Near black
             text_secondary: Color::from_hex(0x6B7280), // Medium gray
+            text_tertiary: Color::from_hex(0x9CA3AF),  // Light gray — placeholders
             disabled: Color::from_hex(0xD1D5DB),       // Light gray
-            error: Color::from_hex(0xE81B1B),          // Red
-            success: Color::from_hex(0x059669),        // Green
-            warning: Color::from_hex(0xD97706),        // Amber
+            error: Color::from_hex(0xFF3B30),          // Red — Apple system red
+            success: Color::from_hex(0x34C759),        // Green — Apple system green
+            warning: Color::from_hex(0xFF9500),        // Orange — Apple system orange
             border: Color::from_hex(0xE5E7EB),         // Light border
+            divider: Color::from_hex(0xF3F4F6),        // Very subtle separator
             focus_ring: Color::from_hex(0x0066FF).with_alpha(0.5), // Blue with alpha
+            selection: Color::from_hex(0x0066FF).with_alpha(0.25), // Blue tint
             hover_overlay: Color::BLACK.with_alpha(0.04),
             press_overlay: Color::BLACK.with_alpha(0.08),
         }
@@ -505,8 +519,8 @@ impl Default for ThemeRadii {
     fn default() -> Self {
         Self {
             none: 0.0,
-            sm: 2.0,
-            md: 4.0,
+            sm: 4.0,
+            md: 6.0,
             lg: 8.0,
             xl: 12.0,
             full: 9999.0,
@@ -587,7 +601,7 @@ impl Default for FocusRingTheme {
         Self {
             style: FocusIndicatorStyle::Ring,
             width: 3.0,
-            offset: 0.0,
+            offset: 1.0,
             color: Color::from_hex(0x007AFF).with_alpha(0.5),
             corner_radius_offset: 2.0,
             danger_color: Color::from_hex(0xFF3B30).with_alpha(0.4),
@@ -896,7 +910,7 @@ impl Default for ButtonTheme {
             height: 36.0,
             padding_horizontal: 16.0,
             padding_vertical: 8.0,
-            corner_radius: 6.0,
+            corner_radius: 8.0,
             border_width: 1.0,
             primary_background: None, // Uses theme.colors.primary
             primary_hover: None,      // Auto-derived from primary
@@ -954,7 +968,7 @@ impl Default for TextInputTheme {
             height: 36.0,
             padding_horizontal: 12.0,
             padding_vertical: 8.0,
-            corner_radius: 6.0,
+            corner_radius: 8.0,
             border_width: 1.0,
             background: None,
             border_color: None,
@@ -1095,12 +1109,12 @@ impl Default for LabelTheme {
     fn default() -> Self {
         Self {
             font_size: 14.0,
-            heading_size: 24.0,
-            subheading_size: 18.0,
+            heading_size: 28.0,
+            subheading_size: 20.0,
             small_size: 12.0,
             color: None,
             secondary_color: None,
-            line_height: 1.5,
+            line_height: 1.4,
         }
     }
 }
@@ -1133,12 +1147,12 @@ impl Default for PanelTheme {
         Self {
             padding: 16.0,
             gap: 8.0,
-            corner_radius: 8.0,
+            corner_radius: 12.0,
             border_width: 1.0,
             background: None, // Uses theme.colors.surface
             border_color: None,
-            shadow: 0.0,
-            shadow_color: None,
+            shadow: 8.0,
+            shadow_color: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.1)),
             glass_blur: 0.0,
         }
     }
@@ -1176,10 +1190,10 @@ pub struct ListTheme {
 impl Default for ListTheme {
     fn default() -> Self {
         Self {
-            item_height: 40.0,
-            item_padding: 12.0,
+            item_height: 44.0,
+            item_padding: 16.0,
             gap: 0.0,
-            item_radius: 4.0,
+            item_radius: 0.0,
             highlight_inset: 0.0,
             hover_background: None,
             selected_background: None,
@@ -1274,16 +1288,16 @@ pub struct MenuTheme {
 impl Default for MenuTheme {
     fn default() -> Self {
         Self {
-            corner_radius: 6.0,
-            border_width: 1.0,
+            corner_radius: 8.0,
+            border_width: 0.5,
             padding: 4.0,
-            min_width: 160.0,
-            shadow: 8.0,
-            shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.15),
+            min_width: 180.0,
+            shadow: 12.0,
+            shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.2),
             background: None,
             border_color: None,
 
-            item_height: 32.0,
+            item_height: 28.0,
             item_padding: 12.0,
             item_radius: 4.0,
             highlight_inset: 4.0,
@@ -1321,8 +1335,8 @@ impl Default for MenuTheme {
 pub struct ContextMenuTheme {
     /// Preferred placement relative to the click position.
     ///
-    /// `BottomStart` (default) opens the menu down and to the right,
-    /// matching macOS and Windows behavior. Use `BottomEnd` for RTL layouts.
+    /// `BottomStart` (default) opens the menu with the cursor at the top-left
+    /// corner, matching macOS behavior. Use `BottomEnd` for RTL layouts.
     pub placement: crate::overlay::Alignment,
 
     /// Offset from the click position in pixels (default: 0.0).
@@ -1338,7 +1352,7 @@ impl Default for ContextMenuTheme {
         Self {
             placement: crate::overlay::Alignment::BottomStart,
             offset: 0.0,
-            flip: true,
+            flip: false,
         }
     }
 }
@@ -1376,9 +1390,9 @@ pub struct MenuBarTheme {
 impl Default for MenuBarTheme {
     fn default() -> Self {
         Self {
-            height: 28.0,
+            height: 24.0,
             background: None,
-            border_width: 1.0,
+            border_width: 0.5,
             border_color: None,
             title_padding_horizontal: 12.0,
             title_font_size: 13.0,
@@ -1418,12 +1432,12 @@ pub struct SelectTheme {
 impl Default for SelectTheme {
     fn default() -> Self {
         Self {
-            menu_corner_radius: 6.0,
-            menu_border_width: 1.0,
+            menu_corner_radius: 8.0,
+            menu_border_width: 0.5,
             menu_padding: 4.0,
-            menu_min_width: 160.0,
-            menu_shadow: 8.0,
-            menu_shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.15),
+            menu_min_width: 180.0,
+            menu_shadow: 12.0,
+            menu_shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.2),
             menu_background: None,
             menu_border_color: None,
         }
@@ -1521,10 +1535,10 @@ impl Default for ToastTheme {
             min_height: 44.0,
             padding_horizontal: 16.0,
             padding_vertical: 12.0,
-            corner_radius: 8.0,
-            background: None, // Uses theme.colors.surface
+            corner_radius: 12.0,
+            background: None, // Uses theme.colors.surface_elevated
             text_color: None, // Uses theme.colors.text
-            shadow: 8.0,
+            shadow: 12.0,
             shadow_color: None,
             font_size: 14.0,
             max_width: 360.0,
@@ -1920,16 +1934,24 @@ impl DefaultTheme {
                 secondary: Color::from_hex(0x9CA3AF),      // Light gray
                 background: Color::from_hex(0x111827),     // Dark blue-gray
                 surface: Color::from_hex(0x1F2937),        // Slightly lighter
+                surface_elevated: Color::from_hex(0x374151), // Elevated
                 text: Color::from_hex(0xF9FAFB),           // Near white
                 text_secondary: Color::from_hex(0x9CA3AF), // Light gray
+                text_tertiary: Color::from_hex(0x6B7280),  // Darker gray — placeholders
                 disabled: Color::from_hex(0x4B5563),       // Medium gray
-                error: Color::from_hex(0xFF2626),          // Bright red
-                success: Color::from_hex(0x10B981),        // Bright green
-                warning: Color::from_hex(0xF59E0B),        // Bright amber
+                error: Color::from_hex(0xFF453A),          // Apple dark red
+                success: Color::from_hex(0x30D158),        // Apple dark green
+                warning: Color::from_hex(0xFF9F0A),        // Apple dark orange
                 border: Color::from_hex(0x374151),         // Dark border
+                divider: Color::from_hex(0x1F2937),        // Subtle separator
                 focus_ring: Color::from_hex(0x2979FF).with_alpha(0.5),
+                selection: Color::from_hex(0x2979FF).with_alpha(0.30), // Blue tint
                 hover_overlay: Color::WHITE.with_alpha(0.04),
                 press_overlay: Color::WHITE.with_alpha(0.08),
+            },
+            icon_button: IconButtonMetrics {
+                hover_opacity: 0.10, // Brighter hover on dark backgrounds
+                ..Default::default()
             },
             ..Default::default()
         }

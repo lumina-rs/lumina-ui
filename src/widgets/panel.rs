@@ -69,6 +69,7 @@ struct PanelThemeColors {
     padding: f32,
     gap: f32,
     shadow_softness: f32,
+    glass_blur: f32,
 
     // Platform abstractions
     elevation_style: ElevationStyle,
@@ -90,6 +91,7 @@ impl PanelThemeColors {
             padding: panel.padding,
             gap: panel.gap,
             shadow_softness: panel.shadow,
+            glass_blur: panel.glass_blur,
 
             elevation_style: theme.elevation_style(),
             control_shape: theme.control_shape(),
@@ -222,10 +224,10 @@ impl Panel {
             style = style.border(border_w, border_c);
         }
 
-        // Apply elevation based on theme style (unless glass_blur overrides)
-        if self.glass_blur.is_some() {
-            // Explicit glass overrides elevation style
-            style = style.backdrop(self.glass_blur.unwrap());
+        // Apply glass blur (builder override > theme default > elevation style)
+        let effective_blur = self.glass_blur.unwrap_or(tc.glass_blur);
+        if effective_blur > 0.0 {
+            style = style.backdrop(effective_blur);
         } else {
             match tc.elevation_style {
                 ElevationStyle::Shadow => {

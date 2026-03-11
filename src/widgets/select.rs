@@ -79,7 +79,7 @@ impl SelectTriggerColors {
             background: ti.background.unwrap_or(colors.background),
             border: ti.border_color.unwrap_or(colors.border),
             text: ti.text_color.unwrap_or(colors.text),
-            placeholder: ti.placeholder_color.unwrap_or(colors.text_secondary),
+            placeholder: ti.placeholder_color.unwrap_or(colors.text_tertiary),
             hover_bg: colors.hover_overlay,
 
             focus_border: ti.focus_border_color.unwrap_or(colors.primary),
