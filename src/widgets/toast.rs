@@ -18,6 +18,7 @@ use lumina::{AlignItems, Color, CursorStyle, EventResult, JustifyContent, Pointe
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
+use crate::icons::WidgetIcons;
 use crate::theme::{ControlPlacement, FrostedTheme, IconButtonMetrics, ObsidianTheme, Theme};
 use crate::widgets::icon::{icon, IconSource};
 
@@ -140,6 +141,7 @@ pub struct Toast {
     on_dismiss: Option<Box<dyn Fn(&PointerEvent) -> EventResult + 'static>>,
     colors: ToastThemeColors,
     icon: Option<IconSource>,
+    widget_icons: Option<WidgetIcons>,
 }
 
 impl Toast {
@@ -154,7 +156,14 @@ impl Toast {
             on_dismiss: None,
             colors: ToastThemeColors::from_theme(&default_theme),
             icon: None,
+            widget_icons: None,
         }
+    }
+
+    /// Sets pre-loaded SVG icons for widget chrome (dismiss button).
+    pub fn icons(mut self, icons: WidgetIcons) -> Self {
+        self.widget_icons = Some(icons);
+        self
     }
 
     /// Sets the theme for this toast.
@@ -332,11 +341,23 @@ impl Toast {
                 };
             }
 
+            let dismiss_source = if let Some(icons) = self.widget_icons {
+                IconSource::Texture(icons.close)
+            } else {
+                IconSource::glyph('\u{2715}') // ✕ fallback
+            };
+            let dismiss_icon = icon(dismiss_source)
+                .size(ib.glyph_size)
+                .color(tc.text.with_alpha(0.4))
+                .build()
+                .with_style(|s| s.pointer_events(false));
+
+            dismiss_style = dismiss_style
+                .justify(JustifyContent::Center)
+                .align(AlignItems::Center);
+
             let mut dismiss_view = View::new()
-                .text("\u{2715}") // ✕
-                .text_centered()
-                .font_size(ib.glyph_size)
-                .text_color(tc.text.with_alpha(0.4))
+                .child(dismiss_icon)
                 .style(dismiss_style)
                 .hover_style(StyleOverride::new().background(dismiss_hover))
                 .transition(Transition::SNAPPY)

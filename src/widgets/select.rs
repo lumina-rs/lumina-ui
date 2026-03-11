@@ -27,7 +27,9 @@ use lumina::{
 use lumina::Role;
 
 use crate::overlay::Dropdown;
+use crate::icons::WidgetIcons;
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
+use crate::widgets::icon::{icon, IconSource};
 
 use super::menu::{menu_item, Menu, MenuEntry, MenuThemeColors, NavState};
 
@@ -107,6 +109,7 @@ pub struct Select {
     open: bool,
     trigger_colors: SelectTriggerColors,
     menu_colors: MenuThemeColors,
+    widget_icons: Option<WidgetIcons>,
 }
 
 impl Select {
@@ -124,7 +127,17 @@ impl Select {
             open: false,
             trigger_colors: SelectTriggerColors::from_theme(&default_theme),
             menu_colors: MenuThemeColors::from_theme(&default_theme),
+            widget_icons: None,
         }
+    }
+
+    /// Sets pre-loaded SVG icons for widget chrome.
+    ///
+    /// When set, uses crisp SVG-based chevrons instead of Unicode glyphs.
+    /// Load icons via [`WidgetIcons::load()`] at application startup.
+    pub fn icons(mut self, icons: WidgetIcons) -> Self {
+        self.widget_icons = Some(icons);
+        self
     }
 
     /// Sets the theme for this select.
@@ -206,6 +219,7 @@ impl Select {
             open,
             trigger_colors: tc,
             menu_colors,
+            widget_icons,
         } = self;
 
         // Resolve open state: signal takes priority over static bool
@@ -244,22 +258,19 @@ impl Select {
             .style(Style::new().flex_grow(1.0).pointer_events(false));
 
         // Chevron indicator — visually prominent, pass-through for pointer
-        let chevron_color = if disabled {
-            tc.text.with_alpha(0.3)
+        let chevron_size = tc.font_size + 4.0;
+        let chevron_source = if let Some(icons) = widget_icons {
+            IconSource::Texture(icons.chevron_down)
         } else {
-            tc.text.with_alpha(0.5)
+            IconSource::glyph('\u{25BE}') // ▾ fallback
         };
-        let chevron = View::new()
-            .text("\u{25BE}") // ▾ down-pointing triangle
-            .font_size(tc.font_size + 4.0)
-            .text_color(chevron_color)
-            .style(
-                Style::new()
-                    .size(44.0, 44.0)
-                    .align(AlignItems::Center)
-                    .center()
-                    .pointer_events(false),
-            );
+        let chevron = icon(chevron_source)
+            .size(chevron_size)
+            .color(text_color)
+            .build()
+            .with_style(|s| s
+                .size(44.0, 44.0)
+                .pointer_events(false));
 
         // Trigger style
         let border_color = if focused && !disabled {

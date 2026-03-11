@@ -69,10 +69,14 @@ pub use theme::{
 pub mod layout;
 pub use layout::{vstack, hstack, zstack, spacer, divider, label, VStack, HStack, ZStack, Spacer, Divider, Label as LabelView};
 
+// Built-in SVG icons for widget chrome
+pub mod icons;
+pub use icons::WidgetIcons;
+
 // Widget implementations
 pub mod widgets;
 pub use widgets::{button, Button, ButtonTextInfo, ButtonVariant};
-pub use widgets::{icon, icon_button, Icon, IconButton, IconSource};
+pub use widgets::{icon, icon_button, EmbeddedIconSet, Icon, IconButton, IconSet, IconSource};
 pub use widgets::{image, Image};
 pub use widgets::{checkbox, Checkbox};
 pub use widgets::{color_picker, ColorPicker, Hsl, Hsv};
@@ -129,7 +133,7 @@ pub mod prelude {
         frosted_palette, obsidian_palette, FrostedTheme, ObsidianTheme, ThemeContext,
         // View-based widgets
         button, Button, ButtonVariant,
-        icon, icon_button, Icon, IconButton, IconSource,
+        icon, icon_button, EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, WidgetIcons,
         image, Image,
         checkbox, Checkbox,
         color_picker, ColorPicker, Hsl, Hsv,

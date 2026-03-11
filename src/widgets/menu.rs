@@ -31,6 +31,7 @@ use lumina::{
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
+use crate::icons::WidgetIcons;
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
 use crate::widgets::icon::{icon, IconSource};
 
@@ -612,6 +613,7 @@ pub struct Menu {
     /// when provided externally (e.g. from MenuBar or Select).
     pub(crate) highlighted: Signal<Option<usize>>,
     colors: MenuThemeColors,
+    widget_icons: Option<WidgetIcons>,
 }
 
 impl Menu {
@@ -626,6 +628,7 @@ impl Menu {
             close_signal: None,
             highlighted: Signal::new(None),
             colors: MenuThemeColors::from_theme(&default_theme),
+            widget_icons: None,
         }
     }
 
@@ -640,7 +643,14 @@ impl Menu {
             close_signal: None,
             highlighted: Signal::new(None),
             colors,
+            widget_icons: None,
         }
+    }
+
+    /// Sets pre-loaded SVG icons for widget chrome (checkmarks, submenu arrows).
+    pub fn icons(mut self, icons: WidgetIcons) -> Self {
+        self.widget_icons = Some(icons);
+        self
     }
 
     /// Sets the theme for this menu.
@@ -696,6 +706,7 @@ impl Menu {
             close_signal,
             highlighted,
             colors: tc,
+            widget_icons,
         } = self;
 
         let on_select: Option<Rc<dyn Fn(usize)>> = on_select.map(|f| Rc::from(f));
@@ -741,6 +752,7 @@ impl Menu {
                         i == last_actionable_idx.unwrap_or(usize::MAX),
                         &menu_id,
                         &nav,
+                        widget_icons,
                     );
                     views.push(view);
                 }
@@ -807,6 +819,7 @@ fn build_menu_item(
     is_last: bool,
     menu_id: &str,
     nav: &NavState,
+    widget_icons: Option<WidgetIcons>,
 ) -> View {
     let is_selected = selected == Some(index);
     let is_disabled = item.disabled;
@@ -875,25 +888,22 @@ fn build_menu_item(
 
     // Checkmark column (fixed width so labels align)
     if has_check_column {
-        let check_text = if is_checked {
-            tc.checkmark_glyph.to_string()
+        let check_view = if is_checked {
+            let color = item_text.unwrap_or(tc.text);
+            let source = if let Some(icons) = widget_icons {
+                IconSource::Texture(icons.checkmark)
+            } else {
+                IconSource::glyph(tc.checkmark_glyph) // fallback
+            };
+            icon(source)
+                .size(tc.font_size)
+                .color(color)
+                .build()
+                .with_style(|s| s.width(20.0).pointer_events(false))
         } else {
-            String::new()
+            View::new()
+                .style(Style::new().width(20.0).pointer_events(false))
         };
-        let mut check_view = View::new()
-            .text(&check_text)
-            .font_size(tc.font_size)
-            .style(
-                Style::new()
-                    .width(20.0)
-                    .align(AlignItems::Center)
-                    .center()
-                    .pointer_events(false),
-            );
-        // Only set explicit color when overriding inheritance
-        if let Some(color) = item_text {
-            check_view = check_view.text_color(color);
-        }
         children.push(check_view);
     }
 
@@ -947,7 +957,7 @@ fn build_menu_item(
         }
     }
 
-    // Submenu chevron indicator "›" (right-aligned)
+    // Submenu chevron indicator (right-aligned)
     // Uses dedicated theme colors for normal and highlighted states
     if item.submenu.is_some() {
         let chevron_color = if item_text.is_some() {
@@ -955,15 +965,16 @@ fn build_menu_item(
         } else {
             tc.chevron_color
         };
-        let chevron_view = View::new()
-            .text("\u{203A}") // › single right-pointing angle quotation mark
-            .font_size(tc.font_size + 2.0)
-            .text_color(chevron_color)
-            .style(
-                Style::new()
-                    .margin_left(12.0)
-                    .pointer_events(false),
-            );
+        let chevron_source = if let Some(icons) = widget_icons {
+            IconSource::Texture(icons.disclosure_right)
+        } else {
+            IconSource::glyph('\u{203A}') // › fallback
+        };
+        let chevron_view = icon(chevron_source)
+            .size(tc.font_size + 2.0)
+            .color(chevron_color)
+            .build()
+            .with_style(|s| s.margin_left(12.0).pointer_events(false));
         children.push(chevron_view);
     }
 

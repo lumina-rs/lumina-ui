@@ -64,6 +64,9 @@ color-picker = []
 # Platform & Capability Features
 # =============================================================================
 
+# SVG icon rasterization (adds resvg dependency via lumina)
+svg = ["lumina/svg"]
+
 # Accessibility support via AccessKit (adds ~200KB)
 a11y = []
 
@@ -74,8 +77,8 @@ ime = []
 # Build Profiles
 # =============================================================================
 
-# Desktop: full widgets with accessibility
-desktop = ["full", "a11y", "ime"]
+# Desktop: full widgets with accessibility and SVG icons
+desktop = ["full", "a11y", "ime", "svg"]
 
 # Embedded: core widgets, no accessibility, optimized for size
 embedded = ["core"]

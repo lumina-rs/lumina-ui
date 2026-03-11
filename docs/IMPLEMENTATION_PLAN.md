@@ -339,44 +339,48 @@ Context menus require `View::on_context_menu()` (right-click handler) and access
 - [ ] Positioned at click coordinates with viewport clamping and auto-flip
 
 ### Phase 3.11: Icons & Images
-**Status**: Planned
+**Status**: In Progress
 **Goal**: First-class icon and image support — the foundation for icon buttons, menu icons, tree view icons, toolbars, and any UI with visual assets.
 
-Today, icons are Unicode glyphs via `View::text("\u{2715}")` and images require manual `Renderer::load_rgba_texture()` + `Style::texture()`. This is insufficient for real applications.
-
 **Lumina prerequisites (renderer-level):**
-- [ ] `View::image(TextureId)` — display a texture as a View's content (not just a background blend), sized to the View's layout box, with aspect-ratio options (fill, fit, stretch)
-- [ ] `Renderer::load_image(bytes)` — load PNG/JPEG from in-memory bytes, returns `TextureId`. Wraps the existing `load_rgba_texture()` with `image` crate decoding
+- [x] `View::image(TextureId)` — display a texture as a View's content with aspect-ratio options
+- [x] `Renderer::load_svg_texture()` — rasterize SVG to texture at a given size (via `resvg`, behind `svg` feature)
+- [x] `Renderer::load_png()` — load PNG from in-memory bytes
+- [x] `Renderer::rerasterize_svg()` — re-rasterize on DPI change or size change
+- [x] DPI-aware rendering — `load_svg_texture()` accepts `scale_factor` parameter
+- [ ] `Renderer::load_image(bytes)` — load JPEG from in-memory bytes (PNG already works)
 - [ ] `Renderer::load_image_file(path)` — convenience for loading from disk
-- [ ] DPI-aware rendering — automatically select @2x assets or scale appropriately for the window's scale factor
-
-**SVG rendering:**
-- [ ] `Renderer::load_svg(bytes, size)` — rasterize SVG to texture at a given size. Dependency: `resvg` or similar
-- [ ] Re-rasterize on DPI change or explicit size change (cache by (svg_hash, size, scale_factor))
-- [ ] Supports single-color icons with tint — rasterize as alpha mask, apply `text_color` or a dedicated `.tint(Color)` at render time
 
 **lumina-ui Image widget:**
-- [ ] `image(texture_id)` — builder pattern widget wrapping `View::image()`
-- [ ] Builder: `.fit(ImageFit::Contain | Cover | Fill | ScaleDown)`, `.tint(Color)`, `.alt(label)` for accessibility
+- [x] `image(texture_id)` — builder pattern widget wrapping `View::image()`
+- [x] Builder: `.fit(ImageFit::Contain | Cover | Fill | ScaleDown)`, `.tint(Color)`, `.alt(label)` for accessibility
+- [x] Accessibility: `Role::Image` with `.alt()` as label
 - [ ] `Image::from_bytes(bytes)` — loads image and creates widget (requires `Renderer` access via context)
-- [ ] Accessibility: `Role::Image` with `.alt()` as label
 
 **lumina-ui Icon widget:**
-- [ ] `icon(source)` — small image widget specifically for UI icons, sized via `IconButtonMetrics`
-- [ ] `IconSource` enum: `Glyph(char)` (backwards-compatible Unicode), `Svg(bytes)` (embedded SVG), `Texture(TextureId)` (preloaded bitmap)
-- [ ] Builder: `.size(f32)`, `.color(Color)` (tints SVG/glyph icons), `.theme()`
-- [ ] `icon_button(source, label)` — icon with `IconButtonMetrics` hit area, hover/press feedback, a11y label
-- [ ] Refactor existing glyph icons (toast dismiss, select disclosure, tree arrows) to use `icon(IconSource::Glyph(...))`
+- [x] `icon(source)` — small image widget for UI icons
+- [x] `IconSource` enum: `Glyph(char)`, `Svg(&'static [u8])`, `Texture(TextureId)`
+- [x] Builder: `.size(f32)`, `.color(Color)`, `.theme()`
+- [x] `icon_button(source, label)` — icon with hover/press feedback, a11y label
+- [x] Refactor widget chrome (toast dismiss, select chevron, tree arrows, menu checkmark/chevron) to use `icon(IconSource)` with SVG texture support
+
+**Built-in SVG icons (`src/icons/`):**
+- [x] `WidgetIcons` — pre-loaded textures for standard widget chrome icons
+- [x] `WidgetIcons::load(renderer, size)` — rasterizes SVGs in white (tinted at render time via template rendering)
+- [x] SVG files: `chevron_down`, `chevron_right`, `close`, `checkmark`, `disclosure_right`, `disclosure_down`
+- [x] Widget integration: `.icons(WidgetIcons)` builder method on Select, Toast, Menu, TreeView
+- [x] Template rendering: `image_template()` uses texture alpha as stencil for fill color — single texture set works with all themes
 
 **Icon set support:**
-- [ ] `IconSet` trait — `fn icon(&self, name: &str) -> Option<IconSource>` for named icon lookup
-- [ ] `EmbeddedIconSet` — compile-time embedded SVGs via `include_bytes!`, registered by name
+- [x] `IconSet` trait — `fn get(&self, name: &str) -> Option<IconSource>` for named icon lookup
+- [x] `EmbeddedIconSet` — compile-time embedded SVGs via `include_bytes!`, registered by name, loaded via `load(&mut Renderer)`
+- [x] `svg` feature flag in lumina-ui forwarding to `lumina/svg`
 - [ ] Example bundled set or documentation showing how to integrate Material Icons, Lucide, etc.
 
 **Integration with existing widgets:**
-- [ ] `MenuItem::icon(IconSource)` — leading icon in menu items
-- [ ] `Button::icon(IconSource)` — leading or trailing icon alongside label
-- [ ] `TreeView` render callback receives `icon()` helper for file/folder icons
+- [x] `MenuItem::icon(IconSource)` — leading icon in menu items
+- [x] `Button::icon(IconSource)` — leading or trailing icon alongside label
+- [x] `TreeView::node_icon(fn)` — per-node icon callback for file/folder icons
 - [ ] `MenuBar` vertical mode with `IconSource` titles instead of text
 
 ### Phase 3.12: Missing Core Widgets
