@@ -821,6 +821,32 @@ impl Default for MotionProfile {
 }
 
 // =============================================================================
+// Utility Functions
+// =============================================================================
+
+/// Computes a tonal surface color at the given elevation.
+///
+/// Uses the Material 3 logarithmic formula: `alpha = (4.5 × ln(dp + 1) + 2) / 100`.
+/// The `tint` color (typically the theme's primary color) is composited over
+/// `surface` at the computed alpha.
+///
+/// Reference values:
+///   0dp → 0%,  1dp → 5.1%,  2dp → 6.9%,  3dp → 8.2%,
+///   4dp → 9.2%,  6dp → 10.8%,  8dp → 11.9%,  12dp → 13.5%,  24dp → 16.5%
+pub fn tonal_surface(surface: Color, tint: Color, elevation_dp: f32) -> Color {
+    if elevation_dp <= 0.0 {
+        return surface;
+    }
+    let alpha = ((4.5 * (elevation_dp + 1.0).ln()) + 2.0) / 100.0;
+    Color::from_rgba(
+        surface.r + (tint.r - surface.r) * alpha,
+        surface.g + (tint.g - surface.g) * alpha,
+        surface.b + (tint.b - surface.b) * alpha,
+        surface.a,
+    )
+}
+
+// =============================================================================
 // Widget-Specific Theme Configurations
 // =============================================================================
 
@@ -2266,5 +2292,47 @@ mod tests {
             system_font_family(),
             "ObsidianTheme should use system_font_family()"
         );
+    }
+
+    // =========================================================================
+    // tonal_surface tests
+    // =========================================================================
+
+    #[test]
+    fn tonal_surface_zero_elevation_returns_surface() {
+        let surface = Color::WHITE;
+        let tint = Color::from_rgb(0.0, 0.0, 1.0);
+        let result = tonal_surface(surface, tint, 0.0);
+        assert!((result.r - surface.r).abs() < f32::EPSILON);
+        assert!((result.g - surface.g).abs() < f32::EPSILON);
+        assert!((result.b - surface.b).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn tonal_surface_negative_elevation_returns_surface() {
+        let surface = Color::WHITE;
+        let tint = Color::from_rgb(0.0, 0.0, 1.0);
+        let result = tonal_surface(surface, tint, -5.0);
+        assert!((result.r - surface.r).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn tonal_surface_positive_elevation_tints() {
+        let surface = Color::WHITE;
+        let tint = Color::from_rgb(0.0, 0.0, 1.0);
+        let result = tonal_surface(surface, tint, 6.0);
+        // At 6dp, alpha ≈ 10.8% → blue channel should increase, red/green decrease
+        assert!(result.r < surface.r, "Red should decrease from white");
+        assert!(result.b > 0.9, "Blue should stay high");
+    }
+
+    #[test]
+    fn tonal_surface_higher_elevation_more_tint() {
+        let surface = Color::WHITE;
+        let tint = Color::from_rgb(0.0, 0.0, 1.0);
+        let low = tonal_surface(surface, tint, 1.0);
+        let high = tonal_surface(surface, tint, 24.0);
+        // Higher elevation = more tint = lower red
+        assert!(high.r < low.r, "Higher elevation should have more tint");
     }
 }

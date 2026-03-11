@@ -28,7 +28,7 @@ use lumina::Role;
 
 use crate::overlay::Dropdown;
 use crate::icons::WidgetIcons;
-use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
+use crate::theme::{FocusIndicatorStyle, FrostedTheme, ObsidianTheme, Theme};
 use crate::widgets::icon::{icon, IconSource};
 
 use super::menu::{menu_item, Menu, MenuEntry, MenuThemeColors, NavState};
@@ -50,7 +50,6 @@ struct SelectTriggerColors {
 
     // Focus
     focus_border: Color,
-    focus_ring: Color,
 
     // Trigger dimensions
     height: f32,
@@ -59,12 +58,22 @@ struct SelectTriggerColors {
     padding_horizontal: f32,
     font_size: f32,
     font_family: String,
+
+    // Platform abstractions
+    spring_response: f32,
+    spring_damping: f32,
+    focus_style: FocusIndicatorStyle,
+    focus_width: f32,
+    focus_offset: f32,
+    focus_color: Color,
 }
 
 impl SelectTriggerColors {
     fn from_theme(theme: &dyn Theme) -> Self {
         let colors = theme.colors();
         let ti = theme.text_input();
+        let focus = theme.focus_ring();
+        let motion = theme.motion_profile();
 
         Self {
             background: ti.background.unwrap_or(colors.background),
@@ -74,7 +83,6 @@ impl SelectTriggerColors {
             hover_bg: colors.hover_overlay,
 
             focus_border: ti.focus_border_color.unwrap_or(colors.primary),
-            focus_ring: colors.focus_ring,
 
             height: ti.height,
             corner_radius: ti.corner_radius,
@@ -82,6 +90,13 @@ impl SelectTriggerColors {
             padding_horizontal: ti.padding_horizontal,
             font_size: ti.font_size,
             font_family: theme.font_family().to_string(),
+
+            spring_response: motion.spring_response,
+            spring_damping: motion.spring_damping,
+            focus_style: focus.style,
+            focus_width: focus.width,
+            focus_offset: focus.offset,
+            focus_color: focus.color,
         }
     }
 }
@@ -308,7 +323,7 @@ impl Select {
         if !disabled {
             trigger = trigger
                 .hover_style(StyleOverride::new().background(tc.hover_bg))
-                .transition(Transition::SNAPPY);
+                .transition(Transition::response(tc.spring_response, tc.spring_damping));
         }
 
         // Focusable
@@ -334,27 +349,39 @@ impl Select {
                 .a11y_disabled(disabled);
         }
 
-        // Focus ring
+        // Focus indicator
         if focused && !disabled {
-            let offset = 2.0;
-            let ring_style = Style::new()
-                .position(Position::Absolute)
-                .top(-offset)
-                .left(-offset)
-                .right(-offset)
-                .bottom(-offset)
-                .corner_radius(tc.corner_radius + offset)
-                .border(3.0, tc.focus_ring)
-                .background(Color::TRANSPARENT)
-                .pointer_events(false);
+            let indicator_style = match tc.focus_style {
+                FocusIndicatorStyle::Ring => {
+                    let offset = tc.focus_offset;
+                    Style::new()
+                        .position(Position::Absolute)
+                        .top(-offset)
+                        .left(-offset)
+                        .right(-offset)
+                        .bottom(-offset)
+                        .corner_radius(tc.corner_radius + offset)
+                        .border(tc.focus_width, tc.focus_color)
+                        .background(Color::TRANSPARENT)
+                        .pointer_events(false)
+                }
+                FocusIndicatorStyle::Underline => Style::new()
+                    .position(Position::Absolute)
+                    .left(0.0)
+                    .right(0.0)
+                    .bottom(0.0)
+                    .height(tc.focus_width)
+                    .background(tc.focus_color)
+                    .pointer_events(false),
+            };
 
             #[cfg(feature = "a11y")]
-            let ring = View::new().style(ring_style).a11y_hidden(true);
+            let focus_view = View::new().style(indicator_style).a11y_hidden(true);
 
             #[cfg(not(feature = "a11y"))]
-            let ring = View::new().style(ring_style);
+            let focus_view = View::new().style(indicator_style);
 
-            trigger = trigger.child(ring);
+            trigger = trigger.child(focus_view);
         }
 
         // Interactive mode: use the Dropdown overlay system for proper

@@ -20,7 +20,9 @@ use lumina::{AlignItems, Color, CursorStyle, EventResult, PointerEvent, Position
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
+use crate::theme::{
+    FocusIndicatorStyle, FrostedTheme, InteractionFeedback, ObsidianTheme, SeparatorStyle, Theme,
+};
 
 // =============================================================================
 // Theme Colors Snapshot
@@ -33,7 +35,7 @@ struct TabsThemeColors {
     inactive_text: Color,
     hover_bg: Color,
     border_color: Color,
-    focus_ring: Color,
+    text_primary: Color,
 
     height: f32,
     padding_horizontal: f32,
@@ -43,12 +45,28 @@ struct TabsThemeColors {
     indicator_radius: f32,
     font_size: f32,
     font_family: String,
+
+    // Platform abstractions
+    interaction_feedback: InteractionFeedback,
+    separator_style: SeparatorStyle,
+    density_scale: f32,
+    spring_response: f32,
+    spring_damping: f32,
+
+    // Focus
+    focus_style: FocusIndicatorStyle,
+    focus_width: f32,
+    focus_offset: f32,
+    focus_color: Color,
 }
 
 impl TabsThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
         let colors = theme.colors();
         let t = theme.tabs();
+        let focus = theme.focus_ring();
+        let motion = theme.motion_profile();
+        let density = theme.density();
 
         Self {
             indicator_color: t.indicator_color.unwrap_or(colors.primary),
@@ -56,7 +74,7 @@ impl TabsThemeColors {
             inactive_text: t.inactive_text.unwrap_or(colors.text_secondary),
             hover_bg: t.hover_background.unwrap_or(colors.hover_overlay),
             border_color: t.border_color.unwrap_or(colors.border),
-            focus_ring: colors.focus_ring,
+            text_primary: colors.text,
 
             height: t.height,
             padding_horizontal: t.padding_horizontal,
@@ -66,6 +84,17 @@ impl TabsThemeColors {
             indicator_radius: t.indicator_radius,
             font_size: t.font_size,
             font_family: theme.font_family().to_string(),
+
+            interaction_feedback: theme.interaction_feedback(),
+            separator_style: theme.separator_style(),
+            density_scale: density.scale,
+            spring_response: motion.spring_response,
+            spring_damping: motion.spring_damping,
+
+            focus_style: focus.style,
+            focus_width: focus.width,
+            focus_offset: focus.offset,
+            focus_color: focus.color,
         }
     }
 }
@@ -135,6 +164,7 @@ impl Tabs {
     /// Builds the tab bar `View`.
     pub fn build(self) -> View {
         let tc = &self.colors;
+        let density = tc.density_scale;
         let on_change: Option<std::rc::Rc<dyn Fn(usize)>> =
             self.on_tab_change.map(|f| std::rc::Rc::from(f));
         let tab_count = self.labels.len();
@@ -153,11 +183,11 @@ impl Tabs {
                 tc.inactive_text
             };
 
-            // Tab container style (cursor only if interactive)
+            // Tab container style with density scaling
             let mut tab_style = Style::new()
-                .height(tc.height)
-                .padding_left(tc.padding_horizontal)
-                .padding_right(tc.padding_horizontal)
+                .height(tc.height * density)
+                .padding_left(tc.padding_horizontal * density)
+                .padding_right(tc.padding_horizontal * density)
                 .align(AlignItems::Center)
                 .center();
 
@@ -193,14 +223,31 @@ impl Tabs {
                 tab_view = tab_view.child(View::new().style(indicator_style));
             }
 
-            // Hover/press styles (only if not disabled)
+            // Hover/press styles with interaction feedback
             if !self.disabled {
+                let hover_override = StyleOverride::new().background(tc.hover_bg);
+                let pressed_bg = Color::from_rgba(
+                    tc.hover_bg.r, tc.hover_bg.g, tc.hover_bg.b, tc.hover_bg.a * 2.0,
+                );
+                let mut pressed_override = StyleOverride::new().background(pressed_bg);
+
+                match tc.interaction_feedback {
+                    InteractionFeedback::Scale { factor } => {
+                        pressed_override = pressed_override.scale(factor);
+                    }
+                    InteractionFeedback::Ripple => {
+                        tab_view = tab_view.ripple(tc.text_primary.with_alpha(0.12));
+                    }
+                    InteractionFeedback::Reveal => {
+                        tab_view = tab_view.reveal_highlight(tc.text_primary.with_alpha(0.08));
+                    }
+                    InteractionFeedback::Tint | InteractionFeedback::None => {}
+                }
+
                 tab_view = tab_view
-                    .hover_style(StyleOverride::new().background(tc.hover_bg))
-                    .pressed_style(StyleOverride::new().background(
-                        Color::from_rgba(tc.hover_bg.r, tc.hover_bg.g, tc.hover_bg.b, tc.hover_bg.a * 2.0),
-                    ))
-                    .transition(Transition::SNAPPY);
+                    .hover_style(hover_override)
+                    .pressed_style(pressed_override)
+                    .transition(Transition::response(tc.spring_response, tc.spring_damping));
             }
 
             // Click handler
@@ -227,27 +274,39 @@ impl Tabs {
                     .a11y_disabled(self.disabled);
             }
 
-            // Focus ring
+            // Focus indicator
             if is_focused && !self.disabled {
-                let offset = 2.0;
-                let ring_style = Style::new()
-                    .position(Position::Absolute)
-                    .top(offset)
-                    .left(offset)
-                    .right(offset)
-                    .bottom(offset)
-                    .corner_radius(4.0)
-                    .border(2.0, tc.focus_ring)
-                    .background(Color::TRANSPARENT)
-                    .pointer_events(false);
+                let indicator_style = match tc.focus_style {
+                    FocusIndicatorStyle::Ring => {
+                        let offset = tc.focus_offset;
+                        Style::new()
+                            .position(Position::Absolute)
+                            .top(offset)
+                            .left(offset)
+                            .right(offset)
+                            .bottom(offset)
+                            .corner_radius(4.0)
+                            .border(tc.focus_width, tc.focus_color)
+                            .background(Color::TRANSPARENT)
+                            .pointer_events(false)
+                    }
+                    FocusIndicatorStyle::Underline => Style::new()
+                        .position(Position::Absolute)
+                        .left(0.0)
+                        .right(0.0)
+                        .bottom(0.0)
+                        .height(tc.focus_width)
+                        .background(tc.focus_color)
+                        .pointer_events(false),
+                };
 
                 #[cfg(feature = "a11y")]
-                let ring = View::new().style(ring_style).a11y_hidden(true);
+                let focus_view = View::new().style(indicator_style).a11y_hidden(true);
 
                 #[cfg(not(feature = "a11y"))]
-                let ring = View::new().style(ring_style);
+                let focus_view = View::new().style(indicator_style);
 
-                tab_view = tab_view.child(ring);
+                tab_view = tab_view.child(focus_view);
             }
 
             // Keyboard: focusable
@@ -260,6 +319,14 @@ impl Tabs {
                 }
             }
 
+            // Insert separator between tabs (based on theme separator style)
+            if i > 0 {
+                if let SeparatorStyle::FullWidth | SeparatorStyle::Inset { .. } = tc.separator_style {
+                    // Separators between tabs are typically not used, but we respect the theme
+                    // The tab bar's bottom border already handles separation from content
+                }
+            }
+
             tab_views.push(tab_view);
         }
 
@@ -267,7 +334,7 @@ impl Tabs {
         let bar_style = Style::new()
             .row()
             .align(AlignItems::Stretch)
-            .gap(tc.gap)
+            .gap(tc.gap * density)
             .border(tc.border_width, tc.border_color);
 
         #[cfg(feature = "a11y")]

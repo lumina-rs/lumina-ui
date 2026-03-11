@@ -27,13 +27,15 @@ use lumina::{AlignItems, Color, CursorStyle, Position, Style, StyleOverride, Tra
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
+use crate::theme::{
+    ControlShape, FocusIndicatorStyle, FrostedTheme, InteractionFeedback, ObsidianTheme, Theme,
+};
 
 // =============================================================================
 // Theme Colors Snapshot
 // =============================================================================
 
-/// Snapshot of colors extracted from a theme for checkbox rendering.
+/// Snapshot of theme data extracted for checkbox rendering.
 #[derive(Debug, Clone)]
 struct CheckboxThemeColors {
     // Box colors
@@ -47,22 +49,34 @@ struct CheckboxThemeColors {
     text_primary: Color,
     text_disabled: Color,
 
-    // Focus
-    focus_ring: Color,
-
     // Dimensions from theme
     size: f32,
-    corner_radius: f32,
     border_width: f32,
     label_gap: f32,
     font_size: f32,
     font_family: String,
+
+    // Platform abstractions
+    interaction_feedback: InteractionFeedback,
+    density_scale: f32,
+    control_shape: ControlShape,
+    spring_response: f32,
+    spring_damping: f32,
+
+    // Focus
+    focus_style: FocusIndicatorStyle,
+    focus_width: f32,
+    focus_offset: f32,
+    focus_color: Color,
 }
 
 impl CheckboxThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
         let colors = theme.colors();
         let cb = theme.checkbox();
+        let focus = theme.focus_ring();
+        let motion = theme.motion_profile();
+        let density = theme.density();
 
         Self {
             unchecked_bg: cb.unchecked_background.unwrap_or(colors.background),
@@ -72,13 +86,22 @@ impl CheckboxThemeColors {
             hover_bg: cb.hover_background.unwrap_or(colors.hover_overlay),
             text_primary: colors.text,
             text_disabled: colors.text_secondary,
-            focus_ring: colors.focus_ring,
             size: cb.size,
-            corner_radius: cb.corner_radius,
             border_width: cb.border_width,
             label_gap: cb.label_gap,
             font_size: cb.font_size,
             font_family: theme.font_family().to_string(),
+
+            interaction_feedback: theme.interaction_feedback(),
+            density_scale: density.scale,
+            control_shape: theme.control_shape(),
+            spring_response: motion.spring_response,
+            spring_damping: motion.spring_damping,
+
+            focus_style: focus.style,
+            focus_width: focus.width,
+            focus_offset: focus.offset,
+            focus_color: focus.color,
         }
     }
 }
@@ -138,6 +161,15 @@ impl Checkbox {
     /// Builds the checkbox `View`.
     pub fn build(self) -> View {
         let tc = &self.colors;
+        let density = tc.density_scale;
+
+        // Resolve effective corner radius from control shape
+        let box_radius = match tc.control_shape {
+            ControlShape::Rounded { radius } => radius.min(tc.size * density / 2.0),
+            ControlShape::Pill => tc.size * density / 2.0,
+            ControlShape::Sharp => 0.0,
+            ControlShape::Squircle { radius } => radius.min(tc.size * density / 2.0),
+        };
 
         // Checkbox box styling
         let (box_bg, box_border_color, box_border_width) = if self.disabled {
@@ -152,25 +184,26 @@ impl Checkbox {
             (tc.unchecked_bg, tc.unchecked_border, tc.border_width)
         };
 
+        let size = tc.size * density;
         let box_style = Style::new()
-            .size(tc.size, tc.size)
+            .size(size, size)
             .background(box_bg)
-            .corner_radius(tc.corner_radius)
+            .corner_radius(box_radius)
             .border(box_border_width, box_border_color);
 
         let mut box_view = View::new().style(box_style);
 
         // Check mark (centered dash indicator when checked)
         if self.checked {
-            let stroke = (tc.size * 0.18).max(2.5);
-            let dash_w = tc.size * 0.5;
+            let stroke = (size * 0.18).max(2.5);
+            let dash_w = size * 0.5;
             let check_style = Style::new()
                 .position(Position::Absolute)
                 .size(dash_w, stroke)
                 .background(tc.check_color)
                 .corner_radius(stroke / 2.0)
-                .left((tc.size - dash_w) / 2.0)
-                .top((tc.size - stroke) / 2.0);
+                .left((size - dash_w) / 2.0)
+                .top((size - stroke) / 2.0);
 
             box_view = box_view.child(View::new().style(check_style));
         }
@@ -178,7 +211,6 @@ impl Checkbox {
         // Hover/pressed interactive styles on the box (only if not disabled)
         if !self.disabled {
             let hover_bg = if self.checked {
-                // Slightly darken the checked background
                 Color::from_rgb(
                     tc.checked_bg.r * 0.9,
                     tc.checked_bg.g * 0.9,
@@ -188,10 +220,29 @@ impl Checkbox {
                 tc.hover_bg
             };
 
+            let hover_override = StyleOverride::new().background(hover_bg);
+            let mut pressed_override = StyleOverride::new();
+
+            match tc.interaction_feedback {
+                InteractionFeedback::Scale { factor } => {
+                    pressed_override = pressed_override.scale(factor);
+                }
+                InteractionFeedback::Tint => {
+                    pressed_override = pressed_override.scale(0.92);
+                }
+                InteractionFeedback::Ripple => {
+                    box_view = box_view.ripple(tc.text_primary.with_alpha(0.12));
+                }
+                InteractionFeedback::Reveal => {
+                    box_view = box_view.reveal_highlight(tc.text_primary.with_alpha(0.08));
+                }
+                InteractionFeedback::None => {}
+            }
+
             box_view = box_view
-                .hover_style(StyleOverride::new().background(hover_bg))
-                .pressed_style(StyleOverride::new().scale(0.92))
-                .transition(Transition::SNAPPY);
+                .hover_style(hover_override)
+                .pressed_style(pressed_override)
+                .transition(Transition::response(tc.spring_response, tc.spring_damping));
         }
 
         // Label text
@@ -212,7 +263,7 @@ impl Checkbox {
         let mut row_style = Style::new()
             .row()
             .align(AlignItems::Center)
-            .gap(tc.label_gap);
+            .gap(tc.label_gap * density);
 
         if !self.disabled {
             row_style = row_style.cursor(CursorStyle::Pointer);
@@ -231,25 +282,35 @@ impl Checkbox {
             .style(row_style)
             .children(vec![box_view, label_view]);
 
-        // Focus ring on the checkbox box area
+        // Focus indicator on the checkbox box area
         if self.focused && !self.disabled {
-            let offset = 2.0;
-            let ring_style = Style::new()
-                .position(Position::Absolute)
-                .top(-offset)
-                .left(-offset)
-                .size(tc.size + offset * 2.0, tc.size + offset * 2.0)
-                .corner_radius(tc.corner_radius + offset)
-                .border(3.0, tc.focus_ring)
-                .background(Color::TRANSPARENT);
+            let indicator_style = match tc.focus_style {
+                FocusIndicatorStyle::Ring => {
+                    let offset = tc.focus_offset;
+                    Style::new()
+                        .position(Position::Absolute)
+                        .top(-offset)
+                        .left(-offset)
+                        .size(size + offset * 2.0, size + offset * 2.0)
+                        .corner_radius(box_radius + offset)
+                        .border(tc.focus_width, tc.focus_color)
+                        .background(Color::TRANSPARENT)
+                }
+                FocusIndicatorStyle::Underline => Style::new()
+                    .position(Position::Absolute)
+                    .left(0.0)
+                    .bottom(0.0)
+                    .size(size, tc.focus_width)
+                    .background(tc.focus_color),
+            };
 
             #[cfg(feature = "a11y")]
-            let ring = View::new().style(ring_style).a11y_hidden(true);
+            let indicator = View::new().style(indicator_style).a11y_hidden(true);
 
             #[cfg(not(feature = "a11y"))]
-            let ring = View::new().style(ring_style);
+            let indicator = View::new().style(indicator_style);
 
-            container = container.child(ring);
+            container = container.child(indicator);
         }
 
         container
