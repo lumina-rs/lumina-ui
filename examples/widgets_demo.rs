@@ -20,13 +20,13 @@ use std::time::Instant;
 
 use lumina::{Color, ColorScheme, Engine, EventResult, PointerEvent, Renderer, Signal, Style, View, ViewTree};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
-use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Theme};
+use lumina_ui::theme::{DefaultTheme, FrostedTheme, ObsidianTheme, Theme};
 use lumina_ui::widgets::{
     button, color_picker, menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator,
     select, select_static, tabs, toast, tree_view, ButtonVariant, ToastVariant, TreeNode,
 };
 use lumina_ui::Hsv;
-use lumina_ui::{frosted_palette, obsidian_palette, ContextMenu};
+use lumina_ui::ContextMenu;
 
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
@@ -72,10 +72,8 @@ struct App {
     engine: Engine,
     view_tree: Option<ViewTree>,
 
-    // Theme
-    dark_mode: Signal<bool>,
-    manual_theme_override: Signal<bool>,
-    last_system_dark: bool,
+    // Theme (0 = Default, 1 = Frosted, 2 = Obsidian)
+    theme_index: Signal<usize>,
 
     // Widget state
     active_tab: Signal<usize>,
@@ -102,9 +100,7 @@ impl App {
             engine: Engine::new(240),
             view_tree: None,
 
-            dark_mode: Signal::new(ColorScheme::detect().is_dark()),
-            manual_theme_override: Signal::new(false),
-            last_system_dark: ColorScheme::detect().is_dark(),
+            theme_index: Signal::new(if ColorScheme::detect().is_dark() { 2 } else { 1 }),
 
             active_tab: Signal::new(0),
             selected_size: Signal::new(Some(1)),
@@ -129,18 +125,20 @@ impl App {
         }
     }
 
+    const THEME_NAMES: [&str; 3] = ["Default", "Frosted", "Obsidian"];
+
     fn theme(&self) -> Box<dyn Theme> {
-        if self.dark_mode.get_untracked() {
-            Box::new(ObsidianTheme::new())
-        } else {
-            Box::new(FrostedTheme::new())
+        match self.theme_index.get_untracked() {
+            0 => Box::new(DefaultTheme::new()),
+            2 => Box::new(ObsidianTheme::new()),
+            _ => Box::new(FrostedTheme::new()),
         }
     }
 
     fn build_ui(&self) -> View {
-        let dark = self.dark_mode.get_untracked();
         let theme = self.theme();
         let tc = theme.colors();
+        let theme_idx = self.theme_index.get_untracked();
 
         let active_tab = self.active_tab.get_untracked();
 
@@ -150,17 +148,15 @@ impl App {
             .color(tc.text)
             .build();
 
-        let theme_btn_label = if dark { "☀ Light Mode" } else { "☾ Dark Mode" };
-        let theme_btn = button(theme_btn_label)
+        let theme_name = Self::THEME_NAMES[theme_idx];
+        let theme_btn = button(&format!("Theme: {theme_name}"))
             .variant(ButtonVariant::Ghost)
             .theme(&*theme)
             .build()
             .on_click({
-                let dark_mode = self.dark_mode.clone();
-                let manual_override = self.manual_theme_override.clone();
+                let idx = self.theme_index.clone();
                 move |_: &PointerEvent| {
-                    dark_mode.update(|d| *d = !*d);
-                    manual_override.set(true);
+                    idx.update(|i| *i = (*i + 1) % 3);
                     EventResult::Consume
                 }
             });
@@ -643,7 +639,6 @@ impl App {
         .build();
 
         // --- Context Menu section ---
-        let dark = self.dark_mode.get_untracked();
         let ctx_label = label("Context Menu")
             .font_size(16.0)
             .color(tc.text)
@@ -654,7 +649,7 @@ impl App {
             .color(tc.text_secondary)
             .build();
 
-        let surface = if dark { obsidian_palette::SURFACE } else { frosted_palette::SURFACE };
+        let surface = tc.surface;
         let ctx_target = ContextMenu::new()
             .theme(theme)
             .trigger(
@@ -733,7 +728,7 @@ impl App {
         let color_sel = self.selected_color.get_untracked();
         let size_open = self.size_open.get_untracked();
         let color_open = self.color_open.get_untracked();
-        let dark = self.dark_mode.get_untracked();
+        let theme_idx = self.theme_index.get_untracked();
         let tree_sel = self.tree_selected.get_untracked();
         let tree_exp_len = self.tree_expanded.get_untracked().len();
         let toast_v = self.toast_shown.get_untracked();
@@ -747,13 +742,13 @@ impl App {
 
         use std::cell::Cell;
         thread_local! {
-            static LAST: Cell<(usize, Option<usize>, Option<usize>, bool, bool, bool, Option<u64>, usize, bool, u64)> =
-                Cell::new((999, None, None, false, false, false, None, 999, false, 0));
+            static LAST: Cell<(usize, Option<usize>, Option<usize>, bool, bool, usize, Option<u64>, usize, bool, u64)> =
+                Cell::new((999, None, None, false, false, 999, None, 999, false, 0));
         }
 
         LAST.with(|last| {
             let prev = last.get();
-            let curr = (tab, size, color_sel, size_open, color_open, dark, tree_sel, tree_exp_len, toast_key, hsl_bits);
+            let curr = (tab, size, color_sel, size_open, color_open, theme_idx, tree_sel, tree_exp_len, toast_key, hsl_bits);
             if prev != curr {
                 last.set(curr);
                 self.needs_rebuild = true;
@@ -787,7 +782,7 @@ impl ApplicationHandler for App {
         println!();
         println!("Controls:");
         println!("  Click tabs/buttons to interact");
-        println!("  D: Toggle dark/light mode");
+        println!("  D: Cycle themes (Default → Frosted → Obsidian)");
         println!("  1-5: Switch tab panels");
         println!("  Q/Escape: Quit");
     }
@@ -795,22 +790,6 @@ impl ApplicationHandler for App {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
             renderer.dispatch_event(tree, &event);
-
-            // Sync theme with OS light/dark preference
-            let system_dark = renderer.color_scheme().is_dark();
-            if system_dark != self.last_system_dark {
-                // System preference actually changed — follow it and clear manual override
-                self.last_system_dark = system_dark;
-                self.manual_theme_override.set(false);
-                self.dark_mode.set(system_dark);
-                self.needs_rebuild = true;
-            } else if !self.manual_theme_override.get_untracked()
-                && self.dark_mode.get_untracked() != system_dark
-            {
-                // No manual override active — stay in sync with system
-                self.dark_mode.set(system_dark);
-                self.needs_rebuild = true;
-            }
         }
 
         match event {
@@ -827,8 +806,7 @@ impl ApplicationHandler for App {
                         event_loop.exit();
                     }
                     PhysicalKey::Code(KeyCode::KeyD) => {
-                        self.dark_mode.update(|d| *d = !*d);
-                        self.manual_theme_override.set(true);
+                        self.theme_index.update(|i| *i = (*i + 1) % 3);
                         self.needs_rebuild = true;
                     }
                     PhysicalKey::Code(KeyCode::Digit1) => {
@@ -861,6 +839,8 @@ impl ApplicationHandler for App {
                     self.rebuild_ui();
                 }
 
+                let bg = self.theme().colors().background;
+
                 let Some(renderer) = &mut self.renderer else {
                     return;
                 };
@@ -874,12 +854,6 @@ impl ApplicationHandler for App {
                         .tick_animations(renderer.interaction_state_mut());
                     tree.update_overlay_animations(self.engine.tick_rate().as_secs_f32());
                 }
-
-                let bg = if self.dark_mode.get_untracked() {
-                    obsidian_palette::BACKGROUND
-                } else {
-                    frosted_palette::BACKGROUND
-                };
 
                 let clear_color = wgpu::Color {
                     r: bg.r as f64,

@@ -510,6 +510,7 @@ pub(crate) struct MenuThemeColors {
     item_radius: f32,
     highlight_inset: f32,
     item_hover: Color,
+    hover_text: Color,
     selected_bg: Color,
     selected_text: Color,
     text: Color,
@@ -517,10 +518,12 @@ pub(crate) struct MenuThemeColors {
 
     // Shortcut
     shortcut_color: Color,
+    hover_shortcut_color: Color,
     selected_shortcut_color: Color,
 
     // Chevron
     chevron_color: Color,
+    hover_chevron_color: Color,
     selected_chevron_color: Color,
 
     // Separator
@@ -562,12 +565,26 @@ impl MenuThemeColors {
             item_radius: menu.item_radius,
             highlight_inset: menu.highlight_inset,
             item_hover: menu.hover_background.unwrap_or(colors.hover_overlay),
+            hover_text: if menu.hover_background.is_some() {
+                // Explicit hover color (e.g. accent) — use contrasting selected text
+                menu.selected_text.unwrap_or(Color::WHITE)
+            } else {
+                // Subtle overlay — keep normal text color
+                colors.text
+            },
             selected_bg: menu.selected_background.unwrap_or(colors.primary),
             selected_text: menu.selected_text.unwrap_or(Color::WHITE),
             text: colors.text,
             disabled_text: colors.text.with_alpha(0.4),
 
             shortcut_color: menu.shortcut_color.unwrap_or(colors.text_secondary),
+            hover_shortcut_color: if menu.hover_background.is_some() {
+                menu.selected_shortcut_color.unwrap_or_else(|| {
+                    menu.selected_text.unwrap_or(Color::WHITE).with_alpha(0.7)
+                })
+            } else {
+                menu.shortcut_color.unwrap_or(colors.text_secondary)
+            },
             selected_shortcut_color: menu.selected_shortcut_color.unwrap_or_else(|| {
                 menu.selected_text.unwrap_or(Color::WHITE).with_alpha(0.7)
             }),
@@ -575,6 +592,15 @@ impl MenuThemeColors {
             chevron_color: menu.chevron_color.unwrap_or_else(|| {
                 menu.shortcut_color.unwrap_or(colors.text_secondary)
             }),
+            hover_chevron_color: if menu.hover_background.is_some() {
+                menu.selected_chevron_color.unwrap_or_else(|| {
+                    menu.selected_text.unwrap_or(Color::WHITE)
+                })
+            } else {
+                menu.chevron_color.unwrap_or_else(|| {
+                    menu.shortcut_color.unwrap_or(colors.text_secondary)
+                })
+            },
             selected_chevron_color: menu.selected_chevron_color.unwrap_or_else(|| {
                 menu.selected_text.unwrap_or(Color::WHITE)
             }),
@@ -836,17 +862,15 @@ fn build_menu_item(
         .as_ref()
         .is_some_and(|s| s.visible.get());
 
-    // Determine colors — submenu-open and keyboard-highlighted items keep the
-    // hover highlight. `item_text` is Some only when we need to override the
-    // default text color (selected, disabled, submenu-open, highlighted). When
-    // None, children inherit from the container's Style::text_color, which
-    // hover_style can override.
+    // Determine colors — submenu-open and highlighted (keyboard or mouse) items
+    // get the hover highlight. `item_text` is Some only when we need to override
+    // the default text color (selected, disabled, submenu-open, highlighted).
     let (item_bg, item_text): (Color, Option<Color>) = if is_selected && !is_disabled {
         (tc.selected_bg, Some(tc.selected_text))
     } else if is_disabled {
         (Color::TRANSPARENT, Some(tc.disabled_text))
     } else if submenu_open || is_highlighted {
-        (tc.item_hover, Some(tc.selected_text))
+        (tc.item_hover, Some(tc.hover_text))
     } else {
         (Color::TRANSPARENT, None)
     };
@@ -940,8 +964,10 @@ fn build_menu_item(
     // Uses theme-defined colors for both normal and highlighted states.
     if item.submenu.is_none() {
         if let Some(ref shortcut) = item.shortcut {
-            let shortcut_color = if item_text.is_some() {
+            let shortcut_color = if is_selected {
                 tc.selected_shortcut_color
+            } else if submenu_open || is_highlighted {
+                tc.hover_shortcut_color
             } else {
                 tc.shortcut_color
             };
@@ -963,8 +989,10 @@ fn build_menu_item(
     // Submenu chevron indicator (right-aligned)
     // Uses dedicated theme colors for normal and highlighted states
     if item.submenu.is_some() {
-        let chevron_color = if item_text.is_some() {
+        let chevron_color = if is_selected {
             tc.selected_chevron_color
+        } else if submenu_open || is_highlighted {
+            tc.hover_chevron_color
         } else {
             tc.chevron_color
         };
@@ -986,15 +1014,23 @@ fn build_menu_item(
         .style(item_style)
         .children(children);
 
-    // Hover and focused styles (for non-selected, non-disabled items)
+    // Mouse hover → set highlighted signal so the next rebuild picks up
+    // correct colors for label, shortcut, and chevron.
     if !is_selected && !is_disabled {
-        let hover_override = StyleOverride::new()
-            .background(tc.item_hover)
-            .text_color(tc.selected_text);
+        let hl = nav.highlighted.clone();
         view = view
-            .hover_style(hover_override.clone())
-            .focused_style(hover_override)
-            .transition(Transition::SNAPPY);
+            .on_mouse_enter(move |_: &PointerEvent| {
+                hl.set(Some(index));
+                EventResult::Propagate
+            });
+        let hl = nav.highlighted.clone();
+        view = view
+            .on_mouse_leave(move |_: &PointerEvent| {
+                if hl.get() == Some(index) {
+                    hl.set(None);
+                }
+                EventResult::Propagate
+            });
     }
 
     // Click handler
