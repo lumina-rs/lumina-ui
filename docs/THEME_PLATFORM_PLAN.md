@@ -17,7 +17,7 @@ This document tracks the work needed in **Lumina** and **lumina-ui** to make all
 | `ControlShape::Sharp` | **Ready** | Nothing — `corner_radius(0.0)` |
 | `ControlShape::Squircle` | **Ready** | Nothing — `Style::with_material(Material::new().corner_smoothing(0.6))` |
 | `ElevationStyle::Shadow` | **Ready** | Nothing — `Style::shadow()` |
-| `ElevationStyle::Tonal` | **Needs impl** | lumina-ui: `tonal_surface()` utility |
+| `ElevationStyle::Tonal` | **Ready** | Nothing — `tonal_surface()` utility added |
 | `ElevationStyle::Blur` | **Ready** | Nothing — `Style::backdrop()` |
 | `ElevationStyle::Flat` | **Ready** | Nothing — omit shadow/blur |
 | `ScrollOverscroll::Bounce` | **Ready** | Nothing — already works for scroll_view/list |
@@ -33,10 +33,10 @@ This document tracks the work needed in **Lumina** and **lumina-ui** to make all
 | `TypeScale` (weights) | **Ready** | Nothing — `View::text_weight()` / `text_bold()` landed in Lumina |
 | `MotionProfile` | **Ready** | Nothing — `Transition::spring(stiffness, damping)` |
 | `FocusIndicatorStyle::Ring` | **Ready** | Nothing — existing focus ring rendering |
-| `FocusIndicatorStyle::Underline` | **Needs impl** | lumina-ui: underline focus rendering in widgets |
-| `ButtonTheme::gradient_strength` | **Needs impl** | lumina-ui: vertical gradient on button backgrounds |
+| `FocusIndicatorStyle::Underline` | **Ready** | Nothing — widget focus indicator wired |
+| `ButtonTheme::gradient_strength` | **Ready** | Nothing — button gradient wired |
 
-**Summary**: 25/29 ready, 0 partial, 0 blocked on Lumina, 4 need lumina-ui impl.
+**Summary**: 29/29 ready. All theme platform abstractions are fully wired.
 
 ---
 
@@ -366,13 +366,23 @@ Phase B — lumina-ui scroll modes
   5. ScrollOverscroll::Glow              [DONE ✓]
 
 Phase C — lumina-ui utilities
-  6. tonal_surface() helper              [~15 lines]
+  6. tonal_surface() helper              [DONE ✓]
 
 Phase D — Widget integration pass
-  7. Wire theme properties into widgets  [per-widget, incremental]
+  7. Wire theme properties into widgets  [DONE ✓ — initial pass]
+     - button:     InteractionFeedback, ControlShape, Density, MotionProfile, gradient_strength, FocusIndicatorStyle
+     - checkbox:   InteractionFeedback, ControlShape, Density, MotionProfile, FocusIndicatorStyle
+     - slider:     MotionProfile
+     - text_input: TextFieldVariant, ControlShape, Density, MotionProfile, FocusIndicatorStyle
+     - panel:      ElevationStyle, ControlShape, Density, tonal_surface()
+     - tabs:       InteractionFeedback, SeparatorStyle, Density, MotionProfile, FocusIndicatorStyle
+     - select:     MotionProfile, FocusIndicatorStyle
+     - list:       highlight_inset, MotionProfile
+     - tree_view:  highlight_inset, item_radius, MotionProfile
+     - toast:      MotionProfile
 ```
 
-Phases A and B can run in parallel. Phase C is trivial. Phase D is incremental and ongoing — each widget gets updated as needed, not in a single sweep.
+Phases A, B, C all complete. Phase D initial pass complete — all widgets now consume their relevant theme platform abstractions.
 
 ---
 

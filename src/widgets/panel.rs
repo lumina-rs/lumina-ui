@@ -32,9 +32,9 @@
 //!     ]);
 //! ```
 
-use lumina::{Color, Style, View};
+use lumina::{Color, Material, Style, View};
 
-use crate::theme::{FrostedTheme, Theme};
+use crate::theme::{tonal_surface, ControlShape, ElevationStyle, FrostedTheme, Theme};
 
 // =============================================================================
 // Panel Builder
@@ -58,30 +58,42 @@ pub struct Panel {
     colors: PanelThemeColors,
 }
 
-/// Snapshot of theme colors for panel rendering.
+/// Snapshot of theme data for panel rendering.
 #[derive(Debug, Clone)]
 struct PanelThemeColors {
     surface: Color,
+    primary: Color,
     border: Color,
     shadow_color: Color,
     corner_radius: f32,
     padding: f32,
     gap: f32,
     shadow_softness: f32,
+
+    // Platform abstractions
+    elevation_style: ElevationStyle,
+    control_shape: ControlShape,
+    density_scale: f32,
 }
 
 impl PanelThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
         let colors = theme.colors();
         let panel = theme.panel();
+        let density = theme.density();
         Self {
             surface: panel.background.unwrap_or(colors.surface),
+            primary: colors.primary,
             border: panel.border_color.unwrap_or(colors.border),
             shadow_color: panel.shadow_color.unwrap_or(Color::from_rgba(0.0, 0.0, 0.0, 0.15)),
             corner_radius: panel.corner_radius,
             padding: panel.padding,
             gap: panel.gap,
             shadow_softness: panel.shadow,
+
+            elevation_style: theme.elevation_style(),
+            control_shape: theme.control_shape(),
+            density_scale: density.scale,
         }
     }
 }
@@ -168,14 +180,30 @@ impl Panel {
     /// Builds the panel `View` with the given child views.
     pub fn build(self, children: Vec<View>) -> View {
         let tc = &self.colors;
+        let density = tc.density_scale;
 
-        let radius = self.corner_radius.unwrap_or(tc.corner_radius);
-        let pad = self.padding.unwrap_or(tc.padding);
-        let bg = self.background.unwrap_or(tc.surface);
+        // Resolve corner radius from ControlShape
+        let radius = self.corner_radius.unwrap_or_else(|| match tc.control_shape {
+            ControlShape::Rounded { radius } => radius,
+            ControlShape::Pill => tc.corner_radius, // Pill doesn't make sense for panels; fallback
+            ControlShape::Sharp => 0.0,
+            ControlShape::Squircle { radius } => radius,
+        });
+
+        let pad = self.padding.unwrap_or(tc.padding) * density;
         let border_w = self.border_width.unwrap_or(0.0);
         let border_c = self.border_color.unwrap_or(tc.border);
         let shadow_s = self.shadow_softness.unwrap_or(tc.shadow_softness);
         let shadow_c = self.shadow_color.unwrap_or(tc.shadow_color);
+
+        // Resolve background based on ElevationStyle
+        let bg = self.background.unwrap_or_else(|| match tc.elevation_style {
+            ElevationStyle::Tonal => {
+                // Material 3 tonal elevation: tint the surface at ~1dp for cards
+                tonal_surface(tc.surface, tc.primary, 1.0)
+            }
+            _ => tc.surface,
+        });
 
         let mut style = Style::new()
             .column()
@@ -183,20 +211,41 @@ impl Panel {
             .corner_radius(radius)
             .padding(pad);
 
+        // Squircle corner smoothing
+        if matches!(tc.control_shape, ControlShape::Squircle { .. })
+            && self.corner_radius.is_none()
+        {
+            style = style.with_material(Material::new().corner_smoothing(0.6));
+        }
+
         if border_w > 0.0 {
             style = style.border(border_w, border_c);
         }
 
-        if shadow_s > 0.0 {
-            let offset = self.shadow_offset.unwrap_or([0.0, shadow_s / 4.0]);
-            style = style.shadow(shadow_s, shadow_c, offset);
+        // Apply elevation based on theme style (unless glass_blur overrides)
+        if self.glass_blur.is_some() {
+            // Explicit glass overrides elevation style
+            style = style.backdrop(self.glass_blur.unwrap());
+        } else {
+            match tc.elevation_style {
+                ElevationStyle::Shadow => {
+                    if shadow_s > 0.0 {
+                        let offset = self.shadow_offset.unwrap_or([0.0, shadow_s / 4.0]);
+                        style = style.shadow(shadow_s, shadow_c, offset);
+                    }
+                }
+                ElevationStyle::Blur => {
+                    // Backdrop blur for vibrancy (macOS/Windows acrylic)
+                    style = style.backdrop(20.0);
+                }
+                ElevationStyle::Tonal | ElevationStyle::Flat => {
+                    // Tonal: depth expressed through color (already handled above)
+                    // Flat: no visual elevation
+                }
+            }
         }
 
-        if let Some(blur) = self.glass_blur {
-            style = style.backdrop(blur);
-        }
-
-        let gap = self.gap.unwrap_or(tc.gap);
+        let gap = self.gap.unwrap_or(tc.gap) * density;
         if gap > 0.0 {
             style = style.gap(gap);
         }

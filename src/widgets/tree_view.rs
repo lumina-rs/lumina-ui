@@ -93,12 +93,19 @@ struct TreeThemeColors {
     item_padding: f32,
     indent_width: f32,
     font_size: f32,
+    item_radius: f32,
+    highlight_inset: f32,
+
+    // Platform abstractions
+    spring_response: f32,
+    spring_damping: f32,
 }
 
 impl TreeThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
         let colors = theme.colors();
         let list = theme.list();
+        let motion = theme.motion_profile();
 
         Self {
             text: colors.text,
@@ -111,6 +118,11 @@ impl TreeThemeColors {
             item_padding: list.item_padding,
             indent_width: 20.0,
             font_size: 14.0,
+            item_radius: list.item_radius,
+            highlight_inset: list.highlight_inset,
+
+            spring_response: motion.spring_response,
+            spring_damping: motion.spring_damping,
         }
     }
 }
@@ -366,12 +378,16 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             (Color::TRANSPARENT, tc.text)
         };
 
+        let inset = tc.highlight_inset;
         let row_style = Style::new()
             .row()
             .height(tc.item_height)
             .align(AlignItems::Center)
-            .padding_left(tc.item_padding + indent)
-            .padding_right(tc.item_padding)
+            .corner_radius(tc.item_radius)
+            .margin_left(inset)
+            .margin_right(inset)
+            .padding_left(tc.item_padding + indent - inset)
+            .padding_right(tc.item_padding - inset)
             .gap(4.0)
             .background(bg)
             .cursor(CursorStyle::Pointer);
@@ -392,7 +408,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         if !is_selected {
             row = row
                 .hover_style(StyleOverride::new().background(tc.hover_bg))
-                .transition(Transition::SNAPPY);
+                .transition(Transition::response(tc.spring_response, tc.spring_damping));
         }
 
         // Click handler: toggle expand and/or select

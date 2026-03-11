@@ -50,7 +50,7 @@ use lumina::{
 #[cfg(feature = "a11y")]
 use lumina::{AccessibilityAttrs, Role};
 
-use crate::theme::{frosted_palette, obsidian_palette, ScrollOverscroll, Theme};
+use crate::theme::{frosted_palette, obsidian_palette, MotionProfile, ScrollOverscroll, Theme};
 
 // =============================================================================
 // Scrollbar State
@@ -1912,31 +1912,45 @@ struct ListThemeColors {
     hover_background: Color,
     selected_background: Color,
     item_radius: f32,
+    highlight_inset: f32,
     stripe_color: Option<Color>,
+
+    // Platform abstractions
+    spring_response: f32,
+    spring_damping: f32,
 }
 
 impl ListThemeColors {
     fn frosted() -> Self {
+        let motion = MotionProfile::default();
         Self {
             hover_background: frosted_palette::HOVER_OVERLAY,
             selected_background: frosted_palette::ACCENT.with_alpha(0.15),
             item_radius: 4.0,
+            highlight_inset: 0.0,
             stripe_color: None,
+            spring_response: motion.spring_response,
+            spring_damping: motion.spring_damping,
         }
     }
 
     fn obsidian() -> Self {
+        let motion = MotionProfile::default();
         Self {
             hover_background: obsidian_palette::HOVER_OVERLAY,
             selected_background: obsidian_palette::ACCENT.with_alpha(0.2),
             item_radius: 4.0,
+            highlight_inset: 0.0,
             stripe_color: None,
+            spring_response: motion.spring_response,
+            spring_damping: motion.spring_damping,
         }
     }
 
     fn from_theme(theme: &dyn Theme) -> Self {
         let colors = theme.colors();
         let list = theme.list();
+        let motion = theme.motion_profile();
         let bg = colors.background;
         let luminance = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
         let is_dark = luminance < 0.5;
@@ -1947,7 +1961,10 @@ impl ListThemeColors {
                 .selected_background
                 .unwrap_or(colors.primary.with_alpha(if is_dark { 0.2 } else { 0.15 })),
             item_radius: list.item_radius,
+            highlight_inset: list.highlight_inset,
             stripe_color: list.stripe_color,
+            spring_response: motion.spring_response,
+            spring_damping: motion.spring_damping,
         }
     }
 }
@@ -2209,11 +2226,12 @@ where
                     Color::TRANSPARENT
                 };
 
+                let inset = self.colors.highlight_inset;
                 let item_style = Style::new()
                     .position(Position::Absolute)
                     .top(y_offset)
-                    .left(0.0)
-                    .right(0.0)
+                    .left(inset)
+                    .right(inset)
                     .height(item_height)
                     .background(bg)
                     .corner_radius(self.colors.item_radius)
@@ -2231,7 +2249,10 @@ where
                     .selected_style(
                         StyleOverride::new().background(self.colors.selected_background),
                     )
-                    .transition(Transition::SNAPPY);
+                    .transition(Transition::response(
+                        self.colors.spring_response,
+                        self.colors.spring_damping,
+                    ));
 
                 // Add click handler for selection
                 if let Some(sel) = selection_signal {

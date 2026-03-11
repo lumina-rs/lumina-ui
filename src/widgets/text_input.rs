@@ -37,7 +37,7 @@ use lumina::text::{
     line_start, line_end, TextField, TextEditAction,
 };
 
-use crate::theme::{FrostedTheme, Theme};
+use crate::theme::{ControlShape, FocusIndicatorStyle, FrostedTheme, TextFieldVariant, Theme};
 use crate::widgets::validation::{ValidationResult, ValidationRule};
 
 // =============================================================================
@@ -211,7 +211,6 @@ impl TextFieldState {
 struct TextInputThemeData {
     height: f32,
     padding_h: f32,
-    corner_radius: f32,
     border_width: f32,
     background: Color,
     border_color: Color,
@@ -230,6 +229,14 @@ struct TextInputThemeData {
     error_color: Color,
     warning_color: Color,
     error_message_size: f32,
+
+    // Platform abstractions
+    text_field_variant: TextFieldVariant,
+    control_shape: ControlShape,
+    density_scale: f32,
+    spring_response: f32,
+    spring_damping: f32,
+    focus_style: FocusIndicatorStyle,
 }
 
 impl TextInputThemeData {
@@ -237,11 +244,12 @@ impl TextInputThemeData {
         let ti = theme.text_input();
         let colors = theme.colors();
         let fr = theme.focus_ring();
+        let motion = theme.motion_profile();
+        let density = theme.density();
 
         Self {
             height: ti.height,
             padding_h: ti.padding_horizontal,
-            corner_radius: ti.corner_radius,
             border_width: ti.border_width,
             background: ti.background.unwrap_or(colors.background),
             border_color: ti.border_color.unwrap_or(colors.disabled),
@@ -260,6 +268,13 @@ impl TextInputThemeData {
             error_color: colors.error,
             warning_color: colors.warning,
             error_message_size: theme.small_size(),
+
+            text_field_variant: theme.text_field_variant(),
+            control_shape: theme.control_shape(),
+            density_scale: density.scale,
+            spring_response: motion.spring_response,
+            spring_damping: motion.spring_damping,
+            focus_style: fr.style,
         }
     }
 }
@@ -440,13 +455,20 @@ impl TextInput {
             td.text_color
         };
 
-        let container_style = Style::new()
+        // Resolve corner radius from ControlShape
+        let density = td.density_scale;
+        let height = td.height * density;
+        let corner_radius = match td.control_shape {
+            ControlShape::Rounded { radius } => radius,
+            ControlShape::Pill => height / 2.0,
+            ControlShape::Sharp => 0.0,
+            ControlShape::Squircle { radius } => radius,
+        };
+
+        let mut container_style = Style::new()
             .width_percent(100.0)
-            .height(td.height)
-            .background(bg)
-            .border(td.border_width, border_col)
-            .corner_radius(td.corner_radius)
-            .padding_edges(0.0, td.padding_h, 0.0, td.padding_h)
+            .height(td.height * density)
+            .padding_edges(0.0, td.padding_h * density, 0.0, td.padding_h * density)
             .row()
             .align(AlignItems::Center)
             .justify(JustifyContent::Start)
@@ -456,6 +478,28 @@ impl TextInput {
                 CursorStyle::Text
             })
             .overflow(lumina::Overflow::Hidden);
+
+        // Apply TextFieldVariant-specific styling
+        match td.text_field_variant {
+            TextFieldVariant::Outlined => {
+                container_style = container_style
+                    .background(bg)
+                    .border(td.border_width, border_col)
+                    .corner_radius(corner_radius);
+            }
+            TextFieldVariant::Underlined => {
+                container_style = container_style
+                    .background(Color::TRANSPARENT)
+                    .border_bottom(td.border_width, border_col)
+                    .corner_radius(0.0);
+            }
+            TextFieldVariant::Filled => {
+                container_style = container_style
+                    .background(bg)
+                    .corner_radius(corner_radius);
+                // No border for Filled variant
+            }
+        }
 
         // --- Content children ---
         let text_style = Style::new()
@@ -593,7 +637,7 @@ impl TextInput {
             parts
         };
 
-        // --- Focus ring ---
+        // --- Focus indicator ---
         let mut final_style = container_style;
         if focused && !disabled {
             let ring_color = match &validation {
@@ -601,7 +645,15 @@ impl TextInput {
                 ValidationResult::Warning(_) => td.warning_color.with_alpha(0.4),
                 _ => td.focus_ring_color,
             };
-            final_style = final_style.outline(td.focus_ring_width, ring_color);
+            match td.focus_style {
+                FocusIndicatorStyle::Ring => {
+                    final_style = final_style.outline(td.focus_ring_width, ring_color);
+                }
+                FocusIndicatorStyle::Underline => {
+                    // Underline focus: thicken the bottom border
+                    final_style = final_style.border_bottom(td.focus_ring_width, ring_color);
+                }
+            }
         }
 
         let mut input_view = View::new()
@@ -609,7 +661,7 @@ impl TextInput {
             .key(key.clone())
             .focusable(!disabled)
             .focused_style(StyleOverride::new())
-            .transition(Transition::SNAPPY)
+            .transition(Transition::response(td.spring_response, td.spring_damping))
             .children(children);
 
         // --- Event handlers ---

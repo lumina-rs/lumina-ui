@@ -55,6 +55,10 @@ struct SliderThemeData {
     disabled_thumb: Option<ThumbVisuals>,
     focus_ring_color: Color,
     focus_ring_width: f32,
+
+    // Platform abstractions
+    spring_response: f32,
+    spring_damping: f32,
 }
 
 impl SliderThemeData {
@@ -62,6 +66,7 @@ impl SliderThemeData {
         let colors = theme.colors();
         let slider = theme.slider();
         let focus = theme.focus_ring();
+        let motion = theme.motion_profile();
 
         Self {
             track_height: slider.track_height,
@@ -74,6 +79,9 @@ impl SliderThemeData {
             disabled_thumb: slider.thumb.disabled.clone(),
             focus_ring_color: focus.color,
             focus_ring_width: focus.width,
+
+            spring_response: motion.spring_response,
+            spring_damping: motion.spring_damping,
         }
     }
 }
@@ -393,7 +401,8 @@ impl Slider {
             if let Some(hover) = &td.hover_thumb {
                 thumb_view = thumb_view.hover_style(thumb_override(idle, hover));
             }
-            thumb_view = thumb_view.transition(Transition::SNAPPY);
+            thumb_view = thumb_view
+                .transition(Transition::response(td.spring_response, td.spring_damping));
         }
 
         let thumb_track = View::new()
@@ -414,7 +423,7 @@ impl Slider {
             .key(key)
             // Empty pressed_style registers container with animation system
             .pressed_style(StyleOverride::new())
-            .transition(Transition::SNAPPY)
+            .transition(Transition::response(td.spring_response, td.spring_damping))
             .children(children);
 
         // Delegate pressed state to thumb
