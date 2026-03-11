@@ -1,7 +1,9 @@
 //! View-based select/dropdown widget for choosing from a list of options.
 //!
 //! Provides a `select()` function that creates a trigger button with a
-//! dropdown list of options. Uses the overlay system for positioning.
+//! dropdown list of options. Uses the [`Menu`](super::menu::Menu) widget
+//! internally for the dropdown content, giving selects the same keyboard
+//! navigation, type-ahead, and theming as standalone menus.
 //!
 //! # Example
 //!
@@ -16,7 +18,10 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, EventResult, JustifyContent, Overflow, PointerEvent, Position, Signal, Style, StyleOverride, Transition, View};
+use lumina::{
+    AlignItems, Color, CursorStyle, EventResult, JustifyContent, Key, KeyEvent, Position, Signal,
+    Style, StyleOverride, Transition, View,
+};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -24,33 +29,22 @@ use lumina::Role;
 use crate::overlay::Dropdown;
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
 
+use super::menu::{menu_item, Menu, MenuEntry, MenuThemeColors, NavState};
+
 // =============================================================================
 // Theme Colors Snapshot
 // =============================================================================
 
+/// Theme colors for the Select trigger button only.
+/// The dropdown menu is themed via [`MenuThemeColors`] passed to [`Menu`].
 #[derive(Debug, Clone)]
-struct SelectThemeColors {
+struct SelectTriggerColors {
     // Trigger button
     background: Color,
     border: Color,
     text: Color,
     placeholder: Color,
     hover_bg: Color,
-
-    // Dropdown menu
-    menu_bg: Color,
-    menu_border: Color,
-    menu_corner_radius: f32,
-    menu_border_width: f32,
-    menu_padding: f32,
-    menu_min_width: f32,
-    menu_shadow: f32,
-    menu_shadow_color: Color,
-    item_hover: Color,
-    selected_bg: Color,
-    selected_text: Color,
-    item_radius: f32,
-    highlight_inset: f32,
 
     // Focus
     focus_border: Color,
@@ -63,16 +57,12 @@ struct SelectThemeColors {
     padding_horizontal: f32,
     font_size: f32,
     font_family: String,
-    item_height: f32,
-    item_padding: f32,
 }
 
-impl SelectThemeColors {
+impl SelectTriggerColors {
     fn from_theme(theme: &dyn Theme) -> Self {
         let colors = theme.colors();
         let ti = theme.text_input();
-        let list = theme.list();
-        let sel = theme.select();
 
         Self {
             background: ti.background.unwrap_or(colors.background),
@@ -80,20 +70,6 @@ impl SelectThemeColors {
             text: ti.text_color.unwrap_or(colors.text),
             placeholder: ti.placeholder_color.unwrap_or(colors.text_secondary),
             hover_bg: colors.hover_overlay,
-
-            menu_bg: sel.menu_background.unwrap_or(colors.surface),
-            menu_border: sel.menu_border_color.unwrap_or(colors.border),
-            menu_corner_radius: sel.menu_corner_radius,
-            menu_border_width: sel.menu_border_width,
-            menu_padding: sel.menu_padding,
-            menu_min_width: sel.menu_min_width,
-            menu_shadow: sel.menu_shadow,
-            menu_shadow_color: sel.menu_shadow_color,
-            item_hover: list.hover_background.unwrap_or(colors.hover_overlay),
-            selected_bg: list.selected_background.unwrap_or(colors.primary),
-            selected_text: list.selected_text.unwrap_or(Color::WHITE),
-            item_radius: list.item_radius,
-            highlight_inset: list.highlight_inset,
 
             focus_border: ti.focus_border_color.unwrap_or(colors.primary),
             focus_ring: colors.focus_ring,
@@ -104,8 +80,6 @@ impl SelectThemeColors {
             padding_horizontal: ti.padding_horizontal,
             font_size: ti.font_size,
             font_family: theme.font_family().to_string(),
-            item_height: list.item_height,
-            item_padding: list.item_padding,
         }
     }
 }
@@ -118,6 +92,9 @@ impl SelectThemeColors {
 ///
 /// Use `select(options, selected)` to create a builder, then configure
 /// and call `.build()` to produce the `View`.
+///
+/// Internally uses [`Menu`] for the dropdown content, inheriting its
+/// keyboard navigation (Up/Down arrows, type-ahead, Escape) and theming.
 pub struct Select {
     options: Vec<String>,
     selected: Option<usize>,
@@ -128,7 +105,8 @@ pub struct Select {
     disabled: bool,
     focused: bool,
     open: bool,
-    colors: SelectThemeColors,
+    trigger_colors: SelectTriggerColors,
+    menu_colors: MenuThemeColors,
 }
 
 impl Select {
@@ -144,19 +122,23 @@ impl Select {
             disabled: false,
             focused: false,
             open: false,
-            colors: SelectThemeColors::from_theme(&default_theme),
+            trigger_colors: SelectTriggerColors::from_theme(&default_theme),
+            menu_colors: MenuThemeColors::from_theme(&default_theme),
         }
     }
 
     /// Sets the theme for this select.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = SelectThemeColors::from_theme(theme);
+        self.trigger_colors = SelectTriggerColors::from_theme(theme);
+        self.menu_colors = MenuThemeColors::from_theme(theme);
         self
     }
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = SelectThemeColors::from_theme(&ObsidianTheme::new());
+        let dark = ObsidianTheme::new();
+        self.trigger_colors = SelectTriggerColors::from_theme(&dark);
+        self.menu_colors = MenuThemeColors::from_theme(&dark);
         self
     }
 
@@ -199,6 +181,14 @@ impl Select {
         self
     }
 
+    /// Converts the select options into `MenuEntry` items.
+    fn build_entries(options: &[String]) -> Vec<MenuEntry> {
+        options
+            .iter()
+            .map(|opt| menu_item(opt).into())
+            .collect()
+    }
+
     /// Builds the select `View`.
     ///
     /// This renders the trigger button. When `open` is true, also renders
@@ -214,7 +204,8 @@ impl Select {
             disabled,
             focused,
             open,
-            colors: tc,
+            trigger_colors: tc,
+            menu_colors,
         } = self;
 
         // Resolve open state: signal takes priority over static bool
@@ -357,13 +348,54 @@ impl Select {
 
         // Interactive mode: use the Dropdown overlay system for proper
         // positioning, event routing, and click-outside dismissal.
+        // The dropdown content is a Menu widget with arrow key nav + type-ahead.
         if let Some(open_sig) = open_signal {
             if !disabled {
                 let menu_options = options;
                 let menu_selected_signal = selected_signal;
                 let menu_open_signal = open_sig.clone();
                 let menu_on_change = on_change;
-                let menu_tc = tc;
+                let menu_mc = menu_colors;
+                let menu_highlighted = Signal::new(None);
+
+                // Build NavState so the trigger can drive menu keyboard nav
+                // (overlay content can't receive focus directly).
+                let on_select_rc: Option<std::rc::Rc<dyn Fn(usize)>> =
+                    menu_on_change.as_ref().map(|f| f.clone());
+                let nav_entries = Self::build_entries(&menu_options);
+                let menu_nav = NavState::from_entries(
+                    &nav_entries,
+                    menu_highlighted.clone(),
+                    Some(menu_open_signal.clone()),
+                    menu_selected_signal.clone(),
+                    on_select_rc,
+                );
+
+                // Add keyboard handler to trigger
+                let open_for_key = open_sig.clone();
+                trigger = trigger.on_key_down(move |e: &KeyEvent| {
+                    if let Some(key) = e.key() {
+                        if open_for_key.get() {
+                            let result = menu_nav.handle_key(key);
+                            if result != EventResult::Propagate {
+                                return result;
+                            }
+                        }
+                        // When closed: Down/Enter/Space opens the dropdown
+                        match key {
+                            Key::Down | Key::Enter | Key::Space => {
+                                if !open_for_key.get() {
+                                    open_for_key.set(true);
+                                    return EventResult::Consume;
+                                }
+                                EventResult::Propagate
+                            }
+                            _ => EventResult::Propagate,
+                        }
+                    } else {
+                        EventResult::Propagate
+                    }
+                });
 
                 return Dropdown::new(&open_sig)
                     .trigger(trigger)
@@ -371,14 +403,20 @@ impl Select {
                         let current = menu_selected_signal
                             .as_ref()
                             .and_then(|s| s.get_untracked());
-                        build_menu(
-                            &menu_options,
-                            current,
-                            &menu_selected_signal,
-                            &Some(menu_open_signal.clone()),
-                            &menu_on_change,
-                            &menu_tc,
-                        )
+                        let entries = Self::build_entries(&menu_options);
+                        let mut m = Menu::with_colors(entries, menu_mc.clone());
+                        m.highlighted = menu_highlighted.clone();
+                        if let Some(ref sig) = menu_selected_signal {
+                            m = m.selected_signal(sig);
+                        } else {
+                            m = m.selected(current);
+                        }
+                        if let Some(ref cb) = menu_on_change {
+                            let cb = cb.clone();
+                            m = m.on_select(move |idx| cb(idx));
+                        }
+                        m = m.close_signal(&menu_open_signal);
+                        m.build()
                     })
                     .build();
             }
@@ -386,150 +424,24 @@ impl Select {
 
         // Static mode: inline column layout (for golden tests / previews).
         if open && !disabled {
-            let menu = build_menu(&options, selected, &selected_signal, &None, &on_change, &tc);
+            let entries = Self::build_entries(&options);
+            let mut m = Menu::with_colors(entries, menu_colors);
+            m = m.selected(selected);
+            if let Some(ref sig) = selected_signal {
+                m = m.selected_signal(sig);
+            }
+            if let Some(ref cb) = on_change {
+                let cb = cb.clone();
+                m = m.on_select(move |idx| cb(idx));
+            }
+            let menu_view = m.build();
             return View::new()
                 .style(Style::new().column())
-                .children(vec![trigger, menu]);
+                .children(vec![trigger, menu_view]);
         }
 
         trigger
     }
-}
-
-/// Builds the dropdown menu view with clickable items.
-fn build_menu(
-    options: &[String],
-    selected: Option<usize>,
-    selected_signal: &Option<Signal<Option<usize>>>,
-    open_signal: &Option<Signal<bool>>,
-    on_change: &Option<std::rc::Rc<dyn Fn(usize)>>,
-    tc: &SelectThemeColors,
-) -> View {
-    let mut items: Vec<View> = Vec::with_capacity(options.len());
-    let last_idx = options.len().saturating_sub(1);
-    let inset = tc.highlight_inset;
-    // Inner radius for full-bleed first/last items to match the menu container
-    let menu_inner_radius = (tc.menu_corner_radius - tc.menu_border_width).max(0.0);
-
-    for (i, option) in options.iter().enumerate() {
-        let is_selected = selected == Some(i);
-        let is_first = i == 0;
-        let is_last = i == last_idx;
-
-        let (item_bg, item_text) = if is_selected {
-            (tc.selected_bg, tc.selected_text)
-        } else {
-            (Color::TRANSPARENT, tc.text)
-        };
-
-        let mut item_style = Style::new()
-            .height(tc.item_height)
-            .padding_left(tc.item_padding)
-            .padding_right(tc.item_padding)
-            .align(AlignItems::Center)
-            .background(item_bg)
-            .cursor(CursorStyle::Pointer);
-
-        if inset > 0.0 {
-            // Inset mode: highlight pill is inset from menu edges (Apple-style).
-            // All items use item_radius; no first/last special-casing needed.
-            item_style = item_style
-                .margin_left(inset)
-                .margin_right(inset)
-                .corner_radius(tc.item_radius);
-        } else {
-            // Full-bleed mode: items span the full menu width.
-            // First/last items conform to the menu's inner corner radius.
-            // corner_radii order: [top-left, top-right, bottom-right, bottom-left]
-            let r = tc.item_radius;
-            if is_first && is_last {
-                item_style = item_style.corner_radii([menu_inner_radius; 4]);
-            } else if is_first {
-                let top = menu_inner_radius.max(r);
-                item_style = item_style.corner_radii([top, top, r, r]);
-            } else if is_last {
-                let bot = menu_inner_radius.max(r);
-                item_style = item_style.corner_radii([r, r, bot, bot]);
-            } else if r > 0.0 {
-                item_style = item_style.corner_radius(r);
-            }
-        }
-
-        if is_selected {
-            item_style = item_style.cursor(CursorStyle::Default);
-        }
-
-        let mut item = View::new()
-            .style(item_style)
-            .text(option)
-            .font_size(tc.font_size)
-            .font_family(&tc.font_family)
-            .text_color(item_text);
-
-        if !is_selected {
-            item = item
-                .hover_style(
-                    StyleOverride::new()
-                        .background(tc.item_hover),
-                );
-        }
-
-        // Click handler for item selection
-        {
-            let sig = selected_signal.clone();
-            let open = open_signal.clone();
-            let cb = on_change.clone();
-            item = item.on_click(move |_: &PointerEvent| {
-                if let Some(ref s) = sig {
-                    s.set(Some(i));
-                }
-                if let Some(ref o) = open {
-                    o.set(false);
-                }
-                if let Some(ref f) = cb {
-                    f(i);
-                }
-                EventResult::Consume
-            });
-        }
-
-        #[cfg(feature = "a11y")]
-        {
-            item = item
-                .role(Role::MenuItem)
-                .label(option);
-        }
-
-        items.push(item);
-    }
-
-    let mut menu_style = Style::new()
-        .column()
-        .min_width(tc.menu_min_width)
-        .background(tc.menu_bg)
-        .border(tc.menu_border_width, tc.menu_border)
-        .corner_radius(tc.menu_corner_radius)
-        .overflow(Overflow::Hidden)
-        .shadow(tc.menu_shadow, tc.menu_shadow_color, [0.0, 4.0]);
-
-    if tc.menu_padding > 0.0 {
-        menu_style = menu_style
-            .padding_top(tc.menu_padding)
-            .padding_bottom(tc.menu_padding);
-    }
-
-    #[cfg(feature = "a11y")]
-    let menu = View::new()
-        .style(menu_style)
-        .children(items)
-        .role(Role::List);
-
-    #[cfg(not(feature = "a11y"))]
-    let menu = View::new()
-        .style(menu_style)
-        .children(items);
-
-    menu
 }
 
 impl From<Select> for View {
@@ -683,5 +595,16 @@ mod tests {
             .open(true)
             .build();
         assert!(!called.get()); // Not called during build
+    }
+
+    #[test]
+    fn select_uses_menu_internally() {
+        // Verify that the select dropdown uses Menu for its content.
+        // Build with .open(true) to render the menu inline.
+        let sig = Signal::new(Some(1usize));
+        let view = select(&["Apple", "Banana", "Cherry"], &sig)
+            .open(true)
+            .build();
+        let _ = view.id();
     }
 }

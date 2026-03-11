@@ -46,6 +46,342 @@ fn generate_menu_id(prefix: &str) -> String {
 }
 
 // =============================================================================
+// Navigation Helpers
+// =============================================================================
+
+/// Shared navigation state for keyboard interaction within a menu.
+///
+/// Created once in `Menu::build()` and cloned (cheaply, via Rc) into each
+/// item's key-event closure so that Up/Down/Enter/Escape/Right/Left/type-ahead
+/// all operate on the same highlighted index.
+#[derive(Clone)]
+pub(crate) struct NavState {
+    highlighted: Signal<Option<usize>>,
+    close_signal: Option<Signal<bool>>,
+    selected_signal: Option<Signal<Option<usize>>>,
+    on_select: Option<Rc<dyn Fn(usize)>>,
+    actionable_indices: Rc<Vec<usize>>,
+    item_labels: Rc<Vec<(usize, String)>>,
+    /// Per-entry submenu visibility signals (None for non-submenu items).
+    submenu_signals: Rc<Vec<Option<Signal<bool>>>>,
+    /// Per-entry submenu nav context for keyboard delegation into open submenus.
+    submenu_nav: Rc<Vec<Option<SubmenuNav>>>,
+}
+
+/// Pre-computed navigation context for a child submenu, allowing the parent
+/// menu's key handler to drive Up/Down/Enter/Escape inside the child without
+/// needing focus transfer.
+#[derive(Clone)]
+struct SubmenuNav {
+    highlighted: Signal<Option<usize>>,
+    visible: Signal<bool>,
+    actionable_indices: Rc<Vec<usize>>,
+    item_labels: Rc<Vec<(usize, String)>>,
+}
+
+impl NavState {
+    /// Build a NavState from menu entries and optional signals.
+    ///
+    /// Used by MenuBar and Select to pre-compute navigation context for
+    /// menus that live in overlay trees (where key events can't reach
+    /// the menu items directly).
+    pub(crate) fn from_entries(
+        entries: &[MenuEntry],
+        highlighted: Signal<Option<usize>>,
+        close_signal: Option<Signal<bool>>,
+        selected_signal: Option<Signal<Option<usize>>>,
+        on_select: Option<Rc<dyn Fn(usize)>>,
+    ) -> Self {
+        let actionable_indices: Vec<usize> = entries
+            .iter()
+            .enumerate()
+            .filter_map(|(i, e)| match e {
+                MenuEntry::Item(item) if !item.disabled => Some(i),
+                _ => None,
+            })
+            .collect();
+
+        let item_labels: Vec<(usize, String)> = entries
+            .iter()
+            .enumerate()
+            .filter_map(|(i, e)| match e {
+                MenuEntry::Item(item) if !item.disabled => Some((i, item.label.clone())),
+                _ => None,
+            })
+            .collect();
+
+        let submenu_signals: Vec<Option<Signal<bool>>> = entries
+            .iter()
+            .map(|e| match e {
+                MenuEntry::Item(item) => {
+                    item.submenu_state.as_ref().map(|s| s.visible.clone())
+                }
+                _ => None,
+            })
+            .collect();
+
+        let submenu_nav: Vec<Option<SubmenuNav>> = entries
+            .iter()
+            .map(|e| match e {
+                MenuEntry::Item(item) => {
+                    if let (Some(state), Some(children)) = (&item.submenu_state, &item.submenu) {
+                        let child_actionable: Vec<usize> = children
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(i, ce)| match ce {
+                                MenuEntry::Item(c) if !c.disabled => Some(i),
+                                _ => None,
+                            })
+                            .collect();
+                        let child_labels: Vec<(usize, String)> = children
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(i, ce)| match ce {
+                                MenuEntry::Item(c) if !c.disabled => Some((i, c.label.clone())),
+                                _ => None,
+                            })
+                            .collect();
+                        Some(SubmenuNav {
+                            highlighted: state.highlighted.clone(),
+                            visible: state.visible.clone(),
+                            actionable_indices: Rc::new(child_actionable),
+                            item_labels: Rc::new(child_labels),
+                        })
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            })
+            .collect();
+
+        Self {
+            highlighted,
+            close_signal,
+            selected_signal,
+            on_select,
+            actionable_indices: Rc::new(actionable_indices),
+            item_labels: Rc::new(item_labels),
+            submenu_signals: Rc::new(submenu_signals),
+            submenu_nav: Rc::new(submenu_nav),
+        }
+    }
+
+    /// Handle a key event for menu navigation.
+    ///
+    /// This is the single source of truth for menu keyboard behavior.
+    /// Called from menu item `on_key_down` handlers AND from external triggers
+    /// (menu bar titles, select triggers) that need to drive navigation into
+    /// a menu living in an overlay (which can't receive focus directly).
+    pub(crate) fn handle_key(&self, key: Key) -> EventResult {
+        // Check if a child submenu is currently open — delegate into it
+        let highlighted_idx = self.highlighted.get();
+        if let Some(idx) = highlighted_idx {
+            let active_sub = self.submenu_nav.get(idx)
+                .and_then(|s| s.as_ref())
+                .filter(|s| s.visible.get_untracked());
+
+            if let Some(sub) = active_sub {
+                match key {
+                    Key::Down => {
+                        let next = next_actionable(&sub.actionable_indices, sub.highlighted.get());
+                        sub.highlighted.set(next);
+                        return EventResult::Consume;
+                    }
+                    Key::Up => {
+                        let prev = prev_actionable(&sub.actionable_indices, sub.highlighted.get());
+                        sub.highlighted.set(prev);
+                        return EventResult::Consume;
+                    }
+                    Key::Enter | Key::Space => {
+                        if let Some(child_idx) = sub.highlighted.get() {
+                            if let Some(ref s) = self.selected_signal {
+                                s.set(Some(child_idx));
+                            }
+                            if let Some(ref f) = self.on_select {
+                                f(child_idx);
+                            }
+                        }
+                        sub.visible.set(false);
+                        sub.highlighted.set(None);
+                        if let Some(ref cs) = self.close_signal {
+                            cs.set(false);
+                        }
+                        self.highlighted.set(None);
+                        return EventResult::Consume;
+                    }
+                    Key::Left | Key::Escape => {
+                        sub.visible.set(false);
+                        sub.highlighted.set(None);
+                        return EventResult::Consume;
+                    }
+                    _ => {
+                        if let Some(ch) = key_to_char(key) {
+                            let next = type_ahead_match(
+                                &sub.item_labels, ch, sub.highlighted.get(),
+                            );
+                            if next.is_some() {
+                                sub.highlighted.set(next);
+                                return EventResult::Consume;
+                            }
+                        }
+                        return EventResult::Propagate;
+                    }
+                }
+            }
+        }
+
+        // Normal (non-submenu-delegated) navigation
+        match key {
+            Key::Down => {
+                let next = next_actionable(&self.actionable_indices, self.highlighted.get());
+                self.highlighted.set(next);
+                EventResult::Consume
+            }
+            Key::Up => {
+                let prev = prev_actionable(&self.actionable_indices, self.highlighted.get());
+                self.highlighted.set(prev);
+                EventResult::Consume
+            }
+            Key::Enter | Key::Space => {
+                if let Some(target) = self.highlighted.get() {
+                    if let Some(ref s) = self.selected_signal {
+                        s.set(Some(target));
+                    }
+                    if let Some(ref f) = self.on_select {
+                        f(target);
+                    }
+                    if let Some(ref cs) = self.close_signal {
+                        cs.set(false);
+                    }
+                    self.highlighted.set(None);
+                    EventResult::Consume
+                } else {
+                    EventResult::Propagate
+                }
+            }
+            Key::Escape => {
+                if let Some(ref cs) = self.close_signal {
+                    cs.set(false);
+                    self.highlighted.set(None);
+                    EventResult::Consume
+                } else {
+                    EventResult::Propagate
+                }
+            }
+            Key::Right => {
+                if let Some(target) = self.highlighted.get() {
+                    if let Some(Some(sub)) = self.submenu_nav.get(target) {
+                        self.submenu_signals.get(target)
+                            .and_then(|s| s.as_ref())
+                            .map(|sv| sv.set(true));
+                        let first = sub.actionable_indices.first().copied();
+                        sub.highlighted.set(first);
+                        return EventResult::Consume;
+                    }
+                }
+                EventResult::Propagate
+            }
+            Key::Left => {
+                // Propagate so the caller (e.g., menu bar) can handle Left
+                // for title switching. Submenu close is handled above in the
+                // active_sub delegation, so this only runs when no submenu
+                // is active.
+                EventResult::Propagate
+            }
+            _ => {
+                if let Some(ch) = key_to_char(key) {
+                    let next = type_ahead_match(
+                        &self.item_labels,
+                        ch,
+                        self.highlighted.get(),
+                    );
+                    if next.is_some() {
+                        self.highlighted.set(next);
+                        return EventResult::Consume;
+                    }
+                }
+                EventResult::Propagate
+            }
+        }
+    }
+}
+
+/// Returns the next actionable index after `current`, wrapping around.
+fn next_actionable(indices: &[usize], current: Option<usize>) -> Option<usize> {
+    if indices.is_empty() {
+        return None;
+    }
+    match current {
+        None => Some(indices[0]),
+        Some(idx) => {
+            let pos = indices.iter().position(|&i| i == idx);
+            match pos {
+                Some(p) if p + 1 < indices.len() => Some(indices[p + 1]),
+                _ => Some(indices[0]),
+            }
+        }
+    }
+}
+
+/// Returns the previous actionable index before `current`, wrapping around.
+fn prev_actionable(indices: &[usize], current: Option<usize>) -> Option<usize> {
+    if indices.is_empty() {
+        return None;
+    }
+    match current {
+        None => indices.last().copied(),
+        Some(idx) => {
+            let pos = indices.iter().position(|&i| i == idx);
+            match pos {
+                Some(0) => indices.last().copied(),
+                Some(p) => Some(indices[p - 1]),
+                None => indices.last().copied(),
+            }
+        }
+    }
+}
+
+/// Returns the index of the next item whose label starts with `ch` (case-insensitive).
+fn type_ahead_match(labels: &[(usize, String)], ch: char, current: Option<usize>) -> Option<usize> {
+    let target = ch.to_lowercase().next()?;
+
+    let start = current
+        .and_then(|c| labels.iter().position(|(i, _)| *i == c).map(|p| p + 1))
+        .unwrap_or(0);
+
+    for offset in 0..labels.len() {
+        let pos = (start + offset) % labels.len();
+        let (idx, label) = &labels[pos];
+        if let Some(first) = label.chars().next() {
+            if first.to_lowercase().next() == Some(target) {
+                return Some(*idx);
+            }
+        }
+    }
+    None
+}
+
+/// Maps a `Key` variant to its ASCII character for type-ahead matching.
+fn key_to_char(key: Key) -> Option<char> {
+    use Key::*;
+    match key {
+        A => Some('a'), B => Some('b'), C => Some('c'), D => Some('d'),
+        E => Some('e'), F => Some('f'), G => Some('g'), H => Some('h'),
+        I => Some('i'), J => Some('j'), K => Some('k'), L => Some('l'),
+        M => Some('m'), N => Some('n'), O => Some('o'), P => Some('p'),
+        Q => Some('q'), R => Some('r'), S => Some('s'), T => Some('t'),
+        U => Some('u'), V => Some('v'), W => Some('w'), X => Some('x'),
+        Y => Some('y'), Z => Some('z'),
+        Num0 => Some('0'), Num1 => Some('1'), Num2 => Some('2'),
+        Num3 => Some('3'), Num4 => Some('4'), Num5 => Some('5'),
+        Num6 => Some('6'), Num7 => Some('7'), Num8 => Some('8'),
+        Num9 => Some('9'),
+        _ => None,
+    }
+}
+
+// =============================================================================
 // Menu Entry Types
 // =============================================================================
 
@@ -92,6 +428,7 @@ pub(crate) struct SubmenuState {
     key: String,
     menu_id: String,
     visible: Signal<bool>,
+    highlighted: Signal<Option<usize>>,
     parent_hovered: Signal<bool>,
     child_hovered: Signal<bool>,
 }
@@ -133,6 +470,7 @@ impl MenuItem {
             key: generate_menu_id("submenu"),
             menu_id: generate_menu_id("menu"),
             visible: Signal::new(false),
+            highlighted: Signal::new(None),
             parent_hovered: Signal::new(false),
             child_hovered: Signal::new(false),
         });
@@ -151,7 +489,7 @@ impl From<MenuItem> for MenuEntry {
 // =============================================================================
 
 #[derive(Debug, Clone)]
-struct MenuThemeColors {
+pub(crate) struct MenuThemeColors {
     // Container
     background: Color,
     border: Color,
@@ -201,7 +539,7 @@ struct MenuThemeColors {
 }
 
 impl MenuThemeColors {
-    fn from_theme(theme: &dyn Theme) -> Self {
+    pub(crate) fn from_theme(theme: &dyn Theme) -> Self {
         let colors = theme.colors();
         let menu = theme.menu();
 
@@ -268,6 +606,11 @@ pub struct Menu {
     selected: Option<usize>,
     selected_signal: Option<Signal<Option<usize>>>,
     on_select: Option<Box<dyn Fn(usize) + 'static>>,
+    /// Signal set to `false` to close this menu (e.g. Escape or Left arrow in a submenu).
+    close_signal: Option<Signal<bool>>,
+    /// Keyboard-navigation highlight index. Persists across dropdown content rebuilds
+    /// when provided externally (e.g. from MenuBar or Select).
+    pub(crate) highlighted: Signal<Option<usize>>,
     colors: MenuThemeColors,
 }
 
@@ -280,18 +623,22 @@ impl Menu {
             selected: None,
             selected_signal: None,
             on_select: None,
+            close_signal: None,
+            highlighted: Signal::new(None),
             colors: MenuThemeColors::from_theme(&default_theme),
         }
     }
 
-    /// Creates a menu with pre-computed theme colors (used for submenus).
-    fn with_colors(items: Vec<MenuEntry>, colors: MenuThemeColors) -> Self {
+    /// Creates a menu with pre-computed theme colors (used for submenus and Select).
+    pub(crate) fn with_colors(items: Vec<MenuEntry>, colors: MenuThemeColors) -> Self {
         Self {
             items,
             id: generate_menu_id("menu"),
             selected: None,
             selected_signal: None,
             on_select: None,
+            close_signal: None,
+            highlighted: Signal::new(None),
             colors,
         }
     }
@@ -331,6 +678,13 @@ impl Menu {
         self
     }
 
+    /// Sets a signal that is set to `false` when the menu should close
+    /// (e.g. Escape key, Left arrow in a submenu, or item activation).
+    pub fn close_signal(mut self, signal: &Signal<bool>) -> Self {
+        self.close_signal = Some(signal.clone());
+        self
+    }
+
     /// Builds the menu `View`.
     pub fn build(self) -> View {
         let Self {
@@ -339,10 +693,20 @@ impl Menu {
             selected,
             selected_signal,
             on_select,
+            close_signal,
+            highlighted,
             colors: tc,
         } = self;
 
         let on_select: Option<Rc<dyn Fn(usize)>> = on_select.map(|f| Rc::from(f));
+
+        let nav = NavState::from_entries(
+            &items,
+            highlighted,
+            close_signal,
+            selected_signal.clone(),
+            on_select.clone(),
+        );
 
         let mut views: Vec<View> = Vec::with_capacity(items.len());
         let inset = tc.highlight_inset;
@@ -376,6 +740,7 @@ impl Menu {
                         i == first_actionable_idx.unwrap_or(usize::MAX),
                         i == last_actionable_idx.unwrap_or(usize::MAX),
                         &menu_id,
+                        &nav,
                     );
                     views.push(view);
                 }
@@ -405,8 +770,7 @@ impl Menu {
 
         let mut menu_view = View::new()
             .style(menu_style)
-            .children(views)
-            .focus_group("menu");
+            .children(views);
 
         #[cfg(feature = "a11y")]
         {
@@ -442,11 +806,13 @@ fn build_menu_item(
     is_first: bool,
     is_last: bool,
     menu_id: &str,
+    nav: &NavState,
 ) -> View {
     let is_selected = selected == Some(index);
     let is_disabled = item.disabled;
     let is_checked = item.checked.unwrap_or(false);
     let has_check_column = item.checked.is_some();
+    let is_highlighted = nav.highlighted.get_untracked() == Some(index);
 
     // Check if this item's submenu is currently open
     let submenu_open = item
@@ -454,15 +820,16 @@ fn build_menu_item(
         .as_ref()
         .is_some_and(|s| s.visible.get());
 
-    // Determine colors — submenu-open items keep the hover highlight.
-    // `item_text` is Some only when we need to override the default text color
-    // (selected, disabled, submenu-open). When None, children inherit from the
-    // container's Style::text_color, which hover_style can override.
+    // Determine colors — submenu-open and keyboard-highlighted items keep the
+    // hover highlight. `item_text` is Some only when we need to override the
+    // default text color (selected, disabled, submenu-open, highlighted). When
+    // None, children inherit from the container's Style::text_color, which
+    // hover_style can override.
     let (item_bg, item_text): (Color, Option<Color>) = if is_selected && !is_disabled {
         (tc.selected_bg, Some(tc.selected_text))
     } else if is_disabled {
         (Color::TRANSPARENT, Some(tc.disabled_text))
-    } else if submenu_open {
+    } else if submenu_open || is_highlighted {
         (tc.item_hover, Some(tc.selected_text))
     } else {
         (Color::TRANSPARENT, None)
@@ -620,6 +987,8 @@ fn build_menu_item(
     if !is_disabled {
         let sig = selected_signal.clone();
         let cb = on_select.clone();
+        let close_click = nav.close_signal.clone();
+        let hl_click = nav.highlighted.clone();
         view = view.on_click(move |_: &PointerEvent| {
             if let Some(ref s) = sig {
                 s.set(Some(index));
@@ -627,27 +996,32 @@ fn build_menu_item(
             if let Some(ref f) = cb {
                 f(index);
             }
+            if let Some(ref cs) = close_click {
+                cs.set(false);
+            }
+            hl_click.set(None);
             EventResult::Consume
+        });
+
+        // Mouse enter syncs keyboard highlight to hovered item
+        let hl_mouse = nav.highlighted.clone();
+        view = view.on_mouse_enter(move |_: &PointerEvent| {
+            hl_mouse.set(Some(index));
+            EventResult::Propagate
         });
     }
 
-    // Keyboard activation (Enter/Space) and focusability
+    // Keyboard navigation and activation
     if !is_disabled {
         view = view.focusable(true).tab_index(0);
 
-        let sig_k = selected_signal.clone();
-        let cb_k = on_select.clone();
+        let nav_k = nav.clone();
         view = view.on_key_down(move |e: &KeyEvent| {
-            if e.key() == Some(Key::Enter) || e.key() == Some(Key::Space) {
-                if let Some(ref s) = sig_k {
-                    s.set(Some(index));
-                }
-                if let Some(ref f) = cb_k {
-                    f(index);
-                }
-                return EventResult::Consume;
+            if let Some(key) = e.key() {
+                nav_k.handle_key(key)
+            } else {
+                EventResult::Propagate
             }
-            EventResult::Propagate
         });
     }
 
@@ -669,6 +1043,7 @@ fn build_menu_item(
                 key: generate_menu_id("submenu"),
                 menu_id: generate_menu_id("menu"),
                 visible: Signal::new(false),
+                highlighted: Signal::new(None),
                 parent_hovered: Signal::new(false),
                 child_hovered: Signal::new(false),
             });
@@ -679,15 +1054,19 @@ fn build_menu_item(
             let parent_hovered = state.parent_hovered;
             let child_hovered = state.child_hovered;
 
-            // Parent item: open on hover, close when leaving (if child not hovered)
+            // Parent item: open on hover, close when leaving (if child not hovered).
+            // IMPORTANT: This on_mouse_enter REPLACES the one set earlier (line ~1010),
+            // so we must also sync the highlighted signal here.
             let sv_enter = submenu_visible.clone();
             let ph_enter = parent_hovered.clone();
+            let hl_enter = nav.highlighted.clone();
             let sv_leave = submenu_visible.clone();
             let ph_leave = parent_hovered.clone();
             let ch_leave = child_hovered.clone();
 
             view = view
                 .on_mouse_enter(move |_: &PointerEvent| {
+                    hl_enter.set(Some(index));
                     ph_enter.set(true);
                     sv_enter.set(true);
                     EventResult::Propagate
@@ -705,6 +1084,7 @@ fn build_menu_item(
             let ph_content = parent_hovered.clone();
             let sv_content = submenu_visible.clone();
             let submenu_menu_id = state.menu_id.clone();
+            let submenu_hl = state.highlighted.clone();
 
             view = Dropdown::new(&submenu_visible)
                 .key(state.key)
@@ -723,6 +1103,8 @@ fn build_menu_item(
 
                     let mut submenu = Menu::with_colors(submenu_entries.clone(), submenu_tc.clone());
                     submenu.id = submenu_menu_id.clone();
+                    submenu.highlighted = submenu_hl.clone();
+                    submenu.close_signal = Some(sv_content.clone());
                     submenu.build()
                         .on_mouse_enter(move |_: &PointerEvent| {
                             ch_enter.set(true);
@@ -949,6 +1331,18 @@ impl MenuBarThemeColors {
     }
 }
 
+/// Layout direction for a menu bar.
+#[cfg(feature = "overlays")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuBarDirection {
+    /// Horizontal menu bar (default). Titles arranged left-to-right,
+    /// dropdowns open below. Left/Right arrows move between titles.
+    Horizontal,
+    /// Vertical menu bar (sidebar-style). Titles arranged top-to-bottom,
+    /// dropdowns open to the right. Up/Down arrows move between titles.
+    Vertical,
+}
+
 /// A menu bar builder that creates a horizontal (or vertical) row of menu titles.
 ///
 /// Clicking a title opens its dropdown menu. While a menu is open, hovering
@@ -978,6 +1372,7 @@ impl MenuBarThemeColors {
 #[cfg(feature = "overlays")]
 pub struct MenuBar {
     items: Vec<MenuBarItem>,
+    direction: MenuBarDirection,
     colors: MenuBarThemeColors,
 }
 
@@ -987,8 +1382,18 @@ impl MenuBar {
         let default_theme = FrostedTheme::new();
         Self {
             items,
+            direction: MenuBarDirection::Horizontal,
             colors: MenuBarThemeColors::from_theme(&default_theme),
         }
+    }
+
+    /// Sets the layout direction.
+    ///
+    /// `Horizontal` (default) arranges titles left-to-right with dropdowns below.
+    /// `Vertical` arranges titles top-to-bottom with dropdowns to the right.
+    pub fn direction(mut self, direction: MenuBarDirection) -> Self {
+        self.direction = direction;
+        self
     }
 
     /// Sets the theme for this menu bar and its dropdown menus.
@@ -1010,16 +1415,68 @@ impl MenuBar {
             generate_overlay_key, Alignment, DropdownRegistration, OverlayRegistration,
         };
 
-        let Self { items, colors: tc } = self;
+        let Self { items, direction, colors: tc } = self;
         let n = items.len();
+        let is_vertical = direction == MenuBarDirection::Vertical;
+
+        // Direction-dependent keys: "primary" axis moves between titles,
+        // "secondary" axis is unused at the bar level (handled by dropdown menus).
+        let key_prev = if is_vertical { Key::Up } else { Key::Left };
+        let key_next = if is_vertical { Key::Down } else { Key::Right };
+
+        // Dropdown placement: below for horizontal, to the right for vertical.
+        let dropdown_placement = if is_vertical {
+            Alignment::EndTop
+        } else {
+            Alignment::BottomStart
+        };
 
         // Create a visibility signal per menu title
         let signals: Rc<Vec<Signal<bool>>> =
             Rc::new((0..n).map(|_| Signal::new(false)).collect());
 
+        // First pass: build NavStates for all menus so any title can delegate
+        // to any other menu's NavState (needed when Left/Right switches titles).
+        struct MenuBarEntry {
+            label: String,
+            entries: Vec<MenuEntry>,
+            nav: NavState,
+            highlighted: Signal<Option<usize>>,
+            close_visible: Signal<bool>,
+            stable_menu_id: String,
+        }
+
+        let bar_entries: Vec<MenuBarEntry> = items
+            .into_iter()
+            .enumerate()
+            .map(|(i, bar_item)| {
+                let visible = signals[i].clone();
+                let highlighted = Signal::new(None);
+                let nav = NavState::from_entries(
+                    &bar_item.entries,
+                    highlighted.clone(),
+                    Some(visible.clone()),
+                    None,
+                    None,
+                );
+                MenuBarEntry {
+                    label: bar_item.label,
+                    entries: bar_item.entries,
+                    nav,
+                    highlighted,
+                    close_visible: visible,
+                    stable_menu_id: generate_menu_id("menu"),
+                }
+            })
+            .collect();
+
+        // Shared vec of all NavStates so any title's key handler can delegate
+        let all_navs: Rc<Vec<NavState>> =
+            Rc::new(bar_entries.iter().map(|e| e.nav.clone()).collect());
+
         let mut title_views: Vec<View> = Vec::with_capacity(n);
 
-        for (i, bar_item) in items.into_iter().enumerate() {
+        for (i, bar_entry) in bar_entries.into_iter().enumerate() {
             // Build the title label view
             let title_style = Style::new()
                 .height(tc.height)
@@ -1030,7 +1487,7 @@ impl MenuBar {
                 .cursor(CursorStyle::Pointer);
 
             let mut title_view = View::new()
-                .text(&bar_item.label)
+                .text(&bar_entry.label)
                 .font_size(tc.title_font_size)
                 .font_family(&tc.font_family)
                 .text_color(tc.title_color)
@@ -1045,11 +1502,9 @@ impl MenuBar {
             let sigs_click = signals.clone();
             title_view = title_view.on_click(move |_: &PointerEvent| {
                 let currently_open = sigs_click[i].get();
-                // Close all
                 for s in sigs_click.iter() {
                     s.set(false);
                 }
-                // Toggle this one
                 if !currently_open {
                     sigs_click[i].set(true);
                 }
@@ -1068,29 +1523,70 @@ impl MenuBar {
                 EventResult::Propagate
             });
 
-            // Keyboard activation
+            // Single unified key handler: menu nav delegation + title switching.
+            // IMPORTANT: View::on_key_down replaces (not chains), so everything
+            // must be in one closure.
+            // Each title can delegate to ANY open menu's NavState via all_navs.
             let sigs_key = signals.clone();
+            let navs = all_navs.clone();
             title_view = title_view
                 .focusable(true)
                 .tab_index(0)
                 .on_key_down(move |e: &KeyEvent| {
-                    if e.key() == Some(Key::Enter) || e.key() == Some(Key::Space) {
-                        let currently_open = sigs_key[i].get();
-                        for s in sigs_key.iter() {
-                            s.set(false);
+                    if let Some(key) = e.key() {
+                        // Find which menu is currently open (if any)
+                        let open_idx = sigs_key.iter().position(|s| s.get());
+
+                        // Delegate into the open menu's NavState
+                        if let Some(idx) = open_idx {
+                            let result = navs[idx].handle_key(key);
+                            if result != EventResult::Propagate {
+                                return result;
+                            }
                         }
-                        if !currently_open {
-                            sigs_key[i].set(true);
+
+                        // Title-level bar navigation (Left/Right or Up/Down for vertical)
+                        // Use the open menu's index (not this title's index) so
+                        // Left/Right cycle through all titles correctly even when
+                        // focus stays on the originally-clicked title.
+                        if let Some(oi) = open_idx {
+                            if key == key_prev {
+                                let prev = if oi == 0 { n - 1 } else { oi - 1 };
+                                for (j, s) in sigs_key.iter().enumerate() {
+                                    s.set(j == prev);
+                                }
+                                return EventResult::Consume;
+                            } else if key == key_next {
+                                let next = if oi + 1 >= n { 0 } else { oi + 1 };
+                                for (j, s) in sigs_key.iter().enumerate() {
+                                    s.set(j == next);
+                                }
+                                return EventResult::Consume;
+                            }
                         }
-                        return EventResult::Consume;
+
+                        match key {
+                            Key::Enter | Key::Space => {
+                                let currently_open = sigs_key[i].get();
+                                for s in sigs_key.iter() {
+                                    s.set(false);
+                                }
+                                if !currently_open {
+                                    sigs_key[i].set(true);
+                                }
+                                EventResult::Consume
+                            }
+                            Key::Escape => {
+                                for s in sigs_key.iter() {
+                                    s.set(false);
+                                }
+                                EventResult::Consume
+                            }
+                            _ => EventResult::Propagate,
+                        }
+                    } else {
+                        EventResult::Propagate
                     }
-                    if e.key() == Some(Key::Escape) {
-                        for s in sigs_key.iter() {
-                            s.set(false);
-                        }
-                        return EventResult::Consume;
-                    }
-                    EventResult::Propagate
                 });
 
             // Accessibility
@@ -1098,25 +1594,28 @@ impl MenuBar {
             {
                 title_view = title_view
                     .role(Role::MenuItem)
-                    .label(&bar_item.label);
+                    .label(&bar_entry.label);
             }
 
             // Wrap in Dropdown overlay via manual OverlayRegistration
-            let visible = signals[i].clone();
             let menu_colors = tc.menu_colors.clone();
-            let entries = bar_item.entries;
-            let stable_menu_id = generate_menu_id("menu");
-
+            let entries = bar_entry.entries;
+            let stable_menu_id = bar_entry.stable_menu_id;
+            let menu_highlighted = bar_entry.highlighted;
+            let close_visible = bar_entry.close_visible;
+            let visible = signals[i].clone();
             let content_fn: Arc<dyn Fn() -> View> = Arc::new(move || {
                 let mut m = Menu::with_colors(entries.clone(), menu_colors.clone());
                 m.id = stable_menu_id.clone();
+                m.highlighted = menu_highlighted.clone();
+                m.close_signal = Some(close_visible.clone());
                 m.build()
             });
 
             let registration = OverlayRegistration::Dropdown(DropdownRegistration {
                 visible: visible.clone(),
                 content: content_fn,
-                placement: Alignment::BottomStart,
+                placement: dropdown_placement,
                 offset: 0.0,
                 flip: true,
                 dismiss_on_outside: true,
@@ -1131,11 +1630,18 @@ impl MenuBar {
         }
 
         // Build the bar container
-        let mut bar_style = Style::new()
-            .row()
-            .height(tc.height)
-            .align(AlignItems::Center)
-            .background(tc.background);
+        let mut bar_style = if is_vertical {
+            Style::new()
+                .column()
+                .width(tc.height) // reuse height as width for vertical sidebar
+                .background(tc.background)
+        } else {
+            Style::new()
+                .row()
+                .height(tc.height)
+                .align(AlignItems::Center)
+                .background(tc.background)
+        };
 
         if tc.border_width > 0.0 {
             bar_style = bar_style.border(tc.border_width, tc.border_color);
@@ -1607,5 +2113,222 @@ mod tests {
     fn menu_item_icon_default_none() {
         let item = menu_item("Plain");
         assert!(item.icon.is_none());
+    }
+
+    // =========================================================================
+    // Navigation helper tests
+    // =========================================================================
+
+    #[test]
+    fn next_actionable_from_none() {
+        let indices = vec![0, 2, 4];
+        assert_eq!(next_actionable(&indices, None), Some(0));
+    }
+
+    #[test]
+    fn next_actionable_advances() {
+        let indices = vec![0, 2, 4];
+        assert_eq!(next_actionable(&indices, Some(0)), Some(2));
+        assert_eq!(next_actionable(&indices, Some(2)), Some(4));
+    }
+
+    #[test]
+    fn next_actionable_wraps() {
+        let indices = vec![0, 2, 4];
+        assert_eq!(next_actionable(&indices, Some(4)), Some(0));
+    }
+
+    #[test]
+    fn next_actionable_empty() {
+        let indices: Vec<usize> = vec![];
+        assert_eq!(next_actionable(&indices, None), None);
+    }
+
+    #[test]
+    fn prev_actionable_from_none() {
+        let indices = vec![0, 2, 4];
+        assert_eq!(prev_actionable(&indices, None), Some(4));
+    }
+
+    #[test]
+    fn prev_actionable_retreats() {
+        let indices = vec![0, 2, 4];
+        assert_eq!(prev_actionable(&indices, Some(4)), Some(2));
+        assert_eq!(prev_actionable(&indices, Some(2)), Some(0));
+    }
+
+    #[test]
+    fn prev_actionable_wraps() {
+        let indices = vec![0, 2, 4];
+        assert_eq!(prev_actionable(&indices, Some(0)), Some(4));
+    }
+
+    #[test]
+    fn type_ahead_finds_match() {
+        let labels = vec![
+            (0, "Apple".to_string()),
+            (2, "Banana".to_string()),
+            (4, "Cherry".to_string()),
+        ];
+        assert_eq!(type_ahead_match(&labels, 'b', None), Some(2));
+        assert_eq!(type_ahead_match(&labels, 'c', None), Some(4));
+    }
+
+    #[test]
+    fn type_ahead_case_insensitive() {
+        let labels = vec![
+            (0, "apple".to_string()),
+            (1, "Banana".to_string()),
+        ];
+        assert_eq!(type_ahead_match(&labels, 'A', None), Some(0));
+        assert_eq!(type_ahead_match(&labels, 'B', None), Some(1));
+    }
+
+    #[test]
+    fn type_ahead_wraps_around() {
+        let labels = vec![
+            (0, "Apple".to_string()),
+            (1, "Avocado".to_string()),
+            (2, "Banana".to_string()),
+        ];
+        // Starting after Avocado, wraps to Apple
+        assert_eq!(type_ahead_match(&labels, 'a', Some(1)), Some(0));
+    }
+
+    #[test]
+    fn type_ahead_no_match() {
+        let labels = vec![
+            (0, "Apple".to_string()),
+            (1, "Banana".to_string()),
+        ];
+        assert_eq!(type_ahead_match(&labels, 'z', None), None);
+    }
+
+    #[test]
+    fn key_to_char_letters() {
+        assert_eq!(key_to_char(Key::A), Some('a'));
+        assert_eq!(key_to_char(Key::Z), Some('z'));
+    }
+
+    #[test]
+    fn key_to_char_numbers() {
+        assert_eq!(key_to_char(Key::Num0), Some('0'));
+        assert_eq!(key_to_char(Key::Num9), Some('9'));
+    }
+
+    #[test]
+    fn key_to_char_non_alphanumeric() {
+        assert_eq!(key_to_char(Key::Enter), None);
+        assert_eq!(key_to_char(Key::Escape), None);
+        assert_eq!(key_to_char(Key::Up), None);
+    }
+
+    #[test]
+    fn menu_with_close_signal() {
+        let close = Signal::new(true);
+        let view = menu(vec![
+            menu_item("A").into(),
+            menu_item("B").into(),
+        ])
+        .close_signal(&close)
+        .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn menu_highlighted_builds() {
+        // Verify that a menu with a pre-set highlighted index builds correctly
+        let hl = Signal::new(Some(1usize));
+        let mut m = menu(vec![
+            menu_item("First").into(),
+            menu_item("Second").into(),
+            menu_item("Third").into(),
+        ]);
+        m.highlighted = hl;
+        let view = m.build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn actionable_indices_skip_separators_and_disabled() {
+        // Items at indices 0, 1 (sep), 2, 3 (disabled), 4
+        // Actionable: 0, 2, 4
+        let items = vec![
+            menu_item("A").into(),                    // 0 - actionable
+            menu_separator(),                          // 1 - separator
+            menu_item("B").into(),                    // 2 - actionable
+            menu_item("C").disabled(true).into(),     // 3 - disabled
+            menu_item("D").into(),                    // 4 - actionable
+        ];
+
+        let actionable: Vec<usize> = items
+            .iter()
+            .enumerate()
+            .filter_map(|(i, e)| match e {
+                MenuEntry::Item(item) if !item.disabled => Some(i),
+                _ => None,
+            })
+            .collect();
+
+        assert_eq!(actionable, vec![0, 2, 4]);
+        assert_eq!(next_actionable(&actionable, None), Some(0));
+        assert_eq!(next_actionable(&actionable, Some(0)), Some(2));
+        assert_eq!(next_actionable(&actionable, Some(2)), Some(4));
+        assert_eq!(prev_actionable(&actionable, Some(4)), Some(2));
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn menu_bar_vertical_creates_view() {
+        let view = menu_bar(vec![
+            menu_bar_item("File", vec![
+                menu_item("New").into(),
+                menu_item("Open").into(),
+            ]),
+            menu_bar_item("Edit", vec![
+                menu_item("Undo").into(),
+                menu_item("Redo").into(),
+            ]),
+        ])
+        .direction(MenuBarDirection::Vertical)
+        .build();
+        let _ = view.id();
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn menu_bar_vertical_dark_theme() {
+        let dark = ObsidianTheme::new();
+        let view = menu_bar(vec![
+            menu_bar_item("Tools", vec![
+                menu_item("Settings").into(),
+            ]),
+        ])
+        .direction(MenuBarDirection::Vertical)
+        .theme(&dark)
+        .build();
+        let _ = view.id();
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn menu_bar_vertical_single_item() {
+        let view = menu_bar(vec![
+            menu_bar_item("Help", vec![
+                menu_item("About").into(),
+            ]),
+        ])
+        .direction(MenuBarDirection::Vertical)
+        .build();
+        let _ = view.id();
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn menu_bar_direction_default_horizontal() {
+        let bar = menu_bar(vec![
+            menu_bar_item("File", vec![menu_item("New").into()]),
+        ]);
+        assert_eq!(bar.direction, MenuBarDirection::Horizontal);
     }
 }

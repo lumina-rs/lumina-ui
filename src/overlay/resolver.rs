@@ -281,7 +281,7 @@ impl StandardResolver {
 
         let mut layer = OverlayLayer::new(key, overlay_tree).as_dropdown();
         if !reg.blocks_pointer {
-            layer = layer.blocks_pointer(false);
+            layer = layer.blocks_pointer(false).traps_focus(false);
         }
         Some(layer)
     }

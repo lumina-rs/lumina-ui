@@ -80,7 +80,7 @@ pub use widgets::{panel, Panel};
 pub use widgets::{rich_label, RichLabel};
 pub use widgets::{menu, menu_item, menu_section, menu_separator, Menu, MenuBarItem, MenuEntry, MenuItem};
 #[cfg(feature = "overlays")]
-pub use widgets::{menu_bar, menu_bar_item, MenuBar};
+pub use widgets::{menu_bar, menu_bar_item, MenuBar, MenuBarDirection};
 pub use widgets::{select, Select};
 pub use widgets::{slider, Slider};
 pub use widgets::{tabs, Tabs};
@@ -153,7 +153,7 @@ pub mod prelude {
     // Overlay system
     #[cfg(feature = "overlays")]
     pub use crate::{
-        menu_bar, menu_bar_item, MenuBar,
+        menu_bar, menu_bar_item, MenuBar, MenuBarDirection,
         Alignment, Backdrop, Dropdown, DropdownRegistration, Modal, ModalBackdrop,
         ModalRegistration, OverlayLayer, OverlayRegistration, OverlayResolver, StandardResolver,
         Tooltip, TooltipContent, TooltipRegistration, UserDismissReason,

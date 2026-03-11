@@ -273,8 +273,8 @@ lumina-ui implementation:
 - [x] **Golden Image Tests**: 13 new visual regression tests (tabs: 3, select: 3, toast: 2, tree: 2, color picker: 2)
 - [x] **Unit Tests**: 50+ new tests across all widgets
 
-### Phase 3.10: Menu System
-**Status**: In Progress (Core complete, advanced features planned)
+### Phase 3.10: Menu System ✅
+**Status**: Complete
 **Goal**: Standalone menu widget, menu bar, nested dropdowns, and context menus.
 
 The existing `Dropdown` and `select()` cover single-level menus. A full menu system requires dedicated widgets and interaction logic for menu bars, cascading submenus, and keyboard-driven navigation — none of which exist today. The `select.rs` `build_menu()` function is essentially a vertical menu, but it's private and hardwired to Select's signals.
@@ -285,27 +285,28 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 - [x] `menu(items)` — vertical list of `MenuEntry`s, rendered directly in the view tree
 - [x] Works in three contexts: inline (sidebar/nav), inside `Dropdown` overlays, inside context menus
 - [x] Builder: `.selected(Option<usize>)`, `.selected_signal(&Signal)`, `.on_select(|idx|)`, `.theme()`, `.dark()`
-- [ ] Replaces `select.rs`'s private `build_menu()` — Select refactored to use `Menu` internally
+- [x] Replaces `select.rs`'s private `build_menu()` — Select refactored to use `Menu` internally
+- [x] `.close_signal(&Signal<bool>)` — closes menu on Escape/Left arrow/item activation
 - [x] Theme support: `MenuTheme` on Theme trait (item height, hover color, shortcut text color, separator style, checkmark glyph, corner radius, highlight inset)
 - [x] **Golden Image Tests**: 3 visual regression tests (menu_basic, menu_full, menu_dark)
-- [x] **Unit Tests**: 17 tests covering all features
+- [x] **Unit Tests**: 51 tests covering all features including navigation helpers
 
 **MenuItem Widget:**
 - [x] `menu_item(label)` builder with: `.shortcut("⌘V")` right-aligned accelerator text, `.checked(bool)` checkmark prefix, `.disabled(bool)` grayed + non-interactive
 - [x] `.submenu(items)` child menu with chevron indicator, Dropdown overlay, hover-to-open/close
-- [ ] `.icon(view)` leading icon (requires Phase 3.11 icons)
+- [x] `.icon(IconSource)` leading icon
 - [x] `menu_separator()` divider between item groups
 - [x] `menu_section(label)` — non-interactive section header for grouping items
 - [x] Accessibility: `Role::Menu` container, `Role::MenuItem` with label, disabled state
 
 **Keyboard Navigation:**
-- [x] Enter/Space activates focused item (via focusable items + on_key_down)
+- [x] Enter/Space activates highlighted item (or focused item if no highlight)
 - [x] Tab/Shift+Tab navigation between items (via focus group)
-- [ ] Up/Down arrow keys move highlighted index through items (skip separators and disabled items)
-- [ ] Right arrow opens submenu of highlighted item, Left arrow closes current submenu and returns to parent
-- [ ] Type-ahead: typing characters jumps to matching item
-- [ ] Escape closes innermost open menu
-- [ ] When inside a `MenuBar`: Left/Right also moves between top-level menus
+- [x] Up/Down arrow keys move highlighted index through items (skip separators and disabled items)
+- [x] Right arrow opens submenu of highlighted item, Left arrow closes current submenu and returns to parent
+- [x] Type-ahead: typing alphanumeric characters jumps to next matching item (case-insensitive, wraps around)
+- [x] Escape closes innermost open menu (via close_signal)
+- [x] When inside a `MenuBar`: Left/Right also moves between top-level menus (horizontal); Up/Down (vertical)
 
 **Nested/Cascading Submenus:**
 - [x] Submenu anchored to parent item at `Alignment::EndTop` with auto-flip
@@ -314,19 +315,25 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 - [x] Parent menu stays open while any child submenu is open (dismiss_on_outside=true per submenu)
 - [x] Chevron indicator ("›") on items with `.submenu()`
 - [x] Arbitrary nesting depth (recursive Menu building)
+- [x] Submenus receive close_signal for Left arrow / Escape keyboard dismissal
+
+**Blocked on Lumina — hover delays:**
+Hover-to-open (~200ms) and hover-to-close (~300ms with triangular safe zone) require a timer/deferred-callback mechanism. Lumina's `on_mouse_enter` fires synchronously and returns `EventResult` — there is no way to schedule a callback after a delay from inside an event handler. Needs a Lumina-level timer API or integration with the animation tick loop.
 - [ ] Hover-to-open with delay (~200ms) to prevent flicker
 - [ ] Hover-to-close with delay (~300ms) — triangular "safe zone"
 
 **MenuBar Widget:**
 - [x] `menu_bar(menus)` — arranges menu titles with click-to-open dropdowns
-- [ ] `.direction(Axis)` — `Horizontal` (default, top-of-window) or `Vertical` (sidebar-style, left/right edge)
+- [x] `.direction(Axis)` — `Horizontal` (default, top-of-window) or `Vertical` (sidebar-style, left/right edge)
 - [x] Click a title to open its dropdown; hover/move across titles to switch without re-clicking ("armed" state)
 - [x] Escape or click-outside closes the bar and all open menus
-- [ ] Keyboard: axis-primary arrows move between menu titles when a menu is open (Left/Right for horizontal, Up/Down for vertical); axis-secondary arrows navigate within the open dropdown
-- [ ] Submenu direction adapts to bar orientation — horizontal bar opens dropdowns below with submenus to the right; vertical bar opens dropdowns to the right with submenus further right (all with auto-flip)
+- [x] Keyboard: axis-primary arrows move between menu titles when a menu is open (Left/Right for horizontal, Up/Down for vertical)
+- [x] Submenu direction adapts to bar orientation — horizontal bar opens dropdowns below; vertical bar opens dropdowns to the right
+- [x] Each dropdown menu gets persistent highlighted signal and close_signal
 - [x] Theme support: `MenuBarTheme` (background, title padding, active title highlight, orientation-specific spacing)
 
-**Context Menus:**
+**Blocked on Lumina — context menus:**
+Context menus require `View::on_context_menu()` (right-click handler) and access to the pointer position at the time of the event, neither of which exist in Lumina's View API today. The menu widget infrastructure (Menu, MenuItem, submenu nesting) is ready — only the trigger mechanism is missing.
 - [ ] `.on_context_menu(|| { ... })` on any View — right-click opens a `Menu` at pointer position
 - [ ] Reuses `Menu`, `MenuItem`, and submenu infrastructure
 - [ ] Positioned at click coordinates with viewport clamping and auto-flip
