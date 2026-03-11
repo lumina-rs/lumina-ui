@@ -42,7 +42,7 @@ use crate::overlay::{Alignment, Dropdown};
 use std::sync::Arc;
 
 /// Generates a unique ID for menu-related keys.
-fn generate_menu_id(prefix: &str) -> String {
+pub(crate) fn generate_menu_id(prefix: &str) -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT_ID: AtomicU64 = AtomicU64::new(1);
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
@@ -606,7 +606,7 @@ impl MenuThemeColors {
 /// to produce the `View`.
 pub struct Menu {
     items: Vec<MenuEntry>,
-    id: String,
+    pub(crate) id: String,
     selected: Option<usize>,
     selected_signal: Option<Signal<Option<usize>>>,
     on_select: Option<Box<dyn Fn(usize) + 'static>>,
@@ -1848,11 +1848,17 @@ impl ContextMenu {
             ContextMenuContent::Items(items) => {
                 let close_signal = visible.clone();
                 let colors = self.colors;
+                // Stable IDs and signals so hover_style keys and keyboard
+                // navigation state persist across overlay content rebuilds.
+                let stable_id = generate_menu_id("menu");
+                let stable_highlighted = Signal::new(None);
                 Arc::new(move || {
-                    let m = match colors {
+                    let mut m = match colors {
                         Some(ref c) => Menu::with_colors(items.clone(), c.clone()),
                         None => menu(items.clone()),
                     };
+                    m.id = stable_id.clone();
+                    m.highlighted = stable_highlighted.clone();
                     m.close_signal(&close_signal).build()
                 })
             }

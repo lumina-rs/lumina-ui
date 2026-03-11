@@ -395,6 +395,8 @@ impl Select {
                 let menu_on_change = on_change;
                 let menu_mc = menu_colors;
                 let menu_highlighted = Signal::new(None);
+                // Stable menu ID so item keys persist across overlay rebuilds
+                let stable_menu_id = super::menu::generate_menu_id("menu");
 
                 // Build NavState so the trigger can drive menu keyboard nav
                 // (overlay content can't receive focus directly).
@@ -443,6 +445,7 @@ impl Select {
                             .and_then(|s| s.get_untracked());
                         let entries = Self::build_entries(&menu_options);
                         let mut m = Menu::with_colors(entries, menu_mc.clone());
+                        m.id = stable_menu_id.clone();
                         m.highlighted = menu_highlighted.clone();
                         if let Some(ref sig) = menu_selected_signal {
                             m = m.selected_signal(sig);
