@@ -96,6 +96,7 @@ impl WidgetTestHarness {
         golden_dir: impl AsRef<Path>,
     ) -> Result<Self, WidgetTestError> {
         let config = HeadlessConfig::new(width, height)
+            .with_text()
             .force_software(should_force_software());
 
         let context = HeadlessContext::new(config).await?;
@@ -149,11 +150,13 @@ impl WidgetTestHarness {
         Ok(())
     }
 
-    /// Converts a View into a laid-out ViewTree.
-    fn view_to_tree(&self, view: View) -> Result<ViewTree, WidgetTestError> {
+    /// Converts a View into a laid-out ViewTree with text measurement.
+    fn view_to_tree(&mut self, view: View) -> Result<ViewTree, WidgetTestError> {
         let mut tree = ViewTree::new(view)
             .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
-        tree.compute_layout(self.width as f32, self.height as f32)
+        let text_measurer = self.context.compositor_mut().text_renderer_mut()
+            .expect("HeadlessConfig must enable .with_text() for widget testing");
+        tree.compute_layout_with_text(self.width as f32, self.height as f32, text_measurer)
             .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
         Ok(tree)
     }
