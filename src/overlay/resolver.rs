@@ -29,8 +29,8 @@ use lumina::layout::{Backdrop, OverlayLayer, OverlayResolver, RenderTransform, T
 use lumina::{Rect, Style, View, ViewId, ViewTree};
 
 use super::registration::{
-    DropdownRegistration, ModalRegistration, OverlayRegistration, TooltipContent,
-    TooltipRegistration, UserDismissReason,
+    ContextMenuRegistration, DropdownRegistration, ModalRegistration, OverlayRegistration,
+    TooltipContent, TooltipRegistration, UserDismissReason,
 };
 use super::types::{Alignment, ModalBackdrop};
 use crate::frosted_palette;
@@ -244,6 +244,51 @@ impl StandardResolver {
         Some(OverlayLayer::new(key, overlay_tree).as_tooltip())
     }
 
+    /// Resolves a context menu registration into an overlay layer.
+    fn resolve_context_menu(
+        &self,
+        key: &str,
+        reg: &ContextMenuRegistration,
+        measurer: &mut &mut dyn TextMeasurer,
+        viewport: (f32, f32),
+    ) -> Option<OverlayLayer> {
+        if !reg.visible.get() {
+            return None;
+        }
+
+        let (click_x, click_y) = reg.position.get();
+
+        // Build content
+        let content = (reg.content)();
+
+        // Create overlay tree
+        let mut overlay_tree = ViewTree::new(content).ok()?;
+        overlay_tree
+            .compute_layout_with_text(viewport.0, viewport.1, measurer)
+            .ok()?;
+
+        // Position at click coordinates using a zero-size anchor
+        let bounds = overlay_tree.cached_bounds()?;
+        let menu_size = (bounds.width, bounds.height);
+        let anchor = Rect {
+            x: click_x,
+            y: click_y,
+            width: 0.0,
+            height: 0.0,
+        };
+        let (x, y) = compute_anchored_position(
+            &anchor,
+            menu_size,
+            Alignment::BottomStart,
+            0.0,
+            true,
+            viewport,
+        );
+        overlay_tree.set_transform(RenderTransform::with_offset(x, y));
+
+        Some(OverlayLayer::new(key, overlay_tree).as_dropdown())
+    }
+
     /// Resolves a dropdown registration into an overlay layer.
     fn resolve_dropdown(
         &self,
@@ -326,6 +371,9 @@ impl OverlayResolver for StandardResolver {
                 OverlayRegistration::Dropdown(reg) => {
                     self.resolve_dropdown(key, reg, bounds, &mut measurer, viewport)
                 }
+                OverlayRegistration::ContextMenu(reg) => {
+                    self.resolve_context_menu(key, reg, &mut measurer, viewport)
+                }
             };
 
             if let Some(layer) = layer {
@@ -377,6 +425,9 @@ impl OverlayResolver for StandardResolver {
                     OverlayRegistration::Dropdown(reg) => {
                         self.resolve_dropdown(key, reg, screen_bounds, &mut measurer, viewport)
                     }
+                    OverlayRegistration::ContextMenu(reg) => {
+                        self.resolve_context_menu(key, reg, &mut measurer, viewport)
+                    }
                 };
 
                 if let Some(layer) = layer {
@@ -421,6 +472,12 @@ impl OverlayResolver for StandardResolver {
                     }
                 }
                 OverlayRegistration::Dropdown(reg) => {
+                    if reg.dismiss_on_outside {
+                        reg.visible.set(false);
+                        return true;
+                    }
+                }
+                OverlayRegistration::ContextMenu(reg) => {
                     if reg.dismiss_on_outside {
                         reg.visible.set(false);
                         return true;

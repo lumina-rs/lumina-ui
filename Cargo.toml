@@ -22,6 +22,9 @@ lumina = { path = "../lumina" }
 # Cross-platform time (works on native and WASM)
 web-time = "1.1"
 
+# Structured diagnostics (zero-cost when no subscriber is installed)
+tracing = "0.1"
+
 # NOTE: Do not add taffy directly - use lumina's layout system instead
 
 [dev-dependencies]

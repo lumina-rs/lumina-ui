@@ -1,7 +1,11 @@
-//! High-level overlay components (Modal, Tooltip, Dropdown).
+//! High-level overlay components (Modal, Tooltip, Dropdown, ContextMenu).
 //!
 //! These components provide a container-based API familiar to web developers.
 //! Each component wraps a trigger view and attaches registration data via `user_data`.
+//!
+//! All builders degrade gracefully when misconfigured: a missing trigger
+//! returns an empty `View`, missing content returns the trigger unchanged.
+//! No builder will panic.
 //!
 //! # Example
 //!
@@ -35,8 +39,8 @@ use std::time::Duration;
 use lumina::{EventResult, Signal, View};
 
 use super::registration::{
-    generate_overlay_key, DropdownRegistration, ModalRegistration, OverlayRegistration,
-    TooltipContent, TooltipRegistration, UserDismissReason,
+    generate_overlay_key, ContextMenuRegistration, DropdownRegistration, ModalRegistration,
+    OverlayRegistration, TooltipContent, TooltipRegistration, UserDismissReason,
 };
 use super::types::{Alignment, ModalBackdrop};
 
@@ -124,10 +128,7 @@ impl Modal {
     /// Sets the content shown in the modal when visible.
     ///
     /// The content function is called each time the modal opens.
-    ///
-    /// # Panics
-    ///
-    /// `build()` will panic if content is not set.
+    /// If not set, `build()` returns the trigger view unchanged.
     pub fn content<F: Fn() -> View + 'static>(mut self, f: F) -> Self {
         self.content = Some(Arc::new(f));
         self
@@ -165,15 +166,15 @@ impl Modal {
 
     /// Builds the modal container view.
     ///
-    /// # Panics
-    ///
-    /// Panics if `.content()` was not called.
+    /// Returns the trigger (or an empty headless view) with the modal
+    /// registration attached. If no content was set, returns the trigger
+    /// unchanged.
     pub fn build(self) -> View {
-        let content = self
-            .content
-            .expect("Modal::build() called without .content() - did you forget to call .content(f)?");
+        let Some(content) = self.content else {
+            tracing::warn!("Modal::build() called without .content() — modal will not appear");
+            return self.trigger.unwrap_or_default();
+        };
 
-        // Generate stable key if not provided
         let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("modal"));
 
         let registration = OverlayRegistration::Modal(ModalRegistration {
@@ -186,13 +187,7 @@ impl Modal {
             on_dismiss: self.on_dismiss,
         });
 
-        // Get or create trigger view
-        let trigger = self.trigger.unwrap_or_else(|| {
-            // Headless modal - invisible zero-sized container
-            View::new()
-        });
-
-        // Attach key, registration, and click handler
+        let trigger = self.trigger.unwrap_or_default();
         let visible = self.visible;
         trigger
             .key(stable_key)
@@ -275,9 +270,7 @@ impl Tooltip {
 
     /// Sets the trigger view (hover target).
     ///
-    /// # Panics
-    ///
-    /// `build()` will panic if trigger is not set.
+    /// If not set, `build()` returns an empty `View`.
     pub fn trigger(mut self, view: View) -> Self {
         self.trigger = Some(view);
         self
@@ -309,15 +302,13 @@ impl Tooltip {
 
     /// Builds the tooltip container view.
     ///
-    /// # Panics
-    ///
-    /// Panics if `.trigger()` was not called.
+    /// If no trigger was set, returns an empty `View`.
     pub fn build(self) -> View {
-        let trigger = self
-            .trigger
-            .expect("Tooltip::build() called without .trigger() - did you forget to call .trigger(view)?");
+        let Some(trigger) = self.trigger else {
+            tracing::warn!("Tooltip::build() called without .trigger() — tooltip will not appear");
+            return View::new();
+        };
 
-        // Generate stable key if not provided
         let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("tooltip"));
 
         let registration = OverlayRegistration::Tooltip(TooltipRegistration {
@@ -399,9 +390,7 @@ impl Dropdown {
 
     /// Sets the trigger view (e.g., button that opens the dropdown).
     ///
-    /// # Panics
-    ///
-    /// `build()` will panic if trigger is not set.
+    /// If not set, `build()` returns an empty `View`.
     pub fn trigger(mut self, view: View) -> Self {
         self.trigger = Some(view);
         self
@@ -409,9 +398,7 @@ impl Dropdown {
 
     /// Sets the content shown in the dropdown when visible.
     ///
-    /// # Panics
-    ///
-    /// `build()` will panic if content is not set.
+    /// If not set, `build()` returns the trigger unchanged.
     pub fn content<F: Fn() -> View + 'static>(mut self, f: F) -> Self {
         self.content = Some(Arc::new(f));
         self
@@ -458,19 +445,19 @@ impl Dropdown {
 
     /// Builds the dropdown container view.
     ///
-    /// # Panics
-    ///
-    /// Panics if `.trigger()` or `.content()` were not called.
+    /// If no trigger was set, returns an empty `View`.
+    /// If no content was set, returns the trigger unchanged.
     pub fn build(self) -> View {
-        let trigger = self
-            .trigger
-            .expect("Dropdown::build() called without .trigger() - did you forget to call .trigger(view)?");
+        let Some(trigger) = self.trigger else {
+            tracing::warn!("Dropdown::build() called without .trigger() — dropdown will not appear");
+            return View::new();
+        };
 
-        let content = self
-            .content
-            .expect("Dropdown::build() called without .content() - did you forget to call .content(f)?");
+        let Some(content) = self.content else {
+            tracing::warn!("Dropdown::build() called without .content() — dropdown will not appear");
+            return trigger;
+        };
 
-        // Generate stable key if not provided
         let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("dropdown"));
 
         let registration = OverlayRegistration::Dropdown(DropdownRegistration {
@@ -495,6 +482,170 @@ impl Dropdown {
     }
 }
 
+// =============================================================================
+// ContextMenu Component
+// =============================================================================
+
+/// Builder for context menus (right-click menus).
+///
+/// Attaches a right-click handler to a trigger view that opens a menu
+/// at the pointer position.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::{ContextMenu, menu_item, menu_separator, MenuEntry};
+///
+/// let canvas = ContextMenu::new()
+///     .trigger(View::new().text("Right-click me"))
+///     .items(vec![
+///         menu_item("Cut").shortcut("⌘X").build(),
+///         menu_item("Copy").shortcut("⌘C").build(),
+///         menu_item("Paste").shortcut("⌘V").build(),
+///         menu_separator(),
+///         menu_item("Select All").shortcut("⌘A").build(),
+///     ])
+///     .build();
+/// ```
+pub struct ContextMenu {
+    key: Option<String>,
+    trigger: Option<View>,
+    content: ContextMenuContent,
+    dismiss_on_outside: bool,
+}
+
+/// Content source for a context menu.
+enum ContextMenuContent {
+    /// No content set yet.
+    None,
+    /// Menu items — auto-wires close_signal.
+    Items(Vec<crate::widgets::MenuEntry>),
+    /// Custom content builder.
+    Custom(Arc<dyn Fn() -> View>),
+}
+
+impl ContextMenu {
+    /// Creates a new context menu builder.
+    pub fn new() -> Self {
+        Self {
+            key: None,
+            trigger: None,
+            content: ContextMenuContent::None,
+            dismiss_on_outside: true,
+        }
+    }
+
+    /// Sets a stable key for this context menu.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// Sets the trigger view (the view that receives right-click events).
+    ///
+    /// If not set, `build()` returns an empty `View`.
+    pub fn trigger(mut self, view: View) -> Self {
+        self.trigger = Some(view);
+        self
+    }
+
+    /// Sets menu items for the context menu.
+    ///
+    /// Automatically creates a `Menu` with close-on-select behavior.
+    /// The menu closes when an item is activated, Escape is pressed,
+    /// or the user clicks outside.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// ContextMenu::new()
+    ///     .trigger(my_view)
+    ///     .items(vec![
+    ///         menu_item("Cut").shortcut("⌘X").build(),
+    ///         menu_item("Copy").shortcut("⌘C").build(),
+    ///         menu_separator(),
+    ///         menu_item("Delete").build(),
+    ///     ])
+    ///     .build()
+    /// ```
+    pub fn items(mut self, items: Vec<crate::widgets::MenuEntry>) -> Self {
+        self.content = ContextMenuContent::Items(items);
+        self
+    }
+
+    /// Sets custom content for the context menu.
+    ///
+    /// For menu-style content, prefer `.items()` which auto-wires close behavior.
+    pub fn content<F: Fn() -> View + 'static>(mut self, f: F) -> Self {
+        self.content = ContextMenuContent::Custom(Arc::new(f));
+        self
+    }
+
+    /// Sets whether clicking outside dismisses (default: true).
+    pub fn dismiss_on_outside(mut self, dismiss: bool) -> Self {
+        self.dismiss_on_outside = dismiss;
+        self
+    }
+
+    /// Builds the context menu container view.
+    ///
+    /// If no trigger was set, returns an empty `View`.
+    /// If no content was set (or items is empty), returns the trigger unchanged.
+    pub fn build(self) -> View {
+        let Some(trigger) = self.trigger else {
+            tracing::warn!("ContextMenu::build() called without .trigger() — context menu will not appear");
+            return View::new();
+        };
+
+        let visible = Signal::new(false);
+        let position = Signal::new((0.0_f32, 0.0_f32));
+
+        let content: Arc<dyn Fn() -> View> = match self.content {
+            ContextMenuContent::Items(items) if items.is_empty() => {
+                tracing::warn!("ContextMenu::build() called with empty items — context menu will not appear");
+                return trigger;
+            }
+            ContextMenuContent::None => {
+                tracing::warn!("ContextMenu::build() called without .items() or .content() — context menu will not appear");
+                return trigger;
+            }
+            ContextMenuContent::Items(items) => {
+                let close_signal = visible.clone();
+                Arc::new(move || {
+                    crate::widgets::menu(items.clone())
+                        .close_signal(&close_signal)
+                        .build()
+                })
+            }
+            ContextMenuContent::Custom(f) => f,
+        };
+
+        let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("context-menu"));
+
+        let registration = OverlayRegistration::ContextMenu(ContextMenuRegistration {
+            visible: visible.clone(),
+            position: position.clone(),
+            content,
+            dismiss_on_outside: self.dismiss_on_outside,
+        });
+
+        trigger
+            .key(stable_key)
+            .user_data(registration)
+            .on_context_menu(move |e| {
+                position.set((e.x, e.y));
+                visible.set(true);
+                EventResult::Consume
+            })
+    }
+}
+
+impl Default for ContextMenu {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -510,12 +661,25 @@ mod tests {
     }
 
     #[test]
+    fn modal_without_content_returns_trigger() {
+        let visible = Signal::new(false);
+        let _view = Modal::new(&visible)
+            .trigger(View::new())
+            .build();
+    }
+
+    #[test]
     fn tooltip_text_builder() {
         let tooltip = Tooltip::new("Help text");
 
         assert_eq!(tooltip.delay, Duration::from_millis(500));
         assert_eq!(tooltip.offset, 4.0);
         assert!(tooltip.flip);
+    }
+
+    #[test]
+    fn tooltip_without_trigger_returns_empty() {
+        let _view = Tooltip::new("Test").build();
     }
 
     #[test]
@@ -529,26 +693,41 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "content")]
-    fn modal_panics_without_content() {
+    fn dropdown_without_trigger_returns_empty() {
         let visible = Signal::new(false);
-        Modal::new(&visible)
+        let _view = Dropdown::new(&visible)
+            .content(|| View::new())
+            .build();
+    }
+
+    #[test]
+    fn dropdown_without_content_returns_trigger() {
+        let visible = Signal::new(false);
+        let _view = Dropdown::new(&visible)
             .trigger(View::new())
             .build();
     }
 
     #[test]
-    #[should_panic(expected = "trigger")]
-    fn tooltip_panics_without_trigger() {
-        Tooltip::new("Test").build();
+    fn context_menu_builder_defaults() {
+        let cm = ContextMenu::new();
+        assert!(cm.dismiss_on_outside);
+        assert!(cm.key.is_none());
+        assert!(cm.trigger.is_none());
+        assert!(matches!(cm.content, ContextMenuContent::None));
     }
 
     #[test]
-    #[should_panic(expected = "trigger")]
-    fn dropdown_panics_without_trigger() {
-        let visible = Signal::new(false);
-        Dropdown::new(&visible)
+    fn context_menu_without_trigger_returns_empty() {
+        let _view = ContextMenu::new()
             .content(|| View::new())
+            .build();
+    }
+
+    #[test]
+    fn context_menu_without_content_returns_trigger() {
+        let _view = ContextMenu::new()
+            .trigger(View::new().text("hello"))
             .build();
     }
 }
