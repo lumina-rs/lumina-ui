@@ -6,7 +6,7 @@
 //! - Toast: notification variants with accent bars
 //! - Tree View: collapsible hierarchical list
 //! - Color Picker: 2D saturation-value area with hue bar
-//! - Menu: standalone menus and menu bar with dropdown menus
+//! - Menu: standalone menus, menu bar with dropdown menus, and context menus
 //!
 //! # Running
 //!
@@ -26,7 +26,7 @@ use lumina_ui::widgets::{
     select, select_static, tabs, toast, tree_view, ButtonVariant, ToastVariant, TreeNode,
 };
 use lumina_ui::Hsv;
-use lumina_ui::{frosted_palette, obsidian_palette};
+use lumina_ui::{frosted_palette, obsidian_palette, ContextMenu};
 
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
@@ -642,6 +642,49 @@ impl App {
         .selected(Some(3))
         .build();
 
+        // --- Context Menu section ---
+        let dark = self.dark_mode.get_untracked();
+        let ctx_label = label("Context Menu")
+            .font_size(16.0)
+            .color(tc.text)
+            .build();
+
+        let ctx_desc = label("Right-click (or Ctrl+click on macOS) the area below")
+            .font_size(12.0)
+            .color(tc.text_secondary)
+            .build();
+
+        let surface = if dark { obsidian_palette::SURFACE } else { frosted_palette::SURFACE };
+        let ctx_target = ContextMenu::new()
+            .theme(theme)
+            .trigger(
+                View::new()
+                    .text("Right-click here")
+                    .font_size(14.0)
+                    .text_color(tc.text_secondary)
+                    .text_centered()
+                    .style(
+                        Style::new()
+                            .width(300.0)
+                            .height(80.0)
+                            .background(surface)
+                            .corner_radius(8.0)
+                            .border(1.0, tc.border),
+                    ),
+            )
+            .items(vec![
+                menu_item("Cut").shortcut("⌘X").into(),
+                menu_item("Copy").shortcut("⌘C").into(),
+                menu_item("Paste").shortcut("⌘V").into(),
+                menu_separator(),
+                menu_item("Select All").shortcut("⌘A").into(),
+                menu_separator(),
+                menu_section("Format"),
+                menu_item("Bold").shortcut("⌘B").into(),
+                menu_item("Italic").shortcut("⌘I").into(),
+            ])
+            .build();
+
         vstack([
             bar_label,
             bar_desc,
@@ -649,6 +692,10 @@ impl App {
             spacer().min(16.0).into(),
             menu_label,
             standalone,
+            spacer().min(16.0).into(),
+            ctx_label,
+            ctx_desc,
+            ctx_target,
         ])
         .gap(8.0)
         .build()

@@ -38,6 +38,9 @@ use crate::widgets::icon::{icon, IconSource};
 #[cfg(feature = "overlays")]
 use crate::overlay::{Alignment, Dropdown};
 
+#[cfg(feature = "overlays")]
+use std::sync::Arc;
+
 /// Generates a unique ID for menu-related keys.
 fn generate_menu_id(prefix: &str) -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -1712,6 +1715,178 @@ pub fn menu_bar(items: Vec<MenuBarItem>) -> MenuBar {
 }
 
 // =============================================================================
+// ContextMenu Component
+// =============================================================================
+
+/// Builder for context menus (right-click menus).
+///
+/// Attaches a right-click handler to a trigger view that opens a menu
+/// at the pointer position. The menu reuses the same `Menu` widget, so
+/// all theming, keyboard navigation, and submenu support works.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::{ContextMenu, menu_item, menu_separator};
+///
+/// let view = ContextMenu::new()
+///     .trigger(View::new().text("Right-click me"))
+///     .items(vec![
+///         menu_item("Cut").shortcut("⌘X").into(),
+///         menu_item("Copy").shortcut("⌘C").into(),
+///         menu_item("Paste").shortcut("⌘V").into(),
+///         menu_separator(),
+///         menu_item("Select All").shortcut("⌘A").into(),
+///     ])
+///     .theme(&my_theme)
+///     .build();
+/// ```
+#[cfg(feature = "overlays")]
+pub struct ContextMenu {
+    key: Option<String>,
+    trigger: Option<View>,
+    content: ContextMenuContent,
+    dismiss_on_outside: bool,
+    colors: Option<MenuThemeColors>,
+}
+
+#[cfg(feature = "overlays")]
+enum ContextMenuContent {
+    None,
+    Items(Vec<MenuEntry>),
+    Custom(Arc<dyn Fn() -> View>),
+}
+
+#[cfg(feature = "overlays")]
+impl ContextMenu {
+    /// Creates a new context menu builder.
+    pub fn new() -> Self {
+        Self {
+            key: None,
+            trigger: None,
+            content: ContextMenuContent::None,
+            dismiss_on_outside: true,
+            colors: None,
+        }
+    }
+
+    /// Sets a stable key for this context menu.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// Sets the trigger view (the view that receives right-click events).
+    ///
+    /// If not set, `build()` returns an empty `View`.
+    pub fn trigger(mut self, view: View) -> Self {
+        self.trigger = Some(view);
+        self
+    }
+
+    /// Sets menu items for the context menu.
+    ///
+    /// Automatically creates a `Menu` with close-on-select behavior.
+    /// The menu closes when an item is activated, Escape is pressed,
+    /// or the user clicks outside.
+    pub fn items(mut self, items: Vec<MenuEntry>) -> Self {
+        self.content = ContextMenuContent::Items(items);
+        self
+    }
+
+    /// Sets custom content for the context menu.
+    ///
+    /// For menu-style content, prefer `.items()` which auto-wires close behavior.
+    pub fn content<F: Fn() -> View + 'static>(mut self, f: F) -> Self {
+        self.content = ContextMenuContent::Custom(Arc::new(f));
+        self
+    }
+
+    /// Sets the theme for the context menu.
+    pub fn theme(mut self, theme: &dyn Theme) -> Self {
+        self.colors = Some(MenuThemeColors::from_theme(theme));
+        self
+    }
+
+    /// Uses the dark (Obsidian) theme.
+    pub fn dark(self) -> Self {
+        self.theme(&ObsidianTheme::new())
+    }
+
+    /// Sets whether clicking outside dismisses (default: true).
+    pub fn dismiss_on_outside(mut self, dismiss: bool) -> Self {
+        self.dismiss_on_outside = dismiss;
+        self
+    }
+
+    /// Builds the context menu container view.
+    ///
+    /// If no trigger was set, returns an empty `View`.
+    /// If no content was set (or items is empty), returns the trigger unchanged.
+    pub fn build(self) -> View {
+        use crate::overlay::{
+            generate_overlay_key, ContextMenuRegistration, OverlayRegistration,
+        };
+
+        let Some(trigger) = self.trigger else {
+            tracing::warn!("ContextMenu::build() called without .trigger() — context menu will not appear");
+            return View::new();
+        };
+
+        let visible = Signal::new(false);
+        let position = Signal::new((0.0_f32, 0.0_f32));
+
+        let content: Arc<dyn Fn() -> View> = match self.content {
+            ContextMenuContent::Items(items) if items.is_empty() => {
+                tracing::warn!("ContextMenu::build() called with empty items — context menu will not appear");
+                return trigger;
+            }
+            ContextMenuContent::None => {
+                tracing::warn!("ContextMenu::build() called without .items() or .content() — context menu will not appear");
+                return trigger;
+            }
+            ContextMenuContent::Items(items) => {
+                let close_signal = visible.clone();
+                let colors = self.colors;
+                Arc::new(move || {
+                    let m = match colors {
+                        Some(ref c) => Menu::with_colors(items.clone(), c.clone()),
+                        None => menu(items.clone()),
+                    };
+                    m.close_signal(&close_signal).build()
+                })
+            }
+            ContextMenuContent::Custom(f) => f,
+        };
+
+        let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("context-menu"));
+
+        let registration = OverlayRegistration::ContextMenu(ContextMenuRegistration {
+            visible: visible.clone(),
+            position: position.clone(),
+            content,
+            dismiss_on_outside: self.dismiss_on_outside,
+        });
+
+        trigger
+            .key(stable_key)
+            .user_data(registration)
+            .on_context_menu(move |e| {
+                position.set((e.x, e.y));
+                visible.set(true);
+                EventResult::Consume
+            })
+    }
+}
+
+#[cfg(feature = "overlays")]
+impl Default for ContextMenu {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+// =============================================================================
 // Tests
 // =============================================================================
 
@@ -2341,5 +2516,42 @@ mod tests {
             menu_bar_item("File", vec![menu_item("New").into()]),
         ]);
         assert_eq!(bar.direction, MenuBarDirection::Horizontal);
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn context_menu_builder_defaults() {
+        let cm = ContextMenu::new();
+        assert!(cm.dismiss_on_outside);
+        assert!(cm.key.is_none());
+        assert!(cm.trigger.is_none());
+        assert!(cm.colors.is_none());
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn context_menu_without_trigger_returns_empty() {
+        let _view = ContextMenu::new()
+            .content(|| View::new())
+            .build();
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn context_menu_without_content_returns_trigger() {
+        let _view = ContextMenu::new()
+            .trigger(View::new().text("hello"))
+            .build();
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn context_menu_with_theme() {
+        let dark = ObsidianTheme::new();
+        let _view = ContextMenu::new()
+            .trigger(View::new())
+            .items(vec![menu_item("Test").into()])
+            .theme(&dark)
+            .build();
     }
 }

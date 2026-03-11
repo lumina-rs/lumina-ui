@@ -332,11 +332,11 @@ Hover-to-open (~200ms) and hover-to-close (~300ms with triangular safe zone) req
 - [x] Each dropdown menu gets persistent highlighted signal and close_signal
 - [x] Theme support: `MenuBarTheme` (background, title padding, active title highlight, orientation-specific spacing)
 
-**Blocked on Lumina — context menus:**
-Context menus require `View::on_context_menu()` (right-click handler) and access to the pointer position at the time of the event, neither of which exist in Lumina's View API today. The menu widget infrastructure (Menu, MenuItem, submenu nesting) is ready — only the trigger mechanism is missing.
-- [ ] `.on_context_menu(|| { ... })` on any View — right-click opens a `Menu` at pointer position
-- [ ] Reuses `Menu`, `MenuItem`, and submenu infrastructure
-- [ ] Positioned at click coordinates with viewport clamping and auto-flip
+**Context Menus: ✅**
+- [x] `ContextMenu` builder: `.trigger(view).items(entries).build()` wires `View::on_context_menu` to show a `Menu` overlay at click coordinates
+- [x] Reuses `Menu`, `MenuItem`, and submenu infrastructure; `.items()` auto-wires `close_signal`
+- [x] Positioned at click coordinates using zero-size anchor with viewport clamping and auto-flip
+- [x] `.content()` escape hatch for custom (non-Menu) content
 
 ### Phase 3.11: Icons & Images
 **Status**: In Progress

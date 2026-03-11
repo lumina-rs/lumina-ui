@@ -44,14 +44,12 @@
 //! | [`Modal`] | Centered dialog | Scrim/Blur | Yes |
 //! | [`Tooltip`] | Hover hints | None | No |
 //! | [`Dropdown`] | Anchored menus | None | Yes |
-//! | [`ContextMenu`] | Right-click menus | None | Yes |
-
 mod components;
 mod registration;
 mod resolver;
 mod types;
 
-pub use components::{ContextMenu, Dropdown, Modal, Tooltip};
+pub use components::{Dropdown, Modal, Tooltip};
 pub use registration::{
     generate_overlay_key, ContextMenuRegistration, DropdownRegistration, ModalRegistration,
     OverlayRegistration, TooltipContent, TooltipRegistration, UserDismissReason,

@@ -1,4 +1,4 @@
-//! High-level overlay components (Modal, Tooltip, Dropdown, ContextMenu).
+//! High-level overlay components (Modal, Tooltip, Dropdown).
 //!
 //! These components provide a container-based API familiar to web developers.
 //! Each component wraps a trigger view and attaches registration data via `user_data`.
@@ -39,8 +39,8 @@ use std::time::Duration;
 use lumina::{EventResult, Signal, View};
 
 use super::registration::{
-    generate_overlay_key, ContextMenuRegistration, DropdownRegistration, ModalRegistration,
-    OverlayRegistration, TooltipContent, TooltipRegistration, UserDismissReason,
+    generate_overlay_key, DropdownRegistration, ModalRegistration, OverlayRegistration,
+    TooltipContent, TooltipRegistration, UserDismissReason,
 };
 use super::types::{Alignment, ModalBackdrop};
 
@@ -482,169 +482,6 @@ impl Dropdown {
     }
 }
 
-// =============================================================================
-// ContextMenu Component
-// =============================================================================
-
-/// Builder for context menus (right-click menus).
-///
-/// Attaches a right-click handler to a trigger view that opens a menu
-/// at the pointer position.
-///
-/// # Example
-///
-/// ```ignore
-/// use lumina_ui::{ContextMenu, menu_item, menu_separator, MenuEntry};
-///
-/// let canvas = ContextMenu::new()
-///     .trigger(View::new().text("Right-click me"))
-///     .items(vec![
-///         menu_item("Cut").shortcut("⌘X").build(),
-///         menu_item("Copy").shortcut("⌘C").build(),
-///         menu_item("Paste").shortcut("⌘V").build(),
-///         menu_separator(),
-///         menu_item("Select All").shortcut("⌘A").build(),
-///     ])
-///     .build();
-/// ```
-pub struct ContextMenu {
-    key: Option<String>,
-    trigger: Option<View>,
-    content: ContextMenuContent,
-    dismiss_on_outside: bool,
-}
-
-/// Content source for a context menu.
-enum ContextMenuContent {
-    /// No content set yet.
-    None,
-    /// Menu items — auto-wires close_signal.
-    Items(Vec<crate::widgets::MenuEntry>),
-    /// Custom content builder.
-    Custom(Arc<dyn Fn() -> View>),
-}
-
-impl ContextMenu {
-    /// Creates a new context menu builder.
-    pub fn new() -> Self {
-        Self {
-            key: None,
-            trigger: None,
-            content: ContextMenuContent::None,
-            dismiss_on_outside: true,
-        }
-    }
-
-    /// Sets a stable key for this context menu.
-    pub fn key(mut self, key: impl Into<String>) -> Self {
-        self.key = Some(key.into());
-        self
-    }
-
-    /// Sets the trigger view (the view that receives right-click events).
-    ///
-    /// If not set, `build()` returns an empty `View`.
-    pub fn trigger(mut self, view: View) -> Self {
-        self.trigger = Some(view);
-        self
-    }
-
-    /// Sets menu items for the context menu.
-    ///
-    /// Automatically creates a `Menu` with close-on-select behavior.
-    /// The menu closes when an item is activated, Escape is pressed,
-    /// or the user clicks outside.
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// ContextMenu::new()
-    ///     .trigger(my_view)
-    ///     .items(vec![
-    ///         menu_item("Cut").shortcut("⌘X").build(),
-    ///         menu_item("Copy").shortcut("⌘C").build(),
-    ///         menu_separator(),
-    ///         menu_item("Delete").build(),
-    ///     ])
-    ///     .build()
-    /// ```
-    pub fn items(mut self, items: Vec<crate::widgets::MenuEntry>) -> Self {
-        self.content = ContextMenuContent::Items(items);
-        self
-    }
-
-    /// Sets custom content for the context menu.
-    ///
-    /// For menu-style content, prefer `.items()` which auto-wires close behavior.
-    pub fn content<F: Fn() -> View + 'static>(mut self, f: F) -> Self {
-        self.content = ContextMenuContent::Custom(Arc::new(f));
-        self
-    }
-
-    /// Sets whether clicking outside dismisses (default: true).
-    pub fn dismiss_on_outside(mut self, dismiss: bool) -> Self {
-        self.dismiss_on_outside = dismiss;
-        self
-    }
-
-    /// Builds the context menu container view.
-    ///
-    /// If no trigger was set, returns an empty `View`.
-    /// If no content was set (or items is empty), returns the trigger unchanged.
-    pub fn build(self) -> View {
-        let Some(trigger) = self.trigger else {
-            tracing::warn!("ContextMenu::build() called without .trigger() — context menu will not appear");
-            return View::new();
-        };
-
-        let visible = Signal::new(false);
-        let position = Signal::new((0.0_f32, 0.0_f32));
-
-        let content: Arc<dyn Fn() -> View> = match self.content {
-            ContextMenuContent::Items(items) if items.is_empty() => {
-                tracing::warn!("ContextMenu::build() called with empty items — context menu will not appear");
-                return trigger;
-            }
-            ContextMenuContent::None => {
-                tracing::warn!("ContextMenu::build() called without .items() or .content() — context menu will not appear");
-                return trigger;
-            }
-            ContextMenuContent::Items(items) => {
-                let close_signal = visible.clone();
-                Arc::new(move || {
-                    crate::widgets::menu(items.clone())
-                        .close_signal(&close_signal)
-                        .build()
-                })
-            }
-            ContextMenuContent::Custom(f) => f,
-        };
-
-        let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("context-menu"));
-
-        let registration = OverlayRegistration::ContextMenu(ContextMenuRegistration {
-            visible: visible.clone(),
-            position: position.clone(),
-            content,
-            dismiss_on_outside: self.dismiss_on_outside,
-        });
-
-        trigger
-            .key(stable_key)
-            .user_data(registration)
-            .on_context_menu(move |e| {
-                position.set((e.x, e.y));
-                visible.set(true);
-                EventResult::Consume
-            })
-    }
-}
-
-impl Default for ContextMenu {
-    fn default() -> Self {
-        Self::new()
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -708,26 +545,4 @@ mod tests {
             .build();
     }
 
-    #[test]
-    fn context_menu_builder_defaults() {
-        let cm = ContextMenu::new();
-        assert!(cm.dismiss_on_outside);
-        assert!(cm.key.is_none());
-        assert!(cm.trigger.is_none());
-        assert!(matches!(cm.content, ContextMenuContent::None));
-    }
-
-    #[test]
-    fn context_menu_without_trigger_returns_empty() {
-        let _view = ContextMenu::new()
-            .content(|| View::new())
-            .build();
-    }
-
-    #[test]
-    fn context_menu_without_content_returns_trigger() {
-        let _view = ContextMenu::new()
-            .trigger(View::new().text("hello"))
-            .build();
-    }
 }
