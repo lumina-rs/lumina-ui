@@ -1746,6 +1746,9 @@ pub struct ContextMenu {
     key: Option<String>,
     trigger: Option<View>,
     content: ContextMenuContent,
+    placement: Alignment,
+    offset: f32,
+    flip: bool,
     dismiss_on_outside: bool,
     colors: Option<MenuThemeColors>,
 }
@@ -1765,6 +1768,9 @@ impl ContextMenu {
             key: None,
             trigger: None,
             content: ContextMenuContent::None,
+            placement: Alignment::BottomStart,
+            offset: 0.0,
+            flip: true,
             dismiss_on_outside: true,
             colors: None,
         }
@@ -1803,14 +1809,44 @@ impl ContextMenu {
     }
 
     /// Sets the theme for the context menu.
+    ///
+    /// Applies both visual styling (from `MenuTheme`) and positioning
+    /// defaults (from `ContextMenuTheme`). Per-instance `.placement()`,
+    /// `.offset()`, and `.flip()` calls after `.theme()` override the
+    /// theme defaults.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(MenuThemeColors::from_theme(theme));
+        let ctx = theme.context_menu();
+        self.placement = ctx.placement;
+        self.offset = ctx.offset;
+        self.flip = ctx.flip;
         self
     }
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(self) -> Self {
         self.theme(&ObsidianTheme::new())
+    }
+
+    /// Sets the preferred placement relative to the click position (default: BottomStart).
+    ///
+    /// `BottomStart` opens the menu down and to the right of the cursor.
+    /// Use `BottomEnd` for RTL layouts, `EndTop` for a rightward menu, etc.
+    pub fn placement(mut self, placement: Alignment) -> Self {
+        self.placement = placement;
+        self
+    }
+
+    /// Sets the offset from the click position in pixels (default: 0.0).
+    pub fn offset(mut self, offset: f32) -> Self {
+        self.offset = offset;
+        self
+    }
+
+    /// Sets whether to flip placement when clipped by the viewport (default: true).
+    pub fn flip(mut self, flip: bool) -> Self {
+        self.flip = flip;
+        self
     }
 
     /// Sets whether clicking outside dismisses (default: true).
@@ -1871,6 +1907,9 @@ impl ContextMenu {
             visible: visible.clone(),
             position: position.clone(),
             content,
+            placement: self.placement,
+            offset: self.offset,
+            flip: self.flip,
             dismiss_on_outside: self.dismiss_on_outside,
         });
 

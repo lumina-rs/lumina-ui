@@ -64,6 +64,8 @@ pub use theme::{
     InteractionFeedback, MotionProfile, ScrollOverscroll, SeparatorStyle, TextFieldVariant, TypeScale,
     FrostedTheme, ObsidianTheme, ThemeContext,
 };
+#[cfg(feature = "overlays")]
+pub use theme::ContextMenuTheme;
 
 // Layout helpers
 pub mod layout;
@@ -157,7 +159,7 @@ pub mod prelude {
     // Overlay system
     #[cfg(feature = "overlays")]
     pub use crate::{
-        menu_bar, menu_bar_item, ContextMenu, MenuBar, MenuBarDirection,
+        menu_bar, menu_bar_item, ContextMenu, ContextMenuTheme, MenuBar, MenuBarDirection,
         Alignment, Backdrop, ContextMenuRegistration, Dropdown, DropdownRegistration, Modal,
         ModalBackdrop, ModalRegistration, OverlayLayer, OverlayRegistration, OverlayResolver,
         StandardResolver, Tooltip, TooltipContent, TooltipRegistration, UserDismissReason,

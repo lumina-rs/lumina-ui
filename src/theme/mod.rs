@@ -1311,6 +1311,38 @@ impl Default for MenuTheme {
     }
 }
 
+/// Context menu positioning and behavior theme configuration.
+///
+/// Controls where a context menu appears relative to the right-click position
+/// and how it interacts with viewport edges. Visual styling (colors, fonts,
+/// item dimensions) is inherited from [`MenuTheme`].
+#[cfg(feature = "overlays")]
+#[derive(Debug, Clone)]
+pub struct ContextMenuTheme {
+    /// Preferred placement relative to the click position.
+    ///
+    /// `BottomStart` (default) opens the menu down and to the right,
+    /// matching macOS and Windows behavior. Use `BottomEnd` for RTL layouts.
+    pub placement: crate::overlay::Alignment,
+
+    /// Offset from the click position in pixels (default: 0.0).
+    pub offset: f32,
+
+    /// Whether to flip placement when clipped by the viewport (default: true).
+    pub flip: bool,
+}
+
+#[cfg(feature = "overlays")]
+impl Default for ContextMenuTheme {
+    fn default() -> Self {
+        Self {
+            placement: crate::overlay::Alignment::BottomStart,
+            offset: 0.0,
+            flip: true,
+        }
+    }
+}
+
 /// Menu bar theme configuration.
 ///
 /// Controls the horizontal (or vertical) bar of menu titles. Each title
@@ -1661,6 +1693,12 @@ pub trait Theme {
 
     /// Get menu-specific theme configuration.
     fn menu(&self) -> &MenuTheme;
+
+    /// Get context menu positioning and behavior configuration.
+    #[cfg(feature = "overlays")]
+    fn context_menu(&self) -> ContextMenuTheme {
+        ContextMenuTheme::default()
+    }
 
     /// Get menu bar-specific theme configuration.
     fn menu_bar(&self) -> &MenuBarTheme;

@@ -279,9 +279,9 @@ impl StandardResolver {
         let (x, y) = compute_anchored_position(
             &anchor,
             menu_size,
-            Alignment::BottomStart,
-            0.0,
-            true,
+            reg.placement,
+            reg.offset,
+            reg.flip,
             viewport,
         );
         overlay_tree.set_transform(RenderTransform::with_offset(x, y));

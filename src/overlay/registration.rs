@@ -165,6 +165,15 @@ pub struct ContextMenuRegistration {
     /// Called when the context menu opens to create the content View.
     pub content: Arc<dyn Fn() -> View>,
 
+    /// Preferred placement relative to click position.
+    pub placement: Alignment,
+
+    /// Offset from click position in pixels.
+    pub offset: f32,
+
+    /// Whether to flip placement when clipped by viewport.
+    pub flip: bool,
+
     /// Dismiss when clicking outside the context menu.
     pub dismiss_on_outside: bool,
 }
