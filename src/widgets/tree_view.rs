@@ -31,7 +31,9 @@ use lumina::{AlignItems, Color, CursorStyle, EventResult, PointerEvent, Signal, 
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
+use crate::icons::WidgetIcons;
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
+use crate::widgets::icon::{icon, IconSource};
 
 // =============================================================================
 // Tree Data Types
@@ -122,11 +124,13 @@ pub struct TreeView<T: Clone, F: Fn(&T, usize) -> View> {
     nodes: Vec<TreeNode<T>>,
     render_fn: F,
     label_fn: Option<Box<dyn Fn(&T) -> String>>,
+    icon_fn: Option<Box<dyn Fn(&T, bool) -> Option<IconSource>>>,
     expanded: HashSet<u64>,
     expanded_signal: Option<Signal<HashSet<u64>>>,
     selected: Option<u64>,
     on_select: Option<Box<dyn Fn(u64) + 'static>>,
     colors: TreeThemeColors,
+    widget_icons: Option<WidgetIcons>,
 }
 
 impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
@@ -139,11 +143,13 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             nodes,
             render_fn,
             label_fn: None,
+            icon_fn: None,
             expanded,
             expanded_signal: None,
             selected: None,
             on_select: None,
             colors: TreeThemeColors::from_theme(&default_theme),
+            widget_icons: None,
         }
     }
 
@@ -193,6 +199,35 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         self
     }
 
+    /// Sets a function that provides an icon for each node.
+    ///
+    /// The function receives the node data and whether the node has children,
+    /// returning an optional [`IconSource`] to display before the node content.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// tree_view(&nodes, render_fn)
+    ///     .node_icon(|_data, has_children| {
+    ///         if has_children {
+    ///             Some(IconSource::glyph('\u{1F4C1}')) // 📁
+    ///         } else {
+    ///             Some(IconSource::glyph('\u{1F4C4}')) // 📄
+    ///         }
+    ///     })
+    ///     .build();
+    /// ```
+    pub fn node_icon(mut self, icon_fn: impl Fn(&T, bool) -> Option<IconSource> + 'static) -> Self {
+        self.icon_fn = Some(Box::new(icon_fn));
+        self
+    }
+
+    /// Sets pre-loaded SVG icons for widget chrome (disclosure arrows).
+    pub fn icons(mut self, icons: WidgetIcons) -> Self {
+        self.widget_icons = Some(icons);
+        self
+    }
+
     /// Builds the tree view `View`.
     pub fn build(self) -> View {
         let expanded_signal = self.expanded_signal;
@@ -200,6 +235,10 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             self.on_select.map(|f| std::rc::Rc::from(f));
         let label_fn: Option<std::rc::Rc<dyn Fn(&T) -> String>> =
             self.label_fn.map(|f| std::rc::Rc::from(f));
+        let icon_fn: Option<std::rc::Rc<dyn Fn(&T, bool) -> Option<IconSource>>> =
+            self.icon_fn.map(|f| std::rc::Rc::from(f));
+
+        let widget_icons = self.widget_icons;
 
         let mut rows: Vec<View> = Vec::new();
         Self::flatten_nodes(
@@ -210,8 +249,10 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             &self.colors,
             &self.render_fn,
             &label_fn,
+            &icon_fn,
             &expanded_signal,
             &on_select,
+            widget_icons,
             &mut rows,
         );
 
@@ -240,8 +281,10 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         colors: &TreeThemeColors,
         render_fn: &F,
         label_fn: &Option<std::rc::Rc<dyn Fn(&T) -> String>>,
+        icon_fn: &Option<std::rc::Rc<dyn Fn(&T, bool) -> Option<IconSource>>>,
         expanded_signal: &Option<Signal<HashSet<u64>>>,
         on_select: &Option<std::rc::Rc<dyn Fn(u64)>>,
+        widget_icons: Option<WidgetIcons>,
         rows: &mut Vec<View>,
     ) {
         for node in nodes {
@@ -251,13 +294,13 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
 
             rows.push(Self::build_row(
                 node, depth, is_selected, is_expanded, has_children,
-                colors, render_fn, label_fn, expanded_signal, on_select,
+                colors, render_fn, label_fn, icon_fn, expanded_signal, on_select, widget_icons,
             ));
 
             if has_children && is_expanded {
                 Self::flatten_nodes(
                     &node.children, depth + 1, expanded, selected,
-                    colors, render_fn, label_fn, expanded_signal, on_select, rows,
+                    colors, render_fn, label_fn, icon_fn, expanded_signal, on_select, widget_icons, rows,
                 );
             }
         }
@@ -273,29 +316,42 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         tc: &TreeThemeColors,
         render_fn: &F,
         label_fn: &Option<std::rc::Rc<dyn Fn(&T) -> String>>,
+        icon_fn: &Option<std::rc::Rc<dyn Fn(&T, bool) -> Option<IconSource>>>,
         expanded_signal: &Option<Signal<HashSet<u64>>>,
         on_select: &Option<std::rc::Rc<dyn Fn(u64)>>,
+        widget_icons: Option<WidgetIcons>,
     ) -> View {
         let indent = depth as f32 * tc.indent_width;
 
-        // Chevron/expand toggle
-        let chevron_text = if has_children {
-            if is_expanded { "\u{25BE}" } else { "\u{25B8}" } // ▾ or ▸
+        // Chevron/expand toggle (SVG disclosure arrows when available, glyph fallback)
+        let chevron = if has_children {
+            let source = match widget_icons {
+                Some(icons) if is_expanded => IconSource::Texture(icons.disclosure_down),
+                Some(icons) => IconSource::Texture(icons.disclosure_right),
+                None if is_expanded => IconSource::glyph('\u{25BE}'), // ▾ fallback
+                None => IconSource::glyph('\u{25B8}'), // ▸ fallback
+            };
+            icon(source)
+                .size(tc.font_size)
+                .color(tc.chevron_color)
+                .build()
+                .with_style(|s| s.width(16.0).pointer_events(false))
         } else {
-            " "
+            View::new()
+                .style(Style::new().width(16.0).pointer_events(false))
         };
 
-        let chevron_color = if has_children {
-            tc.chevron_color
-        } else {
-            Color::TRANSPARENT
-        };
-
-        let chevron = View::new()
-            .text(chevron_text)
-            .font_size(tc.font_size)
-            .text_color(chevron_color)
-            .style(Style::new().width(16.0).align(AlignItems::Center).pointer_events(false));
+        // Node icon (optional, between chevron and content)
+        let node_icon_view = icon_fn.as_ref().and_then(|f| {
+            f(&node.data, has_children).map(|source| {
+                let color = if is_selected { tc.selected_text } else { tc.text };
+                icon(source)
+                    .size(tc.font_size)
+                    .color(color)
+                    .build()
+                    .with_style(|s| s.pointer_events(false))
+            })
+        });
 
         // User content wrapped so pointer passes through to row for hover/click
         let content_inner = render_fn(&node.data, depth);
@@ -320,9 +376,15 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             .background(bg)
             .cursor(CursorStyle::Pointer);
 
+        let mut row_children = vec![chevron];
+        if let Some(icon_view) = node_icon_view {
+            row_children.push(icon_view);
+        }
+        row_children.push(content);
+
         let mut row = View::new()
             .style(row_style)
-            .children(vec![chevron, content])
+            .children(row_children)
             .focusable(true)
             .tab_index(-1);
 
@@ -516,6 +578,21 @@ mod tests {
         let nodes = sample_tree();
         let view = tree_view(&nodes, render_label)
             .a11y_label(|data| data.clone())
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn tree_with_node_icon() {
+        let nodes = sample_tree();
+        let view = tree_view(&nodes, render_label)
+            .node_icon(|_data, has_children| {
+                if has_children {
+                    Some(IconSource::glyph('\u{1F4C1}'))
+                } else {
+                    Some(IconSource::glyph('\u{1F4C4}'))
+                }
+            })
             .build();
         let _ = view.id();
     }

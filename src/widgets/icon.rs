@@ -22,6 +22,8 @@
 //!     .build();
 //! ```
 
+use std::collections::HashMap;
+
 use lumina::{Color, TextureId, View};
 
 use crate::theme::{FrostedTheme, Theme};
@@ -122,8 +124,9 @@ impl Icon {
 
     /// Sets the icon tint color.
     ///
-    /// For glyph icons, this is the text color. For texture/SVG icons,
-    /// this would be applied as a tint overlay (future enhancement).
+    /// For glyph icons, this is the text color. For texture icons,
+    /// template rendering is used to tint the texture's alpha channel
+    /// with this color (requires textures rasterized in white).
     ///
     /// Default uses the theme's text color.
     pub fn color(mut self, color: Color) -> Self {
@@ -156,10 +159,11 @@ impl Icon {
             }
             IconSource::Texture(texture_id) => {
                 View::new()
-                    .image(texture_id)
+                    .image_template(texture_id)
                     .with_style(|s| s
                         .width(self.size)
-                        .height(self.size))
+                        .height(self.size)
+                        .background(color))
             }
             IconSource::Svg(_svg_bytes) => {
                 // SVG icons require pre-rasterization via TextureManager::load_svg()
@@ -284,6 +288,154 @@ impl IconButton {
     }
 }
 
+// =============================================================================
+// Icon Set
+// =============================================================================
+
+/// Named icon lookup.
+///
+/// Provides a mapping from string names to [`IconSource`] values.
+/// Use [`EmbeddedIconSet`] for SVG icon sets compiled into the binary.
+///
+/// # Example
+///
+/// ```ignore
+/// fn toolbar(icons: &dyn IconSet) -> View {
+///     let save_icon = icons.get("save").unwrap_or(IconSource::glyph('?'));
+///     icon(save_icon).size(20.0).build()
+/// }
+/// ```
+pub trait IconSet {
+    /// Returns the icon source for the given name, or `None` if not found.
+    fn get(&self, name: &str) -> Option<IconSource>;
+}
+
+// =============================================================================
+// Embedded Icon Set
+// =============================================================================
+
+/// An icon set of SVGs embedded in the binary, rasterized to textures at load time.
+///
+/// # Usage
+///
+/// ```ignore
+/// // 1. Create and register icons
+/// let mut icons = EmbeddedIconSet::new(24);
+/// icons.register("save", include_bytes!("icons/save.svg"));
+/// icons.register("edit", include_bytes!("icons/edit.svg"));
+///
+/// // 2. Load textures once the renderer is available
+/// icons.load(&mut renderer);
+///
+/// // 3. Use in widgets
+/// if let Some(src) = icons.get("save") {
+///     let view = icon(src).size(20.0).build();
+/// }
+/// ```
+pub struct EmbeddedIconSet {
+    default_size: u32,
+    pending: Vec<IconEntry>,
+    loaded: HashMap<&'static str, TextureId>,
+}
+
+struct IconEntry {
+    name: &'static str,
+    svg_data: &'static [u8],
+    size: u32,
+}
+
+impl EmbeddedIconSet {
+    /// Creates a new icon set with the given default rasterization size.
+    ///
+    /// Icons are rasterized as square textures at `size × size` logical pixels,
+    /// scaled by the renderer's DPI factor during [`load()`](Self::load).
+    pub fn new(default_size: u32) -> Self {
+        Self {
+            default_size,
+            pending: Vec::new(),
+            loaded: HashMap::new(),
+        }
+    }
+
+    /// Registers an SVG icon by name.
+    ///
+    /// The icon is not rasterized until [`load()`](Self::load) is called.
+    pub fn register(&mut self, name: &'static str, svg_data: &'static [u8]) -> &mut Self {
+        self.pending.push(IconEntry {
+            name,
+            svg_data,
+            size: self.default_size,
+        });
+        self
+    }
+
+    /// Registers an SVG icon with a custom rasterization size.
+    pub fn register_sized(
+        &mut self,
+        name: &'static str,
+        svg_data: &'static [u8],
+        size: u32,
+    ) -> &mut Self {
+        self.pending.push(IconEntry {
+            name,
+            svg_data,
+            size,
+        });
+        self
+    }
+
+    /// Rasterizes all registered SVGs to GPU textures.
+    ///
+    /// Call this once after the renderer is initialized. Icons that fail
+    /// to load are skipped with a warning printed to stderr.
+    ///
+    /// Returns the number of successfully loaded icons.
+    #[cfg(feature = "svg")]
+    pub fn load(&mut self, renderer: &mut lumina::Renderer) -> usize {
+        let scale = renderer.scale_factor();
+        let mut count = 0;
+
+        for entry in self.pending.drain(..) {
+            match renderer.load_svg_texture(
+                entry.svg_data,
+                entry.size,
+                entry.size,
+                scale,
+                Some(entry.name),
+            ) {
+                Some(Ok(id)) => {
+                    self.loaded.insert(entry.name, id);
+                    count += 1;
+                }
+                Some(Err(e)) => {
+                    eprintln!("lumina-ui: failed to load icon '{}': {e}", entry.name);
+                }
+                None => {
+                    eprintln!("lumina-ui: renderer not ready for icon '{}'", entry.name);
+                }
+            }
+        }
+
+        count
+    }
+
+    /// Returns the number of loaded icons.
+    pub fn len(&self) -> usize {
+        self.loaded.len()
+    }
+
+    /// Returns true if no icons have been loaded.
+    pub fn is_empty(&self) -> bool {
+        self.loaded.is_empty()
+    }
+}
+
+impl IconSet for EmbeddedIconSet {
+    fn get(&self, name: &str) -> Option<IconSource> {
+        self.loaded.get(name).copied().map(IconSource::Texture)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -340,5 +492,35 @@ mod tests {
             .build();
         // Should have one child (the icon)
         assert_eq!(view.child_views().len(), 1);
+    }
+
+    // IconSet / EmbeddedIconSet tests
+
+    #[test]
+    fn embedded_icon_set_register() {
+        let mut set = EmbeddedIconSet::new(24);
+        set.register("save", b"<svg></svg>");
+        set.register("edit", b"<svg></svg>");
+        assert!(set.is_empty()); // not loaded yet
+    }
+
+    #[test]
+    fn embedded_icon_set_get_before_load() {
+        let set = EmbeddedIconSet::new(24);
+        assert!(set.get("save").is_none());
+    }
+
+    #[test]
+    fn embedded_icon_set_register_sized() {
+        let mut set = EmbeddedIconSet::new(24);
+        set.register_sized("large", b"<svg></svg>", 48);
+        assert!(set.is_empty());
+    }
+
+    #[test]
+    fn icon_set_trait_object() {
+        let set = EmbeddedIconSet::new(24);
+        let dyn_set: &dyn IconSet = &set;
+        assert!(dyn_set.get("missing").is_none());
     }
 }

@@ -70,7 +70,7 @@ mod tree_view;
 pub mod validation;
 
 pub use button::{button, Button, ButtonTextInfo, ButtonVariant};
-pub use icon::{icon, icon_button, Icon, IconButton, IconSource};
+pub use icon::{icon, icon_button, EmbeddedIconSet, Icon, IconButton, IconSet, IconSource};
 pub use image::{image, Image};
 pub use checkbox::{checkbox, Checkbox};
 pub use color_picker::{color_picker, ColorPicker, Hsl, Hsv};
