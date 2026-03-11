@@ -110,9 +110,9 @@ pub use widgets::{
 pub mod overlay;
 #[cfg(feature = "overlays")]
 pub use overlay::{
-    Alignment, Backdrop, Dropdown, DropdownRegistration, Modal, ModalBackdrop, ModalRegistration,
-    OverlayLayer, OverlayRegistration, OverlayResolver, StandardResolver, Tooltip, TooltipContent,
-    TooltipRegistration, UserDismissReason,
+    Alignment, Backdrop, ContextMenu, ContextMenuRegistration, Dropdown, DropdownRegistration,
+    Modal, ModalBackdrop, ModalRegistration, OverlayLayer, OverlayRegistration, OverlayResolver,
+    StandardResolver, Tooltip, TooltipContent, TooltipRegistration, UserDismissReason,
 };
 
 /// Library version
@@ -158,9 +158,10 @@ pub mod prelude {
     #[cfg(feature = "overlays")]
     pub use crate::{
         menu_bar, menu_bar_item, MenuBar, MenuBarDirection,
-        Alignment, Backdrop, Dropdown, DropdownRegistration, Modal, ModalBackdrop,
-        ModalRegistration, OverlayLayer, OverlayRegistration, OverlayResolver, StandardResolver,
-        Tooltip, TooltipContent, TooltipRegistration, UserDismissReason,
+        Alignment, Backdrop, ContextMenu, ContextMenuRegistration, Dropdown,
+        DropdownRegistration, Modal, ModalBackdrop, ModalRegistration, OverlayLayer,
+        OverlayRegistration, OverlayResolver, StandardResolver, Tooltip, TooltipContent,
+        TooltipRegistration, UserDismissReason,
     };
 
     // Re-export commonly used lumina types

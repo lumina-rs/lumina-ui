@@ -41,6 +41,8 @@ pub enum OverlayRegistration {
     Tooltip(TooltipRegistration),
     /// Dropdown menu registration.
     Dropdown(DropdownRegistration),
+    /// Context menu registration (right-click menu).
+    ContextMenu(ContextMenuRegistration),
 }
 
 /// Registration data for a modal dialog.
@@ -145,6 +147,26 @@ pub struct DropdownRegistration {
     /// Default: `true`. Set to `false` for menu bars where hover on the main
     /// tree titles should work while a dropdown is open.
     pub blocks_pointer: bool,
+}
+
+/// Registration data for a context menu (right-click menu).
+///
+/// Context menus appear at the pointer position on right-click and dismiss
+/// on click-outside, Escape, or item activation.
+#[derive(Clone)]
+pub struct ContextMenuRegistration {
+    /// Controls visibility - set to true by the `on_context_menu` handler.
+    pub visible: Signal<bool>,
+
+    /// Click position in window coordinates, set by the `on_context_menu` handler.
+    pub position: Signal<(f32, f32)>,
+
+    /// Content builder function.
+    /// Called when the context menu opens to create the content View.
+    pub content: Arc<dyn Fn() -> View>,
+
+    /// Dismiss when clicking outside the context menu.
+    pub dismiss_on_outside: bool,
 }
 
 impl Default for DropdownRegistration {
