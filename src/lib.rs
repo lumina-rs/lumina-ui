@@ -45,6 +45,31 @@
 //!
 //! State is managed via `lumina::Signal<T>` for reactive updates.
 //! Events are handled via View's `.on_click()`, `.on_key_down()`, etc.
+//!
+//! ## Advanced Effects
+//!
+//! For rich visual effects beyond standard widget styling, use Lumina's
+//! Material system directly via `Style::with_material()`:
+//!
+//! ```ignore
+//! use lumina_ui::prelude::*;
+//!
+//! // Shimmer button
+//! button("Submit").build()
+//!     .style(Style::new().with_material(
+//!         Material::new().surface_effect(SurfaceEffect::Shimmer, 0.08)
+//!     ));
+//!
+//! // Cursor-tracking glass panel
+//! panel().glass(12.0).build()
+//!     .style(Style::new().with_material(
+//!         Material::glass_regular()
+//!             .dynamic_lighting(LightingMode::Cursor, 0.4)
+//!     ));
+//! ```
+//!
+//! See the `effects_showcase` example and [`Material`] docs for the full
+//! effects catalog.
 
 #![warn(missing_docs)]
 #![warn(clippy::all)]
@@ -170,5 +195,14 @@ pub mod prelude {
         View, ViewTree, Style, Color, Signal, Effect, Computed,
         Quad, EventResult, PointerEvent, KeyEvent, CursorStyle,
         Transition,  // Animation timing presets
+    };
+
+    // Compositor bridge — Material system & renderer access
+    pub use lumina::{
+        Material, QuadMaterial,
+        SurfaceEffect, LightingMode, DisplacementShape,
+        BackdropConfig,
+        Gradient,  // Multi-stop gradient builder (Tier 3)
+        Renderer, Frame, RenderLayer,
     };
 }
