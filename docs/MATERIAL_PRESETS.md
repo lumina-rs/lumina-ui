@@ -544,11 +544,11 @@ Multi-stop gradient mimicking chrome reflections.
 pub fn chrome(gradient_id: u32) -> QuadMaterial {
     // Gradient:
     // Gradient::linear(90.0)
-    //     .stop(Color::from_rgb(0.9, 0.9, 0.95), 0.0)
-    //     .stop(Color::from_rgb(0.3, 0.3, 0.35), 0.3)
-    //     .stop(Color::from_rgb(0.95, 0.95, 1.0), 0.5)
-    //     .stop(Color::from_rgb(0.4, 0.4, 0.45), 0.7)
-    //     .stop(Color::from_rgb(0.85, 0.85, 0.9), 1.0)
+    //     .stop(Color::from_linear_rgb(0.9, 0.9, 0.95), 0.0)
+    //     .stop(Color::from_linear_rgb(0.3, 0.3, 0.35), 0.3)
+    //     .stop(Color::from_linear_rgb(0.95, 0.95, 1.0), 0.5)
+    //     .stop(Color::from_linear_rgb(0.4, 0.4, 0.45), 0.7)
+    //     .stop(Color::from_linear_rgb(0.85, 0.85, 0.9), 1.0)
     //     .build()
 
     Material::new()
@@ -614,9 +614,9 @@ Simulated carbon fiber without texture.
 pub fn carbon_fiber_gradient(gradient_id: u32) -> QuadMaterial {
     // Using repeating gradient to simulate weave pattern:
     // Gradient::linear(45.0)
-    //     .stop(Color::from_rgb(0.08, 0.08, 0.1), 0.0)
-    //     .stop(Color::from_rgb(0.15, 0.15, 0.18), 0.5)
-    //     .stop(Color::from_rgb(0.08, 0.08, 0.1), 1.0)
+    //     .stop(Color::from_linear_rgb(0.08, 0.08, 0.1), 0.0)
+    //     .stop(Color::from_linear_rgb(0.15, 0.15, 0.18), 0.5)
+    //     .stop(Color::from_linear_rgb(0.08, 0.08, 0.1), 1.0)
     //     .repeating()  // Creates stripe pattern
     //     .build()
 
@@ -681,10 +681,10 @@ Iridescent white with subtle color shift simulation.
 pub fn pearl(gradient_id: u32) -> QuadMaterial {
     // Gradient simulating iridescence:
     // Gradient::linear(135.0)
-    //     .stop(Color::from_rgb(0.98, 0.96, 0.94), 0.0)
-    //     .stop(Color::from_rgb(0.95, 0.92, 0.96), 0.3)
-    //     .stop(Color::from_rgb(0.92, 0.95, 0.98), 0.6)
-    //     .stop(Color::from_rgb(0.96, 0.94, 0.92), 1.0)
+    //     .stop(Color::from_linear_rgb(0.98, 0.96, 0.94), 0.0)
+    //     .stop(Color::from_linear_rgb(0.95, 0.92, 0.96), 0.3)
+    //     .stop(Color::from_linear_rgb(0.92, 0.95, 0.98), 0.6)
+    //     .stop(Color::from_linear_rgb(0.96, 0.94, 0.92), 1.0)
     //     .oklab()
     //     .build()
 

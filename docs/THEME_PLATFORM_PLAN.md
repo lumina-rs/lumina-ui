@@ -235,7 +235,7 @@ pub fn tonal_surface(surface: Color, tint: Color, elevation_dp: f32) -> Color {
         return surface;
     }
     let alpha = ((4.5 * (elevation_dp + 1.0).ln()) + 2.0) / 100.0;
-    Color::from_rgba(
+    Color::from_linear_rgba(
         surface.r + (tint.r - surface.r) * alpha,
         surface.g + (tint.g - surface.g) * alpha,
         surface.b + (tint.b - surface.b) * alpha,
