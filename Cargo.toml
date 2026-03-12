@@ -25,6 +25,9 @@ web-time = "1.1"
 # Structured diagnostics (zero-cost when no subscriber is installed)
 tracing = "0.1"
 
+# DevTools WebSocket server for remote inspection (feature-gated)
+lumina-devtools = { path = "../lumina-devtools", optional = true, default-features = false, features = ["websocket"] }
+
 # NOTE: Do not add taffy directly - use lumina's layout system instead
 
 [dev-dependencies]
@@ -32,6 +35,7 @@ pollster = "0.4"
 winit = "0.30.12"
 wgpu = "27.0.1"
 env_logger = "0.11"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "registry"] }
 bytemuck = { version = "1.24", features = ["derive"] }
 image = "0.25"
 
@@ -88,6 +92,14 @@ embedded = ["core"]
 
 # Embedded minimal: absolute minimum for simple UIs
 embedded-minimal = ["buttons", "panels"]
+
+# =============================================================================
+# Developer Tooling
+# =============================================================================
+
+# DevTools WebSocket server for remote inspection by MCP agents and external tools
+# Enables DevToolsServer embedding in examples (broadcast_snapshot, process_commands, tracing)
+devtools = ["lumina/devtools-server", "dep:lumina-devtools"]
 
 # =============================================================================
 # Testing Features
