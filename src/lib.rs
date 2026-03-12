@@ -116,6 +116,11 @@ pub use widgets::{select, Select};
 pub use widgets::{slider, Slider};
 pub use widgets::{tabs, Tabs};
 pub use widgets::{text_input, TextFieldState, TextInput};
+pub use widgets::{text_area, TextArea};
+pub use widgets::{toggle, toggle_knob_key, Toggle};
+pub use widgets::{number_input, NumberInput};
+pub use widgets::{progress_bar, spinner, ProgressBar, Spinner};
+pub use widgets::{radio_button, radio_group, RadioButton, RadioGroup};
 pub use widgets::{toast, Toast, ToastVariant};
 pub use widgets::{tree_view, TreeNode, TreeView};
 pub use widgets::validation::{
@@ -171,6 +176,11 @@ pub mod prelude {
         slider, Slider,
         tabs, Tabs,
         text_input, TextFieldState, TextInput,
+        text_area, TextArea,
+        toggle, toggle_knob_key, Toggle,
+        number_input, NumberInput,
+        progress_bar, spinner, ProgressBar, Spinner,
+        radio_button, radio_group, RadioButton, RadioGroup,
         toast, Toast, ToastVariant,
         tree_view, TreeNode, TreeView,
         Required, MinLength, MaxLength, Email, Pattern, ValidationResult, ValidationRule,

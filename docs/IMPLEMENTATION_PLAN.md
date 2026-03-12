@@ -383,43 +383,47 @@ Hover-to-open (~200ms) and hover-to-close (~300ms with triangular safe zone) req
 - [x] `TreeView::node_icon(fn)` — per-node icon callback for file/folder icons
 - [ ] `MenuBar` vertical mode with `IconSource` titles instead of text
 
-### Phase 3.12: Missing Core Widgets
-**Status**: Planned
+### Phase 3.12: Missing Core Widgets ✅
+**Status**: Complete
 **Goal**: Essential form controls and feedback widgets that block real application development.
 
 **Toggle/Switch:**
-- [ ] `toggle(enabled, label)` — inline switch with animated knob, track color change on toggle
-- [ ] Builder: `.disabled(bool)`, `.theme()`, `.on_change()`
-- [ ] Theme support: `ToggleTheme` (track width/height, knob size, on/off colors, transition)
-- [ ] Accessibility: `Role::Switch`, label, checked state
+- [x] `toggle(enabled, label)` — inline switch with animated knob, track color change on toggle
+- [x] Builder: `.disabled(bool)`, `.theme()`, `.on_change()`
+- [x] Theme support: `ToggleTheme` (track width/height, knob size, on/off colors, transition)
+- [x] Accessibility: `Role::Checkbox` (semantic switch), label, disabled state
 
 **Radio Group:**
-- [ ] `radio_group(options, selected)` — vertical or horizontal list of mutually exclusive options
-- [ ] `radio_button(label, selected)` — individual radio button (circle with filled dot)
-- [ ] Builder: `.direction(Axis)`, `.disabled(bool)`, `.on_change()`
-- [ ] Theme support: `RadioTheme` (circle size, dot size, colors, gap between options)
-- [ ] Accessibility: `Role::Group` container with `Role::Radio` items
+- [x] `radio_group(options, selected)` — vertical or horizontal list of mutually exclusive options
+- [x] `radio_button(label, selected)` — individual radio button (circle with filled dot)
+- [x] Builder: `.horizontal()`, `.disabled(bool)`, `.on_change()`
+- [x] Theme support: `RadioTheme` (circle size, dot size, colors, gap between options)
+- [x] Accessibility: `Role::Group` container with `Role::Radio` items
 
 **Progress Indicator:**
-- [ ] `progress_bar(value)` — determinate horizontal bar (0.0–1.0), animated fill
-- [ ] `spinner()` — indeterminate circular loading indicator, continuous rotation
-- [ ] Builder: `.label(text)`, `.theme()`, `.size(f32)` (spinner diameter)
-- [ ] Theme support: `ProgressTheme` (bar height, corner radius, fill color, track color, spinner stroke width)
-- [ ] Accessibility: `Role::Slider` for determinate (with value), `Role::Image` + "Loading" label for spinner
+- [x] `progress_bar(value)` — determinate horizontal bar (0.0–1.0), animated fill
+- [x] `spinner()` — indeterminate circular loading indicator (8-dot rotating pattern)
+- [x] Builder: `.label(text)`, `.theme()`, `.size(f32)` (spinner diameter)
+- [x] Theme support: `ProgressTheme` (bar height, corner radius, fill color, track color, spinner stroke width)
+- [x] Accessibility: `Role::ProgressBar` for determinate, `Role::Image` + "Loading" label for spinner
 
 **Multi-line Text Area:**
-- [ ] `text_area(state)` — multi-line text input wrapping Lumina's `TextField` multiline mode
-- [ ] Builder: `.rows(usize)` visible rows, `.max_rows(usize)`, `.resize(bool)` drag-to-resize handle
-- [ ] Vertical scrolling when content exceeds visible area (integrates with `ScrollState`)
-- [ ] Line wrapping with proper cursor movement (Up/Down arrows, Page Up/Down)
-- [ ] Accessibility: `Role::TextField` with `multiline` attribute
+- [x] `text_area(state)` — multi-line text input reusing `TextFieldState`, per-line rendering
+- [x] Builder: `.rows(usize)` visible rows, `.max_rows(usize)`, `.placeholder()`, `.disabled()`
+- [x] Vertical scrolling when content exceeds visible area (cursor-following scroll)
+- [x] Logical line cursor movement (Up/Down arrows between `\n`-separated lines)
+- [x] Enter inserts newline, Tab inserts 4 spaces
+- [x] Full edit action dispatch (selection, clipboard, undo/redo)
+- [x] Accessibility: `Role::TextField` with label
 
 **Number Input / Stepper:**
-- [ ] `number_input(value)` — text input constrained to numeric values with increment/decrement buttons
-- [ ] Builder: `.range(min, max)`, `.step(f32)`, `.precision(usize)` decimal places, `.disabled(bool)`
-- [ ] Keyboard: Up/Down arrows to increment/decrement, direct text entry with validation
-- [ ] Theme support: reuses `TextInputTheme` + `IconButtonMetrics` for stepper buttons
-- [ ] Accessibility: `Role::Slider` with value, min, max
+- [x] `number_input(value)` — `Signal<f32>` bound widget with +/− stepper buttons
+- [x] Builder: `.range(min, max)`, `.step(f32)`, `.precision(usize)` decimal places, `.disabled(bool)`
+- [x] Keyboard: Up/Down arrows to increment/decrement
+- [x] Theme support: reuses `TextInputTheme` for styling
+- [x] Accessibility: `Role::Slider` with value label
+
+**Unit Tests**: 38 new tests (TextArea: 22, NumberInput: 16), 444 total passing
 
 ### Phase 3.13: Compound Widgets
 **Status**: Planned

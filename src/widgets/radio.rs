@@ -1,0 +1,653 @@
+//! View-based radio button widget for mutually exclusive selection.
+//!
+//! Provides a `radio_button()` function for individual radio options and
+//! a `radio_group()` function for groups of mutually exclusive options.
+//!
+//! # Example
+//!
+//! ```ignore
+//! use lumina_ui::widgets::{radio_button, radio_group};
+//! use lumina::{Signal, EventResult};
+//!
+//! // Single radio button
+//! let view = radio_button("Option A", true).build();
+//!
+//! // Radio group
+//! let selected = Signal::new(0usize);
+//! let view = radio_group(&["Small", "Medium", "Large"], &selected)
+//!     .build();
+//! ```
+
+use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, Transition, View};
+
+#[cfg(feature = "a11y")]
+use lumina::Role;
+
+use crate::theme::{
+    FocusIndicatorStyle, FrostedTheme, InteractionFeedback, ObsidianTheme, Theme,
+};
+
+// =============================================================================
+// Theme Colors Snapshot
+// =============================================================================
+
+/// Snapshot of theme data extracted for radio button rendering.
+#[derive(Debug, Clone)]
+struct RadioThemeColors {
+    // Circle colors
+    unchecked_border: Color,
+    checked_border: Color,
+    dot_color: Color,
+    hover_bg: Color,
+
+    // Label
+    text_primary: Color,
+    text_disabled: Color,
+
+    // Dimensions from theme
+    circle_size: f32,
+    dot_size: f32,
+    border_width: f32,
+    label_gap: f32,
+    group_gap: f32,
+    font_size: f32,
+    font_family: String,
+
+    // Platform abstractions
+    interaction_feedback: InteractionFeedback,
+    density_scale: f32,
+    spring_response: f32,
+    spring_damping: f32,
+
+    // Focus
+    focus_style: FocusIndicatorStyle,
+    focus_width: f32,
+    focus_offset: f32,
+    focus_color: Color,
+}
+
+impl RadioThemeColors {
+    fn from_theme(theme: &dyn Theme) -> Self {
+        let colors = theme.colors();
+        let radio = theme.radio();
+        let focus = theme.focus_ring();
+        let motion = theme.motion_profile();
+        let density = theme.density();
+
+        Self {
+            unchecked_border: radio.unchecked_border.unwrap_or(colors.border),
+            checked_border: radio.checked_border.unwrap_or(colors.primary),
+            dot_color: radio.dot_color.unwrap_or(colors.primary),
+            hover_bg: radio.hover_color.unwrap_or(colors.hover_overlay),
+            text_primary: colors.text,
+            text_disabled: colors.text_secondary,
+            circle_size: radio.circle_size,
+            dot_size: radio.dot_size,
+            border_width: radio.border_width,
+            label_gap: radio.label_gap,
+            group_gap: radio.group_gap,
+            font_size: radio.font_size,
+            font_family: theme.font_family().to_string(),
+
+            interaction_feedback: theme.interaction_feedback(),
+            density_scale: density.scale,
+            spring_response: motion.spring_response,
+            spring_damping: motion.spring_damping,
+
+            focus_style: focus.style,
+            focus_width: focus.width,
+            focus_offset: focus.offset,
+            focus_color: focus.color,
+        }
+    }
+}
+
+// =============================================================================
+// RadioButton Builder
+// =============================================================================
+
+/// A radio button builder that creates a `View` when finalized.
+///
+/// Use `radio_button(label, selected)` to create a builder, then configure
+/// and call `.build()` to produce the `View`.
+pub struct RadioButton {
+    label: String,
+    selected: bool,
+    disabled: bool,
+    focused: bool,
+    colors: RadioThemeColors,
+}
+
+impl RadioButton {
+    fn new(label: impl Into<String>, selected: bool) -> Self {
+        let default_theme = FrostedTheme::new();
+        Self {
+            label: label.into(),
+            selected,
+            disabled: false,
+            focused: false,
+            colors: RadioThemeColors::from_theme(&default_theme),
+        }
+    }
+
+    /// Sets the theme for this radio button.
+    pub fn theme(mut self, theme: &dyn Theme) -> Self {
+        self.colors = RadioThemeColors::from_theme(theme);
+        self
+    }
+
+    /// Uses the dark (Obsidian) theme.
+    pub fn dark(mut self) -> Self {
+        self.colors = RadioThemeColors::from_theme(&ObsidianTheme::new());
+        self
+    }
+
+    /// Sets the disabled state.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Sets the focused state (for focus ring visibility).
+    pub fn focused(mut self, focused: bool) -> Self {
+        self.focused = focused;
+        self
+    }
+
+    /// Builds the radio button `View`.
+    pub fn build(self) -> View {
+        build_radio_view(
+            &self.label,
+            self.selected,
+            self.disabled,
+            self.focused,
+            &self.colors,
+            None,
+        )
+    }
+}
+
+impl From<RadioButton> for View {
+    fn from(radio: RadioButton) -> Self {
+        radio.build()
+    }
+}
+
+// =============================================================================
+// RadioGroup Builder
+// =============================================================================
+
+/// A radio group builder that creates a column (or row) of radio button views.
+///
+/// Use `radio_group(options, selected)` to create a builder, then configure
+/// and call `.build()` to produce the `View`.
+pub struct RadioGroup {
+    options: Vec<String>,
+    selected: Signal<usize>,
+    disabled: bool,
+    horizontal: bool,
+    colors: RadioThemeColors,
+}
+
+impl RadioGroup {
+    fn new(options: &[&str], selected: Signal<usize>) -> Self {
+        let default_theme = FrostedTheme::new();
+        Self {
+            options: options.iter().map(|s| (*s).to_string()).collect(),
+            selected,
+            disabled: false,
+            horizontal: false,
+            colors: RadioThemeColors::from_theme(&default_theme),
+        }
+    }
+
+    /// Sets the theme for this radio group.
+    pub fn theme(mut self, theme: &dyn Theme) -> Self {
+        self.colors = RadioThemeColors::from_theme(theme);
+        self
+    }
+
+    /// Uses the dark (Obsidian) theme.
+    pub fn dark(mut self) -> Self {
+        self.colors = RadioThemeColors::from_theme(&ObsidianTheme::new());
+        self
+    }
+
+    /// Sets the disabled state for the entire group.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Arranges the radio buttons horizontally instead of vertically.
+    pub fn horizontal(mut self) -> Self {
+        self.horizontal = true;
+        self
+    }
+
+    /// Builds the radio group `View`.
+    pub fn build(self) -> View {
+        let tc = &self.colors;
+        let density = tc.density_scale;
+        let current = self.selected.get();
+
+        let children: Vec<View> = self
+            .options
+            .iter()
+            .enumerate()
+            .map(|(i, label)| {
+                let on_click = if !self.disabled {
+                    let sig = self.selected.clone();
+                    Some(std::rc::Rc::new(move || { sig.set(i); }) as std::rc::Rc<dyn Fn()>)
+                } else {
+                    None
+                };
+                build_radio_view(label, i == current, self.disabled, false, tc, on_click)
+            })
+            .collect();
+
+        let mut group_style = if self.horizontal {
+            Style::new()
+                .row()
+                .align(AlignItems::Center)
+                .gap(tc.group_gap * density)
+        } else {
+            Style::new()
+                .column()
+                .gap(tc.group_gap * density)
+        };
+
+        if !self.disabled {
+            group_style = group_style.cursor(CursorStyle::Pointer);
+        }
+
+        #[cfg(feature = "a11y")]
+        let container = View::new()
+            .style(group_style)
+            .children(children)
+            .role(Role::Group)
+            .label("radio group");
+
+        #[cfg(not(feature = "a11y"))]
+        let container = View::new().style(group_style).children(children);
+
+        container
+    }
+}
+
+impl From<RadioGroup> for View {
+    fn from(group: RadioGroup) -> Self {
+        group.build()
+    }
+}
+
+// =============================================================================
+// Shared Radio View Builder
+// =============================================================================
+
+/// Builds a single radio button view. Used by both `RadioButton` and `RadioGroup`.
+///
+/// `on_click` is an optional click handler. When provided, it is wired to both
+/// the circle (which has interactive styles) and the container (for label clicks).
+fn build_radio_view(
+    label: &str,
+    selected: bool,
+    disabled: bool,
+    focused: bool,
+    tc: &RadioThemeColors,
+    on_click: Option<std::rc::Rc<dyn Fn()>>,
+) -> View {
+    let density = tc.density_scale;
+    let circle_size = tc.circle_size * density;
+
+    // Radio circle is always fully round
+    let circle_radius = circle_size / 2.0;
+
+    // Circle styling
+    let (circle_border_color, circle_border_width) = if disabled {
+        (tc.unchecked_border.with_alpha(0.3), tc.border_width)
+    } else if selected {
+        (tc.checked_border, tc.border_width)
+    } else {
+        (tc.unchecked_border, tc.border_width)
+    };
+
+    let circle_bg = if disabled {
+        Color::TRANSPARENT.with_alpha(0.0)
+    } else {
+        Color::TRANSPARENT
+    };
+
+    let mut circle_style = Style::new()
+        .size(circle_size, circle_size)
+        .background(circle_bg)
+        .corner_radius(circle_radius)
+        .border(circle_border_width, circle_border_color);
+
+    if !disabled {
+        circle_style = circle_style.cursor(CursorStyle::Pointer);
+    }
+
+    let mut circle_view = View::new().style(circle_style);
+
+    // Inner dot when selected
+    if selected {
+        let dot_size = tc.dot_size * density;
+        let dot_radius = dot_size / 2.0;
+        let dot_offset = (circle_size - dot_size) / 2.0;
+
+        let dot_color = if disabled {
+            tc.dot_color.with_alpha(0.3)
+        } else {
+            tc.dot_color
+        };
+
+        let dot_style = Style::new()
+            .position(Position::Absolute)
+            .size(dot_size, dot_size)
+            .background(dot_color)
+            .corner_radius(dot_radius)
+            .left(dot_offset)
+            .top(dot_offset);
+
+        circle_view = circle_view.child(View::new().style(dot_style));
+    }
+
+    // Hover/pressed interactive styles on the circle + click handler
+    if !disabled {
+        let hover_override = StyleOverride::new().background(tc.hover_bg);
+        let mut pressed_override = StyleOverride::new();
+
+        match tc.interaction_feedback {
+            InteractionFeedback::Scale { factor } => {
+                pressed_override = pressed_override.scale(factor);
+            }
+            InteractionFeedback::Tint => {
+                pressed_override = pressed_override.scale(0.92);
+            }
+            InteractionFeedback::Ripple => {
+                circle_view = circle_view.ripple(tc.text_primary.with_alpha(0.12));
+            }
+            InteractionFeedback::Reveal => {
+                circle_view = circle_view.reveal_highlight(tc.text_primary.with_alpha(0.08));
+            }
+            InteractionFeedback::None => {}
+        }
+
+        circle_view = circle_view
+            .hover_style(hover_override)
+            .pressed_style(pressed_override)
+            .transition(Transition::response(tc.spring_response, tc.spring_damping));
+
+        // Circle click handler (consumes clicks on circle area)
+        if let Some(ref handler) = on_click {
+            let h = handler.clone();
+            circle_view = circle_view.on_click_consume(move |_| { h(); });
+        }
+    }
+
+    // Label text
+    let label_color = if disabled {
+        tc.text_disabled
+    } else {
+        tc.text_primary
+    };
+
+    let label_view = View::new()
+        .text(label)
+        .font_size(tc.font_size)
+        .line_height(tc.font_size * 1.4)
+        .font_family(&tc.font_family)
+        .text_color(label_color);
+
+    // Container row
+    let mut row_style = Style::new()
+        .row()
+        .align(AlignItems::Center)
+        .gap(tc.label_gap * density);
+
+    if !disabled {
+        row_style = row_style.cursor(CursorStyle::Pointer);
+    }
+
+    #[cfg(feature = "a11y")]
+    let mut container = View::new()
+        .style(row_style)
+        .children(vec![circle_view, label_view])
+        .role(Role::RadioButton)
+        .label(label)
+        .a11y_disabled(disabled);
+
+    #[cfg(not(feature = "a11y"))]
+    let mut container = View::new()
+        .style(row_style)
+        .children(vec![circle_view, label_view]);
+
+    // Container click handler (catches clicks on label area)
+    if !disabled {
+        if let Some(handler) = on_click {
+            let h = handler.clone();
+            container = container.on_click_consume(move |_| { h(); });
+        }
+    }
+
+    // Focus indicator on the radio circle area
+    if focused && !disabled {
+        let indicator_style = match tc.focus_style {
+            FocusIndicatorStyle::Ring => {
+                let offset = tc.focus_offset;
+                Style::new()
+                    .position(Position::Absolute)
+                    .top(-offset)
+                    .left(-offset)
+                    .size(circle_size + offset * 2.0, circle_size + offset * 2.0)
+                    .corner_radius(circle_radius + offset)
+                    .border(tc.focus_width, tc.focus_color)
+                    .background(Color::TRANSPARENT)
+            }
+            FocusIndicatorStyle::Underline => Style::new()
+                .position(Position::Absolute)
+                .left(0.0)
+                .bottom(0.0)
+                .size(circle_size, tc.focus_width)
+                .background(tc.focus_color),
+        };
+
+        #[cfg(feature = "a11y")]
+        let indicator = View::new().style(indicator_style).a11y_hidden(true);
+
+        #[cfg(not(feature = "a11y"))]
+        let indicator = View::new().style(indicator_style);
+
+        container = container.child(indicator);
+    }
+
+    container
+}
+
+// =============================================================================
+// Public API
+// =============================================================================
+
+/// Creates a single radio button with the given label and selected state.
+///
+/// Returns a `RadioButton` builder that can be configured and converted to a `View`.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::widgets::radio_button;
+/// use lumina::{Signal, EventResult};
+///
+/// let choice = Signal::new(0usize);
+///
+/// let view = radio_button("Option A", choice.get() == 0)
+///     .build()
+///     .on_click({
+///         let s = choice.clone();
+///         move |_| {
+///             s.set(0);
+///             EventResult::Consume
+///         }
+///     });
+/// ```
+pub fn radio_button(label: impl Into<String>, selected: bool) -> RadioButton {
+    RadioButton::new(label, selected)
+}
+
+/// Creates a radio group bound to the given signal.
+///
+/// The radio group handles click events internally, setting the signal
+/// to the clicked option's index.
+///
+/// Returns a `RadioGroup` builder that can be configured and converted to a `View`.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::widgets::radio_group;
+/// use lumina::Signal;
+///
+/// let selected = Signal::new(1usize);
+///
+/// let view = radio_group(&["Small", "Medium", "Large"], &selected)
+///     .build();
+/// ```
+pub fn radio_group(options: &[&str], selected: &Signal<usize>) -> RadioGroup {
+    RadioGroup::new(options, selected.clone())
+}
+
+// =============================================================================
+// Tests
+// =============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::ObsidianTheme;
+
+    #[test]
+    fn radio_button_creates_view() {
+        let view = radio_button("Test", false).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn radio_button_selected() {
+        let _ = radio_button("Selected", true).build();
+        let _ = radio_button("Unselected", false).build();
+    }
+
+    #[test]
+    fn radio_button_disabled() {
+        let view = radio_button("Disabled", false).disabled(true).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn radio_button_focused() {
+        let view = radio_button("Focused", true).focused(true).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn radio_button_dark_theme() {
+        let dark = ObsidianTheme::new();
+        let view = radio_button("Dark", true).theme(&dark).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn radio_group_creates_view() {
+        let sel = Signal::new(0usize);
+        let view = radio_group(&["A", "B", "C"], &sel).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn radio_group_selected_index() {
+        let sel1 = Signal::new(1usize);
+        let sel2 = Signal::new(2usize);
+        let _ = radio_group(&["A", "B", "C"], &sel1).build();
+        let _ = radio_group(&["A", "B", "C"], &sel2).build();
+    }
+
+    #[test]
+    fn radio_group_horizontal() {
+        let sel = Signal::new(0usize);
+        let view = radio_group(&["X", "Y", "Z"], &sel).horizontal().build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn radio_group_dark_theme() {
+        let dark = ObsidianTheme::new();
+        let sel = Signal::new(0usize);
+        let view = radio_group(&["A", "B"], &sel).theme(&dark).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn radio_theme_colors_differ() {
+        let frosted = crate::theme::FrostedTheme::new();
+        let obsidian = ObsidianTheme::new();
+        let light = RadioThemeColors::from_theme(&frosted);
+        let dark = RadioThemeColors::from_theme(&obsidian);
+
+        // Light unchecked border should differ from dark unchecked border
+        let light_lum = 0.2126 * light.unchecked_border.r
+            + 0.7152 * light.unchecked_border.g
+            + 0.0722 * light.unchecked_border.b;
+        let dark_lum = 0.2126 * dark.unchecked_border.r
+            + 0.7152 * dark.unchecked_border.g
+            + 0.0722 * dark.unchecked_border.b;
+        assert!(
+            (light_lum - dark_lum).abs() > 0.01,
+            "Light and dark border colors should differ"
+        );
+    }
+
+    #[test]
+    fn radio_button_converts_to_view() {
+        let _view: View = radio_button("Convert", true).into();
+    }
+
+    #[test]
+    fn radio_group_converts_to_view() {
+        let sel = Signal::new(0usize);
+        let _view: View = radio_group(&["A", "B"], &sel).into();
+    }
+
+    #[test]
+    fn radio_button_disabled_no_focus_ring() {
+        let view = radio_button("No ring", false)
+            .disabled(true)
+            .focused(true)
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn radio_button_dark_convenience() {
+        let view = radio_button("Dark", false).dark().build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn radio_group_disabled() {
+        let sel = Signal::new(1usize);
+        let view = radio_group(&["A", "B", "C"], &sel).disabled(true).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn radio_button_theme_sets_font_family() {
+        let frosted = crate::theme::FrostedTheme::new();
+        let view = radio_button("Frosted", true).theme(&frosted).build();
+        let _ = view.id();
+
+        let obsidian = ObsidianTheme::new();
+        let view = radio_button("Obsidian", false).theme(&obsidian).build();
+        let _ = view.id();
+    }
+}

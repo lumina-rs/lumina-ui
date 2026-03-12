@@ -182,7 +182,7 @@ impl TextFieldState {
     }
 
     /// Applies a mutation to the inner TextField and syncs the value signal.
-    fn with_field<R>(&self, f: impl FnOnce(&mut TextField) -> R) -> R {
+    pub(crate) fn with_field<R>(&self, f: impl FnOnce(&mut TextField) -> R) -> R {
         let mut inner = self.inner.borrow_mut();
         let result = f(&mut inner.field);
         inner.revision += 1;
@@ -196,7 +196,7 @@ impl TextFieldState {
     }
 
     /// Reads from the inner TextField without mutation.
-    fn with_field_ref<R>(&self, f: impl FnOnce(&TextField) -> R) -> R {
+    pub(crate) fn with_field_ref<R>(&self, f: impl FnOnce(&TextField) -> R) -> R {
         let inner = self.inner.borrow();
         f(&inner.field)
     }

@@ -20,9 +20,10 @@ use lumina::Color;
 
 use super::{
     ButtonTheme, CheckboxTheme, FocusRingTheme, IconButtonMetrics,
-    InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme, PanelTheme,
-    ScrollViewTheme, SelectTheme, SliderTheme, TabsTheme, TextInputTheme, Theme, ThemeAnimation,
-    ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
+    InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme, PanelTheme, ProgressTheme,
+    RadioTheme, ScrollViewTheme, SelectTheme, SliderTheme, TabsTheme, TextInputTheme, Theme,
+    ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
+    ToggleTheme,
 };
 
 /// Obsidian theme color palette.
@@ -107,6 +108,9 @@ pub struct ObsidianTheme {
     scroll_view: ScrollViewTheme,
     tabs: TabsTheme,
     toast: ToastTheme,
+    toggle: ToggleTheme,
+    radio: RadioTheme,
+    progress: ProgressTheme,
     icon_button: IconButtonMetrics,
 }
 
@@ -292,6 +296,24 @@ impl ObsidianTheme {
                 shadow_color: Some(Color::from_linear_rgba(0.0, 0.0, 0.0, 0.4)),
                 ..Default::default()
             },
+            toggle: ToggleTheme {
+                on_color: Some(palette::ACCENT),
+                off_color: Some(Color::from_linear_rgba(1.0, 1.0, 1.0, 0.20)),
+                knob_color: Some(Color::WHITE),
+                ..Default::default()
+            },
+            radio: RadioTheme {
+                unchecked_border: Some(Color::from_linear_rgba(1.0, 1.0, 1.0, 0.25)),
+                checked_border: Some(palette::ACCENT),
+                dot_color: Some(palette::ACCENT),
+                ..Default::default()
+            },
+            progress: ProgressTheme {
+                track_color: Some(Color::from_linear_rgba(1.0, 1.0, 1.0, 0.10)),
+                fill_color: Some(palette::ACCENT),
+                spinner_color: Some(palette::ACCENT),
+                ..Default::default()
+            },
             icon_button: IconButtonMetrics {
                 hover_opacity: 0.10, // Slightly brighter on dark backgrounds
                 ..Default::default()
@@ -320,6 +342,13 @@ impl ObsidianTheme {
         // Menu
         theme.menu.hover_background = Some(accent);
         theme.menu.selected_background = Some(accent);
+
+        // Toggle, Radio, Progress
+        theme.toggle.on_color = Some(accent);
+        theme.radio.checked_border = Some(accent);
+        theme.radio.dot_color = Some(accent);
+        theme.progress.fill_color = Some(accent);
+        theme.progress.spinner_color = Some(accent);
 
         // Button hover/pressed (lightened hover for dark theme, darkened pressed)
         theme.button.primary_hover = Some(Color::from_linear_rgb(
@@ -408,6 +437,18 @@ impl Theme for ObsidianTheme {
 
     fn toast(&self) -> &ToastTheme {
         &self.toast
+    }
+
+    fn toggle(&self) -> &ToggleTheme {
+        &self.toggle
+    }
+
+    fn radio(&self) -> &RadioTheme {
+        &self.radio
+    }
+
+    fn progress(&self) -> &ProgressTheme {
+        &self.progress
     }
 
     fn icon_button(&self) -> &IconButtonMetrics {

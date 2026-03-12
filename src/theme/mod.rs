@@ -1026,6 +1026,123 @@ impl Default for CheckboxTheme {
     }
 }
 
+/// Toggle/Switch widget theme configuration.
+#[derive(Debug, Clone)]
+pub struct ToggleTheme {
+    /// Track width.
+    pub track_width: f32,
+    /// Track height.
+    pub track_height: f32,
+    /// Knob diameter.
+    pub knob_size: f32,
+    /// Padding between track edge and knob edge.
+    pub knob_inset: f32,
+    /// Gap between toggle and label text.
+    pub label_gap: f32,
+    /// Label font size.
+    pub font_size: f32,
+    /// Track color when on.
+    pub on_color: Option<Color>,
+    /// Track color when off.
+    pub off_color: Option<Color>,
+    /// Knob color.
+    pub knob_color: Option<Color>,
+    /// Track hover overlay color when off.
+    pub off_hover_color: Option<Color>,
+}
+
+impl Default for ToggleTheme {
+    fn default() -> Self {
+        Self {
+            track_width: 51.0,
+            track_height: 31.0,
+            knob_size: 27.0,
+            knob_inset: 2.0,
+            label_gap: 8.0,
+            font_size: 14.0,
+            on_color: None,    // Falls back to theme.colors.primary
+            off_color: None,   // Falls back to theme.colors.border
+            knob_color: None,  // Falls back to Color::WHITE
+            off_hover_color: None,
+        }
+    }
+}
+
+/// Radio group widget theme configuration.
+#[derive(Debug, Clone)]
+pub struct RadioTheme {
+    /// Outer circle diameter.
+    pub circle_size: f32,
+    /// Inner dot diameter when selected.
+    pub dot_size: f32,
+    /// Outer circle border width.
+    pub border_width: f32,
+    /// Gap between radio button and label text.
+    pub label_gap: f32,
+    /// Gap between radio options in a group.
+    pub group_gap: f32,
+    /// Label font size.
+    pub font_size: f32,
+    /// Unselected circle border color.
+    pub unchecked_border: Option<Color>,
+    /// Selected circle border color.
+    pub checked_border: Option<Color>,
+    /// Inner dot color when selected.
+    pub dot_color: Option<Color>,
+    /// Hover background color.
+    pub hover_color: Option<Color>,
+}
+
+impl Default for RadioTheme {
+    fn default() -> Self {
+        Self {
+            circle_size: 20.0,
+            dot_size: 10.0,
+            border_width: 2.0,
+            label_gap: 8.0,
+            group_gap: 8.0,
+            font_size: 14.0,
+            unchecked_border: None, // Falls back to theme.colors.border
+            checked_border: None,   // Falls back to theme.colors.primary
+            dot_color: None,        // Falls back to theme.colors.primary
+            hover_color: None,
+        }
+    }
+}
+
+/// Progress bar and spinner widget theme configuration.
+#[derive(Debug, Clone)]
+pub struct ProgressTheme {
+    /// Height of the progress bar track.
+    pub bar_height: f32,
+    /// Corner radius of the progress bar.
+    pub bar_radius: f32,
+    /// Track (unfilled) background color.
+    pub track_color: Option<Color>,
+    /// Fill (progress) color.
+    pub fill_color: Option<Color>,
+    /// Spinner diameter.
+    pub spinner_size: f32,
+    /// Spinner stroke width.
+    pub spinner_stroke_width: f32,
+    /// Spinner color.
+    pub spinner_color: Option<Color>,
+}
+
+impl Default for ProgressTheme {
+    fn default() -> Self {
+        Self {
+            bar_height: 6.0,
+            bar_radius: 3.0,
+            track_color: None, // Falls back to theme.colors.border
+            fill_color: None,  // Falls back to theme.colors.primary
+            spinner_size: 24.0,
+            spinner_stroke_width: 3.0,
+            spinner_color: None, // Falls back to theme.colors.primary
+        }
+    }
+}
+
 /// Slider widget theme configuration.
 ///
 /// The thumb uses [`InteractionStates<ThumbVisuals>`] to support per-state
@@ -1720,6 +1837,15 @@ pub trait Theme {
     /// Get toast-specific theme configuration.
     fn toast(&self) -> &ToastTheme;
 
+    /// Get toggle/switch-specific theme configuration.
+    fn toggle(&self) -> &ToggleTheme;
+
+    /// Get radio group-specific theme configuration.
+    fn radio(&self) -> &RadioTheme;
+
+    /// Get progress bar/spinner-specific theme configuration.
+    fn progress(&self) -> &ProgressTheme;
+
     /// Get icon button metrics (close, clear, disclosure glyphs).
     fn icon_button(&self) -> &IconButtonMetrics;
 
@@ -1896,6 +2022,12 @@ pub struct DefaultTheme {
     pub tabs: TabsTheme,
     /// Toast notification configuration.
     pub toast: ToastTheme,
+    /// Toggle/switch widget configuration.
+    pub toggle: ToggleTheme,
+    /// Radio group widget configuration.
+    pub radio: RadioTheme,
+    /// Progress bar/spinner widget configuration.
+    pub progress: ProgressTheme,
     /// Icon button metrics (close, clear, disclosure).
     pub icon_button: IconButtonMetrics,
     /// Interaction feedback style.
@@ -2029,6 +2161,18 @@ impl Theme for DefaultTheme {
 
     fn toast(&self) -> &ToastTheme {
         &self.toast
+    }
+
+    fn toggle(&self) -> &ToggleTheme {
+        &self.toggle
+    }
+
+    fn radio(&self) -> &RadioTheme {
+        &self.radio
+    }
+
+    fn progress(&self) -> &ProgressTheme {
+        &self.progress
     }
 
     fn icon_button(&self) -> &IconButtonMetrics {
