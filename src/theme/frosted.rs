@@ -302,6 +302,27 @@ impl FrostedTheme {
         theme.text_input.focus_border_color = Some(accent);
         theme.text_input.cursor_color = Some(accent);
         theme.list.selected_background = Some(accent);
+
+        // Tabs
+        theme.tabs.indicator_color = Some(accent);
+        theme.tabs.active_text = Some(accent);
+
+        // Menu
+        theme.menu.hover_background = Some(accent);
+        theme.menu.selected_background = Some(accent);
+
+        // Button hover/pressed (darkened for light theme)
+        theme.button.primary_hover = Some(Color::from_rgb(
+            accent.r * 0.85,
+            accent.g * 0.85,
+            accent.b * 0.85,
+        ));
+        theme.button.primary_pressed = Some(Color::from_rgb(
+            accent.r * 0.70,
+            accent.g * 0.70,
+            accent.b * 0.70,
+        ));
+
         theme
     }
 }
@@ -399,6 +420,31 @@ mod tests {
         let purple = Color::from_rgb(0.5, 0.0, 0.5);
         let theme = FrostedTheme::with_accent(purple);
         assert_eq!(theme.colors().primary.r, purple.r);
+    }
+
+    #[test]
+    fn with_accent_propagates_to_all_accent_fields() {
+        let purple = Color::from_rgb(0.5, 0.0, 0.5);
+        let theme = FrostedTheme::with_accent(purple);
+
+        // Colors
+        assert_eq!(theme.colors().primary.r, purple.r);
+        assert_eq!(theme.colors().focus_ring.r, purple.r);
+        assert_eq!(theme.colors().selection.r, purple.r);
+
+        // Tabs
+        assert_eq!(theme.tabs().indicator_color.unwrap().r, purple.r);
+        assert_eq!(theme.tabs().active_text.unwrap().r, purple.r);
+
+        // Menu
+        assert_eq!(theme.menu().hover_background.unwrap().r, purple.r);
+        assert_eq!(theme.menu().selected_background.unwrap().r, purple.r);
+
+        // Button hover/pressed are derived, not identical to base accent
+        let hover = theme.button().primary_hover.unwrap();
+        let pressed = theme.button().primary_pressed.unwrap();
+        assert!(hover.r < purple.r, "Hover should be darkened for light theme");
+        assert!(pressed.r < hover.r, "Pressed should be darker than hover");
     }
 
     #[test]

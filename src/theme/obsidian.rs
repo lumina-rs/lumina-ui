@@ -310,6 +310,27 @@ impl ObsidianTheme {
         theme.text_input.focus_border_color = Some(accent);
         theme.text_input.cursor_color = Some(accent);
         theme.list.selected_background = Some(accent);
+
+        // Tabs
+        theme.tabs.indicator_color = Some(accent);
+        theme.tabs.active_text = Some(accent);
+
+        // Menu
+        theme.menu.hover_background = Some(accent);
+        theme.menu.selected_background = Some(accent);
+
+        // Button hover/pressed (lightened hover for dark theme, darkened pressed)
+        theme.button.primary_hover = Some(Color::from_rgb(
+            (accent.r * 1.20).min(1.0),
+            (accent.g * 1.20).min(1.0),
+            (accent.b * 1.20).min(1.0),
+        ));
+        theme.button.primary_pressed = Some(Color::from_rgb(
+            accent.r * 0.80,
+            accent.g * 0.80,
+            accent.b * 0.80,
+        ));
+
         theme
     }
 }
@@ -407,6 +428,31 @@ mod tests {
         let purple = Color::from_rgb(0.5, 0.0, 0.5);
         let theme = ObsidianTheme::with_accent(purple);
         assert_eq!(theme.colors().primary.r, purple.r);
+    }
+
+    #[test]
+    fn with_accent_propagates_to_all_accent_fields() {
+        let accent = Color::from_rgb(0.5, 0.0, 0.5);
+        let theme = ObsidianTheme::with_accent(accent);
+
+        // Colors
+        assert_eq!(theme.colors().primary.r, accent.r);
+        assert_eq!(theme.colors().focus_ring.r, accent.r);
+        assert_eq!(theme.colors().selection.r, accent.r);
+
+        // Tabs
+        assert_eq!(theme.tabs().indicator_color.unwrap().r, accent.r);
+        assert_eq!(theme.tabs().active_text.unwrap().r, accent.r);
+
+        // Menu
+        assert_eq!(theme.menu().hover_background.unwrap().r, accent.r);
+        assert_eq!(theme.menu().selected_background.unwrap().r, accent.r);
+
+        // Button hover is lightened for dark theme, pressed is darkened
+        let hover = theme.button().primary_hover.unwrap();
+        let pressed = theme.button().primary_pressed.unwrap();
+        assert!(hover.r > accent.r, "Hover should be lightened for dark theme");
+        assert!(pressed.r < accent.r, "Pressed should be darkened");
     }
 
     #[test]
