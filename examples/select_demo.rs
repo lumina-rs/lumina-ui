@@ -87,6 +87,9 @@ impl Theme for DemoTheme {
     fn scroll_view(&self) -> &lumina_ui::theme::ScrollViewTheme { self.inner.scroll_view() }
     fn tabs(&self) -> &lumina_ui::theme::TabsTheme { self.inner.tabs() }
     fn toast(&self) -> &lumina_ui::theme::ToastTheme { self.inner.toast() }
+    fn toggle(&self) -> &lumina_ui::theme::ToggleTheme { self.inner.toggle() }
+    fn radio(&self) -> &lumina_ui::theme::RadioTheme { self.inner.radio() }
+    fn progress(&self) -> &lumina_ui::theme::ProgressTheme { self.inner.progress() }
     fn icon_button(&self) -> &lumina_ui::theme::IconButtonMetrics { self.inner.icon_button() }
 }
 
