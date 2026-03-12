@@ -3,26 +3,36 @@
 //! Provides a `toggle()` function that returns a pill-shaped switch with
 //! an animated knob, proper accessibility, and interactive states.
 //!
+//! The toggle takes a `Signal<bool>` and handles click events internally,
+//! toggling the signal when the user clicks either the track or the label.
+//!
 //! # Example
 //!
 //! ```ignore
 //! use lumina_ui::widgets::toggle;
-//! use lumina::{Signal, EventResult};
+//! use lumina::Signal;
 //!
 //! let dark_mode = Signal::new(false);
 //!
-//! let view = toggle(dark_mode.get(), "Dark mode")
-//!     .build()
-//!     .on_click({
-//!         let dark_mode = dark_mode.clone();
-//!         move |_| {
-//!             dark_mode.update(|v| *v = !*v);
-//!             EventResult::Consume
-//!         }
-//!     });
+//! let view = toggle(&dark_mode, "Dark mode").build();
+//! ```
+//!
+//! # Animation
+//!
+//! The knob animates between on/off positions using Lumina's `selected_style`
+//! system. To enable animation, sync the toggle's selected state in your
+//! render loop:
+//!
+//! ```ignore
+//! use lumina_ui::widgets::toggle_knob_key;
+//!
+//! renderer.interaction_state_mut().set_selected(
+//!     toggle_knob_key("Dark mode"),
+//!     dark_mode.get(),
+//! );
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Position, Style, StyleOverride, Transition, View};
+use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, Transition, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -128,7 +138,7 @@ impl ToggleThemeColors {
 /// Use `toggle(enabled, label)` to create a builder, then configure
 /// and call `.build()` to produce the `View`.
 pub struct Toggle {
-    enabled: bool,
+    enabled: Signal<bool>,
     label: String,
     disabled: bool,
     focused: bool,
@@ -136,7 +146,7 @@ pub struct Toggle {
 }
 
 impl Toggle {
-    fn new(enabled: bool, label: impl Into<String>) -> Self {
+    fn new(enabled: Signal<bool>, label: impl Into<String>) -> Self {
         let default_theme = FrostedTheme::new();
         Self {
             enabled,
@@ -175,6 +185,7 @@ impl Toggle {
     pub fn build(self) -> View {
         let tc = &self.colors;
         let density = tc.density_scale;
+        let enabled = self.enabled.get();
 
         // Track dimensions (scaled by density)
         let tw = tc.track_width * density;
@@ -184,23 +195,20 @@ impl Toggle {
 
         // Track background color
         let track_bg = if self.disabled {
-            if self.enabled {
+            if enabled {
                 tc.on_color.with_alpha(0.5)
             } else {
                 tc.off_color.with_alpha(0.5)
             }
-        } else if self.enabled {
+        } else if enabled {
             tc.on_color
         } else {
             tc.off_color
         };
 
-        // Knob horizontal position
-        let knob_left = if self.enabled {
-            tw - ks - inset
-        } else {
-            inset
-        };
+        // Knob animation: always positioned at "off" in base style.
+        // selected_style translates it to "on" position.
+        let delta_x = tw - ks - 2.0 * inset;
 
         // Knob color (dimmed when disabled)
         let knob_bg = if self.disabled {
@@ -213,18 +221,29 @@ impl Toggle {
         let knob_style = Style::new()
             .position(Position::Absolute)
             .size(ks, ks)
-            .left(knob_left)
+            .left(inset)
             .top(inset)
             .corner_radius(ks / 2.0)
             .background(knob_bg)
             .shadow(4.0, Color::from_linear_rgba(0.0, 0.0, 0.0, 0.15), [0.0, 1.0])
             .pointer_events(false);
 
+        let knob_key_str = toggle_knob_key(&self.label);
+
         #[cfg(feature = "a11y")]
-        let knob = View::new().style(knob_style).a11y_hidden(true);
+        let knob = View::new()
+            .key(knob_key_str.clone())
+            .style(knob_style)
+            .selected_style(StyleOverride::new().translation(delta_x, 0.0))
+            .selected_transition(Transition::response(tc.spring_response, tc.spring_damping))
+            .a11y_hidden(true);
 
         #[cfg(not(feature = "a11y"))]
-        let knob = View::new().style(knob_style);
+        let knob = View::new()
+            .key(knob_key_str)
+            .style(knob_style)
+            .selected_style(StyleOverride::new().translation(delta_x, 0.0))
+            .selected_transition(Transition::response(tc.spring_response, tc.spring_damping));
 
         // Build track
         let track_style = Style::new()
@@ -234,9 +253,9 @@ impl Toggle {
 
         let mut track = View::new().style(track_style).child(knob);
 
-        // Hover/pressed interactive styles (only if not disabled)
+        // Hover/pressed interactive styles + click on track (only if not disabled)
         if !self.disabled {
-            let hover_bg = if self.enabled {
+            let hover_bg = if enabled {
                 tc.on_hover_color
             } else {
                 tc.off_hover_color
@@ -261,10 +280,16 @@ impl Toggle {
                 InteractionFeedback::None => {}
             }
 
+            // Track gets hover/pressed styles AND click handler.
+            // This ensures clicking the track/knob area toggles the switch.
             track = track
                 .hover_style(hover_override)
                 .pressed_style(pressed_override)
-                .transition(Transition::response(tc.spring_response, tc.spring_damping));
+                .transition(Transition::response(tc.spring_response, tc.spring_damping))
+                .on_click_consume({
+                    let sig = self.enabled.clone();
+                    move |_| { sig.update(|v| *v = !*v); }
+                });
         }
 
         // Label text
@@ -303,6 +328,15 @@ impl Toggle {
         let mut container = View::new()
             .style(row_style)
             .children(vec![track, label_view]);
+
+        // Container also gets a click handler for clicks on the label area.
+        // Track clicks are consumed by the track's handler and won't reach here.
+        if !self.disabled {
+            container = container.on_click_consume({
+                let sig = self.enabled.clone();
+                move |_| { sig.update(|v| *v = !*v); }
+            });
+        }
 
         // Focus indicator on the track area
         if self.focused && !self.disabled {
@@ -349,30 +383,56 @@ impl From<Toggle> for View {
 // Public API
 // =============================================================================
 
-/// Creates a toggle/switch with the given enabled state and label.
+/// Creates a toggle/switch bound to the given signal.
+///
+/// The toggle handles click events internally, toggling the signal value
+/// when the user clicks the track, knob, or label.
 ///
 /// Returns a `Toggle` builder that can be configured and converted to a `View`.
+///
+/// # Animation
+///
+/// To animate the knob between on/off positions, sync the toggle's selected
+/// state in your render loop:
+///
+/// ```ignore
+/// renderer.interaction_state_mut().set_selected(
+///     toggle_knob_key("Dark mode"),
+///     dark_mode.get(),
+/// );
+/// ```
 ///
 /// # Example
 ///
 /// ```ignore
 /// use lumina_ui::widgets::toggle;
-/// use lumina::{Signal, EventResult};
+/// use lumina::Signal;
 ///
 /// let dark_mode = Signal::new(false);
 ///
-/// let view = toggle(dark_mode.get(), "Dark mode")
-///     .build()
-///     .on_click({
-///         let s = dark_mode.clone();
-///         move |_| {
-///             s.update(|v| *v = !*v);
-///             EventResult::Consume
-///         }
-///     });
+/// let view = toggle(&dark_mode, "Dark mode").build();
 /// ```
-pub fn toggle(enabled: bool, label: impl Into<String>) -> Toggle {
-    Toggle::new(enabled, label)
+pub fn toggle(enabled: &Signal<bool>, label: impl Into<String>) -> Toggle {
+    Toggle::new(enabled.clone(), label)
+}
+
+/// Returns the stable key used for a toggle's knob animation.
+///
+/// Pass this key to `InteractionContext::set_selected()` to sync the
+/// knob's animated position with the toggle's enabled state.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::widgets::toggle_knob_key;
+///
+/// renderer.interaction_state_mut().set_selected(
+///     toggle_knob_key("Wi-Fi"),
+///     wifi_enabled,
+/// );
+/// ```
+pub fn toggle_knob_key(label: &str) -> String {
+    format!("__toggle_knob_{label}")
 }
 
 // =============================================================================
@@ -386,50 +446,59 @@ mod tests {
 
     #[test]
     fn toggle_creates_view() {
-        let view = toggle(false, "Test").build();
+        let sig = Signal::new(false);
+        let view = toggle(&sig, "Test").build();
         let _ = view.id();
     }
 
     #[test]
     fn toggle_enabled_state() {
-        let _ = toggle(true, "Enabled").build();
-        let _ = toggle(false, "Disabled state").build();
+        let on = Signal::new(true);
+        let off = Signal::new(false);
+        let _ = toggle(&on, "Enabled").build();
+        let _ = toggle(&off, "Disabled state").build();
     }
 
     #[test]
     fn toggle_disabled() {
-        let view = toggle(false, "Disabled").disabled(true).build();
+        let sig = Signal::new(false);
+        let view = toggle(&sig, "Disabled").disabled(true).build();
         let _ = view.id();
     }
 
     #[test]
     fn toggle_focused() {
-        let view = toggle(true, "Focused").focused(true).build();
+        let sig = Signal::new(true);
+        let view = toggle(&sig, "Focused").focused(true).build();
         let _ = view.id();
     }
 
     #[test]
     fn toggle_disabled_no_focus_ring() {
-        let view = toggle(false, "No ring").disabled(true).focused(true).build();
+        let sig = Signal::new(false);
+        let view = toggle(&sig, "No ring").disabled(true).focused(true).build();
         let _ = view.id();
     }
 
     #[test]
     fn toggle_dark_theme() {
         let dark = ObsidianTheme::new();
-        let view = toggle(true, "Dark").theme(&dark).build();
+        let sig = Signal::new(true);
+        let view = toggle(&sig, "Dark").theme(&dark).build();
         let _ = view.id();
     }
 
     #[test]
     fn toggle_dark_convenience() {
-        let view = toggle(false, "Dark").dark().build();
+        let sig = Signal::new(false);
+        let view = toggle(&sig, "Dark").dark().build();
         let _ = view.id();
     }
 
     #[test]
     fn toggle_converts_to_view() {
-        let _view: View = toggle(true, "Convert").into();
+        let sig = Signal::new(true);
+        let _view: View = toggle(&sig, "Convert").into();
     }
 
     #[test]
@@ -450,5 +519,15 @@ mod tests {
             light_lum < dark_lum,
             "Light theme text should be darker than dark theme text"
         );
+    }
+
+    #[test]
+    fn toggle_knob_key_stable() {
+        let key1 = toggle_knob_key("Wi-Fi");
+        let key2 = toggle_knob_key("Wi-Fi");
+        assert_eq!(key1, key2, "Same label should produce same key");
+
+        let key3 = toggle_knob_key("Dark Mode");
+        assert_ne!(key1, key3, "Different labels should produce different keys");
     }
 }

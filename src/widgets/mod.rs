@@ -89,7 +89,7 @@ pub use tabs::{tabs, tabs_static, Tabs};
 pub use text_input::{text_input, TextFieldState, TextInput};
 pub use toast::{toast, Toast, ToastVariant};
 pub use text_area::{text_area, TextArea};
-pub use toggle::{toggle, Toggle};
+pub use toggle::{toggle, toggle_knob_key, Toggle};
 pub use number_input::{number_input, NumberInput};
 pub use tree_view::{tree_view, TreeNode, TreeView};
 pub use menu::{menu, menu_item, menu_section, menu_separator, Menu, MenuBarItem, MenuEntry, MenuItem};

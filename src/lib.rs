@@ -92,7 +92,7 @@ pub use widgets::{slider, Slider};
 pub use widgets::{tabs, Tabs};
 pub use widgets::{text_input, TextFieldState, TextInput};
 pub use widgets::{text_area, TextArea};
-pub use widgets::{toggle, Toggle};
+pub use widgets::{toggle, toggle_knob_key, Toggle};
 pub use widgets::{number_input, NumberInput};
 pub use widgets::{progress_bar, spinner, ProgressBar, Spinner};
 pub use widgets::{radio_button, radio_group, RadioButton, RadioGroup};
@@ -152,7 +152,7 @@ pub mod prelude {
         tabs, Tabs,
         text_input, TextFieldState, TextInput,
         text_area, TextArea,
-        toggle, Toggle,
+        toggle, toggle_knob_key, Toggle,
         number_input, NumberInput,
         progress_bar, spinner, ProgressBar, Spinner,
         radio_button, radio_group, RadioButton, RadioGroup,

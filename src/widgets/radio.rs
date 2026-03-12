@@ -14,11 +14,11 @@
 //!
 //! // Radio group
 //! let selected = Signal::new(0usize);
-//! let view = radio_group(&["Small", "Medium", "Large"], selected.get())
+//! let view = radio_group(&["Small", "Medium", "Large"], &selected)
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Position, Style, StyleOverride, Transition, View};
+use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, Transition, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -162,6 +162,7 @@ impl RadioButton {
             self.disabled,
             self.focused,
             &self.colors,
+            None,
         )
     }
 }
@@ -182,14 +183,14 @@ impl From<RadioButton> for View {
 /// and call `.build()` to produce the `View`.
 pub struct RadioGroup {
     options: Vec<String>,
-    selected: usize,
+    selected: Signal<usize>,
     disabled: bool,
     horizontal: bool,
     colors: RadioThemeColors,
 }
 
 impl RadioGroup {
-    fn new(options: &[&str], selected: usize) -> Self {
+    fn new(options: &[&str], selected: Signal<usize>) -> Self {
         let default_theme = FrostedTheme::new();
         Self {
             options: options.iter().map(|s| (*s).to_string()).collect(),
@@ -228,13 +229,20 @@ impl RadioGroup {
     pub fn build(self) -> View {
         let tc = &self.colors;
         let density = tc.density_scale;
+        let current = self.selected.get();
 
         let children: Vec<View> = self
             .options
             .iter()
             .enumerate()
             .map(|(i, label)| {
-                build_radio_view(label, i == self.selected, self.disabled, false, tc)
+                let on_click = if !self.disabled {
+                    let sig = self.selected.clone();
+                    Some(std::rc::Rc::new(move || { sig.set(i); }) as std::rc::Rc<dyn Fn()>)
+                } else {
+                    None
+                };
+                build_radio_view(label, i == current, self.disabled, false, tc, on_click)
             })
             .collect();
 
@@ -244,7 +252,9 @@ impl RadioGroup {
                 .align(AlignItems::Center)
                 .gap(tc.group_gap * density)
         } else {
-            Style::new().gap(tc.group_gap * density)
+            Style::new()
+                .column()
+                .gap(tc.group_gap * density)
         };
 
         if !self.disabled {
@@ -276,12 +286,16 @@ impl From<RadioGroup> for View {
 // =============================================================================
 
 /// Builds a single radio button view. Used by both `RadioButton` and `RadioGroup`.
+///
+/// `on_click` is an optional click handler. When provided, it is wired to both
+/// the circle (which has interactive styles) and the container (for label clicks).
 fn build_radio_view(
     label: &str,
     selected: bool,
     disabled: bool,
     focused: bool,
     tc: &RadioThemeColors,
+    on_click: Option<std::rc::Rc<dyn Fn()>>,
 ) -> View {
     let density = tc.density_scale;
     let circle_size = tc.circle_size * density;
@@ -304,11 +318,15 @@ fn build_radio_view(
         Color::TRANSPARENT
     };
 
-    let circle_style = Style::new()
+    let mut circle_style = Style::new()
         .size(circle_size, circle_size)
         .background(circle_bg)
         .corner_radius(circle_radius)
         .border(circle_border_width, circle_border_color);
+
+    if !disabled {
+        circle_style = circle_style.cursor(CursorStyle::Pointer);
+    }
 
     let mut circle_view = View::new().style(circle_style);
 
@@ -335,7 +353,7 @@ fn build_radio_view(
         circle_view = circle_view.child(View::new().style(dot_style));
     }
 
-    // Hover/pressed interactive styles on the circle (only if not disabled)
+    // Hover/pressed interactive styles on the circle + click handler
     if !disabled {
         let hover_override = StyleOverride::new().background(tc.hover_bg);
         let mut pressed_override = StyleOverride::new();
@@ -360,6 +378,12 @@ fn build_radio_view(
             .hover_style(hover_override)
             .pressed_style(pressed_override)
             .transition(Transition::response(tc.spring_response, tc.spring_damping));
+
+        // Circle click handler (consumes clicks on circle area)
+        if let Some(ref handler) = on_click {
+            let h = handler.clone();
+            circle_view = circle_view.on_click_consume(move |_| { h(); });
+        }
     }
 
     // Label text
@@ -398,6 +422,14 @@ fn build_radio_view(
     let mut container = View::new()
         .style(row_style)
         .children(vec![circle_view, label_view]);
+
+    // Container click handler (catches clicks on label area)
+    if !disabled {
+        if let Some(handler) = on_click {
+            let h = handler.clone();
+            container = container.on_click_consume(move |_| { h(); });
+        }
+    }
 
     // Focus indicator on the radio circle area
     if focused && !disabled {
@@ -463,7 +495,10 @@ pub fn radio_button(label: impl Into<String>, selected: bool) -> RadioButton {
     RadioButton::new(label, selected)
 }
 
-/// Creates a radio group with the given options and selected index.
+/// Creates a radio group bound to the given signal.
+///
+/// The radio group handles click events internally, setting the signal
+/// to the clicked option's index.
 ///
 /// Returns a `RadioGroup` builder that can be configured and converted to a `View`.
 ///
@@ -471,15 +506,15 @@ pub fn radio_button(label: impl Into<String>, selected: bool) -> RadioButton {
 ///
 /// ```ignore
 /// use lumina_ui::widgets::radio_group;
-/// use lumina::{Signal, EventResult};
+/// use lumina::Signal;
 ///
 /// let selected = Signal::new(1usize);
 ///
-/// let view = radio_group(&["Small", "Medium", "Large"], selected.get())
+/// let view = radio_group(&["Small", "Medium", "Large"], &selected)
 ///     .build();
 /// ```
-pub fn radio_group(options: &[&str], selected: usize) -> RadioGroup {
-    RadioGroup::new(options, selected)
+pub fn radio_group(options: &[&str], selected: &Signal<usize>) -> RadioGroup {
+    RadioGroup::new(options, selected.clone())
 }
 
 // =============================================================================
@@ -524,26 +559,31 @@ mod tests {
 
     #[test]
     fn radio_group_creates_view() {
-        let view = radio_group(&["A", "B", "C"], 0).build();
+        let sel = Signal::new(0usize);
+        let view = radio_group(&["A", "B", "C"], &sel).build();
         let _ = view.id();
     }
 
     #[test]
     fn radio_group_selected_index() {
-        let _ = radio_group(&["A", "B", "C"], 1).build();
-        let _ = radio_group(&["A", "B", "C"], 2).build();
+        let sel1 = Signal::new(1usize);
+        let sel2 = Signal::new(2usize);
+        let _ = radio_group(&["A", "B", "C"], &sel1).build();
+        let _ = radio_group(&["A", "B", "C"], &sel2).build();
     }
 
     #[test]
     fn radio_group_horizontal() {
-        let view = radio_group(&["X", "Y", "Z"], 0).horizontal().build();
+        let sel = Signal::new(0usize);
+        let view = radio_group(&["X", "Y", "Z"], &sel).horizontal().build();
         let _ = view.id();
     }
 
     #[test]
     fn radio_group_dark_theme() {
         let dark = ObsidianTheme::new();
-        let view = radio_group(&["A", "B"], 0).theme(&dark).build();
+        let sel = Signal::new(0usize);
+        let view = radio_group(&["A", "B"], &sel).theme(&dark).build();
         let _ = view.id();
     }
 
@@ -574,7 +614,8 @@ mod tests {
 
     #[test]
     fn radio_group_converts_to_view() {
-        let _view: View = radio_group(&["A", "B"], 0).into();
+        let sel = Signal::new(0usize);
+        let _view: View = radio_group(&["A", "B"], &sel).into();
     }
 
     #[test]
@@ -594,7 +635,8 @@ mod tests {
 
     #[test]
     fn radio_group_disabled() {
-        let view = radio_group(&["A", "B", "C"], 1).disabled(true).build();
+        let sel = Signal::new(1usize);
+        let view = radio_group(&["A", "B", "C"], &sel).disabled(true).build();
         let _ = view.id();
     }
 

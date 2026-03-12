@@ -25,7 +25,7 @@ use lumina_ui::theme::{DefaultTheme, FrostedTheme, ObsidianTheme, Theme};
 use lumina_ui::widgets::{
     button, color_picker, menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator,
     number_input, progress_bar, radio_group, select, select_static, spinner, tabs, text_area,
-    toast, toggle, tree_view, ButtonVariant, TextFieldState, ToastVariant, TreeNode,
+    toast, toggle, toggle_knob_key, tree_view, ButtonVariant, TextFieldState, ToastVariant, TreeNode,
 };
 use lumina_ui::Hsv;
 use lumina_ui::ContextMenu;
@@ -97,6 +97,7 @@ struct App {
     toggle_dark: Signal<bool>,
     toggle_notifications: Signal<bool>,
     radio_selection: Signal<usize>,
+    radio_horizontal: Signal<usize>,
     progress_value: Signal<f32>,
     text_area_state: TextFieldState,
     number_value: Signal<f32>,
@@ -142,6 +143,7 @@ impl App {
             toggle_dark: Signal::new(false),
             toggle_notifications: Signal::new(true),
             radio_selection: Signal::new(0),
+            radio_horizontal: Signal::new(1),
             progress_value: Signal::new(0.65),
             text_area_state: TextFieldState::new("Hello, world!\nThis is a multi-line text area.\n\nType here to edit."),
             number_value: Signal::new(42.0),
@@ -733,40 +735,20 @@ impl App {
             .color(tc.text)
             .build();
 
-        let toggle_wifi = toggle(self.toggle_wifi.get_untracked(), "Wi-Fi")
+        let toggle_wifi = toggle(&self.toggle_wifi, "Wi-Fi")
             .theme(theme)
-            .build()
-            .on_click({
-                let sig = self.toggle_wifi.clone();
-                move |_: &PointerEvent| {
-                    sig.update(|v| *v = !*v);
-                    EventResult::Consume
-                }
-            });
+            .build();
 
-        let toggle_dark = toggle(self.toggle_dark.get_untracked(), "Dark Mode")
+        let toggle_dark = toggle(&self.toggle_dark, "Dark Mode")
             .theme(theme)
-            .build()
-            .on_click({
-                let sig = self.toggle_dark.clone();
-                move |_: &PointerEvent| {
-                    sig.update(|v| *v = !*v);
-                    EventResult::Consume
-                }
-            });
+            .build();
 
-        let toggle_notif = toggle(self.toggle_notifications.get_untracked(), "Notifications")
+        let toggle_notif = toggle(&self.toggle_notifications, "Notifications")
             .theme(theme)
-            .build()
-            .on_click({
-                let sig = self.toggle_notifications.clone();
-                move |_: &PointerEvent| {
-                    sig.update(|v| *v = !*v);
-                    EventResult::Consume
-                }
-            });
+            .build();
 
-        let toggle_disabled = toggle(false, "Disabled")
+        let disabled_sig = Signal::new(false);
+        let toggle_disabled = toggle(&disabled_sig, "Disabled")
             .theme(theme)
             .disabled(true)
             .build();
@@ -786,25 +768,16 @@ impl App {
             .color(tc.text)
             .build();
 
-        let radio_sel = self.radio_selection.get_untracked();
         let radio_vertical = radio_group(
             &["Small", "Medium", "Large"],
-            radio_sel,
+            &self.radio_selection,
         )
         .theme(theme)
-        .build()
-        .on_click({
-            let sig = self.radio_selection.clone();
-            move |_: &PointerEvent| {
-                // Cycle through options for demo (real usage would use on_select)
-                sig.update(|v| *v = (*v + 1) % 3);
-                EventResult::Consume
-            }
-        });
+        .build();
 
         let radio_horizontal = radio_group(
             &["Option A", "Option B", "Option C"],
-            1,
+            &self.radio_horizontal,
         )
         .horizontal()
         .theme(theme)
@@ -1116,14 +1089,14 @@ impl ApplicationHandler for App {
                     return;
                 }
 
-                // Skip global shortcuts when a text widget has focus
-                let text_focused = self.text_area_state.focused_signal().get_untracked();
-                if text_focused {
-                    // Only allow Escape to unfocus
-                    if matches!(event.physical_key, PhysicalKey::Code(KeyCode::Escape)) {
-                        // Let Escape blur the text area (don't quit)
+                // Skip global shortcuts when a text widget has focus (IME-capable view).
+                // This uses ViewTree::focused_view_wants_ime() which checks if the
+                // currently focused view has an IME handler — true for text inputs
+                // and text areas, false for buttons and other non-text widgets.
+                if let (Some(renderer), Some(tree)) = (&self.renderer, &self.view_tree) {
+                    if tree.focused_view_wants_ime(renderer.interaction_state()) {
+                        return;
                     }
-                    return;
                 }
 
                 match event.physical_key {
@@ -1175,6 +1148,15 @@ impl ApplicationHandler for App {
                 let Some(tree) = &mut self.view_tree else {
                     return;
                 };
+
+                // Sync toggle knob animation state BEFORE ticking so springs
+                // process the correct selected targets in this frame's tick.
+                {
+                    let ctx = renderer.interaction_state_mut();
+                    ctx.set_selected(toggle_knob_key("Wi-Fi"), self.toggle_wifi.get_untracked());
+                    ctx.set_selected(toggle_knob_key("Dark Mode"), self.toggle_dark.get_untracked());
+                    ctx.set_selected(toggle_knob_key("Notifications"), self.toggle_notifications.get_untracked());
+                }
 
                 self.engine.update_timing();
                 while self.engine.consume_tick() {
