@@ -170,6 +170,7 @@ impl From<ProgressBar> for View {
 pub struct Spinner {
     size: Option<f32>,
     label: Option<String>,
+    time: f32,
     colors: ProgressThemeColors,
 }
 
@@ -179,6 +180,7 @@ impl Spinner {
         Self {
             size: None,
             label: None,
+            time: 0.0,
             colors: ProgressThemeColors::from_theme(&default_theme),
         }
     }
@@ -203,6 +205,16 @@ impl Spinner {
         self
     }
 
+    /// Sets the animation time in seconds.
+    ///
+    /// Pass the elapsed time (e.g. from `Instant::elapsed().as_secs_f32()`)
+    /// to animate the spinner rotation. The spinner completes one full
+    /// rotation per second. Without this, the spinner is static.
+    pub fn time(mut self, time: f32) -> Self {
+        self.time = time;
+        self
+    }
+
     /// Sets a custom accessibility label.
     ///
     /// If not set, the label defaults to "Loading".
@@ -220,13 +232,19 @@ impl Spinner {
 
         let mut children = Vec::with_capacity(dot_count);
 
+        // Rotation: shift which dot is brightest based on time.
+        // 1 revolution per second, discretized to dot_count steps.
+        let step_offset = ((self.time * dot_count as f32) as usize) % dot_count;
+
         for i in 0..dot_count {
             let angle = (i as f32) * std::f32::consts::TAU / dot_count as f32;
             let radius = (size - dot_diameter) / 2.0;
             let cx = size / 2.0 + angle.cos() * radius - dot_diameter / 2.0;
             let cy = size / 2.0 + angle.sin() * radius - dot_diameter / 2.0;
-            // Fading trail: first dot is brightest, last is dimmest
-            let opacity = 0.15 + 0.85 * ((dot_count - i) as f32 / dot_count as f32);
+            // Fading trail: the "leading" dot is brightest, trailing dots fade out.
+            // step_offset determines which dot is currently brightest.
+            let trail_pos = (i + dot_count - step_offset) % dot_count;
+            let opacity = 0.15 + 0.85 * ((dot_count - trail_pos) as f32 / dot_count as f32);
 
             let dot = View::new().style(
                 Style::new()

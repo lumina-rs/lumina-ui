@@ -849,6 +849,7 @@ impl App {
 
         let loading = spinner()
             .theme(theme)
+            .time(self.start_time.elapsed().as_secs_f32())
             .build();
 
         // Buttons to change progress
@@ -1012,6 +1013,12 @@ impl App {
         let toast_v = self.toast_shown.get_untracked();
         let hsv = self.picker_hsv.get_untracked();
 
+        // Form controls tab needs continuous rebuilds for spinner animation,
+        // cursor blink, and text editing visual feedback.
+        if tab == 5 {
+            self.needs_rebuild = true;
+        }
+
         // Form controls state
         let toggle_w = self.toggle_wifi.get_untracked();
         let toggle_d = self.toggle_dark.get_untracked();
@@ -1106,6 +1113,16 @@ impl ApplicationHandler for App {
             WindowEvent::KeyboardInput { event, .. } => {
                 let pressed = event.state == ElementState::Pressed;
                 if !pressed {
+                    return;
+                }
+
+                // Skip global shortcuts when a text widget has focus
+                let text_focused = self.text_area_state.focused_signal().get_untracked();
+                if text_focused {
+                    // Only allow Escape to unfocus
+                    if matches!(event.physical_key, PhysicalKey::Code(KeyCode::Escape)) {
+                        // Let Escape blur the text area (don't quit)
+                    }
                     return;
                 }
 
