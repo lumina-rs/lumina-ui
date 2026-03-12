@@ -26,7 +26,7 @@ web-time = "1.1"
 tracing = "0.1"
 
 # DevTools WebSocket server for remote inspection (feature-gated)
-lumina-devtools = { path = "../lumina-devtools", optional = true, default-features = false, features = ["websocket"] }
+lumina-devtools = { path = "../lumina-devtools", optional = true, default-features = false, features = ["websocket", "debug-overlay"] }
 
 # NOTE: Do not add taffy directly - use lumina's layout system instead
 
@@ -35,7 +35,6 @@ pollster = "0.4"
 winit = "0.30.12"
 wgpu = "27.0.1"
 env_logger = "0.11"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "registry"] }
 bytemuck = { version = "1.24", features = ["derive"] }
 image = "0.25"
 

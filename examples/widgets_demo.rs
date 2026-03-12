@@ -785,27 +785,9 @@ impl ApplicationHandler for App {
         #[cfg(feature = "devtools")]
         {
             let mut dt = lumina_devtools::DevToolsServer::new(9229);
-            if let Err(e) = dt.start() {
-                eprintln!("Failed to start devtools server: {e}");
-            } else {
-                // Install TracingForwarder as a tracing layer
-                let trace_tx = dt.tracing_sync_sender(4096)
-                    .expect("devtools server must be started first");
-                let enabled_flag = dt.tracing_enabled_flag();
-                let forwarder = lumina_devtools::TracingForwarder::new(trace_tx, enabled_flag);
-
-                use tracing_subscriber::Layer;
-                use tracing_subscriber::layer::SubscriberExt;
-                use tracing_subscriber::util::SubscriberInitExt;
-                let env_filter = tracing_subscriber::EnvFilter::try_from_default_env()
-                    .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-                tracing_subscriber::registry()
-                    .with(forwarder)
-                    .with(tracing_subscriber::fmt::layer().with_filter(env_filter))
-                    .init();
-
-                println!("DevTools server started on ws://127.0.0.1:9229");
-                self.devtools = Some(dt);
+            match dt.start_with_tracing() {
+                Ok(()) => self.devtools = Some(dt),
+                Err(e) => eprintln!("Failed to start devtools server: {e}"),
             }
         }
 
@@ -909,52 +891,8 @@ impl ApplicationHandler for App {
                 }
 
                 #[cfg(feature = "devtools")]
-                {
-                    // Broadcast snapshot to connected devtools clients
-                    if let (Some(dt), Some(tree)) = (&self.devtools, &self.view_tree) {
-                        dt.broadcast_snapshot(tree);
-                    }
-
-                    // Collect commands first to avoid borrow conflict with renderer
-                    let commands: Vec<_> = if let Some(ref dt) = self.devtools {
-                        let mut cmds = Vec::new();
-                        dt.process_commands(|cmd| cmds.push(cmd));
-                        cmds
-                    } else {
-                        Vec::new()
-                    };
-
-                    for cmd in commands {
-                        use lumina_devtools::InspectorCommand;
-                        match cmd {
-                            InspectorCommand::EnableFrameCapture => {
-                                if let Some(ref dt) = self.devtools { dt.enable_frame_capture(); }
-                            }
-                            InspectorCommand::DisableFrameCapture => {
-                                if let Some(ref dt) = self.devtools { dt.disable_frame_capture(); }
-                            }
-                            InspectorCommand::EnableTracing { .. } => {
-                                if let Some(ref dt) = self.devtools { dt.enable_tracing(); }
-                            }
-                            InspectorCommand::DisableTracing => {
-                                if let Some(ref dt) = self.devtools { dt.disable_tracing(); }
-                            }
-                            InspectorCommand::SetDebugOverlay { mode } => {
-                                if let Some(ref mut renderer) = self.renderer {
-                                    use lumina::DebugOverlayMode;
-                                    let overlay = match mode.as_str() {
-                                        "z_index" => DebugOverlayMode::ZIndexHeatmap,
-                                        "render_layer" => DebugOverlayMode::RenderLayerView,
-                                        "material_id" => DebugOverlayMode::MaterialIdView,
-                                        "wireframe" => DebugOverlayMode::Wireframe,
-                                        _ => DebugOverlayMode::None,
-                                    };
-                                    renderer.compositor_mut().set_debug_overlay(overlay);
-                                }
-                            }
-                            _ => {} // Core inspector commands (Highlight, Select, etc.)
-                        }
-                    }
+                if let (Some(dt), Some(tree)) = (&self.devtools, &self.view_tree) {
+                    dt.tick(tree, self.renderer.as_mut());
                 }
 
                 if let Some(window) = &self.window {
