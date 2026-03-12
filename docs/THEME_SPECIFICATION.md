@@ -610,10 +610,4 @@ pub fn tonal_surface(surface: Color, tint: Color, elevation_dp: f32) -> Color;
 
 ---
 
-## Known Issues
-
-**Palette color space**: Frosted and Obsidian palettes define colors using `Color::from_rgb()` with sRGB gamma-space values in a linear-space constructor. This makes palette colors lighter than their hex equivalents would suggest. Contrast ratios for text_secondary and text_tertiary are lower than intended. Colors should be migrated to `Color::from_hex()` or `Color::from_srgb_u8()`.
-
----
-
 *Matches code as of March 2026.*

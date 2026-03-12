@@ -34,24 +34,25 @@ pub mod palette {
     use lumina::Color;
 
     // Accent colors — all derived from Apple's system blue #007AFF
-    pub const ACCENT: Color = Color::from_rgb(0.0, 0.478, 1.0); // #007AFF
-    pub const ACCENT_HOVER: Color = Color::from_rgb(0.0, 0.404, 0.851); // darkened 15%
-    pub const ACCENT_PRESSED: Color = Color::from_rgb(0.0, 0.333, 0.698); // darkened 30%
+    // Values are linear sRGB (pre-linearized from sRGB gamma via srgb_to_linear).
+    pub const ACCENT: Color = Color::from_rgb(0.0, 0.1946, 1.0); // #007AFF
+    pub const ACCENT_HOVER: Color = Color::from_rgb(0.0, 0.1654, 0.85); // darkened 15% in linear
+    pub const ACCENT_PRESSED: Color = Color::from_rgb(0.0, 0.1362, 0.70); // darkened 30% in linear
 
-    // Semantic colors
-    pub const SUCCESS: Color = Color::from_rgb(0.204, 0.78, 0.349); // #34C759
-    pub const WARNING: Color = Color::from_rgb(1.0, 0.584, 0.0); // #FF9500
-    pub const ERROR: Color = Color::from_rgb(1.0, 0.231, 0.188); // #FF3B30
-    pub const INFO: Color = Color::from_rgb(0.353, 0.784, 0.98); // #5AC8FA
+    // Semantic colors (linear sRGB)
+    pub const SUCCESS: Color = Color::from_rgb(0.0343, 0.5711, 0.0999); // #34C759
+    pub const WARNING: Color = Color::from_rgb(1.0, 0.3005, 0.0); // #FF9500
+    pub const ERROR: Color = Color::from_rgb(1.0, 0.0437, 0.0296); // #FF3B30
+    pub const INFO: Color = Color::from_rgb(0.1022, 0.5776, 0.9560); // #5AC8FA
 
-    // Text colors
-    pub const TEXT_PRIMARY: Color = Color::from_rgb(0.114, 0.114, 0.122); // #1D1D1F
-    pub const TEXT_SECONDARY: Color = Color::from_rgb(0.431, 0.431, 0.451); // #6E6E73 — 4.5:1 on surface
-    pub const TEXT_TERTIARY: Color = Color::from_rgb(0.557, 0.557, 0.576); // #8E8E93 — 3.3:1 on white
-    // Backgrounds — gray page so white cards pop
+    // Text colors (linear sRGB)
+    pub const TEXT_PRIMARY: Color = Color::from_rgb(0.0123, 0.0123, 0.0137); // #1D1D1F
+    pub const TEXT_SECONDARY: Color = Color::from_rgb(0.1559, 0.1559, 0.1714); // #6E6E73
+    pub const TEXT_TERTIARY: Color = Color::from_rgb(0.2705, 0.2705, 0.2918); // #8E8E93
 
-    pub const BACKGROUND: Color = Color::from_rgb(0.894, 0.894, 0.906); // #E4E4E7
-    pub const SURFACE: Color = Color::from_rgb(0.949, 0.949, 0.969); // #F2F2F7
+    // Backgrounds — gray page so white cards pop (linear sRGB)
+    pub const BACKGROUND: Color = Color::from_rgb(0.7758, 0.7758, 0.7991); // #E4E4E7
+    pub const SURFACE: Color = Color::from_rgb(0.8879, 0.8879, 0.9301); // #F2F2F7
     pub const SURFACE_ELEVATED: Color = Color::WHITE;
 
     // Borders
@@ -59,20 +60,20 @@ pub mod palette {
     pub const BORDER_FOCUSED: Color = ACCENT;
     pub const DIVIDER: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.12);
 
-    // Focus — accent @ 50% alpha
-    pub const FOCUS_RING: Color = Color::from_rgba(0.0, 0.478, 1.0, 0.5);
+    // Focus — accent @ 50% alpha (linear sRGB)
+    pub const FOCUS_RING: Color = Color::from_rgba(0.0, 0.1946, 1.0, 0.5);
 
-    // Selection — accent @ 25% alpha
-    pub const SELECTION: Color = Color::from_rgba(0.0, 0.478, 1.0, 0.25);
+    // Selection — accent @ 25% alpha (linear sRGB)
+    pub const SELECTION: Color = Color::from_rgba(0.0, 0.1946, 1.0, 0.25);
     pub const SELECTION_INACTIVE: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.1);
 
     // Overlays
     pub const HOVER_OVERLAY: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.04);
     pub const PRESS_OVERLAY: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.08);
 
-    // Disabled
-    pub const DISABLED_BG: Color = Color::from_rgb(0.9, 0.9, 0.9);
-    pub const DISABLED_TEXT: Color = Color::from_rgb(0.486, 0.486, 0.502); // #7C7C80 — 3:1 on disabled bg
+    // Disabled (linear sRGB)
+    pub const DISABLED_BG: Color = Color::from_rgb(0.8070, 0.8070, 0.8070); // #E8E8E8
+    pub const DISABLED_TEXT: Color = Color::from_rgb(0.2016, 0.2016, 0.2159); // #7C7C80
 }
 
 /// Frosted theme - Light mode with glassmorphism.
@@ -208,7 +209,7 @@ impl FrostedTheme {
                     }),
                     disabled: Some(ThumbVisuals {
                         size: 20.0,
-                        color: Color::from_rgba(0.85, 0.85, 0.85, 1.0),
+                        color: Color::from_rgba(0.6921, 0.6921, 0.6921, 1.0),
                         border_width: 0.5,
                         border_color: Color::from_rgba(0.0, 0.0, 0.0, 0.04),
                         shadow_softness: 2.0,
@@ -252,7 +253,7 @@ impl FrostedTheme {
                 ..Default::default()
             },
             menu_bar: MenuBarTheme {
-                background: Some(Color::from_rgba(0.96, 0.96, 0.98, 0.9)),
+                background: Some(Color::from_rgba(0.9114, 0.9114, 0.9551, 0.9)),
                 border_color: Some(palette::BORDER),
                 title_color: Some(palette::TEXT_PRIMARY),
                 active_background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.1)),

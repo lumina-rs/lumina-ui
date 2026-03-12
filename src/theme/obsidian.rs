@@ -34,35 +34,37 @@ pub mod palette {
     use lumina::Color;
 
     // Accent colors — all derived from Apple's dark system blue #0A84FF
-    pub const ACCENT: Color = Color::from_rgb(0.039, 0.518, 1.0); // #0A84FF
-    pub const ACCENT_HOVER: Color = Color::from_rgb(0.231, 0.614, 1.0); // lightened 20%
-    pub const ACCENT_PRESSED: Color = Color::from_rgb(0.031, 0.412, 0.804); // darkened 20%
+    // Values are linear sRGB (pre-linearized from sRGB gamma via srgb_to_linear).
+    pub const ACCENT: Color = Color::from_rgb(0.0030, 0.2307, 1.0); // #0A84FF
+    pub const ACCENT_HOVER: Color = Color::from_rgb(0.0036, 0.2769, 1.0); // lightened 20% in linear
+    pub const ACCENT_PRESSED: Color = Color::from_rgb(0.0024, 0.1846, 0.80); // darkened 20% in linear
 
-    // Semantic colors (elevated for dark mode)
-    pub const SUCCESS: Color = Color::from_rgb(0.188, 0.82, 0.345); // #30D158
-    pub const WARNING: Color = Color::from_rgb(1.0, 0.624, 0.039); // #FF9F0A
-    pub const ERROR: Color = Color::from_rgb(1.0, 0.271, 0.227); // #FF453A
-    pub const INFO: Color = Color::from_rgb(0.392, 0.824, 1.0); // #64D2FF
+    // Semantic colors — elevated for dark mode (linear sRGB)
+    pub const SUCCESS: Color = Color::from_rgb(0.0296, 0.6376, 0.0976); // #30D158
+    pub const WARNING: Color = Color::from_rgb(1.0, 0.3467, 0.0030); // #FF9F0A
+    pub const ERROR: Color = Color::from_rgb(1.0, 0.0595, 0.0423); // #FF453A
+    pub const INFO: Color = Color::from_rgb(0.1274, 0.6445, 1.0); // #64D2FF
 
-    // Text colors
+    // Text colors (linear sRGB)
     pub const TEXT_PRIMARY: Color = Color::WHITE;
-    pub const TEXT_SECONDARY: Color = Color::from_rgb(0.596, 0.596, 0.616); // #98989D
-    pub const TEXT_TERTIARY: Color = Color::from_rgb(0.388, 0.388, 0.4); // #636366
-    // Backgrounds (soft dark gray, not pure black)
-    pub const BACKGROUND: Color = Color::from_rgb(0.07, 0.07, 0.08); // #121214
-    pub const SURFACE: Color = Color::from_rgb(0.11, 0.11, 0.118); // #1C1C1E
-    pub const SURFACE_ELEVATED: Color = Color::from_rgb(0.173, 0.173, 0.18); // #2C2C2E
+    pub const TEXT_SECONDARY: Color = Color::from_rgb(0.3140, 0.3140, 0.3372); // #98989D
+    pub const TEXT_TERTIARY: Color = Color::from_rgb(0.1248, 0.1248, 0.1329); // #636366
+
+    // Backgrounds — soft dark gray, not pure black (linear sRGB)
+    pub const BACKGROUND: Color = Color::from_rgb(0.0060, 0.0060, 0.0070); // #121214
+    pub const SURFACE: Color = Color::from_rgb(0.0116, 0.0116, 0.0130); // #1C1C1E
+    pub const SURFACE_ELEVATED: Color = Color::from_rgb(0.0252, 0.0252, 0.0273); // #2C2C2E
 
     // Borders (white-based for dark mode)
     pub const BORDER: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.15);
     pub const BORDER_FOCUSED: Color = ACCENT;
-    pub const DIVIDER: Color = Color::from_rgb(0.22, 0.22, 0.227); // #38383A
+    pub const DIVIDER: Color = Color::from_rgb(0.0395, 0.0395, 0.0423); // #38383A
 
-    // Focus — accent @ 70% alpha
-    pub const FOCUS_RING: Color = Color::from_rgba(0.039, 0.518, 1.0, 0.7);
+    // Focus — accent @ 70% alpha (linear sRGB)
+    pub const FOCUS_RING: Color = Color::from_rgba(0.0030, 0.2307, 1.0, 0.7);
 
-    // Selection — accent @ 30% alpha
-    pub const SELECTION: Color = Color::from_rgba(0.039, 0.518, 1.0, 0.30);
+    // Selection — accent @ 30% alpha (linear sRGB)
+    pub const SELECTION: Color = Color::from_rgba(0.0030, 0.2307, 1.0, 0.30);
     pub const SELECTION_INACTIVE: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.1);
 
     // Overlays (white-based for dark mode)
@@ -70,9 +72,9 @@ pub mod palette {
     pub const PRESS_OVERLAY: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.1);
 
     // Disabled — DISABLED_BG must differ from SURFACE_ELEVATED so disabled
-    // buttons remain visible on panels.
-    pub const DISABLED_BG: Color = Color::from_rgb(0.20, 0.20, 0.208); // #333335
-    pub const DISABLED_TEXT: Color = Color::from_rgb(0.388, 0.388, 0.4); // #636366
+    // buttons remain visible on panels. (linear sRGB)
+    pub const DISABLED_BG: Color = Color::from_rgb(0.0331, 0.0331, 0.0356); // #333335
+    pub const DISABLED_TEXT: Color = Color::from_rgb(0.1248, 0.1248, 0.1329); // #636366
 }
 
 /// Obsidian theme - Dark mode with vibrancy and depth.
@@ -159,8 +161,8 @@ impl ObsidianTheme {
                 ..Default::default()
             },
             text_input: TextInputTheme {
-                // One step above card surface (#3A3A3C)
-                background: Some(Color::from_rgb(0.227, 0.227, 0.235)),
+                // One step above card surface (#3A3A3C, linearized)
+                background: Some(Color::from_rgb(0.0421, 0.0421, 0.0451)),
                 border_color: Some(palette::BORDER),
                 focus_border_color: Some(palette::ACCENT),
                 text_color: Some(palette::TEXT_PRIMARY),
@@ -209,7 +211,7 @@ impl ObsidianTheme {
                     }),
                     disabled: Some(ThumbVisuals {
                         size: 20.0,
-                        color: Color::from_rgba(0.3, 0.3, 0.3, 1.0),
+                        color: Color::from_rgba(0.0732, 0.0732, 0.0732, 1.0),
                         border_width: 0.5,
                         border_color: Color::from_rgba(1.0, 1.0, 1.0, 0.05),
                         shadow_softness: 2.0,
@@ -227,7 +229,7 @@ impl ObsidianTheme {
                 ..Default::default()
             },
             panel: PanelTheme {
-                background: Some(Color::from_rgba(0.15, 0.15, 0.15, 0.85)),
+                background: Some(Color::from_rgba(0.0196, 0.0196, 0.0196, 0.85)),
                 border_color: Some(palette::BORDER),
                 shadow_color: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.3)),
                 glass_blur: 12.0,
@@ -255,7 +257,7 @@ impl ObsidianTheme {
                 ..Default::default()
             },
             menu_bar: MenuBarTheme {
-                background: Some(Color::from_rgba(0.12, 0.12, 0.14, 0.9)),
+                background: Some(Color::from_rgba(0.0134, 0.0134, 0.0174, 0.9)),
                 border_color: Some(palette::BORDER),
                 title_color: Some(palette::TEXT_PRIMARY),
                 active_background: Some(Color::from_rgba(1.0, 1.0, 1.0, 0.12)),

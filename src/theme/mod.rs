@@ -2468,34 +2468,26 @@ mod tests {
 
     #[test]
     fn wcag_contrast_secondary_on_surface() {
-        // NOTE: Frosted palette defines colors with Color::from_rgb() using sRGB gamma
-        // values in a linear-space constructor, making them lighter than intended.
-        // When the palette is corrected to use from_hex(), these ratios will improve.
-        // Using 2.0 threshold until then; target is 3.0+ after palette fix.
         for (name, theme) in all_themes() {
             let c = theme.colors();
             let ratio = contrast_ratio(c.text_secondary, c.surface);
             assert!(
-                ratio >= 2.0,
-                "{name}: text_secondary/surface contrast {ratio:.1} < 2.0"
+                ratio >= 3.0,
+                "{name}: text_secondary/surface contrast {ratio:.1} < 3.0"
             );
         }
     }
 
     #[test]
     fn wcag_contrast_tertiary_on_surface() {
-        // Tertiary text (placeholders, hints) — WCAG has no strict requirement for
-        // "incidental" text. Using 1.5:1 as an absolute minimum readability floor.
-        // NOTE: Frosted/Obsidian palettes use from_rgb() with sRGB gamma values
-        // in a linear-space Color, making colors lighter than intended. After
-        // correcting to from_hex(), these ratios should exceed 2.5:1. See also
-        // the note on wcag_contrast_secondary_on_surface.
+        // Tertiary text (placeholders, hints) — WCAG has no strict requirement
+        // for "incidental" text. Using 2.0:1 as a practical readability floor.
         for (name, theme) in all_themes() {
             let c = theme.colors();
             let ratio = contrast_ratio(c.text_tertiary, c.surface);
             assert!(
-                ratio >= 1.5,
-                "{name}: text_tertiary/surface contrast {ratio:.1} < 1.5"
+                ratio >= 2.0,
+                "{name}: text_tertiary/surface contrast {ratio:.1} < 2.0"
             );
         }
     }
