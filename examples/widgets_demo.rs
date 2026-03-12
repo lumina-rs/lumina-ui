@@ -107,8 +107,8 @@ impl App {
             selected_color: Signal::new(None),
             size_open: Signal::new(false),
             color_open: Signal::new(false),
-            picker_hsv: Signal::new(Hsv::from_color(Color::from_rgb(0.0, 0.4, 1.0))),
-            picker_color: Signal::new(Color::from_rgb(0.0, 0.4, 1.0)),
+            picker_hsv: Signal::new(Hsv::from_color(Color::from_linear_rgb(0.0, 0.4, 1.0))),
+            picker_color: Signal::new(Color::from_linear_rgb(0.0, 0.4, 1.0)),
             tree_expanded: Signal::new({
                 let mut set = HashSet::new();
                 set.insert(0);
@@ -503,11 +503,11 @@ impl App {
             .build();
 
         let preset_colors = [
-            ("Red", Color::from_rgb(1.0, 0.2, 0.2)),
-            ("Orange", Color::from_rgb(1.0, 0.6, 0.0)),
-            ("Green", Color::from_rgb(0.2, 0.8, 0.4)),
-            ("Blue", Color::from_rgb(0.0, 0.4, 1.0)),
-            ("Purple", Color::from_rgb(0.6, 0.2, 0.8)),
+            ("Red", Color::from_linear_rgb(1.0, 0.2, 0.2)),
+            ("Orange", Color::from_linear_rgb(1.0, 0.6, 0.0)),
+            ("Green", Color::from_linear_rgb(0.2, 0.8, 0.4)),
+            ("Blue", Color::from_linear_rgb(0.0, 0.4, 1.0)),
+            ("Purple", Color::from_linear_rgb(0.6, 0.2, 0.8)),
         ];
 
         let mut preset_btns: Vec<View> = Vec::new();

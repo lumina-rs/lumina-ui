@@ -96,7 +96,7 @@ impl Hsl {
     /// Converts HSL to RGB Color.
     pub fn to_color(self) -> Color {
         if self.s < f32::EPSILON {
-            return Color::from_rgb(self.l, self.l, self.l);
+            return Color::from_linear_rgb(self.l, self.l, self.l);
         }
 
         let q = if self.l < 0.5 {
@@ -111,7 +111,7 @@ impl Hsl {
         let g = hue_to_rgb(p, q, h);
         let b = hue_to_rgb(p, q, h - 1.0 / 3.0);
 
-        Color::from_rgb(r, g, b)
+        Color::from_linear_rgb(r, g, b)
     }
 
     /// Returns the hex string representation (e.g., "#FF6600").
@@ -211,7 +211,7 @@ impl Hsv {
     /// Converts HSV to RGB Color.
     pub fn to_color(self) -> Color {
         if self.s < f32::EPSILON {
-            return Color::from_rgb(self.v, self.v, self.v);
+            return Color::from_linear_rgb(self.v, self.v, self.v);
         }
 
         let h = self.h / 60.0;
@@ -230,7 +230,7 @@ impl Hsv {
             _ => (self.v, p, q),
         };
 
-        Color::from_rgb(r, g, b)
+        Color::from_linear_rgb(r, g, b)
     }
 
     /// Returns the hex string representation (e.g., "#FF6600").
@@ -720,7 +720,7 @@ mod tests {
 
     #[test]
     fn hsl_round_trip() {
-        let original = Color::from_rgb(0.8, 0.4, 0.2);
+        let original = Color::from_linear_rgb(0.8, 0.4, 0.2);
         let hsl = Hsl::from_color(original);
         let back = hsl.to_color();
 
@@ -731,7 +731,7 @@ mod tests {
 
     #[test]
     fn hsl_pure_red() {
-        let hsl = Hsl::from_color(Color::from_rgb(1.0, 0.0, 0.0));
+        let hsl = Hsl::from_color(Color::from_linear_rgb(1.0, 0.0, 0.0));
         assert!((hsl.h - 0.0).abs() < 1.0);
         assert!((hsl.s - 1.0).abs() < 0.01);
         assert!((hsl.l - 0.5).abs() < 0.01);
@@ -739,13 +739,13 @@ mod tests {
 
     #[test]
     fn hsl_pure_green() {
-        let hsl = Hsl::from_color(Color::from_rgb(0.0, 1.0, 0.0));
+        let hsl = Hsl::from_color(Color::from_linear_rgb(0.0, 1.0, 0.0));
         assert!((hsl.h - 120.0).abs() < 1.0);
     }
 
     #[test]
     fn hsl_pure_blue() {
-        let hsl = Hsl::from_color(Color::from_rgb(0.0, 0.0, 1.0));
+        let hsl = Hsl::from_color(Color::from_linear_rgb(0.0, 0.0, 1.0));
         assert!((hsl.h - 240.0).abs() < 1.0);
     }
 
@@ -753,7 +753,7 @@ mod tests {
 
     #[test]
     fn hsv_round_trip() {
-        let original = Color::from_rgb(0.8, 0.4, 0.2);
+        let original = Color::from_linear_rgb(0.8, 0.4, 0.2);
         let hsv = Hsv::from_color(original);
         let back = hsv.to_color();
 
@@ -764,7 +764,7 @@ mod tests {
 
     #[test]
     fn hsv_pure_red() {
-        let hsv = Hsv::from_color(Color::from_rgb(1.0, 0.0, 0.0));
+        let hsv = Hsv::from_color(Color::from_linear_rgb(1.0, 0.0, 0.0));
         assert!((hsv.h - 0.0).abs() < 1.0);
         assert!((hsv.s - 1.0).abs() < 0.01);
         assert!((hsv.v - 1.0).abs() < 0.01);
@@ -772,7 +772,7 @@ mod tests {
 
     #[test]
     fn hsv_pure_green() {
-        let hsv = Hsv::from_color(Color::from_rgb(0.0, 1.0, 0.0));
+        let hsv = Hsv::from_color(Color::from_linear_rgb(0.0, 1.0, 0.0));
         assert!((hsv.h - 120.0).abs() < 1.0);
         assert!((hsv.s - 1.0).abs() < 0.01);
         assert!((hsv.v - 1.0).abs() < 0.01);
@@ -793,14 +793,14 @@ mod tests {
 
     #[test]
     fn hsv_gray() {
-        let hsv = Hsv::from_color(Color::from_rgb(0.5, 0.5, 0.5));
+        let hsv = Hsv::from_color(Color::from_linear_rgb(0.5, 0.5, 0.5));
         assert!(hsv.s < 0.01);
         assert!((hsv.v - 0.5).abs() < 0.01);
     }
 
     #[test]
     fn hsv_to_hex_string() {
-        let hsv = Hsv::from_color(Color::from_rgb(1.0, 0.4, 0.0));
+        let hsv = Hsv::from_color(Color::from_linear_rgb(1.0, 0.4, 0.0));
         let hex = hsv.to_hex_string();
         assert!(hex.starts_with('#'));
         assert_eq!(hex.len(), 7);

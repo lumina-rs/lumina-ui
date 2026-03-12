@@ -261,7 +261,7 @@ impl std::fmt::Debug for ThemeContext {
 ///         size: 26.0,
 ///         material: ThumbMaterial::Glass {
 ///             blur_radius: 10.0,
-///             tint: Color::from_rgba(1.0, 1.0, 1.0, 0.3),
+///             tint: Color::from_linear_rgba(1.0, 1.0, 1.0, 0.3),
 ///         },
 ///         ..ThumbVisuals::solid(26.0, Color::TRANSPARENT)
 ///     }),
@@ -378,7 +378,7 @@ impl ThumbVisuals {
             border_width: 0.0,
             border_color: Color::TRANSPARENT,
             shadow_softness: 4.0,
-            shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.2),
+            shadow_color: Color::from_linear_rgba(0.0, 0.0, 0.0, 0.2),
             shadow_offset: [0.0, 1.0],
             material: ThumbMaterial::Solid,
         }
@@ -390,9 +390,9 @@ impl ThumbVisuals {
             size,
             color: Color::TRANSPARENT,
             border_width: 0.5,
-            border_color: Color::from_rgba(1.0, 1.0, 1.0, 0.3),
+            border_color: Color::from_linear_rgba(1.0, 1.0, 1.0, 0.3),
             shadow_softness: 6.0,
-            shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.25),
+            shadow_color: Color::from_linear_rgba(0.0, 0.0, 0.0, 0.25),
             shadow_offset: [0.0, 2.0],
             material: ThumbMaterial::Glass { blur_radius, tint },
         }
@@ -852,7 +852,7 @@ pub fn tonal_surface(surface: Color, tint: Color, elevation_dp: f32) -> Color {
         return surface;
     }
     let alpha = ((4.5 * (elevation_dp + 1.0).ln()) + 2.0) / 100.0;
-    Color::from_rgba(
+    Color::from_linear_rgba(
         surface.r + (tint.r - surface.r) * alpha,
         surface.g + (tint.g - surface.g) * alpha,
         surface.b + (tint.b - surface.b) * alpha,
@@ -1050,7 +1050,7 @@ impl Default for CheckboxTheme {
 ///     thumb: InteractionStates {
 ///         idle: ThumbVisuals::solid(20.0, Color::WHITE),
 ///         hover: None,
-///         pressed: Some(ThumbVisuals::glass(26.0, 10.0, Color::from_rgba(1.0, 1.0, 1.0, 0.3))),
+///         pressed: Some(ThumbVisuals::glass(26.0, 10.0, Color::from_linear_rgba(1.0, 1.0, 1.0, 0.3))),
 ///         disabled: None,
 ///         focused: None,
 ///     },
@@ -1152,7 +1152,7 @@ impl Default for PanelTheme {
             background: None, // Uses theme.colors.surface
             border_color: None,
             shadow: 8.0,
-            shadow_color: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.1)),
+            shadow_color: Some(Color::from_linear_rgba(0.0, 0.0, 0.0, 0.1)),
             glass_blur: 0.0,
         }
     }
@@ -1293,7 +1293,7 @@ impl Default for MenuTheme {
             padding: 4.0,
             min_width: 180.0,
             shadow: 12.0,
-            shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.2),
+            shadow_color: Color::from_linear_rgba(0.0, 0.0, 0.0, 0.2),
             background: None,
             border_color: None,
 
@@ -1437,7 +1437,7 @@ impl Default for SelectTheme {
             menu_padding: 4.0,
             menu_min_width: 180.0,
             menu_shadow: 12.0,
-            menu_shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.2),
+            menu_shadow_color: Color::from_linear_rgba(0.0, 0.0, 0.0, 0.2),
             menu_background: None,
             menu_border_color: None,
         }
@@ -2178,7 +2178,7 @@ mod tests {
 
     #[test]
     fn thumb_visuals_glass_constructor() {
-        let thumb = ThumbVisuals::glass(26.0, 10.0, Color::from_rgba(1.0, 1.0, 1.0, 0.3));
+        let thumb = ThumbVisuals::glass(26.0, 10.0, Color::from_linear_rgba(1.0, 1.0, 1.0, 0.3));
         assert_eq!(thumb.size, 26.0);
         assert!(matches!(thumb.material, ThumbMaterial::Glass { blur_radius, .. } if blur_radius == 10.0));
     }
@@ -2195,7 +2195,7 @@ mod tests {
     fn slider_theme_macos_style() {
         // Demonstrate macOS-style configuration: thumb grows and becomes glass on press
         let idle = ThumbVisuals::solid(20.0, Color::WHITE);
-        let pressed = ThumbVisuals::glass(26.0, 10.0, Color::from_rgba(1.0, 1.0, 1.0, 0.3));
+        let pressed = ThumbVisuals::glass(26.0, 10.0, Color::from_linear_rgba(1.0, 1.0, 1.0, 0.3));
 
         let theme = SliderTheme {
             thumb: InteractionStates {
@@ -2361,7 +2361,7 @@ mod tests {
     #[test]
     fn tonal_surface_zero_elevation_returns_surface() {
         let surface = Color::WHITE;
-        let tint = Color::from_rgb(0.0, 0.0, 1.0);
+        let tint = Color::from_linear_rgb(0.0, 0.0, 1.0);
         let result = tonal_surface(surface, tint, 0.0);
         assert!((result.r - surface.r).abs() < f32::EPSILON);
         assert!((result.g - surface.g).abs() < f32::EPSILON);
@@ -2371,7 +2371,7 @@ mod tests {
     #[test]
     fn tonal_surface_negative_elevation_returns_surface() {
         let surface = Color::WHITE;
-        let tint = Color::from_rgb(0.0, 0.0, 1.0);
+        let tint = Color::from_linear_rgb(0.0, 0.0, 1.0);
         let result = tonal_surface(surface, tint, -5.0);
         assert!((result.r - surface.r).abs() < f32::EPSILON);
     }
@@ -2379,7 +2379,7 @@ mod tests {
     #[test]
     fn tonal_surface_positive_elevation_tints() {
         let surface = Color::WHITE;
-        let tint = Color::from_rgb(0.0, 0.0, 1.0);
+        let tint = Color::from_linear_rgb(0.0, 0.0, 1.0);
         let result = tonal_surface(surface, tint, 6.0);
         // At 6dp, alpha ≈ 10.8% → blue channel should increase, red/green decrease
         assert!(result.r < surface.r, "Red should decrease from white");
@@ -2389,7 +2389,7 @@ mod tests {
     #[test]
     fn tonal_surface_higher_elevation_more_tint() {
         let surface = Color::WHITE;
-        let tint = Color::from_rgb(0.0, 0.0, 1.0);
+        let tint = Color::from_linear_rgb(0.0, 0.0, 1.0);
         let low = tonal_surface(surface, tint, 1.0);
         let high = tonal_surface(surface, tint, 24.0);
         // Higher elevation = more tint = lower red
@@ -2501,14 +2501,14 @@ mod tests {
             let primary_hue = hue_angle(c.primary);
 
             // focus_ring has same RGB channels as primary (just with alpha)
-            let focus_hue = hue_angle(Color::from_rgb(c.focus_ring.r, c.focus_ring.g, c.focus_ring.b));
+            let focus_hue = hue_angle(Color::from_linear_rgb(c.focus_ring.r, c.focus_ring.g, c.focus_ring.b));
             assert!(
                 hues_match(primary_hue, focus_hue, 5.0),
                 "{name}: primary hue {primary_hue:.1} vs focus_ring hue {focus_hue:.1}"
             );
 
             // selection has same RGB channels as primary (just with alpha)
-            let sel_hue = hue_angle(Color::from_rgb(c.selection.r, c.selection.g, c.selection.b));
+            let sel_hue = hue_angle(Color::from_linear_rgb(c.selection.r, c.selection.g, c.selection.b));
             assert!(
                 hues_match(primary_hue, sel_hue, 5.0),
                 "{name}: primary hue {primary_hue:.1} vs selection hue {sel_hue:.1}"

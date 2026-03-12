@@ -393,7 +393,7 @@ pub fn tree_with_selection() -> View {
 /// Color picker with an orange color.
 pub fn color_picker_basic() -> View {
     center_in_frame(
-        color_picker(Color::from_rgb(1.0, 0.4, 0.0)).build()
+        color_picker(Color::from_linear_rgb(1.0, 0.4, 0.0)).build()
     )
 }
 
@@ -403,7 +403,7 @@ pub fn color_picker_dark() -> View {
         .style(Style::new().background(Color::new(0.1, 0.1, 0.12, 1.0)))
         .child(
             center_in_frame(
-                color_picker(Color::from_rgb(0.0, 0.5, 1.0))
+                color_picker(Color::from_linear_rgb(0.0, 0.5, 1.0))
                     .dark()
                     .build()
             )

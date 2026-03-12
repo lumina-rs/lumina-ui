@@ -155,18 +155,18 @@ impl ButtonThemeColors {
         // Derive hover/pressed from theme or auto-adjust from accent
         let accent_hover = button.primary_hover.unwrap_or_else(|| {
             if is_dark {
-                Color::from_rgb(
+                Color::from_linear_rgb(
                     (accent.r * 1.15).min(1.0),
                     (accent.g * 1.15).min(1.0),
                     (accent.b * 1.15).min(1.0),
                 )
             } else {
-                Color::from_rgb(accent.r * 0.85, accent.g * 0.85, accent.b * 0.85)
+                Color::from_linear_rgb(accent.r * 0.85, accent.g * 0.85, accent.b * 0.85)
             }
         });
 
         let accent_pressed = button.primary_pressed.unwrap_or_else(|| {
-            Color::from_rgb(accent.r * 0.75, accent.g * 0.75, accent.b * 0.75)
+            Color::from_linear_rgb(accent.r * 0.75, accent.g * 0.75, accent.b * 0.75)
         });
 
         Self {
@@ -470,7 +470,7 @@ impl Button {
         // Vertical gradient (KDE Breeze style)
         if self.colors.gradient_strength > 0.0 && bg.a > 0.5 {
             let s = self.colors.gradient_strength;
-            let top = Color::from_rgba(
+            let top = Color::from_linear_rgba(
                 (bg.r + s).min(1.0),
                 (bg.g + s).min(1.0),
                 (bg.b + s).min(1.0),
@@ -692,7 +692,7 @@ impl Button {
                 // Danger button uses error color, adjusted for hover/press
                 let bg = if self.pressed {
                     // Darken the error color
-                    Color::from_rgb(
+                    Color::from_linear_rgb(
                         colors.error.r * 0.8,
                         colors.error.g * 0.8,
                         colors.error.b * 0.8,
@@ -700,13 +700,13 @@ impl Button {
                 } else if self.hovered {
                     // Slightly darken/lighten based on theme
                     if colors.is_dark {
-                        Color::from_rgb(
+                        Color::from_linear_rgb(
                             (colors.error.r * 1.1).min(1.0),
                             (colors.error.g * 1.1).min(1.0),
                             (colors.error.b * 1.1).min(1.0),
                         )
                     } else {
-                        Color::from_rgb(
+                        Color::from_linear_rgb(
                             colors.error.r * 0.9,
                             colors.error.g * 0.9,
                             colors.error.b * 0.9,
@@ -737,19 +737,19 @@ impl Button {
             ButtonVariant::Ghost => (colors.hover_overlay, colors.press_overlay),
             ButtonVariant::Danger => {
                 let hover = if colors.is_dark {
-                    Color::from_rgb(
+                    Color::from_linear_rgb(
                         (colors.error.r * 1.1).min(1.0),
                         (colors.error.g * 1.1).min(1.0),
                         (colors.error.b * 1.1).min(1.0),
                     )
                 } else {
-                    Color::from_rgb(
+                    Color::from_linear_rgb(
                         colors.error.r * 0.9,
                         colors.error.g * 0.9,
                         colors.error.b * 0.9,
                     )
                 };
-                let pressed = Color::from_rgb(
+                let pressed = Color::from_linear_rgb(
                     colors.error.r * 0.8,
                     colors.error.g * 0.8,
                     colors.error.b * 0.8,

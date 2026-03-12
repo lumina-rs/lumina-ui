@@ -86,7 +86,7 @@ impl PanelThemeColors {
             surface: panel.background.unwrap_or(colors.surface),
             primary: colors.primary,
             border: panel.border_color.unwrap_or(colors.border),
-            shadow_color: panel.shadow_color.unwrap_or(Color::from_rgba(0.0, 0.0, 0.0, 0.15)),
+            shadow_color: panel.shadow_color.unwrap_or(Color::from_linear_rgba(0.0, 0.0, 0.0, 0.15)),
             corner_radius: panel.corner_radius,
             padding: panel.padding,
             gap: panel.gap,
@@ -338,7 +338,7 @@ mod tests {
     fn panel_with_custom_styling() {
         let view = panel()
             .corner_radius(16.0)
-            .border(1.0, Color::from_rgba(0.0, 0.0, 0.0, 0.1))
+            .border(1.0, Color::from_linear_rgba(0.0, 0.0, 0.0, 0.1))
             .padding(24.0)
             .gap(12.0)
             .build(vec![]);

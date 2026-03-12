@@ -62,12 +62,12 @@ impl App {
 
         // Predefined colors for variety
         let colors = [
-            Color::from_rgb(0.9, 0.3, 0.3), // Red
-            Color::from_rgb(0.3, 0.7, 0.9), // Blue
-            Color::from_rgb(0.3, 0.8, 0.4), // Green
-            Color::from_rgb(0.9, 0.7, 0.2), // Yellow
-            Color::from_rgb(0.7, 0.4, 0.9), // Purple
-            Color::from_rgb(0.9, 0.5, 0.2), // Orange
+            Color::from_linear_rgb(0.9, 0.3, 0.3), // Red
+            Color::from_linear_rgb(0.3, 0.7, 0.9), // Blue
+            Color::from_linear_rgb(0.3, 0.8, 0.4), // Green
+            Color::from_linear_rgb(0.9, 0.7, 0.2), // Yellow
+            Color::from_linear_rgb(0.7, 0.4, 0.9), // Purple
+            Color::from_linear_rgb(0.9, 0.5, 0.2), // Orange
         ];
 
         let items: Vec<View> = (0..item_count)

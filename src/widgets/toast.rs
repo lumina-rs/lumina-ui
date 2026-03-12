@@ -100,7 +100,7 @@ impl ToastThemeColors {
             background: t.background.unwrap_or(colors.surface_elevated),
             text: t.text_color.unwrap_or(colors.text),
             shadow: t.shadow,
-            shadow_color: t.shadow_color.unwrap_or(Color::from_rgba(0.0, 0.0, 0.0, 0.15)),
+            shadow_color: t.shadow_color.unwrap_or(Color::from_linear_rgba(0.0, 0.0, 0.0, 0.15)),
             border: colors.border,
 
             info_accent: colors.primary,
@@ -296,7 +296,7 @@ impl Toast {
             let action_label = self.action_label.as_ref().unwrap();
 
             // Derive hover color: slightly transparent version of accent
-            let hover_bg = Color::from_rgba(accent.r, accent.g, accent.b, 0.12);
+            let hover_bg = Color::from_linear_rgba(accent.r, accent.g, accent.b, 0.12);
 
             let action_style = Style::new()
                 .padding_left(8.0)
@@ -334,7 +334,7 @@ impl Toast {
         // Dismiss button (X)
         if self.dismissible {
             let ib = &tc.icon_button;
-            let dismiss_hover = Color::from_rgba(tc.text.r, tc.text.g, tc.text.b, ib.hover_opacity);
+            let dismiss_hover = Color::from_linear_rgba(tc.text.r, tc.text.g, tc.text.b, ib.hover_opacity);
             let placement = tc.dismiss_placement;
             let inset = tc.dismiss_inset;
 

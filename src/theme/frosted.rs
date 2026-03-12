@@ -35,45 +35,45 @@ pub mod palette {
 
     // Accent colors — all derived from Apple's system blue #007AFF
     // Values are linear sRGB (pre-linearized from sRGB gamma via srgb_to_linear).
-    pub const ACCENT: Color = Color::from_rgb(0.0, 0.1946, 1.0); // #007AFF
-    pub const ACCENT_HOVER: Color = Color::from_rgb(0.0, 0.1654, 0.85); // darkened 15% in linear
-    pub const ACCENT_PRESSED: Color = Color::from_rgb(0.0, 0.1362, 0.70); // darkened 30% in linear
+    pub const ACCENT: Color = Color::from_linear_rgb(0.0, 0.1946, 1.0); // #007AFF
+    pub const ACCENT_HOVER: Color = Color::from_linear_rgb(0.0, 0.1654, 0.85); // darkened 15% in linear
+    pub const ACCENT_PRESSED: Color = Color::from_linear_rgb(0.0, 0.1362, 0.70); // darkened 30% in linear
 
     // Semantic colors (linear sRGB)
-    pub const SUCCESS: Color = Color::from_rgb(0.0343, 0.5711, 0.0999); // #34C759
-    pub const WARNING: Color = Color::from_rgb(1.0, 0.3005, 0.0); // #FF9500
-    pub const ERROR: Color = Color::from_rgb(1.0, 0.0437, 0.0296); // #FF3B30
-    pub const INFO: Color = Color::from_rgb(0.1022, 0.5776, 0.9560); // #5AC8FA
+    pub const SUCCESS: Color = Color::from_linear_rgb(0.0343, 0.5711, 0.0999); // #34C759
+    pub const WARNING: Color = Color::from_linear_rgb(1.0, 0.3005, 0.0); // #FF9500
+    pub const ERROR: Color = Color::from_linear_rgb(1.0, 0.0437, 0.0296); // #FF3B30
+    pub const INFO: Color = Color::from_linear_rgb(0.1022, 0.5776, 0.9560); // #5AC8FA
 
     // Text colors (linear sRGB)
-    pub const TEXT_PRIMARY: Color = Color::from_rgb(0.0123, 0.0123, 0.0137); // #1D1D1F
-    pub const TEXT_SECONDARY: Color = Color::from_rgb(0.1559, 0.1559, 0.1714); // #6E6E73
-    pub const TEXT_TERTIARY: Color = Color::from_rgb(0.2705, 0.2705, 0.2918); // #8E8E93
+    pub const TEXT_PRIMARY: Color = Color::from_linear_rgb(0.0123, 0.0123, 0.0137); // #1D1D1F
+    pub const TEXT_SECONDARY: Color = Color::from_linear_rgb(0.1559, 0.1559, 0.1714); // #6E6E73
+    pub const TEXT_TERTIARY: Color = Color::from_linear_rgb(0.2705, 0.2705, 0.2918); // #8E8E93
 
     // Backgrounds — gray page so white cards pop (linear sRGB)
-    pub const BACKGROUND: Color = Color::from_rgb(0.7758, 0.7758, 0.7991); // #E4E4E7
-    pub const SURFACE: Color = Color::from_rgb(0.8879, 0.8879, 0.9301); // #F2F2F7
+    pub const BACKGROUND: Color = Color::from_linear_rgb(0.7758, 0.7758, 0.7991); // #E4E4E7
+    pub const SURFACE: Color = Color::from_linear_rgb(0.8879, 0.8879, 0.9301); // #F2F2F7
     pub const SURFACE_ELEVATED: Color = Color::WHITE;
 
     // Borders
-    pub const BORDER: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.18);
+    pub const BORDER: Color = Color::from_linear_rgba(0.0, 0.0, 0.0, 0.18);
     pub const BORDER_FOCUSED: Color = ACCENT;
-    pub const DIVIDER: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.12);
+    pub const DIVIDER: Color = Color::from_linear_rgba(0.0, 0.0, 0.0, 0.12);
 
     // Focus — accent @ 50% alpha (linear sRGB)
-    pub const FOCUS_RING: Color = Color::from_rgba(0.0, 0.1946, 1.0, 0.5);
+    pub const FOCUS_RING: Color = Color::from_linear_rgba(0.0, 0.1946, 1.0, 0.5);
 
     // Selection — accent @ 25% alpha (linear sRGB)
-    pub const SELECTION: Color = Color::from_rgba(0.0, 0.1946, 1.0, 0.25);
-    pub const SELECTION_INACTIVE: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.1);
+    pub const SELECTION: Color = Color::from_linear_rgba(0.0, 0.1946, 1.0, 0.25);
+    pub const SELECTION_INACTIVE: Color = Color::from_linear_rgba(0.0, 0.0, 0.0, 0.1);
 
     // Overlays
-    pub const HOVER_OVERLAY: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.04);
-    pub const PRESS_OVERLAY: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.08);
+    pub const HOVER_OVERLAY: Color = Color::from_linear_rgba(0.0, 0.0, 0.0, 0.04);
+    pub const PRESS_OVERLAY: Color = Color::from_linear_rgba(0.0, 0.0, 0.0, 0.08);
 
     // Disabled (linear sRGB)
-    pub const DISABLED_BG: Color = Color::from_rgb(0.8070, 0.8070, 0.8070); // #E8E8E8
-    pub const DISABLED_TEXT: Color = Color::from_rgb(0.2016, 0.2016, 0.2159); // #7C7C80
+    pub const DISABLED_BG: Color = Color::from_linear_rgb(0.8070, 0.8070, 0.8070); // #E8E8E8
+    pub const DISABLED_TEXT: Color = Color::from_linear_rgb(0.2016, 0.2016, 0.2159); // #7C7C80
 }
 
 /// Frosted theme - Light mode with glassmorphism.
@@ -180,16 +180,16 @@ impl FrostedTheme {
             slider: SliderTheme {
                 track_height: 4.0,
                 track_radius: 2.0,
-                track_background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.1)),
+                track_background: Some(Color::from_linear_rgba(0.0, 0.0, 0.0, 0.1)),
                 track_fill: Some(palette::ACCENT),
                 thumb: InteractionStates {
                     idle: ThumbVisuals {
                         size: 20.0,
                         color: Color::WHITE,
                         border_width: 0.5,
-                        border_color: Color::from_rgba(0.0, 0.0, 0.0, 0.12),
+                        border_color: Color::from_linear_rgba(0.0, 0.0, 0.0, 0.12),
                         shadow_softness: 4.0,
-                        shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.15),
+                        shadow_color: Color::from_linear_rgba(0.0, 0.0, 0.0, 0.15),
                         shadow_offset: [0.0, 1.0],
                         material: ThumbMaterial::Solid,
                     },
@@ -198,22 +198,22 @@ impl FrostedTheme {
                         size: 26.0,
                         color: Color::TRANSPARENT,
                         border_width: 0.5,
-                        border_color: Color::from_rgba(0.0, 0.0, 0.0, 0.1),
+                        border_color: Color::from_linear_rgba(0.0, 0.0, 0.0, 0.1),
                         shadow_softness: 6.0,
-                        shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.2),
+                        shadow_color: Color::from_linear_rgba(0.0, 0.0, 0.0, 0.2),
                         shadow_offset: [0.0, 2.0],
                         material: ThumbMaterial::Glass {
                             blur_radius: 10.0,
-                            tint: Color::from_rgba(1.0, 1.0, 1.0, 0.35),
+                            tint: Color::from_linear_rgba(1.0, 1.0, 1.0, 0.35),
                         },
                     }),
                     disabled: Some(ThumbVisuals {
                         size: 20.0,
-                        color: Color::from_rgba(0.6921, 0.6921, 0.6921, 1.0),
+                        color: Color::from_linear_rgba(0.6921, 0.6921, 0.6921, 1.0),
                         border_width: 0.5,
-                        border_color: Color::from_rgba(0.0, 0.0, 0.0, 0.04),
+                        border_color: Color::from_linear_rgba(0.0, 0.0, 0.0, 0.04),
                         shadow_softness: 2.0,
-                        shadow_color: Color::from_rgba(0.0, 0.0, 0.0, 0.08),
+                        shadow_color: Color::from_linear_rgba(0.0, 0.0, 0.0, 0.08),
                         shadow_offset: [0.0, 0.5],
                         material: ThumbMaterial::Solid,
                     }),
@@ -227,7 +227,7 @@ impl FrostedTheme {
                 ..Default::default()
             },
             panel: PanelTheme {
-                background: Some(Color::from_rgba(1.0, 1.0, 1.0, 0.72)),
+                background: Some(Color::from_linear_rgba(1.0, 1.0, 1.0, 0.72)),
                 border_color: Some(palette::BORDER),
                 glass_blur: 12.0,
                 ..Default::default()
@@ -245,7 +245,7 @@ impl FrostedTheme {
                 selected_background: Some(palette::ACCENT),
                 selected_text: Some(Color::WHITE),
                 shortcut_color: Some(palette::TEXT_SECONDARY),
-                selected_shortcut_color: Some(Color::from_rgba(1.0, 1.0, 1.0, 0.7)),
+                selected_shortcut_color: Some(Color::from_linear_rgba(1.0, 1.0, 1.0, 0.7)),
                 chevron_color: Some(palette::TEXT_SECONDARY),
                 selected_chevron_color: Some(Color::WHITE),
                 separator_color: Some(palette::DIVIDER),
@@ -253,10 +253,10 @@ impl FrostedTheme {
                 ..Default::default()
             },
             menu_bar: MenuBarTheme {
-                background: Some(Color::from_rgba(0.9114, 0.9114, 0.9551, 0.9)),
+                background: Some(Color::from_linear_rgba(0.9114, 0.9114, 0.9551, 0.9)),
                 border_color: Some(palette::BORDER),
                 title_color: Some(palette::TEXT_PRIMARY),
-                active_background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.1)),
+                active_background: Some(Color::from_linear_rgba(0.0, 0.0, 0.0, 0.1)),
                 active_text: Some(palette::TEXT_PRIMARY),
                 hover_background: Some(palette::HOVER_OVERLAY),
                 ..Default::default()
@@ -268,8 +268,8 @@ impl FrostedTheme {
             },
             scroll_view: ScrollViewTheme {
                 track_color: Some(Color::TRANSPARENT),
-                thumb_color: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.3)),
-                thumb_hover_color: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.5)),
+                thumb_color: Some(Color::from_linear_rgba(0.0, 0.0, 0.0, 0.3)),
+                thumb_hover_color: Some(Color::from_linear_rgba(0.0, 0.0, 0.0, 0.5)),
                 ..Default::default()
             },
             tabs: TabsTheme {
@@ -283,7 +283,7 @@ impl FrostedTheme {
             toast: ToastTheme {
                 background: Some(palette::SURFACE_ELEVATED),
                 text_color: Some(palette::TEXT_PRIMARY),
-                shadow_color: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.15)),
+                shadow_color: Some(Color::from_linear_rgba(0.0, 0.0, 0.0, 0.15)),
                 ..Default::default()
             },
             icon_button: IconButtonMetrics::default(),
@@ -313,12 +313,12 @@ impl FrostedTheme {
         theme.menu.selected_background = Some(accent);
 
         // Button hover/pressed (darkened for light theme)
-        theme.button.primary_hover = Some(Color::from_rgb(
+        theme.button.primary_hover = Some(Color::from_linear_rgb(
             accent.r * 0.85,
             accent.g * 0.85,
             accent.b * 0.85,
         ));
-        theme.button.primary_pressed = Some(Color::from_rgb(
+        theme.button.primary_pressed = Some(Color::from_linear_rgb(
             accent.r * 0.70,
             accent.g * 0.70,
             accent.b * 0.70,
@@ -418,14 +418,14 @@ mod tests {
 
     #[test]
     fn frosted_theme_with_accent() {
-        let purple = Color::from_rgb(0.5, 0.0, 0.5);
+        let purple = Color::from_linear_rgb(0.5, 0.0, 0.5);
         let theme = FrostedTheme::with_accent(purple);
         assert_eq!(theme.colors().primary.r, purple.r);
     }
 
     #[test]
     fn with_accent_propagates_to_all_accent_fields() {
-        let purple = Color::from_rgb(0.5, 0.0, 0.5);
+        let purple = Color::from_linear_rgb(0.5, 0.0, 0.5);
         let theme = FrostedTheme::with_accent(purple);
 
         // Colors

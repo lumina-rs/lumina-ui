@@ -626,7 +626,7 @@ mod tests {
     #[test]
     fn thumb_override_glass_has_backdrop() {
         let idle = ThumbVisuals::solid(20.0, Color::WHITE);
-        let pressed = ThumbVisuals::glass(26.0, 10.0, Color::from_rgba(1.0, 1.0, 1.0, 0.3));
+        let pressed = ThumbVisuals::glass(26.0, 10.0, Color::from_linear_rgba(1.0, 1.0, 1.0, 0.3));
         let ovr = thumb_override(&idle, &pressed);
         assert!(ovr.backdrop_blur.is_some());
         assert!((ovr.backdrop_blur.unwrap() - 10.0).abs() < f32::EPSILON);

@@ -423,7 +423,7 @@ impl Interpolate for [f32; 4] {
 impl Interpolate for lumina::Color {
     #[inline]
     fn lerp(&self, target: &Self, t: f32) -> Self {
-        lumina::Color::from_rgba(
+        lumina::Color::from_linear_rgba(
             self.r + (target.r - self.r) * t,
             self.g + (target.g - self.g) * t,
             self.b + (target.b - self.b) * t,
