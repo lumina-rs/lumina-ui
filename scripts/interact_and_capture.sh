@@ -240,11 +240,11 @@ fi
 
 # Build
 echo "Building example: $EXAMPLE${FEATURES:+ (features: $FEATURES)}..." >&2
-cargo build --release --example "$EXAMPLE" "${FEATURE_ARGS[@]}" 2>&1 | tail -1 >&2
+cargo build --release --example "$EXAMPLE" ${FEATURES:+--features "$FEATURES"} 2>&1 | tail -1 >&2
 
 # Launch
 echo "Launching: $EXAMPLE" >&2
-cargo run --release --example "$EXAMPLE" "${FEATURE_ARGS[@]}" &>/dev/null &
+cargo run --release --example "$EXAMPLE" ${FEATURES:+--features "$FEATURES"} &>/dev/null &
 PID=$!
 
 # Wait for window
