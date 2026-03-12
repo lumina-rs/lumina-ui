@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "lumina": {
+      "command": "cargo",
+      "args": ["run", "--features", "mcp", "--bin", "lumina-mcp"],
+      "cwd": "/Users/you/Dev/lumina-devtools"
+    }
+  }
+}

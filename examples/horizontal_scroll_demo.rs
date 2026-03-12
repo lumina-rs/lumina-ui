@@ -41,6 +41,9 @@ struct App {
     engine: Engine,
     view_tree: Option<ViewTree>,
 
+    #[cfg(feature = "devtools")]
+    devtools: Option<lumina_devtools::DevToolsServer>,
+
     // Scroll controller for horizontal scrolling
     scroll: ScrollController,
 
@@ -55,6 +58,10 @@ impl App {
             renderer: None,
             engine: Engine::new(240),
             view_tree: None,
+
+            #[cfg(feature = "devtools")]
+            devtools: None,
+
             scroll: ScrollController::horizontal(VIEWPORT_WIDTH, CONTENT_WIDTH),
             start_time: Instant::now(),
         }
@@ -177,6 +184,16 @@ impl ApplicationHandler for App {
         self.window = Some(window);
         self.renderer = Some(renderer);
         self.start_time = Instant::now();
+
+        #[cfg(feature = "devtools")]
+        {
+            let mut dt = lumina_devtools::DevToolsServer::new(9229);
+            match dt.start_with_tracing() {
+                Ok(()) => self.devtools = Some(dt),
+                Err(e) => eprintln!("Failed to start devtools server: {e}"),
+            }
+        }
+
         self.rebuild_ui();
 
         println!("Horizontal Scroll Demo - Use mouse wheel or Left/Right arrows, Q to quit");
@@ -247,6 +264,11 @@ impl ApplicationHandler for App {
                     .frame(clear_color, time)
                     .map(|frame| frame.animated_clipped_view_tree(tree, alpha).present());
 
+                #[cfg(feature = "devtools")]
+                if let (Some(dt), Some(tree)) = (&self.devtools, &self.view_tree) {
+                    dt.tick(tree, self.renderer.as_mut());
+                }
+
                 if let Some(window) = &self.window {
                     window.request_redraw();
                 }
@@ -264,6 +286,7 @@ impl ApplicationHandler for App {
 }
 
 fn main() {
+    #[cfg(not(feature = "devtools"))]
     env_logger::init();
     let event_loop = EventLoop::new().expect("Failed to create event loop");
     event_loop.set_control_flow(ControlFlow::Poll);

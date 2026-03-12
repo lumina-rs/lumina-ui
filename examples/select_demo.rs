@@ -100,6 +100,9 @@ struct App {
     engine: Engine,
     view_tree: Option<ViewTree>,
 
+    #[cfg(feature = "devtools")]
+    devtools: Option<lumina_devtools::DevToolsServer>,
+
     dark_mode: Signal<bool>,
     manual_theme_override: Signal<bool>,
     last_system_dark: bool,
@@ -125,6 +128,9 @@ impl App {
             renderer: None,
             engine: Engine::new(240),
             view_tree: None,
+
+            #[cfg(feature = "devtools")]
+            devtools: None,
 
             dark_mode: Signal::new(ColorScheme::detect().is_dark()),
             manual_theme_override: Signal::new(false),
@@ -437,6 +443,16 @@ impl ApplicationHandler for App {
         self.window = Some(window);
         self.renderer = Some(renderer);
         self.start_time = Instant::now();
+
+        #[cfg(feature = "devtools")]
+        {
+            let mut dt = lumina_devtools::DevToolsServer::new(9229);
+            match dt.start_with_tracing() {
+                Ok(()) => self.devtools = Some(dt),
+                Err(e) => eprintln!("Failed to start devtools server: {e}"),
+            }
+        }
+
         self.rebuild_ui();
 
         println!("Select Theme Playground");
@@ -523,6 +539,11 @@ impl ApplicationHandler for App {
                     Ok(Ok(_)) => {}
                     Ok(Err(e)) => eprintln!("Render error: {e}"),
                     Err(e) => eprintln!("Frame error: {e}"),
+                }
+
+                #[cfg(feature = "devtools")]
+                if let (Some(dt), Some(tree)) = (&self.devtools, &self.view_tree) {
+                    dt.tick(tree, self.renderer.as_mut());
                 }
 
                 if let Some(window) = &self.window {
