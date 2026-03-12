@@ -7,6 +7,7 @@
 //! - Tree View: collapsible hierarchical list
 //! - Color Picker: 2D saturation-value area with hue bar
 //! - Menu: standalone menus, menu bar with dropdown menus, and context menus
+//! - Form Controls: toggle, radio group, progress, text area, number input
 //!
 //! # Running
 //!
@@ -23,7 +24,8 @@ use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{DefaultTheme, FrostedTheme, ObsidianTheme, Theme};
 use lumina_ui::widgets::{
     button, color_picker, menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator,
-    select, select_static, tabs, toast, tree_view, ButtonVariant, ToastVariant, TreeNode,
+    number_input, progress_bar, radio_group, select, select_static, spinner, tabs, text_area,
+    toast, toggle, tree_view, ButtonVariant, TextFieldState, ToastVariant, TreeNode,
 };
 use lumina_ui::Hsv;
 use lumina_ui::ContextMenu;
@@ -90,6 +92,16 @@ struct App {
     tree_selected: Signal<Option<u64>>,
     toast_shown: Signal<Option<ToastVariant>>,
 
+    // Form Controls state
+    toggle_wifi: Signal<bool>,
+    toggle_dark: Signal<bool>,
+    toggle_notifications: Signal<bool>,
+    radio_selection: Signal<usize>,
+    progress_value: Signal<f32>,
+    text_area_state: TextFieldState,
+    number_value: Signal<f32>,
+    number_quantity: Signal<f32>,
+
     // Rebuild tracking
     start_time: Instant,
     needs_rebuild: bool,
@@ -125,6 +137,15 @@ impl App {
             }),
             tree_selected: Signal::new(None),
             toast_shown: Signal::new(None),
+
+            toggle_wifi: Signal::new(true),
+            toggle_dark: Signal::new(false),
+            toggle_notifications: Signal::new(true),
+            radio_selection: Signal::new(0),
+            progress_value: Signal::new(0.65),
+            text_area_state: TextFieldState::new("Hello, world!\nThis is a multi-line text area.\n\nType here to edit."),
+            number_value: Signal::new(42.0),
+            number_quantity: Signal::new(1.0),
 
             start_time: Instant::now(),
             needs_rebuild: false,
@@ -173,7 +194,7 @@ impl App {
 
         // Tab bar — using the actual tabs widget with Signal binding
         let tab_bar = tabs(
-            &["Tabs & Select", "Toast", "Tree View", "Color Picker", "Menu"],
+            &["Tabs & Select", "Toast", "Tree View", "Color Picker", "Menu", "Form Controls"],
             &self.active_tab,
         )
         .theme(&*theme)
@@ -186,6 +207,7 @@ impl App {
             2 => self.build_tree_panel(&*theme),
             3 => self.build_color_picker_panel(&*theme),
             4 => self.build_menu_panel(&*theme),
+            5 => self.build_form_controls_panel(&*theme),
             _ => View::new(),
         };
 
@@ -702,6 +724,256 @@ impl App {
         .build()
     }
 
+    fn build_form_controls_panel(&self, theme: &dyn Theme) -> View {
+        let tc = theme.colors();
+
+        // --- Toggle section ---
+        let toggle_label = label("Toggle / Switch")
+            .font_size(16.0)
+            .color(tc.text)
+            .build();
+
+        let toggle_wifi = toggle(self.toggle_wifi.get_untracked(), "Wi-Fi")
+            .theme(theme)
+            .build()
+            .on_click({
+                let sig = self.toggle_wifi.clone();
+                move |_: &PointerEvent| {
+                    sig.update(|v| *v = !*v);
+                    EventResult::Consume
+                }
+            });
+
+        let toggle_dark = toggle(self.toggle_dark.get_untracked(), "Dark Mode")
+            .theme(theme)
+            .build()
+            .on_click({
+                let sig = self.toggle_dark.clone();
+                move |_: &PointerEvent| {
+                    sig.update(|v| *v = !*v);
+                    EventResult::Consume
+                }
+            });
+
+        let toggle_notif = toggle(self.toggle_notifications.get_untracked(), "Notifications")
+            .theme(theme)
+            .build()
+            .on_click({
+                let sig = self.toggle_notifications.clone();
+                move |_: &PointerEvent| {
+                    sig.update(|v| *v = !*v);
+                    EventResult::Consume
+                }
+            });
+
+        let toggle_disabled = toggle(false, "Disabled")
+            .theme(theme)
+            .disabled(true)
+            .build();
+
+        let toggle_section = vstack([
+            toggle_label,
+            hstack([toggle_wifi, toggle_dark, toggle_notif, toggle_disabled])
+                .gap(24.0)
+                .build(),
+        ])
+        .gap(8.0)
+        .build();
+
+        // --- Radio Group section ---
+        let radio_label = label("Radio Group")
+            .font_size(16.0)
+            .color(tc.text)
+            .build();
+
+        let radio_sel = self.radio_selection.get_untracked();
+        let radio_vertical = radio_group(
+            &["Small", "Medium", "Large"],
+            radio_sel,
+        )
+        .theme(theme)
+        .build()
+        .on_click({
+            let sig = self.radio_selection.clone();
+            move |_: &PointerEvent| {
+                // Cycle through options for demo (real usage would use on_select)
+                sig.update(|v| *v = (*v + 1) % 3);
+                EventResult::Consume
+            }
+        });
+
+        let radio_horizontal = radio_group(
+            &["Option A", "Option B", "Option C"],
+            1,
+        )
+        .horizontal()
+        .theme(theme)
+        .build();
+
+        let radio_section = vstack([
+            radio_label,
+            hstack([
+                vstack([
+                    label("Vertical:").font_size(12.0).color(tc.text_secondary).build(),
+                    radio_vertical,
+                ]).gap(4.0).build(),
+                vstack([
+                    label("Horizontal:").font_size(12.0).color(tc.text_secondary).build(),
+                    radio_horizontal,
+                ]).gap(4.0).build(),
+            ]).gap(32.0).build(),
+        ])
+        .gap(8.0)
+        .build();
+
+        // --- Progress section ---
+        let progress_label = label("Progress Indicators")
+            .font_size(16.0)
+            .color(tc.text)
+            .build();
+
+        let pv = self.progress_value.get_untracked();
+        let bar_65 = progress_bar(pv)
+            .theme(theme)
+            .build();
+
+        let bar_full = progress_bar(1.0)
+            .label("Complete")
+            .theme(theme)
+            .build();
+
+        let bar_empty = progress_bar(0.0)
+            .label("Not started")
+            .theme(theme)
+            .build();
+
+        let loading = spinner()
+            .theme(theme)
+            .build();
+
+        // Buttons to change progress
+        let inc_btn = button("+10%")
+            .variant(ButtonVariant::Secondary)
+            .theme(theme)
+            .build()
+            .on_click({
+                let pv = self.progress_value.clone();
+                move |_: &PointerEvent| {
+                    pv.update(|v| *v = (*v + 0.1).min(1.0));
+                    EventResult::Consume
+                }
+            });
+
+        let dec_btn = button("-10%")
+            .variant(ButtonVariant::Secondary)
+            .theme(theme)
+            .build()
+            .on_click({
+                let pv = self.progress_value.clone();
+                move |_: &PointerEvent| {
+                    pv.update(|v| *v = (*v - 0.1).max(0.0));
+                    EventResult::Consume
+                }
+            });
+
+        let progress_section = vstack([
+            progress_label,
+            bar_65,
+            hstack([bar_empty, bar_full]).gap(12.0).build(),
+            hstack([
+                label("Spinner:").font_size(12.0).color(tc.text_secondary).build(),
+                loading,
+                spacer().into(),
+                dec_btn,
+                inc_btn,
+            ]).gap(8.0).build(),
+        ])
+        .gap(8.0)
+        .build();
+
+        // --- Text Area section ---
+        let textarea_label = label("Text Area")
+            .font_size(16.0)
+            .color(tc.text)
+            .build();
+
+        let area = text_area(&self.text_area_state)
+            .key("demo-textarea")
+            .rows(5)
+            .placeholder("Type something...")
+            .theme(theme)
+            .build();
+
+        let char_count = self.text_area_state.get().len();
+        let line_count = self.text_area_state.get().matches('\n').count() + 1;
+        let area_info = label(&format!("{} chars, {} lines", char_count, line_count))
+            .font_size(12.0)
+            .color(tc.text_secondary)
+            .build();
+
+        let textarea_section = vstack([textarea_label, area, area_info])
+            .gap(8.0)
+            .build();
+
+        // --- Number Input section ---
+        let number_label = label("Number Input")
+            .font_size(16.0)
+            .color(tc.text)
+            .build();
+
+        let num_temp = number_input(&self.number_value)
+            .key("temperature")
+            .range(-40.0, 120.0)
+            .step(0.5)
+            .precision(1)
+            .theme(theme)
+            .build();
+
+        let num_qty = number_input(&self.number_quantity)
+            .key("quantity")
+            .range(1.0, 99.0)
+            .step(1.0)
+            .precision(0)
+            .theme(theme)
+            .build();
+
+        let num_disabled = number_input(&Signal::new(50.0))
+            .key("disabled-num")
+            .disabled(true)
+            .theme(theme)
+            .build();
+
+        let number_section = vstack([
+            number_label,
+            hstack([
+                vstack([
+                    label("Temperature (°F):").font_size(12.0).color(tc.text_secondary).build(),
+                    num_temp,
+                ]).gap(4.0).build(),
+                vstack([
+                    label("Quantity:").font_size(12.0).color(tc.text_secondary).build(),
+                    num_qty,
+                ]).gap(4.0).build(),
+                vstack([
+                    label("Disabled:").font_size(12.0).color(tc.text_secondary).build(),
+                    num_disabled,
+                ]).gap(4.0).build(),
+            ]).gap(16.0).build(),
+        ])
+        .gap(8.0)
+        .build();
+
+        vstack([
+            toggle_section,
+            radio_section,
+            progress_section,
+            textarea_section,
+            number_section,
+        ])
+        .gap(24.0)
+        .build()
+    }
+
     fn rebuild_ui(&mut self) {
         let view = self.build_ui();
 
@@ -740,21 +1012,41 @@ impl App {
         let toast_v = self.toast_shown.get_untracked();
         let hsv = self.picker_hsv.get_untracked();
 
+        // Form controls state
+        let toggle_w = self.toggle_wifi.get_untracked();
+        let toggle_d = self.toggle_dark.get_untracked();
+        let toggle_n = self.toggle_notifications.get_untracked();
+        let radio_s = self.radio_selection.get_untracked();
+        let prog_v = (self.progress_value.get_untracked() * 1000.0) as u32;
+        let ta_rev = self.text_area_state.get().len();
+        let num_v = (self.number_value.get_untracked() * 100.0) as i64;
+        let num_q = (self.number_quantity.get_untracked() * 100.0) as i64;
+
         // Encode state into comparable bits
         let toast_key = toast_v.is_some();
         let hsl_bits = ((hsv.h * 10.0) as u64) << 20
             | ((hsv.s * 1000.0) as u64) << 10
             | (hsv.v * 1000.0) as u64;
 
+        // Pack form controls state
+        let form_bits: u64 = (toggle_w as u64)
+            | ((toggle_d as u64) << 1)
+            | ((toggle_n as u64) << 2)
+            | ((radio_s as u64) << 3)
+            | ((prog_v as u64) << 6)
+            | ((ta_rev as u64) << 16)
+            | ((num_v as u64) << 32)
+            | ((num_q as u64) << 48);
+
         use std::cell::Cell;
         thread_local! {
-            static LAST: Cell<(usize, Option<usize>, Option<usize>, bool, bool, usize, Option<u64>, usize, bool, u64)> =
-                Cell::new((999, None, None, false, false, 999, None, 999, false, 0));
+            static LAST: Cell<(usize, Option<usize>, Option<usize>, bool, bool, usize, Option<u64>, usize, bool, u64, u64)> =
+                Cell::new((999, None, None, false, false, 999, None, 999, false, 0, 0));
         }
 
         LAST.with(|last| {
             let prev = last.get();
-            let curr = (tab, size, color_sel, size_open, color_open, theme_idx, tree_sel, tree_exp_len, toast_key, hsl_bits);
+            let curr = (tab, size, color_sel, size_open, color_open, theme_idx, tree_sel, tree_exp_len, toast_key, hsl_bits, form_bits);
             if prev != curr {
                 last.set(curr);
                 self.needs_rebuild = true;
@@ -799,7 +1091,7 @@ impl ApplicationHandler for App {
         println!("Controls:");
         println!("  Click tabs/buttons to interact");
         println!("  D: Cycle themes (Default → Frosted → Obsidian)");
-        println!("  1-5: Switch tab panels");
+        println!("  1-6: Switch tab panels");
         println!("  Q/Escape: Quit");
     }
 
@@ -839,6 +1131,9 @@ impl ApplicationHandler for App {
                     }
                     PhysicalKey::Code(KeyCode::Digit5) => {
                         self.active_tab.set(4);
+                    }
+                    PhysicalKey::Code(KeyCode::Digit6) => {
+                        self.active_tab.set(5);
                     }
                     _ => {}
                 }
