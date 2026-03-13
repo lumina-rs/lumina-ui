@@ -1144,6 +1144,38 @@ impl Default for RadioTheme {
     }
 }
 
+/// Visual style of the indeterminate spinner.
+///
+/// Different platforms use fundamentally different spinner shapes:
+/// - macOS/iOS: discrete fading dots arranged in a circle
+/// - Material/Windows/web: a partial arc that rotates continuously
+///
+/// This enum lets themes select the appropriate idiom.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SpinnerStyle {
+    /// Discrete dots arranged in a circle with a fading trail (macOS/iOS).
+    Dots {
+        /// Number of dots. Default: 8.
+        count: usize,
+    },
+    /// Continuous arc that rotates (Material/Windows/web).
+    ///
+    /// Uses Lumina's `Shape::arc` SDF for crisp, anti-aliased rendering.
+    Arc {
+        /// Arc sweep as a fraction of the full circle (0.0–1.0). Default: 0.75.
+        sweep: f32,
+        /// When true, the arc fades from full opacity at the leading edge
+        /// to transparent at the trailing edge.
+        gradient: bool,
+    },
+}
+
+impl Default for SpinnerStyle {
+    fn default() -> Self {
+        Self::Dots { count: 8 }
+    }
+}
+
 /// Progress bar and spinner widget theme configuration.
 #[derive(Debug, Clone)]
 pub struct ProgressTheme {
@@ -1157,10 +1189,13 @@ pub struct ProgressTheme {
     pub fill_color: Option<Color>,
     /// Spinner diameter.
     pub spinner_size: f32,
-    /// Spinner stroke width.
+    /// Spinner stroke width (dot diameter for [`SpinnerStyle::Dots`],
+    /// ring thickness for [`SpinnerStyle::Arc`]).
     pub spinner_stroke_width: f32,
     /// Spinner color.
     pub spinner_color: Option<Color>,
+    /// Spinner visual style.
+    pub spinner_style: SpinnerStyle,
 }
 
 impl Default for ProgressTheme {
@@ -1173,6 +1208,7 @@ impl Default for ProgressTheme {
             spinner_size: 24.0,
             spinner_stroke_width: 3.0,
             spinner_color: None, // Falls back to theme.colors.primary
+            spinner_style: SpinnerStyle::default(),
         }
     }
 }

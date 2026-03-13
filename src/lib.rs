@@ -86,7 +86,8 @@ pub mod theme;
 pub use theme::{
     frosted_palette, obsidian_palette, system_font_family, tonal_surface,
     ButtonOrder, ControlPlacement, ControlShape, Density, ElevationStyle, FocusIndicatorStyle,
-    InteractionFeedback, MotionProfile, ScrollOverscroll, SeparatorStyle, TextFieldVariant, TypeScale,
+    InteractionFeedback, MotionProfile, ScrollOverscroll, SeparatorStyle, SpinnerStyle,
+    TextFieldVariant, TypeScale,
     FrostedTheme, ObsidianTheme, ThemeContext,
 };
 #[cfg(feature = "overlays")]

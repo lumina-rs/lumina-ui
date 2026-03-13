@@ -22,12 +22,12 @@
 //!     .build();
 //! ```
 
-use lumina::{Color, Position, Style, View};
+use lumina::{Color, Position, Shape, Style, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
+use crate::theme::{FrostedTheme, ObsidianTheme, SpinnerStyle, Theme};
 
 // =============================================================================
 // Theme Colors Snapshot
@@ -46,6 +46,7 @@ struct ProgressThemeColors {
     spinner_color: Color,
     spinner_size: f32,
     spinner_stroke_width: f32,
+    spinner_style: SpinnerStyle,
 
     // Platform
     density_scale: f32,
@@ -64,6 +65,7 @@ impl ProgressThemeColors {
             spinner_color: p.spinner_color.unwrap_or(colors.primary),
             spinner_size: p.spinner_size,
             spinner_stroke_width: p.spinner_stroke_width,
+            spinner_style: p.spinner_style,
             density_scale: theme.density().scale,
         }
     }
@@ -234,37 +236,16 @@ impl Spinner {
     pub fn build(self) -> View {
         let tc = &self.colors;
         let size = self.size.unwrap_or(tc.spinner_size);
-        let dot_diameter = tc.spinner_stroke_width;
-        let dot_count = 8;
+        let stroke = tc.spinner_stroke_width;
 
-        let mut children = Vec::with_capacity(dot_count);
-
-        // Rotation: shift which dot is brightest based on time.
-        // 1 revolution per second, discretized to dot_count steps.
-        let step_offset = ((self.time * dot_count as f32) as usize) % dot_count;
-
-        for i in 0..dot_count {
-            let angle = (i as f32) * std::f32::consts::TAU / dot_count as f32;
-            let radius = (size - dot_diameter) / 2.0;
-            let cx = size / 2.0 + angle.cos() * radius - dot_diameter / 2.0;
-            let cy = size / 2.0 + angle.sin() * radius - dot_diameter / 2.0;
-            // Fading trail: the "leading" dot is brightest, trailing dots fade out.
-            // step_offset determines which dot is currently brightest.
-            let trail_pos = (i + dot_count - step_offset) % dot_count;
-            let opacity = 0.15 + 0.85 * ((dot_count - trail_pos) as f32 / dot_count as f32);
-
-            let dot = View::new().style(
-                Style::new()
-                    .position(Position::Absolute)
-                    .left(cx)
-                    .top(cy)
-                    .size(dot_diameter, dot_diameter)
-                    .corner_radius(dot_diameter / 2.0)
-                    .background(tc.spinner_color.with_alpha(opacity))
-                    .pointer_events(false),
-            );
-            children.push(dot);
-        }
+        let children = match tc.spinner_style {
+            SpinnerStyle::Dots { count } => {
+                build_dots_spinner(size, stroke, count, self.time, tc.spinner_color)
+            }
+            SpinnerStyle::Arc { sweep, gradient } => {
+                build_arc_spinner(size, stroke, sweep, gradient, self.time, tc.spinner_color)
+            }
+        };
 
         // Container
         let container = View::new()
@@ -290,6 +271,73 @@ impl From<Spinner> for View {
     fn from(spinner: Spinner) -> Self {
         spinner.build()
     }
+}
+
+// =============================================================================
+// Spinner Style Implementations
+// =============================================================================
+
+/// Build discrete dots in a circle with a fading trail (macOS/iOS style).
+fn build_dots_spinner(size: f32, dot_diameter: f32, count: usize, time: f32, color: Color) -> Vec<View> {
+    let mut children = Vec::with_capacity(count);
+    let step_offset = ((time * count as f32) as usize) % count;
+
+    for i in 0..count {
+        let angle = (i as f32) * std::f32::consts::TAU / count as f32;
+        let radius = (size - dot_diameter) / 2.0;
+        let cx = size / 2.0 + angle.cos() * radius - dot_diameter / 2.0;
+        let cy = size / 2.0 + angle.sin() * radius - dot_diameter / 2.0;
+
+        let trail_pos = (i + count - step_offset) % count;
+        let opacity = 0.15 + 0.85 * ((count - trail_pos) as f32 / count as f32);
+
+        children.push(View::new().style(
+            Style::new()
+                .position(Position::Absolute)
+                .left(cx)
+                .top(cy)
+                .size(dot_diameter, dot_diameter)
+                .corner_radius(dot_diameter / 2.0)
+                .background(color.with_alpha(opacity))
+                .pointer_events(false),
+        ));
+    }
+    children
+}
+
+/// Build a continuous arc that rotates (Material/Windows style).
+///
+/// Uses Lumina's `Shape::arc` SDF for crisp, anti-aliased rendering.
+/// When `gradient` is true, the arc fades from full opacity at the leading
+/// edge to transparent at the trailing edge.
+fn build_arc_spinner(size: f32, stroke: f32, sweep: f32, gradient: bool, time: f32, color: Color) -> Vec<View> {
+    let sweep = sweep.clamp(0.1, 1.0);
+    let tau = std::f32::consts::TAU;
+
+    // Rotation: 1 revolution per second, clockwise from top.
+    let start_angle = time * tau;
+    let sweep_angle = sweep * tau;
+
+    // Ring thickness as normalized radii: outer = 1.0, inner sized for stroke.
+    let inner = (1.0 - stroke / (size / 2.0)).max(0.0);
+
+    let mut style = Style::new()
+        .size(size, size)
+        .shape(Shape::arc(start_angle, sweep_angle, inner, 1.0))
+        .pointer_events(false);
+
+    if gradient {
+        // Gradient aligned to the arc's sweep direction.
+        // Leading edge (end of sweep) is full color, trailing (start) is transparent.
+        let mid_angle = start_angle + sweep_angle / 2.0;
+        style = style
+            .gradient(color.with_alpha(0.0), color)
+            .gradient_angle(mid_angle);
+    } else {
+        style = style.background(color);
+    }
+
+    vec![View::new().style(style)]
 }
 
 // =============================================================================
