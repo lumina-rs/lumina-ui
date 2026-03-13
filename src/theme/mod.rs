@@ -960,6 +960,11 @@ pub struct TextInputTheme {
     pub cursor_blink_ms: u64,
     /// Font size.
     pub font_size: f32,
+    /// Line height multiplier for multi-line text areas.
+    /// `None` falls back to `TypeScale::line_height` (default 1.4).
+    pub line_height_multiplier: Option<f32>,
+    /// Width of number input stepper buttons.
+    pub stepper_width: f32,
 }
 
 impl Default for TextInputTheme {
@@ -980,6 +985,8 @@ impl Default for TextInputTheme {
             cursor_width: 2.0,
             cursor_blink_ms: 530,
             font_size: 14.0,
+            line_height_multiplier: None,
+            stepper_width: 32.0,
         }
     }
 }
@@ -1049,6 +1056,24 @@ pub struct ToggleTheme {
     pub knob_color: Option<Color>,
     /// Track hover overlay color when off.
     pub off_hover_color: Option<Color>,
+    /// Track hover color when on. `None` = auto-darken `on_color * 0.9`.
+    pub on_hover_color: Option<Color>,
+    /// Knob shadow blur radius. `0.0` disables the shadow entirely.
+    pub knob_shadow_softness: f32,
+    /// Knob shadow color.
+    pub knob_shadow_color: Color,
+    /// Knob shadow offset `[x, y]`.
+    pub knob_shadow_offset: [f32; 2],
+    /// Track corner radius. `None` = pill shape (`height / 2`).
+    pub track_radius: Option<f32>,
+    /// Knob corner radius. `None` = circle (`knob_size / 2`).
+    pub knob_radius: Option<f32>,
+    /// Track border width. `0.0` = no border.
+    pub track_border_width: f32,
+    /// Track border color when off (e.g. Windows 11 toggle border).
+    pub off_border_color: Option<Color>,
+    /// Track border color when on.
+    pub on_border_color: Option<Color>,
 }
 
 impl Default for ToggleTheme {
@@ -1064,6 +1089,15 @@ impl Default for ToggleTheme {
             off_color: None,   // Falls back to theme.colors.border
             knob_color: None,  // Falls back to Color::WHITE
             off_hover_color: None,
+            on_hover_color: None,
+            knob_shadow_softness: 4.0,
+            knob_shadow_color: Color::from_linear_rgba(0.0, 0.0, 0.0, 0.15),
+            knob_shadow_offset: [0.0, 1.0],
+            track_radius: None,
+            knob_radius: None,
+            track_border_width: 0.0,
+            off_border_color: None,
+            on_border_color: None,
         }
     }
 }

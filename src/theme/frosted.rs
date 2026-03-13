@@ -336,6 +336,11 @@ impl FrostedTheme {
 
         // Toggle, Radio, Progress
         theme.toggle.on_color = Some(accent);
+        theme.toggle.on_hover_color = Some(Color::from_linear_rgb(
+            accent.r * 0.9,
+            accent.g * 0.9,
+            accent.b * 0.9,
+        ));
         theme.radio.checked_border = Some(accent);
         theme.radio.dot_color = Some(accent);
         theme.progress.fill_color = Some(accent);

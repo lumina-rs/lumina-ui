@@ -46,6 +46,9 @@ struct ProgressThemeColors {
     spinner_color: Color,
     spinner_size: f32,
     spinner_stroke_width: f32,
+
+    // Platform
+    density_scale: f32,
 }
 
 impl ProgressThemeColors {
@@ -61,6 +64,7 @@ impl ProgressThemeColors {
             spinner_color: p.spinner_color.unwrap_or(colors.primary),
             spinner_size: p.spinner_size,
             spinner_stroke_width: p.spinner_stroke_width,
+            density_scale: theme.density().scale,
         }
     }
 }
@@ -113,6 +117,9 @@ impl ProgressBar {
     pub fn build(self) -> View {
         let tc = &self.colors;
         let value = self.value.clamp(0.0, 1.0);
+        let density = tc.density_scale;
+        let bar_height = tc.bar_height * density;
+        let bar_radius = tc.bar_radius * density;
 
         // Fill bar (percentage-based width)
         let fill = View::new().style(
@@ -120,7 +127,7 @@ impl ProgressBar {
                 .width_percent(value * 100.0)
                 .height_percent(100.0)
                 .background(tc.fill_color)
-                .corner_radius(tc.bar_radius)
+                .corner_radius(bar_radius)
                 .pointer_events(false),
         );
 
@@ -129,9 +136,9 @@ impl ProgressBar {
             .style(
                 Style::new()
                     .width_percent(100.0)
-                    .height(tc.bar_height)
+                    .height(bar_height)
                     .background(tc.track_color)
-                    .corner_radius(tc.bar_radius),
+                    .corner_radius(bar_radius),
             )
             .child(fill);
 
@@ -226,8 +233,9 @@ impl Spinner {
     /// Builds the spinner `View`.
     pub fn build(self) -> View {
         let tc = &self.colors;
-        let size = self.size.unwrap_or(tc.spinner_size);
-        let dot_diameter = tc.spinner_stroke_width;
+        let density = tc.density_scale;
+        let size = self.size.unwrap_or(tc.spinner_size) * density;
+        let dot_diameter = tc.spinner_stroke_width * density;
         let dot_count = 8;
 
         let mut children = Vec::with_capacity(dot_count);

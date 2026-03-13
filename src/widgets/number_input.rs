@@ -92,7 +92,7 @@ impl NumberInputThemeData {
             stepper_color: colors.text_secondary,
             stepper_hover_color: colors.primary,
             stepper_disabled_color: colors.disabled,
-            stepper_width: 32.0,
+            stepper_width: ti.stepper_width,
             separator_color: ti.border_color.unwrap_or(colors.disabled),
 
             text_field_variant: theme.text_field_variant(),
@@ -503,7 +503,7 @@ impl NumberInput {
         #[cfg(feature = "a11y")]
         {
             input_view = input_view
-                .role(Role::Slider)
+                .role(Role::TextField)
                 .label(&format!("{}", display_text))
                 .a11y_disabled(disabled);
         }

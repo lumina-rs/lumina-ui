@@ -345,6 +345,11 @@ impl ObsidianTheme {
 
         // Toggle, Radio, Progress
         theme.toggle.on_color = Some(accent);
+        theme.toggle.on_hover_color = Some(Color::from_linear_rgb(
+            (accent.r * 1.15).min(1.0),
+            (accent.g * 1.15).min(1.0),
+            (accent.b * 1.15).min(1.0),
+        ));
         theme.radio.checked_border = Some(accent);
         theme.radio.dot_color = Some(accent);
         theme.progress.fill_color = Some(accent);

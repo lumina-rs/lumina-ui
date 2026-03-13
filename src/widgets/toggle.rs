@@ -56,6 +56,16 @@ struct ToggleThemeColors {
 
     // Knob
     knob_color: Color,
+    knob_shadow_softness: f32,
+    knob_shadow_color: Color,
+    knob_shadow_offset: [f32; 2],
+    knob_radius: Option<f32>,
+
+    // Track shape
+    track_radius: Option<f32>,
+    track_border_width: f32,
+    off_border_color: Option<Color>,
+    on_border_color: Option<Color>,
 
     // Label
     text_primary: Color,
@@ -100,12 +110,22 @@ impl ToggleThemeColors {
             off_hover_color: tg
                 .off_hover_color
                 .unwrap_or(colors.hover_overlay),
-            on_hover_color: Color::from_linear_rgb(
-                on_color.r * 0.9,
-                on_color.g * 0.9,
-                on_color.b * 0.9,
-            ),
+            on_hover_color: tg.on_hover_color.unwrap_or_else(|| {
+                Color::from_linear_rgb(
+                    on_color.r * 0.9,
+                    on_color.g * 0.9,
+                    on_color.b * 0.9,
+                )
+            }),
             knob_color: tg.knob_color.unwrap_or(Color::WHITE),
+            knob_shadow_softness: tg.knob_shadow_softness,
+            knob_shadow_color: tg.knob_shadow_color,
+            knob_shadow_offset: tg.knob_shadow_offset,
+            knob_radius: tg.knob_radius,
+            track_radius: tg.track_radius,
+            track_border_width: tg.track_border_width,
+            off_border_color: tg.off_border_color,
+            on_border_color: tg.on_border_color,
             text_primary: colors.text,
             text_disabled: colors.text_secondary,
             track_width: tg.track_width,
@@ -218,15 +238,23 @@ impl Toggle {
         };
 
         // Build knob (absolute-positioned circle inside track)
-        let knob_style = Style::new()
+        let knob_cr = tc.knob_radius.unwrap_or(ks / 2.0);
+        let mut knob_style = Style::new()
             .position(Position::Absolute)
             .size(ks, ks)
             .left(inset)
             .top(inset)
-            .corner_radius(ks / 2.0)
+            .corner_radius(knob_cr)
             .background(knob_bg)
-            .shadow(4.0, Color::from_linear_rgba(0.0, 0.0, 0.0, 0.15), [0.0, 1.0])
             .pointer_events(false);
+
+        if tc.knob_shadow_softness > 0.0 {
+            knob_style = knob_style.shadow(
+                tc.knob_shadow_softness,
+                tc.knob_shadow_color,
+                tc.knob_shadow_offset,
+            );
+        }
 
         let knob_key_str = toggle_knob_key(&self.label);
 
@@ -246,10 +274,20 @@ impl Toggle {
             .selected_transition(Transition::response(tc.spring_response, tc.spring_damping));
 
         // Build track
-        let track_style = Style::new()
+        let track_cr = tc.track_radius.unwrap_or(th / 2.0);
+        let mut track_style = Style::new()
             .size(tw, th)
-            .corner_radius(th / 2.0)
+            .corner_radius(track_cr)
             .background(track_bg);
+
+        if tc.track_border_width > 0.0 {
+            let border_color = if enabled {
+                tc.on_border_color.unwrap_or(Color::TRANSPARENT)
+            } else {
+                tc.off_border_color.unwrap_or(Color::TRANSPARENT)
+            };
+            track_style = track_style.border(tc.track_border_width, border_color);
+        }
 
         let mut track = View::new().style(track_style).child(knob);
 
@@ -348,7 +386,7 @@ impl Toggle {
                         .top(-offset)
                         .left(-offset)
                         .size(tw + offset * 2.0, th + offset * 2.0)
-                        .corner_radius(th / 2.0 + offset)
+                        .corner_radius(track_cr + offset)
                         .border(tc.focus_width, tc.focus_color)
                         .background(Color::TRANSPARENT)
                 }

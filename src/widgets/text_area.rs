@@ -94,7 +94,7 @@ impl TextAreaThemeData {
             selection_color: ti.selection_color.unwrap_or(colors.selection),
             selection_text_color: ti.text_color.unwrap_or(colors.text),
             font_size: ti.font_size,
-            line_height: ti.font_size * 1.5,
+            line_height: ti.font_size * ti.line_height_multiplier.unwrap_or(theme.type_scale().line_height),
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
             font_family: theme.font_family().to_string(),
