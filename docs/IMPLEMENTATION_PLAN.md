@@ -317,10 +317,10 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 - [x] Arbitrary nesting depth (recursive Menu building)
 - [x] Submenus receive close_signal for Left arrow / Escape keyboard dismissal
 
-**Blocked on Lumina — hover delays:**
-Hover-to-open (~200ms) and hover-to-close (~300ms with triangular safe zone) require a timer/deferred-callback mechanism. Lumina's `on_mouse_enter` fires synchronously and returns `EventResult` — there is no way to schedule a callback after a delay from inside an event handler. Needs a Lumina-level timer API or integration with the animation tick loop.
-- [ ] Hover-to-open with delay (~200ms) to prevent flicker
-- [ ] Hover-to-close with delay (~300ms) — triangular "safe zone"
+**Hover Delays:**
+- [x] Hover-to-open with delay (~200ms) to prevent flicker
+- [x] Hover-to-close with delay (~300ms) with safe-zone check
+- Uses Lumina's `TimerHandle` API (`schedule`/`cancel`). Ambient timer via `lumina_ui::set_timer()` — all menus pick it up automatically. Also works with explicit `.timer(handle)` per-widget.
 
 **MenuBar Widget:**
 - [x] `menu_bar(menus)` — arranges menu titles with click-to-open dropdowns

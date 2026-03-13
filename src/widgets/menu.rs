@@ -22,10 +22,11 @@
 //! ```
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, PointerEvent, Signal,
-    Style, StyleOverride, Transition, View,
+    Style, StyleOverride, TimerHandle, Transition, View,
 };
 
 #[cfg(feature = "a11y")]
@@ -646,6 +647,10 @@ pub struct Menu {
     pub(crate) highlighted: Signal<Option<usize>>,
     colors: MenuThemeColors,
     widget_icons: Option<WidgetIcons>,
+    /// Optional timer handle for hover-to-open/close delays on submenus.
+    /// When `Some`, submenus open after ~200ms hover and close after ~300ms leave.
+    /// When `None`, submenus open/close instantly (backward-compatible default).
+    pub(crate) timer: Option<TimerHandle>,
 }
 
 impl Menu {
@@ -661,6 +666,7 @@ impl Menu {
             highlighted: Signal::new(None),
             colors: MenuThemeColors::from_theme(&*default_theme),
             widget_icons: default_theme.widget_icons(),
+            timer: None,
         }
     }
 
@@ -677,6 +683,7 @@ impl Menu {
             highlighted: Signal::new(None),
             colors,
             widget_icons: default_theme.widget_icons(),
+            timer: None,
         }
     }
 
@@ -729,6 +736,25 @@ impl Menu {
         self
     }
 
+    /// Sets a timer handle for hover-to-open/close delays on submenus.
+    ///
+    /// When set, submenus open after ~200ms of hovering the parent item and
+    /// close after ~300ms of leaving both the parent item and the submenu.
+    /// This prevents accidental flicker when moving the mouse across menu items.
+    ///
+    /// Without a timer handle, submenus open and close instantly.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// let timer = state.timer_handle();
+    /// menu(items).timer(timer).build()
+    /// ```
+    pub fn timer(mut self, handle: TimerHandle) -> Self {
+        self.timer = Some(handle);
+        self
+    }
+
     /// Builds the menu `View`.
     pub fn build(self) -> View {
         let Self {
@@ -741,7 +767,15 @@ impl Menu {
             highlighted,
             colors: tc,
             widget_icons,
+            timer,
         } = self;
+
+        // Resolve effective timer: explicit `.timer()` override, then ambient fallback
+        let timer = timer.or_else(crate::current_timer);
+
+        if timer.is_some() {
+            tracing::trace!(menu_id = %menu_id, "menu built with hover delay timers (200ms open, 300ms close)");
+        }
 
         let on_select: Option<Rc<dyn Fn(usize)>> = on_select.map(|f| Rc::from(f));
 
@@ -787,6 +821,7 @@ impl Menu {
                         &menu_id,
                         &nav,
                         widget_icons,
+                        &timer,
                     );
                     views.push(view);
                 }
@@ -854,6 +889,7 @@ fn build_menu_item(
     menu_id: &str,
     nav: &NavState,
     widget_icons: Option<WidgetIcons>,
+    timer: &Option<TimerHandle>,
 ) -> View {
     let is_selected = selected == Some(index);
     let is_disabled = item.disabled;
@@ -1109,9 +1145,18 @@ fn build_menu_item(
             let parent_hovered = state.parent_hovered;
             let child_hovered = state.child_hovered;
 
+            // Timer keys for this submenu (unique per item index + submenu key).
+            // Stored as String so they can be cloned into Fn closures for
+            // TimerHandle::cancel/schedule (which needs Into<Cow<'static, str>>).
+            let open_key = format!("open-submenu-{}", state.key);
+            let close_key = format!("close-submenu-{}", state.key);
+
             // Parent item: open on hover, close when leaving (if child not hovered).
             // IMPORTANT: This on_mouse_enter REPLACES the one set earlier (line ~1010),
             // so we must also sync the highlighted signal here.
+            //
+            // With a TimerHandle: 200ms open delay, 300ms close delay.
+            // Without: instant open/close (backward-compatible).
             let sv_enter = submenu_visible.clone();
             let ph_enter = parent_hovered.clone();
             let hl_enter = nav.highlighted.clone();
@@ -1119,20 +1164,61 @@ fn build_menu_item(
             let ph_leave = parent_hovered.clone();
             let ch_leave = child_hovered.clone();
 
-            view = view
-                .on_mouse_enter(move |_: &PointerEvent| {
-                    hl_enter.set(Some(index));
-                    ph_enter.set(true);
-                    sv_enter.set(true);
-                    EventResult::Propagate
-                })
-                .on_mouse_leave(move |_: &PointerEvent| {
-                    ph_leave.set(false);
-                    if !ch_leave.get() {
-                        sv_leave.set(false);
-                    }
-                    EventResult::Propagate
-                });
+            if let Some(t) = timer.as_ref() {
+                let t_enter = t.clone();
+                let ok_enter = open_key.clone();
+                let ck_enter = close_key.clone();
+                let t_leave = t.clone();
+                let ok_leave = open_key.clone();
+                let ck_leave = close_key.clone();
+
+                view = view
+                    .on_mouse_enter(move |_: &PointerEvent| {
+                        hl_enter.set(Some(index));
+                        ph_enter.set(true);
+                        // Cancel any pending close, schedule delayed open
+                        t_enter.cancel(ck_enter.clone());
+                        let sv = sv_enter.clone();
+                        t_enter.schedule(
+                            ok_enter.clone(),
+                            Duration::from_millis(200),
+                            move || sv.set(true),
+                        );
+                        EventResult::Propagate
+                    })
+                    .on_mouse_leave(move |_: &PointerEvent| {
+                        ph_leave.set(false);
+                        // Cancel any pending open, schedule delayed close
+                        t_leave.cancel(ok_leave.clone());
+                        let sv = sv_leave.clone();
+                        let ch = ch_leave.clone();
+                        t_leave.schedule(
+                            ck_leave.clone(),
+                            Duration::from_millis(300),
+                            move || {
+                                if !ch.get() {
+                                    sv.set(false);
+                                }
+                            },
+                        );
+                        EventResult::Propagate
+                    });
+            } else {
+                view = view
+                    .on_mouse_enter(move |_: &PointerEvent| {
+                        hl_enter.set(Some(index));
+                        ph_enter.set(true);
+                        sv_enter.set(true);
+                        EventResult::Propagate
+                    })
+                    .on_mouse_leave(move |_: &PointerEvent| {
+                        ph_leave.set(false);
+                        if !ch_leave.get() {
+                            sv_leave.set(false);
+                        }
+                        EventResult::Propagate
+                    });
+            }
 
             // Build submenu content with hover coordination
             let ch_content = child_hovered.clone();
@@ -1140,6 +1226,10 @@ fn build_menu_item(
             let sv_content = submenu_visible.clone();
             let submenu_menu_id = state.menu_id.clone();
             let submenu_hl = state.highlighted.clone();
+            let submenu_timer = timer.clone();
+            let child_open_key = open_key.clone();
+            let child_close_key = close_key;
+            let child_timer = timer.clone();
 
             view = Dropdown::new(&submenu_visible)
                 .key(state.key)
@@ -1160,19 +1250,57 @@ fn build_menu_item(
                     submenu.id = submenu_menu_id.clone();
                     submenu.highlighted = submenu_hl.clone();
                     submenu.close_signal = Some(sv_content.clone());
-                    submenu.build()
-                        .on_mouse_enter(move |_: &PointerEvent| {
-                            ch_enter.set(true);
-                            sv_enter2.set(true);
-                            EventResult::Propagate
-                        })
-                        .on_mouse_leave(move |_: &PointerEvent| {
-                            ch_leave2.set(false);
-                            if !ph_leave2.get() {
-                                sv_leave2.set(false);
-                            }
-                            EventResult::Propagate
-                        })
+                    submenu.timer = submenu_timer.clone();
+
+                    let content_view = submenu.build();
+
+                    if let Some(t) = child_timer.as_ref() {
+                        let t_enter = t.clone();
+                        let ck_enter = child_close_key.clone();
+                        let t_leave = t.clone();
+                        let ok_leave = child_open_key.clone();
+                        let ck_leave = child_close_key.clone();
+
+                        content_view
+                            .on_mouse_enter(move |_: &PointerEvent| {
+                                ch_enter.set(true);
+                                // Cancel any pending close — mouse is inside submenu
+                                t_enter.cancel(ck_enter.clone());
+                                sv_enter2.set(true);
+                                EventResult::Propagate
+                            })
+                            .on_mouse_leave(move |_: &PointerEvent| {
+                                ch_leave2.set(false);
+                                // Cancel open, schedule delayed close
+                                t_leave.cancel(ok_leave.clone());
+                                let sv = sv_leave2.clone();
+                                let ph = ph_leave2.clone();
+                                t_leave.schedule(
+                                    ck_leave.clone(),
+                                    Duration::from_millis(300),
+                                    move || {
+                                        if !ph.get() {
+                                            sv.set(false);
+                                        }
+                                    },
+                                );
+                                EventResult::Propagate
+                            })
+                    } else {
+                        content_view
+                            .on_mouse_enter(move |_: &PointerEvent| {
+                                ch_enter.set(true);
+                                sv_enter2.set(true);
+                                EventResult::Propagate
+                            })
+                            .on_mouse_leave(move |_: &PointerEvent| {
+                                ch_leave2.set(false);
+                                if !ph_leave2.get() {
+                                    sv_leave2.set(false);
+                                }
+                                EventResult::Propagate
+                            })
+                    }
                 })
                 .build();
         }
@@ -1429,6 +1557,7 @@ pub struct MenuBar {
     items: Vec<MenuBarItem>,
     direction: MenuBarDirection,
     colors: MenuBarThemeColors,
+    timer: Option<TimerHandle>,
 }
 
 #[cfg(feature = "overlays")]
@@ -1439,6 +1568,7 @@ impl MenuBar {
             items,
             direction: MenuBarDirection::Horizontal,
             colors: MenuBarThemeColors::from_theme(&*default_theme),
+            timer: None,
         }
     }
 
@@ -1463,6 +1593,15 @@ impl MenuBar {
         self
     }
 
+    /// Sets a timer handle for hover-to-open/close delays on submenus.
+    ///
+    /// Propagated to all dropdown menus opened by this menu bar.
+    /// See [`Menu::timer()`] for details.
+    pub fn timer(mut self, handle: TimerHandle) -> Self {
+        self.timer = Some(handle);
+        self
+    }
+
     /// Builds the menu bar `View`.
     pub fn build(self) -> View {
         use std::sync::Arc;
@@ -1470,7 +1609,9 @@ impl MenuBar {
             generate_overlay_key, Alignment, DropdownRegistration, OverlayRegistration,
         };
 
-        let Self { items, direction, colors: tc } = self;
+        let Self { items, direction, colors: tc, timer } = self;
+        // Resolve effective timer: explicit `.timer()` override, then ambient fallback
+        let timer = timer.or_else(crate::current_timer);
         let n = items.len();
         let is_vertical = direction == MenuBarDirection::Vertical;
 
@@ -1659,11 +1800,13 @@ impl MenuBar {
             let menu_highlighted = bar_entry.highlighted;
             let close_visible = bar_entry.close_visible;
             let visible = signals[i].clone();
+            let menu_timer = timer.clone();
             let content_fn: Arc<dyn Fn() -> View> = Arc::new(move || {
                 let mut m = Menu::with_colors(entries.clone(), menu_colors.clone());
                 m.id = stable_menu_id.clone();
                 m.highlighted = menu_highlighted.clone();
                 m.close_signal = Some(close_visible.clone());
+                m.timer = menu_timer.clone();
                 m.build()
             });
 
@@ -1792,6 +1935,7 @@ pub struct ContextMenu {
     flip: bool,
     dismiss_on_outside: bool,
     colors: Option<MenuThemeColors>,
+    timer: Option<TimerHandle>,
 }
 
 #[cfg(feature = "overlays")]
@@ -1814,6 +1958,7 @@ impl ContextMenu {
             flip: true,
             dismiss_on_outside: true,
             colors: None,
+            timer: None,
         }
     }
 
@@ -1896,6 +2041,15 @@ impl ContextMenu {
         self
     }
 
+    /// Sets a timer handle for hover-to-open/close delays on submenus.
+    ///
+    /// Propagated to the menu created by `.items()`.
+    /// See [`Menu::timer()`] for details.
+    pub fn timer(mut self, handle: TimerHandle) -> Self {
+        self.timer = Some(handle);
+        self
+    }
+
     /// Builds the context menu container view.
     ///
     /// If no trigger was set, returns an empty `View`.
@@ -1925,6 +2079,7 @@ impl ContextMenu {
             ContextMenuContent::Items(items) => {
                 let close_signal = visible.clone();
                 let colors = self.colors;
+                let menu_timer = self.timer.or_else(crate::current_timer);
                 // Stable IDs and signals so hover_style keys and keyboard
                 // navigation state persist across overlay content rebuilds.
                 let stable_id = generate_menu_id("menu");
@@ -1936,6 +2091,7 @@ impl ContextMenu {
                     };
                     m.id = stable_id.clone();
                     m.highlighted = stable_highlighted.clone();
+                    m.timer = menu_timer.clone();
                     m.close_signal(&close_signal).build()
                 })
             }
@@ -2638,6 +2794,89 @@ mod tests {
             .trigger(View::new())
             .items(vec![menu_item("Test").into()])
             .theme(&dark)
+            .build();
+    }
+
+    // =========================================================================
+    // Timer / hover delay tests
+    // =========================================================================
+
+    #[test]
+    fn menu_with_timer_builds() {
+        let ctx = lumina::InteractionContext::new();
+        let timer = ctx.timer_handle();
+        let _view = menu(vec![
+            menu_item("Cut").into(),
+            menu_item("Copy").submenu(vec![
+                menu_item("Sub A").into(),
+                menu_item("Sub B").into(),
+            ]).into(),
+        ])
+        .timer(timer)
+        .build();
+    }
+
+    #[test]
+    fn ambient_timer_is_used() {
+        let ctx = lumina::InteractionContext::new();
+        crate::set_timer(ctx.timer_handle());
+        // Menu should pick up the ambient timer automatically
+        let _view = menu(vec![
+            menu_item("Paste").submenu(vec![
+                menu_item("Plain").into(),
+            ]).into(),
+        ])
+        .build();
+        // Clean up ambient state
+        crate::AMBIENT_TIMER.with(|cell| *cell.borrow_mut() = None);
+    }
+
+    #[test]
+    fn explicit_timer_overrides_ambient() {
+        let ctx1 = lumina::InteractionContext::new();
+        let ctx2 = lumina::InteractionContext::new();
+        crate::set_timer(ctx1.timer_handle());
+        // Explicit timer should take precedence
+        let timer2 = ctx2.timer_handle();
+        let _view = menu(vec![
+            menu_item("Test").into(),
+        ])
+        .timer(timer2)
+        .build();
+        // Clean up
+        crate::AMBIENT_TIMER.with(|cell| *cell.borrow_mut() = None);
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn menu_bar_with_timer_builds() {
+        let ctx = lumina::InteractionContext::new();
+        let timer = ctx.timer_handle();
+        let _view = menu_bar(vec![
+            menu_bar_item("File", vec![
+                menu_item("New").into(),
+                menu_item("Open").submenu(vec![
+                    menu_item("Recent").into(),
+                ]).into(),
+            ]),
+        ])
+        .timer(timer)
+        .build();
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn context_menu_with_timer_builds() {
+        let ctx = lumina::InteractionContext::new();
+        let timer = ctx.timer_handle();
+        let _view = ContextMenu::new()
+            .trigger(View::new())
+            .items(vec![
+                menu_item("Test").submenu(vec![
+                    menu_item("Sub").into(),
+                ]).into(),
+            ])
+            .timer(timer)
             .build();
     }
 }

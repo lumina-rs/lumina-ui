@@ -154,6 +154,41 @@ pub mod tools;
 #[cfg(feature = "inspector")]
 pub use tools::{DockSide, InspectorPanel, PropertyEdit, ElementInfo};
 
+// ============================================================================
+// Ambient Timer
+// ============================================================================
+
+use std::cell::RefCell;
+use lumina::TimerHandle;
+
+thread_local! {
+    static AMBIENT_TIMER: RefCell<Option<TimerHandle>> = const { RefCell::new(None) };
+}
+
+/// Sets the ambient [`TimerHandle`] for widgets that need deferred callbacks.
+///
+/// Call this once during application setup, passing a handle obtained from
+/// [`InteractionContext::timer_handle()`](lumina::InteractionContext::timer_handle).
+/// Widgets like [`Menu`] and [`MenuBar`] will automatically use it for
+/// hover-to-open/close delays on submenus.
+///
+/// # Example
+///
+/// ```ignore
+/// let mut ctx = InteractionContext::new();
+/// lumina_ui::set_timer(ctx.timer_handle());
+/// ```
+pub fn set_timer(handle: TimerHandle) {
+    AMBIENT_TIMER.with(|cell| {
+        *cell.borrow_mut() = Some(handle);
+    });
+}
+
+/// Returns the ambient [`TimerHandle`], if one has been set via [`set_timer()`].
+pub fn current_timer() -> Option<TimerHandle> {
+    AMBIENT_TIMER.with(|cell| cell.borrow().clone())
+}
+
 /// Library version
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -207,10 +242,14 @@ pub mod prelude {
         StandardResolver, Tooltip, TooltipContent, TooltipRegistration, UserDismissReason,
     };
 
+    // Ambient timer
+    pub use crate::{set_timer, current_timer};
+
     // Re-export commonly used lumina types
     pub use lumina::{
         View, ViewTree, Style, Color, Signal, Effect, Computed,
         Quad, EventResult, PointerEvent, KeyEvent, CursorStyle,
+        TimerHandle,
         Transition,  // Animation timing presets
     };
 
