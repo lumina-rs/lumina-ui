@@ -21,8 +21,7 @@ use lumina::{AlignItems, Color, CursorStyle, EventResult, PointerEvent, Position
 use lumina::Role;
 
 use crate::theme::{
-    FocusIndicatorStyle, FrostedTheme, InteractionFeedback, ObsidianTheme, SeparatorStyle, Theme,
-    ThemeContext,
+    FocusIndicatorStyle, InteractionFeedback, ObsidianTheme, SeparatorStyle, Theme, ThemeContext,
 };
 
 // =============================================================================
@@ -405,7 +404,7 @@ pub fn tabs_static(labels: &[&str], active: usize) -> Tabs {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::ObsidianTheme;
+    use crate::theme::{FrostedTheme, ObsidianTheme};
 
     #[test]
     fn tabs_creates_view() {

@@ -144,7 +144,7 @@ impl Select {
             open: false,
             trigger_colors: SelectTriggerColors::from_theme(&*default_theme),
             menu_colors: MenuThemeColors::from_theme(&*default_theme),
-            widget_icons: None,
+            widget_icons: default_theme.widget_icons(),
         }
     }
 

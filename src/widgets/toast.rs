@@ -19,7 +19,7 @@ use lumina::{AlignItems, Color, CursorStyle, EventResult, JustifyContent, Pointe
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
-use crate::theme::{ControlPlacement, FrostedTheme, IconButtonMetrics, ObsidianTheme, Theme, ThemeContext};
+use crate::theme::{ControlPlacement, IconButtonMetrics, ObsidianTheme, Theme, ThemeContext};
 use crate::widgets::icon::{icon, IconSource};
 
 // =============================================================================
@@ -164,7 +164,7 @@ impl Toast {
             on_dismiss: None,
             colors: ToastThemeColors::from_theme(&*default_theme),
             icon: None,
-            widget_icons: None,
+            widget_icons: default_theme.widget_icons(),
         }
     }
 
@@ -473,7 +473,7 @@ pub fn toast(message: impl Into<String>) -> Toast {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::ObsidianTheme;
+    use crate::theme::{FrostedTheme, ObsidianTheme};
 
     #[test]
     fn toast_creates_view() {

@@ -161,7 +161,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             selected: None,
             on_select: None,
             colors: TreeThemeColors::from_theme(&*default_theme),
-            widget_icons: None,
+            widget_icons: default_theme.widget_icons(),
         }
     }
 

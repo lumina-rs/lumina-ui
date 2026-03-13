@@ -98,22 +98,46 @@ impl WidgetIcons {
         let scale = renderer.scale_factor();
 
         Some(Self {
-            chevron_down: load_white_svg(renderer, CHEVRON_DOWN_SVG, size, scale)?,
-            chevron_right: load_white_svg(renderer, CHEVRON_RIGHT_SVG, size, scale)?,
-            close: load_white_svg(renderer, CLOSE_SVG, size, scale)?,
-            checkmark: load_white_svg(renderer, CHECKMARK_SVG, size, scale)?,
-            disclosure_right: load_white_svg(renderer, DISCLOSURE_RIGHT_SVG, size, scale)?,
-            disclosure_down: load_white_svg(renderer, DISCLOSURE_DOWN_SVG, size, scale)?,
+            chevron_down: load_white_svg_renderer(renderer, CHEVRON_DOWN_SVG, size, scale)?,
+            chevron_right: load_white_svg_renderer(renderer, CHEVRON_RIGHT_SVG, size, scale)?,
+            close: load_white_svg_renderer(renderer, CLOSE_SVG, size, scale)?,
+            checkmark: load_white_svg_renderer(renderer, CHECKMARK_SVG, size, scale)?,
+            disclosure_right: load_white_svg_renderer(renderer, DISCLOSURE_RIGHT_SVG, size, scale)?,
+            disclosure_down: load_white_svg_renderer(renderer, DISCLOSURE_DOWN_SVG, size, scale)?,
+        })
+    }
+
+    /// Rasterizes all built-in icons for headless/testing contexts.
+    ///
+    /// Equivalent to [`load()`](Self::load) but works with a
+    /// [`HeadlessContext`](lumina::backend::headless::HeadlessContext) instead
+    /// of a windowed [`Renderer`](lumina::Renderer).
+    ///
+    /// `scale_factor` is the DPI multiplier (typically `1.0` for tests).
+    ///
+    /// Requires the `svg` feature.
+    #[cfg(feature = "svg")]
+    pub fn load_headless(
+        ctx: &mut lumina::backend::headless::HeadlessContext,
+        size: u32,
+        scale_factor: f32,
+    ) -> Option<Self> {
+        tracing::debug!(size, scale_factor, "Loading widget icons (headless)");
+
+        Some(Self {
+            chevron_down: load_white_svg_headless(ctx, CHEVRON_DOWN_SVG, size, scale_factor)?,
+            chevron_right: load_white_svg_headless(ctx, CHEVRON_RIGHT_SVG, size, scale_factor)?,
+            close: load_white_svg_headless(ctx, CLOSE_SVG, size, scale_factor)?,
+            checkmark: load_white_svg_headless(ctx, CHECKMARK_SVG, size, scale_factor)?,
+            disclosure_right: load_white_svg_headless(ctx, DISCLOSURE_RIGHT_SVG, size, scale_factor)?,
+            disclosure_down: load_white_svg_headless(ctx, DISCLOSURE_DOWN_SVG, size, scale_factor)?,
         })
     }
 }
 
-/// Rasterizes an SVG with `currentColor` replaced by white.
-///
-/// Template rendering tints the alpha channel with the fill color at render time,
-/// so the rasterized color doesn't matter — white preserves maximum alpha fidelity.
+/// Rasterizes an SVG with `currentColor` replaced by white (windowed renderer).
 #[cfg(feature = "svg")]
-fn load_white_svg(
+fn load_white_svg_renderer(
     renderer: &mut lumina::Renderer,
     svg_data: &[u8],
     size: u32,
@@ -124,6 +148,21 @@ fn load_white_svg(
 
     renderer
         .load_svg_texture(colored.as_bytes(), size, size, scale, None)?
+        .ok()
+}
+
+/// Rasterizes an SVG with `currentColor` replaced by white (headless context).
+#[cfg(feature = "svg")]
+fn load_white_svg_headless(
+    ctx: &mut lumina::backend::headless::HeadlessContext,
+    svg_data: &[u8],
+    size: u32,
+    scale: f32,
+) -> Option<TextureId> {
+    let svg_str = std::str::from_utf8(svg_data).ok()?;
+    let colored = svg_str.replace("currentColor", "#ffffff");
+
+    ctx.load_svg_texture(colored.as_bytes(), size, size, scale, None)?
         .ok()
 }
 

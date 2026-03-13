@@ -36,7 +36,7 @@ use lumina::{
 use lumina::Role;
 
 use crate::theme::{
-    FrostedTheme, ObsidianTheme, Theme, ThemeContext, ThumbMaterial, ThumbVisuals,
+    ObsidianTheme, Theme, ThemeContext, ThumbMaterial, ThumbVisuals,
 };
 
 // =============================================================================
@@ -516,7 +516,7 @@ pub fn slider(value: &Signal<f32>) -> Slider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::ObsidianTheme;
+    use crate::theme::{FrostedTheme, ObsidianTheme};
 
     #[test]
     fn slider_creates_view() {

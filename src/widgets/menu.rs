@@ -660,12 +660,13 @@ impl Menu {
             close_signal: None,
             highlighted: Signal::new(None),
             colors: MenuThemeColors::from_theme(&*default_theme),
-            widget_icons: None,
+            widget_icons: default_theme.widget_icons(),
         }
     }
 
     /// Creates a menu with pre-computed theme colors (used for submenus and Select).
     pub(crate) fn with_colors(items: Vec<MenuEntry>, colors: MenuThemeColors) -> Self {
+        let default_theme = ThemeContext::current_theme();
         Self {
             items,
             id: generate_menu_id("menu"),
@@ -675,7 +676,7 @@ impl Menu {
             close_signal: None,
             highlighted: Signal::new(None),
             colors,
-            widget_icons: None,
+            widget_icons: default_theme.widget_icons(),
         }
     }
 

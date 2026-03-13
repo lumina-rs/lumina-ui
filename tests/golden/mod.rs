@@ -35,6 +35,8 @@ use lumina::layout::ViewTree;
 use lumina::testing::{ComparisonResult, GoldenTest, GoldenTestError};
 use lumina::View;
 
+use lumina_ui::theme::{FrostedTheme, ThemeContext};
+
 /// Combined error type for widget test operations.
 #[derive(Debug)]
 pub enum WidgetTestError {
@@ -90,6 +92,10 @@ impl WidgetTestHarness {
     }
 
     /// Creates a new widget test harness with a custom golden directory.
+    ///
+    /// Automatically loads SVG widget icons (when the `svg` feature is enabled)
+    /// and sets up an ambient [`ThemeContext`] so that widget constructors use
+    /// the correct theme and icon textures.
     pub async fn with_golden_dir(
         width: u32,
         height: u32,
@@ -99,7 +105,26 @@ impl WidgetTestHarness {
             .with_text()
             .force_software(should_force_software());
 
-        let context = HeadlessContext::new(config).await?;
+        let mut context = HeadlessContext::new(config).await?;
+
+        // Load widget icons and set up ambient theme so widgets get icons automatically
+        let theme: Box<dyn lumina_ui::theme::Theme> = {
+            #[cfg(feature = "svg")]
+            {
+                if let Some(icons) = lumina_ui::WidgetIcons::load_headless(&mut context, 16, 1.0) {
+                    tracing::debug!("Golden test harness: widget icons loaded");
+                    Box::new(FrostedTheme::new().with_widget_icons(icons))
+                } else {
+                    tracing::warn!("Golden test harness: failed to load widget icons");
+                    Box::new(FrostedTheme::new())
+                }
+            }
+            #[cfg(not(feature = "svg"))]
+            {
+                Box::new(FrostedTheme::new())
+            }
+        };
+        ThemeContext::set_current(ThemeContext::from_boxed(theme));
 
         let create_if_missing = should_update_golden();
         let golden = GoldenTest::new(golden_dir)
