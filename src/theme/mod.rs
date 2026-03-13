@@ -2122,7 +2122,7 @@ pub trait Theme {
 ///     ..Default::default()
 /// };
 /// ```
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct DefaultTheme {
     /// Colors for this theme.
     pub colors: ThemeColors,
@@ -2193,10 +2193,230 @@ pub struct DefaultTheme {
     pub widget_icons: Option<crate::icons::WidgetIcons>,
 }
 
+impl Default for DefaultTheme {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl DefaultTheme {
     /// Create a new default theme.
+    ///
+    /// Contemporary web design language: indigo accent, warm neutrals,
+    /// shadow-based elevation (no glass — that's Frosted's identity).
     pub fn new() -> Self {
-        Self::default()
+        let accent = Color::from_hex(0x4F46E5);           // Indigo-600
+        let accent_hover = Color::from_hex(0x4338CA);     // Indigo-700
+        let accent_pressed = Color::from_hex(0x3730A3);   // Indigo-800
+        let background = Color::from_hex(0xFAFAFA);       // Off-white canvas
+        let surface = Color::WHITE;                        // White cards on off-white
+        let text = Color::from_hex(0x1E1E2E);             // Warm near-black
+        let text_secondary = Color::from_hex(0x64748B);   // Slate-500
+        let text_tertiary = Color::from_hex(0x94A3B8);    // Slate-400
+        let border = Color::BLACK.with_alpha(0.12);
+        let divider = Color::BLACK.with_alpha(0.06);
+        let disabled_bg = Color::from_hex(0xE2E8F0);      // Slate-200
+        let disabled_text = Color::from_hex(0x94A3B8);     // Slate-400
+        let hover_overlay = Color::BLACK.with_alpha(0.04);
+
+        Self {
+            colors: ThemeColors {
+                primary: accent,
+                secondary: text_secondary,
+                background,
+                surface,
+                surface_elevated: Color::WHITE,
+                text,
+                text_secondary,
+                text_tertiary,
+                disabled: disabled_bg,
+                error: Color::from_hex(0xDC2626),          // Red-600
+                success: Color::from_hex(0x059669),        // Emerald-600
+                warning: Color::from_hex(0xD97706),        // Amber-600
+                border,
+                divider,
+                focus_ring: accent.with_alpha(0.5),
+                selection: accent.with_alpha(0.25),
+                hover_overlay,
+                press_overlay: Color::BLACK.with_alpha(0.08),
+            },
+            spacing: ThemeSpacing::default(),
+            radii: ThemeRadii::default(),
+            animation: ThemeAnimation::default(),
+            focus_ring: FocusRingTheme {
+                color: accent.with_alpha(0.5),
+                danger_color: Color::from_hex(0xDC2626).with_alpha(0.4),
+                ..Default::default()
+            },
+            button: ButtonTheme {
+                primary_background: Some(accent),
+                primary_hover: Some(accent_hover),
+                primary_pressed: Some(accent_pressed),
+                primary_text: Some(Color::WHITE),
+                secondary_background: Some(Color::TRANSPARENT),
+                secondary_text: Some(accent),
+                ghost_hover_background: Some(hover_overlay),
+                disabled_background: Some(disabled_bg),
+                disabled_text: Some(disabled_text),
+                ..Default::default()
+            },
+            text_input: TextInputTheme {
+                background: Some(Color::WHITE),
+                border_color: Some(border),
+                focus_border_color: Some(accent),
+                text_color: Some(text),
+                placeholder_color: Some(text_tertiary),
+                selection_color: Some(accent.with_alpha(0.25)),
+                cursor_color: Some(accent),
+                ..Default::default()
+            },
+            checkbox: CheckboxTheme {
+                unchecked_background: Some(Color::WHITE),
+                unchecked_border: Some(text_secondary),
+                checked_background: Some(accent),
+                check_color: Some(Color::WHITE),
+                hover_background: Some(hover_overlay),
+                ..Default::default()
+            },
+            slider: SliderTheme {
+                track_height: 4.0,
+                track_radius: 2.0,
+                track_background: Some(Color::BLACK.with_alpha(0.10)),
+                track_fill: Some(accent),
+                thumb: InteractionStates {
+                    idle: ThumbVisuals {
+                        size: 18.0,
+                        color: Color::WHITE,
+                        border_width: 1.0,
+                        border_color: Color::BLACK.with_alpha(0.12),
+                        shadow_softness: 4.0,
+                        shadow_color: Color::BLACK.with_alpha(0.15),
+                        shadow_offset: [0.0, 1.0],
+                        material: ThumbMaterial::Solid,
+                    },
+                    hover: None,
+                    pressed: Some(ThumbVisuals {
+                        size: 20.0,
+                        color: Color::WHITE,
+                        border_width: 1.0,
+                        border_color: Color::BLACK.with_alpha(0.15),
+                        shadow_softness: 6.0,
+                        shadow_color: Color::BLACK.with_alpha(0.20),
+                        shadow_offset: [0.0, 2.0],
+                        material: ThumbMaterial::Solid,
+                    }),
+                    disabled: Some(ThumbVisuals {
+                        size: 18.0,
+                        color: disabled_bg,
+                        border_width: 1.0,
+                        border_color: Color::BLACK.with_alpha(0.06),
+                        shadow_softness: 2.0,
+                        shadow_color: Color::BLACK.with_alpha(0.08),
+                        shadow_offset: [0.0, 0.5],
+                        material: ThumbMaterial::Solid,
+                    }),
+                    focused: None,
+                },
+                show_tooltip: true,
+            },
+            label: LabelTheme {
+                color: Some(text),
+                secondary_color: Some(text_secondary),
+                ..Default::default()
+            },
+            panel: PanelTheme {
+                background: Some(Color::WHITE),
+                border_color: Some(border),
+                shadow: 8.0,
+                shadow_color: Some(Color::BLACK.with_alpha(0.08)),
+                glass_blur: 0.0, // Shadow-only elevation
+                ..Default::default()
+            },
+            list: ListTheme {
+                hover_background: Some(hover_overlay),
+                selected_background: Some(accent),
+                selected_text: Some(Color::WHITE),
+                ..Default::default()
+            },
+            menu: MenuTheme {
+                background: Some(Color::WHITE),
+                border_color: Some(border),
+                hover_background: Some(accent),
+                selected_background: Some(accent),
+                selected_text: Some(Color::WHITE),
+                shortcut_color: Some(text_secondary),
+                selected_shortcut_color: Some(Color::WHITE.with_alpha(0.7)),
+                chevron_color: Some(text_secondary),
+                selected_chevron_color: Some(Color::WHITE),
+                separator_color: Some(divider),
+                section_color: Some(text_secondary),
+                ..Default::default()
+            },
+            menu_bar: MenuBarTheme {
+                background: Some(Color::WHITE),
+                border_color: Some(border),
+                title_color: Some(text),
+                active_background: Some(Color::BLACK.with_alpha(0.08)),
+                active_text: Some(text),
+                hover_background: Some(hover_overlay),
+                ..Default::default()
+            },
+            select: SelectTheme {
+                menu_background: Some(Color::WHITE),
+                menu_border_color: Some(border),
+                ..Default::default()
+            },
+            scroll_view: ScrollViewTheme {
+                track_color: Some(Color::TRANSPARENT),
+                thumb_color: Some(Color::BLACK.with_alpha(0.25)),
+                thumb_hover_color: Some(Color::BLACK.with_alpha(0.40)),
+                ..Default::default()
+            },
+            tabs: TabsTheme {
+                indicator_color: Some(accent),
+                active_text: Some(accent),
+                inactive_text: Some(text_secondary),
+                hover_background: Some(hover_overlay),
+                border_color: Some(border),
+                ..Default::default()
+            },
+            toast: ToastTheme {
+                background: Some(Color::WHITE),
+                text_color: Some(text),
+                shadow_color: Some(Color::BLACK.with_alpha(0.12)),
+                ..Default::default()
+            },
+            toggle: ToggleTheme {
+                on_color: Some(accent),
+                off_color: Some(border),
+                knob_color: Some(Color::WHITE),
+                ..Default::default()
+            },
+            radio: RadioTheme {
+                unchecked_border: Some(border),
+                checked_border: Some(accent),
+                dot_color: Some(accent),
+                ..Default::default()
+            },
+            progress: ProgressTheme {
+                track_color: Some(Color::BLACK.with_alpha(0.08)),
+                fill_color: Some(accent),
+                spinner_color: Some(accent),
+                ..Default::default()
+            },
+            icon_button: IconButtonMetrics::default(),
+            interaction_feedback: InteractionFeedback::default(),
+            density: Density::default(),
+            control_shape: ControlShape::default(),
+            elevation_style: ElevationStyle::Shadow,
+            scroll_overscroll: ScrollOverscroll::default(),
+            button_order: ButtonOrder::default(),
+            separator_style: SeparatorStyle::default(),
+            text_field_variant: TextFieldVariant::default(),
+            type_scale: TypeScale::default(),
+            motion_profile: MotionProfile::default(),
+            widget_icons: None,
+        }
     }
 
     /// Sets pre-loaded widget icon textures on this theme.
@@ -2208,34 +2428,270 @@ impl DefaultTheme {
         self
     }
 
+    /// Creates a DefaultTheme with a custom accent color.
+    ///
+    /// Propagates the accent to all accent-derived fields (button, checkbox,
+    /// slider, tabs, menu, toggle, radio, progress, focus_ring, selection).
+    pub fn with_accent(accent: Color) -> Self {
+        let mut theme = Self::new();
+        theme.colors.primary = accent;
+        theme.colors.focus_ring = accent.with_alpha(0.5);
+        theme.colors.selection = accent.with_alpha(0.25);
+        theme.focus_ring.color = accent.with_alpha(0.5);
+        theme.button.primary_background = Some(accent);
+        theme.button.secondary_text = Some(accent);
+        theme.button.primary_hover = Some(Color::from_linear_rgb(
+            accent.r * 0.85,
+            accent.g * 0.85,
+            accent.b * 0.85,
+        ));
+        theme.button.primary_pressed = Some(Color::from_linear_rgb(
+            accent.r * 0.70,
+            accent.g * 0.70,
+            accent.b * 0.70,
+        ));
+        theme.checkbox.checked_background = Some(accent);
+        theme.slider.track_fill = Some(accent);
+        theme.text_input.focus_border_color = Some(accent);
+        theme.text_input.cursor_color = Some(accent);
+        theme.text_input.selection_color = Some(accent.with_alpha(0.25));
+        theme.list.selected_background = Some(accent);
+        theme.tabs.indicator_color = Some(accent);
+        theme.tabs.active_text = Some(accent);
+        theme.menu.hover_background = Some(accent);
+        theme.menu.selected_background = Some(accent);
+        theme.toggle.on_color = Some(accent);
+        theme.toggle.on_hover_color = Some(Color::from_linear_rgb(
+            accent.r * 0.9,
+            accent.g * 0.9,
+            accent.b * 0.9,
+        ));
+        theme.radio.checked_border = Some(accent);
+        theme.radio.dot_color = Some(accent);
+        theme.progress.fill_color = Some(accent);
+        theme.progress.spinner_color = Some(accent);
+        theme
+    }
+
     /// Create a dark variant of the default theme.
+    ///
+    /// Indigo accent on warm slate dark palette, with explicit widget sub-themes.
     pub fn dark() -> Self {
+        let accent = Color::from_hex(0x818CF8);            // Indigo-400
+        let accent_hover = Color::from_hex(0xA5B4FC);      // Indigo-300
+        let accent_pressed = Color::from_hex(0x6366F1);    // Indigo-500
+        let background = Color::from_hex(0x0F172A);        // Slate-900
+        let surface = Color::from_hex(0x1E293B);           // Slate-800
+        let surface_elevated = Color::from_hex(0x334155);  // Slate-700
+        let text = Color::from_hex(0xF1F5F9);              // Slate-100
+        let text_secondary = Color::from_hex(0x94A3B8);    // Slate-400
+        let text_tertiary = Color::from_hex(0x64748B);     // Slate-500
+        let border = Color::WHITE.with_alpha(0.12);
+        let divider = Color::WHITE.with_alpha(0.06);
+        let disabled_bg = Color::from_hex(0x334155);       // Slate-700
+        let disabled_text = Color::from_hex(0x64748B);     // Slate-500
+        let hover_overlay = Color::WHITE.with_alpha(0.06);
+
         Self {
             colors: ThemeColors {
-                primary: Color::from_hex(0x2979FF),        // Brighter blue
-                secondary: Color::from_hex(0x9CA3AF),      // Light gray
-                background: Color::from_hex(0x111827),     // Dark blue-gray
-                surface: Color::from_hex(0x1F2937),        // Slightly lighter
-                surface_elevated: Color::from_hex(0x374151), // Elevated
-                text: Color::from_hex(0xF9FAFB),           // Near white
-                text_secondary: Color::from_hex(0x9CA3AF), // Light gray
-                text_tertiary: Color::from_hex(0x6B7280),  // Darker gray — placeholders
-                disabled: Color::from_hex(0x4B5563),       // Medium gray
-                error: Color::from_hex(0xFF453A),          // Apple dark red
-                success: Color::from_hex(0x30D158),        // Apple dark green
-                warning: Color::from_hex(0xFF9F0A),        // Apple dark orange
-                border: Color::from_hex(0x374151),         // Dark border
-                divider: Color::from_hex(0x1F2937),        // Subtle separator
-                focus_ring: Color::from_hex(0x2979FF).with_alpha(0.5),
-                selection: Color::from_hex(0x2979FF).with_alpha(0.30), // Blue tint
-                hover_overlay: Color::WHITE.with_alpha(0.04),
-                press_overlay: Color::WHITE.with_alpha(0.08),
+                primary: accent,
+                secondary: text_secondary,
+                background,
+                surface,
+                surface_elevated,
+                text,
+                text_secondary,
+                text_tertiary,
+                disabled: disabled_bg,
+                error: Color::from_hex(0xF87171),          // Red-400
+                success: Color::from_hex(0x34D399),        // Emerald-400
+                warning: Color::from_hex(0xFBBF24),        // Amber-400
+                border,
+                divider,
+                focus_ring: accent.with_alpha(0.5),
+                selection: accent.with_alpha(0.30),
+                hover_overlay,
+                press_overlay: Color::WHITE.with_alpha(0.10),
+            },
+            spacing: ThemeSpacing::default(),
+            radii: ThemeRadii::default(),
+            animation: ThemeAnimation::default(),
+            focus_ring: FocusRingTheme {
+                color: accent.with_alpha(0.5),
+                danger_color: Color::from_hex(0xF87171).with_alpha(0.4),
+                ..Default::default()
+            },
+            button: ButtonTheme {
+                primary_background: Some(accent),
+                primary_hover: Some(accent_hover),
+                primary_pressed: Some(accent_pressed),
+                primary_text: Some(Color::from_hex(0x0F172A)), // Dark text on light accent
+                secondary_background: Some(Color::TRANSPARENT),
+                secondary_text: Some(accent),
+                ghost_hover_background: Some(hover_overlay),
+                disabled_background: Some(disabled_bg),
+                disabled_text: Some(disabled_text),
+                ..Default::default()
+            },
+            text_input: TextInputTheme {
+                background: Some(surface),
+                border_color: Some(border),
+                focus_border_color: Some(accent),
+                text_color: Some(text),
+                placeholder_color: Some(text_tertiary),
+                selection_color: Some(accent.with_alpha(0.30)),
+                cursor_color: Some(accent),
+                ..Default::default()
+            },
+            checkbox: CheckboxTheme {
+                unchecked_background: Some(surface),
+                unchecked_border: Some(text_secondary),
+                checked_background: Some(accent),
+                check_color: Some(Color::from_hex(0x0F172A)),
+                hover_background: Some(hover_overlay),
+                ..Default::default()
+            },
+            slider: SliderTheme {
+                track_height: 4.0,
+                track_radius: 2.0,
+                track_background: Some(Color::WHITE.with_alpha(0.10)),
+                track_fill: Some(accent),
+                thumb: InteractionStates {
+                    idle: ThumbVisuals {
+                        size: 18.0,
+                        color: Color::from_hex(0xF1F5F9),
+                        border_width: 1.0,
+                        border_color: Color::WHITE.with_alpha(0.15),
+                        shadow_softness: 4.0,
+                        shadow_color: Color::BLACK.with_alpha(0.30),
+                        shadow_offset: [0.0, 1.0],
+                        material: ThumbMaterial::Solid,
+                    },
+                    hover: None,
+                    pressed: Some(ThumbVisuals {
+                        size: 20.0,
+                        color: Color::from_hex(0xF1F5F9),
+                        border_width: 1.0,
+                        border_color: Color::WHITE.with_alpha(0.20),
+                        shadow_softness: 6.0,
+                        shadow_color: Color::BLACK.with_alpha(0.35),
+                        shadow_offset: [0.0, 2.0],
+                        material: ThumbMaterial::Solid,
+                    }),
+                    disabled: Some(ThumbVisuals {
+                        size: 18.0,
+                        color: disabled_bg,
+                        border_width: 1.0,
+                        border_color: Color::WHITE.with_alpha(0.06),
+                        shadow_softness: 2.0,
+                        shadow_color: Color::BLACK.with_alpha(0.15),
+                        shadow_offset: [0.0, 0.5],
+                        material: ThumbMaterial::Solid,
+                    }),
+                    focused: None,
+                },
+                show_tooltip: true,
+            },
+            label: LabelTheme {
+                color: Some(text),
+                secondary_color: Some(text_secondary),
+                ..Default::default()
+            },
+            panel: PanelTheme {
+                background: Some(surface),
+                border_color: Some(border),
+                shadow: 8.0,
+                shadow_color: Some(Color::BLACK.with_alpha(0.25)),
+                glass_blur: 0.0,
+                ..Default::default()
+            },
+            list: ListTheme {
+                hover_background: Some(hover_overlay),
+                selected_background: Some(accent),
+                selected_text: Some(Color::from_hex(0x0F172A)),
+                ..Default::default()
+            },
+            menu: MenuTheme {
+                background: Some(surface),
+                border_color: Some(border),
+                hover_background: Some(accent),
+                selected_background: Some(accent),
+                selected_text: Some(Color::from_hex(0x0F172A)),
+                shortcut_color: Some(text_secondary),
+                selected_shortcut_color: Some(Color::from_hex(0x0F172A).with_alpha(0.7)),
+                chevron_color: Some(text_secondary),
+                selected_chevron_color: Some(Color::from_hex(0x0F172A)),
+                separator_color: Some(divider),
+                section_color: Some(text_secondary),
+                ..Default::default()
+            },
+            menu_bar: MenuBarTheme {
+                background: Some(surface),
+                border_color: Some(border),
+                title_color: Some(text),
+                active_background: Some(Color::WHITE.with_alpha(0.08)),
+                active_text: Some(text),
+                hover_background: Some(hover_overlay),
+                ..Default::default()
+            },
+            select: SelectTheme {
+                menu_background: Some(surface),
+                menu_border_color: Some(border),
+                ..Default::default()
+            },
+            scroll_view: ScrollViewTheme {
+                track_color: Some(Color::TRANSPARENT),
+                thumb_color: Some(Color::WHITE.with_alpha(0.20)),
+                thumb_hover_color: Some(Color::WHITE.with_alpha(0.35)),
+                ..Default::default()
+            },
+            tabs: TabsTheme {
+                indicator_color: Some(accent),
+                active_text: Some(accent),
+                inactive_text: Some(text_secondary),
+                hover_background: Some(hover_overlay),
+                border_color: Some(border),
+                ..Default::default()
+            },
+            toast: ToastTheme {
+                background: Some(surface_elevated),
+                text_color: Some(text),
+                shadow_color: Some(Color::BLACK.with_alpha(0.30)),
+                ..Default::default()
+            },
+            toggle: ToggleTheme {
+                on_color: Some(accent),
+                off_color: Some(border),
+                knob_color: Some(Color::from_hex(0xF1F5F9)),
+                ..Default::default()
+            },
+            radio: RadioTheme {
+                unchecked_border: Some(border),
+                checked_border: Some(accent),
+                dot_color: Some(accent),
+                ..Default::default()
+            },
+            progress: ProgressTheme {
+                track_color: Some(Color::WHITE.with_alpha(0.08)),
+                fill_color: Some(accent),
+                spinner_color: Some(accent),
+                ..Default::default()
             },
             icon_button: IconButtonMetrics {
                 hover_opacity: 0.10, // Brighter hover on dark backgrounds
                 ..Default::default()
             },
-            ..Default::default()
+            interaction_feedback: InteractionFeedback::default(),
+            density: Density::default(),
+            control_shape: ControlShape::default(),
+            elevation_style: ElevationStyle::Shadow,
+            scroll_overscroll: ScrollOverscroll::default(),
+            button_order: ButtonOrder::default(),
+            separator_style: SeparatorStyle::default(),
+            text_field_variant: TextFieldVariant::default(),
+            type_scale: TypeScale::default(),
+            motion_profile: MotionProfile::default(),
+            widget_icons: None,
         }
     }
 }
