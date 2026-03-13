@@ -174,6 +174,18 @@ send_key() {
         Left|left)     osascript -e 'tell application "System Events" to key code 123' ;;
         Right|right)   osascript -e 'tell application "System Events" to key code 124' ;;
         Delete|delete) osascript -e 'tell application "System Events" to key code 51' ;;
+        F1|f1)         osascript -e 'tell application "System Events" to key code 122' ;;
+        F2|f2)         osascript -e 'tell application "System Events" to key code 120' ;;
+        F3|f3)         osascript -e 'tell application "System Events" to key code 99' ;;
+        F4|f4)         osascript -e 'tell application "System Events" to key code 118' ;;
+        F5|f5)         osascript -e 'tell application "System Events" to key code 96' ;;
+        F6|f6)         osascript -e 'tell application "System Events" to key code 97' ;;
+        F7|f7)         osascript -e 'tell application "System Events" to key code 98' ;;
+        F8|f8)         osascript -e 'tell application "System Events" to key code 100' ;;
+        F9|f9)         osascript -e 'tell application "System Events" to key code 101' ;;
+        F10|f10)       osascript -e 'tell application "System Events" to key code 109' ;;
+        F11|f11)       osascript -e 'tell application "System Events" to key code 103' ;;
+        F12|f12)       osascript -e 'tell application "System Events" to key code 111' ;;
         *)             osascript -e "tell application \"System Events\" to keystroke \"$1\"" ;;
     esac
 }

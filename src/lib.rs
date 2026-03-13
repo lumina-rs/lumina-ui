@@ -148,6 +148,12 @@ pub use overlay::{
     StandardResolver, Tooltip, TooltipContent, TooltipRegistration, UserDismissReason,
 };
 
+// Developer tools (visual inspector panel)
+#[cfg(feature = "inspector")]
+pub mod tools;
+#[cfg(feature = "inspector")]
+pub use tools::{DockSide, InspectorPanel, PropertyEdit, ElementInfo};
+
 /// Library version
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

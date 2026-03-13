@@ -31,7 +31,7 @@ use lumina_ui::{Hsv, WidgetIcons};
 use lumina_ui::ContextMenu;
 
 #[cfg(feature = "inspector")]
-use lumina::{Inspector, OverlayLayer};
+use lumina::Inspector;
 #[cfg(feature = "inspector")]
 use lumina_ui::InspectorPanel;
 
@@ -168,11 +168,7 @@ impl App {
             #[cfg(feature = "inspector")]
             inspector: Inspector::new(),
             #[cfg(feature = "inspector")]
-            inspector_panel: {
-                let mut p = InspectorPanel::new();
-                p.set_visible(true);
-                p
-            },
+            inspector_panel: InspectorPanel::new(),
 
             start_time: Instant::now(),
             needs_rebuild: false,
@@ -1215,6 +1211,12 @@ impl ApplicationHandler for App {
 
                 if self.needs_rebuild {
                     self.rebuild_ui();
+                }
+
+                // Update inspector panel overlay
+                #[cfg(feature = "inspector")]
+                if let Some(tree) = &mut self.view_tree {
+                    self.inspector_panel.update(tree, &self.inspector);
                 }
 
                 let bg = self.theme().colors().background;

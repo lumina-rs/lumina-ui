@@ -100,6 +100,10 @@ embedded-minimal = ["buttons", "panels"]
 # Enables DevToolsServer embedding in examples (broadcast_snapshot, process_commands, tracing)
 devtools = ["lumina/devtools-server", "dep:lumina-devtools"]
 
+# Visual inspector panel — interactive element tree, tabbed properties, search, live editing
+# Wraps lumina's core Inspector (Tier 1) with lumina-ui widgets (Tier 2)
+inspector = ["lumina/dev-tools", "tree-view", "tabs", "scroll-view", "text-input", "panels", "color-picker"]
+
 # =============================================================================
 # Testing Features
 # =============================================================================
