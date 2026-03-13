@@ -151,11 +151,8 @@ impl Icon {
                     .font_size(self.size)
                     .text_color(color)
                     .font_family(self.theme_colors.font_family)
-                    .with_style(|s| s
-                        .width(self.size)
-                        .height(self.size)
-                        .justify(lumina::JustifyContent::Center)
-                        .align(lumina::AlignItems::Center))
+                    .text_centered()
+                    .with_style(|s| s.height(self.size))
             }
             IconSource::Texture(texture_id) => {
                 View::new()

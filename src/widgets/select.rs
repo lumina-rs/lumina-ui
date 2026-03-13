@@ -53,6 +53,7 @@ struct SelectTriggerColors {
 
     // Trigger dimensions
     height: f32,
+    min_width: f32,
     corner_radius: f32,
     border_width: f32,
     padding_horizontal: f32,
@@ -85,6 +86,7 @@ impl SelectTriggerColors {
             focus_border: ti.focus_border_color.unwrap_or(colors.primary),
 
             height: ti.height,
+            min_width: theme.select().menu_min_width,
             corner_radius: ti.corner_radius,
             border_width: ti.border_width,
             padding_horizontal: ti.padding_horizontal,
@@ -272,8 +274,8 @@ impl Select {
             .text_color(text_color)
             .style(Style::new().flex_grow(1.0).pointer_events(false));
 
-        // Chevron indicator — visually prominent, pass-through for pointer
-        let chevron_size = tc.font_size + 4.0;
+        // Chevron indicator — pass-through for pointer
+        let chevron_size = tc.font_size;
         let chevron_source = if let Some(icons) = widget_icons {
             IconSource::Texture(icons.chevron_down)
         } else {
@@ -283,9 +285,7 @@ impl Select {
             .size(chevron_size)
             .color(text_color)
             .build()
-            .with_style(|s| s
-                .size(44.0, 44.0)
-                .pointer_events(false));
+            .with_style(|s| s.pointer_events(false));
 
         // Trigger style
         let border_color = if focused && !disabled {
@@ -302,6 +302,7 @@ impl Select {
 
         let mut trigger_style = Style::new()
             .height(tc.height)
+            .min_width(tc.min_width)
             .row()
             .align(AlignItems::Center)
             .justify(JustifyContent::SpaceBetween)
