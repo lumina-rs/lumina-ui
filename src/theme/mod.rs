@@ -188,6 +188,7 @@ impl ThemeContext {
         if self.scheme.get_untracked() == Some(scheme) {
             return;
         }
+        tracing::info!(?scheme, "theme: color scheme changed");
         self.scheme.set(Some(scheme));
         match scheme {
             ColorScheme::Light => self.set(FrostedTheme::new()),

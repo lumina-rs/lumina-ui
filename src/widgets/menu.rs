@@ -186,6 +186,7 @@ impl NavState {
                 .filter(|s| s.visible.get_untracked());
 
             if let Some(sub) = active_sub {
+                tracing::trace!(?key, parent = idx, "menu: delegating to submenu");
                 match key {
                     Key::Down => {
                         let next = next_actionable(&sub.actionable_indices, sub.highlighted.get());
@@ -215,6 +216,7 @@ impl NavState {
                         return EventResult::Consume;
                     }
                     Key::Left | Key::Escape => {
+                        tracing::debug!(?key, "menu: submenu closed");
                         sub.visible.set(false);
                         sub.highlighted.set(None);
                         return EventResult::Consume;
@@ -276,6 +278,7 @@ impl NavState {
             Key::Right => {
                 if let Some(target) = self.highlighted.get() {
                     if let Some(Some(sub)) = self.submenu_nav.get(target) {
+                        tracing::debug!(item = target, "menu: submenu opened");
                         self.submenu_signals.get(target)
                             .and_then(|s| s.as_ref())
                             .map(|sv| sv.set(true));

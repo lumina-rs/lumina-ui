@@ -202,6 +202,7 @@ impl StandardResolver {
                 }
                 // Delay elapsed - show tooltip
                 state.is_showing = true;
+                tracing::debug!(key = %key, delay_ms = reg.delay.as_millis(), "tooltip shown");
             }
 
             // Hovering with tooltip showing - keep it
@@ -381,6 +382,8 @@ impl OverlayResolver for StandardResolver {
             }
         }
 
+        let phase1_count = layers.len();
+
         // Phase 2: Scan overlay trees for nested registrations (e.g., submenus
         // inside menu bar dropdowns). One level of nesting is supported.
         let mut nested_layers = Vec::new();
@@ -435,7 +438,17 @@ impl OverlayResolver for StandardResolver {
                 }
             }
         }
+        let nested_count = nested_layers.len();
         layers.extend(nested_layers);
+
+        if !layers.is_empty() {
+            tracing::debug!(
+                phase1 = phase1_count,
+                nested = nested_count,
+                total = layers.len(),
+                "overlay resolve",
+            );
+        }
 
         // Clean up stale tooltip states
         let active_keys: std::collections::HashSet<_> = tree
@@ -460,6 +473,7 @@ impl OverlayResolver for StandardResolver {
             match registration {
                 OverlayRegistration::Modal(reg) => {
                     if reg.dismiss_on_outside {
+                        tracing::debug!(key = %overlay_key, kind = "modal", "overlay dismissed via backdrop");
                         // Set visibility to false
                         reg.visible.set(false);
 
@@ -473,12 +487,14 @@ impl OverlayResolver for StandardResolver {
                 }
                 OverlayRegistration::Dropdown(reg) => {
                     if reg.dismiss_on_outside {
+                        tracing::debug!(key = %overlay_key, kind = "dropdown", "overlay dismissed via backdrop");
                         reg.visible.set(false);
                         return true;
                     }
                 }
                 OverlayRegistration::ContextMenu(reg) => {
                     if reg.dismiss_on_outside {
+                        tracing::debug!(key = %overlay_key, kind = "context_menu", "overlay dismissed via backdrop");
                         reg.visible.set(false);
                         return true;
                     }

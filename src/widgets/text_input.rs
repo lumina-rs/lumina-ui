@@ -735,7 +735,8 @@ impl TextInput {
                         f.handle_ime(event);
                     });
                     // Sync on commit
-                    if matches!(event, ImeEvent::Commit(_)) {
+                    if let ImeEvent::Commit(text) = event {
+                        tracing::debug!(len = text.len(), "text_input: ime commit");
                         if let Some(ref cb) = on_change {
                             cb(&state.get_untracked());
                         }
