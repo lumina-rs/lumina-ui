@@ -7,9 +7,13 @@
 
 ---
 
-Every layer of a Rust application gets the compiler's guarantees — networking is memory-safe, data processing is type-checked, concurrency is free of data races. But the visual layer has always been the exception. You either drop into a garbage-collected runtime, bind to an unsafe C++ toolkit, or accept a Rust framework that still reaches for `unsafe` when things get hard.
+Most desktop software ships an entire web browser just to render its interface. Slack, Discord, VS Code, Spotify, every game launcher — they're Chromium under the hood. Not because a browser engine is the right tool for buttons and text fields, but because the native alternatives weren't good enough. Qt is massive and GPL-encumbered. GTK is Linux-centric. Win32 and Cocoa are platform-locked. Building cross-platform native UI was harder than embedding a 200MB browser runtime, so that's what the industry did.
 
-Lumina UI extends Rust's guarantees all the way to the pixel.
+That tradeoff costs real resources. Hundreds of megabytes of RAM for a chat app. A full JavaScript runtime for a settings panel. GPU context switches between your actual work and the browser's compositor. Users feel it in battery life, startup time, and the sluggishness of apps that are doing almost nothing.
+
+Lumina UI is the native alternative that should have existed — a GPU-accelerated widget toolkit that works on every platform, looks and feels right everywhere, and doesn't require shipping Chromium. Built on [Lumina](https://github.com/example/lumina)'s rendering infrastructure, it extends Rust's safety guarantees all the way to the pixel.
+
+Our bet is that when native UI becomes free infrastructure — small binaries, one codebase, accessible by default — categories of software that don't exist today become viable. Tools for communities, for science, for education, for places where shipping a browser was never an option. When every CLI can have an optional GUI, every config file can have a settings panel, and a $50 single-board computer can run a beautiful interface at 60fps, the question stops being "can we afford a UI?" and becomes "what should we build?"
 
 | Property | What it means |
 |----------|---------------|
@@ -524,4 +528,4 @@ at your option.
 
 ---
 
-**Lumina UI**: Type-safe visual infrastructure. From state to pixel, the compiler has your back.
+**Lumina UI**: Native UI without the browser. From state to pixel, the compiler has your back.

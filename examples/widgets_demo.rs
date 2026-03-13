@@ -19,7 +19,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Instant;
 
-use lumina::{Color, ColorScheme, Engine, EventResult, PointerEvent, Renderer, Signal, Style, View, ViewTree};
+use lumina::{AlignItems, Color, ColorScheme, Dimension, Engine, EventResult, FlexDirection, PointerEvent, Renderer, Signal, Style, View, ViewTree};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{DefaultTheme, FrostedTheme, ObsidianTheme, Theme, ThemeContext};
 use lumina_ui::widgets::{
@@ -29,6 +29,11 @@ use lumina_ui::widgets::{
 };
 use lumina_ui::{Hsv, WidgetIcons};
 use lumina_ui::ContextMenu;
+
+#[cfg(feature = "inspector")]
+use lumina::{Inspector, OverlayLayer};
+#[cfg(feature = "inspector")]
+use lumina_ui::InspectorPanel;
 
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
@@ -106,6 +111,12 @@ struct App {
     // Icons
     widget_icons: Option<WidgetIcons>,
 
+    // Inspector panel (Tier 2)
+    #[cfg(feature = "inspector")]
+    inspector: Inspector,
+    #[cfg(feature = "inspector")]
+    inspector_panel: InspectorPanel,
+
     // Rebuild tracking
     start_time: Instant,
     needs_rebuild: bool,
@@ -153,6 +164,15 @@ impl App {
             number_quantity: Signal::new(1.0),
 
             widget_icons: None,
+
+            #[cfg(feature = "inspector")]
+            inspector: Inspector::new(),
+            #[cfg(feature = "inspector")]
+            inspector_panel: {
+                let mut p = InspectorPanel::new();
+                p.set_visible(true);
+                p
+            },
 
             start_time: Instant::now(),
             needs_rebuild: false,
@@ -221,10 +241,43 @@ impl App {
             _ => View::new(),
         };
 
-        vstack([header, tab_bar, content])
-            .gap(16.0)
-            .padding(24.0)
-            .build()
+        // Wrap tab content in a surface card
+        let content_card = View::new()
+            .style(
+                Style::new()
+                    .flex_direction(FlexDirection::Column)
+                    .background(tc.surface)
+                    .corner_radius(12.0)
+                    .border(1.0, tc.border)
+                    .padding(20.0)
+                    .flex_grow(1.0),
+            )
+            .children(vec![content]);
+
+        // Inner column capped at 720px
+        let inner = View::new()
+            .with_style(|s| {
+                let mut s = s
+                    .flex_direction(FlexDirection::Column)
+                    .width_percent(100.0)
+                    .flex_grow(1.0)
+                    .gap(16.0);
+                s.max_width = Dimension::Px(720.0);
+                s
+            })
+            .children(vec![header, tab_bar, content_card]);
+
+        // Outer container: fills window, centers content horizontally
+        View::new()
+            .style(
+                Style::new()
+                    .flex_direction(FlexDirection::Column)
+                    .align(AlignItems::Center)
+                    .width_percent(100.0)
+                    .flex_grow(1.0)
+                    .padding_vh(24.0, 24.0),
+            )
+            .children(vec![inner])
     }
 
     fn build_tabs_select_panel(&self, theme: &dyn Theme) -> View {
@@ -1084,8 +1137,10 @@ impl ApplicationHandler for App {
         println!();
         println!("Controls:");
         println!("  Click tabs/buttons to interact");
-        println!("  D: Cycle themes (Default → Frosted → Obsidian)");
+        println!("  D: Cycle themes (Default \u{2192} Frosted \u{2192} Obsidian)");
         println!("  1-6: Switch tab panels");
+        #[cfg(feature = "inspector")]
+        println!("  F12: Toggle inspector panel");
         println!("  Q/Escape: Quit");
     }
 
@@ -1100,6 +1155,14 @@ impl ApplicationHandler for App {
             WindowEvent::KeyboardInput { event, .. } => {
                 let pressed = event.state == ElementState::Pressed;
                 if !pressed {
+                    return;
+                }
+
+                // F12 toggles inspector panel (works even during text editing)
+                #[cfg(feature = "inspector")]
+                if matches!(event.physical_key, PhysicalKey::Code(KeyCode::F12)) {
+                    self.inspector_panel.toggle();
+                    self.needs_rebuild = true;
                     return;
                 }
 
