@@ -1172,7 +1172,7 @@ pub enum SpinnerStyle {
 
 impl Default for SpinnerStyle {
     fn default() -> Self {
-        Self::Dots { count: 8 }
+        Self::Arc { sweep: 0.75, gradient: true }
     }
 }
 
