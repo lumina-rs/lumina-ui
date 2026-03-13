@@ -57,7 +57,6 @@ struct NumberInputThemeData {
     stepper_hover_color: Color,
     stepper_disabled_color: Color,
     stepper_width: f32,
-    separator_color: Color,
 
     // Platform abstractions
     text_field_variant: TextFieldVariant,
@@ -93,7 +92,6 @@ impl NumberInputThemeData {
             stepper_hover_color: colors.primary,
             stepper_disabled_color: colors.disabled,
             stepper_width: ti.stepper_width,
-            separator_color: ti.border_color.unwrap_or(colors.disabled),
 
             text_field_variant: theme.text_field_variant(),
             control_shape: theme.control_shape(),
@@ -315,16 +313,13 @@ impl NumberInput {
             dec_btn = dec_btn.hover_style(
                 StyleOverride::new()
                     .text_color(td.stepper_hover_color)
-                    .background(td.stepper_hover_color.with_alpha(0.08)),
+                    .background(td.stepper_hover_color.with_alpha(0.08))
+                    .corner_radius(corner_radius),
             );
         }
 
-        // --- Separator ---
-        let sep_style = Style::new()
-            .width(td.border_width)
-            .height_percent(60.0)
-            .background(td.separator_color)
-            .pointer_events(false);
+        // No separators — the hover state and layout gaps provide sufficient
+        // visual separation between steppers and value.
 
         // --- Value display ---
         let value_view = if display_text.is_empty() || display_text == "NaN" {
@@ -392,7 +387,8 @@ impl NumberInput {
             inc_btn = inc_btn.hover_style(
                 StyleOverride::new()
                     .text_color(td.stepper_hover_color)
-                    .background(td.stepper_hover_color.with_alpha(0.08)),
+                    .background(td.stepper_hover_color.with_alpha(0.08))
+                    .corner_radius(corner_radius),
             );
         }
 
@@ -453,9 +449,7 @@ impl NumberInput {
             .transition(Transition::response(td.spring_response, td.spring_damping))
             .children(vec![
                 dec_btn,
-                View::new().style(sep_style.clone()),
                 value_view,
-                View::new().style(sep_style),
                 inc_btn,
             ]);
 

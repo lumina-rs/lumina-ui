@@ -233,9 +233,8 @@ impl Spinner {
     /// Builds the spinner `View`.
     pub fn build(self) -> View {
         let tc = &self.colors;
-        let density = tc.density_scale;
-        let size = self.size.unwrap_or(tc.spinner_size) * density;
-        let dot_diameter = tc.spinner_stroke_width * density;
+        let size = self.size.unwrap_or(tc.spinner_size);
+        let dot_diameter = tc.spinner_stroke_width;
         let dot_count = 8;
 
         let mut children = Vec::with_capacity(dot_count);
