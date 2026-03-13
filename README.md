@@ -21,6 +21,7 @@ Our bet is that when native UI becomes free infrastructure — small binaries, o
 | **Deterministic rendering** | Same code produces the same pixels on every platform. Visual output is a pure function of state. |
 | **Typed state** | `Signal<T>` means your UI state is checked at compile time. No stringly-typed attributes, no nil widget refs at runtime. |
 | **Accessible by construction** | Every widget carries `Role`, `label`, and keyboard support. Accessibility isn't a feature — it's a protocol that widgets must implement to be complete. |
+| **Smaller attack surface** | No HTML parser, no JS runtime, no cookies. XSS, CSRF, clickjacking, and prototype pollution are structurally impossible — not mitigated, eliminated. No inherited browser CVEs. |
 
 This is infrastructure you can build on without looking inside.
 
