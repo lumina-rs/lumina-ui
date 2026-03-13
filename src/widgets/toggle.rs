@@ -38,7 +38,7 @@ use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverr
 use lumina::Role;
 
 use crate::theme::{
-    FocusIndicatorStyle, FrostedTheme, InteractionFeedback, ObsidianTheme, Theme,
+    FocusIndicatorStyle, InteractionFeedback, ObsidianTheme, Theme, ThemeContext,
 };
 
 // =============================================================================
@@ -167,13 +167,13 @@ pub struct Toggle {
 
 impl Toggle {
     fn new(enabled: Signal<bool>, label: impl Into<String>) -> Self {
-        let default_theme = FrostedTheme::new();
+        let default_theme = ThemeContext::current_theme();
         Self {
             enabled,
             label: label.into(),
             disabled: false,
             focused: false,
-            colors: ToggleThemeColors::from_theme(&default_theme),
+            colors: ToggleThemeColors::from_theme(&*default_theme),
         }
     }
 

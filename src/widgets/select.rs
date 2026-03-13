@@ -28,7 +28,7 @@ use lumina::Role;
 
 use crate::overlay::Dropdown;
 use crate::icons::WidgetIcons;
-use crate::theme::{FocusIndicatorStyle, FrostedTheme, ObsidianTheme, Theme};
+use crate::theme::{FocusIndicatorStyle, ObsidianTheme, Theme, ThemeContext};
 use crate::widgets::icon::{icon, IconSource};
 
 use super::menu::{menu_item, Menu, MenuEntry, MenuThemeColors, NavState};
@@ -131,7 +131,7 @@ pub struct Select {
 
 impl Select {
     fn new(options: Vec<String>, selected: Option<usize>) -> Self {
-        let default_theme = FrostedTheme::new();
+        let default_theme = ThemeContext::current_theme();
         Self {
             options,
             selected,
@@ -142,8 +142,8 @@ impl Select {
             disabled: false,
             focused: false,
             open: false,
-            trigger_colors: SelectTriggerColors::from_theme(&default_theme),
-            menu_colors: MenuThemeColors::from_theme(&default_theme),
+            trigger_colors: SelectTriggerColors::from_theme(&*default_theme),
+            menu_colors: MenuThemeColors::from_theme(&*default_theme),
             widget_icons: None,
         }
     }
@@ -161,6 +161,7 @@ impl Select {
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.trigger_colors = SelectTriggerColors::from_theme(theme);
         self.menu_colors = MenuThemeColors::from_theme(theme);
+        self.widget_icons = theme.widget_icons();
         self
     }
 

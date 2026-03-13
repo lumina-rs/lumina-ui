@@ -23,7 +23,7 @@ use lumina::{
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
+use crate::theme::{ObsidianTheme, Theme, ThemeContext};
 
 // =============================================================================
 // Constants
@@ -300,14 +300,14 @@ pub struct ColorPicker {
 
 impl ColorPicker {
     fn new(color: Color) -> Self {
-        let default_theme = FrostedTheme::new();
+        let default_theme = ThemeContext::current_theme();
         Self {
             hsv: Hsv::from_color(color),
             hsv_signal: None,
             on_change: None,
             show_hex: true,
             swatch_size: 32.0,
-            colors: ColorPickerThemeColors::from_theme(&default_theme),
+            colors: ColorPickerThemeColors::from_theme(&*default_theme),
         }
     }
 

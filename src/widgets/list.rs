@@ -50,7 +50,7 @@ use lumina::{
 #[cfg(feature = "a11y")]
 use lumina::{AccessibilityAttrs, Role};
 
-use crate::theme::{ScrollOverscroll, Theme};
+use crate::theme::{ScrollOverscroll, Theme, ThemeContext};
 
 // =============================================================================
 // Scrollbar State
@@ -2004,7 +2004,7 @@ where
             scrollbar: None,
             item_height: DEFAULT_ITEM_HEIGHT,
             viewport_height: DEFAULT_VIEWPORT_HEIGHT,
-            colors: ListThemeColors::from_theme(&crate::theme::FrostedTheme::new()),
+            colors: ListThemeColors::from_theme(&*ThemeContext::current_theme()),
             scrollbar_config: ScrollbarConfig::light(),
             show_scrollbar: true,
             striped: false,

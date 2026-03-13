@@ -26,7 +26,7 @@ use std::collections::HashMap;
 
 use lumina::{Color, TextureId, View};
 
-use crate::theme::{FrostedTheme, Theme};
+use crate::theme::{Theme, ThemeContext};
 
 // =============================================================================
 // Icon Source
@@ -109,7 +109,7 @@ pub fn icon(source: IconSource) -> Icon {
         source,
         size: 24.0,
         color: None,
-        theme_colors: IconThemeColors::from_theme(&FrostedTheme::new()),
+        theme_colors: IconThemeColors::from_theme(&*ThemeContext::current_theme()),
     }
 }
 
@@ -222,11 +222,11 @@ impl IconButtonThemeColors {
 ///     .on_click(|_| EventResult::Consume);
 /// ```
 pub fn icon_button(source: IconSource, label: impl Into<String>) -> IconButton {
-    let frosted = FrostedTheme::new();
+    let default_theme = ThemeContext::current_theme();
     IconButton {
-        icon: icon(source).theme(&frosted),
+        icon: icon(source).theme(&*default_theme),
         label: label.into(),
-        theme_colors: IconButtonThemeColors::from_theme(&frosted),
+        theme_colors: IconButtonThemeColors::from_theme(&*default_theme),
     }
 }
 

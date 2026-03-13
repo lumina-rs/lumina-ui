@@ -22,6 +22,7 @@ use lumina::Role;
 
 use crate::theme::{
     FocusIndicatorStyle, FrostedTheme, InteractionFeedback, ObsidianTheme, SeparatorStyle, Theme,
+    ThemeContext,
 };
 
 // =============================================================================
@@ -119,7 +120,7 @@ pub struct Tabs {
 
 impl Tabs {
     fn new(labels: Vec<String>, active: usize) -> Self {
-        let default_theme = FrostedTheme::new();
+        let default_theme = ThemeContext::current_theme();
         Self {
             labels,
             active,
@@ -127,7 +128,7 @@ impl Tabs {
             on_tab_change: None,
             disabled: false,
             focused_tab: None,
-            colors: TabsThemeColors::from_theme(&default_theme),
+            colors: TabsThemeColors::from_theme(&*default_theme),
         }
     }
 

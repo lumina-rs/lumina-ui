@@ -131,6 +131,14 @@ impl ThemeContext {
         }
     }
 
+    /// Creates a theme context from a boxed theme.
+    pub fn from_boxed(theme: Box<dyn Theme>) -> Self {
+        Self {
+            signal: Signal::new(Rc::from(theme)),
+            scheme: Signal::new(None),
+        }
+    }
+
     /// Creates a theme context matching the system color scheme.
     ///
     /// Calls [`ColorScheme::detect()`] to query the OS preference and
@@ -227,6 +235,54 @@ impl ThemeContext {
     pub fn signal(&self) -> &Signal<Rc<dyn Theme>> {
         &self.signal
     }
+
+    // =========================================================================
+    // Ambient (thread-local) theme
+    // =========================================================================
+
+    /// Sets the ambient theme context for the current thread.
+    ///
+    /// Once set, all widgets created on this thread automatically use this
+    /// theme — no `.theme()` calls needed. Call this once at app startup
+    /// after loading icons and creating your theme.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// let icons = WidgetIcons::load(&mut renderer, 16).unwrap();
+    /// let theme = FrostedTheme::new().with_widget_icons(icons);
+    /// ThemeContext::set_current(ThemeContext::new(theme));
+    ///
+    /// // All widgets now use this theme automatically:
+    /// let view = select(&["A", "B"], &sig).build(); // SVG chevron, correct colors
+    /// ```
+    pub fn set_current(ctx: ThemeContext) {
+        AMBIENT_THEME.with(|cell| {
+            *cell.borrow_mut() = Some(ctx);
+        });
+    }
+
+    /// Returns the current ambient theme.
+    ///
+    /// If [`set_current()`](Self::set_current) has been called, returns that
+    /// theme. Otherwise returns `FrostedTheme` as a sensible default.
+    ///
+    /// Widget constructors call this internally — you rarely need to call
+    /// it directly.
+    pub fn current_theme() -> Rc<dyn Theme> {
+        AMBIENT_THEME.with(|cell| {
+            cell.borrow()
+                .as_ref()
+                .map(|ctx| ctx.get_untracked())
+                .unwrap_or_else(|| Rc::new(FrostedTheme::new()))
+        })
+    }
+}
+
+use std::cell::RefCell;
+
+thread_local! {
+    static AMBIENT_THEME: RefCell<Option<ThemeContext>> = const { RefCell::new(None) };
 }
 
 impl std::fmt::Debug for ThemeContext {
@@ -1919,6 +1975,17 @@ pub trait Theme {
     /// Get icon button metrics (close, clear, disclosure glyphs).
     fn icon_button(&self) -> &IconButtonMetrics;
 
+    /// Pre-loaded widget icon textures (chevrons, checkmarks, close, etc.).
+    ///
+    /// Returns `None` when icons haven't been loaded yet (e.g. before the
+    /// renderer is available). Widgets fall back to Unicode glyphs in that case.
+    ///
+    /// Set via [`with_widget_icons()`](DefaultTheme::with_widget_icons) after
+    /// calling [`WidgetIcons::load()`](crate::WidgetIcons::load).
+    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
+        None
+    }
+
     // =========================================================================
     // Platform Abstractions (with defaults)
     // =========================================================================
@@ -2120,12 +2187,24 @@ pub struct DefaultTheme {
     pub type_scale: TypeScale,
     /// Animation personality.
     pub motion_profile: MotionProfile,
+    /// Pre-loaded widget icon textures. `None` until loaded via
+    /// [`WidgetIcons::load()`](crate::WidgetIcons::load).
+    pub widget_icons: Option<crate::icons::WidgetIcons>,
 }
 
 impl DefaultTheme {
     /// Create a new default theme.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Sets pre-loaded widget icon textures on this theme.
+    ///
+    /// Once set, all widgets built with this theme will automatically
+    /// use SVG-based icons instead of Unicode glyph fallbacks.
+    pub fn with_widget_icons(mut self, icons: crate::icons::WidgetIcons) -> Self {
+        self.widget_icons = Some(icons);
+        self
     }
 
     /// Create a dark variant of the default theme.
@@ -2247,6 +2326,10 @@ impl Theme for DefaultTheme {
 
     fn icon_button(&self) -> &IconButtonMetrics {
         &self.icon_button
+    }
+
+    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
+        self.widget_icons
     }
 
     fn interaction_feedback(&self) -> InteractionFeedback {
@@ -2864,5 +2947,76 @@ mod tests {
 
         let text_surface = contrast_ratio(c.text, c.surface);
         assert!(text_surface >= 4.5, "Dark: text/surface contrast {text_surface:.1} < 4.5");
+    }
+
+    // =========================================================================
+    // Ambient ThemeContext tests
+    // =========================================================================
+
+    #[test]
+    fn from_boxed_creates_working_context() {
+        let boxed: Box<dyn Theme> = Box::new(ObsidianTheme::new());
+        let ctx = ThemeContext::from_boxed(boxed);
+        let theme = ctx.get();
+        let bg_lum = relative_luminance(theme.colors().background);
+        assert!(bg_lum < 0.3, "Obsidian from_boxed should have dark background");
+    }
+
+    #[test]
+    fn current_theme_returns_frosted_by_default() {
+        // Clear any ambient theme that a prior test may have set
+        AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
+
+        let theme = ThemeContext::current_theme();
+        // FrostedTheme has a light background
+        let bg_lum = relative_luminance(theme.colors().background);
+        assert!(bg_lum > 0.5, "Default current_theme should be light (Frosted), got lum={bg_lum}");
+    }
+
+    #[test]
+    fn set_current_then_current_theme_returns_it() {
+        let ctx = ThemeContext::new(ObsidianTheme::new());
+        ThemeContext::set_current(ctx);
+
+        let theme = ThemeContext::current_theme();
+        let bg_lum = relative_luminance(theme.colors().background);
+        assert!(bg_lum < 0.3, "After set_current(Obsidian), current_theme should be dark");
+
+        // Clean up so other tests aren't affected
+        AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
+    }
+
+    #[test]
+    fn set_current_overrides_previous() {
+        ThemeContext::set_current(ThemeContext::new(ObsidianTheme::new()));
+        ThemeContext::set_current(ThemeContext::new(FrostedTheme::new()));
+
+        let theme = ThemeContext::current_theme();
+        let bg_lum = relative_luminance(theme.colors().background);
+        assert!(bg_lum > 0.5, "Second set_current should override the first");
+
+        AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
+    }
+
+    // =========================================================================
+    // widget_icons() trait method tests
+    // =========================================================================
+
+    #[test]
+    fn widget_icons_default_is_none() {
+        let theme = DefaultTheme::new();
+        assert!(theme.widget_icons().is_none());
+    }
+
+    #[test]
+    fn frosted_widget_icons_default_is_none() {
+        let theme = FrostedTheme::new();
+        assert!(theme.widget_icons().is_none());
+    }
+
+    #[test]
+    fn obsidian_widget_icons_default_is_none() {
+        let theme = ObsidianTheme::new();
+        assert!(theme.widget_icons().is_none());
     }
 }

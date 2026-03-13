@@ -27,7 +27,7 @@ use lumina::{Color, Position, Shape, Style, View};
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{FrostedTheme, ObsidianTheme, SpinnerStyle, Theme};
+use crate::theme::{ObsidianTheme, SpinnerStyle, Theme, ThemeContext};
 
 // =============================================================================
 // Theme Colors Snapshot
@@ -87,11 +87,11 @@ pub struct ProgressBar {
 
 impl ProgressBar {
     fn new(value: f32) -> Self {
-        let default_theme = FrostedTheme::new();
+        let default_theme = ThemeContext::current_theme();
         Self {
             value,
             label: None,
-            colors: ProgressThemeColors::from_theme(&default_theme),
+            colors: ProgressThemeColors::from_theme(&*default_theme),
         }
     }
 
@@ -185,12 +185,12 @@ pub struct Spinner {
 
 impl Spinner {
     fn new() -> Self {
-        let default_theme = FrostedTheme::new();
+        let default_theme = ThemeContext::current_theme();
         Self {
             size: None,
             label: None,
             time: 0.0,
-            colors: ProgressThemeColors::from_theme(&default_theme),
+            colors: ProgressThemeColors::from_theme(&*default_theme),
         }
     }
 

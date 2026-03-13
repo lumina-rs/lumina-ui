@@ -32,7 +32,7 @@ use lumina::{
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
-use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
+use crate::theme::{ObsidianTheme, Theme, ThemeContext};
 use crate::widgets::icon::{icon, IconSource};
 
 #[cfg(feature = "overlays")]
@@ -647,7 +647,7 @@ pub struct Menu {
 
 impl Menu {
     fn new(items: Vec<MenuEntry>) -> Self {
-        let default_theme = FrostedTheme::new();
+        let default_theme = ThemeContext::current_theme();
         Self {
             items,
             id: generate_menu_id("menu"),
@@ -656,7 +656,7 @@ impl Menu {
             on_select: None,
             close_signal: None,
             highlighted: Signal::new(None),
-            colors: MenuThemeColors::from_theme(&default_theme),
+            colors: MenuThemeColors::from_theme(&*default_theme),
             widget_icons: None,
         }
     }
@@ -685,6 +685,7 @@ impl Menu {
     /// Sets the theme for this menu.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = MenuThemeColors::from_theme(theme);
+        self.widget_icons = theme.widget_icons();
         self
     }
 
@@ -1429,11 +1430,11 @@ pub struct MenuBar {
 #[cfg(feature = "overlays")]
 impl MenuBar {
     fn new(items: Vec<MenuBarItem>) -> Self {
-        let default_theme = FrostedTheme::new();
+        let default_theme = ThemeContext::current_theme();
         Self {
             items,
             direction: MenuBarDirection::Horizontal,
-            colors: MenuBarThemeColors::from_theme(&default_theme),
+            colors: MenuBarThemeColors::from_theme(&*default_theme),
         }
     }
 

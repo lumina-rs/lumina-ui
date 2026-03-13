@@ -36,7 +36,7 @@ use lumina::{
 use lumina::Role;
 
 use crate::theme::{
-    FrostedTheme, ObsidianTheme, Theme, ThumbMaterial, ThumbVisuals,
+    FrostedTheme, ObsidianTheme, Theme, ThemeContext, ThumbMaterial, ThumbVisuals,
 };
 
 // =============================================================================
@@ -197,7 +197,7 @@ impl Slider {
             disabled: false,
             focused: false,
             on_change: None,
-            theme_data: SliderThemeData::from_theme(&FrostedTheme::new()),
+            theme_data: SliderThemeData::from_theme(&*ThemeContext::current_theme()),
             key: String::from("slider"),
         }
     }

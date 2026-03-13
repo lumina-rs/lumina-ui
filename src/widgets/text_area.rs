@@ -33,7 +33,7 @@ use lumina::text::{
     line_start, line_end, TextEditAction,
 };
 
-use crate::theme::{ControlShape, FocusIndicatorStyle, FrostedTheme, TextFieldVariant, Theme};
+use crate::theme::{ControlShape, FocusIndicatorStyle, TextFieldVariant, Theme, ThemeContext};
 use crate::widgets::text_input::TextFieldState;
 
 // =============================================================================
@@ -180,7 +180,7 @@ impl TextArea {
             rows: 4,
             max_rows: None,
             on_change: None,
-            theme_data: TextAreaThemeData::from_theme(&FrostedTheme::new()),
+            theme_data: TextAreaThemeData::from_theme(&*ThemeContext::current_theme()),
             key: "text-area".into(),
         }
     }

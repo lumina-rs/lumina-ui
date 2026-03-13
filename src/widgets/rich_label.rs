@@ -19,7 +19,7 @@
 
 use lumina::{AlignItems, Color, FontWeight, RichText, SpanStyle, Style, TextOverflow, View};
 
-use crate::theme::{FrostedTheme, Theme};
+use crate::theme::{Theme, ThemeContext};
 
 // =============================================================================
 // Theme data
@@ -72,7 +72,7 @@ impl RichLabel {
             line_height: None,
             overflow: TextOverflow::Clip,
             selectable: false,
-            theme_data: RichLabelThemeData::from_theme(&FrostedTheme::new()),
+            theme_data: RichLabelThemeData::from_theme(&*ThemeContext::current_theme()),
         }
     }
 

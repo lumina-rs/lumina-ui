@@ -39,7 +39,7 @@ bytemuck = { version = "1.24", features = ["derive"] }
 image = "0.25"
 
 [features]
-default = ["full", "a11y"]
+default = ["full", "a11y", "svg"]
 
 # =============================================================================
 # Widget Sets

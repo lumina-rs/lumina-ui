@@ -111,6 +111,7 @@ pub struct FrostedTheme {
     radio: RadioTheme,
     progress: ProgressTheme,
     icon_button: IconButtonMetrics,
+    widget_icons: Option<crate::icons::WidgetIcons>,
 }
 
 impl Default for FrostedTheme {
@@ -309,6 +310,7 @@ impl FrostedTheme {
                 ..Default::default()
             },
             icon_button: IconButtonMetrics::default(),
+            widget_icons: None,
         }
     }
 
@@ -359,6 +361,12 @@ impl FrostedTheme {
         ));
 
         theme
+    }
+
+    /// Sets pre-loaded widget icon textures on this theme.
+    pub fn with_widget_icons(mut self, icons: crate::icons::WidgetIcons) -> Self {
+        self.widget_icons = Some(icons);
+        self
     }
 }
 
@@ -449,6 +457,10 @@ impl Theme for FrostedTheme {
 
     fn icon_button(&self) -> &IconButtonMetrics {
         &self.icon_button
+    }
+
+    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
+        self.widget_icons
     }
 }
 

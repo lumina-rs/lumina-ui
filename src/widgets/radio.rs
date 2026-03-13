@@ -24,7 +24,7 @@ use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverr
 use lumina::Role;
 
 use crate::theme::{
-    FocusIndicatorStyle, FrostedTheme, InteractionFeedback, ObsidianTheme, Theme,
+    FocusIndicatorStyle, InteractionFeedback, ObsidianTheme, Theme, ThemeContext,
 };
 
 // =============================================================================
@@ -120,13 +120,13 @@ pub struct RadioButton {
 
 impl RadioButton {
     fn new(label: impl Into<String>, selected: bool) -> Self {
-        let default_theme = FrostedTheme::new();
+        let default_theme = ThemeContext::current_theme();
         Self {
             label: label.into(),
             selected,
             disabled: false,
             focused: false,
-            colors: RadioThemeColors::from_theme(&default_theme),
+            colors: RadioThemeColors::from_theme(&*default_theme),
         }
     }
 
@@ -191,13 +191,13 @@ pub struct RadioGroup {
 
 impl RadioGroup {
     fn new(options: &[&str], selected: Signal<usize>) -> Self {
-        let default_theme = FrostedTheme::new();
+        let default_theme = ThemeContext::current_theme();
         Self {
             options: options.iter().map(|s| (*s).to_string()).collect(),
             selected,
             disabled: false,
             horizontal: false,
-            colors: RadioThemeColors::from_theme(&default_theme),
+            colors: RadioThemeColors::from_theme(&*default_theme),
         }
     }
 

@@ -34,7 +34,7 @@
 
 use lumina::{Color, Material, Style, View};
 
-use crate::theme::{tonal_surface, ControlShape, ElevationStyle, FrostedTheme, Theme};
+use crate::theme::{tonal_surface, ControlShape, ElevationStyle, Theme, ThemeContext};
 
 // =============================================================================
 // Panel Builder
@@ -114,7 +114,7 @@ impl Panel {
             padding: None,
             glass_blur: None,
             gap: None,
-            colors: PanelThemeColors::from_theme(&FrostedTheme::new()),
+            colors: PanelThemeColors::from_theme(&*ThemeContext::current_theme()),
         }
     }
 

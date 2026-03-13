@@ -31,7 +31,7 @@ use lumina::Role;
 
 use lumina::text::{match_text_edit_action, TextEditAction};
 
-use crate::theme::{ControlShape, FocusIndicatorStyle, FrostedTheme, TextFieldVariant, Theme};
+use crate::theme::{ControlShape, FocusIndicatorStyle, TextFieldVariant, Theme, ThemeContext};
 
 // =============================================================================
 // Theme data
@@ -137,7 +137,7 @@ impl NumberInput {
             focused: false,
             placeholder: String::new(),
             on_change: None,
-            theme_data: NumberInputThemeData::from_theme(&FrostedTheme::new()),
+            theme_data: NumberInputThemeData::from_theme(&*ThemeContext::current_theme()),
             key: "number-input".into(),
         }
     }

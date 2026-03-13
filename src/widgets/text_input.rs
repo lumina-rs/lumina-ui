@@ -37,7 +37,7 @@ use lumina::text::{
     line_start, line_end, TextField, TextEditAction,
 };
 
-use crate::theme::{ControlShape, FocusIndicatorStyle, FrostedTheme, TextFieldVariant, Theme};
+use crate::theme::{ControlShape, FocusIndicatorStyle, TextFieldVariant, Theme, ThemeContext};
 use crate::widgets::validation::{ValidationResult, ValidationRule};
 
 // =============================================================================
@@ -309,7 +309,7 @@ impl TextInput {
             focused: false,
             on_change: None,
             on_submit: None,
-            theme_data: TextInputThemeData::from_theme(&FrostedTheme::new()),
+            theme_data: TextInputThemeData::from_theme(&*ThemeContext::current_theme()),
             key: "text-input".into(),
             rules: Vec::new(),
             validation_override: None,

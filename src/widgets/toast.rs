@@ -19,7 +19,7 @@ use lumina::{AlignItems, Color, CursorStyle, EventResult, JustifyContent, Pointe
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
-use crate::theme::{ControlPlacement, FrostedTheme, IconButtonMetrics, ObsidianTheme, Theme};
+use crate::theme::{ControlPlacement, FrostedTheme, IconButtonMetrics, ObsidianTheme, Theme, ThemeContext};
 use crate::widgets::icon::{icon, IconSource};
 
 // =============================================================================
@@ -154,7 +154,7 @@ pub struct Toast {
 
 impl Toast {
     fn new(message: impl Into<String>) -> Self {
-        let default_theme = FrostedTheme::new();
+        let default_theme = ThemeContext::current_theme();
         Self {
             message: message.into(),
             variant: ToastVariant::Info,
@@ -162,7 +162,7 @@ impl Toast {
             on_action: None,
             dismissible: false,
             on_dismiss: None,
-            colors: ToastThemeColors::from_theme(&default_theme),
+            colors: ToastThemeColors::from_theme(&*default_theme),
             icon: None,
             widget_icons: None,
         }
@@ -177,6 +177,7 @@ impl Toast {
     /// Sets the theme for this toast.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = ToastThemeColors::from_theme(theme);
+        self.widget_icons = theme.widget_icons();
         self
     }
 

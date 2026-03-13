@@ -21,13 +21,13 @@ use std::time::Instant;
 
 use lumina::{Color, ColorScheme, Engine, EventResult, PointerEvent, Renderer, Signal, Style, View, ViewTree};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
-use lumina_ui::theme::{DefaultTheme, FrostedTheme, ObsidianTheme, Theme};
+use lumina_ui::theme::{DefaultTheme, FrostedTheme, ObsidianTheme, Theme, ThemeContext};
 use lumina_ui::widgets::{
     button, color_picker, menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator,
     number_input, progress_bar, radio_group, select, select_static, spinner, tabs, text_area,
     toast, toggle, toggle_knob_key, tree_view, ButtonVariant, TextFieldState, ToastVariant, TreeNode,
 };
-use lumina_ui::Hsv;
+use lumina_ui::{Hsv, WidgetIcons};
 use lumina_ui::ContextMenu;
 
 use winit::application::ApplicationHandler;
@@ -103,6 +103,9 @@ struct App {
     number_value: Signal<f32>,
     number_quantity: Signal<f32>,
 
+    // Icons
+    widget_icons: Option<WidgetIcons>,
+
     // Rebuild tracking
     start_time: Instant,
     needs_rebuild: bool,
@@ -149,6 +152,8 @@ impl App {
             number_value: Signal::new(42.0),
             number_quantity: Signal::new(1.0),
 
+            widget_icons: None,
+
             start_time: Instant::now(),
             needs_rebuild: false,
         }
@@ -157,10 +162,13 @@ impl App {
     const THEME_NAMES: [&str; 3] = ["Default", "Frosted", "Obsidian"];
 
     fn theme(&self) -> Box<dyn Theme> {
-        match self.theme_index.get_untracked() {
-            0 => Box::new(DefaultTheme::new()),
-            2 => Box::new(ObsidianTheme::new()),
-            _ => Box::new(FrostedTheme::new()),
+        match (self.theme_index.get_untracked(), self.widget_icons) {
+            (0, Some(icons)) => Box::new(DefaultTheme::new().with_widget_icons(icons)),
+            (0, None) => Box::new(DefaultTheme::new()),
+            (2, Some(icons)) => Box::new(ObsidianTheme::new().with_widget_icons(icons)),
+            (2, None) => Box::new(ObsidianTheme::new()),
+            (_, Some(icons)) => Box::new(FrostedTheme::new().with_widget_icons(icons)),
+            (_, None) => Box::new(FrostedTheme::new()),
         }
     }
 
@@ -949,6 +957,7 @@ impl App {
     }
 
     fn rebuild_ui(&mut self) {
+        ThemeContext::set_current(ThemeContext::from_boxed(self.theme()));
         let view = self.build_ui();
 
         if let Some(ref mut existing_tree) = self.view_tree {
@@ -1041,7 +1050,7 @@ impl ApplicationHandler for App {
             return;
         }
 
-        let (renderer, window) = pollster::block_on(Renderer::create_window(
+        let (mut renderer, window) = pollster::block_on(Renderer::create_window(
             Window::default_attributes()
                 .with_title("Lumina UI \u{2014} Widgets Demo")
                 .with_inner_size(LogicalSize::new(900, 700))
@@ -1049,6 +1058,11 @@ impl ApplicationHandler for App {
             event_loop,
         ))
         .expect("Failed to create renderer");
+
+        #[cfg(feature = "svg")]
+        {
+            self.widget_icons = WidgetIcons::load(&mut renderer, 16);
+        }
 
         self.window = Some(window);
         self.renderer = Some(renderer);

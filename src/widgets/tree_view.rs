@@ -32,7 +32,7 @@ use lumina::{AlignItems, Color, CursorStyle, EventResult, PointerEvent, Signal, 
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
-use crate::theme::{FrostedTheme, ObsidianTheme, Theme};
+use crate::theme::{ObsidianTheme, Theme, ThemeContext};
 use crate::widgets::icon::{icon, IconSource};
 
 // =============================================================================
@@ -149,7 +149,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
     fn new(nodes: Vec<TreeNode<T>>, render_fn: F) -> Self {
         // Expand root-level nodes by default
         let expanded: HashSet<u64> = nodes.iter().map(|n| n.id).collect();
-        let default_theme = FrostedTheme::new();
+        let default_theme = ThemeContext::current_theme();
 
         Self {
             nodes,
@@ -160,7 +160,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             expanded_signal: None,
             selected: None,
             on_select: None,
-            colors: TreeThemeColors::from_theme(&default_theme),
+            colors: TreeThemeColors::from_theme(&*default_theme),
             widget_icons: None,
         }
     }
@@ -168,6 +168,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
     /// Sets the theme for this tree view.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = TreeThemeColors::from_theme(theme);
+        self.widget_icons = theme.widget_icons();
         self
     }
 

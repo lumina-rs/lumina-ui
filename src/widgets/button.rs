@@ -43,6 +43,7 @@ use lumina::Role;
 
 use crate::theme::{
     ControlShape, FocusIndicatorStyle, FrostedTheme, InteractionFeedback, ObsidianTheme, Theme,
+    ThemeContext,
 };
 use crate::widgets::icon::{icon, IconSource};
 
@@ -274,7 +275,7 @@ impl Button {
             hovered: false,
             pressed: false,
             focused: false,
-            colors: ButtonThemeColors::from_theme(&FrostedTheme::new()),
+            colors: ButtonThemeColors::from_theme(&*ThemeContext::current_theme()),
             overflow: TextOverflow::Clip,
             key: None,
             icon: None,

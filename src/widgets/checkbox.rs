@@ -28,7 +28,7 @@ use lumina::{AlignItems, Color, CursorStyle, Position, Style, StyleOverride, Tra
 use lumina::Role;
 
 use crate::theme::{
-    ControlShape, FocusIndicatorStyle, FrostedTheme, InteractionFeedback, ObsidianTheme, Theme,
+    ControlShape, FocusIndicatorStyle, InteractionFeedback, ObsidianTheme, Theme, ThemeContext,
 };
 
 // =============================================================================
@@ -124,13 +124,13 @@ pub struct Checkbox {
 
 impl Checkbox {
     fn new(checked: bool, label: impl Into<String>) -> Self {
-        let default_theme = FrostedTheme::new();
+        let default_theme = ThemeContext::current_theme();
         Self {
             checked,
             label: label.into(),
             disabled: false,
             focused: false,
-            colors: CheckboxThemeColors::from_theme(&default_theme),
+            colors: CheckboxThemeColors::from_theme(&*default_theme),
         }
     }
 

@@ -112,6 +112,7 @@ pub struct ObsidianTheme {
     radio: RadioTheme,
     progress: ProgressTheme,
     icon_button: IconButtonMetrics,
+    widget_icons: Option<crate::icons::WidgetIcons>,
 }
 
 impl Default for ObsidianTheme {
@@ -318,6 +319,7 @@ impl ObsidianTheme {
                 hover_opacity: 0.10, // Slightly brighter on dark backgrounds
                 ..Default::default()
             },
+            widget_icons: None,
         }
     }
 
@@ -368,6 +370,12 @@ impl ObsidianTheme {
         ));
 
         theme
+    }
+
+    /// Sets pre-loaded widget icon textures on this theme.
+    pub fn with_widget_icons(mut self, icons: crate::icons::WidgetIcons) -> Self {
+        self.widget_icons = Some(icons);
+        self
     }
 }
 
@@ -458,6 +466,10 @@ impl Theme for ObsidianTheme {
 
     fn icon_button(&self) -> &IconButtonMetrics {
         &self.icon_button
+    }
+
+    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
+        self.widget_icons
     }
 }
 
