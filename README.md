@@ -510,13 +510,20 @@ Lumina UI is built on the work of many:
 
 ## Contributing
 
-We welcome contributions. Please ensure:
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide, including:
+
+- **Feature gating discipline** — new widgets and dependencies must be behind feature flags to protect binary size for embedded and minimal builds
+- **AI contributions** — welcome, with clear standards for documentation, code clarity, and golden image tests
+- **Platform vendor contributions** — the feature gate architecture lets organizations like Apple, Google, KDE, or System76 contribute platform-specific features independently, without affecting other users' binaries or requiring universal consensus
+
+### Quick Reference
 
 - `#![deny(unsafe_code)]` — No unsafe in the widget layer
 - `#![warn(missing_docs)]` — Document all public items
-- All widgets support accessibility
+- All widgets support accessibility (`Role`, `label`, keyboard navigation)
 - All widgets handle IME correctly
 - Tests pass: `cargo test`
+- Visual changes require golden image tests
 
 ## License
 

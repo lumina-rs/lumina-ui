@@ -1,0 +1,173 @@
+# Contributing to Lumina UI
+
+We welcome contributions from humans, AI agents, and organizations alike. Lumina UI is designed for community ownership — clear module boundaries, strict feature gating, and well-documented conventions make it possible for independent contributors to work without stepping on each other.
+
+## Feature Gating: Protecting Binary Size
+
+Every feature added to lumina-ui costs something. A kiosk running on a Raspberry Pi shouldn't pay for a color picker it will never use. An embedded HMI shouldn't link accessibility infrastructure that has no screen reader to talk to.
+
+**The rule is simple: if a user hasn't opted in, they don't pay for it.**
+
+### How Feature Gating Works
+
+Lumina UI uses Cargo features organized into tiers:
+
+```toml
+# Individual widgets — each is independently toggleable
+text-input = []
+buttons = []
+sliders = []
+color-picker = []
+
+# Capability features — cross-cutting concerns
+a11y = []
+ime = []
+svg = ["lumina/svg"]
+
+# Profiles — convenience bundles for common targets
+desktop = ["full", "a11y", "ime", "svg"]
+embedded = ["core"]
+embedded-minimal = ["buttons", "panels"]
+```
+
+### When You Must Gate
+
+- **New widget modules.** Add a feature flag in `Cargo.toml`, gate the module with `#[cfg(feature = "...")]`, and add it to the `full` set if it's generally useful.
+- **New dependencies.** Always `optional = true`. Wire through a feature flag. Document the size cost in a comment.
+- **Platform-specific code.** Use `#[cfg(target_os = "...")]` or `#[cfg(target_arch = "...")]` and keep platform modules behind feature flags.
+- **Developer tooling.** Gate behind `devtools`, `inspector`, or a new dev-only feature. Never in `default`.
+
+### When You Don't Need to Gate
+
+- Bug fixes to existing widgets.
+- Documentation, tests, and examples.
+- Internal refactors that don't add dependencies or new modules.
+
+### Checking Your Work
+
+```bash
+# Verify minimal builds still compile
+cargo check --no-default-features --features buttons,panels
+cargo check --no-default-features --features core
+
+# Check binary size impact (compare before/after)
+cargo build --release --example widgets_demo 2>&1 | tail -1
+```
+
+If your change adds more than ~50KB to the `embedded-minimal` binary and isn't gated, it won't be merged.
+
+## AI Contributions
+
+AI-generated contributions are welcome and encouraged. Claude, Copilot, Cursor, Codex, custom agents — the tool doesn't matter. What matters is the output quality.
+
+### Requirements for AI-Assisted PRs
+
+1. **The contributor is responsible for the code.** Whether you wrote it by hand or prompted an AI, you're submitting it under your name. Review it. Understand it. Don't submit code you can't explain.
+
+2. **Code must be clear and self-evident.** AI-generated code sometimes over-abstracts, adds unnecessary error handling, or introduces patterns that don't match the codebase. Strip it down. Match the existing style. If a function needs a paragraph comment to explain what it does, it's probably too clever.
+
+3. **Documentation is required for public items.** `#![warn(missing_docs)]` is enforced. Every public function, struct, enum, and trait needs a doc comment. AI can help write these — just make sure they're accurate, not boilerplate.
+
+4. **Golden image tests for visual changes.** If your change affects how any widget looks, you must:
+   - Add or update golden image tests
+   - Run `GOLDEN_UPDATE=1 cargo test --features golden-tests` to generate baselines
+   - Visually inspect the generated PNGs — don't just trust that they "pass"
+   - Include the golden images in your PR
+
+5. **Accessibility is not optional.** Every widget needs `Role`, `label`, and keyboard support. AI tools often skip accessibility. Check for it explicitly.
+
+### What We're Looking For
+
+Good AI-assisted contributions tend to be:
+- **Focused.** One widget, one feature, one fix. Not a sprawling refactor.
+- **Well-tested.** Unit tests, golden image tests, and manual verification.
+- **Honest about provenance.** A `Co-Authored-By` trailer or a note in the PR description is appreciated. No need to hide it.
+
+## Organizational & Platform Vendor Contributions
+
+Lumina is structured so that platform vendors — Apple, Google, Microsoft, System76, KDE, or anyone else — can contribute platform-specific features without requiring consensus from every other stakeholder.
+
+### How This Works
+
+The feature gate system isn't just about binary size. It's a governance mechanism.
+
+Consider a hypothetical: Apple wants to add ProMotion-aware frame pacing to Lumina, or Google wants to contribute Material You dynamic color extraction. These are valuable features, but they're platform-specific and opinionated. Without proper gating, they'd trigger endless debate about defaults, naming, and whether the feature belongs in core.
+
+With feature gates, the conversation is straightforward:
+
+```toml
+# Apple contributes ProMotion support
+promotion = ["dep:core-video-rs"]  # macOS only, opt-in
+
+# Google contributes Material You color extraction
+material-you = ["dep:monet-rs"]    # Android/desktop, opt-in
+
+# Neither affects the other. Neither inflates the default binary.
+```
+
+### Guidelines for Platform-Specific Features
+
+1. **Gate everything behind a feature flag.** Your feature should compile-out completely when disabled. Zero binary cost, zero compile-time cost.
+
+2. **Don't modify shared interfaces.** Add new trait methods with default implementations, new modules, or new types. Don't change the signature of existing functions that other platforms rely on.
+
+3. **Own your maintenance.** If you contribute `platform-foo`, you're expected to maintain it. If CI breaks on your platform feature, fix it promptly or it gets disabled.
+
+4. **Document the platform requirements.** What OS version? What hardware? What system libraries? Put it in a doc comment on the feature flag and in the module-level docs.
+
+5. **Test in isolation.** Your feature should have its own test suite that runs only when the feature is enabled. Don't entangle platform tests with core tests.
+
+### The Feature Flag Contract
+
+A feature flag in Lumina/Lumina UI is a promise:
+
+- **Additive only.** Enabling a feature never removes functionality that existed without it.
+- **No default penalty.** The default feature set compiles and runs identically whether your feature exists in the tree or not.
+- **Stable when enabled.** If a feature is marked stable, its public API follows semver. Experimental features should be documented as such.
+
+This means a downstream application can safely depend on `lumina-ui = { features = ["desktop"] }` and never be affected by the existence of features they didn't ask for — even if the feature tree grows to hundreds of platform-specific entries.
+
+## Code Standards
+
+All contributions must meet these requirements:
+
+- `#![deny(unsafe_code)]` — no unsafe in the widget layer
+- `#![warn(missing_docs)]` — document all public items
+- All widgets support accessibility (`Role`, `label`, keyboard navigation)
+- All text widgets handle IME correctly
+- Tests pass: `cargo test`
+- No unused code — delete it, don't comment it out
+
+### Widget Completion Checklist
+
+A widget is not complete until:
+
+- [ ] AccessKit `Role` and `label` are set
+- [ ] Keyboard activation works (Enter/Space as appropriate)
+- [ ] Focus indicator is visible
+- [ ] Golden image test exists
+- [ ] Colors flow through `Theme` trait (no hardcoded values)
+- [ ] IME works (for text-editing widgets)
+
+## Getting Started
+
+```bash
+# Run tests
+cargo test
+
+# Run golden image tests
+cargo test --features golden-tests
+
+# Update golden baselines after visual changes
+GOLDEN_UPDATE=1 cargo test --features golden-tests
+
+# Check that minimal builds compile
+cargo check --no-default-features --features embedded-minimal
+
+# Run the demo
+cargo run --example widgets_demo
+```
+
+## License
+
+By contributing, you agree that your contributions will be dual-licensed under MIT and Apache 2.0, at the user's option.
