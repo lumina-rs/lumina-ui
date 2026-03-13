@@ -1164,8 +1164,8 @@ pub enum SpinnerStyle {
     Arc {
         /// Arc sweep as a fraction of the full circle (0.0–1.0). Default: 0.75.
         sweep: f32,
-        /// When true, the arc fades from full opacity at the leading edge
-        /// to transparent at the trailing edge.
+        /// When true, the arc uses a conic gradient that fades from transparent
+        /// at the trailing edge to full color at the leading edge.
         gradient: bool,
     },
 }

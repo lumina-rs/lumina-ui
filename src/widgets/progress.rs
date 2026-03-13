@@ -327,12 +327,10 @@ fn build_arc_spinner(size: f32, stroke: f32, sweep: f32, gradient: bool, time: f
         .pointer_events(false);
 
     if gradient {
-        // Gradient aligned to the arc's sweep direction.
-        // Leading edge (end of sweep) is full color, trailing (start) is transparent.
-        let mid_angle = start_angle + sweep_angle / 2.0;
-        style = style
-            .gradient(color.with_alpha(0.0), color)
-            .gradient_angle(mid_angle);
+        // Conic gradient: transparent at trailing edge → full color at leading edge.
+        // Start angle offsets the gradient to align with the arc's rotation.
+        style = style.conic_gradient(color.with_alpha(0.0), color)
+            .gradient_angle(start_angle);
     } else {
         style = style.background(color);
     }
