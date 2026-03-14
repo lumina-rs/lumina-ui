@@ -7,8 +7,8 @@ use lumina::{Color, Signal, Style, View};
 use lumina_ui::layout::{hstack, vstack, spacer, label};
 use lumina_ui::widgets::{
     button, color_picker, list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
-    menu_separator, select_static, split_view, tabs_static, toast, tree_view,
-    ButtonVariant, ListItem, SelectionState, ToastVariant, TreeNode,
+    menu_separator, select_static, split_view, table, tabs_static, toast, tree_view,
+    ButtonVariant, ListItem, SelectionState, SortDirection, TableColumn, ToastVariant, TreeNode,
 };
 
 // =============================================================================
@@ -623,6 +623,98 @@ pub fn split_dark() -> View {
         .dark()
         .initial_ratio(0.3)
         .build()
+}
+
+// =============================================================================
+// Table Scenes
+// =============================================================================
+
+/// Sample table data for tests.
+fn sample_table_data() -> (Vec<TableColumn>, Vec<Vec<String>>) {
+    let columns = vec![
+        TableColumn::new("Name", 140.0),
+        TableColumn::new("Role", 120.0),
+        TableColumn::new("Status", 100.0),
+    ];
+    let rows = vec![
+        vec!["Alice Chen".into(), "Engineer".into(), "Active".into()],
+        vec!["Bob Smith".into(), "Designer".into(), "Active".into()],
+        vec!["Carol Lee".into(), "Manager".into(), "Away".into()],
+        vec!["Dan Park".into(), "Engineer".into(), "Active".into()],
+        vec!["Eve Tanaka".into(), "Designer".into(), "Offline".into()],
+    ];
+    (columns, rows)
+}
+
+fn table_render_cell(row: &Vec<String>, col: usize, _selected: bool) -> View {
+    View::new()
+        .text(&row[col])
+        .font_size(13.0)
+        .text_color(Color::from_hex(0x1E293B))
+}
+
+/// Basic table with 3 columns and 5 rows.
+pub fn table_basic() -> View {
+    let (columns, rows) = sample_table_data();
+    table(&columns, &rows, table_render_cell)
+        .viewport_height(220.0)
+        .build()
+}
+
+/// Table with row selection and striped rows.
+pub fn table_with_selection() -> View {
+    let (columns, rows) = sample_table_data();
+    let sel = Signal::new(SelectionState::with_selected(1));
+    table(&columns, &rows, table_render_cell)
+        .selection(&sel)
+        .striped(true)
+        .viewport_height(220.0)
+        .build()
+}
+
+/// Table with sort indicator on a column.
+pub fn table_sorted() -> View {
+    let columns = vec![
+        TableColumn::new("Name", 140.0).sortable(true),
+        TableColumn::new("Age", 80.0).sortable(true),
+        TableColumn::new("City", 140.0),
+    ];
+    let rows = vec![
+        vec!["Alice".into(), "30".into(), "Seattle".into()],
+        vec!["Bob".into(), "25".into(), "Portland".into()],
+        vec!["Carol".into(), "35".into(), "Denver".into()],
+        vec!["Dan".into(), "28".into(), "Austin".into()],
+    ];
+    table(&columns, &rows, table_render_cell)
+        .sort(1, SortDirection::Ascending)
+        .viewport_height(200.0)
+        .build()
+}
+
+/// Dark theme table on dark background.
+pub fn table_dark() -> View {
+    let (columns, rows) = sample_table_data();
+    let tbl = table(&columns, &rows, |row: &Vec<String>, col: usize, _sel: bool| {
+        View::new()
+            .text(&row[col])
+            .font_size(13.0)
+            .text_color(Color::from_hex(0xE2E8F0))
+    })
+    .dark()
+    .striped(true)
+    .viewport_height(220.0)
+    .build();
+
+    // Wrap in dark background so the dark theme is visible
+    View::new()
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::from_hex(0x121214)) // Obsidian background
+                .padding(12.0),
+        )
+        .child(tbl)
 }
 
 // =============================================================================

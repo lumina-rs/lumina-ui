@@ -442,16 +442,20 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 - [x] **Golden Image Tests**: 3 visual regression tests (split_basic, split_vertical, split_dark)
 - [x] **Unit Tests**: 14 tests
 
-**Table / Data Grid:**
-- [ ] `table(columns, rows, render_cell)` — multi-column data display
-- [ ] Column definition: `TableColumn::new(header, width)` with `.resizable(bool)`, `.sortable(bool)`, `.min_width(f32)`
-- [ ] Fixed header row that stays visible during vertical scroll
-- [ ] Column resize by dragging header borders
-- [ ] Sort indicator (▲/▼) in headers, `.on_sort()` callback
-- [ ] Row selection (single and multi, reusing ListView selection logic)
-- [ ] Virtualized rows for large datasets (reuses `ScrollState` + virtualization from ListView)
-- [ ] Theme support: `TableTheme` (header background, header text color, cell padding, row stripe, border style)
-- [ ] Accessibility: header cells as `Role::Heading`, data cells with column label context
+**Table / Data Grid: ✅**
+- [x] `table(columns, rows, render_cell)` — multi-column data display with builder pattern
+- [x] Column definition: `TableColumn::new(header, width)` with `.resizable(bool)`, `.sortable(bool)`, `.min_width(f32)`, `.max_width(f32)`
+- [x] Fixed header row with opaque background that stays visible during vertical scroll
+- [x] Column resize by dragging header borders (split_view-style pointer capture, `.column_widths(&Signal)` for persistence)
+- [x] Sort indicator (SVG chevron icons) in headers, `.on_sort()` callback, click toggles Ascending/Descending
+- [x] Row selection (single, Cmd+click toggle, Shift+click range — reuses `SelectionState` from ListView)
+- [x] Virtualized rows for large datasets (strict viewport-bounded rendering, reuses `ScrollState` with `Clamp` overscroll)
+- [x] Keyboard navigation: Up/Down/Home/End/PageUp/PageDown, Cmd+A select all, Escape clear selection, auto-scroll to focused row
+- [x] Theme support: `TableTheme` (header background, header text color, cell padding, row stripe, border style, resize handle, sort indicator)
+- [x] Accessibility: header cells as `Role::Heading { level: 2 }`, row containers as `Role::Group` with position labels
+- [x] SVG sort icons: `sort_asc.svg`, `sort_desc.svg` added to `WidgetIcons` (glyph fallback when icons not loaded)
+- [x] **Golden Image Tests**: 4 visual regression tests (table_basic, table_with_selection, table_sorted, table_dark)
+- [x] **Unit Tests**: 18 tests covering builder, themes, virtualization, selection, sort
 
 **Dialog:**
 - [ ] `confirm_dialog(title, message)` — modal with Cancel/Confirm buttons, returns user choice

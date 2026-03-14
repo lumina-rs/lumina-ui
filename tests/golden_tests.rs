@@ -58,6 +58,10 @@ const TREE_HEIGHT: u32 = 350;
 const PICKER_WIDTH: u32 = 350;
 const PICKER_HEIGHT: u32 = 250;
 
+/// Test dimensions for table widgets.
+const TABLE_WIDTH: u32 = 500;
+const TABLE_HEIGHT: u32 = 300;
+
 /// Test dimensions for split view widgets.
 const SPLIT_WIDTH: u32 = 500;
 const SPLIT_HEIGHT: u32 = 300;
@@ -810,6 +814,86 @@ fn split_dark() {
     assert!(
         result.matches,
         "Golden image mismatch for 'split_dark': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
+// Table Tests
+// =============================================================================
+
+#[test]
+fn table_basic() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(TABLE_WIDTH, TABLE_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::table_basic();
+    let result = harness.render_and_compare("table_basic", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'table_basic': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn table_with_selection() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(TABLE_WIDTH, TABLE_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::table_with_selection();
+    let result = harness.render_and_compare("table_with_selection", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'table_with_selection': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn table_sorted() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(TABLE_WIDTH, TABLE_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::table_sorted();
+    let result = harness.render_and_compare("table_sorted", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'table_sorted': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn table_dark() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(TABLE_WIDTH, TABLE_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::table_dark();
+    let result = harness.render_and_compare("table_dark", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'table_dark': {:.2}% different ({} pixels, max error: {})",
         result.diff_percentage(),
         result.differing_pixels,
         result.max_error

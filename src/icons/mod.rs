@@ -49,6 +49,12 @@ pub const DISCLOSURE_RIGHT_SVG: &[u8] = include_bytes!("disclosure_right.svg");
 /// Disclosure triangle pointing down — for expanded tree items.
 pub const DISCLOSURE_DOWN_SVG: &[u8] = include_bytes!("disclosure_down.svg");
 
+/// Sort ascending arrow — compact upward chevron for table column headers.
+pub const SORT_ASC_SVG: &[u8] = include_bytes!("sort_asc.svg");
+
+/// Sort descending arrow — compact downward chevron for table column headers.
+pub const SORT_DESC_SVG: &[u8] = include_bytes!("sort_desc.svg");
+
 // =============================================================================
 // Widget Icons
 // =============================================================================
@@ -78,6 +84,10 @@ pub struct WidgetIcons {
     pub disclosure_right: TextureId,
     /// Small disclosure arrow pointing down (expanded items).
     pub disclosure_down: TextureId,
+    /// Sort ascending arrow (table column headers).
+    pub sort_asc: TextureId,
+    /// Sort descending arrow (table column headers).
+    pub sort_desc: TextureId,
 }
 
 impl WidgetIcons {
@@ -104,6 +114,8 @@ impl WidgetIcons {
             checkmark: load_white_svg_renderer(renderer, CHECKMARK_SVG, size, scale)?,
             disclosure_right: load_white_svg_renderer(renderer, DISCLOSURE_RIGHT_SVG, size, scale)?,
             disclosure_down: load_white_svg_renderer(renderer, DISCLOSURE_DOWN_SVG, size, scale)?,
+            sort_asc: load_white_svg_renderer(renderer, SORT_ASC_SVG, size, scale)?,
+            sort_desc: load_white_svg_renderer(renderer, SORT_DESC_SVG, size, scale)?,
         })
     }
 
@@ -131,6 +143,8 @@ impl WidgetIcons {
             checkmark: load_white_svg_headless(ctx, CHECKMARK_SVG, size, scale_factor)?,
             disclosure_right: load_white_svg_headless(ctx, DISCLOSURE_RIGHT_SVG, size, scale_factor)?,
             disclosure_down: load_white_svg_headless(ctx, DISCLOSURE_DOWN_SVG, size, scale_factor)?,
+            sort_asc: load_white_svg_headless(ctx, SORT_ASC_SVG, size, scale_factor)?,
+            sort_desc: load_white_svg_headless(ctx, SORT_DESC_SVG, size, scale_factor)?,
         })
     }
 }
@@ -179,6 +193,8 @@ mod tests {
         assert!(std::str::from_utf8(CHECKMARK_SVG).is_ok());
         assert!(std::str::from_utf8(DISCLOSURE_RIGHT_SVG).is_ok());
         assert!(std::str::from_utf8(DISCLOSURE_DOWN_SVG).is_ok());
+        assert!(std::str::from_utf8(SORT_ASC_SVG).is_ok());
+        assert!(std::str::from_utf8(SORT_DESC_SVG).is_ok());
     }
 
     #[test]
@@ -191,6 +207,8 @@ mod tests {
             CHECKMARK_SVG,
             DISCLOSURE_RIGHT_SVG,
             DISCLOSURE_DOWN_SVG,
+            SORT_ASC_SVG,
+            SORT_DESC_SVG,
         ];
         for svg in &svgs {
             let s = std::str::from_utf8(svg).unwrap();

@@ -91,6 +91,7 @@ impl Theme for DemoTheme {
     fn radio(&self) -> &lumina_ui::theme::RadioTheme { self.inner.radio() }
     fn progress(&self) -> &lumina_ui::theme::ProgressTheme { self.inner.progress() }
     fn split_view(&self) -> &lumina_ui::theme::SplitViewTheme { self.inner.split_view() }
+    fn table(&self) -> &lumina_ui::theme::TableTheme { self.inner.table() }
     fn icon_button(&self) -> &lumina_ui::theme::IconButtonMetrics { self.inner.icon_button() }
 }
 

@@ -1891,6 +1891,60 @@ impl Default for SplitViewTheme {
     }
 }
 
+/// Table / data grid theme configuration.
+#[derive(Debug, Clone)]
+pub struct TableTheme {
+    /// Background color for the header row.
+    pub header_background: Option<Color>,
+    /// Text color for header labels.
+    pub header_text_color: Option<Color>,
+    /// Font size for header labels.
+    pub header_font_size: f32,
+    /// Height of the header row.
+    pub header_height: f32,
+    /// Height of each data row.
+    pub row_height: f32,
+    /// Horizontal padding inside cells.
+    pub cell_padding_h: f32,
+    /// Vertical padding inside cells.
+    pub cell_padding_v: f32,
+    /// Border color between cells/rows.
+    pub border_color: Option<Color>,
+    /// Border width for grid lines.
+    pub border_width: f32,
+    /// Whether to stripe alternate rows.
+    pub striped: bool,
+    /// Stripe color for alternate rows.
+    pub stripe_color: Option<Color>,
+    /// Width of the invisible resize handle between header columns.
+    pub resize_handle_width: f32,
+    /// Color of the resize handle on hover.
+    pub resize_handle_color: Option<Color>,
+    /// Color of sort direction indicator arrows.
+    pub sort_indicator_color: Option<Color>,
+}
+
+impl Default for TableTheme {
+    fn default() -> Self {
+        Self {
+            header_background: None,
+            header_text_color: None,
+            header_font_size: 13.0,
+            header_height: 36.0,
+            row_height: 40.0,
+            cell_padding_h: 12.0,
+            cell_padding_v: 8.0,
+            border_color: None,
+            border_width: 1.0,
+            striped: false,
+            stripe_color: None,
+            resize_handle_width: 6.0,
+            resize_handle_color: None,
+            sort_indicator_color: None,
+        }
+    }
+}
+
 /// Metrics for small icon buttons (close, clear, disclosure chevrons).
 ///
 /// Used for inline action buttons that display a single glyph rather than text.
@@ -2008,6 +2062,9 @@ pub trait Theme {
 
     /// Get split view theme configuration.
     fn split_view(&self) -> &SplitViewTheme;
+
+    /// Get table / data grid theme configuration.
+    fn table(&self) -> &TableTheme;
 
     /// Get icon button metrics (close, clear, disclosure glyphs).
     fn icon_button(&self) -> &IconButtonMetrics;
@@ -2204,6 +2261,8 @@ pub struct DefaultTheme {
     pub progress: ProgressTheme,
     /// Split view widget configuration.
     pub split_view: SplitViewTheme,
+    /// Table / data grid widget configuration.
+    pub table: TableTheme,
     /// Icon button metrics (close, clear, disclosure).
     pub icon_button: IconButtonMetrics,
     /// Interaction feedback style.
@@ -2449,6 +2508,7 @@ impl DefaultTheme {
                 handle_color: Some(text_tertiary),
                 ..Default::default()
             },
+            table: TableTheme::default(),
             icon_button: IconButtonMetrics::default(),
             interaction_feedback: InteractionFeedback::default(),
             density: Density::default(),
@@ -2729,6 +2789,13 @@ impl DefaultTheme {
                 handle_color: Some(text_tertiary),
                 ..Default::default()
             },
+            table: TableTheme {
+                header_background: Some(surface),
+                header_text_color: Some(text_secondary),
+                border_color: Some(divider),
+                stripe_color: Some(Color::WHITE.with_alpha(0.02)),
+                ..Default::default()
+            },
             icon_button: IconButtonMetrics {
                 hover_opacity: 0.10, // Brighter hover on dark backgrounds
                 ..Default::default()
@@ -2835,6 +2902,10 @@ impl Theme for DefaultTheme {
 
     fn split_view(&self) -> &SplitViewTheme {
         &self.split_view
+    }
+
+    fn table(&self) -> &TableTheme {
+        &self.table
     }
 
     fn icon_button(&self) -> &IconButtonMetrics {

@@ -8,6 +8,7 @@
 //! - Color Picker: 2D saturation-value area with hue bar
 //! - Menu: standalone menus, menu bar with dropdown menus, and context menus
 //! - Form Controls: toggle, radio group, progress, text area, number input
+//! - Table: multi-column data grid with selection, sorting, and column resize
 //!
 //! # Running
 //!
@@ -24,9 +25,9 @@ use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{DefaultTheme, FrostedTheme, ObsidianTheme, Theme, ThemeContext};
 use lumina_ui::widgets::{
     button, color_picker, menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator,
-    number_input, progress_bar, radio_group, select, select_static, spinner, split_view, tabs,
-    text_area, toast, toggle, toggle_knob_key, tree_view, ButtonVariant, TextFieldState,
-    ToastVariant, TreeNode,
+    number_input, progress_bar, radio_group, select, select_static, spinner, split_view, table,
+    tabs, text_area, toast, toggle, toggle_knob_key, tree_view, ButtonVariant, SelectionState,
+    ScrollState, SortDirection, TableColumn, TextFieldState, ToastVariant, TreeNode,
 };
 use lumina_ui::{Hsv, WidgetIcons};
 use lumina_ui::ContextMenu;
@@ -109,6 +110,13 @@ struct App {
     number_value: Signal<f32>,
     number_quantity: Signal<f32>,
 
+    // Table state
+    table_selection: Signal<SelectionState>,
+    table_scroll: Signal<ScrollState>,
+    table_sort_col: Signal<Option<usize>>,
+    table_sort_dir: Signal<Option<SortDirection>>,
+    table_col_widths: Signal<Vec<f32>>,
+
     // Split View state
     split_ratio: Signal<f32>,
     split_v_ratio: Signal<f32>,
@@ -167,6 +175,12 @@ impl App {
             text_area_state: TextFieldState::new("Hello, world!\nThis is a multi-line text area.\n\nType here to edit."),
             number_value: Signal::new(42.0),
             number_quantity: Signal::new(1.0),
+
+            table_selection: Signal::new(SelectionState::new()),
+            table_scroll: Signal::new(ScrollState::new()),
+            table_sort_col: Signal::new(None),
+            table_sort_dir: Signal::new(None),
+            table_col_widths: Signal::new(vec![160.0, 120.0, 130.0, 100.0]),
 
             split_ratio: Signal::new(0.35),
             split_v_ratio: Signal::new(0.5),
@@ -228,7 +242,7 @@ impl App {
 
         // Tab bar — using the actual tabs widget with Signal binding
         let tab_bar = tabs(
-            &["Tabs & Select", "Toast", "Tree View", "Color Picker", "Menu", "Form Controls", "Split View"],
+            &["Tabs & Select", "Toast", "Tree View", "Color Picker", "Menu", "Form Controls", "Split View", "Table"],
             &self.active_tab,
         )
         .theme(&*theme)
@@ -243,6 +257,7 @@ impl App {
             4 => self.build_menu_panel(&*theme),
             5 => self.build_form_controls_panel(&*theme),
             6 => self.build_split_view_panel(&*theme),
+            7 => self.build_table_panel(&*theme),
             _ => View::new(),
         };
 
@@ -1014,6 +1029,101 @@ impl App {
         .build()
     }
 
+    fn build_table_panel(&self, theme: &dyn Theme) -> View {
+        let tc = theme.colors();
+
+        let title = label("Data Table")
+            .font_size(16.0)
+            .color(tc.text)
+            .build();
+
+        let columns = vec![
+            TableColumn::new("Name", 160.0).sortable(true).resizable(true),
+            TableColumn::new("Role", 120.0).sortable(true).resizable(true),
+            TableColumn::new("Department", 130.0).resizable(true),
+            TableColumn::new("Status", 100.0).resizable(true),
+        ];
+
+        let rows: Vec<Vec<String>> = vec![
+            vec!["Alice Chen".into(), "Engineer".into(), "Platform".into(), "Active".into()],
+            vec!["Bob Smith".into(), "Designer".into(), "Product".into(), "Active".into()],
+            vec!["Carol Lee".into(), "Manager".into(), "Engineering".into(), "Away".into()],
+            vec!["Dan Park".into(), "Engineer".into(), "Platform".into(), "Active".into()],
+            vec!["Eve Tanaka".into(), "Designer".into(), "Brand".into(), "Offline".into()],
+            vec!["Frank Liu".into(), "Engineer".into(), "Data".into(), "Active".into()],
+            vec!["Grace Kim".into(), "Manager".into(), "Product".into(), "Active".into()],
+            vec!["Hiro Sato".into(), "Engineer".into(), "Platform".into(), "Away".into()],
+            vec!["Ivy Wang".into(), "Designer".into(), "Product".into(), "Active".into()],
+            vec!["Jack Rao".into(), "Engineer".into(), "Data".into(), "Active".into()],
+        ];
+
+        let sort_col = self.table_sort_col.get_untracked();
+        let sort_dir = self.table_sort_dir.get_untracked();
+
+        // Sort data based on current sort state
+        let mut rows = rows;
+        if let (Some(col), Some(dir)) = (sort_col, sort_dir) {
+            if col < columns.len() {
+                rows.sort_by(|a, b| {
+                    let cmp = a[col].cmp(&b[col]);
+                    match dir {
+                        SortDirection::Ascending => cmp,
+                        SortDirection::Descending => cmp.reverse(),
+                    }
+                });
+            }
+        }
+
+        let sort_col_sig = self.table_sort_col.clone();
+        let sort_dir_sig = self.table_sort_dir.clone();
+
+        let mut tbl = table(&columns, &rows, |row: &Vec<String>, col: usize, selected: bool| {
+            let color = if selected { Color::WHITE } else { tc.text };
+            View::new()
+                .text(&row[col])
+                .font_size(13.0)
+                .text_color(color)
+        })
+        .selection(&self.table_selection)
+        .scroll(&self.table_scroll)
+        .column_widths(&self.table_col_widths)
+        .striped(true)
+        .viewport_height(340.0)
+        .on_sort(move |col, dir| {
+            sort_col_sig.set(Some(col));
+            sort_dir_sig.set(Some(dir));
+        })
+        .theme(theme);
+
+        if let (Some(col), Some(dir)) = (sort_col, sort_dir) {
+            tbl = tbl.sort(col, dir);
+        }
+
+        let table_view = View::new()
+            .style(Style::new()
+                .corner_radius(8.0)
+                .border(1.0, tc.border)
+                .overflow(lumina::Overflow::Hidden))
+            .child(tbl.build());
+
+        let sel_count = self.table_selection.get_untracked().selected.len();
+        let hint_text = if sel_count > 0 {
+            format!("{} row{} selected. Click to select, Shift+click for range, Cmd+click to toggle.",
+                sel_count, if sel_count == 1 { "" } else { "s" })
+        } else {
+            "Click rows to select. Sortable columns have clickable headers.".into()
+        };
+
+        let hint = label(&hint_text)
+            .font_size(12.0)
+            .color(tc.text_tertiary)
+            .build();
+
+        vstack([title, table_view, hint])
+            .gap(12.0)
+            .build()
+    }
+
     fn build_split_view_panel(&self, theme: &dyn Theme) -> View {
         let tc = theme.colors();
 
@@ -1196,6 +1306,25 @@ impl App {
                 self.needs_rebuild = true;
             }
         });
+
+        // Table state — track focused item (changes on every click) and sort column
+        let table_focused = self.table_selection.get_untracked().focused;
+        let table_sel_count = self.table_selection.get_untracked().selected.len();
+        let table_sort = self.table_sort_col.get_untracked();
+        let table_sort_d = self.table_sort_dir.get_untracked().map(|d| d == SortDirection::Ascending);
+        let table_scroll = (self.table_scroll.get_untracked().offset() * 100.0) as i32;
+        let table_widths: i32 = self.table_col_widths.get_untracked().iter().map(|w| (*w * 10.0) as i32).sum();
+        thread_local! {
+            static LAST_TABLE: Cell<(Option<u64>, usize, Option<usize>, Option<bool>, i32, i32)> = Cell::new((None, 0, None, None, 0, 0));
+        }
+        LAST_TABLE.with(|last| {
+            let prev = last.get();
+            let curr = (table_focused, table_sel_count, table_sort, table_sort_d, table_scroll, table_widths);
+            if prev != curr {
+                last.set(curr);
+                self.needs_rebuild = true;
+            }
+        });
     }
 }
 
@@ -1303,6 +1432,12 @@ impl ApplicationHandler for App {
                     }
                     PhysicalKey::Code(KeyCode::Digit6) => {
                         self.active_tab.set(5);
+                    }
+                    PhysicalKey::Code(KeyCode::Digit7) => {
+                        self.active_tab.set(6);
+                    }
+                    PhysicalKey::Code(KeyCode::Digit8) => {
+                        self.active_tab.set(7);
                     }
                     _ => {}
                 }

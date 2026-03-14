@@ -23,7 +23,7 @@ use super::{
     InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme, PanelTheme, ProgressTheme,
     RadioTheme, ScrollViewTheme, SelectTheme, SliderTheme, SplitViewTheme, TabsTheme,
     TextInputTheme, Theme, ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial,
-    ThumbVisuals, ToastTheme, ToggleTheme,
+    TableTheme, ThumbVisuals, ToastTheme, ToggleTheme,
 };
 
 /// Obsidian theme color palette.
@@ -112,6 +112,7 @@ pub struct ObsidianTheme {
     radio: RadioTheme,
     progress: ProgressTheme,
     split_view: SplitViewTheme,
+    table: TableTheme,
     icon_button: IconButtonMetrics,
     widget_icons: Option<crate::icons::WidgetIcons>,
 }
@@ -323,6 +324,15 @@ impl ObsidianTheme {
                 handle_color: Some(palette::TEXT_TERTIARY),
                 ..Default::default()
             },
+            table: TableTheme {
+                header_background: Some(palette::SURFACE),
+                header_text_color: Some(palette::TEXT_SECONDARY),
+                border_color: Some(palette::DIVIDER),
+                stripe_color: Some(Color::from_linear_rgba(1.0, 1.0, 1.0, 0.02)),
+                resize_handle_color: Some(palette::ACCENT.with_alpha(0.4)),
+                sort_indicator_color: Some(palette::TEXT_SECONDARY),
+                ..Default::default()
+            },
             icon_button: IconButtonMetrics {
                 hover_opacity: 0.10, // Slightly brighter on dark backgrounds
                 ..Default::default()
@@ -474,6 +484,10 @@ impl Theme for ObsidianTheme {
 
     fn split_view(&self) -> &SplitViewTheme {
         &self.split_view
+    }
+
+    fn table(&self) -> &TableTheme {
+        &self.table
     }
 
     fn icon_button(&self) -> &IconButtonMetrics {
