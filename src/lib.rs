@@ -115,6 +115,7 @@ pub use widgets::{menu, menu_item, menu_section, menu_separator, Menu, MenuBarIt
 pub use widgets::{menu_bar, menu_bar_item, ContextMenu, MenuBar, MenuBarDirection};
 pub use widgets::{select, Select};
 pub use widgets::{slider, Slider};
+pub use widgets::{split_view, SplitDirection, SplitView};
 pub use widgets::{tabs, Tabs};
 pub use widgets::{text_input, TextFieldState, TextInput};
 pub use widgets::{text_area, TextArea};
@@ -181,6 +182,7 @@ pub mod prelude {
         menu, menu_item, menu_section, menu_separator, Menu, MenuBarItem, MenuEntry, MenuItem,
         select, Select,
         slider, Slider,
+        split_view, SplitDirection, SplitView,
         tabs, Tabs,
         text_input, TextFieldState, TextInput,
         text_area, TextArea,

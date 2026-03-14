@@ -1858,6 +1858,39 @@ pub enum ControlPlacement {
     BottomEnd,
 }
 
+/// Split view / resizable pane theme configuration.
+#[derive(Debug, Clone)]
+pub struct SplitViewTheme {
+    /// Width of the divider bar in logical pixels.
+    pub divider_width: f32,
+    /// Divider background color.
+    pub divider_color: Option<Color>,
+    /// Divider color when hovered.
+    pub divider_hover_color: Option<Color>,
+    /// Divider color when being dragged.
+    pub divider_drag_color: Option<Color>,
+    /// Whether to show a grab handle (dots/lines) on the divider.
+    pub show_handle: bool,
+    /// Color of the handle indicator dots/line.
+    pub handle_color: Option<Color>,
+    /// Handle length (height for horizontal divider, width for vertical).
+    pub handle_length: f32,
+}
+
+impl Default for SplitViewTheme {
+    fn default() -> Self {
+        Self {
+            divider_width: 4.0,
+            divider_color: None,     // Falls back to theme.colors.divider
+            divider_hover_color: None, // Falls back to theme.colors.primary.with_alpha(0.3)
+            divider_drag_color: None,  // Falls back to theme.colors.primary
+            show_handle: true,
+            handle_color: None,      // Falls back to theme.colors.text_secondary
+            handle_length: 24.0,
+        }
+    }
+}
+
 /// Metrics for small icon buttons (close, clear, disclosure chevrons).
 ///
 /// Used for inline action buttons that display a single glyph rather than text.
@@ -1972,6 +2005,9 @@ pub trait Theme {
 
     /// Get progress bar/spinner-specific theme configuration.
     fn progress(&self) -> &ProgressTheme;
+
+    /// Get split view theme configuration.
+    fn split_view(&self) -> &SplitViewTheme;
 
     /// Get icon button metrics (close, clear, disclosure glyphs).
     fn icon_button(&self) -> &IconButtonMetrics;
@@ -2166,6 +2202,8 @@ pub struct DefaultTheme {
     pub radio: RadioTheme,
     /// Progress bar/spinner widget configuration.
     pub progress: ProgressTheme,
+    /// Split view widget configuration.
+    pub split_view: SplitViewTheme,
     /// Icon button metrics (close, clear, disclosure).
     pub icon_button: IconButtonMetrics,
     /// Interaction feedback style.
@@ -2402,6 +2440,13 @@ impl DefaultTheme {
                 track_color: Some(Color::BLACK.with_alpha(0.08)),
                 fill_color: Some(accent),
                 spinner_color: Some(accent),
+                ..Default::default()
+            },
+            split_view: SplitViewTheme {
+                divider_color: Some(divider),
+                divider_hover_color: Some(accent.with_alpha(0.3)),
+                divider_drag_color: Some(accent),
+                handle_color: Some(text_tertiary),
                 ..Default::default()
             },
             icon_button: IconButtonMetrics::default(),
@@ -2677,6 +2722,13 @@ impl DefaultTheme {
                 spinner_color: Some(accent),
                 ..Default::default()
             },
+            split_view: SplitViewTheme {
+                divider_color: Some(divider),
+                divider_hover_color: Some(accent.with_alpha(0.3)),
+                divider_drag_color: Some(accent),
+                handle_color: Some(text_tertiary),
+                ..Default::default()
+            },
             icon_button: IconButtonMetrics {
                 hover_opacity: 0.10, // Brighter hover on dark backgrounds
                 ..Default::default()
@@ -2779,6 +2831,10 @@ impl Theme for DefaultTheme {
 
     fn progress(&self) -> &ProgressTheme {
         &self.progress
+    }
+
+    fn split_view(&self) -> &SplitViewTheme {
+        &self.split_view
     }
 
     fn icon_button(&self) -> &IconButtonMetrics {

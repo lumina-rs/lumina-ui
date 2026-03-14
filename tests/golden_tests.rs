@@ -58,6 +58,10 @@ const TREE_HEIGHT: u32 = 350;
 const PICKER_WIDTH: u32 = 350;
 const PICKER_HEIGHT: u32 = 250;
 
+/// Test dimensions for split view widgets.
+const SPLIT_WIDTH: u32 = 500;
+const SPLIT_HEIGHT: u32 = 300;
+
 /// Test dimensions for menu widgets.
 const MENU_WIDTH: u32 = 300;
 const MENU_HEIGHT: u32 = 250;
@@ -745,6 +749,67 @@ fn menu_bar_dark() {
     assert!(
         result.matches,
         "Golden image mismatch for 'menu_bar_dark': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
+// Split View Tests
+// =============================================================================
+
+#[test]
+fn split_basic() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(SPLIT_WIDTH, SPLIT_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::split_basic();
+    let result = harness.render_and_compare("split_basic", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'split_basic': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn split_vertical() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(SPLIT_WIDTH, SPLIT_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::split_vertical();
+    let result = harness.render_and_compare("split_vertical", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'split_vertical': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn split_dark() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(SPLIT_WIDTH, SPLIT_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::split_dark();
+    let result = harness.render_and_compare("split_dark", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'split_dark': {:.2}% different ({} pixels, max error: {})",
         result.diff_percentage(),
         result.differing_pixels,
         result.max_error
