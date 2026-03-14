@@ -115,14 +115,10 @@ pub struct PropertyEdit {
 pub struct InspectorPanel {
     // ── Visibility & Layout ─────────────────────────────────────────────
     visible: bool,
+    /// Signal mirror of `visible` for use in event handler closures (close button).
+    visible_signal: Signal<bool>,
     width: Signal<f32>,
     dock_side: DockSide,
-
-    // ── Resize Drag State ───────────────────────────────────────────────
-    /// Screen X where the drag started (0 = not dragging).
-    drag_start_x: Signal<f32>,
-    /// Panel width when the drag started.
-    drag_start_width: Signal<f32>,
 
     // ── Widget State (Signals for widget binding) ───────────────────────
     active_tab: Signal<usize>,
@@ -152,11 +148,9 @@ impl InspectorPanel {
 
         Self {
             visible: false,
+            visible_signal: Signal::new(false),
             width: Signal::new(DEFAULT_WIDTH),
             dock_side: DockSide::Right,
-
-            drag_start_x: Signal::new(0.0),
-            drag_start_width: Signal::new(0.0),
 
             active_tab: Signal::new(0),
             selected_node: Signal::new(None),
@@ -186,6 +180,11 @@ impl InspectorPanel {
     /// Call this once per frame, typically right before rendering.
     /// The panel renders as an overlay — it does not modify the app's views.
     pub fn update(&mut self, tree: &mut ViewTree, inspector: &Inspector) {
+        // Sync visibility from signal (close button sets it)
+        if !self.visible_signal.get() && self.visible {
+            self.visible = false;
+        }
+
         if !self.visible {
             tree.remove_overlay(OVERLAY_KEY);
             return;
@@ -250,6 +249,7 @@ impl InspectorPanel {
     /// Toggle panel visibility.
     pub fn toggle(&mut self) {
         self.visible = !self.visible;
+        self.visible_signal.set(self.visible);
     }
 
     /// Whether the panel is currently visible.
@@ -260,6 +260,7 @@ impl InspectorPanel {
     /// Set panel visibility directly.
     pub fn set_visible(&mut self, visible: bool) {
         self.visible = visible;
+        self.visible_signal.set(visible);
     }
 
     // ── Panel sizing ────────────────────────────────────────────────────
@@ -342,6 +343,8 @@ impl InspectorPanel {
     }
 
     fn build_header(&self) -> View {
+        let visible = self.visible_signal.clone();
+
         View::new()
             .style(
                 Style::new()
@@ -350,7 +353,8 @@ impl InspectorPanel {
                     .gap(8.0)
                     .padding_edges(8.0, 10.0, 8.0, 10.0)
                     .background(HEADER_BG)
-                    .min_height(36.0),
+                    .min_height(36.0)
+                    .pointer_events(false),
             )
             .children([
                 View::new()
@@ -361,7 +365,8 @@ impl InspectorPanel {
                         Style::new()
                             .background(BADGE_BG)
                             .corner_radius(4.0)
-                            .padding_edges(2.0, 6.0, 2.0, 6.0),
+                            .padding_edges(2.0, 6.0, 2.0, 6.0)
+                            .pointer_events(false),
                     ),
                 label("Element Inspector")
                     .font_size(12.0)
@@ -372,18 +377,23 @@ impl InspectorPanel {
                     .text("\u{00D7}") // ×
                     .font_size(16.0)
                     .text_color(CLOSE_COLOR)
+                    .text_centered()
                     .style(
                         Style::new()
                             .width(24.0)
                             .height(24.0)
                             .center()
                             .corner_radius(4.0)
-                            .cursor(CursorStyle::Pointer),
+                            .cursor(CursorStyle::Pointer)
+                            .pointer_events(true), // override parent's false
                     )
                     .hover_style(
                         lumina::StyleOverride::new()
                             .background(Color::from_srgb_u8(255, 60, 60, 30)),
-                    ),
+                    )
+                    .on_click_consume(move |_| {
+                        visible.set(false);
+                    }),
             ])
     }
 
@@ -500,8 +510,6 @@ impl InspectorPanel {
 
     fn build_resize_handle(&self) -> View {
         let width = self.width.clone();
-        let drag_x = self.drag_start_x.clone();
-        let drag_w = self.drag_start_width.clone();
         let right_docked = self.dock_side == DockSide::Right;
 
         // Position the handle on the inner edge (facing the app content)
@@ -520,44 +528,31 @@ impl InspectorPanel {
         };
 
         View::new()
+            .key("__inspector_resize_handle")
             .style(handle_style)
             .hover_style(lumina::StyleOverride::new().background(RESIZE_HOVER))
-            .on_pointer_down({
-                let drag_x = drag_x.clone();
-                let drag_w = drag_w.clone();
-                let width = width.clone();
-                move |e| {
-                    drag_x.set(e.x);
-                    drag_w.set(width.get());
-                    lumina::EventResult::Consume
-                }
-            })
+            .pressed_style(lumina::StyleOverride::new().background(RESIZE_HOVER))
+            .on_pointer_down(|_: &lumina::PointerEvent| lumina::EventResult::ConsumeAndCapture)
             .on_pointer_move({
-                let drag_x = drag_x.clone();
-                let drag_w = drag_w.clone();
                 let width = width.clone();
-                move |e| {
-                    let start = drag_x.get();
-                    if start > 0.0 && e.buttons_down > 0 {
-                        // For right-docked: drag left = wider, drag right = narrower
-                        // For left-docked: drag right = wider, drag left = narrower
-                        let delta = if right_docked {
-                            start - e.x
-                        } else {
-                            e.x - start
-                        };
-                        let new_width = (drag_w.get() + delta).clamp(MIN_WIDTH, 800.0);
-                        width.set(new_width);
-                        lumina::EventResult::Consume
-                    } else {
-                        lumina::EventResult::Propagate
+                move |e: &lumina::PointerEvent| {
+                    if e.buttons_down & 1 != 0 {
+                        // local_x is relative to the 6px handle. The offset from
+                        // center tells us how far the pointer is from where the
+                        // handle edge "wants" to be. Convert to width delta.
+                        let offset = e.local_x - e.view_width / 2.0;
+                        // Right-docked: dragging left (negative offset) = wider
+                        // Left-docked: dragging right (positive offset) = wider
+                        let delta = if right_docked { -offset } else { offset };
+                        let max_w = e.parent_width * MAX_WIDTH_FRACTION;
+                        width.update(|w| {
+                            *w = (*w + delta).clamp(MIN_WIDTH, max_w);
+                        });
                     }
+                    lumina::EventResult::Propagate
                 }
             })
-            .on_pointer_up(move |_| {
-                drag_x.set(0.0);
-                lumina::EventResult::Consume
-            })
+            .on_pointer_up(|_: &lumina::PointerEvent| lumina::EventResult::Release)
     }
 }
 

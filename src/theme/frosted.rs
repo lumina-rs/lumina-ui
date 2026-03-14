@@ -21,9 +21,9 @@ use lumina::Color;
 use super::{
     ButtonTheme, CheckboxTheme, FocusRingTheme, IconButtonMetrics,
     InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme, PanelTheme, ProgressTheme,
-    RadioTheme, ScrollViewTheme, SelectTheme, SliderTheme, TabsTheme, TextInputTheme, Theme,
-    ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
-    ToggleTheme,
+    RadioTheme, ScrollViewTheme, SelectTheme, SliderTheme, SplitViewTheme, TabsTheme,
+    TextInputTheme, Theme, ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial,
+    ThumbVisuals, ToastTheme, ToggleTheme,
 };
 
 /// Frosted theme color palette.
@@ -110,6 +110,7 @@ pub struct FrostedTheme {
     toggle: ToggleTheme,
     radio: RadioTheme,
     progress: ProgressTheme,
+    split_view: SplitViewTheme,
     icon_button: IconButtonMetrics,
     widget_icons: Option<crate::icons::WidgetIcons>,
 }
@@ -309,6 +310,13 @@ impl FrostedTheme {
                 spinner_color: Some(palette::ACCENT),
                 ..Default::default()
             },
+            split_view: SplitViewTheme {
+                divider_color: Some(palette::DIVIDER),
+                divider_hover_color: Some(palette::ACCENT.with_alpha(0.25)),
+                divider_drag_color: Some(palette::ACCENT),
+                handle_color: Some(palette::TEXT_TERTIARY),
+                ..Default::default()
+            },
             icon_button: IconButtonMetrics::default(),
             widget_icons: None,
         }
@@ -453,6 +461,10 @@ impl Theme for FrostedTheme {
 
     fn progress(&self) -> &ProgressTheme {
         &self.progress
+    }
+
+    fn split_view(&self) -> &SplitViewTheme {
+        &self.split_view
     }
 
     fn icon_button(&self) -> &IconButtonMetrics {

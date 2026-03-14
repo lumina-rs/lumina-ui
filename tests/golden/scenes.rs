@@ -7,8 +7,8 @@ use lumina::{Color, Signal, Style, View};
 use lumina_ui::layout::{hstack, vstack, spacer, label};
 use lumina_ui::widgets::{
     button, color_picker, list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
-    menu_separator, select_static, tabs_static, toast, tree_view,
-    ButtonVariant, ListItem, ScrollState, SelectionState, ToastVariant, TreeNode,
+    menu_separator, select_static, split_view, tabs_static, toast, tree_view,
+    ButtonVariant, ListItem, SelectionState, ToastVariant, TreeNode,
 };
 
 // =============================================================================
@@ -527,6 +527,102 @@ pub fn menu_bar_dark() -> View {
             ])
             .build()
         )
+}
+
+// =============================================================================
+// Split View Scenes
+// =============================================================================
+
+/// Basic horizontal split view with two colored panes.
+pub fn split_basic() -> View {
+    let left = View::new()
+        .text("Left Pane")
+        .text_color(Color::from_hex(0x1E293B))
+        .font_size(14.0)
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::from_hex(0xBFDBFE)) // Blue-200
+                .padding(12.0),
+        );
+    let right = View::new()
+        .text("Right Pane")
+        .text_color(Color::from_hex(0x1E293B))
+        .font_size(14.0)
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::from_hex(0xFDE68A)) // Amber-200
+                .padding(12.0),
+        );
+
+    split_view(left, right)
+        .initial_ratio(0.4)
+        .build()
+}
+
+/// Vertical split view with two colored panes.
+pub fn split_vertical() -> View {
+    let top = View::new()
+        .text("Top Pane")
+        .text_color(Color::from_hex(0x1E293B))
+        .font_size(14.0)
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::from_hex(0xA7F3D0)) // Emerald-200
+                .padding(12.0),
+        );
+    let bottom = View::new()
+        .text("Bottom Pane")
+        .text_color(Color::from_hex(0x1E293B))
+        .font_size(14.0)
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::from_hex(0xFBCFE8)) // Pink-200
+                .padding(12.0),
+        );
+
+    split_view(top, bottom)
+        .vertical()
+        .initial_ratio(0.5)
+        .build()
+}
+
+/// Dark theme horizontal split view.
+pub fn split_dark() -> View {
+    let left = View::new()
+        .text("Sidebar")
+        .text_color(Color::from_hex(0xF1F5F9))
+        .font_size(14.0)
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::from_hex(0x1E293B)) // Slate-800
+                .padding(12.0),
+        );
+    let right = View::new()
+        .text("Content")
+        .text_color(Color::from_hex(0xF1F5F9))
+        .font_size(14.0)
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::from_hex(0x0F172A)) // Slate-900
+                .padding(12.0),
+        );
+
+    split_view(left, right)
+        .dark()
+        .initial_ratio(0.3)
+        .build()
 }
 
 // =============================================================================

@@ -24,8 +24,9 @@ use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{DefaultTheme, FrostedTheme, ObsidianTheme, Theme, ThemeContext};
 use lumina_ui::widgets::{
     button, color_picker, menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator,
-    number_input, progress_bar, radio_group, select, select_static, spinner, tabs, text_area,
-    toast, toggle, toggle_knob_key, tree_view, ButtonVariant, TextFieldState, ToastVariant, TreeNode,
+    number_input, progress_bar, radio_group, select, select_static, spinner, split_view, tabs,
+    text_area, toast, toggle, toggle_knob_key, tree_view, ButtonVariant, TextFieldState,
+    ToastVariant, TreeNode,
 };
 use lumina_ui::{Hsv, WidgetIcons};
 use lumina_ui::ContextMenu;
@@ -108,6 +109,10 @@ struct App {
     number_value: Signal<f32>,
     number_quantity: Signal<f32>,
 
+    // Split View state
+    split_ratio: Signal<f32>,
+    split_v_ratio: Signal<f32>,
+
     // Icons
     widget_icons: Option<WidgetIcons>,
 
@@ -162,6 +167,9 @@ impl App {
             text_area_state: TextFieldState::new("Hello, world!\nThis is a multi-line text area.\n\nType here to edit."),
             number_value: Signal::new(42.0),
             number_quantity: Signal::new(1.0),
+
+            split_ratio: Signal::new(0.35),
+            split_v_ratio: Signal::new(0.5),
 
             widget_icons: None,
 
@@ -220,7 +228,7 @@ impl App {
 
         // Tab bar — using the actual tabs widget with Signal binding
         let tab_bar = tabs(
-            &["Tabs & Select", "Toast", "Tree View", "Color Picker", "Menu", "Form Controls"],
+            &["Tabs & Select", "Toast", "Tree View", "Color Picker", "Menu", "Form Controls", "Split View"],
             &self.active_tab,
         )
         .theme(&*theme)
@@ -234,6 +242,7 @@ impl App {
             3 => self.build_color_picker_panel(&*theme),
             4 => self.build_menu_panel(&*theme),
             5 => self.build_form_controls_panel(&*theme),
+            6 => self.build_split_view_panel(&*theme),
             _ => View::new(),
         };
 
@@ -1005,6 +1014,86 @@ impl App {
         .build()
     }
 
+    fn build_split_view_panel(&self, theme: &dyn Theme) -> View {
+        let tc = theme.colors();
+
+        // --- Horizontal split ---
+        let h_label = label("Horizontal Split")
+            .font_size(16.0)
+            .color(tc.text)
+            .build();
+
+        let h_left = vstack([
+            label("Sidebar").font_size(14.0).color(tc.text).build(),
+            label("Navigation").font_size(12.0).color(tc.text_secondary).build(),
+        ])
+        .gap(4.0)
+        .padding(12.0)
+        .build()
+        .style(Style::new()
+            .width_percent(100.0)
+            .height_percent(100.0)
+            .background(tc.surface));
+
+        // --- Vertical split (nested inside right pane) ---
+        let v_top = vstack([
+            label("Editor").font_size(14.0).color(tc.text).build(),
+            label("Main content area").font_size(12.0).color(tc.text_secondary).build(),
+        ])
+        .gap(4.0)
+        .padding(12.0)
+        .build()
+        .style(Style::new()
+            .width_percent(100.0)
+            .height_percent(100.0)
+            .background(tc.surface_elevated));
+
+        let v_bottom = vstack([
+            label("Terminal").font_size(14.0).color(tc.text).build(),
+            label("Output panel").font_size(12.0).color(tc.text_secondary).build(),
+        ])
+        .gap(4.0)
+        .padding(12.0)
+        .build()
+        .style(Style::new()
+            .width_percent(100.0)
+            .height_percent(100.0)
+            .background(tc.surface));
+
+        let h_right = split_view(v_top, v_bottom)
+            .vertical()
+            .ratio(&self.split_v_ratio)
+            .min_size(40.0)
+            .theme(theme)
+            .build();
+
+        // --- Full-height horizontal split with nested vertical ---
+        let nested_split = View::new()
+            .style(Style::new()
+                .height(400.0)
+                .width_percent(100.0)
+                .corner_radius(8.0)
+                .border(1.0, tc.border)
+                .overflow(lumina::Overflow::Hidden))
+            .child(
+                split_view(h_left, h_right)
+                    .ratio(&self.split_ratio)
+                    .min_size(80.0)
+                    .collapsible(true)
+                    .theme(theme)
+                    .build(),
+            );
+
+        let hint = label("Drag dividers to resize. Nested: vertical split inside right pane.")
+            .font_size(12.0)
+            .color(tc.text_tertiary)
+            .build();
+
+        vstack([h_label, nested_split, hint])
+            .gap(12.0)
+            .build()
+    }
+
     fn rebuild_ui(&mut self) {
         ThemeContext::set_current(ThemeContext::from_boxed(self.theme()));
         let view = self.build_ui();
@@ -1082,9 +1171,26 @@ impl App {
                 Cell::new((999, None, None, false, false, 999, None, 999, false, 0, 0));
         }
 
+        // Split view ratios (quantized to avoid float comparison issues)
+        let split_h = (self.split_ratio.get_untracked() * 10000.0) as i32;
+        let split_v = (self.split_v_ratio.get_untracked() * 10000.0) as i32;
+
         LAST.with(|last| {
             let prev = last.get();
             let curr = (tab, size, color_sel, size_open, color_open, theme_idx, tree_sel, tree_exp_len, toast_key, hsl_bits, form_bits);
+            if prev != curr {
+                last.set(curr);
+                self.needs_rebuild = true;
+            }
+        });
+
+        // Separate check for split ratios (avoids making the packed tuple even larger)
+        thread_local! {
+            static LAST_SPLIT: Cell<(i32, i32)> = Cell::new((0, 0));
+        }
+        LAST_SPLIT.with(|last| {
+            let prev = last.get();
+            let curr = (split_h, split_v);
             if prev != curr {
                 last.set(curr);
                 self.needs_rebuild = true;

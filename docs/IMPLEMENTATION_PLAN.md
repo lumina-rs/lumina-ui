@@ -426,15 +426,21 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 **Unit Tests**: 38 new tests (TextArea: 22, NumberInput: 16), 444 total passing
 
 ### Phase 3.13: Compound Widgets
-**Status**: Planned
+**Status**: In Progress
 **Goal**: Higher-level widgets for application-grade layouts and data display.
 
-**Split View / Resizable Panes:**
-- [ ] `split_view(left, right)` — two panes with a draggable divider
-- [ ] Builder: `.direction(Axis)` horizontal or vertical split, `.initial_ratio(f32)`, `.min_size(f32)` per pane, `.collapsible(bool)` double-click divider to collapse
-- [ ] Divider drag with live resize, cursor changes to `ColResize`/`RowResize`
-- [ ] Theme support: `SplitViewTheme` (divider width, divider color, handle style)
-- [ ] Nestable — split views inside split views for multi-pane layouts
+**Split View / Resizable Panes: ✅**
+- [x] `split_view(left, right)` — two panes with a draggable divider
+- [x] Builder: `.direction(SplitDirection)` / `.vertical()` horizontal or vertical split, `.ratio(&Signal)` / `.initial_ratio(f32)`, `.min_size(f32)` per pane, `.collapsible(bool)` double-click divider to collapse
+- [x] Divider drag with live resize, cursor changes to `ColResize`/`RowResize`
+- [x] Pixel-perfect drag via Lumina's `parent_width`/`parent_height` on `PointerEvent` (no estimation)
+- [x] Divider owns interaction: hover/pressed styles, `buttons_down` guard for clean release
+- [x] Panes have normal `pointer_events` — content is fully interactive
+- [x] Theme support: `SplitViewTheme` (divider width, divider color, hover/drag colors, handle style)
+- [x] Nestable — split views inside split views for multi-pane layouts (demo: vertical inside horizontal)
+- [x] Accessibility: `Role::Slider` on divider, `Role::Group` on container
+- [x] **Golden Image Tests**: 3 visual regression tests (split_basic, split_vertical, split_dark)
+- [x] **Unit Tests**: 14 tests
 
 **Table / Data Grid:**
 - [ ] `table(columns, rows, render_cell)` — multi-column data display
@@ -461,7 +467,36 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 
 These items stay in lumina / lumina-ui because they are general-purpose:
 
-- [ ] **Drag and Drop**: Internal drag-and-drop primitive (Lumina-level: events, hit-test, visual feedback)
+**Drag and Drop** (Lumina-level primitive + lumina-ui convenience layer):
+
+Lumina prerequisites (engine-level — `<workspace>/lumina`):
+- [ ] `DragInteraction` state machine: `Idle → Threshold → Dragging → Dropped/Cancelled`
+  - Encapsulates drag threshold detection (5px movement before activating)
+  - Manages pointer capture lifecycle (`ConsumeAndCapture` → `Release`) automatically
+  - Cursor management: auto-switches `Grab` → `Grabbing` → `NoDrop`/`Copy`/`Move` based on drop target validity
+  - Escape-to-cancel: intercepts `Key::Escape` during drag and transitions to `Cancelled` state
+  - Drop target discovery: calls `interactive_view_at(x, y)` during drag to find targets, checks `user_data` for `DropTarget` registration
+  - Fires lifecycle callbacks: `on_drag_start`, `on_drag_move`, `on_drag_end(DragResult)` where `DragResult` = `Dropped(ViewId, payload)` | `Cancelled`
+- [ ] `View::draggable(DragData)` — marks a view as a drag source with typed payload
+- [ ] `View::drop_target(accepts)` — registers a view as a drop zone via `user_data`, with accepted type predicate
+- [ ] Drop target feedback: auto-applies `drag_over_style` (StyleOverride) to valid targets during drag; existing `on_mouse_enter`/`on_mouse_leave` already fire for non-captured views during drag — leverage this for highlight transitions
+
+lumina-ui integration:
+- [ ] `DragPreview` — overlay-based ghost image rendered via `OverlayLayer` during drag, positioned at cursor with offset
+- [ ] `Draggable` builder — wraps a view with drag source behavior, optional preview customization
+- [ ] `DropZone` builder — wraps a view with drop target registration + visual feedback (border highlight, background tint)
+- [ ] Theme support: `DragTheme` (preview opacity, drop highlight color, invalid indicator color)
+
+Existing foundations (confirmed ready via research):
+- [x] Pointer capture (`ConsumeAndCapture` / `Release`, `capture_pointer()` / `release_pointer()` API)
+- [x] Hit testing during drag (`interactive_view_at(x, y)`, `node_at(x, y)` — public on ViewTree)
+- [x] Drop zone registration (`View::user_data()` + `query_user_data::<T>()` — discoverable in one pass)
+- [x] Hover feedback during drag (`on_mouse_enter`/`on_mouse_leave` fire for OTHER views while one is captured)
+- [x] DnD cursor styles (`Grab`, `Grabbing`, `Copy`, `Move`, `NoDrop` — winit + WASM)
+- [x] Drag preview rendering (overlay system: `OverlayLayer` renders separate ViewTrees on top)
+- [x] Button state for threshold (`buttons_down` bitmask on every PointerEvent)
+- [x] Modifier keys for semantics (`modifiers` field — shift/ctrl/alt/meta for copy-vs-move)
+- [x] Parent dimensions (`parent_width`/`parent_height` on PointerEvent)
 
 ## Phase 5: UI Builder — `lumina-builder` (separate crate)
 **Status**: Planned
