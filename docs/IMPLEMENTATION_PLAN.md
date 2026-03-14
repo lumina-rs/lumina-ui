@@ -467,7 +467,36 @@ Hover-to-open (~200ms) and hover-to-close (~300ms with triangular safe zone) req
 
 These items stay in lumina / lumina-ui because they are general-purpose:
 
-- [ ] **Drag and Drop**: Internal drag-and-drop primitive (Lumina-level: events, hit-test, visual feedback)
+**Drag and Drop** (Lumina-level primitive + lumina-ui convenience layer):
+
+Lumina prerequisites (engine-level — `<workspace>/lumina`):
+- [ ] `DragInteraction` state machine: `Idle → Threshold → Dragging → Dropped/Cancelled`
+  - Encapsulates drag threshold detection (5px movement before activating)
+  - Manages pointer capture lifecycle (`ConsumeAndCapture` → `Release`) automatically
+  - Cursor management: auto-switches `Grab` → `Grabbing` → `NoDrop`/`Copy`/`Move` based on drop target validity
+  - Escape-to-cancel: intercepts `Key::Escape` during drag and transitions to `Cancelled` state
+  - Drop target discovery: calls `interactive_view_at(x, y)` during drag to find targets, checks `user_data` for `DropTarget` registration
+  - Fires lifecycle callbacks: `on_drag_start`, `on_drag_move`, `on_drag_end(DragResult)` where `DragResult` = `Dropped(ViewId, payload)` | `Cancelled`
+- [ ] `View::draggable(DragData)` — marks a view as a drag source with typed payload
+- [ ] `View::drop_target(accepts)` — registers a view as a drop zone via `user_data`, with accepted type predicate
+- [ ] Drop target feedback: auto-applies `drag_over_style` (StyleOverride) to valid targets during drag; existing `on_mouse_enter`/`on_mouse_leave` already fire for non-captured views during drag — leverage this for highlight transitions
+
+lumina-ui integration:
+- [ ] `DragPreview` — overlay-based ghost image rendered via `OverlayLayer` during drag, positioned at cursor with offset
+- [ ] `Draggable` builder — wraps a view with drag source behavior, optional preview customization
+- [ ] `DropZone` builder — wraps a view with drop target registration + visual feedback (border highlight, background tint)
+- [ ] Theme support: `DragTheme` (preview opacity, drop highlight color, invalid indicator color)
+
+Existing foundations (confirmed ready via research):
+- [x] Pointer capture (`ConsumeAndCapture` / `Release`, `capture_pointer()` / `release_pointer()` API)
+- [x] Hit testing during drag (`interactive_view_at(x, y)`, `node_at(x, y)` — public on ViewTree)
+- [x] Drop zone registration (`View::user_data()` + `query_user_data::<T>()` — discoverable in one pass)
+- [x] Hover feedback during drag (`on_mouse_enter`/`on_mouse_leave` fire for OTHER views while one is captured)
+- [x] DnD cursor styles (`Grab`, `Grabbing`, `Copy`, `Move`, `NoDrop` — winit + WASM)
+- [x] Drag preview rendering (overlay system: `OverlayLayer` renders separate ViewTrees on top)
+- [x] Button state for threshold (`buttons_down` bitmask on every PointerEvent)
+- [x] Modifier keys for semantics (`modifiers` field — shift/ctrl/alt/meta for copy-vs-move)
+- [x] Parent dimensions (`parent_width`/`parent_height` on PointerEvent)
 
 ## Phase 5: UI Builder — `lumina-builder` (separate crate)
 **Status**: Planned
