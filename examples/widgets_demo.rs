@@ -1035,9 +1035,10 @@ impl App {
             .height_percent(100.0)
             .background(tc.surface));
 
-        let h_right = vstack([
-            label("Content Area").font_size(14.0).color(tc.text).build(),
-            label("Main content goes here").font_size(12.0).color(tc.text_secondary).build(),
+        // --- Vertical split (nested inside right pane) ---
+        let v_top = vstack([
+            label("Editor").font_size(14.0).color(tc.text).build(),
+            label("Main content area").font_size(12.0).color(tc.text_secondary).build(),
         ])
         .gap(4.0)
         .padding(12.0)
@@ -1047,9 +1048,29 @@ impl App {
             .height_percent(100.0)
             .background(tc.surface_elevated));
 
-        let h_split = View::new()
+        let v_bottom = vstack([
+            label("Terminal").font_size(14.0).color(tc.text).build(),
+            label("Output panel").font_size(12.0).color(tc.text_secondary).build(),
+        ])
+        .gap(4.0)
+        .padding(12.0)
+        .build()
+        .style(Style::new()
+            .width_percent(100.0)
+            .height_percent(100.0)
+            .background(tc.surface));
+
+        let h_right = split_view(v_top, v_bottom)
+            .vertical()
+            .ratio(&self.split_v_ratio)
+            .min_size(40.0)
+            .theme(theme)
+            .build();
+
+        // --- Full-height horizontal split with nested vertical ---
+        let nested_split = View::new()
             .style(Style::new()
-                .height(200.0)
+                .height(400.0)
                 .width_percent(100.0)
                 .corner_radius(8.0)
                 .border(1.0, tc.border)
@@ -1063,54 +1084,12 @@ impl App {
                     .build(),
             );
 
-        // --- Vertical split ---
-        let v_label = label("Vertical Split")
-            .font_size(16.0)
-            .color(tc.text)
-            .build();
-
-        let v_top = vstack([
-            label("Header / Toolbar").font_size(14.0).color(tc.text).build(),
-        ])
-        .padding(12.0)
-        .build()
-        .style(Style::new()
-            .width_percent(100.0)
-            .height_percent(100.0)
-            .background(tc.surface));
-
-        let v_bottom = vstack([
-            label("Detail / Output").font_size(14.0).color(tc.text).build(),
-        ])
-        .padding(12.0)
-        .build()
-        .style(Style::new()
-            .width_percent(100.0)
-            .height_percent(100.0)
-            .background(tc.surface_elevated));
-
-        let v_split = View::new()
-            .style(Style::new()
-                .height(200.0)
-                .width_percent(100.0)
-                .corner_radius(8.0)
-                .border(1.0, tc.border)
-                .overflow(lumina::Overflow::Hidden))
-            .child(
-                split_view(v_top, v_bottom)
-                    .vertical()
-                    .ratio(&self.split_v_ratio)
-                    .min_size(40.0)
-                    .theme(theme)
-                    .build(),
-            );
-
-        let hint = label("Drag the divider to resize panes. Double-click to collapse (horizontal).")
+        let hint = label("Drag dividers to resize. Nested: vertical split inside right pane.")
             .font_size(12.0)
             .color(tc.text_tertiary)
             .build();
 
-        vstack([h_label, h_split, v_label, v_split, hint])
+        vstack([h_label, nested_split, hint])
             .gap(12.0)
             .build()
     }
