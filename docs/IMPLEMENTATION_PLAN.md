@@ -426,15 +426,21 @@ Hover-to-open (~200ms) and hover-to-close (~300ms with triangular safe zone) req
 **Unit Tests**: 38 new tests (TextArea: 22, NumberInput: 16), 444 total passing
 
 ### Phase 3.13: Compound Widgets
-**Status**: Planned
+**Status**: In Progress
 **Goal**: Higher-level widgets for application-grade layouts and data display.
 
-**Split View / Resizable Panes:**
-- [ ] `split_view(left, right)` — two panes with a draggable divider
-- [ ] Builder: `.direction(Axis)` horizontal or vertical split, `.initial_ratio(f32)`, `.min_size(f32)` per pane, `.collapsible(bool)` double-click divider to collapse
-- [ ] Divider drag with live resize, cursor changes to `ColResize`/`RowResize`
-- [ ] Theme support: `SplitViewTheme` (divider width, divider color, handle style)
-- [ ] Nestable — split views inside split views for multi-pane layouts
+**Split View / Resizable Panes: ✅**
+- [x] `split_view(left, right)` — two panes with a draggable divider
+- [x] Builder: `.direction(SplitDirection)` / `.vertical()` horizontal or vertical split, `.ratio(&Signal)` / `.initial_ratio(f32)`, `.min_size(f32)` per pane, `.collapsible(bool)` double-click divider to collapse
+- [x] Divider drag with live resize, cursor changes to `ColResize`/`RowResize`
+- [x] Pixel-perfect drag via Lumina's `parent_width`/`parent_height` on `PointerEvent` (no estimation)
+- [x] Divider owns interaction: hover/pressed styles, `buttons_down` guard for clean release
+- [x] Panes have normal `pointer_events` — content is fully interactive
+- [x] Theme support: `SplitViewTheme` (divider width, divider color, hover/drag colors, handle style)
+- [x] Nestable — split views inside split views for multi-pane layouts (demo: vertical inside horizontal)
+- [x] Accessibility: `Role::Slider` on divider, `Role::Group` on container
+- [x] **Golden Image Tests**: 3 visual regression tests (split_basic, split_vertical, split_dark)
+- [x] **Unit Tests**: 14 tests
 
 **Table / Data Grid:**
 - [ ] `table(columns, rows, render_cell)` — multi-column data display
