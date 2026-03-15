@@ -105,7 +105,7 @@ Option B is simpler and probably sufficient — the build function is fast (it p
 - For the form-controls spinner/cursor-blink case: provide `cx.request_continuous_rebuild()` or have the spinner widget set the dirty flag each frame
 - This eliminates `check_state_changes()` entirely
 
-### 1.3 Toggle Animation Sync ⏳
+### 1.3 Toggle Animation Sync ✅
 
 **Problem.** After building the UI, the user must manually sync toggle knob animation state:
 
