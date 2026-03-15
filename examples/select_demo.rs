@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use lumina::{
-    ColorScheme, Engine, EventResult, PointerEvent, Renderer, Signal, Style, View, ViewTree,
+    ColorScheme, Engine, Renderer, Signal, Style, View, ViewTree,
 };
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{
@@ -192,10 +192,9 @@ impl App {
             .on_click({
                 let dark_mode = self.dark_mode.clone();
                 let manual = self.manual_theme_override.clone();
-                move |_: &PointerEvent| {
+                move || {
                     dark_mode.update(|d| *d = !*d);
                     manual.set(true);
-                    EventResult::Consume
                 }
             });
 
@@ -370,12 +369,11 @@ impl App {
             .variant(ButtonVariant::Secondary)
             .theme(theme)
             .build()
-            .on_click(move |_: &PointerEvent| {
+            .on_click(move || {
                 mr.set(radius);
                 mb.set(border);
                 ir.set(item_r);
                 hi.set(inset);
-                EventResult::Consume
             })
     }
 

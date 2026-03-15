@@ -20,7 +20,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Instant;
 
-use lumina::{AlignItems, Color, ColorScheme, Dimension, Engine, EventResult, FlexDirection, PointerEvent, Renderer, Signal, Style, View, ViewTree};
+use lumina::{AlignItems, Color, ColorScheme, Dimension, Engine, FlexDirection, Renderer, Signal, Style, View, ViewTree};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{DefaultTheme, FrostedTheme, ObsidianTheme, Theme, ThemeContext};
 use lumina_ui::widgets::{
@@ -244,9 +244,8 @@ impl App {
             .build()
             .on_click({
                 let idx = self.theme_index.clone();
-                move |_: &PointerEvent| {
+                move || {
                     idx.update(|i| *i = (*i + 1) % 3);
-                    EventResult::Consume
                 }
             });
 
@@ -449,9 +448,8 @@ impl App {
             .build()
             .on_click({
                 let sig = self.toast_shown.clone();
-                move |_: &PointerEvent| {
+                move || {
                     sig.set(Some(ToastVariant::Info));
-                    EventResult::Consume
                 }
             });
         let btn_success = button("Success")
@@ -460,9 +458,8 @@ impl App {
             .build()
             .on_click({
                 let sig = self.toast_shown.clone();
-                move |_: &PointerEvent| {
+                move || {
                     sig.set(Some(ToastVariant::Success));
-                    EventResult::Consume
                 }
             });
         let btn_warn = button("Warning")
@@ -471,9 +468,8 @@ impl App {
             .build()
             .on_click({
                 let sig = self.toast_shown.clone();
-                move |_: &PointerEvent| {
+                move || {
                     sig.set(Some(ToastVariant::Warning));
-                    EventResult::Consume
                 }
             });
         let btn_err = button("Error")
@@ -482,9 +478,8 @@ impl App {
             .build()
             .on_click({
                 let sig = self.toast_shown.clone();
-                move |_: &PointerEvent| {
+                move || {
                     sig.set(Some(ToastVariant::Error));
-                    EventResult::Consume
                 }
             });
 
@@ -517,17 +512,15 @@ impl App {
                 .action("Dismiss")
                 .on_action({
                     let sig = self.toast_shown.clone();
-                    move |_: &PointerEvent| {
+                    move || {
                         sig.set(None);
-                        EventResult::Consume
                     }
                 })
                 .dismissible(true)
                 .on_dismiss({
                     let sig = self.toast_shown.clone();
-                    move |_: &PointerEvent| {
+                    move || {
                         sig.set(None);
-                        EventResult::Consume
                     }
                 })
                 .build();
@@ -655,10 +648,9 @@ impl App {
                 let hsv_sig = self.picker_hsv.clone();
                 let color_sig = self.picker_color.clone();
                 let c = *color;
-                move |_: &PointerEvent| {
+                move || {
                     hsv_sig.set(Hsv::from_color(c));
                     color_sig.set(c);
-                    EventResult::Consume
                 }
             });
             preset_btns.push(btn);
@@ -928,9 +920,8 @@ impl App {
             .build()
             .on_click({
                 let pv = self.progress_value.clone();
-                move |_: &PointerEvent| {
+                move || {
                     pv.update(|v| *v = (*v + 0.1).min(1.0));
-                    EventResult::Consume
                 }
             });
 
@@ -940,9 +931,8 @@ impl App {
             .build()
             .on_click({
                 let pv = self.progress_value.clone();
-                move |_: &PointerEvent| {
+                move || {
                     pv.update(|v| *v = (*v - 0.1).max(0.0));
-                    EventResult::Consume
                 }
             });
 

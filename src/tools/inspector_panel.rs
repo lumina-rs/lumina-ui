@@ -29,32 +29,16 @@ use std::collections::HashSet;
 
 use lumina::tools::{Inspector, InspectorData, WidgetSnapshot};
 use lumina::{
-    AlignItems, Color, CursorStyle, OverlayLayer, Overflow, Position, Signal, Style, View, ViewId,
-    ViewTree,
+    AlignItems, Color, CursorStyle, OverlayLayer, Overflow, Position, Signal, Style,
+    StyleOverride, Transition, View, ViewId, ViewTree,
 };
 
 use crate::layout::{label, spacer, vstack};
+use crate::theme::{Theme, ThemeContext};
 use crate::widgets::{text_input, tree_view, ScrollController, TextFieldState};
 
 use super::element_tree::{filter_nodes, render_element_node, snapshot_to_nodes};
-use super::property_panel::{default_expanded_sections, property_tabs};
-
-// =============================================================================
-// Panel colors
-// =============================================================================
-
-const PANEL_BG: Color = Color::rgba(12, 12, 18, 255);
-const PANEL_BORDER: Color = Color::rgba(255, 255, 255, 25);
-const HEADER_BG: Color = Color::rgba(16, 16, 24, 255);
-const TITLE_COLOR: Color = Color::rgba(220, 225, 230, 255);
-const BADGE_BG: Color = Color::rgba(90, 50, 160, 230);
-const BADGE_TEXT: Color = Color::rgba(255, 255, 255, 255);
-const DIVIDER_COLOR: Color = Color::rgba(255, 255, 255, 30);
-const CLOSE_COLOR: Color = Color::rgba(130, 140, 155, 255);
-const PLACEHOLDER_COLOR: Color = Color::rgba(80, 90, 105, 255);
-const EMPTY_COLOR: Color = Color::rgba(100, 110, 125, 255);
-const RESIZE_HANDLE: Color = Color::rgba(255, 255, 255, 8);
-const RESIZE_HOVER: Color = Color::rgba(80, 140, 255, 60);
+use super::property_panel::{default_expanded_sections, property_tabs, PropertyColors};
 
 // =============================================================================
 // Configuration
@@ -66,6 +50,51 @@ const MAX_WIDTH_FRACTION: f32 = 0.5;
 
 /// Overlay key used for the panel's ViewTree on the app's tree.
 const OVERLAY_KEY: &str = "__inspector_panel";
+
+// =============================================================================
+// InspectorColors
+// =============================================================================
+
+/// Theme-derived color palette for the inspector panel chrome.
+///
+/// Follows the `from_theme()` snapshot pattern used by other widgets
+/// (e.g. `TreeThemeColors`, `ButtonThemeColors`).
+struct InspectorColors {
+    panel_bg: Color,
+    header_bg: Color,
+    badge_bg: Color,
+    badge_text: Color,
+    title_color: Color,
+    divider: Color,
+    close_color: Color,
+    placeholder_color: Color,
+    empty_color: Color,
+    resize_handle: Color,
+    resize_hover: Color,
+    accent_border: Color,
+    shadow_color: Color,
+}
+
+impl InspectorColors {
+    fn from_theme(theme: &dyn Theme) -> Self {
+        let c = theme.colors();
+        Self {
+            panel_bg: c.surface,
+            header_bg: c.surface_elevated,
+            badge_bg: c.primary,
+            badge_text: Color::WHITE,
+            title_color: c.text,
+            divider: c.divider,
+            close_color: c.text_secondary,
+            placeholder_color: c.text_secondary,
+            empty_color: c.text_secondary,
+            resize_handle: c.divider,
+            resize_hover: c.primary.with_alpha(0.25),
+            accent_border: c.primary.with_alpha(0.15),
+            shadow_color: Color::BLACK.with_alpha(0.24),
+        }
+    }
+}
 
 // =============================================================================
 // DockSide
@@ -119,6 +148,10 @@ pub struct InspectorPanel {
     visible_signal: Signal<bool>,
     width: Signal<f32>,
     dock_side: DockSide,
+    dark_mode: bool,
+
+    /// Viewport width from the app tree, used by the resize handle closure.
+    viewport_width: Signal<f32>,
 
     // ── Widget State (Signals for widget binding) ───────────────────────
     active_tab: Signal<usize>,
@@ -142,6 +175,7 @@ impl InspectorPanel {
     /// Creates a new inspector panel.
     ///
     /// The panel starts hidden — call [`toggle`](Self::toggle) to show it.
+    /// Defaults to dark mode (appropriate for dev tools).
     pub fn new() -> Self {
         let mut expanded = HashSet::new();
         expanded.insert(0);
@@ -151,6 +185,9 @@ impl InspectorPanel {
             visible_signal: Signal::new(false),
             width: Signal::new(DEFAULT_WIDTH),
             dock_side: DockSide::Right,
+            dark_mode: true,
+
+            viewport_width: Signal::new(900.0),
 
             active_tab: Signal::new(0),
             selected_node: Signal::new(None),
@@ -206,23 +243,26 @@ impl InspectorPanel {
             self.selected_data = None;
         }
 
-        // 2. Build the panel view
-        let Some(overlay_view) = self.build_overlay_view() else {
-            return;
-        };
-
-        // 3. Compute the offset to position the panel at the correct edge
+        // 2. Compute viewport width and store in signal for resize handle
         let viewport_w = tree
             .cached_bounds()
             .map(|b| b.width)
             .unwrap_or(900.0);
+        self.viewport_width.set(viewport_w);
+
+        // 3. Build the panel view
+        let Some(overlay_view) = self.build_overlay_view() else {
+            return;
+        };
+
+        // 4. Compute the offset to position the panel at the correct edge
         let panel_w = self.width.get();
         let offset_x = match self.dock_side {
             DockSide::Right => viewport_w - panel_w,
             DockSide::Left => 0.0,
         };
 
-        // 4. Update or create the overlay, with a transform to position it
+        // 5. Update or create the overlay, with a transform to position it
         if let Some(overlay_tree) = tree.overlay_mut(OVERLAY_KEY) {
             let _ = overlay_tree.set_root(overlay_view);
             overlay_tree.set_transform(lumina::RenderTransform {
@@ -286,6 +326,15 @@ impl InspectorPanel {
         self.dock_side = side;
     }
 
+    // ── Dark Mode ───────────────────────────────────────────────────────
+
+    /// Set dark mode for the inspector panel.
+    ///
+    /// Default is `true` — dev tools typically use a dark theme.
+    pub fn set_dark_mode(&mut self, dark: bool) {
+        self.dark_mode = dark;
+    }
+
     // ── Selection ───────────────────────────────────────────────────────
 
     /// Currently selected element's ViewId, if any.
@@ -312,37 +361,72 @@ impl InspectorPanel {
 
     // ── Private: View Building ──────────────────────────────────────────
 
+    fn resolve_colors(&self) -> InspectorColors {
+        let theme = if self.dark_mode {
+            ThemeContext::current_dark()
+        } else {
+            ThemeContext::current_light()
+        };
+        InspectorColors::from_theme(&*theme)
+    }
+
+    fn resolve_property_colors(&self) -> PropertyColors {
+        let theme = if self.dark_mode {
+            ThemeContext::current_dark()
+        } else {
+            ThemeContext::current_light()
+        };
+        PropertyColors::from_theme(&*theme)
+    }
+
     fn build_overlay_view(&self) -> Option<View> {
         let snapshot = self.snapshot.as_ref()?;
+        let colors = self.resolve_colors();
+        let prop_colors = self.resolve_property_colors();
+
+        let right_docked = self.dock_side == DockSide::Right;
 
         let mut panel_children: Vec<View> = vec![
-            self.build_header(),
+            self.build_header(&colors),
             self.build_search(),
-            self.build_tree(snapshot),
-            self.build_divider(),
-            self.build_properties(),
+            self.build_tree(snapshot, &colors),
+            Self::build_divider(&colors),
+            self.build_properties(&prop_colors),
         ];
 
-        panel_children.push(self.build_resize_handle());
+        panel_children.push(self.build_resize_handle(&colors));
 
-        // Panel uses normal flow layout (not absolute) — positioning is handled
-        // by RenderTransform on the overlay ViewTree in update().
+        // Panel shadow offset depends on dock side
+        let shadow_offset = if right_docked {
+            [-6.0, 0.0]
+        } else {
+            [6.0, 0.0]
+        };
+
+        // Accent border on inner edge
+        let mut panel_style = Style::new()
+            .width(self.width.get())
+            .height_percent(100.0)
+            .column()
+            .background(colors.panel_bg)
+            .overflow(Overflow::Hidden)
+            .shadow(16.0, colors.shadow_color, shadow_offset);
+
+        panel_style = if right_docked {
+            panel_style.border_left(1.0, colors.accent_border)
+        } else {
+            panel_style.border_right(1.0, colors.accent_border)
+        };
+
         Some(
             View::new()
                 .key("__inspector_panel")
-                .style(
-                    Style::new()
-                        .width(self.width.get())
-                        .height_percent(100.0)
-                        .column()
-                        .background(PANEL_BG)
-                        .overflow(Overflow::Hidden),
-                )
+                .style(panel_style)
                 .children(panel_children),
         )
     }
 
-    fn build_header(&self) -> View {
+    fn build_header(&self, colors: &InspectorColors) -> View {
         let visible = self.visible_signal.clone();
 
         View::new()
@@ -352,7 +436,7 @@ impl InspectorPanel {
                     .align(AlignItems::Center)
                     .gap(8.0)
                     .padding_edges(8.0, 10.0, 8.0, 10.0)
-                    .background(HEADER_BG)
+                    .background(colors.header_bg)
                     .min_height(36.0)
                     .pointer_events(false),
             )
@@ -360,23 +444,23 @@ impl InspectorPanel {
                 View::new()
                     .text("INSPECTOR")
                     .font_size(10.0)
-                    .text_color(BADGE_TEXT)
+                    .text_color(colors.badge_text)
                     .style(
                         Style::new()
-                            .background(BADGE_BG)
+                            .background(colors.badge_bg)
                             .corner_radius(4.0)
                             .padding_edges(2.0, 6.0, 2.0, 6.0)
                             .pointer_events(false),
                     ),
                 label("Element Inspector")
                     .font_size(12.0)
-                    .color(TITLE_COLOR)
+                    .color(colors.title_color)
                     .build(),
                 spacer().build(),
                 View::new()
                     .text("\u{00D7}") // ×
                     .font_size(16.0)
-                    .text_color(CLOSE_COLOR)
+                    .text_color(colors.close_color)
                     .text_centered()
                     .style(
                         Style::new()
@@ -388,27 +472,33 @@ impl InspectorPanel {
                             .pointer_events(true), // override parent's false
                     )
                     .hover_style(
-                        lumina::StyleOverride::new()
+                        StyleOverride::new()
                             .background(Color::rgba(255, 60, 60, 30)),
                     )
-                    .on_click_consume(move |_| {
+                    .pressed_style(
+                        StyleOverride::new()
+                            .background(Color::rgba(255, 60, 60, 50)),
+                    )
+                    .transition(Transition::SNAPPY)
+                    .on_click(move || {
                         visible.set(false);
                     }),
             ])
     }
 
     fn build_search(&self) -> View {
+        let mut search = text_input(&self.search_query)
+            .placeholder("Search elements...");
+        if self.dark_mode {
+            search = search.dark();
+        }
+
         View::new()
             .style(Style::new().padding_edges(6.0, 10.0, 6.0, 10.0))
-            .children([
-                text_input(&self.search_query)
-                    .placeholder("Search elements...")
-                    .dark()
-                    .build(),
-            ])
+            .children([search.build()])
     }
 
-    fn build_tree(&self, snapshot: &WidgetSnapshot) -> View {
+    fn build_tree(&self, snapshot: &WidgetSnapshot, colors: &InspectorColors) -> View {
         let nodes = snapshot_to_nodes(snapshot);
 
         let query = self.search_query.get();
@@ -434,14 +524,14 @@ impl InspectorPanel {
                         "No matching elements"
                     })
                     .font_size(12.0)
-                    .color(EMPTY_COLOR)
+                    .color(colors.empty_color)
                     .build(),
                 ]);
         }
 
         let selected_id = self.selected_node.get().unwrap_or(u64::MAX);
 
-        let tree = tree_view(&display_nodes, render_element_node)
+        let mut builder = tree_view(&display_nodes, render_element_node)
             .expanded_signal(self.expanded_nodes.clone())
             .selected(selected_id)
             .on_select({
@@ -454,9 +544,13 @@ impl InspectorPanel {
                 } else {
                     format!("{}: {}", info.type_badge, info.display_label)
                 }
-            })
-            .dark()
-            .build();
+            });
+
+        if self.dark_mode {
+            builder = builder.dark();
+        }
+
+        let tree = builder.build();
 
         View::new()
             .style(
@@ -469,11 +563,11 @@ impl InspectorPanel {
             .children([tree])
     }
 
-    fn build_divider(&self) -> View {
-        View::new().style(Style::new().height(1.0).background(DIVIDER_COLOR))
+    fn build_divider(colors: &InspectorColors) -> View {
+        View::new().style(Style::new().height(1.0).background(colors.divider))
     }
 
-    fn build_properties(&self) -> View {
+    fn build_properties(&self, colors: &PropertyColors) -> View {
         match &self.selected_data {
             Some(data) => View::new()
                 .style(
@@ -487,6 +581,8 @@ impl InspectorPanel {
                     &self.active_tab,
                     &self.expanded_sections,
                     &self.property_scroll,
+                    colors,
+                    self.dark_mode,
                 )]),
             None => View::new()
                 .style(Style::new().flex_grow(1.0).center().padding(24.0))
@@ -494,11 +590,11 @@ impl InspectorPanel {
                     vstack([
                         label("No element selected")
                             .font_size(13.0)
-                            .color(EMPTY_COLOR)
+                            .color(colors.empty_color)
                             .build(),
                         label("Click an element in the tree above")
                             .font_size(11.0)
-                            .color(PLACEHOLDER_COLOR)
+                            .color(colors.placeholder_color)
                             .build(),
                     ])
                     .gap(6.0)
@@ -508,8 +604,9 @@ impl InspectorPanel {
         }
     }
 
-    fn build_resize_handle(&self) -> View {
+    fn build_resize_handle(&self, colors: &InspectorColors) -> View {
         let width = self.width.clone();
+        let viewport_width = self.viewport_width.clone();
         let right_docked = self.dock_side == DockSide::Right;
 
         // Position the handle on the inner edge (facing the app content)
@@ -518,7 +615,7 @@ impl InspectorPanel {
             .top(0.0)
             .bottom(0.0)
             .width(6.0)
-            .background(RESIZE_HANDLE)
+            .background(colors.resize_handle)
             .cursor(CursorStyle::ColResize);
 
         handle_style = if right_docked {
@@ -530,11 +627,13 @@ impl InspectorPanel {
         View::new()
             .key("__inspector_resize_handle")
             .style(handle_style)
-            .hover_style(lumina::StyleOverride::new().background(RESIZE_HOVER))
-            .pressed_style(lumina::StyleOverride::new().background(RESIZE_HOVER))
+            .hover_style(StyleOverride::new().background(colors.resize_hover))
+            .pressed_style(StyleOverride::new().background(colors.resize_hover))
+            .transition(Transition::SNAPPY)
             .on_pointer_down(|_: &lumina::PointerEvent| lumina::EventResult::ConsumeAndCapture)
             .on_pointer_move({
                 let width = width.clone();
+                let viewport_width = viewport_width.clone();
                 move |e: &lumina::PointerEvent| {
                     if e.buttons_down & 1 != 0 {
                         // local_x is relative to the 6px handle. The offset from
@@ -544,7 +643,7 @@ impl InspectorPanel {
                         // Right-docked: dragging left (negative offset) = wider
                         // Left-docked: dragging right (positive offset) = wider
                         let delta = if right_docked { -offset } else { offset };
-                        let max_w = e.parent_width * MAX_WIDTH_FRACTION;
+                        let max_w = viewport_width.get() * MAX_WIDTH_FRACTION;
                         width.update(|w| {
                             *w = (*w + delta).clamp(MIN_WIDTH, max_w);
                         });
@@ -553,6 +652,33 @@ impl InspectorPanel {
                 }
             })
             .on_pointer_up(|_: &lumina::PointerEvent| lumina::EventResult::Release)
+    }
+}
+
+// =============================================================================
+// Golden test helpers
+// =============================================================================
+
+#[cfg(feature = "golden-tests")]
+impl InspectorPanel {
+    /// Sets a mock snapshot for golden image testing.
+    pub fn set_mock_snapshot(&mut self, snapshot: WidgetSnapshot) {
+        self.snapshot = Some(snapshot);
+    }
+
+    /// Sets mock selected data for golden image testing.
+    pub fn set_mock_selected_data(&mut self, data: InspectorData) {
+        self.selected_data = Some(data);
+    }
+
+    /// Sets the active property tab index.
+    pub fn set_active_tab(&self, index: usize) {
+        self.active_tab.set(index);
+    }
+
+    /// Builds the panel view for golden image testing.
+    pub fn build_test_view(&self) -> Option<View> {
+        self.build_overlay_view()
     }
 }
 
@@ -633,5 +759,24 @@ mod tests {
         assert!(sections.contains("Accessibility"));
         assert!(!sections.contains("Shadow"));
         assert!(!sections.contains("Transform"));
+    }
+
+    #[test]
+    fn default_dark_mode() {
+        let panel = InspectorPanel::new();
+        assert!(panel.dark_mode);
+    }
+
+    #[test]
+    fn set_dark_mode() {
+        let mut panel = InspectorPanel::new();
+        panel.set_dark_mode(false);
+        assert!(!panel.dark_mode);
+    }
+
+    #[test]
+    fn viewport_width_defaults_to_900() {
+        let panel = InspectorPanel::new();
+        assert_eq!(panel.viewport_width.get(), 900.0);
     }
 }

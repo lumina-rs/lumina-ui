@@ -36,7 +36,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use lumina::{EventResult, Signal, View};
+use lumina::{Signal, View};
 
 use super::registration::{
     generate_overlay_key, DropdownRegistration, ModalRegistration, OverlayRegistration,
@@ -192,9 +192,8 @@ impl Modal {
         trigger
             .key(stable_key)
             .user_data(registration)
-            .on_click(move |_| {
+            .on_click(move || {
                 visible.set(true);
-                EventResult::Consume
             })
     }
 }
@@ -475,9 +474,8 @@ impl Dropdown {
         trigger
             .key(stable_key)
             .user_data(registration)
-            .on_click(move |_| {
+            .on_click(move || {
                 visible.set(!visible.get());
-                EventResult::Consume
             })
     }
 }

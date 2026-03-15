@@ -1080,7 +1080,7 @@ fn build_menu_item(
         let cb = on_select.clone();
         let close_click = nav.close_signal.clone();
         let hl_click = nav.highlighted.clone();
-        view = view.on_click(move |_: &PointerEvent| {
+        view = view.on_click(move || {
             if let Some(ref s) = sig {
                 s.set(Some(index));
             }
@@ -1091,7 +1091,6 @@ fn build_menu_item(
                 cs.set(false);
             }
             hl_click.set(None);
-            EventResult::Consume
         });
 
         // Mouse enter syncs keyboard highlight to hovered item
@@ -1696,7 +1695,7 @@ impl MenuBar {
 
             // Click handler: toggle this menu, close others
             let sigs_click = signals.clone();
-            title_view = title_view.on_click(move |_: &PointerEvent| {
+            title_view = title_view.on_click(move || {
                 let currently_open = sigs_click[i].get();
                 for s in sigs_click.iter() {
                     s.set(false);
@@ -1704,7 +1703,6 @@ impl MenuBar {
                 if !currently_open {
                     sigs_click[i].set(true);
                 }
-                EventResult::Consume
             });
 
             // Armed hover: if any menu is open and mouse enters this title, switch

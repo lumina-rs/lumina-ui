@@ -24,9 +24,6 @@ const TYPE_COLOR: Color = Color::rgba(130, 140, 155, 255);
 const LABEL_COLOR: Color = Color::rgba(220, 225, 230, 255);
 /// Quoted text content hint.
 const TEXT_HINT_COLOR: Color = Color::rgba(160, 180, 140, 255);
-/// Dim annotation (dimensions, child count).
-const DIM_COLOR: Color = Color::rgba(90, 100, 115, 255);
-
 // =============================================================================
 // Element Info
 // =============================================================================

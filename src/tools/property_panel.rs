@@ -9,33 +9,51 @@
 use std::collections::HashSet;
 
 use lumina::tools::{A11yInspectorData, InspectorData, TextInspectorData};
-use lumina::{AlignItems, Color, EventResult, Signal, Style, View};
+use lumina::{AlignItems, Color, Signal, Style, StyleOverride, Transition, View};
 
 use crate::layout::{hstack, label, spacer, vstack};
+use crate::theme::Theme;
 use crate::widgets::{tabs, ScrollController};
 
 // =============================================================================
-// Colors — matches the inspector theme from the Visual Inspector Plan
+// PropertyColors
 // =============================================================================
 
-/// Section header background — slightly lighter than panel.
-const SECTION_HEADER_BG: Color = Color::rgba(24, 24, 36, 255);
-/// Primary text (warm white).
-const TEXT_PRIMARY: Color = Color::rgba(220, 225, 230, 255);
-/// Secondary text (muted blue-grey) for labels and headers.
-const TEXT_SECONDARY: Color = Color::rgba(130, 140, 155, 255);
-/// Value text (number/enum tint).
-const TEXT_VALUE: Color = Color::rgba(180, 210, 255, 255);
-/// Amber for margin visualization.
-const MARGIN_COLOR: Color = Color::rgba(245, 165, 65, 50);
-/// Green for padding visualization.
-const PADDING_COLOR: Color = Color::rgba(100, 200, 120, 50);
-/// Blue for content area visualization.
-const CONTENT_COLOR: Color = Color::rgba(80, 140, 255, 60);
-/// Section header text.
-const SECTION_TEXT: Color = Color::rgba(160, 165, 175, 255);
-/// Color swatch border.
-const SWATCH_BORDER: Color = Color::rgba(255, 255, 255, 40);
+/// Theme-derived color palette for the property panel.
+///
+/// Follows the `from_theme()` snapshot pattern used by other widgets.
+pub(crate) struct PropertyColors {
+    pub(crate) section_header_bg: Color,
+    pub(crate) text_primary: Color,
+    pub(crate) text_secondary: Color,
+    pub(crate) text_value: Color,
+    pub(crate) margin_color: Color,
+    pub(crate) padding_color: Color,
+    pub(crate) content_color: Color,
+    pub(crate) section_text: Color,
+    pub(crate) swatch_border: Color,
+    pub(crate) placeholder_color: Color,
+    pub(crate) empty_color: Color,
+}
+
+impl PropertyColors {
+    pub(crate) fn from_theme(theme: &dyn Theme) -> Self {
+        let c = theme.colors();
+        Self {
+            section_header_bg: c.hover_overlay,
+            text_primary: c.text,
+            text_secondary: c.text_secondary,
+            text_value: c.primary,
+            margin_color: Color::rgba(245, 165, 65, 50),
+            padding_color: Color::rgba(100, 200, 120, 50),
+            content_color: Color::rgba(80, 140, 255, 60),
+            section_text: c.text_tertiary,
+            swatch_border: c.border,
+            placeholder_color: c.text_secondary,
+            empty_color: c.text_secondary,
+        }
+    }
+}
 
 // =============================================================================
 // Default expanded sections
@@ -55,28 +73,33 @@ pub(crate) fn default_expanded_sections() -> HashSet<&'static str> {
 /// Builds the tabbed property panel for the selected element.
 ///
 /// Returns a `View` containing the tab bar and the active tab's scrollable content.
-pub fn property_tabs(
+pub(crate) fn property_tabs(
     data: &InspectorData,
     active_tab: &Signal<usize>,
     expanded_sections: &Signal<HashSet<&'static str>>,
     _scroll: &ScrollController,
+    colors: &PropertyColors,
+    dark_mode: bool,
 ) -> View {
     let tab_index = active_tab.get();
 
     let tab_content = match tab_index {
-        0 => layout_tab(data, expanded_sections),
-        1 => style_tab(data, expanded_sections),
-        2 => state_tab(data, expanded_sections),
-        _ => layout_tab(data, expanded_sections),
+        0 => layout_tab(data, expanded_sections, colors),
+        1 => style_tab(data, expanded_sections, colors),
+        2 => state_tab(data, expanded_sections, colors),
+        _ => layout_tab(data, expanded_sections, colors),
     };
+
+    let mut tab_builder = tabs(&["Layout", "Style", "State"], active_tab);
+    if dark_mode {
+        tab_builder = tab_builder.dark();
+    }
+    let tab_bar = tab_builder.build();
 
     View::new()
         .style(Style::new().column().flex_grow(1.0))
         .children([
-            // Tab bar
-            tabs(&["Layout", "Style", "State"], active_tab)
-                .dark()
-                .build(),
+            tab_bar,
             // Tab content (scrollable)
             View::new()
                 .style(
@@ -97,44 +120,45 @@ pub fn property_tabs(
 fn layout_tab(
     data: &InspectorData,
     expanded: &Signal<HashSet<&'static str>>,
+    colors: &PropertyColors,
 ) -> View {
     let mut sections = Vec::new();
 
     // Box model diagram (always shown)
-    sections.push(box_model_diagram(data));
+    sections.push(box_model_diagram(data, colors));
 
     // Dimensions section
-    sections.push(collapsible_section("Dimensions", expanded, {
+    sections.push(collapsible_section("Dimensions", expanded, colors, {
         let mut rows = vec![
-            prop_row("Width", &fmt_px(data.bounds.width)),
-            prop_row("Height", &fmt_px(data.bounds.height)),
-            prop_row("X", &fmt_px(data.bounds.x)),
-            prop_row("Y", &fmt_px(data.bounds.y)),
+            prop_row("Width", &fmt_px(data.bounds.width), colors),
+            prop_row("Height", &fmt_px(data.bounds.height), colors),
+            prop_row("X", &fmt_px(data.bounds.x), colors),
+            prop_row("Y", &fmt_px(data.bounds.y), colors),
         ];
         if data.position != lumina::Position::default() {
-            rows.push(prop_row("Position", &fmt_debug(&data.position)));
+            rows.push(prop_row("Position", &fmt_debug(&data.position), colors));
         }
         rows
     }));
 
     // Spacing section
-    sections.push(collapsible_section("Spacing", expanded, {
+    sections.push(collapsible_section("Spacing", expanded, colors, {
         let mut rows = vec![
-            prop_row("Padding", &fmt_edges(&data.padding)),
-            prop_row("Margin", &fmt_edges(&data.margin)),
+            prop_row("Padding", &fmt_edges(&data.padding), colors),
+            prop_row("Margin", &fmt_edges(&data.margin), colors),
         ];
         if let Some(gap) = data.gap {
-            rows.push(prop_row("Gap", &fmt_px(gap)));
+            rows.push(prop_row("Gap", &fmt_px(gap), colors));
         }
         rows
     }));
 
     // Flex Layout section
-    sections.push(collapsible_section("Flex Layout", expanded, {
+    sections.push(collapsible_section("Flex Layout", expanded, colors, {
         vec![
-            prop_row("Direction", &fmt_debug(&data.flex_direction)),
-            prop_row("Justify", &fmt_debug(&data.justify_content)),
-            prop_row("Align", &fmt_debug(&data.align_items)),
+            prop_row("Direction", &fmt_debug(&data.flex_direction), colors),
+            prop_row("Justify", &fmt_debug(&data.justify_content), colors),
+            prop_row("Align", &fmt_debug(&data.align_items), colors),
         ]
     }));
 
@@ -148,87 +172,89 @@ fn layout_tab(
 fn style_tab(
     data: &InspectorData,
     expanded: &Signal<HashSet<&'static str>>,
+    colors: &PropertyColors,
 ) -> View {
     let mut sections = Vec::new();
 
     // Appearance section
-    sections.push(collapsible_section("Appearance", expanded, {
+    sections.push(collapsible_section("Appearance", expanded, colors, {
         let mut rows = Vec::new();
         if let Some(bg) = data.background {
-            rows.push(color_row("Background", bg));
+            rows.push(color_row("Background", bg, colors));
         }
         if let Some(radii) = data.corner_radii {
             if radii.iter().all(|r| (*r - radii[0]).abs() < 0.01) {
-                rows.push(prop_row("Corner Radius", &fmt_px(radii[0])));
+                rows.push(prop_row("Corner Radius", &fmt_px(radii[0]), colors));
             } else {
-                rows.push(prop_row("Corner Radii", &fmt_corners(&radii)));
+                rows.push(prop_row("Corner Radii", &fmt_corners(&radii), colors));
             }
         }
         if let Some(opacity) = data.opacity {
-            rows.push(prop_row("Opacity", &format!("{:.0}%", opacity * 100.0)));
+            rows.push(prop_row("Opacity", &format!("{:.0}%", opacity * 100.0), colors));
         }
         if !data.shape_name.is_empty() && data.shape_name != "RoundedRect" {
-            rows.push(prop_row("Shape", &data.shape_name));
+            rows.push(prop_row("Shape", &data.shape_name, colors));
         }
         if rows.is_empty() {
-            rows.push(empty_section_label("No appearance properties"));
+            rows.push(empty_section_label("No appearance properties", colors));
         }
         rows
     }));
 
     // Borders section
-    sections.push(collapsible_section("Borders", expanded, {
+    sections.push(collapsible_section("Borders", expanded, colors, {
         let labels = ["Top", "Right", "Bottom", "Left"];
         let mut rows = Vec::new();
         for (i, &side) in labels.iter().enumerate() {
             if let Some((width, color)) = data.borders[i] {
-                rows.push(border_row(side, width, color));
+                rows.push(border_row(side, width, color, colors));
             }
         }
         if rows.is_empty() {
-            rows.push(empty_section_label("No borders"));
+            rows.push(empty_section_label("No borders", colors));
         }
         rows
     }));
 
     // Shadow section
-    sections.push(collapsible_section("Shadow", expanded, {
+    sections.push(collapsible_section("Shadow", expanded, colors, {
         let mut rows = Vec::new();
         if let Some(softness) = data.shadow_softness {
-            rows.push(prop_row("Softness", &fmt_px(softness)));
+            rows.push(prop_row("Softness", &fmt_px(softness), colors));
         }
         if let Some(color) = data.shadow_color {
-            rows.push(color_row("Color", color));
+            rows.push(color_row("Color", color, colors));
         }
         if let Some(offset) = data.shadow_offset {
-            rows.push(prop_row("Offset", &format!("{}, {}", fmt_num(offset[0]), fmt_num(offset[1]))));
+            rows.push(prop_row("Offset", &format!("{}, {}", fmt_num(offset[0]), fmt_num(offset[1])), colors));
         }
         if rows.is_empty() {
-            rows.push(empty_section_label("No shadow"));
+            rows.push(empty_section_label("No shadow", colors));
         }
         rows
     }));
 
     // Transform section
-    sections.push(collapsible_section("Transform", expanded, {
+    sections.push(collapsible_section("Transform", expanded, colors, {
         let mut rows = Vec::new();
         if let Some(z) = data.z_index {
-            rows.push(prop_row("Z-Index", &fmt_num(z)));
+            rows.push(prop_row("Z-Index", &fmt_num(z), colors));
         }
         if let Some(rot) = data.rotation {
-            rows.push(prop_row("Rotation", &format!("{:.1}°", rot)));
+            rows.push(prop_row("Rotation", &format!("{:.1}\u{00B0}", rot), colors));
         }
         if let Some(skew) = data.skew_x {
-            rows.push(prop_row("Skew X", &format!("{:.2}", skew)));
+            rows.push(prop_row("Skew X", &format!("{:.2}", skew), colors));
         }
         if let Some(translation) = data.translation {
             rows.push(prop_row(
                 "Translation",
                 &format!("{}, {}", fmt_num(translation[0]), fmt_num(translation[1])),
+                colors,
             ));
         }
         if rows.is_empty() {
-            rows.push(empty_section_label("No transforms"));
+            rows.push(empty_section_label("No transforms", colors));
         }
         rows
     }));
@@ -243,45 +269,46 @@ fn style_tab(
 fn state_tab(
     data: &InspectorData,
     expanded: &Signal<HashSet<&'static str>>,
+    colors: &PropertyColors,
 ) -> View {
     let mut sections = Vec::new();
 
     // Accessibility section
-    sections.push(collapsible_section("Accessibility", expanded, {
+    sections.push(collapsible_section("Accessibility", expanded, colors, {
         match &data.a11y {
-            Some(a11y) => a11y_rows(a11y),
-            None => vec![empty_section_label("No accessibility attributes")],
+            Some(a11y) => a11y_rows(a11y, colors),
+            None => vec![empty_section_label("No accessibility attributes", colors)],
         }
     }));
 
     // Text section
-    sections.push(collapsible_section("Text", expanded, {
+    sections.push(collapsible_section("Text", expanded, colors, {
         match &data.text_info {
-            Some(text) => text_rows(text),
-            None => vec![empty_section_label("No text content")],
+            Some(text) => text_rows(text, colors),
+            None => vec![empty_section_label("No text content", colors)],
         }
     }));
 
     // Element Info section
-    sections.push(collapsible_section("Element", expanded, {
+    sections.push(collapsible_section("Element", expanded, colors, {
         let mut rows = vec![
-            prop_row("View ID", &data.view_id.0.to_string()),
-            prop_row("Children", &data.children_count.to_string()),
+            prop_row("View ID", &data.view_id.0.to_string(), colors),
+            prop_row("Children", &data.children_count.to_string(), colors),
         ];
         if let Some(path) = &data.path {
-            rows.push(prop_row("Path", path));
+            rows.push(prop_row("Path", path, colors));
         }
         if data.gradient_enabled {
-            rows.push(prop_row("Gradient", "Enabled"));
+            rows.push(prop_row("Gradient", "Enabled", colors));
         }
         if let Some(mat_id) = data.material_id {
-            rows.push(prop_row("Material", &mat_id.to_string()));
+            rows.push(prop_row("Material", &mat_id.to_string(), colors));
         }
         if let Some(tex_id) = data.texture_id {
-            rows.push(prop_row("Texture ID", &tex_id.to_string()));
+            rows.push(prop_row("Texture ID", &tex_id.to_string(), colors));
         }
         if let Some(mix) = data.texture_mix {
-            rows.push(prop_row("Texture Mix", &format!("{:.0}%", mix * 100.0)));
+            rows.push(prop_row("Texture Mix", &format!("{:.0}%", mix * 100.0), colors));
         }
         rows
     }));
@@ -293,26 +320,26 @@ fn state_tab(
 // Accessibility rows
 // =============================================================================
 
-fn a11y_rows(a11y: &A11yInspectorData) -> Vec<View> {
-    let mut rows = vec![prop_row("Role", &a11y.role)];
+fn a11y_rows(a11y: &A11yInspectorData, colors: &PropertyColors) -> Vec<View> {
+    let mut rows = vec![prop_row("Role", &a11y.role, colors)];
 
     if let Some(lbl) = &a11y.label {
-        rows.push(prop_row("Label", lbl));
+        rows.push(prop_row("Label", lbl, colors));
     }
     if let Some(val) = &a11y.value {
-        rows.push(prop_row("Value", val));
+        rows.push(prop_row("Value", val, colors));
     }
     if a11y.disabled {
-        rows.push(prop_row("Disabled", "true"));
+        rows.push(prop_row("Disabled", "true", colors));
     }
     if let Some(expanded) = a11y.expanded {
-        rows.push(prop_row("Expanded", &expanded.to_string()));
+        rows.push(prop_row("Expanded", &expanded.to_string(), colors));
     }
     if let Some(selected) = a11y.selected {
-        rows.push(prop_row("Selected", &selected.to_string()));
+        rows.push(prop_row("Selected", &selected.to_string(), colors));
     }
     if let Some(checked) = a11y.checked {
-        rows.push(prop_row("Checked", &checked.to_string()));
+        rows.push(prop_row("Checked", &checked.to_string(), colors));
     }
     rows
 }
@@ -321,7 +348,7 @@ fn a11y_rows(a11y: &A11yInspectorData) -> Vec<View> {
 // Text rows
 // =============================================================================
 
-fn text_rows(text: &TextInspectorData) -> Vec<View> {
+fn text_rows(text: &TextInspectorData, colors: &PropertyColors) -> Vec<View> {
     let content_display = if text.content.len() > 40 {
         format!("\"{}…\"", &text.content[..40])
     } else {
@@ -329,22 +356,22 @@ fn text_rows(text: &TextInspectorData) -> Vec<View> {
     };
 
     let mut rows = vec![
-        prop_row("Content", &content_display),
-        prop_row("Font Size", &fmt_px(text.font_size)),
-        color_row("Color", text.color),
+        prop_row("Content", &content_display, colors),
+        prop_row("Font Size", &fmt_px(text.font_size), colors),
+        color_row("Color", text.color, colors),
     ];
 
     if let Some(family) = &text.font_family {
-        rows.push(prop_row("Font Family", family));
+        rows.push(prop_row("Font Family", family, colors));
     }
     if let Some(weight) = &text.font_weight {
-        rows.push(prop_row("Weight", weight));
+        rows.push(prop_row("Weight", weight, colors));
     }
     if let Some(lh) = text.line_height {
-        rows.push(prop_row("Line Height", &fmt_px(lh)));
+        rows.push(prop_row("Line Height", &fmt_px(lh), colors));
     }
     if text.letter_spacing.abs() > 0.01 {
-        rows.push(prop_row("Letter Spacing", &fmt_px(text.letter_spacing)));
+        rows.push(prop_row("Letter Spacing", &fmt_px(text.letter_spacing), colors));
     }
     rows
 }
@@ -355,7 +382,7 @@ fn text_rows(text: &TextInspectorData) -> Vec<View> {
 
 /// Renders a Chrome-style nested box model diagram showing margin, padding,
 /// and content dimensions.
-fn box_model_diagram(data: &InspectorData) -> View {
+fn box_model_diagram(data: &InspectorData, colors: &PropertyColors) -> View {
     let [pt, pr, pb, pl] = data.padding;
     let [mt, mr, mb, ml] = data.margin;
     let w = data.bounds.width;
@@ -365,27 +392,27 @@ fn box_model_diagram(data: &InspectorData) -> View {
     let content_box = View::new()
         .style(
             Style::new()
-                .background(CONTENT_COLOR)
+                .background(colors.content_color)
                 .corner_radius(2.0)
                 .center()
                 .padding(6.0)
                 .min_height(24.0),
         )
         .children([
-            label(&format!("{} × {}", fmt_num(w), fmt_num(h)))
+            label(&format!("{} \u{00D7} {}", fmt_num(w), fmt_num(h)))
                 .font_size(10.0)
-                .color(TEXT_PRIMARY)
+                .color(colors.text_primary)
                 .build(),
         ]);
 
     // Padding box (middle)
-    let padding_box = box_level("padding", PADDING_COLOR, [pt, pr, pb, pl], content_box);
+    let padding_box = box_level("padding", colors.padding_color, [pt, pr, pb, pl], content_box, colors);
 
     // Margin box (outer)
-    let margin_box = box_level("margin", MARGIN_COLOR, [mt, mr, mb, ml], padding_box);
+    let margin_box = box_level("margin", colors.margin_color, [mt, mr, mb, ml], padding_box, colors);
 
     View::new()
-        .style(Style::new().padding(4.0))
+        .style(Style::new().padding(4.0).center())
         .children([margin_box])
 }
 
@@ -396,6 +423,7 @@ fn box_level(
     bg: Color,
     [top, right, bottom, left]: [f32; 4],
     inner: View,
+    colors: &PropertyColors,
 ) -> View {
     View::new()
         .style(
@@ -412,12 +440,12 @@ fn box_level(
             hstack([
                 label(name)
                     .font_size(9.0)
-                    .color(TEXT_SECONDARY)
+                    .color(colors.text_secondary)
                     .build(),
                 spacer().build(),
                 label(&fmt_num(top))
                     .font_size(10.0)
-                    .color(TEXT_VALUE)
+                    .color(colors.text_value)
                     .build(),
             ])
             .gap(4.0)
@@ -426,14 +454,14 @@ fn box_level(
             hstack([
                 label(&fmt_num(left))
                     .font_size(10.0)
-                    .color(TEXT_VALUE)
+                    .color(colors.text_value)
                     .build(),
                 View::new()
                     .style(Style::new().flex_grow(1.0))
                     .children([inner]),
                 label(&fmt_num(right))
                     .font_size(10.0)
-                    .color(TEXT_VALUE)
+                    .color(colors.text_value)
                     .build(),
             ])
             .gap(4.0)
@@ -445,7 +473,7 @@ fn box_level(
                 .children([
                     label(&fmt_num(bottom))
                         .font_size(10.0)
-                        .color(TEXT_VALUE)
+                        .color(colors.text_value)
                         .build(),
                 ]),
         ])
@@ -459,6 +487,7 @@ fn box_level(
 fn collapsible_section(
     title: &'static str,
     expanded_set: &Signal<HashSet<&'static str>>,
+    colors: &PropertyColors,
     children: Vec<View>,
 ) -> View {
     let is_expanded = expanded_set.get().contains(title);
@@ -473,24 +502,31 @@ fn collapsible_section(
                     .align(AlignItems::Center)
                     .gap(6.0)
                     .padding_edges(4.0, 8.0, 4.0, 4.0)
-                    .background(SECTION_HEADER_BG)
+                    .background(colors.section_header_bg)
                     .corner_radius(4.0)
                     .min_height(24.0)
                     .cursor(lumina::CursorStyle::Pointer),
             )
+            .hover_style(
+                StyleOverride::new()
+                    .background(colors.section_header_bg.with_alpha(
+                        (colors.section_header_bg.a + 0.04).min(1.0),
+                    )),
+            )
+            .transition(Transition::SNAPPY)
             .children([
                 label(arrow)
                     .font_size(8.0)
-                    .color(SECTION_TEXT)
+                    .color(colors.section_text)
                     .build(),
                 label(title)
                     .font_size(11.0)
-                    .color(SECTION_TEXT)
+                    .color(colors.section_text)
                     .build(),
             ])
             .on_click({
                 let signal = expanded_set.clone();
-                move |_| {
+                move || {
                     let mut set = signal.get();
                     if set.contains(title) {
                         set.remove(title);
@@ -498,7 +534,6 @@ fn collapsible_section(
                         set.insert(title);
                     }
                     signal.set(set);
-                    EventResult::Consume
                 }
             }),
     ];
@@ -507,7 +542,7 @@ fn collapsible_section(
         // Wrap children in an indented container
         items.push(
             View::new()
-                .style(Style::new().column().gap(1.0).padding_left(12.0))
+                .style(Style::new().column().gap(2.0).padding_left(12.0))
                 .children(children),
         );
     }
@@ -522,7 +557,7 @@ fn collapsible_section(
 // =============================================================================
 
 /// A single property row: `name: value` with consistent alignment.
-fn prop_row(name: &str, value: &str) -> View {
+fn prop_row(name: &str, value: &str, colors: &PropertyColors) -> View {
     View::new()
         .style(
             Style::new()
@@ -530,23 +565,23 @@ fn prop_row(name: &str, value: &str) -> View {
                 .align(AlignItems::Center)
                 .gap(8.0)
                 .padding_edges(2.0, 8.0, 2.0, 0.0)
-                .min_height(20.0),
+                .min_height(22.0),
         )
         .children([
             label(name)
                 .font_size(12.0)
-                .color(TEXT_SECONDARY)
+                .color(colors.text_secondary)
                 .build(),
             spacer().build(),
             label(value)
                 .font_size(12.0)
-                .color(TEXT_VALUE)
+                .color(colors.text_value)
                 .build(),
         ])
 }
 
 /// Property row with a color swatch next to the value.
-fn color_row(name: &str, color: Color) -> View {
+fn color_row(name: &str, color: Color, colors: &PropertyColors) -> View {
     let hex = format!(
         "#{:02X}{:02X}{:02X}",
         (color.r * 255.0) as u8,
@@ -566,12 +601,12 @@ fn color_row(name: &str, color: Color) -> View {
                 .align(AlignItems::Center)
                 .gap(8.0)
                 .padding_edges(2.0, 8.0, 2.0, 0.0)
-                .min_height(20.0),
+                .min_height(22.0),
         )
         .children([
             label(name)
                 .font_size(12.0)
-                .color(TEXT_SECONDARY)
+                .color(colors.text_secondary)
                 .build(),
             spacer().build(),
             // Color swatch
@@ -581,20 +616,20 @@ fn color_row(name: &str, color: Color) -> View {
                     .height(14.0)
                     .background(color)
                     .corner_radius(3.0)
-                    .border_left(1.0, SWATCH_BORDER)
-                    .border_top(1.0, SWATCH_BORDER)
-                    .border_right(1.0, SWATCH_BORDER)
-                    .border_bottom(1.0, SWATCH_BORDER),
+                    .border_left(1.0, colors.swatch_border)
+                    .border_top(1.0, colors.swatch_border)
+                    .border_right(1.0, colors.swatch_border)
+                    .border_bottom(1.0, colors.swatch_border),
             ),
             label(&format!("{}{}", hex, alpha_suffix))
                 .font_size(12.0)
-                .color(TEXT_VALUE)
+                .color(colors.text_value)
                 .build(),
         ])
 }
 
 /// Property row for a border edge: shows width and color.
-fn border_row(side: &str, width: f32, color: Color) -> View {
+fn border_row(side: &str, width: f32, color: Color, colors: &PropertyColors) -> View {
     let hex = format!(
         "#{:02X}{:02X}{:02X}",
         (color.r * 255.0) as u8,
@@ -609,12 +644,12 @@ fn border_row(side: &str, width: f32, color: Color) -> View {
                 .align(AlignItems::Center)
                 .gap(8.0)
                 .padding_edges(2.0, 8.0, 2.0, 0.0)
-                .min_height(20.0),
+                .min_height(22.0),
         )
         .children([
             label(side)
                 .font_size(12.0)
-                .color(TEXT_SECONDARY)
+                .color(colors.text_secondary)
                 .build(),
             spacer().build(),
             View::new().style(
@@ -623,26 +658,26 @@ fn border_row(side: &str, width: f32, color: Color) -> View {
                     .height(14.0)
                     .background(color)
                     .corner_radius(2.0)
-                    .border_left(1.0, SWATCH_BORDER)
-                    .border_top(1.0, SWATCH_BORDER)
-                    .border_right(1.0, SWATCH_BORDER)
-                    .border_bottom(1.0, SWATCH_BORDER),
+                    .border_left(1.0, colors.swatch_border)
+                    .border_top(1.0, colors.swatch_border)
+                    .border_right(1.0, colors.swatch_border)
+                    .border_bottom(1.0, colors.swatch_border),
             ),
-            label(&format!("{} · {}", fmt_px(width), hex))
+            label(&format!("{} \u{00B7} {}", fmt_px(width), hex))
                 .font_size(12.0)
-                .color(TEXT_VALUE)
+                .color(colors.text_value)
                 .build(),
         ])
 }
 
 /// Shown when a section has no data.
-fn empty_section_label(text: &str) -> View {
+fn empty_section_label(text: &str, colors: &PropertyColors) -> View {
     View::new()
         .style(Style::new().padding_edges(4.0, 8.0, 4.0, 0.0))
         .children([
             label(text)
                 .font_size(11.0)
-                .color(TEXT_SECONDARY)
+                .color(colors.text_secondary)
                 .build(),
         ])
 }

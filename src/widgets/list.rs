@@ -2215,7 +2215,6 @@ where
 
                 let item_id = item.id;
                 let selection_signal = self.selection.clone();
-                let item_ids_clone = item_ids.clone();
 
                 let mut item_view = View::new()
                     .key(format!("list-item-{}", item_id))
@@ -2232,23 +2231,10 @@ where
 
                 // Add click handler for selection
                 if let Some(sel) = selection_signal {
-                    item_view = item_view.on_click(move |event| {
+                    item_view = item_view.on_click(move || {
                         let mut state = sel.get();
-                        let mods = event.modifiers;
-
-                        if mods.meta || mods.ctrl {
-                            // Cmd/Ctrl+click: toggle item
-                            state.toggle(item_id);
-                        } else if mods.shift {
-                            // Shift+click: range select
-                            state.select_range(item_id, &item_ids_clone);
-                        } else {
-                            // Plain click: single select
-                            state.select_single(item_id);
-                        }
-
+                        state.select_single(item_id);
                         sel.set(state);
-                        EventResult::Consume
                     });
                 }
 

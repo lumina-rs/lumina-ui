@@ -19,7 +19,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use lumina::{
-    Color, Effect, Engine, EventResult, PointerEvent, RichText, Renderer,
+    Color, Effect, Engine, RichText, Renderer,
     Signal, SpanStyle, Style, View, ViewTree,
 };
 use lumina_ui::layout::{hstack, label, spacer, vstack};
@@ -429,9 +429,8 @@ impl App {
             .variant(ButtonVariant::Secondary)
             .theme(&*theme)
             .build()
-            .on_click(move |_: &PointerEvent| {
+            .on_click(move || {
                 dark_mode_signal.set(!dark_mode_signal.get());
-                EventResult::Consume
             });
 
         // =====================================================================

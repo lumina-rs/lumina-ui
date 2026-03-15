@@ -382,7 +382,7 @@ fn build_radio_view(
         // Circle click handler (consumes clicks on circle area)
         if let Some(ref handler) = on_click {
             let h = handler.clone();
-            circle_view = circle_view.on_click_consume(move |_| { h(); });
+            circle_view = circle_view.on_click(move || { h(); });
         }
     }
 
@@ -427,7 +427,7 @@ fn build_radio_view(
     if !disabled {
         if let Some(handler) = on_click {
             let h = handler.clone();
-            container = container.on_click_consume(move |_| { h(); });
+            container = container.on_click(move || { h(); });
         }
     }
 

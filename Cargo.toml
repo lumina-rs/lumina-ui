@@ -110,7 +110,7 @@ inspector = ["lumina/dev-tools", "tree-view", "tabs", "scroll-view", "text-input
 
 # Golden image visual regression tests
 # Enables lumina's testing module for headless rendering and golden comparison
-golden-tests = ["lumina/testing"]
+golden-tests = ["lumina/testing", "inspector"]
 
 [package.metadata.docs.rs]
 all-features = true

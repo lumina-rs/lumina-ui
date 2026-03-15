@@ -689,9 +689,8 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                         Some(SortDirection::Ascending) => SortDirection::Descending,
                         _ => SortDirection::Ascending,
                     };
-                    cell = cell.on_click(move |_: &PointerEvent| {
+                    cell = cell.on_click(move || {
                         handler(col_idx, next_dir);
-                        EventResult::Consume
                     });
                 }
             }
@@ -859,24 +858,11 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         // Click handler for selection
         if let Some(ref sel_sig) = self.selection {
             let sig = sel_sig.clone();
-            let row_ids: Vec<u64> = self
-                .rows
-                .iter()
-                .enumerate()
-                .map(|(i, r)| self.get_row_id(r, i))
-                .collect();
 
-            row = row.on_click(move |e: &PointerEvent| {
+            row = row.on_click(move || {
                 let mut state = sig.get();
-                if e.modifiers.meta || e.modifiers.ctrl {
-                    state.toggle(row_id);
-                } else if e.modifiers.shift {
-                    state.select_range(row_id, &row_ids);
-                } else {
-                    state.select_single(row_id);
-                }
+                state.select_single(row_id);
                 sig.set(state);
-                EventResult::Consume
             });
         }
 

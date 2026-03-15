@@ -13,6 +13,15 @@ use lumina_ui::widgets::{
     ToastVariant, TreeNode,
 };
 
+#[cfg(feature = "inspector")]
+use lumina::tools::{
+    A11yInspectorData, InspectorData, TextInspectorData, WidgetSnapshot,
+};
+#[cfg(feature = "inspector")]
+use lumina::Rect;
+#[cfg(feature = "inspector")]
+use lumina_ui::tools::InspectorPanel;
+
 // =============================================================================
 // Button Scenes
 // =============================================================================
@@ -781,6 +790,210 @@ pub fn dialog_dark() -> View {
                 .padding(32.0),
         )
         .child(view)
+}
+
+// =============================================================================
+// Inspector Scenes
+// =============================================================================
+
+#[cfg(feature = "inspector")]
+fn mock_inspector_snapshot() -> WidgetSnapshot {
+    WidgetSnapshot {
+        id: 0,
+        type_name: "View".into(),
+        display_label: "Root".into(),
+        bounds: [0.0, 0.0, 800.0, 600.0],
+        padding: [0.0; 4],
+        margin: [0.0; 4],
+        children: vec![
+            WidgetSnapshot {
+                id: 1,
+                type_name: "Button".into(),
+                display_label: "Submit".into(),
+                bounds: [10.0, 10.0, 100.0, 40.0],
+                padding: [8.0; 4],
+                margin: [0.0; 4],
+                children: vec![],
+                role: Some("Button".into()),
+                label: Some("Submit".into()),
+                text: Some("Submit".into()),
+                value: None,
+                disabled: None,
+                expanded: None,
+                selected: None,
+                checked: None,
+            },
+            WidgetSnapshot {
+                id: 2,
+                type_name: "View".into(),
+                display_label: "Container".into(),
+                bounds: [10.0, 60.0, 200.0, 120.0],
+                padding: [4.0; 4],
+                margin: [0.0; 4],
+                children: vec![],
+                role: None,
+                label: None,
+                text: None,
+                value: None,
+                disabled: None,
+                expanded: None,
+                selected: None,
+                checked: None,
+            },
+            WidgetSnapshot {
+                id: 3,
+                type_name: "TextField".into(),
+                display_label: "Search".into(),
+                bounds: [10.0, 200.0, 180.0, 36.0],
+                padding: [4.0, 8.0, 4.0, 8.0],
+                margin: [0.0; 4],
+                children: vec![],
+                role: Some("TextField".into()),
+                label: Some("Search".into()),
+                text: Some("Hello world".into()),
+                value: None,
+                disabled: None,
+                expanded: None,
+                selected: None,
+                checked: None,
+            },
+        ],
+        role: None,
+        label: None,
+        text: None,
+        value: None,
+        disabled: None,
+        expanded: None,
+        selected: None,
+        checked: None,
+    }
+}
+
+#[cfg(feature = "inspector")]
+fn mock_inspector_data() -> InspectorData {
+    InspectorData {
+        view_id: lumina::ViewId(1),
+        display_label: "Submit".into(),
+        bounds: Rect {
+            x: 10.0,
+            y: 10.0,
+            width: 100.0,
+            height: 40.0,
+        },
+        padding: [8.0; 4],
+        margin: [0.0; 4],
+        children_count: 1,
+        path: Some("Root > Button".into()),
+        background: Some(Color::hex(0x0066FF)),
+        corner_radii: Some([8.0; 4]),
+        z_index: None,
+        opacity: None,
+        shape_name: "RoundedRect".into(),
+        flex_direction: lumina::FlexDirection::Row,
+        justify_content: lumina::JustifyContent::Center,
+        align_items: lumina::AlignItems::Center,
+        gap: Some(8.0),
+        overflow: lumina::Overflow::Visible,
+        position: lumina::Position::default(),
+        borders: [None; 4],
+        shadow_softness: None,
+        shadow_color: None,
+        shadow_offset: None,
+        rotation: None,
+        skew_x: None,
+        translation: None,
+        material_id: None,
+        gradient_enabled: false,
+        texture_id: None,
+        texture_mix: None,
+        text_info: Some(TextInspectorData {
+            content: "Submit".into(),
+            font_size: 14.0,
+            color: Color::WHITE,
+            font_family: Some("Inter".into()),
+            font_weight: Some("600".into()),
+            line_height: None,
+            letter_spacing: 0.0,
+        }),
+        a11y: Some(A11yInspectorData {
+            role: "Button".into(),
+            label: Some("Submit".into()),
+            value: None,
+            disabled: false,
+            expanded: None,
+            selected: None,
+            checked: None,
+        }),
+        parent_id: Some(lumina::ViewId(0)),
+        parent_bounds: Some(Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 800.0,
+            height: 600.0,
+        }),
+    }
+}
+
+/// Inspector panel with tree + selected properties (dark mode).
+#[cfg(feature = "inspector")]
+pub fn inspector_panel() -> View {
+    let mut panel = InspectorPanel::new();
+    panel.set_mock_snapshot(mock_inspector_snapshot());
+    panel.set_mock_selected_data(mock_inspector_data());
+    panel.select(1);
+    panel.build_test_view().unwrap()
+}
+
+/// Inspector panel in light mode.
+#[cfg(feature = "inspector")]
+pub fn inspector_panel_light() -> View {
+    let mut panel = InspectorPanel::new();
+    panel.set_dark_mode(false);
+    panel.set_mock_snapshot(mock_inspector_snapshot());
+    panel.set_mock_selected_data(mock_inspector_data());
+    panel.select(1);
+    panel.build_test_view().unwrap()
+}
+
+/// Inspector panel with no selection (empty state).
+#[cfg(feature = "inspector")]
+pub fn inspector_empty() -> View {
+    let mut panel = InspectorPanel::new();
+    panel.set_mock_snapshot(mock_inspector_snapshot());
+    panel.build_test_view().unwrap()
+}
+
+/// Inspector panel showing Style tab.
+#[cfg(feature = "inspector")]
+pub fn inspector_style_tab() -> View {
+    let mut panel = InspectorPanel::new();
+    panel.set_mock_snapshot(mock_inspector_snapshot());
+    panel.set_mock_selected_data(mock_inspector_data());
+    panel.select(1);
+    panel.set_active_tab(1);
+    panel.build_test_view().unwrap()
+}
+
+/// Inspector panel showing State tab (a11y + text).
+#[cfg(feature = "inspector")]
+pub fn inspector_state_tab() -> View {
+    let mut panel = InspectorPanel::new();
+    panel.set_mock_snapshot(mock_inspector_snapshot());
+    panel.set_mock_selected_data(mock_inspector_data());
+    panel.select(1);
+    panel.set_active_tab(2);
+    panel.build_test_view().unwrap()
+}
+
+/// Inspector panel with search filter active.
+#[cfg(feature = "inspector")]
+pub fn inspector_search() -> View {
+    let mut panel = InspectorPanel::new();
+    panel.set_mock_snapshot(mock_inspector_snapshot());
+    // Note: search filtering happens via TextFieldState which we can't
+    // easily pre-fill in a golden test (it needs keyboard input).
+    // This scene shows the panel without a filter but with the search bar.
+    panel.build_test_view().unwrap()
 }
 
 // =============================================================================

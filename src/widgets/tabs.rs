@@ -15,7 +15,7 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, EventResult, PointerEvent, Position, Signal, Style, StyleOverride, Transition, View};
+use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, Transition, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -254,14 +254,13 @@ impl Tabs {
             if !self.disabled {
                 let sig = self.active_signal.clone();
                 let cb = on_change.clone();
-                tab_view = tab_view.on_click(move |_: &PointerEvent| {
+                tab_view = tab_view.on_click(move || {
                     if let Some(ref s) = sig {
                         s.set(i);
                     }
                     if let Some(ref f) = cb {
                         f(i);
                     }
-                    EventResult::Consume
                 });
             }
 

@@ -30,7 +30,7 @@
 
 use std::sync::Arc;
 
-use lumina::{AlignItems, Color, EventResult, JustifyContent, Style, View};
+use lumina::{AlignItems, Color, JustifyContent, Style, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -293,9 +293,8 @@ impl Dialog {
                     .build()
                     .on_click({
                         let cb = self.on_confirm.clone();
-                        move |_| {
+                        move || {
                             if let Some(ref f) = cb { f(); }
-                            EventResult::Consume
                         }
                     });
 
@@ -315,9 +314,8 @@ impl Dialog {
                     .build()
                     .on_click({
                         let cb = self.on_cancel.clone();
-                        move |_| {
+                        move || {
                             if let Some(ref f) = cb { f(); }
-                            EventResult::Consume
                         }
                     });
 
@@ -326,9 +324,8 @@ impl Dialog {
                     .build()
                     .on_click({
                         let cb = self.on_confirm.clone();
-                        move |_| {
+                        move || {
                             if let Some(ref f) = cb { f(); }
-                            EventResult::Consume
                         }
                     });
 
