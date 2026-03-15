@@ -43,18 +43,18 @@ use super::property_panel::{default_expanded_sections, property_tabs};
 // Panel colors
 // =============================================================================
 
-const PANEL_BG: Color = Color::from_srgb_u8(12, 12, 18, 255);
-const PANEL_BORDER: Color = Color::from_srgb_u8(255, 255, 255, 25);
-const HEADER_BG: Color = Color::from_srgb_u8(16, 16, 24, 255);
-const TITLE_COLOR: Color = Color::from_srgb_u8(220, 225, 230, 255);
-const BADGE_BG: Color = Color::from_srgb_u8(90, 50, 160, 230);
-const BADGE_TEXT: Color = Color::from_srgb_u8(255, 255, 255, 255);
-const DIVIDER_COLOR: Color = Color::from_srgb_u8(255, 255, 255, 30);
-const CLOSE_COLOR: Color = Color::from_srgb_u8(130, 140, 155, 255);
-const PLACEHOLDER_COLOR: Color = Color::from_srgb_u8(80, 90, 105, 255);
-const EMPTY_COLOR: Color = Color::from_srgb_u8(100, 110, 125, 255);
-const RESIZE_HANDLE: Color = Color::from_srgb_u8(255, 255, 255, 8);
-const RESIZE_HOVER: Color = Color::from_srgb_u8(80, 140, 255, 60);
+const PANEL_BG: Color = Color::rgba(12, 12, 18, 255);
+const PANEL_BORDER: Color = Color::rgba(255, 255, 255, 25);
+const HEADER_BG: Color = Color::rgba(16, 16, 24, 255);
+const TITLE_COLOR: Color = Color::rgba(220, 225, 230, 255);
+const BADGE_BG: Color = Color::rgba(90, 50, 160, 230);
+const BADGE_TEXT: Color = Color::rgba(255, 255, 255, 255);
+const DIVIDER_COLOR: Color = Color::rgba(255, 255, 255, 30);
+const CLOSE_COLOR: Color = Color::rgba(130, 140, 155, 255);
+const PLACEHOLDER_COLOR: Color = Color::rgba(80, 90, 105, 255);
+const EMPTY_COLOR: Color = Color::rgba(100, 110, 125, 255);
+const RESIZE_HANDLE: Color = Color::rgba(255, 255, 255, 8);
+const RESIZE_HOVER: Color = Color::rgba(80, 140, 255, 60);
 
 // =============================================================================
 // Configuration
@@ -389,7 +389,7 @@ impl InspectorPanel {
                     )
                     .hover_style(
                         lumina::StyleOverride::new()
-                            .background(Color::from_srgb_u8(255, 60, 60, 30)),
+                            .background(Color::rgba(255, 60, 60, 30)),
                     )
                     .on_click_consume(move |_| {
                         visible.set(false);

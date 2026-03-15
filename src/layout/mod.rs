@@ -303,7 +303,7 @@ impl Default for Divider {
     fn default() -> Self {
         Self {
             thickness: 1.0,
-            color: lumina::Color::from_linear_rgba(0.0, 0.0, 0.0, 0.1),
+            color: lumina::Color::srgba(0.0, 0.0, 0.0, 0.1),
             vertical: false,
         }
     }
@@ -686,7 +686,7 @@ mod tests {
     fn label_with_styling() {
         let view = label("Styled")
             .font_size(24.0)
-            .color(Color::from_linear_rgb(1.0, 0.0, 0.0))
+            .color(Color::srgb(1.0, 0.0, 0.0))
             .line_height(28.0)
             .centered()
             .build();

@@ -43,7 +43,7 @@
 //! let theme = DefaultTheme {
 //!     button: ButtonTheme {
 //!         corner_radius: 20.0,  // Pill-shaped buttons
-//!         primary_background: Some(Color::from_hex(0x7C3AED)),  // Purple
+//!         primary_background: Some(Color::hex(0x7C3AED)),  // Purple
 //!         ..Default::default()
 //!     },
 //!     ..Default::default()
@@ -375,7 +375,7 @@ impl std::fmt::Debug for ThemeContext {
 ///         size: 26.0,
 ///         material: ThumbMaterial::Glass {
 ///             blur_radius: 10.0,
-///             tint: Color::from_linear_rgba(1.0, 1.0, 1.0, 0.3),
+///             tint: Color::srgba(1.0, 1.0, 1.0, 0.3),
 ///         },
 ///         ..ThumbVisuals::solid(26.0, Color::TRANSPARENT)
 ///     }),
@@ -492,7 +492,7 @@ impl ThumbVisuals {
             border_width: 0.0,
             border_color: Color::TRANSPARENT,
             shadow_softness: 4.0,
-            shadow_color: Color::from_linear_rgba(0.0, 0.0, 0.0, 0.2),
+            shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.2),
             shadow_offset: [0.0, 1.0],
             material: ThumbMaterial::Solid,
         }
@@ -504,9 +504,9 @@ impl ThumbVisuals {
             size,
             color: Color::TRANSPARENT,
             border_width: 0.5,
-            border_color: Color::from_linear_rgba(1.0, 1.0, 1.0, 0.3),
+            border_color: Color::srgba(1.0, 1.0, 1.0, 0.3),
             shadow_softness: 6.0,
-            shadow_color: Color::from_linear_rgba(0.0, 0.0, 0.0, 0.25),
+            shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.25),
             shadow_offset: [0.0, 2.0],
             material: ThumbMaterial::Glass { blur_radius, tint },
         }
@@ -560,22 +560,22 @@ impl Default for ThemeColors {
     fn default() -> Self {
         Self {
             // Modern, accessible defaults
-            primary: Color::from_hex(0x0066FF),        // Blue
-            secondary: Color::from_hex(0x6B7280),      // Gray
-            background: Color::from_hex(0xFFFFFF),     // White
-            surface: Color::from_hex(0xF9FAFB),        // Light gray — cards, panels
-            surface_elevated: Color::from_hex(0xFFFFFF), // White — popovers, modals
-            text: Color::from_hex(0x111827),           // Near black
-            text_secondary: Color::from_hex(0x6B7280), // Medium gray
-            text_tertiary: Color::from_hex(0x9CA3AF),  // Light gray — placeholders
-            disabled: Color::from_hex(0xD1D5DB),       // Light gray
-            error: Color::from_hex(0xFF3B30),          // Red — Apple system red
-            success: Color::from_hex(0x34C759),        // Green — Apple system green
-            warning: Color::from_hex(0xFF9500),        // Orange — Apple system orange
-            border: Color::from_hex(0xE5E7EB),         // Light border
-            divider: Color::from_hex(0xF3F4F6),        // Very subtle separator
-            focus_ring: Color::from_hex(0x0066FF).with_alpha(0.5), // Blue with alpha
-            selection: Color::from_hex(0x0066FF).with_alpha(0.25), // Blue tint
+            primary: Color::hex(0x0066FF),        // Blue
+            secondary: Color::hex(0x6B7280),      // Gray
+            background: Color::hex(0xFFFFFF),     // White
+            surface: Color::hex(0xF9FAFB),        // Light gray — cards, panels
+            surface_elevated: Color::hex(0xFFFFFF), // White — popovers, modals
+            text: Color::hex(0x111827),           // Near black
+            text_secondary: Color::hex(0x6B7280), // Medium gray
+            text_tertiary: Color::hex(0x9CA3AF),  // Light gray — placeholders
+            disabled: Color::hex(0xD1D5DB),       // Light gray
+            error: Color::hex(0xFF3B30),          // Red — Apple system red
+            success: Color::hex(0x34C759),        // Green — Apple system green
+            warning: Color::hex(0xFF9500),        // Orange — Apple system orange
+            border: Color::hex(0xE5E7EB),         // Light border
+            divider: Color::hex(0xF3F4F6),        // Very subtle separator
+            focus_ring: Color::hex(0x0066FF).with_alpha(0.5), // Blue with alpha
+            selection: Color::hex(0x0066FF).with_alpha(0.25), // Blue tint
             hover_overlay: Color::BLACK.with_alpha(0.04),
             press_overlay: Color::BLACK.with_alpha(0.08),
         }
@@ -684,7 +684,7 @@ impl Default for ThemeAnimation {
 /// let focus = FocusRingTheme {
 ///     width: 3.0,
 ///     offset: 2.0,
-///     color: Color::from_hex(0x007AFF).with_alpha(0.5),
+///     color: Color::hex(0x007AFF).with_alpha(0.5),
 ///     corner_radius_offset: 2.0,
 ///     ..Default::default()
 /// };
@@ -716,9 +716,9 @@ impl Default for FocusRingTheme {
             style: FocusIndicatorStyle::Ring,
             width: 3.0,
             offset: 1.0,
-            color: Color::from_hex(0x007AFF).with_alpha(0.5),
+            color: Color::hex(0x007AFF).with_alpha(0.5),
             corner_radius_offset: 2.0,
-            danger_color: Color::from_hex(0xFF3B30).with_alpha(0.4),
+            danger_color: Color::hex(0xFF3B30).with_alpha(0.4),
             keyboard_only: true,
         }
     }
@@ -966,7 +966,7 @@ pub fn tonal_surface(surface: Color, tint: Color, elevation_dp: f32) -> Color {
         return surface;
     }
     let alpha = ((4.5 * (elevation_dp + 1.0).ln()) + 2.0) / 100.0;
-    Color::from_linear_rgba(
+    Color::srgba(
         surface.r + (tint.r - surface.r) * alpha,
         surface.g + (tint.g - surface.g) * alpha,
         surface.b + (tint.b - surface.b) * alpha,
@@ -1205,7 +1205,7 @@ impl Default for ToggleTheme {
             off_hover_color: None,
             on_hover_color: None,
             knob_shadow_softness: 4.0,
-            knob_shadow_color: Color::from_linear_rgba(0.0, 0.0, 0.0, 0.15),
+            knob_shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.15),
             knob_shadow_offset: [0.0, 1.0],
             track_radius: None,
             knob_radius: None,
@@ -1351,7 +1351,7 @@ impl Default for ProgressTheme {
 ///     thumb: InteractionStates {
 ///         idle: ThumbVisuals::solid(20.0, Color::WHITE),
 ///         hover: None,
-///         pressed: Some(ThumbVisuals::glass(26.0, 10.0, Color::from_linear_rgba(1.0, 1.0, 1.0, 0.3))),
+///         pressed: Some(ThumbVisuals::glass(26.0, 10.0, Color::srgba(1.0, 1.0, 1.0, 0.3))),
 ///         disabled: None,
 ///         focused: None,
 ///     },
@@ -1453,7 +1453,7 @@ impl Default for PanelTheme {
             background: None, // Uses theme.colors.surface
             border_color: None,
             shadow: 8.0,
-            shadow_color: Some(Color::from_linear_rgba(0.0, 0.0, 0.0, 0.1)),
+            shadow_color: Some(Color::srgba(0.0, 0.0, 0.0, 0.1)),
             glass_blur: 0.0,
         }
     }
@@ -1594,7 +1594,7 @@ impl Default for MenuTheme {
             padding: 4.0,
             min_width: 180.0,
             shadow: 12.0,
-            shadow_color: Color::from_linear_rgba(0.0, 0.0, 0.0, 0.2),
+            shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.2),
             background: None,
             border_color: None,
 
@@ -1738,7 +1738,7 @@ impl Default for SelectTheme {
             menu_padding: 4.0,
             menu_min_width: 180.0,
             menu_shadow: 12.0,
-            menu_shadow_color: Color::from_linear_rgba(0.0, 0.0, 0.0, 0.2),
+            menu_shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.2),
             menu_background: None,
             menu_border_color: None,
         }
@@ -2321,7 +2321,7 @@ pub trait Theme {
 ///
 /// let theme = DefaultTheme {
 ///     colors: ThemeColors {
-///         primary: Color::from_hex(0x7C3AED),  // Purple brand
+///         primary: Color::hex(0x7C3AED),  // Purple brand
 ///         ..Default::default()
 ///     },
 ///     button: ButtonTheme {
@@ -2418,18 +2418,18 @@ impl DefaultTheme {
     /// Contemporary web design language: indigo accent, warm neutrals,
     /// shadow-based elevation (no glass — that's Frosted's identity).
     pub fn new() -> Self {
-        let accent = Color::from_hex(0x4F46E5);           // Indigo-600
-        let accent_hover = Color::from_hex(0x4338CA);     // Indigo-700
-        let accent_pressed = Color::from_hex(0x3730A3);   // Indigo-800
-        let background = Color::from_hex(0xFAFAFA);       // Off-white canvas
+        let accent = Color::hex(0x4F46E5);           // Indigo-600
+        let accent_hover = Color::hex(0x4338CA);     // Indigo-700
+        let accent_pressed = Color::hex(0x3730A3);   // Indigo-800
+        let background = Color::hex(0xFAFAFA);       // Off-white canvas
         let surface = Color::WHITE;                        // White cards on off-white
-        let text = Color::from_hex(0x1E1E2E);             // Warm near-black
-        let text_secondary = Color::from_hex(0x64748B);   // Slate-500
-        let text_tertiary = Color::from_hex(0x94A3B8);    // Slate-400
+        let text = Color::hex(0x1E1E2E);             // Warm near-black
+        let text_secondary = Color::hex(0x64748B);   // Slate-500
+        let text_tertiary = Color::hex(0x94A3B8);    // Slate-400
         let border = Color::BLACK.with_alpha(0.12);
         let divider = Color::BLACK.with_alpha(0.06);
-        let disabled_bg = Color::from_hex(0xE2E8F0);      // Slate-200
-        let disabled_text = Color::from_hex(0x94A3B8);     // Slate-400
+        let disabled_bg = Color::hex(0xE2E8F0);      // Slate-200
+        let disabled_text = Color::hex(0x94A3B8);     // Slate-400
         let hover_overlay = Color::BLACK.with_alpha(0.04);
 
         Self {
@@ -2443,9 +2443,9 @@ impl DefaultTheme {
                 text_secondary,
                 text_tertiary,
                 disabled: disabled_bg,
-                error: Color::from_hex(0xDC2626),          // Red-600
-                success: Color::from_hex(0x059669),        // Emerald-600
-                warning: Color::from_hex(0xD97706),        // Amber-600
+                error: Color::hex(0xDC2626),          // Red-600
+                success: Color::hex(0x059669),        // Emerald-600
+                warning: Color::hex(0xD97706),        // Amber-600
                 border,
                 divider,
                 focus_ring: accent.with_alpha(0.5),
@@ -2458,7 +2458,7 @@ impl DefaultTheme {
             animation: ThemeAnimation::default(),
             focus_ring: FocusRingTheme {
                 color: accent.with_alpha(0.5),
-                danger_color: Color::from_hex(0xDC2626).with_alpha(0.4),
+                danger_color: Color::hex(0xDC2626).with_alpha(0.4),
                 ..Default::default()
             },
             button: ButtonTheme {
@@ -2661,12 +2661,12 @@ impl DefaultTheme {
         theme.focus_ring.color = accent.with_alpha(0.5);
         theme.button.primary_background = Some(accent);
         theme.button.secondary_text = Some(accent);
-        theme.button.primary_hover = Some(Color::from_linear_rgb(
+        theme.button.primary_hover = Some(Color::srgb(
             accent.r * 0.85,
             accent.g * 0.85,
             accent.b * 0.85,
         ));
-        theme.button.primary_pressed = Some(Color::from_linear_rgb(
+        theme.button.primary_pressed = Some(Color::srgb(
             accent.r * 0.70,
             accent.g * 0.70,
             accent.b * 0.70,
@@ -2682,7 +2682,7 @@ impl DefaultTheme {
         theme.menu.hover_background = Some(accent);
         theme.menu.selected_background = Some(accent);
         theme.toggle.on_color = Some(accent);
-        theme.toggle.on_hover_color = Some(Color::from_linear_rgb(
+        theme.toggle.on_hover_color = Some(Color::srgb(
             accent.r * 0.9,
             accent.g * 0.9,
             accent.b * 0.9,
@@ -2698,19 +2698,19 @@ impl DefaultTheme {
     ///
     /// Indigo accent on warm slate dark palette, with explicit widget sub-themes.
     pub fn dark() -> Self {
-        let accent = Color::from_hex(0x818CF8);            // Indigo-400
-        let accent_hover = Color::from_hex(0xA5B4FC);      // Indigo-300
-        let accent_pressed = Color::from_hex(0x6366F1);    // Indigo-500
-        let background = Color::from_hex(0x0F172A);        // Slate-900
-        let surface = Color::from_hex(0x1E293B);           // Slate-800
-        let surface_elevated = Color::from_hex(0x334155);  // Slate-700
-        let text = Color::from_hex(0xF1F5F9);              // Slate-100
-        let text_secondary = Color::from_hex(0x94A3B8);    // Slate-400
-        let text_tertiary = Color::from_hex(0x64748B);     // Slate-500
+        let accent = Color::hex(0x818CF8);            // Indigo-400
+        let accent_hover = Color::hex(0xA5B4FC);      // Indigo-300
+        let accent_pressed = Color::hex(0x6366F1);    // Indigo-500
+        let background = Color::hex(0x0F172A);        // Slate-900
+        let surface = Color::hex(0x1E293B);           // Slate-800
+        let surface_elevated = Color::hex(0x334155);  // Slate-700
+        let text = Color::hex(0xF1F5F9);              // Slate-100
+        let text_secondary = Color::hex(0x94A3B8);    // Slate-400
+        let text_tertiary = Color::hex(0x64748B);     // Slate-500
         let border = Color::WHITE.with_alpha(0.12);
         let divider = Color::WHITE.with_alpha(0.06);
-        let disabled_bg = Color::from_hex(0x334155);       // Slate-700
-        let disabled_text = Color::from_hex(0x64748B);     // Slate-500
+        let disabled_bg = Color::hex(0x334155);       // Slate-700
+        let disabled_text = Color::hex(0x64748B);     // Slate-500
         let hover_overlay = Color::WHITE.with_alpha(0.06);
 
         Self {
@@ -2724,9 +2724,9 @@ impl DefaultTheme {
                 text_secondary,
                 text_tertiary,
                 disabled: disabled_bg,
-                error: Color::from_hex(0xF87171),          // Red-400
-                success: Color::from_hex(0x34D399),        // Emerald-400
-                warning: Color::from_hex(0xFBBF24),        // Amber-400
+                error: Color::hex(0xF87171),          // Red-400
+                success: Color::hex(0x34D399),        // Emerald-400
+                warning: Color::hex(0xFBBF24),        // Amber-400
                 border,
                 divider,
                 focus_ring: accent.with_alpha(0.5),
@@ -2739,14 +2739,14 @@ impl DefaultTheme {
             animation: ThemeAnimation::default(),
             focus_ring: FocusRingTheme {
                 color: accent.with_alpha(0.5),
-                danger_color: Color::from_hex(0xF87171).with_alpha(0.4),
+                danger_color: Color::hex(0xF87171).with_alpha(0.4),
                 ..Default::default()
             },
             button: ButtonTheme {
                 primary_background: Some(accent),
                 primary_hover: Some(accent_hover),
                 primary_pressed: Some(accent_pressed),
-                primary_text: Some(Color::from_hex(0x0F172A)), // Dark text on light accent
+                primary_text: Some(Color::hex(0x0F172A)), // Dark text on light accent
                 secondary_background: Some(Color::TRANSPARENT),
                 secondary_text: Some(accent),
                 ghost_hover_background: Some(hover_overlay),
@@ -2768,7 +2768,7 @@ impl DefaultTheme {
                 unchecked_background: Some(surface),
                 unchecked_border: Some(text_secondary),
                 checked_background: Some(accent),
-                check_color: Some(Color::from_hex(0x0F172A)),
+                check_color: Some(Color::hex(0x0F172A)),
                 hover_background: Some(hover_overlay),
                 ..Default::default()
             },
@@ -2780,7 +2780,7 @@ impl DefaultTheme {
                 thumb: InteractionStates {
                     idle: ThumbVisuals {
                         size: 18.0,
-                        color: Color::from_hex(0xF1F5F9),
+                        color: Color::hex(0xF1F5F9),
                         border_width: 1.0,
                         border_color: Color::WHITE.with_alpha(0.15),
                         shadow_softness: 4.0,
@@ -2791,7 +2791,7 @@ impl DefaultTheme {
                     hover: None,
                     pressed: Some(ThumbVisuals {
                         size: 20.0,
-                        color: Color::from_hex(0xF1F5F9),
+                        color: Color::hex(0xF1F5F9),
                         border_width: 1.0,
                         border_color: Color::WHITE.with_alpha(0.20),
                         shadow_softness: 6.0,
@@ -2829,7 +2829,7 @@ impl DefaultTheme {
             list: ListTheme {
                 hover_background: Some(hover_overlay),
                 selected_background: Some(accent),
-                selected_text: Some(Color::from_hex(0x0F172A)),
+                selected_text: Some(Color::hex(0x0F172A)),
                 ..Default::default()
             },
             menu: MenuTheme {
@@ -2837,11 +2837,11 @@ impl DefaultTheme {
                 border_color: Some(border),
                 hover_background: Some(accent),
                 selected_background: Some(accent),
-                selected_text: Some(Color::from_hex(0x0F172A)),
+                selected_text: Some(Color::hex(0x0F172A)),
                 shortcut_color: Some(text_secondary),
-                selected_shortcut_color: Some(Color::from_hex(0x0F172A).with_alpha(0.7)),
+                selected_shortcut_color: Some(Color::hex(0x0F172A).with_alpha(0.7)),
                 chevron_color: Some(text_secondary),
-                selected_chevron_color: Some(Color::from_hex(0x0F172A)),
+                selected_chevron_color: Some(Color::hex(0x0F172A)),
                 separator_color: Some(divider),
                 section_color: Some(text_secondary),
                 ..Default::default()
@@ -2883,7 +2883,7 @@ impl DefaultTheme {
             toggle: ToggleTheme {
                 on_color: Some(accent),
                 off_color: Some(border),
-                knob_color: Some(Color::from_hex(0xF1F5F9)),
+                knob_color: Some(Color::hex(0xF1F5F9)),
                 ..Default::default()
             },
             radio: RadioTheme {
@@ -3175,7 +3175,7 @@ mod tests {
 
     #[test]
     fn thumb_visuals_glass_constructor() {
-        let thumb = ThumbVisuals::glass(26.0, 10.0, Color::from_linear_rgba(1.0, 1.0, 1.0, 0.3));
+        let thumb = ThumbVisuals::glass(26.0, 10.0, Color::srgba(1.0, 1.0, 1.0, 0.3));
         assert_eq!(thumb.size, 26.0);
         assert!(matches!(thumb.material, ThumbMaterial::Glass { blur_radius, .. } if blur_radius == 10.0));
     }
@@ -3192,7 +3192,7 @@ mod tests {
     fn slider_theme_macos_style() {
         // Demonstrate macOS-style configuration: thumb grows and becomes glass on press
         let idle = ThumbVisuals::solid(20.0, Color::WHITE);
-        let pressed = ThumbVisuals::glass(26.0, 10.0, Color::from_linear_rgba(1.0, 1.0, 1.0, 0.3));
+        let pressed = ThumbVisuals::glass(26.0, 10.0, Color::srgba(1.0, 1.0, 1.0, 0.3));
 
         let theme = SliderTheme {
             thumb: InteractionStates {
@@ -3358,7 +3358,7 @@ mod tests {
     #[test]
     fn tonal_surface_zero_elevation_returns_surface() {
         let surface = Color::WHITE;
-        let tint = Color::from_linear_rgb(0.0, 0.0, 1.0);
+        let tint = Color::srgb(0.0, 0.0, 1.0);
         let result = tonal_surface(surface, tint, 0.0);
         assert!((result.r - surface.r).abs() < f32::EPSILON);
         assert!((result.g - surface.g).abs() < f32::EPSILON);
@@ -3368,7 +3368,7 @@ mod tests {
     #[test]
     fn tonal_surface_negative_elevation_returns_surface() {
         let surface = Color::WHITE;
-        let tint = Color::from_linear_rgb(0.0, 0.0, 1.0);
+        let tint = Color::srgb(0.0, 0.0, 1.0);
         let result = tonal_surface(surface, tint, -5.0);
         assert!((result.r - surface.r).abs() < f32::EPSILON);
     }
@@ -3376,7 +3376,7 @@ mod tests {
     #[test]
     fn tonal_surface_positive_elevation_tints() {
         let surface = Color::WHITE;
-        let tint = Color::from_linear_rgb(0.0, 0.0, 1.0);
+        let tint = Color::srgb(0.0, 0.0, 1.0);
         let result = tonal_surface(surface, tint, 6.0);
         // At 6dp, alpha ≈ 10.8% → blue channel should increase, red/green decrease
         assert!(result.r < surface.r, "Red should decrease from white");
@@ -3386,7 +3386,7 @@ mod tests {
     #[test]
     fn tonal_surface_higher_elevation_more_tint() {
         let surface = Color::WHITE;
-        let tint = Color::from_linear_rgb(0.0, 0.0, 1.0);
+        let tint = Color::srgb(0.0, 0.0, 1.0);
         let low = tonal_surface(surface, tint, 1.0);
         let high = tonal_surface(surface, tint, 24.0);
         // Higher elevation = more tint = lower red
@@ -3498,14 +3498,14 @@ mod tests {
             let primary_hue = hue_angle(c.primary);
 
             // focus_ring has same RGB channels as primary (just with alpha)
-            let focus_hue = hue_angle(Color::from_linear_rgb(c.focus_ring.r, c.focus_ring.g, c.focus_ring.b));
+            let focus_hue = hue_angle(Color::srgb(c.focus_ring.r, c.focus_ring.g, c.focus_ring.b));
             assert!(
                 hues_match(primary_hue, focus_hue, 5.0),
                 "{name}: primary hue {primary_hue:.1} vs focus_ring hue {focus_hue:.1}"
             );
 
             // selection has same RGB channels as primary (just with alpha)
-            let sel_hue = hue_angle(Color::from_linear_rgb(c.selection.r, c.selection.g, c.selection.b));
+            let sel_hue = hue_angle(Color::srgb(c.selection.r, c.selection.g, c.selection.b));
             assert!(
                 hues_match(primary_hue, sel_hue, 5.0),
                 "{name}: primary hue {primary_hue:.1} vs selection hue {sel_hue:.1}"

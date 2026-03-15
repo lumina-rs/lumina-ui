@@ -12,7 +12,7 @@
 //! let text = RichText::new()
 //!     .text("Hello, ")
 //!     .bold("world")
-//!     .colored("!", Color::from_hex(0xFF3B30));
+//!     .colored("!", Color::hex(0xFF3B30));
 //!
 //! let view = rich_label(text).build();
 //! ```
@@ -247,7 +247,7 @@ fn resolve_span_style(
 /// let view = rich_label(
 ///     RichText::new()
 ///         .text("Status: ")
-///         .colored("Online", Color::from_hex(0x34C759))
+///         .colored("Online", Color::hex(0x34C759))
 /// ).build();
 /// ```
 pub fn rich_label(content: RichText) -> RichLabel {
@@ -292,7 +292,7 @@ mod tests {
         let view = rich_label(
             RichText::new()
                 .text("Status: ")
-                .colored("OK", Color::from_hex(0x34C759)),
+                .colored("OK", Color::hex(0x34C759)),
         )
         .build();
         let _ = view.id();
@@ -309,7 +309,7 @@ mod tests {
     #[test]
     fn with_color_override() {
         let view = rich_label(RichText::new().text("Red"))
-            .color(Color::from_hex(0xFF0000))
+            .color(Color::hex(0xFF0000))
             .build();
         let _ = view.id();
     }
@@ -342,7 +342,7 @@ mod tests {
                 TextSpan::new("Custom").style(
                     SpanStyle::new()
                         .font_size(20.0)
-                        .color(Color::from_hex(0x0000FF))
+                        .color(Color::hex(0x0000FF))
                         .weight(FontWeight::Bold),
                 ),
             ),
@@ -400,10 +400,10 @@ mod tests {
     fn resolve_span_overrides() {
         let ss = SpanStyle::new()
             .font_size(20.0)
-            .color(Color::from_hex(0xFF0000));
+            .color(Color::hex(0xFF0000));
         let (size, color, _) =
             resolve_span_style(Some(&ss), 14.0, Color::BLACK, "sans-serif");
         assert_eq!(size, 20.0);
-        assert_eq!(color, Color::from_hex(0xFF0000));
+        assert_eq!(color, Color::hex(0xFF0000));
     }
 }

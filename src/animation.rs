@@ -423,7 +423,7 @@ impl Interpolate for [f32; 4] {
 impl Interpolate for lumina::Color {
     #[inline]
     fn lerp(&self, target: &Self, t: f32) -> Self {
-        lumina::Color::from_linear_rgba(
+        lumina::Color::srgba(
             self.r + (target.r - self.r) * t,
             self.g + (target.g - self.g) * t,
             self.b + (target.b - self.b) * t,
@@ -471,7 +471,7 @@ impl Interpolate for lumina::Color {
 /// let mut bg = Animated::new(Color::WHITE)
 ///     .with_transition(Transition::GENTLE);
 ///
-/// bg.set(Color::from_hex(0x3B82F6));  // Fade to blue
+/// bg.set(Color::hex(0x3B82F6));  // Fade to blue
 /// ```
 #[derive(Debug, Clone)]
 pub struct Animated<T: Interpolate> {

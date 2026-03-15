@@ -19,23 +19,23 @@ use crate::widgets::{tabs, ScrollController};
 // =============================================================================
 
 /// Section header background — slightly lighter than panel.
-const SECTION_HEADER_BG: Color = Color::from_srgb_u8(24, 24, 36, 255);
+const SECTION_HEADER_BG: Color = Color::rgba(24, 24, 36, 255);
 /// Primary text (warm white).
-const TEXT_PRIMARY: Color = Color::from_srgb_u8(220, 225, 230, 255);
+const TEXT_PRIMARY: Color = Color::rgba(220, 225, 230, 255);
 /// Secondary text (muted blue-grey) for labels and headers.
-const TEXT_SECONDARY: Color = Color::from_srgb_u8(130, 140, 155, 255);
+const TEXT_SECONDARY: Color = Color::rgba(130, 140, 155, 255);
 /// Value text (number/enum tint).
-const TEXT_VALUE: Color = Color::from_srgb_u8(180, 210, 255, 255);
+const TEXT_VALUE: Color = Color::rgba(180, 210, 255, 255);
 /// Amber for margin visualization.
-const MARGIN_COLOR: Color = Color::from_srgb_u8(245, 165, 65, 50);
+const MARGIN_COLOR: Color = Color::rgba(245, 165, 65, 50);
 /// Green for padding visualization.
-const PADDING_COLOR: Color = Color::from_srgb_u8(100, 200, 120, 50);
+const PADDING_COLOR: Color = Color::rgba(100, 200, 120, 50);
 /// Blue for content area visualization.
-const CONTENT_COLOR: Color = Color::from_srgb_u8(80, 140, 255, 60);
+const CONTENT_COLOR: Color = Color::rgba(80, 140, 255, 60);
 /// Section header text.
-const SECTION_TEXT: Color = Color::from_srgb_u8(160, 165, 175, 255);
+const SECTION_TEXT: Color = Color::rgba(160, 165, 175, 255);
 /// Color swatch border.
-const SWATCH_BORDER: Color = Color::from_srgb_u8(255, 255, 255, 40);
+const SWATCH_BORDER: Color = Color::rgba(255, 255, 255, 40);
 
 // =============================================================================
 // Default expanded sections

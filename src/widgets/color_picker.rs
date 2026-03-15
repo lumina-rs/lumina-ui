@@ -9,7 +9,7 @@
 //! use lumina::Color;
 //! use lumina_ui::widgets::color_picker;
 //!
-//! let view = color_picker(Color::from_hex(0xFF6600))
+//! let view = color_picker(Color::hex(0xFF6600))
 //!     .build();
 //! ```
 
@@ -96,7 +96,7 @@ impl Hsl {
     /// Converts HSL to RGB Color.
     pub fn to_color(self) -> Color {
         if self.s < f32::EPSILON {
-            return Color::from_linear_rgb(self.l, self.l, self.l);
+            return Color::srgb(self.l, self.l, self.l);
         }
 
         let q = if self.l < 0.5 {
@@ -111,7 +111,7 @@ impl Hsl {
         let g = hue_to_rgb(p, q, h);
         let b = hue_to_rgb(p, q, h - 1.0 / 3.0);
 
-        Color::from_linear_rgb(r, g, b)
+        Color::srgb(r, g, b)
     }
 
     /// Returns the hex string representation (e.g., "#FF6600").
@@ -211,7 +211,7 @@ impl Hsv {
     /// Converts HSV to RGB Color.
     pub fn to_color(self) -> Color {
         if self.s < f32::EPSILON {
-            return Color::from_linear_rgb(self.v, self.v, self.v);
+            return Color::srgb(self.v, self.v, self.v);
         }
 
         let h = self.h / 60.0;
@@ -230,7 +230,7 @@ impl Hsv {
             _ => (self.v, p, q),
         };
 
-        Color::from_linear_rgb(r, g, b)
+        Color::srgb(r, g, b)
     }
 
     /// Returns the hex string representation (e.g., "#FF6600").
@@ -530,7 +530,7 @@ fn build_indicator(left_pct: f32, top_pct: f32, size: f32, filled: bool) -> View
         .size(size, size)
         .corner_radius(r)
         .border(INDICATOR_BORDER, Color::WHITE)
-        .shadow(2.0, Color::new(0.0, 0.0, 0.0, 0.4), [0.0, 1.0])
+        .shadow(2.0, Color::srgba(0.0, 0.0, 0.0, 0.4), [0.0, 1.0])
         .pointer_events(false);
 
     if filled {
@@ -701,7 +701,7 @@ impl From<ColorPicker> for View {
 /// use lumina::Color;
 /// use lumina_ui::widgets::color_picker;
 ///
-/// let view = color_picker(Color::from_hex(0xFF6600))
+/// let view = color_picker(Color::hex(0xFF6600))
 ///     .build();
 /// ```
 pub fn color_picker(color: Color) -> ColorPicker {
@@ -721,7 +721,7 @@ mod tests {
 
     #[test]
     fn hsl_round_trip() {
-        let original = Color::from_linear_rgb(0.8, 0.4, 0.2);
+        let original = Color::srgb(0.8, 0.4, 0.2);
         let hsl = Hsl::from_color(original);
         let back = hsl.to_color();
 
@@ -732,7 +732,7 @@ mod tests {
 
     #[test]
     fn hsl_pure_red() {
-        let hsl = Hsl::from_color(Color::from_linear_rgb(1.0, 0.0, 0.0));
+        let hsl = Hsl::from_color(Color::srgb(1.0, 0.0, 0.0));
         assert!((hsl.h - 0.0).abs() < 1.0);
         assert!((hsl.s - 1.0).abs() < 0.01);
         assert!((hsl.l - 0.5).abs() < 0.01);
@@ -740,13 +740,13 @@ mod tests {
 
     #[test]
     fn hsl_pure_green() {
-        let hsl = Hsl::from_color(Color::from_linear_rgb(0.0, 1.0, 0.0));
+        let hsl = Hsl::from_color(Color::srgb(0.0, 1.0, 0.0));
         assert!((hsl.h - 120.0).abs() < 1.0);
     }
 
     #[test]
     fn hsl_pure_blue() {
-        let hsl = Hsl::from_color(Color::from_linear_rgb(0.0, 0.0, 1.0));
+        let hsl = Hsl::from_color(Color::srgb(0.0, 0.0, 1.0));
         assert!((hsl.h - 240.0).abs() < 1.0);
     }
 
@@ -754,7 +754,7 @@ mod tests {
 
     #[test]
     fn hsv_round_trip() {
-        let original = Color::from_linear_rgb(0.8, 0.4, 0.2);
+        let original = Color::srgb(0.8, 0.4, 0.2);
         let hsv = Hsv::from_color(original);
         let back = hsv.to_color();
 
@@ -765,7 +765,7 @@ mod tests {
 
     #[test]
     fn hsv_pure_red() {
-        let hsv = Hsv::from_color(Color::from_linear_rgb(1.0, 0.0, 0.0));
+        let hsv = Hsv::from_color(Color::srgb(1.0, 0.0, 0.0));
         assert!((hsv.h - 0.0).abs() < 1.0);
         assert!((hsv.s - 1.0).abs() < 0.01);
         assert!((hsv.v - 1.0).abs() < 0.01);
@@ -773,7 +773,7 @@ mod tests {
 
     #[test]
     fn hsv_pure_green() {
-        let hsv = Hsv::from_color(Color::from_linear_rgb(0.0, 1.0, 0.0));
+        let hsv = Hsv::from_color(Color::srgb(0.0, 1.0, 0.0));
         assert!((hsv.h - 120.0).abs() < 1.0);
         assert!((hsv.s - 1.0).abs() < 0.01);
         assert!((hsv.v - 1.0).abs() < 0.01);
@@ -794,14 +794,14 @@ mod tests {
 
     #[test]
     fn hsv_gray() {
-        let hsv = Hsv::from_color(Color::from_linear_rgb(0.5, 0.5, 0.5));
+        let hsv = Hsv::from_color(Color::srgb(0.5, 0.5, 0.5));
         assert!(hsv.s < 0.01);
         assert!((hsv.v - 0.5).abs() < 0.01);
     }
 
     #[test]
     fn hsv_to_hex_string() {
-        let hsv = Hsv::from_color(Color::from_linear_rgb(1.0, 0.4, 0.0));
+        let hsv = Hsv::from_color(Color::srgb(1.0, 0.4, 0.0));
         let hex = hsv.to_hex_string();
         assert!(hex.starts_with('#'));
         assert_eq!(hex.len(), 7);
@@ -821,13 +821,13 @@ mod tests {
 
     #[test]
     fn color_picker_creates_view() {
-        let view = color_picker(Color::from_hex(0xFF6600)).build();
+        let view = color_picker(Color::hex(0xFF6600)).build();
         let _ = view.id();
     }
 
     #[test]
     fn color_picker_no_hex() {
-        let view = color_picker(Color::from_hex(0x00FF00))
+        let view = color_picker(Color::hex(0x00FF00))
             .show_hex(false)
             .build();
         let _ = view.id();
@@ -835,13 +835,13 @@ mod tests {
 
     #[test]
     fn color_picker_dark_theme() {
-        let view = color_picker(Color::from_hex(0x0066FF)).dark().build();
+        let view = color_picker(Color::hex(0x0066FF)).dark().build();
         let _ = view.id();
     }
 
     #[test]
     fn color_picker_custom_swatch() {
-        let view = color_picker(Color::from_hex(0xFF0000))
+        let view = color_picker(Color::hex(0xFF0000))
             .swatch_size(48.0)
             .build();
         let _ = view.id();

@@ -226,7 +226,7 @@ impl Tabs {
             // Hover/press styles with interaction feedback
             if !self.disabled {
                 let hover_override = StyleOverride::new().background(tc.hover_bg);
-                let pressed_bg = Color::from_linear_rgba(
+                let pressed_bg = Color::srgba(
                     tc.hover_bg.r, tc.hover_bg.g, tc.hover_bg.b, tc.hover_bg.a * 2.0,
                 );
                 let mut pressed_override = StyleOverride::new().background(pressed_bg);

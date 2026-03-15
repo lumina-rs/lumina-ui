@@ -211,7 +211,7 @@ impl Checkbox {
         // Hover/pressed interactive styles on the box (only if not disabled)
         if !self.disabled {
             let hover_bg = if self.checked {
-                Color::from_linear_rgb(
+                Color::srgb(
                     tc.checked_bg.r * 0.9,
                     tc.checked_bg.g * 0.9,
                     tc.checked_bg.b * 0.9,

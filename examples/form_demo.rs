@@ -190,7 +190,7 @@ impl App {
         let rich_example_1 = rich_label(
             RichText::new()
                 .text("Status: ")
-                .colored("Online", Color::from_hex(0x34C759)),
+                .colored("Online", Color::hex(0x34C759)),
         )
         .font_size(14.0)
         .color(text_primary)

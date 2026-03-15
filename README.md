@@ -208,8 +208,8 @@ use lumina::Color;
 
 let theme = DefaultTheme {
     colors: ThemeColors {
-        primary: Color::from_hex(0x7C3AED),    // Purple brand
-        background: Color::from_hex(0xFAFAFA), // Light gray
+        primary: Color::hex(0x7C3AED),    // Purple brand
+        background: Color::hex(0xFAFAFA), // Light gray
         ..Default::default()
     },
     button: ButtonTheme {

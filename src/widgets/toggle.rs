@@ -111,7 +111,7 @@ impl ToggleThemeColors {
                 .off_hover_color
                 .unwrap_or(colors.hover_overlay),
             on_hover_color: tg.on_hover_color.unwrap_or_else(|| {
-                Color::from_linear_rgb(
+                Color::srgb(
                     on_color.r * 0.9,
                     on_color.g * 0.9,
                     on_color.b * 0.9,

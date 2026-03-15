@@ -44,123 +44,123 @@ fn effect_catalog() -> Vec<EffectEntry> {
             name: "Holographic",
             description: "Preset: shimmer + chromatic aberration + fresnel",
             material: Material::holographic(),
-            bg_dark: Color::from_hex(0x2e1a4a),
-            bg_light: Color::from_hex(0xd8d0e8),
+            bg_dark: Color::hex(0x2e1a4a),
+            bg_light: Color::hex(0xd8d0e8),
         },
         EffectEntry {
             name: "Energy Field",
             description: "Preset: shimmer + fresnel + dynamic lighting",
             material: Material::energy_field(),
-            bg_dark: Color::from_hex(0x1a2e3a),
-            bg_light: Color::from_hex(0xd0dce8),
+            bg_dark: Color::hex(0x1a2e3a),
+            bg_light: Color::hex(0xd0dce8),
         },
         EffectEntry {
             name: "Liquid Glass",
             description: "Preset: displacement (convex lens) + specular",
             material: Material::liquid_glass(),
-            bg_dark: Color::from_hex(0x2a3a4e),
-            bg_light: Color::from_hex(0xd0d8e4),
+            bg_dark: Color::hex(0x2a3a4e),
+            bg_light: Color::hex(0xd0d8e4),
         },
         EffectEntry {
             name: "Machined Metal",
             description: "Preset: specular(0.25,32) + inset(0.3,6) + cursor light(0.15)",
             material: Material::machined_metal(),
-            bg_dark: Color::from_hex(0x404858),
-            bg_light: Color::from_hex(0xc8ccd4),
+            bg_dark: Color::hex(0x404858),
+            bg_light: Color::hex(0xc8ccd4),
         },
         EffectEntry {
             name: "Chrome Bar",
             description: "Preset: backdrop blur(20) + specular(0.2,28) + inset(0.08,3)",
             material: Material::chrome_bar(),
-            bg_dark: Color::from_hex(0x383848),
-            bg_light: Color::from_hex(0xd4d4dc),
+            bg_dark: Color::hex(0x383848),
+            bg_light: Color::hex(0xd4d4dc),
         },
         EffectEntry {
             name: "Recessed Display",
             description: "Preset: specular(0.15,24) + deep inset(0.4,12) + border",
             material: Material::recessed_display(),
-            bg_dark: Color::from_hex(0x181820),
-            bg_light: Color::from_hex(0xb8bcc4),
+            bg_dark: Color::hex(0x181820),
+            bg_light: Color::hex(0xb8bcc4),
         },
         EffectEntry {
             name: "Touch Surface",
             description: "Preset: specular(0.2,20) + inset(0.15,10) + cursor light(0.4)",
             material: Material::touch_surface(),
-            bg_dark: Color::from_hex(0x30384a),
-            bg_light: Color::from_hex(0xc4ccd8),
+            bg_dark: Color::hex(0x30384a),
+            bg_light: Color::hex(0xc4ccd8),
         },
         EffectEntry {
             name: "Modal Panel",
             description: "Preset: backdrop blur(40) + specular(0.15,24) + inset(0.2,16) + border",
             material: Material::modal_panel(),
-            bg_dark: Color::from_hex(0x282838),
-            bg_light: Color::from_hex(0xc8c8d4),
+            bg_dark: Color::hex(0x282838),
+            bg_light: Color::hex(0xc8c8d4),
         },
         // --- Individual effects cranked up ---
         EffectEntry {
             name: "Specular Only",
             description: "specular(0.8, 12.0) — big glossy highlight",
             material: Material::new().specular(0.8, 12.0),
-            bg_dark: Color::from_hex(0x3a3a5a),
-            bg_light: Color::from_hex(0xc0c0d8),
+            bg_dark: Color::hex(0x3a3a5a),
+            bg_light: Color::hex(0xc0c0d8),
         },
         EffectEntry {
             name: "Fresnel Only",
             description: "fresnel(0.8) — bright edge glow",
             material: Material::new().fresnel(0.8),
-            bg_dark: Color::from_hex(0x2a2a4a),
-            bg_light: Color::from_hex(0xc8c8e0),
+            bg_dark: Color::hex(0x2a2a4a),
+            bg_light: Color::hex(0xc8c8e0),
         },
         EffectEntry {
             name: "Shimmer",
             description: "surface_effect(Shimmer, 0.3) — animated shimmer",
             material: Material::new().surface_effect(SurfaceEffect::Shimmer, 0.3),
-            bg_dark: Color::from_hex(0x2e2e4e),
-            bg_light: Color::from_hex(0xd0d0e4),
+            bg_dark: Color::hex(0x2e2e4e),
+            bg_light: Color::hex(0xd0d0e4),
         },
         EffectEntry {
             name: "Pulse",
             description: "surface_effect(Pulse, 0.2) — animated pulse",
             material: Material::new().surface_effect(SurfaceEffect::Pulse, 0.2),
-            bg_dark: Color::from_hex(0x2a3040),
-            bg_light: Color::from_hex(0xd0d4dc),
+            bg_dark: Color::hex(0x2a3040),
+            bg_light: Color::hex(0xd0d4dc),
         },
         EffectEntry {
             name: "Cursor Light",
             description: "dynamic_lighting(Cursor, 0.8) — move mouse over card",
             material: Material::new().dynamic_lighting(LightingMode::Cursor, 0.8),
-            bg_dark: Color::from_hex(0x303050),
-            bg_light: Color::from_hex(0xc8c8e0),
+            bg_dark: Color::hex(0x303050),
+            bg_light: Color::hex(0xc8c8e0),
         },
         EffectEntry {
             name: "Animated Light",
             description: "dynamic_lighting(Animated, 0.6) — auto-moving light",
             material: Material::new().dynamic_lighting(LightingMode::Animated, 0.6),
-            bg_dark: Color::from_hex(0x2a2a48),
-            bg_light: Color::from_hex(0xccccdc),
+            bg_dark: Color::hex(0x2a2a48),
+            bg_light: Color::hex(0xccccdc),
         },
         EffectEntry {
             name: "Inset Shadow",
             description: "inset(0.7, 20.0) — deep inner shadow",
             material: Material::new().inset(0.7, 20.0),
-            bg_dark: Color::from_hex(0x404060),
-            bg_light: Color::from_hex(0xc0c0d4),
+            bg_dark: Color::hex(0x404060),
+            bg_light: Color::hex(0xc0c0d4),
         },
         EffectEntry {
             name: "Displacement (Lens)",
             description: "displacement(ConvexLens, 0.5, 1.5) — UV distortion",
             material: Material::new().displacement(DisplacementShape::ConvexLens, 0.5, 0.3, 1.5),
-            bg_dark: Color::from_hex(0x2e3848),
-            bg_light: Color::from_hex(0xd0d8e0),
+            bg_dark: Color::hex(0x2e3848),
+            bg_light: Color::hex(0xd0d8e0),
         },
         EffectEntry {
             name: "Border + Shadow",
             description: "border(3, cyan) + shadow(30, blue, offset) — basic compositor",
             material: Material::new()
-                .border(3.0, Color::from_hex(0x00CCFF))
-                .shadow(30.0, Color::from_hex(0x0066FF).with_alpha(0.8), [0.0, 4.0]),
-            bg_dark: Color::from_hex(0x1a1a30),
-            bg_light: Color::from_hex(0xe0e0f0),
+                .border(3.0, Color::hex(0x00CCFF))
+                .shadow(30.0, Color::hex(0x0066FF).with_alpha(0.8), [0.0, 4.0]),
+            bg_dark: Color::hex(0x1a1a30),
+            bg_light: Color::hex(0xe0e0f0),
         },
         EffectEntry {
             name: "Kitchen Sink",
@@ -171,8 +171,8 @@ fn effect_catalog() -> Vec<EffectEntry> {
                 .surface_effect(SurfaceEffect::Shimmer, 0.2)
                 .dynamic_lighting(LightingMode::Cursor, 0.6)
                 .inset(0.3, 8.0),
-            bg_dark: Color::from_hex(0x2a2a4a),
-            bg_light: Color::from_hex(0xc8c8e0),
+            bg_dark: Color::hex(0x2a2a4a),
+            bg_light: Color::hex(0xc8c8e0),
         },
     ]
 }
@@ -306,9 +306,9 @@ impl App {
         let h = size.height as f32;
 
         let (c1, c2) = if dark_mode {
-            (Color::from_hex(0x0a0a1a), Color::from_hex(0x1a1a3e))
+            (Color::hex(0x0a0a1a), Color::hex(0x1a1a3e))
         } else {
-            (Color::from_hex(0xf0f0ff), Color::from_hex(0xe0e0f8))
+            (Color::hex(0xf0f0ff), Color::hex(0xe0e0f8))
         };
 
         self.bg_quads = vec![

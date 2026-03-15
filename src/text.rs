@@ -338,7 +338,7 @@ pub fn color_to_rgba(color: Color) -> [f32; 4] {
 pub fn darken_color(color: Color, factor: f32) -> Color {
     let factor = factor.clamp(0.0, 1.0);
     let mult = 1.0 - factor;
-    Color::new(
+    Color::srgba(
         color.r * mult,
         color.g * mult,
         color.b * mult,
@@ -353,7 +353,7 @@ pub fn darken_color(color: Color, factor: f32) -> Color {
 #[inline]
 pub fn lighten_color(color: Color, factor: f32) -> Color {
     let factor = factor.clamp(0.0, 1.0);
-    Color::new(
+    Color::srgba(
         color.r + (1.0 - color.r) * factor,
         color.g + (1.0 - color.g) * factor,
         color.b + (1.0 - color.b) * factor,

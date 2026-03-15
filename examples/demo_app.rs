@@ -121,12 +121,12 @@ impl ButtonVariant {
                 ),
                 ButtonVariant::Danger => (
                     obsidian_palette::ERROR,
-                    Color::from_linear_rgb(
+                    Color::srgb(
                         obsidian_palette::ERROR.r * 1.1,
                         obsidian_palette::ERROR.g * 1.1,
                         obsidian_palette::ERROR.b * 1.1,
                     ),
-                    Color::from_linear_rgb(
+                    Color::srgb(
                         obsidian_palette::ERROR.r * 0.8,
                         obsidian_palette::ERROR.g * 0.8,
                         obsidian_palette::ERROR.b * 0.8,
@@ -160,12 +160,12 @@ impl ButtonVariant {
                 ),
                 ButtonVariant::Danger => (
                     frosted_palette::ERROR,
-                    Color::from_linear_rgb(
+                    Color::srgb(
                         frosted_palette::ERROR.r * 1.1,
                         frosted_palette::ERROR.g * 1.1,
                         frosted_palette::ERROR.b * 1.1,
                     ),
-                    Color::from_linear_rgb(
+                    Color::srgb(
                         frosted_palette::ERROR.r * 0.8,
                         frosted_palette::ERROR.g * 0.8,
                         frosted_palette::ERROR.b * 0.8,

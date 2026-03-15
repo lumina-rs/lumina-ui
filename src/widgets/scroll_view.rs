@@ -52,7 +52,7 @@ use crate::widgets::list::{
 const DEFAULT_VIEWPORT_HEIGHT: f32 = 300.0;
 const DEFAULT_VIEWPORT_WIDTH: f32 = 300.0;
 /// Default glow color for Android-style overscroll.
-const DEFAULT_GLOW_COLOR: Color = Color::new(0.6, 0.6, 0.6, 0.7);
+const DEFAULT_GLOW_COLOR: Color = Color::rgba(153, 153, 153, 179);
 /// Height of the glow gradient overlay as a fraction of the viewport.
 const GLOW_HEIGHT_FRACTION: f32 = 0.2;
 

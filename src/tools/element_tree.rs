@@ -19,13 +19,13 @@ use crate::widgets::TreeNode;
 // =============================================================================
 
 /// Type badge text.
-const TYPE_COLOR: Color = Color::from_srgb_u8(130, 140, 155, 255);
+const TYPE_COLOR: Color = Color::rgba(130, 140, 155, 255);
 /// Primary label text.
-const LABEL_COLOR: Color = Color::from_srgb_u8(220, 225, 230, 255);
+const LABEL_COLOR: Color = Color::rgba(220, 225, 230, 255);
 /// Quoted text content hint.
-const TEXT_HINT_COLOR: Color = Color::from_srgb_u8(160, 180, 140, 255);
+const TEXT_HINT_COLOR: Color = Color::rgba(160, 180, 140, 255);
 /// Dim annotation (dimensions, child count).
-const DIM_COLOR: Color = Color::from_srgb_u8(90, 100, 115, 255);
+const DIM_COLOR: Color = Color::rgba(90, 100, 115, 255);
 
 // =============================================================================
 // Element Info
@@ -138,7 +138,7 @@ pub fn render_element_node(info: &ElementInfo, _depth: usize) -> View {
             .text_color(TYPE_COLOR)
             .style(
                 Style::new()
-                    .background(Color::from_srgb_u8(255, 255, 255, 13))
+                    .background(Color::rgba(255, 255, 255, 13))
                     .corner_radius(3.0)
                     .padding_edges(1.0, 4.0, 1.0, 4.0),
             ),

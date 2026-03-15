@@ -232,11 +232,11 @@ pub fn list_dark() -> View {
     let items = make_list_items(8);
     // Wrap in a dark background
     View::new()
-        .style(Style::new().background(lumina::Color::new(0.1, 0.1, 0.12, 1.0)))
+        .style(Style::new().background(lumina::Color::srgba(0.1, 0.1, 0.12, 1.0)))
         .child(
             list_view(&items, |data, _selected| {
                 label(data)
-                    .color(lumina::Color::new(0.9, 0.9, 0.9, 1.0))
+                    .color(lumina::Color::srgba(0.9, 0.9, 0.9, 1.0))
                     .build()
             })
             .dark()
@@ -267,7 +267,7 @@ pub fn tabs_active_middle() -> View {
 /// Tab bar in dark mode.
 pub fn tabs_dark() -> View {
     View::new()
-        .style(Style::new().background(Color::new(0.1, 0.1, 0.12, 1.0)))
+        .style(Style::new().background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
         .child(
             center_in_frame(
                 tabs_static(&["General", "Appearance", "Advanced"], 0)
@@ -395,17 +395,17 @@ pub fn tree_with_selection() -> View {
 /// Color picker with an orange color.
 pub fn color_picker_basic() -> View {
     center_in_frame(
-        color_picker(Color::from_linear_rgb(1.0, 0.4, 0.0)).build()
+        color_picker(Color::srgb(1.0, 0.4, 0.0)).build()
     )
 }
 
 /// Color picker in dark mode.
 pub fn color_picker_dark() -> View {
     View::new()
-        .style(Style::new().background(Color::new(0.1, 0.1, 0.12, 1.0)))
+        .style(Style::new().background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
         .child(
             center_in_frame(
-                color_picker(Color::from_linear_rgb(0.0, 0.5, 1.0))
+                color_picker(Color::srgb(0.0, 0.5, 1.0))
                     .dark()
                     .build()
             )
@@ -461,7 +461,7 @@ pub fn menu_with_submenus() -> View {
 /// Menu with a selected item, in dark mode.
 pub fn menu_dark() -> View {
     View::new()
-        .style(Style::new().background(Color::new(0.1, 0.1, 0.12, 1.0)))
+        .style(Style::new().background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
         .child(
             center_in_frame(
                 menu(vec![
@@ -509,7 +509,7 @@ pub fn menu_bar_basic() -> View {
 /// Menu bar in dark mode.
 pub fn menu_bar_dark() -> View {
     View::new()
-        .style(Style::new().background(Color::new(0.1, 0.1, 0.12, 1.0)))
+        .style(Style::new().background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
         .child(
             vstack([
                 menu_bar(vec![
@@ -539,24 +539,24 @@ pub fn menu_bar_dark() -> View {
 pub fn split_basic() -> View {
     let left = View::new()
         .text("Left Pane")
-        .text_color(Color::from_hex(0x1E293B))
+        .text_color(Color::hex(0x1E293B))
         .font_size(14.0)
         .style(
             Style::new()
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .background(Color::from_hex(0xBFDBFE)) // Blue-200
+                .background(Color::hex(0xBFDBFE)) // Blue-200
                 .padding(12.0),
         );
     let right = View::new()
         .text("Right Pane")
-        .text_color(Color::from_hex(0x1E293B))
+        .text_color(Color::hex(0x1E293B))
         .font_size(14.0)
         .style(
             Style::new()
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .background(Color::from_hex(0xFDE68A)) // Amber-200
+                .background(Color::hex(0xFDE68A)) // Amber-200
                 .padding(12.0),
         );
 
@@ -569,24 +569,24 @@ pub fn split_basic() -> View {
 pub fn split_vertical() -> View {
     let top = View::new()
         .text("Top Pane")
-        .text_color(Color::from_hex(0x1E293B))
+        .text_color(Color::hex(0x1E293B))
         .font_size(14.0)
         .style(
             Style::new()
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .background(Color::from_hex(0xA7F3D0)) // Emerald-200
+                .background(Color::hex(0xA7F3D0)) // Emerald-200
                 .padding(12.0),
         );
     let bottom = View::new()
         .text("Bottom Pane")
-        .text_color(Color::from_hex(0x1E293B))
+        .text_color(Color::hex(0x1E293B))
         .font_size(14.0)
         .style(
             Style::new()
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .background(Color::from_hex(0xFBCFE8)) // Pink-200
+                .background(Color::hex(0xFBCFE8)) // Pink-200
                 .padding(12.0),
         );
 
@@ -600,24 +600,24 @@ pub fn split_vertical() -> View {
 pub fn split_dark() -> View {
     let left = View::new()
         .text("Sidebar")
-        .text_color(Color::from_hex(0xF1F5F9))
+        .text_color(Color::hex(0xF1F5F9))
         .font_size(14.0)
         .style(
             Style::new()
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .background(Color::from_hex(0x1E293B)) // Slate-800
+                .background(Color::hex(0x1E293B)) // Slate-800
                 .padding(12.0),
         );
     let right = View::new()
         .text("Content")
-        .text_color(Color::from_hex(0xF1F5F9))
+        .text_color(Color::hex(0xF1F5F9))
         .font_size(14.0)
         .style(
             Style::new()
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .background(Color::from_hex(0x0F172A)) // Slate-900
+                .background(Color::hex(0x0F172A)) // Slate-900
                 .padding(12.0),
         );
 
@@ -652,7 +652,7 @@ fn table_render_cell(row: &Vec<String>, col: usize, _selected: bool) -> View {
     View::new()
         .text(&row[col])
         .font_size(13.0)
-        .text_color(Color::from_hex(0x1E293B))
+        .text_color(Color::hex(0x1E293B))
 }
 
 /// Basic table with 3 columns and 5 rows.
@@ -700,7 +700,7 @@ pub fn table_dark() -> View {
         View::new()
             .text(&row[col])
             .font_size(13.0)
-            .text_color(Color::from_hex(0xE2E8F0))
+            .text_color(Color::hex(0xE2E8F0))
     })
     .dark()
     .striped(true)
@@ -713,7 +713,7 @@ pub fn table_dark() -> View {
             Style::new()
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .background(Color::from_hex(0x121214)) // Obsidian background
+                .background(Color::hex(0x121214)) // Obsidian background
                 .padding(12.0),
         )
         .child(tbl)
@@ -776,7 +776,7 @@ pub fn dialog_dark() -> View {
             Style::new()
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .background(Color::from_hex(0x121214))
+                .background(Color::hex(0x121214))
                 .center()
                 .padding(32.0),
         )
