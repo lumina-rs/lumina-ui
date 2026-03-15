@@ -25,6 +25,12 @@ web-time = "1.1"
 # Structured diagnostics (zero-cost when no subscriber is installed)
 tracing = "0.1"
 
+# App runner dependencies (native-only)
+winit = { version = "0.30.12", optional = true }
+pollster = { version = "0.4", optional = true }
+wgpu = { version = "27.0.1", optional = true }
+env_logger = { version = "0.11", optional = true }
+
 # DevTools WebSocket server for remote inspection (feature-gated)
 lumina-devtools = { path = "../lumina-devtools", optional = true, default-features = false, features = ["websocket", "debug-overlay"] }
 
@@ -39,7 +45,7 @@ bytemuck = { version = "1.24", features = ["derive"] }
 image = "0.25"
 
 [features]
-default = ["full", "a11y", "svg"]
+default = ["full", "a11y", "svg", "app-runner"]
 
 # =============================================================================
 # Widget Sets
@@ -83,8 +89,11 @@ ime = []
 # Build Profiles
 # =============================================================================
 
+# App runner — zero-boilerplate window/renderer/event loop
+app-runner = ["dep:winit", "dep:pollster", "dep:wgpu", "dep:env_logger"]
+
 # Desktop: full widgets with accessibility and SVG icons
-desktop = ["full", "a11y", "ime", "svg"]
+desktop = ["full", "a11y", "ime", "svg", "app-runner"]
 
 # Embedded: core widgets, no accessibility, optimized for size
 embedded = ["core"]

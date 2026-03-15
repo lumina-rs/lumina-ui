@@ -294,6 +294,17 @@ impl ThemeContext {
         });
     }
 
+    /// Sets the system-detected theme if no ambient theme has been set yet.
+    ///
+    /// Called by the app runner to ensure a theme is always available.
+    pub fn ensure_current() {
+        AMBIENT_THEME.with(|cell| {
+            if cell.borrow().is_none() {
+                *cell.borrow_mut() = Some(ThemeContext::system());
+            }
+        });
+    }
+
     /// Returns the current ambient theme.
     ///
     /// If [`set_current()`](Self::set_current) has been called, returns that

@@ -93,6 +93,12 @@ pub use theme::{
 #[cfg(feature = "overlays")]
 pub use theme::ContextMenuTheme;
 
+// App runner
+#[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
+mod app;
+#[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
+pub use app::{app, AppBuilder, AppContext, SetupContext};
+
 // Layout helpers
 pub mod layout;
 pub use layout::{vstack, hstack, zstack, spacer, divider, label, section, field, VStack, HStack, ZStack, Spacer, Divider, Label as LabelView};
