@@ -1585,7 +1585,7 @@ impl ApplicationHandler for App {
                 // Update inspector panel overlay
                 #[cfg(feature = "inspector")]
                 if let Some(tree) = &mut self.view_tree {
-                    self.inspector_panel.update(tree, &self.inspector);
+                    self.inspector_panel.update(tree, &mut self.inspector);
                 }
 
                 let bg = self.theme().colors().background;

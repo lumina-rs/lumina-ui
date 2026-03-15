@@ -140,6 +140,7 @@ pub struct TreeView<T: Clone, F: Fn(&T, usize) -> View> {
     expanded: HashSet<u64>,
     expanded_signal: Option<Signal<HashSet<u64>>>,
     selected: Option<u64>,
+    highlighted: Option<u64>,
     on_select: Option<Box<dyn Fn(u64) + 'static>>,
     colors: TreeThemeColors,
     widget_icons: Option<WidgetIcons>,
@@ -159,6 +160,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             expanded,
             expanded_signal: None,
             selected: None,
+            highlighted: None,
             on_select: None,
             colors: TreeThemeColors::from_theme(&*default_theme),
             widget_icons: default_theme.widget_icons(),
@@ -194,6 +196,16 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
     /// Sets the selected node.
     pub fn selected(mut self, id: u64) -> Self {
         self.selected = Some(id);
+        self
+    }
+
+    /// Sets a highlighted node (e.g. hovered in an external view).
+    ///
+    /// Shows a subtle visual indicator distinct from the selection highlight.
+    /// Used by the inspector panel to show which element is under the mouse
+    /// in the application.
+    pub fn highlighted(mut self, id: u64) -> Self {
+        self.highlighted = Some(id);
         self
     }
 
@@ -259,6 +271,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             0,
             &self.expanded,
             self.selected,
+            self.highlighted,
             &self.colors,
             &self.render_fn,
             &label_fn,
@@ -291,6 +304,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         depth: usize,
         expanded: &HashSet<u64>,
         selected: Option<u64>,
+        highlighted: Option<u64>,
         colors: &TreeThemeColors,
         render_fn: &F,
         label_fn: &Option<std::rc::Rc<dyn Fn(&T) -> String>>,
@@ -302,17 +316,18 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
     ) {
         for node in nodes {
             let is_selected = selected == Some(node.id);
+            let is_highlighted = highlighted == Some(node.id) && !is_selected;
             let is_expanded = expanded.contains(&node.id);
             let has_children = node.has_children();
 
             rows.push(Self::build_row(
-                node, depth, is_selected, is_expanded, has_children,
+                node, depth, is_selected, is_highlighted, is_expanded, has_children,
                 colors, render_fn, label_fn, icon_fn, expanded_signal, on_select, widget_icons,
             ));
 
             if has_children && is_expanded {
                 Self::flatten_nodes(
-                    &node.children, depth + 1, expanded, selected,
+                    &node.children, depth + 1, expanded, selected, highlighted,
                     colors, render_fn, label_fn, icon_fn, expanded_signal, on_select, widget_icons, rows,
                 );
             }
@@ -324,6 +339,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         node: &TreeNode<T>,
         depth: usize,
         is_selected: bool,
+        is_highlighted: bool,
         is_expanded: bool,
         has_children: bool,
         tc: &TreeThemeColors,
@@ -375,6 +391,8 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         // Row background
         let (bg, _text_color) = if is_selected {
             (tc.selected_bg, tc.selected_text)
+        } else if is_highlighted {
+            (tc.hover_bg, tc.text)
         } else {
             (Color::TRANSPARENT, tc.text)
         };
@@ -405,8 +423,8 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             .focusable(true)
             .tab_index(-1);
 
-        // Hover/press (only if not selected)
-        if !is_selected {
+        // Hover/press (only if not selected — highlighted rows already show hover_bg)
+        if !is_selected && !is_highlighted {
             row = row
                 .hover_style(StyleOverride::new().background(tc.hover_bg))
                 .transition(Transition::response(tc.spring_response, tc.spring_damping));

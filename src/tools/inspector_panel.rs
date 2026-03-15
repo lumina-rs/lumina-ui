@@ -163,6 +163,12 @@ pub struct InspectorPanel {
     // ── Scroll Controllers ──────────────────────────────────────────────
     property_scroll: ScrollController,
 
+    // ── Inspector Sync ────────────────────────────────────────────────
+    /// Last selection we pushed to Inspector, to avoid ping-pong.
+    last_synced_selection: Option<u64>,
+    /// Hovered view ID from Inspector (mouse targeting in the app).
+    hovered_node: Option<u64>,
+
     // ── App Data (refreshed each frame) ─────────────────────────────────
     snapshot: Option<WidgetSnapshot>,
     selected_data: Option<InspectorData>,
@@ -197,6 +203,9 @@ impl InspectorPanel {
 
             property_scroll: ScrollController::new(300.0, 800.0),
 
+            last_synced_selection: None,
+            hovered_node: None,
+
             snapshot: None,
             selected_data: None,
 
@@ -216,7 +225,7 @@ impl InspectorPanel {
     ///
     /// Call this once per frame, typically right before rendering.
     /// The panel renders as an overlay — it does not modify the app's views.
-    pub fn update(&mut self, tree: &mut ViewTree, inspector: &Inspector) {
+    pub fn update(&mut self, tree: &mut ViewTree, inspector: &mut Inspector) {
         // Sync visibility from signal (close button sets it)
         if !self.visible_signal.get() && self.visible {
             self.visible = false;
@@ -230,12 +239,27 @@ impl InspectorPanel {
         // 1. Capture snapshot + selected element data
         self.snapshot = Some(tree.snapshot());
 
-        if let Some(id) = inspector.selected() {
-            let current = self.selected_node.get();
-            if current != Some(id.0) {
-                self.selected_node.set(Some(id.0));
+        // Bidirectional selection sync:
+        // - If the panel's selection changed (user clicked tree), push to Inspector
+        // - If the Inspector's selection changed (user clicked app), pull to panel
+        let panel_sel = self.selected_node.get();
+        let inspector_sel = inspector.selected().map(|id| id.0);
+
+        if panel_sel != self.last_synced_selection && panel_sel != inspector_sel {
+            // Panel selection changed — push to Inspector
+            match panel_sel {
+                Some(id) => inspector.select(ViewId(id)),
+                None => inspector.clear_selection(),
             }
+            self.last_synced_selection = panel_sel;
+        } else if inspector_sel != self.last_synced_selection {
+            // Inspector selection changed — pull to panel
+            self.selected_node.set(inspector_sel);
+            self.last_synced_selection = inspector_sel;
         }
+
+        // Read hover state from Inspector for tree highlighting
+        self.hovered_node = inspector.hovered().map(|id| id.0);
 
         if let Some(node_id) = self.selected_node.get() {
             self.selected_data = inspector.inspect(ViewId(node_id), tree);
@@ -545,6 +569,11 @@ impl InspectorPanel {
                     format!("{}: {}", info.type_badge, info.display_label)
                 }
             });
+
+        // Show which element the mouse is hovering in the app
+        if let Some(hovered_id) = self.hovered_node {
+            builder = builder.highlighted(hovered_id);
+        }
 
         if self.dark_mode {
             builder = builder.dark();
