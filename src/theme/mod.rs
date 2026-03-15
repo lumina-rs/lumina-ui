@@ -2196,6 +2196,10 @@ pub trait Theme {
         None
     }
 
+    /// Sets widget icons on this theme. Override in theme implementations
+    /// that store icons. The default is a no-op.
+    fn set_widget_icons(&mut self, _icons: crate::icons::WidgetIcons) {}
+
     // =========================================================================
     // Platform Abstractions (with defaults)
     // =========================================================================
@@ -3030,6 +3034,10 @@ impl Theme for DefaultTheme {
 
     fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
         self.widget_icons
+    }
+
+    fn set_widget_icons(&mut self, icons: crate::icons::WidgetIcons) {
+        self.widget_icons = Some(icons);
     }
 
     fn interaction_feedback(&self) -> InteractionFeedback {

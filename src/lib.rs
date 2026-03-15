@@ -95,7 +95,7 @@ pub use theme::ContextMenuTheme;
 
 // Layout helpers
 pub mod layout;
-pub use layout::{vstack, hstack, zstack, spacer, divider, label, VStack, HStack, ZStack, Spacer, Divider, Label as LabelView};
+pub use layout::{vstack, hstack, zstack, spacer, divider, label, section, field, VStack, HStack, ZStack, Spacer, Divider, Label as LabelView};
 
 // Built-in SVG icons for widget chrome
 pub mod icons;

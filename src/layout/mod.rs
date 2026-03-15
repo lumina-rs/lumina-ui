@@ -22,7 +22,9 @@
 //! ]).padding(16.0).gap(12.0);
 //! ```
 
-use lumina::{AlignItems, Color, FlexDirection, JustifyContent, Style, TextOverflow, View};
+use lumina::{AlignItems, Color, FlexDirection, FontWeight, JustifyContent, Style, TextOverflow, View};
+
+use crate::theme::ThemeContext;
 
 // =============================================================================
 // Stack Builders
@@ -400,6 +402,7 @@ pub struct Label {
     centered: bool,
     overflow: TextOverflow,
     font_family: Option<String>,
+    weight: Option<FontWeight>,
 }
 
 impl Label {
@@ -413,6 +416,7 @@ impl Label {
             centered: false,
             overflow: TextOverflow::Clip,
             font_family: None,
+            weight: None,
         }
     }
 
@@ -479,6 +483,57 @@ impl Label {
         self
     }
 
+    /// Sets the font weight.
+    pub fn weight(mut self, weight: FontWeight) -> Self {
+        self.weight = Some(weight);
+        self
+    }
+
+    /// Page title style (22px, theme text color, heading weight).
+    pub fn title(self) -> Self {
+        let theme = ThemeContext::current_theme();
+        let ts = theme.type_scale();
+        self.font_size(22.0)
+            .color(theme.colors().text)
+            .weight(weight_from_u16(ts.heading_weight))
+    }
+
+    /// Section heading style (16px, theme text color, heading weight).
+    pub fn heading(self) -> Self {
+        let theme = ThemeContext::current_theme();
+        let ts = theme.type_scale();
+        self.font_size(16.0)
+            .color(theme.colors().text)
+            .weight(weight_from_u16(ts.heading_weight))
+    }
+
+    /// Subheading style (14px, theme text color, medium weight).
+    pub fn subheading(self) -> Self {
+        let theme = ThemeContext::current_theme();
+        let ts = theme.type_scale();
+        self.font_size(14.0)
+            .color(theme.colors().text)
+            .weight(weight_from_u16(ts.label_weight))
+    }
+
+    /// Body text style (14px, theme text color, body weight).
+    pub fn body(self) -> Self {
+        let theme = ThemeContext::current_theme();
+        let ts = theme.type_scale();
+        self.font_size(14.0)
+            .color(theme.colors().text)
+            .weight(weight_from_u16(ts.body_weight))
+    }
+
+    /// Caption/description style (12px, theme secondary text color, body weight).
+    pub fn caption(self) -> Self {
+        let theme = ThemeContext::current_theme();
+        let ts = theme.type_scale();
+        self.font_size(12.0)
+            .color(theme.colors().text_secondary)
+            .weight(weight_from_u16(ts.body_weight))
+    }
+
     /// Builds the label as a View.
     pub fn build(self) -> View {
         // Default line height to 1.2x font size for tight layout
@@ -498,11 +553,29 @@ impl Label {
             view = view.text_color(color);
         }
 
+        if let Some(weight) = self.weight {
+            view = view.text_weight(weight);
+        }
+
         if self.centered {
             view = view.text_centered();
         }
 
         view
+    }
+}
+
+/// Converts a numeric font weight (100–900) to a [`FontWeight`] variant.
+fn weight_from_u16(w: u16) -> FontWeight {
+    match w {
+        0..=150 => FontWeight::Thin,
+        151..=250 => FontWeight::ExtraLight,
+        251..=350 => FontWeight::Light,
+        351..=450 => FontWeight::Normal,
+        451..=550 => FontWeight::Medium,
+        551..=650 => FontWeight::SemiBold,
+        651..=750 => FontWeight::Bold,
+        _ => FontWeight::Bold,
     }
 }
 
@@ -528,6 +601,29 @@ impl From<Label> for View {
 /// ```
 pub fn label(text: impl Into<String>) -> Label {
     Label::new(text)
+}
+
+/// Creates a section heading label.
+///
+/// Equivalent to `label(title).heading()`.
+pub fn section(title: impl Into<String>) -> Label {
+    label(title).heading()
+}
+
+/// Creates a form field with a caption label above the content.
+///
+/// # Example
+///
+/// ```ignore
+/// field("Temperature:", slider(&temp, 0.0..=100.0))
+/// ```
+pub fn field(label_text: impl Into<String>, content: impl Into<View>) -> View {
+    vstack([
+        label(label_text).caption().into(),
+        content.into(),
+    ])
+    .gap(4.0)
+    .build()
 }
 
 /// Creates a vertical stack layout.
