@@ -10,7 +10,7 @@ This plan eliminates that friction in three tiers, ordered by impact.
 
 The highest-impact changes. These remove ~300 lines of ceremony from every Lumina app.
 
-### 1.1 App Runner
+### 1.1 App Runner ✅
 
 **Problem.** Every Lumina app manually implements `ApplicationHandler`, creates a window, initializes a renderer, ticks animations, manages frame presentation, converts `wgpu::Color`, and calls `request_redraw()`. The `widgets_demo` spends 190 lines on this — identical boilerplate in every app.
 
@@ -75,7 +75,7 @@ fn main() {
 - The runner owns the `Engine`, `Renderer`, `ViewTree`, and runs the event loop
 - Feature-gated `inspector` and `devtools` integration with sensible defaults (F12 for inspector)
 
-### 1.2 Automatic Rebuild on Signal Change
+### 1.2 Automatic Rebuild on Signal Change ✅
 
 **Problem.** The `widgets_demo` has a 95-line `check_state_changes()` method that manually reads every signal, bit-packs values into integers, stores them in thread-local statics, and compares frame-to-frame to decide whether to rebuild. This is the antithesis of having a reactive signal system. Every new signal requires updating this method.
 
@@ -105,7 +105,7 @@ Option B is simpler and probably sufficient — the build function is fast (it p
 - For the form-controls spinner/cursor-blink case: provide `cx.request_continuous_rebuild()` or have the spinner widget set the dirty flag each frame
 - This eliminates `check_state_changes()` entirely
 
-### 1.3 Toggle Animation Sync
+### 1.3 Toggle Animation Sync ⏳
 
 **Problem.** After building the UI, the user must manually sync toggle knob animation state:
 
@@ -354,7 +354,7 @@ fn theme(&self) -> Box<dyn Theme> {
 
 **Implementation:** Add `fn set_widget_icons(&mut self, icons: WidgetIcons)` to the `Theme` trait (with a default no-op for themes that don't use icons). This eliminates the combinatorial explosion.
 
-### 3.2 Color Constants
+### 3.2 Color Constants ⏳
 
 **Problem.** Colors in user code are verbose:
 
@@ -371,7 +371,7 @@ Color::hex(0xFF3333)
 
 **Scope:** This belongs in lumina (the `Color` type lives there), not lumina-ui. Note it here as a dependency.
 
-### 3.3 Keyboard Shortcut Registration
+### 3.3 Keyboard Shortcut Registration ✅
 
 **Problem.** The demo has 40 lines of keyboard dispatch with manual IME focus checking:
 
@@ -397,7 +397,7 @@ cx.shortcut(KeyCode::Escape, || cx.quit());
 
 The runner handles IME focus checking — shortcuts are suppressed when a text widget has focus.
 
-### 3.4 AppRunner Continuous Rebuild Opt-in
+### 3.4 AppRunner Continuous Rebuild Opt-in ✅
 
 **Problem.** The form controls tab needs continuous rebuilds for spinner animation and cursor blink. Currently this is a special case in `check_state_changes()`:
 
