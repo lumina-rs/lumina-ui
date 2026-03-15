@@ -137,6 +137,8 @@ struct App {
     inspector: Inspector,
     #[cfg(feature = "inspector")]
     inspector_panel: InspectorPanel,
+    #[cfg(feature = "inspector")]
+    cursor_pos: (f32, f32),
 
     // Rebuild tracking
     start_time: Instant,
@@ -205,6 +207,8 @@ impl App {
             inspector: Inspector::new(),
             #[cfg(feature = "inspector")]
             inspector_panel: InspectorPanel::new(),
+            #[cfg(feature = "inspector")]
+            cursor_pos: (0.0, 0.0),
 
             start_time: Instant::now(),
             needs_rebuild: false,
@@ -1521,6 +1525,14 @@ impl ApplicationHandler for App {
                 #[cfg(feature = "inspector")]
                 if matches!(event.physical_key, PhysicalKey::Code(KeyCode::F12)) {
                     self.inspector_panel.toggle();
+                    if self.inspector_panel.is_visible() {
+                        self.inspector.enable();
+                        // Disable info/badge panels — the Tier 2 panel handles display
+                        self.inspector.config_mut().show_info_panel = false;
+                        self.inspector.config_mut().show_badge = false;
+                    } else {
+                        self.inspector.disable();
+                    }
                     self.needs_rebuild = true;
                     return;
                 }
@@ -1568,6 +1580,43 @@ impl ApplicationHandler for App {
                         self.active_tab.set(7);
                     }
                     _ => {}
+                }
+            }
+
+            // Inspector: track cursor position for hover highlights
+            #[cfg(feature = "inspector")]
+            WindowEvent::CursorMoved { position, .. } => {
+                if self.inspector_panel.is_visible() {
+                    if let Some(renderer) = &self.renderer {
+                        let (x, y) = renderer.to_logical(position.x as f32, position.y as f32);
+                        self.cursor_pos = (x, y);
+                        if let Some(tree) = &self.view_tree {
+                            self.inspector.update_hover(x, y, tree);
+                        }
+                    }
+                }
+            }
+
+            // Inspector: click in app area selects the hovered element
+            #[cfg(feature = "inspector")]
+            WindowEvent::MouseInput { state, button, .. } => {
+                if state.is_pressed()
+                    && button == winit::event::MouseButton::Left
+                    && self.inspector_panel.is_visible()
+                    && self.inspector.hovered().is_some()
+                {
+                    // Only select if cursor is outside the panel area
+                    let panel_x = if let Some(tree) = &self.view_tree {
+                        let vw = tree.cached_bounds().map(|b| b.width).unwrap_or(900.0);
+                        vw - self.inspector_panel.width()
+                    } else {
+                        f32::MAX
+                    };
+                    if self.cursor_pos.0 < panel_x {
+                        if let Some(tree) = &self.view_tree {
+                            self.inspector.handle_click(tree);
+                        }
+                    }
                 }
             }
 
@@ -1622,9 +1671,24 @@ impl ApplicationHandler for App {
 
                 let time = self.start_time.elapsed().as_secs_f32();
 
+                // Render Inspector highlight overlay (bounds/padding/margin quads)
+                #[cfg(feature = "inspector")]
+                let inspector_quads = if self.inspector.is_enabled() {
+                    self.inspector.render(tree)
+                } else {
+                    Vec::new()
+                };
+
                 let result = renderer
                     .frame(clear_color, time)
-                    .map(|frame| frame.animated_view_tree(tree).present());
+                    .map(|mut frame| {
+                        frame = frame.animated_view_tree(tree);
+                        #[cfg(feature = "inspector")]
+                        if !inspector_quads.is_empty() {
+                            frame = frame.quads(&inspector_quads);
+                        }
+                        frame.present()
+                    });
 
                 match result {
                     Ok(Ok(_)) => {}
