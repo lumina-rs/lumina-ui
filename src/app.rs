@@ -229,6 +229,11 @@ impl RunnerState {
                 Err(e) => eprintln!("Failed to create ViewTree: {e}"),
             }
         }
+
+        // Run post-build animation sync (e.g., toggle knob positions)
+        if let Some(renderer) = &mut self.renderer {
+            crate::run_post_build(renderer.interaction_state_mut());
+        }
     }
 }
 

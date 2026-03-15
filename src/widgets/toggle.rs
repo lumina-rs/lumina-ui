@@ -407,6 +407,14 @@ impl Toggle {
             container = container.child(indicator);
         }
 
+        // Register animation sync so the runner handles knob position
+        // automatically — users never need to call set_selected() manually.
+        let knob_key = toggle_knob_key(&self.label);
+        let sig = self.enabled.clone();
+        crate::register_post_build(move |ctx| {
+            ctx.set_selected(knob_key.clone(), sig.get_untracked());
+        });
+
         container
     }
 }
@@ -430,15 +438,9 @@ impl From<Toggle> for View {
 ///
 /// # Animation
 ///
-/// To animate the knob between on/off positions, sync the toggle's selected
-/// state in your render loop:
-///
-/// ```ignore
-/// renderer.interaction_state_mut().set_selected(
-///     toggle_knob_key("Dark mode"),
-///     dark_mode.get(),
-/// );
-/// ```
+/// The toggle automatically registers its knob animation state during
+/// `build()`. When using the app runner, knob position is synced each
+/// frame — no manual `set_selected()` calls are needed.
 ///
 /// # Example
 ///

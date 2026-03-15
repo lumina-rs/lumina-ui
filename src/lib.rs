@@ -198,6 +198,37 @@ pub fn current_timer() -> Option<TimerHandle> {
     AMBIENT_TIMER.with(|cell| cell.borrow().clone())
 }
 
+// ---------------------------------------------------------------------------
+// Post-build animation sync callbacks
+// ---------------------------------------------------------------------------
+
+type AnimSyncFn = Box<dyn Fn(&mut lumina::InteractionContext)>;
+
+thread_local! {
+    static POST_BUILD_CALLBACKS: RefCell<Vec<AnimSyncFn>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Registers a callback to run after each UI rebuild.
+///
+/// Widgets call this during `build()` to sync animation state (e.g., toggle
+/// knob position) without leaking internal keys into user code.
+pub fn register_post_build(f: impl Fn(&mut lumina::InteractionContext) + 'static) {
+    POST_BUILD_CALLBACKS.with(|cbs| {
+        cbs.borrow_mut().push(Box::new(f));
+    });
+}
+
+/// Runs all registered post-build callbacks, then clears them.
+///
+/// Called by the app runner after `set_root()`.
+pub fn run_post_build(ctx: &mut lumina::InteractionContext) {
+    POST_BUILD_CALLBACKS.with(|cbs| {
+        for cb in cbs.borrow().iter() {
+            cb(ctx);
+        }
+    });
+}
+
 /// Library version
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
