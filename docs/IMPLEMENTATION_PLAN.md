@@ -494,30 +494,7 @@ lumina-ui integration:
 - [ ] `DropZone` builder — wraps a view with drop target registration + visual feedback (border highlight, background tint)
 - [ ] Theme support: `DragTheme` (preview opacity, drop highlight color, invalid indicator color)
 
-## Phase 5: UI Builder — `lumina-builder` (separate crate)
-**Status**: Planned
-**Repo**: `<workspace>/lumina-builder`
-**Goal**: Ship the flagship application — a visual UI builder built entirely with Lumina UI.
-
-The builder is a **separate application crate** (`lumina-builder`), not part of the lumina-ui widget library. It depends on `lumina` and `lumina-ui` but contains no general-purpose widget code. This keeps lumina-ui focused as a lean toolkit while the builder owns all editor-specific infrastructure.
-
-### Builder Infrastructure (Phase 5a)
-- [ ] **UI Description Format**: Serializable representation of a View tree (JSON/RON), round-trips to Lumina UI views
-- [ ] **Property Inspector**: Typed property editors bound to the description format (color, number, enum, text, spacing)
-- [ ] **Canvas**: Pannable/zoomable workspace for placing and arranging widgets
-- [ ] **Code Export**: Template-based Rust code generation from the UI description
-
-### Builder Application (Phase 5b)
-- [ ] **Workspace**: Split-pane layout — widget palette, canvas, property inspector, tree view
-- [ ] **Widget Palette**: Drag widgets from sidebar onto canvas
-- [ ] **Live Preview**: Real-time rendering of the UI being designed (it IS Lumina UI rendering)
-- [ ] **Debug Overlay Integration**: Toggle Lumina's animation curves, layout bounds, frame timing, accessibility tree
-- [ ] **Save/Load**: Local project files using the UI description format
-- [ ] **Code Export**: Generate clean, idiomatic Lumina UI Rust code from any design
-- [ ] **Theme Switching**: Preview designs in Frosted/Obsidian/custom themes
-- [ ] **Self-hosting**: The builder's own UI is defined in its description format and editable within itself
-
-## Phase 6: Polish & Ecosystem
+## Phase 5: Polish & Ecosystem
 **Status**: Planned
 
 - [ ] **Theme Presets**: Material Design 3, High Contrast (WCAG AAA)
