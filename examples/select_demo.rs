@@ -102,6 +102,7 @@ fn build_slider_row(
         .with_style(|s| s.width(160.0));
 
     let s = slider(signal)
+        .key(name)
         .range(min, max)
         .build()
         .with_style(|s| s.width(200.0));

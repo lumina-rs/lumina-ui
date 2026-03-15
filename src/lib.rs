@@ -232,7 +232,8 @@ pub fn reset_build_ids() {
 /// Called by the app runner after `set_root()`.
 pub fn run_post_build(ctx: &mut lumina::InteractionContext) {
     POST_BUILD_CALLBACKS.with(|cbs| {
-        for cb in cbs.borrow().iter() {
+        let callbacks: Vec<_> = cbs.borrow_mut().drain(..).collect();
+        for cb in &callbacks {
             cb(ctx);
         }
     });
