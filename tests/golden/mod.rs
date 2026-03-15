@@ -35,7 +35,7 @@ use lumina::layout::ViewTree;
 use lumina::testing::{ComparisonResult, GoldenTest, GoldenTestError};
 use lumina::View;
 
-use lumina_ui::theme::{FrostedTheme, ThemeContext};
+use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
 
 /// Combined error type for widget test operations.
 #[derive(Debug)]
@@ -124,7 +124,7 @@ impl WidgetTestHarness {
                 Box::new(FrostedTheme::new())
             }
         };
-        ThemeContext::set_current(ThemeContext::from_boxed(theme));
+        ThemeContext::set_current(ThemeContext::from_boxed(theme, Box::new(ObsidianTheme::new())));
 
         let create_if_missing = should_update_golden();
         let golden = GoldenTest::new(golden_dir)

@@ -28,7 +28,7 @@ use lumina::{AlignItems, Color, CursorStyle, Position, Style, StyleOverride, Tra
 use lumina::Role;
 
 use crate::theme::{
-    ControlShape, FocusIndicatorStyle, InteractionFeedback, ObsidianTheme, Theme, ThemeContext,
+    ControlShape, FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext,
 };
 
 // =============================================================================
@@ -142,7 +142,7 @@ impl Checkbox {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = CheckboxThemeColors::from_theme(&ObsidianTheme::new());
+        self.colors = CheckboxThemeColors::from_theme(&*ThemeContext::current_dark());
         self
     }
 

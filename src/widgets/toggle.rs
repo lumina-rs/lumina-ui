@@ -38,7 +38,7 @@ use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverr
 use lumina::Role;
 
 use crate::theme::{
-    FocusIndicatorStyle, InteractionFeedback, ObsidianTheme, Theme, ThemeContext,
+    FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext,
 };
 
 // =============================================================================
@@ -185,7 +185,7 @@ impl Toggle {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = ToggleThemeColors::from_theme(&ObsidianTheme::new());
+        self.colors = ToggleThemeColors::from_theme(&*ThemeContext::current_dark());
         self
     }
 

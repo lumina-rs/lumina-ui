@@ -36,7 +36,7 @@ use lumina::{
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
-use crate::theme::{ObsidianTheme, Theme, ThemeContext};
+use crate::theme::{Theme, ThemeContext};
 use crate::widgets::icon::{icon, IconSource};
 use crate::widgets::list::{
     scrollbar_view, ScrollbarConfig, ScrollbarState, ScrollState, SelectionState,
@@ -247,9 +247,9 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        let dark = ObsidianTheme::new();
-        self.colors = TableThemeColors::from_theme(&dark);
-        self.scrollbar_config = ScrollbarConfig::from_theme(&dark);
+        let dark = ThemeContext::current_dark();
+        self.colors = TableThemeColors::from_theme(&*dark);
+        self.scrollbar_config = ScrollbarConfig::from_theme(&*dark);
         self
     }
 

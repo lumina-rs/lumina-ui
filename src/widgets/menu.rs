@@ -33,7 +33,7 @@ use lumina::{
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
-use crate::theme::{ObsidianTheme, Theme, ThemeContext};
+use crate::theme::{Theme, ThemeContext};
 use crate::widgets::icon::{icon, IconSource};
 
 #[cfg(feature = "overlays")]
@@ -702,7 +702,7 @@ impl Menu {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = MenuThemeColors::from_theme(&ObsidianTheme::new());
+        self.colors = MenuThemeColors::from_theme(&*ThemeContext::current_dark());
         self
     }
 
@@ -1589,7 +1589,7 @@ impl MenuBar {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = MenuBarThemeColors::from_theme(&ObsidianTheme::new());
+        self.colors = MenuBarThemeColors::from_theme(&*ThemeContext::current_dark());
         self
     }
 
@@ -2011,7 +2011,7 @@ impl ContextMenu {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(self) -> Self {
-        self.theme(&ObsidianTheme::new())
+        self.theme(&*ThemeContext::current_dark())
     }
 
     /// Sets the preferred placement relative to the click position (default: BottomStart).

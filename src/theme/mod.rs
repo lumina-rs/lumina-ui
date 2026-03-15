@@ -90,9 +90,10 @@ pub fn system_font_family() -> &'static str {
 
 /// Reactive theme provider for runtime theme switching.
 ///
-/// Wraps a [`Signal`] holding the current theme, enabling widgets to
-/// reactively update when the theme changes. Use inside a Lumina `Effect`
-/// to automatically rebuild UI when the theme is switched.
+/// Stores a light/dark theme pair and an active theme signal. When the
+/// color scheme changes, the active theme switches to the appropriate
+/// pair member. Widget `.dark()` / `.light()` methods resolve against
+/// this pair, so custom themes are respected everywhere.
 ///
 /// # Example
 ///
@@ -100,7 +101,7 @@ pub fn system_font_family() -> &'static str {
 /// use lumina_ui::theme::{ThemeContext, FrostedTheme, ObsidianTheme};
 /// use lumina::{Signal, Effect};
 ///
-/// let ctx = ThemeContext::new(FrostedTheme::new());
+/// let ctx = ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new());
 ///
 /// // Build UI reactively — re-runs when theme changes
 /// let effect = Effect::new({
@@ -113,28 +114,38 @@ pub fn system_font_family() -> &'static str {
 /// });
 ///
 /// // Switch to dark mode — effect re-runs automatically
-/// ctx.set(ObsidianTheme::new());
+/// ctx.apply_color_scheme(ColorScheme::Dark);
 /// ```
 #[derive(Clone)]
 pub struct ThemeContext {
+    light: Rc<dyn Theme>,
+    dark: Rc<dyn Theme>,
     signal: Signal<Rc<dyn Theme>>,
     /// Tracks the last applied color scheme to avoid redundant theme switches.
     scheme: Signal<Option<ColorScheme>>,
 }
 
 impl ThemeContext {
-    /// Creates a new theme context with the given initial theme.
-    pub fn new(theme: impl Theme + 'static) -> Self {
+    /// Creates a new theme context with a light/dark pair, defaulting to the light variant.
+    pub fn new(light: impl Theme + 'static, dark: impl Theme + 'static) -> Self {
+        let light = Rc::new(light) as Rc<dyn Theme>;
+        let dark = Rc::new(dark) as Rc<dyn Theme>;
         Self {
-            signal: Signal::new(Rc::new(theme) as Rc<dyn Theme>),
+            signal: Signal::new(light.clone()),
+            light,
+            dark,
             scheme: Signal::new(None),
         }
     }
 
-    /// Creates a theme context from a boxed theme.
-    pub fn from_boxed(theme: Box<dyn Theme>) -> Self {
+    /// Creates a theme context from boxed light/dark themes.
+    pub fn from_boxed(light: Box<dyn Theme>, dark: Box<dyn Theme>) -> Self {
+        let light: Rc<dyn Theme> = Rc::from(light);
+        let dark: Rc<dyn Theme> = Rc::from(dark);
         Self {
-            signal: Signal::new(Rc::from(theme)),
+            signal: Signal::new(light.clone()),
+            light,
+            dark,
             scheme: Signal::new(None),
         }
     }
@@ -160,23 +171,27 @@ impl ThemeContext {
 
     /// Creates a theme context from an explicit color scheme.
     ///
-    /// Maps `Light` → [`FrostedTheme`], `Dark` → [`ObsidianTheme`].
+    /// Uses [`FrostedTheme`] / [`ObsidianTheme`] as the light/dark pair.
     pub fn from_color_scheme(scheme: ColorScheme) -> Self {
-        let theme: Rc<dyn Theme> = match scheme {
-            ColorScheme::Light => Rc::new(FrostedTheme::new()),
-            ColorScheme::Dark => Rc::new(ObsidianTheme::new()),
+        let light = Rc::new(FrostedTheme::new()) as Rc<dyn Theme>;
+        let dark = Rc::new(ObsidianTheme::new()) as Rc<dyn Theme>;
+        let active = match scheme {
+            ColorScheme::Light => light.clone(),
+            ColorScheme::Dark => dark.clone(),
         };
         Self {
-            signal: Signal::new(theme),
+            signal: Signal::new(active),
+            light,
+            dark,
             scheme: Signal::new(Some(scheme)),
         }
     }
 
-    /// Switches the theme to match the given color scheme.
+    /// Switches the active theme to match the given color scheme.
     ///
-    /// Call this when `Renderer::color_scheme()` changes (e.g., after
-    /// handling `WindowEvent::ThemeChanged`). Only updates the signal
-    /// if the scheme actually changed, avoiding unnecessary reactive updates.
+    /// Uses the stored light/dark pair — if you registered custom themes,
+    /// those are what get activated. Only updates the signal if the scheme
+    /// actually changed, avoiding unnecessary reactive updates.
     ///
     /// # Example
     ///
@@ -191,15 +206,16 @@ impl ThemeContext {
         tracing::info!(?scheme, "theme: color scheme changed");
         self.scheme.set(Some(scheme));
         match scheme {
-            ColorScheme::Light => self.set(FrostedTheme::new()),
-            ColorScheme::Dark => self.set(ObsidianTheme::new()),
+            ColorScheme::Light => self.signal.set_unchecked(self.light.clone()),
+            ColorScheme::Dark => self.signal.set_unchecked(self.dark.clone()),
         }
     }
 
-    /// Returns the current theme, tracking this read for reactive updates.
+    /// Returns the active theme, tracking this read for reactive updates.
     ///
     /// When called inside an `Effect`, the effect will re-run when the
-    /// theme is changed via [`set()`](Self::set).
+    /// theme is changed via [`apply_color_scheme()`](Self::apply_color_scheme)
+    /// or [`set()`](Self::set).
     ///
     /// # Usage with widgets
     ///
@@ -211,14 +227,28 @@ impl ThemeContext {
         self.signal.get()
     }
 
-    /// Returns the current theme without tracking dependencies.
+    /// Returns the active theme without tracking dependencies.
     ///
     /// Use in event handlers where you don't want to create a reactive dependency.
     pub fn get_untracked(&self) -> Rc<dyn Theme> {
         self.signal.get_untracked()
     }
 
-    /// Switches to a new theme, notifying all reactive observers.
+    /// Returns the light theme from this context's pair.
+    pub fn light_theme(&self) -> Rc<dyn Theme> {
+        self.light.clone()
+    }
+
+    /// Returns the dark theme from this context's pair.
+    pub fn dark_theme(&self) -> Rc<dyn Theme> {
+        self.dark.clone()
+    }
+
+    /// Switches to a new theme directly, notifying all reactive observers.
+    ///
+    /// This overrides the active theme without changing the stored pair.
+    /// Use [`apply_color_scheme()`](Self::apply_color_scheme) to switch
+    /// between the light/dark pair instead.
     pub fn set(&self, theme: impl Theme + 'static) {
         self.signal.set_unchecked(Rc::new(theme) as Rc<dyn Theme>);
     }
@@ -251,8 +281,9 @@ impl ThemeContext {
     ///
     /// ```ignore
     /// let icons = WidgetIcons::load(&mut renderer, 16).unwrap();
-    /// let theme = FrostedTheme::new().with_widget_icons(icons);
-    /// ThemeContext::set_current(ThemeContext::new(theme));
+    /// let light = FrostedTheme::new().with_widget_icons(icons);
+    /// let dark = ObsidianTheme::new().with_widget_icons(icons);
+    /// ThemeContext::set_current(ThemeContext::new(light, dark));
     ///
     /// // All widgets now use this theme automatically:
     /// let view = select(&["A", "B"], &sig).build(); // SVG chevron, correct colors
@@ -275,6 +306,32 @@ impl ThemeContext {
             cell.borrow()
                 .as_ref()
                 .map(|ctx| ctx.get_untracked())
+                .unwrap_or_else(|| Rc::new(FrostedTheme::new()))
+        })
+    }
+
+    /// Returns the dark theme from the ambient context's pair.
+    ///
+    /// Falls back to [`ObsidianTheme`] if no ambient context is set.
+    /// Widget `.dark()` methods call this internally.
+    pub fn current_dark() -> Rc<dyn Theme> {
+        AMBIENT_THEME.with(|cell| {
+            cell.borrow()
+                .as_ref()
+                .map(|ctx| ctx.dark_theme())
+                .unwrap_or_else(|| Rc::new(ObsidianTheme::new()))
+        })
+    }
+
+    /// Returns the light theme from the ambient context's pair.
+    ///
+    /// Falls back to [`FrostedTheme`] if no ambient context is set.
+    /// Widget `.light()` methods call this internally.
+    pub fn current_light() -> Rc<dyn Theme> {
+        AMBIENT_THEME.with(|cell| {
+            cell.borrow()
+                .as_ref()
+                .map(|ctx| ctx.light_theme())
                 .unwrap_or_else(|| Rc::new(FrostedTheme::new()))
         })
     }
@@ -3165,7 +3222,7 @@ mod tests {
 
     #[test]
     fn theme_context_creates_with_theme() {
-        let ctx = ThemeContext::new(FrostedTheme::new());
+        let ctx = ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new());
         let theme = ctx.get();
         // Frosted theme background is light
         let bg = theme.colors().background;
@@ -3175,7 +3232,7 @@ mod tests {
 
     #[test]
     fn theme_context_switches_theme() {
-        let ctx = ThemeContext::new(FrostedTheme::new());
+        let ctx = ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new());
 
         // Start with light
         let light_bg = ctx.get().colors().background;
@@ -3192,7 +3249,7 @@ mod tests {
 
     #[test]
     fn theme_context_clone_shares_state() {
-        let ctx1 = ThemeContext::new(FrostedTheme::new());
+        let ctx1 = ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new());
         let ctx2 = ctx1.clone();
 
         // Switch via ctx1
@@ -3206,7 +3263,7 @@ mod tests {
 
     #[test]
     fn theme_context_get_untracked() {
-        let ctx = ThemeContext::new(DefaultTheme::new());
+        let ctx = ThemeContext::new(DefaultTheme::new(), ObsidianTheme::new());
         // get_untracked should return the same value as get
         let tracked = ctx.get();
         let untracked = ctx.get_untracked();
@@ -3216,7 +3273,7 @@ mod tests {
 
     #[test]
     fn theme_context_set_rc() {
-        let ctx = ThemeContext::new(FrostedTheme::new());
+        let ctx = ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new());
         let dark: Rc<dyn Theme> = Rc::new(ObsidianTheme::new());
         ctx.set_rc(dark);
 
@@ -3227,7 +3284,7 @@ mod tests {
 
     #[test]
     fn theme_context_debug() {
-        let ctx = ThemeContext::new(FrostedTheme::new());
+        let ctx = ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new());
         let debug = format!("{:?}", ctx);
         assert!(debug.contains("ThemeContext"));
     }
@@ -3235,7 +3292,7 @@ mod tests {
     #[test]
     fn theme_context_works_with_widgets() {
         // Demonstrate the ergonomics of using ThemeContext with widget builders
-        let ctx = ThemeContext::new(FrostedTheme::new());
+        let ctx = ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new());
         let theme = ctx.get();
 
         // Widget builders accept &dyn Theme, Rc<dyn Theme> derefs to &dyn Theme
@@ -3598,11 +3655,12 @@ mod tests {
 
     #[test]
     fn from_boxed_creates_working_context() {
-        let boxed: Box<dyn Theme> = Box::new(ObsidianTheme::new());
-        let ctx = ThemeContext::from_boxed(boxed);
+        let boxed_light: Box<dyn Theme> = Box::new(FrostedTheme::new());
+        let boxed_dark: Box<dyn Theme> = Box::new(ObsidianTheme::new());
+        let ctx = ThemeContext::from_boxed(boxed_light, boxed_dark);
         let theme = ctx.get();
         let bg_lum = relative_luminance(theme.colors().background);
-        assert!(bg_lum < 0.3, "Obsidian from_boxed should have dark background");
+        assert!(bg_lum > 0.5, "from_boxed should default to light theme");
     }
 
     #[test]
@@ -3618,7 +3676,7 @@ mod tests {
 
     #[test]
     fn set_current_then_current_theme_returns_it() {
-        let ctx = ThemeContext::new(ObsidianTheme::new());
+        let ctx = ThemeContext::new(ObsidianTheme::new(), ObsidianTheme::new());
         ThemeContext::set_current(ctx);
 
         let theme = ThemeContext::current_theme();
@@ -3631,14 +3689,154 @@ mod tests {
 
     #[test]
     fn set_current_overrides_previous() {
-        ThemeContext::set_current(ThemeContext::new(ObsidianTheme::new()));
-        ThemeContext::set_current(ThemeContext::new(FrostedTheme::new()));
+        ThemeContext::set_current(ThemeContext::new(ObsidianTheme::new(), ObsidianTheme::new()));
+        ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()));
 
         let theme = ThemeContext::current_theme();
         let bg_lum = relative_luminance(theme.colors().background);
         assert!(bg_lum > 0.5, "Second set_current should override the first");
 
         AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
+    }
+
+    // =========================================================================
+    // Theme pair tests
+    // =========================================================================
+
+    #[test]
+    fn current_dark_returns_obsidian_by_default() {
+        AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
+
+        let dark = ThemeContext::current_dark();
+        let bg_lum = relative_luminance(dark.colors().background);
+        assert!(bg_lum < 0.3, "Default current_dark should be Obsidian, got lum={bg_lum}");
+    }
+
+    #[test]
+    fn current_light_returns_frosted_by_default() {
+        AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
+
+        let light = ThemeContext::current_light();
+        let bg_lum = relative_luminance(light.colors().background);
+        assert!(bg_lum > 0.5, "Default current_light should be Frosted, got lum={bg_lum}");
+    }
+
+    #[test]
+    fn current_dark_resolves_from_ambient_pair() {
+        // Register DefaultTheme as both light and dark
+        let ctx = ThemeContext::new(DefaultTheme::new(), DefaultTheme::dark());
+        ThemeContext::set_current(ctx);
+
+        let dark = ThemeContext::current_dark();
+        // DefaultTheme::dark() has different colors than ObsidianTheme —
+        // verify we got DefaultTheme's dark, not ObsidianTheme
+        let dark_colors = dark.colors();
+        let obsidian = ObsidianTheme::new();
+        let obsidian_colors = obsidian.colors();
+        let default_dark = DefaultTheme::dark();
+        let default_dark_colors = default_dark.colors();
+
+        // DefaultTheme::dark() primary should match what we get from the pair
+        assert!(
+            (dark_colors.primary.r - default_dark_colors.primary.r).abs() < 0.01,
+            "current_dark should return the registered dark theme, not ObsidianTheme. \
+             Got primary.r={}, expected={}, obsidian={}",
+            dark_colors.primary.r,
+            default_dark_colors.primary.r,
+            obsidian_colors.primary.r,
+        );
+
+        AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
+    }
+
+    #[test]
+    fn current_light_resolves_from_ambient_pair() {
+        // Register DefaultTheme as the light variant
+        let ctx = ThemeContext::new(DefaultTheme::new(), ObsidianTheme::new());
+        ThemeContext::set_current(ctx);
+
+        let light = ThemeContext::current_light();
+        let light_colors = light.colors();
+        let default_theme = DefaultTheme::new();
+        let default_colors = default_theme.colors();
+
+        assert!(
+            (light_colors.primary.r - default_colors.primary.r).abs() < 0.01,
+            "current_light should return the registered light theme (DefaultTheme), not FrostedTheme",
+        );
+
+        AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
+    }
+
+    #[test]
+    fn apply_color_scheme_uses_stored_pair() {
+        let ctx = ThemeContext::new(DefaultTheme::new(), DefaultTheme::dark());
+
+        // Start with light (default)
+        let light_bg = ctx.get().colors().background;
+        let light_lum = relative_luminance(light_bg);
+        assert!(light_lum > 0.5, "Should start with light theme");
+
+        // Switch to dark — should use the stored DefaultTheme::dark(), not ObsidianTheme
+        ctx.apply_color_scheme(ColorScheme::Dark);
+        let active_dark = ctx.get();
+        let dark_bg = active_dark.colors().background;
+        let expected_dark = DefaultTheme::dark();
+        let default_dark_bg = expected_dark.colors().background;
+        assert!(
+            (dark_bg.r - default_dark_bg.r).abs() < 0.01
+                && (dark_bg.g - default_dark_bg.g).abs() < 0.01
+                && (dark_bg.b - default_dark_bg.b).abs() < 0.01,
+            "apply_color_scheme(Dark) should activate the stored dark theme, not ObsidianTheme",
+        );
+
+        // Switch back to light
+        ctx.apply_color_scheme(ColorScheme::Light);
+        let active_light = ctx.get();
+        let light_bg_2 = active_light.colors().background;
+        let expected_light = DefaultTheme::new();
+        let default_light_bg = expected_light.colors().background;
+        assert!(
+            (light_bg_2.r - default_light_bg.r).abs() < 0.01,
+            "apply_color_scheme(Light) should activate the stored light theme",
+        );
+    }
+
+    #[test]
+    fn apply_color_scheme_skips_redundant_switch() {
+        let ctx = ThemeContext::from_color_scheme(ColorScheme::Light);
+
+        let bg_before = ctx.get().colors().background;
+        // Apply same scheme again — should be a no-op
+        ctx.apply_color_scheme(ColorScheme::Light);
+        let bg_after = ctx.get().colors().background;
+
+        assert!(
+            (bg_before.r - bg_after.r).abs() < f32::EPSILON,
+            "Redundant apply_color_scheme should not change the theme",
+        );
+    }
+
+    #[test]
+    fn light_theme_and_dark_theme_accessors() {
+        let ctx = ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new());
+
+        let light_lum = relative_luminance(ctx.light_theme().colors().background);
+        let dark_lum = relative_luminance(ctx.dark_theme().colors().background);
+
+        assert!(light_lum > 0.5, "light_theme() should be light");
+        assert!(dark_lum < 0.3, "dark_theme() should be dark");
+    }
+
+    #[test]
+    fn from_color_scheme_dark_activates_dark() {
+        let ctx = ThemeContext::from_color_scheme(ColorScheme::Dark);
+        let bg_lum = relative_luminance(ctx.get().colors().background);
+        assert!(bg_lum < 0.3, "from_color_scheme(Dark) should activate dark theme");
+
+        // But pair should still have both
+        let light_lum = relative_luminance(ctx.light_theme().colors().background);
+        assert!(light_lum > 0.5, "light_theme() should still be available");
     }
 
     // =========================================================================

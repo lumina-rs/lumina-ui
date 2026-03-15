@@ -21,7 +21,7 @@ use lumina::{AlignItems, Color, CursorStyle, EventResult, PointerEvent, Position
 use lumina::Role;
 
 use crate::theme::{
-    FocusIndicatorStyle, InteractionFeedback, ObsidianTheme, SeparatorStyle, Theme, ThemeContext,
+    FocusIndicatorStyle, InteractionFeedback, SeparatorStyle, Theme, ThemeContext,
 };
 
 // =============================================================================
@@ -139,7 +139,7 @@ impl Tabs {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = TabsThemeColors::from_theme(&ObsidianTheme::new());
+        self.colors = TabsThemeColors::from_theme(&*ThemeContext::current_dark());
         self
     }
 

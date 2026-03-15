@@ -1342,7 +1342,8 @@ impl App {
     }
 
     fn rebuild_ui(&mut self) {
-        ThemeContext::set_current(ThemeContext::from_boxed(self.theme()));
+        let active = self.theme();
+        ThemeContext::set_current(ThemeContext::from_boxed(active, Box::new(ObsidianTheme::new())));
         let view = self.build_ui();
 
         if let Some(ref mut existing_tree) = self.view_tree {

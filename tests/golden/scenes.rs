@@ -761,10 +761,10 @@ pub fn dialog_input() -> View {
 
 /// Dialog in dark theme.
 pub fn dialog_dark() -> View {
-    use lumina_ui::theme::{ObsidianTheme, ThemeContext};
+    use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
     let dark = ObsidianTheme::new();
     // Set ambient theme so child widgets (buttons) inherit dark colors
-    ThemeContext::set_current(ThemeContext::new(dark.clone()));
+    ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), dark.clone()));
     let view = confirm_dialog("Dark Dialog", "This dialog uses the Obsidian (dark) theme.")
         .theme(&dark)
         .confirm_label("Accept")

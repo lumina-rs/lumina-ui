@@ -19,7 +19,7 @@ use lumina::{AlignItems, Color, CursorStyle, EventResult, JustifyContent, Pointe
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
-use crate::theme::{ControlPlacement, IconButtonMetrics, ObsidianTheme, Theme, ThemeContext};
+use crate::theme::{ControlPlacement, IconButtonMetrics, Theme, ThemeContext};
 use crate::widgets::icon::{icon, IconSource};
 
 // =============================================================================
@@ -183,7 +183,7 @@ impl Toast {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = ToastThemeColors::from_theme(&ObsidianTheme::new());
+        self.colors = ToastThemeColors::from_theme(&*ThemeContext::current_dark());
         self
     }
 

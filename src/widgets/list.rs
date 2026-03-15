@@ -2089,17 +2089,17 @@ where
 
     /// Uses dark theme.
     pub fn dark(mut self) -> Self {
-        let theme = crate::theme::ObsidianTheme::new();
-        self.colors = ListThemeColors::from_theme(&theme);
-        self.scrollbar_config = ScrollbarConfig::from_theme(&theme);
+        let theme = ThemeContext::current_dark();
+        self.colors = ListThemeColors::from_theme(&*theme);
+        self.scrollbar_config = ScrollbarConfig::from_theme(&*theme);
         self
     }
 
     /// Uses light theme.
     pub fn light(mut self) -> Self {
-        let theme = crate::theme::FrostedTheme::new();
-        self.colors = ListThemeColors::from_theme(&theme);
-        self.scrollbar_config = ScrollbarConfig::from_theme(&theme);
+        let theme = ThemeContext::current_light();
+        self.colors = ListThemeColors::from_theme(&*theme);
+        self.scrollbar_config = ScrollbarConfig::from_theme(&*theme);
         self
     }
 

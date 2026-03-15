@@ -238,7 +238,7 @@ impl TextArea {
 
     /// Applies the dark (Obsidian) theme.
     pub fn dark(self) -> Self {
-        self.theme(&crate::theme::ObsidianTheme::new())
+        self.theme(&*ThemeContext::current_dark())
     }
 
     /// Builds the text area into a [`View`].

@@ -24,7 +24,7 @@ use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverr
 use lumina::Role;
 
 use crate::theme::{
-    FocusIndicatorStyle, InteractionFeedback, ObsidianTheme, Theme, ThemeContext,
+    FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext,
 };
 
 // =============================================================================
@@ -138,7 +138,7 @@ impl RadioButton {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = RadioThemeColors::from_theme(&ObsidianTheme::new());
+        self.colors = RadioThemeColors::from_theme(&*ThemeContext::current_dark());
         self
     }
 
@@ -209,7 +209,7 @@ impl RadioGroup {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = RadioThemeColors::from_theme(&ObsidianTheme::new());
+        self.colors = RadioThemeColors::from_theme(&*ThemeContext::current_dark());
         self
     }
 

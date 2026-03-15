@@ -36,7 +36,7 @@ use lumina::{
 use lumina::Role;
 
 use crate::theme::{
-    ObsidianTheme, Theme, ThemeContext, ThumbMaterial, ThumbVisuals,
+    Theme, ThemeContext, ThumbMaterial, ThumbVisuals,
 };
 
 // =============================================================================
@@ -210,7 +210,7 @@ impl Slider {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.theme_data = SliderThemeData::from_theme(&ObsidianTheme::new());
+        self.theme_data = SliderThemeData::from_theme(&*ThemeContext::current_dark());
         self
     }
 

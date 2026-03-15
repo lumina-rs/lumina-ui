@@ -32,7 +32,7 @@ use lumina::{AlignItems, Color, CursorStyle, EventResult, PointerEvent, Signal, 
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
-use crate::theme::{ObsidianTheme, Theme, ThemeContext};
+use crate::theme::{Theme, ThemeContext};
 use crate::widgets::icon::{icon, IconSource};
 
 // =============================================================================
@@ -174,7 +174,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = TreeThemeColors::from_theme(&ObsidianTheme::new());
+        self.colors = TreeThemeColors::from_theme(&*ThemeContext::current_dark());
         self
     }
 
@@ -499,6 +499,7 @@ pub fn tree_view<T: Clone, F: Fn(&T, usize) -> View>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::ObsidianTheme;
 
     fn sample_tree() -> Vec<TreeNode<String>> {
         vec![

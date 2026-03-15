@@ -27,7 +27,7 @@ use lumina::{Color, Position, Shape, Style, View};
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{ObsidianTheme, SpinnerStyle, Theme, ThemeContext};
+use crate::theme::{SpinnerStyle, Theme, ThemeContext};
 
 // =============================================================================
 // Theme Colors Snapshot
@@ -103,7 +103,7 @@ impl ProgressBar {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = ProgressThemeColors::from_theme(&ObsidianTheme::new());
+        self.colors = ProgressThemeColors::from_theme(&*ThemeContext::current_dark());
         self
     }
 
@@ -202,7 +202,7 @@ impl Spinner {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = ProgressThemeColors::from_theme(&ObsidianTheme::new());
+        self.colors = ProgressThemeColors::from_theme(&*ThemeContext::current_dark());
         self
     }
 

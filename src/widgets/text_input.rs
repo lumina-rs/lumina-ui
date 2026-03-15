@@ -360,9 +360,7 @@ impl TextInput {
 
     /// Applies the dark (Obsidian) theme.
     pub fn dark(self) -> Self {
-        self.theme(
-            &crate::theme::ObsidianTheme::new(),
-        )
+        self.theme(&*ThemeContext::current_dark())
     }
 
     /// Adds a validation rule. Rules are checked in order; the first error wins.

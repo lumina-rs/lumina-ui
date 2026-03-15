@@ -28,7 +28,7 @@ use lumina::Role;
 
 use crate::overlay::Dropdown;
 use crate::icons::WidgetIcons;
-use crate::theme::{FocusIndicatorStyle, ObsidianTheme, Theme, ThemeContext};
+use crate::theme::{FocusIndicatorStyle, Theme, ThemeContext};
 use crate::widgets::icon::{icon, IconSource};
 
 use super::menu::{menu_item, Menu, MenuEntry, MenuThemeColors, NavState};
@@ -167,9 +167,9 @@ impl Select {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        let dark = ObsidianTheme::new();
-        self.trigger_colors = SelectTriggerColors::from_theme(&dark);
-        self.menu_colors = MenuThemeColors::from_theme(&dark);
+        let dark = ThemeContext::current_dark();
+        self.trigger_colors = SelectTriggerColors::from_theme(&*dark);
+        self.menu_colors = MenuThemeColors::from_theme(&*dark);
         self
     }
 

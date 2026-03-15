@@ -42,8 +42,7 @@ use lumina::{AlignItems, Color, CursorStyle, JustifyContent, Material, Position,
 use lumina::Role;
 
 use crate::theme::{
-    ControlShape, FocusIndicatorStyle, FrostedTheme, InteractionFeedback, ObsidianTheme, Theme,
-    ThemeContext,
+    ControlShape, FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext,
 };
 use crate::widgets::icon::{icon, IconSource};
 
@@ -299,9 +298,9 @@ impl Button {
 
     /// Uses the dark (Obsidian) theme for this button.
     ///
-    /// Convenience method equivalent to `.theme(&ObsidianTheme::new())`.
+    /// Convenience method equivalent to `.theme(&*ThemeContext::current_dark())`.
     pub fn dark(mut self) -> Self {
-        self.colors = ButtonThemeColors::from_theme(&ObsidianTheme::new());
+        self.colors = ButtonThemeColors::from_theme(&*ThemeContext::current_dark());
         self
     }
 
@@ -309,7 +308,7 @@ impl Button {
     ///
     /// This is the default, but can be used explicitly for clarity.
     pub fn light(mut self) -> Self {
-        self.colors = ButtonThemeColors::from_theme(&FrostedTheme::new());
+        self.colors = ButtonThemeColors::from_theme(&*ThemeContext::current_light());
         self
     }
 

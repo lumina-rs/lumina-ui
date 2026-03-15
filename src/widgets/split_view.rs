@@ -26,7 +26,7 @@ use lumina::{
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{ObsidianTheme, Theme, ThemeContext};
+use crate::theme::{Theme, ThemeContext};
 
 // =============================================================================
 // Split Direction
@@ -169,7 +169,7 @@ impl SplitView {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = SplitViewThemeColors::from_theme(&ObsidianTheme::new());
+        self.colors = SplitViewThemeColors::from_theme(&*ThemeContext::current_dark());
         self
     }
 

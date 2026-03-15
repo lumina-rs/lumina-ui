@@ -504,7 +504,7 @@ Both named themes support `with_accent(accent: Color)` which updates:
 Runtime theme switching via `Signal<Rc<dyn Theme>>`:
 
 ```rust
-let ctx = ThemeContext::new(FrostedTheme::new());
+let ctx = ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new());
 
 // Switch at runtime (reactive — widgets rebuild)
 ctx.set(ObsidianTheme::new());

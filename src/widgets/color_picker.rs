@@ -23,7 +23,7 @@ use lumina::{
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{ObsidianTheme, Theme, ThemeContext};
+use crate::theme::{Theme, ThemeContext};
 
 // =============================================================================
 // Constants
@@ -319,7 +319,7 @@ impl ColorPicker {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = ColorPickerThemeColors::from_theme(&ObsidianTheme::new());
+        self.colors = ColorPickerThemeColors::from_theme(&*ThemeContext::current_dark());
         self
     }
 
@@ -715,6 +715,7 @@ pub fn color_picker(color: Color) -> ColorPicker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::ObsidianTheme;
 
     // --- HSL tests ---
 
