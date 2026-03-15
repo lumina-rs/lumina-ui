@@ -55,7 +55,7 @@ mod color_picker;
 mod icon;
 mod image;
 mod list;
-mod menu;
+pub(crate) mod menu;
 mod panel;
 mod rich_label;
 mod scroll_view;

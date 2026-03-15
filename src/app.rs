@@ -209,6 +209,9 @@ impl RunnerState {
             None => return,
         };
 
+        // Reset per-build ID counters so overlay/menu keys are deterministic
+        crate::reset_build_ids();
+
         let cx = AppContext {
             window,
             start_time: self.start_time,
@@ -286,8 +289,8 @@ impl winit::application::ApplicationHandler for RunnerState {
 
         self.rebuild();
 
-        // Clear dirty flag so the initial build doesn't trigger an immediate
-        // second rebuild next frame.
+        // Clear dirty flag so the initial build doesn't trigger an
+        // immediate second rebuild next frame.
         let _ = take_needs_rebuild();
     }
 

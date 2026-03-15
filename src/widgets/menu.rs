@@ -42,12 +42,25 @@ use crate::overlay::{Alignment, Dropdown};
 #[cfg(feature = "overlays")]
 use std::sync::Arc;
 
-/// Generates a unique ID for menu-related keys.
+thread_local! {
+    static MENU_ID_COUNTER: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Generates a deterministic ID for menu-related keys.
+///
+/// Counter resets each build cycle via [`reset_menu_ids`].
 pub(crate) fn generate_menu_id(prefix: &str) -> String {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    let id = MENU_ID_COUNTER.with(|c| {
+        let v = c.get();
+        c.set(v + 1);
+        v
+    });
     format!("{}-{}", prefix, id)
+}
+
+/// Resets the menu ID counter for a new build cycle.
+pub(crate) fn reset_menu_ids() {
+    MENU_ID_COUNTER.with(|c| c.set(0));
 }
 
 // =============================================================================

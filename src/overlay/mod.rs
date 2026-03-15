@@ -45,7 +45,7 @@
 //! | [`Tooltip`] | Hover hints | None | No |
 //! | [`Dropdown`] | Anchored menus | None | Yes |
 mod components;
-mod registration;
+pub(crate) mod registration;
 mod resolver;
 mod types;
 

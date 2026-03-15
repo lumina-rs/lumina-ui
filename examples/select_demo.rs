@@ -9,26 +9,14 @@
 //! cargo run --example select_demo
 //! ```
 
-use std::sync::Arc;
-use std::time::Instant;
-
-use lumina::{
-    ColorScheme, Engine, Renderer, Signal, Style, View, ViewTree,
-};
+use lumina::{ColorScheme, Signal, Style, View};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{
     FrostedTheme, ListTheme, ObsidianTheme, SelectTheme, Theme, ThemeAnimation, ThemeColors,
-    ThemeRadii, ThemeSpacing,
+    ThemeContext, ThemeRadii, ThemeSpacing,
 };
 use lumina_ui::widgets::{button, select, slider, ButtonVariant};
-use lumina_ui::{frosted_palette, obsidian_palette};
-
-use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
-use winit::event::{ElementState, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::{KeyCode, PhysicalKey};
-use winit::window::{Window, WindowId};
+use winit::keyboard::KeyCode;
 
 // =============================================================================
 // Theme wrapper that overrides select/list fields from signals
@@ -96,471 +84,188 @@ impl Theme for DemoTheme {
 }
 
 // =============================================================================
-// Application
+// Helpers
 // =============================================================================
 
-struct App {
-    window: Option<Arc<Window>>,
-    renderer: Option<Renderer<'static>>,
-    engine: Engine,
-    view_tree: Option<ViewTree>,
+fn build_slider_row(
+    name: &str,
+    value_text: &str,
+    signal: &Signal<f32>,
+    min: f32,
+    max: f32,
+    tc: &ThemeColors,
+) -> View {
+    let lbl = label(name)
+        .font_size(13.0)
+        .color(tc.text)
+        .build()
+        .with_style(|s| s.width(160.0));
 
-    #[cfg(feature = "devtools")]
-    devtools: Option<lumina_devtools::DevToolsServer>,
+    let s = slider(signal)
+        .range(min, max)
+        .build()
+        .with_style(|s| s.width(200.0));
 
-    dark_mode: Signal<bool>,
-    manual_theme_override: Signal<bool>,
-    last_system_dark: bool,
-
-    // Select state
-    selected: Signal<Option<usize>>,
-    open: Signal<bool>,
-
-    // Theme knobs
-    menu_radius: Signal<f32>,
-    menu_border: Signal<f32>,
-    item_radius: Signal<f32>,
-    highlight_inset: Signal<f32>,
-
-    start_time: Instant,
-    needs_rebuild: bool,
-}
-
-impl App {
-    fn new() -> Self {
-        Self {
-            window: None,
-            renderer: None,
-            engine: Engine::new(240),
-            view_tree: None,
-
-            #[cfg(feature = "devtools")]
-            devtools: None,
-
-            dark_mode: Signal::new(ColorScheme::detect().is_dark()),
-            manual_theme_override: Signal::new(false),
-            last_system_dark: ColorScheme::detect().is_dark(),
-
-            selected: Signal::new(Some(1)),
-            open: Signal::new(false),
-
-            menu_radius: Signal::new(8.0),
-            menu_border: Signal::new(0.5),
-            item_radius: Signal::new(0.0),
-            highlight_inset: Signal::new(0.0),
-
-            start_time: Instant::now(),
-            needs_rebuild: false,
-        }
-    }
-
-    fn base_theme(&self) -> Box<dyn Theme> {
-        if self.dark_mode.get_untracked() {
-            Box::new(ObsidianTheme::new())
-        } else {
-            Box::new(FrostedTheme::new())
-        }
-    }
-
-    fn demo_theme(&self) -> DemoTheme {
-        DemoTheme::new(
-            self.base_theme(),
-            self.menu_radius.get_untracked(),
-            self.menu_border.get_untracked(),
-            self.item_radius.get_untracked(),
-            self.highlight_inset.get_untracked(),
-        )
-    }
-
-    fn build_ui(&self) -> View {
-        let theme = self.demo_theme();
-        let tc = theme.colors().clone();
-        let base = self.base_theme();
-
-        // Title
-        let title = label("Select Theme Playground")
-            .font_size(20.0)
-            .color(tc.text)
-            .build();
-
-        let dark = self.dark_mode.get_untracked();
-        let theme_btn_label = if dark { "Light Mode" } else { "Dark Mode" };
-        let theme_btn = button(theme_btn_label)
-            .variant(ButtonVariant::Ghost)
-            .theme(&*base)
-            .build()
-            .on_click({
-                let dark_mode = self.dark_mode.clone();
-                let manual = self.manual_theme_override.clone();
-                move || {
-                    dark_mode.update(|d| *d = !*d);
-                    manual.set(true);
-                }
-            });
-
-        let header = hstack([title, spacer().into(), theme_btn])
-            .build();
-
-        // The select widget
-        let select_widget = select(
-            &["Apple", "Banana", "Cherry", "Date", "Elderberry", "Fig"],
-            &self.selected,
-        )
-        .open_signal(&self.open)
-        .placeholder("Pick a fruit...")
-        .theme(&theme)
-        .build();
-
-        let select_section = vstack([
-            label("Dropdown").font_size(14.0).color(tc.text).build(),
-            select_widget,
-        ])
-        .gap(8.0)
-        .build();
-
-        // Controls
-        let controls_label = label("Theme Settings")
-            .font_size(16.0)
-            .color(tc.text)
-            .build();
-
-        let menu_radius_val = self.menu_radius.get_untracked();
-        let menu_radius_slider = self.build_slider_row(
-            "Menu Corner Radius",
-            &format!("{:.0}px", menu_radius_val),
-            &self.menu_radius,
-            0.0,
-            16.0,
-            &*base,
-            &tc,
-        );
-
-        let menu_border_val = self.menu_border.get_untracked();
-        let menu_border_slider = self.build_slider_row(
-            "Menu Border Width",
-            &format!("{:.1}px", menu_border_val),
-            &self.menu_border,
-            0.0,
-            3.0,
-            &*base,
-            &tc,
-        );
-
-        let item_radius_val = self.item_radius.get_untracked();
-        let item_radius_slider = self.build_slider_row(
-            "Item Radius",
-            &format!("{:.0}px", item_radius_val),
-            &self.item_radius,
-            0.0,
-            12.0,
-            &*base,
-            &tc,
-        );
-
-        let inset_val = self.highlight_inset.get_untracked();
-        let inset_slider = self.build_slider_row(
-            "Highlight Inset",
-            &format!("{:.0}px", inset_val),
-            &self.highlight_inset,
-            0.0,
-            12.0,
-            &*base,
-            &tc,
-        );
-
-        // Preset buttons
-        let presets_label = label("Presets")
-            .font_size(14.0)
-            .color(tc.text_secondary)
-            .build();
-
-        let preset_default = self.build_preset_button("Default", 8.0, 0.5, 0.0, 0.0, &*base);
-        let preset_sharp = self.build_preset_button("Sharp (XFCE)", 0.0, 1.0, 0.0, 0.0, &*base);
-        let preset_pill = self.build_preset_button("Pill Inset", 8.0, 0.5, 6.0, 4.0, &*base);
-        let preset_rounded = self.build_preset_button("Rounded Items", 12.0, 0.5, 4.0, 0.0, &*base);
-
-        let presets = hstack([preset_default, preset_sharp, preset_pill, preset_rounded])
-            .gap(8.0)
-            .build();
-
-        // Current values readout
-        let info = label(&format!(
-            "menu_corner_radius: {:.1}  menu_border_width: {:.1}  item_radius: {:.1}  highlight_inset: {:.1}",
-            menu_radius_val, menu_border_val, item_radius_val, inset_val
-        ))
-        .font_size(11.0)
+    let val = label(value_text)
+        .font_size(12.0)
         .color(tc.text_secondary)
-        .build();
+        .build()
+        .with_style(|s| s.width(60.0));
 
-        let controls = vstack([
-            controls_label,
-            menu_radius_slider,
-            menu_border_slider,
-            item_radius_slider,
-            inset_slider,
-            presets_label,
-            presets,
-            info,
-        ])
-        .gap(12.0)
-        .build();
-
-        // Main layout
-        let content = vstack([header, select_section, controls])
-            .gap(24.0)
-            .build();
-
-        View::new()
-            .style(
-                Style::new()
-                    .column()
-                    .padding(32.0)
-                    .background(tc.background),
-            )
-            .children(vec![content])
-    }
-
-    fn build_slider_row(
-        &self,
-        name: &str,
-        value_text: &str,
-        signal: &Signal<f32>,
-        min: f32,
-        max: f32,
-        theme: &dyn Theme,
-        tc: &ThemeColors,
-    ) -> View {
-        let lbl = label(name)
-            .font_size(13.0)
-            .color(tc.text)
-            .build()
-            .with_style(|s| s.width(160.0));
-
-        let s = slider(signal)
-            .range(min, max)
-            .theme(theme)
-            .build()
-            .with_style(|s| s.width(200.0));
-
-        let val = label(value_text)
-            .font_size(12.0)
-            .color(tc.text_secondary)
-            .build()
-            .with_style(|s| s.width(60.0));
-
-        hstack([lbl, s, val]).gap(12.0).build()
-    }
-
-    fn build_preset_button(
-        &self,
-        name: &str,
-        radius: f32,
-        border: f32,
-        item_r: f32,
-        inset: f32,
-        theme: &dyn Theme,
-    ) -> View {
-        let mr = self.menu_radius.clone();
-        let mb = self.menu_border.clone();
-        let ir = self.item_radius.clone();
-        let hi = self.highlight_inset.clone();
-
-        button(name)
-            .variant(ButtonVariant::Secondary)
-            .theme(theme)
-            .build()
-            .on_click(move || {
-                mr.set(radius);
-                mb.set(border);
-                ir.set(item_r);
-                hi.set(inset);
-            })
-    }
-
-    fn rebuild_ui(&mut self) {
-        let view = self.build_ui();
-
-        if let Some(ref mut existing_tree) = self.view_tree {
-            if let Err(e) = existing_tree.set_root(view) {
-                eprintln!("Failed to set root: {e}");
-                return;
-            }
-        } else {
-            let mut new_tree = match ViewTree::new(view) {
-                Ok(t) => t,
-                Err(e) => {
-                    eprintln!("Failed to create ViewTree: {e}");
-                    return;
-                }
-            };
-            new_tree.set_overlay_resolver(Some(Box::new(
-                lumina_ui::overlay::StandardResolver::new(),
-            )));
-            self.view_tree = Some(new_tree);
-        }
-
-        self.needs_rebuild = false;
-    }
-
-    fn check_state_changes(&mut self) {
-        let sel = self.selected.get_untracked();
-        let open = self.open.get_untracked();
-        let dark = self.dark_mode.get_untracked();
-        let mr = (self.menu_radius.get_untracked() * 10.0) as u32;
-        let mb = (self.menu_border.get_untracked() * 10.0) as u32;
-        let ir = (self.item_radius.get_untracked() * 10.0) as u32;
-        let hi = (self.highlight_inset.get_untracked() * 10.0) as u32;
-
-        use std::cell::Cell;
-        thread_local! {
-            static LAST: Cell<(Option<usize>, bool, bool, u32, u32, u32, u32)> =
-                Cell::new((None, false, false, 0, 0, 0, 0));
-        }
-
-        LAST.with(|last| {
-            let prev = last.get();
-            let curr = (sel, open, dark, mr, mb, ir, hi);
-            if prev != curr {
-                last.set(curr);
-                self.needs_rebuild = true;
-            }
-        });
-    }
+    hstack([lbl, s, val]).gap(12.0).build()
 }
 
-impl ApplicationHandler for App {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_some() {
-            return;
-        }
+fn build_preset_button(
+    name: &str,
+    radius: f32,
+    border: f32,
+    item_r: f32,
+    inset: f32,
+    mr: &Signal<f32>,
+    mb: &Signal<f32>,
+    ir: &Signal<f32>,
+    hi: &Signal<f32>,
+) -> View {
+    let mr = mr.clone();
+    let mb = mb.clone();
+    let ir = ir.clone();
+    let hi = hi.clone();
 
-        let (renderer, window) = pollster::block_on(Renderer::create_window(
-            Window::default_attributes()
-                .with_title("Select Theme Playground")
-                .with_inner_size(LogicalSize::new(700, 500))
-                .with_min_inner_size(LogicalSize::new(500, 400)),
-            event_loop,
-        ))
-        .expect("Failed to create renderer");
-
-        self.window = Some(window);
-        self.renderer = Some(renderer);
-        self.start_time = Instant::now();
-
-        #[cfg(feature = "devtools")]
-        {
-            let mut dt = lumina_devtools::DevToolsServer::new(9229);
-            match dt.start_with_tracing() {
-                Ok(()) => self.devtools = Some(dt),
-                Err(e) => eprintln!("Failed to start devtools server: {e}"),
-            }
-        }
-
-        self.rebuild_ui();
-
-        println!("Select Theme Playground");
-        println!("=======================");
-        println!("  D: Toggle dark/light mode");
-        println!("  Q/Escape: Quit");
-    }
-
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
-        if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
-            renderer.dispatch_event(tree, &event);
-
-            let system_dark = renderer.color_scheme().is_dark();
-            if system_dark != self.last_system_dark {
-                self.last_system_dark = system_dark;
-                self.manual_theme_override.set(false);
-                self.dark_mode.set(system_dark);
-                self.needs_rebuild = true;
-            } else if !self.manual_theme_override.get_untracked()
-                && self.dark_mode.get_untracked() != system_dark
-            {
-                self.dark_mode.set(system_dark);
-                self.needs_rebuild = true;
-            }
-        }
-
-        match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
-
-            WindowEvent::KeyboardInput { event, .. } => {
-                if event.state != ElementState::Pressed {
-                    return;
-                }
-                match event.physical_key {
-                    PhysicalKey::Code(KeyCode::Escape | KeyCode::KeyQ) => event_loop.exit(),
-                    PhysicalKey::Code(KeyCode::KeyD) => {
-                        self.dark_mode.update(|d| *d = !*d);
-                        self.manual_theme_override.set(true);
-                        self.needs_rebuild = true;
-                    }
-                    _ => {}
-                }
-            }
-
-            WindowEvent::Resized(_) => {
-                self.rebuild_ui();
-            }
-
-            WindowEvent::RedrawRequested => {
-                self.check_state_changes();
-
-                if self.needs_rebuild {
-                    self.rebuild_ui();
-                }
-
-                let Some(renderer) = &mut self.renderer else { return };
-                let Some(tree) = &mut self.view_tree else { return };
-
-                self.engine.update_timing();
-                while self.engine.consume_tick() {
-                    self.engine.tick_animations(renderer.interaction_state_mut());
-                    tree.update_overlay_animations(self.engine.tick_rate().as_secs_f32());
-                }
-
-                let bg = if self.dark_mode.get_untracked() {
-                    obsidian_palette::BACKGROUND
-                } else {
-                    frosted_palette::BACKGROUND
-                };
-
-                let clear_color = wgpu::Color {
-                    r: bg.r as f64,
-                    g: bg.g as f64,
-                    b: bg.b as f64,
-                    a: 1.0,
-                };
-
-                let time = self.start_time.elapsed().as_secs_f32();
-                let result = renderer
-                    .frame(clear_color, time)
-                    .map(|frame| frame.animated_view_tree(tree).present());
-
-                match result {
-                    Ok(Ok(_)) => {}
-                    Ok(Err(e)) => eprintln!("Render error: {e}"),
-                    Err(e) => eprintln!("Frame error: {e}"),
-                }
-
-                #[cfg(feature = "devtools")]
-                if let (Some(dt), Some(tree)) = (&self.devtools, &self.view_tree) {
-                    dt.tick(tree, self.renderer.as_mut());
-                }
-
-                if let Some(window) = &self.window {
-                    window.request_redraw();
-                }
-            }
-            _ => {}
-        }
-    }
+    button(name)
+        .variant(ButtonVariant::Secondary)
+        .build()
+        .on_click(move || {
+            mr.set(radius);
+            mb.set(border);
+            ir.set(item_r);
+            hi.set(inset);
+        })
 }
+
+// =============================================================================
+// Main
+// =============================================================================
 
 fn main() {
-    let event_loop = EventLoop::new().expect("Failed to create event loop");
-    event_loop.set_control_flow(ControlFlow::Poll);
-    let mut app = App::new();
-    event_loop.run_app(&mut app).expect("Event loop failed");
+    let dark_mode = Signal::new(ColorScheme::detect().is_dark());
+    let selected = Signal::new(Some(1usize));
+    let open = Signal::new(false);
+
+    let menu_radius = Signal::new(8.0f32);
+    let menu_border = Signal::new(0.5f32);
+    let item_radius = Signal::new(0.0f32);
+    let highlight_inset = Signal::new(0.0f32);
+
+    lumina_ui::app("Select Theme Playground")
+        .size(700, 500)
+        .min_size(500, 400)
+        .shortcut(KeyCode::Escape, || std::process::exit(0))
+        .shortcut(KeyCode::KeyQ, || std::process::exit(0))
+        .shortcut({
+            let dark_mode = dark_mode.clone();
+            KeyCode::KeyD
+        }, {
+            let dark_mode = dark_mode.clone();
+            move || dark_mode.update(|d| *d = !*d)
+        })
+        .build({
+            let dark_mode = dark_mode.clone();
+            let selected = selected.clone();
+            let open = open.clone();
+            let menu_radius = menu_radius.clone();
+            let menu_border = menu_border.clone();
+            let item_radius = item_radius.clone();
+            let highlight_inset = highlight_inset.clone();
+
+            move |_cx| {
+                let dark = dark_mode.get();
+                let base: Box<dyn Theme> = if dark {
+                    Box::new(ObsidianTheme::new())
+                } else {
+                    Box::new(FrostedTheme::new())
+                };
+
+                // Set ambient theme so widgets pick it up
+                ThemeContext::set_current(if dark {
+                    ThemeContext::from_color_scheme(ColorScheme::Dark)
+                } else {
+                    ThemeContext::from_color_scheme(ColorScheme::Light)
+                });
+
+                let demo = DemoTheme::new(
+                    base,
+                    menu_radius.get(),
+                    menu_border.get(),
+                    item_radius.get(),
+                    highlight_inset.get(),
+                );
+                let tc = demo.colors().clone();
+
+                // Title + theme toggle
+                let theme_btn_label = if dark { "Light Mode" } else { "Dark Mode" };
+                let theme_btn = button(theme_btn_label)
+                    .variant(ButtonVariant::Ghost)
+                    .build()
+                    .on_click({
+                        let dark_mode = dark_mode.clone();
+                        move || dark_mode.update(|d| *d = !*d)
+                    });
+
+                let header = hstack([
+                    label("Select Theme Playground").font_size(20.0).color(tc.text).build(),
+                    spacer().into(),
+                    theme_btn,
+                ]).build();
+
+                // Select widget
+                let select_widget = select(
+                    &["Apple", "Banana", "Cherry", "Date", "Elderberry", "Fig"],
+                    &selected,
+                )
+                .open_signal(&open)
+                .placeholder("Pick a fruit...")
+                .theme(&demo)
+                .build();
+
+                let select_section = vstack([
+                    label("Dropdown").font_size(14.0).color(tc.text).build(),
+                    select_widget,
+                ]).gap(8.0).build();
+
+                // Slider controls
+                let mr_val = menu_radius.get();
+                let mb_val = menu_border.get();
+                let ir_val = item_radius.get();
+                let hi_val = highlight_inset.get();
+
+                let controls = vstack([
+                    label("Theme Settings").heading().into(),
+                    build_slider_row("Menu Corner Radius", &format!("{:.0}px", mr_val), &menu_radius, 0.0, 16.0, &tc),
+                    build_slider_row("Menu Border Width", &format!("{:.1}px", mb_val), &menu_border, 0.0, 3.0, &tc),
+                    build_slider_row("Item Radius", &format!("{:.0}px", ir_val), &item_radius, 0.0, 12.0, &tc),
+                    build_slider_row("Highlight Inset", &format!("{:.0}px", hi_val), &highlight_inset, 0.0, 12.0, &tc),
+                    label("Presets").caption().into(),
+                    hstack([
+                        build_preset_button("Default", 8.0, 0.5, 0.0, 0.0, &menu_radius, &menu_border, &item_radius, &highlight_inset),
+                        build_preset_button("Sharp (XFCE)", 0.0, 1.0, 0.0, 0.0, &menu_radius, &menu_border, &item_radius, &highlight_inset),
+                        build_preset_button("Pill Inset", 8.0, 0.5, 6.0, 4.0, &menu_radius, &menu_border, &item_radius, &highlight_inset),
+                        build_preset_button("Rounded Items", 12.0, 0.5, 4.0, 0.0, &menu_radius, &menu_border, &item_radius, &highlight_inset),
+                    ]).gap(8.0).build(),
+                    label(&format!(
+                        "menu_corner_radius: {:.1}  menu_border_width: {:.1}  item_radius: {:.1}  highlight_inset: {:.1}",
+                        mr_val, mb_val, ir_val, hi_val
+                    )).font_size(11.0).color(tc.text_secondary).build(),
+                ]).gap(12.0).build();
+
+                // Main layout
+                let content = vstack([header, select_section, controls])
+                    .gap(24.0)
+                    .build();
+
+                View::new()
+                    .style(Style::new().column().padding(32.0).background(tc.background))
+                    .children(vec![content])
+            }
+        })
+        .run();
 }

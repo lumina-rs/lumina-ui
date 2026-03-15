@@ -218,6 +218,15 @@ pub fn register_post_build(f: impl Fn(&mut lumina::InteractionContext) + 'static
     });
 }
 
+/// Resets all per-build ID counters (overlay keys, menu IDs).
+///
+/// Called by the app runner at the start of each rebuild so that
+/// widget keys are deterministic and stable across rebuilds.
+pub fn reset_build_ids() {
+    overlay::registration::reset_overlay_keys();
+    widgets::menu::reset_menu_ids();
+}
+
 /// Runs all registered post-build callbacks, then clears them.
 ///
 /// Called by the app runner after `set_root()`.
