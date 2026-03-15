@@ -1685,7 +1685,7 @@ impl ApplicationHandler for App {
                         frame = frame.animated_view_tree(tree);
                         #[cfg(feature = "inspector")]
                         if !inspector_quads.is_empty() {
-                            frame = frame.quads(&inspector_quads);
+                            frame = frame.overlay_quads(&inspector_quads);
                         }
                         frame.present()
                     });

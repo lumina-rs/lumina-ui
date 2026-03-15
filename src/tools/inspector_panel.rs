@@ -253,9 +253,13 @@ impl InspectorPanel {
             }
             self.last_synced_selection = panel_sel;
         } else if inspector_sel != self.last_synced_selection {
-            // Inspector selection changed — pull to panel
+            // Inspector selection changed (user clicked in app) — pull to panel
+            // and expand ancestors so the selected node is visible in the tree
             self.selected_node.set(inspector_sel);
             self.last_synced_selection = inspector_sel;
+            if let (Some(id), Some(snapshot)) = (inspector_sel, &self.snapshot) {
+                self.expand_ancestors(snapshot, id);
+            }
         }
 
         // Read hover state from Inspector for tree highlighting
@@ -384,6 +388,34 @@ impl InspectorPanel {
     }
 
     // ── Private: View Building ──────────────────────────────────────────
+
+    /// Expands all ancestors of `target_id` in the tree so it becomes visible.
+    fn expand_ancestors(&self, snapshot: &WidgetSnapshot, target_id: u64) {
+        let mut path = Vec::new();
+        if Self::find_path(snapshot, target_id, &mut path) {
+            self.expanded_nodes.update(|set| {
+                for id in path {
+                    set.insert(id);
+                }
+            });
+        }
+    }
+
+    /// Finds the path of ancestor IDs from root to the node with `target_id`.
+    /// Returns true if found, with `path` containing ancestor IDs (not the target itself).
+    fn find_path(node: &WidgetSnapshot, target_id: u64, path: &mut Vec<u64>) -> bool {
+        if node.id == target_id {
+            return true;
+        }
+        path.push(node.id);
+        for child in &node.children {
+            if Self::find_path(child, target_id, path) {
+                return true;
+            }
+        }
+        path.pop();
+        false
+    }
 
     fn resolve_colors(&self) -> InspectorColors {
         let theme = if self.dark_mode {
