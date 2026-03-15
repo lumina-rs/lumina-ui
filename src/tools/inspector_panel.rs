@@ -35,7 +35,7 @@ use lumina::{
 
 use crate::layout::{label, spacer, vstack};
 use crate::theme::{Theme, ThemeContext};
-use crate::widgets::{text_input, tree_view, ScrollController, TextFieldState};
+use crate::widgets::{scroll_view, text_input, tree_view, ScrollController, TextFieldState};
 
 use super::element_tree::{filter_nodes, render_element_node, snapshot_to_nodes};
 use super::property_panel::{default_expanded_sections, property_tabs, PropertyColors};
@@ -884,15 +884,19 @@ impl InspectorPanel {
 
         let tree = builder.build();
 
+        let mut sv = scroll_view(tree);
+        if self.dark_mode {
+            sv = sv.dark();
+        }
+
         View::new()
             .style(
                 Style::new()
                     .flex_grow(1.0)
                     .flex_shrink(1.0)
-                    .overflow(Overflow::Hidden)
                     .min_height(80.0),
             )
-            .children([tree])
+            .children([sv.build()])
     }
 
     fn build_divider(colors: &InspectorColors) -> View {
