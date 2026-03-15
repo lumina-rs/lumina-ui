@@ -251,7 +251,7 @@ button("Info").action(|| toast_shown.set(Some(ToastVariant::Info)))
 
 Recommendation: **Option B with `.action()`** — it's unambiguous, doesn't break existing code, and reads well. The signal clone dance is inherent to Rust's ownership model and won't fully go away, but reducing 4 lines to 1 per handler is still a big win.
 
-### 2.4 Semantic Text Styles
+### 2.4 Semantic Text Styles ✅
 
 **Problem.** Label styling is manual color threading through theme colors:
 
@@ -281,7 +281,7 @@ label("Page Title").title()          // 22px, text color from theme
 - The `TypeScale` platform abstraction already defines these size/weight relationships — wire it up
 - Individual `.font_size()` and `.color()` remain available for custom styling
 
-### 2.5 Convenience Helpers
+### 2.5 Convenience Helpers ✅
 
 **Problem.** Two layout patterns repeat constantly:
 
@@ -319,7 +319,7 @@ field("Temperature:", num_temp)
 
 Lower-impact improvements that round out the ergonomics story.
 
-### 3.1 Theme Constructor Simplification
+### 3.1 Theme Constructor Simplification ✅
 
 **Problem.** The `theme()` method in the demo is a 6-branch match to handle `with_widget_icons` optionally:
 
