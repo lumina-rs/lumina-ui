@@ -50,6 +50,8 @@ const MAX_WIDTH_FRACTION: f32 = 0.5;
 
 /// Overlay key used for the panel's ViewTree on the app's tree.
 const OVERLAY_KEY: &str = "__inspector_panel";
+/// Overlay key for the element highlight (renders below the panel).
+const HIGHLIGHT_KEY: &str = "__inspector_highlight";
 
 // =============================================================================
 // InspectorColors
@@ -168,6 +170,8 @@ pub struct InspectorPanel {
     last_synced_selection: Option<u64>,
     /// Hovered view ID from Inspector (mouse targeting in the app).
     hovered_node: Option<u64>,
+    /// Current cursor position in logical pixels (set by the app).
+    cursor_pos: (f32, f32),
 
     // ── App Data (refreshed each frame) ─────────────────────────────────
     snapshot: Option<WidgetSnapshot>,
@@ -205,6 +209,7 @@ impl InspectorPanel {
 
             last_synced_selection: None,
             hovered_node: None,
+            cursor_pos: (0.0, 0.0),
 
             snapshot: None,
             selected_data: None,
@@ -233,10 +238,27 @@ impl InspectorPanel {
 
         if !self.visible {
             tree.remove_overlay(OVERLAY_KEY);
+            tree.remove_overlay(HIGHLIGHT_KEY);
+            inspector.disable();
             return;
         }
 
-        // 1. Capture snapshot + selected element data
+        // Enable Inspector when panel is visible
+        if !inspector.is_enabled() {
+            inspector.enable();
+            // Disable Tier 1's own info/badge panels — Tier 2 handles display
+            inspector.config_mut().show_info_panel = false;
+            inspector.config_mut().show_badge = false;
+        }
+
+        // 1. Hover tracking — only when cursor is outside the panel area
+        if self.cursor_in_panel(tree) {
+            inspector.clear_hover();
+        } else {
+            inspector.update_hover(self.cursor_pos.0, self.cursor_pos.1, tree);
+        }
+
+        // 2. Capture snapshot + selected element data
         self.snapshot = Some(tree.snapshot());
 
         // Bidirectional selection sync:
@@ -271,26 +293,29 @@ impl InspectorPanel {
             self.selected_data = None;
         }
 
-        // 2. Compute viewport width and store in signal for resize handle
+        // 3. Compute viewport width and store in signal for resize handle
         let viewport_w = tree
             .cached_bounds()
             .map(|b| b.width)
             .unwrap_or(900.0);
         self.viewport_width.set(viewport_w);
 
-        // 3. Build the panel view
+        // 4. Build the element highlight overlay (renders BELOW the panel)
+        self.update_highlight_overlay(tree, inspector, viewport_w);
+
+        // 5. Build the panel view
         let Some(overlay_view) = self.build_overlay_view() else {
             return;
         };
 
-        // 4. Compute the offset to position the panel at the correct edge
+        // 6. Compute the offset to position the panel at the correct edge
         let panel_w = self.width.get();
         let offset_x = match self.dock_side {
             DockSide::Right => viewport_w - panel_w,
             DockSide::Left => 0.0,
         };
 
-        // 5. Update or create the overlay, with a transform to position it
+        // 7. Update or create the panel overlay
         if let Some(overlay_tree) = tree.overlay_mut(OVERLAY_KEY) {
             let _ = overlay_tree.set_root(overlay_view);
             overlay_tree.set_transform(lumina::RenderTransform {
@@ -380,6 +405,38 @@ impl InspectorPanel {
         self.selected_node.set(None);
     }
 
+    // ── Cursor / Hover ────────────────────────────────────────────────
+
+    /// Update the cursor position in logical pixels.
+    ///
+    /// Call this from `CursorMoved` events. The panel uses the cursor
+    /// position to drive Inspector hover highlighting and to determine
+    /// whether the cursor is over the panel or the app content.
+    pub fn set_cursor_position(&mut self, x: f32, y: f32) {
+        self.cursor_pos = (x, y);
+    }
+
+    /// Handle a left-click event for element picking.
+    ///
+    /// If the cursor is over the app content (not the panel), selects
+    /// the element under the cursor via the Inspector.
+    pub fn handle_click(&mut self, tree: &ViewTree, inspector: &mut Inspector) {
+        if !self.visible || self.cursor_in_panel(tree) {
+            return;
+        }
+        inspector.handle_click(tree);
+    }
+
+    /// Whether the cursor is currently over the panel area.
+    fn cursor_in_panel(&self, tree: &ViewTree) -> bool {
+        let viewport_w = tree.cached_bounds().map(|b| b.width).unwrap_or(900.0);
+        let panel_w = self.width.get();
+        match self.dock_side {
+            DockSide::Right => self.cursor_pos.0 >= viewport_w - panel_w,
+            DockSide::Left => self.cursor_pos.0 <= panel_w,
+        }
+    }
+
     // ── Live Editing ────────────────────────────────────────────────────
 
     /// Drain all pending property edits.
@@ -415,6 +472,125 @@ impl InspectorPanel {
         }
         path.pop();
         false
+    }
+
+    /// Builds and manages the element highlight overlay.
+    ///
+    /// This renders colored rectangles (bounds, padding, margin) over the
+    /// hovered or selected element in the app. It's a ViewTree overlay that
+    /// renders BEFORE the panel overlay, so the panel always stays on top.
+    fn update_highlight_overlay(
+        &self,
+        tree: &mut ViewTree,
+        inspector: &Inspector,
+        viewport_w: f32,
+    ) {
+        // Determine which element to highlight: selected takes priority
+        let data = if let Some(sel_id) = inspector.selected() {
+            inspector.inspect(sel_id, tree)
+        } else if let Some(hov_id) = inspector.hovered() {
+            inspector.inspect(hov_id, tree)
+        } else {
+            tree.remove_overlay(HIGHLIGHT_KEY);
+            return;
+        };
+
+        let Some(data) = data else {
+            tree.remove_overlay(HIGHLIGHT_KEY);
+            return;
+        };
+
+        let viewport_h = tree
+            .cached_bounds()
+            .map(|b| b.height)
+            .unwrap_or(600.0);
+
+        let is_selection = inspector.selected().is_some();
+
+        // Build highlight views as absolutely-positioned colored rectangles
+        let mut children: Vec<View> = Vec::new();
+
+        let bounds = &data.bounds;
+        let [pt, pr, pb, pl] = data.padding;
+        let [mt, mr, mb, ml] = data.margin;
+
+        // Margin area (outermost, orange tint)
+        let has_margin = mt > 0.0 || mr > 0.0 || mb > 0.0 || ml > 0.0;
+        if has_margin {
+            children.push(
+                View::new().style(
+                    Style::new()
+                        .position(Position::Absolute)
+                        .left(bounds.x - ml)
+                        .top(bounds.y - mt)
+                        .width(bounds.width + ml + mr)
+                        .height(bounds.height + mt + mb)
+                        .background(Color::srgba(0.96, 0.65, 0.25, 0.15))
+                        .pointer_events(false),
+                ),
+            );
+        }
+
+        // Padding area (green tint)
+        let has_padding = pt > 0.0 || pr > 0.0 || pb > 0.0 || pl > 0.0;
+        if has_padding {
+            children.push(
+                View::new().style(
+                    Style::new()
+                        .position(Position::Absolute)
+                        .left(bounds.x)
+                        .top(bounds.y)
+                        .width(bounds.width)
+                        .height(bounds.height)
+                        .background(Color::srgba(0.39, 0.78, 0.47, 0.15))
+                        .pointer_events(false),
+                ),
+            );
+        }
+
+        // Content area (blue outline for hover, magenta for selection)
+        let border_color = if is_selection {
+            Color::srgba(0.93, 0.2, 0.93, 0.8)
+        } else {
+            Color::srgba(0.31, 0.55, 1.0, 0.6)
+        };
+        let content_x = bounds.x + pl;
+        let content_y = bounds.y + pt;
+        let content_w = (bounds.width - pl - pr).max(0.0);
+        let content_h = (bounds.height - pt - pb).max(0.0);
+
+        children.push(
+            View::new().style(
+                Style::new()
+                    .position(Position::Absolute)
+                    .left(content_x)
+                    .top(content_y)
+                    .width(content_w)
+                    .height(content_h)
+                    .background(Color::srgba(0.31, 0.55, 1.0, 0.08))
+                    .border_top(2.0, border_color)
+                    .border_right(2.0, border_color)
+                    .border_bottom(2.0, border_color)
+                    .border_left(2.0, border_color)
+                    .pointer_events(false),
+            ),
+        );
+
+        let highlight_view = View::new()
+            .key("__inspector_highlight")
+            .style(
+                Style::new()
+                    .width(viewport_w)
+                    .height(viewport_h)
+                    .pointer_events(false),
+            )
+            .children(children);
+
+        if let Some(overlay_tree) = tree.overlay_mut(HIGHLIGHT_KEY) {
+            let _ = overlay_tree.set_root(highlight_view);
+        } else if let Ok(overlay_tree) = ViewTree::new(highlight_view) {
+            tree.set_overlay(OverlayLayer::new(HIGHLIGHT_KEY, overlay_tree));
+        }
     }
 
     fn resolve_colors(&self) -> InspectorColors {
