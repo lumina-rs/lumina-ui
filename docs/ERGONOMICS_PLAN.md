@@ -127,7 +127,7 @@ This leaks widget internals (`toggle_knob_key`) into user code.
 
 Medium-impact changes that reduce per-line noise across all widget code.
 
-### 2.1 Implicit Theme from ThemeContext
+### 2.1 Implicit Theme from ThemeContext ✅
 
 **Problem.** Every widget call requires `.theme(theme)`:
 
@@ -154,7 +154,7 @@ toggle(&self.toggle_wifi, "Wi-Fi")
 - `.theme()` remains available for overrides (e.g., forcing a dark widget in a light app)
 - This is a backward-compatible change — existing `.theme()` calls continue to work, they're just no longer required
 
-### 2.2 Implicit `.build()` via `Into<View>`
+### 2.2 Implicit `.build()` via `Into<View>` ✅
 
 **Problem.** Every widget builder requires a terminal `.build()` call:
 
@@ -193,7 +193,7 @@ vstack([
 - Layout builders (`VStack`, `HStack`, `ZStack`) also implement `Into<View>`
 - `.build()` stays as a public method for when users need a `View` to chain methods on
 
-### 2.3 Simplified Click Handlers
+### 2.3 Simplified Click Handlers ✅
 
 **Problem.** Every click handler has ceremony:
 
