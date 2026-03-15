@@ -151,6 +151,10 @@ pub struct InspectorPanel {
     width: Signal<f32>,
     dock_side: DockSide,
     dark_mode: bool,
+    /// Whether element picking mode is active (hover highlights + click-to-select).
+    picking: bool,
+    /// Signal mirror of `picking` for use in the header button closure.
+    picking_signal: Signal<bool>,
 
     /// Viewport width from the app tree, used by the resize handle closure.
     viewport_width: Signal<f32>,
@@ -196,6 +200,8 @@ impl InspectorPanel {
             width: Signal::new(DEFAULT_WIDTH),
             dock_side: DockSide::Right,
             dark_mode: true,
+            picking: false,
+            picking_signal: Signal::new(false),
 
             viewport_width: Signal::new(900.0),
 
@@ -236,6 +242,9 @@ impl InspectorPanel {
             self.visible = false;
         }
 
+        // Sync picking from signal (header button sets it)
+        self.picking = self.picking_signal.get();
+
         if !self.visible {
             tree.remove_overlay(OVERLAY_KEY);
             tree.remove_overlay(HIGHLIGHT_KEY);
@@ -251,11 +260,15 @@ impl InspectorPanel {
             inspector.config_mut().show_badge = false;
         }
 
-        // 1. Hover tracking — only when cursor is outside the panel area
-        if self.cursor_in_panel(tree) {
-            inspector.clear_hover();
+        // 1. Hover tracking — only in picking mode and outside the panel area
+        if self.picking {
+            if self.cursor_in_panel(tree) {
+                inspector.clear_hover();
+            } else {
+                inspector.update_hover(self.cursor_pos.0, self.cursor_pos.1, tree);
+            }
         } else {
-            inspector.update_hover(self.cursor_pos.0, self.cursor_pos.1, tree);
+            inspector.clear_hover();
         }
 
         // 2. Capture snapshot + selected element data
@@ -300,8 +313,12 @@ impl InspectorPanel {
             .unwrap_or(900.0);
         self.viewport_width.set(viewport_w);
 
-        // 4. Build the element highlight overlay (renders BELOW the panel)
-        self.update_highlight_overlay(tree, inspector, viewport_w);
+        // 4. Build the element highlight overlay (only in picking mode)
+        if self.picking {
+            self.update_highlight_overlay(tree, inspector, viewport_w);
+        } else {
+            tree.remove_overlay(HIGHLIGHT_KEY);
+        }
 
         // 5. Build the panel view
         let Some(overlay_view) = self.build_overlay_view() else {
@@ -388,6 +405,23 @@ impl InspectorPanel {
         self.dark_mode = dark;
     }
 
+    // ── Picking Mode ─────────────────────────────────────────────────────
+
+    /// Toggle element picking mode.
+    ///
+    /// When active, hovering over app elements shows highlight overlays
+    /// and clicking selects the element. Off by default — the user can
+    /// browse the app normally while the panel is open.
+    pub fn toggle_picking(&mut self) {
+        self.picking = !self.picking;
+        self.picking_signal.set(self.picking);
+    }
+
+    /// Whether element picking mode is currently active.
+    pub fn is_picking(&self) -> bool {
+        self.picking
+    }
+
     // ── Selection ───────────────────────────────────────────────────────
 
     /// Currently selected element's ViewId, if any.
@@ -421,10 +455,13 @@ impl InspectorPanel {
     /// If the cursor is over the app content (not the panel), selects
     /// the element under the cursor via the Inspector.
     pub fn handle_click(&mut self, tree: &ViewTree, inspector: &mut Inspector) {
-        if !self.visible || self.cursor_in_panel(tree) {
+        if !self.visible || !self.picking || self.cursor_in_panel(tree) {
             return;
         }
         inspector.handle_click(tree);
+        // Auto-disable picking after selection (like Chrome's one-shot pick)
+        self.picking = false;
+        self.picking_signal.set(false);
     }
 
     /// Whether the cursor is currently over the panel area.
@@ -576,19 +613,47 @@ impl InspectorPanel {
             ),
         );
 
+        // Clip to app area (exclude panel region)
+        let panel_w = self.width.get();
+        let app_w = match self.dock_side {
+            DockSide::Right => viewport_w - panel_w,
+            DockSide::Left => viewport_w - panel_w,
+        };
+
         let highlight_view = View::new()
             .key("__inspector_highlight")
             .style(
                 Style::new()
-                    .width(viewport_w)
+                    .width(app_w)
                     .height(viewport_h)
+                    .overflow(Overflow::Hidden)
                     .pointer_events(false),
             )
             .children(children);
 
+        // Offset for left-docked panel
+        let highlight_offset_x = match self.dock_side {
+            DockSide::Right => 0.0,
+            DockSide::Left => panel_w,
+        };
+
         if let Some(overlay_tree) = tree.overlay_mut(HIGHLIGHT_KEY) {
             let _ = overlay_tree.set_root(highlight_view);
-        } else if let Ok(overlay_tree) = ViewTree::new(highlight_view) {
+            overlay_tree.set_transform(lumina::RenderTransform {
+                offset: (highlight_offset_x, 0.0),
+                scale: 1.0,
+                opacity: 1.0,
+                pivot: None,
+                force_rtt: false,
+            });
+        } else if let Ok(mut overlay_tree) = ViewTree::new(highlight_view) {
+            overlay_tree.set_transform(lumina::RenderTransform {
+                offset: (highlight_offset_x, 0.0),
+                scale: 1.0,
+                opacity: 1.0,
+                pivot: None,
+                force_rtt: false,
+            });
             tree.set_overlay(OverlayLayer::new(HIGHLIGHT_KEY, overlay_tree));
         }
     }
@@ -660,6 +725,15 @@ impl InspectorPanel {
 
     fn build_header(&self, colors: &InspectorColors) -> View {
         let visible = self.visible_signal.clone();
+        let picking = self.picking_signal.clone();
+        let is_picking = self.picking;
+
+        // Pick button background — highlighted when active
+        let pick_bg = if is_picking {
+            colors.badge_bg.with_alpha(0.3)
+        } else {
+            Color::TRANSPARENT
+        };
 
         View::new()
             .style(
@@ -684,11 +758,32 @@ impl InspectorPanel {
                             .padding_edges(2.0, 6.0, 2.0, 6.0)
                             .pointer_events(false),
                     ),
-                label("Element Inspector")
-                    .font_size(12.0)
-                    .color(colors.title_color)
-                    .build(),
                 spacer().build(),
+                // Pick element button (cursor icon)
+                View::new()
+                    .text("\u{25CE}") // ◎
+                    .font_size(14.0)
+                    .text_color(if is_picking { colors.badge_bg } else { colors.close_color })
+                    .text_centered()
+                    .style(
+                        Style::new()
+                            .width(24.0)
+                            .height(24.0)
+                            .center()
+                            .corner_radius(4.0)
+                            .background(pick_bg)
+                            .cursor(CursorStyle::Pointer)
+                            .pointer_events(true),
+                    )
+                    .hover_style(
+                        StyleOverride::new()
+                            .background(colors.badge_bg.with_alpha(0.15)),
+                    )
+                    .transition(Transition::SNAPPY)
+                    .on_click(move || {
+                        picking.update(|p| *p = !*p);
+                    }),
+                // Close button
                 View::new()
                     .text("\u{00D7}") // ×
                     .font_size(16.0)
@@ -701,7 +796,7 @@ impl InspectorPanel {
                             .center()
                             .corner_radius(4.0)
                             .cursor(CursorStyle::Pointer)
-                            .pointer_events(true), // override parent's false
+                            .pointer_events(true),
                     )
                     .hover_style(
                         StyleOverride::new()
