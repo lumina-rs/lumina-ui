@@ -13,7 +13,7 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, EventResult, JustifyContent, PointerEvent, Position, Style, StyleOverride, Transition, View};
+use lumina::{AlignItems, Color, CursorStyle, JustifyContent, Position, Style, StyleOverride, Transition, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -144,9 +144,9 @@ pub struct Toast {
     message: String,
     variant: ToastVariant,
     action_label: Option<String>,
-    on_action: Option<Box<dyn Fn(&PointerEvent) -> EventResult + 'static>>,
+    on_action: Option<Box<dyn Fn() + 'static>>,
     dismissible: bool,
-    on_dismiss: Option<Box<dyn Fn(&PointerEvent) -> EventResult + 'static>>,
+    on_dismiss: Option<Box<dyn Fn() + 'static>>,
     colors: ToastThemeColors,
     icon: Option<IconSource>,
     widget_icons: Option<WidgetIcons>,
@@ -200,7 +200,7 @@ impl Toast {
     }
 
     /// Sets the callback for when the action button is clicked.
-    pub fn on_action(mut self, handler: impl Fn(&PointerEvent) -> EventResult + 'static) -> Self {
+    pub fn on_action(mut self, handler: impl Fn() + 'static) -> Self {
         self.on_action = Some(Box::new(handler));
         self
     }
@@ -212,7 +212,7 @@ impl Toast {
     }
 
     /// Sets the callback for when the dismiss button is clicked.
-    pub fn on_dismiss(mut self, handler: impl Fn(&PointerEvent) -> EventResult + 'static) -> Self {
+    pub fn on_dismiss(mut self, handler: impl Fn() + 'static) -> Self {
         self.dismissible = true;
         self.on_dismiss = Some(Box::new(handler));
         self
@@ -544,7 +544,7 @@ mod tests {
     #[test]
     fn toast_with_dismiss_handler() {
         let view = toast("With handler")
-            .on_dismiss(|_| EventResult::Consume)
+            .on_dismiss(|| {})
             .build();
         let _ = view.id();
     }

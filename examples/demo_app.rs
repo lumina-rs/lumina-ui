@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use lumina::{
-    CursorStyle, Engine, EventResult, PointerEvent, Renderer, Signal, Style, StyleOverride,
+    CursorStyle, Engine, Renderer, Signal, Style, StyleOverride,
     Transition, View, ViewTree,
 };
 use lumina_ui::layout::{hstack, label, spacer, vstack};
@@ -258,36 +258,32 @@ impl App {
             .key("btn-primary")
             .on_click({
                 let click_count = click_count_signal.clone();
-                move |_: &PointerEvent| {
+                move || {
                     click_count.update(|c| *c += 1);
-                    EventResult::Consume
                 }
             });
         let btn2 = create_button("Secondary", ButtonVariant::Secondary, dark_mode)
             .key("btn-secondary")
             .on_click({
                 let click_count = click_count_signal.clone();
-                move |_: &PointerEvent| {
+                move || {
                     click_count.update(|c| *c += 1);
-                    EventResult::Consume
                 }
             });
         let btn3 = create_button("Ghost", ButtonVariant::Ghost, dark_mode)
             .key("btn-ghost")
             .on_click({
                 let click_count = click_count_signal.clone();
-                move |_: &PointerEvent| {
+                move || {
                     click_count.update(|c| *c += 1);
-                    EventResult::Consume
                 }
             });
         let btn4 = create_button("Danger", ButtonVariant::Danger, dark_mode)
             .key("btn-danger")
             .on_click({
                 let click_count = click_count_signal;
-                move |_: &PointerEvent| {
+                move || {
                     click_count.update(|c| *c += 1);
-                    EventResult::Consume
                 }
             });
 
@@ -295,9 +291,8 @@ impl App {
         let btn5 = create_button(theme_label, ButtonVariant::Ghost, dark_mode)
             .key("btn-theme")
             .on_click({
-                move |_: &PointerEvent| {
+                move || {
                     dark_mode_signal.update(|d| *d = !*d);
-                    EventResult::Consume
                 }
             });
 

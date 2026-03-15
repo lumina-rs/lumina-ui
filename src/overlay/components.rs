@@ -36,7 +36,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use lumina::{EventResult, Signal, View};
+use lumina::{Signal, View};
 
 use super::registration::{
     generate_overlay_key, DropdownRegistration, ModalRegistration, OverlayRegistration,
@@ -66,9 +66,8 @@ use super::types::{Alignment, ModalBackdrop};
 ///             button("Close")
 ///                 .on_click({
 ///                     let show = show.clone();
-///                     move |_| {
+///                     move || {
 ///                         show.set(false);
-///                         EventResult::Consume
 ///                     }
 ///                 })
 ///                 .build(),
@@ -192,10 +191,15 @@ impl Modal {
         trigger
             .key(stable_key)
             .user_data(registration)
-            .on_click(move |_| {
+            .on_click(move || {
                 visible.set(true);
-                EventResult::Consume
             })
+    }
+}
+
+impl From<Modal> for View {
+    fn from(modal: Modal) -> Self {
+        modal.build()
     }
 }
 
@@ -320,6 +324,12 @@ impl Tooltip {
         });
 
         trigger.key(stable_key).user_data(registration)
+    }
+}
+
+impl From<Tooltip> for View {
+    fn from(tooltip: Tooltip) -> Self {
+        tooltip.build()
     }
 }
 
@@ -475,13 +485,17 @@ impl Dropdown {
         trigger
             .key(stable_key)
             .user_data(registration)
-            .on_click(move |_| {
+            .on_click(move || {
                 visible.set(!visible.get());
-                EventResult::Consume
             })
     }
 }
 
+impl From<Dropdown> for View {
+    fn from(dropdown: Dropdown) -> Self {
+        dropdown.build()
+    }
+}
 
 #[cfg(test)]
 mod tests {

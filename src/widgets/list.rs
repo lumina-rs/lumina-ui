@@ -2232,7 +2232,7 @@ where
 
                 // Add click handler for selection
                 if let Some(sel) = selection_signal {
-                    item_view = item_view.on_click(move |event| {
+                    item_view = item_view.on_click_event(move |event| {
                         let mut state = sel.get();
                         let mods = event.modifiers;
 
@@ -2470,6 +2470,16 @@ where
         }
 
         outer
+    }
+}
+
+impl<'a, T, F> From<ListView<'a, T, F>> for View
+where
+    F: Fn(&T, bool) -> View + Clone + 'static,
+    T: 'static,
+{
+    fn from(list: ListView<'a, T, F>) -> Self {
+        list.build()
     }
 }
 

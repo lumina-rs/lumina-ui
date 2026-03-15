@@ -17,9 +17,8 @@
 //!     .build()
 //!     .on_click({
 //!         let count = count.clone();
-//!         move |_| {
+//!         move || {
 //!             count.update(|c| *c += 1);
-//!             EventResult::Consume
 //!         }
 //!     });
 //!
@@ -780,7 +779,7 @@ impl From<Button> for View {
 ///
 /// ```ignore
 /// use lumina_ui::widgets::button;
-/// use lumina::{EventResult, Signal};
+/// use lumina::Signal;
 ///
 /// let count = Signal::new(0);
 ///
@@ -791,9 +790,8 @@ impl From<Button> for View {
 /// let view = button("Delete")
 ///     .variant(ButtonVariant::Danger)
 ///     .build()
-///     .on_click(|_| {
+///     .on_click(|| {
 ///         println!("Deleted!");
-///         EventResult::Consume
 ///     });
 ///
 /// // Button with focus ring

@@ -179,6 +179,12 @@ impl Icon {
     }
 }
 
+impl From<Icon> for View {
+    fn from(icon: Icon) -> Self {
+        icon.build()
+    }
+}
+
 // =============================================================================
 // Icon Button
 // =============================================================================
@@ -219,7 +225,7 @@ impl IconButtonThemeColors {
 /// let close_btn = icon_button(IconSource::glyph('✕'), "Close")
 ///     .size(16.0)
 ///     .build()
-///     .on_click(|_| EventResult::Consume);
+///     .on_click(|| {});
 /// ```
 pub fn icon_button(source: IconSource, label: impl Into<String>) -> IconButton {
     let default_theme = ThemeContext::current_theme();
@@ -282,6 +288,12 @@ impl IconButton {
         let _ = &self.label; // suppress unused warning when a11y is disabled
 
         view
+    }
+}
+
+impl From<IconButton> for View {
+    fn from(button: IconButton) -> Self {
+        button.build()
     }
 }
 

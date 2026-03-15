@@ -391,7 +391,7 @@ impl InspectorPanel {
                         lumina::StyleOverride::new()
                             .background(Color::rgba(255, 60, 60, 30)),
                     )
-                    .on_click_consume(move |_| {
+                    .on_click(move || {
                         visible.set(false);
                     }),
             ])

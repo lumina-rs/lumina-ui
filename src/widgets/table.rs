@@ -689,9 +689,8 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                         Some(SortDirection::Ascending) => SortDirection::Descending,
                         _ => SortDirection::Ascending,
                     };
-                    cell = cell.on_click(move |_: &PointerEvent| {
+                    cell = cell.on_click(move || {
                         handler(col_idx, next_dir);
-                        EventResult::Consume
                     });
                 }
             }
@@ -866,7 +865,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                 .map(|(i, r)| self.get_row_id(r, i))
                 .collect();
 
-            row = row.on_click(move |e: &PointerEvent| {
+            row = row.on_click_event(move |e: &PointerEvent| {
                 let mut state = sig.get();
                 if e.modifiers.meta || e.modifiers.ctrl {
                     state.toggle(row_id);

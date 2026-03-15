@@ -7,7 +7,7 @@
 //!
 //! ```ignore
 //! use lumina_ui::widgets::checkbox;
-//! use lumina::{Signal, EventResult};
+//! use lumina::Signal;
 //!
 //! let enabled = Signal::new(false);
 //!
@@ -15,9 +15,8 @@
 //!     .build()
 //!     .on_click({
 //!         let enabled = enabled.clone();
-//!         move |_| {
+//!         move || {
 //!             enabled.update(|v| *v = !*v);
-//!             EventResult::Consume
 //!         }
 //!     });
 //! ```
@@ -335,7 +334,7 @@ impl From<Checkbox> for View {
 ///
 /// ```ignore
 /// use lumina_ui::widgets::checkbox;
-/// use lumina::{Signal, EventResult};
+/// use lumina::Signal;
 ///
 /// let notifications = Signal::new(true);
 ///
@@ -343,9 +342,8 @@ impl From<Checkbox> for View {
 ///     .build()
 ///     .on_click({
 ///         let s = notifications.clone();
-///         move |_| {
+///         move || {
 ///             s.update(|v| *v = !*v);
-///             EventResult::Consume
 ///         }
 ///     });
 /// ```

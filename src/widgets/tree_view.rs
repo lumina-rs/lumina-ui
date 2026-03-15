@@ -26,7 +26,7 @@
 
 use std::collections::HashSet;
 
-use lumina::{AlignItems, Color, CursorStyle, EventResult, PointerEvent, Signal, Style, StyleOverride, Transition, View};
+use lumina::{AlignItems, Color, CursorStyle, Signal, Style, StyleOverride, Transition, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -417,7 +417,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         let exp_sig = expanded_signal.clone();
         let sel_handler = on_select.clone();
         if exp_sig.is_some() || sel_handler.is_some() {
-            row = row.on_click(move |_: &PointerEvent| {
+            row = row.on_click(move || {
                 if has_children {
                     if let Some(ref sig) = exp_sig {
                         sig.update(|set| {
@@ -432,7 +432,6 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
                 if let Some(ref handler) = sel_handler {
                     handler(node_id);
                 }
-                EventResult::Consume
             });
         }
 

@@ -1099,6 +1099,12 @@ pub fn text_input(state: &TextFieldState) -> TextInput {
     TextInput::new(state)
 }
 
+impl From<TextInput> for View {
+    fn from(input: TextInput) -> Self {
+        input.build()
+    }
+}
+
 // =============================================================================
 // Tests
 // =============================================================================

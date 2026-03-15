@@ -400,14 +400,13 @@ impl NumberInput {
             dec_btn = dec_btn.on_click({
                 let value = value.clone();
                 let on_change = on_change.clone();
-                move |_| {
+                move || {
                     let new = (value.get() - step).max(min);
                     let new = round_to_precision(new, precision);
                     value.set(new);
                     if let Some(ref cb) = on_change {
                         cb(new);
                     }
-                    EventResult::Consume
                 }
             });
         }
@@ -416,14 +415,13 @@ impl NumberInput {
             inc_btn = inc_btn.on_click({
                 let value = value.clone();
                 let on_change = on_change.clone();
-                move |_| {
+                move || {
                     let new = (value.get() + step).min(max);
                     let new = round_to_precision(new, precision);
                     value.set(new);
                     if let Some(ref cb) = on_change {
                         cb(new);
                     }
-                    EventResult::Consume
                 }
             });
         }

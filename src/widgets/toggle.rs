@@ -324,9 +324,9 @@ impl Toggle {
                 .hover_style(hover_override)
                 .pressed_style(pressed_override)
                 .transition(Transition::response(tc.spring_response, tc.spring_damping))
-                .on_click_consume({
+                .on_click({
                     let sig = self.enabled.clone();
-                    move |_| { sig.update(|v| *v = !*v); }
+                    move || { sig.update(|v| *v = !*v); }
                 });
         }
 
@@ -370,9 +370,9 @@ impl Toggle {
         // Container also gets a click handler for clicks on the label area.
         // Track clicks are consumed by the track's handler and won't reach here.
         if !self.disabled {
-            container = container.on_click_consume({
+            container = container.on_click({
                 let sig = self.enabled.clone();
-                move |_| { sig.update(|v| *v = !*v); }
+                move || { sig.update(|v| *v = !*v); }
             });
         }
 

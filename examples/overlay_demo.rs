@@ -260,14 +260,12 @@ impl App {
                 .build(),
             spacer().min(24.0).into(),
             hstack([
-                cancel_btn.on_click(move |_: &lumina::PointerEvent| {
+                cancel_btn.on_click(move || {
                     show_modal_cancel.set(false);
-                    lumina::EventResult::Consume
                 }),
-                delete_btn.on_click(move |_: &lumina::PointerEvent| {
+                delete_btn.on_click(move || {
                     println!("Delete action confirmed!");
                     show_modal_delete.set(false);
-                    lumina::EventResult::Consume
                 }),
             ])
             .gap(12.0)

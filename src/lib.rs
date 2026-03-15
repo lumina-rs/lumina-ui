@@ -20,7 +20,7 @@
 //!     button("Click me")
 //!         .variant(ButtonVariant::Primary)
 //!         .build()
-//!         .on_click(|_| EventResult::Consume),
+//!         .on_click(|| {}),
 //! ])
 //! .gap(16.0)
 //! .padding(32.0)
