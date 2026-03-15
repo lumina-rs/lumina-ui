@@ -899,3 +899,106 @@ fn table_dark() {
         result.max_error
     );
 }
+
+// =============================================================================
+// Dialog Tests
+// =============================================================================
+
+/// Test dimensions for dialog widgets.
+const DIALOG_WIDTH: u32 = 500;
+const DIALOG_HEIGHT: u32 = 250;
+
+#[test]
+fn dialog_confirm() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(DIALOG_WIDTH, DIALOG_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::dialog_confirm();
+    let result = harness.render_and_compare("dialog_confirm", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'dialog_confirm': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn dialog_confirm_danger() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(DIALOG_WIDTH, DIALOG_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::dialog_confirm_danger();
+    let result = harness.render_and_compare("dialog_confirm_danger", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'dialog_confirm_danger': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn dialog_alert() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(DIALOG_WIDTH, DIALOG_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::dialog_alert();
+    let result = harness.render_and_compare("dialog_alert", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'dialog_alert': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn dialog_input() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(DIALOG_WIDTH, DIALOG_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::dialog_input();
+    let result = harness.render_and_compare("dialog_input", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'dialog_input': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn dialog_dark() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(DIALOG_WIDTH, DIALOG_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::dialog_dark();
+    let result = harness.render_and_compare("dialog_dark", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'dialog_dark': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}

@@ -24,12 +24,13 @@ use lumina::{AlignItems, Color, ColorScheme, Dimension, Engine, EventResult, Fle
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{DefaultTheme, FrostedTheme, ObsidianTheme, Theme, ThemeContext};
 use lumina_ui::widgets::{
-    button, color_picker, menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator,
+    button, color_picker, confirm_dialog, alert_dialog, input_dialog,
+    menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator,
     number_input, progress_bar, radio_group, select, select_static, spinner, split_view, table,
     tabs, text_area, toast, toggle, toggle_knob_key, tree_view, ButtonVariant, SelectionState,
     ScrollState, SortDirection, TableColumn, TextFieldState, ToastVariant, TreeNode,
 };
-use lumina_ui::{Hsv, WidgetIcons};
+use lumina_ui::{Hsv, Modal, WidgetIcons};
 use lumina_ui::ContextMenu;
 
 #[cfg(feature = "inspector")]
@@ -121,6 +122,13 @@ struct App {
     split_ratio: Signal<f32>,
     split_v_ratio: Signal<f32>,
 
+    // Dialog state
+    show_confirm: Signal<bool>,
+    show_danger: Signal<bool>,
+    show_alert: Signal<bool>,
+    show_input: Signal<bool>,
+    dialog_input_state: TextFieldState,
+
     // Icons
     widget_icons: Option<WidgetIcons>,
 
@@ -185,6 +193,12 @@ impl App {
             split_ratio: Signal::new(0.35),
             split_v_ratio: Signal::new(0.5),
 
+            show_confirm: Signal::new(false),
+            show_danger: Signal::new(false),
+            show_alert: Signal::new(false),
+            show_input: Signal::new(false),
+            dialog_input_state: TextFieldState::new("untitled.rs"),
+
             widget_icons: None,
 
             #[cfg(feature = "inspector")]
@@ -242,7 +256,7 @@ impl App {
 
         // Tab bar — using the actual tabs widget with Signal binding
         let tab_bar = tabs(
-            &["Tabs & Select", "Toast", "Tree View", "Color Picker", "Menu", "Form Controls", "Split View", "Table"],
+            &["Tabs & Select", "Toast", "Tree View", "Color Picker", "Menu", "Form Controls", "Split View", "Table", "Dialog"],
             &self.active_tab,
         )
         .theme(&*theme)
@@ -258,6 +272,7 @@ impl App {
             5 => self.build_form_controls_panel(&*theme),
             6 => self.build_split_view_panel(&*theme),
             7 => self.build_table_panel(&*theme),
+            8 => self.build_dialog_panel(&*theme),
             _ => View::new(),
         };
 
@@ -1200,6 +1215,128 @@ impl App {
             .build();
 
         vstack([h_label, nested_split, hint])
+            .gap(12.0)
+            .build()
+    }
+
+    fn build_dialog_panel(&self, theme: &dyn Theme) -> View {
+        let tc = theme.colors();
+
+        let heading = label("Dialog Widgets")
+            .font_size(16.0)
+            .color(tc.text)
+            .build();
+
+        let desc = label("Click each button to open a modal dialog.")
+            .font_size(12.0)
+            .color(tc.text_tertiary)
+            .build();
+
+        // Confirm dialog — triggered by button
+        let confirm_modal = Modal::new(&self.show_confirm)
+            .trigger(
+                button("Confirm Dialog")
+                    .variant(ButtonVariant::Secondary)
+                    .theme(theme)
+                    .build(),
+            )
+            .content({
+                let show = self.show_confirm.clone();
+                move || {
+                    confirm_dialog("Confirm Action", "Are you sure you want to proceed with this action?")
+                        .on_confirm({
+                            let show = show.clone();
+                            move || show.set(false)
+                        })
+                        .on_cancel({
+                            let show = show.clone();
+                            move || show.set(false)
+                        })
+                        .build()
+                }
+            })
+            .build();
+
+        // Danger dialog — destructive action
+        let danger_modal = Modal::new(&self.show_danger)
+            .trigger(
+                button("Delete Dialog")
+                    .variant(ButtonVariant::Danger)
+                    .theme(theme)
+                    .build(),
+            )
+            .content({
+                let show = self.show_danger.clone();
+                move || {
+                    confirm_dialog("Delete Item", "This action cannot be undone. All data will be permanently removed.")
+                        .danger(true)
+                        .confirm_label("Delete")
+                        .on_confirm({
+                            let show = show.clone();
+                            move || show.set(false)
+                        })
+                        .on_cancel({
+                            let show = show.clone();
+                            move || show.set(false)
+                        })
+                        .build()
+                }
+            })
+            .build();
+
+        // Alert dialog — informational
+        let alert_modal = Modal::new(&self.show_alert)
+            .trigger(
+                button("Alert Dialog")
+                    .variant(ButtonVariant::Secondary)
+                    .theme(theme)
+                    .build(),
+            )
+            .content({
+                let show = self.show_alert.clone();
+                move || {
+                    alert_dialog("Success", "Your changes have been saved successfully.")
+                        .on_confirm({
+                            let show = show.clone();
+                            move || show.set(false)
+                        })
+                        .build()
+                }
+            })
+            .build();
+
+        // Input dialog — text input with rename
+        let input_modal = Modal::new(&self.show_input)
+            .trigger(
+                button("Input Dialog")
+                    .variant(ButtonVariant::Secondary)
+                    .theme(theme)
+                    .build(),
+            )
+            .content({
+                let show = self.show_input.clone();
+                let state = self.dialog_input_state.clone();
+                move || {
+                    input_dialog("Rename File", "Enter the new filename:", &state)
+                        .confirm_label("Rename")
+                        .on_confirm({
+                            let show = show.clone();
+                            move || show.set(false)
+                        })
+                        .on_cancel({
+                            let show = show.clone();
+                            move || show.set(false)
+                        })
+                        .build()
+                }
+            })
+            .build();
+
+        let buttons_row = hstack([confirm_modal, danger_modal, alert_modal, input_modal])
+            .gap(8.0)
+            .build();
+
+        vstack([heading, desc, buttons_row])
             .gap(12.0)
             .build()
     }

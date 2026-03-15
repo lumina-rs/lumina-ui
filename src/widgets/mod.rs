@@ -74,6 +74,7 @@ mod radio;
 mod text_area;
 mod toggle;
 mod tree_view;
+mod dialog;
 pub mod validation;
 
 pub use button::{button, Button, ButtonTextInfo, ButtonVariant};
@@ -96,6 +97,7 @@ pub use text_area::{text_area, TextArea};
 pub use toggle::{toggle, toggle_knob_key, Toggle};
 pub use number_input::{number_input, NumberInput};
 pub use tree_view::{tree_view, TreeNode, TreeView};
+pub use dialog::{confirm_dialog, alert_dialog, input_dialog, Dialog};
 pub use menu::{menu, menu_item, menu_section, menu_separator, Menu, MenuBarItem, MenuEntry, MenuItem};
 #[cfg(feature = "overlays")]
 pub use menu::{menu_bar, menu_bar_item, ContextMenu, MenuBar, MenuBarDirection};

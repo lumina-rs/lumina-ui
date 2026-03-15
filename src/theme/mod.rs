@@ -1945,6 +1945,60 @@ impl Default for TableTheme {
     }
 }
 
+/// Dialog widget theme configuration.
+///
+/// Controls the layout and sizing of dialog content panels (title, body, action buttons).
+/// Button ordering comes from the theme's [`ButtonOrder`] via `button_order()`.
+#[derive(Debug, Clone)]
+pub struct DialogTheme {
+    /// Dialog panel width.
+    pub width: f32,
+    /// Internal padding.
+    pub padding: f32,
+    /// Title font size.
+    pub title_font_size: f32,
+    /// Body text font size.
+    pub body_font_size: f32,
+    /// Corner radius.
+    pub corner_radius: f32,
+    /// Gap between action buttons.
+    pub button_gap: f32,
+    /// Gap between title, body, and actions sections.
+    pub section_gap: f32,
+    /// Shadow softness.
+    pub shadow: f32,
+    /// Background color override (None = surface_elevated).
+    pub background: Option<Color>,
+    /// Title text color override (None = text).
+    pub title_color: Option<Color>,
+    /// Body text color override (None = text_secondary).
+    pub body_color: Option<Color>,
+    /// Border color override (None = border).
+    pub border_color: Option<Color>,
+    /// Border width.
+    pub border_width: f32,
+}
+
+impl Default for DialogTheme {
+    fn default() -> Self {
+        Self {
+            width: 420.0,
+            padding: 24.0,
+            title_font_size: 18.0,
+            body_font_size: 14.0,
+            corner_radius: 12.0,
+            button_gap: 8.0,
+            section_gap: 16.0,
+            shadow: 16.0,
+            background: None,
+            title_color: None,
+            body_color: None,
+            border_color: None,
+            border_width: 1.0,
+        }
+    }
+}
+
 /// Metrics for small icon buttons (close, clear, disclosure chevrons).
 ///
 /// Used for inline action buttons that display a single glyph rather than text.
@@ -2065,6 +2119,11 @@ pub trait Theme {
 
     /// Get table / data grid theme configuration.
     fn table(&self) -> &TableTheme;
+
+    /// Get dialog-specific theme configuration.
+    fn dialog(&self) -> DialogTheme {
+        DialogTheme::default()
+    }
 
     /// Get icon button metrics (close, clear, disclosure glyphs).
     fn icon_button(&self) -> &IconButtonMetrics;

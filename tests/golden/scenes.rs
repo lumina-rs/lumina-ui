@@ -6,9 +6,11 @@
 use lumina::{Color, Signal, Style, View};
 use lumina_ui::layout::{hstack, vstack, spacer, label};
 use lumina_ui::widgets::{
-    button, color_picker, list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
+    button, color_picker, confirm_dialog, alert_dialog, input_dialog,
+    list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
     menu_separator, select_static, split_view, table, tabs_static, toast, tree_view,
-    ButtonVariant, ListItem, SelectionState, SortDirection, TableColumn, ToastVariant, TreeNode,
+    ButtonVariant, ListItem, SelectionState, SortDirection, TableColumn, TextFieldState,
+    ToastVariant, TreeNode,
 };
 
 // =============================================================================
@@ -715,6 +717,70 @@ pub fn table_dark() -> View {
                 .padding(12.0),
         )
         .child(tbl)
+}
+
+// =============================================================================
+// Dialog Scenes
+// =============================================================================
+
+/// Confirm dialog with default settings.
+pub fn dialog_confirm() -> View {
+    center_in_frame(
+        confirm_dialog("Confirm Action", "Are you sure you want to proceed with this action?")
+            .build()
+    )
+}
+
+/// Confirm dialog with danger styling.
+pub fn dialog_confirm_danger() -> View {
+    center_in_frame(
+        confirm_dialog("Delete Item", "This action cannot be undone. All data will be permanently removed.")
+            .danger(true)
+            .confirm_label("Delete")
+            .build()
+    )
+}
+
+/// Alert dialog with single OK button.
+pub fn dialog_alert() -> View {
+    center_in_frame(
+        alert_dialog("Success", "Your changes have been saved successfully.")
+            .build()
+    )
+}
+
+/// Input dialog with text field.
+pub fn dialog_input() -> View {
+    let state = TextFieldState::new("untitled.rs");
+    center_in_frame(
+        input_dialog("Rename File", "Enter the new filename:", &state)
+            .confirm_label("Rename")
+            .build()
+    )
+}
+
+/// Dialog in dark theme.
+pub fn dialog_dark() -> View {
+    use lumina_ui::theme::{ObsidianTheme, ThemeContext};
+    let dark = ObsidianTheme::new();
+    // Set ambient theme so child widgets (buttons) inherit dark colors
+    ThemeContext::set_current(ThemeContext::new(dark.clone()));
+    let view = confirm_dialog("Dark Dialog", "This dialog uses the Obsidian (dark) theme.")
+        .theme(&dark)
+        .confirm_label("Accept")
+        .build();
+
+    // Wrap in dark background
+    View::new()
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::from_hex(0x121214))
+                .center()
+                .padding(32.0),
+        )
+        .child(view)
 }
 
 // =============================================================================

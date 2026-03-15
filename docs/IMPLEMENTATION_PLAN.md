@@ -457,13 +457,16 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 - [x] **Golden Image Tests**: 4 visual regression tests (table_basic, table_with_selection, table_sorted, table_dark)
 - [x] **Unit Tests**: 18 tests covering builder, themes, virtualization, selection, sort
 
-**Dialog:**
-- [ ] `confirm_dialog(title, message)` — modal with Cancel/Confirm buttons, returns user choice
-- [ ] `alert_dialog(title, message)` — modal with single OK button
-- [ ] `input_dialog(title, prompt)` — modal with text input and Cancel/Confirm
-- [ ] Builder: `.confirm_label(str)`, `.cancel_label(str)`, `.danger(bool)` destructive confirm style
-- [ ] Built on `Modal` — adds standardized title/body/actions layout, keyboard handling (Enter to confirm, Escape to cancel)
-- [ ] Theme support: reuses `ModalBackdrop` + `ButtonTheme`, adds `DialogTheme` (width, padding, title size, button order via `ButtonOrder`)
+**Dialog: ✅**
+- [x] `confirm_dialog(title, message)` — panel with Cancel/Confirm buttons, wrappable in `Modal` for overlay behavior
+- [x] `alert_dialog(title, message)` — panel with single OK button
+- [x] `input_dialog(title, prompt, state)` — panel with text input and Cancel/Confirm
+- [x] Builder: `.confirm_label(str)`, `.cancel_label(str)`, `.ok_label(str)`, `.danger(bool)` destructive confirm style
+- [x] Standardized title/body/actions layout, text wrapping, theme-driven `ButtonOrder` (ConfirmTrailing/ConfirmLeading/Stacked)
+- [x] Theme support: `DialogTheme` (width, padding, title size, section gap, corner radius, shadow), reuses `ButtonTheme` via ambient `ThemeContext`
+- [x] Accessibility: `Role::Dialog` with title as label
+- [x] **Golden Image Tests**: 5 visual regression tests (dialog_confirm, dialog_confirm_danger, dialog_alert, dialog_input, dialog_dark)
+- [x] **Unit Tests**: 12 tests covering all dialog kinds, themes, callbacks, button orders
 
 ## Phase 4: Builder Prerequisites (lumina-ui)
 **Status**: In Progress
