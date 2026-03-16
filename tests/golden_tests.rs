@@ -1010,6 +1010,89 @@ fn dialog_dark() {
 }
 
 // =============================================================================
+// Drag and Drop Tests
+// =============================================================================
+
+const DRAG_WIDTH: u32 = 500;
+const DRAG_HEIGHT: u32 = 200;
+
+#[test]
+fn drag_sources() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(DRAG_WIDTH, DRAG_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::drag_sources();
+    let result = harness.render_and_compare("drag_sources", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'drag_sources': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn drop_zones() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(DRAG_WIDTH, DRAG_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::drop_zones();
+    let result = harness.render_and_compare("drop_zones", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'drop_zones': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn drag_and_drop_full() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(DRAG_WIDTH, 250)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::drag_and_drop_full();
+    let result = harness.render_and_compare("drag_and_drop_full", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'drag_and_drop_full': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn drag_dark() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(DRAG_WIDTH, DRAG_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::drag_dark();
+    let result = harness.render_and_compare("drag_dark", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'drag_dark': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
 // Inspector Panel Tests
 // =============================================================================
 

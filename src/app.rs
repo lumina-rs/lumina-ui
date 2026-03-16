@@ -76,6 +76,7 @@ pub struct AppBuilder {
     shortcuts: Vec<(KeyCode, Box<dyn FnMut()>, bool)>,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
     after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
+    frame_fns: Vec<Box<dyn FnMut(&ViewTree)>>,
 }
 
 impl AppBuilder {
@@ -91,6 +92,7 @@ impl AppBuilder {
             shortcuts: Vec::new(),
             tick_fns: Vec::new(),
             after_build_fns: Vec::new(),
+            frame_fns: Vec::new(),
         }
     }
 
@@ -184,6 +186,31 @@ impl AppBuilder {
         self
     }
 
+    /// Registers a callback that runs every frame with read access to the [`ViewTree`].
+    ///
+    /// Unlike [`on_tick`](Self::on_tick), this runs once per frame (not per physics tick)
+    /// and receives the current [`ViewTree`], allowing you to query transient state
+    /// like [`ViewTree::drag_position()`].
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// let drag_pos = Signal::new(None);
+    /// lumina_ui::app("App")
+    ///     .on_frame({
+    ///         let drag_pos = drag_pos.clone();
+    ///         move |tree| {
+    ///             drag_pos.set(tree.drag_position());
+    ///         }
+    ///     })
+    ///     .build(move |_cx| { /* ... */ })
+    ///     .run();
+    /// ```
+    pub fn on_frame(mut self, f: impl FnMut(&ViewTree) + 'static) -> Self {
+        self.frame_fns.push(Box::new(f));
+        self
+    }
+
     /// Runs the application. This function blocks until the window is closed.
     pub fn run(self) {
         #[cfg(not(feature = "devtools"))]
@@ -205,6 +232,7 @@ impl AppBuilder {
             shortcuts: self.shortcuts,
             tick_fns: self.tick_fns,
             after_build_fns: self.after_build_fns,
+            frame_fns: self.frame_fns,
             window: None,
             renderer: None,
             engine: Engine::new(240),
@@ -216,7 +244,7 @@ impl AppBuilder {
             #[cfg(feature = "devtools")]
             devtools: None,
             #[cfg(feature = "inspector")]
-            inspector: crate::tools::Inspector::new(),
+            inspector: lumina::Inspector::new(),
             #[cfg(feature = "inspector")]
             inspector_panel: crate::tools::InspectorPanel::new(),
         };
@@ -255,6 +283,7 @@ struct RunnerState {
     shortcuts: Vec<(KeyCode, Box<dyn FnMut()>, bool)>,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
     after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
+    frame_fns: Vec<Box<dyn FnMut(&ViewTree)>>,
 
     // Framework
     window: Option<Arc<Window>>,
@@ -278,7 +307,7 @@ struct RunnerState {
     #[cfg(feature = "devtools")]
     devtools: Option<lumina_devtools::DevToolsServer>,
     #[cfg(feature = "inspector")]
-    inspector: crate::tools::Inspector,
+    inspector: lumina::Inspector,
     #[cfg(feature = "inspector")]
     inspector_panel: crate::tools::InspectorPanel,
 }
@@ -470,7 +499,7 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                 #[cfg(feature = "inspector")]
                 if let Some(tree) = &mut self.view_tree {
-                    self.inspector_panel.update(tree, &self.inspector);
+                    self.inspector_panel.update(tree, &mut self.inspector);
                 }
 
                 // Tick animations and user callbacks
@@ -486,6 +515,13 @@ impl winit::application::ApplicationHandler for RunnerState {
                         for f in &mut self.tick_fns {
                             f(dt);
                         }
+                    }
+                }
+
+                // Per-frame callbacks (read-only ViewTree access, e.g. drag position)
+                if let Some(tree) = &self.view_tree {
+                    for f in &mut self.frame_fns {
+                        f(tree);
                     }
                 }
 
