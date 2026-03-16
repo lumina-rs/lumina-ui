@@ -419,61 +419,64 @@ This is a detail of the AppRunner (1.1) — the spinner widget calls it internal
 
 ---
 
-## Impact Summary
+## Implementation Status
 
-| Item | Lines removed from widgets_demo | Complexity |
+All items complete except 3.2 (Color constants — lumina scope, separate PR).
+
+| Item | Status | Actual Impact |
 |---|---|---|
-| 1.1 App Runner | ~200 | High — new module |
-| 1.2 Auto-rebuild | ~95 | Medium — signal dirty flag |
-| 1.3 Toggle animation sync | ~5 | Low — internal to widget |
-| 2.1 Implicit theme | ~30 | Low — fallback in build() |
-| 2.2 Into\<View\> | ~50 (visual noise) | Low — trait impls |
-| 2.3 Simplified click | ~45 | Medium — new method |
-| 2.4 Semantic text styles | ~30 | Low — label methods |
-| 2.5 Convenience helpers | ~20 | Low — two functions |
-| 3.1 Theme constructors | ~5 | Low — trait method |
-| 3.2 Color constants | ~5 | Low — lumina change |
-| 3.3 Keyboard shortcuts | ~30 | Medium — part of runner |
-| 3.4 Continuous rebuild | ~3 | Low — part of runner |
+| 1.1 App Runner | ✅ | `src/app.rs` — 525 lines replaces ~200 per example |
+| 1.2 Auto-rebuild | ✅ | Effect-based signal tracking (not global dirty flag) |
+| 1.3 Toggle animation sync | ✅ | `register_post_build` callback system |
+| 2.1 Implicit theme | ✅ | Already worked via ThemeContext fallback |
+| 2.2 Into\<View\> | ✅ | 11 builders gained `From<T> for View` |
+| 2.3 Simplified click | ✅ | `on_click(\|\| ...)` / `on_click_event(\|e\| ...)` |
+| 2.4 Semantic text styles | ✅ | `.title()`, `.heading()`, `.caption()` etc. |
+| 2.5 Convenience helpers | ✅ | `section()`, `field()` |
+| 3.1 Theme constructors | ✅ | `set_widget_icons()` on Theme trait |
+| 3.2 Color constants | ⏳ | Lumina scope — `Color::RED`, `Color::hex()` |
+| 3.3 Keyboard shortcuts | ✅ | `.shortcut()` + `.global_shortcut()` |
+| 3.4 Continuous rebuild | ✅ | Not needed — Effect handles it |
 
-**Total: ~520 lines eliminated → demo drops from 1,539 to ~1,000 lines (35% reduction), with zero loss of functionality.**
+### Actual line reductions across all examples
 
-The actual UI-building code (the interesting part) stays roughly the same but becomes significantly more readable without `.theme()`, `.build()`, and click handler noise on every line.
+| Example | Before | After | Reduction |
+|---------|--------|-------|-----------|
+| widgets_demo | 1667 | 1343 | 19% |
+| form_demo | 655 | 406 | 38% |
+| select_demo | 566 | 272 | 52% |
+| overlay_demo | 481 | 243 | 49% |
+| effects_showcase | 471 | 310 | 34% |
+| scroll_demo | 408 | 213 | 48% |
+| list_demo | 400 | 224 | 44% |
+| menu_demo | 309 | 116 | 62% |
+| horizontal_scroll | 295 | 120 | 59% |
+| scroll_quads | 289 | 114 | 61% |
+| **Total** | **5541** | **3361** | **39%** |
 
----
+## Key Design Decisions & Learnings
 
-## Implementation Order
+### 1.2 — Effect-based rebuild tracking (not global dirty flag)
 
-The items have natural dependencies:
+The original plan proposed a global dirty flag in `Signal::set()`. This was implemented but caused severe issues: widget-internal signals (menu highlights, submenu visibility, hover coordination) triggered tree rebuilds that destroyed overlay interaction state.
 
-```
-1.1 App Runner ──────────────────────┐
-1.2 Auto-rebuild ───────────────────┤
-1.3 Toggle animation sync ─────────┤
-3.3 Keyboard shortcuts ────────────┤
-3.4 Continuous rebuild ────────────┘── all part of AppRunner
+**The correct approach:** Run the build function inside a Lumina `Effect`. The Effect automatically tracks which signals are read via `.get()`. Only those signals trigger re-execution. Widget-internal signals are created during build but never `.get()`-ed by the build closure, so they don't trigger rebuilds. This matches how SolidJS and Leptos handle selective reactivity.
 
-2.1 Implicit theme ─────────────────── standalone, no deps
-2.2 Into<View> ─────────────────────── standalone, no deps
-2.3 Simplified click ──────────────── standalone, no deps
-2.4 Semantic text styles ──────────── depends on 2.1 (theme from context)
-2.5 Convenience helpers ───────────── depends on 2.1 + 2.4
+**Lesson:** Use existing reactive primitives (Effect) instead of inventing new signal mechanisms (set_quiet, Signal::local, suppress_rebuild).
 
-3.1 Theme constructors ────────────── standalone, no deps
-3.2 Color constants ───────────────── lumina change, separate PR
-```
+### Overlay key stability
 
-**Recommended sequence:**
+Overlay and menu ID generators originally used monotonic atomic counters, producing new keys each `build()` call. When `set_root()` runs, it preserves `pointer_down_view` by key lookup — unstable keys broke click handling.
 
-1. **2.1 Implicit theme** — unblocks 2.4 and 2.5, backward-compatible, immediate impact
-2. **2.2 Into\<View\>** — backward-compatible, immediate impact
-3. **2.3 Simplified click** — backward-compatible, immediate impact
-4. **2.4 Semantic text styles** — depends on 2.1
-5. **2.5 Convenience helpers** — depends on 2.1, 2.4
-6. **3.1 Theme constructors** — quick win
-7. **1.1–1.3, 3.3, 3.4 App Runner** — largest piece, do last (or in parallel). Contains auto-rebuild (1.2), toggle sync (1.3), keyboard shortcuts (3.3), and continuous rebuild (3.4)
+**Fix:** Thread-local counters that reset at the start of each build cycle via `reset_build_ids()`. Same build sequence always produces the same keys.
 
-The Tier 2 items (2.1–2.5) can all ship as individual PRs and immediately improve every example in the repo. The App Runner (Tier 1) is the biggest project but also the biggest payoff — it turns "Lumina requires you to write an event loop" into "Lumina runs your app."
+### Rendering pipeline
+
+The runner must call `renderer.layout_view_tree()` explicitly before rendering with `animated_clipped_view_tree()`. The clipped variant provides GPU scissor clipping for `Overflow::Hidden` containers but takes `&ViewTree` (immutable) and does not perform layout internally. Without explicit layout, overlays aren't resolved and nothing renders.
+
+### TextFieldState and the Effect
+
+`TextFieldState` is not a Signal — it uses internal `RefCell`s that panic if `.get()` is called inside an Effect (double borrow). The form demo uses `on_tick` to poll `TextFieldState::revision()` into a revision Signal that the Effect tracks.
 
 ---
 
@@ -561,7 +564,8 @@ fn main() {
 
             let inc_btn = button("+1")
                 .variant(ButtonVariant::Secondary)
-                .action({
+                .build()
+                .on_click({
                     let count = count.clone();
                     move || count.update(|c| *c += 1)
                 });
@@ -573,4 +577,4 @@ fn main() {
 }
 ```
 
-No event loop. No renderer. No dirty-checking. No `.theme()`. No `EventResult::Consume`. No `|_: &PointerEvent|`. The user writes UI code and state — nothing else.
+No event loop. No renderer. No dirty-checking. No `.theme()`. No `EventResult::Consume`. No `|_: &PointerEvent|`. `.on_click(|| ...)` just works. The user writes UI code and state — nothing else.
