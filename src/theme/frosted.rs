@@ -36,8 +36,8 @@ pub mod palette {
 
     // Accent colors — all derived from Apple's system blue
     pub const ACCENT: Color = Color::hex(0x007AFF);
-    pub const ACCENT_HOVER: Color = Color::linear_rgb(0.0, 0.1654, 0.85); // darkened 15% in linear
-    pub const ACCENT_PRESSED: Color = Color::linear_rgb(0.0, 0.1362, 0.70); // darkened 30% in linear
+    pub const ACCENT_HOVER: Color = Color::hex(0x0071ED);
+    pub const ACCENT_PRESSED: Color = Color::hex(0x0067DA);
 
     // Semantic colors
     pub const SUCCESS: Color = Color::hex(0x34C759);
@@ -355,7 +355,7 @@ impl FrostedTheme {
 
         // Toggle, Radio, Progress
         theme.toggle.on_color = Some(accent);
-        theme.toggle.on_hover_color = Some(Color::srgb(
+        theme.toggle.on_hover_color = Some(Color::linear_rgb(
             accent.r * 0.9,
             accent.g * 0.9,
             accent.b * 0.9,
@@ -366,12 +366,12 @@ impl FrostedTheme {
         theme.progress.spinner_color = Some(accent);
 
         // Button hover/pressed (darkened for light theme)
-        theme.button.primary_hover = Some(Color::srgb(
+        theme.button.primary_hover = Some(Color::linear_rgb(
             accent.r * 0.85,
             accent.g * 0.85,
             accent.b * 0.85,
         ));
-        theme.button.primary_pressed = Some(Color::srgb(
+        theme.button.primary_pressed = Some(Color::linear_rgb(
             accent.r * 0.70,
             accent.g * 0.70,
             accent.b * 0.70,

@@ -81,9 +81,9 @@ If `ThemeContext::set_current()` is never called, every `current_theme()` call a
 
 Slider stores `InteractionStates<ThumbVisuals>` and defers `.resolve()` to `build()` time. This means builder method order doesn't matter (`.pressed(true)` works before or after `.theme()`), but it's unique among widgets. **Action**: Document in slider module docs.
 
-### Linear sRGB Color Space
+### ~~Linear sRGB Color Space~~ (Fixed)
 
-All palette colors use `Color::from_linear_rgb()`. Mixing `from_hex()` (gamma sRGB) with theme colors produces wrong blending. **Action**: Add a comment at the top of `frosted.rs` and `obsidian.rs` warning about this.
+~~All palette colors use `Color::from_linear_rgb()`.~~ Fixed: palette constants now use `Color::hex()` consistently. The `with_accent()` functions in all three themes were also fixed — they were passing linear `.r/.g/.b` fields to `Color::srgb()` (double-converting); now correctly use `Color::linear_rgb()` for linear-space arithmetic. Two tests (`accent_derivation_hue_consistency`, `with_accent_propagates_to_all_accent_fields`) that were silently broken by this bug now pass.
 
 ### Numeric Theme Values Unvalidated
 

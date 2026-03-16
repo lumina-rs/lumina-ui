@@ -36,8 +36,8 @@ pub mod palette {
 
     // Accent colors — all derived from Apple's dark system blue
     pub const ACCENT: Color = Color::hex(0x0A84FF);
-    pub const ACCENT_HOVER: Color = Color::linear_rgb(0.0036, 0.2769, 1.0); // lightened 20% in linear
-    pub const ACCENT_PRESSED: Color = Color::linear_rgb(0.0024, 0.1846, 0.80); // darkened 20% in linear
+    pub const ACCENT_HOVER: Color = Color::hex(0x0C90FF);
+    pub const ACCENT_PRESSED: Color = Color::hex(0x0877E7);
 
     // Semantic colors — elevated for dark mode
     pub const SUCCESS: Color = Color::hex(0x30D158);
@@ -364,7 +364,7 @@ impl ObsidianTheme {
 
         // Toggle, Radio, Progress
         theme.toggle.on_color = Some(accent);
-        theme.toggle.on_hover_color = Some(Color::srgb(
+        theme.toggle.on_hover_color = Some(Color::linear_rgb(
             (accent.r * 1.15).min(1.0),
             (accent.g * 1.15).min(1.0),
             (accent.b * 1.15).min(1.0),
@@ -375,12 +375,12 @@ impl ObsidianTheme {
         theme.progress.spinner_color = Some(accent);
 
         // Button hover/pressed (lightened hover for dark theme, darkened pressed)
-        theme.button.primary_hover = Some(Color::srgb(
+        theme.button.primary_hover = Some(Color::linear_rgb(
             (accent.r * 1.20).min(1.0),
             (accent.g * 1.20).min(1.0),
             (accent.b * 1.20).min(1.0),
         ));
-        theme.button.primary_pressed = Some(Color::srgb(
+        theme.button.primary_pressed = Some(Color::linear_rgb(
             accent.r * 0.80,
             accent.g * 0.80,
             accent.b * 0.80,

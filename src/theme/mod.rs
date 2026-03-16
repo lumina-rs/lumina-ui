@@ -2719,12 +2719,12 @@ impl DefaultTheme {
         theme.focus_ring.color = accent.with_alpha(0.5);
         theme.button.primary_background = Some(accent);
         theme.button.secondary_text = Some(accent);
-        theme.button.primary_hover = Some(Color::srgb(
+        theme.button.primary_hover = Some(Color::linear_rgb(
             accent.r * 0.85,
             accent.g * 0.85,
             accent.b * 0.85,
         ));
-        theme.button.primary_pressed = Some(Color::srgb(
+        theme.button.primary_pressed = Some(Color::linear_rgb(
             accent.r * 0.70,
             accent.g * 0.70,
             accent.b * 0.70,
@@ -2740,7 +2740,7 @@ impl DefaultTheme {
         theme.menu.hover_background = Some(accent);
         theme.menu.selected_background = Some(accent);
         theme.toggle.on_color = Some(accent);
-        theme.toggle.on_hover_color = Some(Color::srgb(
+        theme.toggle.on_hover_color = Some(Color::linear_rgb(
             accent.r * 0.9,
             accent.g * 0.9,
             accent.b * 0.9,
@@ -3560,14 +3560,14 @@ mod tests {
             let primary_hue = hue_angle(c.primary);
 
             // focus_ring has same RGB channels as primary (just with alpha)
-            let focus_hue = hue_angle(Color::srgb(c.focus_ring.r, c.focus_ring.g, c.focus_ring.b));
+            let focus_hue = hue_angle(Color::linear_rgb(c.focus_ring.r, c.focus_ring.g, c.focus_ring.b));
             assert!(
                 hues_match(primary_hue, focus_hue, 5.0),
                 "{name}: primary hue {primary_hue:.1} vs focus_ring hue {focus_hue:.1}"
             );
 
             // selection has same RGB channels as primary (just with alpha)
-            let sel_hue = hue_angle(Color::srgb(c.selection.r, c.selection.g, c.selection.b));
+            let sel_hue = hue_angle(Color::linear_rgb(c.selection.r, c.selection.g, c.selection.b));
             assert!(
                 hues_match(primary_hue, sel_hue, 5.0),
                 "{name}: primary hue {primary_hue:.1} vs selection hue {sel_hue:.1}"
