@@ -1010,6 +1010,89 @@ fn dialog_dark() {
 }
 
 // =============================================================================
+// Icon Slot Tests
+// =============================================================================
+
+const ICON_SLOT_WIDTH: u32 = 400;
+const ICON_SLOT_HEIGHT: u32 = 300;
+
+#[test]
+fn text_input_with_icons() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(ICON_SLOT_WIDTH, ICON_SLOT_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::text_input_with_icons();
+    let result = harness.render_and_compare("text_input_with_icons", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'text_input_with_icons': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn dialog_with_icons() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(550, 380)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::dialog_with_icons();
+    let result = harness.render_and_compare("dialog_with_icons", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'dialog_with_icons': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn tabs_with_icons() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(500, 150)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::tabs_with_icons();
+    let result = harness.render_and_compare("tabs_with_icons", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'tabs_with_icons': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn select_with_icon() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(ICON_SLOT_WIDTH, 200)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::select_with_icon();
+    let result = harness.render_and_compare("select_with_icon", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'select_with_icon': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
 // Icon Catalog Tests
 // =============================================================================
 

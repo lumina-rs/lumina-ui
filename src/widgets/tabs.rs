@@ -235,7 +235,7 @@ impl Tabs {
                     .size(tc.font_size)
                     .color(text_color)
                     .build()
-                    .style(Style::new().pointer_events(false).flex_shrink(0.0));
+                    .with_style(|s| s.pointer_events(false).flex_shrink(0.0));
 
                 View::new()
                     .style(

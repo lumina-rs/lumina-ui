@@ -8,7 +8,8 @@ use lumina_ui::layout::{hstack, vstack, spacer, label};
 use lumina_ui::widgets::{
     button, color_picker, confirm_dialog, alert_dialog, icon, input_dialog,
     list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
-    menu_separator, select_static, split_view, table, tabs_static, toast, tree_view,
+    menu_separator, select_static, split_view, table, tabs_static, text_input,
+    toast, tree_view,
     ButtonVariant, IconSource, ListItem, SelectionState, SortDirection, TableColumn,
     TextFieldState, ToastVariant, TreeNode,
 };
@@ -1255,6 +1256,107 @@ pub fn icons_dark() -> View {
     .padding(20.0)
     .build()
     .with_style(|s| s.background(bg))
+}
+
+// =============================================================================
+// Icon Slot Scenes
+// =============================================================================
+
+/// Text inputs with leading and trailing icons.
+pub fn text_input_with_icons() -> View {
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded");
+
+    let search_state = TextFieldState::new("lumina widgets");
+    let password_state = TextFieldState::new("secret123");
+    let empty_state = TextFieldState::new("");
+
+    vstack([
+        // Search field with leading magnifying glass
+        label("Search field").font_size(11.0).build(),
+        text_input(&search_state)
+            .key("search")
+            .leading_icon(IconSource::Texture(icons.search))
+            .placeholder("Search...")
+            .build(),
+
+        // Password field with trailing eye icon
+        label("Password field").font_size(11.0).build(),
+        text_input(&password_state)
+            .key("password")
+            .trailing_icon(IconSource::Texture(icons.eye))
+            .build(),
+
+        // Both icons — search with clear button
+        label("Search with clear").font_size(11.0).build(),
+        text_input(&empty_state)
+            .key("search-clear")
+            .leading_icon(IconSource::Texture(icons.search))
+            .trailing_icon(IconSource::Texture(icons.close))
+            .placeholder("Type to search...")
+            .build(),
+    ])
+    .gap(6.0)
+    .padding(20.0)
+    .build()
+    .with_style(|s| s.width(350.0))
+}
+
+/// Dialogs with type indicator icons.
+pub fn dialog_with_icons() -> View {
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded");
+
+    vstack([
+        confirm_dialog("Delete Project?", "This action cannot be undone. All files will be permanently removed.")
+            .icon(IconSource::Texture(icons.warning))
+            .danger(true)
+            .confirm_label("Delete")
+            .build(),
+
+        alert_dialog("Settings Saved", "Your preferences have been updated successfully.")
+            .icon(IconSource::Texture(icons.info))
+            .build(),
+    ])
+    .gap(16.0)
+    .padding(20.0)
+    .build()
+}
+
+/// Tabs with per-tab leading icons.
+pub fn tabs_with_icons() -> View {
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded");
+
+    center_in_frame(
+        tabs_static(&["Home", "Settings", "User"], 0)
+            .icons(vec![
+                Some(IconSource::Texture(icons.home)),
+                Some(IconSource::Texture(icons.settings)),
+                Some(IconSource::Texture(icons.user)),
+            ])
+            .build()
+    )
+}
+
+/// Select trigger with a leading icon.
+pub fn select_with_icon() -> View {
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded");
+
+    vstack([
+        select_static(&["Last 7 days", "Last 30 days", "Last year"], Some(0))
+            .icon(IconSource::Texture(icons.calendar))
+            .build(),
+        select_static(&["All files", "Documents", "Images"], None)
+            .icon(IconSource::Texture(icons.filter))
+            .placeholder("Filter by type")
+            .build(),
+    ])
+    .gap(12.0)
+    .center()
+    .padding(20.0)
+    .build()
 }
 
 // =============================================================================
