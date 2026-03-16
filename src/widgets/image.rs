@@ -163,6 +163,12 @@ impl Image {
     }
 }
 
+impl From<Image> for View {
+    fn from(image: Image) -> Self {
+        image.build()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

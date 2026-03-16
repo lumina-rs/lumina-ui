@@ -20,7 +20,7 @@
 //!     button("Click me")
 //!         .variant(ButtonVariant::Primary)
 //!         .build()
-//!         .on_click(|_| EventResult::Consume),
+//!         .on_click(|| {}),
 //! ])
 //! .gap(16.0)
 //! .padding(32.0)
@@ -93,9 +93,15 @@ pub use theme::{
 #[cfg(feature = "overlays")]
 pub use theme::ContextMenuTheme;
 
+// App runner
+#[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
+mod app;
+#[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
+pub use app::{app, AppBuilder, AppContext, SetupContext};
+
 // Layout helpers
 pub mod layout;
-pub use layout::{vstack, hstack, zstack, spacer, divider, label, VStack, HStack, ZStack, Spacer, Divider, Label as LabelView};
+pub use layout::{vstack, hstack, zstack, spacer, divider, label, section, field, VStack, HStack, ZStack, Spacer, Divider, Label as LabelView};
 
 // Built-in SVG icons for widget chrome
 pub mod icons;
@@ -190,6 +196,47 @@ pub fn set_timer(handle: TimerHandle) {
 /// Returns the ambient [`TimerHandle`], if one has been set via [`set_timer()`].
 pub fn current_timer() -> Option<TimerHandle> {
     AMBIENT_TIMER.with(|cell| cell.borrow().clone())
+}
+
+// ---------------------------------------------------------------------------
+// Post-build animation sync callbacks
+// ---------------------------------------------------------------------------
+
+type AnimSyncFn = Box<dyn Fn(&mut lumina::InteractionContext)>;
+
+thread_local! {
+    static POST_BUILD_CALLBACKS: RefCell<Vec<AnimSyncFn>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Registers a callback to run after each UI rebuild.
+///
+/// Widgets call this during `build()` to sync animation state (e.g., toggle
+/// knob position) without leaking internal keys into user code.
+pub fn register_post_build(f: impl Fn(&mut lumina::InteractionContext) + 'static) {
+    POST_BUILD_CALLBACKS.with(|cbs| {
+        cbs.borrow_mut().push(Box::new(f));
+    });
+}
+
+/// Resets all per-build ID counters (overlay keys, menu IDs).
+///
+/// Called by the app runner at the start of each rebuild so that
+/// widget keys are deterministic and stable across rebuilds.
+pub fn reset_build_ids() {
+    overlay::registration::reset_overlay_keys();
+    widgets::menu::reset_menu_ids();
+}
+
+/// Runs all registered post-build callbacks, then clears them.
+///
+/// Called by the app runner after `set_root()`.
+pub fn run_post_build(ctx: &mut lumina::InteractionContext) {
+    POST_BUILD_CALLBACKS.with(|cbs| {
+        let callbacks: Vec<_> = cbs.borrow_mut().drain(..).collect();
+        for cb in &callbacks {
+            cb(ctx);
+        }
+    });
 }
 
 /// Library version

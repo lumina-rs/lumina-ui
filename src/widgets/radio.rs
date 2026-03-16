@@ -7,7 +7,7 @@
 //!
 //! ```ignore
 //! use lumina_ui::widgets::{radio_button, radio_group};
-//! use lumina::{Signal, EventResult};
+//! use lumina::Signal;
 //!
 //! // Single radio button
 //! let view = radio_button("Option A", true).build();
@@ -477,7 +477,7 @@ fn build_radio_view(
 ///
 /// ```ignore
 /// use lumina_ui::widgets::radio_button;
-/// use lumina::{Signal, EventResult};
+/// use lumina::Signal;
 ///
 /// let choice = Signal::new(0usize);
 ///
@@ -485,9 +485,8 @@ fn build_radio_view(
 ///     .build()
 ///     .on_click({
 ///         let s = choice.clone();
-///         move |_| {
+///         move || {
 ///             s.set(0);
-///             EventResult::Consume
 ///         }
 ///     });
 /// ```

@@ -10,14 +10,12 @@
 //!
 //! ```ignore
 //! use lumina_ui::widgets::{button, ButtonVariant};
-//! use lumina::EventResult;
 //!
 //! // Simple button
 //! let btn = button("Click me")
 //!     .build()
-//!     .on_click(|_| {
+//!     .on_click(|| {
 //!         println!("Clicked!");
-//!         EventResult::Consume
 //!     });
 //!
 //! // Styled danger button
@@ -57,7 +55,7 @@ mod color_picker;
 mod icon;
 mod image;
 mod list;
-mod menu;
+pub(crate) mod menu;
 mod panel;
 mod rich_label;
 mod scroll_view;

@@ -2459,6 +2459,16 @@ where
     }
 }
 
+impl<'a, T, F> From<ListView<'a, T, F>> for View
+where
+    F: Fn(&T, bool) -> View + Clone + 'static,
+    T: 'static,
+{
+    fn from(list: ListView<'a, T, F>) -> Self {
+        list.build()
+    }
+}
+
 // =============================================================================
 // Public API
 // =============================================================================

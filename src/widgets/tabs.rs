@@ -7,7 +7,7 @@
 //!
 //! ```ignore
 //! use lumina_ui::widgets::tabs;
-//! use lumina::{Signal, EventResult};
+//! use lumina::Signal;
 //!
 //! let active = Signal::new(0usize);
 //!

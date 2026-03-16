@@ -66,9 +66,8 @@ use super::types::{Alignment, ModalBackdrop};
 ///             button("Close")
 ///                 .on_click({
 ///                     let show = show.clone();
-///                     move |_| {
+///                     move || {
 ///                         show.set(false);
-///                         EventResult::Consume
 ///                     }
 ///                 })
 ///                 .build(),
@@ -198,6 +197,12 @@ impl Modal {
     }
 }
 
+impl From<Modal> for View {
+    fn from(modal: Modal) -> Self {
+        modal.build()
+    }
+}
+
 // =============================================================================
 // Tooltip Component
 // =============================================================================
@@ -319,6 +324,12 @@ impl Tooltip {
         });
 
         trigger.key(stable_key).user_data(registration)
+    }
+}
+
+impl From<Tooltip> for View {
+    fn from(tooltip: Tooltip) -> Self {
+        tooltip.build()
     }
 }
 
@@ -480,6 +491,11 @@ impl Dropdown {
     }
 }
 
+impl From<Dropdown> for View {
+    fn from(dropdown: Dropdown) -> Self {
+        dropdown.build()
+    }
+}
 
 #[cfg(test)]
 mod tests {

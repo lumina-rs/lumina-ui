@@ -482,6 +482,11 @@ impl Slider {
     }
 }
 
+impl From<Slider> for View {
+    fn from(slider: Slider) -> Self {
+        slider.build()
+    }
+}
 
 // =============================================================================
 // Public API
