@@ -1,157 +1,151 @@
 //! Effects Showcase — Material Effect Test Bench
 //!
-//! One large card at a time, arrow keys to page through each material preset
-//! and compositor effect. Effects are cranked up for visibility so we can
-//! verify each one actually renders.
+//! Each page shows one material effect applied to a variety of shapes:
+//! circles, pills, hexagons, stars, rounded rects, and more.
 //!
 //! # Controls
 //!
 //! - **Left/Right** — Page through effects
 //! - **D** — Toggle dark/light theme
-//! - **Mouse** — Move over card for cursor-tracking effects
+//! - **Mouse** — Move over shapes for cursor-tracking effects
 //! - **Q/Escape** — Quit
 
-use lumina::ColorScheme;
+use lumina::{ColorScheme, Shape, TriangleDirection};
 use lumina_ui::prelude::*;
 
 use winit::keyboard::KeyCode;
 
 // =============================================================================
-// Effect Definitions — cranked up for visibility
+// Effect Definitions
 // =============================================================================
 
 struct EffectEntry {
     name: &'static str,
     description: &'static str,
     material: Material,
-    bg_dark: Color,
-    bg_light: Color,
+    accent: Color,
+    /// True for glass/displacement/fresnel effects that need to see through
+    /// the shape to the backdrop content behind it.
+    see_through: bool,
 }
 
 fn effect_catalog() -> Vec<EffectEntry> {
     vec![
-        // --- Presets (original values from lumina) ---
+        // --- Presets ---
         EffectEntry {
             name: "Holographic",
-            description: "Preset: shimmer + chromatic aberration + fresnel",
+            description: "shimmer + chromatic aberration + fresnel",
             material: Material::holographic(),
-            bg_dark: Color::hex(0x2e1a4a),
-            bg_light: Color::hex(0xd8d0e8),
+            accent: Color::hex(0x7c5cbf),
+            see_through: true,
         },
         EffectEntry {
             name: "Energy Field",
-            description: "Preset: shimmer + fresnel + dynamic lighting",
+            description: "shimmer + fresnel + dynamic lighting",
             material: Material::energy_field(),
-            bg_dark: Color::hex(0x1a2e3a),
-            bg_light: Color::hex(0xd0dce8),
+            accent: Color::hex(0x3a8ec4),
+            see_through: true,
         },
         EffectEntry {
-            name: "Liquid Glass",
-            description: "Preset: displacement (convex lens) + specular",
-            material: Material::liquid_glass(),
-            bg_dark: Color::hex(0x2a3a4e),
-            bg_light: Color::hex(0xd0d8e0),
+            name: "Liquid Glass Lens",
+            description: "displacement (convex lens) + specular + cursor light",
+            material: Material::liquid_glass_lens(),
+            accent: Color::hex(0x4a7a9e),
+            see_through: true,
         },
         EffectEntry {
             name: "Machined Metal",
-            description: "Preset: specular(0.25,32) + inset(0.3,6) + cursor light(0.15)",
+            description: "specular(0.25,32) + inset(0.3,6) + cursor light(0.15)",
             material: Material::machined_metal(),
-            bg_dark: Color::hex(0x404858),
-            bg_light: Color::hex(0xc8ccd4),
+            accent: Color::hex(0x6a7080),
+            see_through: false,
         },
         EffectEntry {
             name: "Chrome Bar",
-            description: "Preset: backdrop blur(20) + specular(0.2,28) + inset(0.08,3)",
+            description: "backdrop blur(20) + specular(0.2,28) + inset(0.08,3)",
             material: Material::chrome_bar(),
-            bg_dark: Color::hex(0x383848),
-            bg_light: Color::hex(0xd4d4dc),
+            accent: Color::hex(0x5a5a70),
+            see_through: true,
         },
         EffectEntry {
             name: "Recessed Display",
-            description: "Preset: specular(0.15,24) + deep inset(0.4,12) + border",
+            description: "specular(0.15,24) + deep inset(0.4,12) + border",
             material: Material::recessed_display(),
-            bg_dark: Color::hex(0x181820),
-            bg_light: Color::hex(0xb8bcc4),
+            accent: Color::hex(0x383848),
+            see_through: false,
         },
         EffectEntry {
             name: "Touch Surface",
-            description: "Preset: specular(0.2,20) + inset(0.15,10) + cursor light(0.4)",
+            description: "specular(0.2,20) + inset(0.15,10) + cursor light(0.4)",
             material: Material::touch_surface(),
-            bg_dark: Color::hex(0x30384a),
-            bg_light: Color::hex(0xc4ccd8),
+            accent: Color::hex(0x4a5470),
+            see_through: false,
         },
         EffectEntry {
             name: "Modal Panel",
-            description: "Preset: backdrop blur(40) + specular(0.15,24) + inset(0.2,16) + border",
+            description: "backdrop blur(40) + specular(0.15,24) + inset(0.2,16)",
             material: Material::modal_panel(),
-            bg_dark: Color::hex(0x282838),
-            bg_light: Color::hex(0xc8c8d4),
+            accent: Color::hex(0x4a4a60),
+            see_through: true,
         },
-        // --- Individual effects cranked up ---
+        // --- Individual effects ---
         EffectEntry {
-            name: "Specular Only",
-            description: "specular(0.8, 12.0) — big glossy highlight",
+            name: "Specular",
+            description: "specular(0.8, 12.0) — glossy highlight",
             material: Material::new().specular(0.8, 12.0),
-            bg_dark: Color::hex(0x3a3a5a),
-            bg_light: Color::hex(0xc0c0d8),
+            accent: Color::hex(0x5a5a80),
+            see_through: false,
         },
         EffectEntry {
-            name: "Fresnel Only",
+            name: "Fresnel",
             description: "fresnel(0.8) — bright edge glow",
             material: Material::new().fresnel(0.8),
-            bg_dark: Color::hex(0x2a2a4a),
-            bg_light: Color::hex(0xc8c8e0),
+            accent: Color::hex(0x4a4a70),
+            see_through: true,
         },
         EffectEntry {
             name: "Shimmer",
-            description: "surface_effect(Shimmer, 0.3) — animated shimmer",
+            description: "surface_effect(Shimmer, 0.3) — animated",
             material: Material::new().surface_effect(SurfaceEffect::Shimmer, 0.3),
-            bg_dark: Color::hex(0x2e2e4e),
-            bg_light: Color::hex(0xd0d0e4),
+            accent: Color::hex(0x4e4e70),
+            see_through: false,
         },
         EffectEntry {
             name: "Pulse",
-            description: "surface_effect(Pulse, 0.2) — animated pulse",
+            description: "surface_effect(Pulse, 0.2) — animated",
             material: Material::new().surface_effect(SurfaceEffect::Pulse, 0.2),
-            bg_dark: Color::hex(0x2a3040),
-            bg_light: Color::hex(0xd0d4dc),
+            accent: Color::hex(0x405060),
+            see_through: false,
         },
         EffectEntry {
             name: "Cursor Light",
-            description: "dynamic_lighting(Cursor, 0.8) — move mouse over card",
+            description: "dynamic_lighting(Cursor, 0.8) — hover over shapes",
             material: Material::new().dynamic_lighting(LightingMode::Cursor, 0.8),
-            bg_dark: Color::hex(0x303050),
-            bg_light: Color::hex(0xc8c8e0),
+            accent: Color::hex(0x505070),
+            see_through: false,
         },
         EffectEntry {
             name: "Animated Light",
-            description: "dynamic_lighting(Animated, 0.6) — auto-moving light",
+            description: "dynamic_lighting(Animated, 0.6) — auto light",
             material: Material::new().dynamic_lighting(LightingMode::Animated, 0.6),
-            bg_dark: Color::hex(0x2a2a48),
-            bg_light: Color::hex(0xccccdc),
+            accent: Color::hex(0x4a4a68),
+            see_through: false,
         },
         EffectEntry {
             name: "Inset Shadow",
             description: "inset(0.7, 20.0) — deep inner shadow",
             material: Material::new().inset(0.7, 20.0),
-            bg_dark: Color::hex(0x404060),
-            bg_light: Color::hex(0xc0c0d4),
-        },
-        EffectEntry {
-            name: "Displacement (Lens)",
-            description: "displacement(ConvexLens, 0.5, 1.5) — UV distortion",
-            material: Material::new().displacement(DisplacementShape::ConvexLens, 0.5, 0.3, 1.5),
-            bg_dark: Color::hex(0x2e3848),
-            bg_light: Color::hex(0xd0d8e0),
+            accent: Color::hex(0x606080),
+            see_through: false,
         },
         EffectEntry {
             name: "Border + Shadow",
-            description: "border(3, cyan) + shadow(30, blue, offset) — basic compositor",
+            description: "border(3, cyan) + shadow(30, blue)",
             material: Material::new()
                 .border(3.0, Color::hex(0x00CCFF))
                 .shadow(30.0, Color::hex(0x0066FF).with_alpha(0.8), [0.0, 4.0]),
-            bg_dark: Color::hex(0x1a1a30),
-            bg_light: Color::hex(0xe0e0f0),
+            accent: Color::hex(0x2a3050),
+            see_through: true,
         },
         EffectEntry {
             name: "Kitchen Sink",
@@ -162,75 +156,207 @@ fn effect_catalog() -> Vec<EffectEntry> {
                 .surface_effect(SurfaceEffect::Shimmer, 0.2)
                 .dynamic_lighting(LightingMode::Cursor, 0.6)
                 .inset(0.3, 8.0),
-            bg_dark: Color::hex(0x2a2a4a),
-            bg_light: Color::hex(0xc8c8e0),
+            accent: Color::hex(0x4a4a6a),
+            see_through: false,
         },
     ]
 }
 
 // =============================================================================
-// UI Construction
+// Shape specimens — each gets the same material applied
 // =============================================================================
 
-fn build_effect_page(page: usize, total: usize, entry: &EffectEntry, dark_mode: bool) -> View {
-    let text_primary = if dark_mode {
+fn shape_with_material(style: Style, material: &Material) -> View {
+    View::new().style(style.with_material(material.clone()))
+}
+
+fn build_shape_grid(entry: &EffectEntry, dark: bool) -> View {
+    let alpha = if entry.see_through { 0.15 } else { 0.55 };
+    let bg = if dark {
+        entry.accent.with_alpha(alpha)
+    } else {
+        entry.accent.lerp(Color::WHITE, 0.6).with_alpha(alpha)
+    };
+
+    let mat = &entry.material;
+
+    // Row 1: Large hero shapes
+    let circle = shape_with_material(
+        Style::new()
+            .size(140.0, 140.0)
+            .ellipse()
+            .background(bg),
+        mat,
+    );
+
+    let wide_pill = shape_with_material(
+        Style::new()
+            .width(240.0)
+            .height(100.0)
+            .corner_radius(50.0)
+            .background(bg),
+        mat,
+    );
+
+    let hexagon = shape_with_material(
+        Style::new()
+            .size(130.0, 130.0)
+            .shape(Shape::hexagon())
+            .background(bg),
+        mat,
+    );
+
+    let row1 = hstack([circle, wide_pill, hexagon])
+        .gap(20.0)
+        .center()
+        .build();
+
+    // Row 2: Smaller varied shapes
+    let star = shape_with_material(
+        Style::new()
+            .size(100.0, 100.0)
+            .shape(Shape::star(5, 0.42))
+            .background(bg),
+        mat,
+    );
+
+    let rounded_rect = shape_with_material(
+        Style::new()
+            .width(160.0)
+            .height(100.0)
+            .corner_radius(16.0)
+            .background(bg),
+        mat,
+    );
+
+    let tall_pill = shape_with_material(
+        Style::new()
+            .width(64.0)
+            .height(120.0)
+            .corner_radius(32.0)
+            .background(bg),
+        mat,
+    );
+
+    let triangle = shape_with_material(
+        Style::new()
+            .size(110.0, 100.0)
+            .shape(Shape::triangle(TriangleDirection::Up))
+            .background(bg),
+        mat,
+    );
+
+    let small_circle = shape_with_material(
+        Style::new()
+            .size(72.0, 72.0)
+            .ellipse()
+            .background(bg),
+        mat,
+    );
+
+    let row2 = hstack([star, rounded_rect, tall_pill, triangle, small_circle])
+        .gap(16.0)
+        .center()
+        .build();
+
+    // Row 3: Small accent shapes
+    let squircle = shape_with_material(
+        Style::new()
+            .size(56.0, 56.0)
+            .corner_radius(14.0)
+            .background(bg),
+        mat,
+    );
+
+    let diamond = shape_with_material(
+        Style::new()
+            .size(60.0, 60.0)
+            .corner_radius(4.0)
+            .rotate_degrees(45.0)
+            .background(bg),
+        mat,
+    );
+
+    let wide_bar = shape_with_material(
+        Style::new()
+            .width(200.0)
+            .height(40.0)
+            .corner_radius(20.0)
+            .background(bg),
+        mat,
+    );
+
+    let star_small = shape_with_material(
+        Style::new()
+            .size(56.0, 56.0)
+            .shape(Shape::star(6, 0.55))
+            .background(bg),
+        mat,
+    );
+
+    let sharp_rect = shape_with_material(
+        Style::new()
+            .width(80.0)
+            .height(56.0)
+            .corner_radii([0.0, 28.0, 0.0, 28.0])
+            .background(bg),
+        mat,
+    );
+
+    let row3 = hstack([squircle, diamond, wide_bar, star_small, sharp_rect])
+        .gap(16.0)
+        .center()
+        .build();
+
+    vstack([row1, row2, row3])
+        .gap(20.0)
+        .center()
+        .build()
+}
+
+// =============================================================================
+// Page layout
+// =============================================================================
+
+fn build_effect_page(page: usize, total: usize, entry: &EffectEntry, dark: bool) -> View {
+    let text_primary = if dark {
         obsidian_palette::TEXT_PRIMARY
     } else {
         frosted_palette::TEXT_PRIMARY
     };
-    let text_secondary = if dark_mode {
+    let text_secondary = if dark {
         obsidian_palette::TEXT_SECONDARY
     } else {
         frosted_palette::TEXT_SECONDARY
     };
 
-    let bg = if dark_mode { entry.bg_dark } else { entry.bg_light };
-    let card_text = if dark_mode { Color::WHITE } else { text_primary };
-
-    let card = View::new()
-        .style(
-            Style::new()
-                .width(700.0)
-                .height(400.0)
-                .corner_radius(20.0)
-                .background(bg)
-                .center()
-                .with_material(entry.material.clone()),
-        )
-        .text(entry.name)
-        .font_size(28.0)
-        .text_color(card_text)
-        .text_centered();
-
     let counter = format!("{} / {}", page + 1, total);
 
-    vstack([
+    let content = vstack([
         // Title
-        label(&format!("Effect: {}", entry.name))
-            .font_size(24.0)
+        label(&format!("{}  —  {}", entry.name, entry.description))
+            .font_size(18.0)
             .color(text_primary)
             .build(),
-        // Description
-        label(entry.description)
-            .font_size(14.0)
-            .color(text_secondary)
-            .build(),
-        spacer().min(16.0).into(),
-        // The big card
-        card,
-        spacer().min(16.0).into(),
-        // Navigation
+        spacer().min(12.0).into(),
+        // Shape grid
+        build_shape_grid(entry, dark),
+        spacer().min(12.0).into(),
+        // Navigation hint
         label(&format!(
-            "← →  Page {}   |   D: Theme   |   Mouse: Hover card",
+            "← →  {}   |   D: Theme   |   Mouse: Hover shapes",
             counter
         ))
         .font_size(12.0)
         .color(text_secondary)
         .build(),
     ])
-    .gap(4.0)
-    .padding(32.0)
-    .build()
+    .gap(0.0)
+    .padding(28.0)
+    .center()
+    .build();
+
+    content
 }
 
 // =============================================================================
@@ -246,7 +372,7 @@ fn main() {
 
     lumina_ui::app("Effects Showcase — Lumina UI")
         .size(900, 700)
-        .min_size(600, 400)
+        .min_size(700, 550)
         .shortcut(KeyCode::Escape, || std::process::exit(0))
         .shortcut(KeyCode::KeyQ, || std::process::exit(0))
         .shortcut(KeyCode::KeyD, {
@@ -283,15 +409,14 @@ fn main() {
 
                 let entry = &catalog[cur_page];
 
-                // Background gradient
                 let (c1, c2) = if dark {
-                    (Color::hex(0x0a0a1a), Color::hex(0x1a1a3e))
+                    (Color::hex(0x06061a), Color::hex(0x2a1848))
                 } else {
-                    (Color::hex(0xf0f0ff), Color::hex(0xe0e0f8))
+                    (Color::hex(0xf8f0ff), Color::hex(0xc8d8f0))
                 };
 
                 build_effect_page(cur_page, total, entry, dark)
-                    .with_style(|s| s.gradient(c1, c2).gradient_angle_degrees(135.0))
+                    .with_style(|s| s.fill().gradient(c1, c2).gradient_angle_degrees(135.0))
             }
         })
         .run();
