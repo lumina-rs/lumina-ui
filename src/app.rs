@@ -216,7 +216,7 @@ impl AppBuilder {
             #[cfg(feature = "devtools")]
             devtools: None,
             #[cfg(feature = "inspector")]
-            inspector: crate::tools::Inspector::new(),
+            inspector: lumina::Inspector::new(),
             #[cfg(feature = "inspector")]
             inspector_panel: crate::tools::InspectorPanel::new(),
         };
@@ -278,7 +278,7 @@ struct RunnerState {
     #[cfg(feature = "devtools")]
     devtools: Option<lumina_devtools::DevToolsServer>,
     #[cfg(feature = "inspector")]
-    inspector: crate::tools::Inspector,
+    inspector: lumina::Inspector,
     #[cfg(feature = "inspector")]
     inspector_panel: crate::tools::InspectorPanel,
 }
@@ -470,7 +470,7 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                 #[cfg(feature = "inspector")]
                 if let Some(tree) = &mut self.view_tree {
-                    self.inspector_panel.update(tree, &self.inspector);
+                    self.inspector_panel.update(tree, &mut self.inspector);
                 }
 
                 // Tick animations and user callbacks

@@ -1010,6 +1010,110 @@ fn dialog_dark() {
 }
 
 // =============================================================================
+// Icon Catalog Tests
+// =============================================================================
+
+/// Test dimensions for icon catalog scenes.
+const ICONS_WIDTH: u32 = 700;
+const ICONS_HEIGHT: u32 = 420;
+const ICONS_SMALL_HEIGHT: u32 = 220;
+
+#[test]
+fn icons_chrome_and_actions() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(ICONS_WIDTH, ICONS_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::icons_chrome_and_actions();
+    let result = harness.render_and_compare("icons_chrome_and_actions", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'icons_chrome_and_actions': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn icons_nav_status_view() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(ICONS_WIDTH, ICONS_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::icons_nav_status_view();
+    let result = harness.render_and_compare("icons_nav_status_view", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'icons_nav_status_view': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn icons_file_media_text() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(ICONS_WIDTH, ICONS_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::icons_file_media_text();
+    let result = harness.render_and_compare("icons_file_media_text", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'icons_file_media_text': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn icons_misc() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(ICONS_WIDTH, ICONS_SMALL_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::icons_misc();
+    let result = harness.render_and_compare("icons_misc", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'icons_misc': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn icons_dark() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(ICONS_WIDTH, ICONS_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::icons_dark();
+    let result = harness.render_and_compare("icons_dark", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'icons_dark': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
 // Inspector Panel Tests
 // =============================================================================
 

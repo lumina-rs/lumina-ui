@@ -6,12 +6,13 @@
 use lumina::{Color, Signal, Style, View};
 use lumina_ui::layout::{hstack, vstack, spacer, label};
 use lumina_ui::widgets::{
-    button, color_picker, confirm_dialog, alert_dialog, input_dialog,
+    button, color_picker, confirm_dialog, alert_dialog, icon, input_dialog,
     list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
     menu_separator, select_static, split_view, table, tabs_static, toast, tree_view,
-    ButtonVariant, ListItem, SelectionState, SortDirection, TableColumn, TextFieldState,
-    ToastVariant, TreeNode,
+    ButtonVariant, IconSource, ListItem, SelectionState, SortDirection, TableColumn,
+    TextFieldState, ToastVariant, TreeNode,
 };
+use lumina_ui::theme::{Theme, ThemeContext};
 
 #[cfg(feature = "inspector")]
 use lumina::tools::{
@@ -555,7 +556,7 @@ pub fn split_basic() -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(Color::hex(0xBFDBFE)) // Blue-200
-                .padding(12.0),
+                .padding(20.0),
         );
     let right = View::new()
         .text("Right Pane")
@@ -566,7 +567,7 @@ pub fn split_basic() -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(Color::hex(0xFDE68A)) // Amber-200
-                .padding(12.0),
+                .padding(20.0),
         );
 
     split_view(left, right)
@@ -585,7 +586,7 @@ pub fn split_vertical() -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(Color::hex(0xA7F3D0)) // Emerald-200
-                .padding(12.0),
+                .padding(20.0),
         );
     let bottom = View::new()
         .text("Bottom Pane")
@@ -596,7 +597,7 @@ pub fn split_vertical() -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(Color::hex(0xFBCFE8)) // Pink-200
-                .padding(12.0),
+                .padding(20.0),
         );
 
     split_view(top, bottom)
@@ -616,7 +617,7 @@ pub fn split_dark() -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(Color::hex(0x1E293B)) // Slate-800
-                .padding(12.0),
+                .padding(20.0),
         );
     let right = View::new()
         .text("Content")
@@ -627,7 +628,7 @@ pub fn split_dark() -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(Color::hex(0x0F172A)) // Slate-900
-                .padding(12.0),
+                .padding(20.0),
         );
 
     split_view(left, right)
@@ -723,7 +724,7 @@ pub fn table_dark() -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(Color::hex(0x121214)) // Obsidian background
-                .padding(12.0),
+                .padding(20.0),
         )
         .child(tbl)
 }
@@ -994,6 +995,266 @@ pub fn inspector_search() -> View {
     // easily pre-fill in a golden test (it needs keyboard input).
     // This scene shows the panel without a filter but with the search bar.
     panel.build_test_view().unwrap()
+}
+
+// =============================================================================
+// Icon Catalog Scenes
+// =============================================================================
+
+/// Helper: renders a single icon with a label below it.
+fn icon_cell(texture_id: lumina::TextureId, name: &str, color: Color) -> View {
+    vstack([
+        icon(IconSource::Texture(texture_id))
+            .size(28.0)
+            .color(color)
+            .build(),
+        View::new()
+            .text(name)
+            .font_size(11.0)
+            .text_color(color.with_alpha(0.6))
+            .text_centered(),
+    ])
+    .center()
+    .gap(6.0)
+    .build()
+    .with_style(|s| s.width(100.0).height(56.0))
+}
+
+/// Helper: renders a section header.
+fn section_header(title: &str, color: Color) -> View {
+    View::new()
+        .text(title)
+        .font_size(13.0)
+        .text_color(color.with_alpha(0.5))
+        .with_style(|s| s.padding_left(8.0).padding_top(10.0).padding_bottom(4.0))
+}
+
+/// Helper: wraps icon cells into rows of a given width.
+fn icon_grid(cells: Vec<View>, cols: usize) -> View {
+    let mut rows: Vec<View> = Vec::new();
+    let mut current_row: Vec<View> = Vec::new();
+    for cell in cells {
+        current_row.push(cell);
+        if current_row.len() == cols {
+            rows.push(hstack(std::mem::take(&mut current_row)).gap(8.0).build());
+        }
+    }
+    if !current_row.is_empty() {
+        rows.push(hstack(current_row).gap(8.0).build());
+    }
+    vstack(rows).gap(8.0).build()
+}
+
+/// All icons — widget chrome and actions (light theme).
+pub fn icons_chrome_and_actions() -> View {
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded for icon golden tests");
+    let c = theme.colors().text;
+
+    let chrome = vec![
+        icon_cell(icons.chevron_down, "chevron_down", c),
+        icon_cell(icons.chevron_right, "chevron_right", c),
+        icon_cell(icons.close, "close", c),
+        icon_cell(icons.checkmark, "checkmark", c),
+        icon_cell(icons.disclosure_right, "disclosure_rt", c),
+        icon_cell(icons.disclosure_down, "disclosure_dn", c),
+        icon_cell(icons.sort_asc, "sort_asc", c),
+        icon_cell(icons.sort_desc, "sort_desc", c),
+    ];
+
+    let actions = vec![
+        icon_cell(icons.search, "search", c),
+        icon_cell(icons.plus, "plus", c),
+        icon_cell(icons.minus, "minus", c),
+        icon_cell(icons.undo, "undo", c),
+        icon_cell(icons.redo, "redo", c),
+        icon_cell(icons.copy, "copy", c),
+        icon_cell(icons.cut, "cut", c),
+        icon_cell(icons.paste, "paste", c),
+        icon_cell(icons.trash, "trash", c),
+        icon_cell(icons.refresh, "refresh", c),
+        icon_cell(icons.settings, "settings", c),
+    ];
+
+    vstack([
+        section_header("Widget Chrome", c),
+        icon_grid(chrome, 6),
+        section_header("Actions", c),
+        icon_grid(actions, 6),
+    ])
+    .gap(2.0)
+    .padding(20.0)
+    .build()
+}
+
+/// Navigation, status, and view icons (light theme).
+pub fn icons_nav_status_view() -> View {
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded for icon golden tests");
+    let c = theme.colors().text;
+
+    let nav = vec![
+        icon_cell(icons.arrow_left, "arrow_left", c),
+        icon_cell(icons.arrow_right, "arrow_right", c),
+        icon_cell(icons.arrow_up, "arrow_up", c),
+        icon_cell(icons.arrow_down, "arrow_down", c),
+        icon_cell(icons.home, "home", c),
+        icon_cell(icons.fullscreen, "fullscreen", c),
+        icon_cell(icons.fullscreen_exit, "fullscreen_exit", c),
+        icon_cell(icons.zoom_in, "zoom_in", c),
+        icon_cell(icons.zoom_out, "zoom_out", c),
+    ];
+
+    let status = vec![
+        icon_cell(icons.info, "info", c),
+        icon_cell(icons.warning, "warning", c),
+        icon_cell(icons.error, "error", c),
+    ];
+
+    let view_icons = vec![
+        icon_cell(icons.eye, "eye", c),
+        icon_cell(icons.eye_off, "eye_off", c),
+        icon_cell(icons.more_horizontal, "more_horiz", c),
+        icon_cell(icons.menu, "menu", c),
+        icon_cell(icons.grid_view, "grid_view", c),
+        icon_cell(icons.list_view, "list_view", c),
+        icon_cell(icons.sidebar, "sidebar", c),
+        icon_cell(icons.filter, "filter", c),
+    ];
+
+    vstack([
+        section_header("Navigation", c),
+        icon_grid(nav, 6),
+        section_header("Status", c),
+        icon_grid(status, 6),
+        section_header("View", c),
+        icon_grid(view_icons, 6),
+    ])
+    .gap(2.0)
+    .padding(20.0)
+    .build()
+}
+
+/// File, media, and text formatting icons (light theme).
+pub fn icons_file_media_text() -> View {
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded for icon golden tests");
+    let c = theme.colors().text;
+
+    let file = vec![
+        icon_cell(icons.document_new, "document_new", c),
+        icon_cell(icons.folder_open, "folder_open", c),
+        icon_cell(icons.save, "save", c),
+        icon_cell(icons.download, "download", c),
+        icon_cell(icons.upload, "upload", c),
+    ];
+
+    let media = vec![
+        icon_cell(icons.play, "play", c),
+        icon_cell(icons.pause, "pause", c),
+        icon_cell(icons.stop, "stop", c),
+        icon_cell(icons.skip_forward, "skip_fwd", c),
+        icon_cell(icons.skip_back, "skip_back", c),
+    ];
+
+    let text = vec![
+        icon_cell(icons.bold, "bold", c),
+        icon_cell(icons.italic, "italic", c),
+        icon_cell(icons.underline, "underline", c),
+        icon_cell(icons.align_left, "align_left", c),
+        icon_cell(icons.align_center, "align_center", c),
+        icon_cell(icons.align_right, "align_right", c),
+    ];
+
+    vstack([
+        section_header("File", c),
+        icon_grid(file, 6),
+        section_header("Media", c),
+        icon_grid(media, 6),
+        section_header("Text Formatting", c),
+        icon_grid(text, 6),
+    ])
+    .gap(2.0)
+    .padding(20.0)
+    .build()
+}
+
+/// Miscellaneous icons (light theme).
+pub fn icons_misc() -> View {
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded for icon golden tests");
+    let c = theme.colors().text;
+
+    let misc = vec![
+        icon_cell(icons.star, "star", c),
+        icon_cell(icons.star_filled, "star_filled", c),
+        icon_cell(icons.link, "link", c),
+        icon_cell(icons.external_link, "external_link", c),
+        icon_cell(icons.drag_handle, "drag_handle", c),
+        icon_cell(icons.user, "user", c),
+        icon_cell(icons.lock, "lock", c),
+        icon_cell(icons.unlock, "unlock", c),
+        icon_cell(icons.calendar, "calendar", c),
+        icon_cell(icons.clock, "clock", c),
+        icon_cell(icons.pin, "pin", c),
+    ];
+
+    vstack([
+        section_header("Miscellaneous", c),
+        icon_grid(misc, 6),
+    ])
+    .gap(2.0)
+    .padding(20.0)
+    .build()
+}
+
+/// All icons in dark theme variant (chrome + actions subset for visual check).
+pub fn icons_dark() -> View {
+    use lumina_ui::theme::ObsidianTheme;
+
+    let dark = ObsidianTheme::new();
+    let bg = dark.colors().surface;
+    let c = dark.colors().text;
+
+    // Get icons from current context (they're theme-independent textures)
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded for icon golden tests");
+
+    let sample = vec![
+        icon_cell(icons.search, "search", c),
+        icon_cell(icons.plus, "plus", c),
+        icon_cell(icons.close, "close", c),
+        icon_cell(icons.undo, "undo", c),
+        icon_cell(icons.redo, "redo", c),
+        icon_cell(icons.copy, "copy", c),
+        icon_cell(icons.trash, "trash", c),
+        icon_cell(icons.settings, "settings", c),
+        icon_cell(icons.arrow_left, "arrow_left", c),
+        icon_cell(icons.arrow_right, "arrow_right", c),
+        icon_cell(icons.home, "home", c),
+        icon_cell(icons.info, "info", c),
+        icon_cell(icons.warning, "warning", c),
+        icon_cell(icons.error, "error", c),
+        icon_cell(icons.eye, "eye", c),
+        icon_cell(icons.save, "save", c),
+        icon_cell(icons.play, "play", c),
+        icon_cell(icons.bold, "bold", c),
+        icon_cell(icons.star, "star", c),
+        icon_cell(icons.lock, "lock", c),
+        icon_cell(icons.download, "download", c),
+        icon_cell(icons.filter, "filter", c),
+        icon_cell(icons.calendar, "calendar", c),
+        icon_cell(icons.pin, "pin", c),
+    ];
+
+    vstack([
+        section_header("Icons (Dark)", c),
+        icon_grid(sample, 6),
+    ])
+    .gap(2.0)
+    .padding(20.0)
+    .build()
+    .with_style(|s| s.background(bg))
 }
 
 // =============================================================================
