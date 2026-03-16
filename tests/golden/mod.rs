@@ -153,7 +153,8 @@ impl WidgetTestHarness {
         view: View,
     ) -> Result<ComparisonResult, WidgetTestError> {
         let tree = self.view_to_tree(view)?;
-        let pixels = self.context.render_view_tree(&tree, clear_color());
+        let pixels = self.context.render_view_tree(&tree, clear_color())
+            .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))?;
 
         let result = self.golden.compare(name, &pixels, self.width, self.height)?;
         Ok(result)
@@ -169,7 +170,8 @@ impl WidgetTestHarness {
         view: View,
     ) -> Result<(), WidgetTestError> {
         let tree = self.view_to_tree(view)?;
-        let pixels = self.context.render_view_tree(&tree, clear_color());
+        let pixels = self.context.render_view_tree(&tree, clear_color())
+            .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))?;
 
         self.golden.update_golden(name, &pixels, self.width, self.height)?;
         Ok(())
@@ -190,6 +192,25 @@ impl WidgetTestHarness {
     pub fn dimensions(&self) -> (u32, u32) {
         (self.width, self.height)
     }
+
+    /// Smoke-tests a view: builds the view tree, computes layout, and
+    /// generates quads.
+    ///
+    /// Returns the number of renderable quads. Panics on construction or
+    /// layout errors, which is exactly what smoke tests want to catch.
+    pub fn smoke_test(&mut self, view: View) -> SmokeTestResult {
+        let tree = self.view_to_tree(view)
+            .expect("View tree construction/layout failed");
+        let quad_count = tree.generate_quads().len();
+        SmokeTestResult { quad_count }
+    }
+}
+
+/// Result of a smoke test — lightweight structural check.
+#[derive(Debug)]
+pub struct SmokeTestResult {
+    /// Number of renderable quads in the laid-out view tree.
+    pub quad_count: usize,
 }
 
 /// Returns the default golden images directory.
