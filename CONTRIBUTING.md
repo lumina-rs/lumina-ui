@@ -149,6 +149,60 @@ A widget is not complete until:
 - [ ] Colors flow through `Theme` trait (no hardcoded values)
 - [ ] IME works (for text-editing widgets)
 
+## Security Practices
+
+Lumina UI is the layer users interact with directly. Widgets accept user input, display external content, and handle sensitive operations like clipboard and file selection. Security here protects end users.
+
+### No Unsafe Code
+
+There are no exceptions in the widget layer. `#![deny(unsafe_code)]` is enforced crate-wide with no `#[allow]` overrides. If you think you need unsafe for a widget, you're looking at the wrong abstraction — push the requirement down into the Lumina engine where it can be properly isolated and audited.
+
+### No Panics in Production Code
+
+Panics are only acceptable in `#[test]`, `#[cfg(test)]`, test files, and `tests/`. Widget code must handle all error cases gracefully:
+
+- **Never** use `.unwrap()` or `.expect()` in widget logic. Users trigger edge cases that developers don't anticipate — a text input can receive empty strings, a slider can receive NaN, a file picker can return a path that no longer exists.
+- **Never** use `panic!()`, `todo!()`, `unimplemented!()`, or `unreachable!()` in production paths.
+- Prefer `.unwrap_or_default()`, `if let`, `match`, or propagation with `?`.
+- If a widget receives invalid state, render a fallback — don't crash.
+
+### Input Validation at Widget Boundaries
+
+Widgets are a trust boundary. User input arrives as arbitrary strings, coordinates, and key events:
+
+- **Validate and clamp numeric inputs.** A slider value should be clamped to its range, not trusted. A font size of `f32::INFINITY` should not reach the layout engine.
+- **Sanitize text content** before passing to the Lumina engine. Null bytes, control characters, and excessively long strings should be handled, not forwarded blindly.
+- **Bound collection sizes.** If a widget accepts a list of items (dropdown options, table rows), document or enforce a maximum. Unbounded lists can exhaust GPU buffer capacity.
+
+### Dependency Hygiene
+
+All dependencies are scanned for known vulnerabilities and license compliance:
+
+1. **New dependencies must be `optional = true`** and wired through a feature flag.
+2. **Check against the RustSec advisory database** before adding — `cargo audit` must pass.
+3. **No wildcard versions** — pin to a specific minor version.
+4. **Justify the addition** — if the functionality can be achieved with existing deps or a few lines of code, don't add the dependency.
+
+Run the supply chain check locally:
+
+```bash
+cargo deny check    # Advisories, licenses, bans, sources
+cargo audit         # RustSec CVE database
+```
+
+### Accessibility as a Security Concern
+
+Accessibility isn't just usability — it's a form of security for users who depend on assistive technology. A widget that doesn't announce its state to a screen reader can cause users to take unintended actions (e.g., submitting a form they can't read, clicking a button they can't identify).
+
+Every widget must carry:
+- A correct AccessKit `Role` (not just `Role::Unknown`)
+- A meaningful `label` (not empty, not the widget's internal ID)
+- Keyboard operability (screen reader users navigate by keyboard)
+
+### Reporting Vulnerabilities
+
+If you find a security issue in Lumina UI, please report it privately via GitHub Security Advisories. Do not open a public issue for security vulnerabilities.
+
 ## Getting Started
 
 ```bash
