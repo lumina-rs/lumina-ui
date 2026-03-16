@@ -468,8 +468,8 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 - [x] **Golden Image Tests**: 5 visual regression tests (dialog_confirm, dialog_confirm_danger, dialog_alert, dialog_input, dialog_dark)
 - [x] **Unit Tests**: 12 tests covering all dialog kinds, themes, callbacks, button orders
 
-## Phase 4: Builder Prerequisites (lumina-ui)
-**Status**: In Progress
+## Phase 4: Builder Prerequisites (lumina-ui) ✅
+**Status**: Complete
 **Goal**: Widgets and Lumina primitives needed before the builder can be built.
 
 These items stay in lumina / lumina-ui because they are general-purpose:
@@ -489,13 +489,23 @@ Lumina prerequisites (engine-level — `<workspace>/lumina`): **✅ Complete**
 - [x] `View::drop_target(accepts)` — registers a view as a drop zone via dedicated `DragConfig` field, with `accepts::<T>()` type predicate
 - [x] Drop target feedback: auto-applies `drag_over_style` (StyleOverride) to valid targets during drag via `InteractionContext::drag_over` state, applied in `compute_effective_style()`
 - [x] OS file drop types renamed for clarity: `FileDropHandler`, `FileDropState` (was `DragDropHandler`, `DragState`)
+- [x] `ViewTree::drag_position()` — returns `Option<[f32; 2]>` with current pointer position during active drag
 - [x] 67 tests (unit + integration), `examples/layout/drag_demo.rs`
 
-lumina-ui integration:
-- [ ] `DragPreview` — overlay-based ghost image rendered via `OverlayLayer` during drag, positioned at cursor with offset
-- [ ] `Draggable` builder — wraps a view with drag source behavior, optional preview customization
-- [ ] `DropZone` builder — wraps a view with drop target registration + visual feedback (border highlight, background tint)
-- [ ] Theme support: `DragTheme` (preview opacity, drop highlight color, invalid indicator color)
+lumina-ui integration: **✅ Complete**
+- [x] `Draggable` builder — `draggable(content, data)` wraps a view with drag source behavior, theme-driven hover/pressed overlays, preserves content style
+  - Builder: `.threshold(f32)`, `.on_start(fn)`, `.theme()`, `.dark()`
+- [x] `DropZone` builder — `drop_zone(content)` wraps a view with drop target registration + theme-driven highlight (border, background tint, glow)
+  - Builder: `.accepts::<T>()`, `.accepts_fn(fn)`, `.on_drop(fn)`, `.on_enter(fn)`, `.on_leave(fn)`, `.highlight_style(StyleOverride)`, `.theme()`, `.dark()`
+- [x] `DragPreview` — absolutely-positioned floating view that tracks cursor position during drag, positioned via `Signal<Option<[f32; 2]>>`
+  - Builder: `drag_preview(&signal)`, `.content(view)`, `.offset(x, y)`, `.theme()`, `.dark()`
+  - Position signal driven by `AppBuilder::on_frame` + `ViewTree::drag_position()` (pointer_move is consumed by Lumina's drag system, so signal-from-callback approach doesn't work)
+- [x] `DragTheme` — theme configuration: `preview_opacity`, `drop_highlight_color`, `drop_highlight_border_width`, `drop_highlight_background_alpha`, `drop_highlight_glow`, `invalid_indicator_color`, `source_drag_scale`, `source_drag_opacity`
+  - Default impl on `Theme` trait — all themes inherit, `Option<Color>` fields fall back to base theme colors
+- [x] `AppBuilder::on_frame(fn(&ViewTree))` — per-frame callback with read-only ViewTree access, for querying transient state like drag position
+- [x] **Golden Image Tests**: 4 visual regression tests (drag_sources, drop_zones, drag_and_drop_full, drag_dark)
+- [x] **Unit Tests**: 24 tests covering builders, themes, From trait
+- [x] **Demo**: `examples/drag_demo.rs` — colored cards dragged into slots, ghost preview at cursor, dark/light mode, reset
 
 ## Phase 5: Polish & Ecosystem
 **Status**: Planned

@@ -3,10 +3,10 @@
 //! Each scene creates a View that can be rendered and compared against
 //! a golden reference image.
 
-use lumina::{Color, Signal, Style, View};
+use lumina::{Color, DragData, Signal, Style, View};
 use lumina_ui::layout::{hstack, vstack, spacer, label};
 use lumina_ui::widgets::{
-    button, color_picker, confirm_dialog, alert_dialog, icon, input_dialog,
+    button, color_picker, confirm_dialog, alert_dialog, draggable, drop_zone, icon, input_dialog,
     list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
     menu_separator, select_static, split_view, table, tabs_static, text_input,
     toast, tree_view,
@@ -1357,6 +1357,185 @@ pub fn select_with_icon() -> View {
     .center()
     .padding(20.0)
     .build()
+}
+
+// =============================================================================
+// Drag and Drop Scenes
+// =============================================================================
+
+/// Draggable cards — three colored source items.
+pub fn drag_sources() -> View {
+    let cards: Vec<View> = [
+        ("Red", Color::hex(0xEF4444)),
+        ("Green", Color::hex(0x22C55E)),
+        ("Blue", Color::hex(0x3B82F6)),
+    ]
+    .into_iter()
+    .map(|(name, color)| {
+        let card = View::new()
+            .text(name)
+            .font_size(14.0)
+            .text_color(Color::WHITE)
+            .text_centered()
+            .style(
+                Style::new()
+                    .width(120.0)
+                    .height(60.0)
+                    .background(color)
+                    .corner_radius(8.0)
+                    .shadow(4.0, Color::BLACK.with_alpha(0.2), [0.0, 2.0]),
+            );
+        draggable(card, DragData::new(name.to_string())).build()
+    })
+    .collect();
+
+    hstack(cards)
+        .gap(12.0)
+        .center()
+        .padding(24.0)
+        .build()
+}
+
+/// Drop zones — three empty slots with themed highlight styling.
+pub fn drop_zones() -> View {
+    let slots: Vec<View> = (0..3)
+        .map(|i| {
+            let slot = View::new()
+                .text(format!("Slot {}", i + 1))
+                .font_size(13.0)
+                .text_color(Color::hex(0x94A3B8))
+                .text_centered()
+                .style(
+                    Style::new()
+                        .width(120.0)
+                        .height(60.0)
+                        .background(Color::hex(0xF1F5F9))
+                        .corner_radius(8.0)
+                        .border(1.0, Color::hex(0xE2E8F0)),
+                );
+            drop_zone(slot)
+                .accepts::<String>()
+                .build()
+        })
+        .collect();
+
+    hstack(slots)
+        .gap(12.0)
+        .center()
+        .padding(24.0)
+        .build()
+}
+
+/// Combined drag sources and drop zones in a vertical layout.
+pub fn drag_and_drop_full() -> View {
+    let sources: Vec<View> = [
+        ("Card A", Color::hex(0xA855F7)),
+        ("Card B", Color::hex(0xF97316)),
+    ]
+    .into_iter()
+    .map(|(name, color)| {
+        let card = View::new()
+            .text(name)
+            .font_size(13.0)
+            .text_color(Color::WHITE)
+            .text_centered()
+            .style(
+                Style::new()
+                    .width(100.0)
+                    .height(50.0)
+                    .background(color)
+                    .corner_radius(6.0),
+            );
+        draggable(card, DragData::new(name.to_string())).build()
+    })
+    .collect();
+
+    let targets: Vec<View> = (0..2)
+        .map(|i| {
+            let slot = View::new()
+                .text(format!("Drop {}", i + 1))
+                .font_size(12.0)
+                .text_color(Color::hex(0x6E6E73))
+                .text_centered()
+                .style(
+                    Style::new()
+                        .width(100.0)
+                        .height(50.0)
+                        .background(Color::hex(0xF2F2F7))
+                        .corner_radius(6.0)
+                        .border(1.0, Color::hex(0xD1D5DB)),
+                );
+            drop_zone(slot)
+                .accepts::<String>()
+                .build()
+        })
+        .collect();
+
+    vstack([
+        label("Sources").font_size(12.0).build(),
+        hstack(sources).gap(8.0).center().build(),
+        View::new().style(Style::new().height(12.0)),
+        label("Targets").font_size(12.0).build(),
+        hstack(targets).gap(8.0).center().build(),
+    ])
+    .gap(4.0)
+    .center()
+    .padding(20.0)
+    .build()
+}
+
+/// Dark theme drag and drop layout.
+pub fn drag_dark() -> View {
+    let card = View::new()
+        .text("Drag me")
+        .font_size(14.0)
+        .text_color(Color::hex(0xF1F5F9))
+        .text_centered()
+        .style(
+            Style::new()
+                .width(120.0)
+                .height(60.0)
+                .background(Color::hex(0x6366F1))
+                .corner_radius(8.0)
+                .shadow(4.0, Color::BLACK.with_alpha(0.4), [0.0, 2.0]),
+        );
+    let source = draggable(card, DragData::new("item"))
+        .dark()
+        .build();
+
+    let slot = View::new()
+        .text("Drop here")
+        .font_size(13.0)
+        .text_color(Color::hex(0x94A3B8))
+        .text_centered()
+        .style(
+            Style::new()
+                .width(120.0)
+                .height(60.0)
+                .background(Color::hex(0x1E293B))
+                .corner_radius(8.0)
+                .border(1.0, Color::hex(0x334155)),
+        );
+    let target = drop_zone(slot)
+        .accepts::<&str>()
+        .dark()
+        .build();
+
+    View::new()
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::hex(0x0F172A))
+                .center(),
+        )
+        .child(
+            hstack([source, target])
+                .gap(24.0)
+                .center()
+                .padding(32.0)
+                .build()
+        )
 }
 
 // =============================================================================

@@ -87,7 +87,7 @@ pub use theme::{
     frosted_palette, obsidian_palette, system_font_family, tonal_surface,
     ButtonOrder, ControlPlacement, ControlShape, Density, ElevationStyle, FocusIndicatorStyle,
     InteractionFeedback, MotionProfile, ScrollOverscroll, SeparatorStyle, SpinnerStyle,
-    DialogTheme, TextFieldVariant, TypeScale,
+    DialogTheme, DragTheme, TextFieldVariant, TypeScale,
     FrostedTheme, ObsidianTheme, ThemeContext,
 };
 #[cfg(feature = "overlays")]
@@ -132,6 +132,7 @@ pub use widgets::{progress_bar, spinner, ProgressBar, Spinner};
 pub use widgets::{radio_button, radio_group, RadioButton, RadioGroup};
 pub use widgets::{toast, Toast, ToastVariant};
 pub use widgets::{confirm_dialog, alert_dialog, input_dialog, Dialog};
+pub use widgets::{draggable, drop_zone, drag_preview, Draggable, DropZone, DragPreview};
 pub use widgets::{tree_view, TreeNode, TreeView};
 pub use widgets::validation::{
     self, Email, MaxLength, MinLength, Pattern, Required, ValidationResult, ValidationRule,
@@ -277,6 +278,7 @@ pub mod prelude {
         radio_button, radio_group, RadioButton, RadioGroup,
         toast, Toast, ToastVariant,
         confirm_dialog, alert_dialog, input_dialog, Dialog,
+        draggable, drop_zone, drag_preview, Draggable, DropZone, DragPreview,
         tree_view, TreeNode, TreeView,
         Required, MinLength, MaxLength, Email, Pattern, ValidationResult, ValidationRule,
         list_view, ListItem, ListView, ScrollAxis, ScrollController, ScrollState, SelectionState,
@@ -304,6 +306,7 @@ pub mod prelude {
         Quad, EventResult, PointerEvent, KeyEvent, CursorStyle,
         TimerHandle,
         Transition,  // Animation timing presets
+        DragData, DragState, StyleOverride,  // Drag-and-drop
     };
 
     // Compositor bridge — Material system & renderer access

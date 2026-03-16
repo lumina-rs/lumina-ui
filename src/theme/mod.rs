@@ -2013,6 +2013,44 @@ impl Default for TableTheme {
     }
 }
 
+/// Drag-and-drop theme configuration.
+///
+/// Controls the visual feedback for drag sources, drop targets, and drag previews.
+#[derive(Debug, Clone)]
+pub struct DragTheme {
+    /// Opacity of the drag preview overlay (0.0–1.0).
+    pub preview_opacity: f32,
+    /// Border color applied to valid drop targets when a drag hovers over them.
+    pub drop_highlight_color: Option<Color>,
+    /// Border width for the drop target highlight.
+    pub drop_highlight_border_width: f32,
+    /// Background alpha multiplier for drop target highlight.
+    pub drop_highlight_background_alpha: f32,
+    /// Glow softness for the drop target highlight shadow.
+    pub drop_highlight_glow: f32,
+    /// Color used to indicate an invalid drop target or cancelled drag.
+    pub invalid_indicator_color: Option<Color>,
+    /// Scale applied to the drag source while being dragged (e.g., 0.95 for shrink).
+    pub source_drag_scale: f32,
+    /// Opacity applied to the drag source while being dragged.
+    pub source_drag_opacity: f32,
+}
+
+impl Default for DragTheme {
+    fn default() -> Self {
+        Self {
+            preview_opacity: 0.75,
+            drop_highlight_color: None, // Falls back to theme.colors.primary
+            drop_highlight_border_width: 2.0,
+            drop_highlight_background_alpha: 0.12,
+            drop_highlight_glow: 8.0,
+            invalid_indicator_color: None, // Falls back to theme.colors.error
+            source_drag_scale: 0.97,
+            source_drag_opacity: 0.6,
+        }
+    }
+}
+
 /// Dialog widget theme configuration.
 ///
 /// Controls the layout and sizing of dialog content panels (title, body, action buttons).
@@ -2187,6 +2225,11 @@ pub trait Theme {
 
     /// Get table / data grid theme configuration.
     fn table(&self) -> &TableTheme;
+
+    /// Get drag-and-drop theme configuration.
+    fn drag(&self) -> DragTheme {
+        DragTheme::default()
+    }
 
     /// Get dialog-specific theme configuration.
     fn dialog(&self) -> DialogTheme {
