@@ -38,6 +38,7 @@ use lumina::text::{
 };
 
 use crate::theme::{ControlShape, FocusIndicatorStyle, TextFieldVariant, Theme, ThemeContext};
+use crate::widgets::icon::{icon, IconSource};
 use crate::widgets::validation::{ValidationResult, ValidationRule};
 
 // =============================================================================
@@ -298,6 +299,9 @@ pub struct TextInput {
     key: String,
     rules: Vec<Box<dyn ValidationRule>>,
     validation_override: Option<ValidationResult>,
+    leading_icon: Option<IconSource>,
+    trailing_icon: Option<IconSource>,
+    on_trailing_icon: Option<Rc<dyn Fn() + 'static>>,
 }
 
 impl TextInput {
@@ -313,6 +317,9 @@ impl TextInput {
             key: "text-input".into(),
             rules: Vec::new(),
             validation_override: None,
+            leading_icon: None,
+            trailing_icon: None,
+            on_trailing_icon: None,
         }
     }
 
@@ -389,6 +396,55 @@ impl TextInput {
     /// Useful when validation is performed externally (e.g., server-side).
     pub fn validation(mut self, result: ValidationResult) -> Self {
         self.validation_override = Some(result);
+        self
+    }
+
+    /// Sets a leading (left-side) icon rendered before the text content.
+    ///
+    /// The icon is decorative and does not receive pointer events. It is
+    /// tinted to the placeholder color (or text color when focused).
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// text_input(&state)
+    ///     .key("search")
+    ///     .leading_icon(IconSource::glyph('🔍'))
+    ///     .placeholder("Search...")
+    ///     .build();
+    /// ```
+    pub fn leading_icon(mut self, source: IconSource) -> Self {
+        self.leading_icon = Some(source);
+        self
+    }
+
+    /// Sets a trailing (right-side) icon rendered after the text content.
+    ///
+    /// Without [`on_trailing_icon`](Self::on_trailing_icon), the icon is
+    /// decorative. With a handler, it becomes an interactive button (e.g.,
+    /// clear or password-reveal toggle).
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// text_input(&state)
+    ///     .key("password")
+    ///     .trailing_icon(IconSource::glyph('👁'))
+    ///     .on_trailing_icon(|| { /* toggle visibility */ })
+    ///     .build();
+    /// ```
+    pub fn trailing_icon(mut self, source: IconSource) -> Self {
+        self.trailing_icon = Some(source);
+        self
+    }
+
+    /// Sets a click handler for the trailing icon.
+    ///
+    /// When set, the trailing icon becomes interactive with a pointer cursor.
+    /// Clicks on the icon invoke this handler and stop event propagation
+    /// (the text field does not receive the click).
+    pub fn on_trailing_icon<F: Fn() + 'static>(mut self, f: F) -> Self {
+        self.on_trailing_icon = Some(Rc::new(f));
         self
     }
 
@@ -635,6 +691,63 @@ impl TextInput {
             parts
         };
 
+        // --- Icon views and text content wrapper ---
+        let icon_gap = 6.0 * density;
+        let icon_color = if focused && !disabled {
+            td.text_color
+        } else {
+            td.placeholder_color
+        };
+
+        // Wrap the text children in a flex-grow container to fill space between icons
+        let text_content = View::new()
+            .style(
+                Style::new()
+                    .row()
+                    .flex_grow(1.0)
+                    .overflow(lumina::Overflow::Hidden)
+                    .align(AlignItems::Center),
+            )
+            .children(children);
+
+        let mut row_children: Vec<View> = Vec::with_capacity(3);
+
+        if let Some(source) = self.leading_icon {
+            let leading = icon(source)
+                .size(td.font_size)
+                .color(icon_color)
+                .build()
+                .with_style(|s| s.flex_shrink(0.0).pointer_events(false).margin_right(icon_gap));
+            row_children.push(leading);
+        }
+
+        row_children.push(text_content);
+
+        if let Some(source) = self.trailing_icon {
+            let icon_view = icon(source)
+                .size(td.font_size)
+                .color(icon_color)
+                .build()
+                .with_style(|s| s.flex_shrink(0.0).margin_left(icon_gap));
+
+            if let Some(handler) = self.on_trailing_icon {
+                // Interactive trailing icon: wrap in a clickable container
+                let trailing = View::new()
+                    .child(icon_view.with_style(|s| s.pointer_events(false)))
+                    .with_style(|s| s
+                        .cursor(CursorStyle::Pointer)
+                        .flex_shrink(0.0))
+                    .on_pointer_down(move |_e: &PointerEvent| {
+                        handler();
+                        EventResult::Consume
+                    });
+                row_children.push(trailing);
+            } else {
+                // Decorative trailing icon
+                row_children.push(icon_view.with_style(|s| s.pointer_events(false)));
+            }
+        }
+
         // --- Focus indicator ---
         let mut final_style = container_style;
         if focused && !disabled {
@@ -660,7 +773,7 @@ impl TextInput {
             .focusable(!disabled)
             .focused_style(StyleOverride::new())
             .transition(Transition::response(td.spring_response, td.spring_damping))
-            .children(children);
+            .children(row_children);
 
         // --- Event handlers ---
         if !disabled {
@@ -1304,5 +1417,41 @@ mod tests {
             .key("field")
             .validation(ValidationResult::Warning("Almost full".into()))
             .build();
+    }
+
+    #[test]
+    fn text_input_with_leading_icon() {
+        let state = TextFieldState::new("hello");
+        let view = text_input(&state)
+            .key("search")
+            .leading_icon(IconSource::glyph('🔍'))
+            .placeholder("Search...")
+            .build();
+        // Should have 2 children in the row: leading icon + text content
+        assert_eq!(view.child_views().len(), 2);
+    }
+
+    #[test]
+    fn text_input_with_trailing_icon() {
+        let state = TextFieldState::new("hello");
+        let view = text_input(&state)
+            .key("clear")
+            .trailing_icon(IconSource::glyph('✕'))
+            .build();
+        // Should have 2 children in the row: text content + trailing icon
+        assert_eq!(view.child_views().len(), 2);
+    }
+
+    #[test]
+    fn text_input_with_both_icons() {
+        let state = TextFieldState::new("hello");
+        let view = text_input(&state)
+            .key("both")
+            .leading_icon(IconSource::glyph('🔍'))
+            .trailing_icon(IconSource::glyph('✕'))
+            .on_trailing_icon(|| { /* clear */ })
+            .build();
+        // Should have 3 children: leading icon + text content + trailing icon wrapper
+        assert_eq!(view.child_views().len(), 3);
     }
 }

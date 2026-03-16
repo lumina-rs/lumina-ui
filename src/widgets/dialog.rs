@@ -37,6 +37,7 @@ use lumina::Role;
 
 use crate::theme::{ButtonOrder, ControlShape, Theme, ThemeContext};
 use crate::widgets::button::{button, ButtonVariant};
+use crate::widgets::icon::{icon, IconSource};
 use crate::widgets::text_input::{text_input, TextFieldState};
 
 // =============================================================================
@@ -134,6 +135,7 @@ pub struct Dialog {
     cancel_label: String,
     ok_label: String,
     danger: bool,
+    icon: Option<IconSource>,
     on_confirm: Option<Arc<dyn Fn()>>,
     on_cancel: Option<Arc<dyn Fn()>>,
     input_state: Option<TextFieldState>,
@@ -150,6 +152,7 @@ impl Dialog {
             cancel_label: "Cancel".to_string(),
             ok_label: "OK".to_string(),
             danger: false,
+            icon: None,
             on_confirm: None,
             on_cancel: None,
             input_state: None,
@@ -189,6 +192,15 @@ impl Dialog {
         self
     }
 
+    /// Sets a decorative icon displayed beside the title.
+    ///
+    /// The icon renders to the left of the title text, tinted to match
+    /// the title color. It is purely decorative (no click handler).
+    pub fn icon(mut self, source: IconSource) -> Self {
+        self.icon = Some(source);
+        self
+    }
+
     /// Sets a callback invoked when the confirm/OK button is clicked.
     pub fn on_confirm<F: Fn() + 'static>(mut self, f: F) -> Self {
         self.on_confirm = Some(Arc::new(f));
@@ -211,13 +223,29 @@ impl Dialog {
         let padding = tc.padding * density;
         let section_gap = tc.section_gap * density;
 
-        let title_view = View::new()
+        let title_text = View::new()
             .text(&self.title)
             .font_size(tc.title_font_size)
             .line_height(tc.title_font_size * 1.3)
             .font_family(&tc.font_family)
             .text_color(tc.title_color)
             .with_style(|s| s.pointer_events(false));
+
+        let title_view = if let Some(ref source) = self.icon {
+            let icon_size = tc.title_font_size * 1.5;
+            let icon_view = icon(source.clone())
+                .size(icon_size)
+                .color(tc.title_color)
+                .build()
+                .with_style(|s| s.pointer_events(false));
+
+            View::new()
+                .style(Style::new().row().align(AlignItems::Center).gap(10.0 * density))
+                .children(vec![icon_view, title_text])
+                .with_style(|s| s.pointer_events(false))
+        } else {
+            title_text
+        };
 
         let body_views = self.build_body(tc);
         let actions = self.build_actions(tc, density);
@@ -518,6 +546,24 @@ mod tests {
         theme.button_order = ButtonOrder::ConfirmLeading;
         let view = confirm_dialog("Test", "Leading confirm")
             .theme(&theme)
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn confirm_dialog_with_icon() {
+        let view = confirm_dialog("Delete Item?", "This action cannot be undone.")
+            .icon(IconSource::glyph('\u{26A0}'))
+            .danger(true)
+            .confirm_label("Delete")
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn alert_dialog_with_icon() {
+        let view = alert_dialog("Success", "Your changes have been saved.")
+            .icon(IconSource::glyph('\u{2714}'))
             .build();
         let _ = view.id();
     }

@@ -127,6 +127,7 @@ pub struct Select {
     trigger_colors: SelectTriggerColors,
     menu_colors: MenuThemeColors,
     widget_icons: Option<WidgetIcons>,
+    leading_icon: Option<IconSource>,
 }
 
 impl Select {
@@ -145,6 +146,7 @@ impl Select {
             trigger_colors: SelectTriggerColors::from_theme(&*default_theme),
             menu_colors: MenuThemeColors::from_theme(&*default_theme),
             widget_icons: default_theme.widget_icons(),
+            leading_icon: None,
         }
     }
 
@@ -154,6 +156,12 @@ impl Select {
     /// Load icons via [`WidgetIcons::load()`] at application startup.
     pub fn icons(mut self, icons: WidgetIcons) -> Self {
         self.widget_icons = Some(icons);
+        self
+    }
+
+    /// Sets a leading icon on the trigger button, displayed before the text.
+    pub fn icon(mut self, source: IconSource) -> Self {
+        self.leading_icon = Some(source);
         self
     }
 
@@ -238,6 +246,7 @@ impl Select {
             trigger_colors: tc,
             menu_colors,
             widget_icons,
+            leading_icon,
         } = self;
 
         // Resolve open state: signal takes priority over static bool
@@ -275,6 +284,15 @@ impl Select {
             .text_color(text_color)
             .style(Style::new().flex_grow(1.0).pointer_events(false));
 
+        // Leading icon (optional) — before text, pointer-events off
+        let leading_icon_view = leading_icon.map(|source| {
+            icon(source)
+                .size(tc.font_size)
+                .color(text_color)
+                .build()
+                .with_style(|s| s.pointer_events(false).flex_shrink(0.0))
+        });
+
         // Chevron indicator — pass-through for pointer
         let chevron_size = tc.font_size;
         let chevron_source = if let Some(icons) = widget_icons {
@@ -301,6 +319,8 @@ impl Select {
             tc.background
         };
 
+        let has_leading_icon = leading_icon_view.is_some();
+
         let mut trigger_style = Style::new()
             .height(tc.height)
             .min_width(tc.min_width)
@@ -313,13 +333,25 @@ impl Select {
             .border(tc.border_width, border_color)
             .corner_radius(tc.corner_radius);
 
+        // Add gap between icon and text when a leading icon is present
+        if has_leading_icon {
+            trigger_style = trigger_style.gap(6.0);
+        }
+
         if !disabled {
             trigger_style = trigger_style.cursor(CursorStyle::Pointer);
         }
 
+        let mut trigger_children = Vec::new();
+        if let Some(icon_view) = leading_icon_view {
+            trigger_children.push(icon_view);
+        }
+        trigger_children.push(label_view);
+        trigger_children.push(chevron);
+
         let mut trigger = View::new()
             .style(trigger_style)
-            .children(vec![label_view, chevron]);
+            .children(trigger_children);
 
         // Interactive styles
         if !disabled {
@@ -647,6 +679,15 @@ mod tests {
         let sig = Signal::new(Some(1usize));
         let view = select(&["Apple", "Banana", "Cherry"], &sig)
             .open(true)
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn select_with_icon() {
+        let sig = Signal::new(Some(0usize));
+        let view = select(&["Red", "Green", "Blue"], &sig)
+            .icon(IconSource::glyph('\u{1F3A8}'))
             .build();
         let _ = view.id();
     }

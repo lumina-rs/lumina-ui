@@ -23,6 +23,7 @@ use lumina::Role;
 use crate::theme::{
     FocusIndicatorStyle, InteractionFeedback, SeparatorStyle, Theme, ThemeContext,
 };
+use crate::widgets::icon::{icon, IconSource};
 
 // =============================================================================
 // Theme Colors Snapshot
@@ -109,6 +110,7 @@ impl TabsThemeColors {
 /// and call `.build()` to produce the `View`.
 pub struct Tabs {
     labels: Vec<String>,
+    icons: Vec<Option<IconSource>>,
     active: usize,
     active_signal: Option<Signal<usize>>,
     on_tab_change: Option<Box<dyn Fn(usize) + 'static>>,
@@ -122,6 +124,7 @@ impl Tabs {
         let default_theme = ThemeContext::current_theme();
         Self {
             labels,
+            icons: Vec::new(),
             active,
             active_signal: None,
             on_tab_change: None,
@@ -152,6 +155,26 @@ impl Tabs {
     /// Sets which tab has keyboard focus (for focus ring visibility).
     pub fn focused_tab(mut self, index: usize) -> Self {
         self.focused_tab = Some(index);
+        self
+    }
+
+    /// Sets per-tab icons, parallel to the labels vector.
+    ///
+    /// Use `None` for tabs that should have no icon.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// tabs(&["Home", "Settings", "Help"], &active)
+    ///     .icons(vec![
+    ///         Some(IconSource::glyph('⌂')),
+    ///         Some(IconSource::glyph('⚙')),
+    ///         None,
+    ///     ])
+    ///     .build();
+    /// ```
+    pub fn icons(mut self, icons: Vec<Option<IconSource>>) -> Self {
+        self.icons = icons;
         self
     }
 
@@ -195,7 +218,7 @@ impl Tabs {
                 tab_style = tab_style.cursor(CursorStyle::Pointer);
             }
 
-            // Tab content: text (pointer_events off so parent gets hover/cursor)
+            // Tab content: optional icon + text
             let text_view = View::new()
                 .text(label_text)
                 .font_size(tc.font_size)
@@ -204,9 +227,33 @@ impl Tabs {
                 .text_color(text_color)
                 .style(Style::new().pointer_events(false));
 
+            let tab_icon = self.icons.get(i).and_then(|opt| opt.as_ref());
+
+            let content_view = if let Some(source) = tab_icon {
+                // Icon + text row
+                let icon_view = icon(source.clone())
+                    .size(tc.font_size)
+                    .color(text_color)
+                    .build()
+                    .style(Style::new().pointer_events(false).flex_shrink(0.0));
+
+                View::new()
+                    .style(
+                        Style::new()
+                            .row()
+                            .gap(6.0 * density)
+                            .align(AlignItems::Center)
+                            .pointer_events(false),
+                    )
+                    .child(icon_view)
+                    .child(text_view)
+            } else {
+                text_view
+            };
+
             let mut tab_view = View::new()
                 .style(tab_style)
-                .child(text_view);
+                .child(content_view);
 
             // Active indicator (bottom bar)
             if is_active && !self.disabled {
@@ -499,5 +546,43 @@ mod tests {
         let _view = tabs(&["A", "B", "C"], &sig).build();
         // Signal should be readable
         assert_eq!(sig.get_untracked(), 0);
+    }
+
+    #[test]
+    fn tabs_with_icons() {
+        use crate::widgets::icon::IconSource;
+
+        let sig = Signal::new(0usize);
+        let view = tabs(&["Home", "Settings", "Help"], &sig)
+            .icons(vec![
+                Some(IconSource::glyph('⌂')),
+                Some(IconSource::glyph('⚙')),
+                None,
+            ])
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn tabs_with_icons_empty_vec() {
+        // Empty icons vec should behave like no icons at all
+        let sig = Signal::new(1usize);
+        let view = tabs(&["A", "B", "C"], &sig)
+            .icons(Vec::new())
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn tabs_static_with_icons() {
+        use crate::widgets::icon::IconSource;
+
+        let view = tabs_static(&["Files", "Search"], 0)
+            .icons(vec![
+                Some(IconSource::glyph('📁')),
+                Some(IconSource::glyph('🔍')),
+            ])
+            .build();
+        let _ = view.id();
     }
 }
