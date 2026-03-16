@@ -509,10 +509,78 @@ lumina-ui integration: **✅ Complete**
 
 ## Phase 5: Polish & Ecosystem
 **Status**: Planned
+**Goal**: Production readiness — accessibility, missing application-level widgets, transitions, and theme coverage.
 
-- [ ] **Theme Presets**: Material Design 3, High Contrast (WCAG AAA)
-- [ ] **Shadow Presets**: Standardized shadow levels
-- [ ] **Shared Element Transitions**: Morphing widgets between views/routes
+### Phase 5.1: High Contrast Theme (WCAG AAA)
+**Goal**: Fully accessible theme for users with low vision.
+
+- [ ] `HighContrastTheme` — 7:1 contrast ratios (WCAG AAA), thicker borders (2px minimum), no transparency/blur
+- [ ] All widget sub-themes tuned: bold focus rings (3px), high-contrast selection, visible disabled states
+- [ ] Forced-color-mode detection: `ColorScheme::HighContrast` variant, `ThemeContext::from_color_scheme()` support
+- [ ] Golden image tests for all widget categories in high contrast
+- [ ] Demo: `examples/high_contrast_demo.rs`
+
+### Phase 5.2: Shadow & Elevation Presets
+**Goal**: Standardized shadow levels for consistent depth across widgets.
+
+- [ ] `ShadowLevel` enum: `None`, `Xs`, `Sm`, `Md`, `Lg`, `Xl`, `Inner`
+- [ ] `Style::shadow_level(ShadowLevel)` convenience method (maps to softness, color, offset)
+- [ ] Theme-driven shadow palette — each theme defines its own shadow set (Frosted: subtle, Obsidian: deeper, HighContrast: border-only)
+- [ ] Migrate existing hardcoded shadows in panel, dialog, menu, toast to use presets
+
+### Phase 5.3: Application Shell Widgets
+**Goal**: Widgets for application-level chrome that most desktop/web apps need.
+
+**Toolbar:**
+- [ ] `toolbar(items)` — horizontal bar with icon buttons, separators, and overflow menu
+- [ ] Builder: `.separator()`, `.spacer()`, `.overflow_menu(items)`
+- [ ] Theme support: `ToolbarTheme` (background, height, separator color, item gap)
+
+**Breadcrumb:**
+- [ ] `breadcrumb(segments)` — clickable path trail with separator glyphs
+- [ ] Builder: `.separator(str)`, `.on_navigate(fn(index))`, `.truncate(max_visible)`
+- [ ] Accessibility: `Role::Navigation` with `Role::Link` items
+
+**Status Bar:**
+- [ ] `status_bar(items)` — bottom bar with left/center/right sections
+- [ ] Builder: `.left(views)`, `.center(views)`, `.right(views)`
+- [ ] Theme support: `StatusBarTheme` (background, text color, height, border)
+
+**Badge / Chip:**
+- [ ] `badge(text)` — small inline label (notification count, status tag)
+- [ ] Builder: `.variant(Info|Success|Warning|Error)`, `.removable(on_remove)`
+- [ ] `chip(label)` — interactive tag for filters/selections, `.selected(bool)`, `.on_click()`
+
+### Phase 5.4: Shared Element Transitions
+**Goal**: Hero animations that morph a widget between two states or positions.
+
+Lumina prerequisites:
+- [ ] Element identity tracking across `ViewTree::set_root()` rebuilds (match by key)
+- [ ] `View::transition_id(str)` — marks a view for shared-element matching
+- [ ] Snapshot captured before rebuild: bounds, style, content hash
+- [ ] Interpolation engine: lerp position, size, corner radius, opacity, background between old and new state
+- [ ] Transition runs as a temporary overlay during the animation window
+
+lumina-ui integration:
+- [ ] `SharedTransition` builder — `.duration(f32)`, `.curve(TransitionCurve)`, `.on_complete(fn)`
+- [ ] Route-level API: `transition_group(old_view, new_view)` triggers matching
+- [ ] Demo: `examples/shared_transition_demo.rs` — card expanding into detail view
+
+### Phase 5.5: Keyboard Shortcut Display
+**Goal**: Discoverable keyboard shortcuts for power users.
+
+- [ ] `shortcut_label(key, modifiers)` — renders formatted shortcut text (⌘⇧K style)
+- [ ] Platform-aware rendering: Cmd on macOS, Ctrl on Windows/Linux
+- [ ] `ShortcutOverlay` — modal showing all registered shortcuts (triggered by `?` key)
+- [ ] Integration with `AppBuilder::shortcut()` registry for automatic discovery
+
+### Phase 5.6: Tooltip Enhancements
+**Goal**: Rich tooltip content beyond plain text.
+
+- [ ] `Tooltip::rich(view)` — arbitrary view content in tooltips (mini cards, formatted help)
+- [ ] `Tooltip::interactive(true)` — tooltip stays open when hovered (for links, copy buttons)
+- [ ] Tooltip delay group — hovering between nearby elements skips the delay (menu-bar style)
+- [ ] Arrow/pointer on tooltip pointing to anchor
 
 ## Lumina Compositor Feature Status
 
