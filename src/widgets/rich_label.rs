@@ -181,9 +181,15 @@ impl RichLabel {
             })
             .collect();
 
+        // If there are no non-empty spans, return an empty view
+        if children.is_empty() {
+            return View::new();
+        }
+
         // If there's only one span, skip the container
         if children.len() == 1 {
-            return children.into_iter().next().unwrap();
+            // SAFETY: just checked len == 1
+            return children.into_iter().next().unwrap_or_default();
         }
 
         let container_style = Style::new()

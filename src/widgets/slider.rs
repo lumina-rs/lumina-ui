@@ -216,8 +216,15 @@ impl Slider {
 
     /// Sets the value range (default: 0.0 to 100.0).
     pub fn range(mut self, min: f32, max: f32) -> Self {
-        self.min = min;
-        self.max = max;
+        debug_assert!(min < max, "slider range: min ({min}) must be less than max ({max})");
+        // Swap if inverted in release to avoid silent backwards normalization
+        if min <= max {
+            self.min = min;
+            self.max = max;
+        } else {
+            self.min = max;
+            self.max = min;
+        }
         self
     }
 
