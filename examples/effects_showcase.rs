@@ -8,22 +8,13 @@
 //!
 //! - **Left/Right** — Page through effects
 //! - **D** — Toggle dark/light theme
-//! - **Space** — Pause/resume animations
 //! - **Mouse** — Move over card for cursor-tracking effects
 //! - **Q/Escape** — Quit
 
-use std::sync::Arc;
-use std::time::Instant;
-
-use lumina::{Engine, Signal, ViewTree};
+use lumina::ColorScheme;
 use lumina_ui::prelude::*;
 
-use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
-use winit::event::{ElementState, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::{KeyCode, PhysicalKey};
-use winit::window::{Window, WindowId};
+use winit::keyboard::KeyCode;
 
 // =============================================================================
 // Effect Definitions — cranked up for visibility
@@ -59,7 +50,7 @@ fn effect_catalog() -> Vec<EffectEntry> {
             description: "Preset: displacement (convex lens) + specular",
             material: Material::liquid_glass(),
             bg_dark: Color::hex(0x2a3a4e),
-            bg_light: Color::hex(0xd0d8e4),
+            bg_light: Color::hex(0xd0d8e0),
         },
         EffectEntry {
             name: "Machined Metal",
@@ -181,7 +172,7 @@ fn effect_catalog() -> Vec<EffectEntry> {
 // UI Construction
 // =============================================================================
 
-fn build_ui(page: usize, total: usize, entry: &EffectEntry, dark_mode: bool) -> View {
+fn build_effect_page(page: usize, total: usize, entry: &EffectEntry, dark_mode: bool) -> View {
     let text_primary = if dark_mode {
         obsidian_palette::TEXT_PRIMARY
     } else {
@@ -229,10 +220,13 @@ fn build_ui(page: usize, total: usize, entry: &EffectEntry, dark_mode: bool) -> 
         card,
         spacer().min(16.0).into(),
         // Navigation
-        label(&format!("← →  Page {}   |   D: Theme   |   Space: Pause   |   Mouse: Hover card", counter))
-            .font_size(12.0)
-            .color(text_secondary)
-            .build(),
+        label(&format!(
+            "← →  Page {}   |   D: Theme   |   Mouse: Hover card",
+            counter
+        ))
+        .font_size(12.0)
+        .color(text_secondary)
+        .build(),
     ])
     .gap(4.0)
     .padding(32.0)
@@ -240,232 +234,65 @@ fn build_ui(page: usize, total: usize, entry: &EffectEntry, dark_mode: bool) -> 
 }
 
 // =============================================================================
-// Application
+// Main
 // =============================================================================
 
-struct App {
-    window: Option<Arc<Window>>,
-    renderer: Option<Renderer<'static>>,
-    engine: Engine,
-    view_tree: Option<ViewTree>,
-    bg_quads: Vec<Quad>,
+fn main() {
+    let catalog = effect_catalog();
+    let total = catalog.len();
 
-    catalog: Vec<EffectEntry>,
-    page: usize,
+    let dark_mode = Signal::new(true);
+    let page = Signal::new(0usize);
 
-    dark_mode: Signal<bool>,
-    paused: Signal<bool>,
-    start_time: Instant,
-    needs_rebuild: bool,
-}
-
-impl App {
-    fn new() -> Self {
-        Self {
-            window: None,
-            renderer: None,
-            engine: Engine::new(240),
-            view_tree: None,
-            bg_quads: Vec::new(),
-            catalog: effect_catalog(),
-            page: 0,
-            dark_mode: Signal::new(true),
-            paused: Signal::new(false),
-            start_time: Instant::now(),
-            needs_rebuild: false,
-        }
-    }
-
-    fn rebuild_ui(&mut self) {
-        if self.renderer.is_none() {
-            return;
-        }
-        let dark_mode = self.dark_mode.get_untracked();
-        let total = self.catalog.len();
-        let entry = &self.catalog[self.page];
-        let view = build_ui(self.page, total, entry, dark_mode);
-
-        if let Some(ref mut tree) = self.view_tree {
-            if let Err(e) = tree.set_root(view) {
-                eprintln!("Failed to set root: {e}");
-                return;
+    lumina_ui::app("Effects Showcase — Lumina UI")
+        .size(900, 700)
+        .min_size(600, 400)
+        .shortcut(KeyCode::Escape, || std::process::exit(0))
+        .shortcut(KeyCode::KeyQ, || std::process::exit(0))
+        .shortcut(KeyCode::KeyD, {
+            let dark_mode = dark_mode.clone();
+            move || dark_mode.update(|d| *d = !*d)
+        })
+        .shortcut(KeyCode::ArrowRight, {
+            let page = page.clone();
+            move || {
+                let cur = page.get();
+                page.set(if cur + 1 < total { cur + 1 } else { 0 });
             }
-        } else {
-            match ViewTree::new(view) {
-                Ok(t) => self.view_tree = Some(t),
-                Err(e) => {
-                    eprintln!("Failed to create ViewTree: {e}");
-                    return;
-                }
+        })
+        .shortcut(KeyCode::ArrowLeft, {
+            let page = page.clone();
+            move || {
+                let cur = page.get();
+                page.set(if cur > 0 { cur - 1 } else { total - 1 });
             }
-        }
+        })
+        .build({
+            let dark_mode = dark_mode.clone();
+            let page = page.clone();
 
-        // Background quad
-        let size = self.window.as_ref().map(|w| w.inner_size()).unwrap_or_default();
-        let w = size.width as f32;
-        let h = size.height as f32;
+            move |_cx| {
+                let dark = dark_mode.get();
+                let cur_page = page.get();
 
-        let (c1, c2) = if dark_mode {
-            (Color::hex(0x0a0a1a), Color::hex(0x1a1a3e))
-        } else {
-            (Color::hex(0xf0f0ff), Color::hex(0xe0e0f8))
-        };
-
-        self.bg_quads = vec![
-            Quad::new()
-                .size(w, h)
-                .gradient(c1, c2)
-                .gradient_angle_degrees(135.0),
-        ];
-
-        self.needs_rebuild = false;
-    }
-}
-
-impl ApplicationHandler for App {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_some() {
-            return;
-        }
-
-        let (renderer, window) = pollster::block_on(Renderer::create_window(
-            Window::default_attributes()
-                .with_title("Effects Showcase — Lumina UI")
-                .with_inner_size(LogicalSize::new(900, 700))
-                .with_min_inner_size(LogicalSize::new(600, 400)),
-            event_loop,
-        ))
-        .expect("Failed to create renderer");
-
-        self.window = Some(window);
-        self.renderer = Some(renderer);
-        self.start_time = Instant::now();
-        self.rebuild_ui();
-
-        let total = self.catalog.len();
-        println!("Effects Showcase — {total} effects");
-        println!("Left/Right: page  |  D: theme  |  Space: pause  |  Q: quit");
-    }
-
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
-        if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
-            renderer.dispatch_event(tree, &event);
-        }
-
-        match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
-
-            WindowEvent::KeyboardInput { event, .. } => {
-                if event.state == ElementState::Pressed {
-                    match event.physical_key {
-                        PhysicalKey::Code(KeyCode::Escape | KeyCode::KeyQ) => {
-                            event_loop.exit();
-                        }
-                        PhysicalKey::Code(KeyCode::KeyD) => {
-                            self.dark_mode.update(|d| *d = !*d);
-                            self.needs_rebuild = true;
-                        }
-                        PhysicalKey::Code(KeyCode::Space) => {
-                            self.paused.update(|p| *p = !*p);
-                        }
-                        PhysicalKey::Code(KeyCode::ArrowRight) => {
-                            if self.page + 1 < self.catalog.len() {
-                                self.page += 1;
-                            } else {
-                                self.page = 0;
-                            }
-                            self.needs_rebuild = true;
-                        }
-                        PhysicalKey::Code(KeyCode::ArrowLeft) => {
-                            if self.page > 0 {
-                                self.page -= 1;
-                            } else {
-                                self.page = self.catalog.len() - 1;
-                            }
-                            self.needs_rebuild = true;
-                        }
-                        _ => {}
-                    }
-                }
-            }
-
-            WindowEvent::Resized(_) => {
-                self.needs_rebuild = true;
-            }
-
-            WindowEvent::RedrawRequested => {
-                if self.needs_rebuild {
-                    self.rebuild_ui();
-                }
-
-                let Some(renderer) = &mut self.renderer else {
-                    return;
-                };
-                let Some(tree) = &mut self.view_tree else {
-                    return;
-                };
-
-                self.engine.update_timing();
-                while self.engine.consume_tick() {
-                    self.engine
-                        .tick_animations(renderer.interaction_state_mut());
-                    tree.update_overlay_animations(self.engine.tick_rate().as_secs_f32());
-                }
-
-                let bg = if self.dark_mode.get_untracked() {
-                    obsidian_palette::BACKGROUND
+                ThemeContext::set_current(if dark {
+                    ThemeContext::from_color_scheme(ColorScheme::Dark)
                 } else {
-                    frosted_palette::BACKGROUND
-                };
-
-                let clear_color = wgpu::Color {
-                    r: bg.r as f64,
-                    g: bg.g as f64,
-                    b: bg.b as f64,
-                    a: 1.0,
-                };
-
-                let time = if self.paused.get_untracked() {
-                    0.0
-                } else {
-                    self.start_time.elapsed().as_secs_f32()
-                };
-
-                let result = renderer.frame(clear_color, time).map(|frame| {
-                    frame
-                        .quads(&self.bg_quads)
-                        .animated_view_tree(tree)
-                        .present()
+                    ThemeContext::from_color_scheme(ColorScheme::Light)
                 });
 
-                match result {
-                    Ok(Ok(_)) => {}
-                    Ok(Err(e)) => eprintln!("Render error: {e}"),
-                    Err(e) => eprintln!("Frame error: {e}"),
-                }
+                let entry = &catalog[cur_page];
 
-                if let Some(window) = &self.window {
-                    window.request_redraw();
-                }
+                // Background gradient
+                let (c1, c2) = if dark {
+                    (Color::hex(0x0a0a1a), Color::hex(0x1a1a3e))
+                } else {
+                    (Color::hex(0xf0f0ff), Color::hex(0xe0e0f8))
+                };
+
+                build_effect_page(cur_page, total, entry, dark)
+                    .with_style(|s| s.gradient(c1, c2).gradient_angle_degrees(135.0))
             }
-
-            _ => {}
-        }
-    }
-
-    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
-        if let Some(window) = &self.window {
-            window.request_redraw();
-        }
-    }
-}
-
-fn main() {
-    env_logger::init();
-
-    let event_loop = EventLoop::new().expect("Failed to create event loop");
-    event_loop.set_control_flow(ControlFlow::Poll);
-
-    let mut app = App::new();
-    event_loop.run_app(&mut app).expect("Event loop error");
+        })
+        .run();
 }

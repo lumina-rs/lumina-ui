@@ -21,10 +21,12 @@
 //! }
 //! ```
 
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
-use lumina::{Engine, Renderer, View, ViewTree, take_needs_rebuild};
+use lumina::{Effect, Engine, Renderer, View, ViewTree};
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -71,7 +73,9 @@ pub struct AppBuilder {
     min_height: Option<u32>,
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Option<Box<dyn FnMut(&AppContext) -> View>>,
-    shortcuts: Vec<(KeyCode, Box<dyn FnMut()>)>,
+    shortcuts: Vec<(KeyCode, Box<dyn FnMut()>, bool)>,
+    tick_fns: Vec<Box<dyn FnMut(f32)>>,
+    after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
 }
 
 impl AppBuilder {
@@ -85,6 +89,8 @@ impl AppBuilder {
             setup_fn: None,
             build_fn: None,
             shortcuts: Vec::new(),
+            tick_fns: Vec::new(),
+            after_build_fns: Vec::new(),
         }
     }
 
@@ -120,7 +126,61 @@ impl AppBuilder {
 
     /// Registers a keyboard shortcut. Suppressed when a text widget has focus.
     pub fn shortcut(mut self, key: KeyCode, handler: impl FnMut() + 'static) -> Self {
-        self.shortcuts.push((key, Box::new(handler)));
+        self.shortcuts.push((key, Box::new(handler), false));
+        self
+    }
+
+    /// Registers a keyboard shortcut that fires even when a text widget has focus.
+    ///
+    /// Use this for Escape/quit shortcuts that should always work.
+    pub fn global_shortcut(mut self, key: KeyCode, handler: impl FnMut() + 'static) -> Self {
+        self.shortcuts.push((key, Box::new(handler), true));
+        self
+    }
+
+    /// Registers a fixed-timestep tick callback (called at 240 Hz).
+    ///
+    /// Use this for scroll physics, custom animation, or any per-tick logic.
+    /// The `dt` parameter is the fixed timestep interval in seconds.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// let scroll = ScrollController::new(400.0, 1500.0);
+    ///
+    /// lumina_ui::app("Scroll Demo")
+    ///     .on_tick({
+    ///         let mut scroll = scroll.clone();
+    ///         move |dt| scroll.tick(dt)
+    ///     })
+    ///     .build(move |_cx| { /* ... */ })
+    ///     .run();
+    /// ```
+    pub fn on_tick(mut self, f: impl FnMut(f32) + 'static) -> Self {
+        self.tick_fns.push(Box::new(f));
+        self
+    }
+
+    /// Registers a callback that runs after each UI rebuild.
+    ///
+    /// Use this to apply scroll offsets or other ViewTree modifications
+    /// that must happen after `set_root()`.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// lumina_ui::app("Scroll Demo")
+    ///     .after_build({
+    ///         let scroll = scroll.clone();
+    ///         move |tree| {
+    ///             apply_scroll_offset(tree, scroll.offset(), content_h, viewport_h);
+    ///         }
+    ///     })
+    ///     .build(move |_cx| { /* ... */ })
+    ///     .run();
+    /// ```
+    pub fn after_build(mut self, f: impl FnMut(&mut ViewTree) + 'static) -> Self {
+        self.after_build_fns.push(Box::new(f));
         self
     }
 
@@ -139,13 +199,20 @@ impl AppBuilder {
             min_width: self.min_width,
             min_height: self.min_height,
             setup_fn: self.setup_fn,
-            build_fn: self.build_fn.expect("build() must be called before run()"),
+            build_fn: Rc::new(RefCell::new(
+                self.build_fn.expect("build() must be called before run()"),
+            )),
             shortcuts: self.shortcuts,
+            tick_fns: self.tick_fns,
+            after_build_fns: self.after_build_fns,
             window: None,
             renderer: None,
             engine: Engine::new(240),
             view_tree: None,
             start_time: Instant::now(),
+            pending_view: Rc::new(RefCell::new(None)),
+            needs_rebuild: Rc::new(Cell::new(false)),
+            _build_effect: None,
             #[cfg(feature = "devtools")]
             devtools: None,
             #[cfg(feature = "inspector")]
@@ -184,8 +251,10 @@ struct RunnerState {
     min_width: Option<u32>,
     min_height: Option<u32>,
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
-    build_fn: Box<dyn FnMut(&AppContext) -> View>,
-    shortcuts: Vec<(KeyCode, Box<dyn FnMut()>)>,
+    build_fn: Rc<RefCell<Box<dyn FnMut(&AppContext) -> View>>>,
+    shortcuts: Vec<(KeyCode, Box<dyn FnMut()>, bool)>,
+    tick_fns: Vec<Box<dyn FnMut(f32)>>,
+    after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
 
     // Framework
     window: Option<Arc<Window>>,
@@ -193,6 +262,18 @@ struct RunnerState {
     engine: Engine,
     view_tree: Option<ViewTree>,
     start_time: Instant,
+
+    // Build tracking — Effect-based dependency tracking.
+    //
+    // The build function runs inside an Effect, which tracks which signals
+    // were read (via Signal::get()). Only those signals trigger rebuilds.
+    // Widget-internal signals (menu open state, hover highlights, etc.) are
+    // created during build but NOT read, so they don't trigger rebuilds.
+    // This matches the old per-example pattern where only user-facing signals
+    // (e.g. dark_mode) triggered set_root().
+    pending_view: Rc<RefCell<Option<View>>>,
+    needs_rebuild: Rc<Cell<bool>>,
+    _build_effect: Option<Effect>,
 
     #[cfg(feature = "devtools")]
     devtools: Option<lumina_devtools::DevToolsServer>,
@@ -203,21 +284,44 @@ struct RunnerState {
 }
 
 impl RunnerState {
-    fn rebuild(&mut self) {
-        let window = match &self.window {
-            Some(w) => w.clone(),
+    /// Creates (or recreates) the build Effect.
+    ///
+    /// The Effect runs the build function immediately (producing a pending View)
+    /// and tracks which signals were read. When those signals change later, the
+    /// Effect re-runs automatically, producing a new pending View.
+    ///
+    /// This is the key mechanism for selective rebuilds: only signals read during
+    /// the build function trigger rebuilds. Widget-internal signals (menu open/close,
+    /// submenu visibility, hover highlights) are NOT read during build and thus
+    /// don't trigger rebuilds — they're consumed by the overlay resolver each frame.
+    fn create_build_effect(&mut self) {
+        // Drop old effect first (cleans up signal subscriptions)
+        self._build_effect = None;
+
+        let build_fn = self.build_fn.clone();
+        let pending_view = self.pending_view.clone();
+        let needs_rebuild = self.needs_rebuild.clone();
+        let window = self.window.clone().unwrap();
+        let start_time = self.start_time;
+
+        self._build_effect = Some(Effect::new(move || {
+            crate::reset_build_ids();
+            let cx = AppContext {
+                window: window.clone(),
+                start_time,
+            };
+            let view = (build_fn.borrow_mut())(&cx);
+            *pending_view.borrow_mut() = Some(view);
+            needs_rebuild.set(true);
+        }));
+    }
+
+    /// Installs the pending view (produced by the build Effect) into the ViewTree.
+    fn apply_pending_view(&mut self) {
+        let view = match self.pending_view.borrow_mut().take() {
+            Some(v) => v,
             None => return,
         };
-
-        // Reset per-build ID counters so overlay/menu keys are deterministic
-        crate::reset_build_ids();
-
-        let cx = AppContext {
-            window,
-            start_time: self.start_time,
-        };
-
-        let view = (self.build_fn)(&cx);
 
         if let Some(ref mut tree) = self.view_tree {
             if let Err(e) = tree.set_root(view) {
@@ -230,6 +334,13 @@ impl RunnerState {
                     self.view_tree = Some(tree);
                 }
                 Err(e) => eprintln!("Failed to create ViewTree: {e}"),
+            }
+        }
+
+        // Run after-build callbacks (scroll offsets, etc.)
+        if let Some(ref mut tree) = self.view_tree {
+            for f in &mut self.after_build_fns {
+                f(tree);
             }
         }
 
@@ -287,11 +398,10 @@ impl winit::application::ApplicationHandler for RunnerState {
             }
         }
 
-        self.rebuild();
-
-        // Clear dirty flag so the initial build doesn't trigger an
-        // immediate second rebuild next frame.
-        let _ = take_needs_rebuild();
+        // Create the build Effect — runs build_fn immediately, tracks signal deps
+        self.create_build_effect();
+        self.apply_pending_view();
+        self.needs_rebuild.set(false);
     }
 
     fn window_event(
@@ -317,7 +427,17 @@ impl winit::application::ApplicationHandler for RunnerState {
                     return;
                 }
 
-                // Skip shortcuts when a text widget has focus
+                // Global shortcuts fire even when a text widget has focus
+                if let PhysicalKey::Code(code) = event.physical_key {
+                    for (key, handler, global) in &mut self.shortcuts {
+                        if *global && *key == code {
+                            handler();
+                            return;
+                        }
+                    }
+                }
+
+                // Skip normal shortcuts when a text widget has focus
                 if let (Some(renderer), Some(tree)) = (&self.renderer, &self.view_tree) {
                     if tree.focused_view_wants_ime(renderer.interaction_state()) {
                         return;
@@ -325,7 +445,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                 }
 
                 if let PhysicalKey::Code(code) = event.physical_key {
-                    for (key, handler) in &mut self.shortcuts {
+                    for (key, handler, _) in &mut self.shortcuts {
                         if *key == code {
                             handler();
                             return;
@@ -335,17 +455,38 @@ impl winit::application::ApplicationHandler for RunnerState {
             }
 
             WindowEvent::Resized(_) => {
-                self.rebuild();
+                // Window size isn't a signal, so the Effect won't catch it.
+                // Recreate the Effect to force a rebuild with the new size.
+                self.create_build_effect();
+                self.apply_pending_view();
+                self.needs_rebuild.set(false);
             }
 
             WindowEvent::RedrawRequested => {
-                if take_needs_rebuild() {
-                    self.rebuild();
+                if self.needs_rebuild.get() {
+                    self.needs_rebuild.set(false);
+                    self.apply_pending_view();
                 }
 
                 #[cfg(feature = "inspector")]
                 if let Some(tree) = &mut self.view_tree {
                     self.inspector_panel.update(tree, &self.inspector);
+                }
+
+                // Tick animations and user callbacks
+                if let (Some(renderer), Some(tree)) =
+                    (&mut self.renderer, &mut self.view_tree)
+                {
+                    self.engine.update_timing();
+                    let dt = self.engine.tick_rate().as_secs_f32();
+                    while self.engine.consume_tick() {
+                        self.engine
+                            .tick_animations(renderer.interaction_state_mut());
+                        tree.update_overlay_animations(dt);
+                        for f in &mut self.tick_fns {
+                            f(dt);
+                        }
+                    }
                 }
 
                 let Some(renderer) = &mut self.renderer else {
@@ -355,15 +496,14 @@ impl winit::application::ApplicationHandler for RunnerState {
                     return;
                 };
 
-                // Tick animations
-                self.engine.update_timing();
-                while self.engine.consume_tick() {
-                    self.engine
-                        .tick_animations(renderer.interaction_state_mut());
-                    tree.update_overlay_animations(self.engine.tick_rate().as_secs_f32());
+                // Layout (resolves overlays, measures text)
+                let (w, h) = renderer.size();
+                if let Err(e) = renderer.layout_view_tree(tree, w, h) {
+                    eprintln!("Layout error: {e}");
                 }
 
                 // Render
+
                 let bg = ThemeContext::current_theme().colors().background;
                 let clear_color = wgpu::Color {
                     r: bg.r as f64,
@@ -375,7 +515,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                 let time = self.start_time.elapsed().as_secs_f32();
                 let result = renderer
                     .frame(clear_color, time)
-                    .map(|frame| frame.animated_view_tree(tree).present());
+                    .map(|frame| frame.animated_clipped_view_tree(tree, 1.0).present());
 
                 match result {
                     Ok(Ok(_)) => {}
