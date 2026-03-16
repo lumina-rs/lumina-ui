@@ -120,6 +120,7 @@ A widget is **not complete** until:
 cargo test                              # Unit tests
 cargo test --features golden-tests      # Golden image tests
 GOLDEN_UPDATE=1 cargo test --features golden-tests  # Update baselines
+cargo test --features "golden-tests,example-scenes" --test example_smoke_tests  # Example smoke tests
 cargo run --example visual_preview      # Generate preview images
 ```
 

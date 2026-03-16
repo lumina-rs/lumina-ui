@@ -25,10 +25,8 @@
 //! - **S**: Toggle animation (smooth/instant)
 //! - **Q**: Quit
 
-use lumina::{Color, ColorScheme, Signal, Style, View};
-use lumina_ui::layout::{label, spacer, vstack};
-use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
-use lumina_ui::{list_view, ListItem, ScrollController, SelectionState};
+use lumina::{ColorScheme, Signal};
+use lumina_ui::{ListItem, ScrollController, SelectionState};
 use winit::keyboard::KeyCode;
 
 const ITEM_COUNT: usize = 10_000;
@@ -108,116 +106,13 @@ fn main() {
             let items = items.clone();
 
             move |_cx| {
-                let dark = dark_mode.get();
-                let selection_state = selection.get();
-                let scroll_offset = scroll.offset();
-
-                ThemeContext::set_current(if dark {
-                    ThemeContext::from_color_scheme(ColorScheme::Dark)
-                } else {
-                    ThemeContext::from_color_scheme(ColorScheme::Light)
-                });
-
-                let theme: Box<dyn Theme> = if dark {
-                    Box::new(ObsidianTheme::new())
-                } else {
-                    Box::new(FrostedTheme::new())
-                };
-                let colors = theme.colors();
-                let text_primary = colors.text;
-                let text_secondary = colors.text_secondary;
-                let bg_surface = colors.surface;
-
-                let selected_color = if dark {
-                    Color::WHITE
-                } else {
-                    colors.primary
-                };
-                let unselected_color = text_primary;
-                let list = list_view(&items, move |data, selected| {
-                    let text_color = if selected {
-                        selected_color
-                    } else {
-                        unselected_color
-                    };
-                    label(data).font_size(14.0).color(text_color).build()
-                })
-                .selection(selection.clone())
-                .controller(&scroll)
-                .theme(&*theme)
-                .item_height(ITEM_HEIGHT)
-                .build();
-
-                // Stats
-                let visible_start = (scroll_offset / ITEM_HEIGHT).floor() as usize;
-                let visible_end = ((scroll_offset + LIST_HEIGHT) / ITEM_HEIGHT).ceil() as usize;
-                let visible_count = visible_end.saturating_sub(visible_start).min(ITEM_COUNT);
-
-                let title = label("Virtualized List Demo")
-                    .font_size(24.0)
-                    .color(text_primary)
-                    .build();
-
-                let stats = label(&format!(
-                    "Items: {:5} | Selected: {:4} | Visible: {:2} | Scroll: {:6.0}px",
-                    ITEM_COUNT,
-                    selection_state.selected.len(),
-                    visible_count,
-                    scroll_offset
-                ))
-                .font_size(13.0)
-                .color(text_secondary)
-                .build();
-
-                let animated = animated_scroll.get();
-                let instructions = vstack([
-                    label("Click: Select | Cmd+Click: Toggle | Shift+Click: Range")
-                        .font_size(12.0)
-                        .color(text_secondary)
-                        .build(),
-                    label("Arrows: Navigate | Page Up/Down: Page | Home/End: Jump")
-                        .font_size(12.0)
-                        .color(text_secondary)
-                        .build(),
-                    label("D: Dark mode | Cmd+A: Select all | Escape: Clear")
-                        .font_size(12.0)
-                        .color(text_secondary)
-                        .build(),
-                    label(&format!(
-                        "T: Top | B: Bottom | G: Item 5000 | S: Toggle animation [{}]",
-                        if animated { "smooth" } else { "instant" }
-                    ))
-                    .font_size(12.0)
-                    .color(text_secondary)
-                    .build(),
-                ])
-                .gap(2.0)
-                .build();
-
-                let list_container = View::new()
-                    .style(
-                        Style::new()
-                            .background(bg_surface)
-                            .corner_radius(8.0)
-                            .padding(1.0),
-                    )
-                    .child(list);
-
-                let content = vstack([
-                    title,
-                    stats,
-                    spacer().min(8.0).into(),
-                    list_container,
-                    spacer().min(8.0).into(),
-                    instructions,
-                ])
-                .gap(8.0)
-                .padding(32.0)
-                .build();
-
-                View::new()
-                    .style(Style::new().width_percent(100.0).background(colors.background))
-                    .child(content)
+                lumina_ui::example_scenes::list_demo::scene(
+                    dark_mode.get(),
+                    &items,
+                    &selection,
+                    &scroll,
+                    animated_scroll.get(),
+                )
             }
         })
         .run();

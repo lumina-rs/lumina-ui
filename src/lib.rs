@@ -164,6 +164,10 @@ pub mod tools;
 #[cfg(feature = "inspector")]
 pub use tools::{DockSide, InspectorPanel, PropertyEdit, ElementInfo};
 
+// Extractable example scenes for headless smoke testing
+#[cfg(feature = "example-scenes")]
+pub mod example_scenes;
+
 // ============================================================================
 // Ambient Timer
 // ============================================================================

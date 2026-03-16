@@ -45,7 +45,7 @@ bytemuck = { version = "1.24", features = ["derive"] }
 image = "0.25"
 
 [features]
-default = ["full", "a11y", "svg", "app-runner"]
+default = ["full", "a11y", "svg", "app-runner", "example-scenes"]
 
 # =============================================================================
 # Widget Sets
@@ -120,6 +120,10 @@ inspector = ["lumina/dev-tools", "tree-view", "tabs", "scroll-view", "text-input
 # Golden image visual regression tests
 # Enables lumina's testing module for headless rendering and golden comparison
 golden-tests = ["lumina/testing", "inspector"]
+
+# Extractable example scenes for headless smoke tests
+# Each scene recreates the initial-frame View of the corresponding example
+example-scenes = ["full", "overlays"]
 
 [package.metadata.docs.rs]
 all-features = true

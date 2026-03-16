@@ -1,0 +1,142 @@
+//! Example scene functions for smoke testing.
+//!
+//! Each submodule contains a `scene(...)` function that builds the same view
+//! tree as the corresponding example's build closure. This allows both the
+//! interactive example (`fn main()`) and the headless smoke test to call the
+//! same code — no duplication, no drift.
+//!
+//! Zero-param wrappers at the bottom of this file create default state so
+//! the smoke test harness can call `example_scenes::menu_demo()` without
+//! providing signals or theme context.
+//!
+//! # Usage
+//!
+//! ```ignore
+//! // In an example:
+//! use lumina_ui::example_scenes::menu_demo;
+//! let view = menu_demo::scene(dark_mode.get());
+//!
+//! // In a smoke test:
+//! use lumina_ui::example_scenes;
+//! let view = example_scenes::menu_demo();
+//! ```
+
+use lumina::{Signal, View};
+
+pub mod menu_demo;
+pub mod effects_showcase;
+pub mod scroll_demos;
+pub mod overlay_demo;
+pub mod list_demo;
+pub mod select_demo;
+pub mod form_demo;
+pub mod drag_demo;
+pub mod widgets_demo;
+
+// Re-export key types used by examples
+pub use drag_demo::CardPayload;
+pub use select_demo::DemoTheme;
+pub use widgets_demo::WidgetsDemoState;
+
+// =============================================================================
+// Zero-param smoke test wrappers
+// =============================================================================
+
+/// Menu demo with light theme defaults.
+pub fn menu_demo() -> View {
+    menu_demo::scene(false)
+}
+
+/// Effects showcase, first page, light theme.
+pub fn effects_showcase() -> View {
+    effects_showcase::scene(false, 0)
+}
+
+/// Scroll quads demo with fresh controller.
+pub fn scroll_quads_demo() -> View {
+    let scroll = crate::ScrollController::new(400.0, 2000.0);
+    scroll_demos::scroll_quads_scene(&scroll)
+}
+
+/// Horizontal scroll demo with fresh controller.
+pub fn horizontal_scroll_demo() -> View {
+    let scroll = crate::ScrollController::horizontal(500.0, 2000.0);
+    scroll_demos::horizontal_scroll_scene(&scroll)
+}
+
+/// Scroll demo with light theme defaults.
+pub fn scroll_demo() -> View {
+    let scroll = crate::ScrollController::new(400.0, 1500.0);
+    scroll_demos::scroll_scene(false, &scroll, crate::ScrollOverscroll::Bounce, 0)
+}
+
+/// Overlay demo with light theme defaults.
+pub fn overlay_demo() -> View {
+    let show_modal = Signal::new(false);
+    overlay_demo::scene(false, &show_modal)
+}
+
+/// List demo with 10k items, light theme.
+pub fn list_demo() -> View {
+    let items: Vec<crate::ListItem<String>> = (0..10_000)
+        .map(|i| crate::ListItem::new(i as u64, format!("Item {} - Lorem ipsum dolor sit amet", i)))
+        .collect();
+    let selection = Signal::new(crate::SelectionState::new());
+    let content_height = items.len() as f32 * 44.0;
+    let scroll = crate::ScrollController::new(400.0, content_height);
+    list_demo::scene(false, &items, &selection, &scroll, true)
+}
+
+/// Select demo with light theme defaults.
+pub fn select_demo() -> View {
+    let selected = Signal::new(Some(1usize));
+    let open = Signal::new(false);
+    let menu_radius = Signal::new(8.0f32);
+    let menu_border = Signal::new(0.5f32);
+    let item_radius = Signal::new(0.0f32);
+    let highlight_inset = Signal::new(0.0f32);
+    let dark_mode = Signal::new(false);
+    select_demo::scene(false, &selected, &open, &menu_radius, &menu_border, &item_radius, &highlight_inset, &dark_mode)
+}
+
+/// Form demo with light theme defaults.
+pub fn form_demo() -> View {
+    let name = crate::TextFieldState::new("");
+    let email = crate::TextFieldState::new("");
+    let bio = crate::TextFieldState::new("");
+    let disabled = crate::TextFieldState::new("This field is read-only");
+    let submitted = Signal::new(String::new());
+    let dark_mode = Signal::new(false);
+    form_demo::scene(false, &name, &email, &bio, &disabled, &submitted, &dark_mode)
+}
+
+/// Drag demo with light theme defaults.
+pub fn drag_demo() -> View {
+    let slots: Signal<Vec<Option<CardPayload>>> = Signal::new(vec![None; 5]);
+    let drag_pos: Signal<Option<[f32; 2]>> = Signal::new(None);
+    let last_source: Signal<Option<CardPayload>> = Signal::new(None);
+    drag_demo::scene(false, &slots, &drag_pos, &last_source)
+}
+
+/// Widgets demo with Frosted theme, first tab.
+pub fn widgets_demo() -> View {
+    let state = WidgetsDemoState::new();
+    widgets_demo::scene(&state, 1, None, 0.0)
+}
+
+/// Returns all available scene functions with names and recommended dimensions.
+pub fn all_scenes() -> Vec<(&'static str, fn() -> View, u32, u32)> {
+    vec![
+        ("effects_showcase", effects_showcase as fn() -> View, 900, 700),
+        ("menu_demo", menu_demo, 700, 500),
+        ("horizontal_scroll_demo", horizontal_scroll_demo, 600, 350),
+        ("scroll_quads_demo", scroll_quads_demo, 500, 500),
+        ("scroll_demo", scroll_demo, 600, 600),
+        ("select_demo", select_demo, 700, 500),
+        ("overlay_demo", overlay_demo, 800, 600),
+        ("list_demo", list_demo, 600, 700),
+        ("form_demo", form_demo, 640, 820),
+        ("drag_demo", drag_demo, 740, 420),
+        ("widgets_demo", widgets_demo, 900, 700),
+    ]
+}
