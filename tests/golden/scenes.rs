@@ -1574,6 +1574,40 @@ pub fn shortcut_overlay_panel() -> View {
 }
 
 // =============================================================================
+// Tooltip Theme Scenes
+// =============================================================================
+
+/// Tooltip text styles using theme (verifies theme integration, not overlay lifecycle).
+pub fn tooltip_themed() -> View {
+    // Render tooltip content directly to verify theme styling
+    use lumina_ui::theme::ThemeContext;
+    let theme = ThemeContext::current_theme();
+    let tt = theme.tooltip_theme();
+    let colors = theme.colors();
+    let shadow = theme.shadow_preset(lumina_ui::ShadowLevel::Md);
+
+    let bg = tt.background.unwrap_or(colors.surface_elevated);
+    let text_color = tt.text_color.unwrap_or(colors.text);
+
+    let tooltip_view = View::new()
+        .style(
+            Style::new()
+                .background(bg)
+                .corner_radius(tt.corner_radius)
+                .padding_left(tt.padding_horizontal)
+                .padding_right(tt.padding_horizontal)
+                .padding_top(tt.padding_vertical)
+                .padding_bottom(tt.padding_vertical)
+                .shadow(shadow.softness, shadow.color, shadow.offset),
+        )
+        .text("Save document (⌘S)")
+        .font_size(tt.font_size)
+        .text_color(text_color);
+
+    center_in_frame(tooltip_view)
+}
+
+// =============================================================================
 // Toolbar Scenes
 // =============================================================================
 

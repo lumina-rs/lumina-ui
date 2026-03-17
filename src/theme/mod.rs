@@ -2326,6 +2326,48 @@ impl Default for StatusBarTheme {
     }
 }
 
+/// Tooltip theme configuration.
+#[derive(Debug, Clone)]
+pub struct TooltipTheme {
+    /// Background color (falls back to `ThemeColors::surface_elevated`).
+    pub background: Option<Color>,
+    /// Text color (falls back to `ThemeColors::text`).
+    pub text_color: Option<Color>,
+    /// Font size.
+    pub font_size: f32,
+    /// Horizontal padding.
+    pub padding_horizontal: f32,
+    /// Vertical padding.
+    pub padding_vertical: f32,
+    /// Corner radius.
+    pub corner_radius: f32,
+    /// Shadow level.
+    pub shadow_level: ShadowLevel,
+    /// Arrow size (width of the triangle base). `0.0` = no arrow.
+    pub arrow_size: f32,
+    /// Border width.
+    pub border_width: f32,
+    /// Border color (falls back to `ThemeColors::border`).
+    pub border_color: Option<Color>,
+}
+
+impl Default for TooltipTheme {
+    fn default() -> Self {
+        Self {
+            background: None,
+            text_color: None,
+            font_size: 12.0,
+            padding_horizontal: 8.0,
+            padding_vertical: 4.0,
+            corner_radius: 6.0,
+            shadow_level: ShadowLevel::Md,
+            arrow_size: 0.0,
+            border_width: 0.0,
+            border_color: None,
+        }
+    }
+}
+
 /// Keyboard shortcut display theme configuration.
 #[derive(Debug, Clone)]
 pub struct ShortcutTheme {
@@ -2516,6 +2558,11 @@ pub trait Theme {
     /// Get status bar theme configuration.
     fn status_bar(&self) -> StatusBarTheme {
         StatusBarTheme::default()
+    }
+
+    /// Get tooltip theme configuration.
+    fn tooltip_theme(&self) -> TooltipTheme {
+        TooltipTheme::default()
     }
 
     /// Get keyboard shortcut display theme configuration.

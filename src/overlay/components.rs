@@ -237,6 +237,8 @@ pub struct Tooltip {
     delay: Duration,
     offset: f32,
     flip: bool,
+    interactive: bool,
+    delay_group: Option<String>,
 }
 
 impl Tooltip {
@@ -250,6 +252,8 @@ impl Tooltip {
             delay: Duration::from_millis(500),
             offset: 4.0,
             flip: true,
+            interactive: false,
+            delay_group: None,
         }
     }
 
@@ -263,7 +267,31 @@ impl Tooltip {
             delay: Duration::from_millis(500),
             offset: 4.0,
             flip: true,
+            interactive: false,
+            delay_group: None,
         }
+    }
+
+    /// Creates a tooltip with rich (arbitrary view) content.
+    ///
+    /// The builder function is called each time the tooltip appears.
+    /// This is an alias for `custom()` with a more discoverable name.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// Tooltip::rich(|| {
+    ///     vstack([
+    ///         label("User Profile").title().build(),
+    ///         label("Click to view details").build(),
+    ///     ]).padding(8.0).build()
+    /// })
+    /// .trigger(avatar_view)
+    /// .interactive(true)
+    /// .build()
+    /// ```
+    pub fn rich<F: Fn() -> View + Send + Sync + 'static>(content: F) -> Self {
+        Self::custom(content)
     }
 
     /// Sets a stable key for this tooltip.
@@ -304,6 +332,25 @@ impl Tooltip {
         self
     }
 
+    /// Makes the tooltip stay open while the cursor is over it.
+    ///
+    /// Use this for tooltips with clickable links, copy buttons, or other
+    /// interactive content. Default is `false`.
+    pub fn interactive(mut self, interactive: bool) -> Self {
+        self.interactive = interactive;
+        self
+    }
+
+    /// Assigns this tooltip to a delay group.
+    ///
+    /// When hovering between triggers in the same group, the show delay is
+    /// skipped (like menu bar "armed" behavior). Pass `None` to remove from
+    /// any group.
+    pub fn delay_group(mut self, group: impl Into<String>) -> Self {
+        self.delay_group = Some(group.into());
+        self
+    }
+
     /// Builds the tooltip container view.
     ///
     /// If no trigger was set, returns an empty `View`.
@@ -321,6 +368,8 @@ impl Tooltip {
             delay: self.delay,
             offset: self.offset,
             flip: self.flip,
+            interactive: self.interactive,
+            delay_group: self.delay_group,
         });
 
         trigger.key(stable_key).user_data(registration)

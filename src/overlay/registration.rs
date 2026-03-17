@@ -121,6 +121,17 @@ pub struct TooltipRegistration {
 
     /// Flip placement if tooltip would clip viewport.
     pub flip: bool,
+
+    /// When true, tooltip stays open while the cursor is over the tooltip itself.
+    /// Use for tooltips with clickable links, copy buttons, or other interactive content.
+    pub interactive: bool,
+
+    /// Optional delay group identifier.
+    ///
+    /// When hovering between tooltip triggers that share the same group,
+    /// the show delay is skipped (like menu bar "armed" behavior).
+    /// `None` means no group — each tooltip has its own independent delay.
+    pub delay_group: Option<String>,
 }
 
 impl Default for TooltipRegistration {
@@ -131,6 +142,8 @@ impl Default for TooltipRegistration {
             delay: Duration::from_millis(500),
             offset: 4.0,
             flip: true,
+            interactive: false,
+            delay_group: None,
         }
     }
 }

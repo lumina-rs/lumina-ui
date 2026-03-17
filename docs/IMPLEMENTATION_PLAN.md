@@ -605,13 +605,18 @@ lumina-ui integration:
   - **No external repo impact**: lumina-builder, lumina-orbital, lumina-devtools have zero callsites
   - **Optional**: `MenuItem::shortcut()` could additionally accept `&Shortcut` for auto-display (the string API has ~60 callsites across menu.rs tests/docs/examples and would remain as-is)
 
-### Phase 5.6: Tooltip Enhancements
+### Phase 5.6: Tooltip Enhancements ✅
+**Status**: Complete
 **Goal**: Rich tooltip content beyond plain text.
 
-- [ ] `Tooltip::rich(view)` — arbitrary view content in tooltips (mini cards, formatted help)
-- [ ] `Tooltip::interactive(true)` — tooltip stays open when hovered (for links, copy buttons)
-- [ ] Tooltip delay group — hovering between nearby elements skips the delay (menu-bar style)
-- [ ] Arrow/pointer on tooltip pointing to anchor
+- [x] `TooltipTheme` on Theme trait (background, text color, font size, padding, corner radius, shadow level, border, arrow size)
+- [x] Refactored `create_tooltip_text_view()` from hardcoded frosted palette to theme-driven
+- [x] `Tooltip::rich(|| view)` — arbitrary view content in tooltips (alias for `custom()`)
+- [x] `Tooltip::interactive(true)` — tooltip stays open with 300ms grace period when cursor leaves trigger, blocks pointer so tooltip receives hover events
+- [x] `Tooltip::delay_group(name)` — hovering between triggers in the same group skips the show delay (armed-hover behavior, like menu bars)
+- [x] `TooltipRegistration` extended with `interactive` and `delay_group` fields
+- [x] `StandardResolver` updated with delay group state tracking and interactive grace period
+- [ ] Arrow/pointer on tooltip pointing to anchor (deferred — requires triangle shape rendering or SVG arrow asset)
 
 ## Lumina Compositor Feature Status
 

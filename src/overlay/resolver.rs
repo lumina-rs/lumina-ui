@@ -23,17 +23,17 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use lumina::layout::{Backdrop, OverlayLayer, OverlayResolver, RenderTransform, TextMeasurer};
-use lumina::{Rect, Style, View, ViewId, ViewTree};
+use lumina::{Rect, Shape, Style, TriangleDirection, View, ViewId, ViewTree};
 
 use super::registration::{
     ContextMenuRegistration, DropdownRegistration, ModalRegistration, OverlayRegistration,
     TooltipContent, TooltipRegistration, UserDismissReason,
 };
 use super::types::{Alignment, ModalBackdrop};
-use crate::frosted_palette;
+use crate::theme::ThemeContext;
 
 /// State tracked per tooltip for hover delay handling.
 #[derive(Debug, Clone)]
@@ -42,6 +42,8 @@ struct TooltipState {
     hover_start: Option<Instant>,
     /// Whether tooltip is currently showing.
     is_showing: bool,
+    /// When the cursor left the trigger (for interactive tooltip grace period).
+    leave_time: Option<Instant>,
 }
 
 impl Default for TooltipState {
@@ -49,9 +51,15 @@ impl Default for TooltipState {
         Self {
             hover_start: None,
             is_showing: false,
+            leave_time: None,
         }
     }
 }
+
+/// Grace period for interactive tooltips — how long the tooltip stays
+/// after the cursor leaves the trigger before hiding (allows cursor to
+/// move onto the tooltip itself).
+const INTERACTIVE_GRACE_MS: u64 = 300;
 
 /// Standard overlay resolver for lumina-ui components.
 ///
@@ -93,6 +101,8 @@ pub struct StandardResolver {
     tooltip_states: RefCell<HashMap<String, TooltipState>>,
     /// Currently hovered view ID (for tooltip delay tracking).
     hovered_view: RefCell<Option<ViewId>>,
+    /// Last-active time per delay group (for armed-hover behavior).
+    delay_group_states: RefCell<HashMap<String, Instant>>,
 }
 
 impl StandardResolver {
@@ -101,6 +111,7 @@ impl StandardResolver {
         Self {
             tooltip_states: RefCell::new(HashMap::new()),
             hovered_view: RefCell::new(None),
+            delay_group_states: RefCell::new(HashMap::new()),
         }
     }
 
@@ -184,43 +195,100 @@ impl StandardResolver {
         // Check if anchor is hovered
         let is_hovered = *self.hovered_view.borrow() == Some(anchor_id);
 
+        // Check delay group: if another tooltip in the same group was recently showing,
+        // skip the delay for this one
+        let group_armed = if let Some(ref group) = reg.delay_group {
+            self.delay_group_states.borrow().get(group)
+                .map(|t| t.elapsed() < Duration::from_millis(500))
+                .unwrap_or(false)
+        } else {
+            false
+        };
+
         // Get or create tooltip state
         let mut states = self.tooltip_states.borrow_mut();
         let state = states.entry(key.to_string()).or_default();
 
         match (is_hovered, state.hover_start, state.is_showing) {
-            // Started hovering - begin delay timer
+            // Started hovering — begin delay timer (or skip if group is armed)
             (true, None, false) => {
-                state.hover_start = Some(Instant::now());
-                return None;
+                state.leave_time = None;
+                if group_armed {
+                    state.hover_start = Some(Instant::now());
+                    state.is_showing = true;
+                    tracing::debug!(key = %key, "tooltip shown (delay group armed)");
+                } else {
+                    state.hover_start = Some(Instant::now());
+                    return None;
+                }
             }
 
-            // Still hovering, no tooltip yet - check if delay elapsed
+            // Still hovering, no tooltip yet — check if delay elapsed
             (true, Some(start), false) => {
+                state.leave_time = None;
                 if start.elapsed() < reg.delay {
                     return None;
                 }
-                // Delay elapsed - show tooltip
                 state.is_showing = true;
                 tracing::debug!(key = %key, delay_ms = reg.delay.as_millis(), "tooltip shown");
             }
 
-            // Hovering with tooltip showing - keep it
-            (true, _, true) => {}
+            // Hovering with tooltip showing — keep it
+            (true, _, true) => {
+                state.leave_time = None;
+            }
 
-            // Stopped hovering - hide tooltip
-            (false, _, _) => {
-                state.hover_start = None;
-                state.is_showing = false;
-                return None;
+            // Stopped hovering
+            (false, _, showing) => {
+                if showing && reg.interactive {
+                    // Interactive mode: grace period before hiding
+                    let leave = state.leave_time.get_or_insert_with(Instant::now);
+                    if leave.elapsed() < Duration::from_millis(INTERACTIVE_GRACE_MS) {
+                        // Still in grace period — keep showing
+                    } else {
+                        // Grace period expired — hide
+                        state.hover_start = None;
+                        state.is_showing = false;
+                        state.leave_time = None;
+                        return None;
+                    }
+                } else {
+                    // Non-interactive: hide immediately
+                    state.hover_start = None;
+                    state.is_showing = false;
+                    state.leave_time = None;
+
+                    // Record dismiss time for delay group
+                    if let Some(ref group) = reg.delay_group {
+                        self.delay_group_states.borrow_mut()
+                            .insert(group.clone(), Instant::now());
+                    }
+
+                    return None;
+                }
             }
         }
         drop(states); // Release borrow before creating ViewTree
 
+        // Record active time for delay group
+        if let Some(ref group) = reg.delay_group {
+            self.delay_group_states.borrow_mut()
+                .insert(group.clone(), Instant::now());
+        }
+
         // Build tooltip content
-        let content = match &reg.content {
+        let body = match &reg.content {
             TooltipContent::Text(s) => create_tooltip_text_view(s),
             TooltipContent::Custom(f) => f(),
+        };
+
+        // Wrap with arrow if theme requests it
+        let theme = ThemeContext::current_theme();
+        let tt = theme.tooltip_theme();
+        let content = if tt.arrow_size > 0.0 {
+            create_tooltip_with_arrow(body, reg.placement, &tt, theme.colors())
+        } else {
+            body
         };
 
         // Create overlay tree
@@ -242,7 +310,18 @@ impl StandardResolver {
         );
         overlay_tree.set_transform(RenderTransform::with_offset(x, y));
 
-        Some(OverlayLayer::new(key, overlay_tree).as_tooltip())
+        // Interactive tooltips block pointer so they can receive hover events
+        let layer = if reg.interactive {
+            OverlayLayer::new(key, overlay_tree)
+                .blocks_pointer(true)
+                .traps_focus(false)
+                .entry(lumina::layout::OverlayTransition::fade().with_offset(0.0, 4.0))
+                .spring_config(400.0, 1.0)
+        } else {
+            OverlayLayer::new(key, overlay_tree).as_tooltip()
+        };
+
+        Some(layer)
     }
 
     /// Resolves a context menu registration into an overlay layer.
@@ -511,22 +590,84 @@ impl OverlayResolver for StandardResolver {
     }
 }
 
-/// Creates a simple text tooltip view.
+/// Creates a simple text tooltip view using the current theme.
 fn create_tooltip_text_view(text: &str) -> View {
+    let theme = ThemeContext::current_theme();
+    let tt = theme.tooltip_theme();
+    let colors = theme.colors();
+    let shadow = theme.shadow_preset(tt.shadow_level);
+
+    let bg = tt.background.unwrap_or(colors.surface_elevated);
+    let text_color = tt.text_color.unwrap_or(colors.text);
+    let border_color = tt.border_color.unwrap_or(colors.border);
+
+    let mut style = Style::new()
+        .background(bg)
+        .corner_radius(tt.corner_radius)
+        .padding_left(tt.padding_horizontal)
+        .padding_right(tt.padding_horizontal)
+        .padding_top(tt.padding_vertical)
+        .padding_bottom(tt.padding_vertical)
+        .shadow(shadow.softness, shadow.color, shadow.offset);
+
+    if tt.border_width > 0.0 {
+        style = style.border(tt.border_width, border_color);
+    }
+
     View::new()
-        .style(
-            Style::new()
-                .background(frosted_palette::SURFACE)
-                .corner_radius(6.0)
-                .padding_left(8.0)
-                .padding_right(8.0)
-                .padding_top(4.0)
-                .padding_bottom(4.0)
-                .shadow(8.0, lumina::Color::BLACK.with_alpha(0.15), [0.0, 2.0]),
-        )
+        .style(style)
         .text(text)
-        .font_size(12.0)
-        .text_color(frosted_palette::TEXT_PRIMARY)
+        .font_size(tt.font_size)
+        .font_family(theme.font_family())
+        .text_color(text_color)
+}
+
+/// Wraps tooltip content with an arrow triangle pointing toward the anchor.
+fn create_tooltip_with_arrow(
+    body: View,
+    placement: Alignment,
+    tt: &crate::theme::TooltipTheme,
+    colors: &crate::theme::ThemeColors,
+) -> View {
+    let bg = tt.background.unwrap_or(colors.surface_elevated);
+    let arrow_size = tt.arrow_size;
+    let half = arrow_size / 2.0;
+
+    // Arrow direction is opposite to placement (tooltip above → arrow points down)
+    let (direction, is_vertical) = match placement {
+        Alignment::Top | Alignment::TopStart | Alignment::TopEnd => (TriangleDirection::Down, true),
+        Alignment::Bottom | Alignment::BottomStart | Alignment::BottomEnd => (TriangleDirection::Up, true),
+        Alignment::Start | Alignment::StartTop | Alignment::StartBottom => (TriangleDirection::Right, false),
+        Alignment::End | Alignment::EndTop | Alignment::EndBottom => (TriangleDirection::Left, false),
+    };
+
+    let arrow = View::new().style(
+        Style::new()
+            .width(if is_vertical { arrow_size } else { half })
+            .height(if is_vertical { half } else { arrow_size })
+            .shape(Shape::triangle(direction))
+            .background(bg),
+    );
+
+    // Stack body + arrow in the right order
+    let container_style = if is_vertical {
+        Style::new().column().align(lumina::AlignItems::Center)
+    } else {
+        Style::new().row().align(lumina::AlignItems::Center)
+    };
+
+    let children = match direction {
+        // Arrow below body (tooltip above anchor)
+        TriangleDirection::Down => vec![body, arrow],
+        // Arrow above body (tooltip below anchor)
+        TriangleDirection::Up => vec![arrow, body],
+        // Arrow right of body (tooltip left of anchor)
+        TriangleDirection::Right => vec![body, arrow],
+        // Arrow left of body (tooltip right of anchor)
+        TriangleDirection::Left => vec![arrow, body],
+    };
+
+    View::new().style(container_style).children(children)
 }
 
 /// Computes position for an anchored overlay with optional flip.

@@ -1443,6 +1443,29 @@ fn shortcut_overlay_panel() {
 }
 
 // =============================================================================
+// Tooltip Theme Tests
+// =============================================================================
+
+#[test]
+fn tooltip_themed() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(300, 80)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::tooltip_themed();
+    let result = harness.render_and_compare("tooltip_themed", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'tooltip_themed': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
 // Toolbar Tests
 // =============================================================================
 
