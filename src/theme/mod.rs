@@ -870,6 +870,66 @@ pub enum ElevationStyle {
     Flat,
 }
 
+/// Standardized shadow depth levels for consistent elevation across widgets.
+///
+/// Each level maps to a [`ShadowPreset`] via [`Theme::shadow_preset()`].
+/// Themes define their own shadow parameters per level — for example,
+/// `FrostedTheme` uses subtle shadows while `HighContrastTheme` uses none.
+///
+/// # Levels
+///
+/// | Level | Typical softness | Use case |
+/// |-------|-----------------|----------|
+/// | `None` | 0 | Flat elements, high-contrast mode |
+/// | `Xs` | ~2px | Subtle indicators, pressed states |
+/// | `Sm` | ~4px | Cards, panels, toggle knobs |
+/// | `Md` | ~8px | Menus, toasts, elevated panels |
+/// | `Lg` | ~12px | Dialogs, dropdowns, popovers |
+/// | `Xl` | ~16px | Dialogs, inspector panels, large overlays |
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ShadowLevel {
+    /// No shadow.
+    #[default]
+    None,
+    /// Extra-small shadow — subtle indicators, pressed states.
+    Xs,
+    /// Small shadow — cards, panels, toggle knobs.
+    Sm,
+    /// Medium shadow — menus, toasts, elevated panels.
+    Md,
+    /// Large shadow — dialogs, dropdowns, popovers.
+    Lg,
+    /// Extra-large shadow — inspector panels, large overlays.
+    Xl,
+}
+
+/// Concrete shadow parameters for a given [`ShadowLevel`].
+///
+/// Returned by [`Theme::shadow_preset()`]. Apply to a `Style` via:
+///
+/// ```ignore
+/// let preset = theme.shadow_preset(ShadowLevel::Md);
+/// style.shadow(preset.softness, preset.color, preset.offset)
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ShadowPreset {
+    /// Blur radius in logical pixels.
+    pub softness: f32,
+    /// Shadow color (typically black at varying alpha).
+    pub color: Color,
+    /// Offset `[x, y]` in logical pixels.
+    pub offset: [f32; 2],
+}
+
+impl ShadowPreset {
+    /// No shadow (zero softness, transparent color).
+    pub const NONE: Self = Self {
+        softness: 0.0,
+        color: Color::TRANSPARENT,
+        offset: [0.0, 0.0],
+    };
+}
+
 /// Behavior when scrolling past content boundaries.
 ///
 /// macOS/iOS use rubber-band bounce, Android shows an edge glow,
@@ -2332,6 +2392,48 @@ pub trait Theme {
     /// Animation personality (spring params, interruptibility).
     fn motion_profile(&self) -> MotionProfile {
         MotionProfile::default()
+    }
+
+    /// Returns shadow parameters for a given elevation level.
+    ///
+    /// Override this in custom themes to change shadow appearance globally.
+    /// The default maps levels to typical drop-shadow values for a light theme.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// let preset = theme.shadow_preset(ShadowLevel::Md);
+    /// view.style(Style::new().shadow(preset.softness, preset.color, preset.offset))
+    /// ```
+    fn shadow_preset(&self, level: ShadowLevel) -> ShadowPreset {
+        match level {
+            ShadowLevel::None => ShadowPreset::NONE,
+            ShadowLevel::Xs => ShadowPreset {
+                softness: 2.0,
+                color: Color::srgba(0.0, 0.0, 0.0, 0.08),
+                offset: [0.0, 0.5],
+            },
+            ShadowLevel::Sm => ShadowPreset {
+                softness: 4.0,
+                color: Color::srgba(0.0, 0.0, 0.0, 0.15),
+                offset: [0.0, 1.0],
+            },
+            ShadowLevel::Md => ShadowPreset {
+                softness: 8.0,
+                color: Color::srgba(0.0, 0.0, 0.0, 0.20),
+                offset: [0.0, 2.0],
+            },
+            ShadowLevel::Lg => ShadowPreset {
+                softness: 12.0,
+                color: Color::srgba(0.0, 0.0, 0.0, 0.20),
+                offset: [0.0, 4.0],
+            },
+            ShadowLevel::Xl => ShadowPreset {
+                softness: 16.0,
+                color: Color::srgba(0.0, 0.0, 0.0, 0.25),
+                offset: [0.0, 5.0],
+            },
+        }
     }
 
     // =========================================================================

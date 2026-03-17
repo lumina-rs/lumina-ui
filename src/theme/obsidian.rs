@@ -500,6 +500,38 @@ impl Theme for ObsidianTheme {
     fn set_widget_icons(&mut self, icons: crate::icons::WidgetIcons) {
         self.widget_icons = Some(icons);
     }
+
+    fn shadow_preset(&self, level: super::ShadowLevel) -> super::ShadowPreset {
+        use super::{ShadowLevel, ShadowPreset};
+        match level {
+            ShadowLevel::None => ShadowPreset::NONE,
+            ShadowLevel::Xs => ShadowPreset {
+                softness: 2.0,
+                color: Color::srgba(0.0, 0.0, 0.0, 0.15),
+                offset: [0.0, 0.5],
+            },
+            ShadowLevel::Sm => ShadowPreset {
+                softness: 4.0,
+                color: Color::srgba(0.0, 0.0, 0.0, 0.30),
+                offset: [0.0, 1.0],
+            },
+            ShadowLevel::Md => ShadowPreset {
+                softness: 8.0,
+                color: Color::srgba(0.0, 0.0, 0.0, 0.35),
+                offset: [0.0, 2.0],
+            },
+            ShadowLevel::Lg => ShadowPreset {
+                softness: 12.0,
+                color: Color::srgba(0.0, 0.0, 0.0, 0.35),
+                offset: [0.0, 4.0],
+            },
+            ShadowLevel::Xl => ShadowPreset {
+                softness: 16.0,
+                color: Color::srgba(0.0, 0.0, 0.0, 0.45),
+                offset: [0.0, 5.0],
+            },
+        }
+    }
 }
 
 #[cfg(test)]

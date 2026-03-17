@@ -854,7 +854,7 @@ impl Menu {
             .border(tc.border_width, tc.border)
             .corner_radius(tc.corner_radius)
             .overflow(Overflow::Hidden)
-            .shadow(tc.shadow, tc.shadow_color, [0.0, 4.0]);
+            .shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 3.0]);
 
         if tc.padding > 0.0 {
             menu_style = menu_style

@@ -527,13 +527,16 @@ lumina-ui integration: **✅ Complete**
 - `ThemeContext::from_color_scheme()` extended to handle the new variants with a `HighContrastTheme` (light) and a future `HighContrastDarkTheme` (dark) pair
 - A dark variant of `HighContrastTheme` (e.g., `HighContrastDarkTheme` — white/yellow text on black background, Windows High Contrast Black style)
 
-### Phase 5.2: Shadow & Elevation Presets
+### Phase 5.2: Shadow & Elevation Presets ✅
 **Goal**: Standardized shadow levels for consistent depth across widgets.
+**Status**: Complete
 
-- [ ] `ShadowLevel` enum: `None`, `Xs`, `Sm`, `Md`, `Lg`, `Xl`, `Inner`
-- [ ] `Style::shadow_level(ShadowLevel)` convenience method (maps to softness, color, offset)
-- [ ] Theme-driven shadow palette — each theme defines its own shadow set (Frosted: subtle, Obsidian: deeper, HighContrast: border-only)
-- [ ] Migrate existing hardcoded shadows in panel, dialog, menu, toast to use presets
+- [x] `ShadowLevel` enum: `None`, `Xs`, `Sm`, `Md`, `Lg`, `Xl`
+- [x] `ShadowPreset` struct with `softness`, `color`, `offset` fields
+- [x] `Theme::shadow_preset(ShadowLevel)` method with default implementation
+- [x] Theme-driven shadow palette — Frosted (subtle), Obsidian (deeper), HighContrast (none)
+- [x] Normalized hardcoded shadow offsets in menu and toast (was `[0.0, 4.0]`, now computed from softness)
+- [ ] `Style::shadow_level(ShadowLevel)` convenience method on Lumina's Style (deferred — requires Lumina change)
 
 ### Phase 5.3: Application Shell Widgets
 **Goal**: Widgets for application-level chrome that most desktop/web apps need.

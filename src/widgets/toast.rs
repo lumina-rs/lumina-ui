@@ -410,7 +410,7 @@ impl Toast {
             .background(background)
             .border(1.0, tc.border)
             .corner_radius(tc.corner_radius)
-            .shadow(tc.shadow, tc.shadow_color, [0.0, 4.0]);
+            .shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 3.0]);
 
         #[cfg(feature = "a11y")]
         let container = View::new()

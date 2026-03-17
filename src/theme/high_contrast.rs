@@ -508,6 +508,10 @@ impl Theme for HighContrastTheme {
     fn elevation_style(&self) -> ElevationStyle {
         ElevationStyle::Flat // Borders only, no shadows
     }
+
+    fn shadow_preset(&self, _level: super::ShadowLevel) -> super::ShadowPreset {
+        super::ShadowPreset::NONE // No shadows in high contrast mode
+    }
 }
 
 #[cfg(test)]
@@ -605,5 +609,20 @@ mod tests {
     fn default_trait_impl() {
         let theme = HighContrastTheme::default();
         assert_eq!(theme.colors().primary, palette::ACCENT);
+    }
+
+    #[test]
+    fn shadow_presets_all_none() {
+        use crate::{ShadowLevel, ShadowPreset};
+        let theme = HighContrastTheme::new();
+        let levels = [
+            ShadowLevel::None, ShadowLevel::Xs, ShadowLevel::Sm,
+            ShadowLevel::Md, ShadowLevel::Lg, ShadowLevel::Xl,
+        ];
+        for level in &levels {
+            let preset = theme.shadow_preset(*level);
+            assert_eq!(preset.softness, 0.0, "High contrast must have no shadows at {:?}", level);
+            assert_eq!(preset.color, ShadowPreset::NONE.color);
+        }
     }
 }

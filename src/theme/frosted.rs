@@ -540,4 +540,22 @@ mod tests {
         let theme = FrostedTheme::new();
         let _: &dyn Theme = &theme;
     }
+
+    #[test]
+    fn shadow_presets_increase_with_level() {
+        use crate::ShadowLevel;
+        let theme = FrostedTheme::new();
+        let none = theme.shadow_preset(ShadowLevel::None);
+        let xs = theme.shadow_preset(ShadowLevel::Xs);
+        let sm = theme.shadow_preset(ShadowLevel::Sm);
+        let md = theme.shadow_preset(ShadowLevel::Md);
+        let lg = theme.shadow_preset(ShadowLevel::Lg);
+        let xl = theme.shadow_preset(ShadowLevel::Xl);
+
+        assert_eq!(none.softness, 0.0);
+        assert!(xs.softness < sm.softness);
+        assert!(sm.softness < md.softness);
+        assert!(md.softness < lg.softness);
+        assert!(lg.softness < xl.softness);
+    }
 }

@@ -87,7 +87,7 @@ pub use theme::{
     frosted_palette, high_contrast_palette, obsidian_palette, system_font_family, tonal_surface,
     ButtonOrder, ControlPlacement, ControlShape, Density, ElevationStyle, FocusIndicatorStyle,
     InteractionFeedback, MotionProfile, ScrollOverscroll, SeparatorStyle, SpinnerStyle,
-    DialogTheme, DragTheme, TextFieldVariant, TypeScale,
+    DialogTheme, DragTheme, ShadowLevel, ShadowPreset, TextFieldVariant, TypeScale,
     FrostedTheme, HighContrastTheme, ObsidianTheme, ThemeContext,
 };
 #[cfg(feature = "overlays")]
