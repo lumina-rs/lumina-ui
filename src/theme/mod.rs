@@ -2191,6 +2191,54 @@ impl Default for DialogTheme {
     }
 }
 
+/// Badge and chip widget theme configuration.
+///
+/// Badges are small inline labels for counts and status. Chips are interactive
+/// tags for filters and selections. They share a theme struct because they have
+/// similar sizing properties.
+#[derive(Debug, Clone)]
+pub struct BadgeTheme {
+    /// Badge height.
+    pub height: f32,
+    /// Horizontal padding.
+    pub padding_horizontal: f32,
+    /// Corner radius. `None` = pill shape (`height / 2`).
+    pub corner_radius: Option<f32>,
+    /// Font size.
+    pub font_size: f32,
+    /// Border width.
+    pub border_width: f32,
+
+    /// Chip height (slightly larger than badge).
+    pub chip_height: f32,
+    /// Chip horizontal padding.
+    pub chip_padding_horizontal: f32,
+    /// Chip corner radius. `None` = pill shape.
+    pub chip_corner_radius: Option<f32>,
+    /// Chip font size.
+    pub chip_font_size: f32,
+    /// Chip border width.
+    pub chip_border_width: f32,
+}
+
+impl Default for BadgeTheme {
+    fn default() -> Self {
+        Self {
+            height: 20.0,
+            padding_horizontal: 8.0,
+            corner_radius: None,
+            font_size: 11.0,
+            border_width: 0.0,
+
+            chip_height: 32.0,
+            chip_padding_horizontal: 12.0,
+            chip_corner_radius: None,
+            chip_font_size: 13.0,
+            chip_border_width: 1.0,
+        }
+    }
+}
+
 /// Metrics for small icon buttons (close, clear, disclosure chevrons).
 ///
 /// Used for inline action buttons that display a single glyph rather than text.
@@ -2311,6 +2359,11 @@ pub trait Theme {
 
     /// Get table / data grid theme configuration.
     fn table(&self) -> &TableTheme;
+
+    /// Get badge/chip theme configuration.
+    fn badge(&self) -> BadgeTheme {
+        BadgeTheme::default()
+    }
 
     /// Get drag-and-drop theme configuration.
     fn drag(&self) -> DragTheme {

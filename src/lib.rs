@@ -132,6 +132,7 @@ pub use widgets::{progress_bar, spinner, ProgressBar, Spinner};
 pub use widgets::{radio_button, radio_group, RadioButton, RadioGroup};
 pub use widgets::{toast, Toast, ToastVariant};
 pub use widgets::{confirm_dialog, alert_dialog, input_dialog, Dialog};
+pub use widgets::{badge, chip, Badge, BadgeVariant, Chip};
 pub use widgets::{draggable, drop_zone, drag_preview, Draggable, DropZone, DragPreview};
 pub use widgets::{tree_view, TreeNode, TreeView};
 pub use widgets::validation::{
@@ -283,6 +284,7 @@ pub mod prelude {
         radio_button, radio_group, RadioButton, RadioGroup,
         toast, Toast, ToastVariant,
         confirm_dialog, alert_dialog, input_dialog, Dialog,
+        badge, chip, Badge, BadgeVariant, Chip,
         draggable, drop_zone, drag_preview, Draggable, DropZone, DragPreview,
         tree_view, TreeNode, TreeView,
         Required, MinLength, MaxLength, Email, Pattern, ValidationResult, ValidationRule,

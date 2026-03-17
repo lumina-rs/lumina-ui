@@ -1398,6 +1398,51 @@ fn inspector_search() {
 }
 
 // =============================================================================
+// Badge & Chip Tests
+// =============================================================================
+
+const BADGE_WIDTH: u32 = 500;
+const BADGE_HEIGHT: u32 = 120;
+
+#[test]
+fn badge_variants() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(BADGE_WIDTH, BADGE_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::badge_variants();
+    let result = harness.render_and_compare("badge_variants", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'badge_variants': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn chip_states() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(BADGE_WIDTH, BADGE_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::chip_states();
+    let result = harness.render_and_compare("chip_states", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'chip_states': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
 // High Contrast Theme Tests
 // =============================================================================
 

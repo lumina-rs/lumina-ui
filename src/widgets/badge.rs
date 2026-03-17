@@ -1,0 +1,409 @@
+//! Badge and Chip widgets for inline labels and interactive tags.
+//!
+//! - `badge(text)` — small inline label for counts, status tags, categories
+//! - `chip(label)` — interactive tag for filters and selections
+//!
+//! # Example
+//!
+//! ```ignore
+//! use lumina_ui::widgets::{badge, chip, BadgeVariant};
+//!
+//! // Notification count
+//! let count = badge("3").variant(BadgeVariant::Error).build();
+//!
+//! // Filter chip
+//! let filter = chip("Rust").selected(true).on_click(|| {}).build();
+//! ```
+
+use lumina::{AlignItems, Color, CursorStyle, Style, View};
+
+#[cfg(feature = "a11y")]
+use lumina::Role;
+
+use crate::theme::{Theme, ThemeContext};
+
+// Re-export BadgeTheme for widget-level access (defined in theme/mod.rs)
+pub use crate::theme::BadgeTheme;
+
+// =============================================================================
+// Badge Variant
+// =============================================================================
+
+/// Visual variant for badges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BadgeVariant {
+    /// Neutral/default appearance.
+    #[default]
+    Default,
+    /// Informational (blue).
+    Info,
+    /// Success (green).
+    Success,
+    /// Warning (amber).
+    Warning,
+    /// Error/alert (red).
+    Error,
+}
+
+// =============================================================================
+// Theme Colors Snapshot
+// =============================================================================
+
+#[derive(Debug, Clone)]
+struct BadgeThemeData {
+    height: f32,
+    padding_h: f32,
+    corner_radius: f32,
+    font_size: f32,
+    font_family: String,
+
+    default_bg: Color,
+    default_text: Color,
+    info_bg: Color,
+    info_text: Color,
+    success_bg: Color,
+    success_text: Color,
+    warning_bg: Color,
+    warning_text: Color,
+    error_bg: Color,
+    error_text: Color,
+
+    chip_height: f32,
+    chip_padding_h: f32,
+    chip_corner_radius: f32,
+    chip_font_size: f32,
+    chip_border_width: f32,
+    chip_bg: Color,
+    chip_text: Color,
+    chip_border: Color,
+    chip_selected_bg: Color,
+    chip_selected_text: Color,
+    chip_hover_bg: Color,
+
+    density_scale: f32,
+}
+
+impl BadgeThemeData {
+    fn from_theme(theme: &dyn Theme) -> Self {
+        let colors = theme.colors();
+        let bt = theme.badge();
+        let density = theme.density();
+
+        let is_dark = {
+            let bg = colors.background;
+            (0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b) < 0.5
+        };
+
+        let (default_bg, default_text) = if is_dark {
+            (colors.surface_elevated, colors.text)
+        } else {
+            (Color::hex(0xE8E8EC), colors.text)
+        };
+
+        let badge_alpha = if is_dark { 0.25 } else { 0.15 };
+
+        Self {
+            height: bt.height,
+            padding_h: bt.padding_horizontal,
+            corner_radius: bt.corner_radius.unwrap_or(bt.height / 2.0),
+            font_size: bt.font_size,
+            font_family: theme.font_family().to_string(),
+
+            default_bg,
+            default_text,
+            info_bg: colors.primary.with_alpha(badge_alpha),
+            info_text: if is_dark { colors.primary } else { Color::hex(0x0000AA) },
+            success_bg: colors.success.with_alpha(badge_alpha),
+            success_text: if is_dark { colors.success } else { Color::hex(0x005500) },
+            warning_bg: colors.warning.with_alpha(badge_alpha),
+            warning_text: if is_dark { colors.warning } else { Color::hex(0x6B4C00) },
+            error_bg: colors.error.with_alpha(badge_alpha),
+            error_text: if is_dark { colors.error } else { Color::hex(0x880000) },
+
+            chip_height: bt.chip_height,
+            chip_padding_h: bt.chip_padding_horizontal,
+            chip_corner_radius: bt.chip_corner_radius.unwrap_or(bt.chip_height / 2.0),
+            chip_font_size: bt.chip_font_size,
+            chip_border_width: bt.chip_border_width,
+            chip_bg: colors.surface,
+            chip_text: colors.text,
+            chip_border: colors.border,
+            chip_selected_bg: colors.primary,
+            chip_selected_text: Color::WHITE,
+            chip_hover_bg: colors.hover_overlay,
+
+            density_scale: density.scale,
+        }
+    }
+}
+
+// =============================================================================
+// Badge Builder
+// =============================================================================
+
+/// Builder for the badge widget.
+pub struct Badge {
+    text: String,
+    variant: BadgeVariant,
+    colors: BadgeThemeData,
+}
+
+impl Badge {
+    fn new(text: impl Into<String>) -> Self {
+        let default_theme = ThemeContext::current_theme();
+        Self {
+            text: text.into(),
+            variant: BadgeVariant::Default,
+            colors: BadgeThemeData::from_theme(&*default_theme),
+        }
+    }
+
+    /// Sets the badge variant.
+    pub fn variant(mut self, variant: BadgeVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// Uses a specific theme instead of the ambient one.
+    pub fn theme(mut self, theme: &dyn Theme) -> Self {
+        self.colors = BadgeThemeData::from_theme(theme);
+        self
+    }
+
+    /// Uses the dark theme from the ambient context.
+    pub fn dark(mut self) -> Self {
+        self.colors = BadgeThemeData::from_theme(&*ThemeContext::current_dark());
+        self
+    }
+
+    /// Builds the badge view.
+    pub fn build(self) -> View {
+        let tc = &self.colors;
+
+        let (bg, text_color) = match self.variant {
+            BadgeVariant::Default => (tc.default_bg, tc.default_text),
+            BadgeVariant::Info => (tc.info_bg, tc.info_text),
+            BadgeVariant::Success => (tc.success_bg, tc.success_text),
+            BadgeVariant::Warning => (tc.warning_bg, tc.warning_text),
+            BadgeVariant::Error => (tc.error_bg, tc.error_text),
+        };
+
+        let h = tc.height * tc.density_scale;
+
+        let style = Style::new()
+            .height(h)
+            .padding_left(tc.padding_h * tc.density_scale)
+            .padding_right(tc.padding_h * tc.density_scale)
+            .background(bg)
+            .corner_radius(tc.corner_radius)
+            .center();
+
+        let mut view = View::new()
+            .style(style)
+            .text(&self.text)
+            .font_size(tc.font_size)
+            .font_family(&tc.font_family)
+            .text_color(text_color);
+
+        #[cfg(feature = "a11y")]
+        {
+            view = view.role(Role::Label).label(&self.text);
+        }
+
+        view
+    }
+}
+
+// =============================================================================
+// Chip Builder
+// =============================================================================
+
+/// Builder for the chip widget.
+pub struct Chip {
+    label: String,
+    selected: bool,
+    on_click: Option<Box<dyn Fn() + 'static>>,
+    on_remove: Option<Box<dyn Fn() + 'static>>,
+    colors: BadgeThemeData,
+}
+
+impl Chip {
+    fn new(label: impl Into<String>) -> Self {
+        let default_theme = ThemeContext::current_theme();
+        Self {
+            label: label.into(),
+            selected: false,
+            on_click: None,
+            on_remove: None,
+            colors: BadgeThemeData::from_theme(&*default_theme),
+        }
+    }
+
+    /// Sets whether this chip is in the selected state.
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    /// Sets the click handler.
+    pub fn on_click(mut self, f: impl Fn() + 'static) -> Self {
+        self.on_click = Some(Box::new(f));
+        self
+    }
+
+    /// Adds a remove button (×) to the chip.
+    pub fn removable(mut self, on_remove: impl Fn() + 'static) -> Self {
+        self.on_remove = Some(Box::new(on_remove));
+        self
+    }
+
+    /// Uses a specific theme.
+    pub fn theme(mut self, theme: &dyn Theme) -> Self {
+        self.colors = BadgeThemeData::from_theme(theme);
+        self
+    }
+
+    /// Uses the dark theme from the ambient context.
+    pub fn dark(mut self) -> Self {
+        self.colors = BadgeThemeData::from_theme(&*ThemeContext::current_dark());
+        self
+    }
+
+    /// Builds the chip view.
+    pub fn build(self) -> View {
+        let tc = &self.colors;
+        let label = self.label.clone();
+
+        let (bg, text_color, border_color) = if self.selected {
+            (tc.chip_selected_bg, tc.chip_selected_text, tc.chip_selected_bg)
+        } else {
+            (tc.chip_bg, tc.chip_text, tc.chip_border)
+        };
+
+        let h = tc.chip_height * tc.density_scale;
+
+        let base_style = Style::new()
+            .height(h)
+            .row()
+            .align(AlignItems::Center)
+            .gap(4.0)
+            .padding_left(tc.chip_padding_h * tc.density_scale)
+            .padding_right(tc.chip_padding_h * tc.density_scale)
+            .background(bg)
+            .border(tc.chip_border_width, border_color)
+            .corner_radius(tc.chip_corner_radius)
+            .cursor(CursorStyle::Pointer);
+
+        let mut children = vec![
+            View::new()
+                .text(&self.label)
+                .font_size(tc.chip_font_size)
+                .font_family(&tc.font_family)
+                .text_color(text_color)
+                .style(Style::new().pointer_events(false)),
+        ];
+
+        if let Some(on_remove) = self.on_remove {
+            children.push(
+                View::new()
+                    .text("\u{00D7}") // ×
+                    .font_size(tc.chip_font_size + 2.0)
+                    .text_color(text_color.with_alpha(0.6))
+                    .style(Style::new().cursor(CursorStyle::Pointer))
+                    .on_click(move || {
+                        on_remove();
+                    }),
+            );
+        }
+
+        let mut view = View::new()
+            .style(base_style)
+            .children(children);
+
+        if !self.selected {
+            view = view.hover_style(
+                lumina::StyleOverride::new().background(tc.chip_hover_bg),
+            );
+        }
+
+        if let Some(on_click) = self.on_click {
+            view = view.on_click(move || {
+                on_click();
+            });
+        }
+
+        #[cfg(feature = "a11y")]
+        {
+            view = view.role(Role::Button).label(&label);
+        }
+
+        view
+    }
+}
+
+// =============================================================================
+// Public API
+// =============================================================================
+
+/// Creates a badge (small inline label).
+///
+/// # Example
+///
+/// ```ignore
+/// badge("NEW").variant(BadgeVariant::Success).build()
+/// ```
+pub fn badge(text: impl Into<String>) -> Badge {
+    Badge::new(text)
+}
+
+/// Creates a chip (interactive tag for filters/selections).
+///
+/// # Example
+///
+/// ```ignore
+/// chip("Rust").selected(true).on_click(|| toggle_filter()).build()
+/// ```
+pub fn chip(label: impl Into<String>) -> Chip {
+    Chip::new(label)
+}
+
+// =============================================================================
+// Tests
+// =============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn badge_creates() {
+        let view = badge("3").build();
+        assert!(view.text_content().is_some());
+    }
+
+    #[test]
+    fn badge_with_variant() {
+        let _view = badge("Error").variant(BadgeVariant::Error).build();
+    }
+
+    #[test]
+    fn chip_creates() {
+        let _view = chip("Rust").build();
+    }
+
+    #[test]
+    fn chip_selected() {
+        let _view = chip("Filter").selected(true).build();
+    }
+
+    #[test]
+    fn chip_removable() {
+        let removed = std::cell::Cell::new(false);
+        let _view = chip("Tag").removable(move || removed.set(true)).build();
+    }
+
+    #[test]
+    fn badge_variant_default() {
+        assert_eq!(BadgeVariant::default(), BadgeVariant::Default);
+    }
+}

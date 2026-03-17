@@ -9,8 +9,8 @@ use lumina_ui::widgets::{
     button, color_picker, confirm_dialog, alert_dialog, draggable, drop_zone, icon, input_dialog,
     list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
     menu_separator, select_static, split_view, table, tabs_static, text_input,
-    toast, tree_view,
-    ButtonVariant, IconSource, ListItem, SelectionState, SortDirection, TableColumn,
+    toast, tree_view, badge, chip,
+    BadgeVariant, ButtonVariant, IconSource, ListItem, SelectionState, SortDirection, TableColumn,
     TextFieldState, ToastVariant, TreeNode,
 };
 use lumina_ui::theme::{Theme, ThemeContext};
@@ -1536,6 +1536,34 @@ pub fn drag_dark() -> View {
                 .padding(32.0)
                 .build()
         )
+}
+
+// =============================================================================
+// Badge & Chip Scenes
+// =============================================================================
+
+/// Badge variants.
+pub fn badge_variants() -> View {
+    center_in_frame(
+        hstack([
+            badge("Default").build(),
+            badge("3").variant(BadgeVariant::Info).build(),
+            badge("NEW").variant(BadgeVariant::Success).build(),
+            badge("!").variant(BadgeVariant::Warning).build(),
+            badge("Error").variant(BadgeVariant::Error).build(),
+        ]).gap(8.0).build()
+    )
+}
+
+/// Chip states.
+pub fn chip_states() -> View {
+    center_in_frame(
+        hstack([
+            chip("Rust").build(),
+            chip("Go").selected(true).build(),
+            chip("Python").removable(|| {}).build(),
+        ]).gap(8.0).build()
+    )
 }
 
 // =============================================================================
