@@ -63,6 +63,7 @@ struct TabsThemeColors {
 
 impl TabsThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.tabs().debug_validate();
         let colors = theme.colors();
         let t = theme.tabs();
         let focus = theme.focus_ring();
@@ -116,12 +117,11 @@ pub struct Tabs {
     on_tab_change: Option<Box<dyn Fn(usize) + 'static>>,
     disabled: bool,
     focused_tab: Option<usize>,
-    colors: TabsThemeColors,
+    colors: Option<TabsThemeColors>,
 }
 
 impl Tabs {
     fn new(labels: Vec<String>, active: usize) -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             labels,
             icons: Vec::new(),
@@ -130,19 +130,19 @@ impl Tabs {
             on_tab_change: None,
             disabled: false,
             focused_tab: None,
-            colors: TabsThemeColors::from_theme(&*default_theme),
+            colors: None,
         }
     }
 
     /// Sets the theme for this tab bar.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = TabsThemeColors::from_theme(theme);
+        self.colors = Some(TabsThemeColors::from_theme(theme));
         self
     }
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = TabsThemeColors::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(TabsThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -185,8 +185,11 @@ impl Tabs {
     }
 
     /// Builds the tab bar `View`.
-    pub fn build(self) -> View {
-        let tc = &self.colors;
+    pub fn build(mut self) -> View {
+        let colors = self.colors.take().unwrap_or_else(||
+            TabsThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
+        let tc = &colors;
         let density = tc.density_scale;
         let on_change: Option<std::rc::Rc<dyn Fn(usize)>> =
             self.on_tab_change.map(|f| std::rc::Rc::from(f));

@@ -92,6 +92,7 @@ struct ToastThemeColors {
 
 impl ToastThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.toast().debug_validate();
         let colors = theme.colors();
         let t = theme.toast();
         let motion = theme.motion_profile();
@@ -147,7 +148,7 @@ pub struct Toast {
     on_action: Option<Box<dyn Fn() + 'static>>,
     dismissible: bool,
     on_dismiss: Option<Box<dyn Fn() + 'static>>,
-    colors: ToastThemeColors,
+    colors: Option<ToastThemeColors>,
     icon: Option<IconSource>,
     widget_icons: Option<WidgetIcons>,
 }
@@ -162,7 +163,7 @@ impl Toast {
             on_action: None,
             dismissible: false,
             on_dismiss: None,
-            colors: ToastThemeColors::from_theme(&*default_theme),
+            colors: None,
             icon: None,
             widget_icons: default_theme.widget_icons(),
         }
@@ -176,14 +177,14 @@ impl Toast {
 
     /// Sets the theme for this toast.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = ToastThemeColors::from_theme(theme);
+        self.colors = Some(ToastThemeColors::from_theme(theme));
         self.widget_icons = theme.widget_icons();
         self
     }
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = ToastThemeColors::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(ToastThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -234,8 +235,11 @@ impl Toast {
     }
 
     /// Builds the toast `View`.
-    pub fn build(self) -> View {
-        let tc = &self.colors;
+    pub fn build(mut self) -> View {
+        let colors = self.colors.take().unwrap_or_else(||
+            ToastThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
+        let tc = &colors;
 
         let accent = match self.variant {
             ToastVariant::Info => tc.info_accent,

@@ -66,6 +66,7 @@ struct SplitViewThemeColors {
 
 impl SplitViewThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.split_view().debug_validate();
         let colors = theme.colors();
         let sv = theme.split_view();
 
@@ -99,12 +100,11 @@ pub struct SplitView {
     ratio: Signal<f32>,
     min_size: f32,
     collapsible: bool,
-    colors: SplitViewThemeColors,
+    colors: Option<SplitViewThemeColors>,
 }
 
 impl SplitView {
     fn new(first: View, second: View) -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             first,
             second,
@@ -112,7 +112,7 @@ impl SplitView {
             ratio: Signal::new(0.5),
             min_size: 0.0,
             collapsible: false,
-            colors: SplitViewThemeColors::from_theme(&*default_theme),
+            colors: None,
         }
     }
 
@@ -163,18 +163,22 @@ impl SplitView {
 
     /// Sets the theme for this split view.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = SplitViewThemeColors::from_theme(theme);
+        self.colors = Some(SplitViewThemeColors::from_theme(theme));
         self
     }
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = SplitViewThemeColors::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(SplitViewThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
     /// Builds the split view `View`.
-    pub fn build(self) -> View {
+    pub fn build(mut self) -> View {
+        let colors = self.colors.take().unwrap_or_else(||
+            SplitViewThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
+
         tracing::trace!(
             direction = ?self.direction,
             ratio = self.ratio.get(),
@@ -182,7 +186,7 @@ impl SplitView {
             "split_view: building"
         );
 
-        let tc = &self.colors;
+        let tc = &colors;
         let is_horizontal = self.direction == SplitDirection::Horizontal;
 
         let cursor = if is_horizontal {

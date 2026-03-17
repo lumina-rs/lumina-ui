@@ -71,6 +71,7 @@ struct SelectTriggerColors {
 
 impl SelectTriggerColors {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.select().debug_validate();
         let colors = theme.colors();
         let ti = theme.text_input();
         let focus = theme.focus_ring();
@@ -124,8 +125,8 @@ pub struct Select {
     disabled: bool,
     focused: bool,
     open: bool,
-    trigger_colors: SelectTriggerColors,
-    menu_colors: MenuThemeColors,
+    trigger_colors: Option<SelectTriggerColors>,
+    menu_colors: Option<MenuThemeColors>,
     widget_icons: Option<WidgetIcons>,
     leading_icon: Option<IconSource>,
 }
@@ -143,8 +144,8 @@ impl Select {
             disabled: false,
             focused: false,
             open: false,
-            trigger_colors: SelectTriggerColors::from_theme(&*default_theme),
-            menu_colors: MenuThemeColors::from_theme(&*default_theme),
+            trigger_colors: None,
+            menu_colors: None,
             widget_icons: default_theme.widget_icons(),
             leading_icon: None,
         }
@@ -167,8 +168,8 @@ impl Select {
 
     /// Sets the theme for this select.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.trigger_colors = SelectTriggerColors::from_theme(theme);
-        self.menu_colors = MenuThemeColors::from_theme(theme);
+        self.trigger_colors = Some(SelectTriggerColors::from_theme(theme));
+        self.menu_colors = Some(MenuThemeColors::from_theme(theme));
         self.widget_icons = theme.widget_icons();
         self
     }
@@ -176,8 +177,8 @@ impl Select {
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
         let dark = ThemeContext::current_dark();
-        self.trigger_colors = SelectTriggerColors::from_theme(&*dark);
-        self.menu_colors = MenuThemeColors::from_theme(&*dark);
+        self.trigger_colors = Some(SelectTriggerColors::from_theme(&*dark));
+        self.menu_colors = Some(MenuThemeColors::from_theme(&*dark));
         self
     }
 
@@ -232,7 +233,13 @@ impl Select {
     ///
     /// This renders the trigger button. When `open` is true, also renders
     /// the dropdown menu below with clickable items.
-    pub fn build(self) -> View {
+    pub fn build(mut self) -> View {
+        let trigger_colors = self.trigger_colors.take().unwrap_or_else(||
+            SelectTriggerColors::from_theme(&*ThemeContext::current_theme())
+        );
+        let menu_colors = self.menu_colors.take().unwrap_or_else(||
+            MenuThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
         let Self {
             options,
             selected,
@@ -243,11 +250,12 @@ impl Select {
             disabled,
             focused,
             open,
-            trigger_colors: tc,
-            menu_colors,
+            trigger_colors: _,
+            menu_colors: _,
             widget_icons,
             leading_icon,
         } = self;
+        let tc = trigger_colors;
 
         // Resolve open state: signal takes priority over static bool
         let open = open_signal

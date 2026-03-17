@@ -69,6 +69,7 @@ struct NumberInputThemeData {
 
 impl NumberInputThemeData {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.text_input().debug_validate();
         let ti = theme.text_input();
         let colors = theme.colors();
         let fr = theme.focus_ring();
@@ -121,7 +122,7 @@ pub struct NumberInput {
     focused: bool,
     placeholder: String,
     on_change: Option<Box<dyn Fn(f32) + 'static>>,
-    theme_data: NumberInputThemeData,
+    theme_data: Option<NumberInputThemeData>,
     key: String,
 }
 
@@ -137,7 +138,7 @@ impl NumberInput {
             focused: false,
             placeholder: String::new(),
             on_change: None,
-            theme_data: NumberInputThemeData::from_theme(&*ThemeContext::current_theme()),
+            theme_data: None,
             key: "number-input".into(),
         }
     }
@@ -193,7 +194,7 @@ impl NumberInput {
 
     /// Applies theme styling.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.theme_data = NumberInputThemeData::from_theme(theme);
+        self.theme_data = Some(NumberInputThemeData::from_theme(theme));
         self
     }
 
@@ -203,8 +204,10 @@ impl NumberInput {
     }
 
     /// Builds the number input into a [`View`].
-    pub fn build(self) -> View {
-        let td = self.theme_data;
+    pub fn build(mut self) -> View {
+        let td = self.theme_data.take().unwrap_or_else(||
+            NumberInputThemeData::from_theme(&*ThemeContext::current_theme())
+        );
         let value = self.value;
         let min = self.min;
         let max = self.max;

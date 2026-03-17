@@ -91,7 +91,7 @@ pub struct Icon {
     source: IconSource,
     size: f32,
     color: Option<Color>,
-    theme_colors: IconThemeColors,
+    theme_colors: Option<IconThemeColors>,
 }
 
 /// Creates an icon widget builder.
@@ -109,7 +109,7 @@ pub fn icon(source: IconSource) -> Icon {
         source,
         size: 24.0,
         color: None,
-        theme_colors: IconThemeColors::from_theme(&*ThemeContext::current_theme()),
+        theme_colors: None,
     }
 }
 
@@ -136,13 +136,16 @@ impl Icon {
 
     /// Sets the theme for styling.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.theme_colors = IconThemeColors::from_theme(theme);
+        self.theme_colors = Some(IconThemeColors::from_theme(theme));
         self
     }
 
     /// Builds the icon into a [`View`].
     pub fn build(self) -> View {
-        let color = self.color.unwrap_or(self.theme_colors.text);
+        let theme_colors = self.theme_colors.unwrap_or_else(||
+            IconThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
+        let color = self.color.unwrap_or(theme_colors.text);
 
         match self.source {
             IconSource::Glyph(ch) => {
@@ -150,7 +153,7 @@ impl Icon {
                     .text(ch.to_string())
                     .font_size(self.size)
                     .text_color(color)
-                    .font_family(self.theme_colors.font_family)
+                    .font_family(theme_colors.font_family)
                     .text_centered()
                     .with_style(|s| s.height(self.size))
             }
@@ -193,7 +196,7 @@ impl From<Icon> for View {
 pub struct IconButton {
     icon: Icon,
     label: String,
-    theme_colors: IconButtonThemeColors,
+    theme_colors: Option<IconButtonThemeColors>,
 }
 
 #[derive(Debug, Clone)]
@@ -228,11 +231,10 @@ impl IconButtonThemeColors {
 ///     .on_click(|| {});
 /// ```
 pub fn icon_button(source: IconSource, label: impl Into<String>) -> IconButton {
-    let default_theme = ThemeContext::current_theme();
     IconButton {
-        icon: icon(source).theme(&*default_theme),
+        icon: icon(source),
         label: label.into(),
-        theme_colors: IconButtonThemeColors::from_theme(&*default_theme),
+        theme_colors: None,
     }
 }
 
@@ -252,12 +254,15 @@ impl IconButton {
     /// Sets the theme for styling.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.icon = self.icon.theme(theme);
-        self.theme_colors = IconButtonThemeColors::from_theme(theme);
+        self.theme_colors = Some(IconButtonThemeColors::from_theme(theme));
         self
     }
 
     /// Builds the icon button into a [`View`].
     pub fn build(self) -> View {
+        let theme_colors = self.theme_colors.unwrap_or_else(||
+            IconButtonThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
         let padding = (self.icon.size * 0.25).max(4.0);
         let total_size = self.icon.size + padding * 2.0;
 
@@ -273,9 +278,9 @@ impl IconButton {
                 .align(lumina::AlignItems::Center)
                 .cursor(lumina::CursorStyle::Pointer))
             .hover_style(lumina::StyleOverride::new()
-                .background(self.theme_colors.hover_overlay))
+                .background(theme_colors.hover_overlay))
             .pressed_style(lumina::StyleOverride::new()
-                .background(self.theme_colors.press_overlay))
+                .background(theme_colors.press_overlay))
             .transition(lumina::Transition::SNAPPY);
 
         #[cfg(feature = "a11y")]

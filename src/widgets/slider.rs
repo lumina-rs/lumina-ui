@@ -42,6 +42,12 @@ use crate::theme::{
 // =============================================================================
 // Theme Data (deferred resolution)
 // =============================================================================
+//
+// Slider defers thumb visual resolution to `build()` time. The builder stores
+// `InteractionStates<ThumbVisuals>` as individual `Option` fields (idle, pressed,
+// hover, disabled) and resolves the active variant based on final interaction
+// state booleans in `build()`. This means builder method order doesn't matter —
+// `.pressed(true)` works before or after `.theme()`.
 
 #[derive(Debug, Clone)]
 struct SliderThemeData {
@@ -63,6 +69,7 @@ struct SliderThemeData {
 
 impl SliderThemeData {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.slider().debug_validate();
         let colors = theme.colors();
         let slider = theme.slider();
         let focus = theme.focus_ring();
@@ -183,7 +190,7 @@ pub struct Slider {
     disabled: bool,
     focused: bool,
     on_change: Option<Box<dyn Fn(f32) + 'static>>,
-    theme_data: SliderThemeData,
+    theme_data: Option<SliderThemeData>,
     key: String,
 }
 
@@ -197,20 +204,20 @@ impl Slider {
             disabled: false,
             focused: false,
             on_change: None,
-            theme_data: SliderThemeData::from_theme(&*ThemeContext::current_theme()),
+            theme_data: None,
             key: String::from("slider"),
         }
     }
 
     /// Sets the theme for this slider.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.theme_data = SliderThemeData::from_theme(theme);
+        self.theme_data = Some(SliderThemeData::from_theme(theme));
         self
     }
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.theme_data = SliderThemeData::from_theme(&*ThemeContext::current_dark());
+        self.theme_data = Some(SliderThemeData::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -266,8 +273,10 @@ impl Slider {
     /// The thumb is a child view with `pressed_style` — Lumina's animation
     /// system handles all visual interpolation via spring physics. The
     /// container delegates pressed state to the thumb via `pressed_also`.
-    pub fn build(self) -> View {
-        let td = self.theme_data;
+    pub fn build(mut self) -> View {
+        let td = self.theme_data.take().unwrap_or_else(||
+            SliderThemeData::from_theme(&*ThemeContext::current_theme())
+        );
         let value_signal = self.value;
         let min = self.min;
         let max = self.max;

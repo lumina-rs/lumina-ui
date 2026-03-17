@@ -57,9 +57,9 @@ Lower severity than panics but cause confusing behavior.
 
 ## Part 3: Hidden Invariants
 
-Implicit contracts that aren't enforced by the type system or documented in code. These need documentation and, where practical, `debug_assert!` guards.
+Implicit contracts that aren't enforced by the type system or documented in code. For each invariant below, we prefer **eliminating the invariant through code changes** over documenting it. Documentation is a last resort for invariants inherent to the design.
 
-### Interaction State Resolution Priority
+### Interaction State Resolution Priority — Doc only
 
 `InteractionStates::resolve()` uses this priority:
 
@@ -67,43 +67,78 @@ Implicit contracts that aren't enforced by the type system or documented in code
 disabled > pressed > hover > focused > idle
 ```
 
-This is the single source of truth for all widget visual states. It's only documented in the resolver method itself — widget authors must know this rule. **Action**: Add a doc comment to the `InteractionStates` struct explaining the priority chain.
+This is the single source of truth for all widget visual states. The priority chain is correct by design and cannot be "fixed away."
 
-### Theme Captured at Construction
+**Action**: Add a `# Resolution Priority` section to the `InteractionStates` struct doc comment explaining the chain. *(Doc only — the behavior is intentional.)*
 
-Widgets resolve theme colors in their constructor (`Button::new()`, etc.), not in `.build()`. Changing `ThemeContext::set_current()` after creating a widget doesn't retroactively update it. **Action**: Document this in the widget pattern section of CLAUDE.md.
+### Theme Captured at Construction — **Fix: defer to `build()`**
 
-### Thread-Local Ambient Theme Allocation
+Widgets resolve theme colors in their constructor (`Button::new()`, etc.), not in `.build()`. Changing `ThemeContext::set_current()` after creating a widget doesn't retroactively update it.
 
-If `ThemeContext::set_current()` is never called, every `current_theme()` call allocates a fresh `Rc<FrostedTheme>`. Not a bug (widgets work), but wasteful. **Action**: Add a `debug_assert!` or one-time warning when ambient theme is missing.
+This is the wrong behavior — the slider already does it correctly by deferring `from_theme()` to `build()` time. All widgets should follow the slider's pattern.
 
-### Slider Deferred Thumb Resolution
+**Action**: Move `from_theme()` / `ThemeColors::from_theme()` calls from widget constructors into `build()`. The builder structs store an `Option<Rc<dyn Theme>>` (set by `.theme()`) and fall back to `ThemeContext::current_theme()` in `build()`. This eliminates the invariant: the theme active at build time is always the one used.
 
-Slider stores `InteractionStates<ThumbVisuals>` and defers `.resolve()` to `build()` time. This means builder method order doesn't matter (`.pressed(true)` works before or after `.theme()`), but it's unique among widgets. **Action**: Document in slider module docs.
+**Scope**: Every widget with a `*ThemeColors` or `*ThemeData` snapshot struct — button, checkbox, toggle, radio, text_input, number_input, slider (already correct), select, list, tabs, toast, panel, progress, scroll_view, split_view, table, dialog, menu, rich_label, color_picker, tree_view, badge, toolbar, breadcrumb, status_bar, tooltip, shortcut.
+
+**Risk**: Low — this is a move, not a rewrite. The resolution logic stays the same; it just runs later. Builder method order already doesn't matter for other fields.
+
+### Thread-Local Ambient Theme Allocation — **Fix: cache fallback**
+
+If `ThemeContext::set_current()` is never called, every `current_theme()` call allocates a fresh `Rc<FrostedTheme>`. Not a bug, but wasteful.
+
+**Action**: Add a second thread-local `DEFAULT_THEME: RefCell<Option<Rc<dyn Theme>>>` that lazily caches the fallback. `current_theme()` checks `AMBIENT_THEME` first, then `DEFAULT_THEME` (initializing once on first access), avoiding per-call allocation. Also add a `debug_assert!` so the missing-context case is caught in development.
+
+### Slider Deferred Thumb Resolution — Doc only (becomes moot)
+
+Slider stores `InteractionStates<ThumbVisuals>` and defers `.resolve()` to `build()` time. Once all widgets defer theme resolution to `build()` (see above), this is no longer unique — it's the standard pattern.
+
+**Action**: Add a brief note to the slider module docs. Once the `build()`-time resolution refactor lands, update the note to say this is the standard widget pattern.
 
 ### ~~Linear sRGB Color Space~~ (Fixed)
 
 ~~All palette colors use `Color::from_linear_rgb()`.~~ Fixed: palette constants now use `Color::hex()` consistently. The `with_accent()` functions in all three themes were also fixed — they were passing linear `.r/.g/.b` fields to `Color::srgb()` (double-converting); now correctly use `Color::linear_rgb()` for linear-space arithmetic. Two tests (`accent_derivation_hue_consistency`, `with_accent_propagates_to_all_accent_fields`) that were silently broken by this bug now pass.
 
-### Numeric Theme Values Unvalidated
+### Numeric Theme Values Unvalidated — **Fix: validate**
 
-All `f32` fields in theme structs (size, alpha, corner_radius, border_width, shadow_softness) accept any value including NaN, Infinity, and negatives. **Action**: Add `debug_assert!` guards in theme constructors for `size > 0.0`, `alpha in 0..=1`, `corner_radius >= 0.0`.
+All `f32` fields in theme structs (size, alpha, corner_radius, border_width, shadow_softness) accept any value including NaN, Infinity, and negatives.
 
-### Density Scale is Advisory
+**Action**: Add a `validate()` method to each widget theme struct that `debug_assert!`s field constraints:
+- `size > 0.0`, `height > 0.0`, `width > 0.0`
+- `0.0 <= alpha <= 1.0` for opacity/alpha fields
+- `corner_radius >= 0.0`, `border_width >= 0.0`
+- `shadow_softness >= 0.0`
+- `!value.is_nan() && !value.is_infinite()` for all f32 fields
 
-`Density::scale` is never auto-applied to widget dimensions. Widgets must manually multiply padding/gaps. **Action**: Document in Theme trait docs.
+Call `validate()` from the `Theme` trait accessor boundary — i.e., wrap the trait's default `fn button(&self) -> &ButtonTheme` pattern so validation runs once when the theme is first queried, not on every widget construction. Alternatively, validate inside the `from_theme()` snapshot methods since those already read every field.
 
-### InteractionFeedback May Be Unimplemented
+### Density: Scale is Advisory, Min Target Size is Not
 
-A widget that only handles `Tint` and `None` will silently ignore `Scale`/`Ripple`/`Reveal`. **Action**: Document which feedback modes each widget supports.
+`Density` has two fields with very different severity:
 
-### Color Fallback Chain Split Across Two Locations
+- **`scale`** — advisory, doc-only. Widgets apply it selectively to padding/gap because different widgets have different layout needs (a compact menu item doesn't scale like a dialog button). Auto-applying would produce bad results. **Action**: Document that widgets are responsible for reading and applying `scale`.
 
-`Option<Color>` fields in widget theme structs (e.g. `ButtonTheme::primary_background`) fall back to `ThemeColors` constants, but the fallback logic lives in widget code, not the theme. **Action**: Consider adding `resolve_or(default)` helpers on widget theme structs.
+- **`min_target_size`** — **accessibility invariant** (WCAG 2.5.8 Target Size). If a widget silently ignores this, users with motor impairments get inaccessible hit targets. This is not "nice to have." **Action (fix)**: Add a `debug_assert!` in widget `build()` methods that the root view's height/width meets `density.min_target_size`. This catches undersized widgets during development without imposing runtime overhead in release.
 
-### Rc<dyn Theme> is Immutable
+### InteractionFeedback May Be Unimplemented — Doc only
 
-Themes are snapshot-on-create. Mutating the source data after wrapping in `Rc` doesn't propagate. **Action**: Document in ThemeContext docs.
+A widget that only handles `Tint` and `None` will silently ignore `Scale`/`Ripple`/`Reveal`. This is inherent to the design — widgets opt into feedback modes they support.
+
+**Action**: Add a doc comment to `InteractionFeedback` listing which modes are currently supported by which widgets. *(Doc only — a per-widget declaration would be over-engineering.)*
+
+### Color Fallback Chain Split Across Two Locations — **Fix: centralize resolution**
+
+`Option<Color>` fields in widget theme structs (e.g. `ButtonTheme::primary_background`) fall back to `ThemeColors` constants, but the fallback logic lives in widget code, not the theme.
+
+**Action**: Add a `resolve(&self, colors: &ThemeColors) -> Resolved*Theme` method to each widget theme struct (e.g., `ButtonTheme::resolve(&self, colors: &ThemeColors) -> ResolvedButtonTheme`). The resolved struct has concrete `Color` fields (no `Option`s). This moves all fallback logic into the theme module, and widget builders consume the resolved struct. The existing `*ThemeColors` / `*ThemeData` snapshot structs in widget code become thin wrappers around the resolved struct or are replaced by it entirely.
+
+**Synergy with #2**: If theme resolution moves to `build()` time, the `resolve()` call naturally lives there too — `build()` calls `theme.button().resolve(theme.colors())` and gets a fully-resolved color set.
+
+### Rc<dyn Theme> is Immutable — Doc only
+
+Themes wrapped in `Rc` are immutable snapshots. Mutating the source data after wrapping doesn't propagate. This is inherent to `Rc`.
+
+**Action**: Document in `ThemeContext` struct docs. *(Doc only — this is fundamental to Rust's `Rc` semantics.)*
 
 ---
 
@@ -230,19 +265,25 @@ Candidates for `proptest` or `quickcheck`:
 2. Guard `number_input` against step=0 NaN
 3. Add `debug_assert!` for slider min < max
 
+### Short-term (hidden invariant fixes)
+4. Cache fallback theme in thread-local (Part 3: ambient allocation)
+5. Add `validate()` to widget theme structs (Part 3: numeric validation)
+6. Add `resolve()` methods to widget theme structs (Part 3: color fallback centralization)
+7. Defer theme resolution to `build()` in all widgets (Part 3: theme-at-construction)
+8. Add `debug_assert!` for `min_target_size` in widget `build()` methods (Part 3: density accessibility)
+9. Doc-only invariants: InteractionStates priority, Density scale advisory, InteractionFeedback support, Rc immutability, slider deferred resolution
+
 ### Short-term (test coverage)
-4. Add golden tests for the 12 uncovered widgets
-5. Add dark theme golden parity for existing widgets
-6. Upgrade slider/number_input/color_picker smoke tests to behavioral
-7. Document InteractionStates priority in code
+10. Add golden tests for the 12 uncovered widgets
+11. Add dark theme golden parity for existing widgets
+12. Upgrade slider/number_input/color_picker smoke tests to behavioral
 
 ### Medium-term (infrastructure)
-8. Build event simulation test harness
-9. Add keyboard navigation tests
-10. Add integration test suite for multi-widget flows
+13. Build event simulation test harness
+14. Add keyboard navigation tests
+15. Add integration test suite for multi-widget flows
 
 ### Long-term (quality)
-11. Property-based testing for math-heavy code
-12. `debug_assert!` guards on all theme numeric fields
-13. DefaultTheme golden coverage
-14. Performance benchmarks for virtualized list/table
+16. Property-based testing for math-heavy code
+17. DefaultTheme golden coverage
+18. Performance benchmarks for virtualized list/table

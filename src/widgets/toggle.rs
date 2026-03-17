@@ -95,6 +95,7 @@ struct ToggleThemeColors {
 
 impl ToggleThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.toggle().debug_validate();
         let colors = theme.colors();
         let tg = theme.toggle();
         let focus = theme.focus_ring();
@@ -162,30 +163,29 @@ pub struct Toggle {
     label: String,
     disabled: bool,
     focused: bool,
-    colors: ToggleThemeColors,
+    colors: Option<ToggleThemeColors>,
 }
 
 impl Toggle {
     fn new(enabled: Signal<bool>, label: impl Into<String>) -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             enabled,
             label: label.into(),
             disabled: false,
             focused: false,
-            colors: ToggleThemeColors::from_theme(&*default_theme),
+            colors: None,
         }
     }
 
     /// Sets the theme for this toggle.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = ToggleThemeColors::from_theme(theme);
+        self.colors = Some(ToggleThemeColors::from_theme(theme));
         self
     }
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = ToggleThemeColors::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(ToggleThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -202,8 +202,11 @@ impl Toggle {
     }
 
     /// Builds the toggle `View`.
-    pub fn build(self) -> View {
-        let tc = &self.colors;
+    pub fn build(mut self) -> View {
+        let colors = self.colors.take().unwrap_or_else(||
+            ToggleThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
+        let tc = &colors;
         let density = tc.density_scale;
         let enabled = self.enabled.get();
 

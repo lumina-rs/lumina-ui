@@ -68,6 +68,7 @@ struct RadioThemeColors {
 
 impl RadioThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.radio().debug_validate();
         let colors = theme.colors();
         let radio = theme.radio();
         let focus = theme.focus_ring();
@@ -115,30 +116,29 @@ pub struct RadioButton {
     selected: bool,
     disabled: bool,
     focused: bool,
-    colors: RadioThemeColors,
+    colors: Option<RadioThemeColors>,
 }
 
 impl RadioButton {
     fn new(label: impl Into<String>, selected: bool) -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             label: label.into(),
             selected,
             disabled: false,
             focused: false,
-            colors: RadioThemeColors::from_theme(&*default_theme),
+            colors: None,
         }
     }
 
     /// Sets the theme for this radio button.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = RadioThemeColors::from_theme(theme);
+        self.colors = Some(RadioThemeColors::from_theme(theme));
         self
     }
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = RadioThemeColors::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(RadioThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -155,13 +155,16 @@ impl RadioButton {
     }
 
     /// Builds the radio button `View`.
-    pub fn build(self) -> View {
+    pub fn build(mut self) -> View {
+        let colors = self.colors.take().unwrap_or_else(||
+            RadioThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
         build_radio_view(
             &self.label,
             self.selected,
             self.disabled,
             self.focused,
-            &self.colors,
+            &colors,
             None,
         )
     }
@@ -186,30 +189,29 @@ pub struct RadioGroup {
     selected: Signal<usize>,
     disabled: bool,
     horizontal: bool,
-    colors: RadioThemeColors,
+    colors: Option<RadioThemeColors>,
 }
 
 impl RadioGroup {
     fn new(options: &[&str], selected: Signal<usize>) -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             options: options.iter().map(|s| (*s).to_string()).collect(),
             selected,
             disabled: false,
             horizontal: false,
-            colors: RadioThemeColors::from_theme(&*default_theme),
+            colors: None,
         }
     }
 
     /// Sets the theme for this radio group.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = RadioThemeColors::from_theme(theme);
+        self.colors = Some(RadioThemeColors::from_theme(theme));
         self
     }
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = RadioThemeColors::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(RadioThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -226,8 +228,11 @@ impl RadioGroup {
     }
 
     /// Builds the radio group `View`.
-    pub fn build(self) -> View {
-        let tc = &self.colors;
+    pub fn build(mut self) -> View {
+        let colors = self.colors.take().unwrap_or_else(||
+            RadioThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
+        let tc = &colors;
         let density = tc.density_scale;
         let current = self.selected.get();
 

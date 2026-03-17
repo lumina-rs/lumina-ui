@@ -135,6 +135,7 @@ struct ToolbarThemeData {
 
 impl ToolbarThemeData {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.toolbar().debug_validate();
         let colors = theme.colors();
         let tb = theme.toolbar();
 
@@ -168,33 +169,35 @@ impl ToolbarThemeData {
 /// Builder for the toolbar widget.
 pub struct Toolbar {
     items: Vec<ToolbarItem>,
-    colors: ToolbarThemeData,
+    colors: Option<ToolbarThemeData>,
 }
 
 impl Toolbar {
     fn new(items: Vec<ToolbarItem>) -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             items,
-            colors: ToolbarThemeData::from_theme(&*default_theme),
+            colors: None,
         }
     }
 
     /// Uses a specific theme.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = ToolbarThemeData::from_theme(theme);
+        self.colors = Some(ToolbarThemeData::from_theme(theme));
         self
     }
 
     /// Uses the dark theme from the ambient context.
     pub fn dark(mut self) -> Self {
-        self.colors = ToolbarThemeData::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(ToolbarThemeData::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
     /// Builds the toolbar view.
     pub fn build(self) -> View {
-        let tc = &self.colors;
+        let colors = self.colors.unwrap_or_else(||
+            ToolbarThemeData::from_theme(&*ThemeContext::current_theme())
+        );
+        let tc = &colors;
 
         let bar_style = Style::new()
             .row()

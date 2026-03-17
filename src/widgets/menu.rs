@@ -564,6 +564,7 @@ pub(crate) struct MenuThemeColors {
 
 impl MenuThemeColors {
     pub(crate) fn from_theme(theme: &dyn Theme) -> Self {
+        theme.menu().debug_validate();
         let colors = theme.colors();
         let menu = theme.menu();
 
@@ -658,7 +659,7 @@ pub struct Menu {
     /// Keyboard-navigation highlight index. Persists across dropdown content rebuilds
     /// when provided externally (e.g. from MenuBar or Select).
     pub(crate) highlighted: Signal<Option<usize>>,
-    colors: MenuThemeColors,
+    colors: Option<MenuThemeColors>,
     widget_icons: Option<WidgetIcons>,
     /// Optional timer handle for hover-to-open/close delays on submenus.
     /// When `Some`, submenus open after ~200ms hover and close after ~300ms leave.
@@ -668,7 +669,6 @@ pub struct Menu {
 
 impl Menu {
     fn new(items: Vec<MenuEntry>) -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             items,
             id: generate_menu_id("menu"),
@@ -677,15 +677,14 @@ impl Menu {
             on_select: None,
             close_signal: None,
             highlighted: Signal::new(None),
-            colors: MenuThemeColors::from_theme(&*default_theme),
-            widget_icons: default_theme.widget_icons(),
+            colors: None,
+            widget_icons: None,
             timer: None,
         }
     }
 
     /// Creates a menu with pre-computed theme colors (used for submenus and Select).
     pub(crate) fn with_colors(items: Vec<MenuEntry>, colors: MenuThemeColors) -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             items,
             id: generate_menu_id("menu"),
@@ -694,8 +693,8 @@ impl Menu {
             on_select: None,
             close_signal: None,
             highlighted: Signal::new(None),
-            colors,
-            widget_icons: default_theme.widget_icons(),
+            colors: Some(colors),
+            widget_icons: None,
             timer: None,
         }
     }
@@ -708,14 +707,14 @@ impl Menu {
 
     /// Sets the theme for this menu.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = MenuThemeColors::from_theme(theme);
+        self.colors = Some(MenuThemeColors::from_theme(theme));
         self.widget_icons = theme.widget_icons();
         self
     }
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = MenuThemeColors::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(MenuThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -770,6 +769,7 @@ impl Menu {
 
     /// Builds the menu `View`.
     pub fn build(self) -> View {
+        let default_theme = ThemeContext::current_theme();
         let Self {
             items,
             id: menu_id,
@@ -778,10 +778,15 @@ impl Menu {
             on_select,
             close_signal,
             highlighted,
-            colors: tc,
+            colors,
             widget_icons,
             timer,
         } = self;
+
+        let tc = colors.unwrap_or_else(||
+            MenuThemeColors::from_theme(&*default_theme)
+        );
+        let widget_icons = widget_icons.or_else(|| default_theme.widget_icons());
 
         // Resolve effective timer: explicit `.timer()` override, then ambient fallback
         let timer = timer.or_else(crate::current_timer);
@@ -1505,6 +1510,7 @@ struct MenuBarThemeColors {
 #[cfg(feature = "overlays")]
 impl MenuBarThemeColors {
     fn from_theme(theme: &dyn crate::theme::Theme) -> Self {
+        theme.menu_bar().debug_validate();
         let colors = theme.colors();
         let bar = theme.menu_bar();
 
@@ -1568,18 +1574,17 @@ pub enum MenuBarDirection {
 pub struct MenuBar {
     items: Vec<MenuBarItem>,
     direction: MenuBarDirection,
-    colors: MenuBarThemeColors,
+    colors: Option<MenuBarThemeColors>,
     timer: Option<TimerHandle>,
 }
 
 #[cfg(feature = "overlays")]
 impl MenuBar {
     fn new(items: Vec<MenuBarItem>) -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             items,
             direction: MenuBarDirection::Horizontal,
-            colors: MenuBarThemeColors::from_theme(&*default_theme),
+            colors: None,
             timer: None,
         }
     }
@@ -1595,13 +1600,13 @@ impl MenuBar {
 
     /// Sets the theme for this menu bar and its dropdown menus.
     pub fn theme(mut self, theme: &dyn crate::theme::Theme) -> Self {
-        self.colors = MenuBarThemeColors::from_theme(theme);
+        self.colors = Some(MenuBarThemeColors::from_theme(theme));
         self
     }
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = MenuBarThemeColors::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(MenuBarThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -1621,7 +1626,10 @@ impl MenuBar {
             generate_overlay_key, Alignment, DropdownRegistration, OverlayRegistration,
         };
 
-        let Self { items, direction, colors: tc, timer } = self;
+        let Self { items, direction, colors, timer } = self;
+        let tc = colors.unwrap_or_else(||
+            MenuBarThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
         // Resolve effective timer: explicit `.timer()` override, then ambient fallback
         let timer = timer.or_else(crate::current_timer);
         let n = items.len();

@@ -54,6 +54,7 @@ struct ProgressThemeColors {
 
 impl ProgressThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.progress().debug_validate();
         let colors = theme.colors();
         let p = theme.progress();
 
@@ -82,28 +83,27 @@ impl ProgressThemeColors {
 pub struct ProgressBar {
     value: f32,
     label: Option<String>,
-    colors: ProgressThemeColors,
+    colors: Option<ProgressThemeColors>,
 }
 
 impl ProgressBar {
     fn new(value: f32) -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             value,
             label: None,
-            colors: ProgressThemeColors::from_theme(&*default_theme),
+            colors: None,
         }
     }
 
     /// Sets the theme for this progress bar.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = ProgressThemeColors::from_theme(theme);
+        self.colors = Some(ProgressThemeColors::from_theme(theme));
         self
     }
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = ProgressThemeColors::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(ProgressThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -116,8 +116,11 @@ impl ProgressBar {
     }
 
     /// Builds the progress bar `View`.
-    pub fn build(self) -> View {
-        let tc = &self.colors;
+    pub fn build(mut self) -> View {
+        let colors = self.colors.take().unwrap_or_else(||
+            ProgressThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
+        let tc = &colors;
         let value = self.value.clamp(0.0, 1.0);
         let density = tc.density_scale;
         let bar_height = tc.bar_height * density;
@@ -180,29 +183,28 @@ pub struct Spinner {
     size: Option<f32>,
     label: Option<String>,
     time: f32,
-    colors: ProgressThemeColors,
+    colors: Option<ProgressThemeColors>,
 }
 
 impl Spinner {
     fn new() -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             size: None,
             label: None,
             time: 0.0,
-            colors: ProgressThemeColors::from_theme(&*default_theme),
+            colors: None,
         }
     }
 
     /// Sets the theme for this spinner.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = ProgressThemeColors::from_theme(theme);
+        self.colors = Some(ProgressThemeColors::from_theme(theme));
         self
     }
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = ProgressThemeColors::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(ProgressThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -233,8 +235,11 @@ impl Spinner {
     }
 
     /// Builds the spinner `View`.
-    pub fn build(self) -> View {
-        let tc = &self.colors;
+    pub fn build(mut self) -> View {
+        let colors = self.colors.take().unwrap_or_else(||
+            ProgressThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
+        let tc = &colors;
         let size = self.size.unwrap_or(tc.spinner_size);
         let stroke = tc.spinner_stroke_width;
 

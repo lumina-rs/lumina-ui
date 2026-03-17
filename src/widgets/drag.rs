@@ -72,6 +72,7 @@ pub(crate) struct DragThemeColors {
 
 impl DragThemeColors {
     pub fn from_theme(theme: &dyn Theme) -> Self {
+        theme.drag().debug_validate();
         let colors = theme.colors();
         let drag = theme.drag();
         let radii = theme.radii();
@@ -114,7 +115,7 @@ pub struct Draggable {
     data: DragData,
     threshold: Option<f32>,
     on_start: Option<Box<dyn Fn(&DragData) -> EventResult>>,
-    colors: DragThemeColors,
+    colors: Option<DragThemeColors>,
 }
 
 /// Creates a [`Draggable`] builder that wraps `content` as a drag source.
@@ -122,13 +123,12 @@ pub struct Draggable {
 /// The `data` payload is attached to the drag operation and delivered to
 /// drop targets via their `on_drop` callback.
 pub fn draggable(content: View, data: DragData) -> Draggable {
-    let theme = ThemeContext::current_theme();
     Draggable {
         content,
         data,
         threshold: None,
         on_start: None,
-        colors: DragThemeColors::from_theme(theme.as_ref()),
+        colors: None,
     }
 }
 
@@ -149,14 +149,14 @@ impl Draggable {
 
     /// Applies theme styling from the given theme.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = DragThemeColors::from_theme(theme);
+        self.colors = Some(DragThemeColors::from_theme(theme));
         self
     }
 
     /// Applies dark theme styling.
     pub fn dark(mut self) -> Self {
         let dark = ThemeContext::current_dark();
-        self.colors = DragThemeColors::from_theme(dark.as_ref());
+        self.colors = Some(DragThemeColors::from_theme(dark.as_ref()));
         self
     }
 
@@ -166,7 +166,9 @@ impl Draggable {
     /// drag behavior, hover/pressed overlays, and transition animation
     /// on top of whatever styling the content already has.
     pub fn build(self) -> View {
-        let tc = self.colors;
+        let tc = self.colors.unwrap_or_else(||
+            DragThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
 
         // Don't call .style() — that would replace the content's existing style.
         // Only add behavioral wiring and interactive style overlays.
@@ -229,7 +231,7 @@ pub struct DropZone {
     on_enter_fn: Option<Box<dyn Fn(&DragData) -> EventResult>>,
     on_leave_fn: Option<Box<dyn Fn() -> EventResult>>,
     highlight_style: Option<StyleOverride>,
-    colors: DragThemeColors,
+    colors: Option<DragThemeColors>,
 }
 
 /// Creates a [`DropZone`] builder that wraps `content` as a drop target.
@@ -237,7 +239,6 @@ pub struct DropZone {
 /// You must call `.accepts::<T>()` or `.accepts_fn()` to specify which
 /// drag payloads this zone accepts.
 pub fn drop_zone(content: View) -> DropZone {
-    let theme = ThemeContext::current_theme();
     DropZone {
         content,
         accepts_fn: None,
@@ -245,7 +246,7 @@ pub fn drop_zone(content: View) -> DropZone {
         on_enter_fn: None,
         on_leave_fn: None,
         highlight_style: None,
-        colors: DragThemeColors::from_theme(theme.as_ref()),
+        colors: None,
     }
 }
 
@@ -295,20 +296,22 @@ impl DropZone {
 
     /// Applies theme styling from the given theme.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = DragThemeColors::from_theme(theme);
+        self.colors = Some(DragThemeColors::from_theme(theme));
         self
     }
 
     /// Applies dark theme styling.
     pub fn dark(mut self) -> Self {
         let dark = ThemeContext::current_dark();
-        self.colors = DragThemeColors::from_theme(dark.as_ref());
+        self.colors = Some(DragThemeColors::from_theme(dark.as_ref()));
         self
     }
 
     /// Builds the final [`View`] with drop target behavior.
     pub fn build(self) -> View {
-        let tc = self.colors;
+        let tc = self.colors.unwrap_or_else(||
+            DragThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
 
         let accepts = self.accepts_fn.unwrap_or_else(|| {
             // Accept everything if no predicate specified
@@ -385,7 +388,7 @@ pub struct DragPreview {
     position: Signal<Option<[f32; 2]>>,
     content: Option<View>,
     offset: [f32; 2],
-    colors: DragThemeColors,
+    colors: Option<DragThemeColors>,
 }
 
 /// Creates a [`DragPreview`] builder bound to a position signal.
@@ -394,12 +397,11 @@ pub struct DragPreview {
 /// `None` otherwise. Use [`AppBuilder::on_frame`] with
 /// [`ViewTree::drag_position()`] to update it.
 pub fn drag_preview(position: &Signal<Option<[f32; 2]>>) -> DragPreview {
-    let theme = ThemeContext::current_theme();
     DragPreview {
         position: position.clone(),
         content: None,
         offset: [12.0, 12.0],
-        colors: DragThemeColors::from_theme(theme.as_ref()),
+        colors: None,
     }
 }
 
@@ -420,14 +422,14 @@ impl DragPreview {
 
     /// Applies theme styling from the given theme.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = DragThemeColors::from_theme(theme);
+        self.colors = Some(DragThemeColors::from_theme(theme));
         self
     }
 
     /// Applies dark theme styling.
     pub fn dark(mut self) -> Self {
         let dark = ThemeContext::current_dark();
-        self.colors = DragThemeColors::from_theme(dark.as_ref());
+        self.colors = Some(DragThemeColors::from_theme(dark.as_ref()));
         self
     }
 
@@ -444,7 +446,7 @@ impl DragPreview {
     ///     .build();
     /// ```
     pub fn opacity(&self) -> f32 {
-        self.colors.preview_opacity
+        self.colors.as_ref().map_or(0.75, |c| c.preview_opacity)
     }
 
     /// Builds the final [`View`].
@@ -453,7 +455,9 @@ impl DragPreview {
     /// off-screen). When `Some([x, y])`, it positions itself absolutely at
     /// those coordinates with the configured offset.
     pub fn build(self) -> View {
-        let _tc = self.colors;
+        let _tc = self.colors.unwrap_or_else(||
+            DragThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
         let pos = self.position.get();
         let content = self.content
             .unwrap_or_else(|| View::new().text(""));

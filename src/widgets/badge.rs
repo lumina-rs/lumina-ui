@@ -85,6 +85,7 @@ struct BadgeThemeData {
 
 impl BadgeThemeData {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.badge().debug_validate();
         let colors = theme.colors();
         let bt = theme.badge();
         let density = theme.density();
@@ -145,16 +146,15 @@ impl BadgeThemeData {
 pub struct Badge {
     text: String,
     variant: BadgeVariant,
-    colors: BadgeThemeData,
+    colors: Option<BadgeThemeData>,
 }
 
 impl Badge {
     fn new(text: impl Into<String>) -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             text: text.into(),
             variant: BadgeVariant::Default,
-            colors: BadgeThemeData::from_theme(&*default_theme),
+            colors: None,
         }
     }
 
@@ -166,19 +166,22 @@ impl Badge {
 
     /// Uses a specific theme instead of the ambient one.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = BadgeThemeData::from_theme(theme);
+        self.colors = Some(BadgeThemeData::from_theme(theme));
         self
     }
 
     /// Uses the dark theme from the ambient context.
     pub fn dark(mut self) -> Self {
-        self.colors = BadgeThemeData::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(BadgeThemeData::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
     /// Builds the badge view.
-    pub fn build(self) -> View {
-        let tc = &self.colors;
+    pub fn build(mut self) -> View {
+        let colors = self.colors.take().unwrap_or_else(||
+            BadgeThemeData::from_theme(&*ThemeContext::current_theme())
+        );
+        let tc = &colors;
 
         let (bg, text_color) = match self.variant {
             BadgeVariant::Default => (tc.default_bg, tc.default_text),
@@ -224,18 +227,17 @@ pub struct Chip {
     selected: bool,
     on_click: Option<Box<dyn Fn() + 'static>>,
     on_remove: Option<Box<dyn Fn() + 'static>>,
-    colors: BadgeThemeData,
+    colors: Option<BadgeThemeData>,
 }
 
 impl Chip {
     fn new(label: impl Into<String>) -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             label: label.into(),
             selected: false,
             on_click: None,
             on_remove: None,
-            colors: BadgeThemeData::from_theme(&*default_theme),
+            colors: None,
         }
     }
 
@@ -259,19 +261,22 @@ impl Chip {
 
     /// Uses a specific theme.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = BadgeThemeData::from_theme(theme);
+        self.colors = Some(BadgeThemeData::from_theme(theme));
         self
     }
 
     /// Uses the dark theme from the ambient context.
     pub fn dark(mut self) -> Self {
-        self.colors = BadgeThemeData::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(BadgeThemeData::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
     /// Builds the chip view.
-    pub fn build(self) -> View {
-        let tc = &self.colors;
+    pub fn build(mut self) -> View {
+        let colors = self.colors.take().unwrap_or_else(||
+            BadgeThemeData::from_theme(&*ThemeContext::current_theme())
+        );
+        let tc = &colors;
         let label = self.label.clone();
 
         let (bg, text_color, border_color) = if self.selected {
