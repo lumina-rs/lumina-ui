@@ -1577,34 +1577,139 @@ pub fn shortcut_overlay_panel() -> View {
 // Tooltip Theme Scenes
 // =============================================================================
 
-/// Tooltip text styles using theme (verifies theme integration, not overlay lifecycle).
-pub fn tooltip_themed() -> View {
-    // Render tooltip content directly to verify theme styling
-    use lumina_ui::theme::ThemeContext;
-    let theme = ThemeContext::current_theme();
+/// Helper: builds a tooltip content view directly from theme (bypasses overlay lifecycle).
+fn build_tooltip_content(theme: &dyn lumina_ui::theme::Theme, text: &str) -> View {
     let tt = theme.tooltip_theme();
     let colors = theme.colors();
-    let shadow = theme.shadow_preset(lumina_ui::ShadowLevel::Md);
+    let shadow = theme.shadow_preset(tt.shadow_level);
 
     let bg = tt.background.unwrap_or(colors.surface_elevated);
     let text_color = tt.text_color.unwrap_or(colors.text);
+    let border_color = tt.border_color.unwrap_or(colors.border);
 
-    let tooltip_view = View::new()
-        .style(
-            Style::new()
-                .background(bg)
-                .corner_radius(tt.corner_radius)
-                .padding_left(tt.padding_horizontal)
-                .padding_right(tt.padding_horizontal)
-                .padding_top(tt.padding_vertical)
-                .padding_bottom(tt.padding_vertical)
-                .shadow(shadow.softness, shadow.color, shadow.offset),
-        )
-        .text("Save document (⌘S)")
+    let mut style = Style::new()
+        .background(bg)
+        .corner_radius(tt.corner_radius)
+        .padding_left(tt.padding_horizontal)
+        .padding_right(tt.padding_horizontal)
+        .padding_top(tt.padding_vertical)
+        .padding_bottom(tt.padding_vertical)
+        .shadow(shadow.softness, shadow.color, shadow.offset);
+
+    if tt.border_width > 0.0 {
+        style = style.border(tt.border_width, border_color);
+    }
+
+    View::new()
+        .style(style)
+        .text(text)
         .font_size(tt.font_size)
-        .text_color(text_color);
+        .font_family(theme.font_family())
+        .text_color(text_color)
+}
 
-    center_in_frame(tooltip_view)
+/// Helper: builds a tooltip with callout shape (auto-sized via DeferredShape).
+fn build_tooltip_callout(
+    theme: &dyn lumina_ui::theme::Theme,
+    text: &str,
+    edge: lumina::Edge,
+    position: f32,
+) -> View {
+    let tt = theme.tooltip_theme();
+    let colors = theme.colors();
+    let shadow = theme.shadow_preset(tt.shadow_level);
+
+    let bg = tt.background.unwrap_or(colors.surface_elevated);
+    let text_color = tt.text_color.unwrap_or(colors.text);
+    let pointer_h = 8.0_f32;
+
+    let config = lumina::CalloutConfig::new(edge)
+        .pointer_size(14.0, pointer_h)
+        .position(position)
+        .corner_radius(tt.corner_radius);
+
+    // Compensate for pointer region so text centers in the body
+    let mut style = Style::new()
+        .background(bg)
+        .callout(config)
+        .center()
+        .padding_left(tt.padding_horizontal)
+        .padding_right(tt.padding_horizontal)
+        .padding_top(tt.padding_vertical)
+        .padding_bottom(tt.padding_vertical)
+        .shadow(shadow.softness, shadow.color, shadow.offset);
+
+    match edge {
+        lumina::Edge::Top => { style = style.padding_top(tt.padding_vertical + pointer_h); }
+        lumina::Edge::Bottom => { style = style.padding_bottom(tt.padding_vertical + pointer_h); }
+        lumina::Edge::Left => { style = style.padding_left(tt.padding_horizontal + pointer_h); }
+        lumina::Edge::Right => { style = style.padding_right(tt.padding_horizontal + pointer_h); }
+    }
+
+    View::new()
+        .style(style)
+        .text(text)
+        .font_size(tt.font_size)
+        .font_family(theme.font_family())
+        .text_color(text_color)
+        .text_centered()
+}
+
+/// Light theme tooltip.
+pub fn tooltip_themed() -> View {
+    let theme = ThemeContext::current_theme();
+    center_in_frame(build_tooltip_content(&*theme, "Save document (\u{2318}S)"))
+}
+
+/// Dark theme tooltip.
+pub fn tooltip_dark() -> View {
+    use lumina_ui::theme::ObsidianTheme;
+    let dark = ObsidianTheme::new();
+    ThemeContext::set_current(ThemeContext::new(
+        lumina_ui::theme::FrostedTheme::new(), dark.clone(),
+    ));
+
+    let content = build_tooltip_content(&dark, "Delete permanently");
+
+    View::new()
+        .style(Style::new()
+            .width_percent(100.0)
+            .height_percent(100.0)
+            .background(Color::hex(0x121214))
+            .center()
+            .padding(32.0))
+        .child(content)
+}
+
+/// Wraps a tooltip in a gray background so the white callout shape is visible.
+fn tooltip_on_gray(tooltip: View) -> View {
+    View::new()
+        .style(Style::new()
+            .width_percent(100.0)
+            .height_percent(100.0)
+            .background(Color::hex(0xD0D0D4))
+            .center()
+            .padding(24.0))
+        .child(tooltip)
+}
+
+/// Tooltip with callout arrow on bottom edge (tooltip above anchor).
+pub fn tooltip_with_arrow_down() -> View {
+    let theme = ThemeContext::current_theme();
+    tooltip_on_gray(build_tooltip_callout(&*theme, "Tooltip with arrow", lumina::Edge::Bottom, 0.5))
+}
+
+/// Tooltip with callout arrow on top edge (tooltip below anchor).
+pub fn tooltip_with_arrow_up() -> View {
+    let theme = ThemeContext::current_theme();
+    tooltip_on_gray(build_tooltip_callout(&*theme, "Below the trigger", lumina::Edge::Top, 0.5))
+}
+
+/// Tooltip with offset arrow — simulates tooltip clamped to viewport edge
+/// where the arrow shifts left to still point at the trigger.
+pub fn tooltip_arrow_offset() -> View {
+    let theme = ThemeContext::current_theme();
+    tooltip_on_gray(build_tooltip_callout(&*theme, "Arrow shifted left", lumina::Edge::Bottom, 0.2))
 }
 
 // =============================================================================

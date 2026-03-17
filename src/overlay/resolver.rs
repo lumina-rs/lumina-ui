@@ -26,7 +26,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use lumina::layout::{Backdrop, OverlayLayer, OverlayResolver, RenderTransform, TextMeasurer};
-use lumina::{Rect, Shape, Style, TriangleDirection, View, ViewId, ViewTree};
+use lumina::{CalloutConfig, Edge, Rect, Style, View, ViewId, ViewTree};
 
 use super::registration::{
     ContextMenuRegistration, DropdownRegistration, ModalRegistration, OverlayRegistration,
@@ -277,18 +277,9 @@ impl StandardResolver {
         }
 
         // Build tooltip content
-        let body = match &reg.content {
+        let content = match &reg.content {
             TooltipContent::Text(s) => create_tooltip_text_view(s),
             TooltipContent::Custom(f) => f(),
-        };
-
-        // Wrap with arrow if theme requests it
-        let theme = ThemeContext::current_theme();
-        let tt = theme.tooltip_theme();
-        let content = if tt.arrow_size > 0.0 {
-            create_tooltip_with_arrow(body, reg.placement, &tt, theme.colors())
-        } else {
-            body
         };
 
         // Create overlay tree
@@ -590,7 +581,12 @@ impl OverlayResolver for StandardResolver {
     }
 }
 
-/// Creates a simple text tooltip view using the current theme.
+/// Creates a tooltip text view using the current theme.
+/// Creates a tooltip text view using the current theme.
+///
+/// When `TooltipTheme::arrow_size > 0.0`, uses `Style::callout()` with
+/// `DeferredShape` so the callout polygon is built at the correct size
+/// during layout — no dimension estimation needed.
 fn create_tooltip_text_view(text: &str) -> View {
     let theme = ThemeContext::current_theme();
     let tt = theme.tooltip_theme();
@@ -603,12 +599,21 @@ fn create_tooltip_text_view(text: &str) -> View {
 
     let mut style = Style::new()
         .background(bg)
-        .corner_radius(tt.corner_radius)
         .padding_left(tt.padding_horizontal)
         .padding_right(tt.padding_horizontal)
         .padding_top(tt.padding_vertical)
         .padding_bottom(tt.padding_vertical)
         .shadow(shadow.softness, shadow.color, shadow.offset);
+
+    if tt.arrow_size > 0.0 {
+        // DeferredShape: callout polygon resolved during layout at actual size.
+        let config = CalloutConfig::new(Edge::Bottom)
+            .pointer_size(tt.arrow_size * 1.5, tt.arrow_size)
+            .corner_radius(tt.corner_radius);
+        style = style.callout(config);
+    } else {
+        style = style.corner_radius(tt.corner_radius);
+    }
 
     if tt.border_width > 0.0 {
         style = style.border(tt.border_width, border_color);
@@ -620,54 +625,6 @@ fn create_tooltip_text_view(text: &str) -> View {
         .font_size(tt.font_size)
         .font_family(theme.font_family())
         .text_color(text_color)
-}
-
-/// Wraps tooltip content with an arrow triangle pointing toward the anchor.
-fn create_tooltip_with_arrow(
-    body: View,
-    placement: Alignment,
-    tt: &crate::theme::TooltipTheme,
-    colors: &crate::theme::ThemeColors,
-) -> View {
-    let bg = tt.background.unwrap_or(colors.surface_elevated);
-    let arrow_size = tt.arrow_size;
-    let half = arrow_size / 2.0;
-
-    // Arrow direction is opposite to placement (tooltip above → arrow points down)
-    let (direction, is_vertical) = match placement {
-        Alignment::Top | Alignment::TopStart | Alignment::TopEnd => (TriangleDirection::Down, true),
-        Alignment::Bottom | Alignment::BottomStart | Alignment::BottomEnd => (TriangleDirection::Up, true),
-        Alignment::Start | Alignment::StartTop | Alignment::StartBottom => (TriangleDirection::Right, false),
-        Alignment::End | Alignment::EndTop | Alignment::EndBottom => (TriangleDirection::Left, false),
-    };
-
-    let arrow = View::new().style(
-        Style::new()
-            .width(if is_vertical { arrow_size } else { half })
-            .height(if is_vertical { half } else { arrow_size })
-            .shape(Shape::triangle(direction))
-            .background(bg),
-    );
-
-    // Stack body + arrow in the right order
-    let container_style = if is_vertical {
-        Style::new().column().align(lumina::AlignItems::Center)
-    } else {
-        Style::new().row().align(lumina::AlignItems::Center)
-    };
-
-    let children = match direction {
-        // Arrow below body (tooltip above anchor)
-        TriangleDirection::Down => vec![body, arrow],
-        // Arrow above body (tooltip below anchor)
-        TriangleDirection::Up => vec![arrow, body],
-        // Arrow right of body (tooltip left of anchor)
-        TriangleDirection::Right => vec![body, arrow],
-        // Arrow left of body (tooltip right of anchor)
-        TriangleDirection::Left => vec![arrow, body],
-    };
-
-    View::new().style(container_style).children(children)
 }
 
 /// Computes position for an anchored overlay with optional flip.

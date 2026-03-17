@@ -1446,10 +1446,14 @@ fn shortcut_overlay_panel() {
 // Tooltip Theme Tests
 // =============================================================================
 
+const TOOLTIP_WIDTH: u32 = 300;
+const TOOLTIP_HEIGHT: u32 = 80;
+const TOOLTIP_ARROW_HEIGHT: u32 = 100;
+
 #[test]
 fn tooltip_themed() {
     let mut harness = pollster::block_on(
-        WidgetTestHarness::new(300, 80)
+        WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_HEIGHT)
     ).expect("Failed to create test harness");
 
     let view = scenes::tooltip_themed();
@@ -1459,6 +1463,82 @@ fn tooltip_themed() {
     assert!(
         result.matches,
         "Golden image mismatch for 'tooltip_themed': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn tooltip_dark() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::tooltip_dark();
+    let result = harness.render_and_compare("tooltip_dark", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'tooltip_dark': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn tooltip_with_arrow_down() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_ARROW_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::tooltip_with_arrow_down();
+    let result = harness.render_and_compare("tooltip_with_arrow_down", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'tooltip_with_arrow_down': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn tooltip_with_arrow_up() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_ARROW_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::tooltip_with_arrow_up();
+    let result = harness.render_and_compare("tooltip_with_arrow_up", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'tooltip_with_arrow_up': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn tooltip_arrow_offset() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_ARROW_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::tooltip_arrow_offset();
+    let result = harness.render_and_compare("tooltip_arrow_offset", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'tooltip_arrow_offset': {:.2}% different ({} pixels, max error: {})",
         result.diff_percentage(),
         result.differing_pixels,
         result.max_error
