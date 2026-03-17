@@ -71,6 +71,7 @@ struct CheckboxThemeColors {
 
 impl CheckboxThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.checkbox().debug_validate();
         let colors = theme.colors();
         let cb = theme.checkbox();
         let focus = theme.focus_ring();
@@ -118,30 +119,29 @@ pub struct Checkbox {
     label: String,
     disabled: bool,
     focused: bool,
-    colors: CheckboxThemeColors,
+    colors: Option<CheckboxThemeColors>,
 }
 
 impl Checkbox {
     fn new(checked: bool, label: impl Into<String>) -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             checked,
             label: label.into(),
             disabled: false,
             focused: false,
-            colors: CheckboxThemeColors::from_theme(&*default_theme),
+            colors: None,
         }
     }
 
     /// Sets the theme for this checkbox.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = CheckboxThemeColors::from_theme(theme);
+        self.colors = Some(CheckboxThemeColors::from_theme(theme));
         self
     }
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = CheckboxThemeColors::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(CheckboxThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -158,8 +158,11 @@ impl Checkbox {
     }
 
     /// Builds the checkbox `View`.
-    pub fn build(self) -> View {
-        let tc = &self.colors;
+    pub fn build(mut self) -> View {
+        let colors = self.colors.take().unwrap_or_else(||
+            CheckboxThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
+        let tc = &colors;
         let density = tc.density_scale;
 
         // Resolve effective corner radius from control shape

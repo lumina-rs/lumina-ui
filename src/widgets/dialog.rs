@@ -86,6 +86,7 @@ struct DialogThemeColors {
 
 impl DialogThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.dialog().debug_validate();
         let colors = theme.colors();
         let dialog = theme.dialog();
         let density = theme.density();
@@ -139,7 +140,7 @@ pub struct Dialog {
     on_confirm: Option<Arc<dyn Fn()>>,
     on_cancel: Option<Arc<dyn Fn()>>,
     input_state: Option<TextFieldState>,
-    colors: DialogThemeColors,
+    colors: Option<DialogThemeColors>,
 }
 
 impl Dialog {
@@ -156,7 +157,7 @@ impl Dialog {
             on_confirm: None,
             on_cancel: None,
             input_state: None,
-            colors: DialogThemeColors::from_theme(&*ThemeContext::current_theme()),
+            colors: None,
         }
     }
 
@@ -164,7 +165,7 @@ impl Dialog {
     ///
     /// Child widgets (buttons, text input) use the ambient `ThemeContext`.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = DialogThemeColors::from_theme(theme);
+        self.colors = Some(DialogThemeColors::from_theme(theme));
         self
     }
 
@@ -217,8 +218,11 @@ impl Dialog {
     ///
     /// Returns a panel with title, body (message or input), and action buttons.
     /// Wrap in a [`Modal`] for overlay behavior.
-    pub fn build(self) -> View {
-        let tc = &self.colors;
+    pub fn build(mut self) -> View {
+        let colors = self.colors.take().unwrap_or_else(||
+            DialogThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
+        let tc = &colors;
         let density = tc.density_scale;
         let padding = tc.padding * density;
         let section_gap = tc.section_gap * density;

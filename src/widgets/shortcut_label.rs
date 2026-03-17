@@ -44,6 +44,7 @@ struct ShortcutThemeData {
 
 impl ShortcutThemeData {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.shortcut().debug_validate();
         let colors = theme.colors();
         let st = theme.shortcut();
 
@@ -62,33 +63,35 @@ impl ShortcutThemeData {
 /// Builder for the shortcut label widget.
 pub struct ShortcutLabel {
     display_text: String,
-    colors: ShortcutThemeData,
+    colors: Option<ShortcutThemeData>,
 }
 
 impl ShortcutLabel {
     fn new(shortcut: &Shortcut) -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             display_text: shortcut.display(),
-            colors: ShortcutThemeData::from_theme(&*default_theme),
+            colors: None,
         }
     }
 
     /// Uses a specific theme.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = ShortcutThemeData::from_theme(theme);
+        self.colors = Some(ShortcutThemeData::from_theme(theme));
         self
     }
 
     /// Uses the dark theme from the ambient context.
     pub fn dark(mut self) -> Self {
-        self.colors = ShortcutThemeData::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(ShortcutThemeData::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
     /// Builds the shortcut label view.
     pub fn build(self) -> View {
-        let tc = &self.colors;
+        let colors = self.colors.unwrap_or_else(||
+            ShortcutThemeData::from_theme(&*ThemeContext::current_theme())
+        );
+        let tc = &colors;
 
         View::new()
             .text(&self.display_text)
@@ -110,7 +113,7 @@ impl ShortcutLabel {
 pub struct ShortcutOverlay {
     entries: Vec<(String, String)>,
     title: String,
-    colors: ShortcutOverlayThemeData,
+    colors: Option<ShortcutOverlayThemeData>,
 }
 
 #[derive(Debug, Clone)]
@@ -132,6 +135,7 @@ struct ShortcutOverlayThemeData {
 
 impl ShortcutOverlayThemeData {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.shortcut().debug_validate();
         let colors = theme.colors();
         let st = theme.shortcut();
 
@@ -155,7 +159,6 @@ impl ShortcutOverlayThemeData {
 
 impl ShortcutOverlay {
     fn new<T: Clone + Display>(registry: &ShortcutRegistry<T>) -> Self {
-        let default_theme = ThemeContext::current_theme();
         let entries: Vec<(String, String)> = registry
             .iter()
             .map(|(shortcut, action)| (action.to_string(), shortcut.display()))
@@ -164,7 +167,7 @@ impl ShortcutOverlay {
         Self {
             entries,
             title: "Keyboard Shortcuts".to_string(),
-            colors: ShortcutOverlayThemeData::from_theme(&*default_theme),
+            colors: None,
         }
     }
 
@@ -176,19 +179,22 @@ impl ShortcutOverlay {
 
     /// Uses a specific theme.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = ShortcutOverlayThemeData::from_theme(theme);
+        self.colors = Some(ShortcutOverlayThemeData::from_theme(theme));
         self
     }
 
     /// Uses the dark theme from the ambient context.
     pub fn dark(mut self) -> Self {
-        self.colors = ShortcutOverlayThemeData::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(ShortcutOverlayThemeData::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
     /// Builds the shortcut overlay panel view.
     pub fn build(self) -> View {
-        let tc = &self.colors;
+        let colors = self.colors.unwrap_or_else(||
+            ShortcutOverlayThemeData::from_theme(&*ThemeContext::current_theme())
+        );
+        let tc = &colors;
 
         // Title
         let title_view = label(&self.title)

@@ -97,6 +97,13 @@ pub fn system_font_family() -> &'static str {
 /// pair member. Widget `.dark()` / `.light()` methods resolve against
 /// this pair, so custom themes are respected everywhere.
 ///
+/// # Snapshot Semantics
+///
+/// Themes wrapped in `Rc<dyn Theme>` are immutable snapshots. Mutating
+/// the original data after wrapping in `Rc` does not propagate. To update
+/// a theme at runtime, create a new `Rc<dyn Theme>` and call
+/// [`set()`](Self::set).
+///
 /// # Example
 ///
 /// ```ignore
@@ -334,7 +341,8 @@ impl ThemeContext {
     /// Returns the current ambient theme.
     ///
     /// If [`set_current()`](Self::set_current) has been called, returns that
-    /// theme. Otherwise returns `FrostedTheme` as a sensible default.
+    /// theme. Otherwise returns a cached `FrostedTheme` fallback (allocated
+    /// once per thread).
     ///
     /// Widget constructors call this internally — you rarely need to call
     /// it directly.
@@ -343,33 +351,33 @@ impl ThemeContext {
             cell.borrow()
                 .as_ref()
                 .map(|ctx| ctx.get_untracked())
-                .unwrap_or_else(|| Rc::new(FrostedTheme::new()))
+                .unwrap_or_else(|| cached_default_light())
         })
     }
 
     /// Returns the dark theme from the ambient context's pair.
     ///
-    /// Falls back to [`ObsidianTheme`] if no ambient context is set.
+    /// Falls back to a cached [`ObsidianTheme`] if no ambient context is set.
     /// Widget `.dark()` methods call this internally.
     pub fn current_dark() -> Rc<dyn Theme> {
         AMBIENT_THEME.with(|cell| {
             cell.borrow()
                 .as_ref()
                 .map(|ctx| ctx.dark_theme())
-                .unwrap_or_else(|| Rc::new(ObsidianTheme::new()))
+                .unwrap_or_else(|| cached_default_dark())
         })
     }
 
     /// Returns the light theme from the ambient context's pair.
     ///
-    /// Falls back to [`FrostedTheme`] if no ambient context is set.
+    /// Falls back to a cached [`FrostedTheme`] if no ambient context is set.
     /// Widget `.light()` methods call this internally.
     pub fn current_light() -> Rc<dyn Theme> {
         AMBIENT_THEME.with(|cell| {
             cell.borrow()
                 .as_ref()
                 .map(|ctx| ctx.light_theme())
-                .unwrap_or_else(|| Rc::new(FrostedTheme::new()))
+                .unwrap_or_else(|| cached_default_light())
         })
     }
 }
@@ -378,6 +386,32 @@ use std::cell::RefCell;
 
 thread_local! {
     static AMBIENT_THEME: RefCell<Option<ThemeContext>> = const { RefCell::new(None) };
+    static DEFAULT_LIGHT: RefCell<Option<Rc<dyn Theme>>> = const { RefCell::new(None) };
+    static DEFAULT_DARK: RefCell<Option<Rc<dyn Theme>>> = const { RefCell::new(None) };
+}
+
+/// Returns a cached `FrostedTheme`, allocating once per thread.
+///
+/// Called when no ambient `ThemeContext` is set. The first call allocates;
+/// subsequent calls return a clone of the cached `Rc`. In production apps,
+/// prefer calling [`ThemeContext::set_current()`] at startup.
+fn cached_default_light() -> Rc<dyn Theme> {
+    DEFAULT_LIGHT.with(|cell| {
+        let mut borrow = cell.borrow_mut();
+        borrow
+            .get_or_insert_with(|| Rc::new(FrostedTheme::new()))
+            .clone()
+    })
+}
+
+/// Returns a cached `ObsidianTheme`, allocating once per thread.
+fn cached_default_dark() -> Rc<dyn Theme> {
+    DEFAULT_DARK.with(|cell| {
+        let mut borrow = cell.borrow_mut();
+        borrow
+            .get_or_insert_with(|| Rc::new(ObsidianTheme::new()))
+            .clone()
+    })
 }
 
 impl std::fmt::Debug for ThemeContext {
@@ -395,6 +429,16 @@ impl std::fmt::Debug for ThemeContext {
 /// Widgets look different when idle, hovered, pressed, or disabled.
 /// This struct holds the visual properties for each state. `None` means
 /// "fall back to `idle`."
+///
+/// # Resolution Priority
+///
+/// [`resolve()`](Self::resolve) checks states in this fixed order:
+///
+/// **disabled > pressed > hover > focused > idle**
+///
+/// The first matching state with a `Some` value wins. If it's `None`,
+/// `idle` is used. This is the single source of truth for all widget
+/// visual states.
 ///
 /// # Example
 ///
@@ -783,6 +827,14 @@ pub enum FocusIndicatorStyle {
 /// macOS darkens on press, iOS scales down, Android ripples from the touch
 /// point, Windows uses a reveal highlight. Widgets read this to decide how
 /// to render interactive feedback.
+///
+/// # Widget Support
+///
+/// All five modes (Tint, Scale, Ripple, Reveal, None) are handled by the
+/// core interactive widgets: button, checkbox, radio, toggle, and tabs.
+/// Ripple and Reveal use Lumina's View-level shader effects. Widgets that
+/// don't explicitly match a mode (e.g. slider, list) only respond to Tint
+/// and None.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum InteractionFeedback {
     /// Darken or lighten the background on hover/press (macOS/Windows default).
@@ -804,6 +856,13 @@ pub enum InteractionFeedback {
 }
 
 /// Spacing density and minimum touch/click target sizing.
+///
+/// - **`scale`** is advisory: widgets apply it selectively to padding, gap,
+///   and min-height. Not all dimensions should scale uniformly — compact
+///   menus differ from dialog buttons.
+/// - **`min_target_size`** is an accessibility requirement (WCAG 2.5.8).
+///   Interactive widgets must ensure their root view meets this minimum in
+///   both dimensions. Widget `build()` methods assert this in debug builds.
 ///
 /// iOS requires 44pt touch targets, Android 48dp, macOS is comfortable at 24px,
 /// and Windows has compact/normal/expanded modes. The `scale` multiplier adjusts
@@ -1069,6 +1128,43 @@ pub fn tonal_surface(surface: Color, tint: Color, elevation_dp: f32) -> Color {
         surface.b + (tint.b - surface.b) * alpha,
         surface.a,
     )
+}
+
+// =============================================================================
+// Theme Validation Helpers
+// =============================================================================
+
+/// Assert that f32 fields are finite and positive (> 0).
+macro_rules! assert_positive {
+    ($($field:expr),+ $(,)?) => {
+        $(debug_assert!(
+            $field > 0.0 && $field.is_finite(),
+            concat!(stringify!($field), " must be positive and finite, got {}"),
+            $field,
+        );)+
+    };
+}
+
+/// Assert that f32 fields are finite and non-negative (>= 0).
+macro_rules! assert_non_negative {
+    ($($field:expr),+ $(,)?) => {
+        $(debug_assert!(
+            $field >= 0.0 && $field.is_finite(),
+            concat!(stringify!($field), " must be non-negative and finite, got {}"),
+            $field,
+        );)+
+    };
+}
+
+/// Assert that f32 fields are in the unit range [0.0, 1.0].
+macro_rules! assert_unit {
+    ($($field:expr),+ $(,)?) => {
+        $(debug_assert!(
+            (0.0..=1.0).contains(&$field) && $field.is_finite(),
+            concat!(stringify!($field), " must be in 0.0..=1.0, got {}"),
+            $field,
+        );)+
+    };
 }
 
 // =============================================================================
@@ -2450,6 +2546,290 @@ impl Default for IconButtonMetrics {
     }
 }
 
+// =============================================================================
+// Theme Struct Validation
+// =============================================================================
+//
+// Each widget theme struct gets a `debug_validate()` method that checks
+// f32 fields for NaN, Infinity, and out-of-range values. These are
+// debug-only (`debug_assert!`) so they compile to nothing in release.
+
+impl ButtonTheme {
+    /// Checks all numeric fields for NaN/Infinity/out-of-range in debug builds.
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.height, self.font_size);
+        assert_non_negative!(
+            self.padding_horizontal, self.padding_vertical,
+            self.corner_radius, self.border_width, self.gradient_strength,
+        );
+    }
+}
+
+impl TextInputTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.height, self.font_size, self.stepper_width);
+        assert_non_negative!(
+            self.padding_horizontal, self.padding_vertical,
+            self.corner_radius, self.border_width, self.cursor_width,
+        );
+        if let Some(lh) = self.line_height_multiplier {
+            assert_positive!(lh);
+        }
+    }
+}
+
+impl CheckboxTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.size, self.font_size);
+        assert_non_negative!(self.corner_radius, self.border_width, self.label_gap);
+    }
+}
+
+impl ToggleTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.track_width, self.track_height, self.knob_size, self.font_size);
+        assert_non_negative!(
+            self.knob_inset, self.label_gap, self.knob_shadow_softness,
+            self.track_border_width,
+        );
+        if let Some(r) = self.track_radius { assert_non_negative!(r); }
+        if let Some(r) = self.knob_radius { assert_non_negative!(r); }
+    }
+}
+
+impl RadioTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.circle_size, self.dot_size, self.font_size);
+        assert_non_negative!(self.border_width, self.label_gap, self.group_gap);
+    }
+}
+
+impl ProgressTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.bar_height, self.spinner_size, self.spinner_stroke_width);
+        assert_non_negative!(self.bar_radius);
+    }
+}
+
+impl SliderTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.track_height, self.thumb.idle.size);
+        assert_non_negative!(self.track_radius);
+    }
+}
+
+impl LabelTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(
+            self.font_size, self.heading_size, self.subheading_size,
+            self.small_size, self.line_height,
+        );
+    }
+}
+
+impl PanelTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_non_negative!(
+            self.padding, self.gap, self.corner_radius,
+            self.border_width, self.shadow, self.glass_blur,
+        );
+    }
+}
+
+impl ListTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.item_height);
+        assert_non_negative!(
+            self.item_padding, self.gap, self.item_radius, self.highlight_inset,
+        );
+    }
+}
+
+impl MenuTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.item_height, self.min_width, self.section_font_size);
+        assert_non_negative!(
+            self.corner_radius, self.border_width, self.padding, self.shadow,
+            self.item_padding, self.item_radius, self.highlight_inset,
+            self.separator_height, self.separator_inset, self.separator_padding,
+            self.section_padding_top,
+        );
+    }
+}
+
+impl MenuBarTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.height, self.title_font_size);
+        assert_non_negative!(
+            self.border_width, self.title_padding_horizontal, self.gap,
+        );
+    }
+}
+
+impl SelectTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.menu_min_width);
+        assert_non_negative!(
+            self.menu_corner_radius, self.menu_border_width,
+            self.menu_padding, self.menu_shadow,
+        );
+    }
+}
+
+impl TabsTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.height, self.font_size, self.indicator_height);
+        assert_non_negative!(
+            self.padding_horizontal, self.gap, self.border_width, self.indicator_radius,
+        );
+    }
+}
+
+impl ToastTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.min_height, self.font_size);
+        assert_non_negative!(
+            self.padding_horizontal, self.padding_vertical,
+            self.corner_radius, self.shadow, self.max_width, self.dismiss_inset,
+        );
+    }
+}
+
+impl ScrollViewTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.scrollbar_width, self.min_thumb_height);
+        assert_non_negative!(self.scrollbar_radius, self.fade_duration);
+    }
+}
+
+impl SplitViewTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.divider_width, self.handle_length);
+    }
+}
+
+impl TableTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(
+            self.header_font_size, self.header_height, self.row_height,
+            self.resize_handle_width,
+        );
+        assert_non_negative!(
+            self.cell_padding_h, self.cell_padding_v, self.border_width,
+        );
+    }
+}
+
+impl DragTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_unit!(
+            self.preview_opacity, self.drop_highlight_background_alpha,
+            self.source_drag_opacity,
+        );
+        assert_non_negative!(self.drop_highlight_border_width, self.drop_highlight_glow);
+        assert_positive!(self.source_drag_scale);
+    }
+}
+
+impl DialogTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(
+            self.width, self.title_font_size, self.body_font_size,
+        );
+        assert_non_negative!(
+            self.padding, self.corner_radius, self.button_gap,
+            self.section_gap, self.shadow, self.border_width,
+        );
+    }
+}
+
+impl BadgeTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(
+            self.height, self.font_size, self.chip_height, self.chip_font_size,
+        );
+        assert_non_negative!(
+            self.padding_horizontal, self.border_width,
+            self.chip_padding_horizontal, self.chip_border_width,
+        );
+        if let Some(r) = self.corner_radius { assert_non_negative!(r); }
+        if let Some(r) = self.chip_corner_radius { assert_non_negative!(r); }
+    }
+}
+
+impl ToolbarTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.height, self.icon_size, self.font_size);
+        assert_non_negative!(
+            self.border_width, self.item_gap, self.padding_horizontal,
+            self.separator_width, self.separator_margin, self.item_padding,
+            self.item_radius,
+        );
+    }
+}
+
+impl StatusBarTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.height, self.font_size);
+        assert_non_negative!(
+            self.border_width, self.padding_horizontal, self.item_gap,
+        );
+    }
+}
+
+impl TooltipTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.font_size);
+        assert_non_negative!(
+            self.padding_horizontal, self.padding_vertical,
+            self.corner_radius, self.arrow_size, self.border_width,
+        );
+    }
+}
+
+impl ShortcutTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(
+            self.font_size, self.overlay_width, self.overlay_row_height,
+        );
+        assert_non_negative!(self.overlay_padding, self.overlay_row_gap);
+    }
+}
+
+impl BreadcrumbTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.font_size);
+        assert_non_negative!(self.gap);
+    }
+}
+
+impl IconButtonMetrics {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.visual_size, self.glyph_size);
+        assert_non_negative!(self.corner_radius);
+        assert_unit!(self.hover_opacity);
+    }
+}
+
+impl ThemeSpacing {
+    pub(crate) fn debug_validate(&self) {
+        assert_non_negative!(self.xs, self.sm, self.md, self.lg, self.xl, self.xxl);
+    }
+}
+
+impl ThemeRadii {
+    pub(crate) fn debug_validate(&self) {
+        assert_non_negative!(self.sm, self.md, self.lg);
+    }
+}
+
+impl FocusRingTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.width);
+        assert_non_negative!(self.offset, self.corner_radius_offset);
+    }
+}
+
 /// The main theme trait.
 ///
 /// Implement this to create custom themes. Widgets query the theme
@@ -2459,7 +2839,11 @@ impl Default for IconButtonMetrics {
 ///
 /// Each widget type has its own configuration accessible via `button()`,
 /// `text_input()`, etc. These return structs with `Option<Color>` fields
-/// that, when `None`, fall back to the base theme colors.
+/// that, when `None`, fall back to the base [`ThemeColors`] via
+/// `resolve()`. For example, `ButtonTheme::primary_background: None`
+/// falls back to `ThemeColors::primary`. The `resolve()` method on each
+/// widget theme struct centralizes all fallback logic — widgets consume
+/// the fully-resolved result.
 pub trait Theme {
     /// Get theme colors.
     fn colors(&self) -> &ThemeColors;

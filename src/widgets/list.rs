@@ -1922,6 +1922,7 @@ struct ListThemeColors {
 
 impl ListThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.list().debug_validate();
         let colors = theme.colors();
         let list = theme.list();
         let motion = theme.motion_profile();
@@ -1981,7 +1982,7 @@ where
     scrollbar: Option<Signal<ScrollbarState>>,
     item_height: f32,
     viewport_height: f32,
-    colors: ListThemeColors,
+    colors: Option<ListThemeColors>,
     scrollbar_config: ScrollbarConfig,
     show_scrollbar: bool,
     striped: bool,
@@ -2004,7 +2005,7 @@ where
             scrollbar: None,
             item_height: DEFAULT_ITEM_HEIGHT,
             viewport_height: DEFAULT_VIEWPORT_HEIGHT,
-            colors: ListThemeColors::from_theme(&*ThemeContext::current_theme()),
+            colors: None,
             scrollbar_config: ScrollbarConfig::light(),
             show_scrollbar: true,
             striped: false,
@@ -2081,7 +2082,7 @@ where
 
     /// Sets the theme.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = ListThemeColors::from_theme(theme);
+        self.colors = Some(ListThemeColors::from_theme(theme));
         self.scrollbar_config = ScrollbarConfig::from_theme(theme);
         self.overscroll_mode = theme.scroll_overscroll();
         self
@@ -2090,7 +2091,7 @@ where
     /// Uses dark theme.
     pub fn dark(mut self) -> Self {
         let theme = ThemeContext::current_dark();
-        self.colors = ListThemeColors::from_theme(&*theme);
+        self.colors = Some(ListThemeColors::from_theme(&*theme));
         self.scrollbar_config = ScrollbarConfig::from_theme(&*theme);
         self
     }
@@ -2098,7 +2099,7 @@ where
     /// Uses light theme.
     pub fn light(mut self) -> Self {
         let theme = ThemeContext::current_light();
-        self.colors = ListThemeColors::from_theme(&*theme);
+        self.colors = Some(ListThemeColors::from_theme(&*theme));
         self.scrollbar_config = ScrollbarConfig::from_theme(&*theme);
         self
     }
@@ -2148,7 +2149,11 @@ where
     }
 
     /// Builds the list View.
-    pub fn build(self) -> View {
+    pub fn build(mut self) -> View {
+        let colors = self.colors.take().unwrap_or_else(||
+            ListThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
+
         // Ensure the scroll state has the correct overscroll mode
         if let Some(ref scroll_signal) = self.scroll {
             let mut state = scroll_signal.get();
@@ -2195,14 +2200,14 @@ where
                 let content = (self.render_item)(&item.data, is_selected);
 
                 let bg = if is_selected {
-                    self.colors.selected_background
+                    colors.selected_background
                 } else if self.striped && i % 2 == 1 {
-                    self.colors.stripe_color.unwrap_or(Color::TRANSPARENT)
+                    colors.stripe_color.unwrap_or(Color::TRANSPARENT)
                 } else {
                     Color::TRANSPARENT
                 };
 
-                let inset = self.colors.highlight_inset;
+                let inset = colors.highlight_inset;
                 let item_style = Style::new()
                     .position(Position::Absolute)
                     .top(y_offset)
@@ -2210,7 +2215,7 @@ where
                     .right(inset)
                     .height(item_height)
                     .background(bg)
-                    .corner_radius(self.colors.item_radius)
+                    .corner_radius(colors.item_radius)
                     .cursor(CursorStyle::Pointer);
 
                 let item_id = item.id;
@@ -2220,13 +2225,13 @@ where
                     .key(format!("list-item-{}", item_id))
                     .style(item_style)
                     .child(content)
-                    .hover_style(StyleOverride::new().background(self.colors.hover_background))
+                    .hover_style(StyleOverride::new().background(colors.hover_background))
                     .selected_style(
-                        StyleOverride::new().background(self.colors.selected_background),
+                        StyleOverride::new().background(colors.selected_background),
                     )
                     .transition(Transition::response(
-                        self.colors.spring_response,
-                        self.colors.spring_damping,
+                        colors.spring_response,
+                        colors.spring_damping,
                     ));
 
                 // Add click handler for selection

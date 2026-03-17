@@ -295,31 +295,30 @@ pub struct ColorPicker {
     on_change: Option<Box<dyn Fn(Color) + 'static>>,
     show_hex: bool,
     swatch_size: f32,
-    colors: ColorPickerThemeColors,
+    colors: Option<ColorPickerThemeColors>,
 }
 
 impl ColorPicker {
     fn new(color: Color) -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             hsv: Hsv::from_color(color),
             hsv_signal: None,
             on_change: None,
             show_hex: true,
             swatch_size: 32.0,
-            colors: ColorPickerThemeColors::from_theme(&*default_theme),
+            colors: None,
         }
     }
 
     /// Sets the theme for this color picker.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = ColorPickerThemeColors::from_theme(theme);
+        self.colors = Some(ColorPickerThemeColors::from_theme(theme));
         self
     }
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = ColorPickerThemeColors::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(ColorPickerThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -358,6 +357,9 @@ impl ColorPicker {
             swatch_size,
             colors,
         } = self;
+        let colors = colors.unwrap_or_else(||
+            ColorPickerThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
         let tc = &colors;
         let on_change: Option<Rc<dyn Fn(Color)>> = on_change.map(|f| Rc::from(f));
 

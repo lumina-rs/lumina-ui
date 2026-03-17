@@ -37,6 +37,7 @@ struct BreadcrumbThemeData {
 
 impl BreadcrumbThemeData {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.breadcrumb().debug_validate();
         let colors = theme.colors();
         let bt = theme.breadcrumb();
 
@@ -62,17 +63,16 @@ pub struct Breadcrumb {
     segments: Vec<String>,
     on_navigate: Option<Box<dyn Fn(usize) + 'static>>,
     max_visible: Option<usize>,
-    colors: BreadcrumbThemeData,
+    colors: Option<BreadcrumbThemeData>,
 }
 
 impl Breadcrumb {
     fn new(segments: &[impl AsRef<str>]) -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             segments: segments.iter().map(|s| s.as_ref().to_string()).collect(),
             on_navigate: None,
             max_visible: None,
-            colors: BreadcrumbThemeData::from_theme(&*default_theme),
+            colors: None,
         }
     }
 
@@ -90,26 +90,32 @@ impl Breadcrumb {
 
     /// Sets the separator string (default: "/").
     pub fn separator(mut self, sep: impl Into<String>) -> Self {
-        self.colors.separator = sep.into();
+        // Ensure colors are resolved so we can modify the separator field
+        let colors = self.colors.get_or_insert_with(||
+            BreadcrumbThemeData::from_theme(&*ThemeContext::current_theme())
+        );
+        colors.separator = sep.into();
         self
     }
 
     /// Uses a specific theme.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = BreadcrumbThemeData::from_theme(theme);
+        self.colors = Some(BreadcrumbThemeData::from_theme(theme));
         self
     }
 
     /// Uses the dark theme from the ambient context.
     pub fn dark(mut self) -> Self {
-        self.colors = BreadcrumbThemeData::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(BreadcrumbThemeData::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
     /// Builds the breadcrumb view.
     pub fn build(self) -> View {
         let segments = self.apply_truncation();
-        let tc = self.colors;
+        let tc = self.colors.unwrap_or_else(||
+            BreadcrumbThemeData::from_theme(&*ThemeContext::current_theme())
+        );
         let on_navigate = self.on_navigate.map(std::rc::Rc::new);
         let last_idx = segments.len().saturating_sub(1);
 

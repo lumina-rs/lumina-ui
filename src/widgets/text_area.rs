@@ -73,6 +73,7 @@ struct TextAreaThemeData {
 
 impl TextAreaThemeData {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.text_input().debug_validate();
         let ti = theme.text_input();
         let colors = theme.colors();
         let fr = theme.focus_ring();
@@ -166,7 +167,7 @@ pub struct TextArea {
     rows: usize,
     max_rows: Option<usize>,
     on_change: Option<Box<dyn Fn(&str) + 'static>>,
-    theme_data: TextAreaThemeData,
+    theme_data: Option<TextAreaThemeData>,
     key: String,
 }
 
@@ -180,7 +181,7 @@ impl TextArea {
             rows: 4,
             max_rows: None,
             on_change: None,
-            theme_data: TextAreaThemeData::from_theme(&*ThemeContext::current_theme()),
+            theme_data: None,
             key: "text-area".into(),
         }
     }
@@ -232,7 +233,7 @@ impl TextArea {
 
     /// Applies theme styling.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.theme_data = TextAreaThemeData::from_theme(theme);
+        self.theme_data = Some(TextAreaThemeData::from_theme(theme));
         self
     }
 
@@ -242,8 +243,10 @@ impl TextArea {
     }
 
     /// Builds the text area into a [`View`].
-    pub fn build(self) -> View {
-        let td = self.theme_data;
+    pub fn build(mut self) -> View {
+        let td = self.theme_data.take().unwrap_or_else(||
+            TextAreaThemeData::from_theme(&*ThemeContext::current_theme())
+        );
         let state = self.state;
         let disabled = self.disabled;
         let key = self.key;

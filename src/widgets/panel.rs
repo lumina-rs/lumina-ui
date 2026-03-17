@@ -55,7 +55,7 @@ pub struct Panel {
     padding: Option<f32>,
     glass_blur: Option<f32>,
     gap: Option<f32>,
-    colors: PanelThemeColors,
+    colors: Option<PanelThemeColors>,
 }
 
 /// Snapshot of theme data for panel rendering.
@@ -79,6 +79,7 @@ struct PanelThemeColors {
 
 impl PanelThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.panel().debug_validate();
         let colors = theme.colors();
         let panel = theme.panel();
         let density = theme.density();
@@ -114,13 +115,13 @@ impl Panel {
             padding: None,
             glass_blur: None,
             gap: None,
-            colors: PanelThemeColors::from_theme(&*ThemeContext::current_theme()),
+            colors: None,
         }
     }
 
     /// Sets the theme for this panel.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = PanelThemeColors::from_theme(theme);
+        self.colors = Some(PanelThemeColors::from_theme(theme));
         self
     }
 
@@ -180,8 +181,11 @@ impl Panel {
     }
 
     /// Builds the panel `View` with the given child views.
-    pub fn build(self, children: Vec<View>) -> View {
-        let tc = &self.colors;
+    pub fn build(mut self, children: Vec<View>) -> View {
+        let colors = self.colors.take().unwrap_or_else(||
+            PanelThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
+        let tc = &colors;
         let density = tc.density_scale;
 
         // Resolve corner radius from ControlShape

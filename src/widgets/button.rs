@@ -138,6 +138,7 @@ struct ButtonThemeColors {
 impl ButtonThemeColors {
     /// Creates theme data from a Theme implementation.
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.button().debug_validate();
         let colors = theme.colors();
         let button = theme.button();
         let focus = theme.focus_ring();
@@ -257,7 +258,7 @@ pub struct Button {
     hovered: bool,
     pressed: bool,
     focused: bool,
-    colors: ButtonThemeColors,
+    colors: Option<ButtonThemeColors>,
     overflow: TextOverflow,
     key: Option<String>,
     icon: Option<IconSource>,
@@ -273,7 +274,7 @@ impl Button {
             hovered: false,
             pressed: false,
             focused: false,
-            colors: ButtonThemeColors::from_theme(&*ThemeContext::current_theme()),
+            colors: None,
             overflow: TextOverflow::Clip,
             key: None,
             icon: None,
@@ -291,7 +292,7 @@ impl Button {
     /// let btn = button("Save").theme(&dark).build();
     /// ```
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = ButtonThemeColors::from_theme(theme);
+        self.colors = Some(ButtonThemeColors::from_theme(theme));
         self
     }
 
@@ -299,7 +300,7 @@ impl Button {
     ///
     /// Convenience method equivalent to `.theme(&*ThemeContext::current_dark())`.
     pub fn dark(mut self) -> Self {
-        self.colors = ButtonThemeColors::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(ButtonThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -307,7 +308,7 @@ impl Button {
     ///
     /// This is the default, but can be used explicitly for clarity.
     pub fn light(mut self) -> Self {
-        self.colors = ButtonThemeColors::from_theme(&*ThemeContext::current_light());
+        self.colors = Some(ButtonThemeColors::from_theme(&*ThemeContext::current_light()));
         self
     }
 
@@ -415,21 +416,29 @@ impl Button {
     /// );
     /// ```
     pub fn text_info(&self) -> ButtonTextInfo {
-        let (_, text_color, _, _) = self.compute_colors();
+        let colors = self.resolve_colors();
+        let (_, text_color, _, _) = self.compute_colors(&colors);
         ButtonTextInfo {
             text: self.label.clone(),
             color: text_color,
-            font_size: self.colors.font_size,
+            font_size: colors.font_size,
             centered: true,
         }
     }
 
+    /// Resolves theme colors, using the ambient theme if none was set explicitly.
+    fn resolve_colors(&self) -> ButtonThemeColors {
+        self.colors.clone().unwrap_or_else(||
+            ButtonThemeColors::from_theme(&*ThemeContext::current_theme())
+        )
+    }
+
     /// Resolves the effective corner radius from control shape and density.
-    fn effective_corner_radius(&self) -> f32 {
-        let density = self.colors.density_scale;
-        match self.colors.control_shape {
+    fn effective_corner_radius(&self, colors: &ButtonThemeColors) -> f32 {
+        let density = colors.density_scale;
+        match colors.control_shape {
             ControlShape::Rounded { radius } => radius,
-            ControlShape::Pill => self.colors.height * density / 2.0,
+            ControlShape::Pill => colors.height * density / 2.0,
             ControlShape::Sharp => 0.0,
             ControlShape::Squircle { radius } => radius,
         }
@@ -437,21 +446,25 @@ impl Button {
 
     /// Builds the button `View`.
     pub fn build(mut self) -> View {
+        // Resolve theme colors (deferred from construction to pick up ambient theme)
+        let colors = self.colors.take().unwrap_or_else(||
+            ButtonThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
         let key = self
             .key
             .take()
             .unwrap_or_else(|| self.label.to_lowercase().replace(' ', "-"));
-        let (bg, text_color, border_color, border_width) = self.compute_colors();
-        let (hover_bg, pressed_bg) = self.compute_interactive_colors();
+        let (bg, text_color, border_color, border_width) = self.compute_colors(&colors);
+        let (hover_bg, pressed_bg) = self.compute_interactive_colors(&colors);
         let has_icon = self.icon.is_some();
 
         // Theme-driven dimensions with density scaling
-        let density = self.colors.density_scale;
-        let height = self.colors.height * density;
-        let pad_h = self.colors.padding_h * density;
-        let pad_v = self.colors.padding_v * density;
-        let font_size = self.colors.font_size;
-        let corner_radius = self.effective_corner_radius();
+        let density = colors.density_scale;
+        let height = colors.height * density;
+        let pad_h = colors.padding_h * density;
+        let pad_v = colors.padding_v * density;
+        let font_size = colors.font_size;
+        let corner_radius = self.effective_corner_radius(&colors);
 
         let mut style = Style::new()
             .height(height)
@@ -462,13 +475,13 @@ impl Button {
             .center();
 
         // Squircle support via material corner smoothing
-        if matches!(self.colors.control_shape, ControlShape::Squircle { .. }) {
+        if matches!(colors.control_shape, ControlShape::Squircle { .. }) {
             style = style.with_material(Material::new().corner_smoothing(0.6));
         }
 
         // Vertical gradient (KDE Breeze style)
-        if self.colors.gradient_strength > 0.0 && bg.a > 0.5 {
-            let s = self.colors.gradient_strength;
+        if colors.gradient_strength > 0.0 && bg.a > 0.5 {
+            let s = colors.gradient_strength;
             let top = Color::srgba(
                 (bg.r + s).min(1.0),
                 (bg.g + s).min(1.0),
@@ -504,7 +517,7 @@ impl Button {
                 .text(&self.label)
                 .font_size(font_size)
                 .line_height(font_size * 1.2)
-                .font_family(&self.colors.font_family)
+                .font_family(&colors.font_family)
                 .text_color(text_color)
                 .text_overflow(self.overflow)
                 .with_style(|s| s.pointer_events(false));
@@ -518,7 +531,7 @@ impl Button {
                 .text(&self.label)
                 .font_size(font_size)
                 .line_height(font_size * 1.2)
-                .font_family(&self.colors.font_family)
+                .font_family(&colors.font_family)
                 .text_color(text_color)
                 .text_centered()
                 .text_overflow(self.overflow)
@@ -537,15 +550,15 @@ impl Button {
         // Focusable when enabled
         if !self.disabled {
             let ring_color = match self.variant {
-                ButtonVariant::Danger => self.colors.focus_danger_color,
-                _ => self.colors.focus_color,
+                ButtonVariant::Danger => colors.focus_danger_color,
+                _ => colors.focus_color,
             };
 
             // Interaction feedback: hover/pressed style overrides
             let hover_override = StyleOverride::new().background(hover_bg);
             let mut pressed_override = StyleOverride::new().background(pressed_bg);
 
-            match self.colors.interaction_feedback {
+            match colors.interaction_feedback {
                 InteractionFeedback::Tint => {
                     // Background tint only (macOS/Windows default) — already set
                 }
@@ -560,10 +573,10 @@ impl Button {
             }
 
             // Focus indicator style
-            let focused_override = match self.colors.focus_style {
+            let focused_override = match colors.focus_style {
                 FocusIndicatorStyle::Ring => StyleOverride::new()
-                    .outline(self.colors.focus_width, ring_color)
-                    .outline_offset(self.colors.focus_offset),
+                    .outline(colors.focus_width, ring_color)
+                    .outline_offset(colors.focus_offset),
                 FocusIndicatorStyle::Underline => {
                     // Underline is rendered as an absolute-positioned child in build_focus_ring()
                     StyleOverride::new()
@@ -576,17 +589,17 @@ impl Button {
                 .pressed_style(pressed_override)
                 .focused_style(focused_override)
                 .transition(Transition::response(
-                    self.colors.spring_response,
-                    self.colors.spring_damping,
+                    colors.spring_response,
+                    colors.spring_damping,
                 ));
 
             // Ripple and Reveal are View-level effects
-            match self.colors.interaction_feedback {
+            match colors.interaction_feedback {
                 InteractionFeedback::Ripple => {
-                    view = view.ripple(self.colors.text_primary.with_alpha(0.12));
+                    view = view.ripple(colors.text_primary.with_alpha(0.12));
                 }
                 InteractionFeedback::Reveal => {
-                    view = view.reveal_highlight(self.colors.text_primary.with_alpha(0.08));
+                    view = view.reveal_highlight(colors.text_primary.with_alpha(0.08));
                 }
                 _ => {}
             }
@@ -594,23 +607,23 @@ impl Button {
 
         // Manual focus ring override (for programmatic .focused(true) without InteractionContext)
         if self.focused && !self.disabled {
-            view = view.child(self.build_focus_ring());
+            view = view.child(self.build_focus_ring(&colors));
         }
 
         view
     }
 
     /// Builds the focus indicator as an absolutely positioned child View.
-    fn build_focus_ring(&self) -> View {
+    fn build_focus_ring(&self, colors: &ButtonThemeColors) -> View {
         let ring_color = match self.variant {
-            ButtonVariant::Danger => self.colors.focus_danger_color,
-            _ => self.colors.focus_color,
+            ButtonVariant::Danger => colors.focus_danger_color,
+            _ => colors.focus_color,
         };
-        let corner_radius = self.effective_corner_radius();
+        let corner_radius = self.effective_corner_radius(colors);
 
-        let indicator_style = match self.colors.focus_style {
+        let indicator_style = match colors.focus_style {
             FocusIndicatorStyle::Ring => {
-                let offset = self.colors.focus_offset;
+                let offset = colors.focus_offset;
                 Style::new()
                     .position(Position::Absolute)
                     .top(-offset)
@@ -618,7 +631,7 @@ impl Button {
                     .right(-offset)
                     .bottom(-offset)
                     .corner_radius(corner_radius + offset)
-                    .border(self.colors.focus_width, ring_color)
+                    .border(colors.focus_width, ring_color)
                     .background(Color::TRANSPARENT)
             }
             FocusIndicatorStyle::Underline => Style::new()
@@ -626,7 +639,7 @@ impl Button {
                 .left(0.0)
                 .right(0.0)
                 .bottom(0.0)
-                .height(self.colors.focus_width)
+                .height(colors.focus_width)
                 .background(ring_color),
         };
 
@@ -640,8 +653,7 @@ impl Button {
     }
 
     /// Computes the colors based on variant and state.
-    fn compute_colors(&self) -> (Color, Color, Color, f32) {
-        let colors = &self.colors;
+    fn compute_colors(&self, colors: &ButtonThemeColors) -> (Color, Color, Color, f32) {
 
         if self.disabled {
             return (
@@ -720,8 +732,7 @@ impl Button {
     }
 
     /// Computes hover and pressed background colors for StyleOverride.
-    fn compute_interactive_colors(&self) -> (Color, Color) {
-        let colors = &self.colors;
+    fn compute_interactive_colors(&self, colors: &ButtonThemeColors) -> (Color, Color) {
 
         match self.variant {
             ButtonVariant::Primary => (colors.accent_hover, colors.accent_pressed),

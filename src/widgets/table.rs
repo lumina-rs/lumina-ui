@@ -151,6 +151,7 @@ struct TableThemeColors {
 
 impl TableThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.table().debug_validate();
         let colors = theme.colors();
         let t = theme.table();
         let list = theme.list();
@@ -208,7 +209,7 @@ pub struct Table<T: Clone, F: Fn(&T, usize, bool) -> View> {
     on_sort: Option<Box<dyn Fn(usize, SortDirection) + 'static>>,
     on_activate: Option<Box<dyn Fn(u64) + 'static>>,
     striped: Option<bool>,
-    colors: TableThemeColors,
+    colors: Option<TableThemeColors>,
     scrollbar_config: ScrollbarConfig,
     widget_icons: Option<WidgetIcons>,
 }
@@ -231,7 +232,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             on_sort: None,
             on_activate: None,
             striped: None,
-            colors: TableThemeColors::from_theme(&*default_theme),
+            colors: None,
             scrollbar_config: ScrollbarConfig::from_theme(&*default_theme),
             widget_icons: default_theme.widget_icons(),
         }
@@ -239,7 +240,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
 
     /// Sets the theme for this table.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = TableThemeColors::from_theme(theme);
+        self.colors = Some(TableThemeColors::from_theme(theme));
         self.scrollbar_config = ScrollbarConfig::from_theme(theme);
         self.widget_icons = theme.widget_icons();
         self
@@ -248,7 +249,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
         let dark = ThemeContext::current_dark();
-        self.colors = TableThemeColors::from_theme(&*dark);
+        self.colors = Some(TableThemeColors::from_theme(&*dark));
         self.scrollbar_config = ScrollbarConfig::from_theme(&*dark);
         self
     }
@@ -332,7 +333,10 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         let on_sort_rc: Option<std::rc::Rc<dyn Fn(usize, SortDirection)>> =
             self.on_sort.take().map(|f| std::rc::Rc::from(f) as _);
 
-        let tc = &self.colors;
+        let colors = self.colors.take().unwrap_or_else(||
+            TableThemeColors::from_theme(&*ThemeContext::current_theme())
+        );
+        let tc = &colors;
         let num_cols = self.columns.len();
         let num_rows = self.rows.len();
         let row_height = tc.row_height;

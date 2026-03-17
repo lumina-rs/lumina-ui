@@ -242,6 +242,7 @@ struct TextInputThemeData {
 
 impl TextInputThemeData {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.text_input().debug_validate();
         let ti = theme.text_input();
         let colors = theme.colors();
         let fr = theme.focus_ring();
@@ -295,7 +296,7 @@ pub struct TextInput {
     focused: bool,
     on_change: Option<Box<dyn Fn(&str) + 'static>>,
     on_submit: Option<Box<dyn Fn(&str) + 'static>>,
-    theme_data: TextInputThemeData,
+    theme_data: Option<TextInputThemeData>,
     key: String,
     rules: Vec<Box<dyn ValidationRule>>,
     validation_override: Option<ValidationResult>,
@@ -313,7 +314,7 @@ impl TextInput {
             focused: false,
             on_change: None,
             on_submit: None,
-            theme_data: TextInputThemeData::from_theme(&*ThemeContext::current_theme()),
+            theme_data: None,
             key: "text-input".into(),
             rules: Vec::new(),
             validation_override: None,
@@ -361,7 +362,7 @@ impl TextInput {
 
     /// Applies theme styling.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.theme_data = TextInputThemeData::from_theme(theme);
+        self.theme_data = Some(TextInputThemeData::from_theme(theme));
         self
     }
 
@@ -452,8 +453,10 @@ impl TextInput {
     ///
     /// The view includes a styled container with text content and a cursor.
     /// All keyboard, IME, and pointer events are wired up internally.
-    pub fn build(self) -> View {
-        let td = self.theme_data;
+    pub fn build(mut self) -> View {
+        let td = self.theme_data.take().unwrap_or_else(||
+            TextInputThemeData::from_theme(&*ThemeContext::current_theme())
+        );
         let state = self.state;
         let disabled = self.disabled;
         let key = self.key;

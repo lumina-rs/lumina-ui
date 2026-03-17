@@ -41,6 +41,7 @@ struct StatusBarThemeData {
 
 impl StatusBarThemeData {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.status_bar().debug_validate();
         let colors = theme.colors();
         let sb = theme.status_bar();
 
@@ -67,17 +68,16 @@ pub struct StatusBar {
     left: Vec<View>,
     center: Vec<View>,
     right: Vec<View>,
-    colors: StatusBarThemeData,
+    colors: Option<StatusBarThemeData>,
 }
 
 impl StatusBar {
     fn new() -> Self {
-        let default_theme = ThemeContext::current_theme();
         Self {
             left: Vec::new(),
             center: Vec::new(),
             right: Vec::new(),
-            colors: StatusBarThemeData::from_theme(&*default_theme),
+            colors: None,
         }
     }
 
@@ -101,19 +101,22 @@ impl StatusBar {
 
     /// Uses a specific theme.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = StatusBarThemeData::from_theme(theme);
+        self.colors = Some(StatusBarThemeData::from_theme(theme));
         self
     }
 
     /// Uses the dark theme from the ambient context.
     pub fn dark(mut self) -> Self {
-        self.colors = StatusBarThemeData::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(StatusBarThemeData::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
     /// Builds the status bar view.
     pub fn build(self) -> View {
-        let tc = &self.colors;
+        let colors = self.colors.unwrap_or_else(||
+            StatusBarThemeData::from_theme(&*ThemeContext::current_theme())
+        );
+        let tc = &colors;
 
         // Apply default text styling to child views
         let style_children = |views: Vec<View>| -> Vec<View> {

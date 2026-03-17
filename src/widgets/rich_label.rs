@@ -35,6 +35,7 @@ struct RichLabelThemeData {
 
 impl RichLabelThemeData {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.label().debug_validate();
         let label = theme.label();
         let colors = theme.colors();
         Self {
@@ -60,7 +61,7 @@ pub struct RichLabel {
     line_height: Option<f32>,
     overflow: TextOverflow,
     selectable: bool,
-    theme_data: RichLabelThemeData,
+    theme_data: Option<RichLabelThemeData>,
 }
 
 impl RichLabel {
@@ -72,7 +73,7 @@ impl RichLabel {
             line_height: None,
             overflow: TextOverflow::Clip,
             selectable: false,
-            theme_data: RichLabelThemeData::from_theme(&*ThemeContext::current_theme()),
+            theme_data: None,
         }
     }
 
@@ -118,7 +119,7 @@ impl RichLabel {
 
     /// Applies theme styling.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.theme_data = RichLabelThemeData::from_theme(theme);
+        self.theme_data = Some(RichLabelThemeData::from_theme(theme));
         self
     }
 
@@ -132,7 +133,10 @@ impl RichLabel {
     /// Each span becomes a child View with per-span font size, color, weight,
     /// and style applied. The container is a wrapping row so spans flow inline.
     pub fn build(self) -> View {
-        let td = &self.theme_data;
+        let theme_data = self.theme_data.unwrap_or_else(||
+            RichLabelThemeData::from_theme(&*ThemeContext::current_theme())
+        );
+        let td = &theme_data;
         let base_size = self.font_size.unwrap_or(td.font_size);
         let base_color = self.color.unwrap_or(td.text_color);
         let line_height = self.line_height.unwrap_or(base_size * 1.2);

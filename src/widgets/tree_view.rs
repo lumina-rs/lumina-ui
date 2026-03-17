@@ -103,6 +103,7 @@ struct TreeThemeColors {
 
 impl TreeThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
+        theme.list().debug_validate();
         let colors = theme.colors();
         let list = theme.list();
         let motion = theme.motion_profile();
@@ -142,7 +143,7 @@ pub struct TreeView<T: Clone, F: Fn(&T, usize) -> View> {
     selected: Option<u64>,
     highlighted: Option<u64>,
     on_select: Option<Box<dyn Fn(u64) + 'static>>,
-    colors: TreeThemeColors,
+    colors: Option<TreeThemeColors>,
     widget_icons: Option<WidgetIcons>,
 }
 
@@ -150,7 +151,6 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
     fn new(nodes: Vec<TreeNode<T>>, render_fn: F) -> Self {
         // Expand root-level nodes by default
         let expanded: HashSet<u64> = nodes.iter().map(|n| n.id).collect();
-        let default_theme = ThemeContext::current_theme();
 
         Self {
             nodes,
@@ -162,21 +162,21 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             selected: None,
             highlighted: None,
             on_select: None,
-            colors: TreeThemeColors::from_theme(&*default_theme),
-            widget_icons: default_theme.widget_icons(),
+            colors: None,
+            widget_icons: None,
         }
     }
 
     /// Sets the theme for this tree view.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = TreeThemeColors::from_theme(theme);
+        self.colors = Some(TreeThemeColors::from_theme(theme));
         self.widget_icons = theme.widget_icons();
         self
     }
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = TreeThemeColors::from_theme(&*ThemeContext::current_dark());
+        self.colors = Some(TreeThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -255,6 +255,12 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
 
     /// Builds the tree view `View`.
     pub fn build(self) -> View {
+        let default_theme = ThemeContext::current_theme();
+        let colors = self.colors.unwrap_or_else(||
+            TreeThemeColors::from_theme(&*default_theme)
+        );
+        let widget_icons = self.widget_icons.or_else(|| default_theme.widget_icons());
+
         let expanded_signal = self.expanded_signal;
         let on_select: Option<std::rc::Rc<dyn Fn(u64)>> =
             self.on_select.map(|f| std::rc::Rc::from(f));
@@ -263,8 +269,6 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         let icon_fn: Option<std::rc::Rc<dyn Fn(&T, bool) -> Option<IconSource>>> =
             self.icon_fn.map(|f| std::rc::Rc::from(f));
 
-        let widget_icons = self.widget_icons;
-
         let mut rows: Vec<View> = Vec::new();
         Self::flatten_nodes(
             &self.nodes,
@@ -272,7 +276,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             &self.expanded,
             self.selected,
             self.highlighted,
-            &self.colors,
+            &colors,
             &self.render_fn,
             &label_fn,
             &icon_fn,
