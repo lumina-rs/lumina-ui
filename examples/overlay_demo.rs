@@ -14,8 +14,7 @@
 //! cargo run --example overlay_demo --features overlays
 //! ```
 
-use lumina::{ColorScheme, Signal};
-use winit::keyboard::KeyCode;
+use lumina::{ColorScheme, Key, Shortcut, Signal};
 
 fn main() {
     let dark_mode = Signal::new(ColorScheme::detect().is_dark());
@@ -24,8 +23,8 @@ fn main() {
     lumina_ui::app("High-Level Overlay Demo")
         .size(800, 600)
         .min_size(400, 300)
-        .shortcut(KeyCode::KeyQ, || std::process::exit(0))
-        .shortcut(KeyCode::Escape, {
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Escape), "Quit", {
             let show_modal = show_modal.clone();
             move || {
                 // Only exit if modal is closed (modal handles its own Escape)
@@ -34,7 +33,7 @@ fn main() {
                 }
             }
         })
-        .shortcut(KeyCode::KeyD, {
+        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })

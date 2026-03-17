@@ -26,20 +26,29 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
-use lumina::{Effect, Engine, Renderer, View, ViewTree};
+use lumina::{Effect, Engine, Key, Renderer, Shortcut, ShortcutRegistry, View, ViewTree};
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::keyboard::PhysicalKey;
 use winit::window::Window;
 
 use crate::overlay::StandardResolver;
 use crate::theme::ThemeContext;
 
+/// A registered keyboard shortcut with its handler.
+struct ShortcutEntry {
+    shortcut: Shortcut,
+    name: String,
+    handler: Box<dyn FnMut()>,
+    global: bool,
+}
+
 /// Context passed to the build function each frame.
 pub struct AppContext {
     window: Arc<Window>,
     start_time: Instant,
+    shortcut_registry: Rc<ShortcutRegistry<String>>,
 }
 
 impl AppContext {
@@ -51,6 +60,11 @@ impl AppContext {
     /// Elapsed time since the app started, in seconds.
     pub fn elapsed(&self) -> f32 {
         self.start_time.elapsed().as_secs_f32()
+    }
+
+    /// Returns the shortcut registry for use with [`shortcut_overlay()`](crate::shortcut_overlay).
+    pub fn shortcuts(&self) -> &ShortcutRegistry<String> {
+        &self.shortcut_registry
     }
 }
 
@@ -73,7 +87,7 @@ pub struct AppBuilder {
     min_height: Option<u32>,
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Option<Box<dyn FnMut(&AppContext) -> View>>,
-    shortcuts: Vec<(KeyCode, Box<dyn FnMut()>, bool)>,
+    shortcuts: Vec<ShortcutEntry>,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
     after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     frame_fns: Vec<Box<dyn FnMut(&ViewTree)>>,
@@ -127,16 +141,40 @@ impl AppBuilder {
     }
 
     /// Registers a keyboard shortcut. Suppressed when a text widget has focus.
-    pub fn shortcut(mut self, key: KeyCode, handler: impl FnMut() + 'static) -> Self {
-        self.shortcuts.push((key, Box::new(handler), false));
+    ///
+    /// The `name` is stored for discoverability — pass the registry from
+    /// [`AppContext::shortcuts()`] to [`shortcut_overlay()`](crate::shortcut_overlay)
+    /// to display all registered shortcuts.
+    pub fn shortcut(
+        mut self,
+        shortcut: Shortcut,
+        name: &str,
+        handler: impl FnMut() + 'static,
+    ) -> Self {
+        self.shortcuts.push(ShortcutEntry {
+            shortcut,
+            name: name.to_string(),
+            handler: Box::new(handler),
+            global: false,
+        });
         self
     }
 
     /// Registers a keyboard shortcut that fires even when a text widget has focus.
     ///
     /// Use this for Escape/quit shortcuts that should always work.
-    pub fn global_shortcut(mut self, key: KeyCode, handler: impl FnMut() + 'static) -> Self {
-        self.shortcuts.push((key, Box::new(handler), true));
+    pub fn global_shortcut(
+        mut self,
+        shortcut: Shortcut,
+        name: &str,
+        handler: impl FnMut() + 'static,
+    ) -> Self {
+        self.shortcuts.push(ShortcutEntry {
+            shortcut,
+            name: name.to_string(),
+            handler: Box::new(handler),
+            global: true,
+        });
         self
     }
 
@@ -219,6 +257,15 @@ impl AppBuilder {
         let event_loop = EventLoop::new().expect("Failed to create event loop");
         event_loop.set_control_flow(ControlFlow::Poll);
 
+        // Build display-only registry for shortcut_overlay()
+        let shortcut_registry = Rc::new({
+            let mut reg = ShortcutRegistry::new();
+            for entry in &self.shortcuts {
+                reg.register(entry.shortcut.clone(), entry.name.clone());
+            }
+            reg
+        });
+
         let mut runner = RunnerState {
             title: self.title,
             width: self.width,
@@ -230,6 +277,8 @@ impl AppBuilder {
                 self.build_fn.expect("build() must be called before run()"),
             )),
             shortcuts: self.shortcuts,
+            shortcut_registry,
+            modifiers: winit::keyboard::ModifiersState::empty(),
             tick_fns: self.tick_fns,
             after_build_fns: self.after_build_fns,
             frame_fns: self.frame_fns,
@@ -280,7 +329,9 @@ struct RunnerState {
     min_height: Option<u32>,
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Rc<RefCell<Box<dyn FnMut(&AppContext) -> View>>>,
-    shortcuts: Vec<(KeyCode, Box<dyn FnMut()>, bool)>,
+    shortcuts: Vec<ShortcutEntry>,
+    shortcut_registry: Rc<ShortcutRegistry<String>>,
+    modifiers: winit::keyboard::ModifiersState,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
     after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     frame_fns: Vec<Box<dyn FnMut(&ViewTree)>>,
@@ -332,12 +383,14 @@ impl RunnerState {
         let needs_rebuild = self.needs_rebuild.clone();
         let window = self.window.clone().unwrap();
         let start_time = self.start_time;
+        let shortcut_registry = self.shortcut_registry.clone();
 
         self._build_effect = Some(Effect::new(move || {
             crate::reset_build_ids();
             let cx = AppContext {
                 window: window.clone(),
                 start_time,
+                shortcut_registry: shortcut_registry.clone(),
             };
             let view = (build_fn.borrow_mut())(&cx);
             *pending_view.borrow_mut() = Some(view);
@@ -449,34 +502,44 @@ impl winit::application::ApplicationHandler for RunnerState {
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed =>
             {
-                // F12 toggles inspector (works even during text editing)
-                #[cfg(feature = "inspector")]
-                if matches!(event.physical_key, PhysicalKey::Code(KeyCode::F12)) {
-                    self.inspector_panel.toggle();
-                    return;
-                }
-
-                // Global shortcuts fire even when a text widget has focus
                 if let PhysicalKey::Code(code) = event.physical_key {
-                    for (key, handler, global) in &mut self.shortcuts {
-                        if *global && *key == code {
-                            handler();
+                    let key: Key = code.into();
+
+                    // F12 toggles inspector (works even during text editing)
+                    #[cfg(feature = "inspector")]
+                    if key == Key::F12 {
+                        self.inspector_panel.toggle();
+                        return;
+                    }
+                    let ctrl = self.modifiers.control_key();
+                    let shift = self.modifiers.shift_key();
+                    let alt = self.modifiers.alt_key();
+                    let cmd = self.modifiers.super_key();
+
+                    // Global shortcuts fire even when a text widget has focus
+                    for entry in &mut self.shortcuts {
+                        if entry.global
+                            && entry.shortcut.matches(key.clone(), ctrl, shift, alt, cmd)
+                        {
+                            (entry.handler)();
                             return;
                         }
                     }
-                }
 
-                // Skip normal shortcuts when a text widget has focus
-                if let (Some(renderer), Some(tree)) = (&self.renderer, &self.view_tree) {
-                    if tree.focused_view_wants_ime(renderer.interaction_state()) {
-                        return;
+                    // Skip normal shortcuts when a text widget has focus
+                    if let (Some(renderer), Some(tree)) =
+                        (&self.renderer, &self.view_tree)
+                    {
+                        if tree.focused_view_wants_ime(renderer.interaction_state()) {
+                            return;
+                        }
                     }
-                }
 
-                if let PhysicalKey::Code(code) = event.physical_key {
-                    for (key, handler, _) in &mut self.shortcuts {
-                        if *key == code {
-                            handler();
+                    for entry in &mut self.shortcuts {
+                        if !entry.global
+                            && entry.shortcut.matches(key.clone(), ctrl, shift, alt, cmd)
+                        {
+                            (entry.handler)();
                             return;
                         }
                     }
@@ -567,6 +630,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                 if let Some(window) = &self.window {
                     window.request_redraw();
                 }
+            }
+
+            WindowEvent::ModifiersChanged(mods) => {
+                self.modifiers = mods.state();
             }
 
             _ => {}

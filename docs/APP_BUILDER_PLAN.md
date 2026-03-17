@@ -16,8 +16,8 @@ lumina_ui::app("Title")
     .min_size(600, 400)
     .on_setup(|ctx| { /* one-time: load icons, configure theme */ })
     .build(move |cx| { /* reactive UI — only rebuilds when read signals change */ })
-    .shortcut(KeyCode::Escape, || { /* bare key, suppressed during text edit */ })
-    .global_shortcut(KeyCode::Escape, || { /* fires even during text edit */ })
+    .shortcut(Shortcut::key_only(Key::Escape), "Quit", || { /* suppressed during text edit */ })
+    .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || { /* fires even during text edit */ })
     .on_tick(|dt| { /* 240 Hz fixed timestep */ })
     .after_build(|tree| { /* runs after set_root(), e.g. scroll offsets */ })
     .on_frame(|tree| { /* per-frame read-only ViewTree access */ })
@@ -28,45 +28,29 @@ lumina_ui::app("Title")
 
 ---
 
-## 1. Modifier-Aware Shortcuts
+## 1. Modifier-Aware Shortcuts ✓
 
-**Problem.** `.shortcut(KeyCode, handler)` only matches bare physical keys. Real apps need Cmd+S, Ctrl+Z, Shift+Delete, etc. The `Shortcut` type in Lumina already models this — AppBuilder just doesn't use it.
-
-**Current state.** Phase 5.5 of IMPLEMENTATION_PLAN.md already identified this gap (the "deferred integration" bullet under Keyboard Shortcut Display). The plan there noted 40 callsites across 11 example files need updating.
+**Done.** Shortcuts now use Lumina's `Shortcut` type with full modifier support (Cmd, Ctrl, Shift, Alt). Each shortcut has a name for discoverability via `shortcut_overlay()`.
 
 ### API
 
 ```rust
-use lumina::Shortcut;
+use lumina::{Key, Shortcut, Modifier};
 
 app("Editor")
-    .shortcut(Shortcut::cmd(KeyCode::KeyS), "Save", || save())
-    .shortcut(Shortcut::cmd_shift(KeyCode::KeyZ), "Redo", || redo())
-    .global_shortcut(Shortcut::new(KeyCode::Escape), "Cancel", || cancel())
+    .shortcut(Shortcut::save(), "Save", || save())
+    .shortcut(Shortcut::redo(), "Redo", || redo())
+    .global_shortcut(Shortcut::key_only(Key::Escape), "Cancel", || cancel())
 ```
 
-The action name (`&str`) is stored alongside the shortcut for discoverability — it feeds `shortcut_overlay()` automatically.
+`AppContext::shortcuts()` returns a `&ShortcutRegistry<String>` for use with `shortcut_overlay()`.
 
-### Changes
+### What changed
 
-**`src/app.rs`:**
-- Change `shortcuts: Vec<(KeyCode, Box<dyn FnMut()>, bool)>` → `Vec<ShortcutEntry>` where `ShortcutEntry { shortcut: Shortcut, name: String, handler: Box<dyn FnMut()>, global: bool }`
-- `.shortcut()` and `.global_shortcut()` take `(Shortcut, &str, handler)` instead of `(KeyCode, handler)`
-- In `window_event` keyboard handling: replace `PhysicalKey::Code` matching with `shortcut.matches(key, modifiers)` using Lumina's `Shortcut::matches()`. Requires reading modifier state from the event (winit provides this in `KeyEvent`)
-- Expose registry via `AppContext::shortcuts() -> &ShortcutRegistry` so the build function can pass it to `shortcut_overlay()`
-
-**Example migration (40 callsites across 11 files):**
-```rust
-// Before
-.shortcut(KeyCode::Escape, || std::process::exit(0))
-
-// After
-.shortcut(Shortcut::new(KeyCode::Escape), "Quit", || std::process::exit(0))
-```
-
-### Compatibility
-
-Breaking change. All existing `.shortcut()` / `.global_shortcut()` callsites need updating. Only affects lumina-ui examples (40 sites) — no external repos use AppBuilder shortcuts today.
+- `ShortcutEntry { shortcut: Shortcut, name: String, handler, global }` replaces the old `(KeyCode, handler, bool)` tuple
+- Modifier state tracked via `ModifiersChanged` event, matched with `Shortcut::matches()`
+- `Key`, `Modifier`, `Shortcut`, `ShortcutRegistry` added to the prelude
+- All 40 callsites across 11 example files migrated
 
 ---
 

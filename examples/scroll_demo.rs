@@ -18,9 +18,8 @@
 //! - **D**: Toggle dark mode
 //! - **Q**: Quit
 
-use lumina::Signal;
+use lumina::{Key, Shortcut, Signal};
 use lumina_ui::{apply_scroll_offset, ScrollController, ScrollOverscroll};
-use winit::keyboard::KeyCode;
 
 const VIEWPORT_HEIGHT: f32 = 400.0;
 const CONTENT_HEIGHT: f32 = 1500.0;
@@ -42,12 +41,12 @@ fn main() {
     lumina_ui::app("Lumina UI - ScrollView Demo")
         .size(600, 600)
         .min_size(400, 400)
-        .shortcut(KeyCode::KeyQ, || std::process::exit(0))
-        .shortcut(KeyCode::KeyD, {
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })
-        .shortcut(KeyCode::KeyO, {
+        .shortcut(Shortcut::key_only(Key::O), "Cycle Overscroll", {
             let overscroll_mode = overscroll_mode.clone();
             let mut scroll = scroll.clone();
             move || {

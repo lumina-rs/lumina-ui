@@ -13,8 +13,8 @@
 //! - **Home/End**: Jump to start/end
 //! - **Q**: Quit
 
+use lumina::{Key, Shortcut};
 use lumina_ui::{apply_scroll_offset_2d, ScrollController};
-use winit::keyboard::KeyCode;
 
 const VIEWPORT_WIDTH: f32 = 500.0;
 const CONTENT_WIDTH: f32 = 2000.0;
@@ -25,7 +25,7 @@ fn main() {
     lumina_ui::app("Horizontal Scroll Demo")
         .size(600, 350)
         .min_size(400, 300)
-        .shortcut(KeyCode::KeyQ, || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
         .on_tick({
             let mut scroll = scroll.clone();
             move |dt| scroll.tick(dt)

@@ -25,15 +25,15 @@
 //! - **S**: Toggle animation (smooth/instant)
 //! - **Q**: Quit
 
-use lumina::{ColorScheme, Signal};
+use lumina::{Key, Shortcut, Signal};
 use lumina_ui::{ListItem, ScrollController, SelectionState};
-use winit::keyboard::KeyCode;
 
 const ITEM_COUNT: usize = 10_000;
 const ITEM_HEIGHT: f32 = 44.0;
 const LIST_HEIGHT: f32 = 400.0;
 
 fn main() {
+
     let items: Vec<ListItem<String>> = (0..ITEM_COUNT)
         .map(|i| ListItem::new(i as u64, format!("Item {} - Lorem ipsum dolor sit amet", i)))
         .collect();
@@ -48,12 +48,12 @@ fn main() {
     lumina_ui::app("Lumina UI - Virtualized List Demo")
         .size(600, 700)
         .min_size(400, 400)
-        .shortcut(KeyCode::KeyQ, || std::process::exit(0))
-        .shortcut(KeyCode::KeyD, {
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })
-        .shortcut(KeyCode::KeyS, {
+        .shortcut(Shortcut::key_only(Key::S), "Toggle Scroll Animation", {
             let animated_scroll = animated_scroll.clone();
             move || {
                 animated_scroll.update(|a| *a = !*a);
@@ -61,7 +61,7 @@ fn main() {
                 println!("Scroll animation: {mode}");
             }
         })
-        .shortcut(KeyCode::KeyT, {
+        .shortcut(Shortcut::key_only(Key::T), "Jump to Top", {
             let mut scroll = scroll.clone();
             let animated_scroll = animated_scroll.clone();
             move || {
@@ -72,7 +72,7 @@ fn main() {
                 }
             }
         })
-        .shortcut(KeyCode::KeyB, {
+        .shortcut(Shortcut::key_only(Key::B), "Jump to Bottom", {
             let mut scroll = scroll.clone();
             let animated_scroll = animated_scroll.clone();
             move || {
@@ -83,7 +83,7 @@ fn main() {
                 }
             }
         })
-        .shortcut(KeyCode::KeyG, {
+        .shortcut(Shortcut::key_only(Key::G), "Jump to Item 5000", {
             let mut scroll = scroll.clone();
             let animated_scroll = animated_scroll.clone();
             move || {

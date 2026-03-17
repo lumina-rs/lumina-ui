@@ -320,6 +320,7 @@ pub mod prelude {
         View, ViewTree, Style, Color, Signal, Effect, Computed,
         Quad, EventResult, PointerEvent, KeyEvent, CursorStyle,
         TimerHandle,
+        Key, Modifier, Shortcut, ShortcutRegistry,  // Keyboard shortcuts
         Transition,  // Animation timing presets
         DragData, DragState, StyleOverride,  // Drag-and-drop
     };

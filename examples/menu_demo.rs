@@ -9,16 +9,14 @@
 use lumina::ColorScheme;
 use lumina_ui::prelude::*;
 
-use winit::keyboard::KeyCode;
-
 fn main() {
     let dark_mode = Signal::new(ColorScheme::detect().is_dark());
 
     lumina_ui::app("Menu Demo")
         .size(700, 500)
         .min_size(400, 200)
-        .shortcut(KeyCode::KeyQ, || std::process::exit(0))
-        .shortcut(KeyCode::KeyD, {
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })

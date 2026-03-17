@@ -10,8 +10,8 @@
 //! - **Mouse wheel**: Scroll the content
 //! - **Q**: Quit
 
+use lumina::{Key, Shortcut};
 use lumina_ui::{apply_scroll_offset, ScrollController};
-use winit::keyboard::KeyCode;
 
 const VIEWPORT_HEIGHT: f32 = 400.0;
 const CONTENT_HEIGHT: f32 = 2000.0;
@@ -22,7 +22,7 @@ fn main() {
     lumina_ui::app("Scroll Demo (Quads Only)")
         .size(500, 500)
         .min_size(300, 300)
-        .shortcut(KeyCode::KeyQ, || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
         .on_tick({
             let mut scroll = scroll.clone();
             move |dt| scroll.tick(dt)

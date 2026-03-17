@@ -9,8 +9,7 @@
 //! cargo run --example select_demo
 //! ```
 
-use lumina::{ColorScheme, Signal};
-use winit::keyboard::KeyCode;
+use lumina::{ColorScheme, Key, Shortcut, Signal};
 
 fn main() {
     let dark_mode = Signal::new(ColorScheme::detect().is_dark());
@@ -25,12 +24,9 @@ fn main() {
     lumina_ui::app("Select Theme Playground")
         .size(700, 500)
         .min_size(500, 400)
-        .shortcut(KeyCode::Escape, || std::process::exit(0))
-        .shortcut(KeyCode::KeyQ, || std::process::exit(0))
-        .shortcut({
-            let dark_mode = dark_mode.clone();
-            KeyCode::KeyD
-        }, {
+        .shortcut(Shortcut::key_only(Key::Escape), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })

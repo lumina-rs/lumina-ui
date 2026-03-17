@@ -13,8 +13,6 @@
 use lumina::ColorScheme;
 use lumina_ui::prelude::*;
 
-use winit::keyboard::KeyCode;
-
 // =============================================================================
 // Main
 // =============================================================================
@@ -28,20 +26,20 @@ fn main() {
     lumina_ui::app("Effects Showcase — Lumina UI")
         .size(900, 700)
         .min_size(700, 550)
-        .shortcut(KeyCode::Escape, || std::process::exit(0))
-        .shortcut(KeyCode::KeyQ, || std::process::exit(0))
-        .shortcut(KeyCode::KeyD, {
+        .shortcut(Shortcut::key_only(Key::Escape), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })
-        .shortcut(KeyCode::ArrowRight, {
+        .shortcut(Shortcut::key_only(Key::Right), "Next Effect", {
             let page = page.clone();
             move || {
                 let cur = page.get();
                 page.set(if cur + 1 < total { cur + 1 } else { 0 });
             }
         })
-        .shortcut(KeyCode::ArrowLeft, {
+        .shortcut(Shortcut::key_only(Key::Left), "Previous Effect", {
             let page = page.clone();
             move || {
                 let cur = page.get();

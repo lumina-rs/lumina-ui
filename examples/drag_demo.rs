@@ -20,10 +20,8 @@
 //! - **R**: Reset all slots
 //! - **Escape**: Quit
 
-use lumina::Signal;
+use lumina::{Key, Shortcut, Signal};
 use lumina_ui::example_scenes::drag_demo::CardPayload;
-
-use winit::keyboard::KeyCode;
 
 // =============================================================================
 // Main
@@ -38,12 +36,12 @@ fn main() {
     lumina_ui::app("Drag & Drop Demo — lumina-ui")
         .size(740, 420)
         .min_size(500, 350)
-        .global_shortcut(KeyCode::Escape, || std::process::exit(0))
-        .shortcut(KeyCode::KeyD, {
+        .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })
-        .shortcut(KeyCode::KeyR, {
+        .shortcut(Shortcut::key_only(Key::R), "Reset Slots", {
             let slots = slots.clone();
             move || slots.set(vec![None; 5])
         })

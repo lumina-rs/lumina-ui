@@ -22,7 +22,7 @@ use std::rc::Rc;
 use lumina_ui::example_scenes::widgets_demo::{WidgetsDemoState, make_theme, THEME_NAMES};
 use lumina_ui::WidgetIcons;
 
-use winit::keyboard::KeyCode;
+use lumina::{Key, Shortcut};
 
 // =============================================================================
 // Main
@@ -56,21 +56,21 @@ fn main() {
                 let _ = cx; // suppress unused warning when svg feature is off
             }
         })
-        .shortcut(KeyCode::Escape, || std::process::exit(0))
-        .shortcut(KeyCode::KeyQ, || std::process::exit(0))
-        .shortcut(KeyCode::KeyD, {
+        .shortcut(Shortcut::key_only(Key::Escape), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::D), "Cycle Theme", {
             let ti = state.theme_index.clone();
             move || { ti.update(|i| *i = (*i + 1) % 3); }
         })
-        .shortcut(KeyCode::Digit1, { let at = state.active_tab.clone(); move || at.set(0) })
-        .shortcut(KeyCode::Digit2, { let at = state.active_tab.clone(); move || at.set(1) })
-        .shortcut(KeyCode::Digit3, { let at = state.active_tab.clone(); move || at.set(2) })
-        .shortcut(KeyCode::Digit4, { let at = state.active_tab.clone(); move || at.set(3) })
-        .shortcut(KeyCode::Digit5, { let at = state.active_tab.clone(); move || at.set(4) })
-        .shortcut(KeyCode::Digit6, { let at = state.active_tab.clone(); move || at.set(5) })
-        .shortcut(KeyCode::Digit7, { let at = state.active_tab.clone(); move || at.set(6) })
-        .shortcut(KeyCode::Digit8, { let at = state.active_tab.clone(); move || at.set(7) })
-        .shortcut(KeyCode::Digit9, { let at = state.active_tab.clone(); move || at.set(8) })
+        .shortcut(Shortcut::key_only(Key::Num1), "Tab 1", { let at = state.active_tab.clone(); move || at.set(0) })
+        .shortcut(Shortcut::key_only(Key::Num2), "Tab 2", { let at = state.active_tab.clone(); move || at.set(1) })
+        .shortcut(Shortcut::key_only(Key::Num3), "Tab 3", { let at = state.active_tab.clone(); move || at.set(2) })
+        .shortcut(Shortcut::key_only(Key::Num4), "Tab 4", { let at = state.active_tab.clone(); move || at.set(3) })
+        .shortcut(Shortcut::key_only(Key::Num5), "Tab 5", { let at = state.active_tab.clone(); move || at.set(4) })
+        .shortcut(Shortcut::key_only(Key::Num6), "Tab 6", { let at = state.active_tab.clone(); move || at.set(5) })
+        .shortcut(Shortcut::key_only(Key::Num7), "Tab 7", { let at = state.active_tab.clone(); move || at.set(6) })
+        .shortcut(Shortcut::key_only(Key::Num8), "Tab 8", { let at = state.active_tab.clone(); move || at.set(7) })
+        .shortcut(Shortcut::key_only(Key::Num9), "Tab 9", { let at = state.active_tab.clone(); move || at.set(8) })
         .build(move |cx| {
             let theme_idx = state.theme_index.get();
             let icons = widget_icons.get();
