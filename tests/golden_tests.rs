@@ -1398,6 +1398,51 @@ fn inspector_search() {
 }
 
 // =============================================================================
+// Shortcut Label Tests
+// =============================================================================
+
+const SHORTCUT_WIDTH: u32 = 400;
+const SHORTCUT_HEIGHT: u32 = 80;
+
+#[test]
+fn shortcut_labels() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(SHORTCUT_WIDTH, SHORTCUT_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::shortcut_labels();
+    let result = harness.render_and_compare("shortcut_labels", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'shortcut_labels': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn shortcut_overlay_panel() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(500, 400)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::shortcut_overlay_panel();
+    let result = harness.render_and_compare("shortcut_overlay_panel", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'shortcut_overlay_panel': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
 // Toolbar Tests
 // =============================================================================
 

@@ -589,13 +589,17 @@ lumina-ui integration:
 - [ ] Route-level API: `transition_group(old_view, new_view)` triggers matching
 - [ ] Demo: `examples/shared_transition_demo.rs` — card expanding into detail view
 
-### Phase 5.5: Keyboard Shortcut Display
+### Phase 5.5: Keyboard Shortcut Display ✅
+**Status**: Complete
 **Goal**: Discoverable keyboard shortcuts for power users.
 
-- [ ] `shortcut_label(key, modifiers)` — renders formatted shortcut text (⌘⇧K style)
-- [ ] Platform-aware rendering: Cmd on macOS, Ctrl on Windows/Linux
-- [ ] `ShortcutOverlay` — modal showing all registered shortcuts (triggered by `?` key)
-- [ ] Integration with `AppBuilder::shortcut()` registry for automatic discovery
+- [x] `shortcut_label(&Shortcut)` — renders Lumina's `Shortcut::display()` as themed inline view
+- [x] Platform-aware rendering: ⌘⇧K on macOS, Ctrl+Shift+K on Windows/Linux
+- [x] `shortcut_overlay(&ShortcutRegistry)` — dialog panel showing all registered shortcuts with action names
+- [x] `ShortcutTheme` on Theme trait (font size, text color, overlay dimensions)
+- [x] Golden image tests: 2 (inline labels, overlay panel)
+- [x] Unit tests: 5
+- [ ] Integration with `AppBuilder::shortcut()` registry for automatic discovery (deferred — requires AppBuilder refactor to store Shortcut instead of raw KeyCode)
 
 ### Phase 5.6: Tooltip Enhancements
 **Goal**: Rich tooltip content beyond plain text.

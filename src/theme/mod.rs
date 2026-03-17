@@ -2326,6 +2326,36 @@ impl Default for StatusBarTheme {
     }
 }
 
+/// Keyboard shortcut display theme configuration.
+#[derive(Debug, Clone)]
+pub struct ShortcutTheme {
+    /// Font size for shortcut labels.
+    pub font_size: f32,
+    /// Text color for shortcut labels (falls back to `ThemeColors::text_secondary`).
+    pub text_color: Option<Color>,
+    /// Width of the shortcut overlay panel.
+    pub overlay_width: f32,
+    /// Internal padding of the overlay panel.
+    pub overlay_padding: f32,
+    /// Height of each row in the overlay.
+    pub overlay_row_height: f32,
+    /// Gap between rows in the overlay.
+    pub overlay_row_gap: f32,
+}
+
+impl Default for ShortcutTheme {
+    fn default() -> Self {
+        Self {
+            font_size: 12.0,
+            text_color: None,
+            overlay_width: 360.0,
+            overlay_padding: 24.0,
+            overlay_row_height: 28.0,
+            overlay_row_gap: 2.0,
+        }
+    }
+}
+
 /// Breadcrumb navigation theme configuration.
 #[derive(Debug, Clone)]
 pub struct BreadcrumbTheme {
@@ -2486,6 +2516,11 @@ pub trait Theme {
     /// Get status bar theme configuration.
     fn status_bar(&self) -> StatusBarTheme {
         StatusBarTheme::default()
+    }
+
+    /// Get keyboard shortcut display theme configuration.
+    fn shortcut(&self) -> ShortcutTheme {
+        ShortcutTheme::default()
     }
 
     /// Get drag-and-drop theme configuration.

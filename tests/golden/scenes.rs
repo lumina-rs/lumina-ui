@@ -9,7 +9,8 @@ use lumina_ui::widgets::{
     button, color_picker, confirm_dialog, alert_dialog, draggable, drop_zone, icon, input_dialog,
     list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
     menu_separator, select_static, split_view, table, tabs_static, text_input,
-    toast, tree_view, badge, breadcrumb, chip, status_bar, toolbar,
+    toast, tree_view, badge, breadcrumb, chip, shortcut_label, shortcut_overlay,
+    status_bar, toolbar,
     BadgeVariant, ButtonVariant, IconSource, ListItem, SelectionState, SortDirection,
     TableColumn, TextFieldState, ToastVariant, ToolbarItem, TreeNode,
 };
@@ -1536,6 +1537,40 @@ pub fn drag_dark() -> View {
                 .padding(32.0)
                 .build()
         )
+}
+
+// =============================================================================
+// Shortcut Label Scenes
+// =============================================================================
+
+/// Row of shortcut labels.
+pub fn shortcut_labels() -> View {
+    use lumina::{Shortcut, Modifier, Key};
+    center_in_frame(
+        hstack([
+            shortcut_label(&Shortcut::save()).build(),
+            shortcut_label(&Shortcut::redo()).build(),
+            shortcut_label(&Shortcut::with_modifiers([Modifier::Primary, Modifier::Alt], Key::T)).build(),
+            shortcut_label(&Shortcut::key_only(Key::F5)).build(),
+        ]).gap(16.0).build()
+    )
+}
+
+/// Shortcut overlay panel with several entries.
+pub fn shortcut_overlay_panel() -> View {
+    use lumina::{Shortcut, ShortcutRegistry};
+    let mut registry = ShortcutRegistry::<String>::new();
+    registry.register(Shortcut::save(), "Save".into());
+    registry.register(Shortcut::open(), "Open".into());
+    registry.register(Shortcut::copy(), "Copy".into());
+    registry.register(Shortcut::paste(), "Paste".into());
+    registry.register(Shortcut::undo(), "Undo".into());
+    registry.register(Shortcut::redo(), "Redo".into());
+    registry.register(Shortcut::find(), "Find".into());
+
+    center_in_frame(
+        shortcut_overlay(&registry).build()
+    )
 }
 
 // =============================================================================
