@@ -84,11 +84,11 @@ pub use animation::{
 // Theming system
 pub mod theme;
 pub use theme::{
-    frosted_palette, obsidian_palette, system_font_family, tonal_surface,
+    frosted_palette, high_contrast_palette, obsidian_palette, system_font_family, tonal_surface,
     ButtonOrder, ControlPlacement, ControlShape, Density, ElevationStyle, FocusIndicatorStyle,
     InteractionFeedback, MotionProfile, ScrollOverscroll, SeparatorStyle, SpinnerStyle,
     DialogTheme, DragTheme, TextFieldVariant, TypeScale,
-    FrostedTheme, ObsidianTheme, ThemeContext,
+    FrostedTheme, HighContrastTheme, ObsidianTheme, ThemeContext,
 };
 #[cfg(feature = "overlays")]
 pub use theme::ContextMenuTheme;
@@ -259,7 +259,8 @@ pub mod prelude {
         // Animation
         Animated, AnimationGroup, GroupMode, Interpolate, Spring, Spring2D, Tween,
         // Theming
-        frosted_palette, obsidian_palette, FrostedTheme, ObsidianTheme, ThemeContext,
+        frosted_palette, high_contrast_palette, obsidian_palette,
+        FrostedTheme, HighContrastTheme, ObsidianTheme, ThemeContext,
         // View-based widgets
         button, Button, ButtonVariant,
         icon, icon_button, EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, WidgetIcons,

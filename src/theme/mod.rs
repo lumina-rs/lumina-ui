@@ -51,9 +51,11 @@
 //! ```
 
 mod frosted;
+mod high_contrast;
 mod obsidian;
 
 pub use frosted::{palette as frosted_palette, FrostedTheme};
+pub use high_contrast::{palette as high_contrast_palette, HighContrastTheme};
 pub use obsidian::{palette as obsidian_palette, ObsidianTheme};
 
 use std::rc::Rc;
@@ -167,6 +169,30 @@ impl ThemeContext {
     /// ```
     pub fn system() -> Self {
         Self::from_color_scheme(ColorScheme::detect())
+    }
+
+    /// Creates a high contrast theme context for maximum accessibility.
+    ///
+    /// Uses [`HighContrastTheme`] for both light and dark slots. This theme
+    /// meets WCAG AAA (7:1) contrast ratios, uses 2px+ borders, 3px focus
+    /// rings, and no transparency or blur effects.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// use lumina_ui::theme::ThemeContext;
+    ///
+    /// let ctx = ThemeContext::high_contrast();
+    /// ThemeContext::set_current(ctx);
+    /// ```
+    pub fn high_contrast() -> Self {
+        let hc = Rc::new(HighContrastTheme::new()) as Rc<dyn Theme>;
+        Self {
+            signal: Signal::new(hc.clone()),
+            light: hc.clone(),
+            dark: hc,
+            scheme: Signal::new(Some(ColorScheme::Light)),
+        }
     }
 
     /// Creates a theme context from an explicit color scheme.

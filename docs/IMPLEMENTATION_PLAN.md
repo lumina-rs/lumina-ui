@@ -514,11 +514,18 @@ lumina-ui integration: **✅ Complete**
 ### Phase 5.1: High Contrast Theme (WCAG AAA)
 **Goal**: Fully accessible theme for users with low vision.
 
-- [ ] `HighContrastTheme` — 7:1 contrast ratios (WCAG AAA), thicker borders (2px minimum), no transparency/blur
-- [ ] All widget sub-themes tuned: bold focus rings (3px), high-contrast selection, visible disabled states
+- [x] `HighContrastTheme` — 7:1 contrast ratios (WCAG AAA), thicker borders (2px minimum), no transparency/blur
+- [x] All widget sub-themes tuned: bold focus rings (3px), high-contrast selection, visible disabled states
+- [x] `ThemeContext::high_contrast()` convenience constructor
 - [ ] Forced-color-mode detection: `ColorScheme::HighContrast` variant, `ThemeContext::from_color_scheme()` support
-- [ ] Golden image tests for all widget categories in high contrast
-- [ ] Demo: `examples/high_contrast_demo.rs`
+- [x] Golden image tests for all widget categories in high contrast (7 scenes: buttons, form controls, inputs, tabs/progress, panel, menu, dialog)
+- [ ] Demo: `examples/high_contrast_demo.rs` (deferred — golden images sufficient for now)
+
+**Lumina prerequisite (deferred):** `ColorScheme` in Lumina currently only has `Light` and `Dark` variants. A full high-contrast story requires:
+- `ColorScheme::HighContrastLight` and `ColorScheme::HighContrastDark` variants added to Lumina's `ColorScheme` enum (in `src/platform/mod.rs`, `src/platform/desktop/preferences.rs`, `src/web/preferences.rs`)
+- OS-level detection: `prefers-contrast: more` on web (CSS media query), `SystemParametersInfo(SPI_GETHIGHCONTRAST)` on Windows, `NSWorkspace.accessibilityDisplayShouldIncreaseContrast` on macOS
+- `ThemeContext::from_color_scheme()` extended to handle the new variants with a `HighContrastTheme` (light) and a future `HighContrastDarkTheme` (dark) pair
+- A dark variant of `HighContrastTheme` (e.g., `HighContrastDarkTheme` — white/yellow text on black background, Windows High Contrast Black style)
 
 ### Phase 5.2: Shadow & Elevation Presets
 **Goal**: Standardized shadow levels for consistent depth across widgets.
