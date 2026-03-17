@@ -84,13 +84,9 @@ app("Editor")
 
 ---
 
-## 7. Background Tasks & Async Integration
+## 7. Background Tasks & Async Integration ✓
 
-**Problem.** Lumina's `Signal<T>` is `Rc<Cell<T>>` — not `Send`. You can't update a signal from a background thread. Apps that do network requests, file I/O, or any off-main-thread work have no built-in way to post results back to the UI.
-
-Making signals thread-safe (`Arc<Mutex<T>>`) would add atomic overhead to every clone/get/set — including the 95% that never leave the main thread — and would still require a cross-thread wake mechanism inside the signal implementation to schedule rebuilds. The complexity isn't justified when the thread boundary can be handled explicitly.
-
-Instead, AppBuilder provides a main-thread callback channel: background threads send closures that run on the main thread, where signal updates are safe and rebuilds trigger naturally.
+**Done.** `cx.main_thread_sender()` returns a cloneable `MainThreadSender` that background threads use to post `FnOnce()` closures back to the main thread. Closures are drained each frame before the rebuild check.
 
 ### API
 
@@ -186,19 +182,17 @@ This would require bundling an async runtime (tokio or smol, ~300KB compiled) an
 
 ## Implementation Order
 
-Recommended priority based on how many real apps each feature unblocks:
+All features implemented:
 
-| Priority | Feature | Effort | Impact |
-|----------|---------|--------|--------|
-| 1 | **Modifier-aware shortcuts** (§1) | Medium (API change + 40 callsites) | Every app with Cmd+key shortcuts |
-| 2 | **Close interception** (§2) | Small | Every app with unsaved state |
-| 3 | **File drop** (§3) | Small | Design tools, editors, import workflows |
-| 4 | **Background tasks** (§7) | Small | Any app with network/IO |
-| 5 | **Window state** (§5) | Small | Professional apps that start maximized |
-| 6 | **Window event hook** (§4) | Small | Escape hatch for edge cases |
-| 7 | **Custom background** (§6) | Small | Canvas-based tools |
-
-Sections 2–7 are all non-breaking and independent — they can ship as individual commits. Section 1 is the only breaking change and should be coordinated with the example migration.
+| Priority | Feature | Status |
+|----------|---------|--------|
+| 1 | **Modifier-aware shortcuts** (§1) | ✓ |
+| 2 | **Close interception** (§2) | ✓ |
+| 3 | **File drop** (§3) | ✓ |
+| 4 | **Background tasks** (§7) | ✓ |
+| 5 | **Window state** (§5) | ✓ |
+| 6 | **Window event hook** (§4) | ✓ |
+| 7 | **Custom background** (§6) | ✓ |
 
 ---
 

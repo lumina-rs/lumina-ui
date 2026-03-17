@@ -97,7 +97,7 @@ pub use theme::ContextMenuTheme;
 #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
 mod app;
 #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
-pub use app::{app, AppBuilder, AppContext, FileDropEvent, SetupContext};
+pub use app::{app, AppBuilder, AppContext, FileDropEvent, MainThreadSender, SetupContext};
 
 // Layout helpers
 pub mod layout;

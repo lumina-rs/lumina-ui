@@ -37,6 +37,29 @@ use winit::window::Window;
 use crate::overlay::StandardResolver;
 use crate::theme::ThemeContext;
 
+/// A cloneable, `Send` handle for posting closures to the main thread.
+///
+/// Background threads can use this to safely update signals after completing
+/// async work. Closures sent through this channel run on the main thread
+/// during the next frame, where signal updates are safe.
+///
+/// Obtained via [`AppContext::main_thread_sender()`].
+#[derive(Clone)]
+pub struct MainThreadSender {
+    tx: std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>,
+}
+
+impl MainThreadSender {
+    /// Sends a closure to be executed on the main thread.
+    ///
+    /// The closure runs during the next frame's `RedrawRequested` handling,
+    /// before the rebuild check. Signal updates inside the closure trigger
+    /// rebuilds naturally.
+    pub fn send(&self, f: impl FnOnce() + Send + 'static) {
+        let _ = self.tx.send(Box::new(f));
+    }
+}
+
 /// An OS-level file drag-and-drop event.
 ///
 /// Winit sends one event per file, so multi-file drops produce
@@ -78,6 +101,7 @@ pub struct AppContext {
     window: Arc<Window>,
     start_time: Instant,
     shortcut_registry: Rc<ShortcutRegistry<String>>,
+    main_thread_sender: MainThreadSender,
 }
 
 impl AppContext {
@@ -94,6 +118,24 @@ impl AppContext {
     /// Returns the shortcut registry for use with [`shortcut_overlay()`](crate::shortcut_overlay).
     pub fn shortcuts(&self) -> &ShortcutRegistry<String> {
         &self.shortcut_registry
+    }
+
+    /// Returns a sender for posting closures to the main thread.
+    ///
+    /// Use this to safely update signals from background threads.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// let sender = cx.main_thread_sender();
+    /// let data = data_signal.clone();
+    /// std::thread::spawn(move || {
+    ///     let result = expensive_work();
+    ///     sender.send(move || data.set(result));
+    /// });
+    /// ```
+    pub fn main_thread_sender(&self) -> MainThreadSender {
+        self.main_thread_sender.clone()
     }
 }
 
@@ -385,6 +427,10 @@ impl AppBuilder {
         let event_loop = EventLoop::new().expect("Failed to create event loop");
         event_loop.set_control_flow(ControlFlow::Poll);
 
+        // Main-thread callback channel for background tasks
+        let (main_tx, main_rx) = std::sync::mpsc::channel();
+        let main_thread_sender = MainThreadSender { tx: main_tx };
+
         // Build display-only registry for shortcut_overlay()
         let shortcut_registry = Rc::new({
             let mut reg = ShortcutRegistry::new();
@@ -423,6 +469,8 @@ impl AppBuilder {
             start_time: Instant::now(),
             pending_view: Rc::new(RefCell::new(None)),
             needs_rebuild: Rc::new(Cell::new(false)),
+            main_thread_sender,
+            main_thread_rx: main_rx,
             _build_effect: None,
             #[cfg(feature = "devtools")]
             devtools: None,
@@ -493,6 +541,8 @@ struct RunnerState {
     // (e.g. dark_mode) triggered set_root().
     pending_view: Rc<RefCell<Option<View>>>,
     needs_rebuild: Rc<Cell<bool>>,
+    main_thread_sender: MainThreadSender,
+    main_thread_rx: std::sync::mpsc::Receiver<Box<dyn FnOnce() + Send>>,
     _build_effect: Option<Effect>,
 
     #[cfg(feature = "devtools")]
@@ -524,6 +574,7 @@ impl RunnerState {
         let window = self.window.clone().unwrap();
         let start_time = self.start_time;
         let shortcut_registry = self.shortcut_registry.clone();
+        let main_thread_sender = self.main_thread_sender.clone();
 
         self._build_effect = Some(Effect::new(move || {
             crate::reset_build_ids();
@@ -531,6 +582,7 @@ impl RunnerState {
                 window: window.clone(),
                 start_time,
                 shortcut_registry: shortcut_registry.clone(),
+                main_thread_sender: main_thread_sender.clone(),
             };
             let view = (build_fn.borrow_mut())(&cx);
             *pending_view.borrow_mut() = Some(view);
@@ -710,6 +762,11 @@ impl winit::application::ApplicationHandler for RunnerState {
             }
 
             WindowEvent::RedrawRequested => {
+                // Drain main-thread callback channel (background task results)
+                while let Ok(f) = self.main_thread_rx.try_recv() {
+                    f();
+                }
+
                 if self.needs_rebuild.get() {
                     self.needs_rebuild.set(false);
                     self.apply_pending_view();
