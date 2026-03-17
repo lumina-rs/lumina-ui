@@ -364,7 +364,7 @@ pub fn build_toast_panel(
         trigger_label, buttons,
     ];
 
-    if let Some(variant) = toast_shown.get_untracked() {
+    if let Some(variant) = toast_shown.get() {
         let msg = match variant {
             ToastVariant::Info => "This is an info notification",
             ToastVariant::Success => "Operation completed!",
@@ -411,7 +411,7 @@ pub fn build_tree_panel(
         .build();
 
     let nodes = sample_tree();
-    let selected = tree_selected.get_untracked();
+    let selected = tree_selected.get();
 
     let mut tree_builder = tree_view(&nodes, {
         let text_color = tc.text;
@@ -471,7 +471,7 @@ pub fn build_color_picker_panel(
         .color(tc.text_secondary)
         .build();
 
-    let hsv = picker_hsv.get_untracked();
+    let hsv = picker_hsv.get();
     let current_color = hsv.to_color();
 
     let picker = color_picker(current_color)
@@ -744,7 +744,7 @@ pub fn build_form_controls_panel(
         .color(tc.text)
         .build();
 
-    let pv = progress_value.get_untracked();
+    let pv = progress_value.get();
     let bar_65 = progress_bar(pv).theme(theme).build();
     let bar_full = progress_bar(1.0).label("Complete").theme(theme).build();
     let bar_empty = progress_bar(0.0).label("Not started").theme(theme).build();
@@ -896,8 +896,8 @@ pub fn build_table_panel(
         vec!["Jack Rao".into(), "Engineer".into(), "Data".into(), "Active".into()],
     ];
 
-    let sort_col = table_sort_col.get_untracked();
-    let sort_dir = table_sort_dir.get_untracked();
+    let sort_col = table_sort_col.get();
+    let sort_dir = table_sort_dir.get();
 
     if let (Some(col), Some(dir)) = (sort_col, sort_dir) {
         if col < columns.len() {
@@ -943,7 +943,7 @@ pub fn build_table_panel(
             .overflow(lumina::Overflow::Hidden))
         .child(tbl.build());
 
-    let sel_count = table_selection.get_untracked().selected.len();
+    let sel_count = table_selection.get().selected.len();
     let hint_text = if sel_count > 0 {
         format!("{} row{} selected. Click to select, Shift+click for range, Cmd+click to toggle.",
             sel_count, if sel_count == 1 { "" } else { "s" })
@@ -1188,7 +1188,7 @@ pub fn scene(
     ));
 
     let tc = theme.colors();
-    let tab = state.active_tab.get_untracked();
+    let tab = state.active_tab.get();
 
     // Header
     let title = label("Lumina UI Widgets Demo")

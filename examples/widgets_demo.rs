@@ -72,7 +72,7 @@ fn main() {
         .shortcut(KeyCode::Digit8, { let at = state.active_tab.clone(); move || at.set(7) })
         .shortcut(KeyCode::Digit9, { let at = state.active_tab.clone(); move || at.set(8) })
         .build(move |cx| {
-            let theme_idx = state.theme_index.get_untracked();
+            let theme_idx = state.theme_index.get();
             let icons = widget_icons.get();
             lumina_ui::example_scenes::widgets_demo::scene(&state, theme_idx, icons, cx.elapsed())
         })
