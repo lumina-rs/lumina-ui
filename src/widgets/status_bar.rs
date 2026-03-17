@@ -1,0 +1,230 @@
+//! Status bar widget — bottom bar with left, center, and right sections.
+//!
+//! # Example
+//!
+//! ```ignore
+//! use lumina_ui::widgets::status_bar;
+//! use lumina::View;
+//!
+//! let view = status_bar()
+//!     .left(vec![View::new().text("Ready")])
+//!     .center(vec![View::new().text("Line 42, Col 8")])
+//!     .right(vec![View::new().text("UTF-8")])
+//!     .build();
+//! ```
+
+use lumina::{AlignItems, Color, JustifyContent, Style, View};
+
+#[cfg(feature = "a11y")]
+use lumina::Role;
+
+use crate::theme::{Theme, ThemeContext};
+
+pub use crate::theme::StatusBarTheme;
+
+// =============================================================================
+// Theme Data
+// =============================================================================
+
+#[derive(Debug, Clone)]
+struct StatusBarThemeData {
+    background: Color,
+    text_color: Color,
+    border_color: Color,
+    border_width: f32,
+    height: f32,
+    padding_horizontal: f32,
+    font_size: f32,
+    font_family: String,
+    item_gap: f32,
+}
+
+impl StatusBarThemeData {
+    fn from_theme(theme: &dyn Theme) -> Self {
+        let colors = theme.colors();
+        let sb = theme.status_bar();
+
+        Self {
+            background: sb.background.unwrap_or(colors.surface),
+            text_color: sb.text_color.unwrap_or(colors.text_secondary),
+            border_color: sb.border_color.unwrap_or(colors.border),
+            border_width: sb.border_width,
+            height: sb.height,
+            padding_horizontal: sb.padding_horizontal,
+            font_size: sb.font_size,
+            font_family: theme.font_family().to_string(),
+            item_gap: sb.item_gap,
+        }
+    }
+}
+
+// =============================================================================
+// Status Bar Builder
+// =============================================================================
+
+/// Builder for the status bar widget.
+pub struct StatusBar {
+    left: Vec<View>,
+    center: Vec<View>,
+    right: Vec<View>,
+    colors: StatusBarThemeData,
+}
+
+impl StatusBar {
+    fn new() -> Self {
+        let default_theme = ThemeContext::current_theme();
+        Self {
+            left: Vec::new(),
+            center: Vec::new(),
+            right: Vec::new(),
+            colors: StatusBarThemeData::from_theme(&*default_theme),
+        }
+    }
+
+    /// Sets the left-aligned content.
+    pub fn left(mut self, views: Vec<View>) -> Self {
+        self.left = views;
+        self
+    }
+
+    /// Sets the center-aligned content.
+    pub fn center(mut self, views: Vec<View>) -> Self {
+        self.center = views;
+        self
+    }
+
+    /// Sets the right-aligned content.
+    pub fn right(mut self, views: Vec<View>) -> Self {
+        self.right = views;
+        self
+    }
+
+    /// Uses a specific theme.
+    pub fn theme(mut self, theme: &dyn Theme) -> Self {
+        self.colors = StatusBarThemeData::from_theme(theme);
+        self
+    }
+
+    /// Uses the dark theme from the ambient context.
+    pub fn dark(mut self) -> Self {
+        self.colors = StatusBarThemeData::from_theme(&*ThemeContext::current_dark());
+        self
+    }
+
+    /// Builds the status bar view.
+    pub fn build(self) -> View {
+        let tc = &self.colors;
+
+        // Apply default text styling to child views
+        let style_children = |views: Vec<View>| -> Vec<View> {
+            views.into_iter().map(|v| {
+                v.font_size(tc.font_size)
+                    .font_family(&tc.font_family)
+                    .text_color(tc.text_color)
+            }).collect()
+        };
+
+        // Left section
+        let left_section = View::new()
+            .style(
+                Style::new()
+                    .row()
+                    .align(AlignItems::Center)
+                    .gap(tc.item_gap)
+                    .flex_grow(1.0),
+            )
+            .children(style_children(self.left));
+
+        // Center section
+        let center_section = View::new()
+            .style(
+                Style::new()
+                    .row()
+                    .align(AlignItems::Center)
+                    .justify(JustifyContent::Center)
+                    .gap(tc.item_gap),
+            )
+            .children(style_children(self.center));
+
+        // Right section
+        let right_section = View::new()
+            .style(
+                Style::new()
+                    .row()
+                    .align(AlignItems::Center)
+                    .justify(JustifyContent::End)
+                    .gap(tc.item_gap)
+                    .flex_grow(1.0),
+            )
+            .children(style_children(self.right));
+
+        let bar_style = Style::new()
+            .row()
+            .align(AlignItems::Center)
+            .height(tc.height)
+            .padding_left(tc.padding_horizontal)
+            .padding_right(tc.padding_horizontal)
+            .gap(tc.item_gap)
+            .background(tc.background)
+            .border_top(tc.border_width, tc.border_color);
+
+        let mut bar = View::new()
+            .style(bar_style)
+            .children(vec![left_section, center_section, right_section]);
+
+        #[cfg(feature = "a11y")]
+        {
+            bar = bar.role(Role::Navigation).label("Status bar");
+        }
+
+        bar
+    }
+}
+
+// =============================================================================
+// Public API
+// =============================================================================
+
+/// Creates a status bar.
+///
+/// # Example
+///
+/// ```ignore
+/// status_bar()
+///     .left(vec![View::new().text("Ready")])
+///     .right(vec![View::new().text("UTF-8")])
+///     .build()
+/// ```
+pub fn status_bar() -> StatusBar {
+    StatusBar::new()
+}
+
+// =============================================================================
+// Tests
+// =============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_bar_empty() {
+        let _view = status_bar().build();
+    }
+
+    #[test]
+    fn status_bar_with_sections() {
+        let _view = status_bar()
+            .left(vec![View::new().text("Ready")])
+            .center(vec![View::new().text("Line 1")])
+            .right(vec![View::new().text("UTF-8")])
+            .build();
+    }
+
+    #[test]
+    fn status_bar_left_only() {
+        let _view = status_bar()
+            .left(vec![View::new().text("Status")])
+            .build();
+    }
+}

@@ -538,28 +538,41 @@ lumina-ui integration: **✅ Complete**
 - [x] Normalized hardcoded shadow offsets in menu and toast (was `[0.0, 4.0]`, now computed from softness)
 - [ ] `Style::shadow_level(ShadowLevel)` convenience method on Lumina's Style (deferred — requires Lumina change)
 
-### Phase 5.3: Application Shell Widgets
+### Phase 5.3: Application Shell Widgets ✅
+**Status**: Complete
 **Goal**: Widgets for application-level chrome that most desktop/web apps need.
 
-**Toolbar:**
-- [ ] `toolbar(items)` — horizontal bar with icon buttons, separators, and overflow menu
-- [ ] Builder: `.separator()`, `.spacer()`, `.overflow_menu(items)`
-- [ ] Theme support: `ToolbarTheme` (background, height, separator color, item gap)
+**Toolbar: ✅**
+- [x] `toolbar(items)` — horizontal bar with icon buttons (`IconSource::Texture`), text buttons, separators, spacers
+- [x] `ToolbarItem::icon(source, label, on_click)`, `ToolbarItem::text(label, on_click)`, `Separator`, `Spacer`
+- [x] Bottom border via `Style::border_bottom()`, disabled state support
+- [x] Theme support: `ToolbarTheme` (background, height, icon size, separator color, item gap)
+- [x] Golden image test with real SVG icons from `WidgetIcons`
+- [x] Unit tests: 5
 
-**Breadcrumb:**
-- [ ] `breadcrumb(segments)` — clickable path trail with separator glyphs
-- [ ] Builder: `.separator(str)`, `.on_navigate(fn(index))`, `.truncate(max_visible)`
-- [ ] Accessibility: `Role::Navigation` with `Role::Link` items
+**Breadcrumb: ✅**
+- [x] `breadcrumb(segments)` — clickable path trail with separator glyphs
+- [x] Builder: `.separator(str)`, `.on_navigate(fn(index))`, `.truncate(max_visible)`
+- [x] Truncation: first segment + "…" + tail segments
+- [x] Accessibility: `Role::Navigation` with `Role::Link` items
+- [x] Golden image tests: 2 (basic, truncated)
+- [x] Unit tests: 5
 
-**Status Bar:**
-- [ ] `status_bar(items)` — bottom bar with left/center/right sections
-- [ ] Builder: `.left(views)`, `.center(views)`, `.right(views)`
-- [ ] Theme support: `StatusBarTheme` (background, text color, height, border)
+**Status Bar: ✅**
+- [x] `status_bar()` — bottom bar with left/center/right sections
+- [x] Builder: `.left(views)`, `.center(views)`, `.right(views)`
+- [x] Top border, three-column flex layout
+- [x] Theme support: `StatusBarTheme` (background, text color, height, border)
+- [x] Golden image test: 1
+- [x] Unit tests: 3
 
-**Badge / Chip:**
-- [ ] `badge(text)` — small inline label (notification count, status tag)
-- [ ] Builder: `.variant(Info|Success|Warning|Error)`, `.removable(on_remove)`
-- [ ] `chip(label)` — interactive tag for filters/selections, `.selected(bool)`, `.on_click()`
+**Badge / Chip: ✅**
+- [x] `badge(text)` — small inline pill label (notification count, status tag)
+- [x] Builder: `.variant(Default|Info|Success|Warning|Error)`, `.theme()`, `.dark()`
+- [x] `chip(label)` — interactive tag for filters/selections, `.selected(bool)`, `.on_click()`, `.removable(on_remove)`
+- [x] Theme support: `BadgeTheme` (badge + chip sizing, shared struct)
+- [x] Golden image tests: 2 (badge variants, chip states)
+- [x] Unit tests: 6
 
 ### Phase 5.4: Shared Element Transitions
 **Goal**: Hero animations that morph a widget between two states or positions.

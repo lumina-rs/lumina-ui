@@ -74,6 +74,9 @@ mod toggle;
 mod tree_view;
 mod dialog;
 mod badge;
+mod breadcrumb;
+mod status_bar;
+mod toolbar;
 pub mod drag;
 pub mod validation;
 
@@ -99,6 +102,9 @@ pub use number_input::{number_input, NumberInput};
 pub use tree_view::{tree_view, TreeNode, TreeView};
 pub use dialog::{confirm_dialog, alert_dialog, input_dialog, Dialog};
 pub use badge::{badge, chip, Badge, BadgeVariant, Chip};
+pub use breadcrumb::{breadcrumb, Breadcrumb};
+pub use status_bar::{status_bar, StatusBar};
+pub use toolbar::{toolbar, Toolbar, ToolbarItem};
 pub use drag::{draggable, drop_zone, drag_preview, Draggable, DropZone, DragPreview};
 pub use menu::{menu, menu_item, menu_section, menu_separator, Menu, MenuBarItem, MenuEntry, MenuItem};
 #[cfg(feature = "overlays")]

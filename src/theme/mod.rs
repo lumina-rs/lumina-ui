@@ -2239,6 +2239,114 @@ impl Default for BadgeTheme {
     }
 }
 
+/// Toolbar widget theme configuration.
+#[derive(Debug, Clone)]
+pub struct ToolbarTheme {
+    /// Toolbar height.
+    pub height: f32,
+    /// Background color (falls back to `ThemeColors::surface`).
+    pub background: Option<Color>,
+    /// Bottom border width.
+    pub border_width: f32,
+    /// Bottom border color (falls back to `ThemeColors::border`).
+    pub border_color: Option<Color>,
+    /// Gap between items.
+    pub item_gap: f32,
+    /// Horizontal padding of the bar.
+    pub padding_horizontal: f32,
+    /// Separator line color (falls back to `ThemeColors::divider`).
+    pub separator_color: Option<Color>,
+    /// Separator line width.
+    pub separator_width: f32,
+    /// Vertical margin above/below separator.
+    pub separator_margin: f32,
+    /// Icon size for icon buttons.
+    pub icon_size: f32,
+    /// Font size for text-only buttons.
+    pub font_size: f32,
+    /// Horizontal padding inside each text button.
+    pub item_padding: f32,
+    /// Corner radius for button hover highlight.
+    pub item_radius: f32,
+}
+
+impl Default for ToolbarTheme {
+    fn default() -> Self {
+        Self {
+            height: 40.0,
+            background: None,
+            border_width: 1.0,
+            border_color: None,
+            item_gap: 2.0,
+            padding_horizontal: 8.0,
+            separator_color: None,
+            separator_width: 1.0,
+            separator_margin: 8.0,
+            icon_size: 18.0,
+            font_size: 13.0,
+            item_padding: 8.0,
+            item_radius: 4.0,
+        }
+    }
+}
+
+/// Status bar widget theme configuration.
+#[derive(Debug, Clone)]
+pub struct StatusBarTheme {
+    /// Bar height.
+    pub height: f32,
+    /// Background color (falls back to `ThemeColors::surface`).
+    pub background: Option<Color>,
+    /// Top border width.
+    pub border_width: f32,
+    /// Top border color (falls back to `ThemeColors::border`).
+    pub border_color: Option<Color>,
+    /// Text color (falls back to `ThemeColors::text_secondary`).
+    pub text_color: Option<Color>,
+    /// Horizontal padding.
+    pub padding_horizontal: f32,
+    /// Font size.
+    pub font_size: f32,
+    /// Gap between items in a section.
+    pub item_gap: f32,
+}
+
+impl Default for StatusBarTheme {
+    fn default() -> Self {
+        Self {
+            height: 24.0,
+            background: None,
+            border_width: 1.0,
+            border_color: None,
+            text_color: None,
+            padding_horizontal: 8.0,
+            font_size: 12.0,
+            item_gap: 12.0,
+        }
+    }
+}
+
+/// Breadcrumb navigation theme configuration.
+#[derive(Debug, Clone)]
+pub struct BreadcrumbTheme {
+    /// Font size.
+    pub font_size: f32,
+    /// Separator glyph between segments.
+    pub separator: String,
+    /// Gap between segments and separators.
+    pub gap: f32,
+}
+
+impl Default for BreadcrumbTheme {
+    fn default() -> Self {
+        Self {
+            font_size: 13.0,
+            separator: "/".to_string(),
+            gap: 2.0,
+        }
+    }
+}
+
 /// Metrics for small icon buttons (close, clear, disclosure chevrons).
 ///
 /// Used for inline action buttons that display a single glyph rather than text.
@@ -2363,6 +2471,21 @@ pub trait Theme {
     /// Get badge/chip theme configuration.
     fn badge(&self) -> BadgeTheme {
         BadgeTheme::default()
+    }
+
+    /// Get toolbar theme configuration.
+    fn toolbar(&self) -> ToolbarTheme {
+        ToolbarTheme::default()
+    }
+
+    /// Get breadcrumb theme configuration.
+    fn breadcrumb(&self) -> BreadcrumbTheme {
+        BreadcrumbTheme::default()
+    }
+
+    /// Get status bar theme configuration.
+    fn status_bar(&self) -> StatusBarTheme {
+        StatusBarTheme::default()
     }
 
     /// Get drag-and-drop theme configuration.

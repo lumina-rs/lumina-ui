@@ -1,0 +1,279 @@
+//! Breadcrumb navigation — clickable path trail with separator glyphs.
+//!
+//! # Example
+//!
+//! ```ignore
+//! use lumina_ui::widgets::breadcrumb;
+//!
+//! let view = breadcrumb(&["Home", "Documents", "Reports"])
+//!     .on_navigate(|index| println!("Navigate to segment {index}"))
+//!     .build();
+//! ```
+
+use lumina::{AlignItems, Color, CursorStyle, Style, View};
+
+#[cfg(feature = "a11y")]
+use lumina::Role;
+
+use crate::theme::{Theme, ThemeContext};
+
+pub use crate::theme::BreadcrumbTheme;
+
+// =============================================================================
+// Theme Data
+// =============================================================================
+
+#[derive(Debug, Clone)]
+struct BreadcrumbThemeData {
+    font_size: f32,
+    font_family: String,
+    text_color: Color,
+    active_color: Color,
+    separator_color: Color,
+    hover_color: Color,
+    separator: String,
+    gap: f32,
+}
+
+impl BreadcrumbThemeData {
+    fn from_theme(theme: &dyn Theme) -> Self {
+        let colors = theme.colors();
+        let bt = theme.breadcrumb();
+
+        Self {
+            font_size: bt.font_size,
+            font_family: theme.font_family().to_string(),
+            text_color: colors.primary,
+            active_color: colors.text,
+            separator_color: colors.text_secondary,
+            hover_color: colors.hover_overlay,
+            separator: bt.separator.clone(),
+            gap: bt.gap,
+        }
+    }
+}
+
+// =============================================================================
+// Breadcrumb Builder
+// =============================================================================
+
+/// Builder for the breadcrumb widget.
+pub struct Breadcrumb {
+    segments: Vec<String>,
+    on_navigate: Option<Box<dyn Fn(usize) + 'static>>,
+    max_visible: Option<usize>,
+    colors: BreadcrumbThemeData,
+}
+
+impl Breadcrumb {
+    fn new(segments: &[impl AsRef<str>]) -> Self {
+        let default_theme = ThemeContext::current_theme();
+        Self {
+            segments: segments.iter().map(|s| s.as_ref().to_string()).collect(),
+            on_navigate: None,
+            max_visible: None,
+            colors: BreadcrumbThemeData::from_theme(&*default_theme),
+        }
+    }
+
+    /// Sets the navigation callback, called with the segment index when clicked.
+    pub fn on_navigate(mut self, f: impl Fn(usize) + 'static) -> Self {
+        self.on_navigate = Some(Box::new(f));
+        self
+    }
+
+    /// Limits the number of visible segments. Middle segments are replaced with "…".
+    pub fn truncate(mut self, max_visible: usize) -> Self {
+        self.max_visible = Some(max_visible);
+        self
+    }
+
+    /// Sets the separator string (default: "/").
+    pub fn separator(mut self, sep: impl Into<String>) -> Self {
+        self.colors.separator = sep.into();
+        self
+    }
+
+    /// Uses a specific theme.
+    pub fn theme(mut self, theme: &dyn Theme) -> Self {
+        self.colors = BreadcrumbThemeData::from_theme(theme);
+        self
+    }
+
+    /// Uses the dark theme from the ambient context.
+    pub fn dark(mut self) -> Self {
+        self.colors = BreadcrumbThemeData::from_theme(&*ThemeContext::current_dark());
+        self
+    }
+
+    /// Builds the breadcrumb view.
+    pub fn build(self) -> View {
+        let segments = self.apply_truncation();
+        let tc = self.colors;
+        let on_navigate = self.on_navigate.map(std::rc::Rc::new);
+        let last_idx = segments.len().saturating_sub(1);
+
+        let mut children = Vec::new();
+
+        for (i, (label, original_index)) in segments.iter().enumerate() {
+            // Separator before non-first segments
+            if i > 0 {
+                children.push(
+                    View::new()
+                        .text(&tc.separator)
+                        .font_size(tc.font_size)
+                        .font_family(&tc.font_family)
+                        .text_color(tc.separator_color)
+                        .style(Style::new().pointer_events(false)),
+                );
+            }
+
+            let is_last = i == last_idx;
+            let is_ellipsis = label == "\u{2026}"; // …
+
+            let text_color = if is_last {
+                tc.active_color
+            } else {
+                tc.text_color
+            };
+
+            let mut segment_style = Style::new()
+                .padding_left(4.0)
+                .padding_right(4.0)
+                .corner_radius(3.0);
+
+            if !is_last && !is_ellipsis {
+                segment_style = segment_style.cursor(CursorStyle::Pointer);
+            }
+
+            let mut segment_view = View::new()
+                .style(segment_style)
+                .text(label)
+                .font_size(tc.font_size)
+                .font_family(&tc.font_family)
+                .text_color(text_color);
+
+            if !is_last && !is_ellipsis {
+                segment_view = segment_view.hover_style(
+                    lumina::StyleOverride::new().background(tc.hover_color),
+                );
+
+                if let Some(ref nav) = on_navigate {
+                    let nav = nav.clone();
+                    let idx = *original_index;
+                    segment_view = segment_view.on_click(move || {
+                        nav(idx);
+                    });
+                }
+
+                #[cfg(feature = "a11y")]
+                {
+                    segment_view = segment_view.role(Role::Link).label(label);
+                }
+            }
+
+            children.push(segment_view);
+        }
+
+        let row_style = Style::new()
+            .row()
+            .align(AlignItems::Center)
+            .gap(tc.gap);
+
+        let mut view = View::new()
+            .style(row_style)
+            .children(children);
+
+        #[cfg(feature = "a11y")]
+        {
+            view = view.role(Role::Navigation).label("Breadcrumb");
+        }
+
+        view
+    }
+
+    /// Returns (label, original_index) pairs, applying truncation if needed.
+    fn apply_truncation(&self) -> Vec<(String, usize)> {
+        let segments = &self.segments;
+
+        if let Some(max) = self.max_visible {
+            if segments.len() > max && max >= 3 {
+                // Show first, ellipsis, then last (max-2) segments
+                let tail_count = max - 2;
+                let tail_start = segments.len() - tail_count;
+
+                let mut result = vec![(segments[0].clone(), 0)];
+                result.push(("\u{2026}".to_string(), 0)); // …
+                for i in tail_start..segments.len() {
+                    result.push((segments[i].clone(), i));
+                }
+                return result;
+            }
+        }
+
+        segments.iter().enumerate().map(|(i, s)| (s.clone(), i)).collect()
+    }
+}
+
+// =============================================================================
+// Public API
+// =============================================================================
+
+/// Creates a breadcrumb navigation trail.
+///
+/// # Example
+///
+/// ```ignore
+/// breadcrumb(&["Home", "Documents", "Reports"])
+///     .on_navigate(|index| println!("Clicked segment {index}"))
+///     .build()
+/// ```
+pub fn breadcrumb(segments: &[impl AsRef<str>]) -> Breadcrumb {
+    Breadcrumb::new(segments)
+}
+
+// =============================================================================
+// Tests
+// =============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn breadcrumb_creates() {
+        let _view = breadcrumb(&["Home", "Docs"]).build();
+    }
+
+    #[test]
+    fn breadcrumb_with_navigate() {
+        let clicked = std::cell::Cell::new(usize::MAX);
+        let _view = breadcrumb(&["A", "B", "C"])
+            .on_navigate(move |i| clicked.set(i))
+            .build();
+    }
+
+    #[test]
+    fn breadcrumb_truncation() {
+        let bc = Breadcrumb::new(&["A", "B", "C", "D", "E"]);
+        let bc = bc.truncate(3);
+        let segments = bc.apply_truncation();
+        assert_eq!(segments.len(), 3);
+        assert_eq!(segments[0].0, "A");
+        assert_eq!(segments[1].0, "\u{2026}");
+        assert_eq!(segments[2].0, "E");
+    }
+
+    #[test]
+    fn breadcrumb_no_truncation_when_short() {
+        let bc = Breadcrumb::new(&["A", "B"]);
+        let bc = bc.truncate(5);
+        let segments = bc.apply_truncation();
+        assert_eq!(segments.len(), 2);
+    }
+
+    #[test]
+    fn breadcrumb_custom_separator() {
+        let _view = breadcrumb(&["A", "B"]).separator(">").build();
+    }
+}

@@ -1,0 +1,393 @@
+//! Toolbar widget — horizontal bar with icon buttons, separators, and spacers.
+//!
+//! Unlike a menu bar (text labels → dropdown menus), a toolbar provides
+//! direct-action icon buttons for common operations (save, undo, bold, etc.).
+//!
+//! # Example
+//!
+//! ```ignore
+//! use lumina_ui::widgets::{toolbar, ToolbarItem, IconSource};
+//!
+//! let view = toolbar(vec![
+//!     ToolbarItem::icon(IconSource::Glyph('📄'), "New", || {}),
+//!     ToolbarItem::icon(IconSource::Glyph('📂'), "Open", || {}),
+//!     ToolbarItem::Separator,
+//!     ToolbarItem::icon(IconSource::Glyph('💾'), "Save", || {}),
+//!     ToolbarItem::Spacer,
+//!     ToolbarItem::icon(IconSource::Glyph('⚙'), "Settings", || {}),
+//! ]).build();
+//! ```
+
+use lumina::{AlignItems, Color, CursorStyle, Style, View};
+
+#[cfg(feature = "a11y")]
+use lumina::Role;
+
+use crate::theme::{Theme, ThemeContext};
+use crate::widgets::icon::{icon, IconSource};
+
+pub use crate::theme::ToolbarTheme;
+
+// =============================================================================
+// Toolbar Item
+// =============================================================================
+
+/// An item in a toolbar.
+pub enum ToolbarItem {
+    /// An icon button with a label for accessibility.
+    Icon {
+        /// Icon source (glyph, SVG, or texture).
+        source: IconSource,
+        /// Accessibility label.
+        label: String,
+        /// Click handler.
+        on_click: Box<dyn Fn() + 'static>,
+        /// Whether this button is disabled.
+        disabled: bool,
+    },
+    /// A text-only button (for toolbars without icons).
+    Text {
+        /// Button label.
+        label: String,
+        /// Click handler.
+        on_click: Box<dyn Fn() + 'static>,
+        /// Whether this button is disabled.
+        disabled: bool,
+    },
+    /// A custom view placed in the toolbar.
+    Custom(View),
+    /// A thin vertical separator line.
+    Separator,
+    /// Flexible space that pushes subsequent items to the end.
+    Spacer,
+}
+
+impl ToolbarItem {
+    /// Creates a toolbar icon button.
+    pub fn icon(source: IconSource, label: impl Into<String>, on_click: impl Fn() + 'static) -> Self {
+        Self::Icon {
+            source,
+            label: label.into(),
+            on_click: Box::new(on_click),
+            disabled: false,
+        }
+    }
+
+    /// Creates a disabled toolbar icon button.
+    pub fn icon_disabled(source: IconSource, label: impl Into<String>) -> Self {
+        Self::Icon {
+            source,
+            label: label.into(),
+            on_click: Box::new(|| {}),
+            disabled: true,
+        }
+    }
+
+    /// Creates a toolbar text button (fallback when no icon is available).
+    pub fn text(label: impl Into<String>, on_click: impl Fn() + 'static) -> Self {
+        Self::Text {
+            label: label.into(),
+            on_click: Box::new(on_click),
+            disabled: false,
+        }
+    }
+
+    /// Creates a disabled toolbar text button.
+    pub fn text_disabled(label: impl Into<String>) -> Self {
+        Self::Text {
+            label: label.into(),
+            on_click: Box::new(|| {}),
+            disabled: true,
+        }
+    }
+
+    /// Creates a custom view item.
+    pub fn custom(view: View) -> Self {
+        Self::Custom(view)
+    }
+}
+
+// =============================================================================
+// Theme Data
+// =============================================================================
+
+#[derive(Debug, Clone)]
+struct ToolbarThemeData {
+    background: Color,
+    border_color: Color,
+    border_width: f32,
+    height: f32,
+    item_gap: f32,
+    padding_horizontal: f32,
+    separator_color: Color,
+    separator_width: f32,
+    separator_margin: f32,
+
+    text_color: Color,
+    text_disabled: Color,
+    hover_bg: Color,
+    icon_size: f32,
+    font_size: f32,
+    font_family: String,
+    item_padding: f32,
+    item_radius: f32,
+}
+
+impl ToolbarThemeData {
+    fn from_theme(theme: &dyn Theme) -> Self {
+        let colors = theme.colors();
+        let tb = theme.toolbar();
+
+        Self {
+            background: tb.background.unwrap_or(colors.surface),
+            border_color: tb.border_color.unwrap_or(colors.border),
+            border_width: tb.border_width,
+            height: tb.height,
+            item_gap: tb.item_gap,
+            padding_horizontal: tb.padding_horizontal,
+            separator_color: tb.separator_color.unwrap_or(colors.divider),
+            separator_width: tb.separator_width,
+            separator_margin: tb.separator_margin,
+
+            text_color: colors.text,
+            text_disabled: colors.text_secondary,
+            hover_bg: colors.hover_overlay,
+            icon_size: tb.icon_size,
+            font_size: tb.font_size,
+            font_family: theme.font_family().to_string(),
+            item_padding: tb.item_padding,
+            item_radius: tb.item_radius,
+        }
+    }
+}
+
+// =============================================================================
+// Toolbar Builder
+// =============================================================================
+
+/// Builder for the toolbar widget.
+pub struct Toolbar {
+    items: Vec<ToolbarItem>,
+    colors: ToolbarThemeData,
+}
+
+impl Toolbar {
+    fn new(items: Vec<ToolbarItem>) -> Self {
+        let default_theme = ThemeContext::current_theme();
+        Self {
+            items,
+            colors: ToolbarThemeData::from_theme(&*default_theme),
+        }
+    }
+
+    /// Uses a specific theme.
+    pub fn theme(mut self, theme: &dyn Theme) -> Self {
+        self.colors = ToolbarThemeData::from_theme(theme);
+        self
+    }
+
+    /// Uses the dark theme from the ambient context.
+    pub fn dark(mut self) -> Self {
+        self.colors = ToolbarThemeData::from_theme(&*ThemeContext::current_dark());
+        self
+    }
+
+    /// Builds the toolbar view.
+    pub fn build(self) -> View {
+        let tc = &self.colors;
+
+        let bar_style = Style::new()
+            .row()
+            .align(AlignItems::Center)
+            .height(tc.height)
+            .padding_left(tc.padding_horizontal)
+            .padding_right(tc.padding_horizontal)
+            .gap(tc.item_gap)
+            .background(tc.background)
+            .border_bottom(tc.border_width, tc.border_color);
+
+        let mut children = Vec::new();
+
+        for item in self.items {
+            match item {
+                ToolbarItem::Icon { source, label, on_click, disabled } => {
+                    let color = if disabled { tc.text_disabled } else { tc.text_color };
+
+                    let icon_view = icon(source)
+                        .size(tc.icon_size)
+                        .color(color)
+                        .build();
+
+                    let btn_style = Style::new()
+                        .width(tc.height - 8.0)
+                        .height(tc.height - 8.0)
+                        .center()
+                        .corner_radius(tc.item_radius);
+
+                    let btn_style = if disabled {
+                        btn_style
+                    } else {
+                        btn_style.cursor(CursorStyle::Pointer)
+                    };
+
+                    let mut btn = View::new()
+                        .style(btn_style)
+                        .child(icon_view);
+
+                    if !disabled {
+                        btn = btn
+                            .hover_style(
+                                lumina::StyleOverride::new().background(tc.hover_bg),
+                            )
+                            .on_click(on_click);
+                    }
+
+                    #[cfg(feature = "a11y")]
+                    {
+                        btn = btn.role(Role::Button).label(&label);
+                        if disabled {
+                            btn = btn.a11y_disabled(true);
+                        }
+                    }
+                    let _ = label; // used only for a11y
+
+                    children.push(btn);
+                }
+                ToolbarItem::Text { label, on_click, disabled } => {
+                    let text_color = if disabled { tc.text_disabled } else { tc.text_color };
+
+                    let btn_style = Style::new()
+                        .padding_left(tc.item_padding)
+                        .padding_right(tc.item_padding)
+                        .height(tc.height - 8.0)
+                        .center()
+                        .corner_radius(tc.item_radius);
+
+                    let btn_style = if disabled {
+                        btn_style
+                    } else {
+                        btn_style.cursor(CursorStyle::Pointer)
+                    };
+
+                    let mut btn = View::new()
+                        .style(btn_style)
+                        .text(&label)
+                        .font_size(tc.font_size)
+                        .font_family(&tc.font_family)
+                        .text_color(text_color);
+
+                    if !disabled {
+                        btn = btn
+                            .hover_style(
+                                lumina::StyleOverride::new().background(tc.hover_bg),
+                            )
+                            .on_click(on_click);
+                    }
+
+                    #[cfg(feature = "a11y")]
+                    {
+                        btn = btn.role(Role::Button).label(&label);
+                        if disabled {
+                            btn = btn.a11y_disabled(true);
+                        }
+                    }
+
+                    children.push(btn);
+                }
+                ToolbarItem::Custom(view) => {
+                    children.push(view);
+                }
+                ToolbarItem::Separator => {
+                    let sep = View::new().style(
+                        Style::new()
+                            .width(tc.separator_width)
+                            .height(tc.height - tc.separator_margin * 2.0)
+                            .background(tc.separator_color),
+                    );
+                    children.push(sep);
+                }
+                ToolbarItem::Spacer => {
+                    children.push(View::new().style(Style::new().flex_grow(1.0)));
+                }
+            }
+        }
+
+        let mut toolbar_view = View::new()
+            .style(bar_style)
+            .children(children);
+
+        #[cfg(feature = "a11y")]
+        {
+            toolbar_view = toolbar_view.role(Role::Navigation).label("Toolbar");
+        }
+
+        toolbar_view
+    }
+}
+
+// =============================================================================
+// Public API
+// =============================================================================
+
+/// Creates a toolbar with the given items.
+///
+/// # Example
+///
+/// ```ignore
+/// toolbar(vec![
+///     ToolbarItem::icon(IconSource::Glyph('💾'), "Save", || {}),
+///     ToolbarItem::Separator,
+///     ToolbarItem::Spacer,
+///     ToolbarItem::icon(IconSource::Glyph('⚙'), "Settings", || {}),
+/// ]).build()
+/// ```
+pub fn toolbar(items: Vec<ToolbarItem>) -> Toolbar {
+    Toolbar::new(items)
+}
+
+// =============================================================================
+// Tests
+// =============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn toolbar_empty() {
+        let _view = toolbar(vec![]).build();
+    }
+
+    #[test]
+    fn toolbar_with_icon_buttons() {
+        let _view = toolbar(vec![
+            ToolbarItem::icon(IconSource::Glyph('\u{21B6}'), "Undo", || {}),
+            ToolbarItem::icon(IconSource::Glyph('\u{21B7}'), "Redo", || {}),
+        ]).build();
+    }
+
+    #[test]
+    fn toolbar_with_text_buttons() {
+        let _view = toolbar(vec![
+            ToolbarItem::text("New", || {}),
+            ToolbarItem::text("Open", || {}),
+        ]).build();
+    }
+
+    #[test]
+    fn toolbar_with_separator_and_spacer() {
+        let _view = toolbar(vec![
+            ToolbarItem::icon(IconSource::Glyph('A'), "Copy", || {}),
+            ToolbarItem::Separator,
+            ToolbarItem::Spacer,
+            ToolbarItem::icon(IconSource::Glyph('B'), "Settings", || {}),
+        ]).build();
+    }
+
+    #[test]
+    fn toolbar_disabled_button() {
+        let _view = toolbar(vec![
+            ToolbarItem::icon_disabled(IconSource::Glyph('P'), "Paste"),
+        ]).build();
+    }
+}

@@ -133,6 +133,9 @@ pub use widgets::{radio_button, radio_group, RadioButton, RadioGroup};
 pub use widgets::{toast, Toast, ToastVariant};
 pub use widgets::{confirm_dialog, alert_dialog, input_dialog, Dialog};
 pub use widgets::{badge, chip, Badge, BadgeVariant, Chip};
+pub use widgets::{breadcrumb, Breadcrumb};
+pub use widgets::{status_bar, StatusBar};
+pub use widgets::{toolbar, Toolbar, ToolbarItem};
 pub use widgets::{draggable, drop_zone, drag_preview, Draggable, DropZone, DragPreview};
 pub use widgets::{tree_view, TreeNode, TreeView};
 pub use widgets::validation::{
@@ -285,6 +288,9 @@ pub mod prelude {
         toast, Toast, ToastVariant,
         confirm_dialog, alert_dialog, input_dialog, Dialog,
         badge, chip, Badge, BadgeVariant, Chip,
+        breadcrumb, Breadcrumb,
+        status_bar, StatusBar,
+        toolbar, Toolbar, ToolbarItem,
         draggable, drop_zone, drag_preview, Draggable, DropZone, DragPreview,
         tree_view, TreeNode, TreeView,
         Required, MinLength, MaxLength, Email, Pattern, ValidationResult, ValidationRule,

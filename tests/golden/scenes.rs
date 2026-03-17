@@ -9,9 +9,9 @@ use lumina_ui::widgets::{
     button, color_picker, confirm_dialog, alert_dialog, draggable, drop_zone, icon, input_dialog,
     list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
     menu_separator, select_static, split_view, table, tabs_static, text_input,
-    toast, tree_view, badge, chip,
-    BadgeVariant, ButtonVariant, IconSource, ListItem, SelectionState, SortDirection, TableColumn,
-    TextFieldState, ToastVariant, TreeNode,
+    toast, tree_view, badge, breadcrumb, chip, status_bar, toolbar,
+    BadgeVariant, ButtonVariant, IconSource, ListItem, SelectionState, SortDirection,
+    TableColumn, TextFieldState, ToastVariant, ToolbarItem, TreeNode,
 };
 use lumina_ui::theme::{Theme, ThemeContext};
 
@@ -1536,6 +1536,64 @@ pub fn drag_dark() -> View {
                 .padding(32.0)
                 .build()
         )
+}
+
+// =============================================================================
+// Toolbar Scenes
+// =============================================================================
+
+/// Toolbar with icon buttons, separator, and spacer.
+pub fn toolbar_basic() -> View {
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded");
+
+    toolbar(vec![
+        ToolbarItem::icon(IconSource::Texture(icons.undo), "Undo", || {}),
+        ToolbarItem::icon(IconSource::Texture(icons.redo), "Redo", || {}),
+        ToolbarItem::Separator,
+        ToolbarItem::icon(IconSource::Texture(icons.cut), "Cut", || {}),
+        ToolbarItem::icon(IconSource::Texture(icons.copy), "Copy", || {}),
+        ToolbarItem::icon_disabled(IconSource::Texture(icons.paste), "Paste"),
+        ToolbarItem::Spacer,
+        ToolbarItem::icon(IconSource::Texture(icons.settings), "Settings", || {}),
+    ]).build()
+}
+
+// =============================================================================
+// Breadcrumb Scenes
+// =============================================================================
+
+/// Breadcrumb with several path segments.
+pub fn breadcrumb_basic() -> View {
+    center_in_frame(
+        breadcrumb(&["Home", "Documents", "Projects", "lumina-ui"]).build()
+    )
+}
+
+/// Breadcrumb with truncation (long path collapsed to first + … + tail).
+pub fn breadcrumb_truncated() -> View {
+    center_in_frame(
+        breadcrumb(&["Root", "Category", "Section", "Group", "Item A", "Item B", "Detail"])
+            .truncate(4)
+            .build()
+    )
+}
+
+// =============================================================================
+// Status Bar Scenes
+// =============================================================================
+
+/// Status bar with left, center, and right sections.
+pub fn status_bar_basic() -> View {
+    status_bar()
+        .left(vec![View::new().text("Ready")])
+        .center(vec![View::new().text("Ln 42, Col 8")])
+        .right(vec![
+            View::new().text("UTF-8"),
+            View::new().text("LF"),
+            View::new().text("Spaces: 4"),
+        ])
+        .build()
 }
 
 // =============================================================================

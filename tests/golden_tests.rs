@@ -1398,6 +1398,103 @@ fn inspector_search() {
 }
 
 // =============================================================================
+// Toolbar Tests
+// =============================================================================
+
+const TOOLBAR_WIDTH: u32 = 500;
+const TOOLBAR_HEIGHT: u32 = 60;
+
+#[test]
+fn toolbar_basic() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(TOOLBAR_WIDTH, TOOLBAR_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::toolbar_basic();
+    let result = harness.render_and_compare("toolbar_basic", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'toolbar_basic': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
+// Status Bar Tests
+// =============================================================================
+
+const STATUS_BAR_WIDTH: u32 = 500;
+const STATUS_BAR_HEIGHT: u32 = 40;
+
+#[test]
+fn status_bar_basic() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(STATUS_BAR_WIDTH, STATUS_BAR_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::status_bar_basic();
+    let result = harness.render_and_compare("status_bar_basic", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'status_bar_basic': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
+// Breadcrumb Tests
+// =============================================================================
+
+const BREADCRUMB_WIDTH: u32 = 500;
+const BREADCRUMB_HEIGHT: u32 = 80;
+
+#[test]
+fn breadcrumb_basic() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(BREADCRUMB_WIDTH, BREADCRUMB_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::breadcrumb_basic();
+    let result = harness.render_and_compare("breadcrumb_basic", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'breadcrumb_basic': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn breadcrumb_truncated() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(BREADCRUMB_WIDTH, BREADCRUMB_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::breadcrumb_truncated();
+    let result = harness.render_and_compare("breadcrumb_truncated", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'breadcrumb_truncated': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
 // Badge & Chip Tests
 // =============================================================================
 
