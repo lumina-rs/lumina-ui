@@ -22,11 +22,12 @@
 //! ```
 
 use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
-use lumina::{Effect, Engine, Key, Renderer, Shortcut, ShortcutRegistry, View, ViewTree};
+use lumina::{Color, Effect, Engine, Key, Renderer, Shortcut, ShortcutRegistry, Signal, View, ViewTree};
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -35,6 +36,34 @@ use winit::window::Window;
 
 use crate::overlay::StandardResolver;
 use crate::theme::ThemeContext;
+
+/// An OS-level file drag-and-drop event.
+///
+/// Winit sends one event per file, so multi-file drops produce
+/// multiple `Dropped` events in sequence.
+#[derive(Debug, Clone)]
+pub enum FileDropEvent {
+    /// A file is being dragged over the window.
+    Hovered {
+        /// The file path being dragged.
+        path: PathBuf,
+    },
+    /// A file was dropped on the window.
+    Dropped {
+        /// The dropped file path.
+        path: PathBuf,
+    },
+    /// The drag operation was cancelled (files left the window).
+    Cancelled,
+}
+
+/// Source for a custom window background color.
+enum BackgroundSource {
+    /// A fixed color.
+    Static(Color),
+    /// A reactive color that updates when the signal changes.
+    Reactive(Signal<Color>),
+}
 
 /// A registered keyboard shortcut with its handler.
 struct ShortcutEntry {
@@ -85,9 +114,15 @@ pub struct AppBuilder {
     height: u32,
     min_width: Option<u32>,
     min_height: Option<u32>,
+    maximized: bool,
+    resizable: Option<bool>,
+    background: Option<BackgroundSource>,
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Option<Box<dyn FnMut(&AppContext) -> View>>,
     shortcuts: Vec<ShortcutEntry>,
+    close_fn: Option<Box<dyn FnMut() -> bool>>,
+    file_drop_fn: Option<Box<dyn FnMut(FileDropEvent)>>,
+    event_fn: Option<Box<dyn FnMut(&WindowEvent)>>,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
     after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     frame_fns: Vec<Box<dyn FnMut(&ViewTree)>>,
@@ -101,9 +136,15 @@ impl AppBuilder {
             height: 600,
             min_width: None,
             min_height: None,
+            maximized: false,
+            resizable: None,
+            background: None,
             setup_fn: None,
             build_fn: None,
             shortcuts: Vec::new(),
+            close_fn: None,
+            file_drop_fn: None,
+            event_fn: None,
             tick_fns: Vec::new(),
             after_build_fns: Vec::new(),
             frame_fns: Vec::new(),
@@ -121,6 +162,30 @@ impl AppBuilder {
     pub fn min_size(mut self, width: u32, height: u32) -> Self {
         self.min_width = Some(width);
         self.min_height = Some(height);
+        self
+    }
+
+    /// Start the window maximized.
+    pub fn maximized(mut self, maximized: bool) -> Self {
+        self.maximized = maximized;
+        self
+    }
+
+    /// Set whether the window is resizable. Defaults to `true`.
+    pub fn resizable(mut self, resizable: bool) -> Self {
+        self.resizable = Some(resizable);
+        self
+    }
+
+    /// Overrides the theme background color with a fixed color.
+    pub fn background(mut self, color: Color) -> Self {
+        self.background = Some(BackgroundSource::Static(color));
+        self
+    }
+
+    /// Overrides the theme background color with a reactive signal.
+    pub fn background_signal(mut self, color: &Signal<Color>) -> Self {
+        self.background = Some(BackgroundSource::Reactive(color.clone()));
         self
     }
 
@@ -175,6 +240,69 @@ impl AppBuilder {
             handler: Box::new(handler),
             global: true,
         });
+        self
+    }
+
+    /// Registers a close handler that can prevent the window from closing.
+    ///
+    /// Return `true` to allow the close, `false` to cancel it.
+    /// If no handler is registered, the window closes immediately.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// app("Editor")
+    ///     .on_close(|| {
+    ///         if has_unsaved_changes() {
+    ///             show_save_dialog();
+    ///             false  // don't close yet
+    ///         } else {
+    ///             true   // allow close
+    ///         }
+    ///     })
+    /// ```
+    pub fn on_close(mut self, f: impl FnMut() -> bool + 'static) -> Self {
+        self.close_fn = Some(Box::new(f));
+        self
+    }
+
+    /// Registers a handler for OS-level file drag-and-drop events.
+    ///
+    /// Called when files are dragged over the window, dropped, or the drag is cancelled.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// app("Builder")
+    ///     .on_file_drop(|event| match event {
+    ///         FileDropEvent::Hovered { path } => println!("Hovering: {path:?}"),
+    ///         FileDropEvent::Dropped { path } => import_file(path),
+    ///         FileDropEvent::Cancelled => clear_drop_highlight(),
+    ///     })
+    /// ```
+    pub fn on_file_drop(mut self, f: impl FnMut(FileDropEvent) + 'static) -> Self {
+        self.file_drop_fn = Some(Box::new(f));
+        self
+    }
+
+    /// Registers a handler that observes all window events.
+    ///
+    /// The handler receives a `&WindowEvent` **before** AppBuilder's built-in
+    /// handling, so it can observe but not consume events. Use this for events
+    /// AppBuilder doesn't handle directly (focus changes, scale factor, etc.).
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// app("App")
+    ///     .on_window_event(|event| {
+    ///         if let WindowEvent::Focused(focused) = event {
+    ///             println!("Window focused: {focused}");
+    ///         }
+    ///     })
+    /// ```
+    pub fn on_window_event(mut self, f: impl FnMut(&WindowEvent) + 'static) -> Self {
+        self.event_fn = Some(Box::new(f));
         self
     }
 
@@ -272,12 +400,18 @@ impl AppBuilder {
             height: self.height,
             min_width: self.min_width,
             min_height: self.min_height,
+            maximized: self.maximized,
+            resizable: self.resizable,
+            background: self.background,
             setup_fn: self.setup_fn,
             build_fn: Rc::new(RefCell::new(
                 self.build_fn.expect("build() must be called before run()"),
             )),
             shortcuts: self.shortcuts,
             shortcut_registry,
+            close_fn: self.close_fn,
+            file_drop_fn: self.file_drop_fn,
+            event_fn: self.event_fn,
             modifiers: winit::keyboard::ModifiersState::empty(),
             tick_fns: self.tick_fns,
             after_build_fns: self.after_build_fns,
@@ -327,10 +461,16 @@ struct RunnerState {
     height: u32,
     min_width: Option<u32>,
     min_height: Option<u32>,
+    maximized: bool,
+    resizable: Option<bool>,
+    background: Option<BackgroundSource>,
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Rc<RefCell<Box<dyn FnMut(&AppContext) -> View>>>,
     shortcuts: Vec<ShortcutEntry>,
     shortcut_registry: Rc<ShortcutRegistry<String>>,
+    close_fn: Option<Box<dyn FnMut() -> bool>>,
+    file_drop_fn: Option<Box<dyn FnMut(FileDropEvent)>>,
+    event_fn: Option<Box<dyn FnMut(&WindowEvent)>>,
     modifiers: winit::keyboard::ModifiersState,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
     after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
@@ -441,7 +581,9 @@ impl winit::application::ApplicationHandler for RunnerState {
 
         let mut attrs = Window::default_attributes()
             .with_title(&self.title)
-            .with_inner_size(LogicalSize::new(self.width, self.height));
+            .with_inner_size(LogicalSize::new(self.width, self.height))
+            .with_maximized(self.maximized)
+            .with_resizable(self.resizable.unwrap_or(true));
 
         if let (Some(w), Some(h)) = (self.min_width, self.min_height) {
             attrs = attrs.with_min_inner_size(LogicalSize::new(w, h));
@@ -492,12 +634,25 @@ impl winit::application::ApplicationHandler for RunnerState {
         _id: winit::window::WindowId,
         event: WindowEvent,
     ) {
+        // User event hook — observes all events before built-in handling
+        if let Some(f) = &mut self.event_fn {
+            f(&event);
+        }
+
         if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
             renderer.dispatch_event(tree, &event);
         }
 
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::CloseRequested => {
+                let should_close = match &mut self.close_fn {
+                    Some(f) => f(),
+                    None => true,
+                };
+                if should_close {
+                    event_loop.exit();
+                }
+            }
 
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed =>
@@ -603,7 +758,11 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                 // Render
 
-                let bg = ThemeContext::current_theme().colors().background;
+                let bg = match &self.background {
+                    Some(BackgroundSource::Static(c)) => *c,
+                    Some(BackgroundSource::Reactive(s)) => s.get(),
+                    None => ThemeContext::current_theme().colors().background,
+                };
                 let clear_color = wgpu::Color {
                     r: bg.r as f64,
                     g: bg.g as f64,
@@ -634,6 +793,24 @@ impl winit::application::ApplicationHandler for RunnerState {
 
             WindowEvent::ModifiersChanged(mods) => {
                 self.modifiers = mods.state();
+            }
+
+            WindowEvent::HoveredFile(path) => {
+                if let Some(f) = &mut self.file_drop_fn {
+                    f(FileDropEvent::Hovered { path });
+                }
+            }
+
+            WindowEvent::DroppedFile(path) => {
+                if let Some(f) = &mut self.file_drop_fn {
+                    f(FileDropEvent::Dropped { path });
+                }
+            }
+
+            WindowEvent::HoveredFileCancelled => {
+                if let Some(f) = &mut self.file_drop_fn {
+                    f(FileDropEvent::Cancelled);
+                }
             }
 
             _ => {}

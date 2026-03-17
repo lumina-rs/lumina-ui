@@ -54,168 +54,33 @@ app("Editor")
 
 ---
 
-## 2. Close Interception
+## 2. Close Interception ✓
 
-**Problem.** `WindowEvent::CloseRequested` calls `event_loop.exit()` unconditionally. Apps with unsaved state need to prompt first.
-
-### API
-
-```rust
-app("Editor")
-    .on_close(|| {
-        if has_unsaved_changes() {
-            show_save_dialog();  // user decides
-            false  // don't close yet
-        } else {
-            true  // allow close
-        }
-    })
-```
-
-### Changes
-
-**`src/app.rs`:**
-- Add field: `close_fn: Option<Box<dyn FnMut() -> bool>>`
-- Add method: `.on_close(f: impl FnMut() -> bool + 'static) -> Self`
-- In `window_event`, `CloseRequested` branch: call `close_fn` if set. Only `event_loop.exit()` if it returns `true` (or if no handler is registered)
-
-### Compatibility
-
-Non-breaking. Existing apps without `.on_close()` behave exactly as before.
+**Done.** `.on_close(|| -> bool)` — return `false` to prevent closing.
 
 ---
 
-## 3. File Drop
+## 3. File Drop ✓
 
-**Problem.** No way to receive files dragged from the OS file browser. Required for importing images, opening projects, etc. Lumina already has `FileDropHandler` / `FileDropState` types — AppBuilder just doesn't wire them.
-
-### API
-
-```rust
-app("Builder")
-    .on_file_drop(|event| {
-        match event {
-            FileDropEvent::Hovered { paths, position } => {
-                highlight_drop_zone(position);
-            }
-            FileDropEvent::Dropped { paths, position } => {
-                import_files(paths);
-            }
-            FileDropEvent::Cancelled => {
-                clear_drop_zone();
-            }
-        }
-    })
-```
-
-### Changes
-
-**`src/app.rs`:**
-- Add field: `file_drop_fn: Option<Box<dyn FnMut(FileDropEvent)>>`
-- Add method: `.on_file_drop(f: impl FnMut(FileDropEvent) + 'static) -> Self`
-- Define `FileDropEvent` enum (or re-export from lumina if it has one):
-  ```rust
-  pub enum FileDropEvent {
-      Hovered { paths: Vec<PathBuf>, position: (f32, f32) },
-      Dropped { paths: Vec<PathBuf>, position: (f32, f32) },
-      Cancelled,
-  }
-  ```
-- In `window_event`, handle `WindowEvent::DroppedFile`, `WindowEvent::HoveredFile`, `WindowEvent::HoveredFileCancelled` — accumulate paths for multi-file drops, call the handler
-
-### Compatibility
-
-Non-breaking.
+**Done.** `.on_file_drop(|FileDropEvent|)` — receives `Hovered { path }`, `Dropped { path }`, or `Cancelled`. Winit sends one event per file (no position — winit doesn't provide it for file events).
 
 ---
 
-## 4. Window Event Hook
+## 4. Window Event Hook ✓
 
-**Problem.** AppBuilder handles a fixed set of window events. Apps occasionally need access to events it doesn't know about — custom touch handling, gamepad input, window focus changes, etc. Rather than adding a method for every possible event, provide a catch-all.
-
-### API
-
-```rust
-app("App")
-    .on_window_event(|event| {
-        match event {
-            WindowEvent::Focused(focused) => { /* ... */ }
-            WindowEvent::ScaleFactorChanged { .. } => { /* ... */ }
-            _ => {}
-        }
-    })
-```
-
-### Changes
-
-**`src/app.rs`:**
-- Add field: `event_fn: Option<Box<dyn FnMut(&WindowEvent)>>`
-- Add method: `.on_window_event(f: impl FnMut(&WindowEvent) + 'static) -> Self`
-- In `window_event`, call `event_fn` (if set) **before** the built-in match block, passing a reference to the event. The built-in handling still runs afterward — this is observation, not interception
-
-### Compatibility
-
-Non-breaking. The handler receives a `&WindowEvent` (borrow, not move) so it can't consume the event and break built-in handling.
+**Done.** `.on_window_event(|&WindowEvent|)` — fires before built-in handling, observes but can't consume.
 
 ---
 
-## 5. Window State
+## 5. Window State ✓
 
-**Problem.** No way to start maximized, set a window icon, or update the title dynamically. The `on_setup` workaround exists but is clunky for common operations.
-
-### API
-
-```rust
-app("Lumina Builder — untitled.lumina")
-    .maximized(true)
-    .resizable(true)  // true by default, but explicit for clarity
-    .build(move |cx| {
-        // Dynamic title updates via the window handle
-        cx.window().set_title(&format!("Lumina Builder — {}", project_name.get()));
-        build_workspace()
-    })
-```
-
-### Changes
-
-**`src/app.rs`:**
-- Add fields: `maximized: bool`, `resizable: Option<bool>`
-- Add methods: `.maximized(bool) -> Self`, `.resizable(bool) -> Self`
-- In `resumed`, apply to `Window::default_attributes()`:
-  - `.with_maximized(self.maximized)`
-  - `.with_resizable(self.resizable.unwrap_or(true))`
-
-Dynamic title doesn't need AppBuilder changes — `cx.window().set_title()` already works via `AppContext::window()`.
-
-### Compatibility
-
-Non-breaking. Defaults preserve current behavior (not maximized, resizable).
+**Done.** `.maximized(true)`, `.resizable(false)`. Dynamic title via `cx.window().set_title()`.
 
 ---
 
-## 6. Custom Background Color
+## 6. Custom Background Color ✓
 
-**Problem.** Background color is always derived from `ThemeContext::current_theme().colors().background`. Apps with a canvas (design tools, drawing apps, map views) need a different background behind the chrome.
-
-### API
-
-```rust
-app("Builder")
-    .background(Color::hex(0x2A2A2A))  // static override
-    // or
-    .background_signal(&bg_color)       // reactive
-```
-
-### Changes
-
-**`src/app.rs`:**
-- Add field: `background: Option<BackgroundSource>` where `BackgroundSource` is either a `Color` or a `Signal<Color>`
-- Add methods: `.background(Color) -> Self`, `.background_signal(&Signal<Color>) -> Self`
-- In the render section of `RedrawRequested`, use the override if set instead of reading from ThemeContext
-
-### Compatibility
-
-Non-breaking. Defaults to theme background.
+**Done.** `.background(Color)` or `.background_signal(&Signal<Color>)` overrides the theme background.
 
 ---
 
