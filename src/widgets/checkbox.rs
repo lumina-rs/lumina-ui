@@ -174,7 +174,13 @@ impl Checkbox {
         };
 
         // Checkbox box styling
-        let (box_bg, box_border_color, box_border_width) = if self.disabled {
+        let (box_bg, box_border_color, box_border_width) = if self.disabled && self.checked {
+            (
+                tc.checked_bg.with_alpha(0.5),
+                tc.checked_bg.with_alpha(0.3),
+                0.0,
+            )
+        } else if self.disabled {
             (
                 tc.unchecked_bg.with_alpha(0.5),
                 tc.unchecked_border.with_alpha(0.3),
@@ -195,19 +201,26 @@ impl Checkbox {
 
         let mut box_view = View::new().style(box_style);
 
-        // Check mark (centered dash indicator when checked)
+        // Checkmark indicator when checked
         if self.checked {
-            let stroke = (size * 0.18).max(2.5);
-            let dash_w = size * 0.5;
-            let check_style = Style::new()
-                .position(Position::Absolute)
-                .size(dash_w, stroke)
-                .background(tc.check_color)
-                .corner_radius(stroke / 2.0)
-                .left((size - dash_w) / 2.0)
-                .top((size - stroke) / 2.0);
+            let check_color = if self.disabled {
+                tc.check_color.with_alpha(0.5)
+            } else {
+                tc.check_color
+            };
 
-            box_view = box_view.child(View::new().style(check_style));
+            let check_view = View::new()
+                .text("\u{2713}")
+                .font_size(size * 0.7)
+                .text_color(check_color)
+                .text_centered()
+                .style(Style::new()
+                    .position(Position::Absolute)
+                    .size(size, size)
+                    .left(0.0)
+                    .top(0.0));
+
+            box_view = box_view.child(check_view);
         }
 
         // Hover/pressed interactive styles on the box (only if not disabled)

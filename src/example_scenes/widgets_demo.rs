@@ -7,7 +7,7 @@ use lumina::{AlignItems, Color, ColorScheme, Dimension, FlexDirection, Signal, S
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::{DefaultTheme, FrostedTheme, ObsidianTheme, Theme, ThemeContext};
 use crate::widgets::{
-    button, color_picker, confirm_dialog, alert_dialog, input_dialog,
+    button, checkbox, color_picker, confirm_dialog, alert_dialog, input_dialog,
     menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator,
     number_input, progress_bar, radio_group, select, select_static, spinner, split_view, table,
     tabs, text_area, toast, toggle, tree_view, ButtonVariant, SelectionState,
@@ -97,6 +97,12 @@ pub struct WidgetsDemoState {
     pub toggle_dark: Signal<bool>,
     /// Notifications toggle.
     pub toggle_notifications: Signal<bool>,
+    /// Checkbox: agree to terms.
+    pub check_agree: Signal<bool>,
+    /// Checkbox: newsletter.
+    pub check_newsletter: Signal<bool>,
+    /// Checkbox: remember me.
+    pub check_remember: Signal<bool>,
     /// Radio group selection (vertical).
     pub radio_selection: Signal<usize>,
     /// Radio group selection (horizontal).
@@ -159,6 +165,9 @@ impl WidgetsDemoState {
             toggle_wifi: Signal::new(true),
             toggle_dark: Signal::new(false),
             toggle_notifications: Signal::new(true),
+            check_agree: Signal::new(false),
+            check_newsletter: Signal::new(true),
+            check_remember: Signal::new(true),
             radio_selection: Signal::new(0usize),
             radio_horizontal: Signal::new(1usize),
             progress_value: Signal::new(0.65f32),
@@ -672,6 +681,9 @@ pub fn build_form_controls_panel(
     toggle_wifi: &Signal<bool>,
     toggle_dark: &Signal<bool>,
     toggle_notifications: &Signal<bool>,
+    check_agree: &Signal<bool>,
+    check_newsletter: &Signal<bool>,
+    check_remember: &Signal<bool>,
     radio_selection: &Signal<usize>,
     radio_horizontal: &Signal<usize>,
     progress_value: &Signal<f32>,
@@ -702,6 +714,51 @@ pub fn build_form_controls_panel(
         hstack([toggle_wifi_view, toggle_dark_view, toggle_notif, toggle_disabled])
             .gap(24.0)
             .build(),
+    ])
+    .gap(8.0)
+    .build();
+
+    // Checkbox section
+    let checkbox_label = label("Checkbox")
+        .font_size(16.0)
+        .color(tc.text)
+        .build();
+
+    let cb_agree = checkbox(check_agree.get(), "I agree to the terms")
+        .theme(theme)
+        .build()
+        .on_click({
+            let s = check_agree.clone();
+            move || s.update(|v| *v = !*v)
+        });
+
+    let cb_newsletter = checkbox(check_newsletter.get(), "Subscribe to newsletter")
+        .theme(theme)
+        .build()
+        .on_click({
+            let s = check_newsletter.clone();
+            move || s.update(|v| *v = !*v)
+        });
+
+    let cb_remember = checkbox(check_remember.get(), "Remember me")
+        .theme(theme)
+        .build()
+        .on_click({
+            let s = check_remember.clone();
+            move || s.update(|v| *v = !*v)
+        });
+
+    let cb_disabled = checkbox(false, "Disabled option")
+        .theme(theme)
+        .disabled(true)
+        .build();
+
+    let checkbox_section = vstack([
+        checkbox_label,
+        cb_agree,
+        cb_newsletter,
+        cb_remember,
+        cb_disabled,
     ])
     .gap(8.0)
     .build();
@@ -854,7 +911,7 @@ pub fn build_form_controls_panel(
     .gap(8.0)
     .build();
 
-    vstack([toggle_section, radio_section, progress_section, textarea_section, number_section])
+    vstack([toggle_section, checkbox_section, radio_section, progress_section, textarea_section, number_section])
         .gap(24.0)
         .build()
 }
@@ -1225,6 +1282,7 @@ pub fn scene(
         4 => build_menu_panel(&*theme),
         5 => build_form_controls_panel(
             &state.toggle_wifi, &state.toggle_dark, &state.toggle_notifications,
+            &state.check_agree, &state.check_newsletter, &state.check_remember,
             &state.radio_selection, &state.radio_horizontal, &state.progress_value,
             &state.text_area_state, &state.number_value, &state.number_quantity,
             &*theme,

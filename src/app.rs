@@ -710,7 +710,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                 if event.state == ElementState::Pressed =>
             {
                 if let PhysicalKey::Code(code) = event.physical_key {
-                    let key: Key = code.into();
+                    let key = match Key::from_winit(code) {
+                        Some(k) => k,
+                        None => return,
+                    };
 
                     // F12 toggles inspector (works even during text editing)
                     #[cfg(feature = "inspector")]

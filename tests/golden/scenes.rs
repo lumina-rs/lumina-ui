@@ -6,8 +6,8 @@
 use lumina::{Color, DragData, Signal, Style, View};
 use lumina_ui::layout::{hstack, vstack, spacer, label};
 use lumina_ui::widgets::{
-    button, color_picker, confirm_dialog, alert_dialog, draggable, drop_zone, icon, input_dialog,
-    list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
+    button, checkbox, color_picker, confirm_dialog, alert_dialog, draggable, drop_zone, icon,
+    input_dialog, list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
     menu_separator, select_static, split_view, table, tabs_static, text_input,
     toast, tree_view, badge, breadcrumb, chip, shortcut_label, shortcut_overlay,
     status_bar, toolbar,
@@ -131,6 +131,71 @@ pub fn button_danger_focused() -> View {
             .focused(true)
             .build()
     )
+}
+
+// =============================================================================
+// Checkbox Scenes
+// =============================================================================
+
+/// A checked checkbox, centered.
+pub fn checkbox_checked() -> View {
+    center_in_frame(
+        checkbox(true, "Enabled").build()
+    )
+}
+
+/// An unchecked checkbox, centered.
+pub fn checkbox_unchecked() -> View {
+    center_in_frame(
+        checkbox(false, "Disabled").build()
+    )
+}
+
+/// All checkbox states in a column.
+pub fn checkbox_states() -> View {
+    center_in_frame(
+        vstack([
+            checkbox(true, "Checked").build(),
+            checkbox(false, "Unchecked").build(),
+            checkbox(true, "Checked Disabled").disabled(true).build(),
+            checkbox(false, "Unchecked Disabled").disabled(true).build(),
+        ])
+        .gap(8.0)
+        .build()
+    )
+}
+
+/// Checkbox with focus ring visible.
+pub fn checkbox_focused() -> View {
+    center_in_frame(
+        checkbox(true, "Focused").focused(true).build()
+    )
+}
+
+/// Checkboxes in dark theme.
+pub fn checkbox_dark() -> View {
+    use lumina_ui::theme::{ObsidianTheme, FrostedTheme};
+    let dark = ObsidianTheme::new();
+    ThemeContext::set_current(ThemeContext::new(dark.clone(), FrostedTheme::new()));
+    let bg = dark.colors().background;
+    View::new()
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(bg)
+                .center(),
+        )
+        .child(
+            vstack([
+                checkbox(true, "Checked").theme(&dark).build(),
+                checkbox(false, "Unchecked").theme(&dark).build(),
+                checkbox(true, "Disabled").theme(&dark).disabled(true).build(),
+            ])
+            .gap(8.0)
+            .padding(32.0)
+            .build()
+        )
 }
 
 // =============================================================================

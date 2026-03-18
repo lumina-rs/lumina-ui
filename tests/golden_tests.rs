@@ -255,6 +255,105 @@ fn button_danger_focused() {
 }
 
 // =============================================================================
+// Checkbox Tests
+// =============================================================================
+
+#[test]
+fn checkbox_checked() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::checkbox_checked();
+    let result = harness.render_and_compare("checkbox_checked", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'checkbox_checked': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn checkbox_unchecked() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::checkbox_unchecked();
+    let result = harness.render_and_compare("checkbox_unchecked", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'checkbox_unchecked': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn checkbox_states() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::checkbox_states();
+    let result = harness.render_and_compare("checkbox_states", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'checkbox_states': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn checkbox_focused() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::checkbox_focused();
+    let result = harness.render_and_compare("checkbox_focused", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'checkbox_focused': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn checkbox_dark() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::checkbox_dark();
+    let result = harness.render_and_compare("checkbox_dark", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'checkbox_dark': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
 // Layout Tests
 // =============================================================================
 
