@@ -9,7 +9,11 @@
 //! cargo run --example select_demo
 //! ```
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use lumina::{ColorScheme, Key, Shortcut, Signal};
+use lumina_ui::WidgetIcons;
 
 fn main() {
     let dark_mode = Signal::new(ColorScheme::detect().is_dark());
@@ -21,9 +25,21 @@ fn main() {
     let item_radius = Signal::new(0.0f32);
     let highlight_inset = Signal::new(0.0f32);
 
+    let widget_icons: Rc<Cell<Option<WidgetIcons>>> = Rc::new(Cell::new(None));
+
     lumina_ui::app("Select Theme Playground")
         .size(700, 500)
         .min_size(500, 400)
+        .on_setup({
+            let icons = widget_icons.clone();
+            move |cx| {
+                #[cfg(feature = "svg")]
+                {
+                    icons.set(WidgetIcons::load(cx.renderer, 16));
+                }
+                let _ = cx;
+            }
+        })
         .shortcut(Shortcut::key_only(Key::Escape), "Quit", || std::process::exit(0))
         .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
         .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
@@ -38,10 +54,12 @@ fn main() {
             let menu_border = menu_border.clone();
             let item_radius = item_radius.clone();
             let highlight_inset = highlight_inset.clone();
+            let widget_icons = widget_icons.clone();
 
             move |_cx| {
                 let dark = dark_mode.get();
-                lumina_ui::example_scenes::select_demo::scene(dark, &selected, &open, &menu_radius, &menu_border, &item_radius, &highlight_inset, &dark_mode)
+                let icons = widget_icons.get();
+                lumina_ui::example_scenes::select_demo::scene(dark, &selected, &open, &menu_radius, &menu_border, &item_radius, &highlight_inset, &dark_mode, icons)
             }
         })
         .run();

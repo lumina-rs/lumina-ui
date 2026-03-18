@@ -7,6 +7,7 @@ use crate::theme::{
     FrostedTheme, ListTheme, ObsidianTheme, SelectTheme, Theme, ThemeAnimation, ThemeColors,
     ThemeContext, ThemeRadii, ThemeSpacing,
 };
+use crate::icons::WidgetIcons;
 use crate::widgets::{button, select, slider, ButtonVariant};
 
 // =============================================================================
@@ -74,6 +75,7 @@ impl Theme for DemoTheme {
     fn split_view(&self) -> &crate::theme::SplitViewTheme { self.inner.split_view() }
     fn table(&self) -> &crate::theme::TableTheme { self.inner.table() }
     fn icon_button(&self) -> &crate::theme::IconButtonMetrics { self.inner.icon_button() }
+    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> { self.inner.widget_icons() }
 }
 
 // =============================================================================
@@ -150,11 +152,16 @@ pub fn scene(
     item_radius: &Signal<f32>,
     highlight_inset: &Signal<f32>,
     dark_mode: &Signal<bool>,
+    icons: Option<WidgetIcons>,
 ) -> View {
     let base: Box<dyn Theme> = if dark {
-        Box::new(ObsidianTheme::new())
+        let mut t = ObsidianTheme::new();
+        if let Some(icons) = icons { t = t.with_widget_icons(icons); }
+        Box::new(t)
     } else {
-        Box::new(FrostedTheme::new())
+        let mut t = FrostedTheme::new();
+        if let Some(icons) = icons { t = t.with_widget_icons(icons); }
+        Box::new(t)
     };
 
     ThemeContext::set_current(if dark {

@@ -82,7 +82,18 @@ impl SelectTriggerColors {
             border: ti.border_color.unwrap_or(colors.border),
             text: ti.text_color.unwrap_or(colors.text),
             placeholder: ti.placeholder_color.unwrap_or(colors.text_tertiary),
-            hover_bg: colors.hover_overlay,
+            hover_bg: {
+                // Pre-composite overlay onto background so the spring lerp stays
+                // in opaque color space (avoids mid-transition alpha artifacts).
+                let bg = ti.background.unwrap_or(colors.background);
+                let fg = colors.hover_overlay;
+                Color {
+                    r: fg.r * fg.a + bg.r * (1.0 - fg.a),
+                    g: fg.g * fg.a + bg.g * (1.0 - fg.a),
+                    b: fg.b * fg.a + bg.b * (1.0 - fg.a),
+                    a: 1.0,
+                }
+            },
 
             focus_border: ti.focus_border_color.unwrap_or(colors.primary),
 
@@ -554,7 +565,7 @@ impl From<Select> for View {
 pub fn select(options: &[&str], selected: &Signal<Option<usize>>) -> Select {
     let mut s = Select::new(
         options.iter().map(|s| s.to_string()).collect(),
-        selected.get_untracked(),
+        selected.get(),
     );
     s.selected_signal = Some(selected.clone());
     s

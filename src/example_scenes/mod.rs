@@ -96,7 +96,7 @@ pub fn select_demo() -> View {
     let item_radius = Signal::new(0.0f32);
     let highlight_inset = Signal::new(0.0f32);
     let dark_mode = Signal::new(false);
-    select_demo::scene(false, &selected, &open, &menu_radius, &menu_border, &item_radius, &highlight_inset, &dark_mode)
+    select_demo::scene(false, &selected, &open, &menu_radius, &menu_border, &item_radius, &highlight_inset, &dark_mode, None)
 }
 
 /// Form demo with light theme defaults.
