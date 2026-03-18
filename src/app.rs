@@ -27,7 +27,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
-use lumina::{Color, Effect, Engine, Key, Renderer, Shortcut, ShortcutRegistry, Signal, View, ViewTree};
+use lumina::{Color, Dimension, Effect, Engine, EventResult, Key, Overflow, Renderer, Shortcut, ShortcutRegistry, Signal, Style, View, ViewTree};
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -167,7 +167,9 @@ pub struct AppBuilder {
     event_fn: Option<Box<dyn FnMut(&WindowEvent)>>,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
     after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
+    after_layout_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     frame_fns: Vec<Box<dyn FnMut(&ViewTree)>>,
+    scrollable: bool,
 }
 
 impl AppBuilder {
@@ -189,7 +191,9 @@ impl AppBuilder {
             event_fn: None,
             tick_fns: Vec::new(),
             after_build_fns: Vec::new(),
+            after_layout_fns: Vec::new(),
             frame_fns: Vec::new(),
+            scrollable: true,
         }
     }
 
@@ -419,8 +423,28 @@ impl AppBuilder {
         self
     }
 
+    /// Registers a callback that runs after each layout pass.
+    ///
+    /// Use this to query layout results (e.g., content sizes) or apply
+    /// scroll offsets that depend on computed layout.
+    pub fn after_layout(mut self, f: impl FnMut(&mut ViewTree) + 'static) -> Self {
+        self.after_layout_fns.push(Box::new(f));
+        self
+    }
+
+    /// Sets whether the app's root content is automatically scrollable.
+    ///
+    /// When enabled (the default), the app wraps your content in a scroll
+    /// container so that content taller than the window can be scrolled.
+    /// Disable this for apps that manage their own scrolling, or that use
+    /// fixed layouts (games, canvas tools, split panes).
+    pub fn scroll(mut self, enabled: bool) -> Self {
+        self.scrollable = enabled;
+        self
+    }
+
     /// Runs the application. This function blocks until the window is closed.
-    pub fn run(self) {
+    pub fn run(mut self) {
         #[cfg(not(feature = "devtools"))]
         env_logger::init();
 
@@ -439,6 +463,61 @@ impl AppBuilder {
             }
             reg
         });
+
+        // Auto-scroll infrastructure
+        let scroll_content_height = Rc::new(Cell::new(0.0f32));
+        let scroll_viewport_height = Rc::new(Cell::new(self.height as f32));
+
+        let scroll_signal = if self.scrollable {
+            let signal = Signal::new(crate::ScrollState::new());
+
+            // Scroll physics tick
+            self.tick_fns.push(Box::new({
+                let scroll = signal.clone();
+                let ch = scroll_content_height.clone();
+                let vh = scroll_viewport_height.clone();
+                move |dt| {
+                    let c = ch.get();
+                    let v = vh.get();
+                    let state = scroll.get_untracked();
+                    let max_scroll = (c - v).max(0.0);
+
+                    // Skip tick only when content fits AND scroll is fully at rest
+                    if max_scroll <= 0.0
+                        && state.offset().abs() < 0.1
+                        && state.velocity().abs() < 0.1
+                    {
+                        return;
+                    }
+
+                    let mut state = state;
+                    state.set_bounds(0.0, 0.0, c, v);
+                    state.tick(dt, c, v, 0.05);
+                    scroll.set(state);
+                }
+            }));
+
+            // After layout: read content size and apply scroll offset
+            self.after_layout_fns.push(Box::new({
+                let scroll = signal.clone();
+                let ch = scroll_content_height.clone();
+                move |tree: &mut ViewTree| {
+                    // Read the viewport's content_size — this is the total extent
+                    // of its children. (Taffy's content_size clamping applies based
+                    // on the child's overflow, and our child has overflow: visible,
+                    // so the full content height is reported.)
+                    if let Some((_, h)) = tree.content_size_by_key("app-scroll-viewport") {
+                        ch.set(h);
+                    }
+                    let offset = scroll.get_untracked().offset();
+                    tree.set_scroll_offset_by_key("app-scroll-content", 0.0, -offset);
+                }
+            }));
+
+            Some(signal)
+        } else {
+            None
+        };
 
         let mut runner = RunnerState {
             title: self.title,
@@ -461,7 +540,12 @@ impl AppBuilder {
             modifiers: winit::keyboard::ModifiersState::empty(),
             tick_fns: self.tick_fns,
             after_build_fns: self.after_build_fns,
+            after_layout_fns: self.after_layout_fns,
             frame_fns: self.frame_fns,
+            scrollable: self.scrollable,
+            scroll_signal,
+            scroll_content_height,
+            scroll_viewport_height,
             window: None,
             renderer: None,
             engine: Engine::new(240),
@@ -522,7 +606,14 @@ struct RunnerState {
     modifiers: winit::keyboard::ModifiersState,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
     after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
+    after_layout_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     frame_fns: Vec<Box<dyn FnMut(&ViewTree)>>,
+
+    // Auto-scroll
+    scrollable: bool,
+    scroll_signal: Option<Signal<crate::ScrollState>>,
+    scroll_content_height: Rc<Cell<f32>>,
+    scroll_viewport_height: Rc<Cell<f32>>,
 
     // Framework
     window: Option<Arc<Window>>,
@@ -575,6 +666,10 @@ impl RunnerState {
         let start_time = self.start_time;
         let shortcut_registry = self.shortcut_registry.clone();
         let main_thread_sender = self.main_thread_sender.clone();
+        let scrollable = self.scrollable;
+        let scroll_signal = self.scroll_signal.clone();
+        let scroll_content_h = self.scroll_content_height.clone();
+        let scroll_viewport_h = self.scroll_viewport_height.clone();
 
         self._build_effect = Some(Effect::new(move || {
             crate::reset_build_ids();
@@ -585,6 +680,15 @@ impl RunnerState {
                 main_thread_sender: main_thread_sender.clone(),
             };
             let view = (build_fn.borrow_mut())(&cx);
+            let view = if scrollable {
+                if let Some(ref scroll) = scroll_signal {
+                    wrap_in_scroll_container(view, scroll, &scroll_content_h, &scroll_viewport_h)
+                } else {
+                    view
+                }
+            } else {
+                view
+            };
             *pending_view.borrow_mut() = Some(view);
             needs_rebuild.set(true);
         }));
@@ -816,6 +920,14 @@ impl winit::application::ApplicationHandler for RunnerState {
                     eprintln!("Layout error: {e}");
                 }
 
+                // Update auto-scroll viewport height from actual window size
+                self.scroll_viewport_height.set(h);
+
+                // After-layout callbacks (content size queries, scroll offsets)
+                for f in &mut self.after_layout_fns {
+                    f(tree);
+                }
+
                 // Render
 
                 let bg = match &self.background {
@@ -882,4 +994,56 @@ impl winit::application::ApplicationHandler for RunnerState {
             window.request_redraw();
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Auto-scroll helpers
+// ---------------------------------------------------------------------------
+
+/// Wraps a user's content view in a scroll container.
+///
+/// The viewport fills the window and clips overflow. The content wrapper
+/// gets scroll offset applied after layout to enable smooth scrolling.
+fn wrap_in_scroll_container(
+    content: View,
+    scroll: &Signal<crate::ScrollState>,
+    content_h: &Rc<Cell<f32>>,
+    viewport_h: &Rc<Cell<f32>>,
+) -> View {
+    let scroll_signal = scroll.clone();
+    let ch = content_h.clone();
+    let vh = viewport_h.clone();
+
+    View::new()
+        .key("app-scroll-viewport")
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .overflow(Overflow::Scroll),
+        )
+        .on_scroll(move |event| {
+            let content_height = ch.get();
+            let viewport_height = vh.get();
+
+            // Don't consume scroll events when content fits or bounds aren't known yet
+            if content_height <= viewport_height {
+                return EventResult::Propagate;
+            }
+
+            let mut state = scroll_signal.get();
+            state.set_bounds(0.0, 0.0, content_height, viewport_height);
+            state.apply_delta(-event.delta_y, event.precise);
+            scroll_signal.set(state);
+            EventResult::Consume
+        })
+        .child({
+            let mut style = Style::new().width_percent(100.0);
+            style.min_height = Dimension::Percent(100.0);
+            style.flex_shrink = 0.0;
+            View::new()
+                .key("app-scroll-content")
+                .style(style)
+                .child(content)
+        })
 }
