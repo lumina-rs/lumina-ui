@@ -96,6 +96,11 @@ struct ButtonThemeColors {
     // Semantic
     error: Color,
 
+    // Ghost variant
+    ghost_text: Color,
+    ghost_hover_bg: Color,
+    ghost_border_color: Color,
+
     // Interactive overlays
     hover_overlay: Color,
     press_overlay: Color,
@@ -179,6 +184,9 @@ impl ButtonThemeColors {
             }),
             text_on_error: contrast_text(colors.error),
             error: colors.error,
+            ghost_text: button.ghost_text_color.unwrap_or(colors.text),
+            ghost_hover_bg: button.ghost_hover_background.unwrap_or(colors.hover_overlay),
+            ghost_border_color: button.ghost_border_color.unwrap_or(Color::TRANSPARENT),
             hover_overlay: colors.hover_overlay,
             press_overlay: colors.press_overlay,
             disabled_bg: button.disabled_background.unwrap_or(colors.disabled),
@@ -693,11 +701,16 @@ impl Button {
                 let bg = if self.pressed {
                     colors.press_overlay
                 } else if self.hovered {
-                    colors.hover_overlay
+                    colors.ghost_hover_bg
                 } else {
                     Color::TRANSPARENT
                 };
-                (bg, colors.text_primary, Color::TRANSPARENT, 0.0)
+                let bw = if colors.ghost_border_color.a > 0.0 {
+                    colors.border_width
+                } else {
+                    0.0
+                };
+                (bg, colors.ghost_text, colors.ghost_border_color, bw)
             }
             ButtonVariant::Danger => {
                 // Danger button uses error color, adjusted for hover/press
@@ -744,7 +757,7 @@ impl Button {
                     colors.accent.with_alpha(alpha_pressed),
                 )
             }
-            ButtonVariant::Ghost => (colors.hover_overlay, colors.press_overlay),
+            ButtonVariant::Ghost => (colors.ghost_hover_bg, colors.press_overlay),
             ButtonVariant::Danger => {
                 let hover = if colors.is_dark {
                     Color::srgb(

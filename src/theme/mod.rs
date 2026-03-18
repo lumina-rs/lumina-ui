@@ -1196,8 +1196,12 @@ pub struct ButtonTheme {
     pub secondary_background: Option<Color>,
     /// Secondary variant text color.
     pub secondary_text: Option<Color>,
+    /// Ghost variant text color (defaults to theme text color).
+    pub ghost_text_color: Option<Color>,
     /// Ghost variant hover background.
     pub ghost_hover_background: Option<Color>,
+    /// Ghost variant border color at rest (defaults to transparent — no border).
+    pub ghost_border_color: Option<Color>,
     /// Disabled background color.
     pub disabled_background: Option<Color>,
     /// Disabled text color.
@@ -1225,7 +1229,9 @@ impl Default for ButtonTheme {
             primary_text: None,       // Uses theme.colors.background
             secondary_background: None,
             secondary_text: None,
+            ghost_text_color: None,
             ghost_hover_background: None,
+            ghost_border_color: None,
             disabled_background: None,
             disabled_text: None,
             font_size: 14.0,
