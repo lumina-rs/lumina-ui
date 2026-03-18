@@ -121,7 +121,7 @@ pub fn drag_demo() -> View {
 /// Widgets demo with Frosted theme, first tab.
 pub fn widgets_demo() -> View {
     let state = WidgetsDemoState::new();
-    widgets_demo::scene(&state, 1, None, 0.0)
+    widgets_demo::scene(&state, 1, None)
 }
 
 /// Returns all available scene functions with names and recommended dimensions.

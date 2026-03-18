@@ -22,7 +22,7 @@
 //!     .build();
 //! ```
 
-use lumina::{Color, Position, Shape, Style, View};
+use lumina::{Color, ContinuousAnimation, Position, Shape, Style, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -177,12 +177,12 @@ impl From<ProgressBar> for View {
 
 /// A spinner builder that creates a `View` when finalized.
 ///
-/// Use `spinner()` to create a builder, then configure
-/// and call `.build()` to produce the `View`.
+/// Use `spinner()` to create a builder, then configure and call `.build()`
+/// to produce the `View`. The spinner animates automatically via
+/// [`ContinuousAnimation::Rotate`] — no elapsed time parameter is needed.
 pub struct Spinner {
     size: Option<f32>,
     label: Option<String>,
-    time: f32,
     colors: Option<ProgressThemeColors>,
 }
 
@@ -191,7 +191,6 @@ impl Spinner {
         Self {
             size: None,
             label: None,
-            time: 0.0,
             colors: None,
         }
     }
@@ -216,16 +215,6 @@ impl Spinner {
         self
     }
 
-    /// Sets the animation time in seconds.
-    ///
-    /// Pass the elapsed time (e.g. from `Instant::elapsed().as_secs_f32()`)
-    /// to animate the spinner rotation. The spinner completes one full
-    /// rotation per second. Without this, the spinner is static.
-    pub fn time(mut self, time: f32) -> Self {
-        self.time = time;
-        self
-    }
-
     /// Sets a custom accessibility label.
     ///
     /// If not set, the label defaults to "Loading".
@@ -245,14 +234,15 @@ impl Spinner {
 
         let children = match tc.spinner_style {
             SpinnerStyle::Dots { count } => {
-                build_dots_spinner(size, stroke, count, self.time, tc.spinner_color)
+                build_dots_spinner(size, stroke, count, tc.spinner_color)
             }
             SpinnerStyle::Arc { sweep, gradient } => {
-                build_arc_spinner(size, stroke, sweep, gradient, self.time, tc.spinner_color)
+                build_arc_spinner(size, stroke, sweep, gradient, tc.spinner_color)
             }
         };
 
-        // Container
+        // Container (animation is on each child view, not here — Lumina
+        // applies rotation per-quad so container rotation doesn't propagate)
         let container = View::new()
             .style(Style::new().size(size, size))
             .children(children);
@@ -283,64 +273,72 @@ impl From<Spinner> for View {
 // =============================================================================
 
 /// Build discrete dots in a circle with a fading trail (macOS/iOS style).
-fn build_dots_spinner(size: f32, dot_diameter: f32, count: usize, time: f32, color: Color) -> Vec<View> {
+///
+/// Each dot carries its own [`ContinuousAnimation::Rotate`] with a
+/// `transform_origin` set to the container center. This makes each dot
+/// orbit around the center rather than spinning in place.
+fn build_dots_spinner(size: f32, dot_diameter: f32, count: usize, color: Color) -> Vec<View> {
     let mut children = Vec::with_capacity(count);
-    let step_offset = ((time * count as f32) as usize) % count;
+    let center = size / 2.0;
 
     for i in 0..count {
         let angle = (i as f32) * std::f32::consts::TAU / count as f32;
         let radius = (size - dot_diameter) / 2.0;
-        let cx = size / 2.0 + angle.cos() * radius - dot_diameter / 2.0;
-        let cy = size / 2.0 + angle.sin() * radius - dot_diameter / 2.0;
+        let cx = center + angle.cos() * radius - dot_diameter / 2.0;
+        let cy = center + angle.sin() * radius - dot_diameter / 2.0;
 
-        let trail_pos = (i + count - step_offset) % count;
-        let opacity = 0.15 + 0.85 * ((count - trail_pos) as f32 / count as f32);
+        // Fixed opacity trail — brightest at index 0, fading around the circle.
+        // The Rotate animation spins the whole pattern.
+        let opacity = 0.15 + 0.85 * ((count - i) as f32 / count as f32);
 
-        children.push(View::new().style(
-            Style::new()
-                .position(Position::Absolute)
-                .left(cx)
-                .top(cy)
-                .size(dot_diameter, dot_diameter)
-                .corner_radius(dot_diameter / 2.0)
-                .background(color.with_alpha(opacity))
-                .pointer_events(false),
-        ));
+        // transform_origin in normalized [0-1] coords, pointing at container center
+        let origin_x = (center - cx) / dot_diameter;
+        let origin_y = (center - cy) / dot_diameter;
+
+        children.push(View::new()
+            .style(
+                Style::new()
+                    .position(Position::Absolute)
+                    .left(cx)
+                    .top(cy)
+                    .size(dot_diameter, dot_diameter)
+                    .corner_radius(dot_diameter / 2.0)
+                    .background(color.with_alpha(opacity))
+                    .transform_origin(origin_x, origin_y)
+                    .pointer_events(false),
+            )
+            .animate(ContinuousAnimation::Rotate(1.0)),
+        );
     }
     children
 }
 
-/// Build a continuous arc that rotates (Material/Windows style).
+/// Build a continuous arc (Material/Windows style).
 ///
 /// Uses Lumina's `Shape::arc` SDF for crisp, anti-aliased rendering.
+/// The arc carries [`ContinuousAnimation::Rotate`] directly for smooth rotation.
+///
 /// When `gradient` is true, the arc fades from full opacity at the leading
 /// edge to transparent at the trailing edge.
-fn build_arc_spinner(size: f32, stroke: f32, sweep: f32, gradient: bool, time: f32, color: Color) -> Vec<View> {
+fn build_arc_spinner(size: f32, stroke: f32, sweep: f32, gradient: bool, color: Color) -> Vec<View> {
     let sweep = sweep.clamp(0.1, 1.0);
-    let tau = std::f32::consts::TAU;
-
-    // Rotation: 1 revolution per second, clockwise from top.
-    let start_angle = time * tau;
-    let sweep_angle = sweep * tau;
+    let sweep_angle = sweep * std::f32::consts::TAU;
 
     // Ring thickness as normalized radii: outer = 1.0, inner sized for stroke.
     let inner = (1.0 - stroke / (size / 2.0)).max(0.0);
 
     let mut style = Style::new()
         .size(size, size)
-        .shape(Shape::arc(start_angle, sweep_angle, inner, 1.0))
+        .shape(Shape::arc(0.0, sweep_angle, inner, 1.0))
         .pointer_events(false);
 
     if gradient {
-        // Conic gradient: transparent at trailing edge → full color at leading edge.
-        // Start angle offsets the gradient to align with the arc's rotation.
-        style = style.conic_gradient(color.with_alpha(0.0), color)
-            .gradient_angle(start_angle);
+        style = style.conic_gradient(color.with_alpha(0.0), color);
     } else {
         style = style.background(color);
     }
 
-    vec![View::new().style(style)]
+    vec![View::new().style(style).animate(ContinuousAnimation::Rotate(1.0))]
 }
 
 // =============================================================================
@@ -368,7 +366,8 @@ pub fn progress_bar(value: f32) -> ProgressBar {
 
 /// Creates an indeterminate loading spinner.
 ///
-/// Returns a `Spinner` builder that can be configured and converted to a `View`.
+/// The spinner animates automatically via [`ContinuousAnimation::Rotate`] —
+/// no elapsed time parameter is needed. Returns a `Spinner` builder.
 ///
 /// # Example
 ///

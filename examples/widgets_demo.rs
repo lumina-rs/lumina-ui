@@ -71,10 +71,10 @@ fn main() {
         .shortcut(Shortcut::key_only(Key::Num7), "Tab 7", { let at = state.active_tab.clone(); move || at.set(6) })
         .shortcut(Shortcut::key_only(Key::Num8), "Tab 8", { let at = state.active_tab.clone(); move || at.set(7) })
         .shortcut(Shortcut::key_only(Key::Num9), "Tab 9", { let at = state.active_tab.clone(); move || at.set(8) })
-        .build(move |cx| {
+        .build(move |_cx| {
             let theme_idx = state.theme_index.get();
             let icons = widget_icons.get();
-            lumina_ui::example_scenes::widgets_demo::scene(&state, theme_idx, icons, cx.elapsed())
+            lumina_ui::example_scenes::widgets_demo::scene(&state, theme_idx, icons)
         })
         .run();
 }

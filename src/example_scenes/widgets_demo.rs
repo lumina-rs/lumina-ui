@@ -678,7 +678,6 @@ pub fn build_form_controls_panel(
     text_area_state: &TextFieldState,
     number_value: &Signal<f32>,
     number_quantity: &Signal<f32>,
-    elapsed: f32,
     theme: &dyn Theme,
 ) -> View {
     let tc = theme.colors();
@@ -748,7 +747,7 @@ pub fn build_form_controls_panel(
     let bar_65 = progress_bar(pv).theme(theme).build();
     let bar_full = progress_bar(1.0).label("Complete").theme(theme).build();
     let bar_empty = progress_bar(0.0).label("Not started").theme(theme).build();
-    let loading = spinner().theme(theme).time(elapsed).build();
+    let loading = spinner().theme(theme).build();
 
     let inc_btn = button("+10%")
         .variant(ButtonVariant::Secondary)
@@ -1178,7 +1177,6 @@ pub fn scene(
     state: &WidgetsDemoState,
     theme_index: usize,
     widget_icons: Option<WidgetIcons>,
-    elapsed: f32,
 ) -> View {
     let theme = make_theme(theme_index, widget_icons);
 
@@ -1229,7 +1227,7 @@ pub fn scene(
             &state.toggle_wifi, &state.toggle_dark, &state.toggle_notifications,
             &state.radio_selection, &state.radio_horizontal, &state.progress_value,
             &state.text_area_state, &state.number_value, &state.number_quantity,
-            elapsed, &*theme,
+            &*theme,
         ),
         6 => build_split_view_panel(&state.split_ratio, &state.split_v_ratio, &*theme),
         7 => build_table_panel(&state.table_selection, &state.table_scroll, &state.table_sort_col, &state.table_sort_dir, &state.table_col_widths, &*theme),
