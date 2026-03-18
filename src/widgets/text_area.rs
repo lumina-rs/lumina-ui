@@ -34,6 +34,7 @@ use lumina::text::{
 };
 
 use crate::theme::{ControlShape, FocusIndicatorStyle, TextFieldVariant, Theme, ThemeContext};
+use crate::widgets::generate_widget_key;
 use crate::widgets::text_input::TextFieldState;
 
 // =============================================================================
@@ -182,7 +183,7 @@ impl TextArea {
             max_rows: None,
             on_change: None,
             theme_data: None,
-            key: "text-area".into(),
+            key: generate_widget_key("text-area"),
         }
     }
 

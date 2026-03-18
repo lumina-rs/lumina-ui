@@ -235,6 +235,7 @@ pub fn register_post_build(f: impl Fn(&mut lumina::InteractionContext) + 'static
 pub fn reset_build_ids() {
     overlay::registration::reset_overlay_keys();
     widgets::menu::reset_menu_ids();
+    widgets::reset_widget_keys();
 }
 
 /// Runs all registered post-build callbacks, then clears them.

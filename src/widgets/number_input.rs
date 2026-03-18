@@ -32,6 +32,7 @@ use lumina::Role;
 use lumina::text::{match_text_edit_action, TextEditAction};
 
 use crate::theme::{ControlShape, FocusIndicatorStyle, TextFieldVariant, Theme, ThemeContext};
+use crate::widgets::generate_widget_key;
 
 // =============================================================================
 // Theme data
@@ -139,7 +140,7 @@ impl NumberInput {
             placeholder: String::new(),
             on_change: None,
             theme_data: None,
-            key: "number-input".into(),
+            key: generate_widget_key("number-input"),
         }
     }
 

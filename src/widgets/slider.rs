@@ -39,6 +39,8 @@ use crate::theme::{
     Theme, ThemeContext, ThumbMaterial, ThumbVisuals,
 };
 
+use super::generate_widget_key;
+
 // =============================================================================
 // Theme Data (deferred resolution)
 // =============================================================================
@@ -205,7 +207,7 @@ impl Slider {
             focused: false,
             on_change: None,
             theme_data: None,
-            key: String::from("slider"),
+            key: generate_widget_key("slider"),
         }
     }
 

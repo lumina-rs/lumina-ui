@@ -38,6 +38,7 @@ use lumina::text::{
 };
 
 use crate::theme::{ControlShape, FocusIndicatorStyle, TextFieldVariant, Theme, ThemeContext};
+use crate::widgets::generate_widget_key;
 use crate::widgets::icon::{icon, IconSource};
 use crate::widgets::validation::{ValidationResult, ValidationRule};
 
@@ -315,7 +316,7 @@ impl TextInput {
             on_change: None,
             on_submit: None,
             theme_data: None,
-            key: "text-input".into(),
+            key: generate_widget_key("text-input"),
             rules: Vec::new(),
             validation_override: None,
             leading_icon: None,

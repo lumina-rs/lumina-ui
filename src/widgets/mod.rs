@@ -46,6 +46,33 @@
 //! ```
 
 // =============================================================================
+// Unique widget key generation
+// =============================================================================
+
+thread_local! {
+    static WIDGET_KEY_COUNTER: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Generates a unique default key for a widget within a single build cycle.
+///
+/// Each widget type passes its own prefix (e.g. `"slider"`, `"text-input"`).
+/// The counter increments per call, producing keys like `"slider-0"`, `"slider-1"`.
+/// Call [`reset_widget_keys`] at the start of each build cycle.
+pub(crate) fn generate_widget_key(prefix: &str) -> String {
+    let id = WIDGET_KEY_COUNTER.with(|c| {
+        let v = c.get();
+        c.set(v + 1);
+        v
+    });
+    format!("{prefix}-{id}")
+}
+
+/// Resets the widget key counter for a new build cycle.
+pub(crate) fn reset_widget_keys() {
+    WIDGET_KEY_COUNTER.with(|c| c.set(0));
+}
+
+// =============================================================================
 // View-based widgets
 // =============================================================================
 
