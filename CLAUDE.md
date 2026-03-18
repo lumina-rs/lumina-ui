@@ -98,6 +98,16 @@ pub fn toggle(enabled: &Signal<bool>, label: &str) -> View {
 2. **"More complex" is not a valid dismissal.** Quantify: lines of code, concepts introduced, maintenance burden.
 3. **Don't optimize for task completion speed over correctness.**
 
+### Missing Primitives Over Workarounds
+
+If an implementation requires working around a limitation in Lumina's architecture, stop and name the missing primitive. Do not propose workarounds as implementation options — they are technical debt proposals.
+
+**Wrong:** "Container rotation doesn't propagate to children. We could use transform_origin on each child, or restructure the dots as single views, or..."
+
+**Right:** "Lumina doesn't propagate parent transforms to children. We need to either add that primitive or rethink the approach. Which direction?"
+
+If the correct solution requires something the engine doesn't have yet, say so immediately and let the project lead decide the direction. Workarounds waste time even to discuss if they're not the proper path.
+
 ### Completion Criteria
 
 A widget is **not complete** until:
