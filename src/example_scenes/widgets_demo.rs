@@ -744,7 +744,7 @@ pub fn build_form_controls_panel(
         .build();
 
     let pv = progress_value.get();
-    let bar_65 = progress_bar(pv).theme(theme).build();
+    let bar_65 = progress_bar(pv).signal(progress_value).theme(theme).build();
     let bar_full = progress_bar(1.0).label("Complete").theme(theme).build();
     let bar_empty = progress_bar(0.0).label("Not started").theme(theme).build();
     let loading = spinner().theme(theme).build();

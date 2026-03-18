@@ -22,7 +22,7 @@
 //!     .build();
 //! ```
 
-use lumina::{Color, ContinuousAnimation, Position, Shape, Style, View};
+use lumina::{Color, ContinuousAnimation, Position, Signal, Shape, Style, StyleOverride, Transition, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -84,6 +84,8 @@ pub struct ProgressBar {
     value: f32,
     label: Option<String>,
     colors: Option<ProgressThemeColors>,
+    signal: Option<Signal<f32>>,
+    key: Option<String>,
 }
 
 impl ProgressBar {
@@ -92,6 +94,8 @@ impl ProgressBar {
             value,
             label: None,
             colors: None,
+            signal: None,
+            key: None,
         }
     }
 
@@ -104,6 +108,30 @@ impl ProgressBar {
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
         self.colors = Some(ProgressThemeColors::from_theme(&*ThemeContext::current_dark()));
+        self
+    }
+
+    /// Connects a signal for spring-animated value transitions.
+    ///
+    /// When set, the fill width animates smoothly between values instead
+    /// of snapping. Requires a stable key (set via `.key()` or auto-generated).
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// let progress = Signal::new(0.65f32);
+    /// progress_bar(progress.get()).signal(&progress).theme(theme).build()
+    /// ```
+    pub fn signal(mut self, signal: &Signal<f32>) -> Self {
+        self.signal = Some(signal.clone());
+        self
+    }
+
+    /// Sets a stable key for this progress bar (required for animation).
+    ///
+    /// If not set but a signal is provided, a key is auto-generated.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
         self
     }
 
@@ -126,15 +154,45 @@ impl ProgressBar {
         let bar_height = tc.bar_height * density;
         let bar_radius = tc.bar_radius * density;
 
-        // Fill bar (percentage-based width)
-        let fill = View::new().style(
-            Style::new()
-                .width_percent(value * 100.0)
-                .height_percent(100.0)
-                .background(tc.fill_color)
-                .corner_radius(bar_radius)
-                .pointer_events(false),
-        );
+        // Fill bar
+        let fill = if let Some(ref signal) = self.signal {
+            // Animated: value spring drives width_percent via pre-layout override.
+            // The renderer applies value_style to Taffy nodes before layout,
+            // so width_percent is resolved correctly by the layout engine.
+            let key = self.key.clone()
+                .unwrap_or_else(|| format!("__progress_fill_{:?}", signal.id()));
+            let sig = signal.clone();
+
+            crate::register_post_build({
+                let fill_key = key.clone();
+                move |ctx| {
+                    ctx.set_value(fill_key.clone(), sig.get_untracked());
+                }
+            });
+
+            View::new()
+                .key(key)
+                .style(
+                    Style::new()
+                        .width_percent(0.0)
+                        .height_percent(100.0)
+                        .background(tc.fill_color)
+                        .corner_radius(bar_radius)
+                        .pointer_events(false),
+                )
+                .value_style(StyleOverride::new().width_percent(100.0))
+                .value_transition(Transition::SMOOTH)
+        } else {
+            // Static: direct width
+            View::new().style(
+                Style::new()
+                    .width_percent(value * 100.0)
+                    .height_percent(100.0)
+                    .background(tc.fill_color)
+                    .corner_radius(bar_radius)
+                    .pointer_events(false),
+            )
+        };
 
         // Track (container)
         let track = View::new()
