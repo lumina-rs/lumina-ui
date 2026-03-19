@@ -2810,6 +2810,7 @@ impl BreadcrumbTheme {
 }
 
 impl IconButtonMetrics {
+    #[allow(dead_code)] // accessed piecemeal, no centralized from_theme yet
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.visual_size, self.glyph_size);
         assert_non_negative!(self.corner_radius);
@@ -2818,18 +2819,21 @@ impl IconButtonMetrics {
 }
 
 impl ThemeSpacing {
+    #[allow(dead_code)] // accessed piecemeal, no centralized from_theme yet
     pub(crate) fn debug_validate(&self) {
         assert_non_negative!(self.xs, self.sm, self.md, self.lg, self.xl, self.xxl);
     }
 }
 
 impl ThemeRadii {
+    #[allow(dead_code)] // accessed piecemeal, no centralized from_theme yet
     pub(crate) fn debug_validate(&self) {
         assert_non_negative!(self.sm, self.md, self.lg);
     }
 }
 
 impl FocusRingTheme {
+    #[allow(dead_code)] // validated by widgets that snapshot focus_ring in from_theme
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.width);
         assert_non_negative!(self.offset, self.corner_radius_offset);

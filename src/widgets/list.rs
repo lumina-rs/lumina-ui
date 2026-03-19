@@ -186,6 +186,7 @@ impl ScrollbarConfig {
     /// Creates a config from a theme.
     pub fn from_theme(theme: &dyn Theme) -> Self {
         let sv = theme.scroll_view();
+        sv.debug_validate();
         let colors = theme.colors();
 
         Self {

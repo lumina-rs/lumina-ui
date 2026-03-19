@@ -19,7 +19,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use lumina_ui::example_scenes::widgets_demo::{WidgetsDemoState, make_theme, THEME_NAMES};
+use lumina_ui::example_scenes::widgets_demo::WidgetsDemoState;
 use lumina_ui::WidgetIcons;
 
 use lumina::{Key, Shortcut};

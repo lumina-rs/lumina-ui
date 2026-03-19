@@ -809,6 +809,12 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             // User-provided cell content
             let cell_content = (self.render_cell)(row_data, col_idx, is_selected);
 
+            let cell_text_color = if is_selected {
+                tc.selected_text
+            } else {
+                tc.text_color
+            };
+
             let cell = View::new()
                 .style(
                     Style::new()
@@ -822,6 +828,8 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                         .overflow(Overflow::Hidden)
                         .pointer_events(false),
                 )
+                .font_size(tc.font_size)
+                .text_color(cell_text_color)
                 .child(cell_content);
 
             cells.push(cell);

@@ -11,7 +11,6 @@ use crate::{obsidian_palette, ScrollOverscroll};
 // scroll_quads_demo
 // =============================================================================
 
-const QUADS_VIEWPORT_HEIGHT: f32 = 400.0;
 const QUADS_CONTENT_HEIGHT: f32 = 2000.0;
 const QUADS_ITEM_HEIGHT: f32 = 60.0;
 const QUADS_ITEM_GAP: f32 = 8.0;

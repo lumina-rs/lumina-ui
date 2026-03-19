@@ -56,6 +56,7 @@ use crate::theme::{Theme, ThemeContext};
 
 /// Snapshot of drag-related theme colors, captured at build time.
 #[derive(Debug, Clone)]
+#[allow(dead_code)] // error/invalid_indicator_color reserved for invalid-drop visuals
 pub(crate) struct DragThemeColors {
     pub primary: Color,
     pub error: Color,
@@ -455,7 +456,7 @@ impl DragPreview {
     /// off-screen). When `Some([x, y])`, it positions itself absolutely at
     /// those coordinates with the configured offset.
     pub fn build(self) -> View {
-        let _tc = self.colors.unwrap_or_else(||
+        let tc = self.colors.unwrap_or_else(||
             DragThemeColors::from_theme(&*ThemeContext::current_theme())
         );
         let pos = self.position.get();
@@ -474,6 +475,8 @@ impl DragPreview {
                             .left(left)
                             .top(top)
                             .z_index(1000.0)
+                            .corner_radius(tc.corner_radius)
+                            .opacity(tc.preview_opacity)
                             .pointer_events_none(),
                     )
                     .child(content)

@@ -204,15 +204,20 @@ struct IconButtonThemeColors {
     hover_overlay: Color,
     press_overlay: Color,
     focus_ring: Color,
+    focus_width: f32,
+    focus_offset: f32,
 }
 
 impl IconButtonThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
         let colors = theme.colors();
+        let focus = theme.focus_ring();
         Self {
             hover_overlay: colors.hover_overlay,
             press_overlay: colors.press_overlay,
             focus_ring: colors.focus_ring,
+            focus_width: focus.width,
+            focus_offset: focus.offset,
         }
     }
 }
@@ -281,6 +286,10 @@ impl IconButton {
                 .background(theme_colors.hover_overlay))
             .pressed_style(lumina::StyleOverride::new()
                 .background(theme_colors.press_overlay))
+            .focusable(true)
+            .focused_style(lumina::StyleOverride::new()
+                .outline(theme_colors.focus_width, theme_colors.focus_ring)
+                .outline_offset(theme_colors.focus_offset))
             .transition(lumina::Transition::SNAPPY);
 
         #[cfg(feature = "a11y")]

@@ -102,7 +102,7 @@ struct ButtonThemeColors {
     ghost_border_color: Color,
 
     // Interactive overlays
-    hover_overlay: Color,
+    _hover_overlay: Color,
     press_overlay: Color,
 
     // Disabled
@@ -187,7 +187,7 @@ impl ButtonThemeColors {
             ghost_text: button.ghost_text_color.unwrap_or(colors.text),
             ghost_hover_bg: button.ghost_hover_background.unwrap_or(colors.hover_overlay),
             ghost_border_color: button.ghost_border_color.unwrap_or(Color::TRANSPARENT),
-            hover_overlay: colors.hover_overlay,
+            _hover_overlay: colors.hover_overlay,
             press_overlay: colors.press_overlay,
             disabled_bg: button.disabled_background.unwrap_or(colors.disabled),
             disabled_text: button.disabled_text.unwrap_or(colors.text_secondary),

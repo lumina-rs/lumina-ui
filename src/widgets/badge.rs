@@ -22,8 +22,6 @@ use lumina::Role;
 
 use crate::theme::{Theme, ThemeContext};
 
-// Re-export BadgeTheme for widget-level access (defined in theme/mod.rs)
-pub use crate::theme::BadgeTheme;
 
 // =============================================================================
 // Badge Variant

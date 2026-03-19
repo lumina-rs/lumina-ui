@@ -22,14 +22,13 @@ use std::fmt::Display;
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::layout::{hstack, vstack, label};
+use crate::layout::{hstack, label};
 use crate::theme::{Theme, ThemeContext};
 
 // =============================================================================
 // Shortcut Label Theme
 // =============================================================================
 
-pub use crate::theme::ShortcutTheme;
 
 // =============================================================================
 // Theme Data
@@ -279,7 +278,7 @@ pub fn shortcut_overlay<T: Clone + Display>(registry: &ShortcutRegistry<T>) -> S
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lumina::{Key, Modifier};
+    use lumina::Key;
 
     #[test]
     fn shortcut_label_save() {

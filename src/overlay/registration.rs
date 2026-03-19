@@ -3,7 +3,6 @@
 //! These types are attached to Views via `user_data` and discovered by
 //! `OverlayContext::sync_with_tree()` to manage overlay lifecycle.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 

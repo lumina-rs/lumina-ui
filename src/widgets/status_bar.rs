@@ -20,7 +20,6 @@ use lumina::Role;
 
 use crate::theme::{Theme, ThemeContext};
 
-pub use crate::theme::StatusBarTheme;
 
 // =============================================================================
 // Theme Data

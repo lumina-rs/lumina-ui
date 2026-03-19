@@ -26,7 +26,6 @@ use lumina::Role;
 use crate::theme::{Theme, ThemeContext};
 use crate::widgets::icon::{icon, IconSource};
 
-pub use crate::theme::ToolbarTheme;
 
 // =============================================================================
 // Toolbar Item

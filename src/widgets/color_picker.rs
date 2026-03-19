@@ -26,6 +26,19 @@ use lumina::Role;
 use crate::theme::{Theme, ThemeContext};
 
 // =============================================================================
+// sRGB helpers
+// =============================================================================
+
+/// Convert a single linear-light component back to sRGB gamma.
+fn linear_to_srgb(c: f32) -> f32 {
+    if c <= 0.0031308 {
+        c * 12.92
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+// =============================================================================
 // Constants
 // =============================================================================
 
@@ -62,9 +75,9 @@ impl Hsl {
 
     /// Converts from RGB Color to HSL.
     pub fn from_color(color: Color) -> Self {
-        let r = color.r;
-        let g = color.g;
-        let b = color.b;
+        let r = linear_to_srgb(color.r);
+        let g = linear_to_srgb(color.g);
+        let b = linear_to_srgb(color.b);
 
         let max = r.max(g).max(b);
         let min = r.min(g).min(b);
@@ -119,9 +132,9 @@ impl Hsl {
         let c = self.to_color();
         format!(
             "#{:02X}{:02X}{:02X}",
-            (c.r * 255.0).round() as u8,
-            (c.g * 255.0).round() as u8,
-            (c.b * 255.0).round() as u8,
+            (linear_to_srgb(c.r) * 255.0).round() as u8,
+            (linear_to_srgb(c.g) * 255.0).round() as u8,
+            (linear_to_srgb(c.b) * 255.0).round() as u8,
         )
     }
 
@@ -181,9 +194,9 @@ impl Hsv {
 
     /// Converts from RGB Color to HSV.
     pub fn from_color(color: Color) -> Self {
-        let r = color.r;
-        let g = color.g;
-        let b = color.b;
+        let r = linear_to_srgb(color.r);
+        let g = linear_to_srgb(color.g);
+        let b = linear_to_srgb(color.b);
 
         let max = r.max(g).max(b);
         let min = r.min(g).min(b);
@@ -238,9 +251,9 @@ impl Hsv {
         let c = self.to_color();
         format!(
             "#{:02X}{:02X}{:02X}",
-            (c.r * 255.0).round() as u8,
-            (c.g * 255.0).round() as u8,
-            (c.b * 255.0).round() as u8,
+            (linear_to_srgb(c.r) * 255.0).round() as u8,
+            (linear_to_srgb(c.g) * 255.0).round() as u8,
+            (linear_to_srgb(c.b) * 255.0).round() as u8,
         )
     }
 

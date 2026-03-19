@@ -687,6 +687,7 @@ fn load_white_svg_headless(
 }
 
 /// All SVG constants for iteration in tests.
+#[cfg(test)]
 const ALL_SVGS: &[(&str, &[u8])] = &[
     // Widget chrome
     ("chevron_down", CHEVRON_DOWN_SVG),

@@ -17,7 +17,6 @@ use lumina::Role;
 
 use crate::theme::{Theme, ThemeContext};
 
-pub use crate::theme::BreadcrumbTheme;
 
 // =============================================================================
 // Theme Data

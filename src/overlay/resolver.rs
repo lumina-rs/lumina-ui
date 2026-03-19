@@ -596,6 +596,7 @@ impl OverlayResolver for StandardResolver {
 fn create_tooltip_text_view(text: &str) -> View {
     let theme = ThemeContext::current_theme();
     let tt = theme.tooltip_theme();
+    tt.debug_validate();
     let colors = theme.colors();
     let shadow = theme.shadow_preset(tt.shadow_level);
 
