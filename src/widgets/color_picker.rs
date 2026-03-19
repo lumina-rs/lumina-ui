@@ -16,8 +16,8 @@
 use std::rc::Rc;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, Overflow, PointerEvent, Position, Signal, Style,
-    View,
+    AlignItems, Color, CursorStyle, EventResult, Gradient, Overflow, PointerEvent, Position,
+    Signal, Style, View,
 };
 
 #[cfg(feature = "a11y")]
@@ -44,7 +44,6 @@ fn linear_to_srgb(c: f32) -> f32 {
 
 const SV_AREA_HEIGHT: f32 = 180.0;
 const HUE_BAR_HEIGHT: f32 = 14.0;
-const HUE_STOPS: usize = 6;
 const INDICATOR_DIAMETER: f32 = 14.0;
 const INDICATOR_BORDER: f32 = 2.0;
 
@@ -590,43 +589,27 @@ fn build_hue_bar(
 ) -> View {
     let radius = HUE_BAR_HEIGHT / 2.0;
 
-    // Build smooth hue spectrum using gradient segments
-    // 6 absolutely positioned gradient segments (60° each), with slight
-    // overlap to prevent sub-pixel gaps. Overflow::Hidden clips the excess.
-    let segment_width = 100.0 / HUE_STOPS as f32 + 0.5;
-    let mut segments: Vec<View> = Vec::with_capacity(HUE_STOPS);
-    for i in 0..HUE_STOPS {
-        let start_hue = (i as f32 / HUE_STOPS as f32) * 360.0;
-        let end_hue = ((i + 1) as f32 / HUE_STOPS as f32) * 360.0;
-        let start_color = Hsv::new(start_hue, 1.0, 1.0).to_color();
-        let end_color = Hsv::new(end_hue, 1.0, 1.0).to_color();
-        let left_pct = (i as f32 / HUE_STOPS as f32) * 100.0;
-
-        segments.push(View::new().style(
-            Style::new()
-                .position(Position::Absolute)
-                .top(0.0)
-                .left_percent(left_pct)
-                .width_percent(segment_width)
-                .height(HUE_BAR_HEIGHT)
-                .gradient(start_color, end_color)
-                .gradient_angle_degrees(0.0)
-                .pointer_events(false),
-        ));
-    }
+    // Full hue spectrum as a single multi-stop linear gradient
+    let hue_gradient = Gradient::linear(0.0)
+        .stop(Color::srgb(1.0, 0.0, 0.0), 0.0)
+        .stop(Color::srgb(1.0, 1.0, 0.0), 0.166)
+        .stop(Color::srgb(0.0, 1.0, 0.0), 0.333)
+        .stop(Color::srgb(0.0, 1.0, 1.0), 0.5)
+        .stop(Color::srgb(0.0, 0.0, 1.0), 0.666)
+        .stop(Color::srgb(1.0, 0.0, 1.0), 0.833)
+        .stop(Color::srgb(1.0, 0.0, 0.0), 1.0)
+        .build();
 
     let fill = Style::new()
         .position(Position::Absolute)
         .inset(0.0, 0.0, 0.0, 0.0);
 
-    let gradient_bar = View::new()
-        .style(
-            fill.clone()
-                .corner_radius(radius)
-                .overflow(Overflow::Hidden)
-                .pointer_events(false),
-        )
-        .children(segments);
+    let gradient_bar = View::new().style(
+        fill.clone()
+            .corner_radius(radius)
+            .inline_gradient(hue_gradient)
+            .pointer_events(false),
+    );
 
     // Event capture layer
     let mut event_layer = View::new().style(
