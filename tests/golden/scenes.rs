@@ -1642,7 +1642,7 @@ pub fn shortcut_overlay_panel() -> View {
 // Tooltip Theme Scenes
 // =============================================================================
 
-/// Helper: builds a tooltip content view directly from theme (bypasses overlay lifecycle).
+/// Helper: builds a plain tooltip (no arrow) from theme.
 fn build_tooltip_content(theme: &dyn lumina_ui::theme::Theme, text: &str) -> View {
     let tt = theme.tooltip_theme();
     let colors = theme.colors();
@@ -1686,29 +1686,24 @@ fn build_tooltip_callout(
 
     let bg = tt.background.unwrap_or(colors.surface_elevated);
     let text_color = tt.text_color.unwrap_or(colors.text);
-    let pointer_h = 8.0_f32;
+    let border_color = tt.border_color.unwrap_or(colors.border);
 
     let config = lumina::CalloutConfig::new(edge)
-        .pointer_size(14.0, pointer_h)
+        .pointer_size(tt.arrow_size * 1.5, tt.arrow_size)
         .position(position)
         .corner_radius(tt.corner_radius);
 
-    // Compensate for pointer region so text centers in the body
     let mut style = Style::new()
         .background(bg)
         .callout(config)
-        .center()
         .padding_left(tt.padding_horizontal)
         .padding_right(tt.padding_horizontal)
         .padding_top(tt.padding_vertical)
         .padding_bottom(tt.padding_vertical)
         .shadow(shadow.softness, shadow.color, shadow.offset);
 
-    match edge {
-        lumina::Edge::Top => { style = style.padding_top(tt.padding_vertical + pointer_h); }
-        lumina::Edge::Bottom => { style = style.padding_bottom(tt.padding_vertical + pointer_h); }
-        lumina::Edge::Left => { style = style.padding_left(tt.padding_horizontal + pointer_h); }
-        lumina::Edge::Right => { style = style.padding_right(tt.padding_horizontal + pointer_h); }
+    if tt.border_width > 0.0 {
+        style = style.border(tt.border_width, border_color);
     }
 
     View::new()
@@ -1717,13 +1712,12 @@ fn build_tooltip_callout(
         .font_size(tt.font_size)
         .font_family(theme.font_family())
         .text_color(text_color)
-        .text_centered()
 }
 
 /// Light theme tooltip.
 pub fn tooltip_themed() -> View {
     let theme = ThemeContext::current_theme();
-    center_in_frame(build_tooltip_content(&*theme, "Save document (\u{2318}S)"))
+    tooltip_on_gray(build_tooltip_content(&*theme, "Save document (\u{2318}S)"))
 }
 
 /// Dark theme tooltip.

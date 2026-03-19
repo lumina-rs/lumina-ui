@@ -797,6 +797,15 @@ impl winit::application::ApplicationHandler for RunnerState {
 
         if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
             renderer.dispatch_event(tree, &event);
+
+            // Update overlay hover tracking for tooltips
+            if matches!(event, WindowEvent::CursorMoved { .. }) {
+                let (cx, cy) = renderer.cursor().read();
+                let hovered = tree.node_at(cx, cy);
+                if let Some(resolver) = tree.overlay_resolver() {
+                    resolver.set_hovered(hovered);
+                }
+            }
         }
 
         match event {

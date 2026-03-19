@@ -2463,7 +2463,7 @@ impl Default for TooltipTheme {
             padding_vertical: 4.0,
             corner_radius: 6.0,
             shadow_level: ShadowLevel::Md,
-            arrow_size: 0.0,
+            arrow_size: 6.0,
             border_width: 0.0,
             border_color: None,
         }

@@ -118,6 +118,9 @@ impl StandardResolver {
     /// Sets the currently hovered view ID for tooltip tracking.
     ///
     /// Call this before layout to update hover state for tooltips.
+    /// Sets the currently hovered view ID for tooltip tracking.
+    ///
+    /// Called by the app builder each frame with the ViewId under the cursor.
     pub fn set_hovered(&self, view_id: Option<ViewId>) {
         *self.hovered_view.borrow_mut() = view_id;
     }
@@ -579,9 +582,12 @@ impl OverlayResolver for StandardResolver {
 
         false
     }
+
+    fn set_hovered(&self, view_id: Option<ViewId>) {
+        StandardResolver::set_hovered(self, view_id);
+    }
 }
 
-/// Creates a tooltip text view using the current theme.
 /// Creates a tooltip text view using the current theme.
 ///
 /// When `TooltipTheme::arrow_size > 0.0`, uses `Style::callout()` with
