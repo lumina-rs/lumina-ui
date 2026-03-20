@@ -388,30 +388,61 @@ impl SplitView {
             divider = divider.role(Role::Slider).label("Split view divider");
         }
 
-        // Panes — normal pointer_events so content is interactive
+        // Panes — use percentage widths from the ratio so taffy has an
+        // explicit flex basis. Without this, taffy does not redistribute
+        // freed space when a pane is capped by max_width (it just leaves
+        // dead space). Both panes get flex_grow=1 so that when one hits a
+        // max constraint, the other absorbs the freed space.
         let ratio = self.ratio.get();
 
-        let first_pane = View::new()
-            .style(
-                Style::new()
-                    .flex_grow(ratio)
-                    .flex_shrink(1.0)
-                    .min_width(0.0)
-                    .min_height(0.0)
-                    .overflow(lumina::Overflow::Hidden),
-            )
-            .child(self.first);
+        let mut first_style = Style::new()
+            .flex_grow(1.0)
+            .flex_shrink(1.0)
+            .min_width(0.0)
+            .min_height(0.0)
+            .overflow(lumina::Overflow::Hidden);
 
-        let second_pane = View::new()
-            .style(
-                Style::new()
-                    .flex_grow(1.0 - ratio)
-                    .flex_shrink(1.0)
-                    .min_width(0.0)
-                    .min_height(0.0)
-                    .overflow(lumina::Overflow::Hidden),
-            )
-            .child(self.second);
+        let mut second_style = Style::new()
+            .flex_grow(1.0)
+            .flex_shrink(1.0)
+            .min_width(0.0)
+            .min_height(0.0)
+            .overflow(lumina::Overflow::Hidden);
+
+        if is_horizontal {
+            first_style = first_style.width_percent(ratio * 100.0);
+            second_style = second_style.width_percent((1.0 - ratio) * 100.0);
+            if min_first > 0.0 {
+                first_style = first_style.min_width(min_first);
+            }
+            if max_first > 0.0 {
+                first_style = first_style.max_width(max_first);
+            }
+            if min_second > 0.0 {
+                second_style = second_style.min_width(min_second);
+            }
+            if max_second > 0.0 {
+                second_style = second_style.max_width(max_second);
+            }
+        } else {
+            first_style = first_style.height_percent(ratio * 100.0);
+            second_style = second_style.height_percent((1.0 - ratio) * 100.0);
+            if min_first > 0.0 {
+                first_style = first_style.min_height(min_first);
+            }
+            if max_first > 0.0 {
+                first_style = first_style.max_height(max_first);
+            }
+            if min_second > 0.0 {
+                second_style = second_style.min_height(min_second);
+            }
+            if max_second > 0.0 {
+                second_style = second_style.max_height(max_second);
+            }
+        }
+
+        let first_pane = View::new().style(first_style).child(self.first);
+        let second_pane = View::new().style(second_style).child(self.second);
 
         // Container — no handlers, no cursor. Just layout.
         let container_style = if is_horizontal {
