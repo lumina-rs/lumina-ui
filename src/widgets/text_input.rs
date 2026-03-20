@@ -115,9 +115,11 @@ impl TextFieldState {
 
     /// Sets the text value programmatically, resetting cursor to end.
     pub fn set(&self, text: &str) {
-        let mut inner = self.inner.borrow_mut();
-        inner.field.set_text(text);
-        inner.value.set(text.to_string());
+        {
+            let mut inner = self.inner.borrow_mut();
+            inner.field.set_text(text);
+        } // drop borrow_mut before Signal::set() — see with_field() for rationale
+        self.inner.borrow().value.set(text.to_string());
     }
 
     /// Returns the reactive signal for observing text changes.
@@ -185,14 +187,26 @@ impl TextFieldState {
 
     /// Applies a mutation to the inner TextField and syncs the value signal.
     pub(crate) fn with_field<R>(&self, f: impl FnOnce(&mut TextField) -> R) -> R {
-        let mut inner = self.inner.borrow_mut();
-        let result = f(&mut inner.field);
-        inner.revision += 1;
-        inner.last_activity = Instant::now();
-        // Sync text → signal if it changed
-        let text = inner.field.text().to_string();
-        if text != inner.value.get_untracked() {
-            inner.value.set(text);
+        // Mutate the field and extract what we need, then DROP the borrow
+        // before setting the signal. Signal::set() can trigger a synchronous
+        // reactive rebuild, which may call borrow() on this same RefCell
+        // (e.g. focused_signal().get() during a text_input build). Holding
+        // the borrow_mut across the set() would panic.
+        let (result, pending_text) = {
+            let mut inner = self.inner.borrow_mut();
+            let result = f(&mut inner.field);
+            inner.revision += 1;
+            inner.last_activity = Instant::now();
+            let text = inner.field.text().to_string();
+            let pending = if text != inner.value.get_untracked() {
+                Some(text)
+            } else {
+                None
+            };
+            (result, pending)
+        }; // borrow_mut released here
+        if let Some(text) = pending_text {
+            self.inner.borrow().value.set(text);
         }
         result
     }
@@ -1314,6 +1328,49 @@ mod tests {
 
         apply_edit_action(&state, TextEditAction::Redo, None);
         assert_eq!(state.get(), "Hello World");
+    }
+
+    /// Regression test: mutations must not hold borrow_mut across Signal::set().
+    ///
+    /// In the real app, a reactive Effect (the build function) subscribes to
+    /// the TextFieldState's value signal. When a mutation syncs the signal,
+    /// the Effect re-runs synchronously. If the Effect reads focused_signal()
+    /// (as text_input's build does), it calls borrow() on the same RefCell.
+    /// If the mutation still holds borrow_mut, this panics.
+    #[test]
+    fn with_field_does_not_hold_borrow_across_signal_set() {
+        let state = TextFieldState::new("hello");
+
+        // Simulate what the text_input build function does: subscribe to the
+        // value signal AND read focused_signal(), inside a reactive Effect.
+        let _effect = lumina::Effect::new({
+            let state = state.clone();
+            move || {
+                let _text = state.signal().get();
+                let _focused = state.focused_signal().get();
+            }
+        });
+
+        // with_field: syncs the signal, which re-runs the Effect
+        state.with_field(|f| f.insert_char('!'));
+        assert_eq!(state.get(), "hello!");
+    }
+
+    #[test]
+    fn set_does_not_hold_borrow_across_signal_set() {
+        let state = TextFieldState::new("hello");
+
+        let _effect = lumina::Effect::new({
+            let state = state.clone();
+            move || {
+                let _text = state.signal().get();
+                let _focused = state.focused_signal().get();
+            }
+        });
+
+        // set(): same pattern — must drop borrow_mut before Signal::set()
+        state.set("world");
+        assert_eq!(state.get(), "world");
     }
 
     #[test]
