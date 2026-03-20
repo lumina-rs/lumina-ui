@@ -1,6 +1,6 @@
 //! Core types for the overlay system.
 
-use lumina::Color;
+use lumina::{Color, Edge};
 
 /// Alignment position for anchored overlays.
 ///
@@ -82,6 +82,19 @@ impl Alignment {
     /// Returns true if this alignment places the overlay to the left or right of the anchor.
     pub fn is_horizontal(self) -> bool {
         !self.is_vertical()
+    }
+
+    /// Returns the callout [`Edge`] for the tooltip arrow.
+    ///
+    /// The callout edge is the side of the *tooltip* that faces the anchor.
+    /// Tooltip above anchor → arrow on bottom edge; tooltip below → top edge.
+    pub fn callout_edge(self) -> Edge {
+        match self {
+            Self::TopStart | Self::Top | Self::TopEnd => Edge::Bottom,
+            Self::BottomStart | Self::Bottom | Self::BottomEnd => Edge::Top,
+            Self::StartTop | Self::Start | Self::StartBottom => Edge::Right,
+            Self::EndTop | Self::End | Self::EndBottom => Edge::Left,
+        }
     }
 }
 

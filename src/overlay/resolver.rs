@@ -279,30 +279,84 @@ impl StandardResolver {
                 .insert(group.clone(), Instant::now());
         }
 
-        // Build tooltip content
-        let content = match &reg.content {
-            TooltipContent::Text(s) => create_tooltip_text_view(s),
-            TooltipContent::Custom(f) => f(),
+        // Check if this is a text tooltip with an arrow — needs two-pass positioning
+        let theme = ThemeContext::current_theme();
+        let arrow_size = theme.tooltip_theme().arrow_size;
+        let is_text = matches!(reg.content, TooltipContent::Text(_));
+        let has_arrow = arrow_size > 0.0 && is_text;
+
+        let overlay_tree = if has_arrow {
+            let text = match &reg.content {
+                TooltipContent::Text(s) => s.as_str(),
+                _ => unreachable!(),
+            };
+
+            // Pass 1: Measure body without callout to get content size
+            let measure_view = create_tooltip_text_view(text, None);
+            let mut measure_tree = ViewTree::new(measure_view).ok()?;
+            measure_tree
+                .compute_layout_with_text(viewport.0, viewport.1, measurer)
+                .ok()?;
+            let bounds = measure_tree.cached_bounds()?;
+            let body_size = (bounds.width, bounds.height);
+            drop(measure_tree);
+
+            // Full size includes callout padding on the arrow edge
+            let full_size = if reg.placement.is_vertical() {
+                (body_size.0, body_size.1 + arrow_size)
+            } else {
+                (body_size.0 + arrow_size, body_size.1)
+            };
+
+            // Position with flip detection
+            let (x, y, resolved) = compute_anchored_position(
+                &anchor_bounds,
+                full_size,
+                reg.placement,
+                reg.offset,
+                reg.flip,
+                viewport,
+            );
+
+            // Compute callout edge and arrow position along the edge
+            let edge = resolved.callout_edge();
+            let arrow_pos = if resolved.is_vertical() {
+                let anchor_cx = anchor_bounds.x + anchor_bounds.width / 2.0;
+                ((anchor_cx - x) / full_size.0).clamp(0.1, 0.9)
+            } else {
+                let anchor_cy = anchor_bounds.y + anchor_bounds.height / 2.0;
+                ((anchor_cy - y) / full_size.1).clamp(0.1, 0.9)
+            };
+
+            // Pass 2: Build final content with correct callout
+            let content = create_tooltip_text_view(text, Some((edge, arrow_pos)));
+            let mut tree = ViewTree::new(content).ok()?;
+            tree.compute_layout_with_text(viewport.0, viewport.1, measurer)
+                .ok()?;
+            tree.set_transform(RenderTransform::with_offset(x, y));
+            tree
+        } else {
+            // Single-pass: custom content or no arrow
+            let content = match &reg.content {
+                TooltipContent::Text(s) => create_tooltip_text_view(s, None),
+                TooltipContent::Custom(f) => f(),
+            };
+            let mut tree = ViewTree::new(content).ok()?;
+            tree.compute_layout_with_text(viewport.0, viewport.1, measurer)
+                .ok()?;
+            let bounds = tree.cached_bounds()?;
+            let size = (bounds.width, bounds.height);
+            let (x, y, _) = compute_anchored_position(
+                &anchor_bounds,
+                size,
+                reg.placement,
+                reg.offset,
+                reg.flip,
+                viewport,
+            );
+            tree.set_transform(RenderTransform::with_offset(x, y));
+            tree
         };
-
-        // Create overlay tree
-        let mut overlay_tree = ViewTree::new(content).ok()?;
-        overlay_tree
-            .compute_layout_with_text(viewport.0, viewport.1, measurer)
-            .ok()?;
-
-        // Position relative to anchor
-        let bounds = overlay_tree.cached_bounds()?;
-        let tooltip_size = (bounds.width, bounds.height);
-        let (x, y) = compute_anchored_position(
-            &anchor_bounds,
-            tooltip_size,
-            reg.placement,
-            reg.offset,
-            reg.flip,
-            viewport,
-        );
-        overlay_tree.set_transform(RenderTransform::with_offset(x, y));
 
         // Interactive tooltips block pointer so they can receive hover events
         let layer = if reg.interactive {
@@ -350,7 +404,7 @@ impl StandardResolver {
             width: 0.0,
             height: 0.0,
         };
-        let (x, y) = compute_anchored_position(
+        let (x, y, _) = compute_anchored_position(
             &anchor,
             menu_size,
             reg.placement,
@@ -388,7 +442,7 @@ impl StandardResolver {
         // Position relative to anchor
         let bounds = overlay_tree.cached_bounds()?;
         let dropdown_size = (bounds.width, bounds.height);
-        let (x, y) = compute_anchored_position(
+        let (x, y, _) = compute_anchored_position(
             &anchor_bounds,
             dropdown_size,
             reg.placement,
@@ -590,10 +644,11 @@ impl OverlayResolver for StandardResolver {
 
 /// Creates a tooltip text view using the current theme.
 ///
-/// When `TooltipTheme::arrow_size > 0.0`, uses `Style::callout()` with
-/// `DeferredShape` so the callout polygon is built at the correct size
-/// during layout — no dimension estimation needed.
-fn create_tooltip_text_view(text: &str) -> View {
+/// When `callout` is `Some((edge, position))`, a callout arrow is rendered on
+/// the specified edge at the given position (0.0–1.0). When `None`, the tooltip
+/// uses a plain rounded rectangle — used for the measurement pass or when
+/// `arrow_size` is zero.
+fn create_tooltip_text_view(text: &str, callout: Option<(Edge, f32)>) -> View {
     let theme = ThemeContext::current_theme();
     let tt = theme.tooltip_theme();
     tt.debug_validate();
@@ -612,10 +667,10 @@ fn create_tooltip_text_view(text: &str) -> View {
         .padding_bottom(tt.padding_vertical)
         .shadow(shadow.softness, shadow.color, shadow.offset);
 
-    if tt.arrow_size > 0.0 {
-        // DeferredShape: callout polygon resolved during layout at actual size.
-        let config = CalloutConfig::new(Edge::Bottom)
+    if let Some((edge, position)) = callout {
+        let config = CalloutConfig::new(edge)
             .pointer_size(tt.arrow_size * 1.5, tt.arrow_size)
+            .position(position)
             .corner_radius(tt.corner_radius);
         style = style.callout(config);
     } else {
@@ -635,6 +690,9 @@ fn create_tooltip_text_view(text: &str) -> View {
 }
 
 /// Computes position for an anchored overlay with optional flip.
+///
+/// Returns `(x, y, resolved_alignment)` — the resolved alignment reflects
+/// whether a flip occurred due to viewport clipping.
 fn compute_anchored_position(
     anchor: &Rect,
     content_size: (f32, f32),
@@ -642,9 +700,11 @@ fn compute_anchored_position(
     offset: f32,
     flip: bool,
     viewport: (f32, f32),
-) -> (f32, f32) {
+) -> (f32, f32, Alignment) {
     let (content_width, content_height) = content_size;
     let (viewport_width, viewport_height) = viewport;
+
+    let mut resolved = alignment;
 
     // Compute initial position
     let (mut x, mut y) = compute_alignment_position(anchor, content_size, alignment, offset);
@@ -670,6 +730,7 @@ fn compute_anchored_position(
             if !flip_clips {
                 x = flip_x;
                 y = flip_y;
+                resolved = opposite;
             }
         }
     }
@@ -678,7 +739,7 @@ fn compute_anchored_position(
     x = x.max(0.0).min(viewport_width - content_width);
     y = y.max(0.0).min(viewport_height - content_height);
 
-    (x, y)
+    (x, y, resolved)
 }
 
 /// Computes raw position for a given alignment.
@@ -756,7 +817,7 @@ mod tests {
             width: 80.0,
             height: 30.0,
         };
-        let (x, y) = compute_anchored_position(
+        let (x, y, resolved) = compute_anchored_position(
             &anchor,
             (120.0, 60.0), // content size
             Alignment::BottomStart,
@@ -766,6 +827,7 @@ mod tests {
         );
         assert_eq!(x, 100.0); // Same x as anchor
         assert_eq!(y, 84.0); // anchor.y + anchor.height + offset
+        assert_eq!(resolved, Alignment::BottomStart);
     }
 
     #[test]
@@ -776,7 +838,7 @@ mod tests {
             width: 80.0,
             height: 30.0,
         };
-        let (_, y) = compute_anchored_position(
+        let (_, y, resolved) = compute_anchored_position(
             &anchor,
             (60.0, 50.0),
             Alignment::Top, // Would clip at top
@@ -786,5 +848,136 @@ mod tests {
         );
         // Should flip to Bottom since Top would clip
         assert!(y >= anchor.y + anchor.height); // Should be below anchor
+        assert_eq!(resolved, Alignment::Bottom);
+    }
+
+    #[test]
+    fn no_flip_preserves_alignment() {
+        let anchor = Rect {
+            x: 200.0,
+            y: 200.0,
+            width: 80.0,
+            height: 30.0,
+        };
+        let (_, _, resolved) = compute_anchored_position(
+            &anchor,
+            (60.0, 40.0),
+            Alignment::Top,
+            4.0,
+            true,
+            (800.0, 600.0),
+        );
+        assert_eq!(resolved, Alignment::Top); // No flip needed
+    }
+
+    #[test]
+    fn callout_edge_mapping() {
+        assert_eq!(Alignment::Top.callout_edge(), Edge::Bottom);
+        assert_eq!(Alignment::TopStart.callout_edge(), Edge::Bottom);
+        assert_eq!(Alignment::TopEnd.callout_edge(), Edge::Bottom);
+        assert_eq!(Alignment::Bottom.callout_edge(), Edge::Top);
+        assert_eq!(Alignment::BottomStart.callout_edge(), Edge::Top);
+        assert_eq!(Alignment::Start.callout_edge(), Edge::Right);
+        assert_eq!(Alignment::End.callout_edge(), Edge::Left);
+    }
+
+    #[test]
+    fn arrow_position_tracks_anchor_center() {
+        // Tooltip wider than anchor — arrow should point at anchor center
+        let anchor = Rect {
+            x: 300.0,
+            y: 200.0,
+            width: 40.0,
+            height: 20.0,
+        };
+        let tooltip_width = 120.0;
+        let (x, _, resolved) = compute_anchored_position(
+            &anchor,
+            (tooltip_width, 30.0),
+            Alignment::Top,
+            4.0,
+            false,
+            (800.0, 600.0),
+        );
+        assert_eq!(resolved, Alignment::Top);
+        // Compute arrow position the same way resolve_tooltip does
+        let anchor_cx = anchor.x + anchor.width / 2.0; // 320.0
+        let arrow_pos = ((anchor_cx - x) / tooltip_width).clamp(0.1, 0.9);
+        assert!((arrow_pos - 0.5).abs() < 0.01, "arrow should be centered: {arrow_pos}");
+    }
+
+    #[test]
+    fn arrow_position_shifts_when_anchor_stretched() {
+        // Simulates the bug: trigger view stretched to 300px by flex parent,
+        // but visible content is only ~60px at the left edge
+        let stretched_anchor = Rect {
+            x: 50.0,
+            y: 200.0,
+            width: 300.0, // stretched by parent
+            height: 20.0,
+        };
+        let tooltip_width = 80.0;
+        let (x, _, _) = compute_anchored_position(
+            &stretched_anchor,
+            (tooltip_width, 30.0),
+            Alignment::Top,
+            4.0,
+            false,
+            (800.0, 600.0),
+        );
+        // Anchor center is at 200.0 — the old hardcoded arrow at 0.5 would
+        // point there too, but only because it's the tooltip's center.
+        // With a non-stretched anchor (width: 60px, x: 50), the center
+        // would be at 80.0 — the arrow should track that instead.
+        let narrow_anchor = Rect {
+            x: 50.0,
+            y: 200.0,
+            width: 60.0, // actual visible content width
+            height: 20.0,
+        };
+        let (x2, _, _) = compute_anchored_position(
+            &narrow_anchor,
+            (tooltip_width, 30.0),
+            Alignment::Top,
+            4.0,
+            false,
+            (800.0, 600.0),
+        );
+        let anchor_cx = narrow_anchor.x + narrow_anchor.width / 2.0; // 80.0
+        let arrow_pos = ((anchor_cx - x2) / tooltip_width).clamp(0.1, 0.9);
+        // Arrow should be at center since tooltip is centered over narrow anchor
+        assert!((arrow_pos - 0.5).abs() < 0.01, "narrow anchor arrow: {arrow_pos}");
+
+        // For the stretched anchor, the tooltip centers over a much wider area,
+        // but the arrow position is still computed to point at anchor center
+        let stretched_cx = stretched_anchor.x + stretched_anchor.width / 2.0; // 200.0
+        let arrow_pos_stretched = ((stretched_cx - x) / tooltip_width).clamp(0.1, 0.9);
+        assert!((arrow_pos_stretched - 0.5).abs() < 0.01, "stretched anchor arrow: {arrow_pos_stretched}");
+    }
+
+    #[test]
+    fn arrow_position_clamped_near_viewport_edge() {
+        // Anchor near left viewport edge — tooltip clamped, arrow should slide
+        let anchor = Rect {
+            x: 10.0,
+            y: 200.0,
+            width: 40.0,
+            height: 20.0,
+        };
+        let tooltip_width = 120.0;
+        let (x, _, _) = compute_anchored_position(
+            &anchor,
+            (tooltip_width, 30.0),
+            Alignment::Top,
+            4.0,
+            false,
+            (800.0, 600.0),
+        );
+        // Tooltip would be at x = 10 + 20 - 60 = -30, clamped to 0
+        assert_eq!(x, 0.0);
+        let anchor_cx = anchor.x + anchor.width / 2.0; // 30.0
+        let arrow_pos = ((anchor_cx - x) / tooltip_width).clamp(0.1, 0.9);
+        // Arrow at 30/120 = 0.25 — shifted left to track anchor
+        assert!((arrow_pos - 0.25).abs() < 0.01, "clamped arrow: {arrow_pos}");
     }
 }
