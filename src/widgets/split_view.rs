@@ -86,6 +86,41 @@ impl SplitViewThemeColors {
 }
 
 // =============================================================================
+// Ratio Clamping
+// =============================================================================
+
+/// Clamps a candidate ratio to satisfy per-pane min/max constraints.
+///
+/// All size values are in logical pixels. `parent_size` is the total size of
+/// the split view container along the split axis. A constraint value of 0.0
+/// means "no constraint".
+fn clamp_ratio(
+    ratio: f32,
+    parent_size: f32,
+    min_first: f32,
+    min_second: f32,
+    max_first: f32,
+    max_second: f32,
+) -> f32 {
+    let mut lo = 0.0_f32;
+    let mut hi = 1.0_f32;
+    if min_first > 0.0 {
+        lo = lo.max(min_first / parent_size);
+    }
+    if max_first > 0.0 {
+        hi = hi.min(max_first / parent_size);
+    }
+    if min_second > 0.0 {
+        hi = hi.min(1.0 - min_second / parent_size);
+    }
+    if max_second > 0.0 {
+        lo = lo.max(1.0 - max_second / parent_size);
+    }
+    hi = hi.max(lo);
+    ratio.clamp(lo, hi)
+}
+
+// =============================================================================
 // Split View Builder
 // =============================================================================
 
@@ -98,7 +133,10 @@ pub struct SplitView {
     second: View,
     direction: SplitDirection,
     ratio: Signal<f32>,
-    min_size: f32,
+    min_first: f32,
+    min_second: f32,
+    max_first: f32,
+    max_second: f32,
     collapsible: bool,
     colors: Option<SplitViewThemeColors>,
 }
@@ -110,7 +148,10 @@ impl SplitView {
             second,
             direction: SplitDirection::Horizontal,
             ratio: Signal::new(0.5),
-            min_size: 0.0,
+            min_first: 0.0,
+            min_second: 0.0,
+            max_first: 0.0,
+            max_second: 0.0,
             collapsible: false,
             colors: None,
         }
@@ -146,12 +187,41 @@ impl SplitView {
         self
     }
 
-    /// Sets the minimum size (in logical pixels) for each pane.
+    /// Sets the minimum size (in logical pixels) for both panes equally.
     ///
-    /// When dragging the divider, panes will not shrink below this size.
+    /// When dragging the divider, neither pane will shrink below this size.
     /// Set to 0.0 to allow full collapse (default).
+    ///
+    /// For per-pane control, use `.min_first()` and `.min_second()` instead.
     pub fn min_size(mut self, min_size: f32) -> Self {
-        self.min_size = min_size;
+        self.min_first = min_size;
+        self.min_second = min_size;
+        self
+    }
+
+    /// Sets the minimum size (in logical pixels) for the first pane.
+    pub fn min_first(mut self, min: f32) -> Self {
+        self.min_first = min;
+        self
+    }
+
+    /// Sets the minimum size (in logical pixels) for the second pane.
+    pub fn min_second(mut self, min: f32) -> Self {
+        self.min_second = min;
+        self
+    }
+
+    /// Sets the maximum size (in logical pixels) for the first pane.
+    /// Set to 0.0 for no maximum (default).
+    pub fn max_first(mut self, max: f32) -> Self {
+        self.max_first = max;
+        self
+    }
+
+    /// Sets the maximum size (in logical pixels) for the second pane.
+    /// Set to 0.0 for no maximum (default).
+    pub fn max_second(mut self, max: f32) -> Self {
+        self.max_second = max;
         self
     }
 
@@ -182,7 +252,10 @@ impl SplitView {
         tracing::trace!(
             direction = ?self.direction,
             ratio = self.ratio.get(),
-            min_size = self.min_size,
+            min_first = self.min_first,
+            min_second = self.min_second,
+            max_first = self.max_first,
+            max_second = self.max_second,
             "split_view: building"
         );
 
@@ -247,7 +320,10 @@ impl SplitView {
         let divider_key = format!("__split_divider_{:?}", self.ratio.id());
 
         let ratio_sig = self.ratio.clone();
-        let min_size = self.min_size;
+        let min_first = self.min_first;
+        let min_second = self.min_second;
+        let max_first = self.max_first;
+        let max_second = self.max_second;
 
         let mut divider = View::new()
             .key(divider_key)
@@ -263,10 +339,6 @@ impl SplitView {
                 let horizontal = is_horizontal;
                 move |e: &lumina::PointerEvent| {
                     if e.buttons_down & 1 != 0 {
-                        // local_x/local_y is relative to divider. During drag,
-                        // the divider center should track the pointer. The offset
-                        // from center = local - view_size/2. Convert to ratio
-                        // delta using parent_width/parent_height.
                         let (offset_from_center, parent_size) = if horizontal {
                             (e.local_x - e.view_width / 2.0, e.parent_width)
                         } else {
@@ -276,13 +348,14 @@ impl SplitView {
                             let delta_ratio = offset_from_center / parent_size;
                             ratio.update(|r| {
                                 let new = (*r + delta_ratio).clamp(0.0, 1.0);
-                                if min_size > 0.0 {
-                                    let min_r = min_size / parent_size;
-                                    let max_r = (1.0 - min_r).max(min_r);
-                                    *r = new.clamp(min_r, max_r);
-                                } else {
-                                    *r = new;
-                                }
+                                *r = clamp_ratio(
+                                    new,
+                                    parent_size,
+                                    min_first,
+                                    min_second,
+                                    max_first,
+                                    max_second,
+                                );
                             });
                         }
                     }
@@ -552,5 +625,138 @@ mod tests {
             .dark()
             .build();
         let _ = view.id();
+    }
+
+    // ── Per-pane constraint builder smoke tests ─────────────────────────
+
+    #[test]
+    fn split_view_min_first() {
+        let left = View::new().text("Left");
+        let right = View::new().text("Right");
+        let view = split_view(left, right).min_first(100.0).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn split_view_min_second() {
+        let left = View::new().text("Left");
+        let right = View::new().text("Right");
+        let view = split_view(left, right).min_second(100.0).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn split_view_max_first() {
+        let left = View::new().text("Left");
+        let right = View::new().text("Right");
+        let view = split_view(left, right).max_first(300.0).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn split_view_max_second() {
+        let left = View::new().text("Left");
+        let right = View::new().text("Right");
+        let view = split_view(left, right).max_second(300.0).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn split_view_asymmetric_constraints() {
+        let left = View::new().text("Left");
+        let right = View::new().text("Right");
+        let view = split_view(left, right)
+            .min_first(80.0)
+            .min_second(200.0)
+            .max_second(400.0)
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn split_view_min_size_sets_both() {
+        let left = View::new().text("Left");
+        let right = View::new().text("Right");
+        // min_size sets both min_first and min_second; further per-pane
+        // calls should override individually.
+        let view = split_view(left, right)
+            .min_size(100.0)
+            .min_second(200.0)
+            .build();
+        let _ = view.id();
+    }
+
+    // ── clamp_ratio unit tests ──────────────────────────────────────────
+
+    #[test]
+    fn clamp_ratio_no_constraints() {
+        // No constraints → ratio passes through unchanged
+        assert_eq!(clamp_ratio(0.5, 1000.0, 0.0, 0.0, 0.0, 0.0), 0.5);
+        assert_eq!(clamp_ratio(0.0, 1000.0, 0.0, 0.0, 0.0, 0.0), 0.0);
+        assert_eq!(clamp_ratio(1.0, 1000.0, 0.0, 0.0, 0.0, 0.0), 1.0);
+    }
+
+    #[test]
+    fn clamp_ratio_min_first() {
+        // min_first = 200px out of 1000px → ratio ≥ 0.2
+        assert_eq!(clamp_ratio(0.1, 1000.0, 200.0, 0.0, 0.0, 0.0), 0.2);
+        assert_eq!(clamp_ratio(0.5, 1000.0, 200.0, 0.0, 0.0, 0.0), 0.5);
+    }
+
+    #[test]
+    fn clamp_ratio_min_second() {
+        // min_second = 300px out of 1000px → ratio ≤ 0.7
+        assert_eq!(clamp_ratio(0.9, 1000.0, 0.0, 300.0, 0.0, 0.0), 0.7);
+        assert_eq!(clamp_ratio(0.5, 1000.0, 0.0, 300.0, 0.0, 0.0), 0.5);
+    }
+
+    #[test]
+    fn clamp_ratio_max_first() {
+        // max_first = 400px out of 1000px → ratio ≤ 0.4
+        assert_eq!(clamp_ratio(0.6, 1000.0, 0.0, 0.0, 400.0, 0.0), 0.4);
+        assert_eq!(clamp_ratio(0.3, 1000.0, 0.0, 0.0, 400.0, 0.0), 0.3);
+    }
+
+    #[test]
+    fn clamp_ratio_max_second() {
+        // max_second = 350px out of 1000px → ratio ≥ 0.65
+        assert_eq!(clamp_ratio(0.5, 1000.0, 0.0, 0.0, 0.0, 350.0), 0.65);
+        assert_eq!(clamp_ratio(0.8, 1000.0, 0.0, 0.0, 0.0, 350.0), 0.8);
+    }
+
+    #[test]
+    fn clamp_ratio_combined_min_and_max() {
+        // min_first=100, min_second=200, max_second=400 on 1000px
+        // → lo = max(100/1000, 1-400/1000) = max(0.1, 0.6) = 0.6
+        //   hi = min(1.0, 1-200/1000) = min(1.0, 0.8) = 0.8
+        assert_eq!(clamp_ratio(0.3, 1000.0, 100.0, 200.0, 0.0, 400.0), 0.6);
+        assert_eq!(clamp_ratio(0.7, 1000.0, 100.0, 200.0, 0.0, 400.0), 0.7);
+        assert_eq!(clamp_ratio(0.9, 1000.0, 100.0, 200.0, 0.0, 400.0), 0.8);
+    }
+
+    #[test]
+    fn clamp_ratio_symmetric_min_matches_legacy() {
+        // Same min for both panes — equivalent to the old min_size behavior
+        // min=200 on 1000px → ratio ∈ [0.2, 0.8]
+        assert_eq!(clamp_ratio(0.1, 1000.0, 200.0, 200.0, 0.0, 0.0), 0.2);
+        assert_eq!(clamp_ratio(0.5, 1000.0, 200.0, 200.0, 0.0, 0.0), 0.5);
+        assert_eq!(clamp_ratio(0.9, 1000.0, 200.0, 200.0, 0.0, 0.0), 0.8);
+    }
+
+    #[test]
+    fn clamp_ratio_conflicting_constraints_uses_lo() {
+        // If constraints conflict (lo > hi), hi is raised to lo
+        // min_first=800, min_second=800 on 1000px → lo=0.8, hi would be 0.2
+        // hi = max(0.2, 0.8) = 0.8, so ratio is pinned to 0.8
+        assert_eq!(clamp_ratio(0.5, 1000.0, 800.0, 800.0, 0.0, 0.0), 0.8);
+    }
+
+    #[test]
+    fn clamp_ratio_small_parent() {
+        // 500px parent, min_first=80, max_second=360
+        // lo = max(80/500, 1-360/500) = max(0.16, 0.28) = 0.28
+        // hi = 1.0 (no upper constraints from max_first or min_second)
+        let r = clamp_ratio(0.1, 500.0, 80.0, 0.0, 0.0, 360.0);
+        assert!((r - 0.28).abs() < 1e-6, "expected 0.28, got {r}");
     }
 }
