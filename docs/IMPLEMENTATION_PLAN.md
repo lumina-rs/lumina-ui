@@ -339,7 +339,7 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 - [x] `.content()` escape hatch for custom (non-Menu) content
 
 ### Phase 3.11: Icons & Images
-**Status**: In Progress
+**Status**: Nearly Complete (icon set documentation deferred)
 **Goal**: First-class icon and image support — the foundation for icon buttons, menu icons, tree view icons, toolbars, and any UI with visual assets.
 
 **Lumina prerequisites (renderer-level):**
@@ -348,14 +348,14 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 - [x] `Renderer::load_png()` — load PNG from in-memory bytes
 - [x] `Renderer::rerasterize_svg()` — re-rasterize on DPI change or size change
 - [x] DPI-aware rendering — `load_svg_texture()` accepts `scale_factor` parameter
-- [ ] `Renderer::load_image(bytes)` — load JPEG from in-memory bytes (PNG already works)
-- [ ] `Renderer::load_image_file(path)` — convenience for loading from disk
+- [x] `Renderer::load_image(bytes)` — load any image format from in-memory bytes (PNG, JPEG, BMP, etc.)
+- [x] `Renderer::load_image_file(path)` — convenience for loading from disk
 
 **lumina-ui Image widget:**
 - [x] `image(texture_id)` — builder pattern widget wrapping `View::image()`
 - [x] Builder: `.fit(ImageFit::Contain | Cover | Fill | ScaleDown)`, `.tint(Color)`, `.alt(label)` for accessibility
 - [x] Accessibility: `Role::Image` with `.alt()` as label
-- [ ] `Image::from_bytes(bytes)` — loads image and creates widget (requires `Renderer` access via context)
+- [x] `Image::from_bytes(renderer, bytes, label)` — loads image and creates widget via Renderer
 
 **lumina-ui Icon widget:**
 - [x] `icon(source)` — small image widget for UI icons
@@ -381,7 +381,7 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 - [x] `MenuItem::icon(IconSource)` — leading icon in menu items
 - [x] `Button::icon(IconSource)` — leading or trailing icon alongside label
 - [x] `TreeView::node_icon(fn)` — per-node icon callback for file/folder icons
-- [ ] `MenuBar` vertical mode with `IconSource` titles instead of text
+- [x] `MenuBar` vertical mode with `IconSource` titles instead of text
 
 ### Phase 3.12: Missing Core Widgets ✅
 **Status**: Complete
