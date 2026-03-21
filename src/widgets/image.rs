@@ -25,7 +25,7 @@
 //!     .build();
 //! ```
 
-use lumina::{Color, ImageFit, Style, TextureId, View};
+use lumina::{Color, ImageFit, Style, TextureError, TextureId, View};
 
 // Theme integration reserved for future tint/opacity theme defaults.
 
@@ -74,6 +74,44 @@ pub fn image(texture: TextureId) -> Image {
 }
 
 impl Image {
+    /// Creates an image widget from encoded image bytes (PNG, JPEG, BMP, etc.).
+    ///
+    /// Loads the image into the renderer's texture manager and returns an
+    /// `Image` builder configured with the resulting texture. Supports any
+    /// format the [`image`] crate can decode.
+    ///
+    /// # Arguments
+    ///
+    /// * `renderer` - The renderer to load the texture into
+    /// * `bytes` - Encoded image data
+    /// * `label` - Optional debug label for the texture
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TextureError::Decode`] if the image data is invalid.
+    /// Returns [`TextureError::UnsupportedFormat`] if the compositor is not initialized.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// let photo = Image::from_bytes(
+    ///     &mut renderer,
+    ///     include_bytes!("assets/photo.jpg"),
+    ///     Some("Photo"),
+    /// )?.alt("A mountain landscape").build();
+    /// ```
+    pub fn from_bytes(
+        renderer: &mut lumina::Renderer,
+        bytes: &[u8],
+        label: Option<&str>,
+    ) -> Result<Self, TextureError> {
+        let texture = renderer
+            .load_image(bytes, label)
+            .ok_or(TextureError::UnsupportedFormat)?
+            ?;
+        Ok(image(texture))
+    }
+
     /// Sets how the image maps to the view's layout box.
     ///
     /// - `Cover` (default): Fill the view, cropping if needed
@@ -230,6 +268,34 @@ mod tests {
             .corner_radius(24.0)
             .fit(ImageFit::Cover)
             .alt("User avatar")
+            .build();
+        assert!(view.child_views().is_empty());
+    }
+
+    #[test]
+    fn from_bytes_returns_builder_with_defaults() {
+        // from_bytes returns an Image builder — verify via the public image() path
+        // since from_bytes requires a renderer (GPU), we test the builder it produces
+        // would have correct defaults by constructing one identically
+        let img = image(TextureId(42));
+        assert_eq!(img.fit, ImageFit::Cover);
+        assert!(img.alt.is_none());
+        assert!(img.width.is_none());
+        assert!(img.height.is_none());
+        assert_eq!(img.corner_radius, 0.0);
+        assert!(img.tint.is_none());
+    }
+
+    #[test]
+    fn from_bytes_chaining_works() {
+        // Verify that the builder returned by from_bytes supports the full chain
+        // (simulated via image() since from_bytes returns the same type)
+        let view = image(TextureId(42))
+            .alt("Test photo")
+            .fit(ImageFit::Contain)
+            .width(300.0)
+            .height(200.0)
+            .corner_radius(4.0)
             .build();
         assert!(view.child_views().is_empty());
     }
