@@ -78,6 +78,9 @@ const MENU_HEIGHT: u32 = 250;
 const MENU_FULL_HEIGHT: u32 = 350;
 const MENU_BAR_WIDTH: u32 = 500;
 const MENU_BAR_HEIGHT: u32 = 60;
+/// Vertical menu bar: sidebar + content area.
+const MENU_BAR_VERTICAL_WIDTH: u32 = 300;
+const MENU_BAR_VERTICAL_HEIGHT: u32 = 200;
 
 // =============================================================================
 // Button Tests
@@ -858,6 +861,44 @@ fn menu_bar_dark() {
     assert!(
         result.matches,
         "Golden image mismatch for 'menu_bar_dark': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn menu_bar_vertical_icons() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(MENU_BAR_VERTICAL_WIDTH, MENU_BAR_VERTICAL_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::menu_bar_vertical_icons();
+    let result = harness.render_and_compare("menu_bar_vertical_icons", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'menu_bar_vertical_icons': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn menu_bar_vertical_icons_dark() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(MENU_BAR_VERTICAL_WIDTH, MENU_BAR_VERTICAL_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::menu_bar_vertical_icons_dark();
+    let result = harness.render_and_compare("menu_bar_vertical_icons_dark", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'menu_bar_vertical_icons_dark': {:.2}% different ({} pixels, max error: {})",
         result.diff_percentage(),
         result.differing_pixels,
         result.max_error

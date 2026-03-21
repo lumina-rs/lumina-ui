@@ -11,8 +11,8 @@ use lumina_ui::widgets::{
     menu_separator, select_static, split_view, table, tabs_static, text_input,
     toast, tree_view, badge, breadcrumb, chip, shortcut_label, shortcut_overlay,
     status_bar, toolbar,
-    BadgeVariant, ButtonVariant, IconSource, ListItem, SelectionState, SortDirection,
-    TableColumn, TextFieldState, ToastVariant, ToolbarItem, TreeNode,
+    BadgeVariant, ButtonVariant, IconSource, ListItem, MenuBarDirection, SelectionState,
+    SortDirection, TableColumn, TextFieldState, ToastVariant, ToolbarItem, TreeNode,
 };
 use lumina_ui::theme::{Theme, ThemeContext};
 
@@ -603,6 +603,77 @@ pub fn menu_bar_dark() -> View {
                 ])
                 .dark()
                 .build(),
+            ])
+            .build()
+        )
+}
+
+/// Vertical menu bar with SVG icon titles (sidebar style).
+pub fn menu_bar_vertical_icons() -> View {
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded");
+
+    hstack([
+        menu_bar(vec![
+            menu_bar_item("Explorer", vec![
+                menu_item("Open File").shortcut("⌘O").into(),
+                menu_item("Open Folder").into(),
+                menu_separator(),
+                menu_item("Recent Files").into(),
+            ]).icon(IconSource::Texture(icons.folder_open)),
+            menu_bar_item("Search", vec![
+                menu_item("Find in Files").shortcut("⇧⌘F").into(),
+                menu_item("Replace in Files").shortcut("⇧⌘H").into(),
+            ]).icon(IconSource::Texture(icons.search)),
+            menu_bar_item("Settings", vec![
+                menu_item("Preferences").into(),
+                menu_item("Keyboard Shortcuts").into(),
+            ]).icon(IconSource::Texture(icons.settings)),
+            menu_bar_item("Extensions", vec![
+                menu_item("Install").into(),
+                menu_item("Manage").into(),
+            ]).icon(IconSource::Texture(icons.grid_view)),
+        ])
+        .direction(MenuBarDirection::Vertical)
+        .build(),
+        // Content area to the right
+        View::new()
+            .text("Content Area")
+            .text_color(Color::hex(0x64748B))
+            .with_style(|s| s.flex_grow(1.0).center()),
+    ])
+    .build()
+}
+
+/// Vertical menu bar with SVG icon titles in dark mode.
+pub fn menu_bar_vertical_icons_dark() -> View {
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded");
+
+    View::new()
+        .style(Style::new().background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
+        .child(
+            hstack([
+                menu_bar(vec![
+                    menu_bar_item("Explorer", vec![
+                        menu_item("Open File").into(),
+                        menu_item("Save").into(),
+                    ]).icon(IconSource::Texture(icons.folder_open)),
+                    menu_bar_item("Search", vec![
+                        menu_item("Find in Files").into(),
+                    ]).icon(IconSource::Texture(icons.search)),
+                    menu_bar_item("Settings", vec![
+                        menu_item("Preferences").into(),
+                    ]).icon(IconSource::Texture(icons.settings)),
+                ])
+                .direction(MenuBarDirection::Vertical)
+                .dark()
+                .build(),
+                // Content area
+                View::new()
+                    .text("Content Area")
+                    .text_color(Color::hex(0x94A3B8))
+                    .with_style(|s| s.flex_grow(1.0).center()),
             ])
             .build()
         )
