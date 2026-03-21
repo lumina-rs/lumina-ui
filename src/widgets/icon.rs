@@ -21,6 +21,37 @@
 //!     .size(24.0)
 //!     .build();
 //! ```
+//!
+//! # Using Third-Party Icon Sets (Lucide, Material, etc.)
+//!
+//! Use [`EmbeddedIconSet`] to bundle SVG icons from any icon library. Download
+//! the SVG files into your project and register them at compile time:
+//!
+//! ```ignore
+//! use lumina_ui::widgets::EmbeddedIconSet;
+//!
+//! // 1. Create the set and register SVGs (at compile time via include_bytes!)
+//! let mut icons = EmbeddedIconSet::new(24); // 24×24 default size
+//! icons.register("file",     include_bytes!("icons/lucide/file.svg"));
+//! icons.register("folder",   include_bytes!("icons/lucide/folder.svg"));
+//! icons.register("search",   include_bytes!("icons/lucide/search.svg"));
+//! icons.register("settings", include_bytes!("icons/lucide/settings.svg"));
+//!
+//! // 2. Rasterize to GPU textures (once, after renderer init)
+//! icons.load(&mut renderer);
+//!
+//! // 3. Use in any widget that accepts IconSource
+//! let search_icon = icons.get("search").unwrap();
+//! let view = icon(search_icon).size(20.0).color(Color::WHITE).build();
+//!
+//! // Works with icon_button, MenuItem::icon(), Button::icon(), etc.
+//! let btn = icon_button(icons.get("settings").unwrap(), "Settings").build();
+//! ```
+//!
+//! For **Material Icons**, **Lucide**, **Heroicons**, or **Tabler Icons**:
+//! download the SVG files from the icon set's repository, place them in your
+//! project (e.g., `src/icons/`), and register each with `include_bytes!`.
+//! Template rendering tints the icons to match your theme automatically.
 
 use std::collections::HashMap;
 

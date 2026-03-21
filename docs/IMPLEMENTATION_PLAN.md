@@ -338,8 +338,8 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 - [x] Positioned at click coordinates using zero-size anchor with viewport clamping and auto-flip
 - [x] `.content()` escape hatch for custom (non-Menu) content
 
-### Phase 3.11: Icons & Images
-**Status**: Nearly Complete (icon set documentation deferred)
+### Phase 3.11: Icons & Images ✅
+**Status**: Complete
 **Goal**: First-class icon and image support — the foundation for icon buttons, menu icons, tree view icons, toolbars, and any UI with visual assets.
 
 **Lumina prerequisites (renderer-level):**
@@ -375,7 +375,7 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 - [x] `IconSet` trait — `fn get(&self, name: &str) -> Option<IconSource>` for named icon lookup
 - [x] `EmbeddedIconSet` — compile-time embedded SVGs via `include_bytes!`, registered by name, loaded via `load(&mut Renderer)`
 - [x] `svg` feature flag in lumina-ui forwarding to `lumina/svg`
-- [ ] Example bundled set or documentation showing how to integrate Material Icons, Lucide, etc.
+- [x] Documentation in `icon.rs` module docs showing how to integrate Material Icons, Lucide, etc. via `EmbeddedIconSet`
 
 **Integration with existing widgets:**
 - [x] `MenuItem::icon(IconSource)` — leading icon in menu items
