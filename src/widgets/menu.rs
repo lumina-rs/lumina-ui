@@ -1460,10 +1460,15 @@ pub fn menu_section(label: impl Into<String>) -> MenuEntry {
 // =============================================================================
 
 /// A single menu in a menu bar, consisting of a title and its dropdown entries.
+///
+/// The title can be text (default) or an icon via [`MenuBarItem::icon()`].
+/// Icon titles are especially useful in vertical menu bars where they create
+/// a compact sidebar (similar to VS Code's activity bar).
 #[derive(Clone)]
 pub struct MenuBarItem {
     pub(crate) label: String,
     pub(crate) entries: Vec<MenuEntry>,
+    pub(crate) title_icon: Option<IconSource>,
 }
 
 /// Creates a menu bar item with a title and dropdown entries.
@@ -1484,6 +1489,32 @@ pub fn menu_bar_item(label: impl Into<String>, entries: Vec<MenuEntry>) -> MenuB
     MenuBarItem {
         label: label.into(),
         entries,
+        title_icon: None,
+    }
+}
+
+impl MenuBarItem {
+    /// Sets an icon to display instead of the text label in the menu bar title.
+    ///
+    /// When set, the icon replaces the text in the title cell. The text label
+    /// is still used for accessibility (screen readers) and as a tooltip.
+    ///
+    /// This is especially useful in vertical menu bars to create a compact
+    /// icon sidebar (similar to VS Code's activity bar).
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// use lumina_ui::widgets::{menu_bar_item, menu_item, IconSource};
+    ///
+    /// let file_menu = menu_bar_item("File", vec![
+    ///     menu_item("New").into(),
+    ///     menu_item("Open").into(),
+    /// ]).icon(IconSource::glyph('📁'));
+    /// ```
+    pub fn icon(mut self, source: IconSource) -> Self {
+        self.title_icon = Some(source);
+        self
     }
 }
 
@@ -1503,6 +1534,8 @@ struct MenuBarThemeColors {
     hover_background: Color,
     gap: f32,
     font_family: String,
+    /// Icon size for icon-titled menu bar items (default: 20.0).
+    icon_size: f32,
     /// The menu theme colors used for dropdown menus.
     menu_colors: MenuThemeColors,
 }
@@ -1527,6 +1560,7 @@ impl MenuBarThemeColors {
             hover_background: bar.hover_background.unwrap_or(colors.hover_overlay),
             gap: bar.gap,
             font_family: theme.font_family().to_string(),
+            icon_size: 20.0,
             menu_colors: MenuThemeColors::from_theme(theme),
         }
     }
@@ -1656,6 +1690,7 @@ impl MenuBar {
         struct MenuBarEntry {
             label: String,
             entries: Vec<MenuEntry>,
+            title_icon: Option<IconSource>,
             nav: NavState,
             highlighted: Signal<Option<usize>>,
             close_visible: Signal<bool>,
@@ -1678,6 +1713,7 @@ impl MenuBar {
                 MenuBarEntry {
                     label: bar_item.label,
                     entries: bar_item.entries,
+                    title_icon: bar_item.title_icon,
                     nav,
                     highlighted,
                     close_visible: visible,
@@ -1693,21 +1729,48 @@ impl MenuBar {
         let mut title_views: Vec<View> = Vec::with_capacity(n);
 
         for (i, bar_entry) in bar_entries.into_iter().enumerate() {
-            // Build the title label view
-            let title_style = Style::new()
-                .height(tc.height)
-                .padding_left(tc.title_padding)
-                .padding_right(tc.title_padding)
-                .align(AlignItems::Center)
-                .center()
-                .cursor(CursorStyle::Pointer);
+            // Build the title view — icon or text
+            let mut title_view = if let Some(ref icon_source) = bar_entry.title_icon {
+                // Icon title: square cell, centered icon
+                let title_style = Style::new()
+                    .width(tc.height)
+                    .height(tc.height)
+                    .align(AlignItems::Center)
+                    .center()
+                    .cursor(CursorStyle::Pointer);
 
-            let mut title_view = View::new()
-                .text(&bar_entry.label)
-                .font_size(tc.title_font_size)
-                .font_family(&tc.font_family)
-                .text_color(tc.title_color)
-                .style(title_style);
+                let icon_view = icon(icon_source.clone())
+                    .size(tc.icon_size)
+                    .color(tc.title_color)
+                    .build()
+                    .with_style(|s| s.pointer_events(false));
+
+                View::new()
+                    .style(title_style)
+                    .children(vec![icon_view])
+            } else {
+                // Text title (original behavior)
+                let title_style = Style::new()
+                    .height(tc.height)
+                    .padding_left(tc.title_padding)
+                    .padding_right(tc.title_padding)
+                    .align(AlignItems::Center)
+                    .center()
+                    .cursor(CursorStyle::Pointer);
+
+                View::new()
+                    .text(&bar_entry.label)
+                    .font_size(tc.title_font_size)
+                    .font_family(&tc.font_family)
+                    .text_color(tc.title_color)
+                    .style(title_style)
+            };
+
+            // Accessibility: when icon replaces text, set a11y label from the text
+            #[cfg(feature = "a11y")]
+            if bar_entry.title_icon.is_some() {
+                title_view = title_view.label(&bar_entry.label);
+            }
 
             // Hover style
             title_view = title_view
@@ -2567,6 +2630,88 @@ mod tests {
     fn menu_item_icon_default_none() {
         let item = menu_item("Plain");
         assert!(item.icon.is_none());
+    }
+
+    // =========================================================================
+    // MenuBarItem icon title tests
+    // =========================================================================
+
+    #[test]
+    fn menu_bar_item_default_no_icon() {
+        let item = menu_bar_item("File", vec![menu_item("New").into()]);
+        assert!(item.title_icon.is_none());
+        assert_eq!(item.label, "File");
+    }
+
+    #[test]
+    fn menu_bar_item_with_icon() {
+        let item = menu_bar_item("File", vec![menu_item("New").into()])
+            .icon(IconSource::glyph('📁'));
+        assert!(item.title_icon.is_some());
+        assert_eq!(item.label, "File"); // label preserved for a11y
+    }
+
+    #[test]
+    fn menu_bar_item_icon_replaces_previous() {
+        let item = menu_bar_item("File", vec![])
+            .icon(IconSource::glyph('📁'))
+            .icon(IconSource::glyph('📂'));
+        match item.title_icon {
+            Some(IconSource::Glyph(ch)) => assert_eq!(ch, '📂'),
+            _ => panic!("expected glyph icon"),
+        }
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn menu_bar_vertical_with_icons() {
+        let view = menu_bar(vec![
+            menu_bar_item("Explorer", vec![
+                menu_item("Open File").into(),
+            ]).icon(IconSource::glyph('📁')),
+            menu_bar_item("Search", vec![
+                menu_item("Find in Files").into(),
+            ]).icon(IconSource::glyph('🔍')),
+            menu_bar_item("Source Control", vec![
+                menu_item("Commit").into(),
+            ]).icon(IconSource::glyph('⎇')),
+        ])
+        .direction(MenuBarDirection::Vertical)
+        .build();
+        let _ = view.id();
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn menu_bar_horizontal_with_icons() {
+        // Icons also work in horizontal mode
+        let view = menu_bar(vec![
+            menu_bar_item("File", vec![
+                menu_item("New").into(),
+            ]).icon(IconSource::glyph('📄')),
+        ])
+        .build();
+        let _ = view.id();
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn menu_bar_mixed_text_and_icon_titles() {
+        // Mix of text and icon titles in the same bar
+        let view = menu_bar(vec![
+            menu_bar_item("File", vec![
+                menu_item("New").into(),
+            ]).icon(IconSource::glyph('📁')),
+            menu_bar_item("Edit", vec![
+                menu_item("Undo").into(),
+            ]),  // text title
+            menu_bar_item("View", vec![
+                menu_item("Sidebar").into(),
+            ]).icon(IconSource::glyph('👁')),
+        ])
+        .direction(MenuBarDirection::Vertical)
+        .build();
+        let _ = view.id();
     }
 
     // =========================================================================
