@@ -29,8 +29,8 @@ use lumina::layout::{Backdrop, OverlayLayer, OverlayResolver, RenderTransform, T
 use lumina::{CalloutConfig, Edge, Rect, Style, View, ViewId, ViewTree};
 
 use super::registration::{
-    ContextMenuRegistration, DropdownRegistration, ModalRegistration, OverlayRegistration,
-    TooltipContent, TooltipRegistration, UserDismissReason,
+    ContextMenuRegistration, DropdownRegistration, FloatingRegistration, ModalRegistration,
+    OverlayRegistration, TooltipContent, TooltipRegistration, UserDismissReason,
 };
 use super::types::{Alignment, ModalBackdrop};
 use crate::theme::ThemeContext;
@@ -417,6 +417,30 @@ impl StandardResolver {
         Some(OverlayLayer::new(key, overlay_tree).as_dropdown())
     }
 
+    /// Resolves a floating registration into an overlay layer.
+    ///
+    /// Content is laid out at viewport size — caller handles positioning
+    /// via absolute layout within the content view.
+    fn resolve_floating(
+        &self,
+        key: &str,
+        reg: &FloatingRegistration,
+        measurer: &mut &mut dyn TextMeasurer,
+        viewport: (f32, f32),
+    ) -> Option<OverlayLayer> {
+        if !reg.visible.get() {
+            return None;
+        }
+
+        let content = (reg.content)();
+        let mut overlay_tree = ViewTree::new(content).ok()?;
+        overlay_tree
+            .compute_layout_with_text(viewport.0, viewport.1, measurer)
+            .ok()?;
+
+        Some(OverlayLayer::new(key, overlay_tree))
+    }
+
     /// Resolves a dropdown registration into an overlay layer.
     fn resolve_dropdown(
         &self,
@@ -502,6 +526,9 @@ impl OverlayResolver for StandardResolver {
                 OverlayRegistration::ContextMenu(reg) => {
                     self.resolve_context_menu(key, reg, &mut measurer, viewport)
                 }
+                OverlayRegistration::Floating(reg) => {
+                    self.resolve_floating(key, reg, &mut measurer, viewport)
+                }
             };
 
             if let Some(layer) = layer {
@@ -557,6 +584,9 @@ impl OverlayResolver for StandardResolver {
                     }
                     OverlayRegistration::ContextMenu(reg) => {
                         self.resolve_context_menu(key, reg, &mut measurer, viewport)
+                    }
+                    OverlayRegistration::Floating(reg) => {
+                        self.resolve_floating(key, reg, &mut measurer, viewport)
                     }
                 };
 
@@ -626,8 +656,8 @@ impl OverlayResolver for StandardResolver {
                         return true;
                     }
                 }
-                OverlayRegistration::Tooltip(_) => {
-                    // Tooltips don't dismiss on backdrop click
+                OverlayRegistration::Tooltip(_) | OverlayRegistration::Floating(_) => {
+                    // Tooltips and floating overlays don't dismiss on backdrop click
                 }
             }
 

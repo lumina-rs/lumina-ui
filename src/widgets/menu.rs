@@ -80,6 +80,8 @@ pub(crate) struct NavState {
     on_select: Option<Rc<dyn Fn(usize)>>,
     actionable_indices: Rc<Vec<usize>>,
     item_labels: Rc<Vec<(usize, String)>>,
+    /// Per-entry action callbacks (None for separators/sections/items without actions).
+    item_actions: Rc<Vec<Option<Rc<dyn Fn()>>>>,
     /// Per-entry submenu visibility signals (None for non-submenu items).
     submenu_signals: Rc<Vec<Option<Signal<bool>>>>,
     /// Per-entry submenu nav context for keyboard delegation into open submenus.
@@ -124,6 +126,14 @@ impl NavState {
             .enumerate()
             .filter_map(|(i, e)| match e {
                 MenuEntry::Item(item) if !item.disabled => Some((i, item.label.clone())),
+                _ => None,
+            })
+            .collect();
+
+        let item_actions: Vec<Option<Rc<dyn Fn()>>> = entries
+            .iter()
+            .map(|e| match e {
+                MenuEntry::Item(item) => item.action.clone(),
                 _ => None,
             })
             .collect();
@@ -180,6 +190,7 @@ impl NavState {
             on_select,
             actionable_indices: Rc::new(actionable_indices),
             item_labels: Rc::new(item_labels),
+            item_actions: Rc::new(item_actions),
             submenu_signals: Rc::new(submenu_signals),
             submenu_nav: Rc::new(submenu_nav),
         }
@@ -270,6 +281,9 @@ impl NavState {
                     }
                     if let Some(ref f) = self.on_select {
                         f(target);
+                    }
+                    if let Some(action) = self.item_actions.get(target).and_then(|a| a.as_ref()) {
+                        action();
                     }
                     if let Some(ref cs) = self.close_signal {
                         cs.set(false);
@@ -433,6 +447,8 @@ pub struct MenuItem {
     pub(crate) submenu_state: Option<SubmenuState>,
     /// Optional leading icon displayed before the label.
     pub(crate) icon: Option<IconSource>,
+    /// Per-item action callback, invoked when this item is clicked.
+    pub(crate) action: Option<Rc<dyn Fn()>>,
 }
 
 /// Persistent signals for submenu hover coordination.
@@ -478,6 +494,15 @@ impl MenuItem {
     /// The icon appears before the label, in a fixed-width column.
     pub fn icon(mut self, source: IconSource) -> Self {
         self.icon = Some(source);
+        self
+    }
+
+    /// Sets an action callback invoked when this item is clicked.
+    ///
+    /// Per-item actions fire in addition to the menu-level `on_select` callback.
+    /// Prefer this over `on_select` index matching for non-fragile dispatch.
+    pub fn action(mut self, f: impl Fn() + 'static) -> Self {
+        self.action = Some(Rc::new(f));
         self
     }
 
@@ -715,6 +740,25 @@ impl Menu {
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
         self.colors = Some(MenuThemeColors::from_theme(&*ThemeContext::current_dark()));
+        self
+    }
+
+    /// Sets a stable menu ID that persists across content rebuilds.
+    ///
+    /// Used by overlay content closures to keep hover_style keys stable
+    /// so hover/pressed visual states survive the resolver rebuilding
+    /// the menu each frame.
+    pub fn stable_id(mut self, id: String) -> Self {
+        self.id = id;
+        self
+    }
+
+    /// Sets a stable highlighted signal that persists across content rebuilds.
+    ///
+    /// Used alongside `stable_id` so keyboard navigation state survives
+    /// overlay content rebuilds.
+    pub fn stable_highlighted(mut self, signal: Signal<Option<usize>>) -> Self {
+        self.highlighted = signal;
         self
     }
 
@@ -1096,6 +1140,7 @@ fn build_menu_item(
     if !is_disabled {
         let sig = selected_signal.clone();
         let cb = on_select.clone();
+        let item_action = item.action.clone();
         let close_click = nav.close_signal.clone();
         let hl_click = nav.highlighted.clone();
         view = view.on_click(move || {
@@ -1104,6 +1149,9 @@ fn build_menu_item(
             }
             if let Some(ref f) = cb {
                 f(index);
+            }
+            if let Some(ref f) = item_action {
+                f();
             }
             if let Some(ref cs) = close_click {
                 cs.set(false);
@@ -1440,6 +1488,7 @@ pub fn menu_item(label: impl Into<String>) -> MenuItem {
         submenu: None,
         submenu_state: None,
         icon: None,
+        action: None,
     }
 }
 
@@ -2018,6 +2067,8 @@ pub struct ContextMenu {
     dismiss_on_outside: bool,
     colors: Option<MenuThemeColors>,
     timer: Option<TimerHandle>,
+    on_select: Option<Box<dyn Fn(usize) + 'static>>,
+    on_open: Option<Box<dyn Fn() + 'static>>,
 }
 
 #[cfg(feature = "overlays")]
@@ -2041,6 +2092,8 @@ impl ContextMenu {
             dismiss_on_outside: true,
             colors: None,
             timer: None,
+            on_select: None,
+            on_open: None,
         }
     }
 
@@ -2132,6 +2185,24 @@ impl ContextMenu {
         self
     }
 
+    /// Sets a callback for when a menu item is selected (by index).
+    ///
+    /// Only applies when using `.items()`. The index is the flat entry index
+    /// (separators and sections occupy indices but are not selectable).
+    pub fn on_select(mut self, handler: impl Fn(usize) + 'static) -> Self {
+        self.on_select = Some(Box::new(handler));
+        self
+    }
+
+    /// Sets a callback invoked when the context menu opens (on right-click).
+    ///
+    /// Fires before the menu becomes visible. Useful for updating selection
+    /// state or preparing menu content before display.
+    pub fn on_open(mut self, handler: impl Fn() + 'static) -> Self {
+        self.on_open = Some(Box::new(handler));
+        self
+    }
+
     /// Builds the context menu container view.
     ///
     /// If no trigger was set, returns an empty `View`.
@@ -2162,6 +2233,8 @@ impl ContextMenu {
                 let close_signal = visible.clone();
                 let colors = self.colors;
                 let menu_timer = self.timer.or_else(crate::current_timer);
+                let on_select: Option<Rc<dyn Fn(usize)>> =
+                    self.on_select.map(|f| Rc::from(f));
                 // Stable IDs and signals so hover_style keys and keyboard
                 // navigation state persist across overlay content rebuilds.
                 let stable_id = generate_menu_id("menu");
@@ -2174,6 +2247,10 @@ impl ContextMenu {
                     m.id = stable_id.clone();
                     m.highlighted = stable_highlighted.clone();
                     m.timer = menu_timer.clone();
+                    if let Some(ref cb) = on_select {
+                        let cb = cb.clone();
+                        m = m.on_select(move |idx| cb(idx));
+                    }
                     m.close_signal(&close_signal).build()
                 })
             }
@@ -2192,10 +2269,15 @@ impl ContextMenu {
             dismiss_on_outside: self.dismiss_on_outside,
         });
 
+        let on_open: Option<Rc<dyn Fn()>> = self.on_open.map(|f| Rc::from(f));
+
         trigger
             .key(stable_key)
             .user_data(registration)
             .on_context_menu(move |e| {
+                if let Some(ref cb) = on_open {
+                    cb();
+                }
                 position.set((e.x, e.y));
                 visible.set(true);
                 EventResult::Consume

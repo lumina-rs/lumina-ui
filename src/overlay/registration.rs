@@ -61,6 +61,10 @@ pub enum OverlayRegistration {
     Dropdown(DropdownRegistration),
     /// Context menu registration (right-click menu).
     ContextMenu(ContextMenuRegistration),
+    /// Lightweight floating overlay — renders content as-is, no backdrop,
+    /// does not block pointer events. Useful for transient visual indicators
+    /// (selection marquees, drag previews) that must render above main-tree text.
+    Floating(FloatingRegistration),
 }
 
 /// Registration data for a modal dialog.
@@ -207,6 +211,20 @@ pub struct ContextMenuRegistration {
 
     /// Dismiss when clicking outside the context menu.
     pub dismiss_on_outside: bool,
+}
+
+/// Registration for a lightweight floating overlay.
+///
+/// Content renders as-is (caller handles positioning via absolute layout),
+/// does not block pointer events, and has no backdrop. The overlay exists
+/// while `visible` is true.
+#[derive(Clone)]
+pub struct FloatingRegistration {
+    /// Controls visibility.
+    pub visible: Signal<bool>,
+
+    /// Content builder — called each frame while visible.
+    pub content: Arc<dyn Fn() -> View>,
 }
 
 impl Default for DropdownRegistration {

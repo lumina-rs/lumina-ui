@@ -51,8 +51,9 @@ mod types;
 
 pub use components::{Dropdown, Modal, Tooltip};
 pub use registration::{
-    generate_overlay_key, ContextMenuRegistration, DropdownRegistration, ModalRegistration,
-    OverlayRegistration, TooltipContent, TooltipRegistration, UserDismissReason,
+    generate_overlay_key, ContextMenuRegistration, DropdownRegistration, FloatingRegistration,
+    ModalRegistration, OverlayRegistration, TooltipContent, TooltipRegistration,
+    UserDismissReason,
 };
 pub use resolver::StandardResolver;
 pub use types::{Alignment, ModalBackdrop};
