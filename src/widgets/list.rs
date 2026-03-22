@@ -2082,7 +2082,7 @@ where
     }
 
     /// Sets the theme.
-    pub fn theme(mut self, theme: &dyn Theme) -> Self {
+    pub fn theme<'t>(mut self, theme: &'t dyn Theme) -> Self {
         self.colors = Some(ListThemeColors::from_theme(theme));
         self.scrollbar_config = ScrollbarConfig::from_theme(theme);
         self.overscroll_mode = theme.scroll_overscroll();
