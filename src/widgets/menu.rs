@@ -77,9 +77,12 @@ pub(crate) struct NavState {
     highlighted: Signal<Option<usize>>,
     close_signal: Option<Signal<bool>>,
     selected_signal: Option<Signal<Option<usize>>>,
-    on_select: Option<Rc<dyn Fn(usize)>>,
+    on_select: Option<Rc<dyn Fn(usize, &str)>>,
     actionable_indices: Rc<Vec<usize>>,
-    item_labels: Rc<Vec<(usize, String)>>,
+    /// All labels indexed by position (empty string for separators/sections).
+    all_labels: Rc<Vec<String>>,
+    /// (index, label) pairs for actionable items only — used for type-ahead.
+    typeahead_labels: Rc<Vec<(usize, String)>>,
     /// Per-entry action callbacks (None for separators/sections/items without actions).
     item_actions: Rc<Vec<Option<Rc<dyn Fn()>>>>,
     /// Per-entry submenu visibility signals (None for non-submenu items).
@@ -96,7 +99,8 @@ struct SubmenuNav {
     highlighted: Signal<Option<usize>>,
     visible: Signal<bool>,
     actionable_indices: Rc<Vec<usize>>,
-    item_labels: Rc<Vec<(usize, String)>>,
+    all_labels: Rc<Vec<String>>,
+    typeahead_labels: Rc<Vec<(usize, String)>>,
 }
 
 impl NavState {
@@ -110,7 +114,7 @@ impl NavState {
         highlighted: Signal<Option<usize>>,
         close_signal: Option<Signal<bool>>,
         selected_signal: Option<Signal<Option<usize>>>,
-        on_select: Option<Rc<dyn Fn(usize)>>,
+        on_select: Option<Rc<dyn Fn(usize, &str)>>,
     ) -> Self {
         let actionable_indices: Vec<usize> = entries
             .iter()
@@ -121,7 +125,15 @@ impl NavState {
             })
             .collect();
 
-        let item_labels: Vec<(usize, String)> = entries
+        let all_labels: Vec<String> = entries
+            .iter()
+            .map(|e| match e {
+                MenuEntry::Item(item) => item.label.clone(),
+                _ => String::new(),
+            })
+            .collect();
+
+        let typeahead_labels: Vec<(usize, String)> = entries
             .iter()
             .enumerate()
             .filter_map(|(i, e)| match e {
@@ -161,7 +173,14 @@ impl NavState {
                                 _ => None,
                             })
                             .collect();
-                        let child_labels: Vec<(usize, String)> = children
+                        let child_all_labels: Vec<String> = children
+                            .iter()
+                            .map(|ce| match ce {
+                                MenuEntry::Item(c) => c.label.clone(),
+                                _ => String::new(),
+                            })
+                            .collect();
+                        let child_typeahead: Vec<(usize, String)> = children
                             .iter()
                             .enumerate()
                             .filter_map(|(i, ce)| match ce {
@@ -173,7 +192,8 @@ impl NavState {
                             highlighted: state.highlighted.clone(),
                             visible: state.visible.clone(),
                             actionable_indices: Rc::new(child_actionable),
-                            item_labels: Rc::new(child_labels),
+                            all_labels: Rc::new(child_all_labels),
+                            typeahead_labels: Rc::new(child_typeahead),
                         })
                     } else {
                         None
@@ -189,7 +209,8 @@ impl NavState {
             selected_signal,
             on_select,
             actionable_indices: Rc::new(actionable_indices),
-            item_labels: Rc::new(item_labels),
+            all_labels: Rc::new(all_labels),
+            typeahead_labels: Rc::new(typeahead_labels),
             item_actions: Rc::new(item_actions),
             submenu_signals: Rc::new(submenu_signals),
             submenu_nav: Rc::new(submenu_nav),
@@ -229,7 +250,8 @@ impl NavState {
                                 s.set(Some(child_idx));
                             }
                             if let Some(ref f) = self.on_select {
-                                f(child_idx);
+                                let label = sub.all_labels.get(child_idx).map(|s| s.as_str()).unwrap_or("");
+                                f(child_idx, label);
                             }
                         }
                         sub.visible.set(false);
@@ -249,7 +271,7 @@ impl NavState {
                     _ => {
                         if let Some(ch) = key_to_char(key) {
                             let next = type_ahead_match(
-                                &sub.item_labels, ch, sub.highlighted.get(),
+                                &sub.typeahead_labels, ch, sub.highlighted.get(),
                             );
                             if next.is_some() {
                                 sub.highlighted.set(next);
@@ -280,7 +302,8 @@ impl NavState {
                         s.set(Some(target));
                     }
                     if let Some(ref f) = self.on_select {
-                        f(target);
+                        let label = self.all_labels.get(target).map(|s| s.as_str()).unwrap_or("");
+                        f(target, label);
                     }
                     if let Some(action) = self.item_actions.get(target).and_then(|a| a.as_ref()) {
                         action();
@@ -327,7 +350,7 @@ impl NavState {
             _ => {
                 if let Some(ch) = key_to_char(key) {
                     let next = type_ahead_match(
-                        &self.item_labels,
+                        &self.typeahead_labels,
                         ch,
                         self.highlighted.get(),
                     );
@@ -678,7 +701,7 @@ pub struct Menu {
     pub(crate) id: String,
     selected: Option<usize>,
     selected_signal: Option<Signal<Option<usize>>>,
-    on_select: Option<Box<dyn Fn(usize) + 'static>>,
+    on_select: Option<Box<dyn Fn(usize, &str) + 'static>>,
     /// Signal set to `false` to close this menu (e.g. Escape or Left arrow in a submenu).
     close_signal: Option<Signal<bool>>,
     /// Keyboard-navigation highlight index. Persists across dropdown content rebuilds
@@ -780,7 +803,9 @@ impl Menu {
     }
 
     /// Sets a callback for when a menu item is selected.
-    pub fn on_select(mut self, handler: impl Fn(usize) + 'static) -> Self {
+    ///
+    /// The callback receives the index and label of the selected item.
+    pub fn on_select(mut self, handler: impl Fn(usize, &str) + 'static) -> Self {
         self.on_select = Some(Box::new(handler));
         self
     }
@@ -839,7 +864,7 @@ impl Menu {
             tracing::trace!(menu_id = %menu_id, "menu built with hover delay timers (200ms open, 300ms close)");
         }
 
-        let on_select: Option<Rc<dyn Fn(usize)>> = on_select.map(|f| Rc::from(f));
+        let on_select: Option<Rc<dyn Fn(usize, &str)>> = on_select.map(|f| Rc::from(f));
 
         let nav = NavState::from_entries(
             &items,
@@ -942,7 +967,7 @@ fn build_menu_item(
     item: &MenuItem,
     selected: Option<usize>,
     selected_signal: &Option<Signal<Option<usize>>>,
-    on_select: &Option<Rc<dyn Fn(usize)>>,
+    on_select: &Option<Rc<dyn Fn(usize, &str)>>,
     tc: &MenuThemeColors,
     inset: f32,
     menu_inner_radius: f32,
@@ -1140,6 +1165,7 @@ fn build_menu_item(
     if !is_disabled {
         let sig = selected_signal.clone();
         let cb = on_select.clone();
+        let item_label = item.label.clone();
         let item_action = item.action.clone();
         let close_click = nav.close_signal.clone();
         let hl_click = nav.highlighted.clone();
@@ -1148,7 +1174,7 @@ fn build_menu_item(
                 s.set(Some(index));
             }
             if let Some(ref f) = cb {
-                f(index);
+                f(index, &item_label);
             }
             if let Some(ref f) = item_action {
                 f();
@@ -2067,7 +2093,7 @@ pub struct ContextMenu {
     dismiss_on_outside: bool,
     colors: Option<MenuThemeColors>,
     timer: Option<TimerHandle>,
-    on_select: Option<Box<dyn Fn(usize) + 'static>>,
+    on_select: Option<Box<dyn Fn(usize, &str) + 'static>>,
     on_open: Option<Box<dyn Fn() + 'static>>,
 }
 
@@ -2185,11 +2211,12 @@ impl ContextMenu {
         self
     }
 
-    /// Sets a callback for when a menu item is selected (by index).
+    /// Sets a callback for when a menu item is selected.
     ///
+    /// The callback receives the index and label of the selected item.
     /// Only applies when using `.items()`. The index is the flat entry index
     /// (separators and sections occupy indices but are not selectable).
-    pub fn on_select(mut self, handler: impl Fn(usize) + 'static) -> Self {
+    pub fn on_select(mut self, handler: impl Fn(usize, &str) + 'static) -> Self {
         self.on_select = Some(Box::new(handler));
         self
     }
@@ -2233,7 +2260,7 @@ impl ContextMenu {
                 let close_signal = visible.clone();
                 let colors = self.colors;
                 let menu_timer = self.timer.or_else(crate::current_timer);
-                let on_select: Option<Rc<dyn Fn(usize)>> =
+                let on_select: Option<Rc<dyn Fn(usize, &str)>> =
                     self.on_select.map(|f| Rc::from(f));
                 // Stable IDs and signals so hover_style keys and keyboard
                 // navigation state persist across overlay content rebuilds.
@@ -2249,7 +2276,7 @@ impl ContextMenu {
                     m.timer = menu_timer.clone();
                     if let Some(ref cb) = on_select {
                         let cb = cb.clone();
-                        m = m.on_select(move |idx| cb(idx));
+                        m = m.on_select(move |idx, label| cb(idx, label));
                     }
                     m.close_signal(&close_signal).build()
                 })
@@ -2413,7 +2440,7 @@ mod tests {
             menu_item("A").into(),
             menu_item("B").into(),
         ])
-        .on_select(move |_idx| {
+        .on_select(move |_idx, _label| {
             called_clone.set(true);
         })
         .build();

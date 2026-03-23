@@ -117,7 +117,7 @@ pub use panel::{panel, Panel};
 pub use progress::{progress_bar, spinner, ProgressBar, Spinner};
 pub use radio::{radio_button, radio_group, RadioButton, RadioGroup};
 pub use rich_label::{rich_label, RichLabel};
-pub use select::{select, select_static, Select};
+pub use select::{select, select_items, select_option, select_static, Select, SelectOption};
 pub use slider::{slider, Slider};
 pub use split_view::{split_view, SplitDirection, SplitView};
 pub use table::{table, SortDirection, Table, TableColumn};

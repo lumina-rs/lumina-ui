@@ -5,7 +5,9 @@
 //! internally for the dropdown content, giving selects the same keyboard
 //! navigation, type-ahead, and theming as standalone menus.
 //!
-//! # Example
+//! # Examples
+//!
+//! Simple string options:
 //!
 //! ```ignore
 //! use lumina_ui::widgets::select;
@@ -16,6 +18,24 @@
 //! let view = select(&["Small", "Medium", "Large"], &selected)
 //!     .placeholder("Choose size")
 //!     .build();
+//! ```
+//!
+//! Options with per-item actions (avoids fragile index matching):
+//!
+//! ```ignore
+//! use lumina_ui::widgets::{select_items, select_option};
+//! use lumina::Signal;
+//!
+//! let selected = Signal::new(None);
+//!
+//! let view = select_items(
+//!     &[
+//!         select_option("Small").on_select(|| set_size(Size::Small)),
+//!         select_option("Medium").on_select(|| set_size(Size::Medium)),
+//!         select_option("Large").on_select(|| set_size(Size::Large)),
+//!     ],
+//!     &selected,
+//! ).build();
 //! ```
 
 use lumina::{
@@ -31,7 +51,70 @@ use crate::icons::WidgetIcons;
 use crate::theme::{FocusIndicatorStyle, Theme, ThemeContext};
 use crate::widgets::icon::{icon, IconSource};
 
+use std::rc::Rc;
+
 use super::menu::{menu_item, Menu, MenuEntry, MenuThemeColors, NavState};
+
+// =============================================================================
+// Select Option
+// =============================================================================
+
+/// A single option in a select dropdown.
+///
+/// Created via [`select_option()`]. Supports per-item action callbacks,
+/// disabled state, and leading icons — mirroring [`MenuItem`](super::menu::MenuItem).
+///
+/// Per-item actions fire when the option is selected, providing non-fragile
+/// dispatch without index matching.
+#[derive(Clone)]
+pub struct SelectOption {
+    label: String,
+    action: Option<Rc<dyn Fn()>>,
+    disabled: bool,
+    icon: Option<IconSource>,
+}
+
+/// Creates a select option with the given label.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::widgets::select_option;
+///
+/// let opt = select_option("Small")
+///     .on_select(|| set_size(Size::Small))
+///     .icon(IconSource::glyph('S'));
+/// ```
+pub fn select_option(label: impl Into<String>) -> SelectOption {
+    SelectOption {
+        label: label.into(),
+        action: None,
+        disabled: false,
+        icon: None,
+    }
+}
+
+impl SelectOption {
+    /// Sets an action callback invoked when this option is selected.
+    ///
+    /// This fires in addition to the select-level [`Select::on_change`] callback.
+    pub fn on_select(mut self, f: impl Fn() + 'static) -> Self {
+        self.action = Some(Rc::new(f));
+        self
+    }
+
+    /// Sets the disabled state (grayed out, non-selectable).
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Adds a leading icon to this option.
+    pub fn icon(mut self, source: IconSource) -> Self {
+        self.icon = Some(source);
+        self
+    }
+}
 
 // =============================================================================
 // Theme Colors Snapshot
@@ -127,11 +210,11 @@ impl SelectTriggerColors {
 /// Internally uses [`Menu`] for the dropdown content, inheriting its
 /// keyboard navigation (Up/Down arrows, type-ahead, Escape) and theming.
 pub struct Select {
-    options: Vec<String>,
+    options: Vec<SelectOption>,
     selected: Option<usize>,
     selected_signal: Option<Signal<Option<usize>>>,
     open_signal: Option<Signal<bool>>,
-    on_change: Option<Box<dyn Fn(usize) + 'static>>,
+    on_change: Option<Box<dyn Fn(usize, &str) + 'static>>,
     placeholder: String,
     disabled: bool,
     focused: bool,
@@ -143,7 +226,7 @@ pub struct Select {
 }
 
 impl Select {
-    fn new(options: Vec<String>, selected: Option<usize>) -> Self {
+    fn new(options: Vec<SelectOption>, selected: Option<usize>) -> Self {
         let default_theme = ThemeContext::current_theme();
         Self {
             options,
@@ -227,16 +310,31 @@ impl Select {
     }
 
     /// Sets a callback for when a menu item is selected.
-    pub fn on_change(mut self, handler: impl Fn(usize) + 'static) -> Self {
+    ///
+    /// The callback receives the index and label of the selected option.
+    pub fn on_change(mut self, handler: impl Fn(usize, &str) + 'static) -> Self {
         self.on_change = Some(Box::new(handler));
         self
     }
 
     /// Converts the select options into `MenuEntry` items.
-    fn build_entries(options: &[String]) -> Vec<MenuEntry> {
+    fn build_entries(options: &[SelectOption]) -> Vec<MenuEntry> {
         options
             .iter()
-            .map(|opt| menu_item(opt).into())
+            .map(|opt| {
+                let mut item = menu_item(&opt.label);
+                if opt.disabled {
+                    item = item.disabled(true);
+                }
+                if let Some(ref icon) = opt.icon {
+                    item = item.icon(icon.clone());
+                }
+                if let Some(ref action) = opt.action {
+                    let action = action.clone();
+                    item = item.action(move || action());
+                }
+                item.into()
+            })
             .collect()
     }
 
@@ -274,13 +372,13 @@ impl Select {
             .map(|s| s.get_untracked())
             .unwrap_or(open);
 
-        let on_change: Option<std::rc::Rc<dyn Fn(usize)>> =
-            on_change.map(|f| std::rc::Rc::from(f));
+        let on_change: Option<Rc<dyn Fn(usize, &str)>> =
+            on_change.map(|f| Rc::from(f));
 
         // Display text
         let (display_text, text_color) = if let Some(idx) = selected {
             if idx < options.len() {
-                (options[idx].clone(), tc.text)
+                (options[idx].label.clone(), tc.text)
             } else {
                 (placeholder.clone(), tc.placeholder)
             }
@@ -389,7 +487,7 @@ impl Select {
         {
             let a11y_label = if let Some(idx) = selected {
                 if idx < options.len() {
-                    format!("Select: {}", options[idx])
+                    format!("Select: {}", options[idx].label)
                 } else {
                     "Select".to_string()
                 }
@@ -453,15 +551,13 @@ impl Select {
 
                 // Build NavState so the trigger can drive menu keyboard nav
                 // (overlay content can't receive focus directly).
-                let on_select_rc: Option<std::rc::Rc<dyn Fn(usize)>> =
-                    menu_on_change.as_ref().map(|f| f.clone());
                 let nav_entries = Self::build_entries(&menu_options);
                 let menu_nav = NavState::from_entries(
                     &nav_entries,
                     menu_highlighted.clone(),
                     Some(menu_open_signal.clone()),
                     menu_selected_signal.clone(),
-                    on_select_rc,
+                    menu_on_change.as_ref().map(|f| f.clone()),
                 );
 
                 // Add keyboard handler to trigger
@@ -507,7 +603,7 @@ impl Select {
                         }
                         if let Some(ref cb) = menu_on_change {
                             let cb = cb.clone();
-                            m = m.on_select(move |idx| cb(idx));
+                            m = m.on_select(move |idx, label| cb(idx, label));
                         }
                         m = m.close_signal(&menu_open_signal);
                         m.build()
@@ -526,7 +622,7 @@ impl Select {
             }
             if let Some(ref cb) = on_change {
                 let cb = cb.clone();
-                m = m.on_select(move |idx| cb(idx));
+                m = m.on_select(move |idx, label| cb(idx, label));
             }
             let menu_view = m.build();
             return View::new()
@@ -551,6 +647,7 @@ impl From<Select> for View {
 /// Creates a select widget bound to a signal.
 ///
 /// The signal is updated when an item is selected from the dropdown.
+/// For per-item action callbacks, use [`select_items()`] instead.
 ///
 /// # Example
 ///
@@ -564,9 +661,37 @@ impl From<Select> for View {
 /// ```
 pub fn select(options: &[&str], selected: &Signal<Option<usize>>) -> Select {
     let mut s = Select::new(
-        options.iter().map(|s| s.to_string()).collect(),
+        options.iter().map(|s| select_option(*s)).collect(),
         selected.get(),
     );
+    s.selected_signal = Some(selected.clone());
+    s
+}
+
+/// Creates a select widget with [`SelectOption`] items bound to a signal.
+///
+/// Each option can carry its own action callback via [`SelectOption::on_select`],
+/// avoiding fragile index-based dispatch.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::widgets::{select_items, select_option};
+/// use lumina::Signal;
+///
+/// let selected = Signal::new(None);
+///
+/// let view = select_items(
+///     &[
+///         select_option("Small").on_select(|| set_size(Size::Small)),
+///         select_option("Medium").on_select(|| set_size(Size::Medium)),
+///         select_option("Large").on_select(|| set_size(Size::Large)),
+///     ],
+///     &selected,
+/// ).build();
+/// ```
+pub fn select_items(options: &[SelectOption], selected: &Signal<Option<usize>>) -> Select {
+    let mut s = Select::new(options.to_vec(), selected.get());
     s.selected_signal = Some(selected.clone());
     s
 }
@@ -576,7 +701,7 @@ pub fn select(options: &[&str], selected: &Signal<Option<usize>>) -> Select {
 /// Use this for non-interactive/display-only selects (e.g., golden tests).
 pub fn select_static(options: &[&str], selected: Option<usize>) -> Select {
     Select::new(
-        options.iter().map(|s| s.to_string()).collect(),
+        options.iter().map(|s| select_option(*s)).collect(),
         selected,
     )
 }
@@ -685,7 +810,7 @@ mod tests {
         let called = Rc::new(Cell::new(false));
         let called_clone = called.clone();
         let _view = select(&["A", "B"], &sig)
-            .on_change(move |_idx| { called_clone.set(true); })
+            .on_change(move |_idx, _label| { called_clone.set(true); })
             .open(true)
             .build();
         assert!(!called.get()); // Not called during build
@@ -708,6 +833,71 @@ mod tests {
         let view = select(&["Red", "Green", "Blue"], &sig)
             .icon(IconSource::glyph('\u{1F3A8}'))
             .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn select_items_creates_view() {
+        let sig = Signal::new(Some(0usize));
+        let view = select_items(
+            &[
+                select_option("Small"),
+                select_option("Medium"),
+                select_option("Large"),
+            ],
+            &sig,
+        ).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn select_items_with_actions() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        let sig = Signal::new(None);
+        let small_called = Rc::new(Cell::new(false));
+        let small_clone = small_called.clone();
+
+        let _view = select_items(
+            &[
+                select_option("Small").on_select(move || small_clone.set(true)),
+                select_option("Medium"),
+                select_option("Large").disabled(true),
+            ],
+            &sig,
+        )
+        .open(true)
+        .build();
+        assert!(!small_called.get()); // Not called during build
+    }
+
+    #[test]
+    fn select_items_with_icons() {
+        let sig = Signal::new(Some(1usize));
+        let view = select_items(
+            &[
+                select_option("Red").icon(IconSource::glyph('R')),
+                select_option("Green").icon(IconSource::glyph('G')),
+                select_option("Blue").icon(IconSource::glyph('B')),
+            ],
+            &sig,
+        ).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn select_items_disabled_option() {
+        let sig = Signal::new(None);
+        let view = select_items(
+            &[
+                select_option("Available"),
+                select_option("Unavailable").disabled(true),
+            ],
+            &sig,
+        )
+        .open(true)
+        .build();
         let _ = view.id();
     }
 }

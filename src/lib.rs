@@ -119,7 +119,7 @@ pub use widgets::{rich_label, RichLabel};
 pub use widgets::{menu, menu_item, menu_section, menu_separator, Menu, MenuBarItem, MenuEntry, MenuItem};
 #[cfg(feature = "overlays")]
 pub use widgets::{menu_bar, menu_bar_item, ContextMenu, MenuBar, MenuBarDirection};
-pub use widgets::{select, Select};
+pub use widgets::{select, select_items, select_option, Select, SelectOption};
 pub use widgets::{slider, Slider};
 pub use widgets::{split_view, SplitDirection, SplitView};
 pub use widgets::{table, SortDirection, Table, TableColumn};
@@ -277,7 +277,7 @@ pub mod prelude {
         panel, Panel,
         rich_label, RichLabel,
         menu, menu_item, menu_section, menu_separator, Menu, MenuBarItem, MenuEntry, MenuItem,
-        select, Select,
+        select, select_items, select_option, Select, SelectOption,
         slider, Slider,
         split_view, SplitDirection, SplitView,
         table, SortDirection, Table, TableColumn,
