@@ -170,6 +170,8 @@ pub struct AppBuilder {
     after_layout_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     frame_fns: Vec<Box<dyn FnMut(&ViewTree)>>,
     scrollable: bool,
+    glyph_atlas_size: Option<u32>,
+    glyph_atlas_max_size: Option<u32>,
 }
 
 impl AppBuilder {
@@ -194,6 +196,8 @@ impl AppBuilder {
             after_layout_fns: Vec::new(),
             frame_fns: Vec::new(),
             scrollable: true,
+            glyph_atlas_size: None,
+            glyph_atlas_max_size: None,
         }
     }
 
@@ -220,6 +224,30 @@ impl AppBuilder {
     /// Set whether the window is resizable. Defaults to `true`.
     pub fn resizable(mut self, resizable: bool) -> Self {
         self.resizable = Some(resizable);
+        self
+    }
+
+    /// Sets the initial glyph atlas size in pixels (width = height).
+    ///
+    /// Default: 1024 (auto-doubled to 2048 on HiDPI displays).
+    /// The atlas auto-grows up to the max size when more space is needed.
+    ///
+    /// Only set this if you know your app has unusual text demands.
+    /// Most apps should use the default.
+    pub fn glyph_atlas_size(mut self, size: u32) -> Self {
+        self.glyph_atlas_size = Some(size);
+        self
+    }
+
+    /// Sets the maximum glyph atlas size for auto-growth.
+    ///
+    /// Default: 4096. The atlas grows from the initial size up to this cap,
+    /// then evicts least-recently-used glyph shelves to make room.
+    ///
+    /// Increase for apps with many simultaneous font sizes or large character
+    /// sets (CJK, emoji). Decrease to limit GPU memory on constrained devices.
+    pub fn glyph_atlas_max_size(mut self, max_size: u32) -> Self {
+        self.glyph_atlas_max_size = Some(max_size);
         self
     }
 
@@ -542,6 +570,8 @@ impl AppBuilder {
             after_build_fns: self.after_build_fns,
             after_layout_fns: self.after_layout_fns,
             frame_fns: self.frame_fns,
+            glyph_atlas_size: self.glyph_atlas_size,
+            glyph_atlas_max_size: self.glyph_atlas_max_size,
             scrollable: self.scrollable,
             scroll_signal,
             scroll_content_height,
@@ -608,6 +638,10 @@ struct RunnerState {
     after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     after_layout_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     frame_fns: Vec<Box<dyn FnMut(&ViewTree)>>,
+
+    // Atlas config
+    glyph_atlas_size: Option<u32>,
+    glyph_atlas_max_size: Option<u32>,
 
     // Auto-scroll
     scrollable: bool,
@@ -745,8 +779,16 @@ impl winit::application::ApplicationHandler for RunnerState {
             attrs = attrs.with_min_inner_size(LogicalSize::new(w, h));
         }
 
+        let mut renderer_config = lumina::RendererConfig::default();
+        if let Some(size) = self.glyph_atlas_size {
+            renderer_config.glyph_atlas_size = Some(size);
+        }
+        if let Some(max_size) = self.glyph_atlas_max_size {
+            renderer_config.glyph_atlas_max_size = Some(max_size);
+        }
+
         let (mut renderer, window) =
-            pollster::block_on(Renderer::create_window(attrs, event_loop))
+            pollster::block_on(Renderer::create_window_with_config(attrs, event_loop, renderer_config))
                 .expect("Failed to create renderer");
 
         self.window = Some(window.clone());
