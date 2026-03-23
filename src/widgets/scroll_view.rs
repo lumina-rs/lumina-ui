@@ -78,6 +78,11 @@ pub struct ScrollViewBuilder {
     is_dark: bool,
     overscroll_mode: ScrollOverscroll,
     glow_color: Color,
+    key_prefix: Option<String>,
+    /// When true, the builder and on_scroll handler will NOT call set_bounds()
+    /// on the scroll state. The caller is responsible for setting bounds
+    /// externally (e.g., in an after_layout callback).
+    external_bounds: bool,
 }
 
 impl ScrollViewBuilder {
@@ -97,6 +102,8 @@ impl ScrollViewBuilder {
             is_dark: false,
             overscroll_mode: ScrollOverscroll::default(),
             glow_color: DEFAULT_GLOW_COLOR,
+            key_prefix: None,
+            external_bounds: false,
         }
     }
 
@@ -162,6 +169,28 @@ impl ScrollViewBuilder {
         self.viewport_height = controller.viewport_height();
         self.content_width = controller.content_width();
         self.content_height = controller.content_height();
+        self
+    }
+
+    /// Sets a key prefix for this scroll view's internal keys.
+    ///
+    /// When multiple scroll views coexist in the same tree, each needs
+    /// unique keys for `content_size_by_key` and `set_scroll_offset_by_key`
+    /// to address the correct instance. The prefix is prepended to the
+    /// default keys: `"scroll-content"` → `"{prefix}-scroll-content"`, etc.
+    pub fn key_prefix(mut self, prefix: impl Into<String>) -> Self {
+        self.key_prefix = Some(prefix.into());
+        self
+    }
+
+    /// Marks bounds as externally managed.
+    ///
+    /// When set, the scroll view will not call `set_bounds()` on the scroll
+    /// state during build or in the on_scroll handler. The caller must set
+    /// bounds via an `after_layout` callback using `content_size_by_key` on
+    /// the viewport key.
+    pub fn external_bounds(mut self) -> Self {
+        self.external_bounds = true;
         self
     }
 
@@ -271,11 +300,25 @@ impl ScrollViewBuilder {
         let content_width = self.content_width;
         let axis = self.axis;
 
+        // Build key names (optionally prefixed for multi-instance support)
+        let content_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
+            Some(prefix) => format!("{prefix}-scroll-content").into(),
+            None => "scroll-content".into(),
+        };
+        let viewport_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
+            Some(prefix) => format!("{prefix}-scroll-viewport").into(),
+            None => "scroll-viewport".into(),
+        };
+        let wrapper_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
+            Some(prefix) => format!("{prefix}-scroll-with-scrollbar").into(),
+            None => "scroll-with-scrollbar".into(),
+        };
+
         // Inner container that holds the content
         // Note: Scroll offset is applied via ViewTree::set_scroll_offset_by_key(),
         // NOT via Style::top()/left(), to enable efficient render-time updates.
         let inner = View::new()
-            .key("scroll-content")
+            .key(content_key.clone())
             .style(
                 Style::new()
                     .position(Position::Relative)
@@ -306,14 +349,16 @@ impl ScrollViewBuilder {
         };
 
         let mut outer = View::new()
-            .key("scroll-viewport")
+            .key(viewport_key)
             .style(outer_style)
             .child(inner);
 
         // Add scroll handler based on axis
+        let external_bounds = self.external_bounds;
         if let Some(scroll_signal) = self.scroll.clone() {
             // Set initial bounds on scroll state for rubber-band physics
-            {
+            // (skipped when caller manages bounds externally via after_layout)
+            if !external_bounds {
                 let mut state = scroll_signal.get();
                 state.set_bounds(content_width, viewport_width, content_height, viewport_height);
                 scroll_signal.set(state);
@@ -322,7 +367,10 @@ impl ScrollViewBuilder {
             outer = outer.on_scroll(move |event| {
                 let mut state = scroll_signal.get();
                 // Ensure bounds are set before applying delta (Signal cloning may lose them)
-                state.set_bounds(content_width, viewport_width, content_height, viewport_height);
+                // (skipped when caller manages bounds externally via after_layout)
+                if !external_bounds {
+                    state.set_bounds(content_width, viewport_width, content_height, viewport_height);
+                }
                 // Pass `precise` to determine if OS provides momentum (trackpad) or not (mouse)
                 let precise = event.precise;
                 match axis {
@@ -597,7 +645,7 @@ impl ScrollViewBuilder {
                 };
 
                 outer = View::new()
-                    .key("scroll-with-scrollbar")
+                    .key(wrapper_key)
                     .style(container_style)
                     .children(children);
             }
