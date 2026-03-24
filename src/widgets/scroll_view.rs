@@ -35,7 +35,7 @@
 //!     .build();
 //! ```
 
-use lumina::{Color, EventResult, Key, KeyEvent, Overflow, Position, Signal, Style, View};
+use lumina::{AlignItems, Color, EventResult, Key, KeyEvent, Overflow, Position, Signal, Style, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -334,7 +334,8 @@ impl ScrollViewBuilder {
                 .width_percent(100.0)
                 .min_width(0.0)
                 .overflow(Overflow::Hidden)
-                .position(Position::Relative),
+                .position(Position::Relative)
+                .align(AlignItems::Start),
             ScrollAxis::Horizontal => Style::new()
                 .width(viewport_width)
                 .height_percent(100.0)
