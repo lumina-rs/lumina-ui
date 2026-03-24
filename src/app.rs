@@ -165,7 +165,6 @@ pub struct AppBuilder {
     close_fn: Option<Box<dyn FnMut() -> bool>>,
     file_drop_fn: Option<Box<dyn FnMut(FileDropEvent)>>,
     event_fn: Option<Box<dyn FnMut(&WindowEvent)>>,
-    after_event_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
     after_tick_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
@@ -193,7 +192,6 @@ impl AppBuilder {
             close_fn: None,
             file_drop_fn: None,
             event_fn: None,
-            after_event_fns: Vec::new(),
             tick_fns: Vec::new(),
             after_tick_fns: Vec::new(),
             after_build_fns: Vec::new(),
@@ -381,16 +379,6 @@ impl AppBuilder {
     /// ```
     pub fn on_window_event(mut self, f: impl FnMut(&WindowEvent) + 'static) -> Self {
         self.event_fn = Some(Box::new(f));
-        self
-    }
-
-    /// Registers a callback that runs after each window event is dispatched.
-    ///
-    /// Use this to apply scroll offsets or other ViewTree updates that must
-    /// be visible to subsequent events in the same batch (e.g., mouse move
-    /// events that follow scroll events).
-    pub fn after_event(mut self, f: impl FnMut(&mut ViewTree) + 'static) -> Self {
-        self.after_event_fns.push(Box::new(f));
         self
     }
 
@@ -592,7 +580,6 @@ impl AppBuilder {
             close_fn: self.close_fn,
             file_drop_fn: self.file_drop_fn,
             event_fn: self.event_fn,
-            after_event_fns: self.after_event_fns,
             modifiers: winit::keyboard::ModifiersState::empty(),
             tick_fns: self.tick_fns,
             after_tick_fns: self.after_tick_fns,
@@ -662,7 +649,6 @@ struct RunnerState {
     close_fn: Option<Box<dyn FnMut() -> bool>>,
     file_drop_fn: Option<Box<dyn FnMut(FileDropEvent)>>,
     event_fn: Option<Box<dyn FnMut(&WindowEvent)>>,
-    after_event_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     modifiers: winit::keyboard::ModifiersState,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
     after_tick_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
@@ -870,12 +856,6 @@ impl winit::application::ApplicationHandler for RunnerState {
 
         if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
             renderer.dispatch_event(tree, &event);
-
-            // After-event callbacks (e.g., apply scroll offsets so subsequent
-            // events in the same batch see updated hit targets).
-            for f in &mut self.after_event_fns {
-                f(tree);
-            }
 
             // Update overlay hover tracking for tooltips
             if matches!(event, WindowEvent::CursorMoved { .. }) {

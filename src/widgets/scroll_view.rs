@@ -323,7 +323,8 @@ impl ScrollViewBuilder {
                 Style::new()
                     .position(Position::Relative)
                     .width_percent(100.0)
-                    .min_width(0.0), // Allow shrinking below content width
+                    .min_width(0.0) // Allow shrinking below content width
+                    .flex_shrink(0.0), // Content must overflow, not shrink to viewport
             )
             .child(self.content);
 
@@ -341,12 +342,14 @@ impl ScrollViewBuilder {
                 .height_percent(100.0)
                 .min_height(0.0)
                 .overflow(Overflow::Hidden)
-                .position(Position::Relative),
+                .position(Position::Relative)
+                .align(AlignItems::Start),
             ScrollAxis::Both => Style::new()
                 .width(viewport_width)
                 .height(viewport_height)
                 .overflow(Overflow::Hidden)
-                .position(Position::Relative),
+                .position(Position::Relative)
+                .align(AlignItems::Start),
         };
 
         let mut outer = View::new()
