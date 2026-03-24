@@ -996,11 +996,11 @@ impl ShadowPreset {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ScrollOverscroll {
     /// Rubber-band bounce (macOS/iOS).
-    #[default]
     Bounce,
     /// Colored edge glow (Android).
     Glow,
     /// Hard stop — no overscroll (Windows).
+    #[default]
     Clamp,
 }
 
