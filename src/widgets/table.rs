@@ -444,7 +444,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             scroll_viewport = scroll_viewport.on_scroll(move |event| {
                 let mut state = sig.get();
                 state.set_bounds(0.0, 0.0, content_height, viewport_height);
-                state.apply_delta(-event.delta_y, event.precise);
+                state.apply_delta(-event.delta_y, event.precise, event.phase);
                 sig.set(state);
                 EventResult::Consume
             });

@@ -1111,7 +1111,7 @@ fn wrap_in_scroll_container(
 
             let mut state = scroll_signal.get();
             state.set_bounds(0.0, 0.0, content_height, viewport_height);
-            state.apply_delta(-event.delta_y, event.precise);
+            state.apply_delta(-event.delta_y, event.precise, event.phase);
             scroll_signal.set(state);
             EventResult::Consume
         })

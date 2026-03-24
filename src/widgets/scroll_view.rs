@@ -375,12 +375,13 @@ impl ScrollViewBuilder {
                 if !external_bounds {
                     state.set_bounds(content_width, viewport_width, content_height, viewport_height);
                 }
-                // Pass `precise` to determine if OS provides momentum (trackpad) or not (mouse)
+                // Pass `precise` and `phase` to drive momentum behavior
                 let precise = event.precise;
+                let phase = event.phase;
                 match axis {
                     ScrollAxis::Vertical => {
                         // Negate delta_y: positive scroll delta = scroll up = decrease offset
-                        state.apply_delta(-event.delta_y, precise);
+                        state.apply_delta(-event.delta_y, precise, phase);
                     }
                     ScrollAxis::Horizontal => {
                         // Negate delta_x for horizontal scrolling
@@ -390,10 +391,10 @@ impl ScrollViewBuilder {
                         } else {
                             event.delta_y
                         };
-                        state.apply_delta_x(-delta, precise);
+                        state.apply_delta_x(-delta, precise, phase);
                     }
                     ScrollAxis::Both => {
-                        state.apply_delta_xy(-event.delta_x, -event.delta_y, precise);
+                        state.apply_delta_xy(-event.delta_x, -event.delta_y, precise, phase);
                     }
                 }
                 scroll_signal.set(state);
