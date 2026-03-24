@@ -14,7 +14,7 @@
 //! - **Q**: Quit
 
 use lumina::{Key, Shortcut};
-use lumina_ui::{apply_scroll_offset_2d, ScrollController};
+use lumina_ui::{apply_scroll_offset_2d, apply_scroll_offset_2d_current, ScrollController};
 
 const VIEWPORT_WIDTH: f32 = 500.0;
 const CONTENT_WIDTH: f32 = 2000.0;
@@ -29,6 +29,13 @@ fn main() {
         .on_tick({
             let mut scroll = scroll.clone();
             move |dt| scroll.tick(dt)
+        })
+        .after_tick({
+            let scroll = scroll.clone();
+            move |tree| {
+                let offset_x = scroll.offset_x();
+                apply_scroll_offset_2d_current(tree, offset_x, 0.0);
+            }
         })
         .after_build({
             let scroll = scroll.clone();

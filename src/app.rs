@@ -166,6 +166,7 @@ pub struct AppBuilder {
     file_drop_fn: Option<Box<dyn FnMut(FileDropEvent)>>,
     event_fn: Option<Box<dyn FnMut(&WindowEvent)>>,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
+    after_tick_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     after_layout_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     frame_fns: Vec<Box<dyn FnMut(&ViewTree)>>,
@@ -192,6 +193,7 @@ impl AppBuilder {
             file_drop_fn: None,
             event_fn: None,
             tick_fns: Vec::new(),
+            after_tick_fns: Vec::new(),
             after_build_fns: Vec::new(),
             after_layout_fns: Vec::new(),
             frame_fns: Vec::new(),
@@ -403,10 +405,21 @@ impl AppBuilder {
         self
     }
 
+    /// Registers a callback that runs once per frame after all physics ticks,
+    /// with mutable access to the [`ViewTree`].
+    ///
+    /// Use this to apply scroll offsets every frame for smooth interpolation.
+    /// Use `apply_scroll_offset_current` / `apply_scroll_offset_2d_current`
+    /// here to update only the interpolation target.
+    pub fn after_tick(mut self, f: impl FnMut(&mut ViewTree) + 'static) -> Self {
+        self.after_tick_fns.push(Box::new(f));
+        self
+    }
+
     /// Registers a callback that runs after each UI rebuild.
     ///
-    /// Use this to apply scroll offsets or other ViewTree modifications
-    /// that must happen after `set_root()`.
+    /// Use this to apply ViewTree modifications that must happen after `set_root()`.
+    /// For scroll offset updates, prefer [`after_tick`](Self::after_tick).
     ///
     /// # Example
     ///
@@ -525,20 +538,22 @@ impl AppBuilder {
                 }
             }));
 
-            // After layout: read content size and apply scroll offset
+            // After layout: read content size
             self.after_layout_fns.push(Box::new({
-                let scroll = signal.clone();
                 let ch = scroll_content_height.clone();
                 move |tree: &mut ViewTree| {
-                    // Read the viewport's content_size — this is the total extent
-                    // of its children. (Taffy's content_size clamping applies based
-                    // on the child's overflow, and our child has overflow: visible,
-                    // so the full content height is reported.)
                     if let Some((_, h)) = tree.content_size_by_key("app-scroll-viewport") {
                         ch.set(h);
                     }
+                }
+            }));
+
+            // After tick: apply scroll offset (current only, for interpolation)
+            self.after_tick_fns.push(Box::new({
+                let scroll = signal.clone();
+                move |tree: &mut ViewTree| {
                     let offset = scroll.get_untracked().offset();
-                    tree.set_scroll_offset_by_key("app-scroll-content", 0.0, -offset);
+                    tree.set_scroll_offset_current_by_key("app-scroll-content", 0.0, -offset);
                 }
             }));
 
@@ -567,6 +582,7 @@ impl AppBuilder {
             event_fn: self.event_fn,
             modifiers: winit::keyboard::ModifiersState::empty(),
             tick_fns: self.tick_fns,
+            after_tick_fns: self.after_tick_fns,
             after_build_fns: self.after_build_fns,
             after_layout_fns: self.after_layout_fns,
             frame_fns: self.frame_fns,
@@ -635,6 +651,7 @@ struct RunnerState {
     event_fn: Option<Box<dyn FnMut(&WindowEvent)>>,
     modifiers: winit::keyboard::ModifiersState,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
+    after_tick_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     after_layout_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     frame_fns: Vec<Box<dyn FnMut(&ViewTree)>>,
@@ -941,6 +958,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                 {
                     self.engine.update_timing();
                     let dt = self.engine.tick_rate().as_secs_f32();
+
+                    // Snapshot scroll offsets as "prev" for interpolation
+                    tree.tick_scroll_offsets();
+
                     while self.engine.consume_tick() {
                         self.engine
                             .tick_animations(renderer.interaction_state_mut());
@@ -948,6 +969,11 @@ impl winit::application::ApplicationHandler for RunnerState {
                         for f in &mut self.tick_fns {
                             f(dt);
                         }
+                    }
+
+                    // After all ticks: update scroll offsets (current only for interpolation)
+                    for f in &mut self.after_tick_fns {
+                        f(tree);
                     }
                 }
 
@@ -994,9 +1020,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                 };
 
                 let time = self.start_time.elapsed().as_secs_f32();
+                let alpha = self.engine.interpolation_alpha();
                 let result = renderer
                     .frame(clear_color, time)
-                    .map(|frame| frame.animated_clipped_view_tree(tree, 1.0).present());
+                    .map(|frame| frame.animated_clipped_view_tree(tree, alpha).present());
 
                 match result {
                     Ok(Ok(_)) => {}

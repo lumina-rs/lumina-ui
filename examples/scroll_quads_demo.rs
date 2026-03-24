@@ -11,7 +11,7 @@
 //! - **Q**: Quit
 
 use lumina::{Key, Shortcut};
-use lumina_ui::{apply_scroll_offset, ScrollController};
+use lumina_ui::{apply_scroll_offset, apply_scroll_offset_current, ScrollController};
 
 const VIEWPORT_HEIGHT: f32 = 400.0;
 const CONTENT_HEIGHT: f32 = 2000.0;
@@ -26,6 +26,13 @@ fn main() {
         .on_tick({
             let mut scroll = scroll.clone();
             move |dt| scroll.tick(dt)
+        })
+        .after_tick({
+            let scroll = scroll.clone();
+            move |tree| {
+                let offset = scroll.offset();
+                apply_scroll_offset_current(tree, offset, CONTENT_HEIGHT, VIEWPORT_HEIGHT);
+            }
         })
         .after_build({
             let scroll = scroll.clone();

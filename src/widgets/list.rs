@@ -635,9 +635,13 @@ pub const DECELERATION_NORMAL: f32 = 0.998;
 /// After 1 second: 0.99^1000 ≈ 0.000043 (essentially stopped).
 pub const DECELERATION_FAST: f32 = 0.99;
 
-/// Coefficient for rubber-band overscroll resistance.
+/// Coefficient for rubber-band overscroll resistance during active input.
 /// From Apple's UIScrollView implementation.
 pub const RUBBER_BAND_COEFFICIENT: f32 = 0.55;
+
+/// Tighter rubber-band coefficient for momentum-phase overscroll.
+/// Limits max overscroll depth when OS trackpad momentum accumulates.
+const RUBBER_BAND_MOMENTUM: f32 = 0.35;
 
 /// Sensitivity multiplier for edge glow intensity.
 /// Higher = glow appears faster from small overscroll amounts.
@@ -791,12 +795,11 @@ impl AxisState {
                     0.0
                 };
 
-                // Apply rubber-band resistance when overscrolling
+                // Apply rubber-band resistance when overscrolling.
+                // Use tighter coefficient when already deep in overscroll.
                 let effective_delta = if overscroll.abs() > 0.001 {
-                    // iOS rubber-band formula: resistance = (d * c) / (d + c * |x|)
-                    // where d = viewport dimension, c = 0.55, x = overscroll distance
                     let d = viewport_size;
-                    let c = RUBBER_BAND_COEFFICIENT;
+                    let c = RUBBER_BAND_MOMENTUM;
                     let x = overscroll.abs();
                     let resistance = (d * c) / (d + c * x);
                     delta * resistance
@@ -959,37 +962,40 @@ impl AxisState {
 
         match overscroll_mode {
             ScrollOverscroll::Bounce => {
-                // Check if we're past bounds (for rubber-banding)
-                let bounce_target = if self.offset < 0.0 {
-                    Some(0.0)
-                } else if self.offset > max_scroll {
-                    Some(max_scroll)
-                } else {
-                    None
-                };
+                if time_since_input > INPUT_GRACE_PERIOD {
+                    // No active input — check if we need to bounce back or coast.
+                    let bounce_target = if self.offset < 0.0 {
+                        Some(0.0)
+                    } else if self.offset > max_scroll {
+                        Some(max_scroll)
+                    } else {
+                        None
+                    };
 
-                if let Some(target) = bounce_target {
-                    // Use spring for smooth bounce-back
-                    // stiffness = (2π / response)², for ~0.15s response: ≈ 1750
-                    (self.offset, self.velocity) =
-                        spring_step(self.offset, self.velocity, target, 1750.0, 1.0, dt);
-                } else if time_since_input > INPUT_GRACE_PERIOD {
-                    // Momentum phase: apply Apple's deceleration
-                    let decay = deceleration_rate.powf(dt * 1000.0);
-                    self.velocity *= decay;
-                    self.offset += self.velocity * dt;
+                    if let Some(target) = bounce_target {
+                        // Spring bounce-back: stiffness=3000, damping=0.88.
+                        // Slight underdamping gives a ~3-5px overshoot for snap feel.
+                        (self.offset, self.velocity) =
+                            spring_step(self.offset, self.velocity, target, 3000.0, 0.88, dt);
+                    } else {
+                        // In-bounds momentum: integrate position first, then decay.
+                        self.offset += self.velocity * dt;
+                        let decay = deceleration_rate.powf(dt * 1000.0);
+                        self.velocity *= decay;
 
-                    if self.velocity.abs() < VELOCITY_THRESHOLD {
-                        self.velocity = 0.0;
+                        if self.velocity.abs() < VELOCITY_THRESHOLD {
+                            self.velocity = 0.0;
+                        }
                     }
                 }
+                // During grace period: rubber-band in apply_delta handles overscroll.
             }
             ScrollOverscroll::Clamp | ScrollOverscroll::Glow => {
                 if time_since_input > INPUT_GRACE_PERIOD {
-                    // Momentum phase: apply deceleration
+                    // Momentum phase: integrate position first, then decay.
+                    self.offset += self.velocity * dt;
                     let decay = deceleration_rate.powf(dt * 1000.0);
                     self.velocity *= decay;
-                    self.offset += self.velocity * dt;
 
                     // Glow: momentum hitting the edge creates a glow burst
                     if overscroll_mode == ScrollOverscroll::Glow {
