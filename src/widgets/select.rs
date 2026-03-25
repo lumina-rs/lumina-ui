@@ -165,18 +165,7 @@ impl SelectTriggerColors {
             border: ti.border_color.unwrap_or(colors.border),
             text: ti.text_color.unwrap_or(colors.text),
             placeholder: ti.placeholder_color.unwrap_or(colors.text_tertiary),
-            hover_bg: {
-                // Pre-composite overlay onto background so the spring lerp stays
-                // in opaque color space (avoids mid-transition alpha artifacts).
-                let bg = ti.background.unwrap_or(colors.background);
-                let fg = colors.hover_overlay;
-                Color {
-                    r: fg.r * fg.a + bg.r * (1.0 - fg.a),
-                    g: fg.g * fg.a + bg.g * (1.0 - fg.a),
-                    b: fg.b * fg.a + bg.b * (1.0 - fg.a),
-                    a: 1.0,
-                }
-            },
+            hover_bg: colors.hover_overlay,
 
             focus_border: ti.focus_border_color.unwrap_or(colors.primary),
 
