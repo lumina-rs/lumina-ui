@@ -7,6 +7,7 @@ use lumina::{Color, DragData, Signal, Style, View};
 use lumina_ui::layout::{hstack, vstack, spacer, label};
 use lumina_ui::widgets::{
     button, checkbox, color_picker, confirm_dialog, alert_dialog, draggable, drop_zone, icon,
+    toggle,
     input_dialog, list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
     menu_separator, select_static, split_view, table, tabs_static, text_input,
     toast, tree_view, badge, breadcrumb, chip, shortcut_label, shortcut_overlay,
@@ -191,6 +192,78 @@ pub fn checkbox_dark() -> View {
                 checkbox(true, "Checked").theme(&dark).build(),
                 checkbox(false, "Unchecked").theme(&dark).build(),
                 checkbox(true, "Disabled").theme(&dark).disabled(true).build(),
+            ])
+            .gap(8.0)
+            .padding(32.0)
+            .build()
+        )
+}
+
+// =============================================================================
+// Toggle Scenes
+// =============================================================================
+
+/// A toggle in the "on" state, centered.
+pub fn toggle_on() -> View {
+    let enabled = Signal::new(true);
+    center_in_frame(
+        toggle(&enabled, "Enabled").build()
+    )
+}
+
+/// A toggle in the "off" state, centered.
+pub fn toggle_off() -> View {
+    let enabled = Signal::new(false);
+    center_in_frame(
+        toggle(&enabled, "Disabled").build()
+    )
+}
+
+/// All toggle states in a column.
+pub fn toggle_states() -> View {
+    let on = Signal::new(true);
+    let off = Signal::new(false);
+    center_in_frame(
+        vstack([
+            toggle(&on, "On").build(),
+            toggle(&off, "Off").build(),
+            toggle(&on, "On Disabled").disabled(true).build(),
+            toggle(&off, "Off Disabled").disabled(true).build(),
+        ])
+        .gap(8.0)
+        .build()
+    )
+}
+
+/// Toggle with focus ring visible.
+pub fn toggle_focused() -> View {
+    let enabled = Signal::new(true);
+    center_in_frame(
+        toggle(&enabled, "Focused").focused(true).build()
+    )
+}
+
+/// Toggles in dark theme.
+pub fn toggle_dark() -> View {
+    use lumina_ui::theme::{ObsidianTheme, FrostedTheme};
+    let dark = ObsidianTheme::new();
+    ThemeContext::set_current(ThemeContext::new(dark.clone(), FrostedTheme::new()));
+    let on = Signal::new(true);
+    let off = Signal::new(false);
+    let bg = dark.colors().background;
+    View::new()
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(bg)
+                .center(),
+        )
+        .child(
+            vstack([
+                toggle(&on, "On").theme(&dark).build(),
+                toggle(&off, "Off").theme(&dark).build(),
+                toggle(&on, "Disabled").theme(&dark).disabled(true).build(),
             ])
             .gap(8.0)
             .padding(32.0)

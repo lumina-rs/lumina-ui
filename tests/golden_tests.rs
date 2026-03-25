@@ -357,6 +357,105 @@ fn checkbox_dark() {
 }
 
 // =============================================================================
+// Toggle Tests
+// =============================================================================
+
+#[test]
+fn toggle_on() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::toggle_on();
+    let result = harness.render_and_compare("toggle_on", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'toggle_on': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn toggle_off() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::toggle_off();
+    let result = harness.render_and_compare("toggle_off", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'toggle_off': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn toggle_states() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::toggle_states();
+    let result = harness.render_and_compare("toggle_states", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'toggle_states': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn toggle_focused() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::toggle_focused();
+    let result = harness.render_and_compare("toggle_focused", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'toggle_focused': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn toggle_dark() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::toggle_dark();
+    let result = harness.render_and_compare("toggle_dark", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'toggle_dark': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
 // Layout Tests
 // =============================================================================
 
