@@ -108,6 +108,24 @@ If an implementation requires working around a limitation in Lumina's architectu
 
 If the correct solution requires something the engine doesn't have yet, say so immediately and let the project lead decide the direction. Workarounds waste time even to discuss if they're not the proper path.
 
+### Aesthetic Thinking
+
+**Building applications is a design act, not just an engineering act.** Every visual choice — color, spacing, corner radius, shadow, typography weight — should be intentional and consistent. An interface that "works" but looks assembled from spare parts is not done.
+
+**Use the theme system as your design language.** Themes are not just color palettes — they encode coordinated decisions about shape, depth, density, motion, and feedback. When you use `theme.colors().surface` instead of a hex literal, you're speaking the design language. When you hardcode `Color::from_hex(0xF9FAFB)`, you're breaking it.
+
+Key rules:
+
+1. **All colors come from the theme.** No hex literals in widgets. Use semantic tokens (`surface`, `text_secondary`, `primary`) so widgets work across all themes automatically.
+2. **All spacing comes from `ThemeSpacing`.** Use `xs`/`sm`/`md`/`lg`/`xl`/`xxl` — not arbitrary values like `13.0` or `7.0`. Consistent spacing creates visual rhythm.
+3. **Respect the shape language.** Don't use `corner_radius(20.0)` in a theme where controls use `radii().md` (6.0). New elements should match the existing vocabulary.
+4. **Color is punctuation, not prose.** Accent color marks primary actions and active states. Semantic colors (error, success, warning) are reserved for their meanings. Most of the interface is neutral surfaces and text.
+5. **Hierarchy through restraint.** Surface tiers (`background` < `surface` < `surface_elevated`) and text tiers (`text` > `text_secondary` > `text_tertiary`) create hierarchy. Don't add borders AND shadows AND color differences — pick the mechanism the theme favors.
+6. **Query platform abstractions.** Use `elevation_style()`, `control_shape()`, `interaction_feedback()`, etc. when building new components. These let the theme control behavioral aesthetics, not just colors.
+7. **Whitespace is structure.** Elements close together are perceived as related. Groups need separation. Containers need breathing room. Don't cram.
+
+See `docs/DESIGN_GUIDE.md` for the full guide on design languages, common mistakes, and building examples that look good.
+
 ### Completion Criteria
 
 A widget is **not complete** until:
@@ -153,6 +171,7 @@ cargo run --example visual_preview      # Generate preview images
 |----------|---------|
 | `docs/IMPLEMENTATION_PLAN.md` | Implementation status and roadmap |
 | `docs/THEME_SPECIFICATION.md` | Theme colors and materials |
+| `docs/DESIGN_GUIDE.md` | Aesthetic principles and theme usage |
 | `docs/GOLDEN_IMAGE_TESTING.md` | Visual regression testing |
 
 ## Visual Verification with MCP Server

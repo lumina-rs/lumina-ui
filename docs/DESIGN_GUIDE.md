@@ -1,0 +1,243 @@
+# Design Guide
+
+How to build applications with Lumina UI that look intentional, coherent, and beautiful.
+
+---
+
+## What Is a Design Language?
+
+A design language is the set of visual rules that make an interface feel like *one thing* rather than a collection of parts. It's the reason you can glance at a macOS app and know it's a macOS app — not because of any single element, but because every element shares the same assumptions about shape, weight, spacing, depth, and motion.
+
+A coherent design language answers these questions consistently:
+
+- **Shape:** Are corners rounded, sharp, or pill-shaped? By how much?
+- **Depth:** Is hierarchy expressed through shadows, tonal shifts, blur, or flatness?
+- **Density:** How much breathing room exists between elements?
+- **Weight:** Are borders thin or thick? Is type light or heavy?
+- **Motion:** Are transitions springy or linear? Fast or deliberate?
+- **Feedback:** Does a hover tint, scale, ripple, or glow?
+
+When these answers are consistent, the interface feels designed. When they're inconsistent — a pill button next to a sharp-cornered input, a shadow card beside a flat card — the interface feels assembled from spare parts.
+
+The Lumina UI theme system encodes these answers as structured values. **Using the theme system correctly means your application automatically speaks a coherent design language.**
+
+---
+
+## The Theme System as Design Language
+
+Each theme in Lumina UI is not just a color palette — it's a complete visual personality. The three built-in themes demonstrate this:
+
+### FrostedTheme (Apple / Light)
+- Soft, luminous surfaces with glass blur
+- System blue accent (`#007AFF`)
+- Tint-based interaction feedback
+- Bounce overscroll
+- Shadow elevation
+- Rounded corners (not pills, not sharp)
+
+### ObsidianTheme (Apple / Dark)
+- Deep, recessed surfaces with glass blur
+- Bright blue accent (`#0A84FF`) tuned for dark backgrounds
+- Same interaction vocabulary as Frosted — they're siblings, not strangers
+
+### DefaultTheme (Neutral baseline)
+- No glass, no platform personality
+- Clean shadows, outlined inputs
+- Designed to be customized: all fields are public
+
+The point is that each theme makes dozens of coordinated decisions. When you use `theme.colors().surface` instead of a hex literal, you're not just getting "a color" — you're getting the color that *this design language* chose for that semantic role.
+
+---
+
+## Principles
+
+### 1. Hierarchy Through Restraint
+
+The most important aesthetic skill is knowing what *not* to do. Every visual element — color, border, shadow, size difference — consumes a finite budget of user attention. Spend it on what matters.
+
+**Surface hierarchy is your primary tool.** The theme provides three tiers:
+- `background` — the ground plane, the app chrome
+- `surface` — cards, panels, sidebars (one step up)
+- `surface_elevated` — popovers, modals, floating elements (demands attention)
+
+Use these tiers to establish depth. Don't add borders *and* shadows *and* background color differences all at once — pick the mechanism that the active theme favors (`elevation_style()`).
+
+**Text hierarchy is your second tool.** Three text colors exist for a reason:
+- `text` — primary content, the thing the user is here to read
+- `text_secondary` — supporting content, labels, metadata
+- `text_tertiary` — placeholders, timestamps, hints
+
+If everything is `text` color, nothing stands out. If you use `text_tertiary` for body copy, it's unreadable. Match the semantic weight of the content to the right text tier.
+
+### 2. Consistent Spacing
+
+Arbitrary spacing values (`13.0`, `7.0`, `19.0`) create visual noise even when you can't consciously identify why. The theme provides a spacing scale for a reason:
+
+```
+xs: 2    sm: 4    md: 8    lg: 16    xl: 24    xxl: 32
+```
+
+Use these values. Gaps, padding, and margins should come from this scale. When elements are spaced at `md` internally, their container should use `lg` or `xl` — not `13.0`.
+
+The ratio between nested spacing levels is what creates rhythm. A card with `lg` (16) padding containing items with `md` (8) gaps feels proportioned. A card with `15` padding and `9` gaps feels arbitrary.
+
+### 3. Respect the Shape Language
+
+Every theme has a `control_shape()` that defines its shape vocabulary:
+
+- `Rounded(8.0)` — the default, Apple-influenced
+- `Pill` — fully rounded ends
+- `Sharp` — no rounding at all
+- `Squircle` — continuous curvature (iOS-style)
+
+But shape language goes deeper than the enum. The theme also provides `ThemeRadii` with a scale from `none` to `full`. Widgets use specific tiers:
+
+- `sm` (4) for small elements: checkboxes, tags
+- `md` (6) for inputs and buttons
+- `lg` (8) for cards
+- `xl` (12) for panels and modals
+
+Don't use `corner_radius(20.0)` on a button in a theme where everything else uses `md` (6). The button will look like it wandered in from a different application.
+
+### 4. Color Means Something
+
+Color is the most powerful and most abused visual tool. In a well-designed interface:
+
+- **The accent color appears sparingly.** It marks the primary action, the active tab, the selected item. If accent color is everywhere, it guides the eye nowhere.
+- **Semantic colors are reserved for their meaning.** `error` is for errors. `success` is for success. Don't use `error` red for a decorative element. Don't use `success` green for a brand color.
+- **Most of the interface is neutral.** Surfaces, text, and borders are doing the structural work. Color is punctuation, not prose.
+
+The theme provides `hover_overlay` and `press_overlay` as semi-transparent layers for interaction feedback. Use these rather than inventing hover colors — they automatically work on any background because they're alpha-composited.
+
+### 5. Whitespace Is Structure
+
+The empty space between and around elements is not wasted — it's how the user parses groups and relationships. Gestalt principles apply:
+
+- **Elements that are close together are perceived as related.** A label 4px above an input is clearly *its* label. A label 24px above could belong to the section.
+- **Groups need separation.** If you have three form fields and a button, the button needs more space above it than the fields have between them. This signals "the fields are a group; the button is the action on that group."
+- **Containers need internal breathing room.** A panel with `lg` (16) padding feels considered. A panel with `sm` (4) padding feels cramped. A panel with `xxl` (32) padding feels luxurious. Match the content.
+
+### 6. Alignment Creates Order
+
+Every element should be aligned to something. Ragged left edges, inconsistent indentation, and slightly-off centering all register as sloppiness, even subconsciously.
+
+- **Pick an alignment strategy and commit.** Leading-aligned text with leading-aligned labels and leading-aligned buttons is clean. Mixing center-aligned headers with leading-aligned body text needs deliberate intent.
+- **Use layout primitives.** `vstack`, `hstack`, `align_start`, `align_center` — these exist so you don't have to nudge things into place with absolute positioning.
+- **Icons and text should share a baseline or center line.** Use `align_center` (cross-axis) for rows containing mixed-height elements.
+
+### 7. Motion Has Personality
+
+The theme's `motion_profile()` defines how things should move. A springy, interruptible animation feels playful and responsive. A smooth ease-in-out feels calm and deliberate.
+
+- **Use the theme's animation timings.** `ThemeAnimation` provides `fast` (0.1s), `normal` (0.2s), and `slow` (0.3s). Don't invent your own durations.
+- **Hover/press transitions should be fast.** The user needs immediate feedback. Use `fast` or Lumina's `Transition::SNAPPY`.
+- **Layout transitions can be slower.** A panel sliding open or a tab indicator moving can use `normal` or `slow`.
+- **Don't animate everything.** If a value changes and the user didn't cause it, it usually shouldn't animate. Gratuitous animation is distracting.
+
+---
+
+## Using the Theme System Correctly
+
+### Always Use Semantic Tokens
+
+```rust
+// Wrong: hardcoded color
+Style::new().background_color(Color::from_hex(0xF9FAFB))
+
+// Wrong: accessing the theme but picking the wrong token
+Style::new().background_color(theme.colors().background)  // if this is a card, not the page
+
+// Right: semantic token for the element's role
+Style::new().background_color(theme.colors().surface)      // this is a card
+```
+
+The semantic token ensures your widget looks correct in every theme. `surface` is `#F9FAFB` in DefaultTheme but `#1C1C1E` in Obsidian. A hardcoded light gray becomes invisible or garish in dark mode.
+
+### Let the Theme Make Coordinated Decisions
+
+Don't override individual values when the theme provides a coordinated set. For example:
+
+```rust
+// Wrong: manually assembling a button's visual properties
+Style::new()
+    .background_color(Color::from_hex(0x007AFF))
+    .corner_radius(8.0)
+    .padding_horizontal(16.0)
+    .height(36.0)
+
+// Right: let the button theme drive it
+let bt = theme.button();
+Style::new()
+    .background_color(bt.primary_background.unwrap_or(theme.colors().primary))
+    .corner_radius(bt.corner_radius)
+    .padding_horizontal(bt.padding_horizontal)
+    .height(bt.height)
+```
+
+The theme has already decided that buttons in this design language are 36px tall with 8px corners. Don't second-guess it for individual instances unless you have a specific design reason.
+
+### Use Widget Themes for Widget-Level Decisions
+
+Each widget type has its own theme struct (`ButtonTheme`, `PanelTheme`, `ListTheme`, etc.) because widgets have specific aesthetic needs. A panel's corner radius is larger than a button's. A menu's shadow is different from a card's. These differences are intentional and coordinated.
+
+### Use Platform Abstractions for Behavioral Decisions
+
+When building a new widget or layout, query the platform abstractions:
+
+```rust
+let elevation = theme.elevation_style();
+match elevation {
+    ElevationStyle::Shadow => { /* add shadow */ }
+    ElevationStyle::Tonal => { /* use tonal_surface() */ }
+    ElevationStyle::Blur => { /* add backdrop blur */ }
+    ElevationStyle::Flat => { /* no depth decoration */ }
+}
+```
+
+This means your widget automatically adapts its depth strategy to the design language. A Material-inspired theme might use tonal elevation; an Apple-inspired theme uses shadows and blur; a flat theme uses neither.
+
+### The `with_accent()` Cascade
+
+When using `FrostedTheme::new().with_accent(my_brand_color)`, the accent propagates to ~20 coordinated values: button backgrounds, focus rings, selection highlights, slider fills, tab indicators, and more. This is the proper way to brand an application — one call that updates the entire design language.
+
+Don't manually set accent-derived values in individual widgets. You'll miss some, and the ones you hit won't be coordinated with the ones you didn't.
+
+---
+
+## Common Mistakes
+
+### The "It Works" Trap
+
+A widget can be functionally correct — it handles clicks, updates state, is accessible — and still look wrong. "It works" is a necessary but not sufficient bar. Does it look like it belongs next to the other widgets? Does it breathe? Does the type hierarchy make sense? These are not cosmetic concerns; they are usability concerns. Users trust interfaces that look intentional and distrust interfaces that look accidental.
+
+### Decoration Without Purpose
+
+Adding a border, shadow, *and* background color difference to distinguish a section is redundant. Each of those alone is sufficient. Together, they shout. Pick one and let it do the work.
+
+Similarly: don't add icons to every label, color to every status, bold to every heading. If everything is emphasized, nothing is.
+
+### Ignoring the Existing Design Language
+
+When adding a new widget or layout to an existing application, study what's already there. What corner radii are in use? What spacing values? What's the density? A new component should feel like a natural extension of the existing vocabulary, not a new dialect.
+
+### Cargo-Culting Platform Aesthetics
+
+"macOS apps use glass, so I'll add `glass_blur: 12.0` to everything" misunderstands why glass exists. Glass is used on surfaces that overlay content — sidebars, toolbars, popovers — because it maintains spatial context. Glass on a standalone card in the middle of the page is decorative noise. Let the theme's `elevation_style()` guide where glass, shadows, and tonal shifts are appropriate.
+
+---
+
+## Building Examples That Look Good
+
+Examples are the first thing people see. They should demonstrate not just functionality but taste.
+
+1. **Use realistic content.** "Lorem ipsum" is fine for layout testing but terrible for demos. Use plausible labels, reasonable data, actual words. A file browser with files named "test1", "test2" looks like a test. One with "quarterly-report.pdf", "vacation-photos/" looks like a product.
+
+2. **Don't cram everything into one screen.** A widget demo should show the widget in context — with appropriate surrounding whitespace, at a reasonable size, in a layout that makes sense. Cramming 15 widget variants into a 600px window makes none of them look good.
+
+3. **Show the theme's strengths.** If using FrostedTheme, include a surface with glass blur. If using ObsidianTheme, let the deep surfaces and bright accents do their work. A theme demo that doesn't exercise the theme's personality is a missed opportunity.
+
+4. **Match density to purpose.** A settings panel is naturally denser than a welcome screen. A data table is denser than a form. Don't force uniform density across screens with different purposes.
+
+---
+
+*The theme system gives you a design language for free. Use it.*
