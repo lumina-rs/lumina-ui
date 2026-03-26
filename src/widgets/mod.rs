@@ -126,7 +126,7 @@ pub use text_input::{text_input, TextFieldState, TextInput};
 pub use toast::{toast, Toast, ToastVariant};
 pub use text_area::{text_area, TextArea};
 pub use toggle::{toggle, toggle_knob_key, Toggle};
-pub use number_input::{number_input, NumberInput};
+pub use number_input::{number_input, NumberInput, NumberInputState};
 pub use tree_view::{tree_view, TreeNode, TreeView};
 pub use dialog::{confirm_dialog, alert_dialog, input_dialog, Dialog};
 pub use badge::{badge, chip, Badge, BadgeVariant, Chip};

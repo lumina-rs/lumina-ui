@@ -51,6 +51,9 @@ use lumina::TextureId;
 /// Chevron pointing down — used for select dropdowns, collapsible sections.
 pub const CHEVRON_DOWN_SVG: &[u8] = include_bytes!("chevron_down.svg");
 
+/// Chevron pointing up — used for number input increment stepper.
+pub const CHEVRON_UP_SVG: &[u8] = include_bytes!("chevron_up.svg");
+
 /// Chevron pointing right — used for tree view collapsed nodes.
 pub const CHEVRON_RIGHT_SVG: &[u8] = include_bytes!("chevron_right.svg");
 
@@ -288,6 +291,8 @@ pub struct WidgetIcons {
 
     /// Chevron pointing down (select triggers, collapsible headers).
     pub chevron_down: TextureId,
+    /// Chevron pointing up (number input increment stepper).
+    pub chevron_up: TextureId,
     /// Chevron pointing right (collapsed tree nodes).
     pub chevron_right: TextureId,
     /// Close X (toast dismiss, dialog close).
@@ -465,6 +470,7 @@ impl WidgetIcons {
         Some(Self {
             // Widget chrome
             chevron_down: load(CHEVRON_DOWN_SVG)?,
+            chevron_up: load(CHEVRON_UP_SVG)?,
             chevron_right: load(CHEVRON_RIGHT_SVG)?,
             close: load(CLOSE_SVG)?,
             checkmark: load(CHECKMARK_SVG)?,
@@ -570,6 +576,7 @@ impl WidgetIcons {
         Some(Self {
             // Widget chrome
             chevron_down: load(CHEVRON_DOWN_SVG)?,
+            chevron_up: load(CHEVRON_UP_SVG)?,
             chevron_right: load(CHEVRON_RIGHT_SVG)?,
             close: load(CLOSE_SVG)?,
             checkmark: load(CHECKMARK_SVG)?,
@@ -691,6 +698,7 @@ fn load_white_svg_headless(
 const ALL_SVGS: &[(&str, &[u8])] = &[
     // Widget chrome
     ("chevron_down", CHEVRON_DOWN_SVG),
+    ("chevron_up", CHEVRON_UP_SVG),
     ("chevron_right", CHEVRON_RIGHT_SVG),
     ("close", CLOSE_SVG),
     ("checkmark", CHECKMARK_SVG),

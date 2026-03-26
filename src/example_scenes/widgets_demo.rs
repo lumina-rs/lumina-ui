@@ -10,7 +10,7 @@ use crate::widgets::{
     button, checkbox, color_picker, confirm_dialog, alert_dialog, input_dialog,
     menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator,
     number_input, progress_bar, radio_group, select, select_static, spinner, split_view, table,
-    tabs, text_area, toast, toggle, tree_view, ButtonVariant, SelectionState,
+    tabs, text_area, toast, toggle, tree_view, ButtonVariant, NumberInputState, SelectionState,
     ScrollState, SortDirection, TableColumn, TextFieldState, ToastVariant, TreeNode,
 };
 use crate::{Hsv, Modal, WidgetIcons};
@@ -112,9 +112,9 @@ pub struct WidgetsDemoState {
     /// Text area state.
     pub text_area_state: TextFieldState,
     /// Number input temperature.
-    pub number_value: Signal<f32>,
+    pub number_value: NumberInputState,
     /// Number input quantity.
-    pub number_quantity: Signal<f32>,
+    pub number_quantity: NumberInputState,
     /// Table selection.
     pub table_selection: Signal<SelectionState>,
     /// Table scroll.
@@ -172,8 +172,8 @@ impl WidgetsDemoState {
             radio_horizontal: Signal::new(1usize),
             progress_value: Signal::new(0.65f32),
             text_area_state: TextFieldState::new("Hello, world!\nThis is a multi-line text area.\n\nType here to edit."),
-            number_value: Signal::new(42.0f32),
-            number_quantity: Signal::new(1.0f32),
+            number_value: NumberInputState::new(42.0),
+            number_quantity: NumberInputState::new(1.0),
             table_selection: Signal::new(SelectionState::new()),
             table_scroll: Signal::new(ScrollState::new()),
             table_sort_col: Signal::new(None),
@@ -688,8 +688,8 @@ pub fn build_form_controls_panel(
     radio_horizontal: &Signal<usize>,
     progress_value: &Signal<f32>,
     text_area_state: &TextFieldState,
-    number_value: &Signal<f32>,
-    number_quantity: &Signal<f32>,
+    number_value: &NumberInputState,
+    number_quantity: &NumberInputState,
     theme: &dyn Theme,
 ) -> View {
     let tc = theme.colors();
@@ -885,7 +885,7 @@ pub fn build_form_controls_panel(
         .theme(theme)
         .build();
 
-    let num_disabled = number_input(&Signal::new(50.0))
+    let num_disabled = number_input(&NumberInputState::new(50.0))
         .key("disabled-num")
         .disabled(true)
         .theme(theme)

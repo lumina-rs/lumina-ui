@@ -127,7 +127,7 @@ pub use widgets::{tabs, Tabs};
 pub use widgets::{text_input, TextFieldState, TextInput};
 pub use widgets::{text_area, TextArea};
 pub use widgets::{toggle, toggle_knob_key, Toggle};
-pub use widgets::{number_input, NumberInput};
+pub use widgets::{number_input, NumberInput, NumberInputState};
 pub use widgets::{progress_bar, spinner, ProgressBar, Spinner};
 pub use widgets::{radio_button, radio_group, RadioButton, RadioGroup};
 pub use widgets::{toast, Toast, ToastVariant};
@@ -285,7 +285,7 @@ pub mod prelude {
         text_input, TextFieldState, TextInput,
         text_area, TextArea,
         toggle, toggle_knob_key, Toggle,
-        number_input, NumberInput,
+        number_input, NumberInput, NumberInputState,
         progress_bar, spinner, ProgressBar, Spinner,
         radio_button, radio_group, RadioButton, RadioGroup,
         toast, Toast, ToastVariant,

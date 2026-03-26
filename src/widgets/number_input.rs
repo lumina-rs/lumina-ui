@@ -1,4 +1,4 @@
-//! Numeric input widget with increment/decrement stepper buttons.
+//! Numeric input widget with increment/decrement stepper buttons and keyboard entry.
 //!
 //! Provides a `number_input()` function that returns a builder producing a
 //! `lumina::View` with numeric text entry and +/- stepper buttons.
@@ -7,9 +7,9 @@
 //!
 //! ```ignore
 //! use lumina_ui::widgets::number_input;
-//! use lumina::Signal;
+//! use lumina_ui::NumberInputState;
 //!
-//! let quantity = Signal::new(1.0_f32);
+//! let quantity = NumberInputState::new(1.0);
 //!
 //! let view = number_input(&quantity)
 //!     .key("quantity")
@@ -17,13 +17,17 @@
 //!     .step(1.0)
 //!     .precision(0)
 //!     .build();
+//!
+//! // Read the current value:
+//! let current = quantity.get();
 //! ```
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, JustifyContent, KeyEvent,
-    Signal, Style, StyleOverride, Transition, View,
+    AlignItems, Color, CursorStyle, EventResult, JustifyContent, KeyEvent, PointerEvent, Signal,
+    Style, StyleOverride, Transition, View,
 };
 
 #[cfg(feature = "a11y")]
@@ -33,6 +37,137 @@ use lumina::text::{match_text_edit_action, TextEditAction};
 
 use crate::theme::{ControlShape, FocusIndicatorStyle, TextFieldVariant, Theme, ThemeContext};
 use crate::widgets::generate_widget_key;
+use crate::widgets::icon::{icon, IconSource};
+use crate::widgets::text_input::TextFieldState;
+
+// =============================================================================
+// NumberInputState — persistent editing state
+// =============================================================================
+
+/// Persistent state for a number input widget.
+///
+/// Wraps a reactive `Signal<f32>` for the numeric value and an internal
+/// [`TextFieldState`] for keyboard editing. The editing state (cursor,
+/// selection, undo) survives across view rebuilds.
+///
+/// # Example
+///
+/// ```ignore
+/// let qty = NumberInputState::new(1.0);
+///
+/// // In your build function:
+/// let view = number_input(&qty)
+///     .key("qty")
+///     .range(0.0, 100.0)
+///     .build();
+///
+/// // Read the current value anywhere:
+/// let current = qty.get();
+/// ```
+#[derive(Clone)]
+pub struct NumberInputState {
+    value: Signal<f32>,
+    field: TextFieldState,
+    editing: Signal<bool>,
+    /// Bumped on every edit operation to trigger reactive rebuilds.
+    revision: Signal<u64>,
+    /// Snapshot of value when editing started, for Escape revert.
+    value_before_edit: Rc<Cell<f32>>,
+}
+
+impl NumberInputState {
+    /// Creates a new number input state with the given initial value.
+    pub fn new(initial: f32) -> Self {
+        let value = Signal::new(initial);
+        let field = TextFieldState::new("");
+        Self {
+            value,
+            field,
+            editing: Signal::new(false),
+            revision: Signal::new(0),
+            value_before_edit: Rc::new(Cell::new(initial)),
+        }
+    }
+
+    /// Bumps the revision counter to trigger a rebuild.
+    fn bump(&self) {
+        self.revision.set(self.revision.get_untracked() + 1);
+    }
+
+    /// Returns the current numeric value.
+    pub fn get(&self) -> f32 {
+        self.value.get()
+    }
+
+    /// Returns the current numeric value without establishing reactive tracking.
+    pub fn get_untracked(&self) -> f32 {
+        self.value.get_untracked()
+    }
+
+    /// Sets the numeric value programmatically.
+    pub fn set(&self, value: f32) {
+        self.value.set(value);
+    }
+
+    /// Returns the reactive signal for observing value changes.
+    pub fn signal(&self) -> Signal<f32> {
+        self.value.clone()
+    }
+
+    /// Returns whether the widget is currently in edit mode.
+    pub fn is_editing(&self) -> bool {
+        self.editing.get()
+    }
+
+    /// Enters edit mode: populates text field with formatted value, selects all.
+    fn start_editing(&self, precision: usize) {
+        let current = self.value.get_untracked();
+        self.value_before_edit.set(current);
+        let text = format_value(current, precision);
+        self.field.set(&text);
+        // Select all
+        let len = text.len();
+        self.field.with_field(|f| f.set_selection(0, len));
+        self.editing.set(true);
+    }
+
+    /// Commits the current edit text: parses, clamps, and updates the value signal.
+    /// Returns the committed value, or None if the text couldn't be parsed.
+    fn commit_edit(&self, min: f32, max: f32, precision: usize) -> Option<f32> {
+        self.editing.set(false);
+        let text = self.field.get();
+        let parsed = text.trim().parse::<f32>().ok();
+        if let Some(v) = parsed {
+            let clamped = round_to_precision(v.clamp(min, max), precision);
+            self.value.set(clamped);
+            Some(clamped)
+        } else {
+            // Invalid text — revert to value before edit
+            None
+        }
+    }
+
+    /// Cancels editing and reverts to the value before edit started.
+    fn cancel_edit(&self) {
+        self.editing.set(false);
+        self.value.set(self.value_before_edit.get());
+    }
+
+    /// Applies an increment/decrement to the value. If editing, updates the
+    /// text field to reflect the new value.
+    fn step_value(&self, delta: f32, min: f32, max: f32, precision: usize) -> f32 {
+        let current = self.value.get_untracked();
+        let new = round_to_precision((current + delta).clamp(min, max), precision);
+        self.value.set(new);
+        if self.editing.get_untracked() {
+            let text = format_value(new, precision);
+            self.field.set(&text);
+            let len = text.len();
+            self.field.with_field(|f| f.set_selection(0, len));
+        }
+        new
+    }
+}
 
 // =============================================================================
 // Theme data
@@ -52,6 +187,13 @@ struct NumberInputThemeData {
     focus_ring_width: f32,
     focus_ring_color: Color,
     font_family: String,
+
+    // Cursor
+    cursor_color: Color,
+    cursor_width: f32,
+    cursor_blink_ms: u64,
+    selection_color: Color,
+    selection_text_color: Color,
 
     // Stepper button colors
     stepper_color: Color,
@@ -90,6 +232,12 @@ impl NumberInputThemeData {
             focus_ring_color: fr.color,
             font_family: theme.font_family().to_string(),
 
+            cursor_color: ti.cursor_color.unwrap_or(colors.primary),
+            cursor_width: ti.cursor_width,
+            cursor_blink_ms: ti.cursor_blink_ms,
+            selection_color: ti.selection_color.unwrap_or(colors.selection),
+            selection_text_color: ti.text_color.unwrap_or(colors.text),
+
             stepper_color: colors.text_secondary,
             stepper_hover_color: colors.primary,
             stepper_disabled_color: colors.disabled,
@@ -109,37 +257,42 @@ impl NumberInputThemeData {
 // NumberInput builder
 // =============================================================================
 
-/// Builder for a number input widget with stepper buttons.
+/// Builder for a number input widget with stepper buttons and keyboard entry.
 ///
 /// Created via [`number_input()`]. Configure with builder methods, then call
 /// [`.build()`](NumberInput::build) to produce a [`View`].
 pub struct NumberInput {
-    value: Signal<f32>,
+    state: NumberInputState,
     min: f32,
     max: f32,
     step: f32,
     precision: usize,
     disabled: bool,
     focused: bool,
+    width: Option<f32>,
     placeholder: String,
     on_change: Option<Box<dyn Fn(f32) + 'static>>,
     theme_data: Option<NumberInputThemeData>,
+    widget_icons: Option<crate::icons::WidgetIcons>,
     key: String,
 }
 
 impl NumberInput {
-    fn new(value: &Signal<f32>) -> Self {
+    fn new(state: &NumberInputState) -> Self {
+        let default_theme = ThemeContext::current_theme();
         Self {
-            value: value.clone(),
+            state: state.clone(),
             min: f32::NEG_INFINITY,
             max: f32::INFINITY,
             step: 1.0,
             precision: 2,
             disabled: false,
             focused: false,
+            width: None,
             placeholder: String::new(),
             on_change: None,
             theme_data: None,
+            widget_icons: default_theme.widget_icons(),
             key: generate_widget_key("number-input"),
         }
     }
@@ -181,6 +334,13 @@ impl NumberInput {
         self
     }
 
+    /// Sets the widget width in logical pixels. If not set, uses a compact
+    /// default width appropriate for numeric values.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+
     /// Sets placeholder text shown when the value is NaN or empty.
     pub fn placeholder(mut self, text: impl Into<String>) -> Self {
         self.placeholder = text.into();
@@ -196,6 +356,7 @@ impl NumberInput {
     /// Applies theme styling.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.theme_data = Some(NumberInputThemeData::from_theme(theme));
+        self.widget_icons = theme.widget_icons();
         self
     }
 
@@ -209,7 +370,7 @@ impl NumberInput {
         let td = self.theme_data.take().unwrap_or_else(||
             NumberInputThemeData::from_theme(&*ThemeContext::current_theme())
         );
-        let value = self.value;
+        let state = self.state;
         let min = self.min;
         let max = self.max;
         let step = self.step;
@@ -218,9 +379,11 @@ impl NumberInput {
         let key = self.key;
         let placeholder = self.placeholder;
 
-        let focused = self.focused;
+        let editing = state.editing.get();
+        let _revision = state.revision.get(); // establish reactive tracking for edits
+        let focused = self.focused || editing;
 
-        let current = value.get();
+        let current = state.value.get();
         let display_text = format_value(current, precision);
 
         let can_decrement = !disabled && current > min;
@@ -229,7 +392,9 @@ impl NumberInput {
         // --- Dimensions ---
         let density = td.density_scale;
         let height = td.height * density;
-        let stepper_w = td.stepper_width * density;
+        // Stepper column: holds two stacked chevrons
+        let stepper_col_w = (td.stepper_width * 0.75 * density).round();
+        let chevron_size = td.font_size;
 
         // --- Colors ---
         let bg = if disabled {
@@ -261,8 +426,9 @@ impl NumberInput {
         };
 
         // --- Outer container style ---
+        let default_width = stepper_col_w + 80.0 * density;
         let mut container_style = Style::new()
-            .width_percent(100.0)
+            .width(self.width.unwrap_or(default_width))
             .height(height)
             .row()
             .align(AlignItems::Center)
@@ -288,98 +454,49 @@ impl NumberInput {
             }
         }
 
-        // --- Decrement button ---
+        // --- Stepper chevrons (stacked vertically on trailing edge) ---
+        let widget_icons = self.widget_icons;
+
+        let inc_color = if can_increment {
+            td.stepper_color
+        } else {
+            td.stepper_disabled_color
+        };
         let dec_color = if can_decrement {
             td.stepper_color
         } else {
             td.stepper_disabled_color
         };
 
-        let mut dec_btn = View::new()
-            .text("\u{2212}") // minus sign
-            .font_size(td.font_size * 1.2)
-            .text_centered()
-            .style(
-                Style::new()
-                    .width(stepper_w)
-                    .height_percent(100.0)
-                    .text_color(dec_color)
-                    .justify(JustifyContent::Center)
-                    .align(AlignItems::Center)
-                    .cursor(if can_decrement {
-                        CursorStyle::Pointer
-                    } else {
-                        CursorStyle::Default
-                    }),
-            );
-
-        if can_decrement {
-            dec_btn = dec_btn.hover_style(
-                StyleOverride::new()
-                    .text_color(td.stepper_hover_color)
-                    .background(td.stepper_hover_color.with_alpha(0.08))
-                    .corner_radius(corner_radius),
-            );
-        }
-
-        // No separators — the hover state and layout gaps provide sufficient
-        // visual separation between steppers and value.
-
-        // --- Value display ---
-        let value_view = if display_text.is_empty() || display_text == "NaN" {
-            View::new()
-                .text(if placeholder.is_empty() {
-                    "0"
-                } else {
-                    &placeholder
-                })
-                .font_size(td.font_size)
-                .font_family(&td.font_family)
-                .text_centered()
-                .style(
-                    Style::new()
-                        .flex_grow(1.0)
-                        .height_percent(100.0)
-                        .text_color(td.placeholder_color)
-                        .justify(JustifyContent::Center)
-                        .align(AlignItems::Center)
-                        .pointer_events(false),
-                )
+        let up_source = if let Some(icons) = widget_icons {
+            IconSource::Texture(icons.chevron_up)
         } else {
-            View::new()
-                .text(&display_text)
-                .font_size(td.font_size)
-                .font_family(&td.font_family)
-                .text_centered()
-                .style(
-                    Style::new()
-                        .flex_grow(1.0)
-                        .height_percent(100.0)
-                        .text_color(text_col)
-                        .justify(JustifyContent::Center)
-                        .align(AlignItems::Center)
-                        .pointer_events(false),
-                )
+            IconSource::glyph('\u{25B4}') // ▴ fallback
+        };
+        let down_source = if let Some(icons) = widget_icons {
+            IconSource::Texture(icons.chevron_down)
+        } else {
+            IconSource::glyph('\u{25BE}') // ▾ fallback
         };
 
-        // --- Increment button ---
-        let inc_color = if can_increment {
-            td.stepper_color
-        } else {
-            td.stepper_disabled_color
-        };
+        let btn_style = Style::new()
+            .flex_grow(1.0)
+            .width_percent(100.0)
+            .justify(JustifyContent::Center)
+            .align(AlignItems::Center);
 
-        let mut inc_btn = View::new()
-            .text("+")
-            .font_size(td.font_size * 1.2)
-            .text_centered()
+        // Up chevron (increment)
+        let up_icon = icon(up_source)
+            .size(chevron_size)
+            .color(inc_color)
+            .build()
+            .with_style(|s| s.pointer_events(false));
+
+        let mut up_btn = View::new()
+            .child(up_icon)
             .style(
-                Style::new()
-                    .width(stepper_w)
-                    .height_percent(100.0)
-                    .text_color(inc_color)
-                    .justify(JustifyContent::Center)
-                    .align(AlignItems::Center)
+                btn_style
+                    .clone()
                     .cursor(if can_increment {
                         CursorStyle::Pointer
                     } else {
@@ -388,26 +505,179 @@ impl NumberInput {
             );
 
         if can_increment {
-            inc_btn = inc_btn.hover_style(
+            up_btn = up_btn.hover_style(
                 StyleOverride::new()
-                    .text_color(td.stepper_hover_color)
-                    .background(td.stepper_hover_color.with_alpha(0.08))
-                    .corner_radius(corner_radius),
+                    .background(td.stepper_hover_color.with_alpha(0.08)),
             );
         }
 
-        // --- Wire events ---
+        // Down chevron (decrement)
+        let down_icon = icon(down_source)
+            .size(chevron_size)
+            .color(dec_color)
+            .build()
+            .with_style(|s| s.pointer_events(false));
+
+        let mut down_btn = View::new()
+            .child(down_icon)
+            .style(
+                btn_style
+                    .cursor(if can_decrement {
+                        CursorStyle::Pointer
+                    } else {
+                        CursorStyle::Default
+                    }),
+            );
+
+        if can_decrement {
+            down_btn = down_btn.hover_style(
+                StyleOverride::new()
+                    .background(td.stepper_hover_color.with_alpha(0.08)),
+            );
+        }
+
+        // --- Value display / edit area ---
+        let value_padding = 8.0 * density;
+        let value_area_style = Style::new()
+            .flex_grow(1.0)
+            .height_percent(100.0)
+            .row()
+            .justify(JustifyContent::Center)
+            .align(AlignItems::Center)
+            .padding_edges(0.0, value_padding, 0.0, value_padding)
+            .overflow(lumina::Overflow::Hidden)
+            .cursor(if disabled {
+                CursorStyle::Default
+            } else {
+                CursorStyle::Text
+            })
+            .pointer_events(false);
+
+        let text_style = Style::new()
+            .text_color(text_col)
+            .flex_shrink(0.0)
+            .pointer_events(false);
+
+        let value_view = if editing {
+            // --- Editing mode: show text with cursor ---
+            let cursor_visible = !disabled && state.field.cursor_visible(td.cursor_blink_ms);
+
+            let (edit_text, cursor_pos) = state.field.with_field_ref(|f| {
+                (f.display_text().to_string(), f.cursor())
+            });
+
+            let safe_cursor = cursor_pos.min(edit_text.len());
+            let (before, after) = edit_text.split_at(safe_cursor);
+
+            // Read selection for highlight rendering
+            let selection = state.field.with_field_ref(|f| f.selection());
+            let has_selection = selection.anchor != selection.active;
+
+            let mut parts: Vec<View> = Vec::with_capacity(5);
+
+            if has_selection {
+                let sel_start = selection.anchor.min(selection.active).min(edit_text.len());
+                let sel_end = selection.anchor.max(selection.active).min(edit_text.len());
+
+                let pre_sel = &edit_text[..sel_start];
+                let selected = &edit_text[sel_start..sel_end];
+                let post_sel = &edit_text[sel_end..];
+
+                if !pre_sel.is_empty() {
+                    parts.push(
+                        View::new()
+                            .text(pre_sel)
+                            .font_size(td.font_size)
+                            .font_family(&td.font_family)
+                            .style(text_style.clone()),
+                    );
+                }
+
+                if !selected.is_empty() {
+                    parts.push(
+                        View::new()
+                            .text(selected)
+                            .font_size(td.font_size)
+                            .font_family(&td.font_family)
+                            .style(
+                                text_style
+                                    .clone()
+                                    .background(td.selection_color)
+                                    .text_color(td.selection_text_color),
+                            ),
+                    );
+                }
+
+                if cursor_visible {
+                    parts.push(cursor_view(td.cursor_width, td.font_size, td.cursor_color));
+                }
+
+                if !post_sel.is_empty() {
+                    parts.push(
+                        View::new()
+                            .text(post_sel)
+                            .font_size(td.font_size)
+                            .font_family(&td.font_family)
+                            .style(text_style.clone()),
+                    );
+                }
+            } else {
+                if !before.is_empty() {
+                    parts.push(
+                        View::new()
+                            .text(before)
+                            .font_size(td.font_size)
+                            .font_family(&td.font_family)
+                            .style(text_style.clone()),
+                    );
+                }
+
+                if cursor_visible {
+                    parts.push(cursor_view(td.cursor_width, td.font_size, td.cursor_color));
+                }
+
+                if !after.is_empty() {
+                    parts.push(
+                        View::new()
+                            .text(after)
+                            .font_size(td.font_size)
+                            .font_family(&td.font_family)
+                            .style(text_style.clone()),
+                    );
+                }
+            }
+
+            View::new()
+                .style(value_area_style)
+                .children(parts)
+        } else if display_text.is_empty() || display_text == "NaN" {
+            // --- Placeholder ---
+            View::new()
+                .text(if placeholder.is_empty() { "0" } else { &placeholder })
+                .font_size(td.font_size)
+                .font_family(&td.font_family)
+                .text_centered()
+                .style(value_area_style.text_color(td.placeholder_color))
+        } else {
+            // --- Static display ---
+            View::new()
+                .text(&display_text)
+                .font_size(td.font_size)
+                .font_family(&td.font_family)
+                .text_centered()
+                .style(value_area_style.text_color(text_col))
+        };
+
+        // --- Wire stepper events ---
         let on_change: Option<Rc<dyn Fn(f32)>> =
             self.on_change.map(|f| Rc::from(f) as Rc<dyn Fn(f32)>);
 
-        if can_decrement {
-            dec_btn = dec_btn.on_click({
-                let value = value.clone();
+        if can_increment {
+            up_btn = up_btn.on_click({
+                let state = state.clone();
                 let on_change = on_change.clone();
                 move || {
-                    let new = (value.get() - step).max(min);
-                    let new = round_to_precision(new, precision);
-                    value.set(new);
+                    let new = state.step_value(step, min, max, precision);
                     if let Some(ref cb) = on_change {
                         cb(new);
                     }
@@ -415,20 +685,31 @@ impl NumberInput {
             });
         }
 
-        if can_increment {
-            inc_btn = inc_btn.on_click({
-                let value = value.clone();
+        if can_decrement {
+            down_btn = down_btn.on_click({
+                let state = state.clone();
                 let on_change = on_change.clone();
                 move || {
-                    let new = (value.get() + step).min(max);
-                    let new = round_to_precision(new, precision);
-                    value.set(new);
+                    let new = state.step_value(-step, min, max, precision);
                     if let Some(ref cb) = on_change {
                         cb(new);
                     }
                 }
             });
         }
+
+        // --- Stepper column ---
+        let stepper_column = View::new()
+            .style(
+                Style::new()
+                    .width(stepper_col_w)
+                    .height_percent(100.0)
+                    .column()
+                    .align(AlignItems::Center)
+                    .justify(JustifyContent::Center)
+                    .overflow(lumina::Overflow::Hidden),
+            )
+            .children(vec![up_btn, down_btn]);
 
         // --- Focus indicator ---
         let mut final_style = container_style;
@@ -450,48 +731,156 @@ impl NumberInput {
             .focused_style(StyleOverride::new())
             .transition(Transition::response(td.spring_response, td.spring_damping))
             .children(vec![
-                dec_btn,
                 value_view,
-                inc_btn,
+                stepper_column,
             ]);
 
-        // Keyboard: Up/Down arrows for increment/decrement
+        // --- Event handlers ---
         if !disabled {
-            input_view = input_view.on_key_down({
-                let value = value.clone();
-                move |event: &KeyEvent| {
-                    if let KeyEvent::Down { key, modifiers } = event {
-                        if let Some(action) = match_text_edit_action(
-                            *key,
-                            modifiers.shift,
-                            modifiers.ctrl,
-                            modifiers.alt,
-                            modifiers.meta,
-                        ) {
-                            match action {
-                                TextEditAction::Up => {
-                                    let new = (value.get() + step).min(max);
-                                    let new = round_to_precision(new, precision);
-                                    value.set(new);
-                                    if let Some(ref cb) = on_change {
-                                        cb(new);
-                                    }
-                                    return EventResult::Consume;
-                                }
-                                TextEditAction::Down => {
-                                    let new = (value.get() - step).max(min);
-                                    let new = round_to_precision(new, precision);
-                                    value.set(new);
-                                    if let Some(ref cb) = on_change {
-                                        cb(new);
-                                    }
-                                    return EventResult::Consume;
-                                }
-                                _ => {}
+            // Focus: enter edit mode
+            input_view = input_view.on_focus({
+                let state = state.clone();
+                move || {
+                    if !state.editing.get_untracked() {
+                        state.start_editing(precision);
+                    }
+                    EventResult::Propagate
+                }
+            });
+
+            // Blur: commit edit
+            input_view = input_view.on_blur({
+                let state = state.clone();
+                let on_change = on_change.clone();
+                move || {
+                    if state.editing.get_untracked() {
+                        if let Some(new) = state.commit_edit(min, max, precision) {
+                            if let Some(ref cb) = on_change {
+                                cb(new);
                             }
                         }
                     }
                     EventResult::Propagate
+                }
+            });
+
+            // Keyboard input
+            input_view = input_view.on_key_down({
+                let state = state.clone();
+                let on_change = on_change.clone();
+                move |event: &KeyEvent| {
+                    match event {
+                        KeyEvent::Char { ch, modifiers } => {
+                            // Don't insert when Cmd/Ctrl is held (shortcuts)
+                            if modifiers.meta || modifiers.ctrl {
+                                return EventResult::Propagate;
+                            }
+                            if ch.is_control() {
+                                return EventResult::Propagate;
+                            }
+                            // Filter to numeric characters
+                            if !is_numeric_char(*ch) {
+                                return EventResult::Consume;
+                            }
+                            // Enter edit mode if not already editing
+                            if !state.editing.get_untracked() {
+                                state.start_editing(precision);
+                                // Clear the select-all so the typed char replaces
+                                state.field.with_field(|f| {
+                                    let len = f.text().len();
+                                    f.set_selection(0, len);
+                                    f.delete_selection();
+                                });
+                            }
+                            state.field.with_field(|f| {
+                                f.insert_char(*ch);
+                            });
+                            state.bump();
+                            EventResult::Consume
+                        }
+                        KeyEvent::Down { key, modifiers } => {
+                            if let Some(action) = match_text_edit_action(
+                                *key,
+                                modifiers.shift,
+                                modifiers.ctrl,
+                                modifiers.alt,
+                                modifiers.meta,
+                            ) {
+                                match action {
+                                    // Enter commits
+                                    TextEditAction::InsertNewline => {
+                                        if state.editing.get_untracked() {
+                                            if let Some(new) = state.commit_edit(min, max, precision) {
+                                                if let Some(ref cb) = on_change {
+                                                    cb(new);
+                                                }
+                                            }
+                                        }
+                                        EventResult::Consume
+                                    }
+                                    // Up/Down: increment/decrement
+                                    TextEditAction::Up => {
+                                        let new = state.step_value(step, min, max, precision);
+                                        if let Some(ref cb) = on_change {
+                                            cb(new);
+                                        }
+                                        EventResult::Consume
+                                    }
+                                    TextEditAction::Down => {
+                                        let new = state.step_value(-step, min, max, precision);
+                                        if let Some(ref cb) = on_change {
+                                            cb(new);
+                                        }
+                                        EventResult::Consume
+                                    }
+                                    // Tab — propagate for focus navigation
+                                    TextEditAction::InsertTab => EventResult::Propagate,
+                                    // All other text edit actions: forward to text field
+                                    _ => {
+                                        if state.editing.get_untracked() {
+                                            let handled = apply_numeric_edit_action(
+                                                &state.field,
+                                                action,
+                                            );
+                                            if handled {
+                                                state.bump();
+                                                EventResult::Consume
+                                            } else {
+                                                EventResult::Propagate
+                                            }
+                                        } else {
+                                            EventResult::Propagate
+                                        }
+                                    }
+                                }
+                            } else {
+                                // Check for Escape (not a TextEditAction)
+                                if *key == lumina::Key::Escape {
+                                    if state.editing.get_untracked() {
+                                        state.cancel_edit();
+                                    }
+                                    return EventResult::Consume;
+                                }
+                                EventResult::Propagate
+                            }
+                        }
+                        _ => EventResult::Propagate,
+                    }
+                }
+            });
+
+            // Click on the value area — enter edit mode, place cursor at end
+            input_view = input_view.on_pointer_down({
+                let state = state.clone();
+                move |_e: &PointerEvent| {
+                    if !state.editing.get_untracked() {
+                        state.start_editing(precision);
+                    }
+                    // Place cursor at end (text metrics needed for precise positioning)
+                    let len = state.field.with_field_ref(|f| f.text().len());
+                    state.field.with_field(|f| f.set_cursor(len));
+                    state.bump();
+                    EventResult::Consume
                 }
             });
         }
@@ -500,7 +889,7 @@ impl NumberInput {
         {
             input_view = input_view
                 .role(Role::TextField)
-                .label(&format!("{}", display_text))
+                .label(&display_text)
                 .a11y_disabled(disabled);
         }
 
@@ -532,22 +921,259 @@ fn round_to_precision(value: f32, precision: usize) -> f32 {
     (value * factor).round() / factor
 }
 
+/// Returns true if the character is valid in a numeric input.
+fn is_numeric_char(ch: char) -> bool {
+    ch.is_ascii_digit() || ch == '.' || ch == '-'
+}
+
+/// Builds a cursor bar view.
+fn cursor_view(width: f32, height: f32, color: Color) -> View {
+    View::new().style(
+        Style::new()
+            .width(width)
+            .height(height)
+            .background(color)
+            .flex_shrink(0.0)
+            .pointer_events(false),
+    )
+}
+
+/// Applies a text edit action to a TextFieldState, limited to actions that
+/// make sense for numeric input (no newlines).
+fn apply_numeric_edit_action(
+    state: &TextFieldState,
+    action: TextEditAction,
+) -> bool {
+    use lumina::text::{next_grapheme, prev_grapheme, next_word, prev_word};
+
+    match action {
+        // --- Cursor movement ---
+        TextEditAction::Left => {
+            state.with_field(|f| {
+                let pos = f.cursor();
+                if pos > 0 {
+                    f.set_cursor(prev_grapheme(f.text(), pos));
+                }
+            });
+            true
+        }
+        TextEditAction::Right => {
+            state.with_field(|f| {
+                let pos = f.cursor();
+                let len = f.text().len();
+                if pos < len {
+                    f.set_cursor(next_grapheme(f.text(), pos));
+                }
+            });
+            true
+        }
+        TextEditAction::WordLeft => {
+            state.with_field(|f| {
+                f.set_cursor(prev_word(f.text(), f.cursor()));
+            });
+            true
+        }
+        TextEditAction::WordRight => {
+            state.with_field(|f| {
+                f.set_cursor(next_word(f.text(), f.cursor()));
+            });
+            true
+        }
+        TextEditAction::LineStart | TextEditAction::DocumentStart => {
+            state.with_field(|f| f.set_cursor(0));
+            true
+        }
+        TextEditAction::LineEnd | TextEditAction::DocumentEnd => {
+            state.with_field(|f| {
+                let len = f.text().len();
+                f.set_cursor(len);
+            });
+            true
+        }
+
+        // --- Selection ---
+        TextEditAction::SelectLeft => {
+            state.with_field(|f| {
+                let sel = f.selection();
+                let new_active = prev_grapheme(f.text(), sel.active);
+                f.set_selection(sel.anchor, new_active);
+            });
+            true
+        }
+        TextEditAction::SelectRight => {
+            state.with_field(|f| {
+                let sel = f.selection();
+                let new_active = next_grapheme(f.text(), sel.active);
+                f.set_selection(sel.anchor, new_active);
+            });
+            true
+        }
+        TextEditAction::SelectWordLeft => {
+            state.with_field(|f| {
+                let sel = f.selection();
+                f.set_selection(sel.anchor, prev_word(f.text(), sel.active));
+            });
+            true
+        }
+        TextEditAction::SelectWordRight => {
+            state.with_field(|f| {
+                let sel = f.selection();
+                f.set_selection(sel.anchor, next_word(f.text(), sel.active));
+            });
+            true
+        }
+        TextEditAction::SelectToLineStart | TextEditAction::SelectToDocumentStart => {
+            state.with_field(|f| {
+                let sel = f.selection();
+                f.set_selection(sel.anchor, 0);
+            });
+            true
+        }
+        TextEditAction::SelectToLineEnd | TextEditAction::SelectToDocumentEnd => {
+            state.with_field(|f| {
+                let sel = f.selection();
+                let len = f.text().len();
+                f.set_selection(sel.anchor, len);
+            });
+            true
+        }
+        TextEditAction::SelectAll => {
+            state.with_field(|f| {
+                let len = f.text().len();
+                f.set_selection(0, len);
+            });
+            true
+        }
+
+        // --- Deletion ---
+        TextEditAction::DeleteBackward => {
+            state.with_field(|f| f.delete_backward());
+            true
+        }
+        TextEditAction::DeleteForward => {
+            state.with_field(|f| f.delete_forward());
+            true
+        }
+        TextEditAction::DeleteWordBackward => {
+            state.with_field(|f| {
+                if f.has_selection() {
+                    f.delete_selection();
+                } else {
+                    let pos = f.cursor();
+                    let start = prev_word(f.text(), pos);
+                    f.set_selection(pos, start);
+                    f.delete_selection();
+                }
+            });
+            true
+        }
+        TextEditAction::DeleteWordForward => {
+            state.with_field(|f| {
+                if f.has_selection() {
+                    f.delete_selection();
+                } else {
+                    let pos = f.cursor();
+                    let end = next_word(f.text(), pos);
+                    f.set_selection(pos, end);
+                    f.delete_selection();
+                }
+            });
+            true
+        }
+        TextEditAction::DeleteToLineStart => {
+            state.with_field(|f| {
+                if f.has_selection() {
+                    f.delete_selection();
+                } else {
+                    let pos = f.cursor();
+                    f.set_selection(pos, 0);
+                    f.delete_selection();
+                }
+            });
+            true
+        }
+        TextEditAction::DeleteToLineEnd => {
+            state.with_field(|f| {
+                if f.has_selection() {
+                    f.delete_selection();
+                } else {
+                    let pos = f.cursor();
+                    let len = f.text().len();
+                    f.set_selection(pos, len);
+                    f.delete_selection();
+                }
+            });
+            true
+        }
+
+        // --- Clipboard ---
+        #[cfg(all(feature = "desktop", not(target_arch = "wasm32")))]
+        TextEditAction::Copy => {
+            state.with_field(|f| {
+                if let Ok(mut clip) = lumina::Clipboard::new() {
+                    let _ = f.copy(&mut clip);
+                }
+            });
+            true
+        }
+        #[cfg(all(feature = "desktop", not(target_arch = "wasm32")))]
+        TextEditAction::Cut => {
+            state.with_field(|f| {
+                if let Ok(mut clip) = lumina::Clipboard::new() {
+                    let _ = f.cut(&mut clip);
+                }
+            });
+            true
+        }
+        #[cfg(all(feature = "desktop", not(target_arch = "wasm32")))]
+        TextEditAction::Paste => {
+            state.with_field(|f| {
+                if let Ok(mut clip) = lumina::Clipboard::new() {
+                    let _ = f.paste(&mut clip);
+                }
+            });
+            true
+        }
+        #[cfg(not(all(feature = "desktop", not(target_arch = "wasm32"))))]
+        TextEditAction::Copy | TextEditAction::Cut | TextEditAction::Paste => false,
+
+        // --- Undo/Redo ---
+        TextEditAction::Undo => {
+            state.with_field(|f| { f.undo(); });
+            true
+        }
+        TextEditAction::Redo => {
+            state.with_field(|f| { f.redo(); });
+            true
+        }
+
+        // Newline/Tab/Up/Down handled by the caller
+        TextEditAction::InsertNewline
+        | TextEditAction::InsertTab
+        | TextEditAction::Up
+        | TextEditAction::Down
+        | TextEditAction::SelectUp
+        | TextEditAction::SelectDown => false,
+    }
+}
+
 // =============================================================================
 // Public API
 // =============================================================================
 
-/// Creates a number input widget bound to a reactive `Signal<f32>`.
+/// Creates a number input widget bound to a [`NumberInputState`].
 ///
 /// The widget displays the current value with +/- stepper buttons and
-/// supports keyboard increment/decrement via Up/Down arrow keys.
+/// supports full keyboard editing: click or focus to type a value,
+/// Up/Down arrows to increment/decrement, Enter to commit, Escape to cancel.
 ///
 /// # Example
 ///
 /// ```ignore
 /// use lumina_ui::number_input;
-/// use lumina::Signal;
+/// use lumina_ui::NumberInputState;
 ///
-/// let count = Signal::new(0.0_f32);
+/// let count = NumberInputState::new(0.0);
 ///
 /// let view = number_input(&count)
 ///     .key("count")
@@ -556,8 +1182,8 @@ fn round_to_precision(value: f32, precision: usize) -> f32 {
 ///     .precision(0)
 ///     .build();
 /// ```
-pub fn number_input(value: &Signal<f32>) -> NumberInput {
-    NumberInput::new(value)
+pub fn number_input(state: &NumberInputState) -> NumberInput {
+    NumberInput::new(state)
 }
 
 // =============================================================================
@@ -570,15 +1196,15 @@ mod tests {
 
     #[test]
     fn creates_view() {
-        let val = Signal::new(5.0_f32);
-        let view = number_input(&val).key("test").build();
+        let state = NumberInputState::new(5.0);
+        let view = number_input(&state).key("test").build();
         let _ = view.id();
     }
 
     #[test]
     fn default_values() {
-        let val = Signal::new(0.0_f32);
-        let ni = number_input(&val);
+        let state = NumberInputState::new(0.0);
+        let ni = number_input(&state);
         assert_eq!(ni.step, 1.0);
         assert_eq!(ni.precision, 2);
         assert_eq!(ni.min, f32::NEG_INFINITY);
@@ -587,30 +1213,30 @@ mod tests {
 
     #[test]
     fn range_setting() {
-        let val = Signal::new(5.0_f32);
-        let ni = number_input(&val).range(0.0, 100.0);
+        let state = NumberInputState::new(5.0);
+        let ni = number_input(&state).range(0.0, 100.0);
         assert_eq!(ni.min, 0.0);
         assert_eq!(ni.max, 100.0);
     }
 
     #[test]
     fn step_setting() {
-        let val = Signal::new(0.0_f32);
-        let ni = number_input(&val).step(0.5);
+        let state = NumberInputState::new(0.0);
+        let ni = number_input(&state).step(0.5);
         assert!((ni.step - 0.5).abs() < f32::EPSILON);
     }
 
     #[test]
     fn step_never_zero() {
-        let val = Signal::new(0.0_f32);
-        let ni = number_input(&val).step(0.0);
+        let state = NumberInputState::new(0.0);
+        let ni = number_input(&state).step(0.0);
         assert!(ni.step > 0.0);
     }
 
     #[test]
     fn precision_setting() {
-        let val = Signal::new(0.0_f32);
-        let ni = number_input(&val).precision(3);
+        let state = NumberInputState::new(0.0);
+        let ni = number_input(&state).precision(3);
         assert_eq!(ni.precision, 3);
     }
 
@@ -643,26 +1269,26 @@ mod tests {
 
     #[test]
     fn disabled_state() {
-        let val = Signal::new(5.0_f32);
-        let _view = number_input(&val).key("test").disabled(true).build();
+        let state = NumberInputState::new(5.0);
+        let _view = number_input(&state).key("test").disabled(true).build();
     }
 
     #[test]
     fn dark_theme() {
-        let val = Signal::new(5.0_f32);
-        let _view = number_input(&val).key("test").dark().build();
+        let state = NumberInputState::new(5.0);
+        let _view = number_input(&state).key("test").dark().build();
     }
 
     #[test]
     fn into_view_conversion() {
-        let val = Signal::new(5.0_f32);
-        let _view: View = number_input(&val).key("test").into();
+        let state = NumberInputState::new(5.0);
+        let _view: View = number_input(&state).key("test").into();
     }
 
     #[test]
     fn at_min_boundary() {
-        let val = Signal::new(0.0_f32);
-        let _view = number_input(&val)
+        let state = NumberInputState::new(0.0);
+        let _view = number_input(&state)
             .key("test")
             .range(0.0, 10.0)
             .build();
@@ -670,10 +1296,94 @@ mod tests {
 
     #[test]
     fn at_max_boundary() {
-        let val = Signal::new(10.0_f32);
-        let _view = number_input(&val)
+        let state = NumberInputState::new(10.0);
+        let _view = number_input(&state)
             .key("test")
             .range(0.0, 10.0)
             .build();
+    }
+
+    #[test]
+    fn state_get_set() {
+        let state = NumberInputState::new(5.0);
+        assert!((state.get() - 5.0).abs() < f32::EPSILON);
+        state.set(10.0);
+        assert!((state.get() - 10.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn start_and_commit_edit() {
+        let state = NumberInputState::new(5.0);
+        state.start_editing(2);
+        assert!(state.is_editing());
+        // The text field should contain "5.00"
+        assert_eq!(state.field.get(), "5.00");
+        // Commit
+        let result = state.commit_edit(0.0, 100.0, 2);
+        assert!(!state.is_editing());
+        assert_eq!(result, Some(5.0));
+    }
+
+    #[test]
+    fn cancel_edit_reverts() {
+        let state = NumberInputState::new(5.0);
+        state.start_editing(1);
+        // Simulate typing a new value
+        state.field.set("99.0");
+        state.cancel_edit();
+        assert!(!state.is_editing());
+        assert!((state.get() - 5.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn commit_clamps_to_range() {
+        let state = NumberInputState::new(5.0);
+        state.start_editing(0);
+        state.field.set("200");
+        let result = state.commit_edit(0.0, 100.0, 0);
+        assert_eq!(result, Some(100.0));
+        assert!((state.get() - 100.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn commit_invalid_text_returns_none() {
+        let state = NumberInputState::new(5.0);
+        state.start_editing(2);
+        state.field.set("abc");
+        let result = state.commit_edit(0.0, 100.0, 2);
+        assert_eq!(result, None);
+    }
+
+    #[test]
+    fn step_value_increments() {
+        let state = NumberInputState::new(5.0);
+        let new = state.step_value(1.0, 0.0, 100.0, 0);
+        assert!((new - 6.0).abs() < f32::EPSILON);
+        assert!((state.get() - 6.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn step_value_clamps() {
+        let state = NumberInputState::new(100.0);
+        let new = state.step_value(1.0, 0.0, 100.0, 0);
+        assert!((new - 100.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn step_value_updates_edit_text() {
+        let state = NumberInputState::new(5.0);
+        state.start_editing(0);
+        state.step_value(1.0, 0.0, 100.0, 0);
+        assert_eq!(state.field.get(), "6");
+    }
+
+    #[test]
+    fn is_numeric_char_valid() {
+        assert!(is_numeric_char('0'));
+        assert!(is_numeric_char('9'));
+        assert!(is_numeric_char('.'));
+        assert!(is_numeric_char('-'));
+        assert!(!is_numeric_char('a'));
+        assert!(!is_numeric_char(' '));
     }
 }

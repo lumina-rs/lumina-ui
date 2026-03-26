@@ -153,7 +153,7 @@ impl WidgetTestHarness {
         view: View,
     ) -> Result<ComparisonResult, WidgetTestError> {
         let tree = self.view_to_tree(view)?;
-        let pixels = self.context.render_view_tree(&tree, clear_color())
+        let pixels = self.context.render_clipped_view_tree(&tree, clear_color())
             .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))?;
 
         let result = self.golden.compare(name, &pixels, self.width, self.height)?;
@@ -170,7 +170,7 @@ impl WidgetTestHarness {
         view: View,
     ) -> Result<(), WidgetTestError> {
         let tree = self.view_to_tree(view)?;
-        let pixels = self.context.render_view_tree(&tree, clear_color())
+        let pixels = self.context.render_clipped_view_tree(&tree, clear_color())
             .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))?;
 
         self.golden.update_golden(name, &pixels, self.width, self.height)?;
