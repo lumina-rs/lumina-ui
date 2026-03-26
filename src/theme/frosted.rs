@@ -294,8 +294,10 @@ impl FrostedTheme {
             },
             toggle: ToggleTheme {
                 on_color: Some(palette::ACCENT),
-                off_color: Some(palette::BORDER),
+                off_color: Some(Color::BLACK.with_alpha(0.06)),
                 knob_color: Some(Color::WHITE),
+                track_border_width: 1.0,
+                off_border_color: Some(Color::BLACK.with_alpha(0.20)),
                 ..Default::default()
             },
             radio: RadioTheme {

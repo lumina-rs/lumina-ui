@@ -300,8 +300,10 @@ impl ObsidianTheme {
             },
             toggle: ToggleTheme {
                 on_color: Some(palette::ACCENT),
-                off_color: Some(Color::srgba(1.0, 1.0, 1.0, 0.20)),
+                off_color: Some(Color::WHITE.with_alpha(0.10)),
                 knob_color: Some(Color::WHITE),
+                track_border_width: 1.0,
+                off_border_color: Some(Color::WHITE.with_alpha(0.20)),
                 ..Default::default()
             },
             radio: RadioTheme {

@@ -54,9 +54,9 @@ mod frosted;
 mod high_contrast;
 mod obsidian;
 
-pub use frosted::{palette as frosted_palette, FrostedTheme};
-pub use high_contrast::{palette as high_contrast_palette, HighContrastTheme};
-pub use obsidian::{palette as obsidian_palette, ObsidianTheme};
+pub use frosted::{FrostedTheme, palette as frosted_palette};
+pub use high_contrast::{HighContrastTheme, palette as high_contrast_palette};
+pub use obsidian::{ObsidianTheme, palette as obsidian_palette};
 
 use std::rc::Rc;
 
@@ -641,20 +641,20 @@ impl Default for ThemeColors {
     fn default() -> Self {
         Self {
             // Modern, accessible defaults
-            primary: Color::hex(0x0066FF),        // Blue
-            secondary: Color::hex(0x6B7280),      // Gray
-            background: Color::hex(0xFFFFFF),     // White
-            surface: Color::hex(0xF9FAFB),        // Light gray — cards, panels
-            surface_elevated: Color::hex(0xFFFFFF), // White — popovers, modals
-            text: Color::hex(0x111827),           // Near black
-            text_secondary: Color::hex(0x6B7280), // Medium gray
-            text_tertiary: Color::hex(0x9CA3AF),  // Light gray — placeholders
-            disabled: Color::hex(0xD1D5DB),       // Light gray
-            error: Color::hex(0xFF3B30),          // Red — Apple system red
-            success: Color::hex(0x34C759),        // Green — Apple system green
-            warning: Color::hex(0xFF9500),        // Orange — Apple system orange
-            border: Color::hex(0xE5E7EB),         // Light border
-            divider: Color::hex(0xF3F4F6),        // Very subtle separator
+            primary: Color::hex(0x0066FF),                    // Blue
+            secondary: Color::hex(0x6B7280),                  // Gray
+            background: Color::hex(0xFFFFFF),                 // White
+            surface: Color::hex(0xF9FAFB),                    // Light gray — cards, panels
+            surface_elevated: Color::hex(0xFFFFFF),           // White — popovers, modals
+            text: Color::hex(0x111827),                       // Near black
+            text_secondary: Color::hex(0x6B7280),             // Medium gray
+            text_tertiary: Color::hex(0x9CA3AF),              // Light gray — placeholders
+            disabled: Color::hex(0xD1D5DB),                   // Light gray
+            error: Color::hex(0xFF3B30),                      // Red — Apple system red
+            success: Color::hex(0x34C759),                    // Green — Apple system green
+            warning: Color::hex(0xFF9500),                    // Orange — Apple system orange
+            border: Color::hex(0xE5E7EB),                     // Light border
+            divider: Color::hex(0xF3F4F6),                    // Very subtle separator
             focus_ring: Color::hex(0x0066FF).with_alpha(0.5), // Blue with alpha
             selection: Color::hex(0x0066FF).with_alpha(0.25), // Blue tint
             hover_overlay: Color::BLACK.with_alpha(0.04),
@@ -1353,8 +1353,10 @@ pub struct ToggleTheme {
     pub track_width: f32,
     /// Track height.
     pub track_height: f32,
-    /// Knob diameter.
-    pub knob_size: f32,
+    /// Knob width.
+    pub knob_width: f32,
+    /// Knob height.
+    pub knob_height: f32,
     /// Padding between track edge and knob edge.
     pub knob_inset: f32,
     /// Gap between toggle and label text.
@@ -1379,7 +1381,7 @@ pub struct ToggleTheme {
     pub knob_shadow_offset: [f32; 2],
     /// Track corner radius. `None` = pill shape (`height / 2`).
     pub track_radius: Option<f32>,
-    /// Knob corner radius. `None` = circle (`knob_size / 2`).
+    /// Knob corner radius. `None` = pill (`knob_height / 2`).
     pub knob_radius: Option<f32>,
     /// Track border width. `0.0` = no border.
     pub track_border_width: f32,
@@ -1392,19 +1394,20 @@ pub struct ToggleTheme {
 impl Default for ToggleTheme {
     fn default() -> Self {
         Self {
-            track_width: 51.0,
-            track_height: 31.0,
-            knob_size: 27.0,
+            track_width: 38.0,
+            track_height: 18.0,
+            knob_width: 22.0,
+            knob_height: 14.0,
             knob_inset: 2.0,
             label_gap: 8.0,
             font_size: 14.0,
-            on_color: None,    // Falls back to theme.colors.primary
-            off_color: None,   // Falls back to theme.colors.border
-            knob_color: None,  // Falls back to Color::WHITE
+            on_color: None,   // Falls back to theme.colors.primary
+            off_color: None,  // Falls back to theme.colors.border
+            knob_color: None, // Falls back to Color::WHITE
             off_hover_color: None,
             on_hover_color: None,
-            knob_shadow_softness: 4.0,
-            knob_shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.15),
+            knob_shadow_softness: 2.0,
+            knob_shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.12),
             knob_shadow_offset: [0.0, 1.0],
             track_radius: None,
             knob_radius: None,
@@ -1485,7 +1488,10 @@ pub enum SpinnerStyle {
 
 impl Default for SpinnerStyle {
     fn default() -> Self {
-        Self::Arc { sweep: 0.75, gradient: true }
+        Self::Arc {
+            sweep: 0.75,
+            gradient: true,
+        }
     }
 }
 
@@ -2137,11 +2143,11 @@ impl Default for SplitViewTheme {
     fn default() -> Self {
         Self {
             divider_width: 4.0,
-            divider_color: None,     // Falls back to theme.colors.divider
+            divider_color: None,       // Falls back to theme.colors.divider
             divider_hover_color: None, // Falls back to theme.colors.primary.with_alpha(0.3)
             divider_drag_color: None,  // Falls back to theme.colors.primary
             show_handle: true,
-            handle_color: None,      // Falls back to theme.colors.text_secondary
+            handle_color: None, // Falls back to theme.colors.text_secondary
             handle_length: 24.0,
         }
     }
@@ -2565,8 +2571,11 @@ impl ButtonTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.height, self.font_size);
         assert_non_negative!(
-            self.padding_horizontal, self.padding_vertical,
-            self.corner_radius, self.border_width, self.gradient_strength,
+            self.padding_horizontal,
+            self.padding_vertical,
+            self.corner_radius,
+            self.border_width,
+            self.gradient_strength,
         );
     }
 }
@@ -2575,8 +2584,11 @@ impl TextInputTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.height, self.font_size, self.stepper_width);
         assert_non_negative!(
-            self.padding_horizontal, self.padding_vertical,
-            self.corner_radius, self.border_width, self.cursor_width,
+            self.padding_horizontal,
+            self.padding_vertical,
+            self.corner_radius,
+            self.border_width,
+            self.cursor_width,
         );
         if let Some(lh) = self.line_height_multiplier {
             assert_positive!(lh);
@@ -2593,13 +2605,25 @@ impl CheckboxTheme {
 
 impl ToggleTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.track_width, self.track_height, self.knob_size, self.font_size);
+        assert_positive!(
+            self.track_width,
+            self.track_height,
+            self.knob_width,
+            self.knob_height,
+            self.font_size
+        );
         assert_non_negative!(
-            self.knob_inset, self.label_gap, self.knob_shadow_softness,
+            self.knob_inset,
+            self.label_gap,
+            self.knob_shadow_softness,
             self.track_border_width,
         );
-        if let Some(r) = self.track_radius { assert_non_negative!(r); }
-        if let Some(r) = self.knob_radius { assert_non_negative!(r); }
+        if let Some(r) = self.track_radius {
+            assert_non_negative!(r);
+        }
+        if let Some(r) = self.knob_radius {
+            assert_non_negative!(r);
+        }
     }
 }
 
@@ -2612,7 +2636,11 @@ impl RadioTheme {
 
 impl ProgressTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.bar_height, self.spinner_size, self.spinner_stroke_width);
+        assert_positive!(
+            self.bar_height,
+            self.spinner_size,
+            self.spinner_stroke_width
+        );
         assert_non_negative!(self.bar_radius);
     }
 }
@@ -2627,8 +2655,11 @@ impl SliderTheme {
 impl LabelTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(
-            self.font_size, self.heading_size, self.subheading_size,
-            self.small_size, self.line_height,
+            self.font_size,
+            self.heading_size,
+            self.subheading_size,
+            self.small_size,
+            self.line_height,
         );
     }
 }
@@ -2636,8 +2667,12 @@ impl LabelTheme {
 impl PanelTheme {
     pub(crate) fn debug_validate(&self) {
         assert_non_negative!(
-            self.padding, self.gap, self.corner_radius,
-            self.border_width, self.shadow, self.glass_blur,
+            self.padding,
+            self.gap,
+            self.corner_radius,
+            self.border_width,
+            self.shadow,
+            self.glass_blur,
         );
     }
 }
@@ -2646,7 +2681,10 @@ impl ListTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.item_height);
         assert_non_negative!(
-            self.item_padding, self.gap, self.item_radius, self.highlight_inset,
+            self.item_padding,
+            self.gap,
+            self.item_radius,
+            self.highlight_inset,
         );
     }
 }
@@ -2655,9 +2693,16 @@ impl MenuTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.item_height, self.min_width, self.section_font_size);
         assert_non_negative!(
-            self.corner_radius, self.border_width, self.padding, self.shadow,
-            self.item_padding, self.item_radius, self.highlight_inset,
-            self.separator_height, self.separator_inset, self.separator_padding,
+            self.corner_radius,
+            self.border_width,
+            self.padding,
+            self.shadow,
+            self.item_padding,
+            self.item_radius,
+            self.highlight_inset,
+            self.separator_height,
+            self.separator_inset,
+            self.separator_padding,
             self.section_padding_top,
         );
     }
@@ -2666,9 +2711,7 @@ impl MenuTheme {
 impl MenuBarTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.height, self.title_font_size);
-        assert_non_negative!(
-            self.border_width, self.title_padding_horizontal, self.gap,
-        );
+        assert_non_negative!(self.border_width, self.title_padding_horizontal, self.gap,);
     }
 }
 
@@ -2676,8 +2719,10 @@ impl SelectTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.menu_min_width);
         assert_non_negative!(
-            self.menu_corner_radius, self.menu_border_width,
-            self.menu_padding, self.menu_shadow,
+            self.menu_corner_radius,
+            self.menu_border_width,
+            self.menu_padding,
+            self.menu_shadow,
         );
     }
 }
@@ -2686,7 +2731,10 @@ impl TabsTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.height, self.font_size, self.indicator_height);
         assert_non_negative!(
-            self.padding_horizontal, self.gap, self.border_width, self.indicator_radius,
+            self.padding_horizontal,
+            self.gap,
+            self.border_width,
+            self.indicator_radius,
         );
     }
 }
@@ -2695,8 +2743,12 @@ impl ToastTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.min_height, self.font_size);
         assert_non_negative!(
-            self.padding_horizontal, self.padding_vertical,
-            self.corner_radius, self.shadow, self.max_width, self.dismiss_inset,
+            self.padding_horizontal,
+            self.padding_vertical,
+            self.corner_radius,
+            self.shadow,
+            self.max_width,
+            self.dismiss_inset,
         );
     }
 }
@@ -2717,19 +2769,20 @@ impl SplitViewTheme {
 impl TableTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(
-            self.header_font_size, self.header_height, self.row_height,
+            self.header_font_size,
+            self.header_height,
+            self.row_height,
             self.resize_handle_width,
         );
-        assert_non_negative!(
-            self.cell_padding_h, self.cell_padding_v, self.border_width,
-        );
+        assert_non_negative!(self.cell_padding_h, self.cell_padding_v, self.border_width,);
     }
 }
 
 impl DragTheme {
     pub(crate) fn debug_validate(&self) {
         assert_unit!(
-            self.preview_opacity, self.drop_highlight_background_alpha,
+            self.preview_opacity,
+            self.drop_highlight_background_alpha,
             self.source_drag_opacity,
         );
         assert_non_negative!(self.drop_highlight_border_width, self.drop_highlight_glow);
@@ -2739,12 +2792,14 @@ impl DragTheme {
 
 impl DialogTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(
-            self.width, self.title_font_size, self.body_font_size,
-        );
+        assert_positive!(self.width, self.title_font_size, self.body_font_size,);
         assert_non_negative!(
-            self.padding, self.corner_radius, self.button_gap,
-            self.section_gap, self.shadow, self.border_width,
+            self.padding,
+            self.corner_radius,
+            self.button_gap,
+            self.section_gap,
+            self.shadow,
+            self.border_width,
         );
     }
 }
@@ -2752,14 +2807,23 @@ impl DialogTheme {
 impl BadgeTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(
-            self.height, self.font_size, self.chip_height, self.chip_font_size,
+            self.height,
+            self.font_size,
+            self.chip_height,
+            self.chip_font_size,
         );
         assert_non_negative!(
-            self.padding_horizontal, self.border_width,
-            self.chip_padding_horizontal, self.chip_border_width,
+            self.padding_horizontal,
+            self.border_width,
+            self.chip_padding_horizontal,
+            self.chip_border_width,
         );
-        if let Some(r) = self.corner_radius { assert_non_negative!(r); }
-        if let Some(r) = self.chip_corner_radius { assert_non_negative!(r); }
+        if let Some(r) = self.corner_radius {
+            assert_non_negative!(r);
+        }
+        if let Some(r) = self.chip_corner_radius {
+            assert_non_negative!(r);
+        }
     }
 }
 
@@ -2767,8 +2831,12 @@ impl ToolbarTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.height, self.icon_size, self.font_size);
         assert_non_negative!(
-            self.border_width, self.item_gap, self.padding_horizontal,
-            self.separator_width, self.separator_margin, self.item_padding,
+            self.border_width,
+            self.item_gap,
+            self.padding_horizontal,
+            self.separator_width,
+            self.separator_margin,
+            self.item_padding,
             self.item_radius,
         );
     }
@@ -2777,9 +2845,7 @@ impl ToolbarTheme {
 impl StatusBarTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.height, self.font_size);
-        assert_non_negative!(
-            self.border_width, self.padding_horizontal, self.item_gap,
-        );
+        assert_non_negative!(self.border_width, self.padding_horizontal, self.item_gap,);
     }
 }
 
@@ -2787,17 +2853,18 @@ impl TooltipTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.font_size);
         assert_non_negative!(
-            self.padding_horizontal, self.padding_vertical,
-            self.corner_radius, self.arrow_size, self.border_width,
+            self.padding_horizontal,
+            self.padding_vertical,
+            self.corner_radius,
+            self.arrow_size,
+            self.border_width,
         );
     }
 }
 
 impl ShortcutTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(
-            self.font_size, self.overlay_width, self.overlay_row_height,
-        );
+        assert_positive!(self.font_size, self.overlay_width, self.overlay_row_height,);
         assert_non_negative!(self.overlay_padding, self.overlay_row_gap);
     }
 }
@@ -3008,7 +3075,9 @@ pub trait Theme {
 
     /// Shape language for controls (rounded, pill, sharp, squircle).
     fn control_shape(&self) -> ControlShape {
-        ControlShape::Rounded { radius: self.radii().lg }
+        ControlShape::Rounded {
+            radius: self.radii().lg,
+        }
     }
 
     /// How depth/elevation is expressed (shadow, tonal, blur, flat).
@@ -3256,18 +3325,18 @@ impl DefaultTheme {
     /// Contemporary web design language: indigo accent, warm neutrals,
     /// shadow-based elevation (no glass — that's Frosted's identity).
     pub fn new() -> Self {
-        let accent = Color::hex(0x4F46E5);           // Indigo-600
-        let accent_hover = Color::hex(0x4338CA);     // Indigo-700
-        let accent_pressed = Color::hex(0x3730A3);   // Indigo-800
-        let background = Color::hex(0xFAFAFA);       // Off-white canvas
-        let surface = Color::WHITE;                        // White cards on off-white
-        let text = Color::hex(0x1E1E2E);             // Warm near-black
-        let text_secondary = Color::hex(0x64748B);   // Slate-500
-        let text_tertiary = Color::hex(0x94A3B8);    // Slate-400
+        let accent = Color::hex(0x4F46E5); // Indigo-600
+        let accent_hover = Color::hex(0x4338CA); // Indigo-700
+        let accent_pressed = Color::hex(0x3730A3); // Indigo-800
+        let background = Color::hex(0xFAFAFA); // Off-white canvas
+        let surface = Color::WHITE; // White cards on off-white
+        let text = Color::hex(0x1E1E2E); // Warm near-black
+        let text_secondary = Color::hex(0x64748B); // Slate-500
+        let text_tertiary = Color::hex(0x94A3B8); // Slate-400
         let border = Color::BLACK.with_alpha(0.12);
         let divider = Color::BLACK.with_alpha(0.06);
-        let disabled_bg = Color::hex(0xE2E8F0);      // Slate-200
-        let disabled_text = Color::hex(0x94A3B8);     // Slate-400
+        let disabled_bg = Color::hex(0xE2E8F0); // Slate-200
+        let disabled_text = Color::hex(0x94A3B8); // Slate-400
         let hover_overlay = Color::BLACK.with_alpha(0.04);
 
         Self {
@@ -3281,9 +3350,9 @@ impl DefaultTheme {
                 text_secondary,
                 text_tertiary,
                 disabled: disabled_bg,
-                error: Color::hex(0xDC2626),          // Red-600
-                success: Color::hex(0x059669),        // Emerald-600
-                warning: Color::hex(0xD97706),        // Amber-600
+                error: Color::hex(0xDC2626),   // Red-600
+                success: Color::hex(0x059669), // Emerald-600
+                warning: Color::hex(0xD97706), // Amber-600
                 border,
                 divider,
                 focus_ring: accent.with_alpha(0.5),
@@ -3536,19 +3605,19 @@ impl DefaultTheme {
     ///
     /// Indigo accent on warm slate dark palette, with explicit widget sub-themes.
     pub fn dark() -> Self {
-        let accent = Color::hex(0x818CF8);            // Indigo-400
-        let accent_hover = Color::hex(0xA5B4FC);      // Indigo-300
-        let accent_pressed = Color::hex(0x6366F1);    // Indigo-500
-        let background = Color::hex(0x0F172A);        // Slate-900
-        let surface = Color::hex(0x1E293B);           // Slate-800
-        let surface_elevated = Color::hex(0x334155);  // Slate-700
-        let text = Color::hex(0xF1F5F9);              // Slate-100
-        let text_secondary = Color::hex(0x94A3B8);    // Slate-400
-        let text_tertiary = Color::hex(0x64748B);     // Slate-500
+        let accent = Color::hex(0x818CF8); // Indigo-400
+        let accent_hover = Color::hex(0xA5B4FC); // Indigo-300
+        let accent_pressed = Color::hex(0x6366F1); // Indigo-500
+        let background = Color::hex(0x0F172A); // Slate-900
+        let surface = Color::hex(0x1E293B); // Slate-800
+        let surface_elevated = Color::hex(0x334155); // Slate-700
+        let text = Color::hex(0xF1F5F9); // Slate-100
+        let text_secondary = Color::hex(0x94A3B8); // Slate-400
+        let text_tertiary = Color::hex(0x64748B); // Slate-500
         let border = Color::WHITE.with_alpha(0.12);
         let divider = Color::WHITE.with_alpha(0.06);
-        let disabled_bg = Color::hex(0x334155);       // Slate-700
-        let disabled_text = Color::hex(0x64748B);     // Slate-500
+        let disabled_bg = Color::hex(0x334155); // Slate-700
+        let disabled_text = Color::hex(0x64748B); // Slate-500
         let hover_overlay = Color::WHITE.with_alpha(0.06);
 
         Self {
@@ -3562,9 +3631,9 @@ impl DefaultTheme {
                 text_secondary,
                 text_tertiary,
                 disabled: disabled_bg,
-                error: Color::hex(0xF87171),          // Red-400
-                success: Color::hex(0x34D399),        // Emerald-400
-                warning: Color::hex(0xFBBF24),        // Amber-400
+                error: Color::hex(0xF87171),   // Red-400
+                success: Color::hex(0x34D399), // Emerald-400
+                warning: Color::hex(0xFBBF24), // Amber-400
                 border,
                 divider,
                 focus_ring: accent.with_alpha(0.5),
@@ -3929,8 +3998,16 @@ mod tests {
         let text_lum = 0.2126 * text.r + 0.7152 * text.g + 0.0722 * text.b;
         let bg_lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
 
-        assert!(text_lum < 0.2, "Text luminance {} should be < 0.2", text_lum);
-        assert!(bg_lum > 0.8, "Background luminance {} should be > 0.8", bg_lum);
+        assert!(
+            text_lum < 0.2,
+            "Text luminance {} should be < 0.2",
+            text_lum
+        );
+        assert!(
+            bg_lum > 0.8,
+            "Background luminance {} should be > 0.8",
+            bg_lum
+        );
     }
 
     #[test]
@@ -3938,13 +4015,26 @@ mod tests {
         let light = DefaultTheme::new();
         let dark = DefaultTheme::dark();
 
-        let light_text_lum = 0.2126 * light.colors.text.r + 0.7152 * light.colors.text.g + 0.0722 * light.colors.text.b;
-        let dark_text_lum = 0.2126 * dark.colors.text.r + 0.7152 * dark.colors.text.g + 0.0722 * dark.colors.text.b;
-        let light_bg_lum = 0.2126 * light.colors.background.r + 0.7152 * light.colors.background.g + 0.0722 * light.colors.background.b;
-        let dark_bg_lum = 0.2126 * dark.colors.background.r + 0.7152 * dark.colors.background.g + 0.0722 * dark.colors.background.b;
+        let light_text_lum = 0.2126 * light.colors.text.r
+            + 0.7152 * light.colors.text.g
+            + 0.0722 * light.colors.text.b;
+        let dark_text_lum =
+            0.2126 * dark.colors.text.r + 0.7152 * dark.colors.text.g + 0.0722 * dark.colors.text.b;
+        let light_bg_lum = 0.2126 * light.colors.background.r
+            + 0.7152 * light.colors.background.g
+            + 0.0722 * light.colors.background.b;
+        let dark_bg_lum = 0.2126 * dark.colors.background.r
+            + 0.7152 * dark.colors.background.g
+            + 0.0722 * dark.colors.background.b;
 
-        assert!(light_text_lum < dark_text_lum, "Light text should be darker than dark theme text");
-        assert!(light_bg_lum > dark_bg_lum, "Light background should be lighter than dark theme background");
+        assert!(
+            light_text_lum < dark_text_lum,
+            "Light text should be darker than dark theme text"
+        );
+        assert!(
+            light_bg_lum > dark_bg_lum,
+            "Light background should be lighter than dark theme background"
+        );
     }
 
     // =========================================================================
@@ -4019,7 +4109,9 @@ mod tests {
     fn thumb_visuals_glass_constructor() {
         let thumb = ThumbVisuals::glass(26.0, 10.0, Color::srgba(1.0, 1.0, 1.0, 0.3));
         assert_eq!(thumb.size, 26.0);
-        assert!(matches!(thumb.material, ThumbMaterial::Glass { blur_radius, .. } if blur_radius == 10.0));
+        assert!(
+            matches!(thumb.material, ThumbMaterial::Glass { blur_radius, .. } if blur_radius == 10.0)
+        );
     }
 
     #[test]
@@ -4086,7 +4178,10 @@ mod tests {
         let light_lum = 0.2126 * light_bg.r + 0.7152 * light_bg.g + 0.0722 * light_bg.b;
         let dark_lum = 0.2126 * dark_bg.r + 0.7152 * dark_bg.g + 0.0722 * dark_bg.b;
 
-        assert!(light_lum > dark_lum, "Light bg should be brighter than dark bg");
+        assert!(
+            light_lum > dark_lum,
+            "Light bg should be brighter than dark bg"
+        );
     }
 
     #[test]
@@ -4150,7 +4245,10 @@ mod tests {
     #[test]
     fn system_font_family_returns_nonempty() {
         let family = system_font_family();
-        assert!(!family.is_empty(), "system_font_family() should not be empty");
+        assert!(
+            !family.is_empty(),
+            "system_font_family() should not be empty"
+        );
     }
 
     #[test]
@@ -4292,7 +4390,10 @@ mod tests {
         for (name, theme) in all_themes() {
             let c = theme.colors();
             let ratio = contrast_ratio(c.text, c.background);
-            assert!(ratio >= 4.5, "{name}: text/background contrast {ratio:.1} < 4.5");
+            assert!(
+                ratio >= 4.5,
+                "{name}: text/background contrast {ratio:.1} < 4.5"
+            );
         }
     }
 
@@ -4301,7 +4402,10 @@ mod tests {
         for (name, theme) in all_themes() {
             let c = theme.colors();
             let ratio = contrast_ratio(c.text, c.surface);
-            assert!(ratio >= 4.5, "{name}: text/surface contrast {ratio:.1} < 4.5");
+            assert!(
+                ratio >= 4.5,
+                "{name}: text/surface contrast {ratio:.1} < 4.5"
+            );
         }
     }
 
@@ -4340,14 +4444,22 @@ mod tests {
             let primary_hue = hue_angle(c.primary);
 
             // focus_ring has same RGB channels as primary (just with alpha)
-            let focus_hue = hue_angle(Color::linear_rgb(c.focus_ring.r, c.focus_ring.g, c.focus_ring.b));
+            let focus_hue = hue_angle(Color::linear_rgb(
+                c.focus_ring.r,
+                c.focus_ring.g,
+                c.focus_ring.b,
+            ));
             assert!(
                 hues_match(primary_hue, focus_hue, 5.0),
                 "{name}: primary hue {primary_hue:.1} vs focus_ring hue {focus_hue:.1}"
             );
 
             // selection has same RGB channels as primary (just with alpha)
-            let sel_hue = hue_angle(Color::linear_rgb(c.selection.r, c.selection.g, c.selection.b));
+            let sel_hue = hue_angle(Color::linear_rgb(
+                c.selection.r,
+                c.selection.g,
+                c.selection.b,
+            ));
             assert!(
                 hues_match(primary_hue, sel_hue, 5.0),
                 "{name}: primary hue {primary_hue:.1} vs selection hue {sel_hue:.1}"
@@ -4466,17 +4578,32 @@ mod tests {
 
         // Surface hierarchy: background < surface < surface_elevated
         let surface_lum = relative_luminance(c.surface);
-        assert!(surface_lum > bg_lum, "Surface should be lighter than background");
+        assert!(
+            surface_lum > bg_lum,
+            "Surface should be lighter than background"
+        );
         let elevated_lum = relative_luminance(c.surface_elevated);
-        assert!(elevated_lum > surface_lum, "Elevated should be lighter than surface");
+        assert!(
+            elevated_lum > surface_lum,
+            "Elevated should be lighter than surface"
+        );
 
         // Primary should be visible on dark backgrounds (contrast >= 3:1)
         let primary_contrast = contrast_ratio(c.primary, c.background);
-        assert!(primary_contrast >= 3.0, "Primary/background contrast {primary_contrast:.1}");
+        assert!(
+            primary_contrast >= 3.0,
+            "Primary/background contrast {primary_contrast:.1}"
+        );
 
         // Hover overlay should be white-based for dark theme
-        assert!(c.hover_overlay.r > 0.5, "Dark theme hover overlay should be white-based");
-        assert!(c.press_overlay.r > 0.5, "Dark theme press overlay should be white-based");
+        assert!(
+            c.hover_overlay.r > 0.5,
+            "Dark theme hover overlay should be white-based"
+        );
+        assert!(
+            c.press_overlay.r > 0.5,
+            "Dark theme press overlay should be white-based"
+        );
     }
 
     #[test]
@@ -4485,10 +4612,16 @@ mod tests {
         let c = theme.colors();
 
         let text_bg = contrast_ratio(c.text, c.background);
-        assert!(text_bg >= 4.5, "Dark: text/background contrast {text_bg:.1} < 4.5");
+        assert!(
+            text_bg >= 4.5,
+            "Dark: text/background contrast {text_bg:.1} < 4.5"
+        );
 
         let text_surface = contrast_ratio(c.text, c.surface);
-        assert!(text_surface >= 4.5, "Dark: text/surface contrast {text_surface:.1} < 4.5");
+        assert!(
+            text_surface >= 4.5,
+            "Dark: text/surface contrast {text_surface:.1} < 4.5"
+        );
     }
 
     // =========================================================================
@@ -4513,7 +4646,10 @@ mod tests {
         let theme = ThemeContext::current_theme();
         // FrostedTheme has a light background
         let bg_lum = relative_luminance(theme.colors().background);
-        assert!(bg_lum > 0.5, "Default current_theme should be light (Frosted), got lum={bg_lum}");
+        assert!(
+            bg_lum > 0.5,
+            "Default current_theme should be light (Frosted), got lum={bg_lum}"
+        );
     }
 
     #[test]
@@ -4523,7 +4659,10 @@ mod tests {
 
         let theme = ThemeContext::current_theme();
         let bg_lum = relative_luminance(theme.colors().background);
-        assert!(bg_lum < 0.3, "After set_current(Obsidian), current_theme should be dark");
+        assert!(
+            bg_lum < 0.3,
+            "After set_current(Obsidian), current_theme should be dark"
+        );
 
         // Clean up so other tests aren't affected
         AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
@@ -4531,7 +4670,10 @@ mod tests {
 
     #[test]
     fn set_current_overrides_previous() {
-        ThemeContext::set_current(ThemeContext::new(ObsidianTheme::new(), ObsidianTheme::new()));
+        ThemeContext::set_current(ThemeContext::new(
+            ObsidianTheme::new(),
+            ObsidianTheme::new(),
+        ));
         ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()));
 
         let theme = ThemeContext::current_theme();
@@ -4551,7 +4693,10 @@ mod tests {
 
         let dark = ThemeContext::current_dark();
         let bg_lum = relative_luminance(dark.colors().background);
-        assert!(bg_lum < 0.3, "Default current_dark should be Obsidian, got lum={bg_lum}");
+        assert!(
+            bg_lum < 0.3,
+            "Default current_dark should be Obsidian, got lum={bg_lum}"
+        );
     }
 
     #[test]
@@ -4560,7 +4705,10 @@ mod tests {
 
         let light = ThemeContext::current_light();
         let bg_lum = relative_luminance(light.colors().background);
-        assert!(bg_lum > 0.5, "Default current_light should be Frosted, got lum={bg_lum}");
+        assert!(
+            bg_lum > 0.5,
+            "Default current_light should be Frosted, got lum={bg_lum}"
+        );
     }
 
     #[test]
@@ -4674,7 +4822,10 @@ mod tests {
     fn from_color_scheme_dark_activates_dark() {
         let ctx = ThemeContext::from_color_scheme(ColorScheme::Dark);
         let bg_lum = relative_luminance(ctx.get().colors().background);
-        assert!(bg_lum < 0.3, "from_color_scheme(Dark) should activate dark theme");
+        assert!(
+            bg_lum < 0.3,
+            "from_color_scheme(Dark) should activate dark theme"
+        );
 
         // But pair should still have both
         let light_lum = relative_luminance(ctx.light_theme().colors().background);

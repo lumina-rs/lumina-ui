@@ -74,7 +74,8 @@ struct ToggleThemeColors {
     // Dimensions from theme
     track_width: f32,
     track_height: f32,
-    knob_size: f32,
+    knob_width: f32,
+    knob_height: f32,
     knob_inset: f32,
     label_gap: f32,
     font_size: f32,
@@ -131,7 +132,8 @@ impl ToggleThemeColors {
             text_disabled: colors.text_secondary,
             track_width: tg.track_width,
             track_height: tg.track_height,
-            knob_size: tg.knob_size,
+            knob_width: tg.knob_width,
+            knob_height: tg.knob_height,
             knob_inset: tg.knob_inset,
             label_gap: tg.label_gap,
             font_size: tg.font_size,
@@ -213,7 +215,8 @@ impl Toggle {
         // Track dimensions (scaled by density)
         let tw = tc.track_width * density;
         let th = tc.track_height * density;
-        let ks = tc.knob_size * density;
+        let kw = tc.knob_width * density;
+        let kh = tc.knob_height * density;
         let inset = tc.knob_inset * density;
 
         // Track background color
@@ -231,7 +234,7 @@ impl Toggle {
 
         // Knob animation: always positioned at "off" in base style.
         // selected_style translates it to "on" position.
-        let delta_x = tw - ks - 2.0 * inset;
+        let delta_x = tw - kw - 2.0 * inset;
 
         // Knob color (dimmed when disabled)
         let knob_bg = if self.disabled {
@@ -240,13 +243,14 @@ impl Toggle {
             tc.knob_color
         };
 
-        // Build knob (absolute-positioned circle inside track)
-        let knob_cr = tc.knob_radius.unwrap_or(ks / 2.0);
+        // Build knob (absolute-positioned pill/oval inside track)
+        let knob_cr = tc.knob_radius.unwrap_or(kh / 2.0);
+        let knob_top = (th - kh) / 2.0;
         let mut knob_style = Style::new()
             .position(Position::Absolute)
-            .size(ks, ks)
+            .size(kw, kh)
             .left(inset)
-            .top(inset)
+            .top(knob_top)
             .corner_radius(knob_cr)
             .background(knob_bg)
             .pointer_events(false);
