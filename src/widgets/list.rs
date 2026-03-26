@@ -1423,6 +1423,55 @@ impl ScrollState {
         (self.horizontal.glow_start, self.horizontal.glow_end)
     }
 
+    /// Scrolls to an arbitrary vertical offset.
+    ///
+    /// When `animated` is true, uses spring physics for a smooth transition.
+    /// When false, the scroll is instant.
+    ///
+    /// The target is clamped to valid scroll bounds.
+    pub fn scroll_to(&mut self, y: f32, animated: bool) {
+        let max_scroll = (self.content_height - self.viewport_height).max(0.0);
+        let target = y.clamp(0.0, max_scroll);
+        if animated {
+            self.vertical.scroll_target = Some(target);
+        } else {
+            self.vertical.offset = target;
+            self.vertical.raw_offset = target;
+            self.vertical.velocity = 0.0;
+            self.vertical.clear_samples();
+            self.vertical.scroll_target = None;
+        }
+    }
+
+    /// Scrolls to an arbitrary horizontal offset.
+    ///
+    /// When `animated` is true, uses spring physics for a smooth transition.
+    /// When false, the scroll is instant.
+    ///
+    /// The target is clamped to valid scroll bounds.
+    pub fn scroll_to_x(&mut self, x: f32, animated: bool) {
+        let max_scroll = (self.content_width - self.viewport_width).max(0.0);
+        let target = x.clamp(0.0, max_scroll);
+        if animated {
+            self.horizontal.scroll_target = Some(target);
+        } else {
+            self.horizontal.offset = target;
+            self.horizontal.raw_offset = target;
+            self.horizontal.velocity = 0.0;
+            self.horizontal.clear_samples();
+            self.horizontal.scroll_target = None;
+        }
+    }
+
+    /// Scrolls to an arbitrary 2D offset.
+    ///
+    /// When `animated` is true, both axes animate with spring physics
+    /// independently. When false, both snap instantly.
+    pub fn scroll_to_xy(&mut self, x: f32, y: f32, animated: bool) {
+        self.scroll_to_x(x, animated);
+        self.scroll_to(y, animated);
+    }
+
     /// Scrolls to ensure an item is visible (instant).
     pub fn scroll_to_item(&mut self, index: usize, item_height: f32, viewport_height: f32) {
         self.scroll_to_item_ex(index, item_height, viewport_height, false);
@@ -1783,6 +1832,38 @@ impl ScrollController {
         let mut state = self.scroll.get();
         state.set_offset_x(clamped);
         self.scroll.set(state);
+    }
+
+    /// Scrolls to an arbitrary vertical offset, optionally with animation.
+    ///
+    /// When `animated` is true, uses spring physics for a smooth transition.
+    /// The target is clamped to valid scroll bounds.
+    pub fn scroll_to(&mut self, y: f32, animated: bool) {
+        let mut state = self.scroll.get();
+        state.scroll_to(y, animated);
+        self.scroll.set(state);
+        self.needs_rebuild = true;
+    }
+
+    /// Scrolls to an arbitrary horizontal offset, optionally with animation.
+    ///
+    /// When `animated` is true, uses spring physics for a smooth transition.
+    /// The target is clamped to valid scroll bounds.
+    pub fn scroll_to_x(&mut self, x: f32, animated: bool) {
+        let mut state = self.scroll.get();
+        state.scroll_to_x(x, animated);
+        self.scroll.set(state);
+        self.needs_rebuild = true;
+    }
+
+    /// Scrolls to an arbitrary 2D offset, optionally with animation.
+    ///
+    /// Both axes animate independently when `animated` is true.
+    pub fn scroll_to_xy(&mut self, x: f32, y: f32, animated: bool) {
+        let mut state = self.scroll.get();
+        state.scroll_to_xy(x, y, animated);
+        self.scroll.set(state);
+        self.needs_rebuild = true;
     }
 
     /// Returns true if currently scrolling (has velocity on any active axis).
@@ -2948,5 +3029,159 @@ mod tests {
             "Ended phase should trigger momentum, velocity={}",
             scroll.velocity()
         );
+    }
+
+    // ======================================================================
+    // scroll_to / scroll_to_x / scroll_to_xy
+    // ======================================================================
+
+    #[test]
+    fn scroll_to_instant_sets_offset() {
+        let mut scroll = ScrollState::new();
+        scroll.set_vertical_bounds(1000.0, 300.0);
+        scroll.scroll_to(200.0, false);
+        assert!((scroll.offset() - 200.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn scroll_to_x_instant_sets_offset() {
+        let mut scroll = ScrollState::new();
+        scroll.set_horizontal_bounds(1000.0, 300.0);
+        scroll.scroll_to_x(150.0, false);
+        assert!((scroll.offset_x() - 150.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn scroll_to_xy_instant_sets_both_offsets() {
+        let mut scroll = ScrollState::new();
+        scroll.set_bounds(1000.0, 300.0, 800.0, 200.0);
+        scroll.scroll_to_xy(100.0, 250.0, false);
+        assert!((scroll.offset_x() - 100.0).abs() < 0.1);
+        assert!((scroll.offset() - 250.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn scroll_to_instant_clamps_to_bounds() {
+        let mut scroll = ScrollState::new();
+        scroll.set_vertical_bounds(500.0, 300.0);
+        // max scroll = 500 - 300 = 200
+        scroll.scroll_to(999.0, false);
+        assert!((scroll.offset() - 200.0).abs() < 0.1);
+
+        scroll.scroll_to(-50.0, false);
+        assert!(scroll.offset().abs() < 0.1);
+    }
+
+    #[test]
+    fn scroll_to_x_instant_clamps_to_bounds() {
+        let mut scroll = ScrollState::new();
+        scroll.set_horizontal_bounds(400.0, 300.0);
+        // max scroll = 400 - 300 = 100
+        scroll.scroll_to_x(500.0, false);
+        assert!((scroll.offset_x() - 100.0).abs() < 0.1);
+
+        scroll.scroll_to_x(-10.0, false);
+        assert!(scroll.offset_x().abs() < 0.1);
+    }
+
+    #[test]
+    fn scroll_to_animated_sets_target() {
+        let mut scroll = ScrollState::new();
+        scroll.set_vertical_bounds(1000.0, 300.0);
+        scroll.scroll_to(400.0, true);
+        // Offset should NOT have moved yet — target is set for tick() to animate
+        assert!(scroll.offset().abs() < 0.1, "offset should still be 0 before tick");
+        assert!(scroll.vertical.scroll_target.is_some());
+        assert!((scroll.vertical.scroll_target.unwrap() - 400.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn scroll_to_animated_converges_after_ticks() {
+        let mut scroll = ScrollState::new();
+        scroll.set_vertical_bounds(1000.0, 300.0);
+        scroll.scroll_to(300.0, true);
+
+        // Simulate ~1 second of physics ticks at 60fps
+        for _ in 0..60 {
+            scroll.tick(1.0 / 60.0, 1000.0, 300.0, 0.998);
+        }
+
+        // Should have converged to target (within 1px)
+        assert!(
+            (scroll.offset() - 300.0).abs() < 1.0,
+            "Expected ~300, got {}",
+            scroll.offset()
+        );
+        // Target should be cleared after convergence
+        assert!(scroll.vertical.scroll_target.is_none());
+    }
+
+    #[test]
+    fn scroll_to_x_animated_converges_after_ticks() {
+        let mut scroll = ScrollState::new();
+        scroll.set_horizontal_bounds(1000.0, 300.0);
+        scroll.scroll_to_x(250.0, true);
+
+        // Simulate ~1 second of physics ticks at 60fps
+        for _ in 0..60 {
+            scroll.tick_horizontal(1.0 / 60.0, 1000.0, 300.0, 0.998);
+        }
+
+        assert!(
+            (scroll.offset_x() - 250.0).abs() < 1.0,
+            "Expected ~250, got {}",
+            scroll.offset_x()
+        );
+        assert!(scroll.horizontal.scroll_target.is_none());
+    }
+
+    #[test]
+    fn scroll_to_xy_animated_converges_both_axes() {
+        let mut scroll = ScrollState::new();
+        scroll.set_bounds(1000.0, 300.0, 800.0, 200.0);
+        scroll.scroll_to_xy(200.0, 350.0, true);
+
+        // Simulate ~1 second at 60fps using tick_2d
+        for _ in 0..60 {
+            scroll.tick_2d(1.0 / 60.0, 1000.0, 300.0, 800.0, 200.0, 0.998);
+        }
+
+        assert!(
+            (scroll.offset_x() - 200.0).abs() < 1.0,
+            "Expected x ~200, got {}",
+            scroll.offset_x()
+        );
+        assert!(
+            (scroll.offset() - 350.0).abs() < 1.0,
+            "Expected y ~350, got {}",
+            scroll.offset()
+        );
+    }
+
+    #[test]
+    fn scroll_to_animated_cancelled_by_user_input() {
+        let mut scroll = ScrollState::new();
+        scroll.set_vertical_bounds(1000.0, 300.0);
+        scroll.scroll_to(400.0, true);
+        assert!(scroll.vertical.scroll_target.is_some());
+
+        // User scrolls — should cancel the animation
+        scroll.apply_delta(10.0, false, ScrollPhase::Unknown);
+        assert!(scroll.vertical.scroll_target.is_none());
+    }
+
+    #[test]
+    fn scroll_to_instant_clears_velocity() {
+        let mut scroll = ScrollState::new();
+        scroll.set_vertical_bounds(1000.0, 300.0);
+
+        // Give it some velocity
+        scroll.apply_delta(50.0, false, ScrollPhase::Unknown);
+        assert!(scroll.velocity().abs() > 0.0 || scroll.offset() > 0.0);
+
+        // Instant scroll_to should zero velocity
+        scroll.scroll_to(100.0, false);
+        assert!(scroll.velocity().abs() < 0.1);
+        assert!((scroll.offset() - 100.0).abs() < 0.1);
     }
 }

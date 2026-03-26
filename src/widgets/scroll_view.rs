@@ -35,7 +35,7 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, EventResult, Key, KeyEvent, Overflow, Position, Signal, Style, View};
+use lumina::{AlignItems, Color, Event, EventResult, FilterResult, Key, KeyEvent, Overflow, Position, Signal, Style, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -83,6 +83,8 @@ pub struct ScrollViewBuilder {
     /// on the scroll state. The caller is responsible for setting bounds
     /// externally (e.g., in an after_layout callback).
     external_bounds: bool,
+    /// Optional event filter applied to the scroll viewport.
+    event_filter: Option<Box<dyn for<'a> Fn(&Event<'a>) -> FilterResult>>,
 }
 
 impl ScrollViewBuilder {
@@ -104,6 +106,7 @@ impl ScrollViewBuilder {
             glow_color: DEFAULT_GLOW_COLOR,
             key_prefix: None,
             external_bounds: false,
+            event_filter: None,
         }
     }
 
@@ -191,6 +194,16 @@ impl ScrollViewBuilder {
     /// the viewport key.
     pub fn external_bounds(mut self) -> Self {
         self.external_bounds = true;
+        self
+    }
+
+    /// Sets an event filter on the scroll viewport.
+    ///
+    /// The filter runs before any built-in handler (scroll, keyboard).
+    /// Return [`FilterResult::Consume`] to prevent the built-in handler
+    /// from processing the event.
+    pub fn event_filter<F: for<'a> Fn(&Event<'a>) -> FilterResult + 'static>(mut self, filter: F) -> Self {
+        self.event_filter = Some(Box::new(filter));
         self
     }
 
@@ -487,6 +500,11 @@ impl ScrollViewBuilder {
         #[cfg(feature = "a11y")]
         {
             outer = outer.role(Role::Group).label("Scrollable region");
+        }
+
+        // Apply event filter if provided
+        if let Some(filter) = self.event_filter {
+            outer = outer.event_filter(move |event| filter(event));
         }
 
         // Add glow overlays for Glow overscroll mode
