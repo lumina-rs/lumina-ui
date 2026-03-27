@@ -137,6 +137,8 @@ Key rules:
 3. **Use `on_click` for discrete actions, `on_pointer_down` for drag/capture.** Buttons, tabs, menu items, and toggles use `on_click` (fires on release, supports press-drag-cancel, works with keyboard). `on_pointer_down` is for drag initiation and press-and-hold only.
 4. **Size to content class, not container.** Number inputs, date fields, and other bounded-content controls should have a sensible default width. A number showing "8" shouldn't stretch to 400 pixels. The parent layout constrains overall width; the control sizes to its data.
 
+See `docs/UX_PATTERNS.md` for the full guide on interaction models, save semantics, widget selection, keyboard navigation, accessibility, and form layout.
+
 ### Completion Criteria
 
 A widget is **not complete** until:
