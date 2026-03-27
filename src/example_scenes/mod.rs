@@ -32,6 +32,7 @@ pub mod select_demo;
 pub mod form_demo;
 pub mod drag_demo;
 pub mod widgets_demo;
+pub mod tree_demo;
 
 // Re-export key types used by examples
 pub use drag_demo::CardPayload;
@@ -118,6 +119,16 @@ pub fn drag_demo() -> View {
     drag_demo::scene(false, &slots, &drag_pos, &last_source)
 }
 
+/// Tree demo with light theme defaults.
+pub fn tree_demo() -> View {
+    let nodes = tree_demo::generate_file_tree(3, 5);
+    let expanded = Signal::new(tree_demo::default_expanded(&nodes));
+    let selected: Signal<Option<u64>> = Signal::new(None);
+    let visible = tree_demo::count_visible(&nodes, &expanded.get());
+    let scroll = crate::ScrollController::new(500.0, visible as f32 * 44.0);
+    tree_demo::scene(false, &nodes, &expanded, &selected, &scroll)
+}
+
 /// Widgets demo with Frosted theme, first tab.
 pub fn widgets_demo() -> View {
     let state = WidgetsDemoState::new();
@@ -138,5 +149,6 @@ pub fn all_scenes() -> Vec<(&'static str, fn() -> View, u32, u32)> {
         ("form_demo", form_demo, 640, 820),
         ("drag_demo", drag_demo, 740, 420),
         ("widgets_demo", widgets_demo, 900, 700),
+        ("tree_demo", tree_demo, 700, 750),
     ]
 }

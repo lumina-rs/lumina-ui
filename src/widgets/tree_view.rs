@@ -3,6 +3,10 @@
 //! Provides a `tree_view()` function that renders a collapsible tree
 //! of items with indentation, expand/collapse toggles, and selection.
 //!
+//! Supports **virtualization** for large trees: when `viewport_height()` is set,
+//! only visible rows are rendered. A tree with 10,000 expanded nodes but 30
+//! visible creates only 30 Views.
+//!
 //! # Example
 //!
 //! ```ignore
@@ -23,17 +27,40 @@
 //!     label(&node.label).build()
 //! }).build();
 //! ```
+//!
+//! # Virtualized Example
+//!
+//! ```ignore
+//! use lumina_ui::widgets::{tree_view, TreeNode, ScrollState};
+//! use lumina::Signal;
+//!
+//! let scroll = Signal::new(ScrollState::new());
+//!
+//! let view = tree_view(&nodes, |data, _depth| {
+//!     label(data).build()
+//! })
+//! .viewport_height(400.0)
+//! .scroll(&scroll)
+//! .build();
+//! ```
 
 use std::collections::HashSet;
+use std::ops::Range;
 
-use lumina::{AlignItems, Color, CursorStyle, Signal, Style, StyleOverride, Transition, View};
+use lumina::{
+    AlignItems, Color, CursorStyle, EventResult, Overflow, Position, Signal, Style, StyleOverride,
+    Transition, View,
+};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
-use crate::theme::{Theme, ThemeContext};
+use crate::theme::{ScrollOverscroll, Theme, ThemeContext};
 use crate::widgets::icon::{icon, IconSource};
+use crate::widgets::list::{
+    scrollbar_view, ScrollbarConfig, ScrollbarState, ScrollController, ScrollState,
+};
 
 // =============================================================================
 // Tree Data Types
@@ -129,10 +156,63 @@ impl TreeThemeColors {
 }
 
 // =============================================================================
+// Flattened Node Metadata (for virtualization)
+// =============================================================================
+
+/// Lightweight metadata for a flattened tree node.
+/// Holds an index into the original node list rather than cloning data.
+struct FlatNode {
+    /// Index path to locate the node in the tree (avoids cloning).
+    node_id: u64,
+    depth: usize,
+    is_expanded: bool,
+    has_children: bool,
+}
+
+/// Flattens expanded nodes into a linear metadata list.
+/// O(expanded nodes), no View allocation.
+fn flatten_metadata<T: Clone>(
+    nodes: &[TreeNode<T>],
+    depth: usize,
+    expanded: &HashSet<u64>,
+    out: &mut Vec<FlatNode>,
+) {
+    for node in nodes {
+        let has_children = node.has_children();
+        let is_expanded = expanded.contains(&node.id);
+        out.push(FlatNode {
+            node_id: node.id,
+            depth,
+            is_expanded,
+            has_children,
+        });
+        if has_children && is_expanded {
+            flatten_metadata(&node.children, depth + 1, expanded, out);
+        }
+    }
+}
+
+/// Finds a node by ID in the tree. Returns a reference to the node.
+fn find_node<'a, T: Clone>(nodes: &'a [TreeNode<T>], id: u64) -> Option<&'a TreeNode<T>> {
+    for node in nodes {
+        if node.id == id {
+            return Some(node);
+        }
+        if let Some(found) = find_node(&node.children, id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+// =============================================================================
 // Tree View Builder
 // =============================================================================
 
 /// A tree view builder that creates a `View` when finalized.
+///
+/// When `viewport_height` is set, the tree uses **virtualization**: only visible
+/// rows are rendered, enabling efficient display of trees with thousands of nodes.
 pub struct TreeView<T: Clone, F: Fn(&T, usize) -> View> {
     nodes: Vec<TreeNode<T>>,
     render_fn: F,
@@ -145,6 +225,13 @@ pub struct TreeView<T: Clone, F: Fn(&T, usize) -> View> {
     on_select: Option<Box<dyn Fn(u64) + 'static>>,
     colors: Option<TreeThemeColors>,
     widget_icons: Option<WidgetIcons>,
+
+    // Virtualization fields
+    viewport_height: Option<f32>,
+    scroll: Option<Signal<ScrollState>>,
+    scrollbar: Option<Signal<ScrollbarState>>,
+    scrollbar_config: ScrollbarConfig,
+    show_scrollbar: bool,
 }
 
 impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
@@ -164,6 +251,12 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             on_select: None,
             colors: None,
             widget_icons: None,
+
+            viewport_height: None,
+            scroll: None,
+            scrollbar: None,
+            scrollbar_config: ScrollbarConfig::default(),
+            show_scrollbar: true,
         }
     }
 
@@ -235,9 +328,9 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
     /// tree_view(&nodes, render_fn)
     ///     .node_icon(|_data, has_children| {
     ///         if has_children {
-    ///             Some(IconSource::glyph('\u{1F4C1}')) // 📁
+    ///             Some(IconSource::glyph('\u{1F4C1}')) // folder
     ///         } else {
-    ///             Some(IconSource::glyph('\u{1F4C4}')) // 📄
+    ///             Some(IconSource::glyph('\u{1F4C4}')) // document
     ///         }
     ///     })
     ///     .build();
@@ -253,14 +346,71 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         self
     }
 
+    /// Sets the viewport height, enabling virtualization.
+    ///
+    /// When set, only rows visible within this height are rendered.
+    /// A tree with 10,000 expanded nodes but viewport for 30 rows
+    /// creates only ~30 Views instead of 10,000.
+    pub fn viewport_height(mut self, height: f32) -> Self {
+        self.viewport_height = Some(height);
+        self
+    }
+
+    /// Sets the scroll state signal for virtualized scrolling.
+    ///
+    /// Required for interactive scrolling when `viewport_height` is set.
+    /// The signal drives momentum physics and scroll offset.
+    pub fn scroll(mut self, state: &Signal<ScrollState>) -> Self {
+        self.scroll = Some(state.clone());
+        self
+    }
+
+    /// Sets the scrollbar state signal for scrollbar visibility animation.
+    pub fn scrollbar(mut self, state: &Signal<ScrollbarState>) -> Self {
+        self.scrollbar = Some(state.clone());
+        self
+    }
+
+    /// Sets the scrollbar configuration.
+    pub fn scrollbar_config(mut self, config: ScrollbarConfig) -> Self {
+        self.scrollbar_config = config;
+        self
+    }
+
+    /// Hides the scrollbar.
+    pub fn hide_scrollbar(mut self) -> Self {
+        self.show_scrollbar = false;
+        self
+    }
+
+    /// Configures scrolling from a [`ScrollController`].
+    ///
+    /// This sets viewport height, scroll state, and scrollbar signals from
+    /// the controller in one call — the same pattern as `list_view().controller()`.
+    pub fn controller(mut self, controller: &ScrollController) -> Self {
+        self.viewport_height = Some(controller.viewport_height());
+        self.scroll = Some(controller.scroll_signal().clone());
+        self.scrollbar = Some(controller.scrollbar_signal().clone());
+        self
+    }
+
     /// Builds the tree view `View`.
-    pub fn build(self) -> View {
+    pub fn build(mut self) -> View {
         let default_theme = ThemeContext::current_theme();
-        let colors = self.colors.unwrap_or_else(||
+        let colors = self.colors.take().unwrap_or_else(||
             TreeThemeColors::from_theme(&*default_theme)
         );
-        let widget_icons = self.widget_icons.or_else(|| default_theme.widget_icons());
+        let widget_icons = self.widget_icons.take().or_else(|| default_theme.widget_icons());
 
+        if self.viewport_height.is_some() {
+            self.build_virtualized(colors, widget_icons)
+        } else {
+            self.build_non_virtualized(colors, widget_icons)
+        }
+    }
+
+    /// Non-virtualized path: renders all expanded rows (original behavior).
+    fn build_non_virtualized(self, colors: TreeThemeColors, widget_icons: Option<WidgetIcons>) -> View {
         let expanded_signal = self.expanded_signal;
         let on_select: Option<std::rc::Rc<dyn Fn(u64)>> =
             self.on_select.map(|f| std::rc::Rc::from(f));
@@ -298,6 +448,181 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         let container = View::new()
             .style(container_style)
             .children(rows);
+
+        container
+    }
+
+    /// Virtualized path: only renders rows visible in the viewport.
+    fn build_virtualized(self, colors: TreeThemeColors, widget_icons: Option<WidgetIcons>) -> View {
+        let viewport_height = self.viewport_height.unwrap_or(300.0);
+        let item_height = colors.item_height;
+
+        // Phase 1: Flatten expanded nodes into lightweight metadata
+        let mut flat: Vec<FlatNode> = Vec::new();
+        flatten_metadata(&self.nodes, 0, &self.expanded, &mut flat);
+        let total_expanded = flat.len();
+
+        // Phase 2: Compute visible range
+        let scroll_offset = self.scroll.as_ref()
+            .map(|s| s.get().offset())
+            .unwrap_or(0.0);
+        let visible = visible_range(scroll_offset, item_height, viewport_height, total_expanded);
+
+        tracing::debug!(
+            total_expanded = total_expanded,
+            visible = visible.end - visible.start,
+            first_visible = visible.start,
+            "tree view virtualization"
+        );
+
+        // Phase 3: Build Views only for visible rows
+        let expanded_signal = self.expanded_signal;
+        let on_select: Option<std::rc::Rc<dyn Fn(u64)>> =
+            self.on_select.map(|f| std::rc::Rc::from(f));
+        let label_fn: Option<std::rc::Rc<dyn Fn(&T) -> String>> =
+            self.label_fn.map(|f| std::rc::Rc::from(f));
+        let icon_fn: Option<std::rc::Rc<dyn Fn(&T, bool) -> Option<IconSource>>> =
+            self.icon_fn.map(|f| std::rc::Rc::from(f));
+
+        let items: Vec<View> = flat[visible.clone()].iter().enumerate().map(|(vi, flat_node)| {
+            let global_index = visible.start + vi;
+            let y_offset = global_index as f32 * item_height - scroll_offset;
+
+            // Look up the actual node data
+            let node = find_node(&self.nodes, flat_node.node_id)
+                .expect("FlatNode ID must exist in tree");
+
+            let is_selected = self.selected == Some(flat_node.node_id);
+            let is_highlighted = self.highlighted == Some(flat_node.node_id) && !is_selected;
+
+            let mut row = Self::build_row(
+                node,
+                flat_node.depth,
+                is_selected,
+                is_highlighted,
+                flat_node.is_expanded,
+                flat_node.has_children,
+                &colors,
+                &self.render_fn,
+                &label_fn,
+                &icon_fn,
+                &expanded_signal,
+                &on_select,
+                widget_icons,
+            );
+
+            // Override style to use absolute positioning
+            row = row
+                .key(format!("tree-{}", flat_node.node_id))
+                .with_style(|s| {
+                    s.position(Position::Absolute)
+                        .top(y_offset)
+                        .left(0.0)
+                        .right(0.0)
+                });
+
+            row
+        }).collect();
+
+        // Phase 4: Build scroll container
+        let content_height = total_expanded as f32 * item_height;
+
+        // Scrollbar space
+        let scrollbar_space = if self.show_scrollbar {
+            self.scrollbar_config.width + self.scrollbar_config.padding * 2.0
+        } else {
+            0.0
+        };
+
+        // Inner container holds absolutely-positioned visible items
+        let inner = View::new()
+            .style(
+                Style::new()
+                    .position(Position::Relative)
+                    .width_percent(100.0)
+                    .height(viewport_height),
+            )
+            .children(items);
+
+        // Scroll viewport — clips to viewport bounds
+        let outer_style = Style::new()
+            .position(Position::Absolute)
+            .left(0.0)
+            .right(scrollbar_space)
+            .height(viewport_height)
+            .overflow(Overflow::Hidden);
+
+        let mut scroll_viewport = View::new()
+            .key("tree-scroll-viewport")
+            .style(outer_style)
+            .child(inner);
+
+        // Wire scroll handler
+        if let Some(ref scroll_sig) = self.scroll {
+            // Ensure scroll state has correct bounds and clamped overscroll
+            {
+                let mut state = scroll_sig.get();
+                state.set_overscroll_mode(ScrollOverscroll::Clamp);
+                state.set_vertical_bounds(content_height, viewport_height);
+                scroll_sig.set(state);
+            }
+
+            let sig = scroll_sig.clone();
+            scroll_viewport = scroll_viewport.on_scroll(move |event| {
+                let mut state = sig.get();
+                state.set_vertical_bounds(content_height, viewport_height);
+                state.apply_delta(-event.delta_y, event.precise, event.phase);
+                sig.set(state);
+                EventResult::Consume
+            });
+        }
+
+        // Scrollbar
+        let scrollbar_opacity = self.scrollbar
+            .as_ref()
+            .map(|s| s.get().opacity)
+            .unwrap_or(1.0);
+        let scrollbar_hovered = self.scrollbar
+            .as_ref()
+            .map(|s| s.get().hovered)
+            .unwrap_or(false);
+
+        let scrollbar = if self.show_scrollbar && content_height > viewport_height {
+            scrollbar_view(
+                scroll_offset,
+                content_height,
+                viewport_height,
+                scrollbar_opacity,
+                scrollbar_hovered,
+                &self.scrollbar_config,
+                self.scroll.clone(),
+                self.scrollbar.clone(),
+            )
+        } else {
+            None
+        };
+
+        // Wrapper with relative positioning context
+        let mut wrapper_children = vec![scroll_viewport];
+        if let Some(sb) = scrollbar {
+            wrapper_children.push(sb);
+        }
+
+        let wrapper = View::new()
+            .key("tree-scroll-container")
+            .style(
+                Style::new()
+                    .width_percent(100.0)
+                    .height(viewport_height)
+                    .position(Position::Relative),
+            )
+            .children(wrapper_children);
+
+        #[cfg(feature = "a11y")]
+        let container = wrapper.role(Role::Tree);
+
+        #[cfg(not(feature = "a11y"))]
+        let container = wrapper;
 
         container
     }
@@ -481,6 +806,28 @@ impl<T: Clone, F: Fn(&T, usize) -> View> From<TreeView<T, F>> for View {
 }
 
 // =============================================================================
+// Visible Range Calculation
+// =============================================================================
+
+/// Computes the range of flattened indices visible in the viewport.
+/// Same formula as list.rs / table.rs.
+fn visible_range(
+    scroll_offset: f32,
+    item_height: f32,
+    viewport_height: f32,
+    total_items: usize,
+) -> Range<usize> {
+    if total_items == 0 || item_height <= 0.0 {
+        return 0..0;
+    }
+    let start = (scroll_offset / item_height).floor().max(0.0) as usize;
+    let end_y = scroll_offset + viewport_height;
+    let end = ((end_y / item_height).ceil() as usize).min(total_items);
+    let start = start.min(end);
+    start..end
+}
+
+// =============================================================================
 // Public API
 // =============================================================================
 
@@ -489,22 +836,20 @@ impl<T: Clone, F: Fn(&T, usize) -> View> From<TreeView<T, F>> for View {
 /// The render function receives the node data and depth level,
 /// returning a `View` for the node's content area.
 ///
-/// # Example
+/// For virtualization, chain `.viewport_height()` and `.scroll()`:
 ///
 /// ```ignore
-/// use lumina_ui::widgets::{tree_view, TreeNode};
-/// use lumina_ui::layout::label;
+/// use lumina_ui::widgets::{tree_view, TreeNode, ScrollState};
+/// use lumina::Signal;
 ///
-/// let nodes = vec![
-///     TreeNode::new(0, "Root".to_string())
-///         .children(vec![
-///             TreeNode::leaf(1, "Child".to_string()),
-///         ]),
-/// ];
+/// let scroll = Signal::new(ScrollState::new());
 ///
 /// let view = tree_view(&nodes, |data, _depth| {
 ///     label(data).build()
-/// }).build();
+/// })
+/// .viewport_height(400.0)
+/// .scroll(&scroll)
+/// .build();
 /// ```
 pub fn tree_view<T: Clone, F: Fn(&T, usize) -> View>(
     nodes: &[TreeNode<T>],
@@ -536,6 +881,8 @@ mod tests {
     fn render_label(data: &String, _depth: usize) -> View {
         View::new().text(data).text_color(Color::BLACK)
     }
+
+    // --- Existing tests (non-virtualized path) ---
 
     #[test]
     fn tree_creates_view() {
@@ -634,5 +981,212 @@ mod tests {
             })
             .build();
         let _ = view.id();
+    }
+
+    // --- Visible range calculation tests ---
+
+    #[test]
+    fn visible_range_empty() {
+        assert_eq!(visible_range(0.0, 30.0, 300.0, 0), 0..0);
+    }
+
+    #[test]
+    fn visible_range_zero_height() {
+        assert_eq!(visible_range(0.0, 0.0, 300.0, 100), 0..0);
+    }
+
+    #[test]
+    fn visible_range_at_top() {
+        // 300px viewport / 30px items = 10 visible items
+        assert_eq!(visible_range(0.0, 30.0, 300.0, 100), 0..10);
+    }
+
+    #[test]
+    fn visible_range_scrolled() {
+        // Scrolled 60px down: first visible = floor(60/30) = 2
+        // end_y = 60 + 300 = 360, last = ceil(360/30) = 12
+        assert_eq!(visible_range(60.0, 30.0, 300.0, 100), 2..12);
+    }
+
+    #[test]
+    fn visible_range_partial_item() {
+        // Scrolled 15px: partial first item visible
+        // first = floor(15/30) = 0, end_y = 315, last = ceil(315/30) = 11
+        assert_eq!(visible_range(15.0, 30.0, 300.0, 100), 0..11);
+    }
+
+    #[test]
+    fn visible_range_near_end() {
+        // 100 items, scrolled near end
+        // first = floor(2850/30) = 95, end_y = 2850 + 300 = 3150, last = ceil(3150/30) = 105 → clamped to 100
+        assert_eq!(visible_range(2850.0, 30.0, 300.0, 100), 95..100);
+    }
+
+    #[test]
+    fn visible_range_fewer_items_than_viewport() {
+        // Only 3 items, viewport could fit 10
+        assert_eq!(visible_range(0.0, 30.0, 300.0, 3), 0..3);
+    }
+
+    #[test]
+    fn visible_range_single_item() {
+        assert_eq!(visible_range(0.0, 30.0, 300.0, 1), 0..1);
+    }
+
+    #[test]
+    fn visible_range_exact_boundary() {
+        // Scrolled exactly to item 5 boundary
+        assert_eq!(visible_range(150.0, 30.0, 300.0, 100), 5..15);
+    }
+
+    // --- Flatten metadata tests ---
+
+    #[test]
+    fn flatten_metadata_all_expanded() {
+        let nodes = sample_tree();
+        let mut expanded = HashSet::new();
+        expanded.insert(0);
+        expanded.insert(2);
+
+        let mut flat = Vec::new();
+        flatten_metadata(&nodes, 0, &expanded, &mut flat);
+
+        // Root (expanded), Child A, Child B (expanded), Grandchild
+        assert_eq!(flat.len(), 4);
+        assert_eq!(flat[0].node_id, 0);
+        assert_eq!(flat[0].depth, 0);
+        assert!(flat[0].has_children);
+        assert!(flat[0].is_expanded);
+
+        assert_eq!(flat[1].node_id, 1);
+        assert_eq!(flat[1].depth, 1);
+        assert!(!flat[1].has_children);
+
+        assert_eq!(flat[2].node_id, 2);
+        assert_eq!(flat[2].depth, 1);
+        assert!(flat[2].has_children);
+        assert!(flat[2].is_expanded);
+
+        assert_eq!(flat[3].node_id, 3);
+        assert_eq!(flat[3].depth, 2);
+    }
+
+    #[test]
+    fn flatten_metadata_partially_expanded() {
+        let nodes = sample_tree();
+        let mut expanded = HashSet::new();
+        expanded.insert(0); // Only root expanded
+
+        let mut flat = Vec::new();
+        flatten_metadata(&nodes, 0, &expanded, &mut flat);
+
+        // Root (expanded), Child A, Child B (collapsed — grandchild not shown)
+        assert_eq!(flat.len(), 3);
+        assert_eq!(flat[0].node_id, 0);
+        assert_eq!(flat[1].node_id, 1);
+        assert_eq!(flat[2].node_id, 2);
+        assert!(!flat[2].is_expanded);
+    }
+
+    #[test]
+    fn flatten_metadata_nothing_expanded() {
+        let nodes = sample_tree();
+        let expanded = HashSet::new();
+
+        let mut flat = Vec::new();
+        flatten_metadata(&nodes, 0, &expanded, &mut flat);
+
+        // Only root visible (collapsed)
+        assert_eq!(flat.len(), 1);
+        assert_eq!(flat[0].node_id, 0);
+        assert!(!flat[0].is_expanded);
+    }
+
+    #[test]
+    fn flatten_metadata_empty_tree() {
+        let nodes: Vec<TreeNode<String>> = vec![];
+        let expanded = HashSet::new();
+
+        let mut flat = Vec::new();
+        flatten_metadata(&nodes, 0, &expanded, &mut flat);
+        assert!(flat.is_empty());
+    }
+
+    // --- Virtualized build tests ---
+
+    #[test]
+    fn tree_virtualized_builds() {
+        let nodes = sample_tree();
+        let scroll = Signal::new(ScrollState::new());
+        let view = tree_view(&nodes, render_label)
+            .viewport_height(300.0)
+            .scroll(&scroll)
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn tree_virtualized_empty() {
+        let nodes: Vec<TreeNode<String>> = vec![];
+        let scroll = Signal::new(ScrollState::new());
+        let view = tree_view(&nodes, render_label)
+            .viewport_height(300.0)
+            .scroll(&scroll)
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn tree_virtualized_with_selection() {
+        let nodes = sample_tree();
+        let scroll = Signal::new(ScrollState::new());
+        let view = tree_view(&nodes, render_label)
+            .viewport_height(300.0)
+            .scroll(&scroll)
+            .selected(1)
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn tree_virtualized_dark() {
+        let nodes = sample_tree();
+        let scroll = Signal::new(ScrollState::new());
+        let view = tree_view(&nodes, render_label)
+            .viewport_height(300.0)
+            .scroll(&scroll)
+            .dark()
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn tree_virtualized_no_scrollbar() {
+        let nodes = sample_tree();
+        let scroll = Signal::new(ScrollState::new());
+        let view = tree_view(&nodes, render_label)
+            .viewport_height(300.0)
+            .scroll(&scroll)
+            .hide_scrollbar()
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn tree_virtualized_without_scroll_signal() {
+        // viewport_height without a scroll signal — static view, no scrolling
+        let nodes = sample_tree();
+        let view = tree_view(&nodes, render_label)
+            .viewport_height(300.0)
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn find_node_works() {
+        let nodes = sample_tree();
+        assert_eq!(find_node(&nodes, 0).unwrap().id, 0);
+        assert_eq!(find_node(&nodes, 3).unwrap().id, 3);
+        assert!(find_node(&nodes, 99).is_none());
     }
 }
