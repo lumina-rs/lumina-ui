@@ -1,0 +1,731 @@
+//! Theme Platform Abstractions — Verification Demo
+//!
+//! Demonstrates every variant of every theme platform abstraction from
+//! `THEME_PLATFORM_PLAN.md`. Use this to visually confirm that all 29
+//! theme properties are correctly wired end-to-end.
+//!
+//! # Running
+//!
+//! ```bash
+//! cargo run --example theme_verification
+//! ```
+//!
+//! Press D to cycle themes (Default → Frosted → Obsidian).
+//! Press Q/Escape to quit.
+
+use lumina::{AlignItems, FlexDirection, Key, Shortcut, Signal, Style, View};
+
+use lumina_ui::layout::{divider, hstack, label, section, vstack};
+use lumina_ui::theme::DefaultTheme;
+use lumina_ui::{
+    button, confirm_dialog, panel, scroll_view, text_input, ButtonOrder, ButtonVariant,
+    ControlShape, Density, ElevationStyle, FocusIndicatorStyle, FrostedTheme, InteractionFeedback,
+    MotionProfile, ObsidianTheme, ScrollOverscroll, SeparatorStyle, TextFieldState,
+    TextFieldVariant, ThemeContext,
+};
+
+/// Persistent state for widgets that need it across rebuilds.
+struct DemoState {
+    theme_index: Signal<usize>,
+    tf_outlined: TextFieldState,
+    tf_underlined: TextFieldState,
+    tf_filled: TextFieldState,
+}
+
+impl DemoState {
+    fn new() -> Self {
+        Self {
+            theme_index: Signal::new(0),
+            tf_outlined: TextFieldState::new("Outlined"),
+            tf_underlined: TextFieldState::new("Underlined"),
+            tf_filled: TextFieldState::new("Filled"),
+        }
+    }
+}
+
+fn main() {
+    let state = DemoState::new();
+
+    println!("Theme Platform Abstractions — Verification Demo");
+    println!("================================================");
+    println!();
+    println!("  D: Cycle themes (Default → Frosted → Obsidian)");
+    println!("  Q/Escape: Quit");
+
+    lumina_ui::app("Theme Verification")
+        .size(1100, 900)
+        .min_size(900, 600)
+        .scroll(true)
+        .shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
+            std::process::exit(0)
+        })
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", || {
+            std::process::exit(0)
+        })
+        .shortcut(Shortcut::key_only(Key::D), "Cycle Theme", {
+            let ti = state.theme_index.clone();
+            move || {
+                ti.update(|i| *i = (*i + 1) % 3);
+            }
+        })
+        .build(move |_cx| {
+            let idx = state.theme_index.get();
+            let ctx = match idx {
+                1 => ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()),
+                2 => ThemeContext::new(ObsidianTheme::new(), FrostedTheme::new()),
+                _ => ThemeContext::new(DefaultTheme::new(), DefaultTheme::dark()),
+            };
+            ThemeContext::set_current(ctx);
+
+            scene(&state)
+        })
+        .run();
+}
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+/// Creates a modified DefaultTheme with a specific platform abstraction override.
+/// The base inherits light/dark from the ambient theme's color scheme.
+fn themed(f: impl FnOnce(&mut DefaultTheme)) -> DefaultTheme {
+    let theme = ThemeContext::current_theme();
+    let bg_lum = 0.2126 * theme.colors().background.r
+        + 0.7152 * theme.colors().background.g
+        + 0.0722 * theme.colors().background.b;
+    let mut t = if bg_lum < 0.5 {
+        DefaultTheme::dark()
+    } else {
+        DefaultTheme::new()
+    };
+    f(&mut t);
+    t
+}
+
+/// Wraps a widget with a small caption label above it.
+fn labeled_widget(caption: &str, widget: View) -> View {
+    vstack([
+        label(caption)
+            .font_size(11.0)
+            .color(ThemeContext::current_theme().colors().text_tertiary)
+            .build(),
+        widget,
+    ])
+    .gap(4.0)
+    .build()
+}
+
+// =============================================================================
+// Scene
+// =============================================================================
+
+/// Top-level scene — the AppBuilder handles scrolling via .scroll(true).
+fn scene(state: &DemoState) -> View {
+    vstack([
+        label("Theme Platform Abstractions").title().build(),
+        label("Verification demo — every variant of every abstraction. Press D to cycle themes.")
+            .caption()
+            .build(),
+        divider().build(),
+        interaction_feedback_section(),
+        divider().build(),
+        control_shape_section(),
+        divider().build(),
+        elevation_style_section(),
+        divider().build(),
+        text_field_variant_section(state),
+        divider().build(),
+        focus_indicator_section(),
+        divider().build(),
+        gradient_strength_section(),
+        divider().build(),
+        density_section(),
+        divider().build(),
+        button_order_section(),
+        divider().build(),
+        separator_style_section(),
+        divider().build(),
+        type_scale_section(),
+        divider().build(),
+        motion_profile_section(),
+        divider().build(),
+        scroll_overscroll_section(),
+        divider().build(),
+        highlight_inset_section(),
+        // Bottom padding
+        View::new().style(Style::new().height(40.0)),
+    ])
+    .gap(16.0)
+    .padding(32.0)
+    .build()
+}
+
+// =============================================================================
+// Section: InteractionFeedback
+// =============================================================================
+
+fn interaction_feedback_section() -> View {
+    let tint = themed(|t| t.interaction_feedback = InteractionFeedback::Tint);
+    let scale = themed(|t| t.interaction_feedback = InteractionFeedback::Scale { factor: 0.95 });
+    let ripple = themed(|t| t.interaction_feedback = InteractionFeedback::Ripple);
+    let reveal = themed(|t| t.interaction_feedback = InteractionFeedback::Reveal);
+    let none = themed(|t| t.interaction_feedback = InteractionFeedback::None);
+
+    vstack([
+        section("InteractionFeedback").build(),
+        label("Hover and click each button — Tint darkens, Scale shrinks, Ripple splashes, Reveal glows, None is inert.")
+            .caption()
+            .build(),
+        hstack([
+            labeled_widget("Tint (default)", button("Tint").theme(&tint).build()),
+            labeled_widget("Scale (0.95)", button("Scale").theme(&scale).build()),
+            labeled_widget("Ripple", button("Ripple").theme(&ripple).build()),
+            labeled_widget("Reveal", button("Reveal").theme(&reveal).build()),
+            labeled_widget("None", button("None").theme(&none).build()),
+        ])
+        .gap(16.0)
+        .build(),
+    ])
+    .gap(8.0)
+    .build()
+}
+
+// =============================================================================
+// Section: ControlShape
+// =============================================================================
+
+fn control_shape_section() -> View {
+    let rounded = themed(|t| t.control_shape = ControlShape::Rounded { radius: 8.0 });
+    let pill = themed(|t| t.control_shape = ControlShape::Pill);
+    let sharp = themed(|t| t.control_shape = ControlShape::Sharp);
+    let squircle = themed(|t| t.control_shape = ControlShape::Squircle { radius: 8.0 });
+
+    vstack([
+        section("ControlShape").build(),
+        hstack([
+            labeled_widget("Rounded (8px)", button("Rounded").theme(&rounded).build()),
+            labeled_widget("Pill", button("Pill").theme(&pill).build()),
+            labeled_widget("Sharp", button("Sharp").theme(&sharp).build()),
+            labeled_widget("Squircle", button("Squircle").theme(&squircle).build()),
+        ])
+        .gap(16.0)
+        .build(),
+    ])
+    .gap(8.0)
+    .build()
+}
+
+// =============================================================================
+// Section: ElevationStyle
+// =============================================================================
+
+fn elevation_style_section() -> View {
+    let shadow = themed(|t| t.elevation_style = ElevationStyle::Shadow);
+    let tonal = themed(|t| t.elevation_style = ElevationStyle::Tonal);
+    let blur = themed(|t| t.elevation_style = ElevationStyle::Blur);
+    let flat = themed(|t| t.elevation_style = ElevationStyle::Flat);
+
+    let text_color = ThemeContext::current_theme().colors().text;
+    let panel_content = |text: &str| -> Vec<View> {
+        vec![View::new().text(text).font_size(13.0).text_color(text_color)]
+    };
+
+    vstack([
+        section("ElevationStyle").build(),
+        hstack([
+            labeled_widget("Shadow", panel().theme(&shadow).build(panel_content("Shadow"))),
+            labeled_widget("Tonal (M3)", panel().theme(&tonal).build(panel_content("Tonal"))),
+            labeled_widget("Blur", panel().theme(&blur).build(panel_content("Blur"))),
+            labeled_widget("Flat", panel().theme(&flat).build(panel_content("Flat"))),
+        ])
+        .gap(16.0)
+        .build(),
+    ])
+    .gap(8.0)
+    .build()
+}
+
+// =============================================================================
+// Section: TextFieldVariant
+// =============================================================================
+
+fn text_field_variant_section(state: &DemoState) -> View {
+    let outlined = themed(|t| t.text_field_variant = TextFieldVariant::Outlined);
+    let underlined = themed(|t| t.text_field_variant = TextFieldVariant::Underlined);
+    let filled = themed(|t| t.text_field_variant = TextFieldVariant::Filled);
+
+    vstack([
+        section("TextFieldVariant").build(),
+        hstack([
+            labeled_widget(
+                "Outlined",
+                text_input(&state.tf_outlined)
+                    .key("tf-outlined")
+                    .theme(&outlined)
+                    .build(),
+            ),
+            labeled_widget(
+                "Underlined",
+                text_input(&state.tf_underlined)
+                    .key("tf-underlined")
+                    .theme(&underlined)
+                    .build(),
+            ),
+            labeled_widget(
+                "Filled",
+                text_input(&state.tf_filled)
+                    .key("tf-filled")
+                    .theme(&filled)
+                    .build(),
+            ),
+        ])
+        .gap(16.0)
+        .build(),
+    ])
+    .gap(8.0)
+    .build()
+}
+
+// =============================================================================
+// Section: FocusIndicatorStyle
+// =============================================================================
+
+fn focus_indicator_section() -> View {
+    let mut ring = themed(|_| {});
+    ring.focus_ring.style = FocusIndicatorStyle::Ring;
+
+    let mut underline = themed(|_| {});
+    underline.focus_ring.style = FocusIndicatorStyle::Underline;
+
+    vstack([
+        section("FocusIndicatorStyle").build(),
+        label("Both buttons rendered with focused=true.")
+            .caption()
+            .build(),
+        hstack([
+            labeled_widget(
+                "Ring",
+                button("Ring Focus").theme(&ring).focused(true).build(),
+            ),
+            labeled_widget(
+                "Underline (Breeze)",
+                button("Underline Focus")
+                    .theme(&underline)
+                    .focused(true)
+                    .build(),
+            ),
+        ])
+        .gap(16.0)
+        .build(),
+    ])
+    .gap(8.0)
+    .build()
+}
+
+// =============================================================================
+// Section: gradient_strength
+// =============================================================================
+
+fn gradient_strength_section() -> View {
+    let flat = themed(|t| t.button.gradient_strength = 0.0);
+    let gradient = themed(|t| t.button.gradient_strength = 0.08);
+
+    vstack([
+        section("ButtonTheme::gradient_strength").build(),
+        hstack([
+            labeled_widget("Flat (0.0)", button("Flat Button").theme(&flat).build()),
+            labeled_widget(
+                "Gradient (0.08)",
+                button("Gradient Button").theme(&gradient).build(),
+            ),
+            labeled_widget(
+                "Secondary Flat",
+                button("Secondary")
+                    .variant(ButtonVariant::Secondary)
+                    .theme(&flat)
+                    .build(),
+            ),
+            labeled_widget(
+                "Secondary Gradient",
+                button("Secondary")
+                    .variant(ButtonVariant::Secondary)
+                    .theme(&gradient)
+                    .build(),
+            ),
+        ])
+        .gap(16.0)
+        .build(),
+    ])
+    .gap(8.0)
+    .build()
+}
+
+// =============================================================================
+// Section: Density
+// =============================================================================
+
+fn density_section() -> View {
+    let compact = themed(|t| {
+        t.density = Density {
+            scale: 0.8,
+            min_target_size: 24.0,
+        }
+    });
+    let normal = themed(|_| {});
+    let spacious = themed(|t| {
+        t.density = Density {
+            scale: 1.2,
+            min_target_size: 24.0,
+        }
+    });
+
+    vstack([
+        section("Density").build(),
+        label("Same button at different density scales.")
+            .caption()
+            .build(),
+        hstack([
+            labeled_widget("Compact (0.8x)", button("Compact").theme(&compact).build()),
+            labeled_widget("Normal (1.0x)", button("Normal").theme(&normal).build()),
+            labeled_widget(
+                "Spacious (1.2x)",
+                button("Spacious").theme(&spacious).build(),
+            ),
+        ])
+        .gap(16.0)
+        .build(),
+    ])
+    .gap(8.0)
+    .build()
+}
+
+// =============================================================================
+// Section: ButtonOrder
+// =============================================================================
+
+fn button_order_section() -> View {
+    let trailing = themed(|t| t.button_order = ButtonOrder::ConfirmTrailing);
+    let leading = themed(|t| t.button_order = ButtonOrder::ConfirmLeading);
+    let stacked = themed(|t| t.button_order = ButtonOrder::Stacked);
+
+    vstack([
+        section("ButtonOrder").build(),
+        label("Dialog button placement varies by platform convention.")
+            .caption()
+            .build(),
+        hstack([
+            labeled_widget(
+                "ConfirmTrailing (macOS)",
+                confirm_dialog("Delete?", "This cannot be undone.")
+                    .theme(&trailing)
+                    .confirm_label("Delete")
+                    .danger(true)
+                    .build(),
+            ),
+            labeled_widget(
+                "ConfirmLeading (Windows)",
+                confirm_dialog("Delete?", "This cannot be undone.")
+                    .theme(&leading)
+                    .confirm_label("Delete")
+                    .danger(true)
+                    .build(),
+            ),
+            labeled_widget(
+                "Stacked (iOS)",
+                confirm_dialog("Delete?", "This cannot be undone.")
+                    .theme(&stacked)
+                    .confirm_label("Delete")
+                    .danger(true)
+                    .build(),
+            ),
+        ])
+        .gap(16.0)
+        .align(AlignItems::Start)
+        .build(),
+    ])
+    .gap(8.0)
+    .build()
+}
+
+// =============================================================================
+// Section: SeparatorStyle
+// =============================================================================
+
+fn separator_style_section() -> View {
+    let colors = ThemeContext::current_theme().colors().clone();
+    let items = ["Inbox", "Sent", "Drafts", "Archive"];
+
+    let make_list = |sep: SeparatorStyle, label_text: &str| -> View {
+        let mut rows: Vec<View> = Vec::new();
+        for (i, item) in items.iter().enumerate() {
+            if i > 0 {
+                match &sep {
+                    SeparatorStyle::FullWidth => {
+                        rows.push(View::new().style(
+                            Style::new()
+                                .height(1.0)
+                                .width_percent(100.0)
+                                .background(colors.divider),
+                        ));
+                    }
+                    SeparatorStyle::Inset { leading } => {
+                        rows.push(View::new().style(
+                            Style::new()
+                                .height(1.0)
+                                .width_percent(100.0)
+                                .margin_left(*leading)
+                                .background(colors.divider),
+                        ));
+                    }
+                    SeparatorStyle::None => {}
+                }
+            }
+            rows.push(
+                View::new()
+                    .text(*item)
+                    .font_size(13.0)
+                    .text_color(colors.text)
+                    .style(Style::new().padding(8.0)),
+            );
+        }
+        labeled_widget(
+            label_text,
+            View::new()
+                .style(
+                    Style::new()
+                        .flex_direction(FlexDirection::Column)
+                        .width(160.0)
+                        .background(colors.surface)
+                        .corner_radius(6.0)
+                        .border(1.0, colors.border),
+                )
+                .children(rows),
+        )
+    };
+
+    vstack([
+        section("SeparatorStyle").build(),
+        hstack([
+            make_list(SeparatorStyle::FullWidth, "FullWidth"),
+            make_list(SeparatorStyle::Inset { leading: 16.0 }, "Inset (16px)"),
+            make_list(SeparatorStyle::None, "None"),
+        ])
+        .gap(16.0)
+        .build(),
+    ])
+    .gap(8.0)
+    .build()
+}
+
+// =============================================================================
+// Section: TypeScale
+// =============================================================================
+
+fn type_scale_section() -> View {
+    vstack([
+        section("TypeScale").build(),
+        label("Font weights from TypeScale: heading (600), label (500), body (400).")
+            .caption()
+            .build(),
+        hstack([
+            labeled_widget(
+                "Heading (SemiBold)",
+                label("The quick brown fox").heading().build(),
+            ),
+            labeled_widget(
+                "Label (Medium)",
+                label("The quick brown fox").subheading().build(),
+            ),
+            labeled_widget(
+                "Body (Regular)",
+                label("The quick brown fox").body().build(),
+            ),
+        ])
+        .gap(24.0)
+        .build(),
+    ])
+    .gap(8.0)
+    .build()
+}
+
+// =============================================================================
+// Section: MotionProfile
+// =============================================================================
+
+fn motion_profile_section() -> View {
+    let snappy = themed(|t| {
+        t.motion_profile = MotionProfile {
+            spring_response: 0.15,
+            spring_damping: 1.0,
+            continuous_press: false,
+            interruptible: true,
+        }
+    });
+    let gentle = themed(|t| {
+        t.motion_profile = MotionProfile {
+            spring_response: 0.5,
+            spring_damping: 0.7,
+            continuous_press: false,
+            interruptible: true,
+        }
+    });
+
+    vstack([
+        section("MotionProfile").build(),
+        label("Hover to compare transition speeds.")
+            .caption()
+            .build(),
+        hstack([
+            labeled_widget(
+                "Snappy (0.15s, 1.0)",
+                button("Snappy").theme(&snappy).build(),
+            ),
+            labeled_widget(
+                "Gentle (0.5s, 0.7)",
+                button("Gentle").theme(&gentle).build(),
+            ),
+        ])
+        .gap(16.0)
+        .build(),
+    ])
+    .gap(8.0)
+    .build()
+}
+
+// =============================================================================
+// Section: ScrollOverscroll
+// =============================================================================
+
+fn scroll_overscroll_section() -> View {
+    let colors = ThemeContext::current_theme().colors().clone();
+
+    let make_scroll_content = || -> View {
+        let mut items = Vec::new();
+        for i in 0..20 {
+            items.push(
+                View::new()
+                    .text(&format!("Item {}", i + 1))
+                    .font_size(13.0)
+                    .text_color(colors.text)
+                    .style(Style::new().padding(8.0).padding_left(12.0)),
+            );
+        }
+        View::new()
+            .style(Style::new().flex_direction(FlexDirection::Column))
+            .children(items)
+    };
+
+    let scroll_box_style = Style::new()
+        .width(180.0)
+        .height(150.0)
+        .background(colors.surface)
+        .corner_radius(6.0)
+        .border(1.0, colors.border);
+
+    vstack([
+        section("ScrollOverscroll").build(),
+        label("Scroll past the edges to see different overscroll behaviors.")
+            .caption()
+            .build(),
+        hstack([
+            labeled_widget(
+                "Bounce (iOS)",
+                scroll_view(make_scroll_content())
+                    .overscroll(ScrollOverscroll::Bounce)
+                    .viewport_height(150.0)
+                    .content_height(600.0)
+                    .build()
+                    .style(scroll_box_style.clone()),
+            ),
+            labeled_widget(
+                "Glow (Android)",
+                scroll_view(make_scroll_content())
+                    .overscroll(ScrollOverscroll::Glow)
+                    .viewport_height(150.0)
+                    .content_height(600.0)
+                    .build()
+                    .style(scroll_box_style.clone()),
+            ),
+            labeled_widget(
+                "Clamp (Windows)",
+                scroll_view(make_scroll_content())
+                    .overscroll(ScrollOverscroll::Clamp)
+                    .viewport_height(150.0)
+                    .content_height(600.0)
+                    .build()
+                    .style(scroll_box_style),
+            ),
+        ])
+        .gap(16.0)
+        .align(AlignItems::Start)
+        .build(),
+    ])
+    .gap(8.0)
+    .build()
+}
+
+// =============================================================================
+// Section: highlight_inset
+// =============================================================================
+
+fn highlight_inset_section() -> View {
+    let colors = ThemeContext::current_theme().colors().clone();
+    let items = ["Messages", "Calendar", "Photos", "Settings"];
+
+    let make_list = |inset: f32, radius: f32, label_text: &str| -> View {
+        let mut rows = Vec::new();
+        for (i, item) in items.iter().enumerate() {
+            let is_selected = i == 1;
+            let mut row_style = Style::new()
+                .flex_direction(FlexDirection::Row)
+                .align(AlignItems::Center)
+                .padding(8.0)
+                .padding_left(12.0 - inset)
+                .margin_left(inset)
+                .margin_right(inset)
+                .corner_radius(radius);
+
+            if is_selected {
+                row_style = row_style.background(colors.selection);
+            }
+
+            rows.push(
+                View::new()
+                    .text(*item)
+                    .font_size(13.0)
+                    .text_color(colors.text)
+                    .style(row_style),
+            );
+        }
+        labeled_widget(
+            label_text,
+            View::new()
+                .style(
+                    Style::new()
+                        .flex_direction(FlexDirection::Column)
+                        .width(180.0)
+                        .padding_top(4.0)
+                        .padding_bottom(4.0)
+                        .background(colors.surface)
+                        .corner_radius(6.0)
+                        .border(1.0, colors.border),
+                )
+                .children(rows),
+        )
+    };
+
+    vstack([
+        section("ListTheme::highlight_inset").build(),
+        label("Second item is selected in each list.")
+            .caption()
+            .build(),
+        hstack([
+            make_list(0.0, 0.0, "Full-bleed (0px)"),
+            make_list(4.0, 6.0, "Inset pill (4px, r=6)"),
+        ])
+        .gap(16.0)
+        .build(),
+    ])
+    .gap(8.0)
+    .build()
+}

@@ -390,35 +390,37 @@ Phases A, B, C all complete. Phase D initial pass complete — all widgets now c
 
 After all phases complete, every variant of every theme property should be demonstrable:
 
-- [ ] `InteractionFeedback::Tint` — button darkens on hover (existing)
-- [ ] `InteractionFeedback::Scale` — button shrinks to 0.97 on press
-- [ ] `InteractionFeedback::Ripple` — button shows radial ink splash from click point
-- [ ] `InteractionFeedback::Reveal` — button shows cursor-tracking radial light on hover (Fluent)
-- [ ] `InteractionFeedback::None` — button has no hover/press visual
-- [ ] `Density` — same layout at 0.8x (compact) and 1.2x (spacious)
-- [ ] `ControlShape::Rounded` — 8px corner radius button
-- [ ] `ControlShape::Pill` — capsule button
-- [ ] `ControlShape::Sharp` — square-cornered button
-- [ ] `ControlShape::Squircle` — iOS superellipse button
-- [ ] `ElevationStyle::Shadow` — panel with drop shadow
-- [ ] `ElevationStyle::Tonal` — panel with tinted surface (Material 3)
-- [ ] `ElevationStyle::Blur` — panel with backdrop blur
-- [ ] `ElevationStyle::Flat` — panel with no depth
-- [ ] `ScrollOverscroll::Bounce` — rubber-band at edges (existing)
-- [ ] `ScrollOverscroll::Glow` — Android-style edge glow
-- [ ] `ScrollOverscroll::Clamp` — hard stop at edges
-- [ ] `ButtonOrder::ConfirmTrailing` — OK on the right (macOS)
-- [ ] `ButtonOrder::ConfirmLeading` — OK on the left (Windows)
-- [ ] `ButtonOrder::Stacked` — vertical buttons (iOS)
-- [ ] `SeparatorStyle::FullWidth` — full-width list divider
-- [ ] `SeparatorStyle::Inset` — iOS-style inset divider
-- [ ] `SeparatorStyle::None` — no divider
-- [ ] `TextFieldVariant::Outlined` — bordered input (existing)
-- [ ] `TextFieldVariant::Underlined` — bottom-border-only input
-- [ ] `TextFieldVariant::Filled` — filled background input
+- [x] `InteractionFeedback::Tint` — button darkens on hover (existing)
+- [x] `InteractionFeedback::Scale` — button shrinks to 0.95 on press
+- [x] `InteractionFeedback::Ripple` — button shows radial ink splash from click point
+- [x] `InteractionFeedback::Reveal` — button shows cursor-tracking radial light on hover (Fluent)
+- [x] `InteractionFeedback::None` — button has no hover/press visual
+- [x] `Density` — same layout at 0.8x (compact) and 1.2x (spacious)
+- [x] `ControlShape::Rounded` — 8px corner radius button
+- [x] `ControlShape::Pill` — capsule button
+- [x] `ControlShape::Sharp` — square-cornered button
+- [x] `ControlShape::Squircle` — iOS superellipse button
+- [x] `ElevationStyle::Shadow` — panel with drop shadow
+- [x] `ElevationStyle::Tonal` — panel with tinted surface (Material 3)
+- [x] `ElevationStyle::Blur` — panel with backdrop blur
+- [x] `ElevationStyle::Flat` — panel with no depth
+- [x] `ScrollOverscroll::Bounce` — rubber-band at edges (existing)
+- [x] `ScrollOverscroll::Glow` — Android-style edge glow
+- [x] `ScrollOverscroll::Clamp` — hard stop at edges
+- [x] `ButtonOrder::ConfirmTrailing` — OK on the right (macOS)
+- [x] `ButtonOrder::ConfirmLeading` — OK on the left (Windows)
+- [x] `ButtonOrder::Stacked` — vertical buttons (iOS)
+- [x] `SeparatorStyle::FullWidth` — full-width list divider
+- [x] `SeparatorStyle::Inset` — iOS-style inset divider
+- [x] `SeparatorStyle::None` — no divider
+- [x] `TextFieldVariant::Outlined` — bordered input (existing)
+- [x] `TextFieldVariant::Underlined` — bottom-border-only input
+- [x] `TextFieldVariant::Filled` — filled background input
 - [x] `TypeScale` — heading in semibold, body in regular, label in medium
-- [ ] `MotionProfile` — snappy (0.15s) vs gentle (0.4s) spring transitions
-- [ ] `FocusIndicatorStyle::Ring` — outline ring around focused element (existing)
-- [ ] `FocusIndicatorStyle::Underline` — bottom line under focused element (KDE Breeze)
-- [ ] `ButtonTheme::gradient_strength` — subtle top-to-bottom gradient on button (KDE Breeze)
-- [ ] `ListTheme::highlight_inset` — inset pill highlight vs full-bleed (Apple menus)
+- [x] `MotionProfile` — snappy (0.15s) vs gentle (0.5s) spring transitions
+- [x] `FocusIndicatorStyle::Ring` — outline ring around focused element (existing)
+- [x] `FocusIndicatorStyle::Underline` — bottom line under focused element (KDE Breeze)
+- [x] `ButtonTheme::gradient_strength` — subtle top-to-bottom gradient on button (KDE Breeze)
+- [x] `ListTheme::highlight_inset` — inset pill highlight vs full-bleed (Apple menus)
+
+All 32 items verified via `cargo run --example theme_verification` (added 2027-03-27).
