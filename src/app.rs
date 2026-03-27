@@ -22,10 +22,11 @@
 //! ```
 
 use std::cell::{Cell, RefCell};
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 use lumina::{Color, Dimension, Effect, Engine, EventResult, Key, Overflow, Renderer, Shortcut, ShortcutRegistry, Signal, Style, View, ViewTree};
 use winit::dpi::LogicalSize;
@@ -44,11 +45,13 @@ use crate::theme::ThemeContext;
 /// during the next frame, where signal updates are safe.
 ///
 /// Obtained via [`AppContext::main_thread_sender()`].
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone)]
 pub struct MainThreadSender {
     tx: std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl MainThreadSender {
     /// Sends a closure to be executed on the main thread.
     ///
@@ -64,6 +67,7 @@ impl MainThreadSender {
 ///
 /// Winit sends one event per file, so multi-file drops produce
 /// multiple `Dropped` events in sequence.
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone)]
 pub enum FileDropEvent {
     /// A file is being dragged over the window.
@@ -101,6 +105,7 @@ pub struct AppContext {
     window: Arc<Window>,
     start_time: Instant,
     shortcut_registry: Rc<ShortcutRegistry<String>>,
+    #[cfg(not(target_arch = "wasm32"))]
     main_thread_sender: MainThreadSender,
 }
 
@@ -134,6 +139,7 @@ impl AppContext {
     ///     sender.send(move || data.set(result));
     /// });
     /// ```
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn main_thread_sender(&self) -> MainThreadSender {
         self.main_thread_sender.clone()
     }
@@ -162,7 +168,9 @@ pub struct AppBuilder {
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Option<Box<dyn FnMut(&AppContext) -> View>>,
     shortcuts: Vec<ShortcutEntry>,
+    #[cfg(not(target_arch = "wasm32"))]
     close_fn: Option<Box<dyn FnMut() -> bool>>,
+    #[cfg(not(target_arch = "wasm32"))]
     file_drop_fn: Option<Box<dyn FnMut(FileDropEvent)>>,
     event_fn: Option<Box<dyn FnMut(&WindowEvent)>>,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
@@ -189,7 +197,9 @@ impl AppBuilder {
             setup_fn: None,
             build_fn: None,
             shortcuts: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
             close_fn: None,
+            #[cfg(not(target_arch = "wasm32"))]
             file_drop_fn: None,
             event_fn: None,
             tick_fns: Vec::new(),
@@ -337,6 +347,7 @@ impl AppBuilder {
     ///         }
     ///     })
     /// ```
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn on_close(mut self, f: impl FnMut() -> bool + 'static) -> Self {
         self.close_fn = Some(Box::new(f));
         self
@@ -356,6 +367,7 @@ impl AppBuilder {
     ///         FileDropEvent::Cancelled => clear_drop_highlight(),
     ///     })
     /// ```
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn on_file_drop(mut self, f: impl FnMut(FileDropEvent) + 'static) -> Self {
         self.file_drop_fn = Some(Box::new(f));
         self
@@ -484,16 +496,23 @@ impl AppBuilder {
         self
     }
 
-    /// Runs the application. This function blocks until the window is closed.
+    /// Runs the application.
+    ///
+    /// On desktop, this blocks until the window is closed.
+    /// On web, this sets up the event loop and returns immediately.
     pub fn run(mut self) {
-        #[cfg(not(feature = "devtools"))]
+        #[cfg(all(not(feature = "devtools"), not(target_arch = "wasm32")))]
         env_logger::init();
+        #[cfg(target_arch = "wasm32")]
+        console_error_panic_hook::set_once();
 
         let event_loop = EventLoop::new().expect("Failed to create event loop");
         event_loop.set_control_flow(ControlFlow::Poll);
 
-        // Main-thread callback channel for background tasks
+        // Main-thread callback channel for background tasks (desktop only)
+        #[cfg(not(target_arch = "wasm32"))]
         let (main_tx, main_rx) = std::sync::mpsc::channel();
+        #[cfg(not(target_arch = "wasm32"))]
         let main_thread_sender = MainThreadSender { tx: main_tx };
 
         // Build display-only registry for shortcut_overlay()
@@ -562,7 +581,7 @@ impl AppBuilder {
             None
         };
 
-        let mut runner = RunnerState {
+        let runner = RunnerState {
             title: self.title,
             width: self.width,
             height: self.height,
@@ -577,7 +596,9 @@ impl AppBuilder {
             )),
             shortcuts: self.shortcuts,
             shortcut_registry,
+            #[cfg(not(target_arch = "wasm32"))]
             close_fn: self.close_fn,
+            #[cfg(not(target_arch = "wasm32"))]
             file_drop_fn: self.file_drop_fn,
             event_fn: self.event_fn,
             modifiers: winit::keyboard::ModifiersState::empty(),
@@ -599,7 +620,9 @@ impl AppBuilder {
             start_time: Instant::now(),
             pending_view: Rc::new(RefCell::new(None)),
             needs_rebuild: Rc::new(Cell::new(false)),
+            #[cfg(not(target_arch = "wasm32"))]
             main_thread_sender,
+            #[cfg(not(target_arch = "wasm32"))]
             main_thread_rx: main_rx,
             _build_effect: None,
             #[cfg(feature = "devtools")]
@@ -608,9 +631,20 @@ impl AppBuilder {
             inspector: lumina::Inspector::new(),
             #[cfg(feature = "inspector")]
             inspector_panel: crate::tools::InspectorPanel::new(),
+            #[cfg(target_arch = "wasm32")]
+            web_pending_init: Rc::new(RefCell::new(None)),
         };
 
-        event_loop.run_app(&mut runner).expect("Event loop error");
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let mut runner = runner;
+            event_loop.run_app(&mut runner).expect("Event loop error");
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            use winit::platform::web::EventLoopExtWebSys;
+            event_loop.spawn_app(runner);
+        }
     }
 }
 
@@ -646,7 +680,9 @@ struct RunnerState {
     build_fn: Rc<RefCell<Box<dyn FnMut(&AppContext) -> View>>>,
     shortcuts: Vec<ShortcutEntry>,
     shortcut_registry: Rc<ShortcutRegistry<String>>,
+    #[cfg(not(target_arch = "wasm32"))]
     close_fn: Option<Box<dyn FnMut() -> bool>>,
+    #[cfg(not(target_arch = "wasm32"))]
     file_drop_fn: Option<Box<dyn FnMut(FileDropEvent)>>,
     event_fn: Option<Box<dyn FnMut(&WindowEvent)>>,
     modifiers: winit::keyboard::ModifiersState,
@@ -683,7 +719,9 @@ struct RunnerState {
     // (e.g. dark_mode) triggered set_root().
     pending_view: Rc<RefCell<Option<View>>>,
     needs_rebuild: Rc<Cell<bool>>,
+    #[cfg(not(target_arch = "wasm32"))]
     main_thread_sender: MainThreadSender,
+    #[cfg(not(target_arch = "wasm32"))]
     main_thread_rx: std::sync::mpsc::Receiver<Box<dyn FnOnce() + Send>>,
     _build_effect: Option<Effect>,
 
@@ -693,6 +731,10 @@ struct RunnerState {
     inspector: lumina::Inspector,
     #[cfg(feature = "inspector")]
     inspector_panel: crate::tools::InspectorPanel,
+
+    // Web: async renderer initialization result
+    #[cfg(target_arch = "wasm32")]
+    web_pending_init: Rc<RefCell<Option<Renderer<'static>>>>,
 }
 
 impl RunnerState {
@@ -716,6 +758,7 @@ impl RunnerState {
         let window = self.window.clone().unwrap();
         let start_time = self.start_time;
         let shortcut_registry = self.shortcut_registry.clone();
+        #[cfg(not(target_arch = "wasm32"))]
         let main_thread_sender = self.main_thread_sender.clone();
         let scrollable = self.scrollable;
         let scroll_signal = self.scroll_signal.clone();
@@ -728,6 +771,7 @@ impl RunnerState {
                 window: window.clone(),
                 start_time,
                 shortcut_registry: shortcut_registry.clone(),
+                #[cfg(not(target_arch = "wasm32"))]
                 main_thread_sender: main_thread_sender.clone(),
             };
             let view = (build_fn.borrow_mut())(&cx);
@@ -780,35 +824,13 @@ impl RunnerState {
     }
 }
 
-impl winit::application::ApplicationHandler for RunnerState {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_some() {
-            return;
-        }
-
-        let mut attrs = Window::default_attributes()
-            .with_title(&self.title)
-            .with_inner_size(LogicalSize::new(self.width, self.height))
-            .with_maximized(self.maximized)
-            .with_resizable(self.resizable.unwrap_or(true));
-
-        if let (Some(w), Some(h)) = (self.min_width, self.min_height) {
-            attrs = attrs.with_min_inner_size(LogicalSize::new(w, h));
-        }
-
-        let mut renderer_config = lumina::RendererConfig::default();
-        if let Some(size) = self.glyph_atlas_size {
-            renderer_config.glyph_atlas_size = Some(size);
-        }
-        if let Some(max_size) = self.glyph_atlas_max_size {
-            renderer_config.glyph_atlas_max_size = Some(max_size);
-        }
-
-        let (mut renderer, window) =
-            pollster::block_on(Renderer::create_window_with_config(attrs, event_loop, renderer_config))
-                .expect("Failed to create renderer");
-
-        self.window = Some(window.clone());
+impl RunnerState {
+    /// Completes initialization after the renderer is available.
+    ///
+    /// On desktop this runs synchronously in `resumed()`. On web it runs in
+    /// `RedrawRequested` once the async GPU initialization finishes.
+    fn finish_init(&mut self, mut renderer: Renderer<'static>) {
+        let window = self.window.clone().expect("window must be set before finish_init");
 
         // Run user setup (icon loading, theme configuration, etc.)
         if let Some(setup) = self.setup_fn.take() {
@@ -818,6 +840,13 @@ impl winit::application::ApplicationHandler for RunnerState {
             };
             setup(&mut ctx);
         }
+
+        // Set scale factor from the window (critical for HiDPI / web)
+        renderer.set_scale_factor(window.scale_factor() as f32);
+
+        // Store window reference so dispatch_event can apply cursor/IME feedback.
+        // create_window_with_config does this automatically, but with_config does not.
+        renderer.set_window(window.clone());
 
         // Set up ambient timer for hover delays (menus, tooltips)
         crate::set_timer(renderer.interaction_state().timer_handle());
@@ -841,6 +870,104 @@ impl winit::application::ApplicationHandler for RunnerState {
         self.create_build_effect();
         self.apply_pending_view();
         self.needs_rebuild.set(false);
+    }
+}
+
+impl winit::application::ApplicationHandler for RunnerState {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.window.is_some() {
+            return;
+        }
+
+        let attrs = Window::default_attributes()
+            .with_title(&self.title)
+            .with_inner_size(LogicalSize::new(self.width, self.height))
+            .with_maximized(self.maximized)
+            .with_resizable(self.resizable.unwrap_or(true));
+
+        let attrs = if let (Some(w), Some(h)) = (self.min_width, self.min_height) {
+            attrs.with_min_inner_size(LogicalSize::new(w, h))
+        } else {
+            attrs
+        };
+
+        let mut renderer_config = lumina::RendererConfig::default();
+        if let Some(size) = self.glyph_atlas_size {
+            renderer_config.glyph_atlas_size = Some(size);
+        }
+        if let Some(max_size) = self.glyph_atlas_max_size {
+            renderer_config.glyph_atlas_max_size = Some(max_size);
+        }
+
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let (renderer, window) =
+                pollster::block_on(Renderer::create_window_with_config(attrs, event_loop, renderer_config))
+                    .expect("Failed to create renderer");
+            self.window = Some(window);
+            self.finish_init(renderer);
+        }
+
+        #[cfg(target_arch = "wasm32")]
+        {
+            use winit::platform::web::WindowAttributesExtWebSys;
+
+            // Use the browser viewport size instead of the AppBuilder default
+            let dpr = web_sys::window()
+                .map(|w| w.device_pixel_ratio())
+                .unwrap_or(1.0);
+            let (vp_w, vp_h) = web_sys::window()
+                .map(|w| {
+                    let w_val = w.inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(800.0);
+                    let h_val = w.inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(600.0);
+                    (w_val as u32, h_val as u32)
+                })
+                .unwrap_or((800, 600));
+
+            let attrs = Window::default_attributes()
+                .with_title(&self.title)
+                .with_inner_size(LogicalSize::new(vp_w, vp_h))
+                .with_append(true);
+
+            let window = Arc::new(
+                event_loop.create_window(attrs).expect("Failed to create window"),
+            );
+            self.window = Some(window.clone());
+
+            // Style the canvas for full-viewport rendering
+            {
+                use winit::platform::web::WindowExtWebSys;
+                if let Some(canvas) = window.canvas() {
+                    let style = canvas.style();
+                    let _ = style.set_property("width", "100vw");
+                    let _ = style.set_property("height", "100vh");
+                    let _ = style.set_property("display", "block");
+                }
+            }
+
+            // Spawn async GPU initialization at the correct physical size
+            let phys_w = (vp_w as f64 * dpr) as u32;
+            let phys_h = (vp_h as f64 * dpr) as u32;
+            let pending = self.web_pending_init.clone();
+            wasm_bindgen_futures::spawn_local(async move {
+                match Renderer::with_config(
+                    window,
+                    phys_w.max(1),
+                    phys_h.max(1),
+                    renderer_config,
+                )
+                .await
+                {
+                    Ok(renderer) => {
+                        *pending.borrow_mut() = Some(renderer);
+                    }
+                    Err(e) => {
+                        let msg = format!("Failed to create renderer: {e}");
+                        web_sys::console::error_1(&msg.into());
+                    }
+                }
+            });
+        }
     }
 
     fn window_event(
@@ -869,12 +996,15 @@ impl winit::application::ApplicationHandler for RunnerState {
 
         match event {
             WindowEvent::CloseRequested => {
-                let should_close = match &mut self.close_fn {
-                    Some(f) => f(),
-                    None => true,
-                };
-                if should_close {
-                    event_loop.exit();
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    let should_close = match &mut self.close_fn {
+                        Some(f) => f(),
+                        None => true,
+                    };
+                    if should_close {
+                        event_loop.exit();
+                    }
                 }
             }
 
@@ -937,7 +1067,33 @@ impl winit::application::ApplicationHandler for RunnerState {
             }
 
             WindowEvent::RedrawRequested => {
+                // On web, pick up async-initialized renderer
+                #[cfg(target_arch = "wasm32")]
+                {
+                    if self.renderer.is_none() {
+                        let pending = self.web_pending_init.borrow_mut().take();
+                        if let Some(renderer) = pending {
+                            self.finish_init(renderer);
+                            // Force the renderer to match the actual canvas size
+                            if let (Some(window), Some(renderer)) =
+                                (&self.window, &mut self.renderer)
+                            {
+                                let size = window.inner_size();
+                                renderer.resize(size.width, size.height);
+                            }
+                        }
+                        if self.renderer.is_none() {
+                            // Still waiting for GPU init — request another frame
+                            if let Some(window) = &self.window {
+                                window.request_redraw();
+                            }
+                            return;
+                        }
+                    }
+                }
+
                 // Drain main-thread callback channel (background task results)
+                #[cfg(not(target_arch = "wasm32"))]
                 while let Ok(f) = self.main_thread_rx.try_recv() {
                     f();
                 }
@@ -1045,18 +1201,21 @@ impl winit::application::ApplicationHandler for RunnerState {
                 self.modifiers = mods.state();
             }
 
+            #[cfg(not(target_arch = "wasm32"))]
             WindowEvent::HoveredFile(path) => {
                 if let Some(f) = &mut self.file_drop_fn {
                     f(FileDropEvent::Hovered { path });
                 }
             }
 
+            #[cfg(not(target_arch = "wasm32"))]
             WindowEvent::DroppedFile(path) => {
                 if let Some(f) = &mut self.file_drop_fn {
                     f(FileDropEvent::Dropped { path });
                 }
             }
 
+            #[cfg(not(target_arch = "wasm32"))]
             WindowEvent::HoveredFileCancelled => {
                 if let Some(f) = &mut self.file_drop_fn {
                     f(FileDropEvent::Cancelled);

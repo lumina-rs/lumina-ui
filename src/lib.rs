@@ -94,10 +94,12 @@ pub use theme::{
 pub use theme::ContextMenuTheme;
 
 // App runner
-#[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
+#[cfg(feature = "app-runner")]
 mod app;
+#[cfg(feature = "app-runner")]
+pub use app::{app, AppBuilder, AppContext, SetupContext};
 #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
-pub use app::{app, AppBuilder, AppContext, FileDropEvent, MainThreadSender, SetupContext};
+pub use app::{FileDropEvent, MainThreadSender};
 
 // Layout helpers
 pub mod layout;

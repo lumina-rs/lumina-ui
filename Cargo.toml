@@ -37,6 +37,12 @@ lumina-devtools = { path = "../lumina-devtools", optional = true, default-featur
   "debug-overlay",
 ] }
 
+# Web app runner dependencies (wasm32 only)
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen-futures = "0.4"
+console_error_panic_hook = "0.1.7"
+web-sys = { version = "0.3", features = ["console", "CssStyleDeclaration"] }
+
 # NOTE: Do not add taffy directly - use lumina's layout system instead
 
 [dev-dependencies]
@@ -46,6 +52,7 @@ wgpu = "29.0.0"
 env_logger = "0.11"
 bytemuck = { version = "1.24", features = ["derive"] }
 image = "0.25"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [features]
 default = ["full", "a11y", "svg", "app-runner", "example-scenes"]

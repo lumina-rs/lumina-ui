@@ -23,7 +23,8 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use lumina::layout::{Backdrop, OverlayLayer, OverlayResolver, RenderTransform, TextMeasurer};
 use lumina::{CalloutConfig, Edge, Rect, Style, View, ViewId, ViewTree};
