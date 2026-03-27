@@ -53,6 +53,7 @@ env_logger = "0.11"
 bytemuck = { version = "1.24", features = ["derive"] }
 image = "0.25"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+criterion = { version = "0.8", features = ["html_reports"] }
 
 [features]
 default = ["full", "a11y", "svg", "app-runner", "example-scenes"]
@@ -156,6 +157,10 @@ golden-tests = ["lumina/testing", "inspector"]
 # Extractable example scenes for headless smoke tests
 # Each scene recreates the initial-frame View of the corresponding example
 example-scenes = ["full", "overlays"]
+
+[[bench]]
+name = "tree_view_bench"
+harness = false
 
 [package.metadata.docs.rs]
 all-features = true
