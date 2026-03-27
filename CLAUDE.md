@@ -126,6 +126,17 @@ Key rules:
 
 See `docs/DESIGN_GUIDE.md` for the full guide on design languages, common mistakes, and building examples that look good.
 
+### Interaction Design
+
+Widgets are not just visual — they encode an interaction model. A widget that looks correct but can't be used efficiently is broken. Before implementing a new widget, study how the equivalent control works in macOS, web, and at least one other toolkit.
+
+Key rules:
+
+1. **Direct manipulation is the primary interaction.** Every input must support the most direct way a user would set a value. Steppers, sliders, and pickers are secondary affordances, not gatekeepers. A number input that can only be changed by clicking +/- buttons is broken — it needs to be a text field first, with stepper as an assist.
+2. **The 1-to-99 test.** For any value-selection control, ask: "How does the user go from the minimum to a specific value near the maximum?" If the answer is "click a button 98 times," the control needs direct entry.
+3. **Use `on_click` for discrete actions, `on_pointer_down` for drag/capture.** Buttons, tabs, menu items, and toggles use `on_click` (fires on release, supports press-drag-cancel, works with keyboard). `on_pointer_down` is for drag initiation and press-and-hold only.
+4. **Size to content class, not container.** Number inputs, date fields, and other bounded-content controls should have a sensible default width. A number showing "8" shouldn't stretch to 400 pixels. The parent layout constrains overall width; the control sizes to its data.
+
 ### Completion Criteria
 
 A widget is **not complete** until:
@@ -213,6 +224,41 @@ This is not optional for visual work. If you're building a widget or example, us
 - **Use default settings** — the tool defaults to window-only capture at 800px/JPEG 75, which is compact. Only request `format: "png"` or `max_width: 0` when you genuinely need pixel-level detail.
 - **Never screenshot in a loop.** If iterating on visual tweaks, use `list_elements` between screenshots to check structure, and only screenshot at milestones.
 - **Describe what you see immediately** after viewing a screenshot, then move on. Don't take another screenshot to "double-check" unless something was ambiguous.
+
+## Web / wasm32 Target
+
+The app runner (`src/app.rs`) supports both desktop and wasm32. Building for web requires awareness of these platform differences:
+
+### Build commands
+
+```bash
+# From a consumer crate (e.g. lumina-builder):
+trunk serve          # dev server with hot reload
+trunk build          # production build to dist/
+cargo build --target wasm32-unknown-unknown   # raw wasm build (no HTML wrapper)
+```
+
+### Pitfalls that are not obvious
+
+1. **`std::time::Instant` panics on wasm32.** Use `web_time::Instant` everywhere (already a dependency). This is the #1 cause of wasm runtime panics — it compiles fine but crashes at runtime.
+
+2. **`pollster::block_on` cannot block on web.** The app runner uses `wasm_bindgen_futures::spawn_local` for async GPU init and picks up the result in the next `RedrawRequested`. See the `#[cfg(target_arch = "wasm32")]` blocks in `app.rs`.
+
+3. **`EventLoop::run_app` vs `spawn_app`.** On desktop, `run_app(&mut state)` blocks. On web, use `EventLoop::spawn_app(state)` (from `winit::platform::web::EventLoopExtWebSys`) which takes ownership and drives via `requestAnimationFrame`.
+
+4. **`Renderer::with_config` defaults to scale_factor=1.0.** Unlike `create_window_with_config`, the low-level constructor doesn't know the DPR. Call `renderer.set_scale_factor(window.scale_factor())` and `renderer.set_window(window)` after creation — without these, HiDPI renders at half size and cursor changes don't work.
+
+5. **Canvas must be sized to the viewport before GPU init.** Read `window.innerWidth/Height` from `web_sys` and pass that as the initial `LogicalSize`, then set CSS `width: 100vw; height: 100vh`. If you use the AppBuilder default (800×600), the first frame renders blank until a resize event fires.
+
+6. **WGSL `textureSample` requires uniform control flow on WebGPU.** Any shader that guards `textureSample` with a non-uniform `if` (e.g. bounds checking with per-fragment UVs) will fail to compile. Use the clamp-sample-mask pattern: always sample from clamped coordinates, then multiply by a `step()` mask.
+
+7. **Use `webgpu` feature, not `webgl`.** The WebGL2 backend (glow) uses slotmap which hits a capacity overflow on wasm32 (32-bit usize). WebGPU is native and avoids this entirely. All modern browsers support it.
+
+8. **`uuid` needs the `js` feature on wasm32.** Without it, the RNG backend is missing and compilation fails with "could not find RngImp".
+
+9. **`dirs` crate doesn't work on wasm32.** Any filesystem paths (config dirs, save dirs) must be gated with `#[cfg(not(target_arch = "wasm32"))]` and return sensible defaults on web.
+
+10. **`std::process::exit` doesn't exist on wasm32.** Gate quit shortcuts behind `#[cfg(not(target_arch = "wasm32"))]`.
 
 ## Git Worktrees
 
