@@ -72,24 +72,14 @@ use lumina::{Color, ColorScheme, Signal};
 /// - **Windows**: `Segoe UI`
 /// - **Linux/other**: `sans-serif`
 ///
-/// On macOS, the true system font is San Francisco (`.SF NS`), but it ships
-/// as a variable font — fontdb indexes it as a single weight-400 face with
-/// no bold variant.  Helvetica Neue ships as separate files per weight
-/// (100–900), so fontdb correctly indexes all variants and bold works.
-/// Helvetica Neue has been bundled with every macOS release since 10.7.
+/// Returns the default font family for UI text.
+///
+/// With lumina's `default-fonts` feature (enabled by default), Inter is
+/// bundled on all platforms, so we use it everywhere. Apps that disable
+/// `default-fonts` and don't load Inter will fall through to fontdb's
+/// `SansSerif` generic family — the same behavior as the old Linux path.
 pub fn system_font_family() -> &'static str {
-    #[cfg(target_os = "macos")]
-    {
-        "Helvetica Neue"
-    }
-    #[cfg(target_os = "windows")]
-    {
-        "Segoe UI"
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        "sans-serif"
-    }
+    "Inter"
 }
 
 // =============================================================================
@@ -4258,12 +4248,11 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "macos")]
-    fn system_font_family_on_macos() {
+    fn system_font_family_is_inter() {
         assert_eq!(
             system_font_family(),
-            "Helvetica Neue",
-            "On macOS, system font should be Helvetica Neue (fontdb-resolvable with all weight variants)"
+            "Inter",
+            "system_font_family() should return Inter (bundled on all platforms)"
         );
     }
 
