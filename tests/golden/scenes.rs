@@ -552,10 +552,39 @@ pub fn color_picker_basic() -> View {
 /// Color picker in dark mode.
 pub fn color_picker_dark() -> View {
     View::new()
-        .style(Style::new().background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
+        .style(Style::new()
+            .width_percent(100.0)
+            .height_percent(100.0)
+            .background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
         .child(
             center_in_frame(
                 color_picker(Color::srgb(0.0, 0.5, 1.0))
+                    .dark()
+                    .build()
+            )
+        )
+}
+
+/// Color picker with alpha channel enabled and a semi-transparent color.
+pub fn color_picker_alpha() -> View {
+    center_in_frame(
+        color_picker(Color::srgba(1.0, 0.4, 0.0, 0.5))
+            .show_alpha(true)
+            .build()
+    )
+}
+
+/// Color picker with alpha channel in dark mode.
+pub fn color_picker_alpha_dark() -> View {
+    View::new()
+        .style(Style::new()
+            .width_percent(100.0)
+            .height_percent(100.0)
+            .background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
+        .child(
+            center_in_frame(
+                color_picker(Color::srgba(0.0, 0.5, 1.0, 0.75))
+                    .show_alpha(true)
                     .dark()
                     .build()
             )

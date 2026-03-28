@@ -55,8 +55,10 @@ const TOAST_WIDTH: u32 = 500;
 const TOAST_HEIGHT: u32 = 300;
 const TREE_WIDTH: u32 = 400;
 const TREE_HEIGHT: u32 = 350;
-const PICKER_WIDTH: u32 = 350;
-const PICKER_HEIGHT: u32 = 250;
+const PICKER_WIDTH: u32 = 250;
+const PICKER_HEIGHT: u32 = 330;
+const PICKER_ALPHA_WIDTH: u32 = 250;
+const PICKER_ALPHA_HEIGHT: u32 = 355;
 
 /// Test dimensions for table widgets.
 const TABLE_WIDTH: u32 = 500;
@@ -838,6 +840,44 @@ fn color_picker_dark() {
     assert!(
         result.matches,
         "Golden image mismatch for 'color_picker_dark': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn color_picker_alpha() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(PICKER_ALPHA_WIDTH, PICKER_ALPHA_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::color_picker_alpha();
+    let result = harness.render_and_compare("color_picker_alpha", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'color_picker_alpha': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn color_picker_alpha_dark() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(PICKER_ALPHA_WIDTH, PICKER_ALPHA_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::color_picker_alpha_dark();
+    let result = harness.render_and_compare("color_picker_alpha_dark", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'color_picker_alpha_dark': {:.2}% different ({} pixels, max error: {})",
         result.diff_percentage(),
         result.differing_pixels,
         result.max_error
