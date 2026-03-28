@@ -15,7 +15,7 @@
 //! let filter = chip("Rust").selected(true).on_click(|| {}).build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Style, View};
+use lumina::{AlignItems, Color, CursorStyle, FontWeight, Style, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -145,6 +145,8 @@ pub struct Badge {
     text: String,
     variant: BadgeVariant,
     colors: Option<BadgeThemeData>,
+    font_size_override: Option<f32>,
+    font_weight_override: Option<FontWeight>,
 }
 
 impl Badge {
@@ -153,6 +155,8 @@ impl Badge {
             text: text.into(),
             variant: BadgeVariant::Default,
             colors: None,
+            font_size_override: None,
+            font_weight_override: None,
         }
     }
 
@@ -171,6 +175,18 @@ impl Badge {
     /// Uses the dark theme from the ambient context.
     pub fn dark(mut self) -> Self {
         self.colors = Some(BadgeThemeData::from_theme(&*ThemeContext::current_dark()));
+        self
+    }
+
+    /// Overrides the theme font size.
+    pub fn font_size(mut self, size: f32) -> Self {
+        self.font_size_override = Some(size);
+        self
+    }
+
+    /// Overrides the font weight.
+    pub fn font_weight(mut self, weight: FontWeight) -> Self {
+        self.font_weight_override = Some(weight);
         self
     }
 
@@ -199,12 +215,17 @@ impl Badge {
             .corner_radius(tc.corner_radius)
             .center();
 
+        let font_size = self.font_size_override.unwrap_or(tc.font_size);
         let mut view = View::new()
             .style(style)
             .text(&self.text)
-            .font_size(tc.font_size)
+            .font_size(font_size)
             .font_family(&tc.font_family)
             .text_color(text_color);
+
+        if let Some(weight) = self.font_weight_override {
+            view = view.text_weight(weight);
+        }
 
         #[cfg(feature = "a11y")]
         {
@@ -226,6 +247,8 @@ pub struct Chip {
     on_click: Option<Box<dyn Fn() + 'static>>,
     on_remove: Option<Box<dyn Fn() + 'static>>,
     colors: Option<BadgeThemeData>,
+    font_size_override: Option<f32>,
+    font_weight_override: Option<FontWeight>,
 }
 
 impl Chip {
@@ -236,6 +259,8 @@ impl Chip {
             on_click: None,
             on_remove: None,
             colors: None,
+            font_size_override: None,
+            font_weight_override: None,
         }
     }
 
@@ -269,6 +294,18 @@ impl Chip {
         self
     }
 
+    /// Overrides the theme font size.
+    pub fn font_size(mut self, size: f32) -> Self {
+        self.font_size_override = Some(size);
+        self
+    }
+
+    /// Overrides the font weight.
+    pub fn font_weight(mut self, weight: FontWeight) -> Self {
+        self.font_weight_override = Some(weight);
+        self
+    }
+
     /// Builds the chip view.
     pub fn build(mut self) -> View {
         let colors = self.colors.take().unwrap_or_else(||
@@ -297,14 +334,17 @@ impl Chip {
             .corner_radius(tc.chip_corner_radius)
             .cursor(CursorStyle::Pointer);
 
-        let mut children = vec![
-            View::new()
-                .text(&self.label)
-                .font_size(tc.chip_font_size)
-                .font_family(&tc.font_family)
-                .text_color(text_color)
-                .style(Style::new().pointer_events(false)),
-        ];
+        let chip_font_size = self.font_size_override.unwrap_or(tc.chip_font_size);
+        let mut label_view = View::new()
+            .text(&self.label)
+            .font_size(chip_font_size)
+            .font_family(&tc.font_family)
+            .text_color(text_color)
+            .style(Style::new().pointer_events(false));
+        if let Some(weight) = self.font_weight_override {
+            label_view = label_view.text_weight(weight);
+        }
+        let mut children = vec![label_view];
 
         if let Some(on_remove) = self.on_remove {
             children.push(

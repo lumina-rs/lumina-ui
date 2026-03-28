@@ -35,7 +35,7 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, JustifyContent, Material, Position, Style, StyleOverride, TextOverflow, Transition, View};
+use lumina::{AlignItems, Color, CursorStyle, FontWeight, JustifyContent, Material, Position, Style, StyleOverride, TextOverflow, Transition, View};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -270,6 +270,8 @@ pub struct Button {
     overflow: TextOverflow,
     key: Option<String>,
     icon: Option<IconSource>,
+    font_size_override: Option<f32>,
+    font_weight_override: Option<FontWeight>,
 }
 
 impl Button {
@@ -286,6 +288,8 @@ impl Button {
             overflow: TextOverflow::Clip,
             key: None,
             icon: None,
+            font_size_override: None,
+            font_weight_override: None,
         }
     }
 
@@ -434,6 +438,18 @@ impl Button {
         }
     }
 
+    /// Overrides the theme font size.
+    pub fn font_size(mut self, size: f32) -> Self {
+        self.font_size_override = Some(size);
+        self
+    }
+
+    /// Overrides the font weight.
+    pub fn font_weight(mut self, weight: FontWeight) -> Self {
+        self.font_weight_override = Some(weight);
+        self
+    }
+
     /// Resolves theme colors, using the ambient theme if none was set explicitly.
     fn resolve_colors(&self) -> ButtonThemeColors {
         self.colors.clone().unwrap_or_else(||
@@ -471,7 +487,7 @@ impl Button {
         let height = colors.height * density;
         let pad_h = colors.padding_h * density;
         let pad_v = colors.padding_v * density;
-        let font_size = colors.font_size;
+        let font_size = self.font_size_override.unwrap_or(colors.font_size);
         let corner_radius = self.effective_corner_radius(&colors);
 
         let mut style = Style::new()
@@ -514,6 +530,7 @@ impl Button {
         }
 
         // Build the base view — when icon present, text goes in a child
+        let font_weight = self.font_weight_override;
         let mut view = if has_icon {
             let icon_view = icon(self.icon.take().unwrap())
                 .size(font_size)
@@ -521,7 +538,7 @@ impl Button {
                 .build()
                 .with_style(|s| s.pointer_events(false));
 
-            let label_view = View::new()
+            let mut label_view = View::new()
                 .text(&self.label)
                 .font_size(font_size)
                 .line_height(font_size * 1.2)
@@ -529,12 +546,15 @@ impl Button {
                 .text_color(text_color)
                 .text_overflow(self.overflow)
                 .with_style(|s| s.pointer_events(false));
+            if let Some(w) = font_weight {
+                label_view = label_view.text_weight(w);
+            }
 
             View::new()
                 .style(style)
                 .children(vec![icon_view, label_view])
         } else {
-            View::new()
+            let mut v = View::new()
                 .style(style)
                 .text(&self.label)
                 .font_size(font_size)
@@ -542,7 +562,11 @@ impl Button {
                 .font_family(&colors.font_family)
                 .text_color(text_color)
                 .text_centered()
-                .text_overflow(self.overflow)
+                .text_overflow(self.overflow);
+            if let Some(w) = font_weight {
+                v = v.text_weight(w);
+            }
+            v
         };
 
         #[cfg(feature = "a11y")]

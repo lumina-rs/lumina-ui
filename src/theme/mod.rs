@@ -68,13 +68,19 @@ use lumina::{Color, ColorScheme, Signal};
 
 /// Returns the system UI font family for the current platform.
 ///
-/// - **macOS**: `.AppleSystemUIFont` (San Francisco)
+/// - **macOS**: `Helvetica Neue`
 /// - **Windows**: `Segoe UI`
 /// - **Linux/other**: `sans-serif`
+///
+/// On macOS, the true system font is San Francisco (`.SF NS`), but it ships
+/// as a variable font — fontdb indexes it as a single weight-400 face with
+/// no bold variant.  Helvetica Neue ships as separate files per weight
+/// (100–900), so fontdb correctly indexes all variants and bold works.
+/// Helvetica Neue has been bundled with every macOS release since 10.7.
 pub fn system_font_family() -> &'static str {
     #[cfg(target_os = "macos")]
     {
-        ".AppleSystemUIFont"
+        "Helvetica Neue"
     }
     #[cfg(target_os = "windows")]
     {
