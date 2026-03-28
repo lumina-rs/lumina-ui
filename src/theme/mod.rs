@@ -3173,7 +3173,7 @@ pub trait Theme {
     /// this when creating text views to ensure consistent typography.
     ///
     /// The default picks the platform's system UI font:
-    /// - **macOS**: `.AppleSystemUIFont` (San Francisco)
+    /// - **macOS**: `Helvetica Neue`
     /// - **Windows**: `Segoe UI`
     /// - **Linux**: `sans-serif` (typically Cantarell, Noto Sans, or Ubuntu)
     ///
