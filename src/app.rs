@@ -28,7 +28,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use web_time::Instant;
 
-use lumina::{Color, Dimension, Effect, Engine, EventResult, Key, Overflow, Renderer, Shortcut, ShortcutRegistry, Signal, Style, View, ViewTree};
+use lumina::{Color, Dimension, Effect, Engine, EventResult, Key, Modifiers, Overflow, Renderer, Shortcut, ShortcutRegistry, Signal, Style, View, ViewTree};
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -173,6 +173,7 @@ pub struct AppBuilder {
     #[cfg(not(target_arch = "wasm32"))]
     file_drop_fn: Option<Box<dyn FnMut(FileDropEvent)>>,
     event_fn: Option<Box<dyn FnMut(&WindowEvent)>>,
+    key_event_fns: Vec<Box<dyn FnMut(Key, bool, Modifiers)>>,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
     after_tick_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
@@ -202,6 +203,7 @@ impl AppBuilder {
             #[cfg(not(target_arch = "wasm32"))]
             file_drop_fn: None,
             event_fn: None,
+            key_event_fns: Vec::new(),
             tick_fns: Vec::new(),
             after_tick_fns: Vec::new(),
             after_build_fns: Vec::new(),
@@ -391,6 +393,39 @@ impl AppBuilder {
     /// ```
     pub fn on_window_event(mut self, f: impl FnMut(&WindowEvent) + 'static) -> Self {
         self.event_fn = Some(Box::new(f));
+        self
+    }
+
+    /// Registers a global key event callback that fires for both press and release.
+    ///
+    /// Unlike shortcuts (which are action-based and fire-and-forget), this callback
+    /// fires for every key state change regardless of focus, making it suitable for
+    /// hold-to-activate behaviors like Figma's Space-to-pan.
+    ///
+    /// The callback receives the [`Key`], whether it is pressed (`true`) or released
+    /// (`false`), and the current [`Modifiers`].
+    ///
+    /// Multiple callbacks can be registered and all will fire.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// let space_held = Signal::new(false);
+    ///
+    /// lumina_ui::app("Canvas")
+    ///     .on_key_event({
+    ///         let space_held = space_held.clone();
+    ///         move |key, pressed, _mods| {
+    ///             if key == Key::Space {
+    ///                 space_held.set(pressed);
+    ///             }
+    ///         }
+    ///     })
+    ///     .build(move |_cx| { /* ... */ })
+    ///     .run();
+    /// ```
+    pub fn on_key_event(mut self, f: impl FnMut(Key, bool, Modifiers) + 'static) -> Self {
+        self.key_event_fns.push(Box::new(f));
         self
     }
 
@@ -601,6 +636,7 @@ impl AppBuilder {
             #[cfg(not(target_arch = "wasm32"))]
             file_drop_fn: self.file_drop_fn,
             event_fn: self.event_fn,
+            key_event_fns: self.key_event_fns,
             modifiers: winit::keyboard::ModifiersState::empty(),
             tick_fns: self.tick_fns,
             after_tick_fns: self.after_tick_fns,
@@ -685,6 +721,7 @@ struct RunnerState {
     #[cfg(not(target_arch = "wasm32"))]
     file_drop_fn: Option<Box<dyn FnMut(FileDropEvent)>>,
     event_fn: Option<Box<dyn FnMut(&WindowEvent)>>,
+    key_event_fns: Vec<Box<dyn FnMut(Key, bool, Modifiers)>>,
     modifiers: winit::keyboard::ModifiersState,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
     after_tick_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
@@ -994,6 +1031,24 @@ impl winit::application::ApplicationHandler for RunnerState {
             }
         }
 
+        // Global key event callbacks — fire for both press and release
+        if let WindowEvent::KeyboardInput { event: ref key_event, .. } = event {
+            if let PhysicalKey::Code(code) = key_event.physical_key {
+                if let Some(key) = Key::from_winit(code) {
+                    let pressed = key_event.state == ElementState::Pressed;
+                    let mods = Modifiers {
+                        shift: self.modifiers.shift_key(),
+                        ctrl: self.modifiers.control_key(),
+                        alt: self.modifiers.alt_key(),
+                        meta: self.modifiers.super_key(),
+                    };
+                    for f in &mut self.key_event_fns {
+                        f(key.clone(), pressed, mods);
+                    }
+                }
+            }
+        }
+
         match event {
             WindowEvent::CloseRequested => {
                 #[cfg(not(target_arch = "wasm32"))]
@@ -1283,4 +1338,108 @@ fn wrap_in_scroll_container(
                 .style(style)
                 .child(content)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn on_key_event_registers_callback() {
+        let called = Rc::new(Cell::new(false));
+        let called_clone = called.clone();
+
+        let builder = crate::app("Test")
+            .on_key_event(move |_key, _pressed, _mods| {
+                called_clone.set(true);
+            })
+            .build(|_cx| View::new());
+
+        assert_eq!(builder.key_event_fns.len(), 1);
+    }
+
+    #[test]
+    fn on_key_event_multiple_callbacks() {
+        let builder = crate::app("Test")
+            .on_key_event(|_key, _pressed, _mods| {})
+            .on_key_event(|_key, _pressed, _mods| {})
+            .on_key_event(|_key, _pressed, _mods| {})
+            .build(|_cx| View::new());
+
+        assert_eq!(builder.key_event_fns.len(), 3);
+    }
+
+    #[test]
+    fn key_event_callback_receives_press_and_release() {
+        let log: Rc<RefCell<Vec<(Key, bool)>>> = Rc::new(RefCell::new(Vec::new()));
+        let log_clone = log.clone();
+
+        let mut fns: Vec<Box<dyn FnMut(Key, bool, Modifiers)>> = vec![Box::new(
+            move |key, pressed, _mods| {
+                log_clone.borrow_mut().push((key, pressed));
+            },
+        )];
+
+        // Simulate press
+        let mods = Modifiers::none();
+        for f in &mut fns {
+            f(Key::Space, true, mods);
+        }
+        // Simulate release
+        for f in &mut fns {
+            f(Key::Space, false, mods);
+        }
+
+        let entries = log.borrow();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0], (Key::Space, true));
+        assert_eq!(entries[1], (Key::Space, false));
+    }
+
+    #[test]
+    fn key_event_callback_receives_modifiers() {
+        let captured: Rc<RefCell<Option<Modifiers>>> = Rc::new(RefCell::new(None));
+        let captured_clone = captured.clone();
+
+        let mut fns: Vec<Box<dyn FnMut(Key, bool, Modifiers)>> = vec![Box::new(
+            move |_key, _pressed, mods| {
+                *captured_clone.borrow_mut() = Some(mods);
+            },
+        )];
+
+        let mods = Modifiers {
+            shift: true,
+            ctrl: false,
+            alt: true,
+            meta: false,
+        };
+        for f in &mut fns {
+            f(Key::A, true, mods);
+        }
+
+        let captured = captured.borrow();
+        let m = captured.unwrap();
+        assert!(m.shift);
+        assert!(!m.ctrl);
+        assert!(m.alt);
+        assert!(!m.meta);
+    }
+
+    #[test]
+    fn key_event_all_callbacks_fire() {
+        let count = Rc::new(Cell::new(0u32));
+        let c1 = count.clone();
+        let c2 = count.clone();
+
+        let mut fns: Vec<Box<dyn FnMut(Key, bool, Modifiers)>> = vec![
+            Box::new(move |_k, _p, _m| c1.set(c1.get() + 1)),
+            Box::new(move |_k, _p, _m| c2.set(c2.get() + 1)),
+        ];
+
+        for f in &mut fns {
+            f(Key::Enter, true, Modifiers::none());
+        }
+
+        assert_eq!(count.get(), 2);
+    }
 }

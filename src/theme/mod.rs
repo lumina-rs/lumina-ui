@@ -4262,8 +4262,8 @@ mod tests {
     fn system_font_family_on_macos() {
         assert_eq!(
             system_font_family(),
-            ".AppleSystemUIFont",
-            "On macOS, system font should be .AppleSystemUIFont"
+            "Helvetica Neue",
+            "On macOS, system font should be Helvetica Neue (fontdb-resolvable with all weight variants)"
         );
     }
 
