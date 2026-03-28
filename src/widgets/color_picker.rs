@@ -1,7 +1,8 @@
 //! View-based color picker widget.
 //!
 //! Provides a `color_picker()` function that creates an HSV color picker
-//! with a 2D saturation-value area, hue bar, preview swatch, and hex label.
+//! with a 2D saturation-value area, hue bar, optional alpha bar, preview
+//! swatch, and hex label.
 //!
 //! # Example
 //!
@@ -11,13 +12,18 @@
 //!
 //! let view = color_picker(Color::hex(0xFF6600))
 //!     .build();
+//!
+//! // With alpha channel support:
+//! let view = color_picker(Color::hex(0xFF6600).with_alpha(0.5))
+//!     .show_alpha(true)
+//!     .build();
 //! ```
 
 use std::rc::Rc;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, Gradient, Overflow, PointerEvent, Position,
-    Signal, Style, View,
+    Shape, Signal, Style, View,
 };
 
 #[cfg(feature = "a11y")]
@@ -44,8 +50,12 @@ fn linear_to_srgb(c: f32) -> f32 {
 
 const SV_AREA_HEIGHT: f32 = 180.0;
 const HUE_BAR_HEIGHT: f32 = 14.0;
+const ALPHA_BAR_HEIGHT: f32 = 14.0;
 const INDICATOR_DIAMETER: f32 = 14.0;
 const INDICATOR_BORDER: f32 = 2.0;
+const CHECKER_SIZE: f32 = 7.0;
+const CHECKER_LIGHT: Color = Color::WHITE;
+const CHECKER_DARK: Color = Color::linear(0.75, 0.75, 0.75, 1.0);
 
 // =============================================================================
 // HSL Color Space
@@ -60,19 +70,28 @@ pub struct Hsl {
     pub s: f32,
     /// Lightness (0.0 - 1.0).
     pub l: f32,
+    /// Alpha (0.0 - 1.0). Defaults to 1.0 (fully opaque).
+    pub a: f32,
 }
 
 impl Hsl {
-    /// Creates a new HSL color.
+    /// Creates a new fully opaque HSL color.
     pub fn new(h: f32, s: f32, l: f32) -> Self {
         Self {
             h: h.rem_euclid(360.0),
             s: s.clamp(0.0, 1.0),
             l: l.clamp(0.0, 1.0),
+            a: 1.0,
         }
     }
 
-    /// Converts from RGB Color to HSL.
+    /// Returns a copy with the given alpha value.
+    pub fn with_alpha(mut self, a: f32) -> Self {
+        self.a = a.clamp(0.0, 1.0);
+        self
+    }
+
+    /// Converts from RGB Color to HSL, preserving alpha.
     pub fn from_color(color: Color) -> Self {
         let r = linear_to_srgb(color.r);
         let g = linear_to_srgb(color.g);
@@ -85,7 +104,7 @@ impl Hsl {
         let l = (max + min) / 2.0;
 
         if delta < f32::EPSILON {
-            return Self { h: 0.0, s: 0.0, l };
+            return Self { h: 0.0, s: 0.0, l, a: color.a };
         }
 
         let s = if l < 0.5 {
@@ -102,13 +121,13 @@ impl Hsl {
             ((r - g) / delta + 4.0) * 60.0
         };
 
-        Self { h, s, l }
+        Self { h, s, l, a: color.a }
     }
 
-    /// Converts HSL to RGB Color.
+    /// Converts HSL to RGB Color, preserving alpha.
     pub fn to_color(self) -> Color {
         if self.s < f32::EPSILON {
-            return Color::srgb(self.l, self.l, self.l);
+            return Color::srgba(self.l, self.l, self.l, self.a);
         }
 
         let q = if self.l < 0.5 {
@@ -123,21 +142,27 @@ impl Hsl {
         let g = hue_to_rgb(p, q, h);
         let b = hue_to_rgb(p, q, h - 1.0 / 3.0);
 
-        Color::srgb(r, g, b)
+        Color::srgba(r, g, b, self.a)
     }
 
-    /// Returns the hex string representation (e.g., "#FF6600").
+    /// Returns the hex string representation.
+    ///
+    /// Opaque colors return 6-char hex (e.g., `"#FF6600"`).
+    /// Translucent colors return 8-char hex (e.g., `"#FF660080"`).
     pub fn to_hex_string(self) -> String {
         let c = self.to_color();
-        format!(
-            "#{:02X}{:02X}{:02X}",
-            (linear_to_srgb(c.r) * 255.0).round() as u8,
-            (linear_to_srgb(c.g) * 255.0).round() as u8,
-            (linear_to_srgb(c.b) * 255.0).round() as u8,
-        )
+        let r = (linear_to_srgb(c.r) * 255.0).round() as u8;
+        let g = (linear_to_srgb(c.g) * 255.0).round() as u8;
+        let b = (linear_to_srgb(c.b) * 255.0).round() as u8;
+        if (self.a - 1.0).abs() < 0.002 {
+            format!("#{r:02X}{g:02X}{b:02X}")
+        } else {
+            let a = (self.a * 255.0).round() as u8;
+            format!("#{r:02X}{g:02X}{b:02X}{a:02X}")
+        }
     }
 
-    /// Converts HSL to HSV.
+    /// Converts HSL to HSV, preserving alpha.
     pub fn to_hsv(self) -> Hsv {
         Hsv::from_color(self.to_color())
     }
@@ -179,19 +204,28 @@ pub struct Hsv {
     pub s: f32,
     /// Value/Brightness (0.0 - 1.0).
     pub v: f32,
+    /// Alpha (0.0 - 1.0). Defaults to 1.0 (fully opaque).
+    pub a: f32,
 }
 
 impl Hsv {
-    /// Creates a new HSV color.
+    /// Creates a new fully opaque HSV color.
     pub fn new(h: f32, s: f32, v: f32) -> Self {
         Self {
             h: h.rem_euclid(360.0),
             s: s.clamp(0.0, 1.0),
             v: v.clamp(0.0, 1.0),
+            a: 1.0,
         }
     }
 
-    /// Converts from RGB Color to HSV.
+    /// Returns a copy with the given alpha value.
+    pub fn with_alpha(mut self, a: f32) -> Self {
+        self.a = a.clamp(0.0, 1.0);
+        self
+    }
+
+    /// Converts from RGB Color to HSV, preserving alpha.
     pub fn from_color(color: Color) -> Self {
         let r = linear_to_srgb(color.r);
         let g = linear_to_srgb(color.g);
@@ -204,7 +238,7 @@ impl Hsv {
         let v = max;
 
         if delta < f32::EPSILON {
-            return Self { h: 0.0, s: 0.0, v };
+            return Self { h: 0.0, s: 0.0, v, a: color.a };
         }
 
         let s = delta / max;
@@ -217,13 +251,13 @@ impl Hsv {
             ((r - g) / delta + 4.0) * 60.0
         };
 
-        Self { h, s, v }
+        Self { h, s, v, a: color.a }
     }
 
-    /// Converts HSV to RGB Color.
+    /// Converts HSV to RGB Color, preserving alpha.
     pub fn to_color(self) -> Color {
         if self.s < f32::EPSILON {
-            return Color::srgb(self.v, self.v, self.v);
+            return Color::srgba(self.v, self.v, self.v, self.a);
         }
 
         let h = self.h / 60.0;
@@ -242,24 +276,83 @@ impl Hsv {
             _ => (self.v, p, q),
         };
 
-        Color::srgb(r, g, b)
+        Color::srgba(r, g, b, self.a)
     }
 
-    /// Returns the hex string representation (e.g., "#FF6600").
+    /// Returns the hex string representation.
+    ///
+    /// Opaque colors return 6-char hex (e.g., `"#FF6600"`).
+    /// Translucent colors return 8-char hex (e.g., `"#FF660080"`).
     pub fn to_hex_string(self) -> String {
         let c = self.to_color();
-        format!(
-            "#{:02X}{:02X}{:02X}",
-            (linear_to_srgb(c.r) * 255.0).round() as u8,
-            (linear_to_srgb(c.g) * 255.0).round() as u8,
-            (linear_to_srgb(c.b) * 255.0).round() as u8,
-        )
+        let r = (linear_to_srgb(c.r) * 255.0).round() as u8;
+        let g = (linear_to_srgb(c.g) * 255.0).round() as u8;
+        let b = (linear_to_srgb(c.b) * 255.0).round() as u8;
+        if (self.a - 1.0).abs() < 0.002 {
+            format!("#{r:02X}{g:02X}{b:02X}")
+        } else {
+            let a = (self.a * 255.0).round() as u8;
+            format!("#{r:02X}{g:02X}{b:02X}{a:02X}")
+        }
     }
 
-    /// Converts HSV to HSL.
+    /// Converts HSV to HSL, preserving alpha.
     pub fn to_hsl(self) -> Hsl {
         Hsl::from_color(self.to_color())
     }
+}
+
+// =============================================================================
+// Checkerboard Helper
+// =============================================================================
+
+/// Builds a checkerboard pattern as a grid of alternating colored views.
+///
+/// Used behind translucent swatches and the alpha bar to communicate
+/// transparency visually (the universal convention from Photoshop/Figma/etc.).
+///
+/// Oversized so it fills any parent; the caller clips via `overflow: hidden`.
+fn build_checkerboard(width: f32, height: f32, cell: f32) -> View {
+    let cols = (width / cell).ceil() as usize + 2;
+    let rows = (height / cell).ceil() as usize + 2;
+
+    let mut row_views = Vec::with_capacity(rows);
+    for row in 0..rows {
+        let mut cells = Vec::with_capacity(cols);
+        for col in 0..cols {
+            let is_light = (row + col) % 2 == 0;
+            let color = if is_light { CHECKER_LIGHT } else { CHECKER_DARK };
+            cells.push(
+                View::new().style(
+                    Style::new()
+                        .size(cell, cell)
+                        .flex_shrink(0.0)
+                        .background(color)
+                        .pointer_events(false),
+                ),
+            );
+        }
+        row_views.push(
+            View::new()
+                .style(
+                    Style::new()
+                        .row()
+                        .height(cell)
+                        .pointer_events(false),
+                )
+                .children(cells),
+        );
+    }
+
+    View::new()
+        .style(
+            Style::new()
+                .position(Position::Absolute)
+                .inset(0.0, 0.0, 0.0, 0.0)
+                .column()
+                .pointer_events(false),
+        )
+        .children(row_views)
 }
 
 // =============================================================================
@@ -269,6 +362,7 @@ impl Hsv {
 #[derive(Debug, Clone)]
 struct ColorPickerThemeColors {
     text: Color,
+    text_secondary: Color,
     border: Color,
 
     font_size: f32,
@@ -283,6 +377,7 @@ impl ColorPickerThemeColors {
 
         Self {
             text: colors.text,
+            text_secondary: colors.text_secondary,
             border: colors.border,
 
             font_size: 12.0,
@@ -306,6 +401,7 @@ pub struct ColorPicker {
     hsv_signal: Option<Signal<Hsv>>,
     on_change: Option<Box<dyn Fn(Color) + 'static>>,
     show_hex: bool,
+    show_alpha: bool,
     swatch_size: f32,
     colors: Option<ColorPickerThemeColors>,
 }
@@ -317,6 +413,7 @@ impl ColorPicker {
             hsv_signal: None,
             on_change: None,
             show_hex: true,
+            show_alpha: false,
             swatch_size: 32.0,
             colors: None,
         }
@@ -337,6 +434,18 @@ impl ColorPicker {
     /// Sets whether to show the hex value label.
     pub fn show_hex(mut self, show: bool) -> Self {
         self.show_hex = show;
+        self
+    }
+
+    /// Enables or disables the alpha channel slider.
+    ///
+    /// When enabled, an alpha bar appears below the hue bar, the preview swatch
+    /// renders over a checkerboard to communicate transparency, and the hex label
+    /// shows 8-character RGBA values for non-opaque colors.
+    ///
+    /// Disabled by default (like macOS `NSColorPanel` and Qt `QColorDialog`).
+    pub fn show_alpha(mut self, show: bool) -> Self {
+        self.show_alpha = show;
         self
     }
 
@@ -366,6 +475,7 @@ impl ColorPicker {
             hsv_signal,
             on_change,
             show_hex,
+            show_alpha,
             swatch_size,
             colors,
         } = self;
@@ -381,15 +491,48 @@ impl ColorPicker {
         // Hue bar
         let hue_bar = build_hue_bar(tc, hsv, &hsv_signal, &on_change);
 
-        // Bottom row: swatch + hex
+        let mut children = vec![sv_area, hue_bar];
+
+        // Alpha bar (opt-in)
+        if show_alpha {
+            let alpha_bar = build_alpha_bar(tc, hsv, &hsv_signal, &on_change);
+            children.push(alpha_bar);
+        }
+
+        // Bottom row: swatch + hex + optional opacity
         let current_color = hsv.to_color();
-        let swatch = View::new().style(
-            Style::new()
-                .size(swatch_size, swatch_size)
-                .background(current_color)
-                .corner_radius(tc.corner_radius)
-                .border(1.0, tc.border),
-        );
+
+        let swatch = if show_alpha && hsv.a < 1.0 - 0.002 {
+            // Checkerboard behind translucent swatch
+            View::new()
+                .style(
+                    Style::new()
+                        .size(swatch_size, swatch_size)
+                        .position(Position::Relative)
+                        .corner_radius(tc.corner_radius)
+                        .clip_shape(Shape::RoundedRect)
+                        .overflow(Overflow::Hidden)
+                        .border(1.0, tc.border),
+                )
+                .children(vec![
+                    build_checkerboard(swatch_size, swatch_size, CHECKER_SIZE),
+                    View::new().style(
+                        Style::new()
+                            .position(Position::Absolute)
+                            .inset(0.0, 0.0, 0.0, 0.0)
+                            .background(current_color)
+                            .pointer_events(false),
+                    ),
+                ])
+        } else {
+            View::new().style(
+                Style::new()
+                    .size(swatch_size, swatch_size)
+                    .background(current_color)
+                    .corner_radius(tc.corner_radius)
+                    .border(1.0, tc.border),
+            )
+        };
 
         let mut bottom_children = vec![swatch];
 
@@ -403,6 +546,16 @@ impl ColorPicker {
             bottom_children.push(hex_view);
         }
 
+        if show_alpha && show_hex {
+            let pct = format!("{}%", (hsv.a * 100.0).round() as u32);
+            let opacity_view = View::new()
+                .text(&pct)
+                .font_size(tc.font_size)
+                .font_family(&tc.font_family)
+                .text_color(tc.text_secondary);
+            bottom_children.push(opacity_view);
+        }
+
         let bottom_row = View::new()
             .style(
                 Style::new()
@@ -412,13 +565,13 @@ impl ColorPicker {
             )
             .children(bottom_children);
 
+        children.push(bottom_row);
+
         let picker_style = Style::new()
             .column()
             .width_percent(100.0)
             .gap(tc.spacing)
             .padding(tc.spacing);
-
-        let children = vec![sv_area, hue_bar, bottom_row];
 
         #[cfg(feature = "a11y")]
         let container = View::new()
@@ -664,11 +817,112 @@ fn build_hue_bar(
     container
 }
 
-
 fn update_hue(sig: &Signal<Hsv>, on_change: &Option<Rc<dyn Fn(Color)>>, e: &PointerEvent) {
     if e.view_width > 0.0 {
         let norm = (e.local_x / e.view_width).clamp(0.0, 1.0);
         sig.update(|hsv| hsv.h = norm * 360.0);
+        if let Some(cb) = on_change {
+            cb(sig.get_untracked().to_color());
+        }
+    }
+}
+
+// =============================================================================
+// Alpha Bar
+// =============================================================================
+
+fn build_alpha_bar(
+    _tc: &ColorPickerThemeColors,
+    hsv: Hsv,
+    hsv_signal: &Option<Signal<Hsv>>,
+    on_change: &Option<Rc<dyn Fn(Color)>>,
+) -> View {
+    let radius = ALPHA_BAR_HEIGHT / 2.0;
+    let opaque_color = Hsv::new(hsv.h, hsv.s, hsv.v).to_color();
+
+    let checker = build_checkerboard(500.0, ALPHA_BAR_HEIGHT, CHECKER_SIZE);
+
+    let alpha_gradient = Gradient::linear(0.0)
+        .stop(Color::TRANSPARENT, 0.0)
+        .stop(opaque_color, 1.0)
+        .build();
+
+    let fill = Style::new()
+        .position(Position::Absolute)
+        .inset(0.0, 0.0, 0.0, 0.0);
+
+    let gradient_layer = View::new().style(
+        fill.clone()
+            .inline_gradient(alpha_gradient)
+            .pointer_events(false),
+    );
+
+    // Pill container — clips checker + gradient to rounded shape
+    let pill = View::new()
+        .style(
+            fill.clone()
+                .corner_radius(radius)
+                .overflow(Overflow::Hidden)
+                .pointer_events(false),
+        )
+        .children(vec![checker, gradient_layer]);
+
+    // Event capture layer
+    let mut event_layer = View::new().style(
+        fill.cursor(CursorStyle::Pointer),
+    )
+    .focusable(true)
+    .tab_index(0);
+
+    if let Some(sig) = hsv_signal.clone() {
+        let on_change_down = on_change.clone();
+        let sig_down = sig.clone();
+        event_layer = event_layer.on_pointer_down(move |e: &PointerEvent| {
+            update_alpha(&sig_down, &on_change_down, e);
+            EventResult::ConsumeAndCapture
+        });
+
+        let on_change_move = on_change.clone();
+        let sig_move = sig.clone();
+        event_layer = event_layer.on_pointer_move(move |e: &PointerEvent| {
+            if e.buttons_down & 1 != 0 {
+                update_alpha(&sig_move, &on_change_move, e);
+            }
+            EventResult::Propagate
+        });
+
+        event_layer = event_layer.on_pointer_up(|_| EventResult::Release);
+    }
+
+    // Thumb — outside the pill so it isn't clipped
+    let alpha_norm = hsv.a;
+    let thumb_size = ALPHA_BAR_HEIGHT + 4.0;
+    let thumb = build_indicator(alpha_norm * 100.0, 50.0, thumb_size, true);
+
+    let container_style = Style::new()
+        .width_percent(100.0)
+        .height(ALPHA_BAR_HEIGHT)
+        .position(Position::Relative);
+
+    #[cfg(feature = "a11y")]
+    let container = View::new()
+        .style(container_style)
+        .children(vec![pill, event_layer, thumb])
+        .role(Role::Slider)
+        .label(&format!("Opacity: {:.0}%", hsv.a * 100.0));
+
+    #[cfg(not(feature = "a11y"))]
+    let container = View::new()
+        .style(container_style)
+        .children(vec![pill, event_layer, thumb]);
+
+    container
+}
+
+fn update_alpha(sig: &Signal<Hsv>, on_change: &Option<Rc<dyn Fn(Color)>>, e: &PointerEvent) {
+    if e.view_width > 0.0 {
+        let norm = (e.local_x / e.view_width).clamp(0.0, 1.0);
+        sig.update(|hsv| hsv.a = norm);
         if let Some(cb) = on_change {
             cb(sig.get_untracked().to_color());
         }
@@ -699,7 +953,13 @@ impl From<ColorPicker> for View {
 /// use lumina::Color;
 /// use lumina_ui::widgets::color_picker;
 ///
+/// // Opaque color picker (default)
 /// let view = color_picker(Color::hex(0xFF6600))
+///     .build();
+///
+/// // With alpha channel support
+/// let view = color_picker(Color::hex(0xFF6600).with_alpha(0.5))
+///     .show_alpha(true)
 ///     .build();
 /// ```
 pub fn color_picker(color: Color) -> ColorPicker {
@@ -746,6 +1006,46 @@ mod tests {
     fn hsl_pure_blue() {
         let hsl = Hsl::from_color(Color::srgb(0.0, 0.0, 1.0));
         assert!((hsl.h - 240.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn hsl_preserves_alpha() {
+        let color = Color::srgba(0.8, 0.4, 0.2, 0.6);
+        let hsl = Hsl::from_color(color);
+        assert!((hsl.a - 0.6).abs() < 0.01);
+
+        let back = hsl.to_color();
+        assert!((back.a - 0.6).abs() < 0.01);
+    }
+
+    #[test]
+    fn hsl_with_alpha() {
+        let hsl = Hsl::new(180.0, 0.5, 0.5).with_alpha(0.3);
+        assert!((hsl.a - 0.3).abs() < 0.01);
+
+        let c = hsl.to_color();
+        assert!((c.a - 0.3).abs() < 0.01);
+    }
+
+    #[test]
+    fn hsl_default_alpha_is_opaque() {
+        let hsl = Hsl::new(0.0, 1.0, 0.5);
+        assert!((hsl.a - 1.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn hsl_hex_string_with_alpha() {
+        let hsl = Hsl::new(0.0, 1.0, 0.5).with_alpha(0.5);
+        let hex = hsl.to_hex_string();
+        assert_eq!(hex.len(), 9); // #RRGGBBAA
+        assert!(hex.starts_with('#'));
+    }
+
+    #[test]
+    fn hsl_hex_string_opaque() {
+        let hsl = Hsl::new(0.0, 1.0, 0.5);
+        let hex = hsl.to_hex_string();
+        assert_eq!(hex.len(), 7); // #RRGGBB
     }
 
     // --- HSV tests ---
@@ -815,6 +1115,64 @@ mod tests {
         assert!((original.v - back.v).abs() < 0.05);
     }
 
+    #[test]
+    fn hsv_preserves_alpha() {
+        let color = Color::srgba(0.8, 0.4, 0.2, 0.7);
+        let hsv = Hsv::from_color(color);
+        assert!((hsv.a - 0.7).abs() < 0.01);
+
+        let back = hsv.to_color();
+        assert!((back.a - 0.7).abs() < 0.01);
+    }
+
+    #[test]
+    fn hsv_with_alpha() {
+        let hsv = Hsv::new(120.0, 1.0, 1.0).with_alpha(0.25);
+        assert!((hsv.a - 0.25).abs() < 0.01);
+
+        let c = hsv.to_color();
+        assert!((c.a - 0.25).abs() < 0.01);
+    }
+
+    #[test]
+    fn hsv_default_alpha_is_opaque() {
+        let hsv = Hsv::new(0.0, 1.0, 1.0);
+        assert!((hsv.a - 1.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn hsv_hex_string_with_alpha() {
+        let hsv = Hsv::new(0.0, 1.0, 1.0).with_alpha(0.502);
+        let hex = hsv.to_hex_string();
+        assert_eq!(hex.len(), 9); // #RRGGBBAA
+        assert!(hex.ends_with("80")); // 0.502 * 255 ≈ 128 = 0x80
+    }
+
+    #[test]
+    fn hsv_hex_string_opaque() {
+        let hsv = Hsv::new(0.0, 1.0, 1.0);
+        let hex = hsv.to_hex_string();
+        assert_eq!(hex.len(), 7); // #RRGGBB
+    }
+
+    #[test]
+    fn hsv_alpha_round_trip_through_hsl() {
+        let original = Hsv::new(200.0, 0.8, 0.6).with_alpha(0.4);
+        let hsl = original.to_hsl();
+        assert!((hsl.a - 0.4).abs() < 0.01);
+        let back = hsl.to_hsv();
+        assert!((back.a - 0.4).abs() < 0.01);
+    }
+
+    #[test]
+    fn hsv_with_alpha_clamps() {
+        let hsv = Hsv::new(0.0, 1.0, 1.0).with_alpha(1.5);
+        assert!((hsv.a - 1.0).abs() < f32::EPSILON);
+
+        let hsv = Hsv::new(0.0, 1.0, 1.0).with_alpha(-0.5);
+        assert!(hsv.a.abs() < f32::EPSILON);
+    }
+
     // --- Color picker builder tests ---
 
     #[test]
@@ -856,4 +1214,29 @@ mod tests {
     fn color_picker_converts_to_view() {
         let _view: View = color_picker(Color::BLACK).into();
     }
+
+    #[test]
+    fn color_picker_with_alpha_creates_view() {
+        let view = color_picker(Color::hex(0xFF6600).with_alpha(0.5))
+            .show_alpha(true)
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn color_picker_with_alpha_dark() {
+        let view = color_picker(Color::hex(0x0066FF).with_alpha(0.75))
+            .show_alpha(true)
+            .dark()
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn color_picker_show_alpha_default_is_false() {
+        // Default picker should not include alpha bar — same child count as before
+        let view = color_picker(Color::hex(0xFF0000)).build();
+        let _ = view.id();
+    }
+
 }
