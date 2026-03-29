@@ -656,6 +656,8 @@ impl AppBuilder {
             start_time: Instant::now(),
             pending_view: Rc::new(RefCell::new(None)),
             needs_rebuild: Rc::new(Cell::new(false)),
+            blink_tick: Signal::new(0u32),
+            last_blink_phase: false,
             #[cfg(not(target_arch = "wasm32"))]
             main_thread_sender,
             #[cfg(not(target_arch = "wasm32"))]
@@ -733,6 +735,10 @@ struct RunnerState {
     glyph_atlas_size: Option<u32>,
     glyph_atlas_max_size: Option<u32>,
 
+    // Cursor blink
+    blink_tick: Signal<u32>,
+    last_blink_phase: bool,
+
     // Auto-scroll
     scrollable: bool,
     scroll_signal: Option<Signal<crate::ScrollState>>,
@@ -801,8 +807,11 @@ impl RunnerState {
         let scroll_signal = self.scroll_signal.clone();
         let scroll_content_h = self.scroll_content_height.clone();
         let scroll_viewport_h = self.scroll_viewport_height.clone();
+        let blink_tick = self.blink_tick.clone();
 
         self._build_effect = Some(Effect::new(move || {
+            // Track blink_tick so the Effect re-runs when cursor phase changes
+            let _ = blink_tick.get();
             crate::reset_build_ids();
             let cx = AppContext {
                 window: window.clone(),
@@ -1237,7 +1246,20 @@ impl winit::application::ApplicationHandler for RunnerState {
                     .map(|frame| frame.animated_clipped_view_tree(tree, alpha).present());
 
                 match result {
-                    Ok(Ok(_)) => {}
+                    Ok(Ok(output)) => {
+                        // When a text field is focused, check if the cursor blink
+                        // phase changed. Incrementing blink_tick triggers the build
+                        // Effect to re-run, producing a view with the updated
+                        // cursor visibility.
+                        if output.ime_allowed {
+                            let elapsed = self.start_time.elapsed().as_millis() as u64;
+                            let phase = (elapsed / 500) % 2 == 0;
+                            if phase != self.last_blink_phase {
+                                self.last_blink_phase = phase;
+                                self.blink_tick.update(|t| *t = t.wrapping_add(1));
+                            }
+                        }
+                    }
                     Ok(Err(e)) => eprintln!("Render error: {e}"),
                     Err(e) => eprintln!("Frame error: {e}"),
                 }
