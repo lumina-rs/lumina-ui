@@ -27,18 +27,22 @@ fn main() {
             let mut scroll = scroll.clone();
             move |dt| scroll.tick(dt)
         })
+        .after_layout({
+            let mut scroll = scroll.clone();
+            move |tree| scroll.update_bounds(tree)
+        })
         .after_tick({
             let scroll = scroll.clone();
             move |tree| {
                 let offset = scroll.offset();
-                apply_scroll_offset_current(tree, offset, CONTENT_HEIGHT, VIEWPORT_HEIGHT);
+                apply_scroll_offset_current(tree, offset);
             }
         })
         .after_build({
             let scroll = scroll.clone();
             move |tree| {
                 let offset = scroll.offset();
-                apply_scroll_offset(tree, offset, CONTENT_HEIGHT, VIEWPORT_HEIGHT);
+                apply_scroll_offset(tree, offset);
             }
         })
         .build({

@@ -19,10 +19,9 @@
 //! - **Q**: Quit
 
 use lumina::{Key, Shortcut, Signal};
-use lumina_ui::{apply_scroll_offset, apply_scroll_offset_current, ScrollController, ScrollOverscroll};
-
-const VIEWPORT_HEIGHT: f32 = 400.0;
-const CONTENT_HEIGHT: f32 = 1500.0;
+use lumina_ui::{
+    ScrollController, ScrollOverscroll, apply_scroll_offset, apply_scroll_offset_current,
+};
 
 fn cycle_overscroll(mode: ScrollOverscroll) -> ScrollOverscroll {
     match mode {
@@ -33,7 +32,8 @@ fn cycle_overscroll(mode: ScrollOverscroll) -> ScrollOverscroll {
 }
 
 fn main() {
-    let scroll = ScrollController::new(VIEWPORT_HEIGHT, CONTENT_HEIGHT);
+    // Content height starts at 0 — will be auto-measured after layout.
+    let scroll = ScrollController::new(400.0, 0.0);
     let dark_mode = Signal::new(true);
     let overscroll_mode = Signal::new(ScrollOverscroll::Bounce);
     let rebuild_count = Signal::new(0u32);
@@ -58,11 +58,15 @@ fn main() {
             let mut scroll = scroll.clone();
             move |dt| scroll.tick(dt)
         })
+        .after_layout({
+            let mut scroll = scroll.clone();
+            move |tree| scroll.update_bounds(tree)
+        })
         .after_tick({
             let scroll = scroll.clone();
             move |tree| {
                 let offset = scroll.offset();
-                apply_scroll_offset_current(tree, offset, CONTENT_HEIGHT, VIEWPORT_HEIGHT);
+                apply_scroll_offset_current(tree, offset);
             }
         })
         .after_build({
@@ -70,7 +74,7 @@ fn main() {
             let rebuild_count = rebuild_count.clone();
             move |tree| {
                 let offset = scroll.offset();
-                apply_scroll_offset(tree, offset, CONTENT_HEIGHT, VIEWPORT_HEIGHT);
+                apply_scroll_offset(tree, offset);
                 rebuild_count.update(|c| *c += 1);
             }
         })

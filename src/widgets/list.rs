@@ -44,7 +44,7 @@ use std::ops::Range;
 
 use lumina::{
     math::spring_step, Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, Position,
-    ScrollPhase, Signal, Style, StyleOverride, Transition, View,
+    ScrollPhase, SharedViewPool, Signal, Style, StyleOverride, Transition, View,
 };
 
 #[cfg(feature = "a11y")]
@@ -1149,9 +1149,9 @@ impl Default for ScrollState {
 
 impl PartialEq for ScrollState {
     fn eq(&self, other: &Self) -> bool {
-        // Compare observable state and configuration, not internal timing/samples.
-        // overscroll_mode MUST be compared — Signal::set() skips updates when PartialEq
-        // returns true, so omitting it would silently drop mode changes.
+        // Compare observable state, configuration, AND bounds.
+        // Signal::set() skips updates when PartialEq returns true, so every field
+        // that affects scroll behavior must be compared here.
         self.overscroll_mode == other.overscroll_mode
             && (self.vertical.offset - other.vertical.offset).abs() < 0.001
             && (self.vertical.velocity - other.vertical.velocity).abs() < 0.1
@@ -1163,6 +1163,10 @@ impl PartialEq for ScrollState {
             && (self.vertical.glow_end - other.vertical.glow_end).abs() < 0.001
             && (self.horizontal.glow_start - other.horizontal.glow_start).abs() < 0.001
             && (self.horizontal.glow_end - other.horizontal.glow_end).abs() < 0.001
+            && (self.content_height - other.content_height).abs() < 0.5
+            && (self.viewport_height - other.viewport_height).abs() < 0.5
+            && (self.content_width - other.content_width).abs() < 0.5
+            && (self.viewport_width - other.viewport_width).abs() < 0.5
     }
 }
 
@@ -1273,14 +1277,24 @@ impl ScrollState {
         self.horizontal.velocity
     }
 
-    /// Returns the viewport height (for debugging).
+    /// Returns the viewport height.
     pub fn viewport_height(&self) -> f32 {
         self.viewport_height
     }
 
-    /// Returns the content height (for debugging).
+    /// Returns the viewport width.
+    pub fn viewport_width(&self) -> f32 {
+        self.viewport_width
+    }
+
+    /// Returns the content height.
     pub fn content_height(&self) -> f32 {
         self.content_height
+    }
+
+    /// Returns the content width.
+    pub fn content_width(&self) -> f32 {
+        self.content_width
     }
 
     // Legacy field access for compatibility with existing code
@@ -1563,6 +1577,12 @@ pub struct ScrollController {
     scrollbar_h: Signal<ScrollbarState>,
     /// Scroll axis configuration
     axis: ScrollAxis,
+    /// Optional key prefix for multi-instance support.
+    ///
+    /// When set, the scroll view uses `"{prefix}-scroll-content"` etc. instead
+    /// of the default `"scroll-content"`. The same prefix is used by
+    /// [`update_bounds`](Self::update_bounds) to read the correct viewport.
+    key_prefix: Option<String>,
     /// Viewport width in pixels
     viewport_width: f32,
     /// Viewport height in pixels
@@ -1598,11 +1618,14 @@ impl ScrollController {
     /// * `viewport_height` - Height of the visible area
     /// * `content_height` - Total height of scrollable content
     pub fn new(viewport_height: f32, content_height: f32) -> Self {
+        let mut initial_state = ScrollState::new();
+        initial_state.set_vertical_bounds(content_height, viewport_height);
         Self {
-            scroll: Signal::new(ScrollState::new()),
+            scroll: Signal::new(initial_state),
             scrollbar: Signal::new(ScrollbarState::new()),
             scrollbar_h: Signal::new(ScrollbarState::new()),
             axis: ScrollAxis::Vertical,
+            key_prefix: None,
             viewport_width: 0.0,
             viewport_height,
             content_width: 0.0,
@@ -1629,11 +1652,14 @@ impl ScrollController {
     /// * `viewport_width` - Width of the visible area
     /// * `content_width` - Total width of scrollable content
     pub fn horizontal(viewport_width: f32, content_width: f32) -> Self {
+        let mut initial_state = ScrollState::new();
+        initial_state.set_horizontal_bounds(content_width, viewport_width);
         Self {
-            scroll: Signal::new(ScrollState::new()),
+            scroll: Signal::new(initial_state),
             scrollbar: Signal::new(ScrollbarState::new()),
             scrollbar_h: Signal::new(ScrollbarState::new()),
             axis: ScrollAxis::Horizontal,
+            key_prefix: None,
             viewport_width,
             viewport_height: 0.0,
             content_width,
@@ -1667,11 +1693,14 @@ impl ScrollController {
         viewport_height: f32,
         content_height: f32,
     ) -> Self {
+        let mut initial_state = ScrollState::new();
+        initial_state.set_bounds(content_width, viewport_width, content_height, viewport_height);
         Self {
-            scroll: Signal::new(ScrollState::new()),
+            scroll: Signal::new(initial_state),
             scrollbar: Signal::new(ScrollbarState::new()),
             scrollbar_h: Signal::new(ScrollbarState::new()),
             axis: ScrollAxis::Both,
+            key_prefix: None,
             viewport_width,
             viewport_height,
             content_width,
@@ -1697,10 +1726,28 @@ impl ScrollController {
         self.axis
     }
 
+    /// Sets a key prefix for multi-instance support.
+    ///
+    /// When multiple scroll views coexist in the same tree, each needs
+    /// unique keys. The prefix is shared with the scroll view builder via
+    /// [`ScrollViewBuilder::controller`] and used by [`update_bounds`](Self::update_bounds).
+    pub fn key_prefix(mut self, prefix: impl Into<String>) -> Self {
+        self.key_prefix = Some(prefix.into());
+        self
+    }
+
+    /// Returns the key prefix, if set.
+    pub fn get_key_prefix(&self) -> Option<&str> {
+        self.key_prefix.as_deref()
+    }
+
     /// Sets the viewport height.
     pub fn set_viewport_height(&mut self, height: f32) {
         if (self.viewport_height - height).abs() > 0.5 {
             self.viewport_height = height;
+            let mut state = self.scroll.get();
+            state.set_vertical_bounds(state.content_height(), height);
+            self.scroll.set(state);
             self.needs_rebuild = true;
         }
     }
@@ -1709,6 +1756,9 @@ impl ScrollController {
     pub fn set_viewport_width(&mut self, width: f32) {
         if (self.viewport_width - width).abs() > 0.5 {
             self.viewport_width = width;
+            let mut state = self.scroll.get();
+            state.set_horizontal_bounds(state.content_width(), width);
+            self.scroll.set(state);
             self.needs_rebuild = true;
         }
     }
@@ -1717,6 +1767,9 @@ impl ScrollController {
     pub fn set_content_height(&mut self, height: f32) {
         if (self.content_height - height).abs() > 0.5 {
             self.content_height = height;
+            let mut state = self.scroll.get();
+            state.set_vertical_bounds(height, state.viewport_height());
+            self.scroll.set(state);
             self.needs_rebuild = true;
         }
     }
@@ -1725,8 +1778,73 @@ impl ScrollController {
     pub fn set_content_width(&mut self, width: f32) {
         if (self.content_width - width).abs() > 0.5 {
             self.content_width = width;
+            let mut state = self.scroll.get();
+            state.set_horizontal_bounds(width, state.viewport_width());
+            self.scroll.set(state);
             self.needs_rebuild = true;
         }
+    }
+
+    /// Updates scroll bounds from measured layout sizes in the view tree.
+    ///
+    /// Call this in an `after_layout` callback to auto-detect content and
+    /// viewport dimensions instead of hardcoding them. Uses the controller's
+    /// key prefix (if set) to find the correct viewport node.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// let scroll = ScrollController::new(400.0, 0.0); // content_height auto-measured
+    ///
+    /// app.after_layout({
+    ///     let mut scroll = scroll.clone();
+    ///     move |tree| scroll.update_bounds(tree)
+    /// });
+    /// ```
+    pub fn update_bounds(&mut self, tree: &lumina::ViewTree) {
+        let (content_key, viewport_key) = match &self.key_prefix {
+            Some(prefix) => (
+                format!("{prefix}-scroll-content"),
+                format!("{prefix}-scroll-viewport"),
+            ),
+            None => (
+                "scroll-content".to_string(),
+                "scroll-viewport".to_string(),
+            ),
+        };
+
+        let mut cw = self.content_width;
+        let mut ch = self.content_height;
+        let mut vw = self.viewport_width;
+        let mut vh = self.viewport_height;
+
+        // Read the actual content extent from the inner content node's layout bounds.
+        if let Some((_, bounds)) = tree.view_by_key(&content_key) {
+            match self.axis {
+                ScrollAxis::Vertical => ch = bounds.height,
+                ScrollAxis::Horizontal => cw = bounds.width,
+                ScrollAxis::Both => { cw = bounds.width; ch = bounds.height; }
+            }
+        }
+        // Read the actual viewport layout size
+        if let Some((_, bounds)) = tree.view_by_key(&viewport_key) {
+            match self.axis {
+                ScrollAxis::Vertical => vh = bounds.height,
+                ScrollAxis::Horizontal => vw = bounds.width,
+                ScrollAxis::Both => { vw = bounds.width; vh = bounds.height; }
+            }
+        }
+
+        // Update local fields
+        self.content_width = cw;
+        self.content_height = ch;
+        self.viewport_width = vw;
+        self.viewport_height = vh;
+
+        // Push to shared ScrollState so other clones (tick, build) see them
+        let mut state = self.scroll.get();
+        state.set_bounds(cw, vw, ch, vh);
+        self.scroll.set(state);
     }
 
     /// Sets the friction coefficient (0.0-1.0, lower = more friction).
@@ -1793,7 +1911,8 @@ impl ScrollController {
 
     /// Sets the vertical scroll offset directly (stops any momentum).
     pub fn set_offset(&mut self, offset: f32) {
-        let max = (self.content_height - self.viewport_height).max(0.0);
+        let state = self.scroll.get();
+        let max = (state.content_height() - state.viewport_height()).max(0.0);
         let clamped = offset.clamp(0.0, max);
         let mut state = self.scroll.get();
         state.set_offset(clamped);
@@ -1827,7 +1946,8 @@ impl ScrollController {
 
     /// Sets the horizontal scroll offset directly (stops any momentum).
     pub fn set_offset_x(&mut self, offset: f32) {
-        let max = (self.content_width - self.viewport_width).max(0.0);
+        let state = self.scroll.get();
+        let max = (state.content_width() - state.viewport_width()).max(0.0);
         let clamped = offset.clamp(0.0, max);
         let mut state = self.scroll.get();
         state.set_offset_x(clamped);
@@ -1887,13 +2007,11 @@ impl ScrollController {
     pub fn tick(&mut self, dt: f32) {
         let mut scroll = self.scroll.get_untracked();
 
-        // Ensure scroll state has current bounds for rubber-band physics
-        scroll.set_bounds(
-            self.content_width,
-            self.viewport_width,
-            self.content_height,
-            self.viewport_height,
-        );
+        // Read bounds from the shared ScrollState (set by constructor, update_bounds, or setters)
+        let ch = scroll.content_height();
+        let vh = scroll.viewport_height();
+        let cw = scroll.content_width();
+        let vw = scroll.viewport_width();
 
         let old_offset = scroll.offset();
         let old_offset_x = scroll.offset_x();
@@ -1905,20 +2023,13 @@ impl ScrollController {
         // Update scroll physics based on axis
         match self.axis {
             ScrollAxis::Vertical => {
-                scroll.tick(dt, self.content_height, self.viewport_height, self.friction);
+                scroll.tick(dt, ch, vh, self.friction);
             }
             ScrollAxis::Horizontal => {
-                scroll.tick_horizontal(dt, self.content_width, self.viewport_width, self.friction);
+                scroll.tick_horizontal(dt, cw, vw, self.friction);
             }
             ScrollAxis::Both => {
-                scroll.tick_2d(
-                    dt,
-                    self.content_width,
-                    self.viewport_width,
-                    self.content_height,
-                    self.viewport_height,
-                    self.friction,
-                );
+                scroll.tick_2d(dt, cw, vw, ch, vh, self.friction);
             }
         }
 
@@ -2049,24 +2160,24 @@ impl ScrollController {
         self.needs_rebuild = true;
     }
 
-    /// Returns viewport height.
+    /// Returns viewport height (from shared scroll state).
     pub fn viewport_height(&self) -> f32 {
-        self.viewport_height
+        self.scroll.get().viewport_height()
     }
 
-    /// Returns viewport width.
+    /// Returns viewport width (from shared scroll state).
     pub fn viewport_width(&self) -> f32 {
-        self.viewport_width
+        self.scroll.get().viewport_width()
     }
 
-    /// Returns content height.
+    /// Returns content height (from shared scroll state).
     pub fn content_height(&self) -> f32 {
-        self.content_height
+        self.scroll.get().content_height()
     }
 
-    /// Returns content width.
+    /// Returns content width (from shared scroll state).
     pub fn content_width(&self) -> f32 {
-        self.content_width
+        self.scroll.get().content_width()
     }
 }
 
@@ -2156,6 +2267,7 @@ where
     on_activate: Option<Box<dyn Fn(u64) + 'static>>,
     overscroll_mode: ScrollOverscroll,
     glow_color: Color,
+    pool: Option<SharedViewPool>,
 }
 
 impl<'a, T, F> ListView<'a, T, F>
@@ -2179,6 +2291,7 @@ where
             on_activate: None,
             overscroll_mode: ScrollOverscroll::default(),
             glow_color: DEFAULT_GLOW_COLOR,
+            pool: None,
         }
     }
 
@@ -2301,6 +2414,28 @@ where
         self
     }
 
+    /// Binds a view pool for recycling item view allocations.
+    ///
+    /// When set, the list acquires item views from the pool instead of
+    /// allocating fresh ones each frame. This eliminates allocation churn
+    /// for virtualized lists — particularly beneficial for large datasets
+    /// where items scroll in and out frequently.
+    ///
+    /// Create the pool once outside the build loop and pass it in each frame:
+    ///
+    /// ```ignore
+    /// let pool = SharedViewPool::new(64);
+    ///
+    /// // In build:
+    /// list_view(&items, render_fn)
+    ///     .pool(pool.clone())
+    ///     .build()
+    /// ```
+    pub fn pool(mut self, pool: SharedViewPool) -> Self {
+        self.pool = Some(pool);
+        self
+    }
+
     fn visible_range(&self, scroll_offset: f32) -> Range<usize> {
         if self.items.is_empty() {
             return 0..0;
@@ -2388,7 +2523,11 @@ where
                 let item_id = item.id;
                 let selection_signal = self.selection.clone();
 
-                let mut item_view = View::new()
+                let base_view = match self.pool {
+                    Some(ref pool) => pool.acquire(),
+                    None => View::new(),
+                };
+                let mut item_view = base_view
                     .key(format!("list-item-{}", item_id))
                     .style(item_style)
                     .child(content)

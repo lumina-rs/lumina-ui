@@ -475,7 +475,7 @@ impl AppBuilder {
     ///     .after_build({
     ///         let scroll = scroll.clone();
     ///         move |tree| {
-    ///             apply_scroll_offset(tree, scroll.offset(), content_h, viewport_h);
+    ///             apply_scroll_offset(tree, scroll.offset());
     ///         }
     ///     })
     ///     .build(move |_cx| { /* ... */ })

@@ -168,6 +168,7 @@ impl ScrollViewBuilder {
         self.scrollbar = Some(controller.scrollbar_signal().clone());
         self.scrollbar_h = Some(controller.scrollbar_h_signal().clone());
         self.axis = controller.axis();
+        self.key_prefix = controller.get_key_prefix().map(String::from);
         self.viewport_width = controller.viewport_width();
         self.viewport_height = controller.viewport_height();
         self.content_width = controller.content_width();
@@ -341,7 +342,12 @@ impl ScrollViewBuilder {
             )
             .child(self.content);
 
-        // Clipping container - size based on axis
+        // Clipping container - size based on axis.
+        //
+        // Uses Overflow::Hidden (not Scroll) because the RTT content layer system
+        // doesn't yet handle text-only scroll containers — see the implementation
+        // plan for making scroll_view work with Overflow::Scroll. Content size is
+        // measured via the inner "scroll-content" node's layout bounds instead.
         let outer_style = match axis {
             ScrollAxis::Vertical => Style::new()
                 .height(viewport_height)
@@ -937,24 +943,14 @@ fn scrollbar_view_horizontal(
 /// * `offset` - Current vertical scroll offset in pixels
 /// * `_content_height` - Unused, kept for API compatibility
 /// * `_viewport_height` - Unused, kept for API compatibility
-pub fn apply_scroll_offset(
-    tree: &mut lumina::ViewTree,
-    offset: f32,
-    _content_height: f32,
-    _viewport_height: f32,
-) {
+pub fn apply_scroll_offset(tree: &mut lumina::ViewTree, offset: f32) {
     tree.set_scroll_offset_by_key("scroll-content", 0.0, -offset);
 }
 
 /// Same as `apply_scroll_offset` but only updates the "current" value for interpolation.
 ///
 /// Use this during physics ticks, after calling `tree.tick_scroll_offsets()` once at frame start.
-pub fn apply_scroll_offset_current(
-    tree: &mut lumina::ViewTree,
-    offset: f32,
-    _content_height: f32,
-    _viewport_height: f32,
-) {
+pub fn apply_scroll_offset_current(tree: &mut lumina::ViewTree, offset: f32) {
     tree.set_scroll_offset_current_by_key("scroll-content", 0.0, -offset);
 }
 

@@ -146,9 +146,6 @@ pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
 // scroll_demo
 // =============================================================================
 
-const SCROLL_VIEWPORT_HEIGHT: f32 = 400.0;
-const SCROLL_CONTENT_HEIGHT: f32 = 1500.0;
-
 fn build_scroll_content(accent: Color, text_primary: Color) -> View {
     let paragraphs: Vec<View> = (0..15)
         .map(|i| {
@@ -218,8 +215,10 @@ pub fn scroll_scene(
         .overscroll(overscroll)
         .build();
 
-    // Stats
-    let max_scroll = (SCROLL_CONTENT_HEIGHT - SCROLL_VIEWPORT_HEIGHT).max(0.0);
+    // Stats — use measured dimensions from the controller
+    let content_h = scroll.content_height();
+    let viewport_h = scroll.viewport_height();
+    let max_scroll = (content_h - viewport_h).max(0.0);
     let offset = scroll.offset();
     let velocity = scroll.velocity();
     let scroll_percent = if max_scroll > 0.0 {
