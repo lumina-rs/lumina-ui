@@ -15,10 +15,10 @@
 //! - **Page Up/Down**: Scroll by page
 //! - **Home/End**: Jump to top/bottom
 //! - **O**: Cycle overscroll mode (Bounce → Clamp → Glow)
-//! - **D**: Toggle dark mode
+//! - **⌘D**: Toggle dark mode
 //! - **Q**: Quit
 
-use lumina::{Key, Shortcut, Signal};
+use lumina::{Key, Modifier, Shortcut, Signal};
 use lumina_ui::{
     ScrollController, ScrollOverscroll, apply_scroll_offset, apply_scroll_offset_current,
 };
@@ -42,7 +42,7 @@ fn main() {
         .size(600, 600)
         .min_size(400, 400)
         .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
+        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })

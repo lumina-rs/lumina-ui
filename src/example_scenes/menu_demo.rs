@@ -17,9 +17,6 @@ pub fn scene(dark: bool) -> View {
         ThemeContext::from_color_scheme(ColorScheme::Light)
     });
 
-    let theme = ThemeContext::current_theme();
-    let colors = theme.colors();
-
     let bar = menu_bar(vec![
         menu_bar_item(
             "File",
@@ -75,22 +72,17 @@ pub fn scene(dark: bool) -> View {
     let mode_label = if dark { "Dark Mode" } else { "Light Mode" };
 
     vstack([
-        label("Menu Demo")
-            .font_size(20.0)
-            .color(colors.text)
-            .build(),
-        label(mode_label)
-            .font_size(12.0)
-            .color(colors.text_secondary)
-            .build(),
+        label("Menu Demo").title().into(),
+        label(mode_label).caption().into(),
         bar,
         View::new().style(Style::new().flex_grow(1.0)),
-        label("D: toggle theme  |  Q: quit")
-            .font_size(11.0)
-            .color(colors.text_secondary)
-            .build(),
+        label("\u{2318}D: toggle theme  |  Q: quit").caption().into(),
     ])
     .gap(8.0)
     .padding(24.0)
     .build()
+    .with_style(|s| {
+        let bg = ThemeContext::current_theme().colors().background;
+        s.width_percent(100.0).height_percent(100.0).background(bg)
+    })
 }

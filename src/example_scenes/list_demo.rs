@@ -29,8 +29,6 @@ pub fn scene(
         Box::new(FrostedTheme::new())
     };
     let colors = theme.colors();
-    let text_primary = colors.text;
-    let text_secondary = colors.text_secondary;
     let bg_surface = colors.surface;
 
     let selected_color = if dark {
@@ -38,7 +36,7 @@ pub fn scene(
     } else {
         colors.primary
     };
-    let unselected_color = text_primary;
+    let unselected_color = colors.text;
     let list = list_view(items, move |data, selected| {
         let text_color = if selected {
             selected_color
@@ -61,10 +59,7 @@ pub fn scene(
     let visible_end = ((scroll_offset + list_height) / item_height).ceil() as usize;
     let visible_count = visible_end.saturating_sub(visible_start).min(item_count);
 
-    let title = label("Virtualized List Demo")
-        .font_size(24.0)
-        .color(text_primary)
-        .build();
+    let title = label("Virtualized List Demo").title().build();
 
     let stats = label(&format!(
         "Items: {:5} | Selected: {:4} | Visible: {:2} | Scroll: {:6.0}px",
@@ -73,29 +68,24 @@ pub fn scene(
         visible_count,
         scroll_offset
     ))
-    .font_size(13.0)
-    .color(text_secondary)
+    .caption()
     .build();
 
     let instructions = vstack([
         label("Click: Select | Cmd+Click: Toggle | Shift+Click: Range")
-            .font_size(12.0)
-            .color(text_secondary)
+            .caption()
             .build(),
         label("Arrows: Navigate | Page Up/Down: Page | Home/End: Jump")
-            .font_size(12.0)
-            .color(text_secondary)
+            .caption()
             .build(),
-        label("D: Dark mode | Cmd+A: Select all | Escape: Clear")
-            .font_size(12.0)
-            .color(text_secondary)
+        label("\u{2318}D: Dark mode | Cmd+A: Select all | Escape: Clear")
+            .caption()
             .build(),
         label(&format!(
             "T: Top | B: Bottom | G: Item 5000 | S: Toggle animation [{}]",
             if animated { "smooth" } else { "instant" }
         ))
-        .font_size(12.0)
-        .color(text_secondary)
+        .caption()
         .build(),
     ])
     .gap(2.0)
@@ -105,7 +95,7 @@ pub fn scene(
         .style(
             Style::new()
                 .background(bg_surface)
-                .corner_radius(8.0)
+                .corner_radius(theme.radii().lg)
                 .padding(1.0),
         )
         .child(list);
@@ -123,6 +113,6 @@ pub fn scene(
     .build();
 
     View::new()
-        .style(Style::new().width_percent(100.0).background(colors.background))
+        .style(Style::new().width_percent(100.0).height_percent(100.0).background(colors.background))
         .child(content)
 }

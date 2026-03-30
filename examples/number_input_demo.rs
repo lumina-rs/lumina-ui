@@ -9,7 +9,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use lumina::{AlignItems, ColorScheme, Key, Shortcut, Signal};
+use lumina::{AlignItems, ColorScheme, Key, Modifier, Shortcut, Signal};
 use lumina_ui::layout::{hstack, label, vstack};
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
 use lumina_ui::{number_input, NumberInputState, WidgetIcons};
@@ -39,7 +39,7 @@ fn main() {
         .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
             std::process::exit(0)
         })
-        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
+        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })
@@ -69,21 +69,14 @@ fn main() {
                 });
                 let colors = theme.colors();
 
-                let title = label("Number Input")
-                    .font_size(20.0)
-                    .color(colors.text)
-                    .build();
+                let title = label("Number Input").title().build();
 
                 let hint = label("Click to edit \u{2022} Up/Down to step \u{2022} Enter to commit \u{2022} Esc to cancel")
-                    .font_size(11.0)
-                    .color(colors.text_tertiary)
+                    .caption()
                     .build();
 
                 // Temperature
-                let temp_label = label("Temperature (\u{00B0}F):")
-                    .font_size(13.0)
-                    .color(colors.text_secondary)
-                    .build();
+                let temp_label = label("Temperature (\u{00B0}F):").caption().build();
                 let temp_input = number_input(&temperature)
                     .key("temperature")
                     .range(-40.0, 120.0)
@@ -97,10 +90,7 @@ fn main() {
                     .build();
 
                 // Quantity
-                let qty_label = label("Quantity:")
-                    .font_size(13.0)
-                    .color(colors.text_secondary)
-                    .build();
+                let qty_label = label("Quantity:").caption().build();
                 let qty_input = number_input(&quantity)
                     .key("quantity")
                     .range(1.0, 99.0)
@@ -114,10 +104,7 @@ fn main() {
                     .build();
 
                 // Percentage
-                let pct_label = label("Percentage:")
-                    .font_size(13.0)
-                    .color(colors.text_secondary)
-                    .build();
+                let pct_label = label("Percentage:").caption().build();
                 let pct_input = number_input(&percentage)
                     .key("percentage")
                     .range(0.0, 100.0)
@@ -131,10 +118,7 @@ fn main() {
                     .build();
 
                 // Disabled
-                let dis_label = label("Disabled:")
-                    .font_size(13.0)
-                    .color(colors.text_secondary)
-                    .build();
+                let dis_label = label("Disabled:").caption().build();
                 let dis_input = number_input(&NumberInputState::new(42.0))
                     .key("disabled")
                     .disabled(true)
@@ -152,8 +136,7 @@ fn main() {
                     quantity.get(),
                     percentage.get(),
                 ))
-                .font_size(12.0)
-                .color(colors.text_tertiary)
+                .caption()
                 .build();
 
                 vstack([title, hint, temp_row, qty_row, pct_row, dis_row, readout])

@@ -14,7 +14,7 @@
 //! cargo run --example overlay_demo --features overlays
 //! ```
 
-use lumina::{ColorScheme, Key, Shortcut, Signal};
+use lumina::{ColorScheme, Key, Modifier, Shortcut, Signal};
 
 fn main() {
     let dark_mode = Signal::new(ColorScheme::detect().is_dark());
@@ -33,7 +33,7 @@ fn main() {
                 }
             }
         })
-        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
+        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })

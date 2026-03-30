@@ -88,11 +88,9 @@ fn build_slider_row(
     signal: &Signal<f32>,
     min: f32,
     max: f32,
-    tc: &ThemeColors,
 ) -> View {
     let lbl = label(name)
-        .font_size(13.0)
-        .color(tc.text)
+        .body()
         .build()
         .with_style(|s| s.width(160.0));
 
@@ -103,8 +101,7 @@ fn build_slider_row(
         .with_style(|s| s.width(200.0));
 
     let val = label(value_text)
-        .font_size(12.0)
-        .color(tc.text_secondary)
+        .caption()
         .build()
         .with_style(|s| s.width(60.0));
 
@@ -190,10 +187,7 @@ pub fn scene(
         });
 
     let header = hstack([
-        label("Select Theme Playground")
-            .font_size(20.0)
-            .color(tc.text)
-            .build(),
+        label("Select Theme Playground").title().into(),
         spacer().into(),
         theme_btn,
     ])
@@ -210,7 +204,7 @@ pub fn scene(
     .build();
 
     let select_section = vstack([
-        label("Dropdown").font_size(14.0).color(tc.text).build(),
+        label("Dropdown").body().into(),
         select_widget,
     ])
     .gap(8.0)
@@ -230,7 +224,6 @@ pub fn scene(
             menu_radius,
             0.0,
             16.0,
-            &tc,
         ),
         build_slider_row(
             "Menu Border Width",
@@ -238,7 +231,6 @@ pub fn scene(
             menu_border,
             0.0,
             3.0,
-            &tc,
         ),
         build_slider_row(
             "Item Radius",
@@ -246,7 +238,6 @@ pub fn scene(
             item_radius,
             0.0,
             12.0,
-            &tc,
         ),
         build_slider_row(
             "Highlight Inset",
@@ -254,7 +245,6 @@ pub fn scene(
             highlight_inset,
             0.0,
             12.0,
-            &tc,
         ),
         label("Presets").caption().into(),
         hstack([
@@ -309,9 +299,8 @@ pub fn scene(
             "menu_corner_radius: {:.1}  menu_border_width: {:.1}  item_radius: {:.1}  highlight_inset: {:.1}",
             mr_val, mb_val, ir_val, hi_val
         ))
-        .font_size(11.0)
-        .color(tc.text_secondary)
-        .build(),
+        .caption()
+        .into(),
     ])
     .gap(12.0)
     .build();
@@ -322,6 +311,6 @@ pub fn scene(
         .build();
 
     View::new()
-        .style(Style::new().column().padding(32.0).background(tc.background))
+        .style(Style::new().column().width_percent(100.0).height_percent(100.0).padding(32.0).background(tc.background))
         .children(vec![content])
 }

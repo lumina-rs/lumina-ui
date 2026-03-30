@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use lumina::{AlignItems, Color, ColorScheme, Dimension, FlexDirection, Signal, Style, View};
 
-use crate::layout::{hstack, label, spacer, vstack};
+use crate::layout::{hstack, label, section, spacer, vstack};
 use crate::theme::{DefaultTheme, FrostedTheme, ObsidianTheme, Theme, ThemeContext};
 use crate::widgets::{
     button, checkbox, color_picker, confirm_dialog, alert_dialog, input_dialog,
@@ -202,13 +202,8 @@ pub fn build_tabs_select_panel(
     color_open: &Signal<bool>,
     theme: &dyn Theme,
 ) -> View {
-    let tc = theme.colors();
-
     let tabs_section = {
-        let section_label = label("Tabs Widget")
-            .font_size(16.0)
-            .color(tc.text)
-            .build();
+        let section_label = section("Tabs Widget").build();
 
         let demo_tab = Signal::new(1usize);
         let tabs_demo = tabs(&["General", "Appearance", "Advanced", "About"], &demo_tab)
@@ -224,10 +219,7 @@ pub fn build_tabs_select_panel(
         vstack([
             section_label,
             tabs_demo,
-            label("With focus ring:")
-                .font_size(12.0)
-                .color(tc.text_secondary)
-                .build(),
+            label("With focus ring:").caption().build(),
             tabs_focused,
         ])
         .gap(8.0)
@@ -235,10 +227,7 @@ pub fn build_tabs_select_panel(
     };
 
     let select_section = {
-        let section_label = label("Select Widget")
-            .font_size(16.0)
-            .color(tc.text)
-            .build();
+        let section_label = section("Select Widget").build();
 
         let size_select = select(
             &["Small", "Medium", "Large", "Extra Large"],
@@ -266,15 +255,15 @@ pub fn build_tabs_select_panel(
             section_label,
             hstack([
                 vstack([
-                    label("Size:").font_size(12.0).color(tc.text_secondary).build(),
+                    label("Size:").caption().build(),
                     size_select,
                 ]).gap(4.0).build(),
                 vstack([
-                    label("Color:").font_size(12.0).color(tc.text_secondary).build(),
+                    label("Color:").caption().build(),
                     color_select,
                 ]).gap(4.0).build(),
                 vstack([
-                    label("Disabled:").font_size(12.0).color(tc.text_secondary).build(),
+                    label("Disabled:").caption().build(),
                     disabled_select,
                 ]).gap(4.0).build(),
             ]).gap(16.0).build(),
@@ -293,12 +282,7 @@ pub fn build_toast_panel(
     toast_shown: &Signal<Option<ToastVariant>>,
     theme: &dyn Theme,
 ) -> View {
-    let tc = theme.colors();
-
-    let section_label = label("Toast Variants")
-        .font_size(16.0)
-        .color(tc.text)
-        .build();
+    let section_label = section("Toast Variants").build();
 
     let info = toast("Processing your request...")
         .variant(ToastVariant::Info)
@@ -325,10 +309,7 @@ pub fn build_toast_panel(
         .dismissible(true)
         .build();
 
-    let trigger_label = label("Click to show toast:")
-        .font_size(12.0)
-        .color(tc.text_secondary)
-        .build();
+    let trigger_label = label("Click to show toast:").caption().build();
 
     let btn_info = button("Info")
         .variant(ButtonVariant::Secondary)
@@ -394,7 +375,7 @@ pub fn build_toast_panel(
                 move || sig.set(None)
             })
             .build();
-        children.push(label("Active:").font_size(12.0).color(tc.text_secondary).build());
+        children.push(label("Active:").caption().build());
         children.push(active_toast);
     }
 
@@ -409,14 +390,10 @@ pub fn build_tree_panel(
 ) -> View {
     let tc = theme.colors();
 
-    let section_label = label("Tree View")
-        .font_size(16.0)
-        .color(tc.text)
-        .build();
+    let section_label = section("Tree View").build();
 
     let description = label("Click rows to expand/collapse and select nodes")
-        .font_size(12.0)
-        .color(tc.text_secondary)
+        .caption()
         .build();
 
     let nodes = sample_tree();
@@ -452,10 +429,7 @@ pub fn build_tree_panel(
     } else {
         "Click a row to select".to_string()
     };
-    let sel_display = label(&selection_label)
-        .font_size(12.0)
-        .color(tc.text_secondary)
-        .build();
+    let sel_display = label(&selection_label).caption().build();
 
     vstack([section_label, description, tree, sel_display])
         .gap(8.0)
@@ -468,16 +442,10 @@ pub fn build_color_picker_panel(
     picker_color: &Signal<Color>,
     theme: &dyn Theme,
 ) -> View {
-    let tc = theme.colors();
-
-    let section_label = label("Color Picker")
-        .font_size(16.0)
-        .color(tc.text)
-        .build();
+    let section_label = section("Color Picker").build();
 
     let description = label("Drag on the area and hue bar to pick a color")
-        .font_size(12.0)
-        .color(tc.text_secondary)
+        .caption()
         .build();
 
     let hsv = picker_hsv.get();
@@ -493,10 +461,7 @@ pub fn build_color_picker_panel(
         })
         .build();
 
-    let presets_label = label("Presets:")
-        .font_size(12.0)
-        .color(tc.text_secondary)
-        .build();
+    let presets_label = label("Presets:").caption().build();
 
     let preset_colors = [
         ("Red", Color::srgb(1.0, 0.2, 0.2)),
@@ -512,12 +477,12 @@ pub fn build_color_picker_panel(
             Style::new()
                 .size(24.0, 24.0)
                 .background(*color)
-                .corner_radius(4.0),
+                .corner_radius(theme.radii().sm),
         );
 
         let btn = hstack([
             swatch,
-            label(*name).font_size(12.0).color(tc.text).build(),
+            label(*name).caption().build(),
         ])
         .gap(6.0)
         .build()
@@ -543,8 +508,7 @@ pub fn build_color_picker_panel(
         hsv.s * 100.0,
         hsv.v * 100.0,
     ))
-    .font_size(12.0)
-    .color(tc.text_secondary)
+    .caption()
     .build();
 
     vstack([section_label, description, picker, presets_label, presets, info])
@@ -556,14 +520,10 @@ pub fn build_color_picker_panel(
 pub fn build_menu_panel(theme: &dyn Theme) -> View {
     let tc = theme.colors();
 
-    let bar_label = label("Menu Bar")
-        .font_size(16.0)
-        .color(tc.text)
-        .build();
+    let bar_label = section("Menu Bar").build();
 
     let bar_desc = label("Click a title to open. While open, hover to switch menus.")
-        .font_size(12.0)
-        .color(tc.text_secondary)
+        .caption()
         .build();
 
     let bar = menu_bar(vec![
@@ -605,10 +565,7 @@ pub fn build_menu_panel(theme: &dyn Theme) -> View {
     .theme(theme)
     .build();
 
-    let menu_label = label("Standalone Menu")
-        .font_size(16.0)
-        .color(tc.text)
-        .build();
+    let menu_label = section("Standalone Menu").build();
 
     let standalone = menu(vec![
         menu_section("Edit"),
@@ -624,14 +581,10 @@ pub fn build_menu_panel(theme: &dyn Theme) -> View {
     .selected(Some(3))
     .build();
 
-    let ctx_label = label("Context Menu")
-        .font_size(16.0)
-        .color(tc.text)
-        .build();
+    let ctx_label = section("Context Menu").build();
 
     let ctx_desc = label("Right-click (or Ctrl+click on macOS) the area below")
-        .font_size(12.0)
-        .color(tc.text_secondary)
+        .caption()
         .build();
 
     let surface = tc.surface;
@@ -648,7 +601,7 @@ pub fn build_menu_panel(theme: &dyn Theme) -> View {
                         .width(300.0)
                         .height(80.0)
                         .background(surface)
-                        .corner_radius(8.0)
+                        .corner_radius(theme.radii().lg)
                         .border(1.0, tc.border),
                 ),
         )
@@ -692,13 +645,8 @@ pub fn build_form_controls_panel(
     number_quantity: &NumberInputState,
     theme: &dyn Theme,
 ) -> View {
-    let tc = theme.colors();
-
     // Toggle section
-    let toggle_label = label("Toggle / Switch")
-        .font_size(16.0)
-        .color(tc.text)
-        .build();
+    let toggle_label = section("Toggle / Switch").build();
 
     let toggle_wifi_view = toggle(toggle_wifi, "Wi-Fi").theme(theme).build();
     let toggle_dark_view = toggle(toggle_dark, "Dark Mode").theme(theme).build();
@@ -719,10 +667,7 @@ pub fn build_form_controls_panel(
     .build();
 
     // Checkbox section
-    let checkbox_label = label("Checkbox")
-        .font_size(16.0)
-        .color(tc.text)
-        .build();
+    let checkbox_label = section("Checkbox").build();
 
     let cb_agree = checkbox(check_agree.get(), "I agree to the terms")
         .theme(theme)
@@ -764,10 +709,7 @@ pub fn build_form_controls_panel(
     .build();
 
     // Radio section
-    let radio_label = label("Radio Group")
-        .font_size(16.0)
-        .color(tc.text)
-        .build();
+    let radio_label = section("Radio Group").build();
 
     let radio_vertical = radio_group(&["Small", "Medium", "Large"], radio_selection)
         .theme(theme)
@@ -782,11 +724,11 @@ pub fn build_form_controls_panel(
         radio_label,
         hstack([
             vstack([
-                label("Vertical:").font_size(12.0).color(tc.text_secondary).build(),
+                label("Vertical:").caption().build(),
                 radio_vertical,
             ]).gap(4.0).build(),
             vstack([
-                label("Horizontal:").font_size(12.0).color(tc.text_secondary).build(),
+                label("Horizontal:").caption().build(),
                 radio_horiz,
             ]).gap(4.0).build(),
         ]).gap(32.0).build(),
@@ -795,10 +737,7 @@ pub fn build_form_controls_panel(
     .build();
 
     // Progress section
-    let progress_label = label("Progress Indicators")
-        .font_size(16.0)
-        .color(tc.text)
-        .build();
+    let progress_label = section("Progress Indicators").build();
 
     let pv = progress_value.get();
     let bar_65 = progress_bar(pv).signal(progress_value).theme(theme).build();
@@ -829,7 +768,7 @@ pub fn build_form_controls_panel(
         bar_65,
         hstack([bar_empty, bar_full]).gap(12.0).build(),
         hstack([
-            label("Spinner:").font_size(12.0).color(tc.text_secondary).build(),
+            label("Spinner:").caption().build(),
             loading,
             spacer().into(),
             dec_btn,
@@ -840,10 +779,7 @@ pub fn build_form_controls_panel(
     .build();
 
     // Text Area section
-    let textarea_label = label("Text Area")
-        .font_size(16.0)
-        .color(tc.text)
-        .build();
+    let textarea_label = section("Text Area").build();
 
     let area = text_area(text_area_state)
         .key("demo-textarea")
@@ -855,8 +791,7 @@ pub fn build_form_controls_panel(
     let char_count = text_area_state.get().len();
     let line_count = text_area_state.get().matches('\n').count() + 1;
     let area_info = label(&format!("{} chars, {} lines", char_count, line_count))
-        .font_size(12.0)
-        .color(tc.text_secondary)
+        .caption()
         .build();
 
     let textarea_section = vstack([textarea_label, area, area_info])
@@ -864,10 +799,7 @@ pub fn build_form_controls_panel(
         .build();
 
     // Number Input section
-    let number_label = label("Number Input")
-        .font_size(16.0)
-        .color(tc.text)
-        .build();
+    let number_label = section("Number Input").build();
 
     let num_temp = number_input(number_value)
         .key("temperature")
@@ -895,15 +827,15 @@ pub fn build_form_controls_panel(
         number_label,
         hstack([
             vstack([
-                label("Temperature (\u{00B0}F):").font_size(12.0).color(tc.text_secondary).build(),
+                label("Temperature (\u{00B0}F):").caption().build(),
                 num_temp,
             ]).gap(4.0).build(),
             vstack([
-                label("Quantity:").font_size(12.0).color(tc.text_secondary).build(),
+                label("Quantity:").caption().build(),
                 num_qty,
             ]).gap(4.0).build(),
             vstack([
-                label("Disabled:").font_size(12.0).color(tc.text_secondary).build(),
+                label("Disabled:").caption().build(),
                 num_disabled,
             ]).gap(4.0).build(),
         ]).gap(16.0).build(),
@@ -927,10 +859,7 @@ pub fn build_table_panel(
 ) -> View {
     let tc = theme.colors();
 
-    let title = label("Data Table")
-        .font_size(16.0)
-        .color(tc.text)
-        .build();
+    let title = section("Data Table").build();
 
     let columns = vec![
         TableColumn::new("Name", 160.0).sortable(true).resizable(true),
@@ -994,7 +923,7 @@ pub fn build_table_panel(
 
     let table_view = View::new()
         .style(Style::new()
-            .corner_radius(8.0)
+            .corner_radius(theme.radii().lg)
             .border(1.0, tc.border)
             .overflow(lumina::Overflow::Hidden))
         .child(tbl.build());
@@ -1007,10 +936,7 @@ pub fn build_table_panel(
         "Click rows to select. Sortable columns have clickable headers.".into()
     };
 
-    let hint = label(&hint_text)
-        .font_size(12.0)
-        .color(tc.text_tertiary)
-        .build();
+    let hint = label(&hint_text).caption().build();
 
     vstack([title, table_view, hint])
         .gap(12.0)
@@ -1025,14 +951,11 @@ pub fn build_split_view_panel(
 ) -> View {
     let tc = theme.colors();
 
-    let h_label = label("Horizontal Split")
-        .font_size(16.0)
-        .color(tc.text)
-        .build();
+    let h_label = section("Horizontal Split").build();
 
     let h_left = vstack([
-        label("Sidebar").font_size(14.0).color(tc.text).build(),
-        label("Navigation").font_size(12.0).color(tc.text_secondary).build(),
+        label("Sidebar").subheading().build(),
+        label("Navigation").caption().build(),
     ])
     .gap(4.0)
     .padding(12.0)
@@ -1043,8 +966,8 @@ pub fn build_split_view_panel(
         .background(tc.surface));
 
     let v_top = vstack([
-        label("Editor").font_size(14.0).color(tc.text).build(),
-        label("Main content area").font_size(12.0).color(tc.text_secondary).build(),
+        label("Editor").subheading().build(),
+        label("Main content area").caption().build(),
     ])
     .gap(4.0)
     .padding(12.0)
@@ -1055,8 +978,8 @@ pub fn build_split_view_panel(
         .background(tc.surface_elevated));
 
     let v_bottom = vstack([
-        label("Terminal").font_size(14.0).color(tc.text).build(),
-        label("Output panel").font_size(12.0).color(tc.text_secondary).build(),
+        label("Terminal").subheading().build(),
+        label("Output panel").caption().build(),
     ])
     .gap(4.0)
     .padding(12.0)
@@ -1077,7 +1000,7 @@ pub fn build_split_view_panel(
         .style(Style::new()
             .height(400.0)
             .width_percent(100.0)
-            .corner_radius(8.0)
+            .corner_radius(theme.radii().lg)
             .border(1.0, tc.border)
             .overflow(lumina::Overflow::Hidden))
         .child(
@@ -1090,8 +1013,7 @@ pub fn build_split_view_panel(
         );
 
     let hint = label("Drag dividers to resize. Nested: vertical split inside right pane.")
-        .font_size(12.0)
-        .color(tc.text_tertiary)
+        .caption()
         .build();
 
     vstack([h_label, nested_split, hint])
@@ -1108,16 +1030,10 @@ pub fn build_dialog_panel(
     dialog_input_state: &TextFieldState,
     theme: &dyn Theme,
 ) -> View {
-    let tc = theme.colors();
-
-    let heading = label("Dialog Widgets")
-        .font_size(16.0)
-        .color(tc.text)
-        .build();
+    let heading = section("Dialog Widgets").build();
 
     let desc = label("Click each button to open a modal dialog.")
-        .font_size(12.0)
-        .color(tc.text_tertiary)
+        .caption()
         .build();
 
     let confirm_modal = Modal::new(show_confirm)
@@ -1246,10 +1162,7 @@ pub fn scene(
     let tab = state.active_tab.get();
 
     // Header
-    let title = label("Lumina UI Widgets Demo")
-        .font_size(22.0)
-        .color(tc.text)
-        .build();
+    let title = label("Lumina UI Widgets Demo").title().build();
 
     let theme_name = THEME_NAMES[theme_index];
     let theme_btn = button(&format!("Theme: {theme_name}"))
@@ -1299,9 +1212,9 @@ pub fn scene(
             Style::new()
                 .flex_direction(FlexDirection::Column)
                 .background(tc.surface)
-                .corner_radius(12.0)
+                .corner_radius(theme.radii().xl)
                 .border(1.0, tc.border)
-                .padding(20.0)
+                .padding(24.0)
                 .flex_grow(1.0),
         )
         .children(vec![content]);

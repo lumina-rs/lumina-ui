@@ -1,6 +1,6 @@
 //! Scene function for `examples/form_demo.rs`.
 
-use lumina::{Color, ColorScheme, RichText, Signal, SpanStyle, Style, TextSpan, View};
+use lumina::{ColorScheme, RichText, Signal, SpanStyle, Style, TextSpan, View};
 
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
@@ -11,9 +11,9 @@ use crate::widgets::{button, rich_label, text_input, ButtonVariant, TextFieldSta
 // Helpers
 // =============================================================================
 
-fn field_row(lbl: &str, input: View, color: Color) -> View {
+fn field_row(lbl: &str, input: View) -> View {
     vstack([
-        label(lbl).font_size(12.0).color(color).build(),
+        label(lbl).caption().build(),
         input,
     ])
     .gap(4.0)
@@ -47,8 +47,6 @@ pub fn scene(
     });
 
     let colors = theme.colors();
-    let text_primary = colors.text;
-    let text_secondary = colors.text_secondary;
 
     // =============================================================
     // Rich Text Header
@@ -59,8 +57,8 @@ pub fn scene(
             TextSpan::new("Demo").style(SpanStyle::new().color(colors.primary).bold()),
         ),
     )
-    .font_size(28.0)
-    .color(text_primary)
+    .font_size(22.0)
+    .color(colors.text)
     .theme(&*theme)
     .build();
 
@@ -70,8 +68,8 @@ pub fn scene(
             .bold("declarative validation")
             .text(" for text inputs."),
     )
-    .font_size(13.0)
-    .color(text_secondary)
+    .font_size(12.0)
+    .color(colors.text_secondary)
     .theme(&*theme)
     .build();
 
@@ -79,18 +77,15 @@ pub fn scene(
     // Rich Text Showcase
     // =============================================================
 
-    let rich_section_title = label("Rich Text")
-        .font_size(11.0)
-        .color(text_secondary)
-        .build();
+    let rich_section_title = label("Rich Text").caption().build();
 
     let rich_example_1 = rich_label(
         RichText::new()
             .text("Status: ")
-            .colored("Online", Color::hex(0x34C759)),
+            .colored("Online", colors.success),
     )
     .font_size(14.0)
-    .color(text_primary)
+    .color(colors.text)
     .theme(&*theme)
     .build();
 
@@ -102,8 +97,8 @@ pub fn scene(
             .push(TextSpan::new("Esc").style(SpanStyle::new().bold().color(colors.primary)))
             .text(" to quit."),
     )
-    .font_size(13.0)
-    .color(text_secondary)
+    .font_size(12.0)
+    .color(colors.text_secondary)
     .theme(&*theme)
     .build();
 
@@ -112,8 +107,8 @@ pub fn scene(
             .push(TextSpan::new("Error: ").style(SpanStyle::new().bold().color(colors.error)))
             .colored("Connection timed out after 30s", colors.error),
     )
-    .font_size(13.0)
-    .color(text_primary)
+    .font_size(12.0)
+    .color(colors.text)
     .theme(&*theme)
     .build();
 
@@ -121,7 +116,7 @@ pub fn scene(
         .style(
             Style::new()
                 .background(colors.surface)
-                .corner_radius(12.0)
+                .corner_radius(theme.radii().xl)
                 .padding(20.0)
                 .width(500.0),
         )
@@ -138,10 +133,7 @@ pub fn scene(
     // Validated Form
     // =============================================================
 
-    let form_section_title = label("Form Validation")
-        .font_size(11.0)
-        .color(text_secondary)
-        .build();
+    let form_section_title = label("Form Validation").caption().build();
 
     let name_input = text_input(name_field)
         .key("name")
@@ -182,16 +174,16 @@ pub fn scene(
         .style(
             Style::new()
                 .background(colors.surface)
-                .corner_radius(12.0)
+                .corner_radius(theme.radii().xl)
                 .padding(20.0)
                 .width(500.0),
         )
         .children([vstack([
             form_section_title,
-            field_row("Name *", name_input, text_secondary),
-            field_row("Email * (Enter to submit)", email_input, text_secondary),
-            field_row("Bio (max 80 chars)", bio_input, text_secondary),
-            field_row("Disabled", disabled_input, text_secondary),
+            field_row("Name *", name_input),
+            field_row("Email * (Enter to submit)", email_input),
+            field_row("Bio (max 80 chars)", bio_input),
+            field_row("Disabled", disabled_input),
         ])
         .gap(12.0)
         .build()]);
@@ -206,71 +198,59 @@ pub fn scene(
         let bio_val = bio_field.get_untracked();
 
         let name_display = if name_val.is_empty() {
-            RichText::new().colored("(empty)", text_secondary)
+            RichText::new().colored("(empty)", colors.text_secondary)
         } else {
             RichText::new().text(&name_val)
         };
 
         let email_display = if email_val.is_empty() {
-            RichText::new().colored("(empty)", text_secondary)
+            RichText::new().colored("(empty)", colors.text_secondary)
         } else {
             RichText::new().text(&email_val)
         };
 
         let bio_display = if bio_val.is_empty() {
-            RichText::new().colored("(empty)", text_secondary)
+            RichText::new().colored("(empty)", colors.text_secondary)
         } else {
             let count = bio_val.chars().count();
             RichText::new()
                 .text(&bio_val)
-                .colored(format!(" ({}/80)", count), text_secondary)
+                .colored(format!(" ({}/80)", count), colors.text_secondary)
         };
 
         View::new()
             .style(
                 Style::new()
                     .background(colors.surface)
-                    .corner_radius(8.0)
+                    .corner_radius(theme.radii().lg)
                     .padding(16.0)
                     .width(500.0),
             )
             .children([vstack([
-                label("Live Values")
-                    .font_size(11.0)
-                    .color(text_secondary)
-                    .build(),
+                label("Live Values").caption().build(),
                 hstack([
-                    label("Name: ")
-                        .font_size(12.0)
-                        .color(text_secondary)
-                        .build(),
+                    label("Name: ").caption().build(),
                     rich_label(name_display)
                         .font_size(12.0)
-                        .color(text_primary)
+                        .color(colors.text)
                         .theme(&*theme)
                         .build(),
                 ])
                 .build(),
                 hstack([
-                    label("Email: ")
-                        .font_size(12.0)
-                        .color(text_secondary)
-                        .build(),
+                    label("Email: ").caption().build(),
                     rich_label(email_display)
                         .font_size(12.0)
-                        .color(text_primary)
+                        .color(colors.text)
                         .theme(&*theme)
                         .build(),
                 ])
                 .build(),
                 hstack([
-                    label("Bio: ")
-                        .font_size(12.0)
-                        .color(text_secondary)
-                        .build(),
+                    label("Bio: ").caption().build(),
                     rich_label(bio_display)
                         .font_size(12.0)
-                        .color(text_primary)
+                        .color(colors.text)
                         .theme(&*theme)
                         .build(),
                 ])
@@ -293,12 +273,12 @@ pub fn scene(
                 .text(" in the email field to submit"),
         )
         .font_size(12.0)
-        .color(text_secondary)
+        .color(colors.text_secondary)
         .theme(&*theme)
         .build()
     } else {
         label(&submit_msg)
-            .font_size(13.0)
+            .font_size(14.0)
             .color(colors.primary)
             .build()
     };
@@ -324,13 +304,13 @@ pub fn scene(
         RichText::new()
             .text("Tab")
             .text(": Next field  |  ")
-            .push(TextSpan::new("D").style(SpanStyle::new().bold()))
+            .push(TextSpan::new("\u{2318}D").style(SpanStyle::new().bold()))
             .text(": Dark mode  |  ")
             .push(TextSpan::new("Esc").style(SpanStyle::new().bold()))
             .text(": Quit"),
     )
-    .font_size(11.0)
-    .color(text_secondary)
+    .font_size(12.0)
+    .color(colors.text_secondary)
     .theme(&*theme)
     .build();
 
@@ -357,4 +337,5 @@ pub fn scene(
     .gap(4.0)
     .padding(32.0)
     .build()
+    .with_style(|s| s.width_percent(100.0).height_percent(100.0).background(colors.background))
 }

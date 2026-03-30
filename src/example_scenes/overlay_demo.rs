@@ -16,7 +16,6 @@ fn build_modal_content(dark_mode: bool, show_modal: Signal<bool>) -> View {
         Box::new(FrostedTheme::new())
     };
     let colors = theme.colors();
-    let text_primary = colors.text;
     let text_secondary = colors.text_secondary;
     let card_bg = colors.surface;
 
@@ -35,10 +34,7 @@ fn build_modal_content(dark_mode: bool, show_modal: Signal<bool>) -> View {
     let show_modal_delete = show_modal;
 
     vstack([
-        label("Confirm Action")
-            .font_size(20.0)
-            .color(text_primary)
-            .build(),
+        label("Confirm Action").title().build(),
         spacer().min(12.0).into(),
         label("Are you sure you want to proceed?\nThis action cannot be undone.")
             .font_size(14.0)
@@ -61,7 +57,7 @@ fn build_modal_content(dark_mode: bool, show_modal: Signal<bool>) -> View {
     .build()
     .with_style(|s| {
         s.background(card_bg)
-            .corner_radius(12.0)
+            .corner_radius(theme.radii().xl)
             .padding(24.0)
             .width(340.0)
             .shadow(16.0, Color::BLACK.with_alpha(0.3), [0.0, 8.0])
@@ -83,7 +79,6 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
     });
 
     let colors = theme.colors();
-    let text_primary = colors.text;
     let text_secondary = colors.text_secondary;
 
     let modal = Modal::new(show_modal)
@@ -130,10 +125,7 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
         .build();
 
     vstack([
-        label("High-Level Overlay Demo")
-            .font_size(28.0)
-            .color(text_primary)
-            .build(),
+        label("High-Level Overlay Demo").title().build(),
         label("Zero overlay-specific code in the event loop!")
             .font_size(14.0)
             .color(text_secondary)
@@ -145,42 +137,23 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
             .style(
                 Style::new()
                     .background(colors.surface)
-                    .corner_radius(12.0)
+                    .corner_radius(theme.radii().xl)
                     .padding(24.0),
             )
             .children([vstack([
-                label("Background Content")
-                    .font_size(18.0)
-                    .color(text_primary)
-                    .build(),
+                label("Background Content").heading().build(),
                 label("This content will be dimmed when the modal opens.")
-                    .font_size(13.0)
-                    .color(text_secondary)
+                    .caption()
                     .build(),
-                label("Hover over buttons to see tooltips.")
-                    .font_size(13.0)
-                    .color(text_secondary)
-                    .build(),
+                label("Hover over buttons to see tooltips.").caption().build(),
             ])
             .build()]),
         spacer().into(),
         vstack([
-            label("Keyboard Controls:")
-                .font_size(14.0)
-                .color(text_primary)
-                .build(),
-            label("  D: Toggle dark mode")
-                .font_size(12.0)
-                .color(text_secondary)
-                .build(),
-            label("  Escape: Close modal (or quit)")
-                .font_size(12.0)
-                .color(text_secondary)
-                .build(),
-            label("  Q: Quit")
-                .font_size(12.0)
-                .color(text_secondary)
-                .build(),
+            label("Keyboard Controls:").body().build(),
+            label("  \u{2318}D: Toggle dark mode").caption().build(),
+            label("  Escape: Close modal (or quit)").caption().build(),
+            label("  Q: Quit").caption().build(),
         ])
         .gap(4.0)
         .build(),
@@ -188,4 +161,5 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
     .gap(8.0)
     .padding(32.0)
     .build()
+    .with_style(|s| s.width_percent(100.0).height_percent(100.0).background(colors.background))
 }

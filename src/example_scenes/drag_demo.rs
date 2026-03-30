@@ -2,8 +2,8 @@
 
 use lumina::{Color, ColorScheme, CursorStyle, DragData, EventResult, Signal, Style, View};
 
-use crate::layout::{hstack, label, vstack};
-use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
+use crate::layout::{hstack, label, section, vstack};
+use crate::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
 use crate::widgets::{drag_preview, draggable, drop_zone};
 
 // =============================================================================
@@ -37,6 +37,9 @@ fn make_card(
     color: Color,
     last_source: &Signal<Option<CardPayload>>,
 ) -> View {
+    let theme = ThemeContext::current_theme();
+    let radii = theme.radii();
+
     let content = View::new()
         .text(name)
         .font_size(14.0)
@@ -47,7 +50,7 @@ fn make_card(
                 .width(110.0)
                 .height(64.0)
                 .background(color)
-                .corner_radius(10.0)
+                .corner_radius(radii.lg)
                 .shadow(6.0, Color::BLACK.with_alpha(0.25), [0.0, 3.0])
                 .cursor(CursorStyle::Grab),
         );
@@ -67,25 +70,17 @@ fn make_slot(
     filled: &Signal<Vec<Option<CardPayload>>>,
     is_dark: bool,
 ) -> View {
+    let theme = ThemeContext::current_theme();
+    let colors = theme.colors();
+    let radii = theme.radii();
+
     let slots = filled.get();
     let fill = slots.get(index).and_then(|s| s.clone());
 
     let (bg, border, text_color, slot_text) = if let Some(ref card) = fill {
         (card.color, card.color, Color::WHITE, card.name)
-    } else if is_dark {
-        (
-            Color::hex(0x1E293B),
-            Color::hex(0x334155),
-            Color::hex(0x64748B),
-            "Drop here",
-        )
     } else {
-        (
-            Color::hex(0xF1F5F9),
-            Color::hex(0xE2E8F0),
-            Color::hex(0x94A3B8),
-            "Drop here",
-        )
+        (colors.surface, colors.border, colors.text_secondary, "Drop here")
     };
 
     let content = View::new()
@@ -98,7 +93,7 @@ fn make_slot(
                 .width(110.0)
                 .height(64.0)
                 .background(bg)
-                .corner_radius(10.0)
+                .corner_radius(radii.lg)
                 .border(if fill.is_some() { 0.0 } else { 1.5 }, border),
         );
 
@@ -128,6 +123,9 @@ fn make_preview(
     last_source: &Signal<Option<CardPayload>>,
     is_dark: bool,
 ) -> View {
+    let theme = ThemeContext::current_theme();
+    let radii = theme.radii();
+
     let card = last_source.get();
     let preview_color = card
         .as_ref()
@@ -145,7 +143,7 @@ fn make_preview(
                 .width(90.0)
                 .height(52.0)
                 .background(preview_color.with_alpha(0.85))
-                .corner_radius(8.0)
+                .corner_radius(radii.lg)
                 .shadow(12.0, Color::BLACK.with_alpha(0.35), [0.0, 6.0]),
         );
 
@@ -163,11 +161,6 @@ pub fn scene(
     drag_pos: &Signal<Option<[f32; 2]>>,
     last_source: &Signal<Option<CardPayload>>,
 ) -> View {
-    let theme: Box<dyn Theme> = if dark {
-        Box::new(ObsidianTheme::new())
-    } else {
-        Box::new(FrostedTheme::new())
-    };
     let ctx = ThemeContext::from_boxed(
         Box::new(FrostedTheme::new()),
         Box::new(ObsidianTheme::new()),
@@ -179,10 +172,8 @@ pub fn scene(
     }
     ThemeContext::set_current(ctx);
 
-    let colors = theme.colors();
-    let bg = colors.background;
-    let text = colors.text;
-    let text_sec = colors.text_secondary;
+    let theme = ThemeContext::current_theme();
+    let bg = theme.colors().background;
 
     // Source cards
     let cards: Vec<View> = CARDS
@@ -203,29 +194,20 @@ pub fn scene(
             Style::new()
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .background(bg),
+                .background(bg)
+                .center(),
         )
         .children([
             vstack([
-                label("Drag & Drop Demo")
-                    .font_size(22.0)
-                    .color(text)
-                    .build(),
-                label("Drag cards into the slots below. Press D for dark mode, R to reset.")
-                    .font_size(13.0)
-                    .color(text_sec)
+                label("Drag & Drop Demo").title().build(),
+                label("Drag cards into the slots below. Press \u{2318}D for dark mode, R to reset.")
+                    .caption()
                     .build(),
                 View::new().style(Style::new().height(20.0)),
-                label("Source Cards")
-                    .font_size(11.0)
-                    .color(text_sec)
-                    .build(),
+                section("Source Cards").build(),
                 hstack(cards).gap(12.0).center().build(),
                 View::new().style(Style::new().height(24.0)),
-                label("Drop Slots")
-                    .font_size(11.0)
-                    .color(text_sec)
-                    .build(),
+                section("Drop Slots").build(),
                 hstack(slot_views).gap(12.0).center().build(),
             ])
             .gap(6.0)

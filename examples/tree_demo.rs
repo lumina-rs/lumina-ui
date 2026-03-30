@@ -7,14 +7,14 @@
 //!
 //! - **Mouse wheel**: Scroll the tree
 //! - **Click**: Select a node / expand or collapse directories
-//! - **D**: Toggle dark mode
+//! - **⌘D**: Toggle dark mode
 //! - **Q**: Quit
 //!
 //! ```bash
 //! cargo run --example tree_demo
 //! ```
 
-use lumina::{Key, Shortcut, Signal};
+use lumina::{Key, Modifier, Shortcut, Signal};
 use lumina_ui::ScrollController;
 
 fn main() {
@@ -41,7 +41,7 @@ fn main() {
         .size(700, 750)
         .min_size(400, 400)
         .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
+        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })

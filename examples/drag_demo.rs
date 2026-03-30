@@ -16,11 +16,11 @@
 //! # Controls
 //!
 //! - **Mouse**: Drag colored cards from the top row into the slots below
-//! - **D**: Toggle dark/light mode
+//! - **⌘D**: Toggle dark/light mode
 //! - **R**: Reset all slots
 //! - **Escape**: Quit
 
-use lumina::{Key, Shortcut, Signal};
+use lumina::{Key, Modifier, Shortcut, Signal};
 use lumina_ui::example_scenes::drag_demo::CardPayload;
 
 // =============================================================================
@@ -37,7 +37,7 @@ fn main() {
         .size(740, 420)
         .min_size(500, 350)
         .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
+        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })
