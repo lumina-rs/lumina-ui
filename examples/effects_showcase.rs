@@ -6,7 +6,7 @@
 //! # Controls
 //!
 //! - **Left/Right** — Page through effects
-//! - **D** — Toggle dark/light theme
+//! - **⌘D** — Toggle dark/light theme
 //! - **Mouse** — Move over shapes for cursor-tracking effects
 //! - **Q/Escape** — Quit
 
@@ -28,7 +28,7 @@ fn main() {
         .min_size(700, 550)
         .shortcut(Shortcut::key_only(Key::Escape), "Quit", || std::process::exit(0))
         .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
+        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })

@@ -18,14 +18,14 @@
 //! - **Home/End**: Jump to first/last item
 //! - **Cmd+A**: Select all
 //! - **Escape**: Clear selection
-//! - **D**: Toggle dark mode
+//! - **⌘D**: Toggle dark mode
 //! - **T**: Jump to top
 //! - **B**: Jump to bottom
 //! - **G**: Jump to item 5000
 //! - **S**: Toggle animation (smooth/instant)
 //! - **Q**: Quit
 
-use lumina::{Key, Shortcut, Signal};
+use lumina::{Key, Modifier, Shortcut, Signal};
 use lumina_ui::{ListItem, ScrollController, SelectionState};
 
 const ITEM_COUNT: usize = 10_000;
@@ -68,7 +68,7 @@ fn main() {
         .size(600, 700)
         .min_size(400, 400)
         .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
+        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })

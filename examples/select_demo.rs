@@ -12,7 +12,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use lumina::{ColorScheme, Key, Shortcut, Signal};
+use lumina::{ColorScheme, Key, Modifier, Shortcut, Signal};
 use lumina_ui::WidgetIcons;
 
 fn main() {
@@ -42,7 +42,7 @@ fn main() {
         })
         .shortcut(Shortcut::key_only(Key::Escape), "Quit", || std::process::exit(0))
         .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
+        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })

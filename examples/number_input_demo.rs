@@ -9,7 +9,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use lumina::{AlignItems, ColorScheme, Key, Shortcut, Signal};
+use lumina::{AlignItems, ColorScheme, Key, Modifier, Shortcut, Signal};
 use lumina_ui::layout::{hstack, label, vstack};
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
 use lumina_ui::{number_input, NumberInputState, WidgetIcons};
@@ -39,7 +39,7 @@ fn main() {
         .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
             std::process::exit(0)
         })
-        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
+        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })

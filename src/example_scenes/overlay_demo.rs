@@ -151,7 +151,7 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
         spacer().into(),
         vstack([
             label("Keyboard Controls:").body().build(),
-            label("  D: Toggle dark mode").caption().build(),
+            label("  \u{2318}D: Toggle dark mode").caption().build(),
             label("  Escape: Close modal (or quit)").caption().build(),
             label("  Q: Quit").caption().build(),
         ])

@@ -12,7 +12,7 @@
 //! cargo run --example demo_app
 //! ```
 
-use lumina::{ColorScheme, Key, Shortcut, Signal};
+use lumina::{ColorScheme, Key, Modifier, Shortcut, Signal};
 use lumina_ui::layout::{hstack, label, section, spacer, vstack};
 use lumina_ui::widgets::{button, slider, ButtonVariant};
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
@@ -30,7 +30,7 @@ fn main() {
         .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
             std::process::exit(0)
         })
-        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
+        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })
@@ -160,7 +160,7 @@ fn main() {
                     .build();
 
                 // Instructions
-                let instructions = label("D: Toggle dark mode  \u{2022}  Esc: Quit")
+                let instructions = label("\u{2318}D: Toggle dark mode  \u{2022}  Esc: Quit")
                     .caption()
                     .build();
 

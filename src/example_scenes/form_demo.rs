@@ -304,7 +304,7 @@ pub fn scene(
         RichText::new()
             .text("Tab")
             .text(": Next field  |  ")
-            .push(TextSpan::new("D").style(SpanStyle::new().bold()))
+            .push(TextSpan::new("\u{2318}D").style(SpanStyle::new().bold()))
             .text(": Dark mode  |  ")
             .push(TextSpan::new("Esc").style(SpanStyle::new().bold()))
             .text(": Quit"),

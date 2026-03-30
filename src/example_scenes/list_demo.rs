@@ -78,7 +78,7 @@ pub fn scene(
         label("Arrows: Navigate | Page Up/Down: Page | Home/End: Jump")
             .caption()
             .build(),
-        label("D: Dark mode | Cmd+A: Select all | Escape: Clear")
+        label("\u{2318}D: Dark mode | Cmd+A: Select all | Escape: Clear")
             .caption()
             .build(),
         label(&format!(

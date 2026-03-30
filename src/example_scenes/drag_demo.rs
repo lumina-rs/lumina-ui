@@ -200,7 +200,7 @@ pub fn scene(
         .children([
             vstack([
                 label("Drag & Drop Demo").title().build(),
-                label("Drag cards into the slots below. Press D for dark mode, R to reset.")
+                label("Drag cards into the slots below. Press \u{2318}D for dark mode, R to reset.")
                     .caption()
                     .build(),
                 View::new().style(Style::new().height(20.0)),

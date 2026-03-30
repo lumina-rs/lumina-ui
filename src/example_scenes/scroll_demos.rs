@@ -286,7 +286,7 @@ pub fn scroll_scene(
         label("Mouse wheel: Scroll | Arrows: Line scroll | Page Up/Down: Page scroll")
             .caption()
             .build(),
-        label("Home/End: Jump to top/bottom | O: Cycle overscroll | D: Dark mode | Q: Quit")
+        label("Home/End: Jump to top/bottom | O: Cycle overscroll | \u{2318}D: Dark mode | Q: Quit")
             .caption()
             .build(),
     ])

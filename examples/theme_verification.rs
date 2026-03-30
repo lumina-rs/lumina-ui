@@ -10,10 +10,10 @@
 //! cargo run --example theme_verification
 //! ```
 //!
-//! Press D to cycle themes (Default → Frosted → Obsidian).
+//! Press ⌘D to cycle themes (Default → Frosted → Obsidian).
 //! Press Q/Escape to quit.
 
-use lumina::{AlignItems, FlexDirection, Key, Shortcut, Signal, Style, View};
+use lumina::{AlignItems, FlexDirection, Key, Modifier, Shortcut, Signal, Style, View};
 
 use lumina_ui::layout::{divider, hstack, label, section, vstack};
 use lumina_ui::theme::DefaultTheme;
@@ -49,7 +49,7 @@ fn main() {
     println!("Theme Platform Abstractions — Verification Demo");
     println!("================================================");
     println!();
-    println!("  D: Cycle themes (Default → Frosted → Obsidian)");
+    println!("  \u{2318}D: Cycle themes (Default → Frosted → Obsidian)");
     println!("  Q/Escape: Quit");
 
     lumina_ui::app("Theme Verification")
@@ -62,7 +62,7 @@ fn main() {
         .shortcut(Shortcut::key_only(Key::Q), "Quit", || {
             std::process::exit(0)
         })
-        .shortcut(Shortcut::key_only(Key::D), "Cycle Theme", {
+        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Cycle Theme", {
             let ti = state.theme_index.clone();
             move || {
                 ti.update(|i| *i = (*i + 1) % 3);
@@ -123,7 +123,7 @@ fn labeled_widget(caption: &str, widget: View) -> View {
 fn scene(state: &DemoState) -> View {
     vstack([
         label("Theme Platform Abstractions").title().build(),
-        label("Verification demo — every variant of every abstraction. Press D to cycle themes.")
+        label("Verification demo — every variant of every abstraction. Press \u{2318}D to cycle themes.")
             .caption()
             .build(),
         divider().build(),

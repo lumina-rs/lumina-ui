@@ -13,7 +13,7 @@
 //! cargo run --example form_demo
 //! ```
 
-use lumina::{ColorScheme, Key, Shortcut, Signal};
+use lumina::{ColorScheme, Key, Modifier, Shortcut, Signal};
 use lumina_ui::TextFieldState;
 
 fn main() {
@@ -33,7 +33,7 @@ fn main() {
         .size(640, 820)
         .min_size(400, 600)
         .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::key_only(Key::D), "Toggle Dark Mode", {
+        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)
         })

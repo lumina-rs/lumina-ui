@@ -200,7 +200,7 @@ pub fn scene(
         .child(tree_view);
 
     let instructions = vstack([
-        label("Click: Select / Expand  |  D: Dark mode  |  Q: Quit")
+        label("Click: Select / Expand  |  \u{2318}D: Dark mode  |  Q: Quit")
             .caption()
             .build(),
     ])

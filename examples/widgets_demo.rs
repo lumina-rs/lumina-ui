@@ -22,7 +22,7 @@ use std::rc::Rc;
 use lumina_ui::example_scenes::widgets_demo::WidgetsDemoState;
 use lumina_ui::WidgetIcons;
 
-use lumina::{Key, Shortcut};
+use lumina::{Key, Modifier, Shortcut};
 
 // =============================================================================
 // Main
@@ -37,7 +37,7 @@ fn main() {
     println!();
     println!("Controls:");
     println!("  Click tabs/buttons to interact");
-    println!("  D: Cycle themes (Default \u{2192} Frosted \u{2192} Obsidian)");
+    println!("  \u{2318}D: Cycle themes (Default \u{2192} Frosted \u{2192} Obsidian)");
     println!("  1-8: Switch tab panels");
     #[cfg(feature = "inspector")]
     println!("  F12: Toggle inspector panel");
@@ -58,7 +58,7 @@ fn main() {
         })
         .shortcut(Shortcut::key_only(Key::Escape), "Quit", || std::process::exit(0))
         .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::key_only(Key::D), "Cycle Theme", {
+        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Cycle Theme", {
             let ti = state.theme_index.clone();
             move || { ti.update(|i| *i = (*i + 1) % 3); }
         })
