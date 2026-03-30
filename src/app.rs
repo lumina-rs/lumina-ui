@@ -28,7 +28,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use web_time::Instant;
 
-use lumina::{Color, Dimension, Effect, Engine, EventResult, Key, Modifiers, Overflow, Renderer, Shortcut, ShortcutRegistry, Signal, Style, View, ViewTree};
+use lumina::{ActivityState, Color, Dimension, Effect, Engine, EventResult, Key, Modifiers, Overflow, Renderer, Shortcut, ShortcutRegistry, Signal, Style, View, ViewTree};
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -49,6 +49,7 @@ use crate::theme::ThemeContext;
 #[derive(Clone)]
 pub struct MainThreadSender {
     tx: std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>,
+    proxy: winit::event_loop::EventLoopProxy<()>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -58,8 +59,12 @@ impl MainThreadSender {
     /// The closure runs during the next frame's `RedrawRequested` handling,
     /// before the rebuild check. Signal updates inside the closure trigger
     /// rebuilds naturally.
+    ///
+    /// Wakes the event loop if it's idle so the callback is processed promptly.
     pub fn send(&self, f: impl FnOnce() + Send + 'static) {
         let _ = self.tx.send(Box::new(f));
+        // Wake the event loop so the callback is drained even when idle.
+        let _ = self.proxy.send_event(());
     }
 }
 
@@ -182,6 +187,7 @@ pub struct AppBuilder {
     scrollable: bool,
     glyph_atlas_size: Option<u32>,
     glyph_atlas_max_size: Option<u32>,
+    continuous_redraw: bool,
 }
 
 impl AppBuilder {
@@ -212,6 +218,7 @@ impl AppBuilder {
             scrollable: true,
             glyph_atlas_size: None,
             glyph_atlas_max_size: None,
+            continuous_redraw: false,
         }
     }
 
@@ -262,6 +269,21 @@ impl AppBuilder {
     /// sets (CJK, emoji). Decrease to limit GPU memory on constrained devices.
     pub fn glyph_atlas_max_size(mut self, max_size: u32) -> Self {
         self.glyph_atlas_max_size = Some(max_size);
+        self
+    }
+
+    /// Disables idle frame suppression, rendering every frame continuously.
+    ///
+    /// By default, the app only renders when there is activity (input events,
+    /// signal changes, animations). This is ideal for battery life and CPU
+    /// usage. Call this to force continuous rendering at the display refresh
+    /// rate, which is useful for:
+    ///
+    /// - Debugging frame timing or rendering issues
+    /// - Apps with external state changes not tracked by signals
+    /// - Benchmarking sustained frame rates
+    pub fn continuous_redraw(mut self) -> Self {
+        self.continuous_redraw = true;
         self
     }
 
@@ -542,13 +564,22 @@ impl AppBuilder {
         console_error_panic_hook::set_once();
 
         let event_loop = EventLoop::new().expect("Failed to create event loop");
-        event_loop.set_control_flow(ControlFlow::Poll);
+        if self.continuous_redraw {
+            event_loop.set_control_flow(ControlFlow::Poll);
+        } else {
+            // Wait mode: the event loop sleeps when idle instead of busy-polling.
+            // ActivityState.needs_frame() wakes it via request_redraw() only when
+            // there is actual work to do (input, signal changes, animations).
+            event_loop.set_control_flow(ControlFlow::Wait);
+        }
 
         // Main-thread callback channel for background tasks (desktop only)
         #[cfg(not(target_arch = "wasm32"))]
         let (main_tx, main_rx) = std::sync::mpsc::channel();
         #[cfg(not(target_arch = "wasm32"))]
-        let main_thread_sender = MainThreadSender { tx: main_tx };
+        let proxy = event_loop.create_proxy();
+        #[cfg(not(target_arch = "wasm32"))]
+        let main_thread_sender = MainThreadSender { tx: main_tx, proxy };
 
         // Build display-only registry for shortcut_overlay()
         let shortcut_registry = Rc::new({
@@ -656,6 +687,11 @@ impl AppBuilder {
             start_time: Instant::now(),
             pending_view: Rc::new(RefCell::new(None)),
             needs_rebuild: Rc::new(Cell::new(false)),
+            activity: ActivityState::new(),
+            animations_active: false,
+            has_continuous_animations: false,
+            ime_active: false,
+            continuous_redraw: self.continuous_redraw,
             blink_tick: Signal::new(0u32),
             last_blink_phase: false,
             #[cfg(not(target_arch = "wasm32"))]
@@ -734,6 +770,13 @@ struct RunnerState {
     // Atlas config
     glyph_atlas_size: Option<u32>,
     glyph_atlas_max_size: Option<u32>,
+
+    // Idle frame suppression
+    activity: ActivityState,
+    animations_active: bool,
+    has_continuous_animations: bool,
+    ime_active: bool,
+    continuous_redraw: bool,
 
     // Cursor blink
     blink_tick: Signal<u32>,
@@ -1022,6 +1065,20 @@ impl winit::application::ApplicationHandler for RunnerState {
         _id: winit::window::WindowId,
         event: WindowEvent,
     ) {
+        // Mark activity for events that should wake rendering from idle
+        match &event {
+            WindowEvent::CursorMoved { .. }
+            | WindowEvent::MouseInput { .. }
+            | WindowEvent::KeyboardInput { .. }
+            | WindowEvent::Touch { .. }
+            | WindowEvent::MouseWheel { .. }
+            | WindowEvent::Ime { .. }
+            | WindowEvent::Focused(_) => {
+                self.activity.mark_input();
+            }
+            _ => {}
+        }
+
         // User event hook — observes all events before built-in handling
         if let Some(f) = &mut self.event_fn {
             f(&event);
@@ -1128,6 +1185,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                 self.create_build_effect();
                 self.apply_pending_view();
                 self.needs_rebuild.set(false);
+                self.activity.request_frame();
             }
 
             WindowEvent::RedrawRequested => {
@@ -1172,6 +1230,12 @@ impl winit::application::ApplicationHandler for RunnerState {
                     self.inspector_panel.update(tree, &mut self.inspector);
                 }
 
+                // Reset engine timing after an idle period to avoid a burst
+                // of catch-up ticks from accumulated time.
+                if self.activity.was_idle() {
+                    self.engine.reset_after_idle();
+                }
+
                 // Tick animations and user callbacks
                 if let (Some(renderer), Some(tree)) =
                     (&mut self.renderer, &mut self.view_tree)
@@ -1182,14 +1246,17 @@ impl winit::application::ApplicationHandler for RunnerState {
                     // Snapshot scroll offsets as "prev" for interpolation
                     tree.tick_scroll_offsets();
 
+                    let mut animations_active = false;
                     while self.engine.consume_tick() {
-                        self.engine
+                        animations_active |= self.engine
                             .tick_animations(renderer.interaction_state_mut());
-                        tree.update_overlay_animations(dt);
+                        animations_active |= tree.update_overlay_animations(dt);
                         for f in &mut self.tick_fns {
                             f(dt);
                         }
                     }
+                    self.animations_active = animations_active;
+                    self.has_continuous_animations = tree.has_continuous_animations();
 
                     // After all ticks: update scroll offsets (current only for interpolation)
                     for f in &mut self.after_tick_fns {
@@ -1247,6 +1314,9 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                 match result {
                     Ok(Ok(output)) => {
+                        // Track IME state for cursor blink scheduling
+                        self.ime_active = output.ime_allowed;
+
                         // When a text field is focused, check if the cursor blink
                         // phase changed. Incrementing blink_tick triggers the build
                         // Effect to re-run, producing a view with the updated
@@ -1269,9 +1339,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                     dt.tick(tree, self.renderer.as_mut());
                 }
 
-                if let Some(window) = &self.window {
-                    window.request_redraw();
-                }
+                // Frame request is handled by about_to_wait() via ActivityState
             }
 
             WindowEvent::ModifiersChanged(mods) => {
@@ -1303,10 +1371,54 @@ impl winit::application::ApplicationHandler for RunnerState {
         }
     }
 
-    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
-        if let Some(window) = &self.window {
-            window.request_redraw();
+    #[cfg(not(target_arch = "wasm32"))]
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, _event: ()) {
+        // Woken by MainThreadSender — a background task posted a callback.
+        // Request a frame so RedrawRequested fires and drains the channel.
+        self.activity.request_frame();
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // Bypass idle suppression when continuous_redraw is enabled
+        if self.continuous_redraw {
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+            return;
         }
+
+        if self.activity.needs_frame(self.animations_active, self.has_continuous_animations) {
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+            return;
+        }
+
+        // Cursor blink: when a text field is focused, schedule a wake at the
+        // next blink phase boundary instead of rendering continuously.
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.ime_active {
+            let elapsed_ms = self.start_time.elapsed().as_millis() as u64;
+            let phase = (elapsed_ms / 500) % 2 == 0;
+            if phase != self.last_blink_phase {
+                // Phase just changed — render one frame to show/hide the cursor
+                self.activity.request_frame();
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+                return;
+            }
+            // Sleep until the next phase boundary
+            let next_phase_ms = ((elapsed_ms / 500) + 1) * 500;
+            let wait_ms = next_phase_ms.saturating_sub(elapsed_ms);
+            let wake_at = std::time::Instant::now()
+                + std::time::Duration::from_millis(wait_ms);
+            event_loop.set_control_flow(ControlFlow::WaitUntil(wake_at));
+            return;
+        }
+
+        // Truly idle — ControlFlow::Wait sleeps until the next window event
+        event_loop.set_control_flow(ControlFlow::Wait);
     }
 }
 
