@@ -344,29 +344,28 @@ impl ScrollViewBuilder {
 
         // Clipping container - size based on axis.
         //
-        // Uses Overflow::Hidden (not Scroll) because the RTT content layer system
-        // doesn't yet handle text-only scroll containers — see the implementation
-        // plan for making scroll_view work with Overflow::Scroll. Content size is
-        // measured via the inner "scroll-content" node's layout bounds instead.
+        // Uses Overflow::Scroll so Taffy tracks content_size (enabling
+        // auto-measured scroll bounds via content_size_by_key) and the
+        // compositor caches scroll content to an RTT for efficient blitting.
         let outer_style = match axis {
             ScrollAxis::Vertical => Style::new()
                 .height(viewport_height)
                 .width_percent(100.0)
                 .min_width(0.0)
-                .overflow(Overflow::Hidden)
+                .overflow(Overflow::Scroll)
                 .position(Position::Relative)
                 .align(AlignItems::Start),
             ScrollAxis::Horizontal => Style::new()
                 .width(viewport_width)
                 .height_percent(100.0)
                 .min_height(0.0)
-                .overflow(Overflow::Hidden)
+                .overflow(Overflow::Scroll)
                 .position(Position::Relative)
                 .align(AlignItems::Start),
             ScrollAxis::Both => Style::new()
                 .width(viewport_width)
                 .height(viewport_height)
-                .overflow(Overflow::Hidden)
+                .overflow(Overflow::Scroll)
                 .position(Position::Relative)
                 .align(AlignItems::Start),
         };
