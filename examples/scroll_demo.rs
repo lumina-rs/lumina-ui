@@ -42,10 +42,14 @@ fn main() {
         .size(600, 600)
         .min_size(400, 400)
         .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
-            let dark_mode = dark_mode.clone();
-            move || dark_mode.update(|d| *d = !*d)
-        })
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Toggle Dark Mode",
+            {
+                let dark_mode = dark_mode.clone();
+                move || dark_mode.update(|d| *d = !*d)
+            },
+        )
         .shortcut(Shortcut::key_only(Key::O), "Cycle Overscroll", {
             let overscroll_mode = overscroll_mode.clone();
             let mut scroll = scroll.clone();

@@ -48,8 +48,8 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, Overflow, Position, Signal, Style, StyleOverride,
-    Transition, View,
+    AlignItems, Color, CursorStyle, EventResult, Overflow, Position, SharedViewPool, Signal, Style,
+    StyleOverride, Transition, View,
 };
 
 #[cfg(feature = "a11y")]
@@ -232,6 +232,7 @@ pub struct TreeView<T: Clone, F: Fn(&T, usize) -> View> {
     scrollbar: Option<Signal<ScrollbarState>>,
     scrollbar_config: ScrollbarConfig,
     show_scrollbar: bool,
+    pool: Option<SharedViewPool>,
 }
 
 impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
@@ -257,6 +258,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             scrollbar: None,
             scrollbar_config: ScrollbarConfig::default(),
             show_scrollbar: true,
+            pool: None,
         }
     }
 
@@ -383,6 +385,16 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         self
     }
 
+    /// Binds a view pool for recycling row view allocations.
+    ///
+    /// When set, the tree view acquires row views from the pool instead of
+    /// allocating fresh ones each frame. Particularly beneficial for large
+    /// trees where expand/collapse causes many rows to churn.
+    pub fn pool(mut self, pool: SharedViewPool) -> Self {
+        self.pool = Some(pool);
+        self
+    }
+
     /// Configures scrolling from a [`ScrollController`].
     ///
     /// This sets viewport height, scroll state, and scrollbar signals from
@@ -434,6 +446,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             &on_select,
             widget_icons,
             &mut rows,
+            &self.pool,
         );
 
         let container_style = Style::new().column();
@@ -509,6 +522,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
                 &expanded_signal,
                 &on_select,
                 widget_icons,
+                &self.pool,
             );
 
             // Override style to use absolute positioning
@@ -642,6 +656,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         on_select: &Option<std::rc::Rc<dyn Fn(u64)>>,
         widget_icons: Option<WidgetIcons>,
         rows: &mut Vec<View>,
+        pool: &Option<SharedViewPool>,
     ) {
         for node in nodes {
             let is_selected = selected == Some(node.id);
@@ -652,12 +667,14 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             rows.push(Self::build_row(
                 node, depth, is_selected, is_highlighted, is_expanded, has_children,
                 colors, render_fn, label_fn, icon_fn, expanded_signal, on_select, widget_icons,
+                pool,
             ));
 
             if has_children && is_expanded {
                 Self::flatten_nodes(
                     &node.children, depth + 1, expanded, selected, highlighted,
                     colors, render_fn, label_fn, icon_fn, expanded_signal, on_select, widget_icons, rows,
+                    pool,
                 );
             }
         }
@@ -678,6 +695,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         expanded_signal: &Option<Signal<HashSet<u64>>>,
         on_select: &Option<std::rc::Rc<dyn Fn(u64)>>,
         widget_icons: Option<WidgetIcons>,
+        pool: &Option<SharedViewPool>,
     ) -> View {
         let indent = depth as f32 * tc.indent_width;
 
@@ -746,7 +764,11 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         }
         row_children.push(content);
 
-        let mut row = View::new()
+        let base_row = match *pool {
+            Some(ref pool) => pool.acquire(),
+            None => View::new(),
+        };
+        let mut row = base_row
             .style(row_style)
             .children(row_children)
             .focusable(true)

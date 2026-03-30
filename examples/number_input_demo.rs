@@ -12,7 +12,7 @@ use std::rc::Rc;
 use lumina::{AlignItems, ColorScheme, Key, Modifier, Shortcut, Signal};
 use lumina_ui::layout::{hstack, label, vstack};
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
-use lumina_ui::{number_input, NumberInputState, WidgetIcons};
+use lumina_ui::{NumberInputState, WidgetIcons, number_input};
 
 fn main() {
     let dark_mode = Signal::new(ColorScheme::detect().is_dark());

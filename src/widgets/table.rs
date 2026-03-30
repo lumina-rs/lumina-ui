@@ -29,7 +29,7 @@
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, PointerEvent, Position,
-    Signal, Style, StyleOverride, Transition, View,
+    SharedViewPool, Signal, Style, StyleOverride, Transition, View,
 };
 
 #[cfg(feature = "a11y")]
@@ -212,6 +212,7 @@ pub struct Table<T: Clone, F: Fn(&T, usize, bool) -> View> {
     colors: Option<TableThemeColors>,
     scrollbar_config: ScrollbarConfig,
     widget_icons: Option<WidgetIcons>,
+    pool: Option<SharedViewPool>,
 }
 
 impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
@@ -235,6 +236,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             colors: None,
             scrollbar_config: ScrollbarConfig::from_theme(&*default_theme),
             widget_icons: default_theme.widget_icons(),
+            pool: None,
         }
     }
 
@@ -314,6 +316,16 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
     /// Overrides the theme's striped setting.
     pub fn striped(mut self, striped: bool) -> Self {
         self.striped = Some(striped);
+        self
+    }
+
+    /// Binds a view pool for recycling row view allocations.
+    ///
+    /// When set, the table acquires row views from the pool instead of
+    /// allocating fresh ones each frame. This eliminates allocation churn
+    /// for virtualized tables with many rows.
+    pub fn pool(mut self, pool: SharedViewPool) -> Self {
+        self.pool = Some(pool);
         self
     }
 
@@ -855,7 +867,11 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             .row()
             .background(bg);
 
-        let mut row = View::new()
+        let base_row = match self.pool {
+            Some(ref pool) => pool.acquire(),
+            None => View::new(),
+        };
+        let mut row = base_row
             .key(format!("row-{}", row_id))
             .style(row_style)
             .children(cells);

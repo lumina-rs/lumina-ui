@@ -32,11 +32,17 @@ fn main() {
     lumina_ui::app("Form Demo — lumina-ui")
         .size(640, 820)
         .min_size(400, 600)
-        .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
-            let dark_mode = dark_mode.clone();
-            move || dark_mode.update(|d| *d = !*d)
+        .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
+            std::process::exit(0)
         })
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Toggle Dark Mode",
+            {
+                let dark_mode = dark_mode.clone();
+                move || dark_mode.update(|d| *d = !*d)
+            },
+        )
         .on_tick({
             let name_field = name_field.clone();
             let email_field = email_field.clone();
@@ -44,9 +50,7 @@ fn main() {
             let field_revision = field_revision.clone();
             let mut last_rev = 0u64;
             move |_dt| {
-                let rev = name_field.revision()
-                    + email_field.revision()
-                    + bio_field.revision();
+                let rev = name_field.revision() + email_field.revision() + bio_field.revision();
                 if rev != last_rev {
                     last_rev = rev;
                     field_revision.set(rev);
@@ -60,7 +64,15 @@ fn main() {
 
             move |_cx| {
                 let _rev = field_revision.get();
-                lumina_ui::example_scenes::form_demo::scene(dark_mode.get(), &name_field, &email_field, &bio_field, &disabled_field, &submitted, &dark_mode)
+                lumina_ui::example_scenes::form_demo::scene(
+                    dark_mode.get(),
+                    &name_field,
+                    &email_field,
+                    &bio_field,
+                    &disabled_field,
+                    &submitted,
+                    &dark_mode,
+                )
             }
         })
         .run();
