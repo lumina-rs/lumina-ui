@@ -3,7 +3,6 @@
 use lumina::{Color, Material, Shape, Style, TriangleDirection, View};
 
 use crate::layout::{hstack, label, spacer, vstack};
-use crate::{frosted_palette, obsidian_palette};
 
 // =============================================================================
 // Effect Definitions
@@ -299,24 +298,12 @@ pub fn scene(dark: bool, page: usize) -> View {
     let page = page.min(total.saturating_sub(1));
     let entry = &catalog[page];
 
-    let text_primary = if dark {
-        obsidian_palette::TEXT_PRIMARY
-    } else {
-        frosted_palette::TEXT_PRIMARY
-    };
-    let text_secondary = if dark {
-        obsidian_palette::TEXT_SECONDARY
-    } else {
-        frosted_palette::TEXT_SECONDARY
-    };
-
     let counter = format!("{} / {}", page + 1, total);
 
     let content = vstack([
         label(&format!("{}  —  {}", entry.name, entry.description))
-            .font_size(18.0)
-            .color(text_primary)
-            .build(),
+            .heading()
+            .into(),
         spacer().min(12.0).into(),
         build_shape_grid(entry, dark),
         spacer().min(12.0).into(),
@@ -324,9 +311,8 @@ pub fn scene(dark: bool, page: usize) -> View {
             "← →  {}   |   D: Theme   |   Mouse: Hover shapes",
             counter
         ))
-        .font_size(12.0)
-        .color(text_secondary)
-        .build(),
+        .caption()
+        .into(),
     ])
     .gap(0.0)
     .padding(28.0)

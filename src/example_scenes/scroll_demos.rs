@@ -5,7 +5,7 @@ use lumina::{Color, ColorScheme, FlexDirection, Style, View};
 use crate::layout::{label, spacer, vstack};
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
 use crate::widgets::{scroll_view, ScrollController};
-use crate::{obsidian_palette, ScrollOverscroll};
+use crate::ScrollOverscroll;
 
 // =============================================================================
 // scroll_quads_demo
@@ -29,8 +29,11 @@ fn quad_colors() -> [Color; 6] {
 /// Builds the scroll quads demo view (colored rectangles, no text).
 pub fn scroll_quads_scene(scroll: &ScrollController) -> View {
     ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Dark));
+    let theme = ThemeContext::current_theme();
+    let colors = theme.colors();
+    let radii = theme.radii();
 
-    let colors = quad_colors();
+    let quad = quad_colors();
     let item_count = (QUADS_CONTENT_HEIGHT / (QUADS_ITEM_HEIGHT + QUADS_ITEM_GAP)) as usize;
 
     let items: Vec<View> = (0..item_count)
@@ -39,8 +42,8 @@ pub fn scroll_quads_scene(scroll: &ScrollController) -> View {
                 Style::new()
                     .width_percent(100.0)
                     .height(QUADS_ITEM_HEIGHT)
-                    .background(colors[i % colors.len()])
-                    .corner_radius(8.0),
+                    .background(quad[i % quad.len()])
+                    .corner_radius(radii.lg),
             )
         })
         .collect();
@@ -61,8 +64,8 @@ pub fn scroll_quads_scene(scroll: &ScrollController) -> View {
         .style(
             Style::new()
                 .width_percent(100.0)
-                .background(obsidian_palette::SURFACE)
-                .corner_radius(8.0)
+                .background(colors.surface)
+                .corner_radius(radii.lg)
                 .padding(1.0),
         )
         .child(scrollable);
@@ -73,7 +76,7 @@ pub fn scroll_quads_scene(scroll: &ScrollController) -> View {
                 .width_percent(100.0)
                 .flex_direction(FlexDirection::Column)
                 .padding(32.0)
-                .background(obsidian_palette::BACKGROUND),
+                .background(colors.background),
         )
         .child(scroll_container)
 }
@@ -91,8 +94,11 @@ const HORIZ_ITEM_GAP: f32 = 12.0;
 /// Builds the horizontal scroll demo view.
 pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
     ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Dark));
+    let theme = ThemeContext::current_theme();
+    let colors = theme.colors();
+    let radii = theme.radii();
 
-    let colors = quad_colors();
+    let quad = quad_colors();
     let item_count = (HORIZ_CONTENT_WIDTH / (HORIZ_ITEM_WIDTH + HORIZ_ITEM_GAP)) as usize;
 
     let items: Vec<View> = (0..item_count)
@@ -101,8 +107,8 @@ pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
                 Style::new()
                     .width(HORIZ_ITEM_WIDTH)
                     .height(HORIZ_VIEWPORT_HEIGHT - 40.0)
-                    .background(colors[i % colors.len()])
-                    .corner_radius(12.0),
+                    .background(quad[i % quad.len()])
+                    .corner_radius(radii.xl),
             )
         })
         .collect();
@@ -124,8 +130,8 @@ pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
             Style::new()
                 .width(HORIZ_VIEWPORT_WIDTH)
                 .height(HORIZ_VIEWPORT_HEIGHT)
-                .background(obsidian_palette::SURFACE)
-                .corner_radius(8.0)
+                .background(colors.surface)
+                .corner_radius(radii.lg)
                 .padding(1.0),
         )
         .child(scrollable);
@@ -137,7 +143,7 @@ pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
                 .flex_direction(FlexDirection::Column)
                 .padding(32.0)
                 .gap(16.0)
-                .background(obsidian_palette::BACKGROUND),
+                .background(colors.background),
         )
         .child(scroll_container)
 }
@@ -146,24 +152,56 @@ pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
 // scroll_demo
 // =============================================================================
 
-fn build_scroll_content(accent: Color, text_primary: Color) -> View {
-    let paragraphs: Vec<View> = (0..15)
-        .map(|i| {
+fn build_scroll_content() -> View {
+    let sections: &[(&str, &str)] = &[
+        (
+            "Getting Started",
+            "Install the toolkit with a single command and scaffold a new project \
+             from the built-in template. The default configuration works out of the \
+             box for most applications, so you can start building immediately.",
+        ),
+        (
+            "Configuration",
+            "All settings live in a single configuration file at the project root. \
+             Override individual values through environment variables or command-line \
+             flags. Changes take effect on the next build without restarting the \
+             development server.",
+        ),
+        (
+            "Architecture",
+            "The system follows a layered design where rendering, layout, and \
+             interaction each occupy distinct modules. Views compose declaratively \
+             and state flows through reactive signals, keeping the data model \
+             separate from presentation.",
+        ),
+        (
+            "Theming",
+            "Colors, spacing, and radii are defined by a theme trait rather than \
+             hardcoded values. Switch between bundled themes at runtime or create \
+             a custom theme by implementing the trait. Widgets adapt automatically \
+             without per-component overrides.",
+        ),
+        (
+            "Accessibility",
+            "Every widget exposes a semantic role, label, and keyboard binding \
+             through the accessibility tree. Screen readers can navigate the full \
+             interface, and focus indicators follow platform conventions for shape \
+             and contrast.",
+        ),
+        (
+            "Deployment",
+            "Build a release binary with a single command or target WebAssembly for \
+             browser distribution. The output is a self-contained artifact with \
+             fonts and assets embedded, ready to ship without external dependencies.",
+        ),
+    ];
+
+    let items: Vec<View> = sections
+        .iter()
+        .map(|(title, body)| {
             vstack([
-                label(&format!("Section {}", i + 1))
-                    .font_size(18.0)
-                    .color(accent)
-                    .build(),
-                label(
-                    "Lorem ipsum dolor sit amet, consectetur adipiscing elit. \
-                     Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. \
-                     Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris \
-                     nisi ut aliquip ex ea commodo consequat.",
-                )
-                .font_size(14.0)
-                .color(text_primary)
-                .wrap(None)
-                .build(),
+                label(*title).heading().build(),
+                label(*body).body().wrap(None).build(),
                 spacer().min(16.0).into(),
             ])
             .gap(4.0)
@@ -171,7 +209,7 @@ fn build_scroll_content(accent: Color, text_primary: Color) -> View {
         })
         .collect();
 
-    vstack(paragraphs).gap(8.0).padding(16.0).build()
+    vstack(items).gap(8.0).padding(16.0).build()
 }
 
 fn overscroll_label(mode: ScrollOverscroll) -> &'static str {
@@ -202,12 +240,9 @@ pub fn scroll_scene(
     });
 
     let colors = theme.colors();
-    let text_primary = colors.text;
-    let text_secondary = colors.text_secondary;
-    let bg_surface = colors.surface;
-    let accent = colors.primary;
+    let radii = theme.radii();
 
-    let content = build_scroll_content(accent, text_primary);
+    let content = build_scroll_content();
 
     let scrollable = scroll_view(content)
         .controller(scroll)
@@ -227,10 +262,7 @@ pub fn scroll_scene(
         0.0
     };
 
-    let title = label("ScrollView Demo")
-        .font_size(24.0)
-        .color(text_primary)
-        .build();
+    let title = label("ScrollView Demo").title().build();
 
     let stats = label(&format!(
         "Scroll: {:5.0}px / {:5.0}px ({:3.0}%) | Velocity: {:6.1}",
@@ -239,28 +271,23 @@ pub fn scroll_scene(
         scroll_percent,
         velocity
     ))
-    .font_size(13.0)
-    .color(text_secondary)
+    .caption()
     .build();
 
     let overscroll_info = label(&format!("Overscroll: {}", overscroll_label(overscroll)))
-        .font_size(13.0)
-        .color(text_secondary)
+        .caption()
         .build();
 
     let rebuild_info = label(&format!("Rebuilds: {}", rebuild_count))
-        .font_size(13.0)
-        .color(text_secondary)
+        .caption()
         .build();
 
     let instructions = vstack([
         label("Mouse wheel: Scroll | Arrows: Line scroll | Page Up/Down: Page scroll")
-            .font_size(12.0)
-            .color(text_secondary)
+            .caption()
             .build(),
         label("Home/End: Jump to top/bottom | O: Cycle overscroll | D: Dark mode | Q: Quit")
-            .font_size(12.0)
-            .color(text_secondary)
+            .caption()
             .build(),
     ])
     .gap(2.0)
@@ -270,27 +297,24 @@ pub fn scroll_scene(
         .style(
             Style::new()
                 .width_percent(100.0)
-                .background(bg_surface)
-                .corner_radius(8.0)
-                .padding(1.0),
+                .flex_grow(1.0)
+                .background(colors.surface)
+                .corner_radius(radii.lg)
+                .padding(1.0)
+                .overflow(lumina::Overflow::Hidden),
         )
         .child(scrollable);
 
-    let content = vstack([
+    vstack([
         title,
         stats,
         overscroll_info,
         rebuild_info,
-        spacer().min(8.0).into(),
         scroll_container,
-        spacer().min(8.0).into(),
         instructions,
     ])
     .gap(8.0)
     .padding(32.0)
-    .build();
-
-    View::new()
-        .style(Style::new().width_percent(100.0))
-        .child(content)
+    .build()
+    .with_style(|s| s.width_percent(100.0).height_percent(100.0).background(colors.background))
 }

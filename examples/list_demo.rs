@@ -34,8 +34,27 @@ const LIST_HEIGHT: f32 = 400.0;
 
 fn main() {
 
+    let subjects = [
+        "Meeting notes - Q1 planning session",
+        "Invoice #4521 - Acme Corp",
+        "Build failed - CI pipeline #8842",
+        "Reservation confirmed - Flight SFO\u{2192}JFK",
+        "Weekly digest - Engineering updates",
+        "PR review requested - Auth refactor",
+        "Subscription renewal - Cloud Pro plan",
+        "Incident report - API latency spike",
+        "Design feedback - Dashboard mockups v3",
+        "Onboarding checklist - New hire setup",
+        "Expense report - March travel receipts",
+        "Release notes - v2.14.0 changelog",
+    ];
     let items: Vec<ListItem<String>> = (0..ITEM_COUNT)
-        .map(|i| ListItem::new(i as u64, format!("Item {} - Lorem ipsum dolor sit amet", i)))
+        .map(|i| {
+            ListItem::new(
+                i as u64,
+                format!("{:>5}  {}", i, subjects[i % subjects.len()]),
+            )
+        })
         .collect();
 
     let content_height = items.len() as f32 * ITEM_HEIGHT;

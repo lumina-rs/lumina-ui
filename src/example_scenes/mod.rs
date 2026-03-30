@@ -79,8 +79,27 @@ pub fn overlay_demo() -> View {
 
 /// List demo with 10k items, light theme.
 pub fn list_demo() -> View {
+    let subjects = [
+        "Meeting notes - Q1 planning session",
+        "Invoice #4521 - Acme Corp",
+        "Build failed - CI pipeline #8842",
+        "Reservation confirmed - Flight SFO\u{2192}JFK",
+        "Weekly digest - Engineering updates",
+        "PR review requested - Auth refactor",
+        "Subscription renewal - Cloud Pro plan",
+        "Incident report - API latency spike",
+        "Design feedback - Dashboard mockups v3",
+        "Onboarding checklist - New hire setup",
+        "Expense report - March travel receipts",
+        "Release notes - v2.14.0 changelog",
+    ];
     let items: Vec<crate::ListItem<String>> = (0..10_000)
-        .map(|i| crate::ListItem::new(i as u64, format!("Item {} - Lorem ipsum dolor sit amet", i)))
+        .map(|i| {
+            crate::ListItem::new(
+                i as u64,
+                format!("{:>5}  {}", i, subjects[i % subjects.len()]),
+            )
+        })
         .collect();
     let selection = Signal::new(crate::SelectionState::new());
     let content_height = items.len() as f32 * 44.0;

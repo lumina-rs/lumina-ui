@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use lumina::{Color, ColorScheme, Signal, Style, View};
+use lumina::{ColorScheme, Signal, Style, View};
 
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
@@ -110,19 +110,14 @@ pub fn scene(
     };
     let colors = theme.colors();
 
-    let text_primary = colors.text;
-    let text_secondary = colors.text_secondary;
-
     // Tree view
     let selected_val = selected.get();
     let expanded_snapshot = expanded.get();
 
     let mut tree = tree_view(nodes, {
-        let text_primary = text_primary;
         move |data: &String, _depth| {
             label(data)
-                .font_size(13.0)
-                .color(text_primary)
+                .body()
                 .build()
         }
     })
@@ -167,35 +162,29 @@ pub fn scene(
     };
 
     let title = label("Virtualized Tree View")
-        .font_size(24.0)
-        .color(text_primary)
+        .title()
         .build();
 
     let subtitle = label("File browser with thousands of nodes — only visible rows are rendered")
-        .font_size(13.0)
-        .color(text_secondary)
+        .caption()
         .build();
 
     let stats = hstack([
         label(&format!("Total: {total_nodes}"))
-            .font_size(12.0)
-            .color(text_secondary)
+            .caption()
             .build(),
         label(&format!("Expanded: {visible_nodes}"))
-            .font_size(12.0)
-            .color(text_secondary)
+            .caption()
             .build(),
-        label(&format!("Rendered: {rendered}"))
-            .font_size(12.0)
-            .color(if rendered < visible_nodes {
-                Color::hex(0x22C55E) // green — virtualization active
-            } else {
-                text_secondary
-            })
-            .build(),
+        {
+            let mut l = label(&format!("Rendered: {rendered}")).caption();
+            if rendered < visible_nodes {
+                l = l.color(colors.success);
+            }
+            l.build()
+        },
         label(&format!("Selected: {}", selected_val.map_or("-".into(), |id| id.to_string())))
-            .font_size(12.0)
-            .color(text_secondary)
+            .caption()
             .build(),
     ])
     .gap(16.0)
@@ -205,15 +194,14 @@ pub fn scene(
         .style(
             Style::new()
                 .background(colors.surface)
-                .corner_radius(8.0)
+                .corner_radius(theme.radii().lg)
                 .padding(1.0),
         )
         .child(tree_view);
 
     let instructions = vstack([
         label("Click: Select / Expand  |  D: Dark mode  |  Q: Quit")
-            .font_size(11.0)
-            .color(text_secondary)
+            .caption()
             .build(),
     ])
     .build();
@@ -232,6 +220,6 @@ pub fn scene(
     .build();
 
     View::new()
-        .style(Style::new().width_percent(100.0).background(colors.background))
+        .style(Style::new().width_percent(100.0).height_percent(100.0).background(colors.background))
         .child(content)
 }
