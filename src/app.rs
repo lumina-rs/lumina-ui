@@ -187,6 +187,7 @@ pub struct AppBuilder {
     scrollable: bool,
     glyph_atlas_size: Option<u32>,
     glyph_atlas_max_size: Option<u32>,
+    continuous_redraw: bool,
 }
 
 impl AppBuilder {
@@ -217,6 +218,7 @@ impl AppBuilder {
             scrollable: true,
             glyph_atlas_size: None,
             glyph_atlas_max_size: None,
+            continuous_redraw: false,
         }
     }
 
@@ -267,6 +269,21 @@ impl AppBuilder {
     /// sets (CJK, emoji). Decrease to limit GPU memory on constrained devices.
     pub fn glyph_atlas_max_size(mut self, max_size: u32) -> Self {
         self.glyph_atlas_max_size = Some(max_size);
+        self
+    }
+
+    /// Disables idle frame suppression, rendering every frame continuously.
+    ///
+    /// By default, the app only renders when there is activity (input events,
+    /// signal changes, animations). This is ideal for battery life and CPU
+    /// usage. Call this to force continuous rendering at the display refresh
+    /// rate, which is useful for:
+    ///
+    /// - Debugging frame timing or rendering issues
+    /// - Apps with external state changes not tracked by signals
+    /// - Benchmarking sustained frame rates
+    pub fn continuous_redraw(mut self) -> Self {
+        self.continuous_redraw = true;
         self
     }
 
@@ -547,10 +564,14 @@ impl AppBuilder {
         console_error_panic_hook::set_once();
 
         let event_loop = EventLoop::new().expect("Failed to create event loop");
-        // Wait mode: the event loop sleeps when idle instead of busy-polling.
-        // ActivityState.needs_frame() wakes it via request_redraw() only when
-        // there is actual work to do (input, signal changes, animations).
-        event_loop.set_control_flow(ControlFlow::Wait);
+        if self.continuous_redraw {
+            event_loop.set_control_flow(ControlFlow::Poll);
+        } else {
+            // Wait mode: the event loop sleeps when idle instead of busy-polling.
+            // ActivityState.needs_frame() wakes it via request_redraw() only when
+            // there is actual work to do (input, signal changes, animations).
+            event_loop.set_control_flow(ControlFlow::Wait);
+        }
 
         // Main-thread callback channel for background tasks (desktop only)
         #[cfg(not(target_arch = "wasm32"))]
@@ -670,6 +691,7 @@ impl AppBuilder {
             animations_active: false,
             has_continuous_animations: false,
             ime_active: false,
+            continuous_redraw: self.continuous_redraw,
             blink_tick: Signal::new(0u32),
             last_blink_phase: false,
             #[cfg(not(target_arch = "wasm32"))]
@@ -754,6 +776,7 @@ struct RunnerState {
     animations_active: bool,
     has_continuous_animations: bool,
     ime_active: bool,
+    continuous_redraw: bool,
 
     // Cursor blink
     blink_tick: Signal<u32>,
@@ -1356,6 +1379,14 @@ impl winit::application::ApplicationHandler for RunnerState {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // Bypass idle suppression when continuous_redraw is enabled
+        if self.continuous_redraw {
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+            return;
+        }
+
         if self.activity.needs_frame(self.animations_active, self.has_continuous_animations) {
             if let Some(window) = &self.window {
                 window.request_redraw();
