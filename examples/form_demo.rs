@@ -32,6 +32,7 @@ fn main() {
     lumina_ui::app("Form Demo — lumina-ui")
         .size(640, 820)
         .min_size(400, 600)
+        .scroll(false)
         .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
             std::process::exit(0)
         })

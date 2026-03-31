@@ -75,8 +75,10 @@ struct TextFieldInner {
     value: Signal<String>,
     /// Whether this field currently has focus (updated via on_focus/on_blur).
     focused: Signal<bool>,
-    /// Incremented on every mutation (text, cursor, selection) for change detection.
-    revision: u64,
+    /// Incremented on every mutation (text, cursor, selection).
+    /// A reactive Signal so cursor-only changes (arrow keys, click-to-place)
+    /// trigger rebuilds without requiring tick-based polling.
+    revision: Signal<u64>,
     /// Reset on every mutation so cursor stays solid briefly after typing.
     last_activity: Instant,
     /// Cached blink phase for `needs_redraw()` change detection.
@@ -96,7 +98,7 @@ impl TextFieldState {
                 field,
                 value,
                 focused: Signal::new(false),
-                revision: 0,
+                revision: Signal::new(0u64),
                 last_activity: Instant::now(),
                 last_blink_phase: true,
             })),
@@ -147,11 +149,18 @@ impl TextFieldState {
         self.inner.borrow().field.is_composing()
     }
 
-    /// Returns a revision counter that increments on every mutation.
-    ///
-    /// Use this for efficient change detection instead of rebuilding every frame.
+    /// Returns the current revision count (incremented on every mutation).
     pub fn revision(&self) -> u64 {
-        self.inner.borrow().revision
+        self.inner.borrow().revision.get_untracked()
+    }
+
+    /// Returns the reactive revision signal.
+    ///
+    /// Fires on every mutation — text, cursor, or selection changes.
+    /// The text_input widget tracks this internally; consumers don't
+    /// need to poll via `on_tick`.
+    pub fn revision_signal(&self) -> Signal<u64> {
+        self.inner.borrow().revision.clone()
     }
 
     /// Returns whether the cursor should be visible right now.
@@ -185,17 +194,20 @@ impl TextFieldState {
         }
     }
 
-    /// Applies a mutation to the inner TextField and syncs the value signal.
+    /// Applies a mutation to the inner TextField and syncs reactive signals.
+    ///
+    /// Always fires `revision` so cursor-only changes (arrow keys) trigger
+    /// rebuilds. Only fires `value` when text content actually changed.
     pub(crate) fn with_field<R>(&self, f: impl FnOnce(&mut TextField) -> R) -> R {
         // Mutate the field and extract what we need, then DROP the borrow
-        // before setting the signal. Signal::set() can trigger a synchronous
+        // before setting signals. Signal::set() can trigger a synchronous
         // reactive rebuild, which may call borrow() on this same RefCell
         // (e.g. focused_signal().get() during a text_input build). Holding
         // the borrow_mut across the set() would panic.
-        let (result, pending_text) = {
+        let (result, new_rev, pending_text) = {
             let mut inner = self.inner.borrow_mut();
             let result = f(&mut inner.field);
-            inner.revision += 1;
+            let new_rev = inner.revision.get_untracked() + 1;
             inner.last_activity = Instant::now();
             let text = inner.field.text().to_string();
             let pending = if text != inner.value.get_untracked() {
@@ -203,8 +215,13 @@ impl TextFieldState {
             } else {
                 None
             };
-            (result, pending)
+            (result, new_rev, pending)
         }; // borrow_mut released here
+
+        // Always fire revision — cursor/selection changes need rebuilds too.
+        // This is safe: borrow_mut is released, and the synchronous Effect
+        // re-run only calls borrow() (shared ref) via with_field_ref().
+        self.inner.borrow().revision.set(new_rev);
         if let Some(text) = pending_text {
             self.inner.borrow().value.set(text);
         }
@@ -237,7 +254,6 @@ struct TextInputThemeData {
     cursor_width: f32,
     cursor_blink_ms: u64,
     selection_color: Color,
-    selection_text_color: Color,
     font_size: f32,
     focus_ring_width: f32,
     focus_ring_color: Color,
@@ -277,7 +293,6 @@ impl TextInputThemeData {
             cursor_width: ti.cursor_width,
             cursor_blink_ms: ti.cursor_blink_ms,
             selection_color: ti.selection_color.unwrap_or(colors.selection),
-            selection_text_color: ti.text_color.unwrap_or(colors.text),
             font_size: ti.font_size,
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
@@ -477,8 +492,10 @@ impl TextInput {
         let key = self.key;
         let placeholder = self.placeholder;
 
-        // Focus is tracked via on_focus/on_blur callbacks updating the signal
+        // Track focus and edit revision so all state changes trigger rebuilds.
+        // revision fires on every with_field() call (text, cursor, selection).
         let focused = self.focused || state.focused_signal().get();
+        let _revision = state.revision_signal().get();
 
         let cursor_visible = focused && !disabled && state.cursor_visible(td.cursor_blink_ms);
 
@@ -579,8 +596,10 @@ impl TextInput {
             .flex_shrink(0.0)
             .pointer_events(false);
 
+        // Declarative cursor/selection: the compositor renders them using
+        // real text metrics from the shaped buffer — no text splitting needed.
         let children = if show_placeholder && !focused {
-            // Placeholder text (hidden when focused — cursor takes over)
+            // Placeholder text
             let ph_color = if disabled {
                 td.placeholder_color.with_alpha(td.placeholder_color.a * 0.5)
             } else {
@@ -595,118 +614,69 @@ impl TextInput {
                         .text_color(ph_color)
                         .pointer_events(false),
                 )]
-        } else {
-            // Split display text at cursor and render cursor between halves.
-            // This lets the layout engine position the cursor accurately without
-            // needing access to text metrics.
-            let safe_cursor = cursor_pos.min(display_text.len());
-            let (before, after) = display_text.split_at(safe_cursor);
-
-            // Read selection range for highlight rendering
-            let selection = state.with_field_ref(|f| f.selection());
-            let has_selection = selection.anchor != selection.active;
-
-            let mut parts: Vec<View> = Vec::with_capacity(5);
-
-            if has_selection && focused && !disabled {
-                // With selection: split into up to 3 text segments
-                // (before-selection, selected, after-selection)
-                let sel_start = selection.anchor.min(selection.active);
-                let sel_end = selection.anchor.max(selection.active);
-                let sel_start = sel_start.min(display_text.len());
-                let sel_end = sel_end.min(display_text.len());
-
-                let pre_sel = &display_text[..sel_start];
-                let selected = &display_text[sel_start..sel_end];
-                let post_sel = &display_text[sel_end..];
-
-                if !pre_sel.is_empty() {
-                    parts.push(
-                        View::new()
-                            .text(pre_sel)
-                            .font_size(td.font_size)
-                            .font_family(&td.font_family)
-                            .style(text_style.clone()),
-                    );
-                }
-
-                if !selected.is_empty() {
-                    // Selection highlight: colored background behind selected text
-                    parts.push(
-                        View::new()
-                            .text(selected)
-                            .font_size(td.font_size)
-                            .font_family(&td.font_family)
-                            .style(
-                                text_style
-                                    .clone()
-                                    .background(td.selection_color)
-                                    .text_color(td.selection_text_color),
-                            ),
-                    );
-                }
-
-                // Cursor sits at selection edge
-                if cursor_visible {
-                    parts.push(
-                        View::new().style(
-                            Style::new()
-                                .width(td.cursor_width)
-                                .height(td.font_size)
-                                .background(td.cursor_color)
-                                .flex_shrink(0.0)
-                                .pointer_events(false),
-                        ),
-                    );
-                }
-
-                if !post_sel.is_empty() {
-                    parts.push(
-                        View::new()
-                            .text(post_sel)
-                            .font_size(td.font_size)
-                            .font_family(&td.font_family)
-                            .style(text_style.clone()),
-                    );
-                }
+        } else if show_placeholder && focused {
+            // Focused with empty text: show placeholder dimmed + cursor
+            let ph_color = td.placeholder_color.with_alpha(td.placeholder_color.a * 0.5);
+            let edit_info = if !disabled {
+                let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
+                Some(lumina::TextEditInfo {
+                    caret: Some(lumina::CaretInfo {
+                        byte_offset: 0,
+                        color: td.cursor_color.with_alpha(td.cursor_color.a * caret_alpha),
+                        width: td.cursor_width,
+                        corner_radius: td.cursor_width / 2.0,
+                        height_padding: 2.0,
+                    }),
+                    selection: None,
+                })
             } else {
-                // No selection: split at cursor
-                if !before.is_empty() {
-                    parts.push(
-                        View::new()
-                            .text(before)
-                            .font_size(td.font_size)
-                            .font_family(&td.font_family)
-                            .style(text_style.clone()),
-                    );
-                }
+                None
+            };
+            vec![View::new()
+                .key(format!("{}-text", key))
+                .text(&placeholder)
+                .font_size(td.font_size)
+                .font_family(&td.font_family)
+                .text_edit_info(edit_info)
+                .style(
+                    Style::new()
+                        .text_color(ph_color)
+                        .pointer_events(false),
+                )]
+        } else {
+            let edit_info = if focused && !disabled {
+                let selection = state.with_field_ref(|f| f.selection());
+                let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
 
-                // Cursor — visible only when focused, not disabled, and blink is on
-                if cursor_visible {
-                    parts.push(
-                        View::new().style(
-                            Style::new()
-                                .width(td.cursor_width)
-                                .height(td.font_size)
-                                .background(td.cursor_color)
-                                .flex_shrink(0.0)
-                                .pointer_events(false),
-                        ),
-                    );
-                }
+                Some(lumina::TextEditInfo {
+                    caret: Some(lumina::CaretInfo {
+                        byte_offset: cursor_pos,
+                        color: td.cursor_color.with_alpha(td.cursor_color.a * caret_alpha),
+                        width: td.cursor_width,
+                        corner_radius: td.cursor_width / 2.0,
+                        height_padding: 2.0,
+                    }),
+                    selection: if selection.anchor != selection.active {
+                        Some(lumina::SelectionInfo {
+                            anchor: selection.anchor,
+                            active: selection.active,
+                            color: td.selection_color,
+                        })
+                    } else {
+                        None
+                    },
+                })
+            } else {
+                None
+            };
 
-                if !after.is_empty() {
-                    parts.push(
-                        View::new()
-                            .text(after)
-                            .font_size(td.font_size)
-                            .font_family(&td.font_family)
-                            .style(text_style.clone()),
-                    );
-                }
-            }
-
-            parts
+            vec![View::new()
+                .key(format!("{}-text", key))
+                .text(&display_text)
+                .font_size(td.font_size)
+                .font_family(&td.font_family)
+                .text_edit_info(edit_info)
+                .style(text_style.clone())]
         };
 
         // --- Icon views and text content wrapper ---
@@ -874,14 +844,50 @@ impl TextInput {
                 }
             });
 
-            // Click to focus (cursor positioning requires text metrics —
-            // for now, clicking places cursor at end)
+            // Click to position cursor using text hit-test cache
+            let text_key = format!("{}-text", key);
             input_view = input_view.on_pointer_down({
                 let state = state.clone();
-                move |_e: &PointerEvent| {
+                let text_key = text_key.clone();
+                move |e: &PointerEvent| {
                     let len = state.with_field_ref(|f| f.text().len());
-                    state.with_field(|f| f.set_cursor(len));
+                    let byte_idx = crate::text_hit_test(&text_key, e.x, e.y)
+                        .unwrap_or(len);
+
+                    if e.modifiers.shift {
+                        state.with_field(|f| {
+                            let anchor = f.selection().anchor;
+                            f.set_selection(anchor, byte_idx);
+                        });
+                    } else {
+                        state.with_field(|f| f.set_cursor(byte_idx));
+                    }
+                    EventResult::ConsumeAndCapture
+                }
+            });
+
+            // Drag to extend selection
+            input_view = input_view.on_pointer_move({
+                let state = state.clone();
+                let text_key = text_key.clone();
+                move |e: &PointerEvent| {
+                    if e.buttons_down & 1 != 0 {
+                        let len = state.with_field_ref(|f| f.text().len());
+                        let byte_idx = crate::text_hit_test(&text_key, e.x, e.y)
+                            .unwrap_or(len);
+                        state.with_field(|f| {
+                            let anchor = f.selection().anchor;
+                            f.set_selection(anchor, byte_idx);
+                        });
+                    }
                     EventResult::Consume
+                }
+            });
+
+            // Pointer up: end drag, release capture
+            input_view = input_view.on_pointer_up({
+                move |_: &PointerEvent| {
+                    EventResult::Release
                 }
             });
 

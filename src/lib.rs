@@ -212,6 +212,40 @@ pub fn current_timer() -> Option<TimerHandle> {
 }
 
 // ---------------------------------------------------------------------------
+// Ambient Text Hit-Test Cache
+// ---------------------------------------------------------------------------
+
+use std::collections::HashMap;
+use lumina::TextHitCache;
+
+thread_local! {
+    static TEXT_HIT_CACHE: RefCell<Option<HashMap<String, TextHitCache>>> = const { RefCell::new(None) };
+}
+
+/// Sets the ambient text hit-test cache (called by the app after each render frame).
+///
+/// The cache maps view keys to grapheme boundary positions, enabling
+/// click-to-position in text input widgets.
+pub fn set_text_hit_cache(cache: HashMap<String, TextHitCache>) {
+    TEXT_HIT_CACHE.with(|cell| {
+        *cell.borrow_mut() = Some(cache);
+    });
+}
+
+/// Maps window coordinates to a byte offset in the text identified by `key`.
+///
+/// Returns `None` if no cache exists for the key or the coordinates
+/// don't resolve to a valid position.
+pub fn text_hit_test(key: &str, window_x: f32, window_y: f32) -> Option<usize> {
+    TEXT_HIT_CACHE.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .and_then(|caches| caches.get(key))
+            .and_then(|cache| cache.hit_test(window_x, window_y))
+    })
+}
+
+// ---------------------------------------------------------------------------
 // Post-build animation sync callbacks
 // ---------------------------------------------------------------------------
 
