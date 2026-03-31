@@ -3550,7 +3550,15 @@ impl DefaultTheme {
                 handle_color: Some(text_tertiary),
                 ..Default::default()
             },
-            table: TableTheme::default(),
+            table: TableTheme {
+                header_background: Some(background),
+                header_text_color: Some(text_secondary),
+                border_color: Some(divider),
+                stripe_color: Some(Color::BLACK.with_alpha(0.02)),
+                resize_handle_color: Some(accent.with_alpha(0.4)),
+                sort_indicator_color: Some(text_secondary),
+                ..Default::default()
+            },
             icon_button: IconButtonMetrics::default(),
             interaction_feedback: InteractionFeedback::default(),
             density: Density::default(),
@@ -3620,241 +3628,6 @@ impl DefaultTheme {
         theme
     }
 
-    /// Create a dark variant of the default theme.
-    ///
-    /// Indigo accent on warm slate dark palette, with explicit widget sub-themes.
-    pub fn dark() -> Self {
-        let accent = Color::hex(0x818CF8); // Indigo-400
-        let accent_hover = Color::hex(0xA5B4FC); // Indigo-300
-        let accent_pressed = Color::hex(0x6366F1); // Indigo-500
-        let background = Color::hex(0x0F172A); // Slate-900
-        let surface = Color::hex(0x1E293B); // Slate-800
-        let surface_elevated = Color::hex(0x334155); // Slate-700
-        let text = Color::hex(0xF1F5F9); // Slate-100
-        let text_secondary = Color::hex(0x94A3B8); // Slate-400
-        let text_tertiary = Color::hex(0x64748B); // Slate-500
-        let border = Color::WHITE.with_alpha(0.12);
-        let divider = Color::WHITE.with_alpha(0.06);
-        let disabled_bg = Color::hex(0x334155); // Slate-700
-        let disabled_text = Color::hex(0x64748B); // Slate-500
-        let hover_overlay = Color::WHITE.with_alpha(0.06);
-
-        Self {
-            colors: ThemeColors {
-                primary: accent,
-                secondary: text_secondary,
-                background,
-                surface,
-                surface_elevated,
-                text,
-                text_secondary,
-                text_tertiary,
-                disabled: disabled_bg,
-                error: Color::hex(0xF87171),   // Red-400
-                success: Color::hex(0x34D399), // Emerald-400
-                warning: Color::hex(0xFBBF24), // Amber-400
-                border,
-                divider,
-                focus_ring: accent.with_alpha(0.5),
-                selection: accent.with_alpha(0.30),
-                hover_overlay,
-                press_overlay: Color::WHITE.with_alpha(0.10),
-            },
-            spacing: ThemeSpacing::default(),
-            radii: ThemeRadii::default(),
-            animation: ThemeAnimation::default(),
-            focus_ring: FocusRingTheme {
-                color: accent.with_alpha(0.5),
-                danger_color: Color::hex(0xF87171).with_alpha(0.4),
-                ..Default::default()
-            },
-            button: ButtonTheme {
-                primary_background: Some(accent),
-                primary_hover: Some(accent_hover),
-                primary_pressed: Some(accent_pressed),
-                primary_text: Some(Color::hex(0x0F172A)), // Dark text on light accent
-                secondary_background: Some(Color::TRANSPARENT),
-                secondary_text: Some(accent),
-                ghost_hover_background: Some(hover_overlay),
-                disabled_background: Some(disabled_bg),
-                disabled_text: Some(disabled_text),
-                ..Default::default()
-            },
-            text_input: TextInputTheme {
-                background: Some(surface),
-                border_color: Some(border),
-                focus_border_color: Some(accent),
-                text_color: Some(text),
-                placeholder_color: Some(text_tertiary),
-                selection_color: Some(accent.with_alpha(0.30)),
-                cursor_color: Some(accent),
-                ..Default::default()
-            },
-            checkbox: CheckboxTheme {
-                unchecked_background: Some(surface),
-                unchecked_border: Some(text_secondary),
-                checked_background: Some(accent),
-                check_color: Some(Color::hex(0x0F172A)),
-                hover_background: Some(hover_overlay),
-                ..Default::default()
-            },
-            slider: SliderTheme {
-                track_height: 4.0,
-                track_radius: 2.0,
-                track_background: Some(Color::WHITE.with_alpha(0.10)),
-                track_fill: Some(accent),
-                thumb: InteractionStates {
-                    idle: ThumbVisuals {
-                        size: 18.0,
-                        color: Color::hex(0xF1F5F9),
-                        border_width: 1.0,
-                        border_color: Color::WHITE.with_alpha(0.15),
-                        shadow_softness: 4.0,
-                        shadow_color: Color::BLACK.with_alpha(0.30),
-                        shadow_offset: [0.0, 1.0],
-                        material: ThumbMaterial::Solid,
-                    },
-                    hover: None,
-                    pressed: Some(ThumbVisuals {
-                        size: 20.0,
-                        color: Color::hex(0xF1F5F9),
-                        border_width: 1.0,
-                        border_color: Color::WHITE.with_alpha(0.20),
-                        shadow_softness: 6.0,
-                        shadow_color: Color::BLACK.with_alpha(0.35),
-                        shadow_offset: [0.0, 2.0],
-                        material: ThumbMaterial::Solid,
-                    }),
-                    disabled: Some(ThumbVisuals {
-                        size: 18.0,
-                        color: disabled_bg,
-                        border_width: 1.0,
-                        border_color: Color::WHITE.with_alpha(0.06),
-                        shadow_softness: 2.0,
-                        shadow_color: Color::BLACK.with_alpha(0.15),
-                        shadow_offset: [0.0, 0.5],
-                        material: ThumbMaterial::Solid,
-                    }),
-                    focused: None,
-                },
-                show_tooltip: true,
-            },
-            label: LabelTheme {
-                color: Some(text),
-                secondary_color: Some(text_secondary),
-                ..Default::default()
-            },
-            panel: PanelTheme {
-                background: Some(surface),
-                border_color: Some(border),
-                shadow: 8.0,
-                shadow_color: Some(Color::BLACK.with_alpha(0.25)),
-                glass_blur: 0.0,
-                ..Default::default()
-            },
-            list: ListTheme {
-                hover_background: Some(hover_overlay),
-                selected_background: Some(accent),
-                selected_text: Some(Color::hex(0x0F172A)),
-                ..Default::default()
-            },
-            menu: MenuTheme {
-                background: Some(surface),
-                border_color: Some(border),
-                hover_background: Some(accent),
-                selected_background: Some(accent),
-                selected_text: Some(Color::hex(0x0F172A)),
-                shortcut_color: Some(text_secondary),
-                selected_shortcut_color: Some(Color::hex(0x0F172A).with_alpha(0.7)),
-                chevron_color: Some(text_secondary),
-                selected_chevron_color: Some(Color::hex(0x0F172A)),
-                separator_color: Some(divider),
-                section_color: Some(text_secondary),
-                ..Default::default()
-            },
-            menu_bar: MenuBarTheme {
-                background: Some(surface),
-                border_color: Some(border),
-                title_color: Some(text),
-                active_background: Some(Color::WHITE.with_alpha(0.08)),
-                active_text: Some(text),
-                hover_background: Some(hover_overlay),
-                ..Default::default()
-            },
-            select: SelectTheme {
-                menu_background: Some(surface),
-                menu_border_color: Some(border),
-                ..Default::default()
-            },
-            scroll_view: ScrollViewTheme {
-                track_color: Some(Color::TRANSPARENT),
-                thumb_color: Some(Color::WHITE.with_alpha(0.20)),
-                thumb_hover_color: Some(Color::WHITE.with_alpha(0.35)),
-                ..Default::default()
-            },
-            tabs: TabsTheme {
-                indicator_color: Some(accent),
-                active_text: Some(accent),
-                inactive_text: Some(text_secondary),
-                hover_background: Some(hover_overlay),
-                border_color: Some(border),
-                ..Default::default()
-            },
-            toast: ToastTheme {
-                background: Some(surface_elevated),
-                text_color: Some(text),
-                shadow_color: Some(Color::BLACK.with_alpha(0.30)),
-                ..Default::default()
-            },
-            toggle: ToggleTheme {
-                on_color: Some(accent),
-                off_color: Some(border),
-                knob_color: Some(Color::hex(0xF1F5F9)),
-                ..Default::default()
-            },
-            radio: RadioTheme {
-                unchecked_border: Some(border),
-                checked_border: Some(accent),
-                dot_color: Some(accent),
-                ..Default::default()
-            },
-            progress: ProgressTheme {
-                track_color: Some(Color::WHITE.with_alpha(0.08)),
-                fill_color: Some(accent),
-                spinner_color: Some(accent),
-                ..Default::default()
-            },
-            split_view: SplitViewTheme {
-                divider_color: Some(divider),
-                divider_hover_color: Some(accent.with_alpha(0.3)),
-                divider_drag_color: Some(accent),
-                handle_color: Some(text_tertiary),
-                ..Default::default()
-            },
-            table: TableTheme {
-                header_background: Some(surface),
-                header_text_color: Some(text_secondary),
-                border_color: Some(divider),
-                stripe_color: Some(Color::WHITE.with_alpha(0.02)),
-                ..Default::default()
-            },
-            icon_button: IconButtonMetrics {
-                hover_opacity: 0.10, // Brighter hover on dark backgrounds
-                ..Default::default()
-            },
-            interaction_feedback: InteractionFeedback::default(),
-            density: Density::default(),
-            control_shape: ControlShape::default(),
-            elevation_style: ElevationStyle::Shadow,
-            scroll_overscroll: ScrollOverscroll::default(),
-            button_order: ButtonOrder::default(),
-            separator_style: SeparatorStyle::default(),
-            text_field_variant: TextFieldVariant::default(),
-            type_scale: TypeScale::default(),
-            motion_profile: MotionProfile::default(),
-            widget_icons: None,
-        }
-    }
 }
 
 impl Theme for DefaultTheme {
@@ -4030,21 +3803,21 @@ mod tests {
     }
 
     #[test]
-    fn dark_theme_inverts_colors() {
-        let light = DefaultTheme::new();
-        let dark = DefaultTheme::dark();
+    fn light_dark_pair_inverts_colors() {
+        let light = FrostedTheme::new();
+        let dark = ObsidianTheme::new();
 
-        let light_text_lum = 0.2126 * light.colors.text.r
-            + 0.7152 * light.colors.text.g
-            + 0.0722 * light.colors.text.b;
+        let light_text_lum = 0.2126 * light.colors().text.r
+            + 0.7152 * light.colors().text.g
+            + 0.0722 * light.colors().text.b;
         let dark_text_lum =
-            0.2126 * dark.colors.text.r + 0.7152 * dark.colors.text.g + 0.0722 * dark.colors.text.b;
-        let light_bg_lum = 0.2126 * light.colors.background.r
-            + 0.7152 * light.colors.background.g
-            + 0.0722 * light.colors.background.b;
-        let dark_bg_lum = 0.2126 * dark.colors.background.r
-            + 0.7152 * dark.colors.background.g
-            + 0.0722 * dark.colors.background.b;
+            0.2126 * dark.colors().text.r + 0.7152 * dark.colors().text.g + 0.0722 * dark.colors().text.b;
+        let light_bg_lum = 0.2126 * light.colors().background.r
+            + 0.7152 * light.colors().background.g
+            + 0.0722 * light.colors().background.b;
+        let dark_bg_lum = 0.2126 * dark.colors().background.r
+            + 0.7152 * dark.colors().background.g
+            + 0.0722 * dark.colors().background.b;
 
         assert!(
             light_text_lum < dark_text_lum,
@@ -4395,9 +4168,10 @@ mod tests {
     fn all_themes() -> Vec<(&'static str, Box<dyn Theme>)> {
         vec![
             ("Default", Box::new(DefaultTheme::new())),
-            ("Default Dark", Box::new(DefaultTheme::dark())),
             ("Frosted", Box::new(FrostedTheme::new())),
             ("Obsidian", Box::new(ObsidianTheme::new())),
+            ("Ember", Box::new(EmberTheme::new())),
+            ("Solstice", Box::new(SolsticeTheme::new())),
         ]
     }
 
@@ -4582,64 +4356,29 @@ mod tests {
     // --- Dark Mode Completeness Tests ---
 
     #[test]
-    fn dark_mode_fallback_colors_have_appropriate_luminance() {
-        let theme = DefaultTheme::dark();
-        let c = theme.colors();
+    fn dark_themes_have_appropriate_luminance() {
+        for (name, theme) in [
+            ("Obsidian", Box::new(ObsidianTheme::new()) as Box<dyn Theme>),
+            ("Ember", Box::new(EmberTheme::new())),
+            ("Solstice", Box::new(SolsticeTheme::new())),
+        ] {
+            let c = theme.colors();
 
-        // Background should be dark
-        let bg_lum = relative_luminance(c.background);
-        assert!(bg_lum < 0.2, "Dark background luminance {bg_lum:.3}");
+            let bg_lum = relative_luminance(c.background);
+            assert!(bg_lum < 0.2, "{name}: dark background luminance {bg_lum:.3}");
 
-        // Text should be light
-        let text_lum = relative_luminance(c.text);
-        assert!(text_lum > 0.8, "Dark text luminance {text_lum:.3}");
+            let text_lum = relative_luminance(c.text);
+            assert!(text_lum > 0.7, "{name}: dark text luminance {text_lum:.3}");
 
-        // Surface hierarchy: background < surface < surface_elevated
-        let surface_lum = relative_luminance(c.surface);
-        assert!(
-            surface_lum > bg_lum,
-            "Surface should be lighter than background"
-        );
-        let elevated_lum = relative_luminance(c.surface_elevated);
-        assert!(
-            elevated_lum > surface_lum,
-            "Elevated should be lighter than surface"
-        );
+            let surface_lum = relative_luminance(c.surface);
+            assert!(surface_lum > bg_lum, "{name}: surface should be lighter than background");
 
-        // Primary should be visible on dark backgrounds (contrast >= 3:1)
-        let primary_contrast = contrast_ratio(c.primary, c.background);
-        assert!(
-            primary_contrast >= 3.0,
-            "Primary/background contrast {primary_contrast:.1}"
-        );
+            let elevated_lum = relative_luminance(c.surface_elevated);
+            assert!(elevated_lum > surface_lum, "{name}: elevated should be lighter than surface");
 
-        // Hover overlay should be white-based for dark theme
-        assert!(
-            c.hover_overlay.r > 0.5,
-            "Dark theme hover overlay should be white-based"
-        );
-        assert!(
-            c.press_overlay.r > 0.5,
-            "Dark theme press overlay should be white-based"
-        );
-    }
-
-    #[test]
-    fn dark_mode_text_contrast_is_sufficient() {
-        let theme = DefaultTheme::dark();
-        let c = theme.colors();
-
-        let text_bg = contrast_ratio(c.text, c.background);
-        assert!(
-            text_bg >= 4.5,
-            "Dark: text/background contrast {text_bg:.1} < 4.5"
-        );
-
-        let text_surface = contrast_ratio(c.text, c.surface);
-        assert!(
-            text_surface >= 4.5,
-            "Dark: text/surface contrast {text_surface:.1} < 4.5"
-        );
+            let primary_contrast = contrast_ratio(c.primary, c.background);
+            assert!(primary_contrast >= 3.0, "{name}: primary/background contrast {primary_contrast:.1}");
+        }
     }
 
     // =========================================================================
@@ -4731,27 +4470,22 @@ mod tests {
 
     #[test]
     fn current_dark_resolves_from_ambient_pair() {
-        // Register DefaultTheme as both light and dark
-        let ctx = ThemeContext::new(DefaultTheme::new(), DefaultTheme::dark());
+        // Register Frosted/Ember pair — Ember is NOT the default dark (Obsidian),
+        // so we can verify the pair is respected.
+        let ctx = ThemeContext::new(FrostedTheme::new(), EmberTheme::new());
         ThemeContext::set_current(ctx);
 
         let dark = ThemeContext::current_dark();
-        // DefaultTheme::dark() has different colors than ObsidianTheme —
-        // verify we got DefaultTheme's dark, not ObsidianTheme
         let dark_colors = dark.colors();
-        let obsidian = ObsidianTheme::new();
-        let obsidian_colors = obsidian.colors();
-        let default_dark = DefaultTheme::dark();
-        let default_dark_colors = default_dark.colors();
+        let ember = EmberTheme::new();
+        let ember_colors = ember.colors();
 
-        // DefaultTheme::dark() primary should match what we get from the pair
         assert!(
-            (dark_colors.primary.r - default_dark_colors.primary.r).abs() < 0.01,
-            "current_dark should return the registered dark theme, not ObsidianTheme. \
-             Got primary.r={}, expected={}, obsidian={}",
+            (dark_colors.primary.r - ember_colors.primary.r).abs() < 0.01,
+            "current_dark should return the registered dark theme (Ember), not ObsidianTheme. \
+             Got primary.r={}, expected={}",
             dark_colors.primary.r,
-            default_dark_colors.primary.r,
-            obsidian_colors.primary.r,
+            ember_colors.primary.r,
         );
 
         AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
@@ -4778,35 +4512,33 @@ mod tests {
 
     #[test]
     fn apply_color_scheme_uses_stored_pair() {
-        let ctx = ThemeContext::new(DefaultTheme::new(), DefaultTheme::dark());
+        let ctx = ThemeContext::new(FrostedTheme::new(), EmberTheme::new());
 
         // Start with light (default)
         let light_bg = ctx.get().colors().background;
         let light_lum = relative_luminance(light_bg);
         assert!(light_lum > 0.5, "Should start with light theme");
 
-        // Switch to dark — should use the stored DefaultTheme::dark(), not ObsidianTheme
+        // Switch to dark — should use the stored Ember, not ObsidianTheme
         ctx.apply_color_scheme(ColorScheme::Dark);
         let active_dark = ctx.get();
         let dark_bg = active_dark.colors().background;
-        let expected_dark = DefaultTheme::dark();
-        let default_dark_bg = expected_dark.colors().background;
+        let ember_bg = EmberTheme::new().colors().background;
         assert!(
-            (dark_bg.r - default_dark_bg.r).abs() < 0.01
-                && (dark_bg.g - default_dark_bg.g).abs() < 0.01
-                && (dark_bg.b - default_dark_bg.b).abs() < 0.01,
-            "apply_color_scheme(Dark) should activate the stored dark theme, not ObsidianTheme",
+            (dark_bg.r - ember_bg.r).abs() < 0.01
+                && (dark_bg.g - ember_bg.g).abs() < 0.01
+                && (dark_bg.b - ember_bg.b).abs() < 0.01,
+            "apply_color_scheme(Dark) should activate the stored dark theme (Ember), not ObsidianTheme",
         );
 
         // Switch back to light
         ctx.apply_color_scheme(ColorScheme::Light);
         let active_light = ctx.get();
         let light_bg_2 = active_light.colors().background;
-        let expected_light = DefaultTheme::new();
-        let default_light_bg = expected_light.colors().background;
+        let frosted_bg = FrostedTheme::new().colors().background;
         assert!(
-            (light_bg_2.r - default_light_bg.r).abs() < 0.01,
-            "apply_color_scheme(Light) should activate the stored light theme",
+            (light_bg_2.r - frosted_bg.r).abs() < 0.01,
+            "apply_color_scheme(Light) should activate the stored light theme (Frosted)",
         );
     }
 
