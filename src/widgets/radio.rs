@@ -52,6 +52,8 @@ struct RadioThemeColors {
     group_gap: f32,
     font_size: f32,
     font_family: String,
+    corner_radius: Option<f32>,
+    dot_corner_radius: Option<f32>,
 
     // Platform abstractions
     interaction_feedback: InteractionFeedback,
@@ -89,6 +91,8 @@ impl RadioThemeColors {
             group_gap: radio.group_gap,
             font_size: radio.font_size,
             font_family: theme.font_family().to_string(),
+            corner_radius: radio.corner_radius,
+            dot_corner_radius: radio.dot_corner_radius,
 
             interaction_feedback: theme.interaction_feedback(),
             density_scale: density.scale,
@@ -305,8 +309,8 @@ fn build_radio_view(
     let density = tc.density_scale;
     let circle_size = tc.circle_size * density;
 
-    // Radio circle is always fully round
-    let circle_radius = circle_size / 2.0;
+    // Outer shape radius: None = fully round, Some(r) = custom (e.g. sharp/geometric)
+    let circle_radius = tc.corner_radius.unwrap_or(circle_size / 2.0);
 
     // Circle styling
     let (circle_border_color, circle_border_width) = if disabled {
@@ -338,7 +342,7 @@ fn build_radio_view(
     // Inner dot when selected
     if selected {
         let dot_size = tc.dot_size * density;
-        let dot_radius = dot_size / 2.0;
+        let dot_radius = tc.dot_corner_radius.unwrap_or(dot_size / 2.0);
         let dot_offset = (circle_size - dot_size) / 2.0;
 
         let dot_color = if disabled {
@@ -446,7 +450,7 @@ fn build_radio_view(
                     .top(-offset)
                     .left(-offset)
                     .size(circle_size + offset * 2.0, circle_size + offset * 2.0)
-                    .corner_radius(circle_radius + offset)
+                    .corner_radius(circle_radius + offset.min(circle_radius))
                     .border(tc.focus_width, tc.focus_color)
                     .background(Color::TRANSPARENT)
             }

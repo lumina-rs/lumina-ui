@@ -10,6 +10,8 @@
 //! |-------|-------------|
 //! | [`FrostedTheme`] | Light mode with glassmorphism |
 //! | [`ObsidianTheme`] | Dark mode with vibrancy and depth |
+//! | [`EmberTheme`] | Warm dark mode with tonal depth |
+//! | [`SolsticeTheme`] | Nocturnal precision with geometric clarity |
 //! | [`DefaultTheme`] | Clean, accessible baseline theme |
 //!
 //! # Choosing a Theme
@@ -50,13 +52,17 @@
 //! };
 //! ```
 
+mod ember;
 mod frosted;
 mod high_contrast;
 mod obsidian;
+mod solstice;
 
+pub use ember::{EmberTheme, palette as ember_palette};
 pub use frosted::{FrostedTheme, palette as frosted_palette};
 pub use high_contrast::{HighContrastTheme, palette as high_contrast_palette};
 pub use obsidian::{ObsidianTheme, palette as obsidian_palette};
+pub use solstice::{SolsticeTheme, palette as solstice_palette};
 
 use std::rc::Rc;
 
@@ -1437,6 +1443,15 @@ pub struct RadioTheme {
     pub dot_color: Option<Color>,
     /// Hover background color.
     pub hover_color: Option<Color>,
+    /// Corner radius for the outer shape. `None` = fully round (`circle_size / 2`).
+    ///
+    /// Set to `Some(2.0)` for square/geometric radio buttons that match a sharp
+    /// design language, or leave `None` for the standard circular shape.
+    pub corner_radius: Option<f32>,
+    /// Corner radius for the inner dot. `None` = fully round (`dot_size / 2`).
+    ///
+    /// Typically matches the outer shape language — square outer → square dot.
+    pub dot_corner_radius: Option<f32>,
 }
 
 impl Default for RadioTheme {
@@ -1452,6 +1467,8 @@ impl Default for RadioTheme {
             checked_border: None,   // Falls back to theme.colors.primary
             dot_color: None,        // Falls back to theme.colors.primary
             hover_color: None,
+            corner_radius: None,    // Fully round by default
+            dot_corner_radius: None,
         }
     }
 }
@@ -2627,6 +2644,12 @@ impl RadioTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.circle_size, self.dot_size, self.font_size);
         assert_non_negative!(self.border_width, self.label_gap, self.group_gap);
+        if let Some(r) = self.corner_radius {
+            assert_non_negative!(r);
+        }
+        if let Some(r) = self.dot_corner_radius {
+            assert_non_negative!(r);
+        }
     }
 }
 

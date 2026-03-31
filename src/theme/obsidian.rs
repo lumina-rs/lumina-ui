@@ -309,7 +309,7 @@ impl ObsidianTheme {
             radio: RadioTheme {
                 unchecked_border: Some(Color::srgba(1.0, 1.0, 1.0, 0.25)),
                 checked_border: Some(palette::ACCENT),
-                dot_color: Some(palette::ACCENT),
+                dot_color: Some(Color::WHITE),
                 ..Default::default()
             },
             progress: ProgressTheme {
@@ -372,7 +372,6 @@ impl ObsidianTheme {
             (accent.b * 1.15).min(1.0),
         ));
         theme.radio.checked_border = Some(accent);
-        theme.radio.dot_color = Some(accent);
         theme.progress.fill_color = Some(accent);
         theme.progress.spinner_color = Some(accent);
 

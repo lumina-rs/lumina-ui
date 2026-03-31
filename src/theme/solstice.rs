@@ -1,0 +1,967 @@
+//! Solstice Theme — Nocturnal precision with geometric clarity.
+//!
+//! A dark theme built on deep indigo surfaces rather than the neutral grays or
+//! warm browns typical of dark interfaces. Hierarchy is expressed through borders
+//! and subtle color steps, not shadows or blur — flat, structural, architectural.
+//! The luminous violet accent is the only warmth, used sparingly like a signal
+//! light in a quiet room.
+//!
+//! # Design Language
+//!
+//! | Axis | Decision |
+//! |------|----------|
+//! | Surfaces | Deep indigo-navy (cool-toned, not gray) |
+//! | Depth | Crisp shadows with structural borders |
+//! | Shape | Sharp (2px controls — geometric, crystalline) |
+//! | Feedback | Tint (standard overlay darken/lighten) |
+//! | Motion | Critically damped, fast — decisive, no bounce |
+//! | Text fields | Underlined (bottom border only) |
+//! | Separators | Full width — structural, unambiguous |
+//! | Typography | Regular body (400), semibold headings (600) |
+//!
+//! # Color Palette
+//!
+//! | Token | Hex | Purpose |
+//! |-------|-----|---------|
+//! | Accent | #7B6FEE | Luminous violet |
+//! | Success | #4ADE80 | Cool green |
+//! | Warning | #FACC15 | Warm yellow |
+//! | Error | #F87171 | Soft red |
+//! | Text Primary | #E2E4EE | Cool off-white |
+//! | Text Secondary | #8B8FA4 | Blue-gray |
+//! | Background | #0C0E1A | Deep indigo |
+//! | Surface | #151825 | Navy |
+
+use lumina::Color;
+
+use super::{
+    ButtonTheme, CheckboxTheme, ControlShape, Density, ElevationStyle, FocusRingTheme,
+    IconButtonMetrics, InteractionFeedback, InteractionStates, LabelTheme, ListTheme,
+    MenuBarTheme, MenuTheme, MotionProfile, PanelTheme, ProgressTheme, RadioTheme,
+    ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel, ShadowPreset,
+    SliderTheme, SpinnerStyle, SplitViewTheme, TabsTheme, TextFieldVariant, TextInputTheme, Theme,
+    ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbVisuals, ToastTheme, ToggleTheme,
+    TypeScale, ButtonOrder, TableTheme,
+};
+
+/// Solstice theme color palette.
+///
+/// Cool indigo tones throughout. Every neutral has a blue undertone, giving
+/// the interface a distinctive nocturnal quality. The violet accent provides
+/// luminous contrast against the deep backgrounds.
+#[allow(missing_docs)]
+pub mod palette {
+    use lumina::Color;
+
+    // Accent colors — luminous violet
+    pub const ACCENT: Color = Color::hex(0x7B6FEE);
+    pub const ACCENT_HOVER: Color = Color::hex(0x8D83F2);
+    pub const ACCENT_PRESSED: Color = Color::hex(0x6A5ED6);
+
+    // Semantic colors — tuned for readability on indigo
+    pub const SUCCESS: Color = Color::hex(0x4ADE80);
+    pub const WARNING: Color = Color::hex(0xFACC15);
+    pub const ERROR: Color = Color::hex(0xF87171);
+    pub const INFO: Color = Color::hex(0x60A5FA);
+
+    // Text colors — cool off-white, not warm
+    pub const TEXT_PRIMARY: Color = Color::hex(0xE2E4EE);
+    pub const TEXT_SECONDARY: Color = Color::hex(0x8B8FA4);
+    pub const TEXT_TERTIARY: Color = Color::hex(0x585C72);
+
+    // Surfaces — deep indigo progression
+    //   background (deepest) → surface → surface_elevated
+    pub const BACKGROUND: Color = Color::hex(0x0C0E1A);
+    pub const SURFACE: Color = Color::hex(0x151825);
+    pub const SURFACE_ELEVATED: Color = Color::hex(0x1E2133);
+
+    // Borders — cool-tinted, visible, structural
+    pub const BORDER: Color = Color::hex(0x2A2E42);
+    pub const BORDER_FOCUSED: Color = ACCENT;
+    pub const DIVIDER: Color = Color::hex(0x222538);
+
+    // Focus — violet ring
+    pub const FOCUS_RING: Color = Color::hex(0x7B6FEE).with_alpha(0.55);
+
+    // Selection — violet at low alpha
+    pub const SELECTION: Color = Color::hex(0x7B6FEE).with_alpha(0.20);
+
+    // Overlays — cool white-blue tinted
+    pub const HOVER_OVERLAY: Color = Color::hex(0xC0C8E0).with_alpha(0.06);
+    pub const PRESS_OVERLAY: Color = Color::hex(0xC0C8E0).with_alpha(0.10);
+
+    // Disabled
+    pub const DISABLED_BG: Color = Color::hex(0x1A1D2C);
+    pub const DISABLED_TEXT: Color = Color::hex(0x454862);
+}
+
+/// Solstice theme — nocturnal precision with geometric clarity.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::theme::SolsticeTheme;
+///
+/// let theme = SolsticeTheme::new();
+/// let btn = button("Save").theme(&theme).build();
+/// ```
+#[derive(Debug, Clone)]
+pub struct SolsticeTheme {
+    colors: ThemeColors,
+    spacing: ThemeSpacing,
+    radii: ThemeRadii,
+    animation: ThemeAnimation,
+    focus_ring: FocusRingTheme,
+    button: ButtonTheme,
+    text_input: TextInputTheme,
+    checkbox: CheckboxTheme,
+    slider: SliderTheme,
+    label: LabelTheme,
+    panel: PanelTheme,
+    list: ListTheme,
+    menu: MenuTheme,
+    menu_bar: MenuBarTheme,
+    select: SelectTheme,
+    scroll_view: ScrollViewTheme,
+    tabs: TabsTheme,
+    toast: ToastTheme,
+    toggle: ToggleTheme,
+    radio: RadioTheme,
+    progress: ProgressTheme,
+    split_view: SplitViewTheme,
+    table: TableTheme,
+    icon_button: IconButtonMetrics,
+    widget_icons: Option<crate::icons::WidgetIcons>,
+}
+
+impl Default for SolsticeTheme {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SolsticeTheme {
+    /// Creates a new Solstice theme with default indigo palette.
+    pub fn new() -> Self {
+        Self {
+            colors: ThemeColors {
+                primary: palette::ACCENT,
+                secondary: palette::TEXT_SECONDARY,
+                background: palette::BACKGROUND,
+                surface: palette::SURFACE,
+                surface_elevated: palette::SURFACE_ELEVATED,
+                text: palette::TEXT_PRIMARY,
+                text_secondary: palette::TEXT_SECONDARY,
+                text_tertiary: palette::TEXT_TERTIARY,
+                disabled: palette::DISABLED_BG,
+                error: palette::ERROR,
+                success: palette::SUCCESS,
+                warning: palette::WARNING,
+                border: palette::BORDER,
+                divider: palette::DIVIDER,
+                focus_ring: palette::FOCUS_RING,
+                selection: palette::SELECTION,
+                hover_overlay: palette::HOVER_OVERLAY,
+                press_overlay: palette::PRESS_OVERLAY,
+            },
+
+            spacing: ThemeSpacing::default(),
+
+            // Tight radii — geometric, not rounded
+            radii: ThemeRadii {
+                none: 0.0,
+                sm: 2.0,
+                md: 2.0,
+                lg: 3.0,
+                xl: 4.0,
+                full: 9999.0,
+            },
+
+            // Fast, decisive animation — no lingering
+            animation: ThemeAnimation {
+                fast: 0.08,
+                normal: 0.15,
+                slow: 0.25,
+                spring_stiffness: 400.0,
+                spring_damping: 28.0,
+            },
+
+            focus_ring: FocusRingTheme {
+                color: palette::FOCUS_RING,
+                danger_color: palette::ERROR.with_alpha(0.45),
+                width: 2.0,
+                offset: 1.0,
+                corner_radius_offset: 1.0,
+                keyboard_only: true,
+                ..Default::default()
+            },
+
+            // ─── Buttons ────────────────────────────────────────────
+            // Sharp rectangles. Violet primary, ghost secondary.
+            // 1px border on secondary — borders are structural in a flat theme.
+            button: ButtonTheme {
+                height: 34.0,
+                padding_horizontal: 16.0,
+                padding_vertical: 7.0,
+                corner_radius: 2.0,
+                border_width: 1.0,
+                primary_background: Some(palette::ACCENT),
+                primary_hover: Some(palette::ACCENT_HOVER),
+                primary_pressed: Some(palette::ACCENT_PRESSED),
+                primary_text: Some(Color::WHITE),
+                secondary_background: Some(Color::TRANSPARENT),
+                secondary_text: Some(palette::ACCENT),
+                ghost_text_color: Some(palette::TEXT_PRIMARY),
+                ghost_hover_background: Some(palette::HOVER_OVERLAY),
+                ghost_border_color: None,
+                disabled_background: Some(palette::DISABLED_BG),
+                disabled_text: Some(palette::DISABLED_TEXT),
+                font_size: 13.0,
+                gradient_strength: 0.0,
+            },
+
+            // ─── Text Input ─────────────────────────────────────────
+            // Underlined variant: transparent background, bottom border only.
+            // Focus shifts the bottom border to violet.
+            text_input: TextInputTheme {
+                height: 34.0,
+                padding_horizontal: 4.0, // Minimal — underlined fields don't need side padding
+                padding_vertical: 7.0,
+                corner_radius: 0.0,
+                border_width: 1.5,
+                background: Some(Color::TRANSPARENT),
+                border_color: Some(palette::BORDER),
+                focus_border_color: Some(palette::ACCENT),
+                text_color: Some(palette::TEXT_PRIMARY),
+                placeholder_color: Some(palette::TEXT_TERTIARY),
+                selection_color: Some(palette::SELECTION),
+                cursor_color: Some(palette::ACCENT),
+                cursor_width: 1.5,
+                cursor_blink_ms: 530,
+                font_size: 13.0,
+                line_height_multiplier: None,
+                stepper_width: 28.0,
+            },
+
+            // ─── Checkbox ───────────────────────────────────────────
+            // Sharp square — 1px radius so edges don't alias harshly.
+            checkbox: CheckboxTheme {
+                size: 16.0,
+                corner_radius: 1.0,
+                border_width: 1.5,
+                label_gap: 8.0,
+                unchecked_background: Some(Color::TRANSPARENT),
+                unchecked_border: Some(palette::BORDER),
+                checked_background: Some(palette::ACCENT),
+                check_color: Some(Color::WHITE),
+                hover_background: Some(palette::HOVER_OVERLAY),
+                font_size: 13.0,
+            },
+
+            // ─── Slider ─────────────────────────────────────────────
+            // Thin track, small precise thumb. No shadow.
+            // Thumb is white, becomes violet on press.
+            slider: SliderTheme {
+                track_height: 3.0,
+                track_radius: 1.5,
+                track_background: Some(palette::BORDER),
+                track_fill: Some(palette::ACCENT),
+                thumb: InteractionStates {
+                    idle: ThumbVisuals {
+                        size: 14.0,
+                        color: palette::TEXT_PRIMARY,
+                        border_width: 0.0,
+                        border_color: Color::TRANSPARENT,
+                        shadow_softness: 0.0,
+                        shadow_color: Color::TRANSPARENT,
+                        shadow_offset: [0.0, 0.0],
+                        material: super::ThumbMaterial::Solid,
+                    },
+                    hover: Some(ThumbVisuals {
+                        size: 16.0,
+                        color: palette::TEXT_PRIMARY,
+                        border_width: 0.0,
+                        border_color: Color::TRANSPARENT,
+                        shadow_softness: 0.0,
+                        shadow_color: Color::TRANSPARENT,
+                        shadow_offset: [0.0, 0.0],
+                        material: super::ThumbMaterial::Solid,
+                    }),
+                    pressed: Some(ThumbVisuals {
+                        size: 16.0,
+                        color: palette::ACCENT,
+                        border_width: 0.0,
+                        border_color: Color::TRANSPARENT,
+                        shadow_softness: 0.0,
+                        shadow_color: Color::TRANSPARENT,
+                        shadow_offset: [0.0, 0.0],
+                        material: super::ThumbMaterial::Solid,
+                    }),
+                    disabled: Some(ThumbVisuals {
+                        size: 14.0,
+                        color: palette::DISABLED_TEXT,
+                        border_width: 0.0,
+                        border_color: Color::TRANSPARENT,
+                        shadow_softness: 0.0,
+                        shadow_color: Color::TRANSPARENT,
+                        shadow_offset: [0.0, 0.0],
+                        material: super::ThumbMaterial::Solid,
+                    }),
+                    focused: None,
+                },
+                show_tooltip: true,
+            },
+
+            label: LabelTheme {
+                font_size: 13.0,
+                heading_size: 24.0,
+                subheading_size: 18.0,
+                small_size: 11.0,
+                color: Some(palette::TEXT_PRIMARY),
+                secondary_color: Some(palette::TEXT_SECONDARY),
+                line_height: 1.4,
+            },
+
+            // ─── Panel ──────────────────────────────────────────────
+            // Structural border plus a tight, crisp shadow.
+            panel: PanelTheme {
+                padding: 16.0,
+                gap: 8.0,
+                corner_radius: 3.0,
+                border_width: 1.0,
+                background: Some(palette::SURFACE),
+                border_color: Some(palette::BORDER),
+                shadow: 4.0,
+                shadow_color: Some(Color::srgba(0.0, 0.0, 0.08, 0.50)),
+                glass_blur: 0.0,
+            },
+
+            // ─── List ───────────────────────────────────────────────
+            // Full-bleed highlights (no inset), sharp rows.
+            list: ListTheme {
+                item_height: 36.0,
+                item_padding: 12.0,
+                gap: 0.0,
+                item_radius: 0.0, // Sharp — no rounded highlight pills
+                highlight_inset: 0.0,
+                hover_background: Some(palette::HOVER_OVERLAY),
+                selected_background: Some(palette::ACCENT),
+                selected_text: Some(Color::WHITE),
+                striped: false,
+                stripe_color: None,
+            },
+
+            // ─── Menu ───────────────────────────────────────────────
+            // Geometric menu — sharp corners, visible border, crisp shadow.
+            menu: MenuTheme {
+                corner_radius: 2.0,
+                border_width: 1.0,
+                padding: 4.0,
+                min_width: 200.0,
+                shadow: 6.0,
+                shadow_color: Color::srgba(0.0, 0.0, 0.08, 0.55),
+                background: Some(palette::SURFACE_ELEVATED),
+                border_color: Some(palette::BORDER),
+
+                item_height: 28.0,
+                item_padding: 12.0,
+                item_radius: 1.0,
+                highlight_inset: 4.0,
+                hover_background: Some(palette::ACCENT),
+                selected_background: Some(palette::ACCENT),
+                selected_text: Some(Color::WHITE),
+
+                shortcut_color: Some(palette::TEXT_TERTIARY),
+                selected_shortcut_color: Some(Color::WHITE.with_alpha(0.7)),
+
+                chevron_color: Some(palette::TEXT_TERTIARY),
+                selected_chevron_color: Some(Color::WHITE),
+
+                separator_height: 1.0,
+                separator_color: Some(palette::DIVIDER),
+                separator_inset: 12.0,
+                separator_padding: 4.0,
+
+                section_font_size: 10.0,
+                section_color: Some(palette::TEXT_TERTIARY),
+                section_padding_top: 8.0,
+
+                checkmark_glyph: '\u{2713}',
+            },
+
+            // ─── Menu Bar ───────────────────────────────────────────
+            menu_bar: MenuBarTheme {
+                height: 26.0,
+                background: Some(palette::SURFACE),
+                border_width: 1.0,
+                border_color: Some(palette::DIVIDER),
+                title_color: Some(palette::TEXT_PRIMARY),
+                active_background: Some(palette::ACCENT.with_alpha(0.15)),
+                active_text: Some(palette::ACCENT),
+                hover_background: Some(palette::HOVER_OVERLAY),
+                title_padding_horizontal: 12.0,
+                title_font_size: 12.0,
+                gap: 0.0,
+            },
+
+            // ─── Select ─────────────────────────────────────────────
+            select: SelectTheme {
+                menu_corner_radius: 2.0,
+                menu_border_width: 1.0,
+                menu_padding: 4.0,
+                menu_min_width: 200.0,
+                menu_shadow: 6.0,
+                menu_shadow_color: Color::srgba(0.0, 0.0, 0.08, 0.55),
+                menu_background: Some(palette::SURFACE_ELEVATED),
+                menu_border_color: Some(palette::BORDER),
+            },
+
+            // ─── Scroll View ────────────────────────────────────────
+            // Thin, cool-tinted scrollbar.
+            scroll_view: ScrollViewTheme {
+                scrollbar_width: 6.0,
+                min_thumb_height: 28.0,
+                scrollbar_radius: 1.0, // Nearly sharp
+                track_color: Some(Color::TRANSPARENT),
+                thumb_color: Some(Color::hex(0xC0C8E0).with_alpha(0.18)),
+                thumb_hover_color: Some(Color::hex(0xC0C8E0).with_alpha(0.30)),
+                auto_hide: true,
+                fade_duration: 0.2,
+            },
+
+            // ─── Tabs ───────────────────────────────────────────────
+            // Clean bottom indicator, tight spacing.
+            tabs: TabsTheme {
+                height: 36.0,
+                padding_horizontal: 16.0,
+                gap: 0.0,
+                indicator_height: 2.0,
+                indicator_color: Some(palette::ACCENT),
+                active_text: Some(palette::TEXT_PRIMARY),
+                inactive_text: Some(palette::TEXT_TERTIARY),
+                hover_background: Some(palette::HOVER_OVERLAY),
+                border_width: 1.0,
+                border_color: Some(palette::DIVIDER),
+                indicator_radius: 0.0, // Sharp indicator
+                font_size: 13.0,
+            },
+
+            // ─── Toast ──────────────────────────────────────────────
+            toast: ToastTheme {
+                min_height: 40.0,
+                padding_horizontal: 16.0,
+                padding_vertical: 10.0,
+                corner_radius: 2.0,
+                background: Some(palette::SURFACE_ELEVATED),
+                text_color: Some(palette::TEXT_PRIMARY),
+                shadow: 5.0,
+                shadow_color: Some(Color::srgba(0.0, 0.0, 0.08, 0.50)),
+                font_size: 13.0,
+                max_width: 360.0,
+                dismiss_placement: super::ControlPlacement::Inline,
+                dismiss_inset: 8.0,
+                info_background: None,
+                success_background: None,
+                warning_background: None,
+                error_background: None,
+            },
+
+            // ─── Toggle ─────────────────────────────────────────────
+            // Rectangular track with small radius — geometric but readable.
+            // The toggle is the one widget where fully sharp looks ambiguous,
+            // so it gets 4px — enough to read as a toggle, not a button.
+            toggle: ToggleTheme {
+                track_width: 36.0,
+                track_height: 20.0,
+                knob_width: 16.0,
+                knob_height: 16.0,
+                knob_inset: 2.0,
+                label_gap: 8.0,
+                font_size: 13.0,
+                on_color: Some(palette::ACCENT),
+                off_color: Some(palette::BORDER),
+                knob_color: Some(palette::TEXT_PRIMARY),
+                off_hover_color: Some(Color::hex(0x343858)),
+                on_hover_color: Some(palette::ACCENT_HOVER),
+                knob_shadow_softness: 0.0,
+                knob_shadow_color: Color::TRANSPARENT,
+                knob_shadow_offset: [0.0, 0.0],
+                track_radius: Some(4.0),
+                knob_radius: Some(2.0),
+                track_border_width: 0.0,
+                off_border_color: None,
+                on_border_color: None,
+            },
+
+            // ─── Radio ──────────────────────────────────────────────
+            // Geometric radios — sharp squares with a sharp inner dot,
+            // consistent with the overall crystalline shape language.
+            radio: RadioTheme {
+                circle_size: 18.0,
+                dot_size: 8.0,
+                border_width: 1.5,
+                label_gap: 8.0,
+                group_gap: 8.0,
+                font_size: 13.0,
+                unchecked_border: Some(palette::BORDER),
+                checked_border: Some(palette::ACCENT),
+                dot_color: Some(palette::TEXT_PRIMARY),
+                hover_color: Some(palette::HOVER_OVERLAY),
+                corner_radius: Some(2.0),
+                dot_corner_radius: Some(1.0),
+            },
+
+            // ─── Progress ───────────────────────────────────────────
+            // Arc spinner, nearly sharp bar.
+            progress: ProgressTheme {
+                bar_height: 4.0,
+                bar_radius: 1.0,
+                track_color: Some(palette::BORDER),
+                fill_color: Some(palette::ACCENT),
+                spinner_size: 22.0,
+                spinner_stroke_width: 2.5,
+                spinner_color: Some(palette::ACCENT),
+                spinner_style: SpinnerStyle::Arc {
+                    sweep: 0.75,
+                    gradient: false, // Solid arc — no gradient, matches the precise aesthetic
+                },
+            },
+
+            // ─── Split View ─────────────────────────────────────────
+            split_view: SplitViewTheme {
+                divider_width: 3.0,
+                divider_color: Some(palette::DIVIDER),
+                divider_hover_color: Some(palette::ACCENT.with_alpha(0.30)),
+                divider_drag_color: Some(palette::ACCENT),
+                show_handle: false, // Clean — no handle dots, the divider is the handle
+                handle_color: None,
+                handle_length: 24.0,
+            },
+
+            // ─── Table ──────────────────────────────────────────────
+            // Structural grid lines, no striping — borders do the work.
+            table: TableTheme {
+                header_background: Some(palette::SURFACE),
+                header_text_color: Some(palette::TEXT_SECONDARY),
+                header_font_size: 12.0,
+                header_height: 32.0,
+                row_height: 36.0,
+                cell_padding_h: 12.0,
+                cell_padding_v: 6.0,
+                border_color: Some(palette::DIVIDER),
+                border_width: 1.0,
+                striped: false, // Borders define structure, not stripes
+                stripe_color: None,
+                resize_handle_width: 6.0,
+                resize_handle_color: Some(palette::ACCENT.with_alpha(0.4)),
+                sort_indicator_color: Some(palette::TEXT_SECONDARY),
+            },
+
+            icon_button: IconButtonMetrics {
+                visual_size: 22.0,
+                corner_radius: 2.0,
+                glyph_size: 11.0,
+                hover_opacity: 0.08,
+            },
+
+            widget_icons: None,
+        }
+    }
+
+    /// Creates a Solstice theme with a custom accent color.
+    ///
+    /// The accent propagates to buttons, focus rings, selections, tabs,
+    /// menus, toggles, sliders, and all other accent-derived values.
+    pub fn with_accent(accent: Color) -> Self {
+        let hover = Color::linear_rgb(
+            accent.r * 1.12,
+            accent.g * 1.12,
+            accent.b * 1.12,
+        );
+        let pressed = Color::linear_rgb(
+            accent.r * 0.86,
+            accent.g * 0.86,
+            accent.b * 0.86,
+        );
+
+        let mut theme = Self::new();
+
+        // Core colors
+        theme.colors.primary = accent;
+        theme.colors.focus_ring = accent.with_alpha(0.55);
+        theme.colors.selection = accent.with_alpha(0.20);
+
+        // Button
+        theme.button.primary_background = Some(accent);
+        theme.button.primary_hover = Some(hover);
+        theme.button.primary_pressed = Some(pressed);
+        theme.button.secondary_text = Some(accent);
+
+        // Input
+        theme.text_input.focus_border_color = Some(accent);
+        theme.text_input.cursor_color = Some(accent);
+
+        // Checkbox
+        theme.checkbox.checked_background = Some(accent);
+
+        // Slider
+        theme.slider.track_fill = Some(accent);
+        if let Some(ref mut p) = theme.slider.thumb.pressed {
+            p.color = accent;
+        }
+
+        // Tabs
+        theme.tabs.indicator_color = Some(accent);
+
+        // Menu
+        theme.menu.hover_background = Some(accent);
+        theme.menu.selected_background = Some(accent);
+
+        // Menu bar
+        theme.menu_bar.active_background = Some(accent.with_alpha(0.15));
+        theme.menu_bar.active_text = Some(accent);
+
+        // List
+        theme.list.selected_background = Some(accent);
+
+        // Toggle
+        theme.toggle.on_color = Some(accent);
+        theme.toggle.on_hover_color = Some(hover);
+
+        // Radio
+        theme.radio.checked_border = Some(accent);
+
+        // Progress
+        theme.progress.fill_color = Some(accent);
+        theme.progress.spinner_color = Some(accent);
+
+        // Focus ring
+        theme.focus_ring.color = accent.with_alpha(0.55);
+
+        theme
+    }
+
+    /// Sets pre-loaded widget icon textures on this theme.
+    pub fn with_widget_icons(mut self, icons: crate::icons::WidgetIcons) -> Self {
+        self.widget_icons = Some(icons);
+        self
+    }
+}
+
+// =============================================================================
+// Theme Trait Implementation
+// =============================================================================
+
+impl Theme for SolsticeTheme {
+    fn colors(&self) -> &ThemeColors {
+        &self.colors
+    }
+
+    fn spacing(&self) -> &ThemeSpacing {
+        &self.spacing
+    }
+
+    fn radii(&self) -> &ThemeRadii {
+        &self.radii
+    }
+
+    fn animation(&self) -> &ThemeAnimation {
+        &self.animation
+    }
+
+    fn focus_ring(&self) -> &FocusRingTheme {
+        &self.focus_ring
+    }
+
+    fn button(&self) -> &ButtonTheme {
+        &self.button
+    }
+
+    fn text_input(&self) -> &TextInputTheme {
+        &self.text_input
+    }
+
+    fn checkbox(&self) -> &CheckboxTheme {
+        &self.checkbox
+    }
+
+    fn slider(&self) -> &SliderTheme {
+        &self.slider
+    }
+
+    fn label(&self) -> &LabelTheme {
+        &self.label
+    }
+
+    fn panel(&self) -> &PanelTheme {
+        &self.panel
+    }
+
+    fn list(&self) -> &ListTheme {
+        &self.list
+    }
+
+    fn menu(&self) -> &MenuTheme {
+        &self.menu
+    }
+
+    fn menu_bar(&self) -> &MenuBarTheme {
+        &self.menu_bar
+    }
+
+    fn select(&self) -> &SelectTheme {
+        &self.select
+    }
+
+    fn scroll_view(&self) -> &ScrollViewTheme {
+        &self.scroll_view
+    }
+
+    fn tabs(&self) -> &TabsTheme {
+        &self.tabs
+    }
+
+    fn toast(&self) -> &ToastTheme {
+        &self.toast
+    }
+
+    fn toggle(&self) -> &ToggleTheme {
+        &self.toggle
+    }
+
+    fn radio(&self) -> &RadioTheme {
+        &self.radio
+    }
+
+    fn progress(&self) -> &ProgressTheme {
+        &self.progress
+    }
+
+    fn split_view(&self) -> &SplitViewTheme {
+        &self.split_view
+    }
+
+    fn table(&self) -> &TableTheme {
+        &self.table
+    }
+
+    fn icon_button(&self) -> &IconButtonMetrics {
+        &self.icon_button
+    }
+
+    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
+        self.widget_icons
+    }
+
+    fn set_widget_icons(&mut self, icons: crate::icons::WidgetIcons) {
+        self.widget_icons = Some(icons);
+    }
+
+    // =========================================================================
+    // Platform Abstractions — Solstice's design personality
+    // =========================================================================
+
+    /// Standard tint feedback — overlay darken/lighten.
+    fn interaction_feedback(&self) -> InteractionFeedback {
+        InteractionFeedback::Tint
+    }
+
+    /// Standard desktop density.
+    fn density(&self) -> Density {
+        Density {
+            scale: 1.0,
+            min_target_size: 24.0,
+        }
+    }
+
+    /// Sharp controls — 2px radius, geometric and precise.
+    fn control_shape(&self) -> ControlShape {
+        ControlShape::Sharp
+    }
+
+    /// Shadow — crisp, tight shadows reinforce the geometric precision.
+    fn elevation_style(&self) -> ElevationStyle {
+        ElevationStyle::Shadow
+    }
+
+    /// Clean stop — no bounce, no glow.
+    fn scroll_overscroll(&self) -> ScrollOverscroll {
+        ScrollOverscroll::Clamp
+    }
+
+    /// Confirm trailing (standard).
+    fn button_order(&self) -> ButtonOrder {
+        ButtonOrder::ConfirmTrailing
+    }
+
+    /// Full-width separators — structural, unambiguous.
+    fn separator_style(&self) -> SeparatorStyle {
+        SeparatorStyle::FullWidth
+    }
+
+    /// Underlined text fields — bottom border only, minimal chrome.
+    fn text_field_variant(&self) -> TextFieldVariant {
+        TextFieldVariant::Underlined
+    }
+
+    /// Standard type scale — regular body, semibold headings.
+    fn type_scale(&self) -> TypeScale {
+        TypeScale {
+            body_weight: 400,
+            heading_weight: 600,
+            label_weight: 500,
+            line_height: 1.4,
+        }
+    }
+
+    /// Critically damped, fast — decisive motion with no oscillation.
+    fn motion_profile(&self) -> MotionProfile {
+        MotionProfile {
+            spring_response: 0.20,
+            spring_damping: 1.0, // Critically damped
+            continuous_press: false,
+            interruptible: true,
+        }
+    }
+
+    /// Crisp, tight shadows — indigo-tinted, minimal softness, small offset.
+    fn shadow_preset(&self, level: ShadowLevel) -> ShadowPreset {
+        match level {
+            ShadowLevel::None => ShadowPreset::NONE,
+            ShadowLevel::Xs => ShadowPreset {
+                softness: 1.0,
+                color: Color::srgba(0.0, 0.0, 0.08, 0.30),
+                offset: [0.0, 0.5],
+            },
+            ShadowLevel::Sm => ShadowPreset {
+                softness: 3.0,
+                color: Color::srgba(0.0, 0.0, 0.08, 0.40),
+                offset: [0.0, 1.0],
+            },
+            ShadowLevel::Md => ShadowPreset {
+                softness: 5.0,
+                color: Color::srgba(0.0, 0.0, 0.08, 0.45),
+                offset: [0.0, 1.5],
+            },
+            ShadowLevel::Lg => ShadowPreset {
+                softness: 8.0,
+                color: Color::srgba(0.0, 0.0, 0.08, 0.50),
+                offset: [0.0, 2.0],
+            },
+            ShadowLevel::Xl => ShadowPreset {
+                softness: 12.0,
+                color: Color::srgba(0.0, 0.0, 0.08, 0.55),
+                offset: [0.0, 3.0],
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ShadowLevel;
+
+    #[test]
+    fn solstice_theme_creates() {
+        let theme = SolsticeTheme::new();
+        assert_eq!(theme.colors().primary.r, palette::ACCENT.r);
+        assert_eq!(theme.colors().background.r, palette::BACKGROUND.r);
+    }
+
+    #[test]
+    fn solstice_theme_with_accent() {
+        let cyan = Color::srgb(0.2, 0.8, 0.9);
+        let theme = SolsticeTheme::with_accent(cyan);
+        assert_eq!(theme.colors().primary.r, cyan.r);
+        assert_eq!(theme.button().primary_background.unwrap().r, cyan.r);
+        assert_eq!(theme.tabs().indicator_color.unwrap().r, cyan.r);
+    }
+
+    #[test]
+    fn with_accent_propagates_to_all_fields() {
+        let pink = Color::srgb(0.9, 0.3, 0.6);
+        let theme = SolsticeTheme::with_accent(pink);
+
+        // Core
+        assert_eq!(theme.colors().primary.r, pink.r);
+        assert_eq!(theme.colors().focus_ring.r, pink.r);
+        assert_eq!(theme.colors().selection.r, pink.r);
+
+        // Widgets
+        assert_eq!(theme.checkbox().checked_background.unwrap().r, pink.r);
+        assert_eq!(theme.slider().track_fill.unwrap().r, pink.r);
+        assert_eq!(theme.toggle().on_color.unwrap().r, pink.r);
+        assert_eq!(theme.radio().checked_border.unwrap().r, pink.r);
+        assert_eq!(theme.progress().fill_color.unwrap().r, pink.r);
+        assert_eq!(theme.menu().hover_background.unwrap().r, pink.r);
+        assert_eq!(theme.list().selected_background.unwrap().r, pink.r);
+
+        // Hover/pressed derived
+        let hover = theme.button().primary_hover.unwrap();
+        let pressed = theme.button().primary_pressed.unwrap();
+        assert!(hover.r > pink.r, "Hover should be lightened for dark theme");
+        assert!(pressed.r < pink.r, "Pressed should be darker than base");
+    }
+
+    #[test]
+    fn solstice_design_language_coherent() {
+        let theme = SolsticeTheme::new();
+
+        // Crisp shadows — increase with level
+        assert_eq!(theme.shadow_preset(ShadowLevel::None).softness, 0.0);
+        assert!(theme.shadow_preset(ShadowLevel::Sm).softness > 0.0);
+        assert!(theme.shadow_preset(ShadowLevel::Xl).softness > theme.shadow_preset(ShadowLevel::Sm).softness);
+
+        // Shadow elevation
+        assert_eq!(theme.elevation_style(), ElevationStyle::Shadow);
+
+        // Panel: shadow, no glass
+        assert!(theme.panel().shadow > 0.0);
+        assert_eq!(theme.panel().glass_blur, 0.0);
+
+        // Sharp control shape
+        assert_eq!(theme.control_shape(), ControlShape::Sharp);
+
+        // Underlined text fields
+        assert_eq!(theme.text_field_variant(), TextFieldVariant::Underlined);
+
+        // Tint interaction feedback
+        assert_eq!(theme.interaction_feedback(), InteractionFeedback::Tint);
+
+        // Clamp overscroll
+        assert_eq!(theme.scroll_overscroll(), ScrollOverscroll::Clamp);
+
+        // Full-width separators
+        assert_eq!(theme.separator_style(), SeparatorStyle::FullWidth);
+
+        // Tight radii
+        assert_eq!(theme.radii().md, 2.0);
+        assert_eq!(theme.radii().lg, 3.0);
+
+        // Fast animation
+        assert!(theme.animation().fast < 0.1);
+    }
+
+    #[test]
+    fn solstice_cool_palette_coherent() {
+        // Surfaces have cool blue undertone — blue channel higher than red
+        let bg = palette::BACKGROUND;
+        let surf = palette::SURFACE;
+        let elev = palette::SURFACE_ELEVATED;
+
+        // Surfaces get progressively lighter
+        assert!(surf.r > bg.r);
+        assert!(elev.r > surf.r);
+
+        // Cool undertone: blue > red in surfaces
+        assert!(bg.b > bg.r, "Background should have blue undertone");
+        assert!(surf.b > surf.r, "Surface should have blue undertone");
+    }
+
+    #[test]
+    fn solstice_implements_theme_trait() {
+        let theme = SolsticeTheme::new();
+        let _: &dyn Theme = &theme;
+    }
+}

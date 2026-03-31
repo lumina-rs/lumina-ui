@@ -5,7 +5,9 @@ use std::collections::HashSet;
 use lumina::{AlignItems, Color, ColorScheme, Dimension, FlexDirection, Signal, Style, View};
 
 use crate::layout::{hstack, label, section, spacer, vstack};
-use crate::theme::{DefaultTheme, FrostedTheme, ObsidianTheme, Theme, ThemeContext};
+use crate::theme::{
+    DefaultTheme, EmberTheme, FrostedTheme, ObsidianTheme, SolsticeTheme, Theme, ThemeContext,
+};
 use crate::widgets::{
     button, checkbox, color_picker, confirm_dialog, alert_dialog, input_dialog,
     menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator,
@@ -49,17 +51,28 @@ pub fn sample_tree() -> Vec<TreeNode<String>> {
 // =============================================================================
 
 /// Theme names for cycling.
-pub const THEME_NAMES: [&str; 3] = ["Default", "Frosted", "Obsidian"];
+pub const THEME_NAMES: [&str; 5] = ["Default", "Frosted", "Obsidian", "Ember", "Solstice"];
+
+/// Number of available themes.
+pub const THEME_COUNT: usize = THEME_NAMES.len();
 
 /// Creates the appropriate theme for the given index and optional icons.
 pub fn make_theme(theme_index: usize, widget_icons: Option<WidgetIcons>) -> Box<dyn Theme> {
-    match (theme_index, widget_icons) {
-        (0, Some(icons)) => Box::new(DefaultTheme::new().with_widget_icons(icons)),
-        (0, None) => Box::new(DefaultTheme::new()),
-        (2, Some(icons)) => Box::new(ObsidianTheme::new().with_widget_icons(icons)),
-        (2, None) => Box::new(ObsidianTheme::new()),
-        (_, Some(icons)) => Box::new(FrostedTheme::new().with_widget_icons(icons)),
-        (_, None) => Box::new(FrostedTheme::new()),
+    macro_rules! theme {
+        ($t:expr) => {
+            match widget_icons {
+                Some(icons) => Box::new($t.with_widget_icons(icons)),
+                None => Box::new($t),
+            }
+        };
+    }
+    match theme_index {
+        0 => theme!(DefaultTheme::new()),
+        1 => theme!(FrostedTheme::new()),
+        2 => theme!(ObsidianTheme::new()),
+        3 => theme!(EmberTheme::new()),
+        4 => theme!(SolsticeTheme::new()),
+        _ => theme!(FrostedTheme::new()),
     }
 }
 
@@ -1155,7 +1168,7 @@ pub fn scene(
 
     ThemeContext::set_current(ThemeContext::from_boxed(
         make_theme(theme_index, widget_icons),
-        Box::new(ObsidianTheme::new()),
+        make_theme(theme_index, widget_icons),
     ));
 
     let tc = theme.colors();
@@ -1171,7 +1184,7 @@ pub fn scene(
         .build()
         .on_click({
             let idx = state.theme_index.clone();
-            move || idx.update(|i| *i = (*i + 1) % 3)
+            move || idx.update(|i| *i = (*i + 1) % THEME_COUNT)
         });
 
     let header = hstack([title, spacer().into(), theme_btn])

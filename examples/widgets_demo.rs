@@ -37,7 +37,7 @@ fn main() {
     println!();
     println!("Controls:");
     println!("  Click tabs/buttons to interact");
-    println!("  \u{2318}D: Cycle themes (Default \u{2192} Frosted \u{2192} Obsidian)");
+    println!("  \u{2318}D: Cycle themes (Default \u{2192} Frosted \u{2192} Obsidian \u{2192} Ember \u{2192} Solstice)");
     println!("  1-8: Switch tab panels");
     #[cfg(feature = "inspector")]
     println!("  F12: Toggle inspector panel");
@@ -60,7 +60,7 @@ fn main() {
         .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
         .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Cycle Theme", {
             let ti = state.theme_index.clone();
-            move || { ti.update(|i| *i = (*i + 1) % 3); }
+            move || { ti.update(|i| *i = (*i + 1) % lumina_ui::example_scenes::widgets_demo::THEME_COUNT); }
         })
         .shortcut(Shortcut::key_only(Key::Num1), "Tab 1", { let at = state.active_tab.clone(); move || at.set(0) })
         .shortcut(Shortcut::key_only(Key::Num2), "Tab 2", { let at = state.active_tab.clone(); move || at.set(1) })
