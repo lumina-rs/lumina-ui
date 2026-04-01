@@ -1180,6 +1180,12 @@ impl winit::application::ApplicationHandler for RunnerState {
             }
 
             WindowEvent::Resized(_) => {
+                // Don't call renderer.resize() here. On macOS, drawRect
+                // fires before the Resized event during live resize, and
+                // surface.configure() may not take effect before the next
+                // get_current_texture(). The resize is deferred to
+                // RedrawRequested where it happens right before frame().
+                //
                 // Window size isn't a signal, so the Effect won't catch it.
                 // Recreate the Effect to force a rebuild with the new size.
                 self.create_build_effect();
@@ -1277,6 +1283,22 @@ impl winit::application::ApplicationHandler for RunnerState {
                 let Some(tree) = &mut self.view_tree else {
                     return;
                 };
+
+                // Sync renderer to actual window size. This must happen here
+                // (not in the Resized handler) because on macOS, drawRect
+                // fires during live resize and surface.configure() must be
+                // called as close to get_current_texture() as possible to
+                // avoid Metal drawable size mismatches.
+                if let Some(window) = &self.window {
+                    let size = window.inner_size();
+                    let (cur_w, cur_h) = renderer.physical_size();
+                    if size.width > 0 && size.height > 0
+                        && (size.width != cur_w || size.height != cur_h)
+                    {
+                        renderer.resize(size.width, size.height);
+                        tree.clear_scene_cache();
+                    }
+                }
 
                 // Layout (resolves overlays, measures text)
                 let (w, h) = renderer.size();
