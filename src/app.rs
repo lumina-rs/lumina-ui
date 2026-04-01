@@ -680,6 +680,8 @@ impl AppBuilder {
             scroll_signal,
             scroll_content_height,
             scroll_viewport_height,
+            pending_resize: None,
+            rendering: false,
             window: None,
             renderer: None,
             engine: Engine::new(240),
@@ -787,6 +789,16 @@ struct RunnerState {
     scroll_signal: Option<Signal<crate::ScrollState>>,
     scroll_content_height: Rc<Cell<f32>>,
     scroll_viewport_height: Rc<Cell<f32>>,
+
+    // Pending resize — stored in Resized, applied in RedrawRequested.
+    // surface.configure() panics if a SurfaceTexture is alive, so we can't
+    // resize during Resized (a render may be in-flight on macOS).
+    pending_resize: Option<(u32, u32)>,
+
+    // Re-entrancy guard: macOS can fire frame_did_change → Resized →
+    // RedrawRequested while a render is in progress. Prevents calling
+    // surface.configure() while a SurfaceTexture is alive.
+    rendering: bool,
 
     // Framework
     window: Option<Arc<Window>>,
@@ -1179,18 +1191,15 @@ impl winit::application::ApplicationHandler for RunnerState {
                 }
             }
 
-            WindowEvent::Resized(_) => {
-                // Don't call renderer.resize() here. On macOS, drawRect
-                // fires before the Resized event during live resize, and
-                // surface.configure() may not take effect before the next
-                // get_current_texture(). The resize is deferred to
-                // RedrawRequested where it happens right before frame().
-                //
-                // Window size isn't a signal, so the Effect won't catch it.
-                // Recreate the Effect to force a rebuild with the new size.
-                self.create_build_effect();
-                self.apply_pending_view();
-                self.needs_rebuild.set(false);
+            WindowEvent::Resized(size) => {
+                // Store pending size. During live resize, keep rendering at the
+                // old size (Metal stretches it to fill). The resize + rebuild is
+                // applied at the start of RedrawRequested when no SurfaceTexture
+                // is alive. This avoids both surface.configure panics and
+                // scissor rect validation failures from size mismatches.
+                if size.width > 0 && size.height > 0 {
+                    self.pending_resize = Some((size.width, size.height));
+                }
                 self.activity.request_frame();
             }
 
@@ -1277,28 +1286,31 @@ impl winit::application::ApplicationHandler for RunnerState {
                     }
                 }
 
+                // Guard against re-entrancy: macOS can fire frame_did_change
+                // during a render, causing a nested RedrawRequested. Skip if
+                // a SurfaceTexture is already alive from an in-flight render.
+                if self.rendering {
+                    return;
+                }
+
+                // Configure surface if a resize is pending. Done here (not
+                // post-present) so configure and get_current_texture are
+                // back-to-back, giving the best chance they match.
+                // rendering=true blocks re-entrant frame_did_change redraws.
+                if let Some((w, h)) = self.pending_resize.take() {
+                    self.rendering = true;
+                    if let Some(renderer) = &mut self.renderer {
+                        renderer.resize(w, h);
+                    }
+                    self.rendering = false;
+                }
+
                 let Some(renderer) = &mut self.renderer else {
                     return;
                 };
                 let Some(tree) = &mut self.view_tree else {
                     return;
                 };
-
-                // Sync renderer to actual window size. This must happen here
-                // (not in the Resized handler) because on macOS, drawRect
-                // fires during live resize and surface.configure() must be
-                // called as close to get_current_texture() as possible to
-                // avoid Metal drawable size mismatches.
-                if let Some(window) = &self.window {
-                    let size = window.inner_size();
-                    let (cur_w, cur_h) = renderer.physical_size();
-                    if size.width > 0 && size.height > 0
-                        && (size.width != cur_w || size.height != cur_h)
-                    {
-                        renderer.resize(size.width, size.height);
-                        tree.clear_scene_cache();
-                    }
-                }
 
                 // Layout (resolves overlays, measures text)
                 let (w, h) = renderer.size();
@@ -1330,9 +1342,11 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                 let time = self.start_time.elapsed().as_secs_f32();
                 let alpha = self.engine.interpolation_alpha();
+                self.rendering = true;
                 let result = renderer
                     .frame(clear_color, time)
                     .map(|frame| frame.animated_clipped_view_tree(tree, alpha).present());
+                self.rendering = false;
 
                 match result {
                     Ok(Ok(output)) => {
@@ -1358,6 +1372,28 @@ impl winit::application::ApplicationHandler for RunnerState {
                     }
                     Ok(Err(e)) => eprintln!("Render error: {e}"),
                     Err(e) => eprintln!("Frame error: {e}"),
+                }
+
+                // SurfaceTexture is now dropped. If resize is pending, update
+                // compositor size (for layout) and rebuild the view, but DON'T
+                // configure the surface yet. Surface configure happens at the
+                // start of the next RedrawRequested, back-to-back with
+                // get_current_texture() so they match.
+                if let Some((w, h)) = self.pending_resize.take() {
+                    if let Some(renderer) = &mut self.renderer {
+                        renderer.set_compositor_size(w, h);
+                    }
+                    if let Some(tree) = &mut self.view_tree {
+                        tree.clear_scene_cache();
+                    }
+                    self.create_build_effect();
+                    self.apply_pending_view();
+                    self.needs_rebuild.set(false);
+                    // Store for surface configure at next RedrawRequested
+                    self.pending_resize = Some((w, h));
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
                 }
 
                 #[cfg(feature = "devtools")]
