@@ -532,8 +532,8 @@ mod tests {
         let light = ToastThemeColors::from_theme(&frosted);
         let dark = ToastThemeColors::from_theme(&obsidian);
 
-        let light_lum = 0.2126 * light.background.r + 0.7152 * light.background.g + 0.0722 * light.background.b;
-        let dark_lum = 0.2126 * dark.background.r + 0.7152 * dark.background.g + 0.0722 * dark.background.b;
+        let light_lum = light.background.luminance();
+        let dark_lum = dark.background.luminance();
         assert!(light_lum > dark_lum, "Light bg should be brighter");
     }
 

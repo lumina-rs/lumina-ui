@@ -588,13 +588,11 @@ mod tests {
         let theme = ObsidianTheme::new();
         // Background should be very dark (near black)
         let bg = theme.colors().background;
-        let luminance = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
-        assert!(luminance < 0.1, "Dark theme background should have low luminance");
+        assert!(bg.luminance() < 0.1, "Dark theme background should have low luminance");
 
         // Text should be very light (near white)
         let text = theme.colors().text;
-        let text_luminance = 0.2126 * text.r + 0.7152 * text.g + 0.0722 * text.b;
-        assert!(text_luminance > 0.9, "Dark theme text should have high luminance");
+        assert!(text.luminance() > 0.9, "Dark theme text should have high luminance");
     }
 
     #[test]
@@ -603,9 +601,8 @@ mod tests {
         let text = theme.colors().text;
         let bg = theme.colors().background;
 
-        // Compute relative luminance
-        let text_lum = 0.2126 * text.r + 0.7152 * text.g + 0.0722 * text.b;
-        let bg_lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+        let text_lum = text.luminance();
+        let bg_lum = bg.luminance();
 
         // Contrast ratio = (L1 + 0.05) / (L2 + 0.05) where L1 > L2
         let contrast = (text_lum + 0.05) / (bg_lum + 0.05);

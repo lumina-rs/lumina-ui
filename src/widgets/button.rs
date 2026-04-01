@@ -69,7 +69,7 @@ pub enum ButtonVariant {
 
 /// Returns white or dark text depending on the background luminance.
 fn contrast_text(bg: Color) -> Color {
-    let lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+    let lum = bg.luminance();
     if lum > 0.5 {
         Color::hex(0x111827) // Dark text for light backgrounds
     } else {
@@ -152,7 +152,7 @@ impl ButtonThemeColors {
 
         // Determine if dark theme by checking background luminance
         let bg = colors.background;
-        let luminance = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+        let luminance = bg.luminance();
         let is_dark = luminance < 0.5;
 
         let accent = button.primary_background.unwrap_or(colors.primary);

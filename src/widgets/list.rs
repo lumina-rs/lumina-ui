@@ -2205,7 +2205,7 @@ impl ListThemeColors {
         let list = theme.list();
         let motion = theme.motion_profile();
         let bg = colors.background;
-        let luminance = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+        let luminance = bg.luminance();
         let is_dark = luminance < 0.5;
 
         Self {

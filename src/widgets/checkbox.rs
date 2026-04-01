@@ -432,8 +432,8 @@ mod tests {
         let dark = CheckboxThemeColors::from_theme(&obsidian);
 
         // Light unchecked bg should be brighter than dark
-        let light_lum = 0.2126 * light.unchecked_bg.r + 0.7152 * light.unchecked_bg.g + 0.0722 * light.unchecked_bg.b;
-        let dark_lum = 0.2126 * dark.unchecked_bg.r + 0.7152 * dark.unchecked_bg.g + 0.0722 * dark.unchecked_bg.b;
+        let light_lum = light.unchecked_bg.luminance();
+        let dark_lum = dark.unchecked_bg.luminance();
         assert!(light_lum > dark_lum, "Light bg should be brighter");
     }
 

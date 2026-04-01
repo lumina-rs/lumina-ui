@@ -350,7 +350,7 @@ fn a11y_rows(a11y: &A11yInspectorData, colors: &PropertyColors) -> Vec<View> {
 
 fn text_rows(text: &TextInspectorData, colors: &PropertyColors) -> Vec<View> {
     let content_display = if text.content.len() > 40 {
-        format!("\"{}…\"", &text.content[..40])
+        format!("\"{}…\"", &text.content[..text.content.floor_char_boundary(40)])
     } else {
         format!("\"{}\"", &text.content)
     };

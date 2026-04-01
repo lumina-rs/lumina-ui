@@ -3787,8 +3787,8 @@ mod tests {
         let text = theme.colors.text;
         let bg = theme.colors.background;
 
-        let text_lum = 0.2126 * text.r + 0.7152 * text.g + 0.0722 * text.b;
-        let bg_lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+        let text_lum = text.luminance();
+        let bg_lum = bg.luminance();
 
         assert!(
             text_lum < 0.2,
@@ -3807,17 +3807,10 @@ mod tests {
         let light = FrostedTheme::new();
         let dark = ObsidianTheme::new();
 
-        let light_text_lum = 0.2126 * light.colors().text.r
-            + 0.7152 * light.colors().text.g
-            + 0.0722 * light.colors().text.b;
-        let dark_text_lum =
-            0.2126 * dark.colors().text.r + 0.7152 * dark.colors().text.g + 0.0722 * dark.colors().text.b;
-        let light_bg_lum = 0.2126 * light.colors().background.r
-            + 0.7152 * light.colors().background.g
-            + 0.0722 * light.colors().background.b;
-        let dark_bg_lum = 0.2126 * dark.colors().background.r
-            + 0.7152 * dark.colors().background.g
-            + 0.0722 * dark.colors().background.b;
+        let light_text_lum = light.colors().text.luminance();
+        let dark_text_lum = dark.colors().text.luminance();
+        let light_bg_lum = light.colors().background.luminance();
+        let dark_bg_lum = dark.colors().background.luminance();
 
         assert!(
             light_text_lum < dark_text_lum,
@@ -3952,8 +3945,7 @@ mod tests {
         let theme = ctx.get();
         // Frosted theme background is light
         let bg = theme.colors().background;
-        let lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
-        assert!(lum > 0.5, "Frosted theme should have light background");
+        assert!(bg.luminance() > 0.5, "Frosted theme should have light background");
     }
 
     #[test]
@@ -3967,8 +3959,8 @@ mod tests {
         ctx.set(ObsidianTheme::new());
         let dark_bg = ctx.get().colors().background;
 
-        let light_lum = 0.2126 * light_bg.r + 0.7152 * light_bg.g + 0.0722 * light_bg.b;
-        let dark_lum = 0.2126 * dark_bg.r + 0.7152 * dark_bg.g + 0.0722 * dark_bg.b;
+        let light_lum = light_bg.luminance();
+        let dark_lum = dark_bg.luminance();
 
         assert!(
             light_lum > dark_lum,
@@ -3986,8 +3978,7 @@ mod tests {
 
         // ctx2 should see the change
         let bg = ctx2.get().colors().background;
-        let lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
-        assert!(lum < 0.5, "Cloned context should see the dark theme");
+        assert!(bg.luminance() < 0.5, "Cloned context should see the dark theme");
     }
 
     #[test]
@@ -4007,8 +3998,7 @@ mod tests {
         ctx.set_rc(dark);
 
         let bg = ctx.get().colors().background;
-        let lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
-        assert!(lum < 0.5, "Should have switched to dark theme via set_rc");
+        assert!(bg.luminance() < 0.5, "Should have switched to dark theme via set_rc");
     }
 
     #[test]
@@ -4128,15 +4118,10 @@ mod tests {
     // Theme Revamp §11 — Testing Strategy
     // =========================================================================
 
-    /// WCAG 2.1 relative luminance (Color is already linear, no sRGB needed).
-    fn relative_luminance(c: Color) -> f32 {
-        0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-    }
-
     /// WCAG contrast ratio between two colors.
     fn contrast_ratio(c1: Color, c2: Color) -> f32 {
-        let l1 = relative_luminance(c1);
-        let l2 = relative_luminance(c2);
+        let l1 = c1.luminance();
+        let l2 = c2.luminance();
         let (lighter, darker) = if l1 > l2 { (l1, l2) } else { (l2, l1) };
         (lighter + 0.05) / (darker + 0.05)
     }
@@ -4364,16 +4349,16 @@ mod tests {
         ] {
             let c = theme.colors();
 
-            let bg_lum = relative_luminance(c.background);
+            let bg_lum = c.background.luminance();
             assert!(bg_lum < 0.2, "{name}: dark background luminance {bg_lum:.3}");
 
-            let text_lum = relative_luminance(c.text);
+            let text_lum = c.text.luminance();
             assert!(text_lum > 0.7, "{name}: dark text luminance {text_lum:.3}");
 
-            let surface_lum = relative_luminance(c.surface);
+            let surface_lum = c.surface.luminance();
             assert!(surface_lum > bg_lum, "{name}: surface should be lighter than background");
 
-            let elevated_lum = relative_luminance(c.surface_elevated);
+            let elevated_lum = c.surface_elevated.luminance();
             assert!(elevated_lum > surface_lum, "{name}: elevated should be lighter than surface");
 
             let primary_contrast = contrast_ratio(c.primary, c.background);
@@ -4391,7 +4376,7 @@ mod tests {
         let boxed_dark: Box<dyn Theme> = Box::new(ObsidianTheme::new());
         let ctx = ThemeContext::from_boxed(boxed_light, boxed_dark);
         let theme = ctx.get();
-        let bg_lum = relative_luminance(theme.colors().background);
+        let bg_lum = theme.colors().background.luminance();
         assert!(bg_lum > 0.5, "from_boxed should default to light theme");
     }
 
@@ -4402,7 +4387,7 @@ mod tests {
 
         let theme = ThemeContext::current_theme();
         // FrostedTheme has a light background
-        let bg_lum = relative_luminance(theme.colors().background);
+        let bg_lum = theme.colors().background.luminance();
         assert!(
             bg_lum > 0.5,
             "Default current_theme should be light (Frosted), got lum={bg_lum}"
@@ -4415,7 +4400,7 @@ mod tests {
         ThemeContext::set_current(ctx);
 
         let theme = ThemeContext::current_theme();
-        let bg_lum = relative_luminance(theme.colors().background);
+        let bg_lum = theme.colors().background.luminance();
         assert!(
             bg_lum < 0.3,
             "After set_current(Obsidian), current_theme should be dark"
@@ -4434,7 +4419,7 @@ mod tests {
         ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()));
 
         let theme = ThemeContext::current_theme();
-        let bg_lum = relative_luminance(theme.colors().background);
+        let bg_lum = theme.colors().background.luminance();
         assert!(bg_lum > 0.5, "Second set_current should override the first");
 
         AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
@@ -4449,7 +4434,7 @@ mod tests {
         AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
 
         let dark = ThemeContext::current_dark();
-        let bg_lum = relative_luminance(dark.colors().background);
+        let bg_lum = dark.colors().background.luminance();
         assert!(
             bg_lum < 0.3,
             "Default current_dark should be Obsidian, got lum={bg_lum}"
@@ -4461,7 +4446,7 @@ mod tests {
         AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
 
         let light = ThemeContext::current_light();
-        let bg_lum = relative_luminance(light.colors().background);
+        let bg_lum = light.colors().background.luminance();
         assert!(
             bg_lum > 0.5,
             "Default current_light should be Frosted, got lum={bg_lum}"
@@ -4516,7 +4501,7 @@ mod tests {
 
         // Start with light (default)
         let light_bg = ctx.get().colors().background;
-        let light_lum = relative_luminance(light_bg);
+        let light_lum = light_bg.luminance();
         assert!(light_lum > 0.5, "Should start with light theme");
 
         // Switch to dark — should use the stored Ember, not ObsidianTheme
@@ -4561,8 +4546,8 @@ mod tests {
     fn light_theme_and_dark_theme_accessors() {
         let ctx = ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new());
 
-        let light_lum = relative_luminance(ctx.light_theme().colors().background);
-        let dark_lum = relative_luminance(ctx.dark_theme().colors().background);
+        let light_lum = ctx.light_theme().colors().background.luminance();
+        let dark_lum = ctx.dark_theme().colors().background.luminance();
 
         assert!(light_lum > 0.5, "light_theme() should be light");
         assert!(dark_lum < 0.3, "dark_theme() should be dark");
@@ -4571,14 +4556,14 @@ mod tests {
     #[test]
     fn from_color_scheme_dark_activates_dark() {
         let ctx = ThemeContext::from_color_scheme(ColorScheme::Dark);
-        let bg_lum = relative_luminance(ctx.get().colors().background);
+        let bg_lum = ctx.get().colors().background.luminance();
         assert!(
             bg_lum < 0.3,
             "from_color_scheme(Dark) should activate dark theme"
         );
 
         // But pair should still have both
-        let light_lum = relative_luminance(ctx.light_theme().colors().background);
+        let light_lum = ctx.light_theme().colors().background.luminance();
         assert!(light_lum > 0.5, "light_theme() should still be available");
     }
 

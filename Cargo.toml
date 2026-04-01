@@ -8,7 +8,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/example/lumina-ui"
 keywords = ["ui", "gui", "lumina", "rust", "declarative"]
 categories = ["gui", "graphics"]
-rust-version = "1.88"
+rust-version = "1.94"
 
 [lib]
 name = "lumina_ui"

@@ -246,7 +246,7 @@ impl ScrollViewBuilder {
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.scrollbar_config = ScrollbarConfig::from_theme(theme);
         let bg = theme.colors().background;
-        self.is_dark = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b < 0.5;
+        self.is_dark = bg.luminance() < 0.5;
         self.overscroll_mode = theme.scroll_overscroll();
         self
     }

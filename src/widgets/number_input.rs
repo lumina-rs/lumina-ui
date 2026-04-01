@@ -566,7 +566,7 @@ impl NumberInput {
                 (f.display_text().to_string(), f.cursor())
             });
 
-            let safe_cursor = cursor_pos.min(edit_text.len());
+            let safe_cursor = edit_text.floor_char_boundary(cursor_pos.min(edit_text.len()));
             let (before, after) = edit_text.split_at(safe_cursor);
 
             // Read selection for highlight rendering
@@ -576,8 +576,8 @@ impl NumberInput {
             let mut parts: Vec<View> = Vec::with_capacity(5);
 
             if has_selection {
-                let sel_start = selection.anchor.min(selection.active).min(edit_text.len());
-                let sel_end = selection.anchor.max(selection.active).min(edit_text.len());
+                let sel_start = edit_text.floor_char_boundary(selection.anchor.min(selection.active).min(edit_text.len()));
+                let sel_end = edit_text.ceil_char_boundary(selection.anchor.max(selection.active).min(edit_text.len()));
 
                 let pre_sel = &edit_text[..sel_start];
                 let selected = &edit_text[sel_start..sel_end];

@@ -90,7 +90,7 @@ impl BadgeThemeData {
 
         let is_dark = {
             let bg = colors.background;
-            (0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b) < 0.5
+            bg.luminance() < 0.5
         };
 
         let (default_bg, default_text) = if is_dark {

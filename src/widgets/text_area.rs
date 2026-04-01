@@ -115,7 +115,7 @@ impl TextAreaThemeData {
 
 /// Find the line number and column for a byte offset in text.
 fn cursor_line_col(text: &str, cursor: usize) -> (usize, usize) {
-    let safe = cursor.min(text.len());
+    let safe = text.floor_char_boundary(cursor.min(text.len()));
     let before = &text[..safe];
     let line = before.matches('\n').count();
     let last_nl = before.rfind('\n').map(|p| p + 1).unwrap_or(0);
