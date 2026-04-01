@@ -56,7 +56,6 @@ struct TextAreaThemeData {
     cursor_width: f32,
     cursor_blink_ms: u64,
     selection_color: Color,
-    selection_text_color: Color,
     font_size: f32,
     line_height: f32,
     focus_ring_width: f32,
@@ -94,7 +93,6 @@ impl TextAreaThemeData {
             cursor_width: ti.cursor_width,
             cursor_blink_ms: ti.cursor_blink_ms,
             selection_color: ti.selection_color.unwrap_or(colors.selection),
-            selection_text_color: ti.text_color.unwrap_or(colors.text),
             font_size: ti.font_size,
             line_height: ti.font_size * ti.line_height_multiplier.unwrap_or(theme.type_scale().line_height),
             focus_ring_width: fr.width,
@@ -255,7 +253,9 @@ impl TextArea {
         let rows = self.rows;
         let max_rows = self.max_rows;
 
+        // Track focus and edit revision so all state changes trigger rebuilds.
         let focused = self.focused || state.focused_signal().get();
+        let _revision = state.revision_signal().get();
         let cursor_visible = focused && !disabled && state.cursor_visible(td.cursor_blink_ms);
 
         // Read current text and cursor position
@@ -365,9 +365,8 @@ impl TextArea {
         }
 
         // --- Content children ---
-        let text_style = Style::new()
-            .text_color(text_col)
-            .pointer_events(false);
+        // Scroll offset in pixels: translate the text view up so the cursor line is visible
+        let scroll_offset_y = scroll_top_line as f32 * line_h;
 
         let children = if show_placeholder && !focused {
             let ph_color = if disabled {
@@ -385,96 +384,77 @@ impl TextArea {
                         .pointer_events(false)
                         .height(line_h),
                 )]
+        } else if show_placeholder && focused {
+            // Focused with empty text: show placeholder dimmed + cursor
+            let ph_color = td.placeholder_color.with_alpha(td.placeholder_color.a * 0.5);
+            let edit_info = if !disabled {
+                let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
+                Some(lumina::TextEditInfo {
+                    caret: Some(lumina::CaretInfo {
+                        byte_offset: 0,
+                        color: td.cursor_color.with_alpha(td.cursor_color.a * caret_alpha),
+                        width: td.cursor_width,
+                        corner_radius: td.cursor_width / 2.0,
+                        height_padding: 2.0,
+                    }),
+                    selection: None,
+                })
+            } else {
+                None
+            };
+            vec![View::new()
+                .key(format!("{}-text", key))
+                .text(&placeholder)
+                .font_size(td.font_size)
+                .font_family(&td.font_family)
+                .text_edit_info(edit_info)
+                .style(
+                    Style::new()
+                        .text_color(ph_color)
+                        .pointer_events(false),
+                )]
         } else {
-            // Split text by newlines and render each line
-            let lines: Vec<&str> = display_text.split('\n').collect();
-            let selection = state.with_field_ref(|f| f.selection());
-            let has_selection = selection.anchor != selection.active;
+            // Declarative caret/selection: render full text as a single view,
+            // scroll by translating the content up, container clips via Overflow::Hidden.
+            let edit_info = if focused && !disabled {
+                let selection = state.with_field_ref(|f| f.selection());
+                let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
 
-            // Only render visible lines (scroll window)
-            let end_line = (scroll_top_line + viewport_lines).min(lines.len());
-            let visible_lines = &lines[scroll_top_line..end_line];
-
-            let mut line_views: Vec<View> = Vec::with_capacity(visible_lines.len());
-
-            // Compute byte offset for each visible line
-            let mut byte_offset = 0usize;
-            for i in 0..scroll_top_line {
-                byte_offset += lines[i].len() + 1; // +1 for '\n'
-            }
-
-            for (rel_idx, line_text) in visible_lines.iter().enumerate() {
-                let abs_line = scroll_top_line + rel_idx;
-                let line_byte_start = byte_offset;
-                let line_byte_end = line_byte_start + line_text.len();
-
-                let is_cursor_line = cursor_pos >= line_byte_start
-                    && cursor_pos <= line_byte_end
-                    && abs_line == cursor_line;
-
-                let line_view = if is_cursor_line && focused && !disabled {
-                    // This line has the cursor — use split-text approach
-                    let cursor_in_line = cursor_pos - line_byte_start;
-                    build_cursor_line(
-                        line_text,
-                        cursor_in_line,
-                        cursor_visible,
-                        has_selection,
-                        &selection,
-                        line_byte_start,
-                        &td,
-                        &text_style,
-                        line_h,
-                    )
-                } else if has_selection && focused && !disabled {
-                    // Check if this line has selection
-                    let sel_start = selection.anchor.min(selection.active);
-                    let sel_end = selection.anchor.max(selection.active);
-
-                    if sel_end > line_byte_start && sel_start < line_byte_end {
-                        // Partial or full selection on this line
-                        let local_sel_start = sel_start.saturating_sub(line_byte_start).min(line_text.len());
-                        let local_sel_end = sel_end.saturating_sub(line_byte_start).min(line_text.len());
-                        build_selected_line(
-                            line_text,
-                            local_sel_start,
-                            local_sel_end,
-                            &td,
-                            &text_style,
-                            line_h,
-                        )
+                Some(lumina::TextEditInfo {
+                    caret: Some(lumina::CaretInfo {
+                        byte_offset: cursor_pos,
+                        color: td.cursor_color.with_alpha(td.cursor_color.a * caret_alpha),
+                        width: td.cursor_width,
+                        corner_radius: td.cursor_width / 2.0,
+                        height_padding: 2.0,
+                    }),
+                    selection: if selection.anchor != selection.active {
+                        Some(lumina::SelectionInfo {
+                            anchor: selection.anchor,
+                            active: selection.active,
+                            color: td.selection_color,
+                        })
                     } else {
-                        build_plain_line(line_text, &td, &text_style, line_h)
-                    }
-                } else {
-                    build_plain_line(line_text, &td, &text_style, line_h)
-                };
+                        None
+                    },
+                })
+            } else {
+                None
+            };
 
-                line_views.push(line_view);
-                byte_offset = line_byte_end + 1; // +1 for '\n'
-            }
-
-            // If empty but focused, show cursor on empty first line
-            if line_views.is_empty() && focused && !disabled {
-                let mut parts = Vec::new();
-                if cursor_visible {
-                    parts.push(View::new().style(
-                        Style::new()
-                            .width(td.cursor_width)
-                            .height(td.font_size)
-                            .background(td.cursor_color)
-                            .flex_shrink(0.0)
-                            .pointer_events(false),
-                    ));
-                }
-                line_views.push(
-                    View::new()
-                        .style(Style::new().row().align(AlignItems::Center).height(line_h))
-                        .children(parts),
-                );
-            }
-
-            line_views
+            vec![View::new()
+                .key(format!("{}-text", key))
+                .text(&display_text)
+                .font_size(td.font_size)
+                .font_family(&td.font_family)
+                .line_height(td.line_height)
+                .text_edit_info(edit_info)
+                .style(
+                    Style::new()
+                        .text_color(text_col)
+                        .pointer_events(false)
+                        .translation(0.0, -scroll_offset_y),
+                )]
         };
 
         // --- Focus indicator ---
@@ -567,13 +547,50 @@ impl TextArea {
                 }
             });
 
-            // Click to focus
+            // Click to position cursor using text hit-test cache
+            let text_key = format!("{}-text", key);
             area_view = area_view.on_pointer_down({
                 let state = state.clone();
-                move |_e: &PointerEvent| {
+                let text_key = text_key.clone();
+                move |e: &PointerEvent| {
                     let len = state.with_field_ref(|f| f.text().len());
-                    state.with_field(|f| f.set_cursor(len));
+                    let byte_idx = crate::text_hit_test(&text_key, e.x, e.y)
+                        .unwrap_or(len);
+
+                    if e.modifiers.shift {
+                        state.with_field(|f| {
+                            let anchor = f.selection().anchor;
+                            f.set_selection(anchor, byte_idx);
+                        });
+                    } else {
+                        state.with_field(|f| f.set_cursor(byte_idx));
+                    }
+                    EventResult::ConsumeAndCapture
+                }
+            });
+
+            // Drag to extend selection
+            area_view = area_view.on_pointer_move({
+                let state = state.clone();
+                let text_key = text_key.clone();
+                move |e: &PointerEvent| {
+                    if e.buttons_down & 1 != 0 {
+                        let len = state.with_field_ref(|f| f.text().len());
+                        let byte_idx = crate::text_hit_test(&text_key, e.x, e.y)
+                            .unwrap_or(len);
+                        state.with_field(|f| {
+                            let anchor = f.selection().anchor;
+                            f.set_selection(anchor, byte_idx);
+                        });
+                    }
                     EventResult::Consume
+                }
+            });
+
+            // Pointer up: end drag, release capture
+            area_view = area_view.on_pointer_up({
+                move |_: &PointerEvent| {
+                    EventResult::Release
                 }
             });
 
@@ -610,187 +627,6 @@ impl From<TextArea> for View {
     fn from(ta: TextArea) -> View {
         ta.build()
     }
-}
-
-// =============================================================================
-// Line rendering helpers
-// =============================================================================
-
-fn build_plain_line(
-    line_text: &str,
-    td: &TextAreaThemeData,
-    text_style: &Style,
-    line_h: f32,
-) -> View {
-    if line_text.is_empty() {
-        // Empty line still takes up vertical space
-        View::new().style(Style::new().height(line_h))
-    } else {
-        View::new()
-            .style(Style::new().row().align(AlignItems::Center).height(line_h))
-            .children(vec![
-                View::new()
-                    .text(line_text)
-                    .font_size(td.font_size)
-                    .font_family(&td.font_family)
-                    .style(text_style.clone()),
-            ])
-    }
-}
-
-fn build_cursor_line(
-    line_text: &str,
-    cursor_in_line: usize,
-    cursor_visible: bool,
-    has_selection: bool,
-    selection: &lumina::text::TextSelection,
-    line_byte_start: usize,
-    td: &TextAreaThemeData,
-    text_style: &Style,
-    line_h: f32,
-) -> View {
-    let safe_cursor = cursor_in_line.min(line_text.len());
-    let mut parts: Vec<View> = Vec::with_capacity(5);
-
-    if has_selection {
-        let sel_start = selection.anchor.min(selection.active);
-        let sel_end = selection.anchor.max(selection.active);
-        let local_sel_start = sel_start.saturating_sub(line_byte_start).min(line_text.len());
-        let local_sel_end = sel_end.saturating_sub(line_byte_start).min(line_text.len());
-
-        let pre_sel = &line_text[..local_sel_start];
-        let selected = &line_text[local_sel_start..local_sel_end];
-        let post_sel = &line_text[local_sel_end..];
-
-        if !pre_sel.is_empty() {
-            parts.push(
-                View::new()
-                    .text(pre_sel)
-                    .font_size(td.font_size)
-                    .font_family(&td.font_family)
-                    .style(text_style.clone()),
-            );
-        }
-        if !selected.is_empty() {
-            parts.push(
-                View::new()
-                    .text(selected)
-                    .font_size(td.font_size)
-                    .font_family(&td.font_family)
-                    .style(
-                        text_style
-                            .clone()
-                            .background(td.selection_color)
-                            .text_color(td.selection_text_color),
-                    ),
-            );
-        }
-        if cursor_visible {
-            parts.push(View::new().style(
-                Style::new()
-                    .width(td.cursor_width)
-                    .height(td.font_size)
-                    .background(td.cursor_color)
-                    .flex_shrink(0.0)
-                    .pointer_events(false),
-            ));
-        }
-        if !post_sel.is_empty() {
-            parts.push(
-                View::new()
-                    .text(post_sel)
-                    .font_size(td.font_size)
-                    .font_family(&td.font_family)
-                    .style(text_style.clone()),
-            );
-        }
-    } else {
-        let (before, after) = line_text.split_at(safe_cursor);
-
-        if !before.is_empty() {
-            parts.push(
-                View::new()
-                    .text(before)
-                    .font_size(td.font_size)
-                    .font_family(&td.font_family)
-                    .style(text_style.clone()),
-            );
-        }
-        if cursor_visible {
-            parts.push(View::new().style(
-                Style::new()
-                    .width(td.cursor_width)
-                    .height(td.font_size)
-                    .background(td.cursor_color)
-                    .flex_shrink(0.0)
-                    .pointer_events(false),
-            ));
-        }
-        if !after.is_empty() {
-            parts.push(
-                View::new()
-                    .text(after)
-                    .font_size(td.font_size)
-                    .font_family(&td.font_family)
-                    .style(text_style.clone()),
-            );
-        }
-    }
-
-    View::new()
-        .style(Style::new().row().align(AlignItems::Center).height(line_h))
-        .children(parts)
-}
-
-fn build_selected_line(
-    line_text: &str,
-    local_sel_start: usize,
-    local_sel_end: usize,
-    td: &TextAreaThemeData,
-    text_style: &Style,
-    line_h: f32,
-) -> View {
-    let pre = &line_text[..local_sel_start];
-    let selected = &line_text[local_sel_start..local_sel_end];
-    let post = &line_text[local_sel_end..];
-
-    let mut parts: Vec<View> = Vec::with_capacity(3);
-    if !pre.is_empty() {
-        parts.push(
-            View::new()
-                .text(pre)
-                .font_size(td.font_size)
-                .font_family(&td.font_family)
-                .style(text_style.clone()),
-        );
-    }
-    if !selected.is_empty() {
-        parts.push(
-            View::new()
-                .text(selected)
-                .font_size(td.font_size)
-                .font_family(&td.font_family)
-                .style(
-                    text_style
-                        .clone()
-                        .background(td.selection_color)
-                        .text_color(td.selection_text_color),
-                ),
-        );
-    }
-    if !post.is_empty() {
-        parts.push(
-            View::new()
-                .text(post)
-                .font_size(td.font_size)
-                .font_family(&td.font_family)
-                .style(text_style.clone()),
-        );
-    }
-
-    View::new()
-        .style(Style::new().row().align(AlignItems::Center).height(line_h))
-        .children(parts)
 }
 
 // =============================================================================

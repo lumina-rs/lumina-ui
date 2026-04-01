@@ -1314,6 +1314,10 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                 match result {
                     Ok(Ok(output)) => {
+                        // Update text hit-test cache for click-to-position
+                        let hit_caches = renderer.text_hit_caches().clone();
+                        crate::set_text_hit_cache(hit_caches);
+
                         // Track IME state for cursor blink scheduling
                         self.ime_active = output.ime_allowed;
 
@@ -1381,6 +1385,15 @@ impl winit::application::ApplicationHandler for RunnerState {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         // Bypass idle suppression when continuous_redraw is enabled
         if self.continuous_redraw {
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+            return;
+        }
+
+        // Signal-driven rebuilds (e.g. cursor moved via arrow key) need an
+        // immediate redraw so the updated view is applied this frame.
+        if self.needs_rebuild.get() {
             if let Some(window) = &self.window {
                 window.request_redraw();
             }
