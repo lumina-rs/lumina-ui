@@ -193,7 +193,6 @@ struct NumberInputThemeData {
     cursor_width: f32,
     cursor_blink_ms: u64,
     selection_color: Color,
-    selection_text_color: Color,
 
     // Stepper button colors
     stepper_color: Color,
@@ -236,7 +235,6 @@ impl NumberInputThemeData {
             cursor_width: ti.cursor_width,
             cursor_blink_ms: ti.cursor_blink_ms,
             selection_color: ti.selection_color.unwrap_or(colors.selection),
-            selection_text_color: ti.text_color.unwrap_or(colors.text),
 
             stepper_color: colors.text_secondary,
             stepper_hover_color: colors.primary,
@@ -553,103 +551,48 @@ impl NumberInput {
             })
             .pointer_events(false);
 
-        let text_style = Style::new()
-            .text_color(text_col)
-            .flex_shrink(0.0)
-            .pointer_events(false);
-
         let value_view = if editing {
-            // --- Editing mode: show text with cursor ---
+            // --- Editing mode: declarative caret/selection via TextEditInfo ---
             let cursor_visible = !disabled && state.field.cursor_visible(td.cursor_blink_ms);
 
             let (edit_text, cursor_pos) = state.field.with_field_ref(|f| {
                 (f.display_text().to_string(), f.cursor())
             });
 
-            let safe_cursor = edit_text.floor_char_boundary(cursor_pos.min(edit_text.len()));
-            let (before, after) = edit_text.split_at(safe_cursor);
+            let edit_info = if !disabled {
+                let selection = state.field.with_field_ref(|f| f.selection());
+                let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
 
-            // Read selection for highlight rendering
-            let selection = state.field.with_field_ref(|f| f.selection());
-            let has_selection = selection.anchor != selection.active;
-
-            let mut parts: Vec<View> = Vec::with_capacity(5);
-
-            if has_selection {
-                let sel_start = edit_text.floor_char_boundary(selection.anchor.min(selection.active).min(edit_text.len()));
-                let sel_end = edit_text.ceil_char_boundary(selection.anchor.max(selection.active).min(edit_text.len()));
-
-                let pre_sel = &edit_text[..sel_start];
-                let selected = &edit_text[sel_start..sel_end];
-                let post_sel = &edit_text[sel_end..];
-
-                if !pre_sel.is_empty() {
-                    parts.push(
-                        View::new()
-                            .text(pre_sel)
-                            .font_size(td.font_size)
-                            .font_family(&td.font_family)
-                            .style(text_style.clone()),
-                    );
-                }
-
-                if !selected.is_empty() {
-                    parts.push(
-                        View::new()
-                            .text(selected)
-                            .font_size(td.font_size)
-                            .font_family(&td.font_family)
-                            .style(
-                                text_style
-                                    .clone()
-                                    .background(td.selection_color)
-                                    .text_color(td.selection_text_color),
-                            ),
-                    );
-                }
-
-                if cursor_visible {
-                    parts.push(cursor_view(td.cursor_width, td.font_size, td.cursor_color));
-                }
-
-                if !post_sel.is_empty() {
-                    parts.push(
-                        View::new()
-                            .text(post_sel)
-                            .font_size(td.font_size)
-                            .font_family(&td.font_family)
-                            .style(text_style.clone()),
-                    );
-                }
+                Some(lumina::TextEditInfo {
+                    caret: Some(lumina::CaretInfo {
+                        byte_offset: cursor_pos,
+                        color: td.cursor_color.with_alpha(td.cursor_color.a * caret_alpha),
+                        width: td.cursor_width,
+                        corner_radius: td.cursor_width / 2.0,
+                        height_padding: 2.0,
+                    }),
+                    selection: if selection.anchor != selection.active {
+                        Some(lumina::SelectionInfo {
+                            anchor: selection.anchor,
+                            active: selection.active,
+                            color: td.selection_color,
+                        })
+                    } else {
+                        None
+                    },
+                })
             } else {
-                if !before.is_empty() {
-                    parts.push(
-                        View::new()
-                            .text(before)
-                            .font_size(td.font_size)
-                            .font_family(&td.font_family)
-                            .style(text_style.clone()),
-                    );
-                }
-
-                if cursor_visible {
-                    parts.push(cursor_view(td.cursor_width, td.font_size, td.cursor_color));
-                }
-
-                if !after.is_empty() {
-                    parts.push(
-                        View::new()
-                            .text(after)
-                            .font_size(td.font_size)
-                            .font_family(&td.font_family)
-                            .style(text_style.clone()),
-                    );
-                }
-            }
+                None
+            };
 
             View::new()
-                .style(value_area_style)
-                .children(parts)
+                .key(format!("{}-text", key))
+                .text(&edit_text)
+                .font_size(td.font_size)
+                .font_family(&td.font_family)
+                .text_edit_info(edit_info)
+                .text_centered()
+                .style(value_area_style.text_color(text_col))
         } else if display_text.is_empty() || display_text == "NaN" {
             // --- Placeholder ---
             View::new()
@@ -869,18 +812,55 @@ impl NumberInput {
                 }
             });
 
-            // Click on the value area — enter edit mode, place cursor at end
+            // Click to position cursor using text hit-test cache
+            let text_key = format!("{}-text", key);
             input_view = input_view.on_pointer_down({
                 let state = state.clone();
-                move |_e: &PointerEvent| {
+                let text_key = text_key.clone();
+                move |e: &PointerEvent| {
                     if !state.editing.get_untracked() {
                         state.start_editing(precision);
                     }
-                    // Place cursor at end (text metrics needed for precise positioning)
                     let len = state.field.with_field_ref(|f| f.text().len());
-                    state.field.with_field(|f| f.set_cursor(len));
+                    let byte_idx = crate::text_hit_test(&text_key, e.x, e.y)
+                        .unwrap_or(len);
+
+                    if e.modifiers.shift {
+                        state.field.with_field(|f| {
+                            let anchor = f.selection().anchor;
+                            f.set_selection(anchor, byte_idx);
+                        });
+                    } else {
+                        state.field.with_field(|f| f.set_cursor(byte_idx));
+                    }
                     state.bump();
+                    EventResult::ConsumeAndCapture
+                }
+            });
+
+            // Drag to extend selection
+            input_view = input_view.on_pointer_move({
+                let state = state.clone();
+                let text_key = text_key.clone();
+                move |e: &PointerEvent| {
+                    if e.buttons_down & 1 != 0 {
+                        let len = state.field.with_field_ref(|f| f.text().len());
+                        let byte_idx = crate::text_hit_test(&text_key, e.x, e.y)
+                            .unwrap_or(len);
+                        state.field.with_field(|f| {
+                            let anchor = f.selection().anchor;
+                            f.set_selection(anchor, byte_idx);
+                        });
+                        state.bump();
+                    }
                     EventResult::Consume
+                }
+            });
+
+            // Pointer up: release capture
+            input_view = input_view.on_pointer_up({
+                move |_: &PointerEvent| {
+                    EventResult::Release
                 }
             });
         }
@@ -924,18 +904,6 @@ fn round_to_precision(value: f32, precision: usize) -> f32 {
 /// Returns true if the character is valid in a numeric input.
 fn is_numeric_char(ch: char) -> bool {
     ch.is_ascii_digit() || ch == '.' || ch == '-'
-}
-
-/// Builds a cursor bar view.
-fn cursor_view(width: f32, height: f32, color: Color) -> View {
-    View::new().style(
-        Style::new()
-            .width(width)
-            .height(height)
-            .background(color)
-            .flex_shrink(0.0)
-            .pointer_events(false),
-    )
 }
 
 /// Applies a text edit action to a TextFieldState, limited to actions that
