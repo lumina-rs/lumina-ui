@@ -4,9 +4,10 @@ use std::collections::HashSet;
 
 use lumina::{ColorScheme, Signal, Style, View};
 
+use crate::icons::WidgetIcons;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
-use crate::widgets::{tree_view, IconSource, TreeNode};
+use crate::widgets::{tree_view, TreeNode};
 use crate::ScrollController;
 
 /// Generates a synthetic file system tree with the given depth and branching factor.
@@ -96,6 +97,7 @@ pub fn scene(
     expanded: &Signal<HashSet<u64>>,
     selected: &Signal<Option<u64>>,
     scroll: &ScrollController,
+    icons: Option<WidgetIcons>,
 ) -> View {
     ThemeContext::set_current(if dark {
         ThemeContext::from_color_scheme(ColorScheme::Dark)
@@ -103,11 +105,14 @@ pub fn scene(
         ThemeContext::from_color_scheme(ColorScheme::Light)
     });
 
-    let theme: Box<dyn Theme> = if dark {
+    let mut theme: Box<dyn Theme> = if dark {
         Box::new(ObsidianTheme::new())
     } else {
         Box::new(FrostedTheme::new())
     };
+    if let Some(icons) = icons {
+        theme.set_widget_icons(icons);
+    }
     let colors = theme.colors();
 
     // Tree view
@@ -124,19 +129,6 @@ pub fn scene(
     .expanded_signal(expanded.clone())
     .controller(scroll)
     .theme(&*theme)
-    .node_icon(|data: &String, has_children| {
-        if has_children {
-            Some(IconSource::glyph('\u{1F4C1}')) // folder
-        } else {
-            let ext = data.rsplit('.').next().unwrap_or("");
-            match ext {
-                "rs" => Some(IconSource::glyph('\u{1F4DC}')),  // scroll (code)
-                "toml" => Some(IconSource::glyph('\u{2699}')), // gear (config)
-                "md" => Some(IconSource::glyph('\u{1F4D6}')),  // book (docs)
-                _ => Some(IconSource::glyph('\u{1F4C4}')),     // page (generic)
-            }
-        }
-    })
     .on_select({
         let selected = selected.clone();
         move |id| selected.set(Some(id))

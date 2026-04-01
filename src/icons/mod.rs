@@ -35,7 +35,7 @@
 //! | **Navigation** | arrows, home, back/forward via arrows, fullscreen, zoom |
 //! | **Status** | info, warning, error |
 //! | **View** | grid\_view, list\_view, sidebar, eye, eye\_off, filter |
-//! | **File** | document\_new, folder\_open, save, download, upload |
+//! | **File** | document, document\_new, folder, folder\_open, save, download, upload |
 //! | **Media** | play, pause, stop, skip\_forward, skip\_back |
 //! | **Text formatting** | bold, italic, underline, align\_left/center/right |
 //! | **Misc** | settings, star, link, external\_link, lock, unlock, user, pin, etc. |
@@ -178,10 +178,16 @@ pub const FILTER_SVG: &[u8] = include_bytes!("filter.svg");
 
 // -- File --
 
+/// Page — generic document/file.
+pub const DOCUMENT_SVG: &[u8] = include_bytes!("document.svg");
+
 /// Page with plus — new document.
 pub const DOCUMENT_NEW_SVG: &[u8] = include_bytes!("document_new.svg");
 
-/// Open folder — open/browse files.
+/// Closed folder — directory/container.
+pub const FOLDER_SVG: &[u8] = include_bytes!("folder.svg");
+
+/// Open folder — expanded directory.
 pub const FOLDER_OPEN_SVG: &[u8] = include_bytes!("folder_open.svg");
 
 /// Floppy disk — save.
@@ -384,9 +390,13 @@ pub struct WidgetIcons {
 
     // -- File --
 
+    /// Page (generic document/file).
+    pub document: TextureId,
     /// Page with plus (new document).
     pub document_new: TextureId,
-    /// Open folder (browse files).
+    /// Closed folder (directory/container).
+    pub folder: TextureId,
+    /// Open folder (expanded directory).
     pub folder_open: TextureId,
     /// Floppy disk (save).
     pub save: TextureId,
@@ -519,7 +529,9 @@ impl WidgetIcons {
             filter: load(FILTER_SVG)?,
 
             // File
+            document: load(DOCUMENT_SVG)?,
             document_new: load(DOCUMENT_NEW_SVG)?,
+            folder: load(FOLDER_SVG)?,
             folder_open: load(FOLDER_OPEN_SVG)?,
             save: load(SAVE_SVG)?,
             download: load(DOWNLOAD_SVG)?,
@@ -625,7 +637,9 @@ impl WidgetIcons {
             filter: load(FILTER_SVG)?,
 
             // File
+            document: load(DOCUMENT_SVG)?,
             document_new: load(DOCUMENT_NEW_SVG)?,
+            folder: load(FOLDER_SVG)?,
             folder_open: load(FOLDER_OPEN_SVG)?,
             save: load(SAVE_SVG)?,
             download: load(DOWNLOAD_SVG)?,
@@ -742,7 +756,9 @@ const ALL_SVGS: &[(&str, &[u8])] = &[
     ("sidebar", SIDEBAR_SVG),
     ("filter", FILTER_SVG),
     // File
+    ("document", DOCUMENT_SVG),
     ("document_new", DOCUMENT_NEW_SVG),
+    ("folder", FOLDER_SVG),
     ("folder_open", FOLDER_OPEN_SVG),
     ("save", SAVE_SVG),
     ("download", DOWNLOAD_SVG),
@@ -807,7 +823,6 @@ mod tests {
 
     #[test]
     fn all_svgs_count() {
-        // 8 original + 58 new = 66 total
-        assert_eq!(ALL_SVGS.len(), 66);
+        assert_eq!(ALL_SVGS.len(), 69);
     }
 }

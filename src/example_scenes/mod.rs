@@ -145,7 +145,7 @@ pub fn tree_demo() -> View {
     let selected: Signal<Option<u64>> = Signal::new(None);
     let visible = tree_demo::count_visible(&nodes, &expanded.get());
     let scroll = crate::ScrollController::new(500.0, visible as f32 * 44.0);
-    tree_demo::scene(false, &nodes, &expanded, &selected, &scroll)
+    tree_demo::scene(false, &nodes, &expanded, &selected, &scroll, None)
 }
 
 /// Widgets demo with Frosted theme, first tab.

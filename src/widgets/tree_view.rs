@@ -717,16 +717,29 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
                 .style(Style::new().width(16.0).pointer_events(false))
         };
 
-        // Node icon (optional, between chevron and content)
-        let node_icon_view = icon_fn.as_ref().and_then(|f| {
-            f(&node.data, has_children).map(|source| {
-                let color = if is_selected { tc.selected_text } else { tc.text };
-                icon(source)
-                    .size(tc.font_size)
-                    .color(color)
-                    .build()
-                    .with_style(|s| s.pointer_events(false))
+        // Node icon: custom icon_fn takes priority, then default folder/document from WidgetIcons
+        let icon_source = if let Some(f) = icon_fn.as_ref() {
+            f(&node.data, has_children)
+        } else {
+            widget_icons.map(|icons| {
+                if has_children {
+                    if is_expanded {
+                        IconSource::Texture(icons.folder_open)
+                    } else {
+                        IconSource::Texture(icons.folder)
+                    }
+                } else {
+                    IconSource::Texture(icons.document)
+                }
             })
+        };
+        let node_icon_view = icon_source.map(|source| {
+            let color = if is_selected { tc.selected_text } else { tc.text };
+            icon(source)
+                .size(tc.font_size)
+                .color(color)
+                .build()
+                .with_style(|s| s.pointer_events(false))
         });
 
         // User content wrapped so pointer passes through to row for hover/click
