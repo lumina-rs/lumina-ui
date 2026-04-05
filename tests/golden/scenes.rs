@@ -2169,6 +2169,151 @@ pub fn hc_dialog() -> View {
 }
 
 // =============================================================================
+// Profiler Panel Scenes
+// =============================================================================
+
+#[cfg(feature = "profiler")]
+use lumina::compositor::{CpuSpan, ProfileSummary, RollingStat};
+#[cfg(feature = "profiler")]
+use lumina_ui::tools::ProfilerPanel;
+#[cfg(feature = "profiler")]
+use lumina_ui::{FrameDetail, ProfileSnapshot, TimelineBar};
+
+/// Builds mock timeline data: 60 frames with realistic variation.
+#[cfg(feature = "profiler")]
+fn mock_profiler_timeline() -> Vec<TimelineBar> {
+    (0..60)
+        .map(|i| {
+            // Base ~8ms with some variation, plus a spike at frame 42
+            let base = 8000.0 + (i as f64 * 37.0).sin() * 2000.0;
+            let wall = if i == 42 { 22000.0 } else { base };
+            TimelineBar::new(wall)
+        })
+        .collect()
+}
+
+/// Builds a mock ProfileSummary with realistic values.
+#[cfg(feature = "profiler")]
+fn mock_profiler_summary() -> ProfileSummary {
+    ProfileSummary {
+        frame_time: RollingStat {
+            min: 6200.0,
+            max: 22000.0,
+            avg: 8400.0,
+            p95: 11000.0,
+        },
+        gpu_time: RollingStat {
+            min: 900.0,
+            max: 1800.0,
+            avg: 1150.0,
+            p95: 1500.0,
+        },
+        fps: 58.5,
+        cpu_phases: vec![
+            (
+                "prepare",
+                RollingStat {
+                    min: 800.0,
+                    max: 2200.0,
+                    avg: 1200.0,
+                    p95: 1800.0,
+                },
+            ),
+            (
+                "render",
+                RollingStat {
+                    min: 1500.0,
+                    max: 4000.0,
+                    avg: 2400.0,
+                    p95: 3200.0,
+                },
+            ),
+            (
+                "submit",
+                RollingStat {
+                    min: 200.0,
+                    max: 800.0,
+                    avg: 400.0,
+                    p95: 600.0,
+                },
+            ),
+        ],
+        frame_count: 60,
+    }
+}
+
+/// Builds mock FrameDetail for a normal frame.
+#[cfg(feature = "profiler")]
+fn mock_profiler_detail() -> FrameDetail {
+    FrameDetail::mock(
+        1042,
+        8400.0,
+        vec![
+            CpuSpan {
+                label: "prepare",
+                duration_us: 1200.0,
+            },
+            CpuSpan {
+                label: "render",
+                duration_us: 2400.0,
+            },
+            CpuSpan {
+                label: "submit",
+                duration_us: 400.0,
+            },
+            CpuSpan {
+                label: "convert_quads",
+                duration_us: 600.0,
+            },
+        ],
+    )
+}
+
+/// Profiler panel with timeline + frame details (dark mode).
+#[cfg(feature = "profiler")]
+pub fn profiler_panel() -> View {
+    let mut panel = ProfilerPanel::new();
+    panel.set_mock_snapshot(ProfileSnapshot::new(
+        mock_profiler_summary(),
+        mock_profiler_timeline(),
+        Some(mock_profiler_detail()),
+    ));
+    panel.build_test_view().unwrap()
+}
+
+/// Profiler panel with a spike frame selected.
+#[cfg(feature = "profiler")]
+pub fn profiler_panel_selected() -> View {
+    let mut panel = ProfilerPanel::new();
+    let timeline = mock_profiler_timeline();
+    let spike_detail = FrameDetail::mock(
+        1084,
+        22000.0,
+        vec![
+            CpuSpan {
+                label: "prepare",
+                duration_us: 3800.0,
+            },
+            CpuSpan {
+                label: "render",
+                duration_us: 12000.0,
+            },
+            CpuSpan {
+                label: "submit",
+                duration_us: 1200.0,
+            },
+        ],
+    );
+    panel.set_mock_snapshot(ProfileSnapshot::new(
+        mock_profiler_summary(),
+        timeline,
+        Some(spike_detail),
+    ));
+    panel.set_selected_frame(Some(42));
+    panel.build_test_view().unwrap()
+}
+
+// =============================================================================
 // Helpers
 // =============================================================================
 

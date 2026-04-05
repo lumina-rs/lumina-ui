@@ -29,7 +29,7 @@ tracing = "0.1"
 winit = { version = "0.30.12", optional = true }
 pollster = { version = "0.4", optional = true }
 wgpu = { version = "29.0.0", optional = true }
-env_logger = { version = "0.11", optional = true }
+tracing-subscriber = { version = "0.3", optional = true, features = ["env-filter"] }
 
 # DevTools WebSocket server for remote inspection (feature-gated)
 lumina-devtools = { path = "../lumina-devtools", optional = true, default-features = false, features = [
@@ -49,7 +49,6 @@ web-sys = { version = "0.3", features = ["console", "CssStyleDeclaration"] }
 pollster = "0.4"
 winit = "0.30.12"
 wgpu = "29.0.0"
-env_logger = "0.11"
 bytemuck = { version = "1.24", features = ["derive"] }
 image = "0.25"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -115,7 +114,7 @@ ime = []
 # =============================================================================
 
 # App runner — zero-boilerplate window/renderer/event loop
-app-runner = ["dep:winit", "dep:pollster", "dep:wgpu", "dep:env_logger"]
+app-runner = ["dep:winit", "dep:pollster", "dep:wgpu", "dep:tracing-subscriber"]
 
 # Desktop: full widgets with accessibility and SVG icons
 desktop = ["full", "a11y", "ime", "svg", "app-runner"]
@@ -146,13 +145,21 @@ inspector = [
   "color-picker",
 ]
 
+# Performance profiler panel — frame timeline, CPU/GPU breakdown, resource gauges
+# Wraps lumina's Profiler (Stage 1) with a rich visualization panel (Stage 2)
+profiler = [
+  "lumina/profiler",
+  "panels",
+  "scroll-view",
+]
+
 # =============================================================================
 # Testing Features
 # =============================================================================
 
 # Golden image visual regression tests
 # Enables lumina's testing module for headless rendering and golden comparison
-golden-tests = ["lumina/testing", "inspector"]
+golden-tests = ["lumina/testing", "inspector", "profiler"]
 
 # Extractable example scenes for headless smoke tests
 # Each scene recreates the initial-frame View of the corresponding example

@@ -559,7 +559,15 @@ impl AppBuilder {
     /// On web, this sets up the event loop and returns immediately.
     pub fn run(mut self) {
         #[cfg(all(not(feature = "devtools"), not(target_arch = "wasm32")))]
-        env_logger::init();
+        {
+            use tracing_subscriber::EnvFilter;
+            tracing_subscriber::fmt()
+                .with_env_filter(
+                    EnvFilter::try_from_default_env()
+                        .unwrap_or_else(|_| EnvFilter::new("warn")),
+                )
+                .init();
+        }
         #[cfg(target_arch = "wasm32")]
         console_error_panic_hook::set_once();
 
@@ -707,6 +715,8 @@ impl AppBuilder {
             inspector: lumina::Inspector::new(),
             #[cfg(feature = "inspector")]
             inspector_panel: crate::tools::InspectorPanel::new(),
+            #[cfg(feature = "profiler")]
+            profiler_panel: crate::tools::ProfilerPanel::new(),
             #[cfg(target_arch = "wasm32")]
             web_pending_init: Rc::new(RefCell::new(None)),
         };
@@ -829,6 +839,8 @@ struct RunnerState {
     inspector: lumina::Inspector,
     #[cfg(feature = "inspector")]
     inspector_panel: crate::tools::InspectorPanel,
+    #[cfg(feature = "profiler")]
+    profiler_panel: crate::tools::ProfilerPanel,
 
     // Web: async renderer initialization result
     #[cfg(target_arch = "wasm32")]
@@ -948,6 +960,12 @@ impl RunnerState {
         // Store window reference so dispatch_event can apply cursor/IME feedback.
         // create_window_with_config does this automatically, but with_config does not.
         renderer.set_window(window.clone());
+
+        // Load SVG widget icons and make them ambient
+        #[cfg(feature = "svg")]
+        if let Some(icons) = crate::WidgetIcons::load(&mut renderer, 16) {
+            crate::WidgetIcons::set_current(icons);
+        }
 
         // Set up ambient timer for hover delays (menus, tooltips)
         crate::set_timer(renderer.interaction_state().timer_handle());
@@ -1156,6 +1174,12 @@ impl winit::application::ApplicationHandler for RunnerState {
                         self.inspector_panel.toggle();
                         return;
                     }
+                    // F9 toggles profiler
+                    #[cfg(feature = "profiler")]
+                    if key == Key::F9 {
+                        self.profiler_panel.toggle();
+                        return;
+                    }
                     let ctrl = self.modifiers.control_key();
                     let shift = self.modifiers.shift_key();
                     let alt = self.modifiers.alt_key();
@@ -1243,6 +1267,17 @@ impl winit::application::ApplicationHandler for RunnerState {
                 #[cfg(feature = "inspector")]
                 if let Some(tree) = &mut self.view_tree {
                     self.inspector_panel.update(tree, &mut self.inspector);
+                }
+
+                #[cfg(feature = "profiler")]
+                if let (Some(renderer), Some(tree)) =
+                    (&self.renderer, &mut self.view_tree)
+                {
+                    self.profiler_panel
+                        .update(tree, renderer.compositor().profiler());
+                    if self.profiler_panel.is_visible() {
+                        self.activity.request_frame();
+                    }
                 }
 
                 // Reset engine timing after an idle period to avoid a burst

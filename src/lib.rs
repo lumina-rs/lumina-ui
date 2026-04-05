@@ -167,11 +167,15 @@ pub use overlay::{
     TooltipRegistration, UserDismissReason,
 };
 
-// Developer tools (visual inspector panel)
-#[cfg(feature = "inspector")]
+// Developer tools (visual inspector panel, performance profiler)
+#[cfg(any(feature = "inspector", feature = "profiler"))]
 pub mod tools;
 #[cfg(feature = "inspector")]
 pub use tools::{DockSide, InspectorPanel, PropertyEdit, ElementInfo};
+#[cfg(feature = "profiler")]
+pub use tools::ProfilerPanel;
+#[cfg(all(feature = "profiler", feature = "golden-tests"))]
+pub use tools::{FrameDetail, ProfileSnapshot, TimelineBar};
 
 // Extractable example scenes for headless smoke testing
 #[cfg(feature = "example-scenes")]

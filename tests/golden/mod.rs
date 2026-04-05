@@ -113,6 +113,7 @@ impl WidgetTestHarness {
             {
                 if let Some(icons) = lumina_ui::WidgetIcons::load_headless(&mut context, 16, 1.0) {
                     tracing::debug!("Golden test harness: widget icons loaded");
+                    lumina_ui::WidgetIcons::set_current(icons);
                     Box::new(FrostedTheme::new().with_widget_icons(icons))
                 } else {
                     tracing::warn!("Golden test harness: failed to load widget icons");

@@ -1,44 +1,29 @@
 //! Developer tools for lumina-ui applications.
 //!
-//! This module provides the **Tier 2 Visual Inspector** — an interactive panel
-//! built with lumina-ui widgets that extends lumina's core Inspector (Tier 1).
+//! This module provides:
 //!
-//! # Architecture
-//!
-//! ```text
-//! ┌─────────────────────────────────────────────────────┐
-//! │  InspectorPanel (lumina-ui)                          │
-//! │  Element tree, tabbed properties, search, editing    │
-//! └────────────────────────┬────────────────────────────┘
-//!                          │ reads
-//! ┌────────────────────────▼────────────────────────────┐
-//! │  Inspector (lumina core)                             │
-//! │  Canvas overlay, hover/select, InspectorData        │
-//! └─────────────────────────────────────────────────────┘
-//! ```
-//!
-//! The panel does **not** replace the core inspector — it wraps it, reading
-//! from [`WidgetSnapshot`](lumina::tools::WidgetSnapshot) for the tree view
-//! and [`InspectorData`](lumina::tools::InspectorData) for property display.
-//!
-//! # Quick Start
-//!
-//! ```ignore
-//! use lumina_ui::tools::InspectorPanel;
-//!
-//! let mut panel = InspectorPanel::new();
-//!
-//! // In your frame loop:
-//! panel.sync(&view_tree, &inspector);
-//!
-//! if let Some(panel_view) = panel.build_view() {
-//!     // Render the panel on top of your app
-//! }
-//! ```
+//! - **Visual Inspector** (`inspector` feature) — interactive element tree,
+//!   tabbed properties, search, and live editing
+//! - **Performance Profiler** (`profiler` feature) — frame timeline, CPU/GPU
+//!   breakdown, and resource gauges
 
+#[cfg(feature = "inspector")]
 mod element_tree;
+#[cfg(feature = "inspector")]
 mod inspector_panel;
+#[cfg(feature = "inspector")]
 mod property_panel;
 
+#[cfg(feature = "profiler")]
+mod profiler_panel;
+#[cfg(feature = "profiler")]
+mod profiler_sections;
+
+#[cfg(feature = "inspector")]
 pub use element_tree::ElementInfo;
+#[cfg(feature = "inspector")]
 pub use inspector_panel::{DockSide, InspectorPanel, PropertyEdit};
+#[cfg(feature = "profiler")]
+pub use profiler_panel::ProfilerPanel;
+#[cfg(all(feature = "profiler", feature = "golden-tests"))]
+pub use profiler_panel::{FrameDetail, ProfileSnapshot, TimelineBar};

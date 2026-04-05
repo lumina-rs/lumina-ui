@@ -790,6 +790,32 @@ const ALL_SVGS: &[(&str, &[u8])] = &[
     ("pin", PIN_SVG),
 ];
 
+// =============================================================================
+// Ambient WidgetIcons
+// =============================================================================
+
+use std::cell::Cell;
+
+thread_local! {
+    static AMBIENT_ICONS: Cell<Option<WidgetIcons>> = const { Cell::new(None) };
+}
+
+impl WidgetIcons {
+    /// Sets the ambient [`WidgetIcons`] for the current thread.
+    ///
+    /// Call this once after loading icons (typically in `on_setup`). Widgets
+    /// and dev tools can then retrieve the icons via [`WidgetIcons::current()`]
+    /// without needing them passed explicitly.
+    pub fn set_current(icons: WidgetIcons) {
+        AMBIENT_ICONS.with(|cell| cell.set(Some(icons)));
+    }
+
+    /// Returns the ambient [`WidgetIcons`], if set via [`set_current()`](Self::set_current).
+    pub fn current() -> Option<WidgetIcons> {
+        AMBIENT_ICONS.with(|cell| cell.get())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

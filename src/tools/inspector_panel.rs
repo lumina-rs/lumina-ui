@@ -33,9 +33,10 @@ use lumina::{
     StyleOverride, Transition, View, ViewId, ViewTree,
 };
 
+use crate::icons::WidgetIcons;
 use crate::layout::{label, spacer, vstack};
 use crate::theme::{Theme, ThemeContext};
-use crate::widgets::{scroll_view, text_input, tree_view, ScrollController, TextFieldState};
+use crate::widgets::{icon, scroll_view, text_input, tree_view, IconSource, ScrollController, TextFieldState};
 
 use super::element_tree::{filter_nodes, render_element_node, snapshot_to_nodes};
 use super::property_panel::{default_expanded_sections, property_tabs, PropertyColors};
@@ -785,10 +786,6 @@ impl InspectorPanel {
                     }),
                 // Close button
                 View::new()
-                    .text("\u{00D7}") // ×
-                    .font_size(16.0)
-                    .text_color(colors.close_color)
-                    .text_centered()
                     .style(
                         Style::new()
                             .width(24.0)
@@ -807,6 +804,7 @@ impl InspectorPanel {
                             .background(Color::rgba(255, 60, 60, 50)),
                     )
                     .transition(Transition::SNAPPY)
+                    .children([close_icon_view(colors.close_color)])
                     .on_click(move || {
                         visible.set(false);
                     }),
@@ -1022,6 +1020,19 @@ impl Default for InspectorPanel {
     fn default() -> Self {
         Self::new()
     }
+}
+
+// =============================================================================
+// Icon helpers
+// =============================================================================
+
+/// Builds a close icon view, preferring SVG texture when ambient icons are loaded.
+fn close_icon_view(color: Color) -> View {
+    let source = match WidgetIcons::current() {
+        Some(icons) => IconSource::Texture(icons.close),
+        None => IconSource::glyph('\u{00D7}'), // × fallback
+    };
+    icon(source).size(12.0).color(color).build()
 }
 
 // =============================================================================

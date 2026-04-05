@@ -11,9 +11,10 @@ use std::collections::HashSet;
 use lumina::tools::{A11yInspectorData, InspectorData, TextInspectorData};
 use lumina::{AlignItems, Color, Signal, Style, StyleOverride, Transition, View};
 
+use crate::icons::WidgetIcons;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::Theme;
-use crate::widgets::{tabs, ScrollController};
+use crate::widgets::{icon, tabs, IconSource, ScrollController};
 
 // =============================================================================
 // PropertyColors
@@ -491,7 +492,6 @@ fn collapsible_section(
     children: Vec<View>,
 ) -> View {
     let is_expanded = expanded_set.get().contains(title);
-    let arrow = if is_expanded { "\u{25BC}" } else { "\u{25B6}" }; // ▼ / ▶
 
     let mut items: Vec<View> = vec![
         // Section header (clickable)
@@ -515,10 +515,7 @@ fn collapsible_section(
             )
             .transition(Transition::SNAPPY)
             .children([
-                label(arrow)
-                    .font_size(8.0)
-                    .color(colors.section_text)
-                    .build(),
+                disclosure_icon_view(is_expanded, colors.section_text),
                 label(title)
                     .font_size(11.0)
                     .color(colors.section_text)
@@ -578,6 +575,27 @@ fn prop_row(name: &str, value: &str, colors: &PropertyColors) -> View {
                 .color(colors.text_value)
                 .build(),
         ])
+}
+
+/// Builds a disclosure icon (▶ or ▼) for collapsible sections.
+fn disclosure_icon_view(expanded: bool, color: Color) -> View {
+    let source = match WidgetIcons::current() {
+        Some(icons) => {
+            if expanded {
+                IconSource::Texture(icons.disclosure_down)
+            } else {
+                IconSource::Texture(icons.disclosure_right)
+            }
+        }
+        None => {
+            if expanded {
+                IconSource::glyph('\u{25BC}') // ▼
+            } else {
+                IconSource::glyph('\u{25B6}') // ▶
+            }
+        }
+    };
+    icon(source).size(10.0).color(color).build()
 }
 
 /// Property row with a color swatch next to the value.
