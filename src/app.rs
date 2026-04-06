@@ -1259,10 +1259,16 @@ impl winit::application::ApplicationHandler for RunnerState {
                     f();
                 }
 
+                #[cfg(feature = "profiler")]
+                let rebuild_start = Instant::now();
+
                 if self.needs_rebuild.get() {
                     self.needs_rebuild.set(false);
                     self.apply_pending_view();
                 }
+
+                #[cfg(feature = "profiler")]
+                let rebuild_dur = rebuild_start.elapsed();
 
                 #[cfg(feature = "inspector")]
                 if let Some(tree) = &mut self.view_tree {
@@ -1287,6 +1293,9 @@ impl winit::application::ApplicationHandler for RunnerState {
                 }
 
                 // Tick animations and user callbacks
+                #[cfg(feature = "profiler")]
+                let tick_start = Instant::now();
+
                 if let (Some(renderer), Some(tree)) =
                     (&mut self.renderer, &mut self.view_tree)
                 {
@@ -1314,6 +1323,9 @@ impl winit::application::ApplicationHandler for RunnerState {
                     }
                 }
 
+                #[cfg(feature = "profiler")]
+                let tick_dur = tick_start.elapsed();
+
                 // Per-frame callbacks (read-only ViewTree access, e.g. drag position)
                 if let Some(tree) = &self.view_tree {
                     for f in &mut self.frame_fns {
@@ -1328,16 +1340,22 @@ impl winit::application::ApplicationHandler for RunnerState {
                     return;
                 }
 
-                // Configure surface if a resize is pending. Done here (not
-                // post-present) so configure and get_current_texture are
-                // back-to-back, giving the best chance they match.
-                // rendering=true blocks re-entrant frame_did_change redraws.
+                // Apply pending resize: configure surface, rebuild view,
+                // clear scene cache. All done here so dimensions are
+                // consistent. rendering=true blocks re-entrant redraws
+                // from macOS frame_did_change during surface.configure().
                 if let Some((w, h)) = self.pending_resize.take() {
                     self.rendering = true;
                     if let Some(renderer) = &mut self.renderer {
                         renderer.resize(w, h);
                     }
                     self.rendering = false;
+                    if let Some(tree) = &mut self.view_tree {
+                        tree.clear_scene_cache();
+                    }
+                    self.create_build_effect();
+                    self.apply_pending_view();
+                    self.needs_rebuild.set(false);
                 }
 
                 let Some(renderer) = &mut self.renderer else {
@@ -1348,6 +1366,9 @@ impl winit::application::ApplicationHandler for RunnerState {
                 };
 
                 // Layout (resolves overlays, measures text)
+                #[cfg(feature = "profiler")]
+                let layout_start = Instant::now();
+
                 let (w, h) = renderer.size();
                 if let Err(e) = renderer.layout_view_tree(tree, w, h) {
                     eprintln!("Layout error: {e}");
@@ -1359,6 +1380,20 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // After-layout callbacks (content size queries, scroll offsets)
                 for f in &mut self.after_layout_fns {
                     f(tree);
+                }
+
+                #[cfg(feature = "profiler")]
+                let layout_dur = layout_start.elapsed();
+
+                // Record app-level phase timings into the profiler's span
+                // collector. These are drained alongside compositor spans
+                // when end_frame() runs inside present().
+                #[cfg(feature = "profiler")]
+                {
+                    let profiler = renderer.compositor().profiler();
+                    profiler.record_phase("app:rebuild", rebuild_dur);
+                    profiler.record_phase("app:tick", tick_dur);
+                    profiler.record_phase("app:layout", layout_dur);
                 }
 
                 // Render
