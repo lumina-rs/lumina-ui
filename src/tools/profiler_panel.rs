@@ -297,7 +297,9 @@ impl ProfilerPanel {
                 pivot: None,
                 force_rtt: false,
             });
-            tree.set_overlay(OverlayLayer::new(OVERLAY_KEY, overlay_tree));
+            tree.set_overlay(
+                OverlayLayer::new(OVERLAY_KEY, overlay_tree).z_index(1000),
+            );
         }
     }
 
