@@ -36,7 +36,7 @@ use lumina::{
 use crate::icons::WidgetIcons;
 use crate::layout::{label, spacer, vstack};
 use crate::theme::{Theme, ThemeContext};
-use crate::widgets::{icon, scroll_view, text_input, tree_view, IconSource, ScrollController, TextFieldState};
+use crate::widgets::{icon, scroll_view, text_input, tree_view, IconSource, ScrollController, ScrollState, TextFieldState};
 
 use super::element_tree::{filter_nodes, render_element_node, snapshot_to_nodes};
 use super::property_panel::{default_expanded_sections, property_tabs, PropertyColors};
@@ -168,6 +168,7 @@ pub struct InspectorPanel {
     search_query: TextFieldState,
 
     // ── Scroll Controllers ──────────────────────────────────────────────
+    tree_scroll: Signal<ScrollState>,
     property_scroll: ScrollController,
 
     // ── Inspector Sync ────────────────────────────────────────────────
@@ -212,6 +213,7 @@ impl InspectorPanel {
             expanded_sections: Signal::new(default_expanded_sections()),
             search_query: TextFieldState::new(""),
 
+            tree_scroll: Signal::new(ScrollState::new()),
             property_scroll: ScrollController::new(300.0, 800.0),
 
             last_synced_selection: None,
@@ -335,7 +337,24 @@ impl InspectorPanel {
 
         // 7. Update or create the panel overlay
         if let Some(overlay_tree) = tree.overlay_mut(OVERLAY_KEY) {
+            // Read layout-measured bounds from the previous frame to update
+            // the tree scroll state (content_size vs viewport_size).
+            if let (Some(content_size), Some((_, viewport_rect))) = (
+                overlay_tree.content_size_by_key("scroll-viewport"),
+                overlay_tree.view_by_key("scroll-viewport"),
+            ) {
+                let mut state = self.tree_scroll.get();
+                state.set_vertical_bounds(content_size.1, viewport_rect.height);
+                self.tree_scroll.set(state);
+            }
+
             let _ = overlay_tree.set_root(overlay_view);
+
+            // Apply scroll offset after set_root so the new "scroll-content"
+            // key exists in the rebuilt view tree.
+            let offset = self.tree_scroll.get().offset();
+            crate::widgets::apply_scroll_offset(overlay_tree, offset);
+
             overlay_tree.set_transform(lumina::RenderTransform {
                 offset: (offset_x, 0.0),
                 scale: 1.0,
@@ -886,19 +905,14 @@ impl InspectorPanel {
 
         let tree = builder.build();
 
-        let mut sv = scroll_view(tree);
+        let mut sv = scroll_view(tree)
+            .fill()
+            .scroll(&self.tree_scroll);
         if self.dark_mode {
             sv = sv.dark();
         }
 
-        View::new()
-            .style(
-                Style::new()
-                    .flex_grow(1.0)
-                    .flex_shrink(1.0)
-                    .min_height(80.0),
-            )
-            .children([sv.build()])
+        sv.build()
     }
 
     fn build_divider(colors: &InspectorColors) -> View {

@@ -85,6 +85,10 @@ pub struct ScrollViewBuilder {
     external_bounds: bool,
     /// Optional event filter applied to the scroll viewport.
     event_filter: Option<Box<dyn for<'a> Fn(&Event<'a>) -> FilterResult>>,
+    /// When true, the viewport uses flex_grow/flex_shrink to fill available
+    /// parent space instead of a fixed pixel height. The scroll view must be
+    /// inside a flex container for this to take effect.
+    fill: bool,
 }
 
 impl ScrollViewBuilder {
@@ -107,6 +111,7 @@ impl ScrollViewBuilder {
             key_prefix: None,
             external_bounds: false,
             event_filter: None,
+            fill: false,
         }
     }
 
@@ -205,6 +210,19 @@ impl ScrollViewBuilder {
     /// from processing the event.
     pub fn event_filter<F: for<'a> Fn(&Event<'a>) -> FilterResult + 'static>(mut self, filter: F) -> Self {
         self.event_filter = Some(Box::new(filter));
+        self
+    }
+
+    /// Makes the scroll view fill available space in its parent flex container
+    /// instead of using a fixed viewport height. The parent must constrain
+    /// height (via fixed size, flex layout, or `min_height`) or the scroll
+    /// view will collapse.
+    ///
+    /// Implies `external_bounds` — the caller must set scroll bounds after
+    /// layout since viewport and content sizes are unknown at build time.
+    pub fn fill(mut self) -> Self {
+        self.fill = true;
+        self.external_bounds = true;
         self
     }
 
@@ -347,27 +365,48 @@ impl ScrollViewBuilder {
         // Uses Overflow::Scroll so Taffy tracks content_size (enabling
         // auto-measured scroll bounds via content_size_by_key) and the
         // compositor caches scroll content to an RTT for efficient blitting.
+        let fill = self.fill;
         let outer_style = match axis {
-            ScrollAxis::Vertical => Style::new()
-                .height(viewport_height)
-                .width_percent(100.0)
-                .min_width(0.0)
-                .overflow(Overflow::Scroll)
-                .position(Position::Relative)
-                .align(AlignItems::Start),
-            ScrollAxis::Horizontal => Style::new()
-                .width(viewport_width)
-                .height_percent(100.0)
-                .min_height(0.0)
-                .overflow(Overflow::Scroll)
-                .position(Position::Relative)
-                .align(AlignItems::Start),
-            ScrollAxis::Both => Style::new()
-                .width(viewport_width)
-                .height(viewport_height)
-                .overflow(Overflow::Scroll)
-                .position(Position::Relative)
-                .align(AlignItems::Start),
+            ScrollAxis::Vertical => {
+                let mut s = Style::new()
+                    .width_percent(100.0)
+                    .min_width(0.0)
+                    .overflow(Overflow::Scroll)
+                    .position(Position::Relative)
+                    .align(AlignItems::Start);
+                if fill {
+                    s = s.flex_grow(1.0).flex_shrink(1.0).min_height(0.0);
+                } else {
+                    s = s.height(viewport_height);
+                }
+                s
+            }
+            ScrollAxis::Horizontal => {
+                let mut s = Style::new()
+                    .height_percent(100.0)
+                    .min_height(0.0)
+                    .overflow(Overflow::Scroll)
+                    .position(Position::Relative)
+                    .align(AlignItems::Start);
+                if fill {
+                    s = s.flex_grow(1.0).flex_shrink(1.0).min_width(0.0);
+                } else {
+                    s = s.width(viewport_width);
+                }
+                s
+            }
+            ScrollAxis::Both => {
+                let mut s = Style::new()
+                    .overflow(Overflow::Scroll)
+                    .position(Position::Relative)
+                    .align(AlignItems::Start);
+                if fill {
+                    s = s.flex_grow(1.0).flex_shrink(1.0).min_width(0.0).min_height(0.0);
+                } else {
+                    s = s.width(viewport_width).height(viewport_height);
+                }
+                s
+            }
         };
 
         let mut outer = View::new()
@@ -658,18 +697,37 @@ impl ScrollViewBuilder {
 
                 // Container size based on axis
                 let container_style = match axis {
-                    ScrollAxis::Vertical => Style::new()
-                        .width_percent(100.0)
-                        .height(viewport_height)
-                        .position(Position::Relative),
-                    ScrollAxis::Horizontal => Style::new()
-                        .width(viewport_width)
-                        .height_percent(100.0)
-                        .position(Position::Relative),
-                    ScrollAxis::Both => Style::new()
-                        .width(viewport_width)
-                        .height(viewport_height)
-                        .position(Position::Relative),
+                    ScrollAxis::Vertical => {
+                        let mut s = Style::new()
+                            .width_percent(100.0)
+                            .position(Position::Relative);
+                        if fill {
+                            s = s.flex_grow(1.0).flex_shrink(1.0).min_height(0.0);
+                        } else {
+                            s = s.height(viewport_height);
+                        }
+                        s
+                    }
+                    ScrollAxis::Horizontal => {
+                        let mut s = Style::new()
+                            .height_percent(100.0)
+                            .position(Position::Relative);
+                        if fill {
+                            s = s.flex_grow(1.0).flex_shrink(1.0).min_width(0.0);
+                        } else {
+                            s = s.width(viewport_width);
+                        }
+                        s
+                    }
+                    ScrollAxis::Both => {
+                        let mut s = Style::new().position(Position::Relative);
+                        if fill {
+                            s = s.flex_grow(1.0).flex_shrink(1.0).min_width(0.0).min_height(0.0);
+                        } else {
+                            s = s.width(viewport_width).height(viewport_height);
+                        }
+                        s
+                    }
                 };
 
                 outer = View::new()
