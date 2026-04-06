@@ -14,7 +14,7 @@ use lumina::{AlignItems, Color, Signal, Style, StyleOverride, Transition, View};
 use crate::icons::WidgetIcons;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::Theme;
-use crate::widgets::{icon, tabs, IconSource, ScrollController};
+use crate::widgets::{icon, scroll_view, tabs, IconSource, ScrollController};
 
 // =============================================================================
 // PropertyColors
@@ -31,6 +31,9 @@ pub(crate) struct PropertyColors {
     pub(crate) margin_color: Color,
     pub(crate) padding_color: Color,
     pub(crate) content_color: Color,
+    /// Labels and values rendered on top of box model diagram backgrounds.
+    pub(crate) box_model_label: Color,
+    pub(crate) box_model_value: Color,
     pub(crate) section_text: Color,
     pub(crate) swatch_border: Color,
     pub(crate) placeholder_color: Color,
@@ -41,14 +44,16 @@ impl PropertyColors {
     pub(crate) fn from_theme(theme: &dyn Theme) -> Self {
         let c = theme.colors();
         Self {
-            section_header_bg: c.hover_overlay,
+            section_header_bg: c.surface_elevated,
             text_primary: c.text,
             text_secondary: c.text_secondary,
             text_value: c.primary,
-            margin_color: Color::rgba(245, 165, 65, 50),
-            padding_color: Color::rgba(100, 200, 120, 50),
-            content_color: Color::rgba(80, 140, 255, 60),
-            section_text: c.text_tertiary,
+            margin_color: Color::rgba(245, 165, 65, 120),
+            padding_color: Color::rgba(100, 200, 120, 120),
+            content_color: Color::rgba(80, 140, 255, 130),
+            box_model_label: Color::rgba(255, 255, 255, 180),
+            box_model_value: Color::rgba(255, 255, 255, 220),
+            section_text: c.text_secondary,
             swatch_border: c.border,
             placeholder_color: c.text_secondary,
             empty_color: c.text_secondary,
@@ -78,7 +83,7 @@ pub(crate) fn property_tabs(
     data: &InspectorData,
     active_tab: &Signal<usize>,
     expanded_sections: &Signal<HashSet<&'static str>>,
-    _scroll: &ScrollController,
+    scroll: &ScrollController,
     colors: &PropertyColors,
     dark_mode: bool,
 ) -> View {
@@ -97,20 +102,28 @@ pub(crate) fn property_tabs(
     }
     let tab_bar = tab_builder.build();
 
+    let content = View::new()
+        .style(
+            Style::new()
+                .column()
+                .width_percent(100.0)
+                .padding_edges(4.0, 8.0, 8.0, 8.0)
+                .gap(2.0),
+        )
+        .children([tab_content]);
+
+    let mut sv = scroll_view(content)
+        .fill()
+        .controller(scroll);
+    if dark_mode {
+        sv = sv.dark();
+    }
+
     View::new()
-        .style(Style::new().column().flex_grow(1.0))
+        .style(Style::new().column().flex_grow(1.0).flex_shrink(1.0).min_height(0.0))
         .children([
             tab_bar,
-            // Tab content (scrollable)
-            View::new()
-                .style(
-                    Style::new()
-                        .column()
-                        .flex_grow(1.0)
-                        .padding_edges(4.0, 8.0, 8.0, 8.0)
-                        .gap(2.0),
-                )
-                .children([tab_content]),
+            sv.build(),
         ])
 }
 
@@ -441,12 +454,12 @@ fn box_level(
             hstack([
                 label(name)
                     .font_size(9.0)
-                    .color(colors.text_secondary)
+                    .color(colors.box_model_label)
                     .build(),
                 spacer().build(),
                 label(&fmt_num(top))
                     .font_size(10.0)
-                    .color(colors.text_value)
+                    .color(colors.box_model_value)
                     .build(),
             ])
             .gap(4.0)
@@ -455,14 +468,14 @@ fn box_level(
             hstack([
                 label(&fmt_num(left))
                     .font_size(10.0)
-                    .color(colors.text_value)
+                    .color(colors.box_model_value)
                     .build(),
                 View::new()
                     .style(Style::new().flex_grow(1.0))
                     .children([inner]),
                 label(&fmt_num(right))
                     .font_size(10.0)
-                    .color(colors.text_value)
+                    .color(colors.box_model_value)
                     .build(),
             ])
             .gap(4.0)
@@ -474,7 +487,7 @@ fn box_level(
                 .children([
                     label(&fmt_num(bottom))
                         .font_size(10.0)
-                        .color(colors.text_value)
+                        .color(colors.box_model_value)
                         .build(),
                 ]),
         ])

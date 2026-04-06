@@ -449,7 +449,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             &self.pool,
         );
 
-        let container_style = Style::new().column();
+        let container_style = Style::new().column().width_percent(100.0);
 
         #[cfg(feature = "a11y")]
         let container = View::new()

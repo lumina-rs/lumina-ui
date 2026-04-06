@@ -207,7 +207,6 @@ pub struct ProfilerPanel {
     // ── Widget State ────────────────────────────────────────────────────
     selected_frame: Signal<Option<usize>>,
     expanded_sections: Signal<HashSet<&'static str>>,
-    #[allow(dead_code)]
     content_scroll: ScrollController,
 
     // ── Profiler Data (refreshed each frame) ────────────────────────────
@@ -233,7 +232,7 @@ impl ProfilerPanel {
 
             selected_frame: Signal::new(None),
             expanded_sections: Signal::new(default_expanded_sections()),
-            content_scroll: ScrollController::new(400.0, 800.0),
+            content_scroll: ScrollController::new(400.0, 800.0).key_prefix("profiler"),
 
             snapshot: None,
         }
@@ -281,7 +280,12 @@ impl ProfilerPanel {
 
         // Update or create the overlay
         if let Some(overlay_tree) = tree.overlay_mut(OVERLAY_KEY) {
+            self.content_scroll.update_bounds(overlay_tree);
             let _ = overlay_tree.set_root(overlay_view);
+            let offset = self.content_scroll.offset();
+            overlay_tree.set_scroll_offset_by_key(
+                "profiler-scroll-content", 0.0, -offset,
+            );
             overlay_tree.set_transform(lumina::RenderTransform {
                 offset: (offset_x, 0.0),
                 scale: 1.0,
@@ -401,7 +405,13 @@ impl ProfilerPanel {
 
         // Scrollable detail content
         let detail_content = self.build_detail_content(snapshot, &colors);
-        panel_children.push(detail_content);
+        let mut sv = crate::widgets::scroll_view(detail_content)
+            .fill()
+            .controller(&self.content_scroll);
+        if self.dark_mode {
+            sv = sv.dark();
+        }
+        panel_children.push(sv.build());
 
         // Resize handle
         panel_children.push(self.build_resize_handle(&colors));
@@ -568,10 +578,9 @@ impl ProfilerPanel {
             .style(
                 Style::new()
                     .column()
-                    .flex_grow(1.0)
+                    .width_percent(100.0)
                     .padding_edges(8.0, 8.0, 16.0, 8.0) // md sides, lg bottom
-                    .gap(8.0) // md between sections
-                    .overflow(Overflow::Hidden),
+                    .gap(8.0), // md between sections
             )
             .children(sections)
     }

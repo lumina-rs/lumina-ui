@@ -36,7 +36,7 @@ use lumina::{
 use crate::icons::WidgetIcons;
 use crate::layout::{label, spacer, vstack};
 use crate::theme::{Theme, ThemeContext};
-use crate::widgets::{icon, scroll_view, text_input, tree_view, IconSource, ScrollController, ScrollState, TextFieldState};
+use crate::widgets::{icon, scroll_view, split_view, text_input, tree_view, IconSource, ScrollController, ScrollState, TextFieldState};
 
 use super::element_tree::{filter_nodes, render_element_node, snapshot_to_nodes};
 use super::property_panel::{default_expanded_sections, property_tabs, PropertyColors};
@@ -170,6 +170,10 @@ pub struct InspectorPanel {
     // ── Scroll Controllers ──────────────────────────────────────────────
     tree_scroll: Signal<ScrollState>,
     property_scroll: ScrollController,
+    /// Split ratio between tree view and property panel (0.0–1.0).
+    split_ratio: Signal<f32>,
+    /// Last active property tab index, for resetting scroll on tab switch.
+    last_property_tab: usize,
 
     // ── Inspector Sync ────────────────────────────────────────────────
     /// Last selection we pushed to Inspector, to avoid ping-pong.
@@ -214,7 +218,9 @@ impl InspectorPanel {
             search_query: TextFieldState::new(""),
 
             tree_scroll: Signal::new(ScrollState::new()),
-            property_scroll: ScrollController::new(300.0, 800.0),
+            property_scroll: ScrollController::new(300.0, 800.0).key_prefix("props"),
+            split_ratio: Signal::new(0.5),
+            last_property_tab: 0,
 
             last_synced_selection: None,
             hovered_node: None,
@@ -323,7 +329,14 @@ impl InspectorPanel {
             tree.remove_overlay(HIGHLIGHT_KEY);
         }
 
-        // 5. Build the panel view
+        // 5. Reset property scroll when tab changes
+        let current_tab = self.active_tab.get();
+        if current_tab != self.last_property_tab {
+            self.last_property_tab = current_tab;
+            self.property_scroll.set_offset(0.0);
+        }
+
+        // 6. Build the panel view
         let Some(overlay_view) = self.build_overlay_view() else {
             return;
         };
@@ -340,20 +353,28 @@ impl InspectorPanel {
             // Read layout-measured bounds from the previous frame to update
             // the tree scroll state (content_size vs viewport_size).
             if let (Some(content_size), Some((_, viewport_rect))) = (
-                overlay_tree.content_size_by_key("scroll-viewport"),
-                overlay_tree.view_by_key("scroll-viewport"),
+                overlay_tree.content_size_by_key("tree-scroll-viewport"),
+                overlay_tree.view_by_key("tree-scroll-viewport"),
             ) {
                 let mut state = self.tree_scroll.get();
                 state.set_vertical_bounds(content_size.1, viewport_rect.height);
                 self.tree_scroll.set(state);
             }
 
+            // Update property scroll bounds from layout
+            self.property_scroll.update_bounds(overlay_tree);
+
             let _ = overlay_tree.set_root(overlay_view);
 
-            // Apply scroll offset after set_root so the new "scroll-content"
-            // key exists in the rebuilt view tree.
-            let offset = self.tree_scroll.get().offset();
-            crate::widgets::apply_scroll_offset(overlay_tree, offset);
+            // Apply scroll offsets after set_root so the keyed views exist.
+            let tree_offset = self.tree_scroll.get().offset();
+            overlay_tree.set_scroll_offset_by_key(
+                "tree-scroll-content", 0.0, -tree_offset,
+            );
+            let prop_offset = self.property_scroll.offset();
+            overlay_tree.set_scroll_offset_by_key(
+                "props-scroll-content", 0.0, -prop_offset,
+            );
 
             overlay_tree.set_transform(lumina::RenderTransform {
                 offset: (offset_x, 0.0),
@@ -707,12 +728,21 @@ impl InspectorPanel {
 
         let right_docked = self.dock_side == DockSide::Right;
 
+        let tree_pane = self.build_tree(snapshot, &colors);
+        let props_pane = self.build_properties(&prop_colors);
+
+        let mut sv = split_view(tree_pane, props_pane)
+            .vertical()
+            .ratio(&self.split_ratio)
+            .min_size(60.0);
+        if self.dark_mode {
+            sv = sv.dark();
+        }
+
         let mut panel_children: Vec<View> = vec![
             self.build_header(&colors),
             self.build_search(),
-            self.build_tree(snapshot, &colors),
-            Self::build_divider(&colors),
-            self.build_properties(&prop_colors),
+            sv.build(),
         ];
 
         panel_children.push(self.build_resize_handle(&colors));
@@ -903,20 +933,15 @@ impl InspectorPanel {
             builder = builder.dark();
         }
 
-        let tree = builder.build();
-
-        let mut sv = scroll_view(tree)
+        let mut sv = scroll_view(builder.build())
             .fill()
-            .scroll(&self.tree_scroll);
+            .scroll(&self.tree_scroll)
+            .key_prefix("tree");
         if self.dark_mode {
             sv = sv.dark();
         }
 
         sv.build()
-    }
-
-    fn build_divider(colors: &InspectorColors) -> View {
-        View::new().style(Style::new().height(1.0).background(colors.divider))
     }
 
     fn build_properties(&self, colors: &PropertyColors) -> View {
