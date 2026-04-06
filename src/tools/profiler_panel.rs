@@ -608,14 +608,14 @@ impl ProfilerPanel {
                 let viewport_width = viewport_width.clone();
                 move |e: &lumina::PointerEvent| {
                     if e.buttons_down & 1 != 0 {
-                        let offset = e.local_x - e.view_width / 2.0;
-                        // Left-docked: dragging right (positive) = wider
-                        // Right-docked: dragging left (negative) = wider
-                        let delta = if left_docked { offset } else { -offset };
-                        let max_w = viewport_width.get() * MAX_WIDTH_FRACTION;
-                        width.update(|w| {
-                            *w = (*w + delta).clamp(MIN_WIDTH, max_w);
-                        });
+                        let vw = viewport_width.get();
+                        let max_w = vw * MAX_WIDTH_FRACTION;
+                        let desired = if left_docked {
+                            e.x
+                        } else {
+                            vw - e.x
+                        };
+                        width.set(desired.clamp(MIN_WIDTH, max_w));
                     }
                     lumina::EventResult::Propagate
                 }

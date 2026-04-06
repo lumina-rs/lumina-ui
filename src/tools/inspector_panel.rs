@@ -974,17 +974,17 @@ impl InspectorPanel {
                 let viewport_width = viewport_width.clone();
                 move |e: &lumina::PointerEvent| {
                     if e.buttons_down & 1 != 0 {
-                        // local_x is relative to the 6px handle. The offset from
-                        // center tells us how far the pointer is from where the
-                        // handle edge "wants" to be. Convert to width delta.
-                        let offset = e.local_x - e.view_width / 2.0;
-                        // Right-docked: dragging left (negative offset) = wider
-                        // Left-docked: dragging right (positive offset) = wider
-                        let delta = if right_docked { -offset } else { offset };
-                        let max_w = viewport_width.get() * MAX_WIDTH_FRACTION;
-                        width.update(|w| {
-                            *w = (*w + delta).clamp(MIN_WIDTH, max_w);
-                        });
+                        // Compute desired width from absolute cursor position.
+                        // Using local_x deltas creates a feedback loop because
+                        // each width change moves the handle, shifting local_x.
+                        let vw = viewport_width.get();
+                        let max_w = vw * MAX_WIDTH_FRACTION;
+                        let desired = if right_docked {
+                            vw - e.x
+                        } else {
+                            e.x
+                        };
+                        width.set(desired.clamp(MIN_WIDTH, max_w));
                     }
                     lumina::EventResult::Propagate
                 }
