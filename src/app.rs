@@ -1397,8 +1397,27 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                     // Drain sub-phase measurements recorded by build closures
                     // via the thread-local accumulator.
-                    for (label, dur) in crate::drain_build_phases() {
+                    let build_phases = crate::drain_build_phases();
+                    for &(label, dur) in &build_phases {
                         profiler.record_phase(label, dur);
+                    }
+
+                    // Log all phases on rebuild frames (rebuild_dur > 0 means
+                    // the build closure ran this frame).
+                    if rebuild_dur.as_micros() > 0 {
+                        tracing::info!(
+                            rebuild_us = rebuild_dur.as_micros() as u64,
+                            tick_us = tick_dur.as_micros() as u64,
+                            layout_us = layout_dur.as_micros() as u64,
+                            "rebuild frame"
+                        );
+                        for (label, dur) in &build_phases {
+                            tracing::info!(
+                                phase = label,
+                                us = dur.as_micros() as u64,
+                                "  build phase"
+                            );
+                        }
                     }
                 }
 
