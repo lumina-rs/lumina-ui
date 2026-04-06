@@ -1394,6 +1394,12 @@ impl winit::application::ApplicationHandler for RunnerState {
                     profiler.record_phase("app:rebuild", rebuild_dur);
                     profiler.record_phase("app:tick", tick_dur);
                     profiler.record_phase("app:layout", layout_dur);
+
+                    // Drain sub-phase measurements recorded by build closures
+                    // via the thread-local accumulator.
+                    for (label, dur) in crate::drain_build_phases() {
+                        profiler.record_phase(label, dur);
+                    }
                 }
 
                 // Render

@@ -682,7 +682,30 @@ pub(super) fn disclosure_icon(expanded: bool, color: Color) -> View {
 }
 
 /// Formats microseconds as a human-readable time string.
+/// Quantize a microsecond timing value to reduce unique formatted strings.
+///
+/// Without quantization, sub-microsecond jitter produces a different string
+/// every frame (e.g. "2.46ms" → "2.47ms"), each of which misses the text
+/// measurement cache. Snapping to discrete steps keeps strings stable across
+/// frames while preserving meaningful precision.
+fn quantize_us(us: f64) -> f64 {
+    if us >= 10_000.0 {
+        // >= 10ms: nearest 100μs (0.1ms)
+        (us / 100.0).round() * 100.0
+    } else if us >= 1000.0 {
+        // 1ms–10ms: nearest 50μs (0.05ms)
+        (us / 50.0).round() * 50.0
+    } else if us >= 100.0 {
+        // 100μs–1ms: nearest 10μs
+        (us / 10.0).round() * 10.0
+    } else {
+        // < 100μs: nearest 5μs
+        (us / 5.0).round() * 5.0
+    }
+}
+
 pub(super) fn format_time(us: f64) -> String {
+    let us = quantize_us(us);
     if us >= 1000.0 {
         format!("{:.2}ms", us / 1000.0)
     } else {
@@ -822,6 +845,27 @@ mod tests {
     #[test]
     fn format_time_boundary() {
         assert_eq!(format_time(1000.0), "1.00ms");
+    }
+
+    #[test]
+    fn quantize_snaps_to_discrete_steps() {
+        // < 100μs: nearest 5μs
+        assert_eq!(quantize_us(57.3), 55.0);
+        assert_eq!(quantize_us(58.0), 60.0);
+        // 100μs–1ms: nearest 10μs
+        assert_eq!(quantize_us(376.0), 380.0);
+        // 1ms–10ms: nearest 50μs
+        assert_eq!(quantize_us(2460.0), 2450.0);
+        assert_eq!(quantize_us(2480.0), 2500.0);
+        // >= 10ms: nearest 100μs
+        assert_eq!(quantize_us(10_340.0), 10_300.0);
+    }
+
+    #[test]
+    fn quantize_stabilizes_format_output() {
+        // Jittering values that would produce different strings without quantization
+        // now produce the same string.
+        assert_eq!(format_time(2460.0), format_time(2470.0)); // both snap to 2450 or 2500
     }
 
     #[test]

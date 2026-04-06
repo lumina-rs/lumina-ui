@@ -251,6 +251,48 @@ pub fn text_hit_test(key: &str, window_x: f32, window_y: f32) -> Option<usize> {
 }
 
 // ---------------------------------------------------------------------------
+// Build Phase Profiling (thread-local accumulator)
+// ---------------------------------------------------------------------------
+
+#[cfg(feature = "profiler")]
+thread_local! {
+    static BUILD_PHASES: RefCell<Vec<(&'static str, std::time::Duration)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Records a named phase duration from inside a build closure.
+///
+/// Build closures run inside an `Effect` and don't have access to the
+/// renderer's profiler. This pushes the measurement into a thread-local
+/// accumulator that the app runner drains after `apply_pending_view()` and
+/// feeds into the profiler's span collector.
+///
+/// Labels must be `&'static str` to match the profiler's zero-allocation API.
+///
+/// # Example
+///
+/// ```ignore
+/// let start = web_time::Instant::now();
+/// let content = self.render_node(root, theme);
+/// lumina_ui::record_build_phase("canvas:render_tree", start.elapsed());
+/// ```
+#[cfg(feature = "profiler")]
+pub fn record_build_phase(label: &'static str, duration: std::time::Duration) {
+    BUILD_PHASES.with(|phases| {
+        phases.borrow_mut().push((label, duration));
+    });
+}
+
+/// Drains all recorded build phases.
+///
+/// Called by the app runner after `apply_pending_view()`. Returns the
+/// accumulated phases so they can be fed to
+/// `profiler.record_phase(label, duration)`.
+#[cfg(feature = "profiler")]
+pub fn drain_build_phases() -> Vec<(&'static str, std::time::Duration)> {
+    BUILD_PHASES.with(|phases| phases.borrow_mut().drain(..).collect())
+}
+
+// ---------------------------------------------------------------------------
 // Post-build animation sync callbacks
 // ---------------------------------------------------------------------------
 
