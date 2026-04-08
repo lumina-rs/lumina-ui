@@ -1374,6 +1374,12 @@ impl winit::application::ApplicationHandler for RunnerState {
                     eprintln!("Layout error: {e}");
                 }
 
+                // Drain post-build callbacks registered during overlay content
+                // builds (e.g. toggle knob animation sync). The main-tree callbacks
+                // are drained in apply_pending_view(); overlay content is built by
+                // the resolver inside layout_view_tree, so a second drain is needed.
+                crate::run_post_build(renderer.interaction_state_mut());
+
                 // Update auto-scroll viewport height from actual window size
                 self.scroll_viewport_height.set(h);
 
