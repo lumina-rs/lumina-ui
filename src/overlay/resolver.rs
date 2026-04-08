@@ -505,6 +505,15 @@ impl OverlayResolver for StandardResolver {
         // and we have impl TextMeasurer for &mut dyn TextMeasurer
         let mut measurer = text_measurer;
 
+        // Reset build ID counters so that overlay content builds produce
+        // deterministic keys across frames. Without this, auto-generated
+        // keys (from generate_overlay_key, generate_menu_id, etc.) drift
+        // each frame because the counters were only reset during the main
+        // build Effect. Unstable keys break set_overlay's pointer-state
+        // transfer (which matches views by key), causing clicks inside
+        // overlay content to silently fail.
+        crate::reset_build_ids();
+
         // Discover all overlay registrations
         for (view_id, stable_key, registration, bounds) in
             tree.query_user_data::<OverlayRegistration>()

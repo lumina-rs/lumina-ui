@@ -814,6 +814,7 @@ impl FrameDetail {
             text_cache: Some(lumina::text::TextInstanceCacheStats {
                 hits: 94,
                 misses: 6,
+                stale_misses: 0,
                 entries: 48,
             }),
         }
