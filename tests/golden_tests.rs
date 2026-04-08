@@ -804,6 +804,25 @@ fn tree_with_selection() {
     );
 }
 
+#[test]
+fn tree_with_actions() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(TREE_WIDTH, TREE_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::tree_with_actions();
+    let result = harness.render_and_compare("tree_with_actions", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'tree_with_actions': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
 // =============================================================================
 // Color Picker Tests
 // =============================================================================

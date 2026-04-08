@@ -120,7 +120,7 @@ pub fn scene(
     let expanded_snapshot = expanded.get();
 
     let mut tree = tree_view(nodes, {
-        move |data: &String, _depth| {
+        move |data: &String, _depth, _selected| {
             label(data)
                 .body()
                 .build()

@@ -23,7 +23,7 @@
 //!         ]),
 //! ];
 //!
-//! let view = tree_view(&nodes, |node, depth| {
+//! let view = tree_view(&nodes, |node, _depth, _selected| {
 //!     label(&node.label).build()
 //! }).build();
 //! ```
@@ -36,7 +36,7 @@
 //!
 //! let scroll = Signal::new(ScrollState::new());
 //!
-//! let view = tree_view(&nodes, |data, _depth| {
+//! let view = tree_view(&nodes, |data, _depth, _selected| {
 //!     label(data).build()
 //! })
 //! .viewport_height(400.0)
@@ -213,11 +213,12 @@ fn find_node<'a, T: Clone>(nodes: &'a [TreeNode<T>], id: u64) -> Option<&'a Tree
 ///
 /// When `viewport_height` is set, the tree uses **virtualization**: only visible
 /// rows are rendered, enabling efficient display of trees with thousands of nodes.
-pub struct TreeView<T: Clone, F: Fn(&T, usize) -> View> {
+pub struct TreeView<T: Clone, F: Fn(&T, usize, bool) -> View> {
     nodes: Vec<TreeNode<T>>,
     render_fn: F,
     label_fn: Option<Box<dyn Fn(&T) -> String>>,
     icon_fn: Option<Box<dyn Fn(&T, bool) -> Option<IconSource>>>,
+    trailing_actions_fn: Option<Box<dyn Fn(&T, usize, bool) -> Vec<View>>>,
     expanded: HashSet<u64>,
     expanded_signal: Option<Signal<HashSet<u64>>>,
     selected: Option<u64>,
@@ -235,7 +236,7 @@ pub struct TreeView<T: Clone, F: Fn(&T, usize) -> View> {
     pool: Option<SharedViewPool>,
 }
 
-impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
+impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
     fn new(nodes: Vec<TreeNode<T>>, render_fn: F) -> Self {
         // Expand root-level nodes by default
         let expanded: HashSet<u64> = nodes.iter().map(|n| n.id).collect();
@@ -245,6 +246,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             render_fn,
             label_fn: None,
             icon_fn: None,
+            trailing_actions_fn: None,
             expanded,
             expanded_signal: None,
             selected: None,
@@ -342,6 +344,31 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         self
     }
 
+    /// Sets a function that provides trailing action views for each row.
+    ///
+    /// Actions are rendered right-aligned after the node content and receive
+    /// pointer events normally — clicks on action views do not trigger the
+    /// row's `on_select` handler. The function receives the node data and
+    /// depth, returning a `Vec<View>` of action views (empty = no actions).
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// tree_view(&nodes, render_fn)
+    ///     .trailing_actions(|data, _depth, _selected| vec![
+    ///         icon_button(eye_icon, "Toggle visibility").build(),
+    ///         icon_button(lock_icon, "Toggle lock").build(),
+    ///     ])
+    ///     .build();
+    /// ```
+    pub fn trailing_actions(
+        mut self,
+        actions_fn: impl Fn(&T, usize, bool) -> Vec<View> + 'static,
+    ) -> Self {
+        self.trailing_actions_fn = Some(Box::new(actions_fn));
+        self
+    }
+
     /// Sets pre-loaded SVG icons for widget chrome (disclosure arrows).
     pub fn icons(mut self, icons: WidgetIcons) -> Self {
         self.widget_icons = Some(icons);
@@ -430,6 +457,8 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             self.label_fn.map(|f| std::rc::Rc::from(f));
         let icon_fn: Option<std::rc::Rc<dyn Fn(&T, bool) -> Option<IconSource>>> =
             self.icon_fn.map(|f| std::rc::Rc::from(f));
+        let trailing_actions_fn: Option<std::rc::Rc<dyn Fn(&T, usize, bool) -> Vec<View>>> =
+            self.trailing_actions_fn.map(|f| std::rc::Rc::from(f));
 
         let mut rows: Vec<View> = Vec::new();
         Self::flatten_nodes(
@@ -442,6 +471,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             &self.render_fn,
             &label_fn,
             &icon_fn,
+            &trailing_actions_fn,
             &expanded_signal,
             &on_select,
             widget_icons,
@@ -496,6 +526,8 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             self.label_fn.map(|f| std::rc::Rc::from(f));
         let icon_fn: Option<std::rc::Rc<dyn Fn(&T, bool) -> Option<IconSource>>> =
             self.icon_fn.map(|f| std::rc::Rc::from(f));
+        let trailing_actions_fn: Option<std::rc::Rc<dyn Fn(&T, usize, bool) -> Vec<View>>> =
+            self.trailing_actions_fn.map(|f| std::rc::Rc::from(f));
 
         let items: Vec<View> = flat[visible.clone()].iter().enumerate().map(|(vi, flat_node)| {
             let global_index = visible.start + vi;
@@ -519,6 +551,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
                 &self.render_fn,
                 &label_fn,
                 &icon_fn,
+                &trailing_actions_fn,
                 &expanded_signal,
                 &on_select,
                 widget_icons,
@@ -652,6 +685,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         render_fn: &F,
         label_fn: &Option<std::rc::Rc<dyn Fn(&T) -> String>>,
         icon_fn: &Option<std::rc::Rc<dyn Fn(&T, bool) -> Option<IconSource>>>,
+        trailing_actions_fn: &Option<std::rc::Rc<dyn Fn(&T, usize, bool) -> Vec<View>>>,
         expanded_signal: &Option<Signal<HashSet<u64>>>,
         on_select: &Option<std::rc::Rc<dyn Fn(u64)>>,
         widget_icons: Option<WidgetIcons>,
@@ -666,15 +700,15 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
 
             rows.push(Self::build_row(
                 node, depth, is_selected, is_highlighted, is_expanded, has_children,
-                colors, render_fn, label_fn, icon_fn, expanded_signal, on_select, widget_icons,
-                pool,
+                colors, render_fn, label_fn, icon_fn, trailing_actions_fn,
+                expanded_signal, on_select, widget_icons, pool,
             ));
 
             if has_children && is_expanded {
                 Self::flatten_nodes(
                     &node.children, depth + 1, expanded, selected, highlighted,
-                    colors, render_fn, label_fn, icon_fn, expanded_signal, on_select, widget_icons, rows,
-                    pool,
+                    colors, render_fn, label_fn, icon_fn, trailing_actions_fn,
+                    expanded_signal, on_select, widget_icons, rows, pool,
                 );
             }
         }
@@ -692,6 +726,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         render_fn: &F,
         label_fn: &Option<std::rc::Rc<dyn Fn(&T) -> String>>,
         icon_fn: &Option<std::rc::Rc<dyn Fn(&T, bool) -> Option<IconSource>>>,
+        trailing_actions_fn: &Option<std::rc::Rc<dyn Fn(&T, usize, bool) -> Vec<View>>>,
         expanded_signal: &Option<Signal<HashSet<u64>>>,
         on_select: &Option<std::rc::Rc<dyn Fn(u64)>>,
         widget_icons: Option<WidgetIcons>,
@@ -743,18 +778,18 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
         });
 
         // User content wrapped so pointer passes through to row for hover/click
-        let content_inner = render_fn(&node.data, depth);
+        let content_inner = render_fn(&node.data, depth, is_selected);
         let content = View::new()
             .style(Style::new().pointer_events(false).flex_grow(1.0))
             .child(content_inner);
 
         // Row background
-        let (bg, _text_color) = if is_selected {
-            (tc.selected_bg, tc.selected_text)
+        let bg = if is_selected {
+            tc.selected_bg
         } else if is_highlighted {
-            (tc.hover_bg, tc.text)
+            tc.hover_bg
         } else {
-            (Color::TRANSPARENT, tc.text)
+            Color::TRANSPARENT
         };
 
         let inset = tc.highlight_inset;
@@ -776,6 +811,18 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
             row_children.push(icon_view);
         }
         row_children.push(content);
+
+        // Trailing actions — interactive views that don't trigger row selection
+        if let Some(actions_fn) = trailing_actions_fn {
+            let actions = actions_fn(&node.data, depth, is_selected);
+            if !actions.is_empty() {
+                let actions_container = View::new()
+                    .style(Style::new().row().align(AlignItems::Center).gap(4.0))
+                    .children(actions)
+                    .on_click(|| {});
+                row_children.push(actions_container);
+            }
+        }
 
         let base_row = match *pool {
             Some(ref pool) => pool.acquire(),
@@ -834,7 +881,7 @@ impl<T: Clone, F: Fn(&T, usize) -> View> TreeView<T, F> {
     }
 }
 
-impl<T: Clone, F: Fn(&T, usize) -> View> From<TreeView<T, F>> for View {
+impl<T: Clone, F: Fn(&T, usize, bool) -> View> From<TreeView<T, F>> for View {
     fn from(tree: TreeView<T, F>) -> Self {
         tree.build()
     }
@@ -868,8 +915,10 @@ fn visible_range(
 
 /// Creates a tree view with the given nodes and render function.
 ///
-/// The render function receives the node data and depth level,
-/// returning a `View` for the node's content area.
+/// The render function receives the node data, depth level, and whether
+/// the row is selected, returning a `View` for the node's content area.
+/// Use `is_selected` to flip text/icon colors against the selection
+/// highlight background.
 ///
 /// For virtualization, chain `.viewport_height()` and `.scroll()`:
 ///
@@ -879,14 +928,14 @@ fn visible_range(
 ///
 /// let scroll = Signal::new(ScrollState::new());
 ///
-/// let view = tree_view(&nodes, |data, _depth| {
+/// let view = tree_view(&nodes, |data, _depth, _selected| {
 ///     label(data).build()
 /// })
 /// .viewport_height(400.0)
 /// .scroll(&scroll)
 /// .build();
 /// ```
-pub fn tree_view<T: Clone, F: Fn(&T, usize) -> View>(
+pub fn tree_view<T: Clone, F: Fn(&T, usize, bool) -> View>(
     nodes: &[TreeNode<T>],
     render_fn: F,
 ) -> TreeView<T, F> {
@@ -913,7 +962,7 @@ mod tests {
         ]
     }
 
-    fn render_label(data: &String, _depth: usize) -> View {
+    fn render_label(data: &String, _depth: usize, _selected: bool) -> View {
         View::new().text(data).text_color(Color::BLACK)
     }
 
@@ -1223,5 +1272,58 @@ mod tests {
         assert_eq!(find_node(&nodes, 0).unwrap().id, 0);
         assert_eq!(find_node(&nodes, 3).unwrap().id, 3);
         assert!(find_node(&nodes, 99).is_none());
+    }
+
+    // --- Trailing actions tests ---
+
+    #[test]
+    fn tree_with_trailing_actions() {
+        let nodes = sample_tree();
+        let view = tree_view(&nodes, render_label)
+            .trailing_actions(|_data, _depth, _selected| vec![
+                View::new().text("action1"),
+                View::new().text("action2"),
+            ])
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn tree_trailing_actions_empty_vec() {
+        let nodes = sample_tree();
+        let view = tree_view(&nodes, render_label)
+            .trailing_actions(|_data, _depth, _selected| vec![])
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn tree_trailing_actions_conditional() {
+        let nodes = sample_tree();
+        // Only leaf nodes get actions
+        let view = tree_view(&nodes, render_label)
+            .trailing_actions(|_data, depth, _selected| {
+                if depth > 0 {
+                    vec![View::new().text("delete")]
+                } else {
+                    vec![]
+                }
+            })
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn tree_virtualized_with_trailing_actions() {
+        let nodes = sample_tree();
+        let scroll = Signal::new(ScrollState::new());
+        let view = tree_view(&nodes, render_label)
+            .viewport_height(300.0)
+            .scroll(&scroll)
+            .trailing_actions(|_data, _depth, _selected| vec![
+                View::new().text("action"),
+            ])
+            .build();
+        let _ = view.id();
     }
 }

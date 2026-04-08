@@ -515,7 +515,7 @@ pub fn tree_basic() -> View {
     expanded.insert(1);
     expanded.insert(6);
 
-    tree_view(&nodes, |data, _depth| {
+    tree_view(&nodes, |data, _depth, _selected| {
         label(data).build()
     })
     .expanded(expanded)
@@ -530,8 +530,46 @@ pub fn tree_with_selection() -> View {
     expanded.insert(1);
     expanded.insert(6);
 
-    tree_view(&nodes, |data, _depth| {
+    tree_view(&nodes, |data, _depth, _selected| {
         label(data).build()
+    })
+    .expanded(expanded)
+    .selected(3)
+    .build()
+}
+
+/// Tree view with trailing action icons (layers-panel pattern).
+pub fn tree_with_actions() -> View {
+    let nodes = sample_tree();
+    let mut expanded = std::collections::HashSet::new();
+    expanded.insert(0);
+    expanded.insert(1);
+    expanded.insert(6);
+
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded");
+    let colors = theme.colors();
+    let list = theme.list();
+    let text_color = colors.text;
+    let selected_text = list.selected_text.unwrap_or(Color::WHITE);
+    let icon_color = colors.text_secondary;
+
+    tree_view(&nodes, move |data, _depth, selected| {
+        let color = if selected { selected_text } else { text_color };
+        label(data).color(color).build()
+    })
+    .trailing_actions(move |_data, _depth, selected| {
+        let color = if selected { selected_text } else { icon_color };
+        vec![
+            icon(IconSource::Texture(icons.eye))
+                .size(14.0)
+                .color(color)
+                .build(),
+            icon(IconSource::Texture(icons.lock))
+                .size(14.0)
+                .color(color)
+                .build(),
+        ]
     })
     .expanded(expanded)
     .selected(3)

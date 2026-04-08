@@ -414,7 +414,7 @@ pub fn build_tree_panel(
 
     let mut tree_builder = tree_view(&nodes, {
         let text_color = tc.text;
-        move |data: &String, _depth| {
+        move |data: &String, _depth, _selected| {
             let is_file = data.ends_with(".rs");
             let icon = if is_file { "\u{1F4C4} " } else { "\u{1F4C1} " };
             View::new()

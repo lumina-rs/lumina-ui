@@ -126,7 +126,7 @@ fn fmt_int(v: f32) -> String {
 /// Renders a single element tree row for the `tree_view` widget.
 ///
 /// Layout: `[Badge] label  "text hint"`
-pub fn render_element_node(info: &ElementInfo, _depth: usize) -> View {
+pub fn render_element_node(info: &ElementInfo, _depth: usize, _selected: bool) -> View {
     let mut children: Vec<View> = vec![
         // Type badge
         View::new()
