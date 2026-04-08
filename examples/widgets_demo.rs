@@ -19,8 +19,8 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use lumina_ui::example_scenes::widgets_demo::WidgetsDemoState;
 use lumina_ui::WidgetIcons;
+use lumina_ui::example_scenes::widgets_demo::WidgetsDemoState;
 
 use lumina::{Key, Modifier, Shortcut};
 
@@ -37,7 +37,9 @@ fn main() {
     println!();
     println!("Controls:");
     println!("  Click tabs/buttons to interact");
-    println!("  \u{2318}D: Cycle themes (Default \u{2192} Frosted \u{2192} Obsidian \u{2192} Ember \u{2192} Solstice)");
+    println!(
+        "  \u{2318}D: Cycle themes (Default \u{2192} Frosted \u{2192} Obsidian \u{2192} Ember \u{2192} Solstice)"
+    );
     println!("  1-8: Switch tab panels");
     #[cfg(feature = "inspector")]
     println!("  F12: Toggle inspector panel");
@@ -56,21 +58,52 @@ fn main() {
                 let _ = cx; // suppress unused warning when svg feature is off
             }
         })
-        .shortcut(Shortcut::key_only(Key::Escape), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
+            std::process::exit(0)
+        })
         .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
         .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Cycle Theme", {
             let ti = state.theme_index.clone();
-            move || { ti.update(|i| *i = (*i + 1) % lumina_ui::example_scenes::widgets_demo::THEME_COUNT); }
+            move || {
+                ti.update(|i| *i = (*i + 1) % lumina_ui::example_scenes::widgets_demo::THEME_COUNT);
+            }
         })
-        .shortcut(Shortcut::key_only(Key::Num1), "Tab 1", { let at = state.active_tab.clone(); move || at.set(0) })
-        .shortcut(Shortcut::key_only(Key::Num2), "Tab 2", { let at = state.active_tab.clone(); move || at.set(1) })
-        .shortcut(Shortcut::key_only(Key::Num3), "Tab 3", { let at = state.active_tab.clone(); move || at.set(2) })
-        .shortcut(Shortcut::key_only(Key::Num4), "Tab 4", { let at = state.active_tab.clone(); move || at.set(3) })
-        .shortcut(Shortcut::key_only(Key::Num5), "Tab 5", { let at = state.active_tab.clone(); move || at.set(4) })
-        .shortcut(Shortcut::key_only(Key::Num6), "Tab 6", { let at = state.active_tab.clone(); move || at.set(5) })
-        .shortcut(Shortcut::key_only(Key::Num7), "Tab 7", { let at = state.active_tab.clone(); move || at.set(6) })
-        .shortcut(Shortcut::key_only(Key::Num8), "Tab 8", { let at = state.active_tab.clone(); move || at.set(7) })
-        .shortcut(Shortcut::key_only(Key::Num9), "Tab 9", { let at = state.active_tab.clone(); move || at.set(8) })
+        .shortcut(Shortcut::key_only(Key::Num1), "Tab 1", {
+            let at = state.active_tab.clone();
+            move || at.set(0)
+        })
+        .shortcut(Shortcut::key_only(Key::Num2), "Tab 2", {
+            let at = state.active_tab.clone();
+            move || at.set(1)
+        })
+        .shortcut(Shortcut::key_only(Key::Num3), "Tab 3", {
+            let at = state.active_tab.clone();
+            move || at.set(2)
+        })
+        .shortcut(Shortcut::key_only(Key::Num4), "Tab 4", {
+            let at = state.active_tab.clone();
+            move || at.set(3)
+        })
+        .shortcut(Shortcut::key_only(Key::Num5), "Tab 5", {
+            let at = state.active_tab.clone();
+            move || at.set(4)
+        })
+        .shortcut(Shortcut::key_only(Key::Num6), "Tab 6", {
+            let at = state.active_tab.clone();
+            move || at.set(5)
+        })
+        .shortcut(Shortcut::key_only(Key::Num7), "Tab 7", {
+            let at = state.active_tab.clone();
+            move || at.set(6)
+        })
+        .shortcut(Shortcut::key_only(Key::Num8), "Tab 8", {
+            let at = state.active_tab.clone();
+            move || at.set(7)
+        })
+        .shortcut(Shortcut::key_only(Key::Num9), "Tab 9", {
+            let at = state.active_tab.clone();
+            move || at.set(8)
+        })
         .build(move |_cx| {
             let theme_idx = state.theme_index.get();
             let icons = widget_icons.get();
