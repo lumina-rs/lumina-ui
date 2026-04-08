@@ -1216,15 +1216,19 @@ impl winit::application::ApplicationHandler for RunnerState {
             }
 
             WindowEvent::Resized(size) => {
-                // Store pending size. During live resize, keep rendering at the
-                // old size (Metal stretches it to fill). The resize + rebuild is
-                // applied at the start of RedrawRequested when no SurfaceTexture
-                // is alive. This avoids both surface.configure panics and
-                // scissor rect validation failures from size mismatches.
+                // Configure surface and clear size-dependent caches
+                // immediately. renderer.resize() clears the content layer
+                // cache (scroll container RTT textures) and compute_layout
+                // auto-invalidates the scene cache when dimensions change.
                 if size.width > 0 && size.height > 0 {
+                    if let Some(renderer) = &mut self.renderer {
+                        renderer.resize(size.width, size.height);
+                    }
                     self.pending_resize = Some((size.width, size.height));
                 }
-                self.activity.request_frame();
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
             }
 
             WindowEvent::RedrawRequested => {
@@ -1340,19 +1344,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                     return;
                 }
 
-                // Apply pending resize: configure surface, rebuild view,
-                // clear scene cache. All done here so dimensions are
-                // consistent. rendering=true blocks re-entrant redraws
-                // from macOS frame_did_change during surface.configure().
-                if let Some((w, h)) = self.pending_resize.take() {
-                    self.rendering = true;
-                    if let Some(renderer) = &mut self.renderer {
-                        renderer.resize(w, h);
-                    }
-                    self.rendering = false;
-                    if let Some(tree) = &mut self.view_tree {
-                        tree.clear_scene_cache();
-                    }
+                // Apply pending resize: rebuild view so layout reflects new
+                // dimensions. Surface was already configured in the Resized
+                // handler; scene cache is auto-invalidated by compute_layout.
+                if let Some((_w, _h)) = self.pending_resize.take() {
                     self.create_build_effect();
                     self.apply_pending_view();
                     self.needs_rebuild.set(false);
@@ -1475,23 +1470,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                     Err(e) => eprintln!("Frame error: {e}"),
                 }
 
-                // SurfaceTexture is now dropped. If resize is pending, update
-                // compositor size (for layout) and rebuild the view, but DON'T
-                // configure the surface yet. Surface configure happens at the
-                // start of the next RedrawRequested, back-to-back with
-                // get_current_texture() so they match.
-                if let Some((w, h)) = self.pending_resize.take() {
-                    if let Some(renderer) = &mut self.renderer {
-                        renderer.set_compositor_size(w, h);
-                    }
-                    if let Some(tree) = &mut self.view_tree {
-                        tree.clear_scene_cache();
-                    }
-                    self.create_build_effect();
-                    self.apply_pending_view();
-                    self.needs_rebuild.set(false);
-                    // Store for surface configure at next RedrawRequested
-                    self.pending_resize = Some((w, h));
+                // If a re-entrant Resized arrived during rendering (from
+                // surface.configure() triggering frame_did_change), request
+                // another frame so it gets applied in the next Phase 1.
+                if self.pending_resize.is_some() {
                     if let Some(window) = &self.window {
                         window.request_redraw();
                     }
