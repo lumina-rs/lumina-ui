@@ -699,6 +699,22 @@ impl OverlayResolver for StandardResolver {
     fn set_hovered(&self, view_id: Option<ViewId>) {
         StandardResolver::set_hovered(self, view_id);
     }
+
+    fn next_wake(&self) -> Option<Instant> {
+        let states = self.tooltip_states.borrow();
+        let mut earliest: Option<Instant> = None;
+        for state in states.values() {
+            // Tooltip is hovering but not yet showing — wake when the delay elapses.
+            if let (Some(start), false) = (state.hover_start, state.is_showing) {
+                let wake = start + Duration::from_millis(500);
+                earliest = Some(match earliest {
+                    Some(e) => e.min(wake),
+                    None => wake,
+                });
+            }
+        }
+        earliest
+    }
 }
 
 /// Creates a tooltip text view using the current theme.

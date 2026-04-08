@@ -1571,6 +1571,27 @@ impl winit::application::ApplicationHandler for RunnerState {
             return;
         }
 
+        // Tooltip delay: when a tooltip is waiting for its delay to elapse,
+        // schedule a wake-up so it appears even with a stationary cursor.
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(tree) = &self.view_tree {
+            if let Some(resolver) = tree.overlay_resolver() {
+                if let Some(wake_at) = resolver.next_wake() {
+                    let now = std::time::Instant::now();
+                    if wake_at <= now {
+                        // Delay already elapsed — redraw immediately
+                        self.activity.request_frame();
+                        if let Some(window) = &self.window {
+                            window.request_redraw();
+                        }
+                    } else {
+                        event_loop.set_control_flow(ControlFlow::WaitUntil(wake_at));
+                    }
+                    return;
+                }
+            }
+        }
+
         // Truly idle — ControlFlow::Wait sleeps until the next window event
         event_loop.set_control_flow(ControlFlow::Wait);
     }
