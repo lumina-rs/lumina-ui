@@ -23,6 +23,7 @@ use lumina::{AlignItems, Color, CursorStyle, Style, View};
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
+use crate::overlay::{Alignment, Tooltip};
 use crate::theme::{Theme, ThemeContext};
 use crate::widgets::icon::{icon, IconSource};
 
@@ -43,6 +44,8 @@ pub enum ToolbarItem {
         on_click: Box<dyn Fn() + 'static>,
         /// Whether this button is disabled.
         disabled: bool,
+        /// Optional tooltip text shown on hover.
+        tooltip: Option<String>,
     },
     /// A text-only button (for toolbars without icons).
     Text {
@@ -52,6 +55,8 @@ pub enum ToolbarItem {
         on_click: Box<dyn Fn() + 'static>,
         /// Whether this button is disabled.
         disabled: bool,
+        /// Optional tooltip text shown on hover.
+        tooltip: Option<String>,
     },
     /// A custom view placed in the toolbar.
     Custom(View),
@@ -69,6 +74,7 @@ impl ToolbarItem {
             label: label.into(),
             on_click: Box::new(on_click),
             disabled: false,
+            tooltip: None,
         }
     }
 
@@ -79,6 +85,7 @@ impl ToolbarItem {
             label: label.into(),
             on_click: Box::new(|| {}),
             disabled: true,
+            tooltip: None,
         }
     }
 
@@ -88,6 +95,7 @@ impl ToolbarItem {
             label: label.into(),
             on_click: Box::new(on_click),
             disabled: false,
+            tooltip: None,
         }
     }
 
@@ -97,12 +105,25 @@ impl ToolbarItem {
             label: label.into(),
             on_click: Box::new(|| {}),
             disabled: true,
+            tooltip: None,
         }
     }
 
     /// Creates a custom view item.
     pub fn custom(view: View) -> Self {
         Self::Custom(view)
+    }
+
+    /// Sets a tooltip shown on hover.
+    pub fn with_tooltip(mut self, text: impl Into<String>) -> Self {
+        let text = text.into();
+        match &mut self {
+            Self::Icon { tooltip, .. } | Self::Text { tooltip, .. } => {
+                *tooltip = Some(text);
+            }
+            Self::Custom(_) | Self::Separator | Self::Spacer => {}
+        }
+        self
     }
 }
 
@@ -165,6 +186,21 @@ impl ToolbarThemeData {
 // Toolbar Builder
 // =============================================================================
 
+/// Wraps a toolbar button in a tooltip if tooltip text is provided.
+/// Falls back to using the accessibility label as a stable key.
+fn wrap_tooltip(btn: View, tooltip: Option<String>, label: &str) -> View {
+    match tooltip {
+        Some(text) => {
+            Tooltip::new(&text)
+                .key(format!("tb-{label}"))
+                .trigger(btn)
+                .placement(Alignment::Bottom)
+                .build()
+        }
+        None => btn,
+    }
+}
+
 /// Builder for the toolbar widget.
 pub struct Toolbar {
     items: Vec<ToolbarItem>,
@@ -212,7 +248,7 @@ impl Toolbar {
 
         for item in self.items {
             match item {
-                ToolbarItem::Icon { source, label, on_click, disabled } => {
+                ToolbarItem::Icon { source, label, on_click, disabled, tooltip } => {
                     let color = if disabled { tc.text_disabled } else { tc.text_color };
 
                     let icon_view = icon(source)
@@ -251,11 +287,10 @@ impl Toolbar {
                             btn = btn.a11y_disabled(true);
                         }
                     }
-                    let _ = label; // used only for a11y
 
-                    children.push(btn);
+                    children.push(wrap_tooltip(btn, tooltip, &label));
                 }
-                ToolbarItem::Text { label, on_click, disabled } => {
+                ToolbarItem::Text { label, on_click, disabled, tooltip } => {
                     let text_color = if disabled { tc.text_disabled } else { tc.text_color };
 
                     let btn_style = Style::new()
@@ -294,7 +329,7 @@ impl Toolbar {
                         }
                     }
 
-                    children.push(btn);
+                    children.push(wrap_tooltip(btn, tooltip, &label));
                 }
                 ToolbarItem::Custom(view) => {
                     children.push(view);
