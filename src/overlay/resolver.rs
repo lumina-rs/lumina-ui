@@ -193,11 +193,12 @@ impl StandardResolver {
         reg: &TooltipRegistration,
         anchor_bounds: Rect,
         anchor_id: ViewId,
+        hovered_ancestors: &[ViewId],
         measurer: &mut &mut dyn TextMeasurer,
         viewport: (f32, f32),
     ) -> Option<OverlayLayer> {
-        // Check if anchor is hovered
-        let is_hovered = *self.hovered_view.borrow() == Some(anchor_id);
+        // Check if anchor is hovered (directly or via a descendant).
+        let is_hovered = hovered_ancestors.contains(&anchor_id);
 
         // Check delay group: if another tooltip in the same group was recently showing,
         // skip the delay for this one
@@ -514,6 +515,23 @@ impl OverlayResolver for StandardResolver {
         // overlay content to silently fail.
         crate::reset_build_ids();
 
+        // Build the ancestor chain of the hovered view (for tooltip hit testing).
+        // A tooltip triggers when ANY ancestor of the hovered view is the anchor,
+        // not just the exact hovered view — otherwise tooltips on views with
+        // children (e.g., icon buttons) would never activate.
+        let hovered_ancestors: Vec<ViewId> = {
+            let hovered = *self.hovered_view.borrow();
+            let mut chain = Vec::new();
+            if let Some(mut current) = hovered {
+                chain.push(current);
+                while let Some(parent) = tree.find_parent(current) {
+                    chain.push(parent);
+                    current = parent;
+                }
+            }
+            chain
+        };
+
         // Discover all overlay registrations
         for (view_id, stable_key, registration, bounds) in
             tree.query_user_data::<OverlayRegistration>()
@@ -528,7 +546,7 @@ impl OverlayResolver for StandardResolver {
                     self.resolve_modal(key, reg, &mut measurer, viewport)
                 }
                 OverlayRegistration::Tooltip(reg) => {
-                    self.resolve_tooltip(key, reg, bounds, view_id, &mut measurer, viewport)
+                    self.resolve_tooltip(key, reg, bounds, view_id, &hovered_ancestors, &mut measurer, viewport)
                 }
                 OverlayRegistration::Dropdown(reg) => {
                     self.resolve_dropdown(key, reg, bounds, &mut measurer, viewport)
@@ -585,6 +603,7 @@ impl OverlayResolver for StandardResolver {
                             reg,
                             screen_bounds,
                             view_id,
+                            &hovered_ancestors,
                             &mut measurer,
                             viewport,
                         )
