@@ -284,8 +284,15 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
     }
 
     /// Sets which nodes are expanded via a Signal (enables interactive collapse/expand).
+    ///
+    /// This subscribes the surrounding build [`Effect`](lumina::Effect) to the
+    /// signal so that mutations made by row click handlers (`update` of the
+    /// expanded set) trigger a rebuild. Without that subscription, clicking the
+    /// same row twice would be invisible: the click handler also calls
+    /// `on_select`, which only triggers a rebuild on the *first* click (when
+    /// the selection changes); the toggle on subsequent clicks would be lost.
     pub fn expanded_signal(mut self, signal: Signal<HashSet<u64>>) -> Self {
-        self.expanded = signal.get_untracked();
+        self.expanded = signal.get();
         self.expanded_signal = Some(signal);
         self
     }
@@ -948,6 +955,11 @@ pub fn tree_view<T: Clone, F: Fn(&T, usize, bool) -> View>(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use lumina::Effect;
+
     use super::*;
     use crate::theme::ObsidianTheme;
 
@@ -994,6 +1006,54 @@ mod tests {
             .expanded(expanded)
             .build();
         let _ = view.id();
+    }
+
+    /// Regression: passing a `Signal` via `expanded_signal()` must subscribe
+    /// the surrounding build effect, so that toggling the same row twice
+    /// (which mutates the set without changing any selection signal) still
+    /// triggers a rebuild.
+    ///
+    /// Was broken in `widgets_demo`: the first click on a row collapsed/expanded
+    /// it because the click also moved selection (rebuild), but the second
+    /// click on the same row was a no-op for selection and the expansion
+    /// change went unobserved.
+    #[test]
+    fn expanded_signal_subscribes_build_effect() {
+        let nodes = sample_tree();
+        let expanded = Signal::new({
+            let mut s = HashSet::new();
+            s.insert(0);
+            s
+        });
+
+        let run_count = Rc::new(Cell::new(0));
+
+        let _effect = Effect::new({
+            let nodes = nodes.clone();
+            let expanded = expanded.clone();
+            let run_count = run_count.clone();
+            move || {
+                let _view = tree_view(&nodes, render_label)
+                    .expanded_signal(expanded.clone())
+                    .build();
+                run_count.set(run_count.get() + 1);
+            }
+        });
+
+        assert_eq!(run_count.get(), 1, "initial build");
+
+        // Collapse node 0 — equivalent to a row click toggling the set.
+        expanded.update(|s| {
+            s.remove(&0);
+        });
+        assert_eq!(run_count.get(), 2, "rebuild after first toggle");
+
+        // Re-expand the same node — the bug surfaced here, because nothing
+        // else changed in the surrounding scope.
+        expanded.update(|s| {
+            s.insert(0);
+        });
+        assert_eq!(run_count.get(), 3, "rebuild after second toggle");
     }
 
     #[test]
