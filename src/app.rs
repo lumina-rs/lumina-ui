@@ -238,6 +238,26 @@ fn next_interval_wake(intervals: &[IntervalCallback]) -> Option<Instant> {
     intervals.iter().map(|i| i.next_wake).min()
 }
 
+/// Returns the earliest deadline among a set of optional `Instant`s,
+/// or `None` if every entry is `None`.
+///
+/// `about_to_wait` uses this to merge wall-clock wake-up sources
+/// (cursor blink, tooltip delay, periodic intervals) into a single
+/// `ControlFlow::WaitUntil` so the most urgent deadline wins
+/// regardless of which subsystem registered it. Without this merge,
+/// a 200 ms-from-now cursor blink could preempt a 50 ms-from-now
+/// interval just because the blink branch ran first.
+///
+/// A deadline already in the past is *not* filtered — it propagates
+/// out so the caller can detect "elapsed" and request a redraw on
+/// the spot rather than calling `WaitUntil` with a stale instant.
+///
+/// Extracted as a free function so it can be exercised by unit
+/// tests without constructing a real [`RunnerState`].
+fn earliest_wake(deadlines: &[Option<Instant>]) -> Option<Instant> {
+    deadlines.iter().filter_map(|d| *d).min()
+}
+
 impl AppBuilder {
     fn new(title: impl Into<String>) -> Self {
         Self {
@@ -1156,6 +1176,53 @@ impl RunnerState {
     }
 }
 
+/// Wall-clock wake-up sources used by `about_to_wait` to schedule
+/// a single `ControlFlow::WaitUntil` deadline. Each helper returns
+/// the next instant at which its subsystem needs the loop to wake,
+/// or `None` if the subsystem has nothing pending. A returned
+/// instant in the past means "redraw immediately" — `about_to_wait`
+/// detects that case after taking the minimum across all sources.
+///
+/// Gated to non-wasm because the wasm event loop runs continuously
+/// via `requestAnimationFrame` and never schedules `WaitUntil`.
+#[cfg(not(target_arch = "wasm32"))]
+impl RunnerState {
+    /// Returns the next wake-up needed by the IME cursor blink, or
+    /// `None` if no text field is currently accepting IME input.
+    ///
+    /// When the blink phase has already crossed a 500 ms boundary
+    /// since the last redraw (`phase != last_blink_phase`), this
+    /// returns `now` so the unified deadline check fires a redraw
+    /// on the spot — `last_blink_phase` is then updated inside
+    /// `RedrawRequested`. Otherwise it returns the next phase
+    /// boundary so the loop sleeps exactly long enough to flip the
+    /// cursor at the right time.
+    fn cursor_blink_next_wake(&self, now: Instant) -> Option<Instant> {
+        if !self.ime_active {
+            return None;
+        }
+        let elapsed_ms = self.start_time.elapsed().as_millis() as u64;
+        let phase = (elapsed_ms / 500) % 2 == 0;
+        if phase != self.last_blink_phase {
+            // Phase already crossed — caller will redraw this frame.
+            return Some(now);
+        }
+        let next_phase_ms = ((elapsed_ms / 500) + 1) * 500;
+        let wait_ms = next_phase_ms.saturating_sub(elapsed_ms);
+        Some(now + Duration::from_millis(wait_ms))
+    }
+
+    /// Returns the next wake-up needed by a pending tooltip delay,
+    /// delegating to the overlay resolver. `None` if no tooltip is
+    /// waiting on its hover delay.
+    fn tooltip_next_wake(&self) -> Option<Instant> {
+        self.view_tree
+            .as_ref()
+            .and_then(|t| t.overlay_resolver())
+            .and_then(|r| r.next_wake())
+    }
+}
+
 impl winit::application::ApplicationHandler for RunnerState {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() {
@@ -1743,70 +1810,41 @@ impl winit::application::ApplicationHandler for RunnerState {
             return;
         }
 
-        // Cursor blink: when a text field is focused, schedule a wake at the
-        // next blink phase boundary instead of rendering continuously.
+        // Wall-clock wake-up sources: cursor blink, tooltip delays, and
+        // periodic intervals all need the loop to wake at a specific
+        // instant even when no input or animation is pending. Collect
+        // each subsystem's next deadline and pick the earliest — a
+        // single `WaitUntil` ensures the most urgent deadline wins
+        // regardless of which subsystem registered it. Without this
+        // merge, a 200 ms-from-now cursor blink could preempt a
+        // 50 ms-from-now interval just because the blink check ran
+        // first. Gated to non-wasm because the wasm loop is rAF-driven
+        // and runs continuously while visible — these subsystems fire
+        // naturally inside the next `RedrawRequested` there without
+        // needing `WaitUntil` scheduling.
         #[cfg(not(target_arch = "wasm32"))]
-        if self.ime_active {
-            let elapsed_ms = self.start_time.elapsed().as_millis() as u64;
-            let phase = (elapsed_ms / 500) % 2 == 0;
-            if phase != self.last_blink_phase {
-                // Phase just changed — render one frame to show/hide the cursor
-                self.activity.request_frame();
-                if let Some(window) = &self.window {
-                    window.request_redraw();
+        {
+            let now = Instant::now();
+            let deadlines = [
+                self.cursor_blink_next_wake(now),
+                self.tooltip_next_wake(),
+                next_interval_wake(&self.intervals),
+            ];
+            if let Some(earliest) = earliest_wake(&deadlines) {
+                if earliest <= now {
+                    // At least one deadline has elapsed — fire this frame.
+                    // The corresponding subsystem (blink phase update,
+                    // tooltip show, interval callback) runs inside
+                    // `RedrawRequested`.
+                    self.activity.request_frame();
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else {
+                    event_loop.set_control_flow(ControlFlow::WaitUntil(earliest));
                 }
                 return;
             }
-            // Sleep until the next phase boundary
-            let next_phase_ms = ((elapsed_ms / 500) + 1) * 500;
-            let wait_ms = next_phase_ms.saturating_sub(elapsed_ms);
-            let wake_at = std::time::Instant::now()
-                + std::time::Duration::from_millis(wait_ms);
-            event_loop.set_control_flow(ControlFlow::WaitUntil(wake_at));
-            return;
-        }
-
-        // Tooltip delay: when a tooltip is waiting for its delay to elapse,
-        // schedule a wake-up so it appears even with a stationary cursor.
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(tree) = &self.view_tree {
-            if let Some(resolver) = tree.overlay_resolver() {
-                if let Some(wake_at) = resolver.next_wake() {
-                    let now = std::time::Instant::now();
-                    if wake_at <= now {
-                        // Delay already elapsed — redraw immediately
-                        self.activity.request_frame();
-                        if let Some(window) = &self.window {
-                            window.request_redraw();
-                        }
-                    } else {
-                        event_loop.set_control_flow(ControlFlow::WaitUntil(wake_at));
-                    }
-                    return;
-                }
-            }
-        }
-
-        // Periodic callbacks: when an `on_interval` deadline is pending,
-        // schedule a wake-up at exactly that instant so the callback
-        // fires on schedule even with no input or animations. Mirrors
-        // the tooltip-delay pattern. Gated to non-wasm because the wasm
-        // event loop is rAF-driven and runs continuously while visible —
-        // intervals fire naturally inside the next `RedrawRequested`
-        // there without needing `WaitUntil`.
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(wake_at) = next_interval_wake(&self.intervals) {
-            let now = Instant::now();
-            if wake_at <= now {
-                // Deadline already passed — fire next frame.
-                self.activity.request_frame();
-                if let Some(window) = &self.window {
-                    window.request_redraw();
-                }
-            } else {
-                event_loop.set_control_flow(ControlFlow::WaitUntil(wake_at));
-            }
-            return;
         }
 
         // Truly idle — ControlFlow::Wait sleeps until the next window event
@@ -2047,6 +2085,71 @@ mod tests {
         let mut intervals: Vec<IntervalCallback> = Vec::new();
         fire_due_intervals(&mut intervals, Instant::now());
         assert!(intervals.is_empty());
+    }
+
+    // -----------------------------------------------------------------
+    // earliest_wake — unified deadline merge for about_to_wait
+    //
+    // Tests the helper that picks the earliest pending deadline across
+    // cursor blink, tooltip delay, and periodic intervals so a single
+    // `ControlFlow::WaitUntil` fires whichever is most urgent.
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn earliest_wake_returns_none_for_empty_slice() {
+        let deadlines: [Option<Instant>; 0] = [];
+        assert!(earliest_wake(&deadlines).is_none());
+    }
+
+    #[test]
+    fn earliest_wake_returns_none_when_all_entries_are_none() {
+        let deadlines = [None, None, None];
+        assert!(earliest_wake(&deadlines).is_none());
+    }
+
+    #[test]
+    fn earliest_wake_returns_only_some_when_one_entry_is_some() {
+        let start = Instant::now();
+        let only = start + Duration::from_millis(150);
+        let deadlines = [None, Some(only), None];
+        assert_eq!(earliest_wake(&deadlines), Some(only));
+    }
+
+    #[test]
+    fn earliest_wake_returns_minimum_across_multiple_some_entries() {
+        // The whole point of unification: a near-future interval must
+        // not be preempted by a farther-future blink boundary just
+        // because blink was registered first.
+        let start = Instant::now();
+        let blink = start + Duration::from_millis(200); // farther
+        let tooltip = start + Duration::from_millis(120); // middle
+        let interval = start + Duration::from_millis(50); // earliest
+        let deadlines = [Some(blink), Some(tooltip), Some(interval)];
+        assert_eq!(earliest_wake(&deadlines), Some(interval));
+    }
+
+    #[test]
+    fn earliest_wake_skips_none_entries_when_picking_minimum() {
+        let start = Instant::now();
+        let a = start + Duration::from_millis(300);
+        let b = start + Duration::from_millis(80);
+        let deadlines = [Some(a), None, Some(b), None];
+        assert_eq!(earliest_wake(&deadlines), Some(b));
+    }
+
+    #[test]
+    fn earliest_wake_does_not_filter_past_deadlines() {
+        // A subsystem signals "redraw immediately" by returning a
+        // deadline at or before `now`. The unified caller must see
+        // that past instant so it can request a redraw rather than
+        // calling WaitUntil(<stale-instant>).
+        let now = Instant::now();
+        let already_due = now - Duration::from_millis(10);
+        let future = now + Duration::from_millis(500);
+        let deadlines = [Some(future), Some(already_due)];
+        let earliest = earliest_wake(&deadlines).expect("non-empty");
+        assert!(earliest <= now, "past deadline must propagate out");
+        assert_eq!(earliest, already_due);
     }
 
     #[test]
