@@ -435,10 +435,10 @@ impl EmberTheme {
                 active_text: Some(palette::ACCENT),
                 inactive_text: Some(palette::TEXT_SECONDARY),
                 hover_background: Some(palette::HOVER_OVERLAY),
-                border_width: 1.0,
-                border_color: Some(palette::DIVIDER),
+                border_bottom: Some((1.0, palette::DIVIDER)),
                 indicator_radius: 1.25,
                 font_size: 14.0,
+                ..Default::default()
             },
 
             // ─── Toast ──────────────────────────────────────────────

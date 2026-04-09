@@ -1982,10 +1982,21 @@ pub struct TabsTheme {
     pub inactive_text: Option<Color>,
     /// Tab hover background.
     pub hover_background: Option<Color>,
-    /// Bottom border width for the tab bar.
-    pub border_width: f32,
-    /// Bottom border color for the tab bar.
-    pub border_color: Option<Color>,
+    /// Top edge border for the tab bar container.
+    ///
+    /// `Some((width, color))` draws a rule along that edge; `None` draws nothing.
+    /// The default leaves all four edges unset, producing the clean
+    /// VSCode-style look where the active indicator strip carries the structure
+    /// on its own. Themes that want a divider beneath the bar should set
+    /// [`border_bottom`](Self::border_bottom); themes that want a full
+    /// enclosing box can set all four edges.
+    pub border_top: Option<(f32, Color)>,
+    /// Right edge border for the tab bar container. See [`border_top`](Self::border_top).
+    pub border_right: Option<(f32, Color)>,
+    /// Bottom edge border for the tab bar container. See [`border_top`](Self::border_top).
+    pub border_bottom: Option<(f32, Color)>,
+    /// Left edge border for the tab bar container. See [`border_top`](Self::border_top).
+    pub border_left: Option<(f32, Color)>,
     /// Corner radius for the indicator.
     pub indicator_radius: f32,
     /// Font size.
@@ -2003,8 +2014,10 @@ impl Default for TabsTheme {
             active_text: None,     // Uses theme.colors.primary
             inactive_text: None,   // Uses theme.colors.text_secondary
             hover_background: None,
-            border_width: 1.0,
-            border_color: None,
+            border_top: None,
+            border_right: None,
+            border_bottom: None,
+            border_left: None,
             indicator_radius: 1.0,
             font_size: 14.0,
         }
@@ -2752,9 +2765,21 @@ impl TabsTheme {
         assert_non_negative!(
             self.padding_horizontal,
             self.gap,
-            self.border_width,
             self.indicator_radius,
         );
+        for edge in [
+            &self.border_top,
+            &self.border_right,
+            &self.border_bottom,
+            &self.border_left,
+        ] {
+            if let Some((width, _)) = edge {
+                debug_assert!(
+                    *width >= 0.0,
+                    "TabsTheme border edge width must be non-negative, got {width}",
+                );
+            }
+        }
     }
 }
 
@@ -3516,7 +3541,7 @@ impl DefaultTheme {
                 active_text: Some(accent),
                 inactive_text: Some(text_secondary),
                 hover_background: Some(hover_overlay),
-                border_color: Some(border),
+                border_bottom: Some((1.0, border)),
                 ..Default::default()
             },
             toast: ToastTheme {

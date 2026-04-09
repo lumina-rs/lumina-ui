@@ -35,14 +35,16 @@ struct TabsThemeColors {
     active_text: Color,
     inactive_text: Color,
     hover_bg: Color,
-    border_color: Color,
     text_primary: Color,
 
     height: f32,
     padding_horizontal: f32,
     gap: f32,
     indicator_height: f32,
-    border_width: f32,
+    border_top: Option<(f32, Color)>,
+    border_right: Option<(f32, Color)>,
+    border_bottom: Option<(f32, Color)>,
+    border_left: Option<(f32, Color)>,
     indicator_radius: f32,
     font_size: f32,
     font_family: String,
@@ -75,14 +77,16 @@ impl TabsThemeColors {
             active_text: t.active_text.unwrap_or(colors.primary),
             inactive_text: t.inactive_text.unwrap_or(colors.text_secondary),
             hover_bg: t.hover_background.unwrap_or(colors.hover_overlay),
-            border_color: t.border_color.unwrap_or(colors.border),
             text_primary: colors.text,
 
             height: t.height,
             padding_horizontal: t.padding_horizontal,
             gap: t.gap,
             indicator_height: t.indicator_height,
-            border_width: t.border_width,
+            border_top: t.border_top,
+            border_right: t.border_right,
+            border_bottom: t.border_bottom,
+            border_left: t.border_left,
             indicator_radius: t.indicator_radius,
             font_size: t.font_size,
             font_family: theme.font_family().to_string(),
@@ -379,12 +383,25 @@ impl Tabs {
             tab_views.push(tab_view);
         }
 
-        // Tab bar container with bottom border
-        let bar_style = Style::new()
+        // Tab bar container — per-edge borders let themes choose between a
+        // bottom rule (the common case), a full enclosing box, or no border
+        // at all.
+        let mut bar_style = Style::new()
             .row()
             .align(AlignItems::Stretch)
-            .gap(tc.gap * density)
-            .border(tc.border_width, tc.border_color);
+            .gap(tc.gap * density);
+        if let Some((w, c)) = tc.border_top {
+            bar_style = bar_style.border_top(w, c);
+        }
+        if let Some((w, c)) = tc.border_right {
+            bar_style = bar_style.border_right(w, c);
+        }
+        if let Some((w, c)) = tc.border_bottom {
+            bar_style = bar_style.border_bottom(w, c);
+        }
+        if let Some((w, c)) = tc.border_left {
+            bar_style = bar_style.border_left(w, c);
+        }
 
         #[cfg(feature = "a11y")]
         let container = View::new()
