@@ -289,7 +289,7 @@ impl ObsidianTheme {
                 active_text: Some(palette::ACCENT),
                 inactive_text: Some(palette::TEXT_SECONDARY),
                 hover_background: Some(palette::HOVER_OVERLAY),
-                border_color: Some(palette::BORDER),
+                border_bottom: Some((1.0, palette::BORDER)),
                 ..Default::default()
             },
             toast: ToastTheme {

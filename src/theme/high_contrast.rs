@@ -320,8 +320,7 @@ impl HighContrastTheme {
                 active_text: Some(palette::ACCENT),
                 inactive_text: Some(palette::TEXT_SECONDARY),
                 hover_background: Some(palette::HOVER_OVERLAY),
-                border_width: 2.0,
-                border_color: Some(palette::BORDER),
+                border_bottom: Some((2.0, palette::BORDER)),
                 ..Default::default()
             },
             toast: ToastTheme {
@@ -582,7 +581,9 @@ mod tests {
         assert!(theme.checkbox().border_width >= 2.0, "Checkbox borders must be ≥ 2px");
         assert!(theme.panel().border_width >= 2.0, "Panel borders must be ≥ 2px");
         assert!(theme.menu().border_width >= 2.0, "Menu borders must be ≥ 2px");
-        assert!(theme.tabs().border_width >= 2.0, "Tabs borders must be ≥ 2px");
+        let tabs_bottom = theme.tabs().border_bottom
+            .expect("High contrast tabs must have a bottom border");
+        assert!(tabs_bottom.0 >= 2.0, "Tabs borders must be ≥ 2px");
     }
 
     #[test]
