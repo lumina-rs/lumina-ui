@@ -169,5 +169,10 @@ example-scenes = ["full", "overlays"]
 name = "tree_view_bench"
 harness = false
 
+[[bench]]
+name = "component_os_shell"
+harness = false
+required-features = ["example-scenes"]
+
 [package.metadata.docs.rs]
 all-features = true
