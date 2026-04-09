@@ -1,23 +1,37 @@
 //! component_clock — a minimal demonstration of `lumina_ui::component`.
 //!
-//! A clock ticks every 100 ms inside a `component("clock", ...)` wrapper.
-//! The parent build closure reads no ticking signals and so runs only
-//! at startup (and on resize); signal-driven updates to the clock's
-//! `Signal<f32>` trigger partial subtree patches via `patch_subtree`
-//! rather than re-running the entire parent build.
+//! A `Signal<f32>` ticks forward on every frame (~240 Hz) inside a
+//! `component("clock", ...)` wrapper. The parent build closure reads
+//! no ticking signals and runs only at startup (and on resize);
+//! signal-driven updates to the clock's signal trigger partial
+//! subtree patches via `patch_subtree` rather than re-running the
+//! entire parent build.
 //!
 //! The left panel describes the demo. The right panel is the component:
 //! it displays the current time and two build counters.
 //!
 //! ```text
-//! parent builds: 1      ← stays at 1 in the steady state
-//! clock builds:  N      ← increments every 100 ms
+//! parent builds: 1          ← stays at 1 in the steady state
+//! clock builds:  14 000+    ← increments once per frame
 //! ```
 //!
 //! If the clock component were *not* wrapped in `component()`, the
 //! clock's signal read would register on the parent build Effect and
 //! every tick would rebuild the entire tree — `parent builds` would
 //! match `clock builds`.
+//!
+//! # A note on idle gating
+//!
+//! The app runner's `ActivityState` only schedules another frame when
+//! one of these is true: input was received, an animation is ticking,
+//! a view declared continuous animations, or a `Signal` was dirtied
+//! since the last check (`mark_signals_dirty` is called from
+//! `Signal::set`/`Signal::update`). This demo updates `time` by the
+//! fixed-timestep `dt` on every `on_tick` invocation — every frame
+//! dirties the signal, which keeps the loop alive without any user
+//! input or animated views. An earlier version that accumulated `dt`
+//! locally and only called `time.update()` once per 100 ms went
+//! permanently idle before the accumulator ever crossed the threshold.
 //!
 //! # Running
 //!
@@ -57,17 +71,17 @@ fn main() {
             std::process::exit(0)
         })
         .on_tick({
-            // `on_tick` fires at a fixed 240 Hz; accumulate `dt` and
-            // advance `time` once every 100 ms so the display updates
-            // at a human-readable rate.
+            // Advance `time` by the fixed-timestep `dt` every tick.
+            // `Signal::update` calls `mark_signals_dirty`, which is
+            // what keeps `ActivityState::needs_frame` returning true
+            // at the end of each frame — without that the loop would
+            // idle within a few frames and the clock would stop.
+            // The display rounds to 1 decimal (see `{:.1} s` below),
+            // so visually the time ticks at ~10 Hz even though the
+            // underlying signal fires once per frame.
             let time = time.clone();
-            let mut accum = 0.0f32;
             move |dt| {
-                accum += dt;
-                while accum >= 0.1 {
-                    accum -= 0.1;
-                    time.update(|t| *t += 0.1);
-                }
+                time.update(|t| *t += dt);
             }
         })
         .build({
@@ -85,14 +99,16 @@ fn main() {
                     label("component_clock").title().build(),
                     label(
                         "Demonstrates the component() primitive.\n\n\
-                         A Signal<f32> ticks every 100 ms. The clock\n\
-                         display on the right is wrapped in\n\
-                         component(\"clock\", ...), so ticks only\n\
-                         rebuild that subtree — the parent build\n\
-                         closure runs once at startup (and on resize).\n\n\
+                         A Signal<f32> advances by dt on every frame\n\
+                         (~240 Hz). The clock display on the right is\n\
+                         wrapped in component(\"clock\", ...), so signal\n\
+                         changes only rebuild that subtree — the parent\n\
+                         build closure runs once at startup and on\n\
+                         resize.\n\n\
                          Watch the counters: the parent's number stays\n\
-                         at 1 while the clock's number increments every\n\
-                         100 ms.\n\n\
+                         at 1 while the clock's number advances once\n\
+                         per frame. Over ten seconds the gap should be\n\
+                         roughly 1 vs 2400+.\n\n\
                          Esc: Quit",
                     )
                     .caption()
