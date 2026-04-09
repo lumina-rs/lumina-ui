@@ -1,0 +1,683 @@
+//! Component primitive — isolated rebuild scope for subtrees.
+//!
+//! A [`component`] wraps a build closure in its own reactive [`Effect`].
+//! When signals read inside the closure change, only the component's
+//! subtree rebuilds: the app runner consumes the stashed `View` and
+//! patches it into the `ViewTree` via `ViewTree::patch_subtree`. The
+//! parent build closure does not re-run.
+//!
+//! This is the lumina-ui half of the "granular rebuild" design laid out
+//! in lumina's `docs/implementation_plans/AUTOMATIC_SCENE_CACHING_AND_GRANULAR_REBUILD_PLAN.md`.
+//!
+//! # Tracking isolation
+//!
+//! The component's `Effect` is created inside the parent's build (which
+//! itself runs under the parent's `Effect`). Lumina's effect runtime
+//! saves and restores `CURRENT_EFFECT` across nested `Effect::new` calls,
+//! so signals read by `build_fn` register on the inner effect only —
+//! parent-level signals never see them, and component signal changes
+//! never trigger parent rebuilds.
+//!
+//! # Lifecycle
+//!
+//! - **Parent rebuild** replaces a component's [`ComponentState`] in the
+//!   registry, which drops the old `Effect` and all its signal
+//!   subscriptions. A fresh `Effect` runs `build_fn` once synchronously
+//!   and stashes the initial `View` for the parent build to consume.
+//! - **Component signal change** fires the active `Effect`, which runs
+//!   `build_fn`, stashes the new `View`, flips the dirty bit, and wakes
+//!   the event loop. The frame loop drains dirty components on the next
+//!   tick.
+//! - **Stale component** (key absent from new tree after `set_root`) is
+//!   evicted by [`sync_with_tree`], dropping its `Effect`.
+//!
+//! # Widget key scoping
+//!
+//! Stateful widgets (`text_input`, `text_area`, `slider`, `number_input`)
+//! use a positional counter to assign default keys. `component` pushes
+//! a per-component scope around every `build_fn` invocation (via the
+//! RAII guard in `crate::widgets::enter_component_scope`), so a slider
+//! inside component `"form"` becomes `form::slider-0` and is stable
+//! across both full rebuilds and partial rebuilds triggered by the
+//! component's own Effect. Widgets outside any component keep their
+//! historical `slider-0`-style keys.
+
+use std::borrow::Cow;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use lumina::{Effect, View};
+
+thread_local! {
+    static REGISTRY: RefCell<ComponentRegistry> = RefCell::new(ComponentRegistry::default());
+    static REDRAW_REQUESTER: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
+}
+
+/// Installs the callback the component system calls when a component
+/// becomes dirty outside of the normal build cycle.
+///
+/// The app runner registers this during startup so component effects
+/// can wake the event loop via `window.request_redraw()`.
+pub(crate) fn set_redraw_requester(f: Rc<dyn Fn()>) {
+    REDRAW_REQUESTER.with(|cell| *cell.borrow_mut() = Some(f));
+}
+
+fn request_redraw() {
+    REDRAW_REQUESTER.with(|cell| {
+        if let Some(f) = cell.borrow().as_ref() {
+            f();
+        }
+    });
+}
+
+/// Per-component state held in the thread-local registry.
+struct ComponentState {
+    /// The active reactive effect tracking this component's signal
+    /// dependencies. Dropped and recreated on each parent rebuild.
+    _effect: Effect,
+    /// The most recently built view, awaiting consumption by
+    /// [`component`] (initial build / parent rebuild) or by the frame
+    /// loop (signal-driven partial update).
+    pending_view: Rc<RefCell<Option<View>>>,
+    /// Flipped to `true` by the effect whenever it fires outside the
+    /// initial run. Drained by the app runner to drive `patch_subtree`.
+    dirty: Rc<Cell<bool>>,
+    /// Set once the component has been observed in the `ViewTree`.
+    /// Dirty flags from un-installed components do not trigger
+    /// partial updates — they would fail with `KeyNotFound` — so the
+    /// pending view is kept and picked up on the first frame after
+    /// installation instead.
+    installed: Cell<bool>,
+}
+
+#[derive(Default)]
+struct ComponentRegistry {
+    components: HashMap<Cow<'static, str>, ComponentState>,
+}
+
+/// Creates (or refreshes) a component with isolated rebuild scope.
+///
+/// The `build_fn` closure runs inside its own [`Effect`]. Signals read
+/// by `build_fn` are tracked only by that effect, so changes trigger a
+/// targeted subtree update (via `ViewTree::patch_subtree`) rather than
+/// a full parent rebuild.
+///
+/// `key` must be unique among all live components. It provides stable
+/// identity for scene caching, layout reuse, interaction state
+/// transfer, and subtree patching.
+///
+/// If `build_fn` returns a `View` with an explicit key, that key is
+/// overwritten with the component key — the component key must occupy
+/// the root `View` slot for `patch_subtree` to find it.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina::Signal;
+/// use lumina_ui::{component, prelude::*};
+///
+/// let count = Signal::new(0_i32);
+/// let ui = vstack([
+///     component("counter", {
+///         let count = count.clone();
+///         move || label(&format!("count: {}", count.get())).build()
+///     }),
+///     button("increment")
+///         .build()
+///         .on_click({
+///             let count = count.clone();
+///             move |_| { count.set(count.get() + 1); EventResult::Consume }
+///         }),
+/// ])
+/// .build();
+/// ```
+pub fn component<K, F>(key: K, build_fn: F) -> View
+where
+    K: Into<Cow<'static, str>>,
+    F: Fn() -> View + 'static,
+{
+    let key: Cow<'static, str> = key.into();
+    let pending_view: Rc<RefCell<Option<View>>> = Rc::new(RefCell::new(None));
+    let dirty: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+
+    // Construct the component's effect. `Effect::new` runs the callback
+    // once synchronously under the new effect's tracking scope, which
+    // lumina isolates from the parent effect by saving and restoring
+    // `CURRENT_EFFECT`. The first run populates `pending_view`; later
+    // runs repopulate it and flip the dirty bit.
+    //
+    // `build_fn` runs inside a widget-key scope guard so stateful
+    // widgets created within the component get keys prefixed with the
+    // component's key (e.g. `form::slider-0`). The scope's counter
+    // resets to 0 on every entry, giving identical keys for full and
+    // partial rebuild paths and isolating the component from the
+    // parent's widget count. The guard is dropped on closure exit,
+    // including in the panic case.
+    let effect = {
+        let pending_view = pending_view.clone();
+        let dirty = dirty.clone();
+        let scope_key = key.clone();
+        let first_run = Cell::new(true);
+        Effect::new(move || {
+            let view = {
+                let _scope =
+                    crate::widgets::enter_component_scope(scope_key.clone());
+                build_fn()
+            };
+            *pending_view.borrow_mut() = Some(view);
+            if first_run.get() {
+                first_run.set(false);
+            } else {
+                dirty.set(true);
+                request_redraw();
+            }
+        })
+    };
+
+    // Install in the registry, replacing any prior state for this key.
+    // Dropping the prior `ComponentState` drops its `Effect`, which
+    // releases all of the old effect's signal subscriptions.
+    REGISTRY.with(|reg| {
+        reg.borrow_mut().components.insert(
+            key.clone(),
+            ComponentState {
+                _effect: effect,
+                pending_view: pending_view.clone(),
+                dirty: dirty.clone(),
+                installed: Cell::new(false),
+            },
+        );
+    });
+
+    // Take the initial view stashed by the effect's synchronous first
+    // run. `build_fn` must return synchronously for this to succeed —
+    // it is a `Fn() -> View`, so this invariant is enforced by the
+    // type system.
+    let view = pending_view
+        .borrow_mut()
+        .take()
+        .expect("Effect::new must run build_fn synchronously");
+
+    // Ensure the component's stable key occupies the root slot so that
+    // `patch_subtree(key, ...)` can find it later.
+    view.key(key)
+}
+
+/// Drains the keys of installed, dirty components.
+///
+/// Called once per frame by the app runner, before `apply_pending_view`,
+/// to process partial component updates. The returned keys should be
+/// paired with [`take_pending_view`] and patched into the tree.
+pub(crate) fn take_dirty() -> Vec<Cow<'static, str>> {
+    REGISTRY.with(|reg| {
+        let reg = reg.borrow();
+        let mut out = Vec::new();
+        for (k, s) in reg.components.iter() {
+            if s.installed.get() && s.dirty.get() {
+                s.dirty.set(false);
+                out.push(k.clone());
+            }
+        }
+        out
+    })
+}
+
+/// Takes the most recently stashed pending view for a component, if any.
+pub(crate) fn take_pending_view(key: &str) -> Option<View> {
+    REGISTRY.with(|reg| {
+        reg.borrow()
+            .components
+            .get(key)
+            .and_then(|s| s.pending_view.borrow_mut().take())
+    })
+}
+
+/// Synchronises the registry with the current `ViewTree` after a full
+/// rebuild: marks present components as installed, and evicts any whose
+/// keys no longer appear in the tree.
+///
+/// `present` is invoked for each registered component's key and returns
+/// `true` if the key exists in the tree. Dropped components drop their
+/// `Effect`, releasing all signal subscriptions.
+pub(crate) fn sync_with_tree<P: Fn(&str) -> bool>(present: P) {
+    REGISTRY.with(|reg| {
+        reg.borrow_mut().components.retain(|k, s| {
+            if present(k.as_ref()) {
+                s.installed.set(true);
+                true
+            } else {
+                false
+            }
+        });
+    });
+}
+
+/// Returns the number of live components. Test-only.
+#[cfg(test)]
+pub(crate) fn live_count() -> usize {
+    REGISTRY.with(|reg| reg.borrow().components.len())
+}
+
+/// Clears the registry. Test-only — thread-locals are per-thread but
+/// serial tests reuse the same thread.
+#[cfg(test)]
+pub(crate) fn clear_for_test() {
+    REGISTRY.with(|reg| reg.borrow_mut().components.clear());
+    REDRAW_REQUESTER.with(|cell| *cell.borrow_mut() = None);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumina::Signal;
+
+    /// Runs `f` with the registry cleared beforehand. Prevents cross-test
+    /// pollution because the registry is a thread-local.
+    fn with_clean_registry<F: FnOnce()>(f: F) {
+        clear_for_test();
+        f();
+        clear_for_test();
+    }
+
+    #[test]
+    fn component_returns_view_with_key_attached() {
+        with_clean_registry(|| {
+            let view = component("widget", || View::new());
+            assert_eq!(view.get_key(), Some("widget"));
+            assert_eq!(live_count(), 1);
+        });
+    }
+
+    #[test]
+    fn component_key_overrides_inner_key() {
+        with_clean_registry(|| {
+            let view = component("outer", || View::new().key("inner"));
+            assert_eq!(view.get_key(), Some("outer"));
+        });
+    }
+
+    #[test]
+    fn first_build_does_not_mark_dirty() {
+        with_clean_registry(|| {
+            let sig = Signal::new(0_i32);
+            let _view = component("a", {
+                let sig = sig.clone();
+                move || {
+                    let _ = sig.get();
+                    View::new()
+                }
+            });
+            // Fresh component: nothing dirty, nothing to drain.
+            assert!(take_dirty().is_empty());
+        });
+    }
+
+    #[test]
+    fn signal_change_marks_dirty_when_installed() {
+        with_clean_registry(|| {
+            let sig = Signal::new(0_i32);
+            let _view = component("a", {
+                let sig = sig.clone();
+                move || {
+                    let _ = sig.get();
+                    View::new()
+                }
+            });
+
+            // Simulate installation by the app runner.
+            sync_with_tree(|k| k == "a");
+
+            sig.set(1);
+            let dirty = take_dirty();
+            assert_eq!(dirty.len(), 1);
+            assert_eq!(dirty[0].as_ref(), "a");
+
+            // The effect's second run stashed a fresh view; the frame
+            // loop would consume it here.
+            let pending = take_pending_view("a");
+            assert!(pending.is_some());
+        });
+    }
+
+    #[test]
+    fn dirty_is_ignored_until_installed() {
+        with_clean_registry(|| {
+            let sig = Signal::new(0_i32);
+            let _view = component("a", {
+                let sig = sig.clone();
+                move || {
+                    let _ = sig.get();
+                    View::new()
+                }
+            });
+
+            // Not yet installed. Firing the signal should NOT surface
+            // via take_dirty (patch_subtree would fail with KeyNotFound).
+            sig.set(1);
+            assert!(take_dirty().is_empty());
+
+            // Pending view is still waiting for the installation pass.
+            // Once installed, the next drain picks it up.
+            sync_with_tree(|k| k == "a");
+            sig.set(2);
+            let dirty = take_dirty();
+            assert_eq!(dirty.len(), 1);
+        });
+    }
+
+    #[test]
+    fn independent_components_rebuild_independently() {
+        with_clean_registry(|| {
+            let sig_a = Signal::new(0_i32);
+            let sig_b = Signal::new(0_i32);
+            let runs_a = Rc::new(Cell::new(0));
+            let runs_b = Rc::new(Cell::new(0));
+
+            let _va = component("a", {
+                let sig = sig_a.clone();
+                let runs = runs_a.clone();
+                move || {
+                    let _ = sig.get();
+                    runs.set(runs.get() + 1);
+                    View::new()
+                }
+            });
+            let _vb = component("b", {
+                let sig = sig_b.clone();
+                let runs = runs_b.clone();
+                move || {
+                    let _ = sig.get();
+                    runs.set(runs.get() + 1);
+                    View::new()
+                }
+            });
+
+            // Both effects ran once during creation.
+            assert_eq!(runs_a.get(), 1);
+            assert_eq!(runs_b.get(), 1);
+
+            sync_with_tree(|k| k == "a" || k == "b");
+
+            // Fire A's signal. Only A's build function should re-run.
+            sig_a.set(1);
+            assert_eq!(runs_a.get(), 2);
+            assert_eq!(runs_b.get(), 1);
+
+            // Fire B's signal. Only B should re-run.
+            sig_b.set(1);
+            assert_eq!(runs_a.get(), 2);
+            assert_eq!(runs_b.get(), 2);
+        });
+    }
+
+    #[test]
+    fn sync_with_tree_evicts_stale_components() {
+        with_clean_registry(|| {
+            let _v1 = component("gone", || View::new());
+            let _v2 = component("stays", || View::new());
+            assert_eq!(live_count(), 2);
+
+            sync_with_tree(|k| k == "stays");
+            assert_eq!(live_count(), 1);
+        });
+    }
+
+    #[test]
+    fn evicted_component_effect_stops_firing() {
+        with_clean_registry(|| {
+            let sig = Signal::new(0_i32);
+            let runs = Rc::new(Cell::new(0));
+            let _v = component("a", {
+                let sig = sig.clone();
+                let runs = runs.clone();
+                move || {
+                    let _ = sig.get();
+                    runs.set(runs.get() + 1);
+                    View::new()
+                }
+            });
+
+            // Evict.
+            sync_with_tree(|_| false);
+            assert_eq!(runs.get(), 1);
+
+            // After eviction, the effect is dropped — firing the signal
+            // should not re-run build_fn.
+            sig.set(1);
+            assert_eq!(runs.get(), 1);
+        });
+    }
+
+    #[test]
+    fn re_registering_same_key_drops_prior_effect() {
+        with_clean_registry(|| {
+            let sig = Signal::new(0_i32);
+            let runs_first = Rc::new(Cell::new(0));
+            let runs_second = Rc::new(Cell::new(0));
+
+            // First registration.
+            let _v1 = component("k", {
+                let sig = sig.clone();
+                let runs = runs_first.clone();
+                move || {
+                    let _ = sig.get();
+                    runs.set(runs.get() + 1);
+                    View::new()
+                }
+            });
+            assert_eq!(runs_first.get(), 1);
+
+            // Second registration with the same key — simulates a
+            // parent rebuild re-running the build closure.
+            let _v2 = component("k", {
+                let sig = sig.clone();
+                let runs = runs_second.clone();
+                move || {
+                    let _ = sig.get();
+                    runs.set(runs.get() + 1);
+                    View::new()
+                }
+            });
+            assert_eq!(runs_second.get(), 1);
+            // Only one live component for the key.
+            assert_eq!(live_count(), 1);
+
+            // Firing the signal only runs the second build closure;
+            // the first effect was dropped when its state was replaced.
+            sig.set(1);
+            assert_eq!(runs_first.get(), 1);
+            assert_eq!(runs_second.get(), 2);
+        });
+    }
+
+    #[test]
+    fn widget_keys_inside_component_are_stable_across_partial_rebuild() {
+        // A stateful widget (here: anything calling generate_widget_key)
+        // inside a component must produce the same key on full and
+        // partial rebuilds. This is the invariant `enter_component_scope`
+        // is designed to guarantee — without it, interaction state
+        // (hover, focus, animation springs) would be lost on every
+        // partial update.
+        use crate::widgets::{enter_component_scope, generate_widget_key, reset_widget_keys};
+
+        with_clean_registry(|| {
+            reset_widget_keys();
+
+            // Simulate a full rebuild building the component synchronously.
+            // The parent has already produced some widgets, so the root
+            // counter is non-zero when the component opens its scope.
+            let _parent_widget_1 = generate_widget_key("button"); // button-0
+            let _parent_widget_2 = generate_widget_key("button"); // button-1
+
+            let key_during_full_build = {
+                let _scope = enter_component_scope(Cow::Borrowed("form"));
+                generate_widget_key("slider")
+            };
+            assert_eq!(key_during_full_build, "form::slider-0");
+
+            // Parent continues — its counter is unaffected by the scope.
+            let _parent_widget_3 = generate_widget_key("button"); // button-2
+
+            // Later, the component's Effect fires and rebuilds the
+            // subtree on its own (not inside a parent rebuild). The
+            // root counter could be anywhere; the scope still starts
+            // at 0 and produces the same widget key.
+            let key_during_partial_rebuild = {
+                let _scope = enter_component_scope(Cow::Borrowed("form"));
+                generate_widget_key("slider")
+            };
+
+            assert_eq!(key_during_full_build, key_during_partial_rebuild);
+        });
+    }
+
+    #[test]
+    fn component_effect_applies_widget_key_scope() {
+        // Verify the integration: calling `component()` actually pushes
+        // the scope for its build_fn. We record a widget key generated
+        // inside the component and a widget key generated outside.
+        use crate::widgets::{generate_widget_key, reset_widget_keys};
+
+        with_clean_registry(|| {
+            reset_widget_keys();
+
+            let inside_key = Rc::new(RefCell::new(String::new()));
+
+            let _view = component("cmp", {
+                let inside_key = inside_key.clone();
+                move || {
+                    *inside_key.borrow_mut() = generate_widget_key("slider");
+                    View::new()
+                }
+            });
+
+            // Inside the component scope → prefixed.
+            assert_eq!(&*inside_key.borrow(), "cmp::slider-0");
+
+            // Outside the component, the root counter is still at 0
+            // because the scope had its own counter.
+            assert_eq!(generate_widget_key("button"), "button-0");
+        });
+    }
+
+    #[test]
+    fn end_to_end_patch_subtree_flow() {
+        // Mimics what the app runner does: build a tree containing a
+        // component, install it via set_root, mark installed, fire the
+        // component's signal, and verify take_dirty + take_pending_view
+        // + patch_subtree produces a tree with the updated content at
+        // the same stable key.
+        use lumina::{Style, ViewTree};
+
+        with_clean_registry(|| {
+            let value = Signal::new(10_i32);
+
+            // Parent build: two siblings, one of which is a component.
+            let parent = {
+                let counter = component("counter", {
+                    let value = value.clone();
+                    move || {
+                        View::new()
+                            .style(Style::new().width(100.0).height(20.0))
+                            .text(format!("value={}", value.get()))
+                    }
+                });
+                let static_sibling = View::new()
+                    .style(Style::new().width(100.0).height(20.0))
+                    .text("static")
+                    .key("sibling");
+                View::new()
+                    .style(Style::new().width(200.0).height(200.0))
+                    .children(vec![counter, static_sibling])
+            };
+
+            let mut tree = ViewTree::new(parent).expect("build tree");
+
+            // App runner does this after set_root/ViewTree::new.
+            sync_with_tree(|k| tree.id_for_key(k).is_some());
+
+            // Nothing dirty yet — the initial build went through set_root.
+            assert!(take_dirty().is_empty());
+
+            // Fire the component's signal. The effect runs build_fn
+            // under its own tracking scope, stashes a new view, and
+            // flips dirty.
+            value.set(42);
+
+            let dirty = take_dirty();
+            assert_eq!(dirty.len(), 1, "component should be dirty");
+            assert_eq!(dirty[0].as_ref(), "counter");
+
+            let new_view = take_pending_view("counter")
+                .expect("pending view must be stashed by the effect");
+
+            // Drive patch_subtree — this is what the frame loop does.
+            tree.patch_subtree("counter", new_view)
+                .expect("patch_subtree should succeed");
+
+            // The key is still present (patch_subtree preserves it),
+            // and the sibling is untouched.
+            assert!(tree.id_for_key("counter").is_some());
+            assert!(tree.id_for_key("sibling").is_some());
+
+            // After the patch, the dirty queue is clear again.
+            assert!(take_dirty().is_empty());
+
+            // A second signal change drives the same flow.
+            value.set(99);
+            let dirty = take_dirty();
+            assert_eq!(dirty.len(), 1);
+            let new_view = take_pending_view("counter").unwrap();
+            tree.patch_subtree("counter", new_view)
+                .expect("second patch should succeed");
+        });
+    }
+
+    #[test]
+    fn nested_components_isolate_tracking() {
+        with_clean_registry(|| {
+            let outer_sig = Signal::new(0_i32);
+            let inner_sig = Signal::new(0_i32);
+            let outer_runs = Rc::new(Cell::new(0));
+            let inner_runs = Rc::new(Cell::new(0));
+
+            let _outer = component("outer", {
+                let outer_sig = outer_sig.clone();
+                let inner_sig = inner_sig.clone();
+                let outer_runs = outer_runs.clone();
+                let inner_runs = inner_runs.clone();
+                move || {
+                    let _ = outer_sig.get();
+                    outer_runs.set(outer_runs.get() + 1);
+                    let _inner = component("inner", {
+                        let inner_sig = inner_sig.clone();
+                        let inner_runs = inner_runs.clone();
+                        move || {
+                            let _ = inner_sig.get();
+                            inner_runs.set(inner_runs.get() + 1);
+                            View::new()
+                        }
+                    });
+                    View::new()
+                }
+            });
+
+            assert_eq!(outer_runs.get(), 1);
+            assert_eq!(inner_runs.get(), 1);
+
+            sync_with_tree(|k| k == "outer" || k == "inner");
+
+            // Inner signal changes should not re-run the outer build.
+            inner_sig.set(1);
+            assert_eq!(outer_runs.get(), 1);
+            assert_eq!(inner_runs.get(), 2);
+
+            // Outer signal changes re-run outer, which re-creates the
+            // inner component (new effect, +1 run).
+            outer_sig.set(1);
+            assert_eq!(outer_runs.get(), 2);
+            assert_eq!(inner_runs.get(), 3);
+        });
+    }
+}
