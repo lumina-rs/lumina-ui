@@ -48,28 +48,235 @@
 // =============================================================================
 // Unique widget key generation
 // =============================================================================
+//
+// Widget keys identify stateful widgets (sliders, text inputs, etc.) across
+// rebuilds so hover, focus, animation, and cursor state can be transferred.
+// Most widgets use Lumina's path-based auto-keys; the counter here is for
+// widgets that need a deterministic key *before* the layout tree is built.
+//
+// Keys are generated positionally within a scope:
+//
+// - Outside any component, keys are counted by `ROOT_WIDGET_COUNTER` and
+//   look like `slider-0`, `slider-1`, ... — exactly as before.
+//
+// - Inside a `component(key, ...)` build, keys are counted by that
+//   component's own scope counter and prefixed with the component's key,
+//   so two sliders in component `"form"` become `form::slider-0` and
+//   `form::slider-1`.
+//
+// Scoping ensures that a component's widget keys are identical whether
+// the parent built the component synchronously or the component rebuilt
+// itself partially via its own Effect — a prerequisite for `patch_subtree`
+// to transfer interaction state correctly during granular rebuilds.
+//
+// Nested components use only their *innermost* scope key, not the full
+// stack. This keeps full-rebuild and partial-rebuild paths consistent:
+// when the outer component is rebuilt synchronously the stack holds
+// `[outer, inner]`, but when `inner` rebuilds on its own the stack holds
+// only `[inner]`. Using the top of the stack produces `inner::slider-0`
+// in both cases. Component keys are globally unique by contract, so the
+// innermost key is sufficient scope.
+
+use std::borrow::Cow;
+use std::cell::{Cell, RefCell};
 
 thread_local! {
-    static WIDGET_KEY_COUNTER: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// Counter for widgets at the root (outside any component scope).
+    static ROOT_WIDGET_COUNTER: Cell<u64> = const { Cell::new(0) };
+
+    /// Active component scope stack. Each entry owns its own counter so
+    /// nested components don't leak counts into their parent scope.
+    static COMPONENT_SCOPES: RefCell<Vec<ComponentScope>> =
+        const { RefCell::new(Vec::new()) };
 }
 
-/// Generates a unique default key for a widget within a single build cycle.
+struct ComponentScope {
+    key: Cow<'static, str>,
+    counter: u64,
+}
+
+/// Generates a unique default key for a widget within the current build
+/// scope. Each widget type passes its own prefix (e.g. `"slider"`,
+/// `"text-input"`).
 ///
-/// Each widget type passes its own prefix (e.g. `"slider"`, `"text-input"`).
-/// The counter increments per call, producing keys like `"slider-0"`, `"slider-1"`.
-/// Call [`reset_widget_keys`] at the start of each build cycle.
+/// If called inside a [`crate::component`] build, the returned key is
+/// prefixed with the component's key: `counter::slider-0`. Outside any
+/// component, keys match the historical format: `slider-0`, `slider-1`.
 pub(crate) fn generate_widget_key(prefix: &str) -> String {
-    let id = WIDGET_KEY_COUNTER.with(|c| {
-        let v = c.get();
-        c.set(v + 1);
-        v
-    });
-    format!("{prefix}-{id}")
+    COMPONENT_SCOPES.with(|scopes| {
+        let mut scopes = scopes.borrow_mut();
+        if let Some(scope) = scopes.last_mut() {
+            let id = scope.counter;
+            scope.counter += 1;
+            format!("{}::{prefix}-{id}", scope.key)
+        } else {
+            drop(scopes);
+            let id = ROOT_WIDGET_COUNTER.with(|c| {
+                let v = c.get();
+                c.set(v + 1);
+                v
+            });
+            format!("{prefix}-{id}")
+        }
+    })
 }
 
-/// Resets the widget key counter for a new build cycle.
+/// Resets all widget key counters for a new full build cycle.
+///
+/// Called at the start of each parent rebuild from `reset_build_ids`.
+/// Also clears the component scope stack defensively — in normal
+/// operation the [`ComponentScopeGuard`] ensures the stack is empty
+/// at build boundaries, but clearing here provides a hard reset in
+/// case any prior build panicked before guards dropped.
 pub(crate) fn reset_widget_keys() {
-    WIDGET_KEY_COUNTER.with(|c| c.set(0));
+    ROOT_WIDGET_COUNTER.with(|c| c.set(0));
+    COMPONENT_SCOPES.with(|s| s.borrow_mut().clear());
+}
+
+/// Enters a widget-key scope for a component build.
+///
+/// Pushes `scope_key` onto the stack with a fresh counter starting at 0.
+/// Widgets created while the returned guard is alive get keys prefixed
+/// with `scope_key`. Drop the guard (explicitly or on scope exit) to
+/// pop the scope and resume the parent scope's counter where it left off.
+///
+/// The guard is panic-safe: even if the component's build closure
+/// panics, `Drop` pops the scope, preventing the stack from leaking
+/// entries into subsequent builds.
+pub(crate) fn enter_component_scope(
+    scope_key: Cow<'static, str>,
+) -> ComponentScopeGuard {
+    COMPONENT_SCOPES.with(|scopes| {
+        scopes.borrow_mut().push(ComponentScope {
+            key: scope_key,
+            counter: 0,
+        });
+    });
+    ComponentScopeGuard { _priv: () }
+}
+
+/// RAII guard that pops the innermost component scope on drop.
+///
+/// Returned by [`enter_component_scope`]. The guard is intentionally
+/// opaque: callers cannot construct one directly, ensuring every push
+/// is paired with a pop.
+pub(crate) struct ComponentScopeGuard {
+    _priv: (),
+}
+
+impl Drop for ComponentScopeGuard {
+    fn drop(&mut self) {
+        COMPONENT_SCOPES.with(|scopes| {
+            scopes.borrow_mut().pop();
+        });
+    }
+}
+
+#[cfg(test)]
+mod widget_key_scope_tests {
+    use super::*;
+
+    fn reset() {
+        reset_widget_keys();
+    }
+
+    #[test]
+    fn root_scope_keys_are_unchanged() {
+        reset();
+        assert_eq!(generate_widget_key("slider"), "slider-0");
+        assert_eq!(generate_widget_key("slider"), "slider-1");
+        assert_eq!(generate_widget_key("text-input"), "text-input-2");
+    }
+
+    #[test]
+    fn component_scope_prefixes_and_resets_counter() {
+        reset();
+        let _guard = enter_component_scope(Cow::Borrowed("form"));
+        assert_eq!(generate_widget_key("text-input"), "form::text-input-0");
+        assert_eq!(generate_widget_key("text-input"), "form::text-input-1");
+        assert_eq!(generate_widget_key("slider"), "form::slider-2");
+    }
+
+    #[test]
+    fn scope_guard_restores_parent_counter() {
+        reset();
+        assert_eq!(generate_widget_key("slider"), "slider-0");
+        {
+            let _g = enter_component_scope(Cow::Borrowed("c"));
+            assert_eq!(generate_widget_key("slider"), "c::slider-0");
+            assert_eq!(generate_widget_key("slider"), "c::slider-1");
+        }
+        // Root counter untouched by the inner scope.
+        assert_eq!(generate_widget_key("slider"), "slider-1");
+    }
+
+    #[test]
+    fn nested_scopes_use_innermost_key() {
+        reset();
+        let _outer = enter_component_scope(Cow::Borrowed("outer"));
+        assert_eq!(generate_widget_key("slider"), "outer::slider-0");
+        {
+            let _inner = enter_component_scope(Cow::Borrowed("inner"));
+            // Inner scope has its own counter.
+            assert_eq!(generate_widget_key("slider"), "inner::slider-0");
+            assert_eq!(generate_widget_key("slider"), "inner::slider-1");
+        }
+        // Outer scope resumes where it left off.
+        assert_eq!(generate_widget_key("slider"), "outer::slider-1");
+    }
+
+    #[test]
+    fn sibling_components_get_isolated_counters() {
+        reset();
+        {
+            let _a = enter_component_scope(Cow::Borrowed("a"));
+            assert_eq!(generate_widget_key("slider"), "a::slider-0");
+        }
+        {
+            let _b = enter_component_scope(Cow::Borrowed("b"));
+            // Second component's counter starts at 0, not wherever "a" ended.
+            assert_eq!(generate_widget_key("slider"), "b::slider-0");
+        }
+    }
+
+    #[test]
+    fn partial_and_full_rebuild_produce_same_keys() {
+        // When a parent builds a component synchronously, the stack is
+        // briefly [component]. When the component rebuilds on its own
+        // (partial update), the stack is also [component]. The widget
+        // keys must match so interaction state survives patch_subtree.
+        reset();
+
+        let full_key = {
+            let _g = enter_component_scope(Cow::Borrowed("x"));
+            generate_widget_key("slider")
+        };
+
+        reset();
+
+        let partial_key = {
+            let _g = enter_component_scope(Cow::Borrowed("x"));
+            generate_widget_key("slider")
+        };
+
+        assert_eq!(full_key, partial_key);
+        assert_eq!(full_key, "x::slider-0");
+    }
+
+    #[test]
+    fn reset_clears_root_and_scopes() {
+        reset();
+        // Leak a scope on purpose (no guard drop).
+        COMPONENT_SCOPES.with(|s| {
+            s.borrow_mut().push(ComponentScope {
+                key: Cow::Borrowed("leaked"),
+                counter: 5,
+            });
+        });
+        // reset_widget_keys clears defensively.
+        reset_widget_keys();
+        assert_eq!(generate_widget_key("slider"), "slider-0");
+    }
 }
 
 // =============================================================================

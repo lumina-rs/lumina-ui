@@ -94,6 +94,10 @@ pub use theme::{
 #[cfg(feature = "overlays")]
 pub use theme::ContextMenuTheme;
 
+// Component primitive (isolated rebuild scope)
+pub mod component;
+pub use component::component;
+
 // App runner
 #[cfg(feature = "app-runner")]
 mod app;
@@ -346,6 +350,8 @@ pub mod prelude {
     //! ```
 
     pub use crate::{
+        // Component primitive
+        component,
         // Animation
         Animated, AnimationGroup, GroupMode, Interpolate, Spring, Spring2D, Tween,
         // Theming

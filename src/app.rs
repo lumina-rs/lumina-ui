@@ -866,6 +866,15 @@ impl RunnerState {
         let pending_view = self.pending_view.clone();
         let needs_rebuild = self.needs_rebuild.clone();
         let window = self.window.clone().unwrap();
+
+        // Install the component system's redraw requester so that
+        // `component()` effects can wake the event loop when they
+        // fire outside of the normal build cycle. Pointed at the
+        // same window that the build effect drives.
+        crate::component::set_redraw_requester(Rc::new({
+            let window = window.clone();
+            move || window.request_redraw()
+        }));
         let start_time = self.start_time;
         let shortcut_registry = self.shortcut_registry.clone();
         #[cfg(not(target_arch = "wasm32"))]
@@ -921,6 +930,17 @@ impl RunnerState {
                 }
                 Err(e) => eprintln!("Failed to create ViewTree: {e}"),
             }
+        }
+
+        // Sync the component registry with the new tree: mark
+        // still-present components as installed, drop components whose
+        // keys no longer appear (releases their signal subscriptions).
+        //
+        // `id_for_key` is used here rather than `view_by_key` because
+        // this runs before the next `layout_view_tree`, so bounds
+        // aren't yet computed — we only need the key→id mapping.
+        if let Some(ref tree) = self.view_tree {
+            crate::component::sync_with_tree(|k| tree.id_for_key(k).is_some());
         }
 
         // Run after-build callbacks (scroll offsets, etc.)
@@ -1265,6 +1285,31 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                 #[cfg(feature = "profiler")]
                 let rebuild_start = Instant::now();
+
+                // Partial component updates run before full rebuilds.
+                // A full rebuild (below) supersedes them by replacing
+                // the entire tree via `set_root`, so any work done here
+                // on an about-to-be-discarded subtree is a minor waste
+                // — but the ordering is correct: each component whose
+                // signal fired gets its freshly stashed View patched
+                // into the existing tree, and only the next layout
+                // pass (further down in this handler) picks up layout
+                // changes.
+                let dirty = crate::component::take_dirty();
+                if !dirty.is_empty() {
+                    if let Some(ref mut tree) = self.view_tree {
+                        for key in &dirty {
+                            let Some(new_view) =
+                                crate::component::take_pending_view(key.as_ref())
+                            else {
+                                continue;
+                            };
+                            if let Err(e) = tree.patch_subtree(key.as_ref(), new_view) {
+                                eprintln!("patch_subtree({}) failed: {}", key, e);
+                            }
+                        }
+                    }
+                }
 
                 if self.needs_rebuild.get() {
                     self.needs_rebuild.set(false);
