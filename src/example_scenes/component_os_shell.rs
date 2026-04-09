@@ -26,7 +26,7 @@
 //! no ticking signals — every per-component signal change goes through
 //! `patch_subtree` rather than re-running the parent build.
 
-use lumina::{AlignItems, Color, ColorScheme, Position, Signal, Style, View};
+use lumina::{AlignItems, Color, ColorScheme, Overflow, Position, Signal, Style, View};
 
 use crate::component;
 use crate::layout::{hstack, label, spacer, vstack};
@@ -50,13 +50,15 @@ pub struct WindowSignals {
 impl WindowSignals {
     /// Builds a fresh window with deterministic placeholder values.
     /// `i` indexes the window for layout positioning and title.
+    /// The 4-column grid is sized so a 16-window shell fits comfortably
+    /// inside the central window area at the example's 1100×720 default.
     fn new(i: usize) -> Self {
         let col = (i % 4) as f32;
         let row = (i / 4) as f32;
         Self {
             title: Signal::new(format!("Window {}", i + 1)),
-            position: Signal::new((20.0 + col * 180.0, 20.0 + row * 130.0)),
-            size: Signal::new((160.0, 110.0)),
+            position: Signal::new((16.0 + col * 200.0, 16.0 + row * 150.0)),
+            size: Signal::new((180.0, 130.0)),
             focused: Signal::new(i == 0),
         }
     }
@@ -184,10 +186,20 @@ pub fn scene(state: &OsShellState, dark: bool) -> View {
     // Top-level shell layout: taskbar across the top, window area +
     // sidebar in a row beneath. The shell itself reads no signals, so
     // the parent build closure runs once at startup.
+    //
+    // The body hstack has `.align(AlignItems::Stretch)` because
+    // lumina-ui's HStack defaults to vertical centering — and the
+    // window-area's flow content is zero (all children are absolute),
+    // so center-aligning it would collapse it to height 0 and push
+    // its absolute children to the visual middle of the screen. With
+    // Stretch the window-area takes the full hstack height and the
+    // absolute children sit at their intended (col*W, row*H) offsets
+    // from the top-left.
     vstack([
         taskbar,
         hstack([window_area, sidebar])
             .gap(8.0)
+            .align(AlignItems::Stretch)
             .build()
             .with_style(|s| s.flex_grow(1.0)),
     ])
@@ -352,7 +364,13 @@ fn build_window_area(state: &OsShellState, colors: ShellColors) -> View {
                 .position(Position::Relative)
                 .flex_grow(1.0)
                 .background(colors.surface)
-                .corner_radius(8.0),
+                .corner_radius(8.0)
+                // Clip stray windows at the desktop edge, the way a
+                // real window manager would. Safe because the parent
+                // hstack is now `align: stretch`, so the window-area
+                // has the full hstack height and absolute children
+                // at (col×200, row×150) sit comfortably inside it.
+                .overflow(Overflow::Hidden),
         )
         .children(children)
 }
@@ -418,6 +436,11 @@ fn build_window_component(i: usize, w: &WindowSignals, colors: ShellColors) -> V
             .with_style(|s| s.flex_grow(1.0));
 
         // ── Window frame ───────────────────────────────────────────
+        // `overflow(Overflow::Hidden)` clips the 10 content rows to
+        // the window's 180×130 frame — only ~6 rows fit visually, the
+        // rest are clipped. The clipped rows still exist in the View
+        // tree, so the bench (which only counts views, not pixels) is
+        // unaffected.
         vstack([title_bar, content])
             .build()
             .with_style(move |s| {
@@ -428,6 +451,7 @@ fn build_window_component(i: usize, w: &WindowSignals, colors: ShellColors) -> V
                     .height(height)
                     .background(colors.surface_elevated)
                     .corner_radius(6.0)
+                    .overflow(Overflow::Hidden)
                     .border(
                         1.0,
                         if is_focused {
