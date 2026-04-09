@@ -96,7 +96,7 @@ pub use theme::ContextMenuTheme;
 
 // Component primitive (isolated rebuild scope)
 pub mod component;
-pub use component::component;
+pub use component::{component, process_partial_updates, sync_components};
 
 // App runner
 #[cfg(feature = "app-runner")]

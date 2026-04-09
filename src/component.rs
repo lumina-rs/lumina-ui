@@ -47,7 +47,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use lumina::{Effect, View};
+use lumina::{Effect, LayoutError, View, ViewTree};
 
 thread_local! {
     static REGISTRY: RefCell<ComponentRegistry> = RefCell::new(ComponentRegistry::default());
@@ -251,6 +251,82 @@ pub(crate) fn sync_with_tree<P: Fn(&str) -> bool>(present: P) {
             }
         });
     });
+}
+
+/// Drains all pending partial component updates and applies them to `tree`.
+///
+/// This is the public form of the partial-update half of the frame loop.
+/// `AppRunner` calls this every frame just before the rebuild check; user
+/// code wiring its own event loop (or driving the framework headlessly,
+/// e.g. for benchmarks or tests) needs to call it explicitly to enable
+/// component-driven partial updates.
+///
+/// For each installed component whose effect has fired since the last
+/// drain, the stashed `View` is taken and patched into `tree` via
+/// [`ViewTree::patch_subtree`]. Components whose pending view is missing
+/// (because the build is still in flight) are skipped silently — they'll
+/// be picked up on a subsequent call.
+///
+/// `on_failure` is invoked once for every component whose `patch_subtree`
+/// returned an error (typically `KeyNotFound` if the registry is out of
+/// sync with the tree). Pass a no-op closure to ignore failures or an
+/// `eprintln!`-style closure to log them — see the [`AppRunner`] frame
+/// loop for the standard logging form. The function never panics on a
+/// failed patch; it is intended to be called many times per second.
+///
+/// Returns the number of components successfully patched.
+///
+/// # Example
+///
+/// ```ignore
+/// // Inside a custom event loop:
+/// loop {
+///     // ... handle input, advance signals ...
+///     let patched = lumina_ui::component::process_partial_updates(
+///         &mut tree,
+///         |key, err| eprintln!("patch_subtree({key}) failed: {err}"),
+///     );
+///     if patched > 0 || needs_full_rebuild {
+///         renderer.layout_view_tree(&mut tree, w, h)?;
+///     }
+///     // ... render ...
+/// }
+/// ```
+pub fn process_partial_updates<F>(tree: &mut ViewTree, mut on_failure: F) -> usize
+where
+    F: FnMut(&str, &LayoutError),
+{
+    let dirty = take_dirty();
+    let mut patched = 0;
+    for key in &dirty {
+        let Some(new_view) = take_pending_view(key.as_ref()) else {
+            continue;
+        };
+        match tree.patch_subtree(key.as_ref(), new_view) {
+            Ok(_) => patched += 1,
+            Err(e) => on_failure(key.as_ref(), &e),
+        }
+    }
+    patched
+}
+
+/// Synchronises the component registry with `tree`'s current keys.
+///
+/// Marks every still-present component as `installed` (so its dirty
+/// events become actionable on the next [`process_partial_updates`])
+/// and drops every component whose key is absent — releasing its
+/// effect, all of its signal subscriptions, and the closure capture
+/// that owns its build function.
+///
+/// This is the public form of the post-`set_root` registry sync that
+/// `AppRunner::apply_pending_view` performs. Call it once per
+/// [`ViewTree::set_root`] (and once after the initial [`ViewTree::new`])
+/// when driving the framework outside the standard runner. Without it,
+/// signal-driven partial updates from `component()` callsites are gated
+/// off (the `installed` flag stays false), and the partial-update
+/// queue silently no-ops.
+pub fn sync_components(tree: &ViewTree) {
+    sync_with_tree(|k| tree.id_for_key(k).is_some());
 }
 
 /// Returns the number of live components. Test-only.

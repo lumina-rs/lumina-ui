@@ -1100,11 +1100,11 @@ impl RunnerState {
         // still-present components as installed, drop components whose
         // keys no longer appear (releases their signal subscriptions).
         //
-        // `id_for_key` is used here rather than `view_by_key` because
-        // this runs before the next `layout_view_tree`, so bounds
-        // aren't yet computed — we only need the key→id mapping.
+        // Runs before the next `layout_view_tree`, so bounds aren't
+        // yet computed — `sync_components` uses `id_for_key`, the
+        // bounds-free path.
         if let Some(ref tree) = self.view_tree {
-            crate::component::sync_with_tree(|k| tree.id_for_key(k).is_some());
+            crate::component::sync_components(tree);
         }
 
         // Run after-build callbacks (scroll offsets, etc.)
@@ -1506,20 +1506,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // into the existing tree, and only the next layout
                 // pass (further down in this handler) picks up layout
                 // changes.
-                let dirty = crate::component::take_dirty();
-                if !dirty.is_empty() {
-                    if let Some(ref mut tree) = self.view_tree {
-                        for key in &dirty {
-                            let Some(new_view) =
-                                crate::component::take_pending_view(key.as_ref())
-                            else {
-                                continue;
-                            };
-                            if let Err(e) = tree.patch_subtree(key.as_ref(), new_view) {
-                                eprintln!("patch_subtree({}) failed: {}", key, e);
-                            }
-                        }
-                    }
+                if let Some(ref mut tree) = self.view_tree {
+                    crate::component::process_partial_updates(tree, |key, err| {
+                        eprintln!("patch_subtree({}) failed: {}", key, err);
+                    });
                 }
 
                 if self.needs_rebuild.get() {
