@@ -26,6 +26,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 use web_time::Instant;
 
 use lumina::{ActivityState, Color, Dimension, Effect, Engine, EventResult, Key, Modifiers, Overflow, Renderer, Shortcut, ShortcutRegistry, Signal, Style, View, ViewTree};
@@ -184,10 +185,57 @@ pub struct AppBuilder {
     after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     after_layout_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     frame_fns: Vec<Box<dyn FnMut(&ViewTree)>>,
+    /// Recurring callbacks registered via [`AppBuilder::on_interval`].
+    /// Stored as `(interval, callback)` here; converted into
+    /// [`IntervalCallback`] entries with their first `next_wake`
+    /// computed from `Instant::now()` when the runner is constructed,
+    /// not when `on_interval` is called.
+    intervals: Vec<(Duration, Box<dyn FnMut()>)>,
     scrollable: bool,
     glyph_atlas_size: Option<u32>,
     glyph_atlas_max_size: Option<u32>,
     continuous_redraw: bool,
+}
+
+/// A recurring callback scheduled by [`AppBuilder::on_interval`].
+///
+/// Owned by [`RunnerState`] for the lifetime of the application.
+/// `next_wake` is updated after each fire by adding `interval` to
+/// the current `Instant::now()`, which drops missed intervals
+/// instead of replaying them (matches `setInterval` semantics).
+struct IntervalCallback {
+    interval: Duration,
+    next_wake: Instant,
+    f: Box<dyn FnMut()>,
+}
+
+/// Fires every interval whose `next_wake` is at or before `now`,
+/// rescheduling each fired interval to `now + interval`.
+///
+/// Drops missed intervals — if an interval was due to fire 5 times
+/// since the last call, it fires once and reschedules from `now`.
+/// Matches `setInterval` semantics and avoids catch-up bursts after
+/// a long pause (e.g. system sleep, an unusually slow frame).
+///
+/// Extracted as a free function so it can be exercised by unit
+/// tests without constructing a real [`RunnerState`].
+fn fire_due_intervals(intervals: &mut [IntervalCallback], now: Instant) {
+    for interval in intervals.iter_mut() {
+        if interval.next_wake <= now {
+            (interval.f)();
+            interval.next_wake = now + interval.interval;
+        }
+    }
+}
+
+/// Returns the earliest `next_wake` across all intervals, or `None`
+/// if there are no intervals registered.
+///
+/// Used by `about_to_wait` to compute the deadline for
+/// `ControlFlow::WaitUntil` so the event loop sleeps exactly long
+/// enough for the next interval rather than busy-polling.
+fn next_interval_wake(intervals: &[IntervalCallback]) -> Option<Instant> {
+    intervals.iter().map(|i| i.next_wake).min()
 }
 
 impl AppBuilder {
@@ -215,6 +263,7 @@ impl AppBuilder {
             after_build_fns: Vec::new(),
             after_layout_fns: Vec::new(),
             frame_fns: Vec::new(),
+            intervals: Vec::new(),
             scrollable: true,
             glyph_atlas_size: None,
             glyph_atlas_max_size: None,
@@ -451,10 +500,31 @@ impl AppBuilder {
         self
     }
 
-    /// Registers a fixed-timestep tick callback (called at 240 Hz).
+    /// Registers a fixed-timestep tick callback (called at 240 Hz **while
+    /// the event loop is already awake**).
     ///
-    /// Use this for scroll physics, custom animation, or any per-tick logic.
-    /// The `dt` parameter is the fixed timestep interval in seconds.
+    /// Use this for per-frame work that's tied to an active animation or
+    /// simulation: scroll physics, spring updates, dragging, particle
+    /// systems. The `dt` parameter is the fixed timestep interval in
+    /// seconds.
+    ///
+    /// # Liveness coupling
+    ///
+    /// `on_tick` does **not** keep the event loop alive on its own. The
+    /// app runner aggressively idles via `ControlFlow::Wait` whenever no
+    /// signal was dirtied, no animation is ticking, no view declared
+    /// continuous animations, no input arrived, and no one-shot frame
+    /// was requested since the last frame. If your tick callback is the
+    /// only thing producing activity (no signals, no animations, no
+    /// continuous markers), the loop will idle within a few frames of
+    /// startup and your callback will stop firing until something else
+    /// wakes the loop.
+    ///
+    /// **For wall-clock recurring callbacks** that should fire regardless
+    /// of liveness — clocks, polling, "N seconds ago" labels, status
+    /// indicators — use [`on_interval`](Self::on_interval) instead. It
+    /// schedules `ControlFlow::WaitUntil` from `about_to_wait` so the
+    /// loop wakes itself at the right cadence.
     ///
     /// # Example
     ///
@@ -471,6 +541,59 @@ impl AppBuilder {
     /// ```
     pub fn on_tick(mut self, f: impl FnMut(f32) + 'static) -> Self {
         self.tick_fns.push(Box::new(f));
+        self
+    }
+
+    /// Registers a recurring callback that fires every `interval`,
+    /// **even while the event loop would otherwise be idle**.
+    ///
+    /// Unlike [`on_tick`](Self::on_tick), `on_interval` is wall-clock
+    /// driven and self-sustaining: the runner schedules
+    /// `ControlFlow::WaitUntil(next_wake)` from `about_to_wait` whenever
+    /// no other activity is keeping the loop awake, so the callback
+    /// fires on schedule regardless of input, animations, or signal
+    /// changes. Use this for clocks, polling, procedural updates,
+    /// "N seconds ago" labels, "connected/reconnecting" status badges,
+    /// and other recurring work whose cadence is independent of user
+    /// interaction.
+    ///
+    /// # Semantics
+    ///
+    /// - **First fire** is `interval` after the runner starts (not
+    ///   immediately on registration).
+    /// - **Drift handling** matches browser `setInterval`: after each
+    ///   fire, `next_wake` is rescheduled to `now + interval`. Missed
+    ///   fires (e.g. after system suspend or an unusually slow frame)
+    ///   are dropped, not replayed. The callback receives a single
+    ///   "fire now" notification rather than a burst of catch-ups.
+    /// - **`Duration::ZERO`** is clamped to 1 ms to avoid a hot spin.
+    ///   Pass at least 1 ms if you mean it.
+    /// - **No cancellation** in this initial version. Callbacks live
+    ///   for the app's lifetime. Check a flag inside the callback if
+    ///   you need to no-op.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// use std::time::Duration;
+    ///
+    /// let time = Signal::new(0.0_f32);
+    ///
+    /// lumina_ui::app("Clock")
+    ///     .on_interval(Duration::from_millis(100), {
+    ///         let time = time.clone();
+    ///         move || time.update(|t| *t += 0.1)
+    ///     })
+    ///     .build(move |_cx| { /* ... */ })
+    ///     .run();
+    /// ```
+    pub fn on_interval(mut self, interval: Duration, f: impl FnMut() + 'static) -> Self {
+        let interval = if interval.is_zero() {
+            Duration::from_millis(1)
+        } else {
+            interval
+        };
+        self.intervals.push((interval, Box::new(f)));
         self
     }
 
@@ -655,6 +778,21 @@ impl AppBuilder {
             None
         };
 
+        // Hoist `now` so `start_time` and the per-interval `next_wake`
+        // values share the same reference instant — keeps the first
+        // fire of every registered interval anchored to runner startup.
+        let now = Instant::now();
+
+        let intervals: Vec<IntervalCallback> = self
+            .intervals
+            .into_iter()
+            .map(|(interval, f)| IntervalCallback {
+                interval,
+                next_wake: now + interval,
+                f,
+            })
+            .collect();
+
         let runner = RunnerState {
             title: self.title,
             width: self.width,
@@ -682,6 +820,7 @@ impl AppBuilder {
             after_build_fns: self.after_build_fns,
             after_layout_fns: self.after_layout_fns,
             frame_fns: self.frame_fns,
+            intervals,
             glyph_atlas_size: self.glyph_atlas_size,
             glyph_atlas_max_size: self.glyph_atlas_max_size,
             scrollable: self.scrollable,
@@ -694,7 +833,7 @@ impl AppBuilder {
             renderer: None,
             engine: Engine::new(240),
             view_tree: None,
-            start_time: Instant::now(),
+            start_time: now,
             pending_view: Rc::new(RefCell::new(None)),
             needs_rebuild: Rc::new(Cell::new(false)),
             activity: ActivityState::new(),
@@ -778,6 +917,11 @@ struct RunnerState {
     after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     after_layout_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
     frame_fns: Vec<Box<dyn FnMut(&ViewTree)>>,
+    /// Recurring callbacks scheduled via [`AppBuilder::on_interval`].
+    /// Each entry's `next_wake` is the absolute deadline for its next
+    /// fire; `about_to_wait` schedules `ControlFlow::WaitUntil` for the
+    /// earliest deadline so the loop sleeps until something is due.
+    intervals: Vec<IntervalCallback>,
 
     // Atlas config
     glyph_atlas_size: Option<u32>,
@@ -1366,6 +1510,12 @@ impl winit::application::ApplicationHandler for RunnerState {
                     self.animations_active = animations_active;
                     self.has_continuous_animations = tree.has_continuous_animations();
 
+                    // Fire any periodic callbacks whose deadlines have
+                    // been reached. Reschedules each fired entry from
+                    // `now` (drops missed intervals) — see the doc on
+                    // `fire_due_intervals` for the rationale.
+                    fire_due_intervals(&mut self.intervals, Instant::now());
+
                     // After all ticks: update scroll offsets (current only for interpolation)
                     for f in &mut self.after_tick_fns {
                         f(tree);
@@ -1637,6 +1787,28 @@ impl winit::application::ApplicationHandler for RunnerState {
             }
         }
 
+        // Periodic callbacks: when an `on_interval` deadline is pending,
+        // schedule a wake-up at exactly that instant so the callback
+        // fires on schedule even with no input or animations. Mirrors
+        // the tooltip-delay pattern. Gated to non-wasm because the wasm
+        // event loop is rAF-driven and runs continuously while visible —
+        // intervals fire naturally inside the next `RedrawRequested`
+        // there without needing `WaitUntil`.
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(wake_at) = next_interval_wake(&self.intervals) {
+            let now = Instant::now();
+            if wake_at <= now {
+                // Deadline already passed — fire next frame.
+                self.activity.request_frame();
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            } else {
+                event_loop.set_control_flow(ControlFlow::WaitUntil(wake_at));
+            }
+            return;
+        }
+
         // Truly idle — ControlFlow::Wait sleeps until the next window event
         event_loop.set_control_flow(ControlFlow::Wait);
     }
@@ -1697,6 +1869,185 @@ fn wrap_in_scroll_container(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // -----------------------------------------------------------------
+    // on_interval — builder + state-machine helpers
+    //
+    // The fire/scheduling helpers are extracted as free functions so
+    // the tests below can drive them with hand-built `IntervalCallback`
+    // slices and synthetic `Instant`s, without constructing a real
+    // `RunnerState` or running a winit event loop.
+    // -----------------------------------------------------------------
+
+    fn make_callback(counter: &Rc<Cell<u32>>) -> Box<dyn FnMut()> {
+        let counter = counter.clone();
+        Box::new(move || counter.set(counter.get() + 1))
+    }
+
+    fn make_interval(
+        interval: Duration,
+        next_wake: Instant,
+        f: Box<dyn FnMut()>,
+    ) -> IntervalCallback {
+        IntervalCallback {
+            interval,
+            next_wake,
+            f,
+        }
+    }
+
+    #[test]
+    fn on_interval_registers_callback() {
+        let builder = crate::app("Test")
+            .on_interval(Duration::from_millis(100), || {})
+            .build(|_cx| View::new());
+
+        assert_eq!(builder.intervals.len(), 1);
+        assert_eq!(builder.intervals[0].0, Duration::from_millis(100));
+    }
+
+    #[test]
+    fn on_interval_multiple_callbacks_register_in_order() {
+        let builder = crate::app("Test")
+            .on_interval(Duration::from_millis(50), || {})
+            .on_interval(Duration::from_millis(200), || {})
+            .on_interval(Duration::from_millis(1000), || {})
+            .build(|_cx| View::new());
+
+        assert_eq!(builder.intervals.len(), 3);
+        assert_eq!(builder.intervals[0].0, Duration::from_millis(50));
+        assert_eq!(builder.intervals[1].0, Duration::from_millis(200));
+        assert_eq!(builder.intervals[2].0, Duration::from_millis(1000));
+    }
+
+    #[test]
+    fn on_interval_zero_is_clamped_to_one_millisecond() {
+        let builder = crate::app("Test")
+            .on_interval(Duration::ZERO, || {})
+            .build(|_cx| View::new());
+
+        assert_eq!(builder.intervals.len(), 1);
+        assert_eq!(builder.intervals[0].0, Duration::from_millis(1));
+    }
+
+    #[test]
+    fn fire_due_intervals_fires_when_deadline_passed() {
+        let counter = Rc::new(Cell::new(0u32));
+        let start = Instant::now();
+        let mut intervals = vec![make_interval(
+            Duration::from_millis(100),
+            start + Duration::from_millis(100),
+            make_callback(&counter),
+        )];
+
+        // Before deadline: nothing fires.
+        fire_due_intervals(&mut intervals, start + Duration::from_millis(50));
+        assert_eq!(counter.get(), 0);
+
+        // At deadline: fires once.
+        fire_due_intervals(&mut intervals, start + Duration::from_millis(100));
+        assert_eq!(counter.get(), 1);
+        // Reschedules from `now`, not from the original deadline.
+        assert_eq!(intervals[0].next_wake, start + Duration::from_millis(200));
+
+        // Past the new deadline: fires again.
+        fire_due_intervals(&mut intervals, start + Duration::from_millis(250));
+        assert_eq!(counter.get(), 2);
+        assert_eq!(intervals[0].next_wake, start + Duration::from_millis(350));
+    }
+
+    #[test]
+    fn fire_due_intervals_drops_missed_intervals_after_long_pause() {
+        // Simulate system suspend / very slow frame: many intervals
+        // worth of time has passed since the last fire. We should
+        // fire ONCE, not catch up.
+        let counter = Rc::new(Cell::new(0u32));
+        let start = Instant::now();
+        let mut intervals = vec![make_interval(
+            Duration::from_millis(100),
+            start + Duration::from_millis(100),
+            make_callback(&counter),
+        )];
+
+        // Pretend a full second elapsed without firing.
+        fire_due_intervals(&mut intervals, start + Duration::from_secs(1));
+        assert_eq!(counter.get(), 1, "should fire once, not catch up");
+        // Next deadline is rescheduled from the late `now`.
+        assert_eq!(
+            intervals[0].next_wake,
+            start + Duration::from_secs(1) + Duration::from_millis(100)
+        );
+    }
+
+    #[test]
+    fn fire_due_intervals_handles_multiple_independent_callbacks() {
+        let count_a = Rc::new(Cell::new(0u32));
+        let count_b = Rc::new(Cell::new(0u32));
+        let start = Instant::now();
+
+        let mut intervals = vec![
+            make_interval(
+                Duration::from_millis(50),
+                start + Duration::from_millis(50),
+                make_callback(&count_a),
+            ),
+            make_interval(
+                Duration::from_millis(200),
+                start + Duration::from_millis(200),
+                make_callback(&count_b),
+            ),
+        ];
+
+        // At t=60ms: only A is due.
+        fire_due_intervals(&mut intervals, start + Duration::from_millis(60));
+        assert_eq!(count_a.get(), 1);
+        assert_eq!(count_b.get(), 0);
+
+        // At t=210ms: B is now due. A's next wake is now 60+50=110ms,
+        // so it's also due.
+        fire_due_intervals(&mut intervals, start + Duration::from_millis(210));
+        assert_eq!(count_a.get(), 2);
+        assert_eq!(count_b.get(), 1);
+    }
+
+    #[test]
+    fn next_interval_wake_returns_earliest_deadline() {
+        let start = Instant::now();
+        let intervals = vec![
+            make_interval(
+                Duration::from_millis(500),
+                start + Duration::from_millis(500),
+                Box::new(|| {}),
+            ),
+            make_interval(
+                Duration::from_millis(50),
+                start + Duration::from_millis(50),
+                Box::new(|| {}),
+            ),
+            make_interval(
+                Duration::from_millis(200),
+                start + Duration::from_millis(200),
+                Box::new(|| {}),
+            ),
+        ];
+
+        let earliest = next_interval_wake(&intervals).unwrap();
+        assert_eq!(earliest, start + Duration::from_millis(50));
+    }
+
+    #[test]
+    fn next_interval_wake_returns_none_for_empty_list() {
+        let intervals: Vec<IntervalCallback> = Vec::new();
+        assert!(next_interval_wake(&intervals).is_none());
+    }
+
+    #[test]
+    fn fire_due_intervals_no_op_on_empty_list() {
+        // Defensive: empty intervals must not panic or do anything weird.
+        let mut intervals: Vec<IntervalCallback> = Vec::new();
+        fire_due_intervals(&mut intervals, Instant::now());
+        assert!(intervals.is_empty());
+    }
 
     #[test]
     fn on_key_event_registers_callback() {

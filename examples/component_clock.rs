@@ -1,18 +1,17 @@
 //! component_clock — a minimal demonstration of `lumina_ui::component`.
 //!
-//! A `Signal<f32>` ticks forward on every frame (~240 Hz) inside a
-//! `component("clock", ...)` wrapper. The parent build closure reads
-//! no ticking signals and runs only at startup (and on resize);
-//! signal-driven updates to the clock's signal trigger partial
-//! subtree patches via `patch_subtree` rather than re-running the
-//! entire parent build.
+//! A `Signal<f32>` ticks forward every 100 ms via `on_interval`, inside
+//! a `component("clock", ...)` wrapper. The parent build closure reads
+//! no ticking signals and runs only at startup (and on resize); signal
+//! changes trigger partial subtree patches via `patch_subtree` rather
+//! than re-running the entire parent build.
 //!
 //! The left panel describes the demo. The right panel is the component:
 //! it displays the current time and two build counters.
 //!
 //! ```text
-//! parent builds: 1          ← stays at 1 in the steady state
-//! clock builds:  14 000+    ← increments once per frame
+//! parent builds: 1       ← stays at 1 in the steady state
+//! clock builds:  N       ← increments every 100 ms
 //! ```
 //!
 //! If the clock component were *not* wrapped in `component()`, the
@@ -20,18 +19,16 @@
 //! every tick would rebuild the entire tree — `parent builds` would
 //! match `clock builds`.
 //!
-//! # A note on idle gating
+//! # Why `on_interval` rather than `on_tick`
 //!
-//! The app runner's `ActivityState` only schedules another frame when
-//! one of these is true: input was received, an animation is ticking,
-//! a view declared continuous animations, or a `Signal` was dirtied
-//! since the last check (`mark_signals_dirty` is called from
-//! `Signal::set`/`Signal::update`). This demo updates `time` by the
-//! fixed-timestep `dt` on every `on_tick` invocation — every frame
-//! dirties the signal, which keeps the loop alive without any user
-//! input or animated views. An earlier version that accumulated `dt`
-//! locally and only called `time.update()` once per 100 ms went
-//! permanently idle before the accumulator ever crossed the threshold.
+//! `on_tick` only fires while the event loop is *already* awake for
+//! some other reason (input, animation, signal dirty, continuous
+//! marker). It is not a wall-clock primitive and a clock built on it
+//! would freeze as soon as no other activity is keeping the loop
+//! alive. `on_interval` schedules a `ControlFlow::WaitUntil` from
+//! `about_to_wait` so the runner sleeps exactly long enough for the
+//! next deadline and wakes itself to fire the callback. The clock
+//! advances on schedule even with no input and no animated views.
 //!
 //! # Running
 //!
@@ -43,6 +40,7 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use lumina::{ColorScheme, Key, Shortcut, Signal};
 use lumina_ui::component;
@@ -70,18 +68,15 @@ fn main() {
         .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
             std::process::exit(0)
         })
-        .on_tick({
-            // Advance `time` by the fixed-timestep `dt` every tick.
-            // `Signal::update` calls `mark_signals_dirty`, which is
-            // what keeps `ActivityState::needs_frame` returning true
-            // at the end of each frame — without that the loop would
-            // idle within a few frames and the clock would stop.
-            // The display rounds to 1 decimal (see `{:.1} s` below),
-            // so visually the time ticks at ~10 Hz even though the
-            // underlying signal fires once per frame.
+        .on_interval(Duration::from_millis(100), {
+            // Advance the clock signal every 100 ms. `on_interval`
+            // schedules a `ControlFlow::WaitUntil` so the runner
+            // sleeps until the next deadline rather than burning
+            // frames; the callback fires regardless of whether
+            // anything else is keeping the loop alive.
             let time = time.clone();
-            move |dt| {
-                time.update(|t| *t += dt);
+            move || {
+                time.update(|t| *t += 0.1);
             }
         })
         .build({
@@ -99,16 +94,19 @@ fn main() {
                     label("component_clock").title().build(),
                     label(
                         "Demonstrates the component() primitive.\n\n\
-                         A Signal<f32> advances by dt on every frame\n\
-                         (~240 Hz). The clock display on the right is\n\
+                         A Signal<f32> advances by 0.1 every 100 ms via\n\
+                         on_interval. The clock display on the right is\n\
                          wrapped in component(\"clock\", ...), so signal\n\
                          changes only rebuild that subtree — the parent\n\
                          build closure runs once at startup and on\n\
                          resize.\n\n\
                          Watch the counters: the parent's number stays\n\
                          at 1 while the clock's number advances once\n\
-                         per frame. Over ten seconds the gap should be\n\
-                         roughly 1 vs 2400+.\n\n\
+                         every 100 ms. Over ten seconds the gap should\n\
+                         be roughly 1 vs 100.\n\n\
+                         on_interval keeps the loop alive on its own\n\
+                         via ControlFlow::WaitUntil, so the clock\n\
+                         advances even with no input or animations.\n\n\
                          Esc: Quit",
                     )
                     .caption()
