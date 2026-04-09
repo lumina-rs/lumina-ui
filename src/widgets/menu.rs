@@ -568,6 +568,7 @@ pub(crate) struct MenuThemeColors {
     min_width: f32,
     shadow: f32,
     shadow_color: Color,
+    glass_blur: f32,
 
     // Items
     item_height: f32,
@@ -625,6 +626,7 @@ impl MenuThemeColors {
             min_width: menu.min_width,
             shadow: menu.shadow,
             shadow_color: menu.shadow_color,
+            glass_blur: menu.glass_blur,
 
             item_height: menu.item_height,
             item_padding: menu.item_padding,
@@ -929,6 +931,10 @@ impl Menu {
             .corner_radius(tc.corner_radius)
             .overflow(Overflow::Hidden)
             .shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 3.0]);
+
+        if tc.glass_blur > 0.0 {
+            menu_style = menu_style.backdrop(tc.glass_blur);
+        }
 
         if tc.padding > 0.0 {
             menu_style = menu_style

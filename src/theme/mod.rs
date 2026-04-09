@@ -54,12 +54,14 @@
 
 mod ember;
 mod frosted;
+mod glass;
 mod high_contrast;
 mod obsidian;
 mod solstice;
 
 pub use ember::{EmberTheme, palette as ember_palette};
 pub use frosted::{FrostedTheme, palette as frosted_palette};
+pub use glass::{GlassTheme, palette as glass_palette};
 pub use high_contrast::{HighContrastTheme, palette as high_contrast_palette};
 pub use obsidian::{ObsidianTheme, palette as obsidian_palette};
 pub use solstice::{SolsticeTheme, palette as solstice_palette};
@@ -1747,6 +1749,13 @@ pub struct MenuTheme {
     pub background: Option<Color>,
     /// Menu border color (falls back to `ThemeColors::border`).
     pub border_color: Option<Color>,
+    /// Backdrop blur radius for the menu container (`0.0` = no blur).
+    ///
+    /// When non-zero, the menu container samples the layer behind it through a
+    /// Gaussian blur, producing a frosted-glass effect. The menu background
+    /// should be semi-transparent (alpha < 1.0) so the blur shows through.
+    /// Typical values: 16–32. Used by glass / vibrancy themes.
+    pub glass_blur: f32,
 
     // Items
     /// Height of each menu item.
@@ -1815,6 +1824,7 @@ impl Default for MenuTheme {
             shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.2),
             background: None,
             border_color: None,
+            glass_blur: 0.0,
 
             item_height: 28.0,
             item_padding: 12.0,
@@ -2723,6 +2733,7 @@ impl MenuTheme {
             self.separator_inset,
             self.separator_padding,
             self.section_padding_top,
+            self.glass_blur,
         );
     }
 }

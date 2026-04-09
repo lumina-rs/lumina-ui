@@ -6,14 +6,16 @@ use lumina::{AlignItems, Color, ColorScheme, Dimension, FlexDirection, Signal, S
 
 use crate::layout::{hstack, label, section, spacer, vstack};
 use crate::theme::{
-    DefaultTheme, EmberTheme, FrostedTheme, ObsidianTheme, SolsticeTheme, Theme, ThemeContext,
+    DefaultTheme, EmberTheme, FrostedTheme, GlassTheme, ObsidianTheme, SolsticeTheme, Theme,
+    ThemeContext,
 };
 use crate::widgets::{
     button, checkbox, color_picker, confirm_dialog, alert_dialog, input_dialog,
     menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator,
-    number_input, progress_bar, radio_group, select, select_static, spinner, split_view, table,
-    tabs, text_area, toast, toggle, tree_view, ButtonVariant, NumberInputState, SelectionState,
-    ScrollState, SortDirection, TableColumn, TextFieldState, ToastVariant, TreeNode,
+    number_input, panel, progress_bar, radio_group, select, select_static, spinner, split_view,
+    table, tabs, text_area, toast, toggle, tree_view, ButtonVariant, NumberInputState,
+    SelectionState, ScrollState, SortDirection, TableColumn, TextFieldState, ToastVariant,
+    TreeNode,
 };
 use crate::{Hsv, Modal, WidgetIcons};
 use crate::ContextMenu;
@@ -51,10 +53,18 @@ pub fn sample_tree() -> Vec<TreeNode<String>> {
 // =============================================================================
 
 /// Theme names for cycling.
-pub const THEME_NAMES: [&str; 5] = ["Default", "Frosted", "Obsidian", "Ember", "Solstice"];
+pub const THEME_NAMES: [&str; 6] = [
+    "Default", "Frosted", "Obsidian", "Ember", "Solstice", "Glass",
+];
 
 /// Number of available themes.
 pub const THEME_COUNT: usize = THEME_NAMES.len();
+
+/// Index of the Glass theme in [`THEME_NAMES`].
+///
+/// Used by the demo to know when to paint the gradient wallpaper that makes
+/// the backdrop blur visible.
+pub const GLASS_THEME_INDEX: usize = 5;
 
 /// Creates the appropriate theme for the given index and optional icons.
 pub fn make_theme(theme_index: usize, widget_icons: Option<WidgetIcons>) -> Box<dyn Theme> {
@@ -72,6 +82,7 @@ pub fn make_theme(theme_index: usize, widget_icons: Option<WidgetIcons>) -> Box<
         2 => theme!(ObsidianTheme::new()),
         3 => theme!(EmberTheme::new()),
         4 => theme!(SolsticeTheme::new()),
+        5 => theme!(GlassTheme::new()),
         _ => theme!(FrostedTheme::new()),
     }
 }
@@ -1219,18 +1230,16 @@ pub fn scene(
         _ => View::new(),
     };
 
-    // Wrap in surface card
-    let content_card = View::new()
-        .style(
-            Style::new()
-                .flex_direction(FlexDirection::Column)
-                .background(tc.surface)
-                .corner_radius(theme.radii().xl)
-                .border(1.0, tc.border)
-                .padding(24.0)
-                .flex_grow(1.0),
-        )
-        .children(vec![content]);
+    // Wrap in a surface card. We use the `panel()` builder so that themes
+    // expressing elevation as backdrop blur (e.g. GlassTheme) get real
+    // glassmorphism on the card without the demo having to special-case it.
+    let content_card = panel()
+        .theme(&*theme)
+        .corner_radius(theme.radii().xl)
+        .border(1.0, tc.border)
+        .padding(24.0)
+        .build(vec![content]);
+    let content_card = content_card.with_style(|s| s.flex_grow(1.0));
 
     // Inner column capped at 720px
     let inner = View::new()
@@ -1245,6 +1254,15 @@ pub fn scene(
         })
         .children(vec![header, tab_bar, content_card]);
 
+    // The Glass theme needs something colorful behind it for the backdrop
+    // blur to be visible — a flat background blurs to itself. Paint a
+    // diagonal gradient wallpaper as the bottom layer.
+    let mut outer_children: Vec<View> = Vec::with_capacity(2);
+    if theme_index == GLASS_THEME_INDEX {
+        outer_children.push(glass_wallpaper());
+    }
+    outer_children.push(inner);
+
     // Outer container
     View::new()
         .style(
@@ -1255,5 +1273,29 @@ pub fn scene(
                 .flex_grow(1.0)
                 .padding_vh(24.0, 24.0),
         )
-        .children(vec![inner])
+        .children(outer_children)
+}
+
+/// Builds the gradient wallpaper that sits behind the demo when the Glass
+/// theme is active. Without something vibrant to sample, backdrop blur on
+/// glass surfaces collapses into a flat tint and the effect is invisible.
+///
+/// The wallpaper is positioned absolute and `pointer_events(false)` so it
+/// never interferes with widget interaction.
+fn glass_wallpaper() -> View {
+    // A saturated indigo → magenta → orange diagonal sweep. Tuned dim enough
+    // that the foreground glass and white text still read clearly, but
+    // colorful enough that the blur shows real movement.
+    let start = Color::hex(0x1E1B4B); // indigo-950
+    let end = Color::hex(0xC2410C);   // orange-700
+    View::new().style(
+        Style::new()
+            .absolute()
+            .top(0.0)
+            .left(0.0)
+            .fill()
+            .gradient(start, end)
+            .gradient_angle_degrees(135.0)
+            .pointer_events(false),
+    )
 }

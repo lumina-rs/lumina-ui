@@ -32,7 +32,7 @@
 //!     ]);
 //! ```
 
-use lumina::{Color, Material, Style, View};
+use lumina::{BackdropConfig, Color, Material, Style, View};
 
 use crate::theme::{tonal_surface, ControlShape, ElevationStyle, Theme, ThemeContext};
 
@@ -217,38 +217,54 @@ impl Panel {
             .corner_radius(radius)
             .padding(pad);
 
-        // Squircle corner smoothing
-        if matches!(tc.control_shape, ControlShape::Squircle { .. })
-            && self.corner_radius.is_none()
-        {
-            style = style.with_material(Material::new().corner_smoothing(0.6));
-        }
-
         if border_w > 0.0 {
             style = style.border(border_w, border_c);
         }
 
-        // Apply glass blur (builder override > theme default > elevation style)
+        // Resolve the effective backdrop blur. Builder override > theme default >
+        // ElevationStyle::Blur fallback.
         let effective_blur = self.glass_blur.unwrap_or(tc.glass_blur);
-        if effective_blur > 0.0 {
-            style = style.backdrop(effective_blur);
+        let blur = if effective_blur > 0.0 {
+            effective_blur
+        } else if matches!(tc.elevation_style, ElevationStyle::Blur) {
+            // Backdrop blur for vibrancy (macOS / Windows acrylic).
+            20.0
         } else {
-            match tc.elevation_style {
-                ElevationStyle::Shadow => {
-                    if shadow_s > 0.0 {
-                        let offset = self.shadow_offset.unwrap_or([0.0, shadow_s / 4.0]);
-                        style = style.shadow(shadow_s, shadow_c, offset);
-                    }
-                }
-                ElevationStyle::Blur => {
-                    // Backdrop blur for vibrancy (macOS/Windows acrylic)
-                    style = style.backdrop(20.0);
-                }
-                ElevationStyle::Tonal | ElevationStyle::Flat => {
-                    // Tonal: depth expressed through color (already handled above)
-                    // Flat: no visual elevation
-                }
+            0.0
+        };
+
+        // Drop shadow path — only when this theme expresses elevation as shadow
+        // and the blur path didn't claim the surface.
+        if blur == 0.0
+            && matches!(tc.elevation_style, ElevationStyle::Shadow)
+            && shadow_s > 0.0
+        {
+            let offset = self.shadow_offset.unwrap_or([0.0, shadow_s / 4.0]);
+            style = style.shadow(shadow_s, shadow_c, offset);
+        }
+
+        // Build the inline material. This must be done in ONE place because
+        // `Style::with_material` clobbers any previously synthesized material,
+        // and the renderer's view-tree pipeline only synthesizes a material from
+        // `style.backdrop` / shadow / etc. when `inline_material` is None
+        // (lumina/src/layout/view_tree_render.rs ~line 1344). If we set
+        // `inline_material` for one effect (e.g. squircle) and then call
+        // `style.backdrop(...)` afterwards, the backdrop flag is silently
+        // dropped at render time. Combine both into a single material here.
+        let needs_squircle = matches!(tc.control_shape, ControlShape::Squircle { .. })
+            && self.corner_radius.is_none();
+        if needs_squircle || blur > 0.0 {
+            let mut mat = Material::new();
+            if needs_squircle {
+                mat = mat.corner_smoothing(0.6);
             }
+            if blur > 0.0 {
+                mat = mat.backdrop_blur(BackdropConfig::default().blur_radius(blur));
+                // Also set the style flag so plan / hash / cache invalidation
+                // see this surface as a backdrop participant.
+                style = style.backdrop(blur);
+            }
+            style = style.with_material(mat);
         }
 
         let gap = self.gap.unwrap_or(tc.gap) * density;
