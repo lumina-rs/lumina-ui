@@ -33,6 +33,7 @@ pub mod form_demo;
 pub mod drag_demo;
 pub mod widgets_demo;
 pub mod tree_demo;
+pub mod component_os_shell;
 
 // Re-export key types used by examples
 pub use drag_demo::CardPayload;
@@ -154,6 +155,13 @@ pub fn widgets_demo() -> View {
     widgets_demo::scene(&state, 1, None)
 }
 
+/// Component OS shell with the §4d benchmark target topology — 16
+/// windows, 23 total `component()` callsites. Light theme.
+pub fn component_os_shell() -> View {
+    let state = component_os_shell::OsShellState::new(16);
+    component_os_shell::scene(&state, false)
+}
+
 /// Returns all available scene functions with names and recommended dimensions.
 pub fn all_scenes() -> Vec<(&'static str, fn() -> View, u32, u32)> {
     vec![
@@ -169,5 +177,6 @@ pub fn all_scenes() -> Vec<(&'static str, fn() -> View, u32, u32)> {
         ("drag_demo", drag_demo, 740, 420),
         ("widgets_demo", widgets_demo, 900, 700),
         ("tree_demo", tree_demo, 700, 750),
+        ("component_os_shell", component_os_shell, 1100, 720),
     ]
 }
