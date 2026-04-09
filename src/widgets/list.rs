@@ -1593,12 +1593,14 @@ pub struct ScrollController {
     content_height: f32,
     /// Friction coefficient (velocity retained after 1 second)
     friction: f32,
-    /// Whether scrollbar auto-hides
-    auto_hide_scrollbar: bool,
+    /// User override for auto-hide. `None` means follow the ambient theme's
+    /// `ScrollViewTheme::auto_hide`; `Some(v)` is an explicit caller choice.
+    auto_hide_override: Option<bool>,
     /// Delay before scrollbar starts fading (seconds)
     hide_delay: f32,
-    /// Scrollbar fade duration (seconds)
-    fade_duration: f32,
+    /// User override for fade duration. `None` means follow the ambient theme's
+    /// `ScrollViewTheme::fade_duration`; `Some(v)` is an explicit caller choice.
+    fade_duration_override: Option<f32>,
     // Change tracking for rebuild detection
     prev_offset: f32,
     prev_offset_x: f32,
@@ -1631,9 +1633,9 @@ impl ScrollController {
             content_width: 0.0,
             content_height,
             friction: DEFAULT_FRICTION,
-            auto_hide_scrollbar: true,
+            auto_hide_override: None,
             hide_delay: 1.0,
-            fade_duration: 0.3,
+            fade_duration_override: None,
             prev_offset: 0.0,
             prev_offset_x: 0.0,
             prev_dragging: false,
@@ -1665,9 +1667,9 @@ impl ScrollController {
             content_width,
             content_height: 0.0,
             friction: DEFAULT_FRICTION,
-            auto_hide_scrollbar: true,
+            auto_hide_override: None,
             hide_delay: 1.0,
-            fade_duration: 0.3,
+            fade_duration_override: None,
             prev_offset: 0.0,
             prev_offset_x: 0.0,
             prev_dragging: false,
@@ -1706,9 +1708,9 @@ impl ScrollController {
             content_width,
             content_height,
             friction: DEFAULT_FRICTION,
-            auto_hide_scrollbar: true,
+            auto_hide_override: None,
             hide_delay: 1.0,
-            fade_duration: 0.3,
+            fade_duration_override: None,
             prev_offset: 0.0,
             prev_offset_x: 0.0,
             prev_dragging: false,
@@ -1860,8 +1862,59 @@ impl ScrollController {
     }
 
     /// Sets whether the scrollbar auto-hides when inactive.
+    ///
+    /// This is an explicit override that takes precedence over the ambient
+    /// theme's [`ScrollViewTheme::auto_hide`](crate::theme::ScrollViewTheme).
+    /// Call [`use_theme_auto_hide()`](Self::use_theme_auto_hide) to clear
+    /// the override and follow the theme again.
     pub fn set_auto_hide(&mut self, auto_hide: bool) {
-        self.auto_hide_scrollbar = auto_hide;
+        self.auto_hide_override = Some(auto_hide);
+    }
+
+    /// Clears any explicit auto-hide override and follows the ambient theme.
+    ///
+    /// After calling this, the controller resolves auto-hide behavior from
+    /// `ThemeContext::current_theme().scroll_view().auto_hide` on each tick,
+    /// so live theme switches are picked up automatically.
+    pub fn use_theme_auto_hide(&mut self) {
+        self.auto_hide_override = None;
+    }
+
+    /// Returns the effective auto-hide value the controller will use on the
+    /// next tick: the explicit override if set, otherwise the ambient theme's
+    /// `ScrollViewTheme::auto_hide`.
+    pub fn auto_hide(&self) -> bool {
+        self.auto_hide_override
+            .unwrap_or_else(|| ThemeContext::current_theme().scroll_view().auto_hide)
+    }
+
+    /// Sets the scrollbar fade-out duration in seconds.
+    ///
+    /// This is an explicit override that takes precedence over the ambient
+    /// theme's [`ScrollViewTheme::fade_duration`](crate::theme::ScrollViewTheme).
+    /// Call [`use_theme_fade_duration()`](Self::use_theme_fade_duration) to
+    /// clear the override and follow the theme again.
+    ///
+    /// Negative values are clamped to `0.0` (instant transition).
+    pub fn set_fade_duration(&mut self, fade_duration: f32) {
+        self.fade_duration_override = Some(fade_duration.max(0.0));
+    }
+
+    /// Clears any explicit fade-duration override and follows the ambient theme.
+    ///
+    /// After calling this, the controller resolves fade duration from
+    /// `ThemeContext::current_theme().scroll_view().fade_duration` on each
+    /// tick, so live theme switches are picked up automatically.
+    pub fn use_theme_fade_duration(&mut self) {
+        self.fade_duration_override = None;
+    }
+
+    /// Returns the effective fade duration the controller will use on the
+    /// next tick: the explicit override if set, otherwise the ambient theme's
+    /// `ScrollViewTheme::fade_duration`.
+    pub fn fade_duration(&self) -> f32 {
+        self.fade_duration_override
+            .unwrap_or_else(|| ThemeContext::current_theme().scroll_view().fade_duration)
     }
 
     /// Returns the scroll state signal for binding to ScrollView.
@@ -2048,7 +2101,20 @@ impl ScrollController {
             self.scroll.set(scroll);
         }
 
-        // Update vertical scrollbar visibility
+        // Resolve theme-driven knobs once per tick: explicit overrides win,
+        // otherwise read from the ambient theme so runtime theme switches are
+        // honored without rebuilding the controller.
+        let auto_hide = self.auto_hide();
+        let fade_duration = self.fade_duration();
+
+        // Update vertical scrollbar visibility.
+        //
+        // ScrollbarState::tick mutates internal timing fields (e.g.
+        // `time_since_activity`) on every call. We must persist them every
+        // tick or the fade timer cannot accumulate across frames — but we
+        // only want to wake observers when the user-visible opacity actually
+        // changed. `set_quiet` updates the underlying value without firing
+        // notifications; `set` notifies and triggers a redraw.
         if matches!(self.axis, ScrollAxis::Vertical | ScrollAxis::Both) {
             let is_scrolling_v = self.scroll.get_untracked().velocity().abs() > 1.0;
             let mut scrollbar = self.scrollbar.get_untracked();
@@ -2056,16 +2122,18 @@ impl ScrollController {
             scrollbar.tick(
                 dt,
                 is_scrolling_v,
-                self.auto_hide_scrollbar,
+                auto_hide,
                 self.hide_delay,
-                self.fade_duration,
+                fade_duration,
             );
             if (scrollbar.opacity - old_opacity).abs() > 0.001 {
                 self.scrollbar.set(scrollbar);
+            } else {
+                self.scrollbar.set_quiet(scrollbar);
             }
         }
 
-        // Update horizontal scrollbar visibility
+        // Update horizontal scrollbar visibility (see note above).
         if matches!(self.axis, ScrollAxis::Horizontal | ScrollAxis::Both) {
             let is_scrolling_h = self.scroll.get_untracked().velocity_x().abs() > 1.0;
             let mut scrollbar_h = self.scrollbar_h.get_untracked();
@@ -2073,12 +2141,14 @@ impl ScrollController {
             scrollbar_h.tick(
                 dt,
                 is_scrolling_h,
-                self.auto_hide_scrollbar,
+                auto_hide,
                 self.hide_delay,
-                self.fade_duration,
+                fade_duration,
             );
             if (scrollbar_h.opacity - old_opacity).abs() > 0.001 {
                 self.scrollbar_h.set(scrollbar_h);
+            } else {
+                self.scrollbar_h.set_quiet(scrollbar_h);
             }
         }
 
@@ -2915,6 +2985,186 @@ mod tests {
             controller.offset().abs() < 1.0,
             "Visible item should not change offset, got {}",
             controller.offset()
+        );
+    }
+
+    #[test]
+    fn scroll_controller_auto_hide_follows_ambient_theme() {
+        use crate::theme::{FrostedTheme, HighContrastTheme};
+
+        // Frosted's ScrollViewTheme has auto_hide: true
+        ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), FrostedTheme::new()));
+        let controller = ScrollController::new(200.0, 1000.0);
+        assert!(
+            controller.auto_hide(),
+            "Default controller under FrostedTheme should auto-hide"
+        );
+
+        // HighContrastTheme has auto_hide: false (always show)
+        ThemeContext::set_current(ThemeContext::new(
+            HighContrastTheme::new(),
+            HighContrastTheme::new(),
+        ));
+        assert!(
+            !controller.auto_hide(),
+            "Same controller under HighContrastTheme should follow theme and not auto-hide"
+        );
+    }
+
+    #[test]
+    fn scroll_controller_set_auto_hide_overrides_theme() {
+        use crate::theme::HighContrastTheme;
+
+        // Theme says always show...
+        ThemeContext::set_current(ThemeContext::new(
+            HighContrastTheme::new(),
+            HighContrastTheme::new(),
+        ));
+        let mut controller = ScrollController::new(200.0, 1000.0);
+        assert!(!controller.auto_hide());
+
+        // ...but explicit override wins.
+        controller.set_auto_hide(true);
+        assert!(
+            controller.auto_hide(),
+            "Explicit set_auto_hide(true) must override theme's always-show setting"
+        );
+
+        // Clearing the override returns to theme tracking.
+        controller.use_theme_auto_hide();
+        assert!(
+            !controller.auto_hide(),
+            "use_theme_auto_hide should restore theme-driven behavior"
+        );
+    }
+
+    #[test]
+    fn scroll_controller_fade_duration_follows_ambient_theme() {
+        use crate::theme::{FrostedTheme, SolsticeTheme};
+
+        // Frosted's ScrollViewTheme has the default fade_duration of 0.3
+        ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), FrostedTheme::new()));
+        let controller = ScrollController::new(200.0, 1000.0);
+        assert!(
+            (controller.fade_duration() - 0.3).abs() < 1e-6,
+            "Default controller under FrostedTheme should report fade_duration 0.3, got {}",
+            controller.fade_duration()
+        );
+
+        // Solstice overrides it to 0.2
+        ThemeContext::set_current(ThemeContext::new(SolsticeTheme::new(), SolsticeTheme::new()));
+        assert!(
+            (controller.fade_duration() - 0.2).abs() < 1e-6,
+            "Same controller under SolsticeTheme should pick up theme's 0.2, got {}",
+            controller.fade_duration()
+        );
+    }
+
+    #[test]
+    fn scroll_controller_set_fade_duration_overrides_theme() {
+        use crate::theme::SolsticeTheme;
+
+        ThemeContext::set_current(ThemeContext::new(SolsticeTheme::new(), SolsticeTheme::new()));
+        let mut controller = ScrollController::new(200.0, 1000.0);
+        // Sanity: theme value first.
+        assert!((controller.fade_duration() - 0.2).abs() < 1e-6);
+
+        controller.set_fade_duration(0.75);
+        assert!(
+            (controller.fade_duration() - 0.75).abs() < 1e-6,
+            "Explicit set_fade_duration must override theme"
+        );
+
+        // Negative input is clamped to 0 (instant transition).
+        controller.set_fade_duration(-1.0);
+        assert!(
+            controller.fade_duration().abs() < 1e-6,
+            "Negative fade_duration should clamp to 0.0, got {}",
+            controller.fade_duration()
+        );
+
+        controller.use_theme_fade_duration();
+        assert!(
+            (controller.fade_duration() - 0.2).abs() < 1e-6,
+            "use_theme_fade_duration should restore theme value"
+        );
+    }
+
+    #[test]
+    fn scroll_controller_tick_consumes_resolved_fade_duration() {
+        use crate::theme::FrostedTheme;
+
+        // Use the default Frosted theme as a stable baseline. The other two
+        // tests already prove that fade_duration() resolves from the ambient
+        // theme; this test verifies that tick() actually consumes the resolved
+        // value rather than the previously-hardcoded constant.
+        ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), FrostedTheme::new()));
+        let mut controller = ScrollController::new(200.0, 1000.0);
+
+        // Helper: prime the scrollbar fully visible with no idle time.
+        let prime = |c: &ScrollController| {
+            let mut sb = c.scrollbar.get_untracked();
+            sb.opacity = 1.0;
+            sb.visible = true;
+            sb.time_since_activity = 0.0;
+            c.scrollbar.set(sb);
+        };
+
+        // Fast fade: 50ms. Wait out the 1.0s hide_delay, then take 50ms more.
+        controller.set_fade_duration(0.05);
+        prime(&controller);
+        for _ in 0..63 {
+            // ~1.05s at 60Hz
+            controller.tick(1.0 / 60.0);
+        }
+        let opacity_fast = controller.scrollbar.get_untracked().opacity;
+        assert!(
+            opacity_fast < 0.1,
+            "With fade_duration 0.05s, opacity should be near zero ~50ms past hide_delay, got {}",
+            opacity_fast
+        );
+
+        // Slow fade: 5.0s. Same elapsed time should leave opacity nearly full.
+        controller.set_fade_duration(5.0);
+        prime(&controller);
+        for _ in 0..63 {
+            controller.tick(1.0 / 60.0);
+        }
+        let opacity_slow = controller.scrollbar.get_untracked().opacity;
+        assert!(
+            opacity_slow > 0.95,
+            "With fade_duration 5.0s, opacity should still be near 1.0 ~50ms past hide_delay, got {}",
+            opacity_slow
+        );
+    }
+
+    #[test]
+    fn scroll_controller_tick_holds_opacity_when_theme_disables_auto_hide() {
+        use crate::theme::HighContrastTheme;
+
+        ThemeContext::set_current(ThemeContext::new(
+            HighContrastTheme::new(),
+            HighContrastTheme::new(),
+        ));
+        let mut controller = ScrollController::new(200.0, 1000.0);
+
+        // Prime the scrollbar to fully visible (as if scrolling just happened).
+        let mut sb = controller.scrollbar.get_untracked();
+        sb.opacity = 1.0;
+        sb.visible = true;
+        controller.scrollbar.set(sb);
+
+        // Tick well past the hide_delay (1.0s) plus fade_duration (0.3s).
+        // With auto_hide disabled, opacity must remain pinned at 1.0.
+        for _ in 0..600 {
+            controller.tick(1.0 / 60.0); // 10 seconds total
+        }
+
+        let opacity = controller.scrollbar.get_untracked().opacity;
+        assert!(
+            (opacity - 1.0).abs() < 0.001,
+            "Theme says always-show: opacity should stay at 1.0, got {}",
+            opacity
         );
     }
 
