@@ -635,6 +635,77 @@ mod tests {
     }
 
     #[test]
+    fn parent_effect_does_not_rerun_on_component_owned_signal() {
+        // This is the invariant the `component_clock` example
+        // demonstrates: a parent build Effect that does not itself
+        // read the component's signal never re-runs when that signal
+        // fires. Tracking isolation comes from Lumina's
+        // `CURRENT_EFFECT` save/restore around nested `Effect::new`.
+        //
+        // The other tests in this module call `component()` from
+        // plain functions; this one places it inside a parent Effect,
+        // matching the real app-runner flow.
+        use lumina::Effect;
+
+        with_clean_registry(|| {
+            let parent_builds = Rc::new(Cell::new(0u32));
+            let clock_builds = Rc::new(Cell::new(0u32));
+            let time = Signal::new(0.0_f32);
+
+            // Wrap a "parent build closure" in an Effect the way
+            // `AppRunner::create_build_effect` does. The closure
+            // increments `parent_builds`, then creates a component
+            // that increments `clock_builds` and reads `time`.
+            let _parent_effect = Effect::new({
+                let parent_builds = parent_builds.clone();
+                let clock_builds = clock_builds.clone();
+                let time = time.clone();
+                move || {
+                    parent_builds.set(parent_builds.get() + 1);
+                    let _clock = component("clock", {
+                        let time = time.clone();
+                        let clock_builds = clock_builds.clone();
+                        move || {
+                            clock_builds.set(clock_builds.get() + 1);
+                            let _ = time.get();
+                            View::new()
+                        }
+                    });
+                }
+            });
+
+            // Initial Effect::new invocation ran both closures once.
+            assert_eq!(parent_builds.get(), 1);
+            assert_eq!(clock_builds.get(), 1);
+
+            // Mark the component installed so dirty gating matches
+            // the real app-runner flow (not strictly required for
+            // these counter assertions — counters increment inside
+            // the effect callback before the install check).
+            sync_with_tree(|k| k == "clock");
+
+            // Fire the clock signal ten times. The parent Effect
+            // tracks no signals (it never called `time.get()` outside
+            // the nested component Effect), so the parent must stay
+            // at 1 while the clock counter advances by one per tick.
+            for _ in 0..10 {
+                time.update(|t| *t += 0.1);
+            }
+
+            assert_eq!(
+                parent_builds.get(),
+                1,
+                "parent Effect must not rerun on component-owned signal changes"
+            );
+            assert_eq!(
+                clock_builds.get(),
+                11,
+                "clock Effect should run once per signal change plus the initial build"
+            );
+        });
+    }
+
+    #[test]
     fn nested_components_isolate_tracking() {
         with_clean_registry(|| {
             let outer_sig = Signal::new(0_i32);
