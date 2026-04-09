@@ -231,6 +231,8 @@ cargo run --example visual_preview      # Generate preview images
 | `docs/IMPLEMENTATION_PLAN.md` | Implementation status and roadmap |
 | `docs/THEME_SPECIFICATION.md` | Theme colors and materials |
 | `docs/DESIGN_GUIDE.md` | Aesthetic principles and theme usage |
+| `docs/UX_PATTERNS.md` | Interaction models, save semantics, keyboard navigation, accessibility |
+| `docs/LAYOUT_PATTERNS.md` | Non-obvious layout patterns and the seams between conventions (e.g. canvas-style absolute layouts inside flex parents) |
 | `docs/GOLDEN_IMAGE_TESTING.md` | Visual regression testing |
 
 ## Visual Verification with MCP Server

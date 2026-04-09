@@ -1,0 +1,137 @@
+# Layout Patterns
+
+Non-obvious layout patterns in lumina-ui — how to express them, and which seams in the API to know about. This document is reference material for patterns that aren't obvious from the type signatures alone, especially where two reasonable conventions interact in surprising ways.
+
+---
+
+## Canvas-style layouts
+
+> **Pattern:** absolutely-positioned children inside a stretchy flex parent. Window managers, node editors, kanban boards, drawing surfaces, free-form whiteboards, OS shells — any case where children sit at explicit `(x, y)` coordinates inside a container that takes its size from its surroundings rather than from its content.
+
+### The full pattern
+
+```rust
+use lumina::{AlignItems, Overflow, Position, Style, View};
+use lumina_ui::layout::{hstack, vstack};
+
+// The canvas itself: a box that stretches to fill its parent and
+// clips at its own edge. Children render at absolute positions
+// inside it.
+let canvas = View::new()
+    .style(
+        Style::new()
+            .position(Position::Relative)   // (1) positioning context for children
+            .flex_grow(1.0)                 // (2) take the available main-axis space
+            .overflow(Overflow::Hidden),    // (3) clip children at the edge
+    )
+    .children(absolutely_positioned_children);
+
+// The parent hstack: must use Stretch alignment, NOT the default
+// (Center). See "The HStack alignment footgun" below.
+vstack([
+    header,
+    hstack([canvas, sidebar])
+        .align(AlignItems::Stretch)         // (4) ESSENTIAL — see below
+        .build()
+        .with_style(|s| s.flex_grow(1.0)),
+])
+.build()
+```
+
+The four numbered requirements are all load-bearing. Removing any one of them produces a different bug:
+
+| Missing | Symptom |
+|---|---|
+| (1) `Position::Relative` on the canvas | Absolute children position relative to the *next* positioned ancestor — typically the window root, so they ignore the canvas entirely |
+| (2) `flex_grow(1.0)` on the canvas | The canvas takes its intrinsic size (≈0 for an absolute-only container), leaving an empty slot in the hstack |
+| (3) `Overflow::Hidden` on the canvas | Children that drift outside the canvas (animations, drag overshoot, anything off-screen) bleed onto sibling regions |
+| (4) `.align(AlignItems::Stretch)` on the parent hstack | The canvas collapses to height 0 and all absolute children render in the visual *middle* of the screen (or disappear entirely if (3) is also set) |
+
+The fourth one is the sharp edge. The other three are normal CSS-flex requirements that anyone familiar with web layout would already know. The fourth interacts with a lumina-ui-specific convention.
+
+---
+
+## The HStack alignment footgun
+
+### What goes wrong
+
+`HStack::new` in lumina-ui defaults to `AlignItems::Center` — vertically centering its children. This is the SwiftUI/Flutter convention (see comparison below) and it's the right default for the most common case: a row of mixed-height children like `[icon] [label]` where centering looks correct without any explicit alignment.
+
+It's the *wrong* default for a canvas, and the failure mode is non-obvious.
+
+A canvas's children are all `Position::Absolute`. In Taffy (the Flexbox-based layout engine lumina-ui sits on), absolute children **do not contribute to their parent's intrinsic content size**. So Taffy measures the canvas's natural height as **0** — there's no flow content to measure.
+
+Center-aligning a zero-height box in a, say, 600-tall hstack does exactly what you'd expect from the geometry: it places the box's top at `(600 - 0) / 2 = 300`. All absolute children then render relative to that 0-height parent at `y = 300 + their_offset`, which is nowhere near where you positioned them.
+
+If you've also added `Overflow::Hidden` to the canvas (a defensive habit from web layout), the absolute children get clipped against the canvas's 0-height bounds and **disappear entirely**.
+
+The signal you've hit this:
+
+- Your absolutely-positioned children are showing up in the visual *middle* of their parent instead of at the coordinates you wrote
+- Or worse: they're invisible after you added `Overflow::Hidden`, and the smoke test still passes because the views *exist* in the tree, they just have zero render bounds
+
+### The fix
+
+`.align(AlignItems::Stretch)` on the parent hstack. With Stretch, the canvas takes the full hstack height regardless of its intrinsic content size. The absolute children then render at their intended `(col × W, row × H)` offsets from the canvas's top-left, and `Overflow::Hidden` clips at the actual canvas edge.
+
+### Why this isn't a bug in `HStack`
+
+The center default exists because it makes the *common* case correct without configuration. Most hstacks in a normal app are icon-and-text rows, button bars, taskbar items — content where centering is what you want. Defaulting to Stretch would make every one of those rows look wrong by default, and the developer would have to remember to set `.align(AlignItems::Center)` everywhere.
+
+The center default trades the rare case (canvas-style absolute layout) for the common case (mixed-height rows). This is a defensible trade — the cost is exactly one explicit `.align(AlignItems::Stretch)` call at canvas-style layout sites, versus saving an `.align(AlignItems::Center)` call at every normal hstack site. The latter is far more common.
+
+What *would* be a real bug is if there were no escape hatch. There is — `.align(AlignItems::Stretch)` — and it's discoverable from the `HStack` API.
+
+---
+
+## How lumina-ui compares to other UI engines
+
+Three clusters of UI engines on this question:
+
+| Engine | Default cross-axis alignment for hstack-like row |
+|---|---|
+| **lumina-ui** `HStack` | `Center` |
+| **SwiftUI** `HStack` | `.center` |
+| **Flutter** `Row` | `CrossAxisAlignment.center` |
+| **CSS Flexbox** | `align-items: stretch` |
+| **React Native / Yoga** | `align-items: stretch` (Flexbox) |
+| **Taffy** (lumina-ui's underlying engine) | `stretch` (Flexbox) |
+| **Jetpack Compose** `Row` | `Alignment.Top` |
+
+lumina-ui's choice — center-by-default — matches SwiftUI and Flutter. The doc comment in `src/layout/mod.rs` even says "Default to vertical centering for hstack", so it's a deliberate alignment with SwiftUI's conventions, consistent with the rest of `layout/mod.rs` being "SwiftUI-inspired layout functions" per its module docstring.
+
+So **the default itself isn't unique**. What's unique to lumina-ui is the *interaction* between two conventions it borrows from different ecosystems:
+
+- The **center default** comes from SwiftUI/Flutter, where it's safe because those frameworks **don't expose CSS-style `position: absolute`**. SwiftUI has `ZStack`, `.offset()`, and `.position()` modifiers, but a row's children are always flow children — there's no equivalent of "this child's content is all absolutely positioned and therefore has zero intrinsic height." That scenario simply doesn't exist in their layout model.
+- **`Position::Absolute`** comes from CSS Flexbox via Taffy, where it works fine because the cross-axis default is Stretch — so collapsing-to-zero never happens.
+
+lumina-ui sits at the seam: SwiftUI's center default plus CSS's absolute escape hatch. Both individually sensible. Their intersection — a canvas child of a flex parent — is the gap, and neither parent ecosystem has a precedent for warning about it because neither parent ecosystem can construct the case.
+
+This is the kind of footgun that only shows up when you build something neither convention's authors had in mind. Anybody building a window manager, a node editor, a free-form drawing surface, or an OS shell will eventually hit it. Anyone building a normal app won't.
+
+---
+
+## Possible canvas helper (proposed, not yet implemented)
+
+Documenting the gotcha is the cheap fix. The proper fix is probably a named helper that bakes in all four requirements above, so the pattern becomes a one-line affordance:
+
+```rust
+// Hypothetical
+let workspace = canvas(absolutely_positioned_children).build();
+```
+
+A `canvas()` helper would return a `View` with `Position::Relative + flex_grow(1.0) + Overflow::Hidden` set, and would document in its rustdoc that the parent flex container should use `.align(AlignItems::Stretch)`. That's the smallest API surface that captures the pattern correctly while leaving the hstack default alone.
+
+This isn't built yet because — until §4d's `examples/component_os_shell.rs` — no widget or example in lumina-ui needed canvas-style layout. The single use case in the tree is the OS shell example. If a second use case comes up (drawing tool, node editor, kanban, free-form board, IDE workspace), the helper becomes worth introducing. Until then, the four-requirement pattern documented above is the canonical recipe.
+
+---
+
+## Adding to this document
+
+This doc is the home for layout patterns whose surface area is wider than a single widget but narrower than the full architecture. If you discover a layout interaction that's non-obvious from the type signatures and that you had to figure out by experiment, add a section here. Each section should cover:
+
+1. **The pattern.** What it does and what it looks like in code.
+2. **The non-obvious requirement.** What makes the pattern fragile.
+3. **The signal you've hit it.** What the bug looks like before you understand it.
+4. **The fix.** Concretely.
+5. *(Optional)* **Why the API is the way it is.** When the surprising default exists for a good reason at a different layer, document the reason so the next reader doesn't try to "fix" it.
