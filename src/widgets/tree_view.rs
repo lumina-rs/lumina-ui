@@ -48,8 +48,8 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, Overflow, Position, SharedViewPool, Signal, Style,
-    StyleOverride, Transition, View,
+    AlignItems, Color, CursorStyle, EventResult, Overflow, PointerEvent, Position, SharedViewPool,
+    Signal, Style, StyleOverride, Transition, View,
 };
 
 #[cfg(feature = "a11y")]
@@ -224,6 +224,7 @@ pub struct TreeView<T: Clone, F: Fn(&T, usize, bool) -> View> {
     selected: Option<u64>,
     highlighted: Option<u64>,
     on_select: Option<Box<dyn Fn(u64) + 'static>>,
+    on_context_menu: Option<Box<dyn Fn(u64, &PointerEvent) -> EventResult + 'static>>,
     colors: Option<TreeThemeColors>,
     widget_icons: Option<WidgetIcons>,
 
@@ -252,6 +253,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             selected: None,
             highlighted: None,
             on_select: None,
+            on_context_menu: None,
             colors: None,
             widget_icons: None,
 
@@ -316,6 +318,26 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
     /// Sets the callback when a node row is clicked.
     pub fn on_select(mut self, handler: impl Fn(u64) + 'static) -> Self {
         self.on_select = Some(Box::new(handler));
+        self
+    }
+
+    /// Sets the callback fired when a node row is right-clicked.
+    ///
+    /// The handler receives the node's `u64` ID and the raw [`PointerEvent`]
+    /// so callers can position a context menu at the click location (via
+    /// `event.x` / `event.y` in window coordinates). Return
+    /// [`EventResult::Consume`] to suppress default handling, or
+    /// [`EventResult::Propagate`] to let the event bubble.
+    ///
+    /// Unlike `on_select`, right-click does **not** change the selection —
+    /// that's the caller's responsibility (e.g., select the right-clicked
+    /// node if it isn't already in the selection, mirroring the typical
+    /// canvas / file-tree pattern).
+    pub fn on_context_menu(
+        mut self,
+        handler: impl Fn(u64, &PointerEvent) -> EventResult + 'static,
+    ) -> Self {
+        self.on_context_menu = Some(Box::new(handler));
         self
     }
 
@@ -460,6 +482,8 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         let expanded_signal = self.expanded_signal;
         let on_select: Option<std::rc::Rc<dyn Fn(u64)>> =
             self.on_select.map(|f| std::rc::Rc::from(f));
+        let on_context_menu: Option<std::rc::Rc<dyn Fn(u64, &PointerEvent) -> EventResult>> =
+            self.on_context_menu.map(|f| std::rc::Rc::from(f));
         let label_fn: Option<std::rc::Rc<dyn Fn(&T) -> String>> =
             self.label_fn.map(|f| std::rc::Rc::from(f));
         let icon_fn: Option<std::rc::Rc<dyn Fn(&T, bool) -> Option<IconSource>>> =
@@ -481,6 +505,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             &trailing_actions_fn,
             &expanded_signal,
             &on_select,
+            &on_context_menu,
             widget_icons,
             &mut rows,
             &self.pool,
@@ -529,6 +554,8 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         let expanded_signal = self.expanded_signal;
         let on_select: Option<std::rc::Rc<dyn Fn(u64)>> =
             self.on_select.map(|f| std::rc::Rc::from(f));
+        let on_context_menu: Option<std::rc::Rc<dyn Fn(u64, &PointerEvent) -> EventResult>> =
+            self.on_context_menu.map(|f| std::rc::Rc::from(f));
         let label_fn: Option<std::rc::Rc<dyn Fn(&T) -> String>> =
             self.label_fn.map(|f| std::rc::Rc::from(f));
         let icon_fn: Option<std::rc::Rc<dyn Fn(&T, bool) -> Option<IconSource>>> =
@@ -561,6 +588,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                 &trailing_actions_fn,
                 &expanded_signal,
                 &on_select,
+                &on_context_menu,
                 widget_icons,
                 &self.pool,
             );
@@ -695,6 +723,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         trailing_actions_fn: &Option<std::rc::Rc<dyn Fn(&T, usize, bool) -> Vec<View>>>,
         expanded_signal: &Option<Signal<HashSet<u64>>>,
         on_select: &Option<std::rc::Rc<dyn Fn(u64)>>,
+        on_context_menu: &Option<std::rc::Rc<dyn Fn(u64, &PointerEvent) -> EventResult>>,
         widget_icons: Option<WidgetIcons>,
         rows: &mut Vec<View>,
         pool: &Option<SharedViewPool>,
@@ -708,14 +737,14 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             rows.push(Self::build_row(
                 node, depth, is_selected, is_highlighted, is_expanded, has_children,
                 colors, render_fn, label_fn, icon_fn, trailing_actions_fn,
-                expanded_signal, on_select, widget_icons, pool,
+                expanded_signal, on_select, on_context_menu, widget_icons, pool,
             ));
 
             if has_children && is_expanded {
                 Self::flatten_nodes(
                     &node.children, depth + 1, expanded, selected, highlighted,
                     colors, render_fn, label_fn, icon_fn, trailing_actions_fn,
-                    expanded_signal, on_select, widget_icons, rows, pool,
+                    expanded_signal, on_select, on_context_menu, widget_icons, rows, pool,
                 );
             }
         }
@@ -736,6 +765,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         trailing_actions_fn: &Option<std::rc::Rc<dyn Fn(&T, usize, bool) -> Vec<View>>>,
         expanded_signal: &Option<Signal<HashSet<u64>>>,
         on_select: &Option<std::rc::Rc<dyn Fn(u64)>>,
+        on_context_menu: &Option<std::rc::Rc<dyn Fn(u64, &PointerEvent) -> EventResult>>,
         widget_icons: Option<WidgetIcons>,
         pool: &Option<SharedViewPool>,
     ) -> View {
@@ -871,6 +901,15 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             });
         }
 
+        // Context menu handler (right-click): fires independently of the
+        // click handler so selection and expansion stay untouched — the
+        // caller decides whether to move selection onto the right-clicked
+        // row (mirroring Finder / VS Code behavior).
+        if let Some(ctx_handler) = on_context_menu {
+            let handler = ctx_handler.clone();
+            row = row.on_context_menu(move |event| handler(node_id, event));
+        }
+
         // Accessibility — use label_fn for meaningful labels, fall back to id
         #[cfg(feature = "a11y")]
         {
@@ -994,6 +1033,91 @@ mod tests {
             .selected(1)
             .build();
         let _ = view.id();
+    }
+
+    /// Finds the first descendant of `view` whose handlers have `on_context_menu`
+    /// attached. Used by the context-menu tests to locate a specific row.
+    fn find_row_with_context_menu(view: &View) -> Option<&View> {
+        if view.handlers().and_then(|h| h.on_context_menu.as_ref()).is_some() {
+            return Some(view);
+        }
+        for child in view.child_views() {
+            if let Some(found) = find_row_with_context_menu(child) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn on_context_menu_attaches_handler_to_rows() {
+        // Structural: any row of the built tree should carry the
+        // `on_context_menu` handler we installed.
+        let nodes = sample_tree();
+        let view = tree_view(&nodes, render_label)
+            .on_context_menu(|_id, _event| EventResult::Consume)
+            .build();
+        assert!(
+            find_row_with_context_menu(&view).is_some(),
+            "at least one row should have on_context_menu wired",
+        );
+    }
+
+    #[test]
+    fn on_context_menu_fires_with_node_id_and_position() {
+        // Functional: invoking the row's installed handler must call the
+        // user closure with the clicked node's ID and forward the PointerEvent.
+        let nodes = sample_tree();
+        let fired = Rc::new(Cell::new(0u32));
+        let last_id = Rc::new(Cell::new(u64::MAX));
+        let last_xy = Rc::new(Cell::new((0.0f32, 0.0f32)));
+
+        let view = {
+            let fired = fired.clone();
+            let last_id = last_id.clone();
+            let last_xy = last_xy.clone();
+            tree_view(&nodes, render_label)
+                .on_context_menu(move |id, event| {
+                    fired.set(fired.get() + 1);
+                    last_id.set(id);
+                    last_xy.set((event.x, event.y));
+                    EventResult::Consume
+                })
+                .build()
+        };
+
+        let row = find_row_with_context_menu(&view)
+            .expect("tree row must have context menu handler");
+        let handler = row
+            .handlers()
+            .and_then(|h| h.on_context_menu.as_ref())
+            .expect("handler slot must be populated");
+
+        let event = PointerEvent {
+            x: 123.5,
+            y: 456.5,
+            button: 1,
+            ..PointerEvent::default()
+        };
+        let result = handler(&event);
+
+        assert_eq!(fired.get(), 1, "handler should have fired exactly once");
+        assert_eq!(last_id.get(), 0, "root node is the first row and should be reported");
+        assert_eq!(last_xy.get(), (123.5, 456.5), "PointerEvent position should pass through");
+        assert!(matches!(result, EventResult::Consume));
+    }
+
+    #[test]
+    fn no_context_menu_handler_leaves_rows_untouched() {
+        // Regression guard: if the caller didn't install on_context_menu,
+        // rows must not carry one — otherwise right-click would be silently
+        // eaten, breaking propagation to any ancestor ContextMenuRegistration.
+        let nodes = sample_tree();
+        let view = tree_view(&nodes, render_label).build();
+        assert!(
+            find_row_with_context_menu(&view).is_none(),
+            "no on_context_menu should be attached when the caller didn't set one",
+        );
     }
 
     #[test]
