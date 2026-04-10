@@ -152,6 +152,13 @@ fn bench_partial_update_clock(c: &mut Criterion) {
                 // got into an unexpected state and the timing is
                 // meaningless.
                 assert_eq!(patched, 1, "expected exactly one patch per tick");
+                // Mirror the per-frame dirty_keys clear that
+                // production's render path does inside
+                // `generate_clipped_scene`. Without this, the bench
+                // accumulates stale dirty entries from the initial
+                // build across iterations, inflating
+                // `propagate_rebuild_dirty` from O(dirty) to O(tree).
+                tree.clear_scene_cache_dirty();
                 black_box(patched);
             });
             // Keep `state` alive for the entire bench by reading it at
@@ -193,6 +200,7 @@ fn bench_partial_update_window(c: &mut Criterion) {
                     panic!("patch_subtree({k}) failed: {e}");
                 });
                 assert_eq!(patched, 1, "expected exactly one patch per drift");
+                tree.clear_scene_cache_dirty();
                 black_box(patched);
             });
             black_box(&state);
