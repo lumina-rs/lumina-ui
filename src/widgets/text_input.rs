@@ -324,8 +324,10 @@ pub struct TextInput {
     placeholder: String,
     disabled: bool,
     focused: bool,
+    request_focus: bool,
     on_change: Option<Box<dyn Fn(&str) + 'static>>,
     on_submit: Option<Box<dyn Fn(&str) + 'static>>,
+    on_blur: Option<Box<dyn Fn() + 'static>>,
     theme_data: Option<TextInputThemeData>,
     key: String,
     rules: Vec<Box<dyn ValidationRule>>,
@@ -342,8 +344,10 @@ impl TextInput {
             placeholder: String::new(),
             disabled: false,
             focused: false,
+            request_focus: false,
             on_change: None,
             on_submit: None,
+            on_blur: None,
             theme_data: None,
             key: generate_widget_key("text-input"),
             rules: Vec::new(),
@@ -387,6 +391,36 @@ impl TextInput {
     /// Sets a callback invoked when Enter is pressed.
     pub fn on_submit<F: Fn(&str) + 'static>(mut self, f: F) -> Self {
         self.on_submit = Some(Box::new(f));
+        self
+    }
+
+    /// Sets a callback invoked when the text input loses focus.
+    ///
+    /// This callback chains **after** the internal blur handler that
+    /// updates `focused_signal()` — the signal will already be `false`
+    /// when this callback fires. Use this for side effects like
+    /// committing an inline rename or hiding a search palette.
+    pub fn on_blur<F: Fn() + 'static>(mut self, f: F) -> Self {
+        self.on_blur = Some(Box::new(f));
+        self
+    }
+
+    /// Requests keyboard focus on the next frame.
+    ///
+    /// Unlike [`focused`](Self::focused) (which only controls the visual
+    /// focus ring), this tells the framework to route keyboard events to
+    /// this text input after the current build pass completes. Equivalent
+    /// to the user clicking the field, but happens programmatically.
+    ///
+    /// The request is one-shot: it fires once via `register_post_build`
+    /// and does not re-request on subsequent rebuilds. This avoids
+    /// stealing focus away from the user if the widget is rebuilt while
+    /// they've already clicked elsewhere.
+    ///
+    /// Automatically implies `focused(true)` for the visual ring.
+    pub fn request_focus(mut self) -> Self {
+        self.request_focus = true;
+        self.focused = true;
         self
     }
 
@@ -901,10 +935,26 @@ impl TextInput {
             });
             input_view = input_view.on_blur({
                 let focused = state.focused_signal();
+                let user_blur: Option<Rc<dyn Fn()>> = self.on_blur.take().map(|f| Rc::from(f) as Rc<dyn Fn()>);
                 move || {
                     focused.set(false);
+                    if let Some(ref cb) = user_blur {
+                        cb();
+                    }
                     EventResult::Propagate
                 }
+            });
+        }
+
+        // Request focus: schedule a post-build callback that tells the
+        // InteractionContext to focus this view's key. Runs once per
+        // build — if the view is rebuilt but the user has since clicked
+        // elsewhere, the next rebuild's request_focus flag being false
+        // (the default) means we won't steal focus back.
+        if self.request_focus {
+            let focus_key: std::borrow::Cow<'static, str> = key.clone().into();
+            crate::register_post_build(move |ctx| {
+                ctx.set_focused(Some(focus_key.clone()));
             });
         }
 
