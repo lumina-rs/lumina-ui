@@ -7,9 +7,11 @@
 1. **Scroll behavior**: clip children, apply scroll offset, handle scroll events
 2. **RTT caching**: render content to offscreen texture, cache it, blit to screen
 
-These are independent concerns forced together. The app runner wraps ALL content in `Overflow::Scroll` so apps auto-scroll when content overflows the window. This means every interactive element in every lumina-ui app goes through RTT caching -- causing stale hover states, click toggling bugs, and unnecessary GPU texture allocation for apps whose content fits the viewport.
+These are independent concerns forced together. The app runner wraps ALL content in `Overflow::Scroll` so apps auto-scroll when content overflows the window. This means every interactive element in every lumina-ui app goes through RTT caching -- causing unnecessary GPU texture allocation and extra compositing overhead for apps whose content fits the viewport.
 
-RTT caching is an optimization for scroll containers with heavy off-screen content (lists with 1000 items, large tables). It should never be applied to a container holding the entire interactive UI.
+RTT caching is an optimization for scroll containers with heavy off-screen content (long documents, large scroll views). It should never be applied to a container holding the entire interactive UI.
+
+Note: The three RTT cache bugs documented in `<workspace>/lumina/docs/SCROLL_RTT_CACHE_BUGS.md` (eviction counter, click toggling, stale interaction state) are all fixed. The decoupling is still needed because the app runner's `Overflow::Scroll` wrapper forces every frame through an unnecessary offscreen render + blit pipeline, even when content fits the viewport and nothing is scrolled.
 
 ## Design
 
@@ -27,14 +29,17 @@ pub struct Style {
     /// When false (default), scroll containers render directly each frame.
     ///
     /// Enable this for scroll containers with heavy static content
-    /// (long lists, large tables) where re-rendering every frame is wasteful.
-    /// Do NOT enable this for containers with frequently changing interactive
-    /// content (hover effects, animations, editable fields).
+    /// (long documents, large scroll views) where re-rendering every
+    /// frame is wasteful. The cache is automatically invalidated when
+    /// interaction state changes (hover, pressed, focus) thanks to the
+    /// InteractionContext::is_animating() check in the compositor.
+    ///
+    /// Default: false (direct rendering).
     pub cache_scroll_content: bool,
 }
 ```
 
-Default: `false`. This means `Overflow::Scroll` containers render directly by default -- scrolling works, but no RTT caching. This is correct for the app runner, property panels, and most UI.
+Default: `false`. This means `Overflow::Scroll` containers render directly by default -- scrolling works, but no RTT caching. This is correct for the app runner and most UI.
 
 ### Builder method on Style
 
@@ -49,42 +54,125 @@ impl Style {
 
 ### Compositor changes
 
-In `generate_clipped_scene_recursive` (`src/layout/view_tree_scene.rs`), the scroll container detection currently triggers on `Overflow::Scroll + key`:
+There are four locations where `Overflow::Scroll` triggers RTT-related behavior. All must be gated on `cache_scroll_content`:
+
+#### 1. Scene cache replay — early return for cached containers
+
+`src/layout/view_tree_scene.rs` lines 167-173:
+
+```rust
+// BEFORE
+if view.style.overflow == Overflow::Scroll
+    && let Some(ref key) = view.key
+    && cached_scroll_keys.contains(key.as_ref())
+{
+    scroll_containers.extend(cached.scroll_containers.clone());
+    return;
+}
+
+// AFTER — add cache_scroll_content gate
+if view.style.overflow == Overflow::Scroll
+    && view.style.cache_scroll_content
+    && let Some(ref key) = view.key
+    && cached_scroll_keys.contains(key.as_ref())
+{
+    scroll_containers.extend(cached.scroll_containers.clone());
+    return;
+}
+```
+
+#### 2. Scene cache replay — scroll key re-tagging
+
+`src/layout/view_tree_scene.rs` lines 178-182:
+
+```rust
+// BEFORE
+let replay_scroll_key = if view.style.overflow == Overflow::Scroll {
+    view.key.as_deref()
+} else {
+    None
+};
+
+// AFTER — add cache_scroll_content gate
+let replay_scroll_key = if view.style.overflow == Overflow::Scroll
+    && view.style.cache_scroll_content
+{
+    view.key.as_deref()
+} else {
+    None
+};
+```
+
+#### 3. Child scroll key assignment + subtree skip
+
+`src/layout/view_tree_scene.rs` lines 497-518:
 
 ```rust
 // BEFORE
 let child_scroll_key = if view.style.overflow == Overflow::Scroll {
     if let Some(ref key) = view.key {
-        // ... RTT cache path ...
+        // ... ScrollContainerInfo + cache skip ...
+        Some(key.as_ref())
+    } else {
+        current_scroll_key
     }
-}
-```
+} else {
+    current_scroll_key
+};
 
-Change to also require `cache_scroll_content`:
-
-```rust
-// AFTER
+// AFTER — add cache_scroll_content gate
 let child_scroll_key = if view.style.overflow == Overflow::Scroll
     && view.style.cache_scroll_content
 {
     if let Some(ref key) = view.key {
-        // ... RTT cache path ...
+        // ... ScrollContainerInfo + cache skip ...
+        Some(key.as_ref())
+    } else {
+        current_scroll_key
     }
-}
+} else {
+    current_scroll_key
+};
 ```
 
-The same gate applies in:
-- `generate_clipped_quads_recursive` (`src/layout/view_tree_render.rs`)
-- `generate_animated_clipped_quads_recursive` (`src/layout/view_tree_render.rs`)
+#### 4. Text scroll key propagation
 
-Without `cache_scroll_content`, children of `Overflow::Scroll` containers get `scroll_container_key = None`. They render directly to the main surface (or their parent's RTT if nested). The scroll offset and clipping still work via the existing `child_clip` and `get_scroll_offset_current` mechanisms in hit testing and quad generation.
+`src/layout/view_tree_text.rs` lines 610-618:
+
+```rust
+// BEFORE
+let child_scroll_key = if view.style.overflow == Overflow::Scroll {
+    if let Some(ref key) = view.key {
+        Some(key.as_ref())
+    } else {
+        current_scroll_key
+    }
+} else {
+    current_scroll_key
+};
+
+// AFTER — add cache_scroll_content gate
+let child_scroll_key = if view.style.overflow == Overflow::Scroll
+    && view.style.cache_scroll_content
+{
+    if let Some(ref key) = view.key {
+        Some(key.as_ref())
+    } else {
+        current_scroll_key
+    }
+} else {
+    current_scroll_key
+};
+```
 
 ### No changes needed to
 
-- **Hit testing** (`view_tree_hit_test.rs`): Already uses layout bounds + `get_scroll_offset_current`. Works regardless of RTT caching.
-- **Scroll offset management** (`ViewTree::set_scroll_offset*`): Independent of rendering path.
-- **Event dispatch** (`view_tree_events.rs`): Independent of rendering path.
-- **lumina-ui app runner** (`app.rs`): No changes. It already uses `Overflow::Scroll` without `cache_scroll_content`, so the default `false` gives direct rendering.
+- **Hit testing** (`view_tree_hit_test.rs`): Uses layout bounds + `get_scroll_offset_current`. Works regardless of RTT caching. Confirmed: no references to `child_scroll_key` or RTT textures.
+- **Scroll offset management** (`ViewTree::set_scroll_offset*`): Pure HashMap offset tracking. Invalidates scene fragment cache, not RTT cache. Independent.
+- **Event dispatch** (`view_tree_events.rs`): Calls user scroll handlers via hit testing. No RTT references.
+- **lumina-ui app runner** (`app.rs`): No changes. Uses `Overflow::Scroll` without `cache_scroll_content`, so the default `false` gives direct rendering.
+- **lumina-ui list widget** (`list.rs`): Already uses `Overflow::Hidden` with manual virtualization. Does not trigger RTT caching.
+- **lumina-ui table widget** (`table.rs`): Same as list — uses `Overflow::Hidden` with virtualization.
 
 ### lumina-ui scroll_view widget
 
@@ -95,12 +183,10 @@ impl ScrollViewBuilder {
     /// Enable RTT caching for this scroll view's content.
     ///
     /// When enabled, the compositor renders content to an offscreen texture
-    /// and caches it across frames. This is a significant performance win for
-    /// scroll views with many off-screen items (lists, tables, large documents).
-    ///
-    /// Do not enable for scroll views with frequently changing interactive
-    /// content (hover effects, real-time animations) as the cache must be
-    /// invalidated on every change.
+    /// and caches it across frames. This is a performance win for scroll views
+    /// with heavy off-screen content (long documents, large forms). The cache
+    /// is automatically invalidated when interaction state changes (hover,
+    /// pressed, focus).
     ///
     /// Default: false (direct rendering).
     pub fn cache_content(mut self, enabled: bool) -> Self {
@@ -123,54 +209,24 @@ View::new()
     )
 ```
 
-### lumina-ui list widget
-
-The `list` widget (`src/widgets/list.rs`) is the primary beneficiary of RTT caching. It renders potentially thousands of items. Enable caching by default:
-
-```rust
-// In list's viewport view construction:
-Style::new()
-    .overflow(Overflow::Scroll)
-    .cache_scroll_content(true)
-```
-
-### lumina-ui table widget
-
-Same as list -- tables benefit from caching when they have many rows:
-
-```rust
-Style::new()
-    .overflow(Overflow::Scroll)
-    .cache_scroll_content(true)
-```
-
 ## Implementation order
 
 ### Step 1: Add `cache_scroll_content` to Style (lumina)
 
 - Add `pub cache_scroll_content: bool` to `Style` struct, default `false`
 - Add builder method `.cache_scroll_content(bool)`
-- Gate the scroll container RTT path in all three scene generation functions on `cache_scroll_content`
+- Gate all four RTT-coupled locations in `view_tree_scene.rs` (3 locations) and `view_tree_text.rs` (1 location) on `cache_scroll_content`
 - Existing tests continue to pass (no behavioral change for explicit `clip_shape` or `alpha_mask`)
 
 ### Step 2: Wire up in lumina-ui
 
 - `scroll_view`: add `.cache_content(bool)` builder method, pass to style
-- `list`: set `cache_scroll_content(true)` on its scroll viewport
-- `table`: set `cache_scroll_content(true)` on its scroll viewport
-- `app.rs`: no changes (default false = direct rendering)
+- `app.rs`, `list`, `table`: no changes needed
 
 ### Step 3: Verify
 
 - `number_input_demo`: hover and click work correctly (no RTT involved)
 - `widgets_demo`: tabs clickable, all widgets interactive
-- `scroll_demo` / `list_demo`: scrolling still works (with RTT caching enabled on list/scroll_view)
+- `scroll_demo` / `list_demo`: scrolling still works
 - `lumina-builder`: all panels interactive, scroll where needed
 - Golden image tests pass (visual output unchanged)
-
-## Future: Fix RTT cache bugs
-
-Once scrolling is decoupled from caching, the RTT cache bugs documented in `<workspace>/lumina/docs/SCROLL_RTT_CACHE_BUGS.md` (click toggling, stale interaction state) only affect widgets that explicitly opt into caching. These bugs should still be fixed, but they no longer block every lumina-ui app. The fix path:
-
-- **Bug 2 (click toggling)**: Investigate whether `Arc<ViewTreeTarget>` references survive across frames in the blit pipeline. Ensure Phase 0a and Phase 0c always reference the same texture.
-- **Bug 3 (stale interaction)**: For cached scroll containers, the compositor should re-render the RTT when `InteractionContext` changes. This requires passing an interaction version alongside `rebuild_counter` in both the scene generation skip decision AND the Phase 0a render decision (they must agree). Previous attempt failed because these two checks were inconsistent.
