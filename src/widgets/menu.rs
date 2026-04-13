@@ -627,6 +627,8 @@ pub(crate) struct MenuThemeColors {
     min_width: f32,
     shadow: f32,
     shadow_color: Color,
+    glass_blur: f32,
+    material: Option<lumina::Material>,
 
     // Items
     item_height: f32,
@@ -684,6 +686,8 @@ impl MenuThemeColors {
             min_width: menu.min_width,
             shadow: menu.shadow,
             shadow_color: menu.shadow_color,
+            glass_blur: menu.glass_blur,
+            material: menu.material.clone(),
 
             item_height: menu.item_height,
             item_padding: menu.item_padding,
@@ -980,14 +984,38 @@ impl Menu {
             }
         }
 
-        let mut menu_style = Style::new()
-            .column()
-            .min_width(tc.min_width)
-            .background(tc.background)
-            .border(tc.border_width, tc.border)
-            .corner_radius(tc.corner_radius)
-            .overflow(Overflow::Hidden)
-            .shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 3.0]);
+        // When the theme provides a complete surface material (e.g. liquid
+        // glass), it owns the entire visual treatment: blur, displacement,
+        // glass fill, specular, fresnel, border, shadow. Style-level
+        // border/shadow/backdrop synthesis is silently skipped when an
+        // inline material is set, so we route around them. The menu
+        // background must be transparent because the material carries its
+        // own glass_fill_color.
+        //
+        // The material's own `blur_radius` is authoritative — no theme-level
+        // override. Elevation is carried by shadow.
+        let mut menu_style = if let Some(theme_material) = tc.material.clone() {
+            Style::new()
+                .column()
+                .min_width(tc.min_width)
+                .background(Color::TRANSPARENT)
+                .corner_radius(tc.corner_radius)
+                .overflow(Overflow::Hidden)
+                .with_material(theme_material)
+        } else {
+            let mut s = Style::new()
+                .column()
+                .min_width(tc.min_width)
+                .background(tc.background)
+                .border(tc.border_width, tc.border)
+                .corner_radius(tc.corner_radius)
+                .overflow(Overflow::Hidden)
+                .shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 3.0]);
+            if tc.glass_blur > 0.0 {
+                s = s.backdrop(tc.glass_blur);
+            }
+            s
+        };
 
         if tc.padding > 0.0 {
             menu_style = menu_style

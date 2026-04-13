@@ -54,19 +54,21 @@
 
 mod ember;
 mod frosted;
+mod glass;
 mod high_contrast;
 mod obsidian;
 mod solstice;
 
 pub use ember::{EmberTheme, palette as ember_palette};
 pub use frosted::{FrostedTheme, palette as frosted_palette};
+pub use glass::{GlassTheme, palette as glass_palette};
 pub use high_contrast::{HighContrastTheme, palette as high_contrast_palette};
 pub use obsidian::{ObsidianTheme, palette as obsidian_palette};
 pub use solstice::{SolsticeTheme, palette as solstice_palette};
 
 use std::rc::Rc;
 
-use lumina::{Color, ColorScheme, Signal};
+use lumina::{Color, ColorScheme, Material, Signal};
 
 // =============================================================================
 // Platform Font Detection
@@ -1659,6 +1661,18 @@ pub struct PanelTheme {
     pub shadow_color: Option<Color>,
     /// Glass blur amount (0 = no blur).
     pub glass_blur: f32,
+    /// Optional surface material that fully describes the panel's appearance.
+    ///
+    /// When `Some`, the panel widget uses this material as its inline material
+    /// (e.g. [`Material::glass_regular_dark`] for liquid-glass vibrancy). Style-
+    /// level shadow, border, and background-synthesized backdrop blur are
+    /// silently dropped when an inline material is set (the renderer's
+    /// material auto-synthesis only runs when `inline_material` is `None`),
+    /// so the material is the *complete* surface description — borders,
+    /// shadows, displacement, specular highlights, and all.
+    ///
+    /// Leave as `None` for the default flat-blur / shadow synthesis path.
+    pub material: Option<Material>,
 }
 
 impl Default for PanelTheme {
@@ -1673,6 +1687,7 @@ impl Default for PanelTheme {
             shadow: 8.0,
             shadow_color: Some(Color::srgba(0.0, 0.0, 0.0, 0.1)),
             glass_blur: 0.0,
+            material: None,
         }
     }
 }
@@ -1747,6 +1762,22 @@ pub struct MenuTheme {
     pub background: Option<Color>,
     /// Menu border color (falls back to `ThemeColors::border`).
     pub border_color: Option<Color>,
+    /// Backdrop blur radius for the menu container (`0.0` = no blur).
+    ///
+    /// When non-zero, the menu container samples the layer behind it through a
+    /// Gaussian blur, producing a frosted-glass effect. The menu background
+    /// should be semi-transparent (alpha < 1.0) so the blur shows through.
+    /// Typical values: 16–32. Used by glass / vibrancy themes.
+    pub glass_blur: f32,
+    /// Optional surface material that fully describes the menu's appearance.
+    ///
+    /// When `Some`, the menu widget uses this material as its inline material
+    /// (e.g. [`Material::glass_regular_dark`] for liquid-glass vibrancy with
+    /// real lens displacement). Style-level shadow and border are dropped
+    /// when an inline material is set, so the material must encode them.
+    ///
+    /// Leave as `None` for the default flat-blur synthesis path.
+    pub material: Option<Material>,
 
     // Items
     /// Height of each menu item.
@@ -1815,6 +1846,8 @@ impl Default for MenuTheme {
             shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.2),
             background: None,
             border_color: None,
+            glass_blur: 0.0,
+            material: None,
 
             item_height: 28.0,
             item_padding: 12.0,
@@ -2736,6 +2769,7 @@ impl MenuTheme {
             self.separator_inset,
             self.separator_padding,
             self.section_padding_top,
+            self.glass_blur,
         );
     }
 }
