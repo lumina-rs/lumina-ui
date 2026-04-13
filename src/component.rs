@@ -165,6 +165,14 @@ where
                     crate::widgets::enter_component_scope(scope_key.clone());
                 build_fn()
             };
+            // Apply the component key so partial-update Views carry the
+            // same key that `component()` applies on the initial return.
+            // Without this, a build_fn that sets its own key on the root
+            // view (e.g. `.key("canvas-viewport")`) would shadow the
+            // component key after the first `patch_subtree`, making the
+            // component key vanish from `key_to_id` and causing
+            // KeyNotFound on subsequent patches.
+            let view = view.key(scope_key.clone());
             *pending_view.borrow_mut() = Some(view);
             if first_run.get() {
                 first_run.set(false);
@@ -707,6 +715,61 @@ mod tests {
             let new_view = take_pending_view("counter").unwrap();
             tree.patch_subtree("counter", new_view)
                 .expect("second patch should succeed");
+        });
+    }
+
+    /// Regression test: if `build_fn` sets its own key on the root View,
+    /// the component key must still win after a partial update. Without
+    /// the fix, the first `patch_subtree` would install the inner key,
+    /// and the second patch would fail with `KeyNotFound`.
+    #[test]
+    fn partial_update_preserves_component_key_over_inner_key() {
+        use lumina::{Style, ViewTree};
+
+        with_clean_registry(|| {
+            let sig = Signal::new(1_i32);
+
+            let parent = {
+                let comp = component("comp", {
+                    let sig = sig.clone();
+                    move || {
+                        // build_fn sets its own key — this is what triggers the bug.
+                        View::new()
+                            .key("inner-viewport")
+                            .style(Style::new().width(100.0).height(20.0))
+                            .text(format!("v={}", sig.get()))
+                    }
+                });
+                View::new()
+                    .style(Style::new().width(200.0).height(200.0))
+                    .child(comp)
+            };
+
+            let mut tree = ViewTree::new(parent).expect("build tree");
+            sync_with_tree(|k| tree.id_for_key(k).is_some());
+            assert!(tree.id_for_key("comp").is_some());
+
+            // First partial update.
+            sig.set(2);
+            let dirty = take_dirty();
+            assert_eq!(dirty.len(), 1);
+            let view = take_pending_view("comp").unwrap();
+            tree.patch_subtree("comp", view)
+                .expect("first patch should succeed");
+            // Component key must survive — not replaced by "inner-viewport".
+            assert!(
+                tree.id_for_key("comp").is_some(),
+                "component key 'comp' must still be in key_to_id after first patch"
+            );
+
+            // Second partial update — this is where KeyNotFound fired before the fix.
+            sig.set(3);
+            let dirty = take_dirty();
+            assert_eq!(dirty.len(), 1);
+            let view = take_pending_view("comp").unwrap();
+            tree.patch_subtree("comp", view)
+                .expect("second patch must not fail with KeyNotFound");
+            assert!(tree.id_for_key("comp").is_some());
         });
     }
 
