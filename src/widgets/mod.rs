@@ -313,6 +313,7 @@ mod shortcut_label;
 mod status_bar;
 mod toolbar;
 pub mod drag;
+pub mod rotatable;
 pub mod validation;
 
 pub use button::{button, Button, ButtonTextInfo, ButtonVariant};
@@ -342,6 +343,7 @@ pub use shortcut_label::{shortcut_label, shortcut_overlay, ShortcutLabel, Shortc
 pub use status_bar::{status_bar, StatusBar};
 pub use toolbar::{toolbar, Toolbar, ToolbarItem};
 pub use drag::{draggable, drop_zone, drag_preview, Draggable, DropZone, DragPreview};
+pub use rotatable::{rotatable, Rotatable};
 pub use menu::{menu, menu_item, menu_section, menu_separator, Menu, MenuBarItem, MenuEntry, MenuItem};
 #[cfg(feature = "overlays")]
 pub use menu::{menu_bar, menu_bar_item, ContextMenu, MenuBar, MenuBarDirection};
