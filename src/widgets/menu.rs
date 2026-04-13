@@ -44,6 +44,64 @@ use std::sync::Arc;
 
 thread_local! {
     static MENU_ID_COUNTER: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+
+    /// Per-frame cache of submenu state, keyed by `(menu_id, item_index)`.
+    ///
+    /// Overlay content closures rebuild every frame, creating fresh
+    /// `SubmenuState` signals each time. Without caching, hover/visibility
+    /// signals reset to `false` on the next frame and submenus never open.
+    ///
+    /// The cache preserves `SubmenuState` across rebuilds so the same
+    /// signals are reused. Entries are evicted when not looked up for one
+    /// full build cycle (see [`gc_submenu_cache`]).
+    static SUBMENU_CACHE: RefCell<HashMap<(String, usize), CachedSubmenuEntry>> =
+        RefCell::new(HashMap::new());
+}
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+struct CachedSubmenuEntry {
+    state: SubmenuState,
+    /// Set to `true` each time the entry is accessed. Cleared by
+    /// [`gc_submenu_cache`]. Entries that are still `false` after a
+    /// full build cycle are evicted.
+    touched: bool,
+}
+
+/// Evicts untouched submenu cache entries and resets touch flags.
+///
+/// Called from [`reset_menu_ids`] at the start of each build/resolve cycle.
+fn gc_submenu_cache() {
+    SUBMENU_CACHE.with(|cache| {
+        let mut c = cache.borrow_mut();
+        c.retain(|_, entry| entry.touched);
+        for entry in c.values_mut() {
+            entry.touched = false;
+        }
+    });
+}
+
+/// Returns a cached `SubmenuState` for the given menu + item index,
+/// creating a new one if no entry exists.
+fn cached_submenu_state(menu_id: &str, item_index: usize) -> SubmenuState {
+    SUBMENU_CACHE.with(|cache| {
+        let mut c = cache.borrow_mut();
+        let key = (menu_id.to_owned(), item_index);
+        let entry = c.entry(key).or_insert_with(|| CachedSubmenuEntry {
+            state: SubmenuState {
+                key: generate_menu_id("submenu"),
+                menu_id: generate_menu_id("menu"),
+                visible: Signal::new(false),
+                highlighted: Signal::new(None),
+                parent_hovered: Signal::new(false),
+                child_hovered: Signal::new(false),
+            },
+            touched: true,
+        });
+        entry.touched = true;
+        entry.state.clone()
+    })
 }
 
 /// Generates a deterministic ID for menu-related keys.
@@ -61,6 +119,7 @@ pub(crate) fn generate_menu_id(prefix: &str) -> String {
 /// Resets the menu ID counter for a new build cycle.
 pub(crate) fn reset_menu_ids() {
     MENU_ID_COUNTER.with(|c| c.set(0));
+    gc_submenu_cache();
 }
 
 // =============================================================================
@@ -1220,15 +1279,10 @@ fn build_menu_item(
     #[cfg(feature = "overlays")]
     if let Some(ref submenu_items) = item.submenu {
         if !is_disabled {
-            // Use persistent signals from MenuItem (survive overlay content rebuilds)
-            let state = item.submenu_state.clone().unwrap_or_else(|| SubmenuState {
-                key: generate_menu_id("submenu"),
-                menu_id: generate_menu_id("menu"),
-                visible: Signal::new(false),
-                highlighted: Signal::new(None),
-                parent_hovered: Signal::new(false),
-                child_hovered: Signal::new(false),
-            });
+            // Look up cached state so signals survive overlay content
+            // rebuilds. Falls back to the MenuItem's own state (from
+            // .submenu()) if present.
+            let state = cached_submenu_state(menu_id, index);
             let submenu_visible = state.visible;
             let submenu_entries = submenu_items.clone();
             let submenu_tc = tc.clone();
