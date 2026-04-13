@@ -1,14 +1,17 @@
 //! Workshop scene model.
 //!
 //! Everything the workshop edits lives here. Elements hold per-field
-//! [`Signal`]s so inspector widgets bind directly to the authoritative state
-//! and the canvas re-renders on mutation without an intermediate translation
-//! layer. The [`Material`] signal on [`LensSpec`] is the full engine type —
-//! not a reduced bag — so every preset and every future field is reachable
+//! [`Signal`]s (or [`NumberInputState`]s where number_input widgets bind
+//! directly) so inspector widgets bind to the authoritative state and the
+//! canvas re-renders on mutation without an intermediate translation layer.
+//! The [`Material`] signal on [`LensSpec`] is the full engine type — not a
+//! reduced bag — so every preset and every future field is reachable
 //! (see the rationale in `docs/GLASS_WORKSHOP_PLAN.md`).
 
 use lumina::backend::materials::Material;
 use lumina::{Color, Signal};
+
+use crate::widgets::NumberInputState;
 
 /// Scene frame width. Matches the `clipped_backdrop_nested_two_panels`
 /// golden so the workshop opens to the regression canary exactly.
@@ -62,6 +65,44 @@ pub enum BackdropPattern {
     Solid(Color),
 }
 
+/// Shared transform fields for every canvas element. Stored as
+/// [`NumberInputState`] so inspector number inputs bind directly and the
+/// canvas reads the same underlying signal — no translation layer, no edit
+/// state loss on external writes.
+#[derive(Clone)]
+pub struct Transform {
+    /// X of the top-left corner, in scene-frame coordinates.
+    pub x: NumberInputState,
+    /// Y of the top-left corner, in scene-frame coordinates.
+    pub y: NumberInputState,
+    /// Width in scene-frame coordinates.
+    pub w: NumberInputState,
+    /// Height in scene-frame coordinates.
+    pub h: NumberInputState,
+    /// Corner radius in pixels.
+    pub corner_radius: NumberInputState,
+    /// Rotation in radians (matches [`lumina::Style::rotate`]). Kept as a
+    /// raw `Signal<f32>` so `rotatable()` can bind directly; the inspector
+    /// wraps it in a degrees-facing [`NumberInputState`] per-build.
+    pub angle: Signal<f32>,
+    /// Outline shape.
+    pub shape: Signal<LensShape>,
+}
+
+impl Transform {
+    fn new(x: f32, y: f32, w: f32, h: f32, corner_radius: f32, angle_rad: f32, shape: LensShape) -> Self {
+        Self {
+            x: NumberInputState::new(x),
+            y: NumberInputState::new(y),
+            w: NumberInputState::new(w),
+            h: NumberInputState::new(h),
+            corner_radius: NumberInputState::new(corner_radius),
+            angle: Signal::new(angle_rad),
+            shape: Signal::new(shape),
+        }
+    }
+}
+
 /// A glass panel — renders with a full [`Material`] applied to its background.
 #[derive(Clone)]
 pub struct LensSpec {
@@ -69,16 +110,8 @@ pub struct LensSpec {
     pub id: ElementId,
     /// Stacking order within the scene frame (lower = further back).
     pub z: Signal<f32>,
-    /// Position of the top-left corner in scene-frame coordinates.
-    pub position: Signal<[f32; 2]>,
-    /// Width, height in scene-frame coordinates.
-    pub size: Signal<[f32; 2]>,
-    /// Corner radius in pixels (use `size.min() / 2` for a pill/circle).
-    pub corner_radius: Signal<f32>,
-    /// Rotation in radians (matches [`lumina::Style::rotate`]).
-    pub angle: Signal<f32>,
-    /// Outline shape.
-    pub shape: Signal<LensShape>,
+    /// Position, size, corner radius, rotation, shape.
+    pub transform: Transform,
     /// Full material — surface lighting, backdrop composite, displacement, etc.
     pub material: Signal<Material>,
 }
@@ -92,16 +125,8 @@ pub struct DecoSpec {
     pub id: ElementId,
     /// Stacking order within the scene frame.
     pub z: Signal<f32>,
-    /// Position of the top-left corner in scene-frame coordinates.
-    pub position: Signal<[f32; 2]>,
-    /// Width, height in scene-frame coordinates.
-    pub size: Signal<[f32; 2]>,
-    /// Corner radius in pixels.
-    pub corner_radius: Signal<f32>,
-    /// Rotation in radians.
-    pub angle: Signal<f32>,
-    /// Outline shape.
-    pub shape: Signal<LensShape>,
+    /// Position, size, corner radius, rotation, shape.
+    pub transform: Transform,
     /// Fill (solid or gradient).
     pub fill: Signal<Fill>,
 }
@@ -133,12 +158,11 @@ impl Element {
         }
     }
 
-    /// Current rotation signal, regardless of kind. Clones are cheap — the
-    /// signal is `Rc`-backed.
-    pub fn angle(&self) -> Signal<f32> {
+    /// Shared transform, regardless of kind.
+    pub fn transform(&self) -> &Transform {
         match self {
-            Element::Lens(l) => l.angle.clone(),
-            Element::Decoration(d) => d.angle.clone(),
+            Element::Lens(l) => &l.transform,
+            Element::Decoration(d) => &d.transform,
         }
     }
 }
@@ -173,11 +197,7 @@ impl WorkshopState {
             Element::Decoration(DecoSpec {
                 id: ElementId(0),
                 z: Signal::new(0.5),
-                position: Signal::new([300.0, 120.0]),
-                size: Signal::new([100.0, 100.0]),
-                corner_radius: Signal::new(50.0),
-                angle: Signal::new(0.0),
-                shape: Signal::new(LensShape::Rect),
+                transform: Transform::new(300.0, 120.0, 100.0, 100.0, 50.0, 0.0, LensShape::Rect),
                 fill: Signal::new(Fill::Gradient {
                     start: Color::rgba(0, 0, 255, 255),
                     end: Color::rgba(255, 0, 0, 255),
@@ -188,11 +208,7 @@ impl WorkshopState {
             Element::Lens(LensSpec {
                 id: ElementId(1),
                 z: Signal::new(1.0),
-                position: Signal::new([30.0, 20.0]),
-                size: Signal::new([340.0, 260.0]),
-                corner_radius: Signal::new(24.0),
-                angle: Signal::new(0.0),
-                shape: Signal::new(LensShape::Rect),
+                transform: Transform::new(30.0, 20.0, 340.0, 260.0, 24.0, 0.0, LensShape::Rect),
                 material: Signal::new(Material::glass_clear()),
             }),
             // z=1.5: red rectangle sandwiched between the two glass panels,
@@ -200,11 +216,7 @@ impl WorkshopState {
             Element::Decoration(DecoSpec {
                 id: ElementId(2),
                 z: Signal::new(1.5),
-                position: Signal::new([50.0, 40.0]),
-                size: Signal::new([150.0, 110.0]),
-                corner_radius: Signal::new(0.0),
-                angle: Signal::new(0.0),
-                shape: Signal::new(LensShape::Rect),
+                transform: Transform::new(50.0, 40.0, 150.0, 110.0, 0.0, 0.0, LensShape::Rect),
                 fill: Signal::new(Fill::Solid(Color::rgba(255, 0, 0, 255))),
             }),
             // z=2.0: upper glass_clear panel, rotated 25° — the rotation
@@ -212,11 +224,7 @@ impl WorkshopState {
             Element::Lens(LensSpec {
                 id: ElementId(3),
                 z: Signal::new(2.0),
-                position: Signal::new([60.0, 30.0]),
-                size: Signal::new([240.0, 200.0]),
-                corner_radius: Signal::new(24.0),
-                angle: Signal::new(25.0_f32.to_radians()),
-                shape: Signal::new(LensShape::Rect),
+                transform: Transform::new(60.0, 30.0, 240.0, 200.0, 24.0, 25.0_f32.to_radians(), LensShape::Rect),
                 material: Signal::new(Material::glass_clear()),
             }),
         ];
