@@ -2,7 +2,7 @@
 
 **Status:**
 - **Part A (`rotatable()`)** — landed on branch `glass-workshop` at commit `7ffc7ea`.
-- **Part B (Glass Workshop example)** — ready to start. All prerequisites met: `clipped-backdrop-blur` merged to lumina main (`d6acaa3`), and `Frame::clipped_groups()` landed on lumina main at `1c0e2f3`.
+- **Part B (Glass Workshop example)** — in progress. Architecture audit settled on a View-based scene (not `Frame::clipped_groups`); see "Rendering" below. All prerequisites met: `clipped-backdrop-blur` merged to lumina main (`d6acaa3`), and `Frame::clipped_groups()` landed on lumina main at `1c0e2f3` (unused by the workshop, but stays as public API).
 
 **Motivating feature:** Per-quad rotation in the backdrop/lens pipeline (commit `342bc14` on main; clipped-path extension in the `clipped-backdrop-blur` worktree)
 
@@ -250,17 +250,19 @@ Several displacement fields change meaning across shapes. The inspector must ref
 
 ### Default scene
 
-Mirrors the `clipped_backdrop_nested_two_panels` golden so the workshop opens to the exact layout the fix was validated against:
+Mirrors the `clipped_backdrop_nested_two_panels` golden (`lumina/tests/visual/clipped_backdrop_nested.rs`) exactly, so the workshop opens to the layout the rotation fix was validated against:
 
 ```
-Checkerboard backdrop (400×300)
-├── gradient circle at (300, 120) 100×100, blue→red radial
-├── red decoration at (50, 40) 300×220
-├── lens 1: Material::glass_regular() at (30, 20) 340×260 z=1.0
-└── lens 2: Material::glass_clear()   at (60, 30) 240×200 z=2.0, rotated 15°
+Checkerboard backdrop (400×300, 20px cells)
+├── gradient circle at (300, 120) 100×100, blue→red radial, r=50, z=0.5
+├── red decoration at  (50,  40) 150×110,                               z=1.5
+├── lens 1: Material::glass_clear() at (30, 20) 340×260 r=24,           z=1.0
+└── lens 2: Material::glass_clear() at (60, 30) 240×200 r=24, 25°,      z=2.0
 ```
 
-Both lenses are constructed from the shipped presets — not hand-tuned knob values — so the default scene is a visual contract between Lumina's preset output and the workshop's renderer. A regression in either surfaces here first. New users also land on a scene where rotation is already visible on the top lens — the primary feature being demonstrated.
+Both lenses use `Material::glass_clear()` — matching the golden's canary construction. A workshop regression against this scene means either the preset drifted, the material composite pipeline changed, or rotation stopped threading through. New users also land on a scene where rotation is already visible on the top lens — the primary feature being demonstrated.
+
+(Earlier plan drafts called for `glass_regular` + `glass_clear` at 15°. The golden is the regression canary; matching the golden is the point.)
 
 ### Layout
 
@@ -352,30 +354,56 @@ A global backdrop selector drives what renders behind all glass. Options:
 - Text block (Lorem ipsum, configurable font size)
 - Image (file picker, v2)
 
-The backdrop is a `ClippedQuadGroup` rendered at z=0.
+The backdrop is a fixed-size `View` composited as the canvas's z=0 layer (child absolutely positioned at `(0,0)`, sized to the canvas). Solid is a single background-colored View; checkerboard is a grid of absolute-positioned cell Views; gradients and text use `Style::background_gradient(...)` / `View::text(...)` respectively.
 
 ### Rendering
 
-The workshop uses the clipped backdrop path exclusively — it's the fit-for-purpose path when an app owns its own groups, and it exercises both the auto-path and clipped-path rotation fixes that this plan's feature depends on.
+The workshop is a View tree, not a custom Frame consumer. Every canvas element is a `View` with `Style::with_material(Material)` applied — the same hook used by `panel.rs` and `effects_showcase` in this crate. The ViewTree's standard scene builder walks the tree, emits one `ClippedQuadGroup` with material-carrying quads, and the existing clipped-path rendering code exercises the same per-quad rotation that `Frame::clipped_groups()` would. In other words: per-quad rotation through the material composite pipeline is exercised regardless of which path assembles the group.
 
 ```rust
-let groups = vec![
-    ClippedQuadGroup {
-        clip_rect: None,
-        clip_shapes: vec![],
-        alpha_mask: None,
-        quads: workshop_state.build_quads(),   // honors z, rotation, material
-        overlay_index: None,
-        scroll_container_key: None,
+// Scene construction (library side — src/example_scenes/glass_workshop/)
+fn canvas(state: &WorkshopState) -> View {
+    let mut children = vec![backdrop_view(state.backdrop.get())];
+    for element in state.elements.get() {
+        children.push(element_view(&element, state));
     }
-];
+    View::new()
+        .style(Style::new().size(CANVAS_W, CANVAS_H).relative())
+        .children(children)
+}
 
-renderer.frame(clear_color, time)?
-    .clipped_groups(&groups)   // assumes Renderer adds this before workshop lands
-    .present()?;
+fn element_view(el: &Element, state: &WorkshopState) -> View {
+    let base = View::new().style(
+        Style::new()
+            .absolute()
+            .left(el.position().get().x)
+            .top(el.position().get().y)
+            .size(el.size().get().x, el.size().get().y)
+            .rounded(el.corner_radius())
+            .with_material(el.material().get()),     // lens case
+    );
+    rotatable(draggable(base, DragData::new(el.id())).build(), el.angle().clone())
+        .build()
+}
+
+// Workshop scene returns View (split_view of canvas + inspector):
+fn scene(state: &WorkshopState) -> View {
+    split_view(canvas(state), inspector(state))
+        .ratio(0.70)
+        .build()
+}
+
+// examples/glass_workshop.rs — thin binary, follows drag_demo shape
+fn main() {
+    let state = WorkshopState::default_scene();
+    lumina_ui::app("Glass Workshop")
+        .size(1100, 720)
+        .build(move |_cx| example_scenes::glass_workshop::scene(&state))
+        .run();
+}
 ```
 
-This assumes the Path A API extension from the scouting phase (a `.clipped_groups()` method on `Frame`). If that API isn't in place when the workshop is built, fall back to driving `compositor.render_clipped_quads(...)` directly — see `tests/visual/clipped_backdrop_nested.rs` for the reference pattern.
+`Frame::clipped_groups()` on lumina main (commit `1c0e2f3`) was landed as a sequencing dependency before it was clear whether the workshop would need app-owned rendering. It turned out unnecessary for *this* consumer — the View path threads rotation through the same pipeline — but it stays landed on lumina as a public API for any future consumer that wants to bypass the ViewTree (external renderers, custom scene graphs).
 
 ### Persistence (v2, post-MVP)
 
@@ -398,33 +426,51 @@ The workshop is an example, not a library, so golden-test coverage is the primar
 
 ### File layout & LOC estimate
 
+Scene modules live under `src/example_scenes/` by convention (shared between the `examples/*.rs` binary and `tests/example_smoke_tests.rs`). Because the workshop is larger than any existing scene, it splits into a subdirectory — the first in `example_scenes/`, but a clean fit for the <1000-LOC-per-module rule:
+
 ```
 lumina-ui/
-  examples/
-    glass_workshop.rs              (~200 LOC — top-level event loop, state wiring)
+  src/example_scenes/
     glass_workshop/
-      state.rs                    (~100 LOC — Element/LensSpec/DecoSpec; Material comes from lumina)
-      canvas.rs                   (~150 LOC — renders scene, handles selection/drag)
-      inspector.rs                (~400 LOC — tabbed property panel across all Material + BackdropConfig + AdaptiveVibrancy fields)
-      shape_labels.rs             (~40 LOC — shape-dependent label/enabled tables for displacement widgets)
-      backdrop.rs                 (~80 LOC — backdrop pattern builders)
+      mod.rs                      (~40 LOC  — `pub fn scene(&WorkshopState) -> View`, re-exports)
+      state.rs                    (~120 LOC — ElementId, Element, LensSpec, DecoSpec, Fill, WorkshopState::default_scene())
+      canvas.rs                   (~180 LOC — backdrop + absolutely-positioned children, rotatable+draggable wrap, selection click handling)
+      inspector.rs                (~450 LOC — tabbed property panel across all Material + BackdropConfig + AdaptiveVibrancy fields)
+      shape_labels.rs             (~50 LOC  — shape-dependent label/enabled tables for displacement widgets)
+      backdrop.rs                 (~90 LOC  — backdrop pattern View builders)
+    mod.rs                        (+1 entry — register glass_workshop plus zero-param smoke wrapper)
+  examples/
+    glass_workshop.rs             (~50 LOC  — thin main, mirrors drag_demo.rs shape)
   tests/
-    glass_workshop_golden.rs       (~180 LOC — goldens + preset round-trip)
+    golden_tests.rs               (+ glass_workshop_default, _rotated, + 5 preset goldens, + round-trip)
 ```
 
-Estimated ~1,150 LOC across 6 source files and one test file. The inspector grew vs. the earlier estimate because it now covers the full parameter surface; there is no separate `presets.rs` because presets are just `Material::*` constructors called from a button handler.
+Estimated ~1,180 LOC across 6 scene files + thin binary + golden test entries. No separate `presets.rs` — presets are `Material::*` constructors called from button handlers.
+
+### Commit sequencing
+
+The workshop is built across multiple commits to keep each reviewable and to de-risk architectural assumptions before the inspector's ~450 LOC compounds:
+
+1. **Scaffold + default scene rendering** — `state.rs`, `canvas.rs`, `backdrop.rs` (checkerboard only), `mod.rs`, thin binary. Stub inspector (placeholder "Select an element"). Proves that the View-based architecture composes end-to-end: `split_view(canvas, inspector)` with absolutely-positioned canvas children wrapped in `rotatable(draggable(...))` and `Style::with_material(signal.get())`. No knob bindings yet, no selection state. ~350 LOC.
+2. **Selection + Transform tab** — click-to-select, focus ring on selected, Transform tab (position, size, rotation in degrees, shape). Proves the read/write binding from inspector widgets back to the canvas signals. ~150 LOC.
+3. **Composite + Displacement tabs** (blur, algorithm, downsample, vibrancy, brightness, tint, glass_fill, glass_tint, displacement shape + strength/ior/edge + corner_smoothing, with shape-dependent labels). ~180 LOC.
+4. **Lighting + Surface Effect + Shape Styling + Noise tabs.** ~150 LOC.
+5. **Adaptive Vibrancy + Advanced tabs** (including the `Option<AdaptiveVibrancyConfig>` toggle). ~80 LOC.
+6. **Presets + keyboard shortcuts** (D / Delete / [ / ] / Tab / Esc). ~100 LOC.
+7. **Remaining backdrops** (solid / gradients / text). ~70 LOC.
+8. **Golden baselines** for default scene, rotated state, and each preset; preset round-trip test. ~180 LOC.
 
 ---
 
 ## Sequencing
 
 1. ~~**Merge `clipped-backdrop-blur` into main**~~ — done (`d6acaa3` on lumina main; rotation fix for the clipped path is at `c79d1f6`).
-2. ~~**Add `Frame::clipped_groups()` to lumina**'s public Renderer API~~ — landed at `1c0e2f3` on lumina main. Builder-style `Frame::clipped_groups(Vec<ClippedQuadGroup>) -> Self`, feature-gated on `text` (mirrors the field gate). The plumbing was already present; only the public setter was missing.
+2. ~~**Add `Frame::clipped_groups()` to lumina**'s public Renderer API~~ — landed at `1c0e2f3` on lumina main. Turned out unused by the workshop itself (see Rendering section above) but stays as a public API for future app-owned-scene consumers.
 3. ~~**Implement `rotatable()` in lumina-ui**~~ — landed at `7ffc7ea` on `glass-workshop`. Standalone unit tests cover the pure math; integration tests deferred to step 4.
-4. **Build `examples/glass_workshop.rs` in lumina-ui**, composing `rotatable` + `draggable` + existing widgets. First consumer of step 2's API, and the forcing function for integration coverage deferred from step 3. *Next.*
-5. **Capture initial golden baselines** for the workshop's default scene and key interactions.
+4. **Build the glass workshop scene as a View tree** in `src/example_scenes/glass_workshop/`, with a thin `examples/glass_workshop.rs` binary, composing `rotatable` + `draggable` + existing widgets + `Style::with_material`. Broken into the 8 commits listed in "Commit sequencing" above. *In progress.*
+5. **Capture golden baselines** (commit 8 of step 4).
 
-The original framing — "each step is independently shippable" — held: step 3 shipped before step 2 because `rotatable` has no dependency on the clipped-groups API. The workshop example (step 4) is the first place all three come together.
+The original framing — "each step is independently shippable" — held: step 3 shipped before step 2 because `rotatable` has no dependency on the clipped-groups API. Step 4 was expected to be the first consumer of step 2's Frame API, but an architecture audit during step 4 showed the View path threads rotation through the same material pipeline without bypassing the ViewTree; the Frame API stays landed but unused for this consumer.
 
 ---
 
