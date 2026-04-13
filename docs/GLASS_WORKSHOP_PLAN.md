@@ -262,6 +262,8 @@ Checkerboard backdrop (400×300, 20px cells)
 
 Both lenses use `Material::glass_clear()` — matching the golden's canary construction. A workshop regression against this scene means either the preset drifted, the material composite pipeline changed, or rotation stopped threading through. New users also land on a scene where rotation is already visible on the top lens — the primary feature being demonstrated.
 
+**Placement inside the workshop canvas.** Positions in the scene above are relative to a 400×300 scene frame. The scene frame is centered (0.5, 0.5) within the workshop canvas, not pinned to the canvas's top-left. The canvas itself is sized to the split-view's left pane at runtime (~770×720 in the default window size); the scene frame floats at its center with unused canvas area serving as breathing room (and, in v2, a drag-beyond-scene region). Golden tests render at scene-frame size (400×300) and ignore the outer canvas chrome.
+
 (Earlier plan drafts called for `glass_regular` + `glass_clear` at 15°. The golden is the regression canary; matching the golden is the point.)
 
 ### Layout
@@ -362,14 +364,21 @@ The workshop is a View tree, not a custom Frame consumer. Every canvas element i
 
 ```rust
 // Scene construction (library side — src/example_scenes/glass_workshop/)
+const SCENE_W: f32 = 400.0;
+const SCENE_H: f32 = 300.0;
+
 fn canvas(state: &WorkshopState) -> View {
-    let mut children = vec![backdrop_view(state.backdrop.get())];
+    // The outer canvas fills the split pane and centers the 400×300 scene frame.
+    let mut scene_children = vec![backdrop_view(state.backdrop.get())];
     for element in state.elements.get() {
-        children.push(element_view(&element, state));
+        scene_children.push(element_view(&element, state));
     }
+    let scene_frame = View::new()
+        .style(Style::new().size(SCENE_W, SCENE_H).relative())
+        .children(scene_children);
     View::new()
-        .style(Style::new().size(CANVAS_W, CANVAS_H).relative())
-        .children(children)
+        .style(Style::new().fill().center())    // centers the scene frame
+        .children(vec![scene_frame])
 }
 
 fn element_view(el: &Element, state: &WorkshopState) -> View {
