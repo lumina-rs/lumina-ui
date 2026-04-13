@@ -1,6 +1,9 @@
 # Glass Workshop & `rotatable()` Primitive
 
-**Status:** Proposed — awaiting `clipped-backdrop-blur` merge to main
+**Status:**
+- **Part A (`rotatable()`)** — landed on branch `glass-workshop` at commit `7ffc7ea`.
+- **Part B (Glass Workshop example)** — not started. `clipped-backdrop-blur` is now merged to main (`d6acaa3`); the remaining prerequisite is adding a public `Frame::clipped_groups()` API to lumina's renderer (~20 LOC), which the workshop needs for direct-driven scene rendering.
+
 **Motivating feature:** Per-quad rotation in the backdrop/lens pipeline (commit `342bc14` on main; clipped-path extension in the `clipped-backdrop-blur` worktree)
 
 ## Overview
@@ -18,38 +21,43 @@ The two are designed together because the workshop is the first consumer of `rot
 
 ---
 
-## Part A: `rotatable()` Primitive (lumina-ui)
+## Part A: `rotatable()` Primitive (lumina-ui) — **Landed**
 
-### Goal
+Shipped at `7ffc7ea` on branch `glass-workshop`. File: `src/widgets/rotatable.rs` (830 LOC including 20 unit tests). This section documents what landed; prior design drafts of this section are preserved in git history on the plan doc (see commits `69beb8c`, `f093efe`).
 
-A reusable view wrapper in lumina-ui that adds rotation gestures to any View, mirroring the shape of the existing `draggable()` primitive. The caller owns a `Signal<f32>` holding the current angle (in radians, matching `Style::rotate`) and the primitive writes to it in response to gesture input.
+### Goal (as shipped)
 
-### Non-goals
+A reusable view wrapper in lumina-ui that adds rotation gestures to any `View`, mirroring `draggable()`. The caller owns a `Signal<f32>` holding the current angle (radians, matching `Style::rotate`). `rotatable` writes to it in response to three input paths: a focus-gated handle, Alt+drag in the view body, and arrow-key/0 shortcuts. Rotation is applied internally via `.rotate(angle.get())` — the `.get()` subscribes the reactive scope so the wrapped view re-renders as the angle changes.
 
-- Skew, scale, or 3D rotation — out of scope; separate primitives if needed later.
-- Multi-touch pinch-rotate — desktop-first; touch via pointer emulation.
-- Rotation about an arbitrary pivot — v1 rotates around the view's geometric center. Custom pivots can be a v2 escape hatch.
+### Non-goals (unchanged)
 
-### API surface
+- Skew, scale, or 3D rotation.
+- Multi-touch pinch-rotate (desktop-first).
+- Rotation about an arbitrary pivot (v1 rotates around geometric center).
+
+### API surface (as shipped)
 
 ```rust
-// Builder, mirrors the shape of draggable()
-pub fn rotatable(view: View, angle: Signal<f32>) -> Rotatable;
+pub fn rotatable(content: View, angle: Signal<f32>) -> Rotatable;
 
 impl Rotatable {
-    /// Rotation increment for Left/Right arrow keys. Default: 1° (converted to radians).
-    pub fn key_step_degrees(self, degrees: f32) -> Self;
+    // Keyboard
+    pub fn key_step_degrees(self, degrees: f32) -> Self;          // default 1°
+    pub fn key_shift_multiplier(self, mult: f32) -> Self;         // default 15×
 
-    /// Multiplier for Shift+Left/Right. Default: 15×.
-    pub fn key_shift_multiplier(self, mult: f32) -> Self;
+    // Drag gates
+    pub fn alt_drag(self, enabled: bool) -> Self;                 // default true
+    pub fn show_handle(self, show: bool) -> Self;                 // default true
 
-    /// Show a visible handle above the view when focused. Default: true.
-    pub fn show_handle(self, show: bool) -> Self;
+    // Snap (drag-only; keyboard is already discrete)
+    pub fn snap_degrees(self, degrees: f32) -> Self;              // 0 or negative disables
+    pub fn snap_on_shift(self) -> Self;                           // default policy
+    pub fn snap_always(self) -> Self;                             // ignore Shift
 
-    /// Alt-drag anywhere inside the view rotates (no handle needed). Default: true.
-    pub fn alt_drag(self, enabled: bool) -> Self;
+    // Theming
+    pub fn theme(self, theme: &dyn Theme) -> Self;                // handle color override
 
-    /// Lifecycle callbacks — optional side effects (undo history, analytics, etc).
+    // Lifecycle callbacks
     pub fn on_rotate_start(self, f: impl Fn(f32) + 'static) -> Self;
     pub fn on_rotate_change(self, f: impl Fn(f32) + 'static) -> Self;
     pub fn on_rotate_end(self, f: impl Fn(f32) + 'static) -> Self;
@@ -58,112 +66,66 @@ impl Rotatable {
 }
 ```
 
-Composes cleanly with `draggable`:
+### Gesture semantics (as shipped)
 
-```rust
-let position = Signal::new(Vec2::new(100.0, 100.0));
-let angle    = Signal::new(0.0);
+1. **Handle drag** (visible when focused, `show_handle(true)`) — themed circle (`HANDLE_SIZE = 12px`) positioned `HANDLE_OFFSET = 20px` above the content's top edge. Primary-button down claims rotation, no modifier required.
+2. **Alt+drag** anywhere in the view body (`alt_drag(true)`) — claims rotation on Alt-held primary-button down; plain drags propagate so outer `draggable()` wrappers still see them.
+3. **Keyboard** — `ArrowLeft`/`ArrowRight` by `key_step_degrees` (default 1°), `Shift+Arrow` by `key_step_degrees × key_shift_multiplier` (default 15°), `0` resets. Lumina's key dispatch routes `on_key_down` only to the focused view, so keyboard rotation implicitly requires focus.
 
-draggable(
-    rotatable(shape_view, angle).build(),
-    DragData::new(lens_id),
-)
-.on_move(move |p| position.set(p))
-.build()
-```
+Both drag paths share `begin_gesture` / `update_gesture` / `end_gesture`, which capture `(start_rotation, start_pointer_angle)` on pointer-down, compute shortest-path delta on each move, and write through `write_angle` (epsilon-gated).
 
-### Gesture semantics
-
-Three input paths write to the same `Signal<f32>`:
-
-1. **Rotation handle** (visible when focused, `show_handle(true)`)
-   - Small 10×10 circle anchored at the top of the view at distance `height/2 + 16px` from center, rotated with the view.
-   - On pointer-down: record `(start_pointer_angle, start_rotation)` where `start_pointer_angle = atan2(pointer - center)`.
-   - On pointer-move: `angle = start_rotation + (atan2(current_pointer - center) - start_pointer_angle)`, normalized to shortest-path through wraparound.
-   - Cursor: custom rotation glyph on hover.
-
-2. **Alt+drag** (anywhere in the view body, when `alt_drag(true)`)
-   - Same math as the handle.
-   - Activated by the Alt modifier at pointer-down.
-   - Does not conflict with plain drag — un-modified drags pass through to `draggable`.
-
-3. **Keyboard** (when view has focus)
-   - `ArrowLeft` / `ArrowRight`: `angle ± key_step_degrees.to_radians()`.
-   - `Shift + Arrow*`: step multiplied by `key_shift_multiplier`.
-   - `0`: reset to `0.0`.
-
-### Interaction with `draggable`
-
-`draggable` and `rotatable` must not fight for the same pointer stream. Resolution rule, evaluated at pointer-down:
-
-- Event hits the rotation handle → `rotatable` claims.
-- Event hits view body AND Alt is held AND `alt_drag(true)` → `rotatable` claims.
-- Otherwise → event passes through to `draggable` or whatever lower handler exists.
-
-Implementation: `rotatable` wraps the view in a pointer-intercept layer that sets `pointer_events_pass_through` when neither claim condition matches.
+**Snap.** Drag path supports `snap_to_step(angle, step_rad)` via `SnapConfig::apply(angle, shift_held)`. Default policy: snap engages only while Shift is held (matching Figma / Sketch / Keynote / PowerPoint). `snap_always()` flips to unconditional. Keyboard is untouched — it's already discrete.
 
 ### Visual affordance
 
-The rotation handle is a child `View` injected into the layout tree only when:
-- `show_handle(true)` (default), and
-- the parent view has focus (via `FocusManager` observation).
+Owned + themed via focus-ring color (`theme.focus_ring().color`). Handle is a child `View` appended only when `show_handle && focused.get()` — toggling `focused` via Lumina's `on_focus`/`on_blur` handlers re-enters `build()` and the handle appears/disappears. The radial leader line from the plan's original draft isn't shipped in v1; the handle itself is enough of a marker given its position directly above center.
 
-It inherits the theme's focus-ring color for consistency. A short radial line connects the view's top edge to the handle so the rotation pivot is visually obvious.
+### State layout (as shipped)
 
-### State layout
+- `angle: Signal<f32>` — caller-owned, authoritative. Both read (subscribes rebuild) and written (from gestures/keys).
+- `focused: Signal<bool>` — persistent on the `Rotatable` builder struct (per the `widgets/menu.rs:SubmenuState` pattern — signals created inside `build()` would reset on every reactive rebuild and lose state mid-gesture). `.get()` in `build()` subscribes, so toggling it re-enters `build()`.
+- `state: Rc<RefCell<GestureState>>` — non-reactive capture used by pointer handlers; holds `{ active, start_rotation, start_pointer_angle }`. Shared between body-drag and handle-drag closures.
+- `SnapConfig { step_rad: Option<f32>, always: bool }` — zero-sized when disabled; Copy, threaded into both drag paths.
 
-```rust
-struct RotatableState {
-    angle: Signal<f32>,              // caller-owned, authoritative
-    active: Option<GestureSource>,   // None | Handle | AltDrag
-    start_rotation: f32,             // captured at pointer-down
-    start_pointer_angle: f32,        // captured at pointer-down
-    focused: Signal<bool>,           // drives handle visibility
-}
+The plan's original draft had a single `RotatableState` struct with a `GestureSource` enum tracking Handle vs. AltDrag; the shipped code collapses this — both sources run identical math, so a shared state suffices.
 
-enum GestureSource { Handle, AltDrag }
-```
+### Edge cases covered in tests
 
-No internal animation. The `Signal<f32>` change triggers re-render; if smoothing is desired, the caller wraps the signal with a spring.
+- **Wraparound at ±π** — `shortest_path_delta` returns `[-π, π]`; crossing the seam forward or backward produces a small delta, not ~-2π.
+- **Sub-pixel jitter** — `write_angle` gates on `|new - prev| > EPSILON_RAD` (5×10⁻⁴ rad ≈ 0.03°).
+- **Lost pointer-up** — `update_gesture` double-guards on `buttons_down & 1` so a stale `active` flag can't strand the gesture.
+- **Snap idempotence** — `snap_to_step(snap_to_step(a, s), s) == snap_to_step(a, s)`.
 
-### Edge cases
+### Deltas from the original design
 
-- **Wraparound at ±π**: compute the *shortest-path* delta so a drag across the wrap doesn't register as a –358° rotation.
-- **Sub-pixel jitter**: only write the signal when `|new - current| > ε` (ε ≈ 0.0005 rad ≈ 0.03°) to avoid re-render spam.
-- **Loss of focus mid-gesture**: continue the gesture until pointer-up; don't cancel.
-- **Nested `rotatable`**: inner claims first. Outer only fires if inner passes through.
+1. **Module path**: shipped as `src/widgets/rotatable.rs`, not `src/gestures/rotatable.rs`. The existing `drag` gesture primitive lives in `src/widgets/drag.rs` and there is no `gestures/` module today; matching convention over introducing a new module tree.
+2. **Snap**: added `snap_degrees` / `snap_always` / `snap_on_shift`. Not in the original spec, but essential for the workshop's rotation interactions (same expectation as every design tool).
+3. **`.theme()` method**: explicit accessor that captures `HandleColors` from a theme at build time, rather than only reading `ThemeContext::current_theme()` implicitly. Matches the `Draggable::theme()` shape.
+4. **Contract clarification**: `rotatable` applies rotation internally via `content.rotate(angle.get())`. An earlier design draft had the caller apply rotation themselves; folding it in makes the primitive a complete black box for rotation (content rotates, handle follows, gestures work) rather than a gesture recognizer the caller wires up separately.
+5. **Leader line**: dropped from v1. The handle's position above center is a clear-enough pivot indicator; adding a leader line would have cluttered the thin affordance without adding information.
+6. **Nested-rotatable resolution**: plan called for "inner claims first" conflict resolution; not implemented because no scenario in the workshop needs it. If nested rotatables land in a future consumer, revisit.
+7. **Pointer-events-pass-through interception**: plan called for a wrapping intercept layer. Not needed — chaining handlers directly on `content` with `Propagate` returns for non-claimed events gives the same effect with less structure.
 
-### Tests
+### Open question — resolved
 
-1. **Unit — angle math**: `atan2` at cardinal directions (0°, 90°, 180°, 270°) returns expected values; shortest-path logic handles the ±π discontinuity.
-2. **Unit — epsilon gate**: sub-ε deltas don't trigger signal writes.
-3. **Integration (headless harness)**: simulate pointer-down on handle, drag 90°, pointer-up — assert signal equals π/2.
-4. **Golden**: focused view renders handle; unfocused does not; `show_handle(false)` hides it regardless of focus.
-5. **Keyboard**: `ArrowRight`, `Shift+ArrowRight`, and `0` produce the configured deltas and reset respectively.
-6. **Composition**: `draggable(rotatable(view, angle), ...)` — verify drag and rotation don't interfere; Alt+drag rotates, plain drag translates.
+*Should `rotatable` own the handle's rendering, or expose a slot?* **Owned + themed via `theme.focus_ring().color`**, with `.theme(&dyn Theme)` for per-instance override. No `.with_handle(view)` escape hatch in v1 — if a consumer eventually needs a custom handle we can add it, but over-generalizing now would mean defending a slot API we can't predict the shape of.
 
-### File layout & LOC estimate
+### Tests (shipped vs. deferred)
 
-```
-lumina-ui/
-  src/
-    gestures/
-      rotatable.rs            (~200 LOC — builder, state, pointer/key handlers)
-      mod.rs                  (re-export)
-    lib.rs                    (pub use gestures::rotatable)
-  tests/
-    rotatable.rs              (~100 LOC)
-  examples/
-    rotatable_demo.rs         (~80 LOC — minimal standalone demo, not the workshop)
-```
+**Shipped** (20 passing unit tests in `rotatable::tests`):
+- Angle math: shortest-path at cardinals and across ±π (forward and backward), identity, opposite-sides arc direction.
+- Pointer-angle math at four cardinal directions on a 200×100 view.
+- Epsilon gate (`write_angle` ignores sub-threshold writes).
+- Snap math: rounds to nearest, idempotent, Shift-gated, `always` ignores Shift, disabled passthrough.
+- Builder defaults and overrides for every builder method including snap policies.
 
-Estimated ~380 LOC, one new test file, one minimal demo, no new dependencies.
+**Deferred to the workshop**:
+- Integration (pointer-down → drag → pointer-up simulation hitting the signal).
+- Keyboard integration (ArrowRight, Shift+ArrowRight, `0`).
+- Focus-gated handle visibility golden.
+- `draggable(rotatable(...))` composition — verify Alt+drag rotates, plain drag translates.
 
-### Open question (to resolve before implementing)
-
-**Should `rotatable` own the handle's rendering, or expose a slot?** Owning it makes every consumer consistent. Exposing a slot lets themes/apps substitute custom handles.
-
-**Recommended default**: owned + themed via focus-ring color, with a `.with_handle(view)` escape hatch for v2.
+These all require a live event loop (Lumina has no headless pointer/key simulation harness for widget-level handlers). The glass workshop example will be the first consumer that can exercise them; golden-image and programmatic-event coverage land there.
 
 ---
 
@@ -456,13 +418,13 @@ Estimated ~1,150 LOC across 6 source files and one test file. The inspector grew
 
 ## Sequencing
 
-1. **Merge `clipped-backdrop-blur` into main** (includes rotation fix for the clipped path).
-2. **Add `Frame::clipped_groups()` to lumina**'s public Renderer API (or confirm it's already in place post-merge). Small addition (~20 LOC) — the workshop and future consumers both need it.
-3. **Implement `rotatable()` in lumina-ui** with its own tests and minimal demo. Lands standalone; workshop doesn't block it.
-4. **Build `examples/glass_workshop.rs` in lumina-ui**, composing `rotatable` + `draggable` + existing widgets.
+1. ~~**Merge `clipped-backdrop-blur` into main**~~ — done (`d6acaa3` on lumina main; rotation fix for the clipped path is at `c79d1f6`).
+2. **Add `Frame::clipped_groups()` to lumina**'s public Renderer API. *Outstanding.* Small addition (~20 LOC); the workshop drives its scene directly rather than through `ViewTree`, so it needs a public entry point on `Frame` to submit groups.
+3. ~~**Implement `rotatable()` in lumina-ui**~~ — landed at `7ffc7ea` on `glass-workshop`. Standalone unit tests cover the pure math; integration tests deferred to step 4.
+4. **Build `examples/glass_workshop.rs` in lumina-ui**, composing `rotatable` + `draggable` + existing widgets. First consumer of step 2's API, and the forcing function for integration coverage deferred from step 3.
 5. **Capture initial golden baselines** for the workshop's default scene and key interactions.
 
-Each step is independently shippable and has clear acceptance criteria (tests pass, primitive is usable in a minimal demo, etc.). The workshop is the last step because it's the forcing function that validates every preceding layer.
+The original framing — "each step is independently shippable" — held: step 3 shipped before step 2 because `rotatable` has no dependency on the clipped-groups API. The workshop example (step 4) is the first place the two come together.
 
 ---
 
