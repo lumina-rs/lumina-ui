@@ -7,7 +7,9 @@
 
 The rotation work in `342bc14` (and its clipped-path counterpart in `c79d1f6`) made every lens parameter in the material composite pipeline — SDF mask, gradient-based refraction, center magnification, displacement — respect per-quad rotation. The feature needs a forcing function: an interactive tool that exercises rotation end-to-end alongside every other lens parameter.
 
-That tool is the **Lens Workshop** — a lumina-ui example where the user manipulates layered glass panels over a patterned backdrop with live property controls. This plan covers:
+That tool is the **Lens Workshop** — a lumina-ui example where the user manipulates layered glass panels over a patterned backdrop with live property controls. The tool's guiding requirement is that **any glass material expressible in Lumina must be reachable from the workshop UI** — not just optical properties (displacement, IOR, edge refraction), but also composition (tint, glass fill, blur radius, noise, adaptive vibrancy) and surface lighting (specular, fresnel, light position, inset, surface effect). If a shipped preset (`Material::glass_clear`, `glass_regular`, `liquid_glass_lens`, `holographic`) can't be reconstructed parameter-for-parameter in the workshop, the workshop is incomplete.
+
+This plan covers:
 
 - **Part A**: A new `rotatable()` primitive in lumina-ui (required dependency; nothing in the widget layer currently supports rotation gestures).
 - **Part B**: The Lens Workshop example itself, composing `rotatable`, `draggable`, and existing property widgets.
@@ -193,22 +195,8 @@ struct LensSpec {
     position: Signal<Vec2>,
     size: Signal<Vec2>,
     angle: Signal<f32>,                  // radians
-    corner_radius: Signal<f32>,
     shape: Signal<LensShape>,            // Rect | Ellipse | Polygon(n)
-    material: Signal<MaterialParams>,    // flat bag — see below
-}
-
-struct MaterialParams {
-    displacement_shape: DisplacementShape, // Convex | Concave | Ripple | HeatHaze | Swirl | None
-    lens_strength: f32,                    // 0..1
-    edge_strength: f32,                    // 0..1
-    ior: f32,                              // 1..3
-    blur_radius: f32,                      // 0..50 px
-    vibrancy: f32,                         // 0..2
-    brightness: f32,                       // -1..1
-    corner_smoothing: f32,                 // 0..1
-    tint: Color,
-    glass_fill_color: Color,
+    material: Signal<Material>,          // lumina::Material — the authoritative schema
 }
 
 struct DecoSpec {
@@ -224,6 +212,80 @@ struct DecoSpec {
 
 All fields are `Signal` so widgets bind once and updates re-render.
 
+**Why `Signal<Material>` instead of a reduced `MaterialParams` bag.** An earlier draft of this plan defined a flat ten-field `MaterialParams` struct. Auditing it against `lumina::backend::materials::Material` (`/Users/you/Dev/lumina/src/backend/materials.rs:713`) and its inner `BackdropConfig` (`/Users/you/Dev/lumina/src/compositor/config.rs:248`) revealed ~20 fields the reduced schema silently dropped — including parameters the shipped presets rely on (specular, fresnel, light position, glass_tint_color, noise, adaptive vibrancy). Binding directly to `Material` means (a) every shipped preset is reproducible by construction, (b) new fields Lumina adds appear in the inspector the day they land, without a translation layer going stale, and (c) saved scenes serialize the exact struct the renderer consumes. The workshop's whole point is to be a *general* material generator — a subset schema defeats the purpose.
+
+### Parameter coverage
+
+Every knob the inspector must expose, grouped by where it lives in Lumina's type hierarchy. This is the canonical list — if a knob isn't here, it isn't a glass material parameter.
+
+**Top-level `Material` (surface/lighting, outside the backdrop composite):**
+
+| Field | Range | Notes |
+| --- | --- | --- |
+| `corner_smoothing` | 0..1 | Squircle blend for the mask; `0.0` = rounded rect, `0.6` = Apple squircle. Distinct from the backdrop's own `corner_smoothing` which governs SDF clipping. |
+| `specular_intensity` | 0..1 (typ) | Highlight brightness. `glass_clear` = 0.15, `glass_regular` = 0.25. |
+| `specular_power` | 1..64 | Highlight tightness. Higher = sharper. |
+| `fresnel` | 0..1 | Rim-lighting strength. `glass_clear` = 0.5, `glass_regular` = 0.3. |
+| `light_position` | (0..1, 0..1) | Normalized xy for the specular/fresnel light source. |
+| `lighting_mode` | Static \| Cursor \| Animated | Drives whether light_position follows cursor or animates. |
+| `dynamic_lighting_strength` | 0..1 | Intensity of the dynamic component when `lighting_mode != Static`. |
+| `inset_intensity` + `inset_spread` | 0..1, 0..∞px | Inner-shadow "depth" effect. |
+| `surface_effect` | Static \| Shimmer \| Pulse \| Ripple | Procedural surface overlay (orthogonal to UV displacement below). |
+| `surface_effect_intensity` | 0..1 | |
+| `surface_effect_chromatic` | 0..∞ | Chromatic dispersion on the overlay. |
+| `surface_effect_speed` | 0..∞ | Animation rate. |
+| `shadow` | (softness, color, [x,y]) | Drop shadow behind the quad. |
+| `border` | (width, color) | Stroke around the quad. |
+
+**Nested `BackdropConfig` (the blur composite + displacement pipeline):**
+
+| Field | Range | Notes |
+| --- | --- | --- |
+| `blur_radius` | 0..50 | Blur amount; interpretation depends on `algorithm`. |
+| `downsample_factor` | 0.125..1.0 | Blur resolution scaling. Perf vs. quality. |
+| `algorithm` | Gaussian \| Kawase \| DualFilter | Blur algorithm. |
+| `vibrancy` | 0..2 | Selective saturation; `1.0` = neutral. |
+| `brightness` | -1..1 | Multiplicative (`color *= 1 + brightness`). |
+| `tint` | Color | Effect-intensity tint applied *during* composite. |
+| `glass_fill_color` | Color | Semi-opaque base blended *before* processing. |
+| `glass_tint_color` | Color | User-facing tint overlaid *after* all processing. This is distinct from `tint` — Apple's `.tint(.blue)` maps here. |
+| `noise_intensity` | 0..0.15 | Anti-banding dither. |
+| `noise_stable` | bool | Temporally stable (non-flickering) noise. |
+| `blue_noise` | bool | Blue-noise vs. white-noise distribution. |
+| `displacement_shape` | None \| ConvexLens \| ConcaveLens \| Ripple \| HeatHaze \| Swirl | Enum `0..=5`. |
+| `displacement_strength` | 0..1 (shape-dependent) | Lens magnification / ripple amplitude / heat distortion / swirl rotation. |
+| `displacement_edge_strength` | 0..1 | **Lens shapes only.** For Ripple/HeatHaze/Swirl this field is ignored — the inspector must grey it out based on the shape. |
+| `displacement_ior` | 1..3 (shape-dependent) | Index of refraction for lenses; re-purposed as frequency / noise-scale / falloff-exponent for other shapes. The inspector's label should change with the shape. |
+| `corner_smoothing` | 0..1 | SDF mask corner smoothing (for clipping the backdrop region). |
+| `layer` | u32 | Backdrop stacking for modal-over-sidebar effects. |
+| `linear_space` | bool | Process in linear color space (default true). |
+| `reduced_transparency` | bool | Accessibility flag; replaces blur with solid color. |
+| `solid_fallback_color` | Color | Used when `reduced_transparency = true`. |
+| `adaptive` | `Option<AdaptiveVibrancyConfig>` | `None` = standard single-sample vibrancy; `Some` enables multi-scale + temporal. |
+
+**Nested `AdaptiveVibrancyConfig` (only when `adaptive = Some`):**
+
+| Field | Range | Notes |
+| --- | --- | --- |
+| `sample_radius` | 1.0..2.0 | `1.0` = 3×3 kernel, `2.0` = 5×5. |
+| `vibrancy_boost` | 0..1 | Additive to base `vibrancy`. |
+| `border_blend` | 0..1 | `0` = soft 2px feather, `1.0` = hard cutoff. |
+| `temporal_blend` | 0..0.5 | Blend weight with previous frame. |
+| `blend_mode` | Auto \| Lighten \| Darken \| Overlay \| SoftLight | |
+
+### Shape-dependent parameter semantics
+
+Several displacement fields change meaning across shapes. The inspector must reflect this rather than showing a static label:
+
+| Shape | `displacement_strength` label | `displacement_ior` label | `displacement_edge_strength` |
+| --- | --- | --- | --- |
+| ConvexLens | "Magnification" | "IOR" | enabled |
+| ConcaveLens | "Magnification" | "IOR" | enabled |
+| Ripple | "Wave amplitude" | "Wave frequency" | **disabled** |
+| HeatHaze | "Distortion" | "Noise scale" | **disabled** |
+| Swirl | "Rotation (rad)" | "Falloff exponent" | **disabled** |
+| None | (hidden) | (hidden) | (hidden) |
+
 ### Default scene
 
 Mirrors the `clipped_backdrop_nested_two_panels` golden so the workshop opens to the exact layout the fix was validated against:
@@ -232,11 +294,11 @@ Mirrors the `clipped_backdrop_nested_two_panels` golden so the workshop opens to
 Checkerboard backdrop (400×300)
 ├── gradient circle at (300, 120) 100×100, blue→red radial
 ├── red decoration at (50, 40) 300×220
-├── lens 1: glass_regular at (30, 20) 340×260 z=1.0
-└── lens 2: glass_clear  at (60, 30) 240×200 z=2.0, rotated 15°
+├── lens 1: Material::glass_regular() at (30, 20) 340×260 z=1.0
+└── lens 2: Material::glass_clear()   at (60, 30) 240×200 z=2.0, rotated 15°
 ```
 
-New users land on a scene where rotation is already visible on the top lens — the primary feature being demonstrated.
+Both lenses are constructed from the shipped presets — not hand-tuned knob values — so the default scene is a visual contract between Lumina's preset output and the workshop's renderer. A regression in either surfaces here first. New users also land on a scene where rotation is already visible on the top lens — the primary feature being demonstrated.
 
 ### Layout
 
@@ -300,14 +362,22 @@ split_view(
 
 ### Inspector panel
 
-Tabbed by category for compactness, always scrollable:
+Tabbed by category for compactness, always scrollable. Group labels match Lumina's own field groupings so a reader moves smoothly between the inspector UI and the engine source:
 
-- **Transform** — position (`number_input × 2`), size (`number_input × 2`), rotation (`slider` in degrees)
-- **Shape** — shape (`select`), corner radius (`slider`)
-- **Material** — displacement shape (`select`), all 10 numeric material params (`slider`), tint + glass_fill (`color_picker`)
-- **Decoration** only — fill (`select`: Solid / Gradient / Image) with dynamic controls per variant
+- **Transform** — position (`number_input × 2`), size (`number_input × 2`), rotation (`slider` in degrees), shape (`select`).
+- **Composite** (nested `BackdropConfig`, color + blur subset) — `blur_radius`, `algorithm`, `downsample_factor`, `vibrancy`, `brightness`, `tint`, `glass_fill_color`, `glass_tint_color`. Two distinct color swatches for tint vs. glass_tint with tooltips explaining the pipeline stage each one acts on.
+- **Displacement** (nested `BackdropConfig`, refraction subset) — `displacement_shape` (`select`), `displacement_strength`, `displacement_edge_strength`, `displacement_ior`, `corner_smoothing` (the backdrop SDF one). Labels and enabled-state follow the shape-dependent table above.
+- **Lighting** (top-level `Material`) — `specular_intensity`, `specular_power`, `fresnel`, `light_position` (`xy_pad` widget ideal; fall back to two sliders), `lighting_mode` (`select`), `dynamic_lighting_strength`, `inset_intensity`, `inset_spread`.
+- **Surface Effect** (top-level `Material`) — `surface_effect` (`select`), `surface_effect_intensity`, `surface_effect_chromatic`, `surface_effect_speed`. Collapsed by default when `surface_effect == Static`.
+- **Shape Styling** (top-level `Material`) — `corner_smoothing` (the Material one, for the mask), `border` (width + color), `shadow` (softness + color + offset).
+- **Noise** — `noise_intensity`, `noise_stable`, `blue_noise`.
+- **Adaptive Vibrancy** — a single toggle to enable/disable (`adaptive: Option<...>`). When on, reveals `sample_radius`, `vibrancy_boost`, `border_blend`, `temporal_blend`, `blend_mode`.
+- **Advanced** — `layer`, `linear_space`, `reduced_transparency`, `solid_fallback_color`.
+- **Decoration** only — fill (`select`: Solid / Gradient / Image) with dynamic controls per variant.
 
-Preset buttons at the top of the Material tab: **Glass Clear**, **Glass Regular**, **Liquid Glass**, **Custom**. Applying a preset writes the params bag atomically.
+Collapsed-by-default groups: Surface Effect (when Static), Adaptive Vibrancy (when None), Advanced, Noise. This keeps the default inspector short while leaving every knob one click away.
+
+Preset buttons at the top of the panel, each writing the full `Material` atomically: **Glass Clear** (`Material::glass_clear`), **Glass Regular** (`Material::glass_regular`), **Glass Regular (Dark)** (`Material::glass_regular_dark`), **Liquid Glass Lens** (`Material::liquid_glass_lens`), **Holographic** (`Material::holographic`), **Custom** (no-op, preserves current state). Using the engine's real constructors — not redefined local copies — guarantees preset fidelity tracks upstream.
 
 ### Backdrop patterns
 
@@ -360,7 +430,9 @@ The workshop is an example, not a library, so golden-test coverage is the primar
 1. **Default-scene golden**: fresh workshop at startup matches the nested-two-panels baseline exactly. Canary for the underlying fix.
 2. **Drag-to-position golden**: programmatically drag lens 2 to a fixed offset; golden captures result.
 3. **Rotation-via-keyboard golden**: press Right 45 times on selected lens; golden matches 45° rotation baseline.
-4. **Material-preset goldens**: applying Glass Clear, Glass Regular, Liquid Glass each produces a distinct stable golden.
+4. **Preset fidelity goldens**: applying each preset (`glass_clear`, `glass_regular`, `glass_regular_dark`, `liquid_glass_lens`, `holographic`) produces a distinct stable golden. These double as contract tests — if Lumina changes a preset, the workshop's golden shifts and the change is reviewed deliberately rather than discovered in production.
+5. **Shape-dependent label test**: switch `displacement_shape` across all six values; assert the inspector labels + disabled-state for `displacement_strength` / `displacement_ior` / `displacement_edge_strength` follow the shape-dependent table.
+6. **Round-trip test**: construct `Material::glass_regular()`, feed it into the inspector's reverse-binding, read every widget's value, and assert it matches the preset's field values field-for-field. This is the workshop's proof that "any glass material is reachable."
 
 ### File layout & LOC estimate
 
@@ -369,16 +441,16 @@ lumina-ui/
   examples/
     lens_workshop.rs              (~200 LOC — top-level event loop, state wiring)
     lens_workshop/
-      state.rs                    (~120 LOC — Element/LensSpec/DecoSpec, scene)
+      state.rs                    (~100 LOC — Element/LensSpec/DecoSpec; Material comes from lumina)
       canvas.rs                   (~150 LOC — renders scene, handles selection/drag)
-      inspector.rs                (~200 LOC — tabbed property panel)
+      inspector.rs                (~400 LOC — tabbed property panel across all Material + BackdropConfig + AdaptiveVibrancy fields)
+      shape_labels.rs             (~40 LOC — shape-dependent label/enabled tables for displacement widgets)
       backdrop.rs                 (~80 LOC — backdrop pattern builders)
-      presets.rs                  (~40 LOC — material presets)
   tests/
-    lens_workshop_golden.rs       (~120 LOC — goldens)
+    lens_workshop_golden.rs       (~180 LOC — goldens + preset round-trip)
 ```
 
-Estimated ~910 LOC across 6 source files and one test file.
+Estimated ~1,150 LOC across 6 source files and one test file. The inspector grew vs. the earlier estimate because it now covers the full parameter surface; there is no separate `presets.rs` because presets are just `Material::*` constructors called from a button handler.
 
 ---
 
@@ -401,3 +473,5 @@ Each step is independently shippable and has clear acceptance criteria (tests pa
 - `docs/SDF_LENS_DISTORTION.md` — background on how SDF-driven lens displacement works; unchanged by the rotation fix (the rotation additions are orthogonal to the artifact solutions described there).
 - `tests/visual/backdrop.rs::golden_glass_clear_rotated` — rotated-square golden on the auto-path.
 - `tests/visual/clipped_backdrop_nested.rs::clipped_backdrop_nested_two_panels` — clipped-path regression test, opened as the workshop's default scene.
+- `lumina/src/backend/materials.rs:713` — `Material` definition (top-level, surface/lighting); `:1303–1411` — shipped glass presets that the workshop must reproduce exactly.
+- `lumina/src/compositor/config.rs:248` — `BackdropConfig` definition (the composite + displacement subset of a material).
