@@ -2,7 +2,7 @@
 
 **Status:**
 - **Part A (`rotatable()`)** — landed on branch `glass-workshop` at commit `7ffc7ea`.
-- **Part B (Glass Workshop example)** — not started. `clipped-backdrop-blur` is now merged to main (`d6acaa3`); the remaining prerequisite is adding a public `Frame::clipped_groups()` API to lumina's renderer (~20 LOC), which the workshop needs for direct-driven scene rendering.
+- **Part B (Glass Workshop example)** — ready to start. All prerequisites met: `clipped-backdrop-blur` merged to lumina main (`d6acaa3`), and `Frame::clipped_groups()` landed on lumina main at `1c0e2f3`.
 
 **Motivating feature:** Per-quad rotation in the backdrop/lens pipeline (commit `342bc14` on main; clipped-path extension in the `clipped-backdrop-blur` worktree)
 
@@ -419,12 +419,12 @@ Estimated ~1,150 LOC across 6 source files and one test file. The inspector grew
 ## Sequencing
 
 1. ~~**Merge `clipped-backdrop-blur` into main**~~ — done (`d6acaa3` on lumina main; rotation fix for the clipped path is at `c79d1f6`).
-2. **Add `Frame::clipped_groups()` to lumina**'s public Renderer API. *Outstanding.* Small addition (~20 LOC); the workshop drives its scene directly rather than through `ViewTree`, so it needs a public entry point on `Frame` to submit groups.
+2. ~~**Add `Frame::clipped_groups()` to lumina**'s public Renderer API~~ — landed at `1c0e2f3` on lumina main. Builder-style `Frame::clipped_groups(Vec<ClippedQuadGroup>) -> Self`, feature-gated on `text` (mirrors the field gate). The plumbing was already present; only the public setter was missing.
 3. ~~**Implement `rotatable()` in lumina-ui**~~ — landed at `7ffc7ea` on `glass-workshop`. Standalone unit tests cover the pure math; integration tests deferred to step 4.
-4. **Build `examples/glass_workshop.rs` in lumina-ui**, composing `rotatable` + `draggable` + existing widgets. First consumer of step 2's API, and the forcing function for integration coverage deferred from step 3.
+4. **Build `examples/glass_workshop.rs` in lumina-ui**, composing `rotatable` + `draggable` + existing widgets. First consumer of step 2's API, and the forcing function for integration coverage deferred from step 3. *Next.*
 5. **Capture initial golden baselines** for the workshop's default scene and key interactions.
 
-The original framing — "each step is independently shippable" — held: step 3 shipped before step 2 because `rotatable` has no dependency on the clipped-groups API. The workshop example (step 4) is the first place the two come together.
+The original framing — "each step is independently shippable" — held: step 3 shipped before step 2 because `rotatable` has no dependency on the clipped-groups API. The workshop example (step 4) is the first place all three come together.
 
 ---
 
