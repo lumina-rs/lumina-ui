@@ -1621,6 +1621,17 @@ impl winit::application::ApplicationHandler for RunnerState {
                     eprintln!("Layout error: {e}");
                 }
 
+                // Overlays inserted by the resolver (e.g. a context menu opened
+                // by right-click) start with `animation_progress = 0.0` and only
+                // tick once `update_overlay_animations` runs at the top of the
+                // next frame. Without forcing that next frame here, the overlay
+                // would render at opacity 0 and stay invisible until the next
+                // external input event arrived. Re-checking after layout picks
+                // up these freshly-inserted overlays.
+                if tree.has_pending_overlay_animation() {
+                    self.animations_active = true;
+                }
+
                 // Drain post-build callbacks registered during overlay content
                 // builds (e.g. toggle knob animation sync). The main-tree callbacks
                 // are drained in apply_pending_view(); overlay content is built by
