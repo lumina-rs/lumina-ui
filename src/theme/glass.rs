@@ -30,7 +30,7 @@
 //! let card = panel().theme(&theme).build(vec![/* ... */]);
 //! ```
 
-use lumina::Color;
+use lumina::{Color, Material};
 
 use super::{
     ButtonTheme, CheckboxTheme, ControlShape, ElevationStyle, FocusRingTheme, IconButtonMetrics,
@@ -87,8 +87,10 @@ pub mod palette {
     // Selection — accent at moderate alpha.
     pub const SELECTION: Color = Color::hex(0x0A84FF).with_alpha(0.30);
 
-    // Hover / press overlays — white because we're on a dark surface.
-    pub const HOVER_OVERLAY: Color = Color::WHITE.with_alpha(0.07);
+    // Hover background — solid accent blue. Items being pointed at need to
+    // read at a glance over translucent glass; a faint white wash didn't.
+    pub const HOVER_BACKGROUND: Color = ACCENT;
+    // Press overlay still composites on top, so a translucent wash is fine.
     pub const PRESS_OVERLAY: Color = Color::WHITE.with_alpha(0.13);
 
     // Disabled states.
@@ -133,18 +135,6 @@ impl Default for GlassTheme {
 }
 
 impl GlassTheme {
-    /// Backdrop blur radius applied to panel surfaces.
-    ///
-    /// 24px matches Apple's window vibrancy material reasonably well at the
-    /// scales widgets render at.
-    const PANEL_BLUR: f32 = 24.0;
-
-    /// Backdrop blur radius applied to menu / dropdown surfaces.
-    ///
-    /// Slightly stronger than panels because menus float higher in the visual
-    /// hierarchy — the extra blur sells the elevation.
-    const MENU_BLUR: f32 = 28.0;
-
     /// Creates a new Glass theme.
     pub fn new() -> Self {
         let radii = ThemeRadii {
@@ -174,7 +164,7 @@ impl GlassTheme {
                 divider: palette::DIVIDER,
                 focus_ring: palette::FOCUS_RING,
                 selection: palette::SELECTION,
-                hover_overlay: palette::HOVER_OVERLAY,
+                hover_overlay: palette::HOVER_BACKGROUND,
                 press_overlay: palette::PRESS_OVERLAY,
             },
             spacing: ThemeSpacing::default(),
@@ -197,7 +187,7 @@ impl GlassTheme {
                 secondary_background: Some(Color::srgba(1.0, 1.0, 1.0, 0.10)),
                 secondary_text: Some(Color::WHITE),
                 ghost_text_color: Some(palette::TEXT_PRIMARY),
-                ghost_hover_background: Some(palette::HOVER_OVERLAY),
+                ghost_hover_background: Some(palette::HOVER_BACKGROUND),
                 disabled_background: Some(palette::DISABLED_BG),
                 disabled_text: Some(palette::DISABLED_TEXT),
                 ..Default::default()
@@ -218,7 +208,7 @@ impl GlassTheme {
                 unchecked_border: Some(palette::BORDER_STRONG),
                 checked_background: Some(palette::ACCENT),
                 check_color: Some(Color::WHITE),
-                hover_background: Some(palette::HOVER_OVERLAY),
+                hover_background: Some(palette::HOVER_BACKGROUND),
                 ..Default::default()
             },
             slider: SliderTheme {
@@ -272,26 +262,36 @@ impl GlassTheme {
                 secondary_color: Some(palette::TEXT_SECONDARY),
                 ..Default::default()
             },
-            // Cards: translucent surface + heavy backdrop blur. The Panel widget
-            // reads `glass_blur` and calls `Style::backdrop()` for us.
+            // Cards: full Apple-style liquid glass. The PanelTheme.material
+            // field hands the panel widget a complete Material — backdrop
+            // blur, lens displacement, glass fill, specular, fresnel,
+            // border, and shadow are all encoded in the preset, so the
+            // style-level background/border/shadow on this struct are
+            // dropped (which is intentional — the material owns the look).
+            // We still set them for theme inspectors that read panel.* for
+            // documentation purposes.
             panel: PanelTheme {
                 corner_radius: radii.xl,
                 border_width: 1.0,
                 background: Some(palette::SURFACE),
                 border_color: Some(palette::BORDER),
-                shadow: 24.0,
+                // Shadow carries elevation; the menu's larger shadow below reads
+                // as "this floats higher." No separate blur-per-elevation — the
+                // material's own `blur_radius` is the single source of truth.
+                shadow: 16.0,
                 shadow_color: Some(Color::srgba(0.0, 0.0, 0.0, 0.40)),
-                glass_blur: Self::PANEL_BLUR,
+                material: Some(Material::glass_regular_dark()),
                 ..Default::default()
             },
             list: ListTheme {
-                hover_background: Some(palette::HOVER_OVERLAY),
-                selected_background: Some(palette::ACCENT),
+                hover_background: Some(palette::HOVER_BACKGROUND),
+                selected_background: Some(palette::ACCENT_PRESSED),
                 selected_text: Some(Color::WHITE),
                 ..Default::default()
             },
-            // Menus: maximum vibrancy. Background is translucent and we apply
-            // a strong backdrop blur via the new `glass_blur` field on MenuTheme.
+            // Menus: full Apple-style liquid glass via the same preset as
+            // the panel. See the panel comment above — the material owns
+            // background, border, shadow, blur, and displacement.
             menu: MenuTheme {
                 corner_radius: radii.lg,
                 border_width: 1.0,
@@ -300,14 +300,14 @@ impl GlassTheme {
                 shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.50),
                 background: Some(palette::SURFACE_ELEVATED),
                 border_color: Some(palette::BORDER),
-                glass_blur: Self::MENU_BLUR,
+                material: Some(Material::glass_regular_dark()),
 
                 item_height: 28.0,
                 item_padding: 12.0,
                 item_radius: 6.0,
                 highlight_inset: 4.0,
-                hover_background: Some(palette::HOVER_OVERLAY),
-                selected_background: Some(palette::ACCENT),
+                hover_background: Some(palette::HOVER_BACKGROUND),
+                selected_background: Some(palette::ACCENT_PRESSED),
                 selected_text: Some(Color::WHITE),
 
                 shortcut_color: Some(palette::TEXT_TERTIARY),
@@ -325,9 +325,9 @@ impl GlassTheme {
                 background: Some(Color::TRANSPARENT),
                 border_width: 0.0,
                 title_color: Some(palette::TEXT_PRIMARY),
-                active_background: Some(Color::srgba(1.0, 1.0, 1.0, 0.14)),
+                active_background: Some(palette::ACCENT_PRESSED),
                 active_text: Some(palette::TEXT_PRIMARY),
-                hover_background: Some(palette::HOVER_OVERLAY),
+                hover_background: Some(palette::HOVER_BACKGROUND),
                 ..Default::default()
             },
             // Select dropdowns reuse MenuThemeColors so they get the menu blur for free,
@@ -352,7 +352,7 @@ impl GlassTheme {
                 indicator_color: Some(palette::ACCENT),
                 active_text: Some(palette::ACCENT),
                 inactive_text: Some(palette::TEXT_SECONDARY),
-                hover_background: Some(palette::HOVER_OVERLAY),
+                hover_background: Some(palette::HOVER_BACKGROUND),
                 border_color: Some(palette::BORDER),
                 ..Default::default()
             },

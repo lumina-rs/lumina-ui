@@ -334,6 +334,7 @@ impl SolsticeTheme {
                 shadow: 4.0,
                 shadow_color: Some(Color::srgba(0.0, 0.0, 0.08, 0.50)),
                 glass_blur: 0.0,
+                material: None,
             },
 
             // ─── List ───────────────────────────────────────────────
@@ -363,6 +364,7 @@ impl SolsticeTheme {
                 background: Some(palette::SURFACE_ELEVATED),
                 border_color: Some(palette::BORDER),
                 glass_blur: 0.0,
+                material: None,
 
                 item_height: 28.0,
                 item_padding: 12.0,

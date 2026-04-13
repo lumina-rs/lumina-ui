@@ -70,6 +70,7 @@ struct PanelThemeColors {
     gap: f32,
     shadow_softness: f32,
     glass_blur: f32,
+    material: Option<Material>,
 
     // Platform abstractions
     elevation_style: ElevationStyle,
@@ -93,6 +94,7 @@ impl PanelThemeColors {
             gap: panel.gap,
             shadow_softness: panel.shadow,
             glass_blur: panel.glass_blur,
+            material: panel.material.clone(),
 
             elevation_style: theme.elevation_style(),
             control_shape: theme.control_shape(),
@@ -202,6 +204,46 @@ impl Panel {
         let shadow_s = self.shadow_softness.unwrap_or(tc.shadow_softness);
         let shadow_c = self.shadow_color.unwrap_or(tc.shadow_color);
 
+        // Path A — theme provided a complete surface material (e.g. liquid
+        // glass). The material owns the entire visual treatment: backdrop
+        // blur, displacement, glass fill, specular, fresnel, border, shadow.
+        // Style-level border/shadow/background-synthesized backdrop are
+        // silently dropped when an inline material is set (the renderer
+        // skips `to_material` synthesis when `inline_material` is `Some`),
+        // so we route around them entirely. Background must go transparent
+        // because the material carries its own `glass_fill_color`.
+        //
+        // The material's own `blur_radius` is authoritative — no theme-level
+        // override. Elevation is carried by shadow, not by more blur.
+        if let Some(theme_material) = tc.material.clone() {
+            let mut style = Style::new()
+                .column()
+                .background(Color::TRANSPARENT)
+                .corner_radius(radius)
+                .padding(pad)
+                .with_material(theme_material);
+
+            let gap = self.gap.unwrap_or(tc.gap) * density;
+            if gap > 0.0 {
+                style = style.gap(gap);
+            }
+
+            return View::new().style(style).children(children);
+        }
+
+        // Path B — synthesize from style fields (default themes). Here the
+        // theme's `glass_blur` and the `ElevationStyle::Blur` fallback still
+        // matter: there's no material to own the treatment.
+        let effective_blur = self.glass_blur.unwrap_or(tc.glass_blur);
+        let blur = if effective_blur > 0.0 {
+            effective_blur
+        } else if matches!(tc.elevation_style, ElevationStyle::Blur) {
+            // Backdrop blur for vibrancy (macOS / Windows acrylic).
+            20.0
+        } else {
+            0.0
+        };
+
         // Resolve background based on ElevationStyle
         let bg = self.background.unwrap_or_else(|| match tc.elevation_style {
             ElevationStyle::Tonal => {
@@ -221,18 +263,6 @@ impl Panel {
             style = style.border(border_w, border_c);
         }
 
-        // Resolve the effective backdrop blur. Builder override > theme default >
-        // ElevationStyle::Blur fallback.
-        let effective_blur = self.glass_blur.unwrap_or(tc.glass_blur);
-        let blur = if effective_blur > 0.0 {
-            effective_blur
-        } else if matches!(tc.elevation_style, ElevationStyle::Blur) {
-            // Backdrop blur for vibrancy (macOS / Windows acrylic).
-            20.0
-        } else {
-            0.0
-        };
-
         // Drop shadow path — only when this theme expresses elevation as shadow
         // and the blur path didn't claim the surface.
         if blur == 0.0
@@ -243,28 +273,42 @@ impl Panel {
             style = style.shadow(shadow_s, shadow_c, offset);
         }
 
-        // Build the inline material. This must be done in ONE place because
-        // `Style::with_material` clobbers any previously synthesized material,
-        // and the renderer's view-tree pipeline only synthesizes a material from
-        // `style.backdrop` / shadow / etc. when `inline_material` is None
-        // (lumina/src/layout/view_tree_render.rs ~line 1344). If we set
-        // `inline_material` for one effect (e.g. squircle) and then call
-        // `style.backdrop(...)` afterwards, the backdrop flag is silently
-        // dropped at render time. Combine both into a single material here.
+        // `Style::with_material` is a take-it-or-leave-it switch: once set,
+        // the renderer skips synthesizing a material from `style.backdrop`,
+        // `style.border`, `style.shadow_softness`, etc. So only reach for
+        // `with_material` when we genuinely need a material-level effect
+        // (corner_smoothing for Squircle themes). When the material would
+        // otherwise contain only `backdrop_blur`, the auto-synthesis path in
+        // `Quad::to_material` produces an equivalent material *plus* mirrors
+        // border/shadow/gradient into it — losing those would leave the
+        // compositor with a material whose shape/border/shadow parameters
+        // don't match the SDF quad, producing the frosted/glass content-card
+        // coord mismatch we saw in widgets_demo.
         let needs_squircle = matches!(tc.control_shape, ControlShape::Squircle { .. })
             && self.corner_radius.is_none();
-        if needs_squircle || blur > 0.0 {
-            let mut mat = Material::new();
-            if needs_squircle {
-                mat = mat.corner_smoothing(0.6);
-            }
+        if needs_squircle {
+            // Bundle everything the material needs to carry, because
+            // with_material will silence style-based synthesis.
+            let mut mat = Material::new().corner_smoothing(0.6);
             if blur > 0.0 {
                 mat = mat.backdrop_blur(BackdropConfig::default().blur_radius(blur));
-                // Also set the style flag so plan / hash / cache invalidation
-                // see this surface as a backdrop participant.
                 style = style.backdrop(blur);
             }
+            if border_w > 0.0 {
+                mat = mat.border(border_w, border_c);
+            }
+            if blur == 0.0
+                && matches!(tc.elevation_style, ElevationStyle::Shadow)
+                && shadow_s > 0.0
+            {
+                let offset = self.shadow_offset.unwrap_or([0.0, shadow_s / 4.0]);
+                mat = mat.shadow(shadow_s, shadow_c, offset);
+            }
             style = style.with_material(mat);
+        } else if blur > 0.0 {
+            // Non-squircle: let the renderer auto-synthesize the material
+            // from `style.backdrop` + border + shadow in one go.
+            style = style.backdrop(blur);
         }
 
         let gap = self.gap.unwrap_or(tc.gap) * density;
