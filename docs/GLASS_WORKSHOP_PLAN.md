@@ -1,4 +1,4 @@
-# Lens Workshop & `rotatable()` Primitive
+# Glass Workshop & `rotatable()` Primitive
 
 **Status:** Proposed — awaiting `clipped-backdrop-blur` merge to main
 **Motivating feature:** Per-quad rotation in the backdrop/lens pipeline (commit `342bc14` on main; clipped-path extension in the `clipped-backdrop-blur` worktree)
@@ -7,12 +7,12 @@
 
 The rotation work in `342bc14` (and its clipped-path counterpart in `c79d1f6`) made every lens parameter in the material composite pipeline — SDF mask, gradient-based refraction, center magnification, displacement — respect per-quad rotation. The feature needs a forcing function: an interactive tool that exercises rotation end-to-end alongside every other lens parameter.
 
-That tool is the **Lens Workshop** — a lumina-ui example where the user manipulates layered glass panels over a patterned backdrop with live property controls. The tool's guiding requirement is that **any glass material expressible in Lumina must be reachable from the workshop UI** — not just optical properties (displacement, IOR, edge refraction), but also composition (tint, glass fill, blur radius, noise, adaptive vibrancy) and surface lighting (specular, fresnel, light position, inset, surface effect). If a shipped preset (`Material::glass_clear`, `glass_regular`, `liquid_glass_lens`, `holographic`) can't be reconstructed parameter-for-parameter in the workshop, the workshop is incomplete.
+That tool is the **Glass Workshop** — a lumina-ui example where the user manipulates layered glass panels over a patterned backdrop with live property controls. ("Lens" was the working title; the scope expanded during design to cover the full glass material surface, not just the lens/refraction subset, and the name followed.) The tool's guiding requirement is that **any glass material expressible in Lumina must be reachable from the workshop UI** — not just optical properties (displacement, IOR, edge refraction), but also composition (tint, glass fill, blur radius, noise, adaptive vibrancy) and surface lighting (specular, fresnel, light position, inset, surface effect). If a shipped preset (`Material::glass_clear`, `glass_regular`, `liquid_glass_lens`, `holographic`) can't be reconstructed parameter-for-parameter in the workshop, the workshop is incomplete.
 
 This plan covers:
 
 - **Part A**: A new `rotatable()` primitive in lumina-ui (required dependency; nothing in the widget layer currently supports rotation gestures).
-- **Part B**: The Lens Workshop example itself, composing `rotatable`, `draggable`, and existing property widgets.
+- **Part B**: The Glass Workshop example itself, composing `rotatable`, `draggable`, and existing property widgets.
 
 The two are designed together because the workshop is the first consumer of `rotatable` and will surface any API friction before the primitive stabilizes.
 
@@ -167,7 +167,7 @@ Estimated ~380 LOC, one new test file, one minimal demo, no new dependencies.
 
 ---
 
-## Part B: Lens Workshop Example (lumina-ui)
+## Part B: Glass Workshop Example (lumina-ui)
 
 ### Goal
 
@@ -439,15 +439,15 @@ The workshop is an example, not a library, so golden-test coverage is the primar
 ```
 lumina-ui/
   examples/
-    lens_workshop.rs              (~200 LOC — top-level event loop, state wiring)
-    lens_workshop/
+    glass_workshop.rs              (~200 LOC — top-level event loop, state wiring)
+    glass_workshop/
       state.rs                    (~100 LOC — Element/LensSpec/DecoSpec; Material comes from lumina)
       canvas.rs                   (~150 LOC — renders scene, handles selection/drag)
       inspector.rs                (~400 LOC — tabbed property panel across all Material + BackdropConfig + AdaptiveVibrancy fields)
       shape_labels.rs             (~40 LOC — shape-dependent label/enabled tables for displacement widgets)
       backdrop.rs                 (~80 LOC — backdrop pattern builders)
   tests/
-    lens_workshop_golden.rs       (~180 LOC — goldens + preset round-trip)
+    glass_workshop_golden.rs       (~180 LOC — goldens + preset round-trip)
 ```
 
 Estimated ~1,150 LOC across 6 source files and one test file. The inspector grew vs. the earlier estimate because it now covers the full parameter surface; there is no separate `presets.rs` because presets are just `Material::*` constructors called from a button handler.
@@ -459,7 +459,7 @@ Estimated ~1,150 LOC across 6 source files and one test file. The inspector grew
 1. **Merge `clipped-backdrop-blur` into main** (includes rotation fix for the clipped path).
 2. **Add `Frame::clipped_groups()` to lumina**'s public Renderer API (or confirm it's already in place post-merge). Small addition (~20 LOC) — the workshop and future consumers both need it.
 3. **Implement `rotatable()` in lumina-ui** with its own tests and minimal demo. Lands standalone; workshop doesn't block it.
-4. **Build `examples/lens_workshop.rs` in lumina-ui**, composing `rotatable` + `draggable` + existing widgets.
+4. **Build `examples/glass_workshop.rs` in lumina-ui**, composing `rotatable` + `draggable` + existing widgets.
 5. **Capture initial golden baselines** for the workshop's default scene and key interactions.
 
 Each step is independently shippable and has clear acceptance criteria (tests pass, primitive is usable in a minimal demo, etc.). The workshop is the last step because it's the forcing function that validates every preceding layer.
