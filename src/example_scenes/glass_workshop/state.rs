@@ -181,6 +181,11 @@ pub struct WorkshopState {
     pub backdrop: Signal<BackdropPattern>,
     /// Split view ratio between canvas and inspector panes.
     pub split_ratio: Signal<f32>,
+    /// Open/closed state for the inspector's shape `select` dropdown.
+    /// Persistent across inspector rebuilds so the dropdown toggles cleanly;
+    /// lives at workshop-state scope because only one inspector is visible
+    /// at a time (only one shape dropdown is ever open).
+    pub inspector_shape_open: Signal<bool>,
 }
 
 impl WorkshopState {
@@ -234,6 +239,7 @@ impl WorkshopState {
             selected: Signal::new(None),
             backdrop: Signal::new(BackdropPattern::Checkerboard { cell: 20.0 }),
             split_ratio: Signal::new(0.70),
+            inspector_shape_open: Signal::new(false),
         }
     }
 }

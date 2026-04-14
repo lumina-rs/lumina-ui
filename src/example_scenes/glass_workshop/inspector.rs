@@ -21,7 +21,10 @@ use crate::widgets::{number_input, select, NumberInputState};
 
 use super::state::{Element, ElementId, LensShape, Transform, WorkshopState};
 
-/// Builds the inspector pane.
+/// Builds the inspector pane. Widgets pick up SVG chrome icons from the
+/// ambient [`ThemeContext`] — the app installs them via
+/// `ThemeContext::set_current(...)` in `on_setup` — so no icons parameter
+/// is threaded here.
 pub fn inspector(state: &WorkshopState) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
@@ -32,7 +35,7 @@ pub fn inspector(state: &WorkshopState) -> View {
     let selected_element = selected.and_then(|id| find_element(&elements, id));
 
     let body = match selected_element {
-        Some(element) => element_inspector(&element),
+        Some(element) => element_inspector(&element, &state.inspector_shape_open),
         None => empty_inspector(),
     };
 
@@ -56,7 +59,7 @@ fn empty_inspector() -> View {
     .build()
 }
 
-fn element_inspector(element: &Element) -> View {
+fn element_inspector(element: &Element, shape_open: &Signal<bool>) -> View {
     let theme = ThemeContext::current_theme();
     let spacing = theme.spacing();
 
@@ -65,7 +68,7 @@ fn element_inspector(element: &Element) -> View {
         .color(theme.colors().text)
         .build();
 
-    let transform_section = transform_tab(element.transform());
+    let transform_section = transform_tab(element.transform(), shape_open);
 
     vstack([header, transform_section])
         .gap(spacing.lg)
@@ -82,26 +85,15 @@ fn element_header(element: &Element) -> String {
 
 /// Transform section: position, size, corner radius, rotation (in degrees),
 /// and shape.
-fn transform_tab(transform: &Transform) -> View {
+fn transform_tab(transform: &Transform, shape_open: &Signal<bool>) -> View {
     let theme = ThemeContext::current_theme();
     let spacing = theme.spacing();
 
-    let position_row = number_row("Position", [
-        ("X", &transform.x),
-        ("Y", &transform.y),
-    ]);
-    let size_row = number_row("Size", [
-        ("W", &transform.w),
-        ("H", &transform.h),
-    ]);
+    let position_row = number_row("Position", [("X", &transform.x), ("Y", &transform.y)]);
+    let size_row = number_row("Size", [("W", &transform.w), ("H", &transform.h)]);
     let radius_row = vstack([
         caption("Corner radius"),
-        number_input(&transform.corner_radius)
-            .key(&format!("tx-r-{:p}", &transform.corner_radius))
-            .range(0.0, 500.0)
-            .precision(1)
-            .width(FIELD_WIDTH)
-            .build(),
+        scalar_number_input(&transform.corner_radius, "corner-radius", 0.0, 500.0),
     ])
     .gap(spacing.xs)
     .build();
@@ -113,7 +105,7 @@ fn transform_tab(transform: &Transform) -> View {
     .build();
     let shape_row = vstack([
         caption("Shape"),
-        shape_select(&transform.shape),
+        shape_select(&transform.shape, shape_open),
     ])
     .gap(spacing.xs)
     .build();
@@ -139,21 +131,13 @@ fn number_row(section_label: &str, fields: [(&str, &NumberInputState); 2]) -> Vi
     let [(a_label, a_state), (b_label, b_state)] = fields;
     let a = vstack([
         caption(a_label),
-        number_input(a_state)
-            .key(&format!("tx-{}-{:p}", a_label, a_state))
-            .precision(1)
-            .width(FIELD_WIDTH)
-            .build(),
+        scalar_number_input(a_state, a_label, f32::NEG_INFINITY, f32::INFINITY),
     ])
     .gap(spacing.xs)
     .build();
     let b = vstack([
         caption(b_label),
-        number_input(b_state)
-            .key(&format!("tx-{}-{:p}", b_label, b_state))
-            .precision(1)
-            .width(FIELD_WIDTH)
-            .build(),
+        scalar_number_input(b_state, b_label, f32::NEG_INFINITY, f32::INFINITY),
     ])
     .gap(spacing.xs)
     .build();
@@ -164,6 +148,19 @@ fn number_row(section_label: &str, fields: [(&str, &NumberInputState); 2]) -> Vi
     ])
     .gap(spacing.xs)
     .build()
+}
+
+/// Shared configuration for Transform number inputs: compact width, 1-decimal
+/// precision. Stepper chevrons pick up SVG icons from the ambient theme.
+/// Key is stable across rebuilds so pointer capture on the steppers
+/// persists mid-click.
+fn scalar_number_input(state: &NumberInputState, label: &str, min: f32, max: f32) -> View {
+    number_input(state)
+        .key(&format!("tx-{}-{:p}", label, state))
+        .range(min, max)
+        .precision(1)
+        .width(FIELD_WIDTH)
+        .build()
 }
 
 /// Rotation input shown in degrees with radian storage underneath.
@@ -187,7 +184,7 @@ fn rotation_input(angle_rad: &Signal<f32>) -> View {
 
 /// Select between Rect and Ellipse. Written as a small wrapper so it can
 /// grow (Polygon, etc.) without churning the Transform layout.
-fn shape_select(shape: &Signal<LensShape>) -> View {
+fn shape_select(shape: &Signal<LensShape>, open: &Signal<bool>) -> View {
     const OPTIONS: &[&str] = &["Rect", "Ellipse"];
     let current_idx = match shape.get() {
         LensShape::Rect => 0,
@@ -200,6 +197,7 @@ fn shape_select(shape: &Signal<LensShape>) -> View {
     // each build; on_change handles the write-back without an Effect.
     let shape_write = shape.clone();
     select(OPTIONS, &selected_idx)
+        .open_signal(open)
         .on_change(move |idx, _label| {
             let new_shape = if idx == 1 { LensShape::Ellipse } else { LensShape::Rect };
             if shape_write.get_untracked() != new_shape {

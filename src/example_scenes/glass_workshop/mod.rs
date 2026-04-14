@@ -29,6 +29,8 @@ use crate::widgets::split_view;
 
 /// Builds the workshop scene. The caller owns the [`WorkshopState`] so a
 /// smoke test and the interactive binary can share the same scene function.
+/// SVG chrome icons are read from the ambient [`ThemeContext`]; the app
+/// installs them via `ThemeContext::set_current(...)` in `on_setup`.
 pub fn scene(state: &WorkshopState) -> View {
     split_view(canvas::canvas(state), inspector::inspector(state))
         .ratio(&state.split_ratio)
