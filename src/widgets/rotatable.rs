@@ -410,7 +410,7 @@ fn install_focus_handlers(view: View, focused: Signal<bool>) -> View {
 }
 
 fn install_body_drag_handlers(
-    view: View,
+    mut view: View,
     angle: Signal<f32>,
     state: Rc<RefCell<GestureState>>,
     snap: SnapConfig,
@@ -418,6 +418,13 @@ fn install_body_drag_handlers(
     on_change: Option<Rc<Box<dyn Fn(f32)>>>,
     on_end: Option<Rc<Box<dyn Fn(f32)>>>,
 ) -> View {
+    // Capture any pointer handlers the caller already set on the content so
+    // non-rotate pointer events continue to reach them. Without this,
+    // wrapping a view that has its own drag/click handlers silently
+    // replaces them — composition (e.g. plain-drag move + Alt+drag rotate
+    // on the same view) breaks.
+    let (prior_down, prior_move, prior_up) = take_pointer_handlers(&mut view);
+
     let state_down = state.clone();
     let angle_down = angle.clone();
     let on_start_down = on_start;
@@ -432,18 +439,63 @@ fn install_body_drag_handlers(
     let angle_up = angle_move.clone();
 
     view.on_pointer_down(move |e: &PointerEvent| {
-        // Only claim on Alt + primary-button down. Plain drags propagate so
-        // outer wrappers (draggable, etc.) can handle them.
-        if e.button != 0 || !e.modifiers.alt {
-            return EventResult::Propagate;
+        // Alt + primary-button claims rotation; everything else falls through
+        // to whatever handler the caller installed before the wrap.
+        if e.button == 0 && e.modifiers.alt {
+            begin_gesture(&state_down, &angle_down, e, &on_start_down);
+            return EventResult::ConsumeAndCapture;
         }
-        begin_gesture(&state_down, &angle_down, e, &on_start_down);
-        EventResult::ConsumeAndCapture
+        match prior_down {
+            Some(ref prior) => prior(e),
+            None => EventResult::Propagate,
+        }
     })
     .on_pointer_move(move |e: &PointerEvent| {
-        update_gesture(&state_move, &angle_move, e, snap, &on_change_move)
+        // While a rotate gesture is active, claim pointer_move for ourselves.
+        // When inactive, let the prior handler (e.g. a move gesture) drive.
+        if state_move.borrow().active {
+            update_gesture(&state_move, &angle_move, e, snap, &on_change_move)
+        } else {
+            match prior_move {
+                Some(ref prior) => prior(e),
+                None => EventResult::Propagate,
+            }
+        }
     })
-    .on_pointer_up(move |_: &PointerEvent| end_gesture(&state_up, &angle_up, &on_end_up))
+    .on_pointer_up(move |e: &PointerEvent| {
+        // If we were rotating, end it and return. Otherwise defer — rotate
+        // end logic is a no-op when no gesture was active, so there's no
+        // double-fire risk either way.
+        let was_active = state_up.borrow().active;
+        if was_active {
+            return end_gesture(&state_up, &angle_up, &on_end_up);
+        }
+        match prior_up {
+            Some(ref prior) => prior(e),
+            None => EventResult::Propagate,
+        }
+    })
+}
+
+/// Takes the three drag-relevant pointer handlers off the view so rotatable
+/// can chain them. Returns `(on_pointer_down, on_pointer_move, on_pointer_up)`.
+/// If the view has no handlers yet, all three are `None` — the callers fall
+/// back to `EventResult::Propagate`.
+fn take_pointer_handlers(
+    view: &mut View,
+) -> (
+    Option<Box<dyn Fn(&PointerEvent) -> EventResult>>,
+    Option<Box<dyn Fn(&PointerEvent) -> EventResult>>,
+    Option<Box<dyn Fn(&PointerEvent) -> EventResult>>,
+) {
+    match view.handlers_mut() {
+        Some(h) => (
+            h.on_pointer_down.take(),
+            h.on_pointer_move.take(),
+            h.on_pointer_up.take(),
+        ),
+        None => (None, None, None),
+    }
 }
 
 fn install_key_handler(
@@ -826,5 +878,86 @@ mod tests {
             .snap_on_shift();
         assert!(r.snap.step_rad.is_some());
         assert!(!r.snap.always);
+    }
+
+    // --- Handler composition ---------------------------------------------
+    //
+    // Rotatable captures prior pointer_down / _move / _up handlers so
+    // callers can layer a plain-drag gesture (e.g. drag-to-move on a
+    // canvas) on the same view. Alt+drag still rotates; everything else
+    // falls through to the prior handler.
+
+    use std::cell::Cell;
+    use lumina::api::events::Modifiers;
+
+    fn pd(button: u8, alt: bool) -> PointerEvent {
+        let mut e = PointerEvent::default();
+        e.button = button;
+        e.modifiers = Modifiers {
+            alt,
+            ..Modifiers::default()
+        };
+        e.buttons_down = if button == 0 { 1 } else { 0 };
+        e.view_width = 200.0;
+        e.view_height = 100.0;
+        e.local_x = 150.0;
+        e.local_y = 50.0;
+        e
+    }
+
+    #[test]
+    fn rotatable_forwards_plain_pointer_down_to_prior_handler() {
+        let prior_fired = Rc::new(Cell::new(0u32));
+        let fired = prior_fired.clone();
+        let content = View::new().on_pointer_down(move |_e: &PointerEvent| {
+            fired.set(fired.get() + 1);
+            EventResult::Consume
+        });
+
+        let angle = Signal::new(0.0_f32);
+        let wrapped = rotatable(content, angle).show_handle(false).build();
+        let handlers = wrapped.handlers().expect("rotatable installs handlers");
+        let on_down = handlers
+            .on_pointer_down
+            .as_ref()
+            .expect("rotatable installs on_pointer_down");
+
+        // Plain primary-button down: prior handler should fire, returning Consume.
+        let result = on_down(&pd(0, false));
+        assert_eq!(result, EventResult::Consume);
+        assert_eq!(prior_fired.get(), 1);
+    }
+
+    #[test]
+    fn rotatable_claims_alt_drag_without_forwarding() {
+        let prior_fired = Rc::new(Cell::new(0u32));
+        let fired = prior_fired.clone();
+        let content = View::new().on_pointer_down(move |_e: &PointerEvent| {
+            fired.set(fired.get() + 1);
+            EventResult::Consume
+        });
+
+        let angle = Signal::new(0.0_f32);
+        let wrapped = rotatable(content, angle).show_handle(false).build();
+        let handlers = wrapped.handlers().expect("rotatable installs handlers");
+        let on_down = handlers
+            .on_pointer_down
+            .as_ref()
+            .expect("rotatable installs on_pointer_down");
+
+        // Alt + primary-button: rotatable claims the gesture; prior does NOT fire.
+        let result = on_down(&pd(0, true));
+        assert_eq!(result, EventResult::ConsumeAndCapture);
+        assert_eq!(prior_fired.get(), 0);
+    }
+
+    #[test]
+    fn rotatable_without_prior_propagates_plain_pointer_down() {
+        let angle = Signal::new(0.0_f32);
+        // No on_pointer_down on content.
+        let wrapped = rotatable(View::new(), angle).show_handle(false).build();
+        let handlers = wrapped.handlers().expect("rotatable installs handlers");
+        let on_down = handlers.on_pointer_down.as_ref().unwrap();
+        assert_eq!(on_down(&pd(0, false)), EventResult::Propagate);
     }
 }
