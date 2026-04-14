@@ -89,6 +89,9 @@ pub struct ScrollViewBuilder {
     /// parent space instead of a fixed pixel height. The scroll view must be
     /// inside a flex container for this to take effect.
     fill: bool,
+    /// When true, the compositor renders scroll content to an offscreen texture
+    /// and caches it across frames. Opt-in per `.cache_content(true)`.
+    cache_content: bool,
 }
 
 impl ScrollViewBuilder {
@@ -112,6 +115,7 @@ impl ScrollViewBuilder {
             external_bounds: false,
             event_filter: None,
             fill: false,
+            cache_content: false,
         }
     }
 
@@ -223,6 +227,22 @@ impl ScrollViewBuilder {
     pub fn fill(mut self) -> Self {
         self.fill = true;
         self.external_bounds = true;
+        self
+    }
+
+    /// Enables offscreen-texture caching of the scroll viewport.
+    ///
+    /// When enabled, the compositor renders this scroll view's content to an
+    /// offscreen texture and blits it each frame, skipping per-quad regeneration
+    /// while nothing inside the viewport is animating or interacting. This is a
+    /// win for scroll views with heavy static content (long documents, large
+    /// forms) where re-rendering every frame is wasteful.
+    ///
+    /// Leave disabled (the default) for scroll views that mostly hold
+    /// interactive UI — hover/press/focus invalidate the cache anyway, so the
+    /// offscreen pass becomes pure overhead.
+    pub fn cache_content(mut self, enabled: bool) -> Self {
+        self.cache_content = enabled;
         self
     }
 
@@ -364,14 +384,17 @@ impl ScrollViewBuilder {
         //
         // Uses Overflow::Scroll so Taffy tracks content_size (enabling
         // auto-measured scroll bounds via content_size_by_key) and the
-        // compositor caches scroll content to an RTT for efficient blitting.
+        // compositor clips children + applies the scroll offset. RTT caching
+        // of the viewport is opt-in via `.cache_content(true)`.
         let fill = self.fill;
+        let cache_content = self.cache_content;
         let outer_style = match axis {
             ScrollAxis::Vertical => {
                 let mut s = Style::new()
                     .width_percent(100.0)
                     .min_width(0.0)
                     .overflow(Overflow::Scroll)
+                    .cache_scroll_content(cache_content)
                     .position(Position::Relative)
                     .align(AlignItems::Start);
                 if fill {
@@ -386,6 +409,7 @@ impl ScrollViewBuilder {
                     .height_percent(100.0)
                     .min_height(0.0)
                     .overflow(Overflow::Scroll)
+                    .cache_scroll_content(cache_content)
                     .position(Position::Relative)
                     .align(AlignItems::Start);
                 if fill {
@@ -398,6 +422,7 @@ impl ScrollViewBuilder {
             ScrollAxis::Both => {
                 let mut s = Style::new()
                     .overflow(Overflow::Scroll)
+                    .cache_scroll_content(cache_content)
                     .position(Position::Relative)
                     .align(AlignItems::Start);
                 if fill {
@@ -1094,6 +1119,13 @@ mod tests {
     fn scroll_view_no_scrollbar() {
         let content = View::new().text("No scrollbar");
         let view = scroll_view(content).show_scrollbar(false).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn scroll_view_cache_content_opt_in() {
+        let content = View::new().text("Cached content");
+        let view = scroll_view(content).cache_content(true).build();
         let _ = view.id();
     }
 }
