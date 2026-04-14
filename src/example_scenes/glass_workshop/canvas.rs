@@ -1,16 +1,22 @@
 //! Canvas pane.
 //!
 //! Lays out the 400×300 scene frame centered in the canvas pane, with the
-//! backdrop at the bottom and each element wrapped in `rotatable(...)`.
-//! Element rotation is applied by the `rotatable` wrapper via
-//! `View::rotate`; material/rotation both thread through the standard
-//! ViewTree → ClippedQuadGroup pipeline — the same path every widget uses.
+//! backdrop at the bottom and each element wrapped in `rotatable(...)` so
+//! keyboard, handle, and Alt+drag rotation all work. Plain-drag moves the
+//! element: pointer_down captures the offset between the pointer and the
+//! element's top-left, pointer_move writes the delta back to the element's
+//! position signals, pointer_up ends. Rotatable composes with these via
+//! its prior-handler chaining — Alt+drag rotates, plain drag moves.
 //!
-//! Clicking an element selects it (writes to [`WorkshopState::selected`]);
-//! clicking the canvas chrome around the scene clears selection. The
-//! selected element is outlined with the theme's focus-ring color.
+//! Clicking an element without dragging selects it (writes to
+//! [`WorkshopState::selected`]); clicking the canvas chrome clears
+//! selection. The selected element is outlined with the theme's focus-ring
+//! color.
 
-use lumina::{Color, Signal, Style, View};
+use std::cell::Cell;
+use std::rc::Rc;
+
+use lumina::{Color, EventResult, PointerEvent, Signal, Style, View};
 
 use crate::theme::ThemeContext;
 use crate::widgets::rotatable;
@@ -74,7 +80,7 @@ fn lens_view(
     let is_selected = selected_id == Some(spec.id);
     let base = View::new()
         .style(shape_style(&spec.transform, is_selected).with_material(spec.material.get()));
-    wrap_interactive(base, spec.id, spec.transform.angle.clone(), selected_signal)
+    wrap_interactive(base, spec.id, &spec.transform, selected_signal)
 }
 
 fn deco_view(
@@ -91,7 +97,7 @@ fn deco_view(
         }
     };
     let base = View::new().style(style);
-    wrap_interactive(base, spec.id, spec.transform.angle.clone(), selected_signal)
+    wrap_interactive(base, spec.id, &spec.transform, selected_signal)
 }
 
 /// Absolutely-positioned shape sized and radius'd to spec. Shape choice maps
@@ -126,23 +132,118 @@ fn solid(c: Color) -> Color {
     c.with_alpha(1.0)
 }
 
-/// Composes `on_click` for selection with `rotatable(content)`. Selection
-/// fires on pointer-release (so a drag-rotate via Alt+drag doesn't also
-/// trigger selection), and the outer click-consumption stops the canvas
-/// background from clearing selection on the same event.
+/// Threshold beyond which a pointer down+drag is treated as a move gesture
+/// rather than a click. Below this, pointer_up still produces a click (and
+/// the usual on_click selects). Matches the default drag-start slop most
+/// design tools use.
+const DRAG_SLOP_PX: f32 = 4.0;
+
+/// Composes plain-drag move, click-to-select, and rotate (via `rotatable`)
+/// on the same element view.
 ///
-/// `draggable()` (the lumina-ui D&D wrapper) is intentionally *not* in this
-/// stack — D&D source semantics don't fit canvas repositioning; a plain-drag
-/// move gesture composable with `rotatable`'s Alt+drag will ship in a later
-/// commit once `rotatable` exposes a body-drag composition hook. For now,
-/// position is edited via the inspector's number inputs.
+/// Pointer flow:
+/// - `on_pointer_down` (non-Alt): capture the `(pointer - element)` offset
+///   and mark the gesture pending. Doesn't select yet — that's deferred to
+///   `on_click` so a clean click still selects while a drag doesn't fire a
+///   spurious selection.
+/// - `on_pointer_move`: if pending and the pointer has moved past
+///   `DRAG_SLOP_PX`, mark the gesture active and start writing position.
+///   If already active, write the new position.
+/// - `on_pointer_up`: clear the gesture state.
+/// - `on_click`: fires only when pointer_up happens without a preceding
+///   drag, selecting the element.
+///
+/// `rotatable` wraps the result. Its body Alt+drag handler claims Alt+drag
+/// for rotation; non-Alt pointer events fall through to the handlers
+/// installed here.
 fn wrap_interactive(
     content: View,
     id: ElementId,
-    angle: Signal<f32>,
+    transform: &Transform,
     selected: &Signal<Option<ElementId>>,
 ) -> View {
+    let movable = install_move_handlers(content, transform);
+
+    // Selection fires on click (pointer-up-without-drag). A drag doesn't
+    // generate a click, so dragging won't reselect.
     let selected_on_click = selected.clone();
-    let clickable = content.on_click(move || selected_on_click.set(Some(id)));
-    rotatable(clickable, angle).build()
+    let clickable = movable.on_click(move || selected_on_click.set(Some(id)));
+
+    rotatable(clickable, transform.angle.clone()).build()
+}
+
+/// Move gesture state, per-element. Held in an Rc<Cell<...>> so the three
+/// closures share it and the surrounding rebuild doesn't clear it between
+/// events.
+#[derive(Clone, Copy, Default)]
+struct MoveGesture {
+    /// Pointer position at gesture start (window coordinates).
+    pointer_start: [f32; 2],
+    /// Element's top-left at gesture start (scene-frame coordinates).
+    element_start: [f32; 2],
+    /// Pointer-down seen, move not yet exceeded DRAG_SLOP_PX.
+    pending: bool,
+    /// Move gesture is live and writing position on every move.
+    active: bool,
+}
+
+fn install_move_handlers(view: View, transform: &Transform) -> View {
+    let gesture = Rc::new(Cell::new(MoveGesture::default()));
+    let x = transform.x.clone();
+    let y = transform.y.clone();
+
+    let g_down = gesture.clone();
+    let x_down = x.clone();
+    let y_down = y.clone();
+    let down = view.on_pointer_down(move |e: &PointerEvent| {
+        // Alt is rotatable's territory. Non-primary buttons we ignore.
+        if e.button != 0 || e.modifiers.alt {
+            return EventResult::Propagate;
+        }
+        g_down.set(MoveGesture {
+            pointer_start: [e.x, e.y],
+            element_start: [x_down.get_untracked(), y_down.get_untracked()],
+            pending: true,
+            active: false,
+        });
+        // ConsumeAndCapture so pointer_move/up are routed here even when
+        // the pointer leaves the element's bounds mid-drag.
+        EventResult::ConsumeAndCapture
+    });
+
+    let g_move = gesture.clone();
+    let x_move = x.clone();
+    let y_move = y.clone();
+    let with_move = down.on_pointer_move(move |e: &PointerEvent| {
+        let mut g = g_move.get();
+        if !g.pending && !g.active {
+            return EventResult::Propagate;
+        }
+        let dx = e.x - g.pointer_start[0];
+        let dy = e.y - g.pointer_start[1];
+        if g.pending && dx.hypot(dy) >= DRAG_SLOP_PX {
+            g.pending = false;
+            g.active = true;
+        }
+        if g.active {
+            x_move.set(g.element_start[0] + dx);
+            y_move.set(g.element_start[1] + dy);
+            g_move.set(g);
+            return EventResult::Consume;
+        }
+        g_move.set(g);
+        EventResult::Propagate
+    });
+
+    let g_up = gesture;
+    with_move.on_pointer_up(move |_: &PointerEvent| {
+        let was_active = g_up.get().active;
+        g_up.set(MoveGesture::default());
+        if was_active {
+            EventResult::Release
+        } else {
+            // No drag happened — on_click will fire next for selection.
+            EventResult::Propagate
+        }
+    })
 }
