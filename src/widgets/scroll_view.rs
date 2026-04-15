@@ -90,7 +90,10 @@ pub struct ScrollViewBuilder {
     /// inside a flex container for this to take effect.
     fill: bool,
     /// When true, the compositor renders scroll content to an offscreen texture
-    /// and caches it across frames. Opt-in per `.cache_content(true)`.
+    /// and caches it across frames. Defaults to `true` — widget-library scroll
+    /// views wrap small, clipped regions where RTT caching preserves correct
+    /// paint ordering across the scroll boundary. Callers wrapping large
+    /// dynamic surfaces can opt out with `.cache_content(false)`.
     cache_content: bool,
 }
 
@@ -115,7 +118,7 @@ impl ScrollViewBuilder {
             external_bounds: false,
             event_filter: None,
             fill: false,
-            cache_content: false,
+            cache_content: true,
         }
     }
 
@@ -230,17 +233,16 @@ impl ScrollViewBuilder {
         self
     }
 
-    /// Enables offscreen-texture caching of the scroll viewport.
+    /// Toggles offscreen-texture caching of the scroll viewport.
     ///
-    /// When enabled, the compositor renders this scroll view's content to an
-    /// offscreen texture and blits it each frame, skipping per-quad regeneration
-    /// while nothing inside the viewport is animating or interacting. This is a
-    /// win for scroll views with heavy static content (long documents, large
-    /// forms) where re-rendering every frame is wasteful.
+    /// When enabled (the default), the compositor renders this scroll view's
+    /// content to an offscreen texture and blits it each frame. This isolates
+    /// the scroll subtree's paint order from surrounding UI and keeps clipped
+    /// regions clean across the scroll boundary.
     ///
-    /// Leave disabled (the default) for scroll views that mostly hold
-    /// interactive UI — hover/press/focus invalidate the cache anyway, so the
-    /// offscreen pass becomes pure overhead.
+    /// Pass `false` to render directly into the main scene — appropriate for
+    /// scroll views wrapping large dynamic surfaces (e.g. a whole app shell)
+    /// where the per-frame offscreen pass is pure overhead.
     pub fn cache_content(mut self, enabled: bool) -> Self {
         self.cache_content = enabled;
         self
