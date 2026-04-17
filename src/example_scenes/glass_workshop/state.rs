@@ -8,6 +8,9 @@
 //! reduced bag — so every preset and every future field is reachable
 //! (see the rationale in `docs/GLASS_WORKSHOP_PLAN.md`).
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use lumina::backend::materials::Material;
 use lumina::{Color, Signal};
 
@@ -167,6 +170,23 @@ impl Element {
     }
 }
 
+/// In-flight canvas drag-to-move gesture. Only one element can be dragged
+/// at a time, so a single slot on [`WorkshopState`] is enough. Held in an
+/// [`Rc<Cell<...>>`] because the canvas rebuilds on every transform-signal
+/// write (drag writes x/y on each move), which would otherwise destroy
+/// gesture state created inside the build closure.
+#[derive(Clone, Copy, Default)]
+pub struct MoveGesture {
+    /// Pointer position at gesture start (window coordinates).
+    pub pointer_start: [f32; 2],
+    /// Element's top-left at gesture start (scene-frame coordinates).
+    pub element_start: [f32; 2],
+    /// Pointer-down seen, move not yet exceeded the drag-slop threshold.
+    pub pending: bool,
+    /// Move gesture is live and writing position on every move.
+    pub active: bool,
+}
+
 /// Top-level workshop state. Every signal is a live binding shared between
 /// the canvas (read) and the inspector / gesture handlers (write).
 #[derive(Clone)]
@@ -186,6 +206,10 @@ pub struct WorkshopState {
     /// lives at workshop-state scope because only one inspector is visible
     /// at a time (only one shape dropdown is ever open).
     pub inspector_shape_open: Signal<bool>,
+    /// Active drag-to-move gesture. Persistent across canvas rebuilds —
+    /// pointer_move writes transform signals, which rebuilds the canvas,
+    /// which would reset a build-local gesture Rc mid-drag.
+    pub drag: Rc<Cell<MoveGesture>>,
 }
 
 impl WorkshopState {
@@ -240,6 +264,7 @@ impl WorkshopState {
             backdrop: Signal::new(BackdropPattern::Checkerboard { cell: 20.0 }),
             split_ratio: Signal::new(0.70),
             inspector_shape_open: Signal::new(false),
+            drag: Rc::new(Cell::new(MoveGesture::default())),
         }
     }
 }

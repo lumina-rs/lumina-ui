@@ -23,8 +23,8 @@ use crate::widgets::rotatable;
 
 use super::backdrop::backdrop_view;
 use super::state::{
-    DecoSpec, Element, ElementId, Fill, LensShape, LensSpec, Transform, WorkshopState, SCENE_H,
-    SCENE_W,
+    DecoSpec, Element, ElementId, Fill, LensShape, LensSpec, MoveGesture, Transform, WorkshopState,
+    SCENE_H, SCENE_W,
 };
 
 /// Builds the canvas pane: a fill-the-pane wrapper that centers a fixed-size
@@ -42,7 +42,7 @@ pub fn canvas(state: &WorkshopState) -> View {
     let mut scene_children: Vec<View> = Vec::with_capacity(elements.len() + 1);
     scene_children.push(backdrop_view(backdrop, SCENE_W, SCENE_H));
     for el in &elements {
-        scene_children.push(element_view(el, selected, &state.selected));
+        scene_children.push(element_view(el, selected, &state.selected, &state.drag));
     }
 
     let scene_frame = View::new()
@@ -65,10 +65,11 @@ fn element_view(
     element: &Element,
     selected_id: Option<ElementId>,
     selected_signal: &Signal<Option<ElementId>>,
+    drag: &Rc<Cell<MoveGesture>>,
 ) -> View {
     match element {
-        Element::Lens(spec) => lens_view(spec, selected_id, selected_signal),
-        Element::Decoration(spec) => deco_view(spec, selected_id, selected_signal),
+        Element::Lens(spec) => lens_view(spec, selected_id, selected_signal, drag),
+        Element::Decoration(spec) => deco_view(spec, selected_id, selected_signal, drag),
     }
 }
 
@@ -76,20 +77,24 @@ fn lens_view(
     spec: &LensSpec,
     selected_id: Option<ElementId>,
     selected_signal: &Signal<Option<ElementId>>,
+    drag: &Rc<Cell<MoveGesture>>,
 ) -> View {
     let is_selected = selected_id == Some(spec.id);
+    let z = spec.z.get();
     let base = View::new()
-        .style(shape_style(&spec.transform, is_selected).with_material(spec.material.get()));
-    wrap_interactive(base, spec.id, &spec.transform, selected_signal)
+        .style(shape_style(&spec.transform, z, is_selected).with_material(spec.material.get()));
+    wrap_interactive(base, spec.id, &spec.transform, selected_signal, drag)
 }
 
 fn deco_view(
     spec: &DecoSpec,
     selected_id: Option<ElementId>,
     selected_signal: &Signal<Option<ElementId>>,
+    drag: &Rc<Cell<MoveGesture>>,
 ) -> View {
     let is_selected = selected_id == Some(spec.id);
-    let style = shape_style(&spec.transform, is_selected);
+    let z = spec.z.get();
+    let style = shape_style(&spec.transform, z, is_selected);
     let style = match spec.fill.get() {
         Fill::Solid(color) => style.background(color),
         Fill::Gradient { start, end, angle_rad } => {
@@ -97,7 +102,7 @@ fn deco_view(
         }
     };
     let base = View::new().style(style);
-    wrap_interactive(base, spec.id, &spec.transform, selected_signal)
+    wrap_interactive(base, spec.id, &spec.transform, selected_signal, drag)
 }
 
 /// Absolutely-positioned shape sized and radius'd to spec. Shape choice maps
@@ -105,13 +110,14 @@ fn deco_view(
 /// `corner_radius` for rounded-rect vs. sharp-rect. When `selected`, the
 /// style gains a 2px focus-ring border — theme-colored so the indicator
 /// reads under any palette.
-fn shape_style(transform: &Transform, selected: bool) -> Style {
+fn shape_style(transform: &Transform, z: f32, selected: bool) -> Style {
     let s = Style::new()
         .absolute()
         .left(transform.x.get())
         .top(transform.y.get())
         .size(transform.w.get(), transform.h.get())
-        .corner_radius(transform.corner_radius.get());
+        .corner_radius(transform.corner_radius.get())
+        .z_index(z);
     let s = match transform.shape.get() {
         LensShape::Rect => s,
         LensShape::Ellipse => s.ellipse(),
@@ -161,8 +167,9 @@ fn wrap_interactive(
     id: ElementId,
     transform: &Transform,
     selected: &Signal<Option<ElementId>>,
+    drag: &Rc<Cell<MoveGesture>>,
 ) -> View {
-    let movable = install_move_handlers(content, transform);
+    let movable = install_move_handlers(content, transform, drag);
 
     // Selection fires on click (pointer-up-without-drag). A drag doesn't
     // generate a click, so dragging won't reselect.
@@ -172,27 +179,15 @@ fn wrap_interactive(
     rotatable(clickable, transform.angle.clone()).build()
 }
 
-/// Move gesture state, per-element. Held in an Rc<Cell<...>> so the three
-/// closures share it and the surrounding rebuild doesn't clear it between
-/// events.
-#[derive(Clone, Copy, Default)]
-struct MoveGesture {
-    /// Pointer position at gesture start (window coordinates).
-    pointer_start: [f32; 2],
-    /// Element's top-left at gesture start (scene-frame coordinates).
-    element_start: [f32; 2],
-    /// Pointer-down seen, move not yet exceeded DRAG_SLOP_PX.
-    pending: bool,
-    /// Move gesture is live and writing position on every move.
-    active: bool,
-}
-
-fn install_move_handlers(view: View, transform: &Transform) -> View {
-    let gesture = Rc::new(Cell::new(MoveGesture::default()));
+/// Wires pointer_down/move/up to the persistent [`MoveGesture`] on
+/// [`WorkshopState`]. The gesture Rc must outlive a canvas rebuild, because
+/// pointer_move writes x/y signals, which the canvas subscribes to, which
+/// rebuilds the whole pane — a rebuild-local Rc would be reset mid-drag.
+fn install_move_handlers(view: View, transform: &Transform, drag: &Rc<Cell<MoveGesture>>) -> View {
     let x = transform.x.clone();
     let y = transform.y.clone();
 
-    let g_down = gesture.clone();
+    let g_down = drag.clone();
     let x_down = x.clone();
     let y_down = y.clone();
     let down = view.on_pointer_down(move |e: &PointerEvent| {
@@ -211,7 +206,7 @@ fn install_move_handlers(view: View, transform: &Transform) -> View {
         EventResult::ConsumeAndCapture
     });
 
-    let g_move = gesture.clone();
+    let g_move = drag.clone();
     let x_move = x.clone();
     let y_move = y.clone();
     let with_move = down.on_pointer_move(move |e: &PointerEvent| {
@@ -235,15 +230,12 @@ fn install_move_handlers(view: View, transform: &Transform) -> View {
         EventResult::Propagate
     });
 
-    let g_up = gesture;
+    let g_up = drag.clone();
     with_move.on_pointer_up(move |_: &PointerEvent| {
-        let was_active = g_up.get().active;
         g_up.set(MoveGesture::default());
-        if was_active {
-            EventResult::Release
-        } else {
-            // No drag happened — on_click will fire next for selection.
-            EventResult::Propagate
-        }
+        // Always Release — pointer_down captured, so the only way out is an
+        // explicit release. `on_click` still fires via Lumina's click
+        // synthesis when the pointer didn't move past the drag threshold.
+        EventResult::Release
     })
 }
