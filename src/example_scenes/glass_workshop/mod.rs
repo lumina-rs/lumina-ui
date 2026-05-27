@@ -16,6 +16,7 @@
 mod backdrop;
 mod canvas;
 mod inspector;
+mod shape_labels;
 mod state;
 
 pub use state::{

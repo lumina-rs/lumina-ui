@@ -14,7 +14,7 @@ use std::rc::Rc;
 use lumina::backend::materials::Material;
 use lumina::{Color, Signal};
 
-use crate::widgets::NumberInputState;
+use crate::widgets::{Hsv, NumberInputState, ScrollController};
 
 /// Scene frame width. Matches the `clipped_backdrop_nested_two_panels`
 /// golden so the workshop opens to the regression canary exactly.
@@ -206,10 +206,50 @@ pub struct WorkshopState {
     /// lives at workshop-state scope because only one inspector is visible
     /// at a time (only one shape dropdown is ever open).
     pub inspector_shape_open: Signal<bool>,
+    /// Open state for the Displacement tab's shape dropdown. Same rationale
+    /// as [`Self::inspector_shape_open`] — one selectable shape field visible
+    /// at a time, so a single slot here survives inspector rebuilds without
+    /// resetting mid-click.
+    pub inspector_displacement_shape_open: Signal<bool>,
+    /// Open state for the Composite tab's algorithm dropdown.
+    pub inspector_algorithm_open: Signal<bool>,
+    /// Which inspector tab is active: 0 = Transform, 1 = Composite,
+    /// 2 = Displacement. The tab switcher renders this as a horizontal
+    /// `tabs()` bar and the inspector body matches on its value. Persistent
+    /// across inspector rebuilds so switching tabs while dragging (etc.)
+    /// doesn't reset to Transform.
+    pub active_tab: Signal<usize>,
     /// Active drag-to-move gesture. Persistent across canvas rebuilds —
     /// pointer_move writes transform signals, which rebuilds the canvas,
     /// which would reset a build-local gesture Rc mid-drag.
     pub drag: Rc<Cell<MoveGesture>>,
+    /// Scroll controller for the inspector pane. The Composite +
+    /// Displacement tabs host content (3 color pickers, several sliders,
+    /// shape-dependent fields) that overruns one viewport at the default
+    /// 720px window height — a `scroll_view(...).fill().controller(...)`
+    /// in the inspector pane consumes this. Bounds are auto-measured each
+    /// frame by `update_bounds(tree)` in an `after_layout` callback wired
+    /// up in `examples/glass_workshop.rs`; physics tick by the same.
+    /// `ScrollController` clones share the underlying signal state, so
+    /// taking `&state.inspector_scroll` here and `state.clone()` into the
+    /// binary's callbacks all read/write the same scroll position.
+    pub inspector_scroll: ScrollController,
+    /// Persistent HSV signals for the three Composite-tab color pickers.
+    /// `color_picker(...).signal(sig)` is what wires the picker's pointer
+    /// handlers — without a persistent signal the picker renders static
+    /// (no targeting circle, no drag). They're seeded from the selected
+    /// element's material on selection change (see [`Self::seeded_for`]).
+    pub inspector_tint_hsv: Signal<Hsv>,
+    /// HSV signal for the glass-fill color picker. See [`Self::inspector_tint_hsv`].
+    pub inspector_glass_fill_hsv: Signal<Hsv>,
+    /// HSV signal for the glass-tint overlay color picker.
+    pub inspector_glass_tint_hsv: Signal<Hsv>,
+    /// Element whose colors most recently seeded the three HSV signals.
+    /// Used by the inspector to detect selection changes and reseed once
+    /// per change (not every rebuild — reseeding mid-drag would round-trip
+    /// the just-written Color through `Hsv::from_color`, which is lossy at
+    /// `s=0` and `v=0` and would snap the picker indicator).
+    pub inspector_seeded_for: Rc<Cell<Option<ElementId>>>,
 }
 
 impl WorkshopState {
@@ -262,9 +302,30 @@ impl WorkshopState {
             elements: Signal::new(elements),
             selected: Signal::new(None),
             backdrop: Signal::new(BackdropPattern::Checkerboard { cell: 20.0 }),
-            split_ratio: Signal::new(0.70),
+            // 0.62 gives the inspector ~420px at the default 1100px window
+            // width — enough headroom for the three tab labels to fit
+            // without truncation. A scrollable tab bar is deferred; later
+            // commits that add Lighting/Surface/Shape/Noise/Adaptive/
+            // Advanced sections will need one, but three tabs fit cleanly
+            // at this ratio.
+            split_ratio: Signal::new(0.62),
             inspector_shape_open: Signal::new(false),
+            inspector_displacement_shape_open: Signal::new(false),
+            inspector_algorithm_open: Signal::new(false),
+            active_tab: Signal::new(0),
             drag: Rc::new(Cell::new(MoveGesture::default())),
+            // Zero initial bounds — `update_bounds(tree)` in the binary's
+            // after_layout fills in actual viewport/content sizes on the
+            // first frame. `key_prefix("inspector")` namespaces the keyed
+            // scroll-content/viewport nodes so the binary can apply
+            // `set_scroll_offset_by_key("inspector-scroll-content", ...)`.
+            inspector_scroll: ScrollController::new(0.0, 0.0).key_prefix("inspector"),
+            // HSV signals start at black; inspector::reseed_color_pickers
+            // sets real values on first selection.
+            inspector_tint_hsv: Signal::new(Hsv::from_color(Color::BLACK)),
+            inspector_glass_fill_hsv: Signal::new(Hsv::from_color(Color::BLACK)),
+            inspector_glass_tint_hsv: Signal::new(Hsv::from_color(Color::BLACK)),
+            inspector_seeded_for: Rc::new(Cell::new(None)),
         }
     }
 }

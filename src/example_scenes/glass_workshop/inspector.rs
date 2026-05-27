@@ -1,25 +1,43 @@
 //! Inspector pane.
 //!
-//! Renders the Transform section for the currently-selected element.
-//! Number inputs bind directly to the element's [`Transform`]'s
-//! [`NumberInputState`]s — no translation layer — so edits immediately
-//! update the canvas. Rotation is stored as `Signal<f32>` in radians; the
-//! inspector shows it in degrees through a per-build [`NumberInputState`]
-//! that commits back into radians on change.
+//! Tabbed property editor for the selected element. Three tabs land in
+//! this commit: Transform (position/size/rotation/shape), Composite
+//! (backdrop blur + color composition), Displacement (UV refraction).
+//! Later commits append Lighting, Surface Effect, Shape Styling, Noise,
+//! Adaptive Vibrancy, and Advanced per `docs/GLASS_WORKSHOP_PLAN.md`.
 //!
-//! Remaining inspector tabs (Composite, Displacement, Lighting, Surface
-//! Effect, Shape Styling, Noise, Adaptive Vibrancy, Advanced) ship in
-//! commits 3–5 — see `docs/GLASS_WORKSHOP_PLAN.md`.
+//! # Data flow
+//!
+//! `LensSpec::material` is `Signal<Material>` — authoritative for what the
+//! canvas renders. Inspector widgets read backdrop fields via
+//! [`BackdropConfig::from_material`] each rebuild and write back via
+//! [`update_backdrop`], which rehydrates the config, mutates one field,
+//! and re-applies it through `Material::backdrop_blur`. Non-backdrop
+//! fields (specular, inset, shadow, border) are preserved because
+//! `backdrop_blur` only touches its own subset of the underlying
+//! `QuadMaterial`.
+//!
+//! # NumberInputState lifecycle
+//!
+//! Number inputs in Composite/Displacement are created per rebuild,
+//! seeded from the current `BackdropConfig` value. External writes to
+//! the material signal (preset buttons in commit 6) will reseed them —
+//! that's the intended UX. Only direct user edits produce mid-edit state
+//! we care about preserving, and those commit before rebuilding.
 
 use std::f32::consts::PI;
 
-use lumina::{Signal, Style, View};
+use lumina::{
+    backend::materials::Material, BackdropConfig, BlurAlgorithm, Color, DisplacementShape, Signal,
+    Style, View,
+};
 
 use crate::layout::{hstack, label, section, vstack};
 use crate::theme::ThemeContext;
-use crate::widgets::{number_input, select, NumberInputState};
+use crate::widgets::{color_picker, number_input, scroll_view, select, tabs, Hsv, NumberInputState};
 
-use super::state::{Element, ElementId, LensShape, Transform, WorkshopState};
+use super::shape_labels;
+use super::state::{Element, ElementId, LensShape, LensSpec, Transform, WorkshopState};
 
 /// Builds the inspector pane. Widgets pick up SVG chrome icons from the
 /// ambient [`ThemeContext`] — the app installs them via
@@ -34,14 +52,46 @@ pub fn inspector(state: &WorkshopState) -> View {
     let elements = state.elements.get();
     let selected_element = selected.and_then(|id| find_element(&elements, id));
 
+    // Reseed the persistent picker HSV signals when the selected element
+    // changes. Reseeding every rebuild would round-trip the just-written
+    // color through `Hsv::from_color` mid-drag, which is lossy at `s=0`
+    // (gray, hue undefined) and would snap the picker indicator. Once per
+    // selection is enough — within a single element, the user's hue choice
+    // survives drags because the picker writes Hsv → Color, never Color
+    // → Hsv during the gesture.
+    if let Some(element) = selected_element.as_ref() {
+        reseed_color_pickers_if_changed(state, element);
+    }
+
     let body = match selected_element {
-        Some(element) => element_inspector(&element, &state.inspector_shape_open),
+        Some(element) => element_inspector(&element, state),
         None => empty_inspector(),
     };
 
+    // `scroll_view(body).fill().controller(...)` so the inspector pane is
+    // scrollable when content overruns one viewport (which it does as soon
+    // as the Composite tab opens — three color pickers + sliders add up to
+    // ~900px). `.fill()` flex-grows the viewport to the pane's height
+    // rather than the scroll_view's hard-coded 300px default, and reports
+    // `external_bounds` so the binary's `after_layout` callback feeds back
+    // measured content/viewport sizes via `update_bounds(tree)`.
+    //
+    // The outer View owns the pane's surface paint + padding; the
+    // scroll_view owns overflow.
+    let scrollable = scroll_view(body)
+        .fill()
+        .controller(&state.inspector_scroll)
+        .build();
+
     View::new()
-        .style(Style::new().fill().background(colors.surface).padding(spacing.lg))
-        .child(body)
+        .style(
+            Style::new()
+                .fill()
+                .column()
+                .background(colors.surface)
+                .padding(spacing.lg),
+        )
+        .child(scrollable)
 }
 
 fn empty_inspector() -> View {
@@ -59,7 +109,7 @@ fn empty_inspector() -> View {
     .build()
 }
 
-fn element_inspector(element: &Element, shape_open: &Signal<bool>) -> View {
+fn element_inspector(element: &Element, state: &WorkshopState) -> View {
     let theme = ThemeContext::current_theme();
     let spacing = theme.spacing();
 
@@ -68,11 +118,21 @@ fn element_inspector(element: &Element, shape_open: &Signal<bool>) -> View {
         .color(theme.colors().text)
         .build();
 
-    let transform_section = transform_tab(element.transform(), shape_open);
+    let tab_bar = tabs(&["Transform", "Composite", "Displacement"], &state.active_tab).build();
 
-    vstack([header, transform_section])
-        .gap(spacing.lg)
-        .build()
+    let body = match state.active_tab.get() {
+        1 => match element {
+            Element::Lens(lens) => composite_tab(lens, state),
+            Element::Decoration(_) => decorations_no_glass("Composite"),
+        },
+        2 => match element {
+            Element::Lens(lens) => displacement_tab(lens, state),
+            Element::Decoration(_) => decorations_no_glass("Displacement"),
+        },
+        _ => transform_tab(element.transform(), &state.inspector_shape_open),
+    };
+
+    vstack([header, tab_bar, body]).gap(spacing.lg).build()
 }
 
 fn element_header(element: &Element) -> String {
@@ -82,6 +142,24 @@ fn element_header(element: &Element) -> String {
         Element::Decoration(_) => format!("Decoration #{id}"),
     }
 }
+
+fn decorations_no_glass(tab_name: &str) -> View {
+    let theme = ThemeContext::current_theme();
+    // `.wrap(None)` so the sentence wraps at the pane edge instead of
+    // bleeding horizontally. Lumina labels are single-line by default; any
+    // body-style text inside a constrained pane needs this explicitly.
+    label(format!(
+        "{tab_name} applies to lens elements only. Decorations render as solid or gradient fills."
+    ))
+    .font_size(13.0)
+    .color(theme.colors().text_secondary)
+    .wrap(None)
+    .build()
+}
+
+// =============================================================================
+// Transform tab
+// =============================================================================
 
 /// Transform section: position, size, corner radius, rotation (in degrees),
 /// and shape.
@@ -93,22 +171,16 @@ fn transform_tab(transform: &Transform, shape_open: &Signal<bool>) -> View {
     let size_row = number_row("Size", [("W", &transform.w), ("H", &transform.h)]);
     let radius_row = vstack([
         caption("Corner radius"),
-        scalar_number_input(&transform.corner_radius, "corner-radius", 0.0, 500.0),
+        scalar_number_input(&transform.corner_radius, "corner-radius", 0.0, 500.0, 1),
     ])
     .gap(spacing.xs)
     .build();
-    let rotation_row = vstack([
-        caption("Rotation (deg)"),
-        rotation_input(&transform.angle),
-    ])
-    .gap(spacing.xs)
-    .build();
-    let shape_row = vstack([
-        caption("Shape"),
-        shape_select(&transform.shape, shape_open),
-    ])
-    .gap(spacing.xs)
-    .build();
+    let rotation_row = vstack([caption("Rotation (deg)"), rotation_input(&transform.angle)])
+        .gap(spacing.xs)
+        .build();
+    let shape_row = vstack([caption("Shape"), shape_select(&transform.shape, shape_open)])
+        .gap(spacing.xs)
+        .build();
 
     vstack([
         section("Transform").build(),
@@ -131,13 +203,13 @@ fn number_row(section_label: &str, fields: [(&str, &NumberInputState); 2]) -> Vi
     let [(a_label, a_state), (b_label, b_state)] = fields;
     let a = vstack([
         caption(a_label),
-        scalar_number_input(a_state, a_label, f32::NEG_INFINITY, f32::INFINITY),
+        scalar_number_input(a_state, a_label, f32::NEG_INFINITY, f32::INFINITY, 1),
     ])
     .gap(spacing.xs)
     .build();
     let b = vstack([
         caption(b_label),
-        scalar_number_input(b_state, b_label, f32::NEG_INFINITY, f32::INFINITY),
+        scalar_number_input(b_state, b_label, f32::NEG_INFINITY, f32::INFINITY, 1),
     ])
     .gap(spacing.xs)
     .build();
@@ -150,15 +222,21 @@ fn number_row(section_label: &str, fields: [(&str, &NumberInputState); 2]) -> Vi
     .build()
 }
 
-/// Shared configuration for Transform number inputs: compact width, 1-decimal
-/// precision. Stepper chevrons pick up SVG icons from the ambient theme.
-/// Key is stable across rebuilds so pointer capture on the steppers
-/// persists mid-click.
-fn scalar_number_input(state: &NumberInputState, label: &str, min: f32, max: f32) -> View {
+/// Shared configuration for Transform number inputs: compact width,
+/// configurable precision. Stepper chevrons pick up SVG icons from the
+/// ambient theme. Key is stable across rebuilds so pointer capture on the
+/// steppers persists mid-click.
+fn scalar_number_input(
+    state: &NumberInputState,
+    label: &str,
+    min: f32,
+    max: f32,
+    precision: usize,
+) -> View {
     number_input(state)
         .key(&format!("tx-{}-{:p}", label, state))
         .range(min, max)
-        .precision(1)
+        .precision(precision)
         .width(FIELD_WIDTH)
         .build()
 }
@@ -192,9 +270,6 @@ fn shape_select(shape: &Signal<LensShape>, open: &Signal<bool>) -> View {
     };
     let selected_idx = Signal::new(Some(current_idx));
 
-    // Mirror `selected_idx` back into `shape` via one-shot observation. The
-    // inspector rebuilds on `shape.get()`, so we recreate the signal fresh
-    // each build; on_change handles the write-back without an Effect.
     let shape_write = shape.clone();
     select(OPTIONS, &selected_idx)
         .open_signal(open)
@@ -207,12 +282,480 @@ fn shape_select(shape: &Signal<LensShape>, open: &Signal<bool>) -> View {
         .build()
 }
 
+// =============================================================================
+// Composite tab
+// =============================================================================
+
+/// Backdrop blur + color composition controls. All fields mutate the
+/// shared `Signal<Material>` via [`update_backdrop`], which round-trips
+/// the BackdropConfig through `from_material` + `backdrop_blur`.
+fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
+    let theme = ThemeContext::current_theme();
+    let spacing = theme.spacing();
+
+    let cfg = read_backdrop(&lens.material);
+    let mat = &lens.material;
+
+    // Each field's `step` sized to cover its range in ~20–50 stepper clicks.
+    // A default step of 1.0 clamps normalized fields (downsample, vibrancy,
+    // brightness) to an endpoint on a single button press.
+    let blur = backdrop_f32_field(
+        "Blur radius",
+        &cfg,
+        mat,
+        0.0,
+        100.0,
+        1.0,
+        1,
+        |c| c.blur_radius,
+        |c, v| c.blur_radius = v,
+    );
+    let downsample = backdrop_f32_field(
+        "Downsample",
+        &cfg,
+        mat,
+        0.125,
+        1.0,
+        0.05,
+        3,
+        |c| c.downsample_factor,
+        |c, v| c.downsample_factor = v,
+    );
+    let algorithm_row = vstack([
+        caption("Blur algorithm"),
+        algorithm_select(&cfg, mat, &state.inspector_algorithm_open),
+    ])
+    .gap(spacing.xs)
+    .build();
+    let vibrancy = backdrop_f32_field(
+        "Vibrancy",
+        &cfg,
+        mat,
+        0.0,
+        2.0,
+        0.05,
+        2,
+        |c| c.vibrancy,
+        |c, v| c.vibrancy = v,
+    );
+    let brightness = backdrop_f32_field(
+        "Brightness",
+        &cfg,
+        mat,
+        -1.0,
+        1.0,
+        0.05,
+        2,
+        |c| c.brightness,
+        |c, v| c.brightness = v,
+    );
+
+    let tint = backdrop_color_field(
+        "Tint (effect-intensity)",
+        "Applied during compositing. Drives blur-vibrancy strength.",
+        &cfg,
+        mat,
+        &state.inspector_tint_hsv,
+        |c| c.tint,
+        |c, v| c.tint = v,
+    );
+    let glass_fill = backdrop_color_field(
+        "Glass fill",
+        "Semi-opaque base blended over blur before processing.",
+        &cfg,
+        mat,
+        &state.inspector_glass_fill_hsv,
+        |c| c.glass_fill_color,
+        |c, v| c.glass_fill_color = v,
+    );
+    let glass_tint = backdrop_color_field(
+        "Glass tint (overlay)",
+        "User-facing tint overlaid after all processing — like Apple's .tint(.blue).",
+        &cfg,
+        mat,
+        &state.inspector_glass_tint_hsv,
+        |c| c.glass_tint_color,
+        |c, v| c.glass_tint_color = v,
+    );
+
+    vstack([
+        section("Composite").build(),
+        blur,
+        downsample,
+        algorithm_row,
+        vibrancy,
+        brightness,
+        tint,
+        glass_fill,
+        glass_tint,
+    ])
+    .gap(spacing.md)
+    .build()
+}
+
+/// Dropdown for the three `BlurAlgorithm` variants. Kawase = 0, Gaussian = 1,
+/// DualFilter = 2 — the `#[repr(u32)]` discriminants pin the order so the
+/// index here is the same as the one encoded into QuadMaterial.
+fn algorithm_select(
+    cfg: &BackdropConfig,
+    sig: &Signal<Material>,
+    open: &Signal<bool>,
+) -> View {
+    const LABELS: &[&str] = &["Kawase (fast)", "Gaussian (quality)", "Dual-filter (wide)"];
+    let current = match cfg.algorithm {
+        BlurAlgorithm::Kawase => 0,
+        BlurAlgorithm::Gaussian => 1,
+        BlurAlgorithm::DualFilter => 2,
+    };
+    let selected_idx = Signal::new(Some(current));
+
+    let sig = sig.clone();
+    select(LABELS, &selected_idx)
+        .open_signal(open)
+        .on_change(move |idx, _label| {
+            let algo = match idx {
+                1 => BlurAlgorithm::Gaussian,
+                2 => BlurAlgorithm::DualFilter,
+                _ => BlurAlgorithm::Kawase,
+            };
+            update_backdrop(&sig, |c| c.algorithm = algo);
+        })
+        .build()
+}
+
+// =============================================================================
+// Displacement tab
+// =============================================================================
+
+/// UV displacement — the lens refraction knobs. Shape chooses which
+/// displacement math the shader runs; strength / edge / ior take on
+/// shape-dependent meanings per the table in `shape_labels.rs`.
+fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
+    let theme = ThemeContext::current_theme();
+    let spacing = theme.spacing();
+
+    let cfg = read_backdrop(&lens.material);
+    let mat = &lens.material;
+    let shape = shape_labels::from_index(cfg.displacement_shape as usize);
+
+    let shape_row = vstack([
+        caption("Shape"),
+        displacement_shape_select(shape, mat, &state.inspector_displacement_shape_open),
+    ])
+    .gap(spacing.xs)
+    .build();
+
+    let corner_smoothing_row = backdrop_f32_field(
+        "Corner smoothing (SDF)",
+        &cfg,
+        mat,
+        0.0,
+        1.0,
+        0.05,
+        2,
+        |c| c.corner_smoothing,
+        |c, v| c.corner_smoothing = v,
+    );
+
+    // `.wrap(None)` on all body paragraphs in this file — see the note on
+    // `decorations_no_glass` above.
+    let shape_specific = if shape_labels::displacement_visible(shape) {
+        let strength = backdrop_f32_field(
+            shape_labels::strength_label(shape),
+            &cfg,
+            mat,
+            strength_min(shape),
+            strength_max(shape),
+            strength_step(shape),
+            3,
+            |c| c.displacement_strength,
+            |c, v| c.displacement_strength = v,
+        );
+        let ior = backdrop_f32_field(
+            shape_labels::ior_label(shape),
+            &cfg,
+            mat,
+            ior_min(shape),
+            ior_max(shape),
+            ior_step(shape),
+            3,
+            |c| c.displacement_ior,
+            |c, v| c.displacement_ior = v,
+        );
+        let edge = if shape_labels::edge_enabled(shape) {
+            backdrop_f32_field(
+                "Edge refraction",
+                &cfg,
+                mat,
+                0.0,
+                1.0,
+                0.02,
+                3,
+                |c| c.displacement_edge_strength,
+                |c, v| c.displacement_edge_strength = v,
+            )
+        } else {
+            disabled_note("Edge refraction", "Only applies to lens shapes.")
+        };
+        vstack([strength, ior, edge]).gap(spacing.md).build()
+    } else {
+        label("No displacement — pick a shape above to enable refraction.")
+            .font_size(13.0)
+            .color(theme.colors().text_secondary)
+            .wrap(None)
+            .build()
+    };
+
+    vstack([
+        section("Displacement").build(),
+        shape_row,
+        corner_smoothing_row,
+        shape_specific,
+    ])
+    .gap(spacing.md)
+    .build()
+}
+
+fn displacement_shape_select(
+    current: DisplacementShape,
+    sig: &Signal<Material>,
+    open: &Signal<bool>,
+) -> View {
+    let current_idx = shape_labels::to_index(current);
+    let selected_idx = Signal::new(Some(current_idx));
+
+    let sig = sig.clone();
+    select(&shape_labels::ALL_LABELS, &selected_idx)
+        .open_signal(open)
+        .on_change(move |idx, _label| {
+            let new_shape = shape_labels::from_index(idx);
+            update_backdrop(&sig, |c| c.displacement_shape = new_shape as u32);
+        })
+        .build()
+}
+
+/// Rendered in place of the edge-refraction field when the active shape
+/// ignores it (Ripple / HeatHaze / Swirl). Keeps the layout stable so
+/// switching shapes doesn't shuffle the tab height.
+fn disabled_note(title: &str, body: &str) -> View {
+    let theme = ThemeContext::current_theme();
+    let colors = theme.colors();
+    let spacing = theme.spacing();
+    vstack([
+        caption(title),
+        label(body)
+            .font_size(12.0)
+            .color(colors.text_tertiary)
+            .wrap(None)
+            .build(),
+    ])
+    .gap(spacing.xs)
+    .build()
+}
+
+// Field ranges. Pulled out of the builder so the ranges are specified
+// once per shape in one place — lookup-table style instead of inline
+// magic numbers scattered through the builder.
+
+fn strength_min(_shape: DisplacementShape) -> f32 {
+    0.0
+}
+
+fn strength_max(shape: DisplacementShape) -> f32 {
+    match shape {
+        DisplacementShape::Swirl => 2.0,      // radians
+        DisplacementShape::Ripple => 0.3,      // wave amplitude
+        DisplacementShape::HeatHaze => 0.2,    // distortion
+        _ => 1.0,                              // lenses: 0..=1 magnification
+    }
+}
+
+fn strength_step(shape: DisplacementShape) -> f32 {
+    match shape {
+        DisplacementShape::Swirl => 0.05,     // 40 clicks over 0..2
+        DisplacementShape::Ripple => 0.01,    // 30 clicks over 0..0.3
+        DisplacementShape::HeatHaze => 0.005, // 40 clicks over 0..0.2
+        _ => 0.02,                             // 50 clicks over 0..1
+    }
+}
+
+fn ior_min(shape: DisplacementShape) -> f32 {
+    match shape {
+        DisplacementShape::ConvexLens | DisplacementShape::ConcaveLens => 1.0,
+        _ => 0.0,
+    }
+}
+
+fn ior_max(shape: DisplacementShape) -> f32 {
+    match shape {
+        DisplacementShape::ConvexLens | DisplacementShape::ConcaveLens => 3.0,
+        DisplacementShape::Ripple => 20.0,     // frequency
+        DisplacementShape::HeatHaze => 10.0,   // noise scale
+        DisplacementShape::Swirl => 8.0,       // falloff exponent
+        DisplacementShape::None => 3.0,
+    }
+}
+
+fn ior_step(shape: DisplacementShape) -> f32 {
+    match shape {
+        DisplacementShape::ConvexLens | DisplacementShape::ConcaveLens => 0.05, // 40 clicks over 1..3
+        DisplacementShape::Ripple => 0.5,      // 40 clicks over 0..20
+        DisplacementShape::HeatHaze => 0.25,   // 40 clicks over 0..10
+        DisplacementShape::Swirl => 0.2,       // 40 clicks over 0..8
+        DisplacementShape::None => 0.05,
+    }
+}
+
+// =============================================================================
+// BackdropConfig read / write helpers
+// =============================================================================
+
+/// Reads the current `BackdropConfig` out of a `Signal<Material>`. Material
+/// has no direct field accessors, so we clone, build down to the GPU-side
+/// `QuadMaterial`, and reconstruct the config via
+/// [`BackdropConfig::from_material`] — which round-trips every field the
+/// workshop edits (algorithm and downsample come along thanks to lumina's
+/// extension at `c15589d`, not dropped to defaults anymore).
+fn read_backdrop(sig: &Signal<Material>) -> BackdropConfig {
+    BackdropConfig::from_material(&sig.get().clone().build())
+}
+
+/// Mutates one field of the `BackdropConfig` inside a `Signal<Material>`.
+/// Reads the current material, derives its BackdropConfig, applies `f`,
+/// then re-writes the material via `.backdrop_blur(cfg)`. Non-backdrop
+/// fields (specular, inset, shadow, border) are preserved because
+/// `Material::backdrop_blur` only touches its own subset of the inner
+/// `QuadMaterial`.
+fn update_backdrop<F: FnOnce(&mut BackdropConfig)>(sig: &Signal<Material>, f: F) {
+    let current = sig.get();
+    let mut cfg = BackdropConfig::from_material(&current.clone().build());
+    f(&mut cfg);
+    // `Material` doesn't implement `PartialEq`, so `Signal::set` can't
+    // dedupe the write. `set_unchecked` skips the equality gate and
+    // notifies observers unconditionally — which is what we want here:
+    // every inspector write is the result of explicit user input, so
+    // "same value, no redraw" would only save work in pathological cases.
+    sig.set_unchecked(current.backdrop_blur(cfg));
+}
+
+// =============================================================================
+// Backdrop field builders
+// =============================================================================
+
+/// Single-row f32 field bound to a BackdropConfig getter/setter pair.
+/// Captions sit above the number_input; key pins NumberInputState state
+/// so steppers don't reset mid-click.
+///
+/// `step` is required (not defaulted to `1.0`) because most backdrop
+/// fields are normalized (0..1) or small-range (-1..1, 0..2) where a
+/// one-unit stepper click either clamps or skips past all interesting
+/// values. Callers pick a step that covers the range in ~20–50 clicks.
+fn backdrop_f32_field(
+    label_text: &str,
+    cfg: &BackdropConfig,
+    sig: &Signal<Material>,
+    min: f32,
+    max: f32,
+    step: f32,
+    precision: usize,
+    get: fn(&BackdropConfig) -> f32,
+    set: fn(&mut BackdropConfig, f32),
+) -> View {
+    let theme = ThemeContext::current_theme();
+    let spacing = theme.spacing();
+
+    let state = NumberInputState::new(get(cfg));
+    let sig = sig.clone();
+    let input = number_input(&state)
+        .key(&format!("cpx-{}-{:p}", label_text, &state))
+        .range(min, max)
+        .step(step)
+        .precision(precision)
+        .width(FIELD_WIDTH)
+        .on_change(move |v| update_backdrop(&sig, move |c| set(c, v)))
+        .build();
+
+    vstack([caption(label_text), input]).gap(spacing.xs).build()
+}
+
+/// Full inline color picker bound to a BackdropConfig color getter/setter.
+/// A caption + short helper-text block above the picker explains the
+/// pipeline stage — tint vs glass_tint vs glass_fill are close in name but
+/// operate at distinct points in the composite.
+///
+/// `hsv` is a persistent `Signal<Hsv>` shared between rebuilds — without
+/// it, the picker renders in static mode (no pointer handlers, no
+/// targeting circle). Each color field on WorkshopState gets its own.
+fn backdrop_color_field(
+    title: &str,
+    helper: &str,
+    cfg: &BackdropConfig,
+    sig: &Signal<Material>,
+    hsv: &Signal<Hsv>,
+    get: fn(&BackdropConfig) -> Color,
+    set: fn(&mut BackdropConfig, Color),
+) -> View {
+    let theme = ThemeContext::current_theme();
+    let colors = theme.colors();
+    let spacing = theme.spacing();
+
+    let current = get(cfg);
+    let sig = sig.clone();
+    let picker = color_picker(current)
+        .show_alpha(true)
+        .signal(hsv.clone())
+        .on_change(move |c| update_backdrop(&sig, move |cfg| set(cfg, c)))
+        .build();
+
+    vstack([
+        caption(title),
+        label(helper)
+            .font_size(12.0)
+            .color(colors.text_tertiary)
+            .wrap(None)
+            .build(),
+        picker,
+    ])
+    .gap(spacing.xs)
+    .build()
+}
+
+// =============================================================================
+// Misc helpers
+// =============================================================================
+
 fn caption(text: &str) -> View {
     label(text).caption().build()
 }
 
 fn find_element(elements: &[Element], id: ElementId) -> Option<Element> {
     elements.iter().find(|e| e.id() == id).cloned()
+}
+
+/// Reseed the three Composite-tab picker HSV signals from the selected
+/// element's material — but only when the selected element changed since
+/// the last seed. Reseeding every rebuild would defeat the picker (round-
+/// trip through `Hsv::from_color` loses hue at `s=0`/`v=0`).
+///
+/// `state.inspector_seeded_for` holds the last-seeded element ID. We
+/// compare and short-circuit when it matches. Decoration elements have no
+/// material → we leave the signals as-is (composite tab is hidden anyway).
+fn reseed_color_pickers_if_changed(state: &WorkshopState, element: &Element) {
+    let id = element.id();
+    if state.inspector_seeded_for.get() == Some(id) {
+        return;
+    }
+    if let Element::Lens(lens) = element {
+        let cfg = read_backdrop(&lens.material);
+        state.inspector_tint_hsv.set(Hsv::from_color(cfg.tint));
+        state
+            .inspector_glass_fill_hsv
+            .set(Hsv::from_color(cfg.glass_fill_color));
+        state
+            .inspector_glass_tint_hsv
+            .set(Hsv::from_color(cfg.glass_tint_color));
+    }
+    state.inspector_seeded_for.set(Some(id));
 }
 
 fn rad_to_deg(rad: f32) -> f32 {

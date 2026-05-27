@@ -81,8 +81,25 @@ fn lens_view(
 ) -> View {
     let is_selected = selected_id == Some(spec.id);
     let z = spec.z.get();
-    let base = View::new()
-        .style(shape_style(&spec.transform, z, is_selected).with_material(spec.material.get()));
+
+    // For lenses, the focus border has to ride on the material rather than
+    // `Style::border` — once `with_material(...)` is set, the renderer skips
+    // synthesizing border/shadow/gradient from the Style. Setting it via
+    // `Material::border` writes the focus ring directly into QuadMaterial,
+    // replacing the lens's own thin glass border for the duration of
+    // selection. When deselected we read the material fresh from the
+    // signal, restoring the original border.
+    let material = if is_selected {
+        let ring = ThemeContext::current_theme().colors().focus_ring;
+        spec.material.get().border(2.0, solid(ring))
+    } else {
+        spec.material.get()
+    };
+
+    // `shape_style` passes `is_selected=false` because the lens border is
+    // owned by the material above. Without this, both paths would try to
+    // draw a border and the Style one would silently lose to the material.
+    let base = View::new().style(shape_style(&spec.transform, z, false).with_material(material));
     wrap_interactive(base, spec.id, &spec.transform, selected_signal, drag)
 }
 
