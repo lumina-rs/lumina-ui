@@ -2661,9 +2661,9 @@ where
                 let mut state = scroll_signal.get();
                 // Set bounds before applying delta (must be set each time as state is cloned)
                 state.set_vertical_bounds(content_height, viewport_height);
-                // Negate delta_y: positive scroll delta = scroll up = decrease offset
-                // Pass `precise` and `phase` to drive momentum behavior
-                state.apply_delta(-event.delta_y, event.precise, event.phase);
+                // The offset moves opposite the scroll direction; `precise` and
+                // `phase` drive momentum behavior.
+                state.apply_delta(-event.scroll_up_amount(), event.precise, event.phase);
                 scroll_signal.set(state);
                 EventResult::Consume
             });

@@ -653,7 +653,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             scroll_viewport = scroll_viewport.on_scroll(move |event| {
                 let mut state = sig.get();
                 state.set_vertical_bounds(content_height, viewport_height);
-                state.apply_delta(-event.delta_y, event.precise, event.phase);
+                state.apply_delta(-event.scroll_up_amount(), event.precise, event.phase);
                 sig.set(state);
                 EventResult::Consume
             });

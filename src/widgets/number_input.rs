@@ -180,8 +180,8 @@ impl NumberInputState {
     /// `Some` only when a whole step crossed and the value actually changed.
     ///
     /// Behavior:
-    /// - Direction follows `scroll_view`: positive `delta_y` (scroll up)
-    ///   increments, negative decrements. The OS bakes the natural-scroll
+    /// - Direction comes from [`ScrollEvent::scroll_up_amount`]: scrolling up
+    ///   increments, scrolling down decrements. The OS bakes the natural-scroll
     ///   preference into the sign, so no setting needs to be inspected.
     /// - `meta` or `ctrl` reserve the event for ancestors (e.g. zoom): propagate.
     /// - `Started` resets the accumulator and processes the delta in the same
@@ -219,17 +219,19 @@ impl NumberInputState {
             _ => {}
         }
 
-        if event.delta_y == 0.0 {
+        // `scroll_up_amount()` carries the direction convention: positive =
+        // scroll up. For a number field, scrolling up increments
+        // (Figma/Blender/browser steppers behave this way). The accessor already
+        // resolves the OS natural-scroll preference into its sign, so this stays
+        // correct for both natural-on and natural-off without inspecting the
+        // setting.
+        let scroll_up = event.scroll_up_amount();
+        if scroll_up == 0.0 {
             return (EventResult::Consume, None);
         }
 
         let current = self.value.get_untracked();
-        // Match `scroll_view`'s convention: positive `delta_y` = scroll up.
-        // For a number field, scrolling up increments (Figma/Blender/browser
-        // steppers behave this way). The OS folds the user's natural-scroll
-        // preference into the sign of `delta_y`, so this stays correct for
-        // both natural-on and natural-off without inspecting the setting.
-        let going_up = event.delta_y > 0.0;
+        let going_up = scroll_up > 0.0;
         if (going_up && current >= max) || (!going_up && current <= min) {
             return (EventResult::Propagate, None);
         }
@@ -241,9 +243,9 @@ impl NumberInputState {
         };
 
         let raw_steps = if event.precise {
-            event.delta_y / pixels_per_step.max(1.0)
+            scroll_up / pixels_per_step.max(1.0)
         } else {
-            event.delta_y.signum()
+            scroll_up.signum()
         };
         let scaled = raw_steps * multiplier;
 
@@ -1505,7 +1507,8 @@ mod tests {
     use lumina::Modifiers;
 
     /// Mouse-wheel event: one detent in the given direction (positive delta_y
-    /// = scroll up = increment value, matching `scroll_view`). Mirrors winit
+    /// = scroll up = increment value, per `ScrollEvent::scroll_up_amount`).
+    /// Mirrors winit
     /// `LineDelta` after Lumina's pixels-per-line normalization (~36–60 px on
     /// real platforms; magnitude doesn't matter for wheel — only sign).
     fn wheel(delta_y: f32) -> ScrollEvent {

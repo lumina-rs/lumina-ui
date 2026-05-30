@@ -464,8 +464,7 @@ impl ScrollViewBuilder {
                 let phase = event.phase;
                 match axis {
                     ScrollAxis::Vertical => {
-                        // Negate delta_y: positive scroll delta = scroll up = decrease offset
-                        state.apply_delta(-event.delta_y, precise, phase);
+                        state.apply_delta(-event.scroll_up_amount(), precise, phase);
                     }
                     ScrollAxis::Horizontal => {
                         // Negate delta_x for horizontal scrolling
@@ -478,7 +477,14 @@ impl ScrollViewBuilder {
                         state.apply_delta_x(-delta, precise, phase);
                     }
                     ScrollAxis::Both => {
-                        state.apply_delta_xy(-event.delta_x, -event.delta_y, precise, phase);
+                        // Vertical direction goes through the accessor; horizontal
+                        // `delta_x` stays raw (no horizontal direction accessor).
+                        state.apply_delta_xy(
+                            -event.delta_x,
+                            -event.scroll_up_amount(),
+                            precise,
+                            phase,
+                        );
                     }
                 }
                 scroll_signal.set(state);
