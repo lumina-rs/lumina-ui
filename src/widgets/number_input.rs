@@ -26,8 +26,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, JustifyContent, KeyEvent, PointerEvent, Signal,
-    Style, StyleOverride, Transition, View,
+    AlignItems, Color, CursorStyle, EventResult, JustifyContent, KeyEvent, PointerEvent,
+    ScrollEvent, ScrollPhase, Signal, Style, StyleOverride, Transition, View,
 };
 
 #[cfg(feature = "a11y")]
@@ -73,6 +73,11 @@ pub struct NumberInputState {
     revision: Signal<u64>,
     /// Snapshot of value when editing started, for Escape revert.
     value_before_edit: Rc<Cell<f32>>,
+    /// Fractional-step accumulator for scroll-to-step. Trackpads emit many
+    /// small pixel deltas per gesture; whole steps are committed when the
+    /// accumulator crosses an integer boundary. Reset at gesture boundaries
+    /// (ScrollPhase::Started/Ended/Cancelled).
+    scroll_accumulator: Rc<Cell<f32>>,
 }
 
 impl NumberInputState {
@@ -86,6 +91,7 @@ impl NumberInputState {
             editing: Signal::new(false),
             revision: Signal::new(0),
             value_before_edit: Rc::new(Cell::new(initial)),
+            scroll_accumulator: Rc::new(Cell::new(0.0)),
         }
     }
 
@@ -166,6 +172,92 @@ impl NumberInputState {
             self.field.with_field(|f| f.set_selection(0, len));
         }
         new
+    }
+
+    /// Interprets a `ScrollEvent` as zero or more integer-step value changes.
+    /// Returns `(result, Option<new_value>)` — the result tells the caller
+    /// whether to consume or propagate the event, and the new value is
+    /// `Some` only when a whole step crossed and the value actually changed.
+    ///
+    /// Behavior:
+    /// - Direction follows `scroll_view`: positive `delta_y` (scroll up)
+    ///   increments, negative decrements. The OS bakes the natural-scroll
+    ///   preference into the sign, so no setting needs to be inspected.
+    /// - `meta` or `ctrl` reserve the event for ancestors (e.g. zoom): propagate.
+    /// - `Started` resets the accumulator and processes the delta in the same
+    ///   call; `Ended`/`Cancelled` reset and consume.
+    /// - When the value is saturated against `min`/`max` in the requested
+    ///   direction, propagate so a parent scroll view can still receive the
+    ///   event.
+    /// - Mouse wheel (`precise = false`): one event = one step (signum). High-
+    ///   resolution wheels that emit pixel deltas report `precise = true` and
+    ///   go through the trackpad path.
+    /// - Trackpad (`precise = true`): delta accumulates against
+    ///   `pixels_per_step`; whole crossings commit a step.
+    /// - Modifiers scale the effective step: Shift = ×10, Alt = ×0.1.
+    pub(crate) fn apply_scroll(
+        &self,
+        event: &ScrollEvent,
+        step: f32,
+        min: f32,
+        max: f32,
+        precision: usize,
+        pixels_per_step: f32,
+    ) -> (EventResult, Option<f32>) {
+        if event.modifiers.meta || event.modifiers.ctrl {
+            return (EventResult::Propagate, None);
+        }
+
+        match event.phase {
+            ScrollPhase::Started => {
+                self.scroll_accumulator.set(0.0);
+            }
+            ScrollPhase::Ended | ScrollPhase::Cancelled => {
+                self.scroll_accumulator.set(0.0);
+                return (EventResult::Consume, None);
+            }
+            _ => {}
+        }
+
+        if event.delta_y == 0.0 {
+            return (EventResult::Consume, None);
+        }
+
+        let current = self.value.get_untracked();
+        // Match `scroll_view`'s convention: positive `delta_y` = scroll up.
+        // For a number field, scrolling up increments (Figma/Blender/browser
+        // steppers behave this way). The OS folds the user's natural-scroll
+        // preference into the sign of `delta_y`, so this stays correct for
+        // both natural-on and natural-off without inspecting the setting.
+        let going_up = event.delta_y > 0.0;
+        if (going_up && current >= max) || (!going_up && current <= min) {
+            return (EventResult::Propagate, None);
+        }
+
+        let multiplier = match (event.modifiers.shift, event.modifiers.alt) {
+            (true, false) => 10.0,
+            (false, true) => 0.1,
+            _ => 1.0,
+        };
+
+        let raw_steps = if event.precise {
+            event.delta_y / pixels_per_step.max(1.0)
+        } else {
+            event.delta_y.signum()
+        };
+        let scaled = raw_steps * multiplier;
+
+        let mut acc = self.scroll_accumulator.get() + scaled;
+        let whole = acc.trunc();
+        acc -= whole;
+        self.scroll_accumulator.set(acc);
+
+        if whole != 0.0 {
+            let new = self.step_value(whole * step, min, max, precision);
+            (EventResult::Consume, Some(new))
+        } else {
+            (EventResult::Consume, None)
+        }
     }
 }
 
@@ -267,6 +359,7 @@ pub struct NumberInput {
     precision: usize,
     disabled: bool,
     focused: bool,
+    scroll_to_step: bool,
     width: Option<f32>,
     placeholder: String,
     on_change: Option<Box<dyn Fn(f32) + 'static>>,
@@ -286,6 +379,7 @@ impl NumberInput {
             precision: 2,
             disabled: false,
             focused: false,
+            scroll_to_step: false,
             width: None,
             placeholder: String::new(),
             on_change: None,
@@ -329,6 +423,22 @@ impl NumberInput {
     /// Sets the focused state.
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = focused;
+        self
+    }
+
+    /// Enables scroll-to-step: scrolling the mouse wheel or trackpad while
+    /// hovering the widget steps the value up or down by [`step`](Self::step).
+    /// Modifier keys scale the effective step (Shift = ×10, Alt = ×0.1).
+    /// Default: `false`.
+    ///
+    /// Recommended `true` for property panels and inspectors where number
+    /// inputs are dense and quick adjustment matters; leave `false` for inputs
+    /// embedded in scrollable forms where users expect their page scroll to
+    /// pass through. When the value is saturated at [`min`](Self::range) or
+    /// [`max`](Self::range), the scroll event propagates so a parent scroll
+    /// view can still receive it.
+    pub fn scroll_to_step(mut self, enabled: bool) -> Self {
+        self.scroll_to_step = enabled;
         self
     }
 
@@ -863,6 +973,33 @@ impl NumberInput {
                     EventResult::Release
                 }
             });
+
+            // Scroll-to-step: when enabled, the wheel/trackpad steps the value
+            // while the cursor is over the widget. Hit-test routing in Lumina
+            // means we don't need to track hover state — `on_scroll` only fires
+            // when the cursor is over this view.
+            if self.scroll_to_step {
+                input_view = input_view.on_scroll({
+                    let state = state.clone();
+                    let on_change = on_change.clone();
+                    move |event: &ScrollEvent| {
+                        let (result, new_value) = state.apply_scroll(
+                            event,
+                            step,
+                            min,
+                            max,
+                            precision,
+                            SCROLL_PIXELS_PER_STEP,
+                        );
+                        if let Some(new) = new_value {
+                            if let Some(ref cb) = on_change {
+                                cb(new);
+                            }
+                        }
+                        result
+                    }
+                });
+            }
         }
 
         #[cfg(feature = "a11y")]
@@ -886,6 +1023,12 @@ impl From<NumberInput> for View {
 // =============================================================================
 // Helpers
 // =============================================================================
+
+/// Pixels of trackpad scroll per integer step. A moderate two-finger flick
+/// (~150 px) yields ~3 steps; a deliberate single push (~50 px) yields ~1.
+/// Tuned by feel against Figma's number-field sensitivity. Mouse-wheel
+/// events bypass this constant (one detent = one step via `signum`).
+const SCROLL_PIXELS_PER_STEP: f32 = 50.0;
 
 /// Format a float value with the given decimal precision.
 fn format_value(value: f32, precision: usize) -> String {
@@ -1353,5 +1496,235 @@ mod tests {
         assert!(is_numeric_char('-'));
         assert!(!is_numeric_char('a'));
         assert!(!is_numeric_char(' '));
+    }
+
+    // =========================================================================
+    // Scroll-to-step
+    // =========================================================================
+
+    use lumina::Modifiers;
+
+    /// Mouse-wheel event: one detent in the given direction (positive delta_y
+    /// = scroll up = increment value, matching `scroll_view`). Mirrors winit
+    /// `LineDelta` after Lumina's pixels-per-line normalization (~36–60 px on
+    /// real platforms; magnitude doesn't matter for wheel — only sign).
+    fn wheel(delta_y: f32) -> ScrollEvent {
+        ScrollEvent::new(0.0, 0.0, 0.0, delta_y)
+    }
+
+    /// Trackpad pixel-delta event. `precise = true`, phase Moved by default.
+    fn trackpad(delta_y: f32) -> ScrollEvent {
+        ScrollEvent::new(0.0, 0.0, 0.0, delta_y)
+            .with_precise(true)
+            .with_phase(ScrollPhase::Moved)
+    }
+
+    /// Asserts a float matches expected within a small epsilon. Step
+    /// arithmetic accumulates rounding error, so a strict equality test
+    /// would be brittle.
+    fn approx(actual: f32, expected: f32) {
+        assert!(
+            (actual - expected).abs() < 1e-4,
+            "expected {expected}, got {actual}",
+        );
+    }
+
+    #[test]
+    fn scroll_wheel_up_increments() {
+        let state = NumberInputState::new(5.0);
+        // Positive delta_y = "scroll up" = increment.
+        let (result, new) = state.apply_scroll(&wheel(36.0), 1.0, 0.0, 10.0, 0, 50.0);
+        assert_eq!(result, EventResult::Consume);
+        approx(new.unwrap(), 6.0);
+        approx(state.get(), 6.0);
+    }
+
+    #[test]
+    fn scroll_wheel_down_decrements() {
+        let state = NumberInputState::new(5.0);
+        let (result, new) = state.apply_scroll(&wheel(-36.0), 1.0, 0.0, 10.0, 0, 50.0);
+        assert_eq!(result, EventResult::Consume);
+        approx(new.unwrap(), 4.0);
+        approx(state.get(), 4.0);
+    }
+
+    #[test]
+    fn scroll_trackpad_accumulates() {
+        // pixels_per_step = 50, step = 1.0, ten small deltas of +5.0 px each.
+        // Total = +50 px = +1 step. The tenth event should commit; earlier
+        // events should not.
+        let state = NumberInputState::new(0.0);
+        for i in 1..=9 {
+            let (result, new) =
+                state.apply_scroll(&trackpad(5.0), 1.0, 0.0, 100.0, 0, 50.0);
+            assert_eq!(result, EventResult::Consume);
+            assert!(new.is_none(), "step fired prematurely at iteration {i}");
+            approx(state.get(), 0.0);
+        }
+        let (_, new) = state.apply_scroll(&trackpad(5.0), 1.0, 0.0, 100.0, 0, 50.0);
+        approx(new.unwrap(), 1.0);
+        approx(state.get(), 1.0);
+    }
+
+    #[test]
+    fn scroll_accumulator_resets_on_phase_ended() {
+        let state = NumberInputState::new(0.0);
+        // Build up 0.5 step of accumulation.
+        let _ = state.apply_scroll(&trackpad(25.0), 1.0, 0.0, 100.0, 0, 50.0);
+        approx(state.get(), 0.0);
+        // Gesture ends — accumulator should reset.
+        let ended = trackpad(0.0).with_phase(ScrollPhase::Ended);
+        let (result, _) = state.apply_scroll(&ended, 1.0, 0.0, 100.0, 0, 50.0);
+        assert_eq!(result, EventResult::Consume);
+        // Next gesture starts fresh: a single +25 should NOT step (would have
+        // before reset, when combined with the leftover 0.5).
+        let (_, new) = state.apply_scroll(&trackpad(25.0), 1.0, 0.0, 100.0, 0, 50.0);
+        assert!(new.is_none(), "accumulator leaked across gestures");
+        approx(state.get(), 0.0);
+    }
+
+    #[test]
+    fn scroll_started_phase_resets_and_processes_delta() {
+        let state = NumberInputState::new(0.0);
+        // Pre-poison the accumulator.
+        let _ = state.apply_scroll(&trackpad(40.0), 1.0, 0.0, 100.0, 0, 50.0);
+        // A new gesture begins with phase Started carrying a full-step delta.
+        // The reset wipes the residual, but the event's own delta is processed
+        // in the same call.
+        let started = trackpad(50.0).with_phase(ScrollPhase::Started);
+        let (_, new) = state.apply_scroll(&started, 1.0, 0.0, 100.0, 0, 50.0);
+        approx(new.unwrap(), 1.0);
+    }
+
+    #[test]
+    fn scroll_shift_multiplies_by_ten() {
+        let state = NumberInputState::new(0.0);
+        let event = wheel(36.0).with_modifiers(Modifiers::shift());
+        let (_, new) = state.apply_scroll(&event, 1.0, 0.0, 100.0, 0, 50.0);
+        approx(new.unwrap(), 10.0);
+    }
+
+    #[test]
+    fn scroll_alt_multiplies_by_one_tenth() {
+        // With step=1.0 and Alt active, each detent contributes 0.1 step.
+        // After 10 detents, value should rise by exactly 1.0.
+        let state = NumberInputState::new(0.0);
+        for _ in 0..9 {
+            let event = wheel(36.0).with_modifiers(Modifiers::alt());
+            let (_, new) = state.apply_scroll(&event, 1.0, 0.0, 100.0, 1, 50.0);
+            assert!(new.is_none());
+        }
+        let event = wheel(36.0).with_modifiers(Modifiers::alt());
+        let (_, new) = state.apply_scroll(&event, 1.0, 0.0, 100.0, 1, 50.0);
+        approx(new.unwrap(), 1.0);
+    }
+
+    #[test]
+    fn scroll_meta_propagates() {
+        let state = NumberInputState::new(5.0);
+        let event = wheel(36.0).with_modifiers(Modifiers::meta());
+        let (result, new) = state.apply_scroll(&event, 1.0, 0.0, 10.0, 0, 50.0);
+        assert_eq!(result, EventResult::Propagate);
+        assert!(new.is_none());
+        approx(state.get(), 5.0);
+    }
+
+    #[test]
+    fn scroll_ctrl_propagates() {
+        let state = NumberInputState::new(5.0);
+        let event = wheel(36.0).with_modifiers(Modifiers::ctrl());
+        let (result, _) = state.apply_scroll(&event, 1.0, 0.0, 10.0, 0, 50.0);
+        assert_eq!(result, EventResult::Propagate);
+        approx(state.get(), 5.0);
+    }
+
+    #[test]
+    fn scroll_saturates_at_max_then_propagates() {
+        let state = NumberInputState::new(10.0);
+        let (result, new) = state.apply_scroll(&wheel(36.0), 1.0, 0.0, 10.0, 0, 50.0);
+        assert_eq!(result, EventResult::Propagate);
+        assert!(new.is_none());
+        approx(state.get(), 10.0);
+        // Reverse direction still works.
+        let (result, new) = state.apply_scroll(&wheel(-36.0), 1.0, 0.0, 10.0, 0, 50.0);
+        assert_eq!(result, EventResult::Consume);
+        approx(new.unwrap(), 9.0);
+    }
+
+    #[test]
+    fn scroll_saturates_at_min_then_propagates() {
+        let state = NumberInputState::new(0.0);
+        let (result, _) = state.apply_scroll(&wheel(-36.0), 1.0, 0.0, 10.0, 0, 50.0);
+        assert_eq!(result, EventResult::Propagate);
+        approx(state.get(), 0.0);
+    }
+
+    #[test]
+    fn scroll_clamps_at_range_edges() {
+        let state = NumberInputState::new(9.0);
+        // Shift × step = 10 steps in one event, but range only allows +1.
+        let event = wheel(36.0).with_modifiers(Modifiers::shift());
+        let (_, new) = state.apply_scroll(&event, 1.0, 0.0, 10.0, 0, 50.0);
+        approx(new.unwrap(), 10.0);
+        approx(state.get(), 10.0);
+    }
+
+    #[test]
+    fn scroll_respects_precision() {
+        let state = NumberInputState::new(0.0);
+        // step = 0.05, precision = 2. One detent = one step.
+        let (_, new) = state.apply_scroll(&wheel(36.0), 0.05, 0.0, 1.0, 2, 50.0);
+        approx(new.unwrap(), 0.05);
+        // Verify rounding to 2 decimal places — no f32 long-tail.
+        assert_eq!(format_value(state.get(), 2), "0.05");
+    }
+
+    #[test]
+    fn scroll_during_editing_syncs_text_field() {
+        let state = NumberInputState::new(5.0);
+        state.start_editing(0);
+        assert_eq!(state.field.get(), "5");
+        let (_, _) = state.apply_scroll(&wheel(36.0), 1.0, 0.0, 100.0, 0, 50.0);
+        assert_eq!(state.field.get(), "6");
+        assert!(state.is_editing());
+    }
+
+    #[test]
+    fn scroll_no_change_returns_none_for_on_change() {
+        // Sub-step trackpad event: accumulator builds but no whole step yet.
+        // The handler should still consume the event (it's "ours"), but
+        // not surface a new value to the caller.
+        let state = NumberInputState::new(5.0);
+        let (result, new) = state.apply_scroll(&trackpad(10.0), 1.0, 0.0, 100.0, 0, 50.0);
+        assert_eq!(result, EventResult::Consume);
+        assert!(new.is_none());
+        approx(state.get(), 5.0);
+    }
+
+    #[test]
+    fn scroll_to_step_default_off() {
+        // Default-built widget does not opt into scroll handling.
+        let state = NumberInputState::new(0.0);
+        let ni = number_input(&state);
+        assert!(!ni.scroll_to_step);
+    }
+
+    #[test]
+    fn scroll_to_step_builder_sets_flag() {
+        let state = NumberInputState::new(0.0);
+        let ni = number_input(&state).scroll_to_step(true);
+        assert!(ni.scroll_to_step);
+    }
+
+    #[test]
+    fn scroll_zero_delta_consumes_without_change() {
+        // A trackpad mid-gesture event can carry zero delta (e.g. finger
+        // stationary). The handler should not propagate it (the gesture is
+        // ours) but also not change the value.
+        let state = NumberInputState::new(5.0);
+        let (result, new) = state.apply_scroll(&trackpad(0.0), 1.0, 0.0, 10.0, 0, 50.0);
+        assert_eq!(result, EventResult::Consume);
+        assert!(new.is_none());
+        approx(state.get(), 5.0);
     }
 }
