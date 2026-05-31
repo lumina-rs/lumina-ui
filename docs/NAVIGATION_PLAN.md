@@ -101,38 +101,103 @@ system:
 
 ### Model
 
-A navigation stack is a `Signal<Vec<R>>` where `R` is the app's route type
-(`R: Clone + PartialEq + 'static`). The last element is the visible screen; the
-rest are the back history. We wrap the signal in a small `NavPath<R>` handle so
-push/pop are named operations that the stack can observe and animate, rather than
-opaque `Vec` mutations:
+A navigation stack is a reactive list of **entries** where `R` is the app's route
+type (`R: Clone + PartialEq + 'static`). The last entry is the visible screen; the
+rest are the back history. Each entry has a stable identity and its own state
+scope (see *Per-entry state*), so the same route pushed twice is two distinct
+entries. We wrap it in a small `NavPath<R>` handle so push/pop are named
+operations the stack can observe and animate, rather than opaque `Vec` mutations:
 
 ```rust
 /// A reactive navigation history. The last entry is the visible route.
 #[derive(Clone)]
-pub struct NavPath<R> { stack: Signal<Vec<R>> }
+pub struct NavPath<R> { /* Signal<Vec<NavEntry<R>>>; see Per-entry state */ }
 
 impl<R: Clone + PartialEq + 'static> NavPath<R> {
     pub fn new(root: R) -> Self;            // stack = [root]
-    pub fn from(stack: Vec<R>) -> Self;     // must be non-empty
+    pub fn from(stack: Vec<R>) -> Self;     // non-empty; the deep-link entry point
 
-    pub fn push(&self, route: R);           // drill in   → push transition
-    pub fn pop(&self) -> Option<R>;         // back        → pop transition
-    pub fn pop_to_root(&self);              // unwind to the first entry
-    pub fn replace_top(&self, route: R);    // swap current, no history growth
-    pub fn set_root(&self, route: R);       // reset stack to [route] (tab switch)
+    // --- stack mutation (each routes through the pop guard; see Back affordance) ---
+    pub fn push(&self, route: R);                  // drill in    → push transition
+    pub fn pop(&self) -> Option<R>;                // back         → pop transition
+    pub fn pop_to_root(&self);                     // unwind to the first entry
+    pub fn pop_to(&self, route: &R);               // pop until `route` is top (no-op if absent)
+    pub fn pop_to_where(&self, pred: impl Fn(&R) -> bool); // pop until a predicate matches
+    pub fn replace_top(&self, route: R);           // swap current, no history growth
+    pub fn set_root(&self, route: R);              // reset stack to [route]
 
+    // --- typed result channel (return a value to the pusher; see Per-entry state) ---
+    pub fn push_for_result<T: 'static>(&self, route: R, on_result: impl Fn(T) + 'static);
+    pub fn pop_with<T: 'static>(&self, result: T) -> Option<R>;
+
+    // --- queries / observation ---
     pub fn top(&self) -> R;
     pub fn depth(&self) -> usize;
     pub fn can_pop(&self) -> bool;          // depth > 1
-    pub fn signal(&self) -> &Signal<Vec<R>>;
+    pub fn signal(&self) -> &Signal<Vec<R>>; // observe / serialize the route stack
 }
 ```
 
 `replace_top` vs `push` is the load-bearing distinction the flat `route: R` model
-can't express: drilling into a detail *pushes* (gains a back button); switching a
-tab *sets root* (no back); an in-place swap *replaces*. The builder's
-`NavigateTo` authoring action maps onto exactly these (see §1.5 rewrite).
+can't express: drilling into a detail *pushes* (gains a back button); an in-place
+swap *replaces*; resetting the history *sets root*. `pop_to`/`pop_to_where` are the
+multi-level unwind (UIKit `popToViewController`, RN `popTo`, Flutter `popUntil`,
+Jetpack `popUpTo`). The builder's `NavigateTo` authoring action maps onto exactly
+these (see §1.5 rewrite).
+
+> **No magic `navigate`.** We deliberately omit a React-Navigation-style
+> `navigate(route)` that pops-to-existing-or-pushes. React Navigation 7 itself
+> removed that ambiguity, splitting it into explicit `push` + `popTo` — we start
+> there. `pop_to` covers the "go back to an existing screen" case unambiguously.
+
+> **Tabs are N stacks, not `set_root`.** A tab bar with independent per-tab back
+> histories is *one `NavPath` per tab*, with the visible stack chosen by the tab
+> selection — not `set_root` on a shared path (which would discard the other tabs'
+> history). `set_root` is for resetting a *single* flow (e.g. log out → reset to a
+> login route). This mirrors go_router's `StatefulShellRoute` and a
+> `UITabBarController` of `UINavigationController`s.
+
+### Per-entry state & restoration
+
+Every other toolkit preserves a back-stack screen's transient state — scroll
+offset, half-typed input — when you return to it (UIKit retains the controller,
+SwiftUI keys `@State` to view identity, Jetpack scopes a `SavedStateHandle` to the
+back-stack entry). `NavigationStack` rebuilds the destination from its route on
+return, so it needs the same guarantee or that state is silently lost.
+
+Each `NavEntry` therefore owns a **state scope**: a store of the screen's signals,
+keyed to the entry's stable identity. While the entry is on the stack the scope
+persists across rebuilds; when the entry is popped the scope is dropped (bounded —
+no perpetual cost). A screen reads scoped state inside its `destination` closure:
+
+```rust
+.destination(|route, scope: &EntryScope| match route {
+    Route::Compose => {
+        let draft = scope.state("draft", String::new);  // survives back; gone on pop
+        compose_view(&draft)
+    }
+    // …
+})
+```
+
+This scope is the substrate for two features:
+
+- **Result channel.** `push_for_result(route, on_result)` registers a type-erased
+  result callback against the *pushing* entry. The child calls `pop_with(value)`,
+  which writes `value` into the previous entry's scope under the result slot and
+  fires `on_result` (downcast to `T`; a type mismatch is a debug assertion,
+  dropped-with-warning in release — never a panic). This is exactly the Flutter
+  `pop(result)` / Jetpack `savedStateHandle["key"] = value` pattern.
+- **State restoration.** When `R: Serialize` and the scoped state is serializable,
+  the whole `NavPath` (routes + per-entry state) serializes via `signal()`, and
+  `from(..)` restores it — surviving process death, like SwiftUI `SceneStorage`
+  and Jetpack `SavedStateHandle`. Parsing a deep link into the initial `Vec<R>`
+  uses the same `from(..)` entry point; the route↔URL mapping itself stays in the
+  app/builder (see Boundary).
+
+The entry-scoped store is the one new lumina-ui state primitive this requires; it
+builds on component-local state (`component()`), keyed to the entry identity
+rather than the view path.
 
 ### View builder
 
@@ -161,26 +226,40 @@ pub struct NavigationStack<R> { /* … */ }
 
 impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
     pub fn new(path: &NavPath<R>) -> Self;
-    pub fn destination<F: Fn(&R) -> View + 'static>(self, f: F) -> Self;
+    pub fn destination<F: Fn(&R, &EntryScope) -> View + 'static>(self, f: F) -> Self;
+
+    // transitions
     pub fn transition(self, t: NavTransition) -> Self;   // default SlidePush
     pub fn transition_for<F: Fn(&R, &R) -> NavTransition + 'static>(self, f: F) -> Self;
+
+    // pop guard — catches every pop source (back button, system back, swipe, pop())
+    pub fn block_pop(self, blocked: &Signal<bool>) -> Self;
+    pub fn on_pop_blocked<F: Fn(PopAttempt) + 'static>(self, f: F) -> Self;
+
+    // route lifecycle
+    pub fn on_appear<F: Fn(&R) + 'static>(self, f: F) -> Self;
+    pub fn on_disappear<F: Fn(&R) + 'static>(self, f: F) -> Self;
+
     pub fn build(self) -> View;
 }
 
-/// How a screen change animates. Backed by `Transition` springs.
-#[derive(Clone, Copy)]
+/// How a screen change animates. Backed by `Transition` springs and the lumina
+/// `ScreenTransition` primitive (lumina `docs/implementation_plans/SCREEN_TRANSITION_PLAN.md`).
+#[derive(Clone)]
 pub enum NavTransition {
-    SlidePush,   // incoming slides from trailing edge, outgoing parallax-out (iOS)
-    Fade,        // cross-fade (tab-style)
-    None,        // instant swap
+    SlidePush,                 // incoming slides from trailing edge, outgoing parallax-out (iOS)
+    Fade,                      // cross-fade (lateral / tab-style)
+    None,                      // instant swap
+    Custom(NavTransitionSpec), // app-defined slide/scale/fade curves per role
 }
 ```
 
 `transition_for(from, to)` lets the app pick per-edge animations (e.g. slide for
-drill-down, fade for a tab switch) — this is what the builder uses to honor
-push vs. replace semantics.
+drill-down, fade for a lateral move). `NavTransition::Custom` is the escape hatch
+for fully app-defined transitions (UIKit/Flutter parity); it maps to the lumina
+`ScreenTransition` primitive's parameterized spec.
 
-### Back affordance
+### Back affordance & pop guard
 
 `NavigationStack` does **not** inject a navigation bar or a back chevron — chrome
 is the app's (or the builder's) design decision, and lumina-ui has no opinion
@@ -188,11 +267,28 @@ about title bars. Instead it exposes the mechanism:
 
 - A `back()` helper on `NavPath` (`pop`) the app wires to its own button.
 - Hardware/system back (Escape on desktop, platform back gesture/button on
-  mobile via lumina's input layer) calls `pop()` when `can_pop()`, automatically,
-  unless the app opts out with `.intercept_system_back(handler)`.
+  mobile via lumina's input layer) pops when `can_pop()`, automatically.
+- The **interactive back gesture** (edge-swipe that tracks the finger) drives the
+  same `ScreenTransition` spring directly — shared plumbing with the Presentation
+  swipe-to-dismiss (lumina `SCREEN_TRANSITION_PLAN.md`, Phase 4).
 
-This mirrors SwiftUI, where `NavigationStack` owns the stack and transitions but
-the visible bar/back button is composed by the caller.
+**Pop guard.** Every pop — `back()`, programmatic `pop()`, system back, and the
+swipe gesture — routes through one guard, so "Discard unsaved changes?" works
+uniformly. (The footgun everywhere else: a guard that only catches the back
+*button* is silently bypassed by the swipe and by system back.) When
+`block_pop(&signal)` is `true`, the pop is **prevented** and `on_pop_blocked`
+fires with the attempt's source; the app shows a confirm sheet (Presentation
+layer) and, on confirm, calls `attempt.proceed()` (or clears the flag and
+re-pops). This is the Flutter `PopScope` (`canPop` + `onPopInvokedWithResult`) /
+React Navigation `beforeRemove` model, expressed reactively — no async UI needed.
+
+**Accessibility.** On every committed navigation, focus moves to the incoming
+screen's first focusable and a screen-change announcement is emitted; the `back()`
+affordance carries `Role::Button` and a localized "Back" label. (Completion
+criterion, per the project's a11y rules.)
+
+This mirrors SwiftUI, where `NavigationStack` owns the stack, transitions, and
+back behavior, but the visible bar/back button is composed by the caller.
 
 ---
 
@@ -327,15 +423,67 @@ fn view(state: &AppState) -> View {
 
 ---
 
-## 6. Test surface
+## 6. Feature parity
 
-- **`NavPath`** — push/pop/replace_top/set_root/pop_to_root mutate the stack
-  correctly; `pop()` on a depth-1 stack is a no-op and returns `None`;
-  `can_pop()` tracks depth; `from(vec![])` is rejected (panic in debug, falls
-  back to a caller-supplied root in release — never an empty stack).
+The target is parity with the established navigation runtimes — SwiftUI
+`NavigationStack`, UIKit `UINavigationController`, Flutter `go_router`, React
+Navigation 7, and Jetpack Navigation Compose. ✅ covered · 🟡 covered with a noted
+nuance · ⬜ deliberate non-goal.
+
+| Capability | Competitors | Lumina |
+|---|---|---|
+| Push / pop / pop-to-root | All | ✅ `push` / `pop` / `pop_to_root` |
+| Pop to a specific route | UIKit, RN, Flutter, Jetpack | ✅ `pop_to` / `pop_to_where` |
+| Replace top / reset stack | All | ✅ `replace_top` / `set_root` / `from` |
+| Type-safe value routes | SwiftUI, Jetpack 2.8 | ✅ `R` enum (data in variants) |
+| Pass data into a destination | All | ✅ carried in the route variant |
+| Return a result to the previous screen | Flutter, Jetpack, RN | ✅ `push_for_result` / `pop_with` |
+| Back-stack screen state retained on return | UIKit, SwiftUI, Jetpack, Flutter, RN | ✅ per-entry state scope |
+| State restoration (process death) | SwiftUI, Jetpack, go_router | ✅ serialize `NavPath` (`R: Serialize`) |
+| Navigation guard (confirm / block leave) | RN, RR/TanStack, Flutter, Angular | ✅ `block_pop` + `on_pop_blocked`, all sources |
+| System / hardware back | Android, SwiftUI, Flutter | ✅ auto-pop, through the guard |
+| Built-in slide / fade transitions | All | ✅ `SlidePush` / `Fade` / `None` |
+| Fully custom transitions | UIKit, Flutter | ✅ `NavTransition::Custom` |
+| Interactive swipe-back gesture | UIKit, RN, Flutter, SwiftUI | 🟡 `ScreenTransition` Phase 4 |
+| Per-route lifecycle (appear / disappear) | SwiftUI, RN, Flutter | ✅ `on_appear` / `on_disappear` |
+| Tabs with independent back stacks | go_router, RN, SwiftUI, UIKit | ✅ one `NavPath` per tab |
+| Nested stack within a screen | All | ✅ composes (returns `View`) |
+| Deep link → arbitrary stack | All | 🟡 `from(Vec<R>)`; URL↔route mapping is app/builder |
+| Focus / announce on navigate | UIKit, SwiftUI, Android | ✅ a11y completion criterion |
+| Sheets / drawers / fullscreen / modal | SwiftUI `.sheet`/`.fullScreenCover`, Flutter, RN | ✅ Presentation layer (§4) |
+| Modals as back-stack entries | Flutter, RN | ⬜ Presentation is a separate layer (SwiftUI model) |
+| Navigation bar / title / back chevron | All provide | ⬜ app/builder chrome |
+| `navigate()` pop-to-existing-or-push | RN ≤6, go_router `go` | ⬜ omitted — RN 7 split this into `push` + `popTo` |
+
+The three ⬜ rows are intentional. A separate Presentation layer (rather than
+modals-as-routes) matches SwiftUI and keeps the back stack purely about pages;
+chrome is a design decision the toolkit shouldn't dictate; and the magic
+`navigate()` was a documented footgun that React Navigation 7 itself removed.
+
+---
+
+## 7. Test surface
+
+- **`NavPath`** — push/pop/replace_top/set_root/pop_to_root/pop_to/pop_to_where
+  mutate the stack correctly; `pop()` on a depth-1 stack is a no-op returning
+  `None`; `can_pop()` tracks depth; `pop_to`/`pop_to_where` no-op when nothing
+  matches; `from(vec![])` is rejected (debug assert; falls back to a
+  caller-supplied root in release — never an empty stack).
+- **Per-entry state** — a screen's scoped state survives a push-then-pop round
+  trip; pushing the same route twice yields two independent scopes; a popped
+  entry's scope is dropped; with `R: Serialize`, `signal()`→serialize→`from()`
+  round-trips routes + state.
+- **Result channel** — `push_for_result` + `pop_with(value)` delivers `value` to
+  the pusher's callback; a `pop_with` of the wrong type is a debug assert /
+  release no-op (never panics); a plain `pop()` delivers no result.
+- **Pop guard** — with `block_pop` true, every source (back(), pop(), system
+  back, swipe) is prevented and fires `on_pop_blocked`; `attempt.proceed()`
+  performs the pop; clearing the flag re-enables popping.
 - **`NavigationStack`** — `build()` renders the top route's view; changing the
-  bound signal swaps content; `destination` is invoked with the top route;
-  `transition_for` receives `(from, to)` on a change.
+  bound signal swaps content; `destination` is invoked with the top route +
+  scope; `transition_for` receives `(from, to)` on a change; `on_appear` /
+  `on_disappear` fire for the entering/leaving routes; focus moves to the
+  incoming screen on commit.
 - **Presentation** — each `Presentation` style produces the expected
   `OverlayLayer` (anchor, backdrop, transition); `dismiss_on_backdrop` gates the
   backdrop-tap dismiss; `on_dismiss` fires with the right `UserDismissReason`;
@@ -348,14 +496,22 @@ fn view(state: &AppState) -> View {
 
 ---
 
-## 7. Boundary: what stays in lumina-builder
+## 8. Boundary: what stays in lumina-builder
 
 To keep the split explicit (it is the whole reason this doc exists):
 
-**lumina-ui owns** — `NavPath`, `NavigationStack`, `NavTransition`,
+**lumina-ui owns** — `NavPath`, `NavigationStack`, `NavTransition` (incl.
+`Custom`), `pop_to`/`pop_to_where`, the per-entry state scope + typed result
+channel, the pop guard, route lifecycle hooks, navigation a11y (focus + announce),
 `Presentation`, `Presented`, the `.sheet/.drawer/.fullscreen_cover/.modal`
 modifiers, `PresentationRegistration`, and all transition/backdrop/gesture
 runtime behavior.
+
+**lumina (engine) provides** — the `ScreenTransition` primitive that powers
+`SlidePush`, `Custom`, and the interactive back gesture (lumina
+`docs/implementation_plans/SCREEN_TRANSITION_PLAN.md`), plus the queryable layout
+direction the slide's trailing edge resolves from (`docs/RTL_SUPPORT.md`). `Fade`
+and `None` need no engine change.
 
 **lumina-builder owns** — the `Screen` struct and `Vec<Screen>` description
 format, the screen-list UI, start-screen designation, `NavigateTo` /
@@ -363,6 +519,9 @@ format, the screen-list UI, start-screen designation, `NavigateTo` /
 canvas compositing, and the codegen that *emits calls* into the primitives above.
 The builder generates a `Route`/`Screen` enum and an `AppState` holding a
 `NavPath<Screen>` + per-presentation `Signal<bool>`s; it never generates a stack
-or overlay implementation.
+or overlay implementation. Deep-link URL↔route parsing and the state-persistence
+policy (when to serialize/restore the `NavPath`) are likewise app/builder
+concerns — lumina-ui provides only the `from(..)` entry point and `signal()` for
+serialization.
 </content>
 </invoke>
