@@ -346,10 +346,10 @@ pub use menu::{menu, menu_item, menu_section, menu_separator, Menu, MenuBarItem,
 #[cfg(feature = "overlays")]
 pub use menu::{menu_bar, menu_bar_item, ContextMenu, MenuBar, MenuBarDirection};
 pub use list::{
-    list_view, scrollbar_view, ListItem, ListView, ScrollAxis, ScrollbarConfig, ScrollbarState,
-    ScrollController, ScrollState, SelectionState, DECELERATION_FAST, DECELERATION_NORMAL,
-    DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY, INPUT_GRACE_PERIOD, MAX_MOMENTUM_VELOCITY,
-    RUBBER_BAND_COEFFICIENT, VELOCITY_THRESHOLD, VELOCITY_WINDOW,
+    list_view, scrollbar_view, ListItem, ListView, ScrollAxis, ScrollController, Scroller,
+    ScrollState, ScrollbarConfig, ScrollbarState, SelectionState, DECELERATION_FAST,
+    DECELERATION_NORMAL, DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY, INPUT_GRACE_PERIOD,
+    MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT, VELOCITY_THRESHOLD, VELOCITY_WINDOW,
 };
 pub use scroll_view::{
     apply_scroll_offset, apply_scroll_offset_2d, apply_scroll_offset_2d_current,

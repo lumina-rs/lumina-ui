@@ -769,7 +769,7 @@ impl AppBuilder {
 
                     let mut state = state;
                     state.set_bounds(0.0, 0.0, c, v);
-                    state.tick(dt, c, v, 0.05);
+                    state.tick(dt);
                     scroll.set(state);
                 }
             }));
@@ -1890,7 +1890,7 @@ fn wrap_in_scroll_container(
 
             let mut state = scroll_signal.get();
             state.set_bounds(0.0, 0.0, content_height, viewport_height);
-            state.apply_delta(-event.scroll_up_amount(), event.precise, event.phase);
+            state.apply_event_vertical(event);
             scroll_signal.set(state);
             EventResult::Consume
         })

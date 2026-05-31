@@ -995,18 +995,12 @@ impl ShadowPreset {
 
 /// Behavior when scrolling past content boundaries.
 ///
-/// macOS/iOS use rubber-band bounce, Android shows an edge glow,
-/// and Windows clamps to a hard stop.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ScrollOverscroll {
-    /// Rubber-band bounce (macOS/iOS).
-    Bounce,
-    /// Colored edge glow (Android).
-    Glow,
-    /// Hard stop — no overscroll (Windows).
-    #[default]
-    Clamp,
-}
+/// macOS/iOS use rubber-band bounce, Android shows an edge glow, and Windows
+/// clamps to a hard stop. This is the scroll-physics behavior enum, owned by
+/// Lumina as [`lumina::OverscrollMode`] (where the [`Scroller`](lumina::Scroller)
+/// primitive consumes it) and re-exported here under the theme's name so
+/// `Theme::scroll_overscroll` and the per-theme overrides read naturally.
+pub use lumina::OverscrollMode as ScrollOverscroll;
 
 /// Ordering of action buttons in dialogs and confirmation bars.
 ///

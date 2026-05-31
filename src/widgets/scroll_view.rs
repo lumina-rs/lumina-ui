@@ -459,33 +459,14 @@ impl ScrollViewBuilder {
                 if !external_bounds {
                     state.set_bounds(content_width, viewport_width, content_height, viewport_height);
                 }
-                // Pass `precise` and `phase` to drive momentum behavior
-                let precise = event.precise;
-                let phase = event.phase;
+                // The Scroller reads delta direction, `precise`, `phase`, and the
+                // OS-momentum flag straight off the event. Each axis variant maps
+                // the event the way that axis expects (the horizontal variant also
+                // folds a plain mouse wheel's `delta_y` into horizontal motion).
                 match axis {
-                    ScrollAxis::Vertical => {
-                        state.apply_delta(-event.scroll_up_amount(), precise, phase);
-                    }
-                    ScrollAxis::Horizontal => {
-                        // Negate delta_x for horizontal scrolling
-                        // Also use delta_y for horizontal (common for mouse wheel)
-                        let delta = if event.delta_x.abs() > event.delta_y.abs() {
-                            event.delta_x
-                        } else {
-                            event.delta_y
-                        };
-                        state.apply_delta_x(-delta, precise, phase);
-                    }
-                    ScrollAxis::Both => {
-                        // Vertical direction goes through the accessor; horizontal
-                        // `delta_x` stays raw (no horizontal direction accessor).
-                        state.apply_delta_xy(
-                            -event.delta_x,
-                            -event.scroll_up_amount(),
-                            precise,
-                            phase,
-                        );
-                    }
+                    ScrollAxis::Vertical => state.apply_event_vertical(event),
+                    ScrollAxis::Horizontal => state.apply_event_horizontal(event),
+                    ScrollAxis::Both => state.apply_event(event),
                 }
                 scroll_signal.set(state);
                 EventResult::Consume
