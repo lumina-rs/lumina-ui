@@ -1,0 +1,470 @@
+//! Navigation & Presentation demo.
+//!
+//! Exercises the lumina-ui navigation runtime end to end:
+//! - A [`NavigationStack`] over three screens (Library → Item → Settings) with
+//!   push / back / set_root.
+//! - Per-entry scoped state: an item's tap count survives navigating away and
+//!   back, and is dropped when the item is popped.
+//! - A bottom **sheet** (filters) and a leading **drawer** (navigation menu).
+//! - The **pop guard**: toggling "unsaved changes" on an item blocks back and
+//!   raises a confirm **modal**, composing the guard with the presentation layer.
+//!
+//! ```bash
+//! cargo run --example navigation_demo --features overlays
+//! ```
+//!
+//! Cmd/Ctrl+D toggles light/dark. Escape acts as system back (or quits at the root).
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use lumina::{AlignItems, ColorScheme};
+use lumina_ui::prelude::*;
+use lumina_ui::theme::Theme;
+use lumina_ui::{DrawerEdge, EntryScope, NavPath, NavigationStack, PopAttempt, PresentExt};
+
+/// The app's route type. Data rides in the variants.
+#[derive(Clone, PartialEq)]
+enum Route {
+    Library,
+    Item(u32),
+    Settings,
+}
+
+fn route_title(route: &Route) -> String {
+    match route {
+        Route::Library => "Library".to_string(),
+        Route::Item(n) => format!("Item {n}"),
+        Route::Settings => "Settings".to_string(),
+    }
+}
+
+/// Shared app state, created once and cloned into the build closure.
+#[derive(Clone)]
+struct App {
+    nav: NavPath<Route>,
+    dark: Signal<bool>,
+    filters: Vec<Signal<bool>>,
+    show_filters: Signal<bool>,
+    menu_open: Signal<bool>,
+    unsaved: Signal<bool>,
+    show_discard: Signal<bool>,
+    pending_pop: Rc<RefCell<Option<PopAttempt>>>,
+}
+
+const FILTER_LABELS: [&str; 3] = ["Available now", "Recently added", "Favorites only"];
+
+fn main() {
+    let app = App {
+        nav: NavPath::new(Route::Library),
+        dark: Signal::new(ColorScheme::detect().is_dark()),
+        filters: vec![Signal::new(true), Signal::new(false), Signal::new(false)],
+        show_filters: Signal::new(false),
+        menu_open: Signal::new(false),
+        unsaved: Signal::new(false),
+        show_discard: Signal::new(false),
+        pending_pop: Rc::new(RefCell::new(None)),
+    };
+
+    lumina_ui::app("Navigation Demo")
+        .size(900, 640)
+        .min_size(520, 420)
+        .global_shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
+            let dark = app.dark.clone();
+            move || dark.update(|d| *d = !*d)
+        })
+        .global_shortcut(Shortcut::key_only(Key::Escape), "Back / Quit", {
+            let app = app.clone();
+            move || {
+                // System back; quit only at the root with nothing showing.
+                if app.show_filters.get() || app.menu_open.get() || app.show_discard.get() {
+                    return;
+                }
+                if app.nav.system_back().is_none() {
+                    std::process::exit(0);
+                }
+            }
+        })
+        .build({
+            let app = app.clone();
+            move |_cx| {
+                // Set the ambient theme; every widget and presentation reads it.
+                ThemeContext::set_current(if app.dark.get() {
+                    ThemeContext::from_color_scheme(ColorScheme::Dark)
+                } else {
+                    ThemeContext::from_color_scheme(ColorScheme::Light)
+                });
+                app_view(&app)
+            }
+        })
+        .run();
+}
+
+/// Composes the navigation stack with the sheet, drawer, and discard modal.
+fn app_view(app: &App) -> View {
+    NavigationStack::new(&app.nav)
+        .destination({
+            let app = app.clone();
+            move |route, scope| match route {
+                Route::Library => library_screen(&app),
+                Route::Item(id) => item_screen(&app, *id, scope),
+                Route::Settings => settings_screen(&app),
+            }
+        })
+        .screen_label(route_title)
+        .block_pop(&app.unsaved)
+        .on_pop_blocked({
+            let app = app.clone();
+            move |attempt| {
+                *app.pending_pop.borrow_mut() = Some(attempt);
+                app.show_discard.set(true);
+            }
+        })
+        .build()
+        .sheet(&app.show_filters, {
+            let app = app.clone();
+            move || filters_sheet(&app)
+        })
+        .drawer(DrawerEdge::Leading, &app.menu_open, {
+            let app = app.clone();
+            move || nav_drawer(&app)
+        })
+        .modal(&app.show_discard, {
+            let app = app.clone();
+            move || discard_modal(&app)
+        })
+}
+
+// =============================================================================
+// Screens
+// =============================================================================
+
+fn library_screen(app: &App) -> View {
+    let menu_button = icon_text_button("☰", "Menu").on_click({
+        let menu_open = app.menu_open.clone();
+        move || menu_open.set(true)
+    });
+
+    let items: Vec<View> = (1..=4)
+        .map(|n| {
+            list_row(&route_title(&Route::Item(n)), "Open").on_click({
+                let nav = app.nav.clone();
+                move || nav.push(Route::Item(n))
+            })
+        })
+        .collect();
+
+    scaffold(
+        Some(menu_button),
+        "Library",
+        vstack(items).gap(spacing().sm).build(),
+    )
+}
+
+fn item_screen(app: &App, id: u32, scope: &EntryScope) -> View {
+    // Per-entry scoped state: a tap count that survives navigating away and
+    // back, and is dropped when this item is popped off the stack.
+    let taps = scope.state("taps", || 0_i32);
+
+    let tap_button = button(&format!("Tapped {} times", taps.get()))
+        .variant(ButtonVariant::Secondary)
+        .build()
+        .on_click({
+            let taps = taps.clone();
+            move || taps.update(|t| *t += 1)
+        });
+
+    let filters_button = button("Filters")
+        .variant(ButtonVariant::Secondary)
+        .build()
+        .on_click({
+            let show_filters = app.show_filters.clone();
+            move || show_filters.set(true)
+        });
+
+    let settings_button = button("Settings ›")
+        .variant(ButtonVariant::Ghost)
+        .build()
+        .on_click({
+            let nav = app.nav.clone();
+            move || nav.push(Route::Settings)
+        });
+
+    let body = vstack(vec![
+        card(vstack(vec![
+            label(format!("Viewing item {id}")).build(),
+            secondary("Tap below, then open another item and come back — the count is kept. It's dropped when this screen is popped.")
+                .wrap(None)
+                .build(),
+            tap_button,
+        ])
+        .gap(spacing().sm)
+        .build()),
+        hstack(vec![filters_button, settings_button])
+            .gap(spacing().sm)
+            .build(),
+        toggle(&app.unsaved, "Unsaved changes (blocks back)").build(),
+    ])
+    .gap(spacing().md)
+    .build();
+
+    scaffold(back_button(app), &route_title(&Route::Item(id)), body)
+}
+
+fn settings_screen(app: &App) -> View {
+    let reset = button("Reset to Library")
+        .variant(ButtonVariant::Danger)
+        .build()
+        .on_click({
+            let nav = app.nav.clone();
+            let unsaved = app.unsaved.clone();
+            move || {
+                unsaved.set(false);
+                nav.set_root(Route::Library);
+            }
+        });
+
+    let body = vstack(vec![
+        card(vstack(vec![
+            label("Appearance").build(),
+            toggle(&app.dark, "Dark mode").build(),
+        ])
+        .gap(spacing().sm)
+        .build()),
+        card(vstack(vec![
+            secondary("Reset clears the whole navigation stack back to a single root screen.")
+                .wrap(None)
+                .build(),
+            reset,
+        ])
+        .gap(spacing().sm)
+        .build()),
+    ])
+    .gap(spacing().md)
+    .build();
+
+    scaffold(back_button(app), "Settings", body)
+}
+
+// =============================================================================
+// Presentations
+// =============================================================================
+
+fn filters_sheet(app: &App) -> View {
+    let options: Vec<View> = FILTER_LABELS
+        .iter()
+        .enumerate()
+        .map(|(i, label)| toggle(&app.filters[i], *label).build())
+        .collect();
+
+    let done = button("Done")
+        .variant(ButtonVariant::Primary)
+        .build()
+        .on_click({
+            let show_filters = app.show_filters.clone();
+            move || show_filters.set(false)
+        });
+
+    let mut content = vec![label("Filters").title().build()];
+    content.extend(options);
+    content.push(spacer().build());
+    content.push(done);
+
+    View::new()
+        .style(
+            Style::new()
+                .column()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(colors().surface)
+                .padding(spacing().lg)
+                .gap(spacing().md),
+        )
+        .children(content)
+}
+
+fn nav_drawer(app: &App) -> View {
+    let entry = |dest: Route| -> View {
+        list_row(&route_title(&dest), "").on_click({
+            let nav = app.nav.clone();
+            let menu_open = app.menu_open.clone();
+            move || {
+                menu_open.set(false);
+                nav.pop_to_root();
+                if dest != Route::Library {
+                    nav.push(dest.clone());
+                }
+            }
+        })
+    };
+
+    View::new()
+        .style(
+            Style::new()
+                .column()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(colors().surface)
+                .padding(spacing().lg)
+                .gap(spacing().xs),
+        )
+        .child(label("Go to").title().build())
+        .child(entry(Route::Library))
+        .child(entry(Route::Settings))
+}
+
+fn discard_modal(app: &App) -> View {
+    let discard = button("Discard")
+        .variant(ButtonVariant::Danger)
+        .build()
+        .on_click({
+            let app = app.clone();
+            move || {
+                let attempt = app.pending_pop.borrow().clone();
+                if let Some(attempt) = attempt {
+                    app.unsaved.set(false);
+                    attempt.proceed();
+                }
+                *app.pending_pop.borrow_mut() = None;
+                app.show_discard.set(false);
+            }
+        });
+
+    let keep = button("Keep Editing")
+        .variant(ButtonVariant::Secondary)
+        .build()
+        .on_click({
+            let app = app.clone();
+            move || {
+                *app.pending_pop.borrow_mut() = None;
+                app.show_discard.set(false);
+            }
+        });
+
+    card(vstack(vec![
+        label("Discard changes?").title().build(),
+        secondary("You have unsaved changes on this screen.").build(),
+        hstack(vec![keep, discard]).gap(spacing().sm).build(),
+    ])
+    .gap(spacing().md)
+    .build())
+    .with_style(|s| s.width(360.0))
+}
+
+// =============================================================================
+// Themed building blocks
+// =============================================================================
+
+fn theme() -> Rc<dyn Theme> {
+    ThemeContext::current_theme()
+}
+fn colors() -> lumina_ui::theme::ThemeColors {
+    theme().colors().clone()
+}
+fn spacing() -> lumina_ui::theme::ThemeSpacing {
+    theme().spacing().clone()
+}
+
+/// A label in the secondary text tier.
+fn secondary(text: impl Into<String>) -> LabelView {
+    label(text).color(theme().colors().text_secondary)
+}
+
+/// A screen scaffold: a header (optional leading control + title) over a body.
+fn scaffold(leading: Option<View>, title: &str, body: View) -> View {
+    let leading = leading.unwrap_or_else(|| View::new().style(Style::new().width(0.0)));
+    let header = View::new()
+        .style(
+            Style::new()
+                .row()
+                .align(AlignItems::Center)
+                .gap(spacing().sm)
+                .width_percent(100.0)
+                .height(56.0)
+                .padding_left(spacing().md)
+                .padding_right(spacing().md)
+                .background(colors().surface),
+        )
+        .child(leading)
+        .child(label(title).title().build());
+
+    View::new()
+        .style(
+            Style::new()
+                .column()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(colors().background),
+        )
+        .child(header)
+        .child(divider().build())
+        .child(
+            View::new()
+                .style(
+                    Style::new()
+                        .column()
+                        .flex_grow(1.0)
+                        .width_percent(100.0)
+                        .padding(spacing().lg)
+                        .gap(spacing().md),
+                )
+                .child(body),
+        )
+}
+
+/// The back affordance — present only when there is history to pop.
+fn back_button(app: &App) -> Option<View> {
+    if !app.nav.can_pop() {
+        return None;
+    }
+    Some(icon_text_button("‹", "Back").on_click({
+        let nav = app.nav.clone();
+        move || {
+            nav.back();
+        }
+    }))
+}
+
+/// A small ghost button showing a glyph and a label.
+fn icon_text_button(glyph: &str, text: &str) -> View {
+    button(format!("{glyph}  {text}"))
+        .variant(ButtonVariant::Ghost)
+        .build()
+}
+
+/// A full-width row with a leading title and an optional trailing action label.
+fn list_row(title: &str, action: &str) -> View {
+    let mut children = vec![label(title).build(), spacer().build()];
+    if !action.is_empty() {
+        children.push(secondary(action).build());
+    }
+
+    View::new()
+        .style(
+            Style::new()
+                .row()
+                .align(AlignItems::Center)
+                .width_percent(100.0)
+                .gap(spacing().sm)
+                .padding_left(spacing().md)
+                .padding_right(spacing().md)
+                .height(48.0)
+                .background(colors().surface)
+                .corner_radius(theme().radii().md),
+        )
+        .children(children)
+}
+
+/// A surface card wrapping content with padding and the theme's corner shape.
+fn card(content: View) -> View {
+    View::new()
+        .style(
+            Style::new()
+                .column()
+                .width_percent(100.0)
+                .padding(spacing().md)
+                .background(colors().surface)
+                .corner_radius(theme().radii().lg),
+        )
+        .child(content)
+}
