@@ -49,14 +49,14 @@ pub(crate) mod registration;
 mod resolver;
 mod types;
 
-pub use components::{Dropdown, Modal, Tooltip};
+pub use components::{Dropdown, Modal, PresentExt, Presented, Tooltip};
 pub use registration::{
     generate_overlay_key, ContextMenuRegistration, DropdownRegistration, FloatingRegistration,
-    ModalRegistration, OverlayRegistration, TooltipContent, TooltipRegistration,
+    OverlayRegistration, PresentationRegistration, TooltipContent, TooltipRegistration,
     UserDismissReason,
 };
 pub use resolver::StandardResolver;
-pub use types::{Alignment, ModalBackdrop};
+pub use types::{Alignment, Detent, DrawerEdge, ModalBackdrop, Presentation};
 
 // Re-export lumina's overlay types for convenience
 pub use lumina::layout::{Backdrop, OverlayLayer, OverlayResolver};

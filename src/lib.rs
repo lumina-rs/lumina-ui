@@ -165,10 +165,10 @@ pub use widgets::{
 pub mod overlay;
 #[cfg(feature = "overlays")]
 pub use overlay::{
-    Alignment, Backdrop, ContextMenuRegistration, Dropdown, DropdownRegistration,
-    FloatingRegistration, Modal, ModalBackdrop, ModalRegistration, OverlayLayer,
-    OverlayRegistration, OverlayResolver, StandardResolver, Tooltip, TooltipContent,
-    TooltipRegistration, UserDismissReason,
+    Alignment, Backdrop, ContextMenuRegistration, Detent, DrawerEdge, Dropdown,
+    DropdownRegistration, FloatingRegistration, Modal, ModalBackdrop, OverlayLayer,
+    OverlayRegistration, OverlayResolver, PresentExt, Presentation, PresentationRegistration,
+    Presented, StandardResolver, Tooltip, TooltipContent, TooltipRegistration, UserDismissReason,
 };
 
 // Developer tools (visual inspector panel, performance profiler)
@@ -398,10 +398,11 @@ pub mod prelude {
     #[cfg(feature = "overlays")]
     pub use crate::{
         menu_bar, menu_bar_item, ContextMenu, ContextMenuTheme, MenuBar, MenuBarDirection,
-        Alignment, Backdrop, ContextMenuRegistration, Dropdown, DropdownRegistration,
-        FloatingRegistration, Modal, ModalBackdrop, ModalRegistration, OverlayLayer,
-        OverlayRegistration, OverlayResolver, StandardResolver, Tooltip, TooltipContent,
-        TooltipRegistration, UserDismissReason,
+        Alignment, Backdrop, ContextMenuRegistration, Detent, DrawerEdge, Dropdown,
+        DropdownRegistration, FloatingRegistration, Modal, ModalBackdrop, OverlayLayer,
+        OverlayRegistration, OverlayResolver, PresentExt, Presentation, PresentationRegistration,
+        Presented, StandardResolver, Tooltip, TooltipContent, TooltipRegistration,
+        UserDismissReason,
     };
 
     // Ambient timer
