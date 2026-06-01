@@ -98,6 +98,13 @@ pub use theme::ContextMenuTheme;
 pub mod component;
 pub use component::{component, process_partial_updates, sync_components};
 
+// Navigation runtime (route stack + per-entry state)
+pub mod nav;
+pub use nav::{
+    EntryScope, NavEntry, NavPath, NavTransition, NavTransitionSpec, NavigationStack, PopAttempt,
+    PopSource,
+};
+
 // App runner
 #[cfg(feature = "app-runner")]
 mod app;
@@ -165,10 +172,10 @@ pub use widgets::{
 pub mod overlay;
 #[cfg(feature = "overlays")]
 pub use overlay::{
-    Alignment, Backdrop, ContextMenuRegistration, Dropdown, DropdownRegistration,
-    FloatingRegistration, Modal, ModalBackdrop, ModalRegistration, OverlayLayer,
-    OverlayRegistration, OverlayResolver, StandardResolver, Tooltip, TooltipContent,
-    TooltipRegistration, UserDismissReason,
+    Alignment, Backdrop, ContextMenuRegistration, Detent, DrawerEdge, Dropdown,
+    DropdownRegistration, FloatingRegistration, Modal, ModalBackdrop, OverlayLayer,
+    OverlayRegistration, OverlayResolver, PresentExt, Presentation, PresentationRegistration,
+    Presented, StandardResolver, Tooltip, TooltipContent, TooltipRegistration, UserDismissReason,
 };
 
 // Developer tools (visual inspector panel, performance profiler)
@@ -352,6 +359,9 @@ pub mod prelude {
     pub use crate::{
         // Component primitive
         component,
+        // Navigation runtime
+        EntryScope, NavEntry, NavPath, NavTransition, NavTransitionSpec, NavigationStack,
+        PopAttempt, PopSource,
         // Animation
         Animated, AnimationGroup, GroupMode, Interpolate, Spring, Spring2D, Tween,
         // Theming
@@ -398,10 +408,11 @@ pub mod prelude {
     #[cfg(feature = "overlays")]
     pub use crate::{
         menu_bar, menu_bar_item, ContextMenu, ContextMenuTheme, MenuBar, MenuBarDirection,
-        Alignment, Backdrop, ContextMenuRegistration, Dropdown, DropdownRegistration,
-        FloatingRegistration, Modal, ModalBackdrop, ModalRegistration, OverlayLayer,
-        OverlayRegistration, OverlayResolver, StandardResolver, Tooltip, TooltipContent,
-        TooltipRegistration, UserDismissReason,
+        Alignment, Backdrop, ContextMenuRegistration, Detent, DrawerEdge, Dropdown,
+        DropdownRegistration, FloatingRegistration, Modal, ModalBackdrop, OverlayLayer,
+        OverlayRegistration, OverlayResolver, PresentExt, Presentation, PresentationRegistration,
+        Presented, StandardResolver, Tooltip, TooltipContent, TooltipRegistration,
+        UserDismissReason,
     };
 
     // Ambient timer

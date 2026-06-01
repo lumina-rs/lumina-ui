@@ -2358,6 +2358,67 @@ pub fn profiler_panel_selected() -> View {
 /// Centers a view in a frame with some padding.
 ///
 /// This provides consistent positioning for single-widget tests.
+// =============================================================================
+// Navigation Scenes
+// =============================================================================
+
+/// A `NavigationStack` rendering a pushed detail screen (header with a back
+/// affordance + title, over body content). Light theme.
+pub fn navigation_screen() -> View {
+    use lumina::ColorScheme;
+    use lumina_ui::theme::ThemeContext;
+    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Light));
+    navigation_scene()
+}
+
+/// The same navigation screen in the dark theme.
+pub fn navigation_screen_dark() -> View {
+    use lumina::ColorScheme;
+    use lumina_ui::theme::ThemeContext;
+    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Dark));
+    navigation_scene()
+}
+
+/// Builds a two-deep navigation stack and renders its top (detail) screen.
+/// Self-contained so the golden does not depend on the example crate.
+fn navigation_scene() -> View {
+    use lumina_ui::{NavPath, NavigationStack};
+
+    let nav = NavPath::new(0u32);
+    nav.push(1u32);
+
+    NavigationStack::new(&nav)
+        .destination(|route, _scope| {
+            let theme = ThemeContext::current_theme();
+            let colors = theme.colors();
+            let spacing = theme.spacing();
+
+            let header = hstack([
+                button("‹ Back").variant(ButtonVariant::Ghost).build(),
+                label(format!("Item {route}")).title().build(),
+            ])
+            .gap(spacing.sm)
+            .build();
+
+            let body = vstack([
+                label("Detail content for this screen.").build(),
+                button("Filters")
+                    .variant(ButtonVariant::Secondary)
+                    .build(),
+            ])
+            .gap(spacing.md)
+            .build();
+
+            vstack([header, lumina_ui::divider().build(), body])
+                .gap(spacing.md)
+                .padding(spacing.lg)
+                .build()
+                .with_style(move |s| s.background(colors.background))
+        })
+        .screen_label(|route| format!("Item {route}"))
+        .build()
+}
+
 fn center_in_frame(view: View) -> View {
     vstack([view])
         .center()

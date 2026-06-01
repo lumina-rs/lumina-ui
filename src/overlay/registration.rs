@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use lumina::{Signal, View};
 
-use super::types::{Alignment, ModalBackdrop};
+use super::types::{Alignment, ModalBackdrop, Presentation};
 
 use std::cell::Cell;
 
@@ -53,8 +53,12 @@ pub enum UserDismissReason {
 /// and creates/destroys overlays based on their state.
 #[derive(Clone)]
 pub enum OverlayRegistration {
-    /// Modal dialog registration.
-    Modal(ModalRegistration),
+    /// Presentation registration — modal, sheet, drawer, or fullscreen cover.
+    ///
+    /// The [`Modal`](super::Modal) builder produces a centered
+    /// [`Presentation::Modal`](super::Presentation::Modal) through this variant,
+    /// so there is one presentation code path.
+    Presentation(PresentationRegistration),
     /// Tooltip registration.
     Tooltip(TooltipRegistration),
     /// Dropdown menu registration.
@@ -67,37 +71,41 @@ pub enum OverlayRegistration {
     Floating(FloatingRegistration),
 }
 
-/// Registration data for a modal dialog.
+/// Registration data for a presented view (modal, sheet, drawer, fullscreen).
 ///
-/// Modals are centered overlays that block background interaction
-/// and optionally trap focus.
+/// Discovered by [`StandardResolver`](super::StandardResolver) and turned into
+/// a single `OverlayLayer` whose anchor, backdrop, and entry transition follow
+/// the [`Presentation`] style. The existing [`Modal`](super::Modal) builder
+/// emits this with [`Presentation::Modal`].
 #[derive(Clone)]
-pub struct ModalRegistration {
-    /// Controls visibility - when true, modal is shown.
+pub struct PresentationRegistration {
+    /// Controls visibility — when true, the presentation is shown.
     pub visible: Signal<bool>,
 
-    /// Content builder function.
-    /// Called when modal opens to create the content View.
+    /// Content builder, called when the presentation opens to create the View.
     pub content: Arc<dyn Fn() -> View>,
+
+    /// Which presentation style (modal / sheet / drawer / fullscreen).
+    pub presentation: Presentation,
 
     /// Backdrop style (scrim, blur, or none).
     pub backdrop: ModalBackdrop,
 
-    /// Dismiss when clicking outside the modal content.
-    pub dismiss_on_outside: bool,
+    /// Dismiss when tapping the backdrop outside the content.
+    pub dismiss_on_backdrop: bool,
 
-    /// Dismiss when pressing Escape key.
+    /// Dismiss when the Escape key is pressed.
     ///
-    /// Enforced by the engine: when set, pressing Escape closes the topmost
-    /// such overlay via [`OverlayResolver::handle_escape`](lumina::layout::OverlayResolver::handle_escape),
-    /// firing [`on_dismiss`](Self::on_dismiss) with [`UserDismissReason::PressedEscape`].
-    /// No app-level Escape shortcut is required.
+    /// Honored by [`StandardResolver::handle_escape`](super::StandardResolver)
+    /// once lumina routes Escape to the resolver; see the overlay keyboard
+    /// dismiss note. Today, Escape dismissal is wired by the app (the engine
+    /// hook is a separate, named follow-up).
     pub dismiss_on_escape: bool,
 
-    /// Trap focus within the modal (Tab cycles within).
+    /// Trap focus within the presentation while open (Tab cycles within).
     pub trap_focus: bool,
 
-    /// Optional callback when modal is dismissed by user interaction.
+    /// Optional callback when the presentation is dismissed by user interaction.
     pub on_dismiss: Option<Arc<dyn Fn(UserDismissReason)>>,
 }
 

@@ -1122,6 +1122,35 @@ impl RunnerState {
 }
 
 impl RunnerState {
+    /// Whether this event is an Escape press that a currently-open overlay will
+    /// consume during dispatch — a blocking or focus-trapping layer either
+    /// dismisses itself on Escape or swallows the key.
+    ///
+    /// The runner checks this *before* `dispatch_event` (which mutates the
+    /// overlay set) so that, when an overlay takes the Escape, the app's own
+    /// Escape shortcut is skipped. Without this, a global "Escape to quit/back"
+    /// shortcut would also fire while the user only meant to close a sheet or
+    /// modal — the kind of ordering footgun an app author should never have to
+    /// know about.
+    fn escape_targets_overlay(&self, event: &WindowEvent) -> bool {
+        let is_escape_down = matches!(
+            event,
+            WindowEvent::KeyboardInput { event: ke, .. }
+                if ke.state == ElementState::Pressed
+                    && matches!(
+                        ke.physical_key,
+                        PhysicalKey::Code(code) if matches!(Key::from_winit(code), Some(Key::Escape))
+                    )
+        );
+        if !is_escape_down {
+            return false;
+        }
+        self.view_tree.as_ref().is_some_and(|tree| {
+            tree.overlays()
+                .any(|o| (o.blocks_pointer || o.traps_focus) && !o.is_closing)
+        })
+    }
+
     /// Completes initialization after the renderer is available.
     ///
     /// On desktop this runs synchronously in `resumed()`. On web it runs in
@@ -1345,6 +1374,11 @@ impl winit::application::ApplicationHandler for RunnerState {
             f(&event);
         }
 
+        // Captured before dispatch (which mutates the overlay set): if an
+        // overlay will consume this Escape, the app's Escape shortcut is skipped
+        // below so it can't also fire.
+        let escape_targets_overlay = self.escape_targets_overlay(&event);
+
         if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
             renderer.dispatch_event(tree, &event);
 
@@ -1411,6 +1445,14 @@ impl winit::application::ApplicationHandler for RunnerState {
                         self.profiler_panel.toggle();
                         return;
                     }
+                    // An overlay just consumed this Escape during dispatch (it
+                    // closed itself or swallowed the key). Don't also run app
+                    // shortcuts — closing a sheet/modal must not trigger a
+                    // global Escape-to-quit/back.
+                    if escape_targets_overlay {
+                        return;
+                    }
+
                     let ctrl = self.modifiers.control_key();
                     let shift = self.modifiers.shift_key();
                     let alt = self.modifiers.alt_key();
