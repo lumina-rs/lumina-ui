@@ -76,11 +76,17 @@ fn main() {
         .global_shortcut(Shortcut::key_only(Key::Escape), "Back / Quit", {
             let app = app.clone();
             move || {
-                // System back; quit only at the root with nothing showing.
+                // Let an open overlay keep Escape (it dismisses itself).
                 if app.show_filters.get() || app.menu_open.get() || app.show_discard.get() {
                     return;
                 }
-                if app.nav.system_back().is_none() {
+                // With history, Escape is system-back (which may be blocked by
+                // the pop guard → discard modal). At the root, Escape quits.
+                // Note: system_back() returns None both at root and when
+                // blocked, so gate on can_pop() rather than its return value.
+                if app.nav.can_pop() {
+                    app.nav.system_back();
+                } else {
                     std::process::exit(0);
                 }
             }
