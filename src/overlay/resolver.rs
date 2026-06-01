@@ -741,6 +741,59 @@ impl OverlayResolver for StandardResolver {
         false
     }
 
+    /// Keyboard analog of [`handle_backdrop_click`](Self::handle_backdrop_click):
+    /// the engine calls this for the topmost blocking/focus-trapping overlay
+    /// when Escape is pressed (after the overlay's own subtree declines it), and
+    /// removes the overlay if this returns `true`.
+    ///
+    /// We set the registration's `visible` signal to `false` so the next resolve
+    /// does not re-create the layer, fire `on_dismiss`, and return `true`. A
+    /// presentation with `dismiss_on_escape == false` (e.g. fullscreen) returns
+    /// `false`; since it blocks pointer, Escape is swallowed rather than closing
+    /// it or leaking to the app.
+    fn handle_escape(&self, tree: &ViewTree, overlay_key: &str) -> bool {
+        for (_, key, registration, _) in tree.query_user_data::<OverlayRegistration>() {
+            if key != Some(overlay_key) {
+                continue;
+            }
+
+            match registration {
+                OverlayRegistration::Presentation(reg) => {
+                    if reg.dismiss_on_escape {
+                        tracing::debug!(key = %overlay_key, kind = "presentation", "overlay dismissed via Escape");
+                        reg.visible.set(false);
+                        if let Some(ref on_dismiss) = reg.on_dismiss {
+                            on_dismiss(UserDismissReason::PressedEscape);
+                        }
+                        return true;
+                    }
+                }
+                OverlayRegistration::Dropdown(reg) => {
+                    if reg.dismiss_on_outside {
+                        tracing::debug!(key = %overlay_key, kind = "dropdown", "overlay dismissed via Escape");
+                        reg.visible.set(false);
+                        return true;
+                    }
+                }
+                OverlayRegistration::ContextMenu(reg) => {
+                    if reg.dismiss_on_outside {
+                        tracing::debug!(key = %overlay_key, kind = "context_menu", "overlay dismissed via Escape");
+                        reg.visible.set(false);
+                        return true;
+                    }
+                }
+                OverlayRegistration::Tooltip(_) | OverlayRegistration::Floating(_) => {
+                    // Tooltips and floating overlays don't trap focus or block
+                    // pointer, so the engine never offers them Escape anyway.
+                }
+            }
+
+            break;
+        }
+
+        false
+    }
+
     fn set_hovered(&self, view_id: Option<ViewId>) {
         StandardResolver::set_hovered(self, view_id);
     }
@@ -1075,6 +1128,42 @@ mod tests {
         assert_eq!(layer_offset(&layer), (0.0, 0.0));
         assert!(layer.backdrop.is_some());
         assert!(layer.blocks_pointer);
+    }
+
+    /// Builds a tree whose root carries a presentation registration under `key`.
+    fn tree_with_presentation(presentation: Presentation) -> (ViewTree, lumina::Signal<bool>) {
+        let reg = presentation_reg(presentation, true);
+        let visible = reg.visible.clone();
+        let view = View::new()
+            .key("p")
+            .user_data(OverlayRegistration::Presentation(reg));
+        (ViewTree::new(view).expect("tree"), visible)
+    }
+
+    #[test]
+    fn escape_dismisses_a_dismissible_presentation() {
+        let (tree, visible) = tree_with_presentation(Presentation::sheet());
+        let resolver = StandardResolver::new();
+        assert!(resolver.handle_escape(&tree, "p"), "sheet dismisses on Escape");
+        assert!(!visible.get(), "Escape clears the visibility signal");
+    }
+
+    #[test]
+    fn escape_leaves_explicit_only_presentation_open() {
+        // Fullscreen is explicit-dismiss only (dismiss_on_escape == false): the
+        // resolver declines, so the engine swallows Escape without closing it.
+        let (tree, visible) = tree_with_presentation(Presentation::fullscreen());
+        let resolver = StandardResolver::new();
+        assert!(!resolver.handle_escape(&tree, "p"));
+        assert!(visible.get(), "fullscreen stays open on Escape");
+    }
+
+    #[test]
+    fn escape_ignores_unknown_key() {
+        let (tree, visible) = tree_with_presentation(Presentation::modal());
+        let resolver = StandardResolver::new();
+        assert!(!resolver.handle_escape(&tree, "no-such-key"));
+        assert!(visible.get());
     }
 
     #[test]

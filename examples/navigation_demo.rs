@@ -76,14 +76,27 @@ fn main() {
         .global_shortcut(Shortcut::key_only(Key::Escape), "Back / Quit", {
             let app = app.clone();
             move || {
-                // Let an open overlay keep Escape (it dismisses itself).
-                if app.show_filters.get() || app.menu_open.get() || app.show_discard.get() {
+                // A global Escape shortcut intercepts the key before the engine's
+                // overlay dispatch, so we dismiss the topmost overlay ourselves,
+                // top-down. (Apps that don't globally capture Escape get this for
+                // free via StandardResolver::handle_escape.)
+                if app.show_discard.get() {
+                    *app.pending_pop.borrow_mut() = None;
+                    app.show_discard.set(false);
+                    return;
+                }
+                if app.show_filters.get() {
+                    app.show_filters.set(false);
+                    return;
+                }
+                if app.menu_open.get() {
+                    app.menu_open.set(false);
                     return;
                 }
                 // With history, Escape is system-back (which may be blocked by
                 // the pop guard → discard modal). At the root, Escape quits.
-                // Note: system_back() returns None both at root and when
-                // blocked, so gate on can_pop() rather than its return value.
+                // Note: system_back() returns None both at root and when blocked,
+                // so gate on can_pop() rather than its return value.
                 if app.nav.can_pop() {
                     app.nav.system_back();
                 } else {
