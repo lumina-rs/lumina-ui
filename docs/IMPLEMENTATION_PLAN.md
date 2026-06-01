@@ -507,6 +507,40 @@ lumina-ui integration: **✅ Complete**
 - [x] **Unit Tests**: 24 tests covering builders, themes, From trait
 - [x] **Demo**: `examples/drag_demo.rs` — colored cards dragged into slots, ghost preview at cursor, dark/light mode, reset
 
+## Phase 4.5: Navigation & Presentation Runtime (lumina-ui) ✅
+**Status**: Complete (lumina-ui slice) — animated screen transitions deferred to the lumina `ScreenTransition` primitive
+**Goal**: A route-driven screen stack and presentation overlays — the navigation runtime that both hand-written apps and the lumina-builder code generator target instead of hand-rolling a stack + overlay scaffolding. Design of record: `docs/NAVIGATION_PLAN.md`.
+
+**Navigation model** (`src/nav/`): **✅ Complete**
+- [x] `NavPath<R>` — reactive history of `NavEntry { route, id }` with stable per-push identity (same route twice = distinct entries): `push` / `pop` / `pop_to` / `pop_to_where` / `pop_to_root` / `replace_top` / `set_root` / `from` / `top` (→ `Option<R>`, panic-free) / `depth` / `can_pop` / `routes` / `signal`
+- [x] `EntryScope` — per-entry signal store keyed to entry identity; survives rebuilds while on the stack, dropped on pop (substrate for the result channel + back-state retention)
+- [x] Typed result channel — `push_for_result` / `pop_with` (type-erased + downcast; wrong type is a debug-assert / release no-op, never a panic; a plain pop expires the pending callback)
+- [x] Pop guard — `block_pop` + `on_pop_blocked` catch every pop source (back / programmatic / system back) through one path; `PopAttempt::proceed` performs the held pop; `pop_with` bypasses the guard (explicit completion)
+
+**NavigationStack** (`src/nav/stack.rs`): **✅ Complete**
+- [x] `NavigationStack::new(&path).destination(|route, &EntryScope| -> View).build()` — renders the top route as live main-tree content
+- [x] Per-screen widget-key isolation: each screen wrapped in `component("nav-entry-{id}")`, so widgets on different screens never share interaction state and returning restores it
+- [x] `on_appear` / `on_disappear` fire once per committed navigation; a11y focus moves to the labeled screen container on navigate (the screen-change announcement)
+- [x] `NavTransition { SlidePush, Fade, None, Custom }` + `transition_for(from, to)` — **renders instant** until the lumina `ScreenTransition` primitive lands
+
+**Presentation layer** (`src/overlay/`): **✅ Complete**
+- [x] `Presentation { Modal, Sheet, Drawer, Fullscreen }` + `Detent` (Medium/Large) + logical `DrawerEdge` (Leading/Trailing/Top/Bottom; resolves LTR today, flips for RTL when the engine exposes resolved direction)
+- [x] `Presented` headless builder + `PresentExt` view modifiers (`.sheet` / `.drawer` / `.fullscreen_cover` / `.modal`); carriers ride as zero-size children so `.sheet().drawer()` composition is layout-neutral
+- [x] `Modal` folded into `Presentation::Modal` — `ModalRegistration` / `OverlayRegistration::Modal` removed; one resolver code path
+- [x] `resolve_presentation` maps each style to one `OverlayLayer` (anchor, backdrop, entry slide/fade); entry animates, exit is instant (deferred)
+- [x] Dismissal — backdrop tap + programmatic + Escape. `StandardResolver::handle_escape` (engine `OverlayResolver::handle_escape` hook) honors `dismiss_on_escape`; the app runner skips a global Escape shortcut when an overlay will consume the key, so overlay dismissal composes with an app-level Escape (back/quit) with zero app wiring
+
+**Tests / demo / docs**: **✅ Complete**
+- [x] **Unit Tests**: 42 (25 navigation: NavPath / EntryScope / result channel / pop guard / NavigationStack lifecycle; 17 presentation: resolver anchoring / Escape dismissal / builders)
+- [x] **Golden Image Tests**: `navigation_screen`, `navigation_screen_dark` (header + body, light/dark)
+- [x] **Demo**: `examples/navigation_demo.rs` — Library → Item → Settings, bottom sheet + leading drawer + pop-guard-driven discard modal, per-entry scoped tap count
+- [x] **Doc**: `docs/NAVIGATION_PLAN.md` status updated to implemented
+
+**Deferred** (needs the lumina `ScreenTransition` primitive — `<workspace>/lumina/docs/implementation_plans/SCREEN_TRANSITION_PLAN.md`):
+- [ ] Animated `SlidePush` / `Fade` / `Custom` screen transitions (render instant today)
+- [ ] Interactive swipe-back gesture; sheet / drawer swipe-to-dismiss
+- [ ] Exit animations for resolver-driven overlays (entry animates; dismiss is instant)
+
 ## Phase 5: Polish & Ecosystem
 **Status**: Planned
 **Goal**: Production readiness — accessibility, missing application-level widgets, transitions, and theme coverage.
