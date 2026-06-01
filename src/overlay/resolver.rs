@@ -696,6 +696,53 @@ impl OverlayResolver for StandardResolver {
         false
     }
 
+    fn handle_escape(&self, tree: &ViewTree, overlay_key: &str) -> bool {
+        // Keyboard analog of handle_backdrop_click: dismiss the overlay whose key
+        // matches, honoring its per-style dismiss policy. Menus/dropdowns also
+        // close on Escape via their own focused-item key handler (which consumes
+        // the event before the engine reaches this); this arm is the fall-back for
+        // when nothing inside the overlay is focused.
+        for (_, key, registration, _) in tree.query_user_data::<OverlayRegistration>() {
+            if key != Some(overlay_key) {
+                continue;
+            }
+
+            match registration {
+                OverlayRegistration::Modal(reg) => {
+                    if reg.dismiss_on_escape {
+                        tracing::debug!(key = %overlay_key, kind = "modal", "overlay dismissed via Escape");
+                        reg.visible.set(false);
+                        if let Some(ref on_dismiss) = reg.on_dismiss {
+                            on_dismiss(UserDismissReason::PressedEscape);
+                        }
+                        return true;
+                    }
+                }
+                OverlayRegistration::Dropdown(reg) => {
+                    if reg.dismiss_on_outside {
+                        tracing::debug!(key = %overlay_key, kind = "dropdown", "overlay dismissed via Escape");
+                        reg.visible.set(false);
+                        return true;
+                    }
+                }
+                OverlayRegistration::ContextMenu(reg) => {
+                    if reg.dismiss_on_outside {
+                        tracing::debug!(key = %overlay_key, kind = "context_menu", "overlay dismissed via Escape");
+                        reg.visible.set(false);
+                        return true;
+                    }
+                }
+                OverlayRegistration::Tooltip(_) | OverlayRegistration::Floating(_) => {
+                    // Tooltips and floating overlays don't dismiss on Escape.
+                }
+            }
+
+            break;
+        }
+
+        false
+    }
+
     fn set_hovered(&self, view_id: Option<ViewId>) {
         StandardResolver::set_hovered(self, view_id);
     }
@@ -1054,5 +1101,131 @@ mod tests {
         let arrow_pos = ((anchor_cx - x) / tooltip_width).clamp(0.1, 0.9);
         // Arrow at 30/120 = 0.25 — shifted left to track anchor
         assert!((arrow_pos - 0.25).abs() < 0.01, "clamped arrow: {arrow_pos}");
+    }
+
+    // ======================================================================
+    // handle_escape — full engine→resolver path
+    // ======================================================================
+    mod escape {
+        use super::*;
+        use lumina::{InteractionContext, Key, KeyEvent, Modifiers, Signal};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::{Arc, Mutex};
+
+        struct MockMeasurer;
+        impl TextMeasurer for MockMeasurer {
+            fn measure_text(
+                &mut self,
+                text: &str,
+                font_size: f32,
+                _line_height: f32,
+                _max_width: Option<f32>,
+                _font_weight: Option<u16>,
+                _font_family: Option<&str>,
+            ) -> (f32, f32) {
+                (text.chars().count() as f32 * font_size * 0.5, font_size)
+            }
+        }
+
+        fn modal_reg(
+            visible: &Signal<bool>,
+            dismiss_on_escape: bool,
+            on_dismiss: Option<Arc<dyn Fn(UserDismissReason)>>,
+        ) -> OverlayRegistration {
+            OverlayRegistration::Modal(ModalRegistration {
+                visible: visible.clone(),
+                content: Arc::new(|| View::new().style(Style::new().width(200.0).height(100.0))),
+                backdrop: ModalBackdrop::None,
+                dismiss_on_outside: true,
+                dismiss_on_escape,
+                trap_focus: true,
+                on_dismiss,
+            })
+        }
+
+        /// Build a main tree containing one keyed modal trigger, resolve overlays.
+        fn tree_with_modal(visible: &Signal<bool>, reg: OverlayRegistration) -> ViewTree {
+            let root = View::new()
+                .style(Style::new().width(400.0).height(300.0))
+                .child(View::new().key("modal").user_data(reg));
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut measurer = MockMeasurer;
+            tree.compute_layout_with_text(400.0, 300.0, &mut measurer)
+                .expect("layout");
+            let _ = visible;
+            tree
+        }
+
+        #[test]
+        fn modal_dismissed_by_escape_through_engine() {
+            let visible = Signal::new(true);
+            let reason: Arc<Mutex<Option<UserDismissReason>>> = Arc::new(Mutex::new(None));
+            let on_dismiss: Arc<dyn Fn(UserDismissReason)> = Arc::new({
+                let reason = reason.clone();
+                move |r| *reason.lock().unwrap() = Some(r)
+            });
+
+            let mut tree = tree_with_modal(&visible, modal_reg(&visible, true, Some(on_dismiss)));
+            assert_eq!(tree.overlay_count(), 1, "modal resolved into an overlay layer");
+
+            let mut state = InteractionContext::new();
+            let consumed =
+                tree.handle_key_event(&mut state, KeyEvent::down(Key::Escape, Modifiers::default()));
+
+            assert!(consumed, "Escape is consumed by the modal");
+            assert!(!visible.get(), "visible signal set to false");
+            assert_eq!(
+                *reason.lock().unwrap(),
+                Some(UserDismissReason::PressedEscape),
+                "on_dismiss fired with PressedEscape"
+            );
+            assert_eq!(tree.overlay_count(), 0, "overlay removed immediately");
+        }
+
+        #[test]
+        fn modal_with_dismiss_on_escape_false_is_not_removed() {
+            let visible = Signal::new(true);
+            let mut tree = tree_with_modal(&visible, modal_reg(&visible, false, None));
+            assert_eq!(tree.overlay_count(), 1);
+
+            let mut state = InteractionContext::new();
+            let consumed =
+                tree.handle_key_event(&mut state, KeyEvent::down(Key::Escape, Modifiers::default()));
+
+            // The resolver declines (dismiss_on_escape == false). The modal blocks
+            // pointer, so the engine swallows Escape rather than letting it leak,
+            // but the overlay stays open.
+            assert!(consumed, "a blocking modal swallows Escape even when it declines");
+            assert!(visible.get(), "modal stays visible");
+            assert_eq!(tree.overlay_count(), 1, "overlay remains");
+        }
+
+        #[test]
+        fn on_dismiss_not_fired_when_escape_declined() {
+            let visible = Signal::new(true);
+            let fired = Arc::new(AtomicBool::new(false));
+            let on_dismiss: Arc<dyn Fn(UserDismissReason)> = Arc::new({
+                let fired = fired.clone();
+                move |_| fired.store(true, Ordering::SeqCst)
+            });
+
+            let mut tree = tree_with_modal(&visible, modal_reg(&visible, false, Some(on_dismiss)));
+            let mut state = InteractionContext::new();
+            tree.handle_key_event(&mut state, KeyEvent::down(Key::Escape, Modifiers::default()));
+
+            assert!(!fired.load(Ordering::SeqCst), "on_dismiss only fires on actual dismissal");
+        }
+
+        #[test]
+        fn handle_escape_declines_unknown_key() {
+            // A key with no matching registration must leave everything untouched.
+            let visible = Signal::new(true);
+            let tree = tree_with_modal(&visible, modal_reg(&visible, true, None));
+
+            let resolver = StandardResolver::new();
+            assert!(!resolver.handle_escape(&tree, "no-such-overlay"));
+            assert!(visible.get(), "unrelated registration is not touched");
+        }
     }
 }

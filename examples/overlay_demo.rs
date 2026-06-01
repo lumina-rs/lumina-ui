@@ -6,7 +6,9 @@
 //! - Dropdowns for menus
 //!
 //! **Key Feature:** Zero overlay-specific code in the event loop!
-//! The app runner installs `set_overlay_resolver()` automatically.
+//! The app runner installs `set_overlay_resolver()` automatically, and the
+//! engine dismisses the topmost overlay on Escape — note there is no Escape
+//! shortcut wired below; pressing Escape with the modal open closes it for free.
 //!
 //! # Running
 //!
@@ -24,15 +26,6 @@ fn main() {
         .size(800, 600)
         .min_size(400, 300)
         .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::key_only(Key::Escape), "Quit", {
-            let show_modal = show_modal.clone();
-            move || {
-                // Only exit if modal is closed (modal handles its own Escape)
-                if !show_modal.get() {
-                    std::process::exit(0);
-                }
-            }
-        })
         .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
             let dark_mode = dark_mode.clone();
             move || dark_mode.update(|d| *d = !*d)

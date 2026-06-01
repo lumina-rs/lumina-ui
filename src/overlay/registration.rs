@@ -87,6 +87,11 @@ pub struct ModalRegistration {
     pub dismiss_on_outside: bool,
 
     /// Dismiss when pressing Escape key.
+    ///
+    /// Enforced by the engine: when set, pressing Escape closes the topmost
+    /// such overlay via [`OverlayResolver::handle_escape`](lumina::layout::OverlayResolver::handle_escape),
+    /// firing [`on_dismiss`](Self::on_dismiss) with [`UserDismissReason::PressedEscape`].
+    /// No app-level Escape shortcut is required.
     pub dismiss_on_escape: bool,
 
     /// Trap focus within the modal (Tab cycles within).
