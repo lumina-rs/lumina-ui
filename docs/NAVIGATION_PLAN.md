@@ -8,10 +8,36 @@ Two runtime primitives for multi-screen apps built on lumina-ui:
    modifiers (and the existing `Modal`) that present a *view* over the current
    content with a backdrop, dismiss gesture, and spring in/out animation.
 
-**Status: design.** Nothing here is implemented yet. This document is the
-architecture record so that both hand-written lumina-ui apps and the
-lumina-builder code generator target the *same* navigation runtime instead of
-each hand-rolling a stack and overlay scaffolding.
+**Status: implemented (lumina-ui slice).** `NavPath`, `EntryScope`,
+`NavigationStack`, the Presentation layer, the pop guard, the typed result
+channel, route lifecycle hooks, navigation a11y, and backdrop / Escape /
+programmatic dismissal all ship in lumina-ui (`src/nav/`, `src/overlay/`).
+**Animated screen transitions are deferred:** every `NavTransition` — including
+`SlidePush` and `Fade` — renders as an instant swap until the lumina
+`ScreenTransition` primitive lands (`../../lumina/docs/implementation_plans/SCREEN_TRANSITION_PLAN.md`).
+Presentation *entry* animates (slide / fade via `OverlayLayer`), but *exit* is
+instant for the same reason. This document remains the architecture record so
+that both hand-written lumina-ui apps and the lumina-builder code generator
+target the *same* navigation runtime instead of each hand-rolling a stack and
+overlay scaffolding.
+
+### Implementation notes (decisions made while building)
+
+- **Modal is a Presentation.** `OverlayRegistration::Modal` / `ModalRegistration`
+  were removed; the `Modal` builder emits `Presentation::Modal`, so there is one
+  resolver code path (§4's end state).
+- **`Drawer` takes a logical `DrawerEdge`** (`Leading` / `Trailing` / `Top` /
+  `Bottom`), resolved LTR-only today (`Leading → Left`); the inline axis flips
+  for RTL once the engine exposes resolved direction (`RTL_SUPPORT.md`). §4's
+  `Edge::Leading` sketch is realized as `DrawerEdge::Leading`.
+- **`NavPath::top()` returns `Option<R>`**, not `R`, to stay panic-free for the
+  degenerate empty stack (`from(vec![])`). `signal()` carries `Vec<NavEntry<R>>`
+  (route + stable identity), with `routes()` for the bare route list.
+- **Escape dismissal is foolproof.** `StandardResolver::handle_escape` honors
+  `dismiss_on_escape` (engine primitive: `OverlayResolver::handle_escape`); the
+  app runner skips a global Escape shortcut when an open overlay will consume the
+  key, so app-level Escape (back / quit) and overlay dismissal compose with no
+  app-side wiring.
 
 ---
 
@@ -245,6 +271,8 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
 
 /// How a screen change animates. Backed by `Transition` springs and the lumina
 /// `ScreenTransition` primitive (lumina `docs/implementation_plans/SCREEN_TRANSITION_PLAN.md`).
+/// NOTE: until that primitive lands, every variant renders as an instant swap
+/// (`None`); the variants exist so app/generated code targets the final surface.
 #[derive(Clone)]
 pub enum NavTransition {
     SlidePush,                 // incoming slides from trailing edge, outgoing parallax-out (iOS)
@@ -266,8 +294,9 @@ is the app's (or the builder's) design decision, and lumina-ui has no opinion
 about title bars. Instead it exposes the mechanism:
 
 - A `back()` helper on `NavPath` (`pop`) the app wires to its own button.
-- Hardware/system back (Escape on desktop, platform back gesture/button on
-  mobile via lumina's input layer) pops when `can_pop()`, automatically.
+- `system_back()` for hardware/system back: the app wires Escape (desktop) or the
+  platform back gesture to it, and it pops through the guard when `can_pop()`.
+  (No engine auto-back hook yet — "automatic" system-back is app-wired today.)
 - The **interactive back gesture** (edge-swipe that tracks the finger) drives the
   same `ScreenTransition` spring directly — shared plumbing with the Presentation
   swipe-to-dismiss (lumina `SCREEN_TRANSITION_PLAN.md`, Phase 4).
@@ -439,11 +468,11 @@ nuance · ⬜ deliberate non-goal.
 | Pass data into a destination | All | ✅ carried in the route variant |
 | Return a result to the previous screen | Flutter, Jetpack, RN | ✅ `push_for_result` / `pop_with` |
 | Back-stack screen state retained on return | UIKit, SwiftUI, Jetpack, Flutter, RN | ✅ per-entry state scope |
-| State restoration (process death) | SwiftUI, Jetpack, go_router | ✅ serialize `NavPath` (`R: Serialize`) |
+| State restoration (process death) | SwiftUI, Jetpack, go_router | 🟡 `signal()` / `routes()` expose the stack; route + per-entry-state serialization is app/builder |
 | Navigation guard (confirm / block leave) | RN, RR/TanStack, Flutter, Angular | ✅ `block_pop` + `on_pop_blocked`, all sources |
-| System / hardware back | Android, SwiftUI, Flutter | ✅ auto-pop, through the guard |
-| Built-in slide / fade transitions | All | ✅ `SlidePush` / `Fade` / `None` |
-| Fully custom transitions | UIKit, Flutter | ✅ `NavTransition::Custom` |
+| System / hardware back | Android, SwiftUI, Flutter | 🟡 `system_back()` through the guard; app wires the key (no engine auto-back hook yet) |
+| Built-in slide / fade transitions | All | 🟡 API present; renders instant until the `ScreenTransition` primitive |
+| Fully custom transitions | UIKit, Flutter | 🟡 `NavTransition::Custom` (renders instant until `ScreenTransition`) |
 | Interactive swipe-back gesture | UIKit, RN, Flutter, SwiftUI | 🟡 `ScreenTransition` Phase 4 |
 | Per-route lifecycle (appear / disappear) | SwiftUI, RN, Flutter | ✅ `on_appear` / `on_disappear` |
 | Tabs with independent back stacks | go_router, RN, SwiftUI, UIKit | ✅ one `NavPath` per tab |
@@ -508,10 +537,11 @@ modifiers, `PresentationRegistration`, and all transition/backdrop/gesture
 runtime behavior.
 
 **lumina (engine) provides** — the `ScreenTransition` primitive that powers
-`SlidePush`, `Custom`, and the interactive back gesture (lumina
+`SlidePush`, `Custom`, and the interactive back gesture (still proposed; lumina
 `docs/implementation_plans/SCREEN_TRANSITION_PLAN.md`), plus the queryable layout
-direction the slide's trailing edge resolves from (`docs/RTL_SUPPORT.md`). `Fade`
-and `None` need no engine change.
+direction the slide's trailing edge resolves from (`docs/RTL_SUPPORT.md`). The
+`OverlayResolver::handle_escape` hook (merged) powers keyboard dismissal, which
+`StandardResolver` consumes. `Fade` and `None` need no engine change.
 
 **lumina-builder owns** — the `Screen` struct and `Vec<Screen>` description
 format, the screen-list UI, start-screen designation, `NavigateTo` /
