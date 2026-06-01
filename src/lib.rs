@@ -98,6 +98,13 @@ pub use theme::ContextMenuTheme;
 pub mod component;
 pub use component::{component, process_partial_updates, sync_components};
 
+// Navigation runtime (route stack + per-entry state)
+pub mod nav;
+pub use nav::{
+    EntryScope, NavEntry, NavPath, NavTransition, NavTransitionSpec, NavigationStack, PopAttempt,
+    PopSource,
+};
+
 // App runner
 #[cfg(feature = "app-runner")]
 mod app;
@@ -352,6 +359,9 @@ pub mod prelude {
     pub use crate::{
         // Component primitive
         component,
+        // Navigation runtime
+        EntryScope, NavEntry, NavPath, NavTransition, NavTransitionSpec, NavigationStack,
+        PopAttempt, PopSource,
         // Animation
         Animated, AnimationGroup, GroupMode, Interpolate, Spring, Spring2D, Tween,
         // Theming
