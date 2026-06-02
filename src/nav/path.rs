@@ -84,6 +84,36 @@ struct PopGuard {
     on_blocked: Option<Rc<dyn Fn(PopAttempt)>>,
 }
 
+/// An in-flight animated screen transition recorded by a `NavigationStack`
+/// build.
+///
+/// Holds just enough to drive the animation across rebuilds: the leaving
+/// (`from`) and entering (`to`) entries — kept route-*typed* here so the view
+/// layer can rebuild each screen's snapshot — a unique `id` the resolver uses
+/// to tell a fresh transition from one already in flight, and a `completed`
+/// handshake the engine's settle flips through the resolver. View construction
+/// and the type-erased screen builders live in the view layer
+/// ([`NavigationStack`](super::NavigationStack)); this stays view-free.
+///
+/// Lives in [`NavPath`] (not the consumed `NavigationStack`) so it survives the
+/// rebuilds that happen during the ~250 ms animation, like
+/// [`committed`](NavPath::committed).
+#[derive(Clone)]
+pub(crate) struct PendingTransition<R> {
+    /// Distinguishes this transition from a later one so the resolver begins
+    /// each exactly once and replaces an in-flight one on interruption.
+    pub(crate) id: u64,
+    /// The screen being navigated away from (rendered as the outgoing snapshot).
+    pub(crate) from: NavEntry<R>,
+    /// The screen being navigated to (the live content; also the incoming
+    /// snapshot during the animation).
+    pub(crate) to: NavEntry<R>,
+    /// Flipped to `true` by the resolver once the engine reports the transition
+    /// settled. The build effect observes it to drop the registration and the
+    /// pending record.
+    pub(crate) completed: Signal<bool>,
+}
+
 /// A reactive navigation history. The last entry is the visible route; the
 /// rest are back history.
 ///
@@ -103,6 +133,13 @@ pub struct NavPath<R> {
     /// that drives `on_appear`/`on_disappear` and focus-on-navigate. Lives
     /// here (not in the consumed builder) so it persists across rebuilds.
     committed: Rc<RefCell<Option<NavEntry<R>>>>,
+    /// The in-flight animated transition, if any. Recorded on a navigating
+    /// build and observed across rebuilds until it settles. See
+    /// [`PendingTransition`].
+    pending: Rc<RefCell<Option<PendingTransition<R>>>>,
+    /// Monotonic id source for [`PendingTransition::id`], independent of entry
+    /// ids so a transition id never collides with an entry id.
+    next_txn_id: Rc<Cell<u64>>,
 }
 
 impl<R> Clone for NavPath<R> {
@@ -113,6 +150,8 @@ impl<R> Clone for NavPath<R> {
             next_id: self.next_id.clone(),
             guard: self.guard.clone(),
             committed: self.committed.clone(),
+            pending: self.pending.clone(),
+            next_txn_id: self.next_txn_id.clone(),
         }
     }
 }
@@ -162,6 +201,8 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
             next_id,
             guard: Rc::new(RefCell::new(PopGuard::default())),
             committed: Rc::new(RefCell::new(None)),
+            pending: Rc::new(RefCell::new(None)),
+            next_txn_id: Rc::new(Cell::new(0)),
         }
     }
 
@@ -437,9 +478,40 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
         *self.committed.borrow_mut() = entry;
     }
 
+    /// The in-flight animated transition, if any.
+    pub(crate) fn pending_transition(&self) -> Option<PendingTransition<R>> {
+        self.pending.borrow().clone()
+    }
+
+    /// Records a fresh animated transition from `from` to `to`, replacing any
+    /// in-flight one (the interruption case — the engine likewise replaces a
+    /// running transition). Allocates a new id and a fresh `completed` signal so
+    /// the resolver treats it as distinct from the one it replaces.
+    pub(crate) fn begin_pending_transition(&self, from: NavEntry<R>, to: NavEntry<R>) {
+        let pending = PendingTransition {
+            id: alloc_id(&self.next_txn_id),
+            from,
+            to,
+            completed: Signal::new(false),
+        };
+        *self.pending.borrow_mut() = Some(pending);
+    }
+
+    /// Drops the in-flight transition record (called once it has settled).
+    pub(crate) fn clear_pending_transition(&self) {
+        *self.pending.borrow_mut() = None;
+    }
+
     /// The top entry (route + id), or `None` for the degenerate empty path.
     pub(crate) fn top_entry(&self) -> Option<NavEntry<R>> {
         self.entries.get().last().cloned()
+    }
+
+    /// Whether an entry with `id` is currently on the stack. Used to derive
+    /// push vs pop: the leaving entry is still present after a push, gone after
+    /// a pop.
+    pub(crate) fn contains_entry(&self, id: u64) -> bool {
+        self.entries.get().iter().any(|e| e.id == id)
     }
 }
 

@@ -1,31 +1,36 @@
 //! [`NavigationStack`]: renders the top of a [`NavPath`] as the live screen.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
-use lumina::layout::OverlayTransition;
-use lumina::{Role, Signal, View};
+use lumina::layout::{NavDirection, OverlayTransition, ScreenTransitionStyle};
+use lumina::{Role, Signal, Transition, View};
 
-use super::path::{NavPath, PopAttempt};
+use super::path::{NavEntry, NavPath, PendingTransition, PopAttempt};
 use super::scope::EntryScope;
 use crate::component;
 
+/// Spring preset driving the screen-transition progress (~250 ms, critically
+/// damped). Slide and fade both ride this one spring; `Custom` reuses it too.
+const SCREEN_TRANSITION_SPRING: Transition = Transition::SMOOTH;
+
 /// How a screen change animates.
 ///
-/// Animated transitions (`SlidePush`, `Custom`) need the lumina
-/// `ScreenTransition` primitive, which is not yet available; until it lands
-/// **every variant renders as an instant swap**. The variants exist so app and
-/// generated code can target the final API surface now and gain animation for
-/// free when the engine primitive arrives.
+/// Each variant maps to a lumina [`ScreenTransitionStyle`], which the engine's
+/// `ScreenTransition` primitive composites over the live screen for the duration
+/// of the animation. When the user prefers reduced motion (see
+/// [`reduce_motion`](crate::reduce_motion)), every variant collapses to an
+/// instant swap.
 #[derive(Clone)]
 pub enum NavTransition {
     /// Incoming slides in from the trailing edge while the outgoing screen
-    /// parallaxes out beneath it. Renders instant until the primitive lands.
+    /// parallaxes out beneath it (iOS-style drill-in).
     SlidePush,
-    /// Cross-fade between screens. Renders instant until the primitive lands.
+    /// Cross-fade between screens — suits lateral / tab-style moves.
     Fade,
-    /// Instant swap — fully realized today.
+    /// Instant swap — no animation.
     None,
-    /// App-defined per-role curves. Renders instant until the primitive lands.
+    /// App-defined per-role away-state curves.
     Custom(NavTransitionSpec),
 }
 
@@ -39,19 +44,67 @@ impl NavTransition {
             NavTransition::Custom(_) => "custom",
         }
     }
+
+    /// Maps to the lumina [`ScreenTransitionStyle`] the engine animates.
+    fn to_style(&self) -> ScreenTransitionStyle {
+        match self {
+            NavTransition::SlidePush => ScreenTransitionStyle::slide(),
+            NavTransition::Fade => ScreenTransitionStyle::Fade,
+            NavTransition::None => ScreenTransitionStyle::None,
+            NavTransition::Custom(spec) => ScreenTransitionStyle::Custom {
+                incoming: spec.incoming.clone(),
+                outgoing: spec.outgoing.clone(),
+            },
+        }
+    }
 }
 
 /// Per-role away-state curves for [`NavTransition::Custom`].
 ///
 /// Mirrors the lumina `ScreenTransitionStyle::Custom` payload (each role's
-/// away-state is an [`OverlayTransition`]) so the two compose directly once the
-/// engine primitive lands.
+/// away-state is an [`OverlayTransition`]), so [`NavTransition::to_style`] maps
+/// it straight onto the engine's `Custom` style.
 #[derive(Clone)]
 pub struct NavTransitionSpec {
     /// The incoming screen's away-state at progress 0.
     pub incoming: OverlayTransition,
     /// The outgoing screen's away-state at progress 0.
     pub outgoing: OverlayTransition,
+}
+
+/// The transition payload a navigating [`NavigationStack`] build attaches to its
+/// screen container via `user_data`, for [`StandardResolver`] to discover.
+///
+/// It is deliberately **non-generic** (no `R`): the two screen views are
+/// pre-bound into type-erased builders so the resolver — which knows nothing
+/// about the app's route type — can materialize the outgoing and incoming
+/// screens, lay them out, and emit a `lumina::ScreenTransition`. The resolver
+/// runs the begin/keep/clear state machine keyed on [`id`](Self::id) and flips
+/// [`completed`](Self::completed) once the engine reports the transition
+/// settled.
+///
+/// [`StandardResolver`]: crate::overlay::StandardResolver
+#[derive(Clone)]
+pub(crate) struct NavTransitionRegistration {
+    /// Identifies this transition so the resolver begins it exactly once and
+    /// replaces an in-flight one on interruption. Matches
+    /// [`PendingTransition::id`](super::path::PendingTransition).
+    pub(crate) id: u64,
+    /// Builds the entering screen's view (becomes the live content; rendered as
+    /// the incoming snapshot during the animation).
+    pub(crate) incoming: Arc<dyn Fn() -> View>,
+    /// Builds the leaving screen's view (the outgoing snapshot).
+    pub(crate) outgoing: Arc<dyn Fn() -> View>,
+    /// How the two screens animate.
+    pub(crate) style: ScreenTransitionStyle,
+    /// Push (drill-in) vs pop (back) — sets which screen is on top and the slide
+    /// sign.
+    pub(crate) direction: NavDirection,
+    /// The spring preset driving the shared progress.
+    pub(crate) transition: Transition,
+    /// Flipped by the resolver on settle; observed by the build effect to drop
+    /// the registration and the pending record.
+    pub(crate) completed: Signal<bool>,
 }
 
 /// Renders the top route of a [`NavPath`] as the live main-tree content and
@@ -160,7 +213,18 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
         self
     }
 
-    /// Renders the current top screen.
+    /// Renders the current top screen, plus an animated transition over it when
+    /// navigating.
+    ///
+    /// The live top screen is *always* rendered as ordinary main-tree content,
+    /// so navigation works with or without a resolver installed. On a navigating
+    /// build a [`NavTransitionRegistration`] is also attached:
+    /// [`StandardResolver`] discovers it and composites the outgoing/incoming
+    /// snapshots *over* the live screen for the duration of the animation, then
+    /// drops them. Because the content underneath is already the destination,
+    /// the hand-off is seamless and needs no placeholder.
+    ///
+    /// [`StandardResolver`]: crate::overlay::StandardResolver
     pub fn build(self) -> View {
         // Install the pop guard so every NavPath pop source is gated by it.
         self.path
@@ -176,34 +240,59 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             return empty_screen();
         };
 
+        // Commit the navigation (lifecycle, focus, diff state) and, for an
+        // animated edge, record the pending transition.
         self.commit_navigation(&top);
 
+        // Always render the live top screen.
         let label = self
             .screen_label
             .as_ref()
             .map(|f| f(&top.route))
             .unwrap_or_default();
+        let mut screen = self.build_screen(&destination, &top, &label);
 
-        // Each screen is wrapped in a component keyed to the *entry id*, so
-        // widget keys are scoped per entry: a text field on screen A and one on
-        // screen B never collide, and returning to A restores A's interaction
-        // state. The screen container is the focus + announcement target.
-        let scope = self.path.scope_for(top.id);
-        let route = top.route.clone();
-        let container_key = entry_key(top.id);
+        // Attach the transition registration while one is in flight. Reading
+        // `completed` subscribes this build: when the resolver flips it on
+        // settle, the build re-runs, drops the registration, and clears the
+        // record.
+        if let Some(pending) = self.path.pending_transition() {
+            if pending.completed.get() {
+                self.path.clear_pending_transition();
+            } else {
+                screen =
+                    screen.user_data(self.transition_registration(&destination, &pending));
+            }
+        }
 
-        let mut screen = component(container_key, move || destination(&route, &scope))
+        screen
+    }
+
+    /// Wraps a screen in its per-entry [`component`] (so widget keys are scoped
+    /// to the entry and interaction state survives rebuilds) and tags it as the
+    /// focus + announcement target.
+    fn build_screen(
+        &self,
+        destination: &Rc<dyn Fn(&R, &EntryScope) -> View>,
+        entry: &NavEntry<R>,
+        label: &str,
+    ) -> View {
+        let scope = self.path.scope_for(entry.id);
+        let route = entry.route.clone();
+        let destination = destination.clone();
+        let mut screen = component(entry_key(entry.id), move || destination(&route, &scope))
             .role(Role::Navigation)
             .focusable(true);
         if !label.is_empty() {
-            screen = screen.label(label);
+            screen = screen.label(label.to_string());
         }
         screen
     }
 
-    /// Detects a top-entry change and fires lifecycle hooks + focus-on-navigate
-    /// exactly once per committed navigation.
-    fn commit_navigation(&self, top: &super::path::NavEntry<R>) {
+    /// Detects a top-entry change; on a change, commits it immediately
+    /// (lifecycle, focus, and diff state advance now — the live tree already
+    /// renders the new top) and records a pending transition for animated edges.
+    fn commit_navigation(&self, top: &NavEntry<R>) {
         let previous = self.path.committed_top();
         let changed = previous.as_ref().map(|p| p.id) != Some(top.id);
         if !changed {
@@ -213,17 +302,6 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
         // Record the commit *before* firing callbacks: if a hook triggers a
         // rebuild, the unchanged id stops it from re-firing (no loops).
         self.path.set_committed_top(Some(top.clone()));
-
-        // Transition is computed for observability; it renders as an instant
-        // swap until the lumina ScreenTransition primitive lands.
-        let transition = match (&previous, &self.transition_for) {
-            (Some(prev), Some(pick)) => pick(&prev.route, &top.route),
-            _ => self.transition.clone(),
-        };
-        tracing::trace!(
-            transition = transition.kind(),
-            "nav commit (rendered as instant swap — ScreenTransition primitive pending)"
-        );
 
         if let (Some(prev), Some(on_disappear)) = (&previous, &self.on_disappear) {
             on_disappear(&prev.route);
@@ -241,6 +319,97 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             ctx.set_focused(Some(key.clone()));
             ctx.set_focus_visible(false);
         });
+
+        // Record an animated transition for this edge, unless it is the initial
+        // screen or resolves to an instant swap (NavTransition::None or reduced
+        // motion) — those hard-skip the transition machinery entirely.
+        if let Some(prev) = previous {
+            let transition = self.resolved_transition(&prev.route, &top.route);
+            let reduced = crate::reduce_motion();
+            tracing::trace!(
+                transition = transition.kind(),
+                reduced_motion = reduced,
+                from = prev.id,
+                to = top.id,
+                "nav commit"
+            );
+            if !reduced && !matches!(transition, NavTransition::None) {
+                self.path.begin_pending_transition(prev, top.clone());
+            }
+        }
+    }
+
+    /// Picks the [`NavTransition`] for an edge: the per-edge override if set,
+    /// else the default.
+    fn resolved_transition(&self, from: &R, to: &R) -> NavTransition {
+        match &self.transition_for {
+            Some(pick) => pick(from, to),
+            None => self.transition.clone(),
+        }
+    }
+
+    /// The [`ScreenTransitionStyle`] for an edge, collapsing to `None` (instant)
+    /// under reduced motion.
+    fn resolve_style(&self, from: &R, to: &R) -> ScreenTransitionStyle {
+        if crate::reduce_motion() {
+            ScreenTransitionStyle::None
+        } else {
+            self.resolved_transition(from, to).to_style()
+        }
+    }
+
+    /// Derives the navigation direction from whether the leaving entry is still
+    /// on the stack: a push leaves it below the new top, a pop / replace / reset
+    /// removes it. `transition_for` can override the *style* per edge; the
+    /// direction follows the stack shape.
+    fn derive_direction(&self, from_id: u64) -> NavDirection {
+        if self.path.contains_entry(from_id) {
+            NavDirection::Push
+        } else {
+            NavDirection::Pop
+        }
+    }
+
+    /// Builds the non-generic registration the resolver discovers, pre-binding
+    /// both screens into type-erased builders.
+    fn transition_registration(
+        &self,
+        destination: &Rc<dyn Fn(&R, &EntryScope) -> View>,
+        pending: &PendingTransition<R>,
+    ) -> NavTransitionRegistration {
+        NavTransitionRegistration {
+            id: pending.id,
+            incoming: self.snapshot_builder(destination, &pending.to, "nav-transition-in"),
+            outgoing: self.snapshot_builder(destination, &pending.from, "nav-transition-out"),
+            style: self.resolve_style(&pending.from.route, &pending.to.route),
+            direction: self.derive_direction(pending.from.id),
+            transition: SCREEN_TRANSITION_SPRING,
+            completed: pending.completed.clone(),
+        }
+    }
+
+    /// Pre-binds one screen into a type-erased builder for the transition layer.
+    ///
+    /// The snapshot uses a dedicated component `key` (not the entry key) so it
+    /// never collides with the live screen's component in the global registry,
+    /// and its widget interaction state stays isolated from the live tree's. The
+    /// snapshot is a frozen visual — discarded when the transition settles — so
+    /// it carries no role/label/focus (the live screen owns navigation a11y).
+    fn snapshot_builder(
+        &self,
+        destination: &Rc<dyn Fn(&R, &EntryScope) -> View>,
+        entry: &NavEntry<R>,
+        key: &'static str,
+    ) -> Arc<dyn Fn() -> View> {
+        let destination = destination.clone();
+        let scope = self.path.scope_for(entry.id);
+        let route = entry.route.clone();
+        Arc::new(move || {
+            let destination = destination.clone();
+            let scope = scope.clone();
+            let route = route.clone();
+            component(key, move || destination(&route, &scope))
+        })
     }
 }
 
@@ -359,5 +528,114 @@ mod tests {
         assert_eq!(nav.pop(), None);
         assert_eq!(nav.depth(), 2);
         assert_eq!(*fired.borrow(), 1);
+    }
+
+    // --- transitions ---------------------------------------------------------
+
+    #[test]
+    fn maps_nav_transition_to_style() {
+        assert!(matches!(
+            NavTransition::SlidePush.to_style(),
+            ScreenTransitionStyle::Slide { .. }
+        ));
+        assert!(matches!(
+            NavTransition::Fade.to_style(),
+            ScreenTransitionStyle::Fade
+        ));
+        assert!(matches!(
+            NavTransition::None.to_style(),
+            ScreenTransitionStyle::None
+        ));
+
+        let spec = NavTransitionSpec {
+            incoming: OverlayTransition::offset(5.0, 0.0),
+            outgoing: OverlayTransition::fade(),
+        };
+        match NavTransition::Custom(spec.clone()).to_style() {
+            ScreenTransitionStyle::Custom { incoming, outgoing } => {
+                assert_eq!(incoming, spec.incoming);
+                assert_eq!(outgoing, spec.outgoing);
+            }
+            other => panic!("Custom must map to Custom, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn resolve_style_collapses_under_reduced_motion() {
+        let nav = NavPath::new(Route::Home);
+        let stack = NavigationStack::new(&nav).destination(|r, _| View::new().text(title(r)));
+
+        crate::set_reduce_motion(true);
+        assert!(matches!(
+            stack.resolve_style(&Route::Home, &Route::Detail(1)),
+            ScreenTransitionStyle::None
+        ));
+
+        crate::set_reduce_motion(false);
+        assert!(matches!(
+            stack.resolve_style(&Route::Home, &Route::Detail(1)),
+            ScreenTransitionStyle::Slide { .. }
+        ));
+    }
+
+    #[test]
+    fn direction_follows_stack_shape() {
+        crate::set_reduce_motion(false);
+        let nav = NavPath::new(Route::Home);
+        nav.push(Route::Detail(1));
+        let home_id = nav.signal().get()[0].id;
+        let detail_id = nav.top_entry().unwrap().id;
+
+        let stack = NavigationStack::new(&nav).destination(|r, _| View::new().text(title(r)));
+        // Home is still below Detail → drilling in is a push.
+        assert_eq!(stack.derive_direction(home_id), NavDirection::Push);
+
+        // Pop Detail off; its id is gone from the stack → going back is a pop.
+        nav.pop();
+        assert_eq!(stack.derive_direction(detail_id), NavDirection::Pop);
+    }
+
+    #[test]
+    fn animated_push_records_pending_transition() {
+        crate::set_reduce_motion(false);
+        let nav = NavPath::new(Route::Home);
+        let build = || {
+            NavigationStack::new(&nav)
+                .destination(|r, _| View::new().text(title(r)))
+                .build()
+        };
+
+        let _ = build();
+        assert!(
+            nav.pending_transition().is_none(),
+            "the initial screen has no transition"
+        );
+
+        nav.push(Route::Detail(1));
+        let _ = build();
+        assert!(
+            nav.pending_transition().is_some(),
+            "an animated push records a pending transition"
+        );
+    }
+
+    #[test]
+    fn none_transition_hard_skips_machinery() {
+        crate::set_reduce_motion(false);
+        let nav = NavPath::new(Route::Home);
+        let build = || {
+            NavigationStack::new(&nav)
+                .destination(|r, _| View::new().text(title(r)))
+                .transition(NavTransition::None)
+                .build()
+        };
+
+        let _ = build();
+        nav.push(Route::Detail(1));
+        let _ = build();
+        assert!(
+            nav.pending_transition().is_none(),
+            "NavTransition::None never records a transition"
+        );
     }
 }

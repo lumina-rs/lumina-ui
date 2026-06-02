@@ -1602,6 +1602,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                         animations_active |= self.engine
                             .tick_animations(renderer.interaction_state_mut());
                         animations_active |= tree.update_overlay_animations(dt);
+                        animations_active |= tree.update_screen_transition(dt);
                         for f in &mut self.tick_fns {
                             f(dt);
                         }
@@ -1671,6 +1672,18 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // external input event arrived. Re-checking after layout picks
                 // up these freshly-inserted overlays.
                 if tree.has_pending_overlay_animation() {
+                    self.animations_active = true;
+                }
+
+                // A screen transition is installed by the resolver during the
+                // layout above — after this frame's tick loop already ran — so a
+                // freshly-begun one sits at progress 0 until ticked. Force the
+                // next frame to start its spring; a running transition then keeps
+                // requesting frames through the tick loop until it settles.
+                if tree
+                    .screen_transition()
+                    .is_some_and(|st| !st.is_completed())
+                {
                     self.animations_active = true;
                 }
 

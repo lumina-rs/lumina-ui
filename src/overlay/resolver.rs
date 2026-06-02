@@ -21,13 +21,14 @@
 //! // - frame.view_tree() renders overlays automatically
 //! ```
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::time::Duration;
 use web_time::Instant;
 
 use lumina::layout::{
-    Backdrop, OverlayLayer, OverlayResolver, OverlayTransition, RenderTransform, TextMeasurer,
+    Backdrop, OverlayLayer, OverlayResolver, OverlayTransition, RenderTransform, ScreenTransition,
+    ScreenTransitionResolution, TextMeasurer,
 };
 use lumina::{CalloutConfig, Edge, Rect, Style, View, ViewId, ViewTree};
 
@@ -36,6 +37,7 @@ use super::registration::{
     PresentationRegistration, TooltipContent, TooltipRegistration, UserDismissReason,
 };
 use super::types::{Alignment, Detent, ModalBackdrop, Presentation};
+use crate::nav::NavTransitionRegistration;
 use crate::theme::ThemeContext;
 
 /// State tracked per tooltip for hover delay handling.
@@ -106,6 +108,10 @@ pub struct StandardResolver {
     hovered_view: RefCell<Option<ViewId>>,
     /// Last-active time per delay group (for armed-hover behavior).
     delay_group_states: RefCell<HashMap<String, Instant>>,
+    /// Id of the screen transition currently installed in the tree, if any.
+    /// Lets `resolve_screen_transition` begin each transition exactly once,
+    /// `Keep` it while running, and replace it on interruption (a new id).
+    last_screen_transition: Cell<Option<u64>>,
 }
 
 impl StandardResolver {
@@ -115,6 +121,7 @@ impl StandardResolver {
             tooltip_states: RefCell::new(HashMap::new()),
             hovered_view: RefCell::new(None),
             delay_group_states: RefCell::new(HashMap::new()),
+            last_screen_transition: Cell::new(None),
         }
     }
 
@@ -213,6 +220,21 @@ impl StandardResolver {
         };
 
         overlay_tree.set_transform(RenderTransform::with_offset(offset_x, offset_y));
+
+        // Reduced motion: collapse the entry to an instant appearance — drop the
+        // slide / scale / fade so the panel simply appears at its anchor, the
+        // same way navigation goes instant. Anchor, backdrop, and focus trap are
+        // unaffected. (Identity transition: opacity 1, scale 1, zero offset.)
+        let entry = if crate::reduce_motion() {
+            OverlayTransition {
+                opacity: 1.0,
+                scale: 1.0,
+                scale_anchor: [0.5, 0.5],
+                offset: [0.0, 0.0],
+            }
+        } else {
+            entry
+        };
 
         let mut layer = OverlayLayer::new(key, overlay_tree)
             .blocks_pointer(true)
@@ -794,6 +816,76 @@ impl OverlayResolver for StandardResolver {
         false
     }
 
+    fn resolve_screen_transition(
+        &self,
+        tree: &ViewTree,
+        text_measurer: &mut dyn TextMeasurer,
+        viewport: (f32, f32),
+    ) -> ScreenTransitionResolution {
+        // The first registration still in flight. A finalized one (`completed`
+        // already flipped) is about to be dropped by the next build, so ignore
+        // it and let the slot clear. Cloning detaches the borrow on `tree` so we
+        // can read `tree.screen_transition()` below.
+        let reg = tree
+            .query_user_data::<NavTransitionRegistration>()
+            .find(|(_, _, reg, _)| !reg.completed.get())
+            .map(|(_, _, reg, _)| reg.clone());
+
+        let Some(reg) = reg else {
+            self.last_screen_transition.set(None);
+            return ScreenTransitionResolution::Clear;
+        };
+
+        if self.last_screen_transition.get() == Some(reg.id) {
+            // We already began this transition on a prior frame.
+            match tree.screen_transition() {
+                Some(st) if !st.is_completed() => ScreenTransitionResolution::Keep,
+                _ => {
+                    // Settled (or the slot vanished). The live tree already
+                    // renders the destination, so dropping the snapshots is
+                    // seamless. Flipping `completed` rebuilds the stack, which
+                    // stops emitting the registration and clears the record.
+                    reg.completed.set(true);
+                    self.last_screen_transition.set(None);
+                    ScreenTransitionResolution::Clear
+                }
+            }
+        } else {
+            // A new (or replacement) transition: materialize both screens, lay
+            // them out at the viewport, and begin. The engine replaces any
+            // in-flight transition (the interruption policy).
+            let (vw, vh) = viewport;
+            let mut measurer = text_measurer;
+
+            let Ok(mut outgoing) = ViewTree::new((reg.outgoing)()) else {
+                return ScreenTransitionResolution::Clear;
+            };
+            let Ok(mut incoming) = ViewTree::new((reg.incoming)()) else {
+                return ScreenTransitionResolution::Clear;
+            };
+            if outgoing
+                .compute_layout_with_text(vw, vh, &mut measurer)
+                .is_err()
+                || incoming
+                    .compute_layout_with_text(vw, vh, &mut measurer)
+                    .is_err()
+            {
+                return ScreenTransitionResolution::Clear;
+            }
+
+            self.last_screen_transition.set(Some(reg.id));
+            // `trailing_sign` defaults to +1.0 (LTR); RTL awaits the engine's
+            // queryable layout direction (RTL_SUPPORT.md, Layer 4).
+            ScreenTransitionResolution::Begin(Box::new(ScreenTransition::new(
+                outgoing,
+                incoming,
+                reg.style.clone(),
+                reg.direction,
+                reg.transition,
+            )))
+        }
+    }
+
     fn set_hovered(&self, view_id: Option<ViewId>) {
         StandardResolver::set_hovered(self, view_id);
     }
@@ -1130,6 +1222,33 @@ mod tests {
         assert!(layer.blocks_pointer);
     }
 
+    #[test]
+    fn reduced_motion_collapses_presentation_entry_to_instant() {
+        // Normally a sheet slides up — a non-identity entry transition.
+        crate::set_reduce_motion(false);
+        let sheet = layer_for(Presentation::sheet()).expect("sheet layer");
+        assert!(
+            !sheet.entry_transition.is_identity(),
+            "sheet slides up under normal motion"
+        );
+
+        // Under reduced motion every presentation appears instantly: the slide /
+        // scale / fade collapses to identity, but the anchor still positions it.
+        crate::set_reduce_motion(true);
+        let drawer = layer_for(Presentation::drawer(DrawerEdge::Leading, 280.0)).unwrap();
+        assert!(
+            drawer.entry_transition.is_identity(),
+            "reduced motion drops the drawer slide"
+        );
+        assert_eq!(layer_offset(&drawer), (0.0, 0.0), "drawer still anchors left");
+        let modal = layer_for(Presentation::modal()).expect("modal layer");
+        assert!(
+            modal.entry_transition.is_identity(),
+            "reduced motion drops the modal scale/fade"
+        );
+        crate::set_reduce_motion(false);
+    }
+
     /// Builds a tree whose root carries a presentation registration under `key`.
     fn tree_with_presentation(presentation: Presentation) -> (ViewTree, lumina::Signal<bool>) {
         let reg = presentation_reg(presentation, true);
@@ -1446,6 +1565,89 @@ mod tests {
             tree.handle_key_event(&mut state, KeyEvent::down(Key::Escape, Modifiers::default()));
 
             assert!(!fired.load(Ordering::SeqCst), "on_dismiss only fires on actual dismissal");
+        }
+    }
+
+    // --- screen transitions --------------------------------------------------
+
+    mod screen_transition {
+        use super::*;
+        use crate::nav::{EntryScope, NavPath, NavigationStack};
+
+        #[derive(Clone, PartialEq)]
+        enum R {
+            Home,
+            Detail,
+        }
+
+        fn screen(route: &R, _: &EntryScope) -> View {
+            match route {
+                R::Home => View::new().text("home"),
+                R::Detail => View::new().text("detail"),
+            }
+        }
+
+        fn build(nav: &NavPath<R>) -> View {
+            NavigationStack::new(nav).destination(screen).build()
+        }
+
+        #[test]
+        fn begins_keeps_and_clears_with_completion_handshake() {
+            crate::set_reduce_motion(false);
+            let nav = NavPath::new(R::Home);
+
+            let mut tree = ViewTree::new(build(&nav)).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut m = MockMeasurer;
+
+            // Initial screen: no transition.
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            assert!(
+                tree.screen_transition().is_none(),
+                "the initial screen does not transition"
+            );
+
+            // Navigate, rebuild (as the build effect would), and lay out: the
+            // resolver should begin a transition at rest.
+            nav.push(R::Detail);
+            tree.set_root(build(&nav)).unwrap();
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            assert!(
+                tree.screen_transition().is_some(),
+                "a push begins a screen transition"
+            );
+            assert_eq!(tree.screen_transition().unwrap().progress, 0.0);
+
+            // While running, repeated layouts Keep the same spring (no rebuild
+            // of the two screens).
+            for _ in 0..3 {
+                tree.update_screen_transition(0.016);
+            }
+            let progress = tree.screen_transition().unwrap().progress;
+            assert!(progress > 0.0, "the spring advanced");
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            assert_eq!(
+                tree.screen_transition().unwrap().progress,
+                progress,
+                "Keep preserves the running spring"
+            );
+
+            // Drive to settle, then a layout finalizes: the slot clears and the
+            // completion signal flips (the build would then drop the record).
+            let mut guard = 0;
+            while tree.update_screen_transition(0.016) && guard < 600 {
+                guard += 1;
+            }
+            assert!(tree.screen_transition().unwrap().is_completed());
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            assert!(
+                tree.screen_transition().is_none(),
+                "a settled transition is cleared once committed"
+            );
+            assert!(
+                nav.pending_transition().is_some_and(|p| p.completed.get()),
+                "settle flips the completion handshake signal"
+            );
         }
     }
 }

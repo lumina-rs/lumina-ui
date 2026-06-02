@@ -196,7 +196,7 @@ pub mod example_scenes;
 // Ambient Timer
 // ============================================================================
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use lumina::TimerHandle;
 
 thread_local! {
@@ -225,6 +225,47 @@ pub fn set_timer(handle: TimerHandle) {
 /// Returns the ambient [`TimerHandle`], if one has been set via [`set_timer()`].
 pub fn current_timer() -> Option<TimerHandle> {
     AMBIENT_TIMER.with(|cell| cell.borrow().clone())
+}
+
+// ---------------------------------------------------------------------------
+// Ambient Reduced-Motion Preference
+// ---------------------------------------------------------------------------
+
+thread_local! {
+    /// `None` until first queried or explicitly set, then cached. Resolving the
+    /// OS preference can be costly (macOS shells out to `defaults`), so it is
+    /// done at most once per thread.
+    static REDUCE_MOTION: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+/// Overrides the ambient "reduce motion" accessibility preference.
+///
+/// Call once during app setup to force the value (e.g. from an in-app settings
+/// toggle), or in tests to make motion-dependent behavior deterministic. When
+/// left unset, [`reduce_motion`] resolves it from the OS the first time it is
+/// read and caches the result.
+///
+/// [`NavigationStack`] maps every animated [`NavTransition`] to an instant swap
+/// while this is `true`, honoring the user's accessibility choice without any
+/// per-screen wiring.
+pub fn set_reduce_motion(reduce: bool) {
+    REDUCE_MOTION.with(|cell| cell.set(Some(reduce)));
+}
+
+/// Returns whether the user prefers reduced motion.
+///
+/// Resolved from [`lumina::MotionPreference`] the first time it is queried and
+/// cached thereafter; override with [`set_reduce_motion`]. Defaults to `false`
+/// on platforms with no signal.
+pub fn reduce_motion() -> bool {
+    REDUCE_MOTION.with(|cell| match cell.get() {
+        Some(value) => value,
+        None => {
+            let value = lumina::MotionPreference::detect().prefers_reduced();
+            cell.set(Some(value));
+            value
+        }
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -417,6 +458,9 @@ pub mod prelude {
 
     // Ambient timer
     pub use crate::{set_timer, current_timer};
+
+    // Ambient reduced-motion preference
+    pub use crate::{set_reduce_motion, reduce_motion};
 
     // Re-export commonly used lumina types
     pub use lumina::{
