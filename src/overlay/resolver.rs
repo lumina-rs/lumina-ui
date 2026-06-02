@@ -30,7 +30,7 @@ use lumina::layout::{
     Backdrop, OverlayLayer, OverlayResolver, OverlayTransition, RenderTransform, ScreenTransition,
     ScreenTransitionResolution, TextMeasurer,
 };
-use lumina::{CalloutConfig, Edge, Rect, Style, View, ViewId, ViewTree};
+use lumina::{CalloutConfig, Edge, Rect, Style, Transition, View, ViewId, ViewTree};
 
 use super::registration::{
     ContextMenuRegistration, DropdownRegistration, FloatingRegistration, OverlayRegistration,
@@ -221,19 +221,27 @@ impl StandardResolver {
 
         overlay_tree.set_transform(RenderTransform::with_offset(offset_x, offset_y));
 
-        // Reduced motion: collapse the entry to an instant appearance — drop the
-        // slide / scale / fade so the panel simply appears at its anchor, the
-        // same way navigation goes instant. Anchor, backdrop, and focus trap are
-        // unaffected. (Identity transition: opacity 1, scale 1, zero offset.)
-        let entry = if crate::reduce_motion() {
-            OverlayTransition {
-                opacity: 1.0,
-                scale: 1.0,
-                scale_anchor: [0.5, 0.5],
-                offset: [0.0, 0.0],
-            }
+        // Reduced motion: collapse the entry to an instant appearance AND make the
+        // spring snap, so entry and exit are both instant. Dropping only the entry
+        // transform is no longer enough now that resolver overlays exit-animate:
+        // the engine would still run the spring 1 -> 0 for its full duration with
+        // an identity transform, leaving the panel fully visible and then popping
+        // out a beat later. INSTANT's stiffness crosses Spring1D's snap threshold,
+        // so progress jumps to its target in a single tick. Anchor, backdrop, and
+        // focus trap are unaffected. (Identity transition: opacity 1, scale 1,
+        // zero offset.)
+        let (entry, stiffness) = if crate::reduce_motion() {
+            (
+                OverlayTransition {
+                    opacity: 1.0,
+                    scale: 1.0,
+                    scale_anchor: [0.5, 0.5],
+                    offset: [0.0, 0.0],
+                },
+                Transition::INSTANT.stiffness,
+            )
         } else {
-            entry
+            (entry, stiffness)
         };
 
         let mut layer = OverlayLayer::new(key, overlay_tree)
@@ -1247,6 +1255,54 @@ mod tests {
             "reduced motion drops the modal scale/fade"
         );
         crate::set_reduce_motion(false);
+    }
+
+    #[test]
+    fn reduced_motion_presentation_exit_is_instant() {
+        // The dismiss must honor reduced motion too — and not by leaving the panel
+        // fully visible while an identity transform springs to 0. Under reduced
+        // motion the layer spring is INSTANT, so the exit snaps out in a single
+        // tick; under normal motion it animates over many.
+        fn ticks_to_remove_after_dismiss(reduce: bool) -> usize {
+            crate::set_reduce_motion(reduce);
+            let (mut tree, visible) = tree_with_presentation(Presentation::sheet());
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut m = MockMeasurer;
+
+            // Entry, settled.
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            for _ in 0..300 {
+                tree.update_overlay_animations(0.016);
+            }
+            assert_eq!(
+                tree.overlays().count(),
+                1,
+                "presentation present before dismiss"
+            );
+
+            // Dismiss: the next layout marks it closing (engine reconciliation).
+            visible.set(false);
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+
+            // Count exit ticks until removal.
+            let mut ticks = 0;
+            while tree.overlays().count() > 0 && ticks <= 1000 {
+                tree.update_overlay_animations(0.016);
+                ticks += 1;
+            }
+            crate::set_reduce_motion(false);
+            ticks
+        }
+
+        assert_eq!(
+            ticks_to_remove_after_dismiss(true),
+            1,
+            "reduced-motion exit snaps out in one tick"
+        );
+        assert!(
+            ticks_to_remove_after_dismiss(false) > 1,
+            "normal-motion exit animates over multiple ticks"
+        );
     }
 
     /// Builds a tree whose root carries a presentation registration under `key`.

@@ -542,7 +542,7 @@ lumina-ui integration: **✅ Complete**
 
 **Deferred** (need shared engine plumbing not yet landed):
 - [ ] Interactive swipe-back gesture; sheet / drawer swipe-to-dismiss — one gesture→spring input primitive (`SCREEN_TRANSITION_PLAN.md` Phase 4)
-- [ ] Exit animations for resolver-driven overlays (entry animates; dismiss is instant) — two named routes in `NAVIGATION_PLAN.md` → "Animated transitions (as built)"
+- [x] Exit animations for resolver-driven overlays — engine generalized its `is_closing` exit lifecycle to resolver layers (route 1); reduced motion snaps both ways (`<workspace>/lumina/docs/implementation_plans/OVERLAY_EXIT_ANIMATION_PLAN.md`)
 
 ## Phase 5: Polish & Ecosystem
 **Status**: Planned
