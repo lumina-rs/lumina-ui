@@ -1633,7 +1633,16 @@ mod tests {
                 Some(UserDismissReason::PressedEscape),
                 "on_dismiss fired with PressedEscape"
             );
-            assert_eq!(tree.overlay_count(), 0, "overlay removed immediately");
+            // The presentation begins its close animation rather than vanishing;
+            // `update_overlay_animations` drops it once the spring settles.
+            assert!(
+                tree.overlays().next().is_some_and(|o| o.is_closing),
+                "the presentation begins closing"
+            );
+            for _ in 0..300 {
+                tree.update_overlay_animations(0.016);
+            }
+            assert_eq!(tree.overlay_count(), 0, "removed once the close settles");
         }
 
         #[test]
