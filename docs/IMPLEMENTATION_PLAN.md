@@ -508,7 +508,7 @@ lumina-ui integration: **✅ Complete**
 - [x] **Demo**: `examples/drag_demo.rs` — colored cards dragged into slots, ghost preview at cursor, dark/light mode, reset
 
 ## Phase 4.5: Navigation & Presentation Runtime (lumina-ui) ✅
-**Status**: Complete (lumina-ui slice) — animated screen transitions deferred to the lumina `ScreenTransition` primitive
+**Status**: Complete (lumina-ui slice), including animated screen transitions on the lumina `ScreenTransition` primitive
 **Goal**: A route-driven screen stack and presentation overlays — the navigation runtime that both hand-written apps and the lumina-builder code generator target instead of hand-rolling a stack + overlay scaffolding. Design of record: `docs/NAVIGATION_PLAN.md`.
 
 **Navigation model** (`src/nav/`): **✅ Complete**
@@ -521,7 +521,7 @@ lumina-ui integration: **✅ Complete**
 - [x] `NavigationStack::new(&path).destination(|route, &EntryScope| -> View).build()` — renders the top route as live main-tree content
 - [x] Per-screen widget-key isolation: each screen wrapped in `component("nav-entry-{id}")`, so widgets on different screens never share interaction state and returning restores it
 - [x] `on_appear` / `on_disappear` fire once per committed navigation; a11y focus moves to the labeled screen container on navigate (the screen-change announcement)
-- [x] `NavTransition { SlidePush, Fade, None, Custom }` + `transition_for(from, to)` — **renders instant** until the lumina `ScreenTransition` primitive lands
+- [x] `NavTransition { SlidePush, Fade, None, Custom }` + `transition_for(from, to)` — animates over the live screen via the lumina `ScreenTransition` primitive (Model B: live content is continuous, snapshots composite on top); reduced motion collapses to instant. Design of record: `NAVIGATION_PLAN.md` → "Animated transitions (as built)"
 
 **Presentation layer** (`src/overlay/`): **✅ Complete**
 - [x] `Presentation { Modal, Sheet, Drawer, Fullscreen }` + `Detent` (Medium/Large) + logical `DrawerEdge` (Leading/Trailing/Top/Bottom; resolves LTR today, flips for RTL when the engine exposes resolved direction)
@@ -531,15 +531,18 @@ lumina-ui integration: **✅ Complete**
 - [x] Dismissal — backdrop tap + programmatic + Escape. `StandardResolver::handle_escape` (engine `OverlayResolver::handle_escape` hook) honors `dismiss_on_escape`; the app runner skips a global Escape shortcut when an overlay will consume the key, so overlay dismissal composes with an app-level Escape (back/quit) with zero app wiring
 
 **Tests / demo / docs**: **✅ Complete**
-- [x] **Unit Tests**: 42 (25 navigation: NavPath / EntryScope / result channel / pop guard / NavigationStack lifecycle; 17 presentation: resolver anchoring / Escape dismissal / builders)
+- [x] **Unit Tests**: 48 (25 navigation: NavPath / EntryScope / result channel / pop guard / NavigationStack lifecycle; 17 presentation: resolver anchoring / Escape dismissal / builders; 6 screen-transition: `NavTransition`→style mapping, reduced-motion collapse, direction derivation, pending-state, and the resolver begin→keep→clear completion handshake)
 - [x] **Golden Image Tests**: `navigation_screen`, `navigation_screen_dark` (header + body, light/dark)
 - [x] **Demo**: `examples/navigation_demo.rs` — Library → Item → Settings, bottom sheet + leading drawer + pop-guard-driven discard modal, per-entry scoped tap count
 - [x] **Doc**: `docs/NAVIGATION_PLAN.md` status updated to implemented
 
-**Deferred** (needs the lumina `ScreenTransition` primitive — `<workspace>/lumina/docs/implementation_plans/SCREEN_TRANSITION_PLAN.md`):
-- [ ] Animated `SlidePush` / `Fade` / `Custom` screen transitions (render instant today)
-- [ ] Interactive swipe-back gesture; sheet / drawer swipe-to-dismiss
-- [ ] Exit animations for resolver-driven overlays (entry animates; dismiss is instant)
+**Animated transitions** (on the lumina `ScreenTransition` primitive — `<workspace>/lumina/docs/implementation_plans/SCREEN_TRANSITION_PLAN.md`): **✅ Complete**
+- [x] Animated `SlidePush` / `Fade` / `Custom` screen transitions, composited over the live screen; reduced motion → instant
+- [x] App-runner tick + force-frame after begin; resolver begin→keep→clear completion handshake; clean interruption (fresh id replaces the in-flight transition)
+
+**Deferred** (need shared engine plumbing not yet landed):
+- [ ] Interactive swipe-back gesture; sheet / drawer swipe-to-dismiss — one gesture→spring input primitive (`SCREEN_TRANSITION_PLAN.md` Phase 4)
+- [ ] Exit animations for resolver-driven overlays (entry animates; dismiss is instant) — two named routes in `NAVIGATION_PLAN.md` → "Animated transitions (as built)"
 
 ## Phase 5: Polish & Ecosystem
 **Status**: Planned

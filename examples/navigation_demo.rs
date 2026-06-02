@@ -3,6 +3,10 @@
 //! Exercises the lumina-ui navigation runtime end to end:
 //! - A [`NavigationStack`] over three screens (Library → Item → Settings) with
 //!   push / back / set_root.
+//! - **Animated transitions**: drilling into or out of an item slides (iOS
+//!   push); lateral top-level moves (Library ↔ Settings via the drawer)
+//!   cross-fade; back reverses the slide. A "Reduce motion" toggle in Settings
+//!   collapses every transition to an instant swap.
 //! - Per-entry scoped state: an item's tap count survives navigating away and
 //!   back, and is dropped when the item is popped.
 //! - A bottom **sheet** (filters) and a leading **drawer** (navigation menu).
@@ -21,7 +25,9 @@ use std::rc::Rc;
 use lumina::{AlignItems, ColorScheme};
 use lumina_ui::prelude::*;
 use lumina_ui::theme::Theme;
-use lumina_ui::{DrawerEdge, EntryScope, NavPath, NavigationStack, PopAttempt, PresentExt};
+use lumina_ui::{
+    DrawerEdge, EntryScope, NavPath, NavTransition, NavigationStack, PopAttempt, PresentExt,
+};
 
 /// The app's route type. Data rides in the variants.
 #[derive(Clone, PartialEq)]
@@ -49,6 +55,7 @@ struct App {
     menu_open: Signal<bool>,
     unsaved: Signal<bool>,
     show_discard: Signal<bool>,
+    reduce_motion: Signal<bool>,
     pending_pop: Rc<RefCell<Option<PopAttempt>>>,
 }
 
@@ -63,6 +70,7 @@ fn main() {
         menu_open: Signal::new(false),
         unsaved: Signal::new(false),
         show_discard: Signal::new(false),
+        reduce_motion: Signal::new(false),
         pending_pop: Rc::new(RefCell::new(None)),
     };
 
@@ -96,6 +104,10 @@ fn main() {
                 } else {
                     ThemeContext::from_color_scheme(ColorScheme::Light)
                 });
+                // Honor the in-app reduced-motion toggle. NavigationStack reads
+                // this ambiently and collapses every transition to an instant
+                // swap while it's on.
+                lumina_ui::set_reduce_motion(app.reduce_motion.get());
                 app_view(&app)
             }
         })
@@ -112,6 +124,12 @@ fn app_view(app: &App) -> View {
                 Route::Item(id) => item_screen(&app, *id, scope),
                 Route::Settings => settings_screen(&app),
             }
+        })
+        .transition_for(|from, to| match (from, to) {
+            // Drilling into or back out of an item slides (iOS push).
+            (_, Route::Item(_)) | (Route::Item(_), _) => NavTransition::SlidePush,
+            // Lateral top-level moves (Library ↔ Settings via the drawer) fade.
+            _ => NavTransition::Fade,
         })
         .screen_label(route_title)
         .block_pop(&app.unsaved)
@@ -230,6 +248,7 @@ fn settings_screen(app: &App) -> View {
         card(vstack(vec![
             label("Appearance").build(),
             toggle(&app.dark, "Dark mode").build(),
+            toggle(&app.reduce_motion, "Reduce motion (instant transitions)").build(),
         ])
         .gap(spacing().sm)
         .build()),

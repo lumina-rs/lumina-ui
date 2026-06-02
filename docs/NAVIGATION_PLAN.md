@@ -12,14 +12,16 @@ Two runtime primitives for multi-screen apps built on lumina-ui:
 `NavigationStack`, the Presentation layer, the pop guard, the typed result
 channel, route lifecycle hooks, navigation a11y, and backdrop / Escape /
 programmatic dismissal all ship in lumina-ui (`src/nav/`, `src/overlay/`).
-**Animated screen transitions are deferred:** every `NavTransition` — including
-`SlidePush` and `Fade` — renders as an instant swap until the lumina
-`ScreenTransition` primitive lands (`../../lumina/docs/implementation_plans/SCREEN_TRANSITION_PLAN.md`).
-Presentation *entry* animates (slide / fade via `OverlayLayer`), but *exit* is
-instant for the same reason. This document remains the architecture record so
-that both hand-written lumina-ui apps and the lumina-builder code generator
-target the *same* navigation runtime instead of each hand-rolling a stack and
-overlay scaffolding.
+**Animated screen transitions now ship too:** `SlidePush`, `Fade`, and `Custom`
+animate over the live screen via the lumina `ScreenTransition` primitive
+(`../../lumina/docs/implementation_plans/SCREEN_TRANSITION_PLAN.md`), collapsing
+to an instant swap under reduced motion — see [Animated transitions (as
+built)](#animated-transitions-as-built). **Still deferred:** the interactive
+swipe-back gesture and Presentation *exit* animation (entry animates; exit is
+instant) — both wait on shared engine plumbing, named in that section. This
+document remains the architecture record so that both hand-written lumina-ui apps
+and the lumina-builder code generator target the *same* navigation runtime
+instead of each hand-rolling a stack and overlay scaffolding.
 
 ### Implementation notes (decisions made while building)
 
@@ -38,6 +40,98 @@ overlay scaffolding.
   app runner skips a global Escape shortcut when an open overlay will consume the
   key, so app-level Escape (back / quit) and overlay dismissal compose with no
   app-side wiring.
+
+### Animated transitions (as built)
+
+`SlidePush` / `Fade` / `Custom` animate via lumina's `ScreenTransition`
+primitive. The shipped design differs from a placeholder-and-commit-on-settle
+model in one decisive way, chosen because an opaque iOS slide *always covers the
+viewport* (the two screens' union spans the whole width at every progress for
+parallax ≤ 1.0), so a placeholder would never be visible:
+
+**The live screen is always rendered; the animation is a layer over it.**
+`NavigationStack::build` always renders the current top as ordinary main-tree
+content — so navigation works with or without a resolver installed (without one
+it is simply instant). On a navigating build it *also* attaches a non-generic
+`NavTransitionRegistration` carrying two type-erased screen builders (outgoing +
+incoming), the mapped `ScreenTransitionStyle`, the `NavDirection`, the spring
+preset, and a `completed: Signal<bool>`.
+`StandardResolver::resolve_screen_transition` discovers it, builds and lays out
+both screen `ViewTree`s, and emits a `lumina::ScreenTransition` that composites
+them *over* the live screen for the animation's duration, then drops them.
+Because the content underneath is already the destination, the hand-off needs no
+placeholder and no key-matching hand-off: the live content is continuous; only
+the throwaway snapshots come and go. The snapshots use dedicated component keys
+(`nav-transition-in` / `-out`) so they never collide with the live screen's
+per-entry component in the global registry.
+
+**Commit semantics fire immediately.** Lifecycle (`on_appear` / `on_disappear`),
+focus-on-navigate, and the `committed_top` diff state advance the moment the
+navigation is observed — the live tree already shows the new top, so there is
+nothing to defer to settle. (`NavTransition::None` and the initial screen take
+exactly this path with no transition machinery, the regression anchor for the
+old instant behavior.)
+
+**The completion handshake.** The pending transition (`id`, `from`, `to`,
+`completed`) lives in `NavPath` so it survives the rebuilds during the ~250 ms
+animation. The resolver keys a `begin → keep → clear` state machine on `id`:
+begin once (lay out both screens), keep while running, and on settle flip
+`completed` and clear the engine slot. Flipping `completed` rebuilds the stack,
+which stops emitting the registration and drops the record. A fresh `id` per
+navigation gives clean interruption (mash-back / rapid push): a new id ≠ the
+in-flight one, so the resolver begins a replacement and the engine drops the old
+transition. The app runner ticks `ViewTree::update_screen_transition` beside the
+overlay tick and force-requests the frame after a transition is begun (the screen
+analog of the pending-overlay-animation check) so the spring starts.
+
+**Reduced motion** (`reduce_motion()`, resolved once from
+`lumina::MotionPreference` and overridable via `set_reduce_motion`) maps every
+nav style to `None` (hard-skipping the machinery — no registration, no snapshots)
+*and* collapses every Presentation entry (sheet slide-up, drawer slide-in, modal
+scale/fade) to an instant appearance in `resolve_presentation` — the anchor,
+backdrop, and focus trap are kept, only the motion is dropped. So the whole app
+honors the setting, not just page transitions.
+
+**Direction** follows the stack shape: if the leaving entry is still on the
+stack the user drilled in (`Push`); otherwise it is a back / replace / reset
+(`Pop`). `transition_for` overrides the *style* per edge; direction follows the
+stack.
+
+**Known limitations (v1):**
+- *Pop renders the outgoing screen from a fresh scope.* The leaving entry's
+  state scope is pruned by the time the build runs, so the outgoing snapshot on a
+  pop is rebuilt from its route (transient state like scroll offset resets for
+  the ~250 ms it slides out). Push is unaffected — the leaving screen is still on
+  the stack with its scope intact.
+- *One transition at a time.* The engine has a single screen-transition slot, so
+  two nav stacks (e.g. tabs) cannot animate simultaneously; the most recent wins.
+- *Fade composites over the live destination*, so a cross-fade is slightly biased
+  toward the destination mid-transition — imperceptible for typical content.
+
+**Deferred — Presentation exit animation.** Sheet / drawer / modal *entry*
+animates (via `OverlayLayer`), but *exit* is still instant: resolver-driven
+overlays are removed the frame they go undeclared (lumina `view_tree.rs` ~1147),
+bypassing the `is_closing` path that only manually-managed overlays get. Closing
+this is a named follow-up with two routes — pick one, don't fake an exit:
+1. **Engine:** exit-animate resolver-driven overlays (run the layer's
+   `exit_transition` before removal), the symmetric counterpart to entry. Fixes
+   *every* resolver overlay at once, but is an engine change.
+2. **lumina-ui:** route presentations through the manual `close_overlay` /
+   `is_closing` path so they reuse the existing exit animation. Local to
+   lumina-ui, but re-introduces a second overlay lifecycle path.
+
+**Deferred — Interactive swipe-back** (and sheet / drawer swipe-to-dismiss) drive
+the shared progress spring from a drag; both wait on one gesture→spring input
+primitive in the engine (`SCREEN_TRANSITION_PLAN.md` Phase 4): an interactive
+mode that starts a transition paused at progress 0, sets progress from the drag
+delta, and on release hands off to the spring with the drag's velocity to
+complete or cancel. **Interaction with commit timing:** a cancellable back-swipe
+needs a *tentative* commit. Model B commits immediately — correct for
+button / programmatic navigation, but wrong for a gesture that may rebound. The
+interactive path will have to commit on release (and roll back on cancel),
+coexisting with the instant-commit path for discrete navigation. (This is the one
+place Model A's commit-on-settle would have generalized for free; the trade was
+deliberate — instant commit keeps the common path simple and fail-safe.)
 
 ---
 
@@ -270,9 +364,9 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
 }
 
 /// How a screen change animates. Backed by `Transition` springs and the lumina
-/// `ScreenTransition` primitive (lumina `docs/implementation_plans/SCREEN_TRANSITION_PLAN.md`).
-/// NOTE: until that primitive lands, every variant renders as an instant swap
-/// (`None`); the variants exist so app/generated code targets the final surface.
+/// `ScreenTransition` primitive (lumina `docs/implementation_plans/SCREEN_TRANSITION_PLAN.md`),
+/// composited over the live screen. Reduced motion collapses every variant to an
+/// instant swap.
 #[derive(Clone)]
 pub enum NavTransition {
     SlidePush,                 // incoming slides from trailing edge, outgoing parallax-out (iOS)
@@ -471,9 +565,9 @@ nuance · ⬜ deliberate non-goal.
 | State restoration (process death) | SwiftUI, Jetpack, go_router | 🟡 `signal()` / `routes()` expose the stack; route + per-entry-state serialization is app/builder |
 | Navigation guard (confirm / block leave) | RN, RR/TanStack, Flutter, Angular | ✅ `block_pop` + `on_pop_blocked`, all sources |
 | System / hardware back | Android, SwiftUI, Flutter | 🟡 `system_back()` through the guard; app wires the key (no engine auto-back hook yet) |
-| Built-in slide / fade transitions | All | 🟡 API present; renders instant until the `ScreenTransition` primitive |
-| Fully custom transitions | UIKit, Flutter | 🟡 `NavTransition::Custom` (renders instant until `ScreenTransition`) |
-| Interactive swipe-back gesture | UIKit, RN, Flutter, SwiftUI | 🟡 `ScreenTransition` Phase 4 |
+| Built-in slide / fade transitions | All | ✅ `SlidePush` / `Fade` animate via `ScreenTransition`; instant under reduced motion |
+| Fully custom transitions | UIKit, Flutter | ✅ `NavTransition::Custom` → `ScreenTransitionStyle::Custom` |
+| Interactive swipe-back gesture | UIKit, RN, Flutter, SwiftUI | 🟡 `ScreenTransition` Phase 4 (shared gesture→spring primitive) |
 | Per-route lifecycle (appear / disappear) | SwiftUI, RN, Flutter | ✅ `on_appear` / `on_disappear` |
 | Tabs with independent back stacks | go_router, RN, SwiftUI, UIKit | ✅ one `NavPath` per tab |
 | Nested stack within a screen | All | ✅ composes (returns `View`) |
@@ -537,11 +631,13 @@ modifiers, `PresentationRegistration`, and all transition/backdrop/gesture
 runtime behavior.
 
 **lumina (engine) provides** — the `ScreenTransition` primitive that powers
-`SlidePush`, `Custom`, and the interactive back gesture (still proposed; lumina
-`docs/implementation_plans/SCREEN_TRANSITION_PLAN.md`), plus the queryable layout
-direction the slide's trailing edge resolves from (`docs/RTL_SUPPORT.md`). The
-`OverlayResolver::handle_escape` hook (merged) powers keyboard dismissal, which
-`StandardResolver` consumes. `Fade` and `None` need no engine change.
+`SlidePush`, `Fade`, and `Custom` (merged; lumina
+`docs/implementation_plans/SCREEN_TRANSITION_PLAN.md`) and — still proposed — the
+interactive back gesture's shared gesture→spring input plus the queryable layout
+direction the slide's trailing edge resolves from (`docs/RTL_SUPPORT.md`; LTR
+`trailing_sign = +1.0` today). The `OverlayResolver::handle_escape` hook (merged)
+powers keyboard dismissal, which `StandardResolver` consumes. `None` needs no
+engine change.
 
 **lumina-builder owns** — the `Screen` struct and `Vec<Screen>` description
 format, the screen-list UI, start-screen designation, `NavigateTo` /

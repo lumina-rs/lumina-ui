@@ -16,3 +16,6 @@ mod stack;
 pub use path::{NavEntry, NavPath, PopAttempt, PopSource};
 pub use scope::EntryScope;
 pub use stack::{NavTransition, NavTransitionSpec, NavigationStack};
+
+// Internal: discovered by the overlay resolver to drive screen transitions.
+pub(crate) use stack::NavTransitionRegistration;
