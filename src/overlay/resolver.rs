@@ -157,7 +157,8 @@ impl StandardResolver {
         // Per-style: build the content tree at its layout box, then compute the
         // screen offset and the slide/fade the layer animates in with. SMOOTH
         // (~300/1.0) for sheets/drawers/fullscreen; SNAPPY (700/1.0) for modals.
-        let (mut overlay_tree, offset_x, offset_y, entry, stiffness) = match &reg.presentation {
+        let (mut overlay_tree, offset_x, offset_y, entry, stiffness, layout_box) =
+            match &reg.presentation {
             Presentation::Modal {
                 max_width,
                 max_height,
@@ -170,7 +171,7 @@ impl StandardResolver {
                 let b = tree.cached_bounds()?;
                 let ox = ((vw - b.width) / 2.0).max(0.0);
                 let oy = ((vh - b.height) / 2.0).max(0.0);
-                (tree, ox, oy, OverlayTransition::modal(0.97, 0.4), 700.0)
+                (tree, ox, oy, OverlayTransition::modal(0.97, 0.4), 700.0, (avail_w, avail_h))
             }
 
             Presentation::Sheet {
@@ -192,7 +193,7 @@ impl StandardResolver {
                 let mut tree = ViewTree::new(body).ok()?;
                 tree.compute_layout_with_text(vw, sheet_h, measurer).ok()?;
                 // Bottom-anchored; slides up from below its own height.
-                (tree, 0.0, vh - sheet_h, OverlayTransition::offset(0.0, sheet_h), 300.0)
+                (tree, 0.0, vh - sheet_h, OverlayTransition::offset(0.0, sheet_h), 300.0, (vw, sheet_h))
             }
 
             Presentation::Drawer { edge, size } => {
@@ -209,13 +210,13 @@ impl StandardResolver {
                 };
                 let mut tree = ViewTree::new(content).ok()?;
                 tree.compute_layout_with_text(w, h, measurer).ok()?;
-                (tree, ox, oy, entry, 300.0)
+                (tree, ox, oy, entry, 300.0, (w, h))
             }
 
             Presentation::Fullscreen => {
                 let mut tree = ViewTree::new(content).ok()?;
                 tree.compute_layout_with_text(vw, vh, measurer).ok()?;
-                (tree, 0.0, 0.0, OverlayTransition::fade(), 300.0)
+                (tree, 0.0, 0.0, OverlayTransition::fade(), 300.0, (vw, vh))
             }
         };
 
@@ -248,7 +249,8 @@ impl StandardResolver {
             .blocks_pointer(true)
             .traps_focus(reg.trap_focus)
             .entry(entry)
-            .spring_config(stiffness, 1.0);
+            .spring_config(stiffness, 1.0)
+            .layout_size(layout_box.0, layout_box.1);
 
         if let Some(backdrop) = backdrop_to_lumina(reg.backdrop) {
             layer = layer.backdrop(backdrop);
@@ -1303,6 +1305,51 @@ mod tests {
             ticks_to_remove_after_dismiss(false) > 1,
             "normal-motion exit animates over multiple ticks"
         );
+    }
+
+    /// Resolves `presentation` with content that fills its container, then
+    /// returns the overlay tree's laid-out bounds — so a test can assert the
+    /// overlay is sized to its anchored box, not stretched to the 800×600 window.
+    fn filling_overlay_bounds(presentation: Presentation) -> lumina::Rect {
+        use std::sync::Arc;
+        let reg = PresentationRegistration {
+            visible: lumina::Signal::new(true),
+            content: Arc::new(|| {
+                View::new().style(Style::new().width_percent(100.0).height_percent(100.0))
+            }),
+            backdrop: presentation.default_backdrop(),
+            dismiss_on_backdrop: presentation.default_dismiss_on_backdrop(),
+            dismiss_on_escape: presentation.default_dismiss_on_escape(),
+            trap_focus: true,
+            presentation,
+            on_dismiss: None,
+        };
+        let view = View::new()
+            .key("p")
+            .user_data(OverlayRegistration::Presentation(reg));
+        let mut tree = ViewTree::new(view).unwrap();
+        tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+        let mut m = MockMeasurer;
+        tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+        tree.overlays().next().unwrap().tree.cached_bounds().unwrap()
+    }
+
+    #[test]
+    fn presentation_overlays_size_to_their_box_not_the_window() {
+        // width/height-percent content must fill the presentation's anchored box,
+        // not stretch to the whole window on relayout — the bug that made a drawer
+        // slide in from mid-screen and a sheet barely move on dismiss.
+
+        // A 280px leading drawer is 280 wide and full-height.
+        let drawer = filling_overlay_bounds(Presentation::drawer(DrawerEdge::Leading, 280.0));
+        assert!((drawer.width - 280.0).abs() < 1.0, "drawer width {}", drawer.width);
+        assert!((drawer.height - 600.0).abs() < 1.0, "drawer height {}", drawer.height);
+
+        // A medium sheet (Detent::MEDIUM = 0.5) is full-width and half-height —
+        // not the full 600 the window relayout used to give it.
+        let sheet = filling_overlay_bounds(Presentation::sheet());
+        assert!((sheet.width - 800.0).abs() < 1.0, "sheet width {}", sheet.width);
+        assert!((sheet.height - 300.0).abs() < 1.0, "sheet height {}", sheet.height);
     }
 
     /// Builds a tree whose root carries a presentation registration under `key`.
