@@ -30,7 +30,7 @@ use lumina::layout::{
     Backdrop, OverlayLayer, OverlayResolver, OverlayTransition, RenderTransform, ScreenTransition,
     ScreenTransitionResolution, TextMeasurer,
 };
-use lumina::{CalloutConfig, Edge, Rect, Style, View, ViewId, ViewTree};
+use lumina::{CalloutConfig, Edge, Rect, Style, Transition, View, ViewId, ViewTree};
 
 use super::registration::{
     ContextMenuRegistration, DropdownRegistration, FloatingRegistration, OverlayRegistration,
@@ -157,7 +157,8 @@ impl StandardResolver {
         // Per-style: build the content tree at its layout box, then compute the
         // screen offset and the slide/fade the layer animates in with. SMOOTH
         // (~300/1.0) for sheets/drawers/fullscreen; SNAPPY (700/1.0) for modals.
-        let (mut overlay_tree, offset_x, offset_y, entry, stiffness) = match &reg.presentation {
+        let (mut overlay_tree, offset_x, offset_y, entry, stiffness, layout_box) =
+            match &reg.presentation {
             Presentation::Modal {
                 max_width,
                 max_height,
@@ -170,7 +171,7 @@ impl StandardResolver {
                 let b = tree.cached_bounds()?;
                 let ox = ((vw - b.width) / 2.0).max(0.0);
                 let oy = ((vh - b.height) / 2.0).max(0.0);
-                (tree, ox, oy, OverlayTransition::modal(0.97, 0.4), 700.0)
+                (tree, ox, oy, OverlayTransition::modal(0.97, 0.4), 700.0, (avail_w, avail_h))
             }
 
             Presentation::Sheet {
@@ -192,7 +193,7 @@ impl StandardResolver {
                 let mut tree = ViewTree::new(body).ok()?;
                 tree.compute_layout_with_text(vw, sheet_h, measurer).ok()?;
                 // Bottom-anchored; slides up from below its own height.
-                (tree, 0.0, vh - sheet_h, OverlayTransition::offset(0.0, sheet_h), 300.0)
+                (tree, 0.0, vh - sheet_h, OverlayTransition::offset(0.0, sheet_h), 300.0, (vw, sheet_h))
             }
 
             Presentation::Drawer { edge, size } => {
@@ -209,38 +210,47 @@ impl StandardResolver {
                 };
                 let mut tree = ViewTree::new(content).ok()?;
                 tree.compute_layout_with_text(w, h, measurer).ok()?;
-                (tree, ox, oy, entry, 300.0)
+                (tree, ox, oy, entry, 300.0, (w, h))
             }
 
             Presentation::Fullscreen => {
                 let mut tree = ViewTree::new(content).ok()?;
                 tree.compute_layout_with_text(vw, vh, measurer).ok()?;
-                (tree, 0.0, 0.0, OverlayTransition::fade(), 300.0)
+                (tree, 0.0, 0.0, OverlayTransition::fade(), 300.0, (vw, vh))
             }
         };
 
         overlay_tree.set_transform(RenderTransform::with_offset(offset_x, offset_y));
 
-        // Reduced motion: collapse the entry to an instant appearance — drop the
-        // slide / scale / fade so the panel simply appears at its anchor, the
-        // same way navigation goes instant. Anchor, backdrop, and focus trap are
-        // unaffected. (Identity transition: opacity 1, scale 1, zero offset.)
-        let entry = if crate::reduce_motion() {
-            OverlayTransition {
-                opacity: 1.0,
-                scale: 1.0,
-                scale_anchor: [0.5, 0.5],
-                offset: [0.0, 0.0],
-            }
+        // Reduced motion: collapse the entry to an instant appearance AND make the
+        // spring snap, so entry and exit are both instant. Dropping only the entry
+        // transform is no longer enough now that resolver overlays exit-animate:
+        // the engine would still run the spring 1 -> 0 for its full duration with
+        // an identity transform, leaving the panel fully visible and then popping
+        // out a beat later. INSTANT's stiffness crosses Spring1D's snap threshold,
+        // so progress jumps to its target in a single tick. Anchor, backdrop, and
+        // focus trap are unaffected. (Identity transition: opacity 1, scale 1,
+        // zero offset.)
+        let (entry, stiffness) = if crate::reduce_motion() {
+            (
+                OverlayTransition {
+                    opacity: 1.0,
+                    scale: 1.0,
+                    scale_anchor: [0.5, 0.5],
+                    offset: [0.0, 0.0],
+                },
+                Transition::INSTANT.stiffness,
+            )
         } else {
-            entry
+            (entry, stiffness)
         };
 
         let mut layer = OverlayLayer::new(key, overlay_tree)
             .blocks_pointer(true)
             .traps_focus(reg.trap_focus)
             .entry(entry)
-            .spring_config(stiffness, 1.0);
+            .spring_config(stiffness, 1.0)
+            .layout_size(layout_box.0, layout_box.1);
 
         if let Some(backdrop) = backdrop_to_lumina(reg.backdrop) {
             layer = layer.backdrop(backdrop);
@@ -1249,6 +1259,99 @@ mod tests {
         crate::set_reduce_motion(false);
     }
 
+    #[test]
+    fn reduced_motion_presentation_exit_is_instant() {
+        // The dismiss must honor reduced motion too — and not by leaving the panel
+        // fully visible while an identity transform springs to 0. Under reduced
+        // motion the layer spring is INSTANT, so the exit snaps out in a single
+        // tick; under normal motion it animates over many.
+        fn ticks_to_remove_after_dismiss(reduce: bool) -> usize {
+            crate::set_reduce_motion(reduce);
+            let (mut tree, visible) = tree_with_presentation(Presentation::sheet());
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut m = MockMeasurer;
+
+            // Entry, settled.
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            for _ in 0..300 {
+                tree.update_overlay_animations(0.016);
+            }
+            assert_eq!(
+                tree.overlays().count(),
+                1,
+                "presentation present before dismiss"
+            );
+
+            // Dismiss: the next layout marks it closing (engine reconciliation).
+            visible.set(false);
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+
+            // Count exit ticks until removal.
+            let mut ticks = 0;
+            while tree.overlays().count() > 0 && ticks <= 1000 {
+                tree.update_overlay_animations(0.016);
+                ticks += 1;
+            }
+            crate::set_reduce_motion(false);
+            ticks
+        }
+
+        assert_eq!(
+            ticks_to_remove_after_dismiss(true),
+            1,
+            "reduced-motion exit snaps out in one tick"
+        );
+        assert!(
+            ticks_to_remove_after_dismiss(false) > 1,
+            "normal-motion exit animates over multiple ticks"
+        );
+    }
+
+    /// Resolves `presentation` with content that fills its container, then
+    /// returns the overlay tree's laid-out bounds — so a test can assert the
+    /// overlay is sized to its anchored box, not stretched to the 800×600 window.
+    fn filling_overlay_bounds(presentation: Presentation) -> lumina::Rect {
+        use std::sync::Arc;
+        let reg = PresentationRegistration {
+            visible: lumina::Signal::new(true),
+            content: Arc::new(|| {
+                View::new().style(Style::new().width_percent(100.0).height_percent(100.0))
+            }),
+            backdrop: presentation.default_backdrop(),
+            dismiss_on_backdrop: presentation.default_dismiss_on_backdrop(),
+            dismiss_on_escape: presentation.default_dismiss_on_escape(),
+            trap_focus: true,
+            presentation,
+            on_dismiss: None,
+        };
+        let view = View::new()
+            .key("p")
+            .user_data(OverlayRegistration::Presentation(reg));
+        let mut tree = ViewTree::new(view).unwrap();
+        tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+        let mut m = MockMeasurer;
+        tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+        tree.overlays().next().unwrap().tree.cached_bounds().unwrap()
+    }
+
+    #[test]
+    fn presentation_overlays_size_to_their_box_not_the_window() {
+        // width/height-percent content must fill the presentation's anchored box,
+        // not stretch to the whole window on relayout — the bug that made a drawer
+        // slide in from mid-screen and a sheet barely move on dismiss.
+
+        // A 280px leading drawer is 280 wide and full-height.
+        let drawer = filling_overlay_bounds(Presentation::drawer(DrawerEdge::Leading, 280.0));
+        assert!((drawer.width - 280.0).abs() < 1.0, "drawer width {}", drawer.width);
+        assert!((drawer.height - 600.0).abs() < 1.0, "drawer height {}", drawer.height);
+
+        // A medium sheet (Detent::MEDIUM = 0.5) is full-width and half-height —
+        // not the full 600 the window relayout used to give it.
+        let sheet = filling_overlay_bounds(Presentation::sheet());
+        assert!((sheet.width - 800.0).abs() < 1.0, "sheet width {}", sheet.width);
+        assert!((sheet.height - 300.0).abs() < 1.0, "sheet height {}", sheet.height);
+    }
+
     /// Builds a tree whose root carries a presentation registration under `key`.
     fn tree_with_presentation(presentation: Presentation) -> (ViewTree, lumina::Signal<bool>) {
         let reg = presentation_reg(presentation, true);
@@ -1530,7 +1633,16 @@ mod tests {
                 Some(UserDismissReason::PressedEscape),
                 "on_dismiss fired with PressedEscape"
             );
-            assert_eq!(tree.overlay_count(), 0, "overlay removed immediately");
+            // The presentation begins its close animation rather than vanishing;
+            // `update_overlay_animations` drops it once the spring settles.
+            assert!(
+                tree.overlays().next().is_some_and(|o| o.is_closing),
+                "the presentation begins closing"
+            );
+            for _ in 0..300 {
+                tree.update_overlay_animations(0.016);
+            }
+            assert_eq!(tree.overlay_count(), 0, "removed once the close settles");
         }
 
         #[test]

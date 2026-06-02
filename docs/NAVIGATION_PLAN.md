@@ -16,9 +16,10 @@ programmatic dismissal all ship in lumina-ui (`src/nav/`, `src/overlay/`).
 animate over the live screen via the lumina `ScreenTransition` primitive
 (`../../lumina/docs/implementation_plans/SCREEN_TRANSITION_PLAN.md`), collapsing
 to an instant swap under reduced motion — see [Animated transitions (as
-built)](#animated-transitions-as-built). **Still deferred:** the interactive
-swipe-back gesture and Presentation *exit* animation (entry animates; exit is
-instant) — both wait on shared engine plumbing, named in that section. This
+built)](#animated-transitions-as-built). **Presentation exit animation now ships too:** sheets / drawers / modals
+animate out, not just in (reduced motion stays instant both ways). **Still
+deferred:** the interactive swipe-back gesture, which still waits on shared
+engine plumbing named in that section. This
 document remains the architecture record so that both hand-written lumina-ui apps
 and the lumina-builder code generator target the *same* navigation runtime
 instead of each hand-rolling a stack and overlay scaffolding.
@@ -108,17 +109,20 @@ stack.
 - *Fade composites over the live destination*, so a cross-fade is slightly biased
   toward the destination mid-transition — imperceptible for typical content.
 
-**Deferred — Presentation exit animation.** Sheet / drawer / modal *entry*
-animates (via `OverlayLayer`), but *exit* is still instant: resolver-driven
-overlays are removed the frame they go undeclared (lumina `view_tree.rs` ~1147),
-bypassing the `is_closing` path that only manually-managed overlays get. Closing
-this is a named follow-up with two routes — pick one, don't fake an exit:
-1. **Engine:** exit-animate resolver-driven overlays (run the layer's
-   `exit_transition` before removal), the symmetric counterpart to entry. Fixes
-   *every* resolver overlay at once, but is an engine change.
-2. **lumina-ui:** route presentations through the manual `close_overlay` /
-   `is_closing` path so they reuse the existing exit animation. Local to
-   lumina-ui, but re-introduces a second overlay lifecycle path.
+**Presentation exit animation (as built).** Sheet / drawer / modal entry *and*
+exit now animate. Route 1 (engine) shipped: lumina generalized its `is_closing`
+exit lifecycle to resolver-driven overlays. When a resolver-owned overlay goes
+undeclared, the layout reconciliation marks it closing and retains its last-built
+tree — frozen, since the content closure can't re-run once dismissed — instead
+of dropping it the frame it disappears; `update_overlay_animations` then plays the
+layer's `exit_transition` (the entry shape reversed by default) and removes it on
+settle. One change exit-animates *every* resolver overlay — sheets, drawers,
+modals, dropdowns, context menus — uniformly; `on_dismiss` still fires at dismiss
+start. Reduced motion stays instant in *both* directions: `resolve_presentation`
+configures the layer spring as `INSTANT` so entry and exit snap (a bare identity
+transform would otherwise leave a reduced-motion dismiss fully visible, then
+popping out a beat later). Engine design: lumina
+`docs/implementation_plans/OVERLAY_EXIT_ANIMATION_PLAN.md`.
 
 **Deferred — Interactive swipe-back** (and sheet / drawer swipe-to-dismiss) drive
 the shared progress spring from a drag; both wait on one gesture→spring input
