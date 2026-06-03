@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use std::hint::black_box;
 
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
-use lumina::{Color, Signal, View};
+use lumina::{Color, View};
 use lumina_ui::widgets::{tree_view, TreeNode};
 use lumina_ui::ScrollController;
 
@@ -64,7 +64,7 @@ fn count_expanded(nodes: &[TreeNode<String>], expanded: &HashSet<u64>) -> usize 
     count
 }
 
-fn render_label(data: &String, _depth: usize) -> View {
+fn render_label(data: &String, _depth: usize, _selected: bool) -> View {
     View::new().text(data).text_color(Color::WHITE)
 }
 
