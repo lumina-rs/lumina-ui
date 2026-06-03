@@ -124,9 +124,9 @@ pub fn effect_catalog() -> Vec<EffectEntry> {
             see_through: false,
         },
         EffectEntry {
-            name: "Inset Shadow",
-            description: "inset(0.7, 20.0) — deep inner shadow",
-            material: Material::new().inset(0.7, 20.0),
+            name: "Bevel",
+            description: "bevel(0.7, 20.0) — directional edge shading",
+            material: Material::new().bevel(0.7, 20.0),
             accent: Color::hex(0x606080),
             see_through: false,
         },
@@ -141,13 +141,13 @@ pub fn effect_catalog() -> Vec<EffectEntry> {
         },
         EffectEntry {
             name: "Kitchen Sink",
-            description: "specular + fresnel + shimmer + cursor light + inset",
+            description: "specular + fresnel + shimmer + cursor light + bevel",
             material: Material::new()
                 .specular(0.6, 16.0)
                 .fresnel(0.5)
                 .surface_effect(lumina::SurfaceEffect::Shimmer, 0.2)
                 .dynamic_lighting(lumina::LightingMode::Cursor, 0.6)
-                .inset(0.3, 8.0),
+                .bevel(0.3, 8.0),
             accent: Color::hex(0x4a4a6a),
             see_through: false,
         },
