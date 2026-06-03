@@ -2,6 +2,13 @@
 
 Exact specifications for the lumina-ui theme system, matching the code in `src/theme/`.
 
+> **Note — two theming systems, one gap.** This `Theme` trait (Rust, per-widget) is
+> *not* the same as lumina's plaintext TOML theme format (`lumina/src/tools/style_format.rs`,
+> per-`Style`). They're currently unconnected, and the TOML side can't express rich glass
+> optics (bevel/specular/vibrancy/tint) because those live only on `Material`, not `Style`.
+> The framing and the options for bridging them ("shareable liquid glass in a file") are in
+> `lumina/docs/implementation_plans/THEME_SERIALIZATION_PLAN.md`.
+
 ---
 
 ## Theme Trait
