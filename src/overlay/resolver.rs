@@ -112,6 +112,16 @@ pub struct StandardResolver {
     /// Lets `resolve_screen_transition` begin each transition exactly once,
     /// `Keep` it while running, and replace it on interruption (a new id).
     last_screen_transition: Cell<Option<u64>>,
+    /// Registrations discovered inside other overlays' trees during
+    /// [`resolve`](Self::resolve)'s Phase 2 nested scan, keyed by stable key.
+    ///
+    /// The dismiss handlers scan the main tree, but an overlay built inside
+    /// another overlay's content — e.g. a [`select`](crate::select) dropdown
+    /// placed in a [`Modal`](super::Modal) — registers in that overlay's tree,
+    /// where the handlers can't see it. This map is their fallback. It is
+    /// rebuilt from scratch each `resolve()`, so it always reflects the
+    /// currently live nested overlays.
+    nested_registry: RefCell<HashMap<String, OverlayRegistration>>,
 }
 
 impl StandardResolver {
@@ -122,6 +132,7 @@ impl StandardResolver {
             hovered_view: RefCell::new(None),
             delay_group_states: RefCell::new(HashMap::new()),
             last_screen_transition: Cell::new(None),
+            nested_registry: RefCell::new(HashMap::new()),
         }
     }
 
@@ -563,6 +574,76 @@ impl StandardResolver {
         }
         Some(layer)
     }
+
+    /// Dismisses the overlay registered under `overlay_key` for `reason`,
+    /// returning whether anything was actually dismissed. Backs both
+    /// [`handle_backdrop_click`](Self::handle_backdrop_click) and
+    /// [`handle_escape`](Self::handle_escape).
+    ///
+    /// An overlay usually registers on a view in the main `tree`, but one built
+    /// inside another overlay's content — e.g. a [`select`](crate::select)
+    /// dropdown in a [`Modal`](super::Modal) — registers in that overlay's tree
+    /// instead. The main-tree scan stays primary (so the handlers still work
+    /// before any `resolve()`, as the unit tests exercise them); the
+    /// [`nested_registry`](Self::nested_registry) populated during `resolve()`
+    /// is the fallback that reaches those nested overlays.
+    fn dismiss(&self, tree: &ViewTree, overlay_key: &str, reason: UserDismissReason) -> bool {
+        // Primary path — a registration on a view in the main tree.
+        for (_, key, registration, _) in tree.query_user_data::<OverlayRegistration>() {
+            if key == Some(overlay_key) {
+                return Self::dismiss_registration(overlay_key, registration, reason);
+            }
+        }
+
+        // Fallback — a registration nested in another overlay's tree. Clone it
+        // out first so the `RefCell` borrow doesn't span the `on_dismiss`
+        // callback (which could otherwise re-enter the resolver).
+        let nested = self.nested_registry.borrow().get(overlay_key).cloned();
+        nested.is_some_and(|reg| Self::dismiss_registration(overlay_key, &reg, reason))
+    }
+
+    /// Applies `reason` to a single registration: clears its visibility signal
+    /// and fires any dismiss callback, honoring the per-overlay opt-outs
+    /// (`dismiss_on_backdrop` / `dismiss_on_escape` / `dismiss_on_outside`).
+    /// Returns whether the overlay actually dismissed.
+    fn dismiss_registration(
+        overlay_key: &str,
+        registration: &OverlayRegistration,
+        reason: UserDismissReason,
+    ) -> bool {
+        let kind = match registration {
+            OverlayRegistration::Presentation(reg) => {
+                let allowed = match reason {
+                    UserDismissReason::ClickedOutside => reg.dismiss_on_backdrop,
+                    UserDismissReason::PressedEscape => reg.dismiss_on_escape,
+                    UserDismissReason::Programmatic => false,
+                };
+                if !allowed {
+                    return false;
+                }
+                reg.visible.set(false);
+                if let Some(ref on_dismiss) = reg.on_dismiss {
+                    on_dismiss(reason);
+                }
+                "presentation"
+            }
+            OverlayRegistration::Dropdown(reg) if reg.dismiss_on_outside => {
+                reg.visible.set(false);
+                "dropdown"
+            }
+            OverlayRegistration::ContextMenu(reg) if reg.dismiss_on_outside => {
+                reg.visible.set(false);
+                "context_menu"
+            }
+            // A dropdown / context menu that opted out of outside-dismiss, or a
+            // tooltip / floating overlay — which never blocks pointer or traps
+            // focus, so the engine never offers it these events.
+            _ => return false,
+        };
+
+        tracing::debug!(key = %overlay_key, kind, ?reason, "overlay dismissed");
+        true
+    }
 }
 
 impl Default for StandardResolver {
@@ -593,6 +674,11 @@ impl OverlayResolver for StandardResolver {
         // transfer (which matches views by key), causing clicks inside
         // overlay content to silently fail.
         crate::reset_build_ids();
+
+        // Rebuild the nested-overlay registry from this resolve's Phase 2 scan
+        // (populated below). Clearing here keeps it in lockstep with the live
+        // overlays so the dismiss handlers never act on a stale nested entry.
+        self.nested_registry.borrow_mut().clear();
 
         // Build the ancestor chain of the hovered view (for tooltip hit testing).
         // A tooltip triggers when ANY ancestor of the hovered view is the anchor,
@@ -699,6 +785,14 @@ impl OverlayResolver for StandardResolver {
                 };
 
                 if let Some(layer) = layer {
+                    // This registration lives in `parent_layer.tree`, not the
+                    // main tree the dismiss handlers scan — record it so they can
+                    // find and close it. Cloning is cheap: the Signals/Arcs inside
+                    // are refcounted handles to shared state, so `visible.set(false)`
+                    // on the clone closes the real overlay.
+                    self.nested_registry
+                        .borrow_mut()
+                        .insert(key.to_string(), registration.clone());
                     nested_layers.push(layer);
                 }
             }
@@ -729,48 +823,7 @@ impl OverlayResolver for StandardResolver {
     }
 
     fn handle_backdrop_click(&self, tree: &ViewTree, overlay_key: &str) -> bool {
-        // Find the registration and check dismiss_on_outside
-        for (_, key, registration, _) in tree.query_user_data::<OverlayRegistration>() {
-            if key != Some(overlay_key) {
-                continue;
-            }
-
-            match registration {
-                OverlayRegistration::Presentation(reg) => {
-                    if reg.dismiss_on_backdrop {
-                        tracing::debug!(key = %overlay_key, kind = "presentation", "overlay dismissed via backdrop");
-                        reg.visible.set(false);
-
-                        if let Some(ref on_dismiss) = reg.on_dismiss {
-                            on_dismiss(UserDismissReason::ClickedOutside);
-                        }
-
-                        return true;
-                    }
-                }
-                OverlayRegistration::Dropdown(reg) => {
-                    if reg.dismiss_on_outside {
-                        tracing::debug!(key = %overlay_key, kind = "dropdown", "overlay dismissed via backdrop");
-                        reg.visible.set(false);
-                        return true;
-                    }
-                }
-                OverlayRegistration::ContextMenu(reg) => {
-                    if reg.dismiss_on_outside {
-                        tracing::debug!(key = %overlay_key, kind = "context_menu", "overlay dismissed via backdrop");
-                        reg.visible.set(false);
-                        return true;
-                    }
-                }
-                OverlayRegistration::Tooltip(_) | OverlayRegistration::Floating(_) => {
-                    // Tooltips and floating overlays don't dismiss on backdrop click
-                }
-            }
-
-            break;
-        }
-
-        false
+        self.dismiss(tree, overlay_key, UserDismissReason::ClickedOutside)
     }
 
     /// Keyboard analog of [`handle_backdrop_click`](Self::handle_backdrop_click):
@@ -784,46 +837,7 @@ impl OverlayResolver for StandardResolver {
     /// `false`; since it blocks pointer, Escape is swallowed rather than closing
     /// it or leaking to the app.
     fn handle_escape(&self, tree: &ViewTree, overlay_key: &str) -> bool {
-        for (_, key, registration, _) in tree.query_user_data::<OverlayRegistration>() {
-            if key != Some(overlay_key) {
-                continue;
-            }
-
-            match registration {
-                OverlayRegistration::Presentation(reg) => {
-                    if reg.dismiss_on_escape {
-                        tracing::debug!(key = %overlay_key, kind = "presentation", "overlay dismissed via Escape");
-                        reg.visible.set(false);
-                        if let Some(ref on_dismiss) = reg.on_dismiss {
-                            on_dismiss(UserDismissReason::PressedEscape);
-                        }
-                        return true;
-                    }
-                }
-                OverlayRegistration::Dropdown(reg) => {
-                    if reg.dismiss_on_outside {
-                        tracing::debug!(key = %overlay_key, kind = "dropdown", "overlay dismissed via Escape");
-                        reg.visible.set(false);
-                        return true;
-                    }
-                }
-                OverlayRegistration::ContextMenu(reg) => {
-                    if reg.dismiss_on_outside {
-                        tracing::debug!(key = %overlay_key, kind = "context_menu", "overlay dismissed via Escape");
-                        reg.visible.set(false);
-                        return true;
-                    }
-                }
-                OverlayRegistration::Tooltip(_) | OverlayRegistration::Floating(_) => {
-                    // Tooltips and floating overlays don't trap focus or block
-                    // pointer, so the engine never offers them Escape anyway.
-                }
-            }
-
-            break;
-        }
-
-        false
+        self.dismiss(tree, overlay_key, UserDismissReason::PressedEscape)
     }
 
     fn resolve_screen_transition(
@@ -1393,6 +1407,7 @@ mod tests {
         let resolver = StandardResolver::new();
         assert!(resolver.tooltip_states.borrow().is_empty());
         assert!(resolver.hovered_view.borrow().is_none());
+        assert!(resolver.nested_registry.borrow().is_empty());
     }
 
     #[test]
@@ -1760,6 +1775,116 @@ mod tests {
                 nav.pending_transition().is_some_and(|p| p.completed.get()),
                 "settle flips the completion handshake signal"
             );
+        }
+    }
+
+    // --- nested overlay dismissal --------------------------------------------
+
+    /// An overlay built inside another overlay's content registers in *that*
+    /// overlay's tree, not the main tree the dismiss handlers scan. These guard
+    /// the Preferences regression: a `select` dropdown inside a `Modal` that
+    /// would not close on outside-click or Escape because the handlers never
+    /// found its registration.
+    mod nested_dismiss {
+        use super::*;
+        use lumina::Signal;
+        use lumina::layout::OverlayResolver;
+        use std::sync::Arc;
+
+        /// Builds a main tree whose root presents a modal whose content carries a
+        /// single keyed dropdown (`"dd"`). Returns the tree, the dropdown's shared
+        /// visibility signal, and a resolver that has already `resolve()`d once —
+        /// so its nested registry is populated, mirroring a live frame.
+        fn modal_with_nested_dropdown(
+            dismiss_on_outside: bool,
+        ) -> (ViewTree, Signal<bool>, StandardResolver) {
+            let dropdown_visible = Signal::new(true);
+            let content_visible = dropdown_visible.clone();
+
+            let modal = PresentationRegistration {
+                visible: Signal::new(true),
+                content: Arc::new(move || {
+                    View::new()
+                        .key("dd")
+                        .user_data(OverlayRegistration::Dropdown(DropdownRegistration {
+                            visible: content_visible.clone(),
+                            dismiss_on_outside,
+                            ..DropdownRegistration::default()
+                        }))
+                }),
+                backdrop: ModalBackdrop::None,
+                dismiss_on_backdrop: true,
+                dismiss_on_escape: true,
+                trap_focus: true,
+                presentation: Presentation::modal(),
+                on_dismiss: None,
+            };
+
+            let root = View::new()
+                .key("modal")
+                .user_data(OverlayRegistration::Presentation(modal));
+            let tree = ViewTree::new(root).expect("tree");
+
+            let resolver = StandardResolver::new();
+            let mut m = MockMeasurer;
+            resolver.resolve(&tree, &mut m, (800.0, 600.0));
+            (tree, dropdown_visible, resolver)
+        }
+
+        #[test]
+        fn backdrop_click_closes_dropdown_nested_in_modal() {
+            // The registration lives in the modal's overlay tree, so the
+            // main-tree scan misses it and the nested-registry fallback must
+            // catch it. Pre-fix this returned false and the dropdown stuck open.
+            let (tree, visible, resolver) = modal_with_nested_dropdown(true);
+            assert!(
+                resolver.handle_backdrop_click(&tree, "dd"),
+                "nested dropdown dismisses on outside click"
+            );
+            assert!(!visible.get(), "its shared visibility signal is cleared");
+        }
+
+        #[test]
+        fn escape_closes_dropdown_nested_in_modal() {
+            let (tree, visible, resolver) = modal_with_nested_dropdown(true);
+            assert!(
+                resolver.handle_escape(&tree, "dd"),
+                "nested dropdown dismisses on Escape"
+            );
+            assert!(!visible.get());
+        }
+
+        #[test]
+        fn nested_dropdown_opted_out_of_outside_dismiss_stays_open() {
+            let (tree, visible, resolver) = modal_with_nested_dropdown(false);
+            assert!(
+                !resolver.handle_backdrop_click(&tree, "dd"),
+                "dismiss_on_outside == false keeps the nested dropdown open"
+            );
+            assert!(visible.get());
+        }
+
+        #[test]
+        fn top_level_dropdown_still_dismisses_without_resolve() {
+            // Regression guard for the primary path: a dropdown registered on the
+            // main tree dismisses via the main-tree scan with no resolve() call,
+            // so the (empty) nested registry is never consulted.
+            let visible = Signal::new(true);
+            let root = View::new()
+                .key("dd")
+                .user_data(OverlayRegistration::Dropdown(DropdownRegistration {
+                    visible: visible.clone(),
+                    ..DropdownRegistration::default()
+                }));
+            let tree = ViewTree::new(root).expect("tree");
+
+            let resolver = StandardResolver::new();
+            assert!(resolver.nested_registry.borrow().is_empty());
+            assert!(
+                resolver.handle_backdrop_click(&tree, "dd"),
+                "top-level dropdown dismisses via the main-tree scan"
+            );
+            assert!(!visible.get());
         }
     }
 }
