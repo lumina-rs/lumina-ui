@@ -587,18 +587,28 @@ mod tests {
     #[test]
     fn glass_panel_uses_backdrop_blur() {
         let theme = GlassTheme::new();
+        let material = theme
+            .panel()
+            .material
+            .clone()
+            .expect("Glass theme panels must carry a glass material");
         assert!(
-            theme.panel().glass_blur > 0.0,
-            "Glass theme panels must have a non-zero backdrop blur"
+            material.backdrop_blur_radius() > 0.0,
+            "Glass theme panel material must have a non-zero backdrop blur"
         );
     }
 
     #[test]
     fn glass_menu_uses_backdrop_blur() {
         let theme = GlassTheme::new();
+        let material = theme
+            .menu()
+            .material
+            .clone()
+            .expect("Glass theme menus must carry a glass material");
         assert!(
-            theme.menu().glass_blur > 0.0,
-            "Glass theme menus must have a non-zero backdrop blur"
+            material.backdrop_blur_radius() > 0.0,
+            "Glass theme menu material must have a non-zero backdrop blur"
         );
     }
 

@@ -3,8 +3,8 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use lumina::layout::{NavDirection, OverlayTransition, ScreenTransitionStyle};
-use lumina::{Role, Signal, Transition, View};
+use lumina::layout::{NavDirection, ScreenTransitionStyle};
+use lumina::{Role, Signal, Transition, View, ViewTransition};
 
 use super::path::{NavEntry, NavPath, PendingTransition, PopAttempt};
 use super::scope::EntryScope;
@@ -62,14 +62,14 @@ impl NavTransition {
 /// Per-role away-state curves for [`NavTransition::Custom`].
 ///
 /// Mirrors the lumina `ScreenTransitionStyle::Custom` payload (each role's
-/// away-state is an [`OverlayTransition`]), so [`NavTransition::to_style`] maps
+/// away-state is a [`ViewTransition`]), so [`NavTransition::to_style`] maps
 /// it straight onto the engine's `Custom` style.
 #[derive(Clone)]
 pub struct NavTransitionSpec {
     /// The incoming screen's away-state at progress 0.
-    pub incoming: OverlayTransition,
+    pub incoming: ViewTransition,
     /// The outgoing screen's away-state at progress 0.
-    pub outgoing: OverlayTransition,
+    pub outgoing: ViewTransition,
 }
 
 /// The transition payload a navigating [`NavigationStack`] build attaches to its
@@ -548,8 +548,8 @@ mod tests {
         ));
 
         let spec = NavTransitionSpec {
-            incoming: OverlayTransition::offset(5.0, 0.0),
-            outgoing: OverlayTransition::fade(),
+            incoming: ViewTransition::offset(5.0, 0.0),
+            outgoing: ViewTransition::fade(),
         };
         match NavTransition::Custom(spec.clone()).to_style() {
             ScreenTransitionStyle::Custom { incoming, outgoing } => {

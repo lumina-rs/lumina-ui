@@ -27,10 +27,10 @@ use std::time::Duration;
 use web_time::Instant;
 
 use lumina::layout::{
-    Backdrop, OverlayLayer, OverlayResolver, OverlayTransition, RenderTransform, ScreenTransition,
+    Backdrop, OverlayLayer, OverlayResolver, RenderTransform, ScreenTransition,
     ScreenTransitionResolution, TextMeasurer,
 };
-use lumina::{CalloutConfig, Edge, Rect, Style, Transition, View, ViewId, ViewTree};
+use lumina::{CalloutConfig, Edge, Rect, Style, Transition, View, ViewId, ViewTransition, ViewTree};
 
 use super::registration::{
     ContextMenuRegistration, DropdownRegistration, FloatingRegistration, OverlayRegistration,
@@ -182,7 +182,7 @@ impl StandardResolver {
                 let b = tree.cached_bounds()?;
                 let ox = ((vw - b.width) / 2.0).max(0.0);
                 let oy = ((vh - b.height) / 2.0).max(0.0);
-                (tree, ox, oy, OverlayTransition::modal(0.97, 0.4), 700.0, (avail_w, avail_h))
+                (tree, ox, oy, ViewTransition::modal(0.97, 0.4), 700.0, (avail_w, avail_h))
             }
 
             Presentation::Sheet {
@@ -204,19 +204,19 @@ impl StandardResolver {
                 let mut tree = ViewTree::new(body).ok()?;
                 tree.compute_layout_with_text(vw, sheet_h, measurer).ok()?;
                 // Bottom-anchored; slides up from below its own height.
-                (tree, 0.0, vh - sheet_h, OverlayTransition::offset(0.0, sheet_h), 300.0, (vw, sheet_h))
+                (tree, 0.0, vh - sheet_h, ViewTransition::offset(0.0, sheet_h), 300.0, (vw, sheet_h))
             }
 
             Presentation::Drawer { edge, size } => {
                 let size = *size;
                 let (w, h, ox, oy, entry) = match edge.resolve() {
-                    Edge::Left => (size, vh, 0.0, 0.0, OverlayTransition::offset(-size, 0.0)),
+                    Edge::Left => (size, vh, 0.0, 0.0, ViewTransition::offset(-size, 0.0)),
                     Edge::Right => {
-                        (size, vh, vw - size, 0.0, OverlayTransition::offset(size, 0.0))
+                        (size, vh, vw - size, 0.0, ViewTransition::offset(size, 0.0))
                     }
-                    Edge::Top => (vw, size, 0.0, 0.0, OverlayTransition::offset(0.0, -size)),
+                    Edge::Top => (vw, size, 0.0, 0.0, ViewTransition::offset(0.0, -size)),
                     Edge::Bottom => {
-                        (vw, size, 0.0, vh - size, OverlayTransition::offset(0.0, size))
+                        (vw, size, 0.0, vh - size, ViewTransition::offset(0.0, size))
                     }
                 };
                 let mut tree = ViewTree::new(content).ok()?;
@@ -227,7 +227,7 @@ impl StandardResolver {
             Presentation::Fullscreen => {
                 let mut tree = ViewTree::new(content).ok()?;
                 tree.compute_layout_with_text(vw, vh, measurer).ok()?;
-                (tree, 0.0, 0.0, OverlayTransition::fade(), 300.0, (vw, vh))
+                (tree, 0.0, 0.0, ViewTransition::fade(), 300.0, (vw, vh))
             }
         };
 
@@ -244,7 +244,7 @@ impl StandardResolver {
         // zero offset.)
         let (entry, stiffness) = if crate::reduce_motion() {
             (
-                OverlayTransition {
+                ViewTransition {
                     opacity: 1.0,
                     scale: 1.0,
                     scale_anchor: [0.5, 0.5],
@@ -455,7 +455,7 @@ impl StandardResolver {
             OverlayLayer::new(key, overlay_tree)
                 .blocks_pointer(true)
                 .traps_focus(false)
-                .entry(lumina::layout::OverlayTransition::fade().with_offset(0.0, 4.0))
+                .entry(ViewTransition::fade().with_offset(0.0, 4.0))
                 .spring_config(400.0, 1.0)
         } else {
             OverlayLayer::new(key, overlay_tree).as_tooltip()
