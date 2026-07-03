@@ -1,159 +1,278 @@
-# Toast Host (`toasts::show` / animated corner stack)
+# Toast Host (`ToastHost` / `.toasts(&host)`)
 
-> **Status:** PLANNED (2026-07-03). Downstream reader of lumina's
-> [`PER_VIEW_PRESENCE_AND_LAYOUT_ANIMATION_PLAN.md`](../../lumina/docs/implementation_plans/PER_VIEW_PRESENCE_AND_LAYOUT_ANIMATION_PLAN.md)
-> — the engine primitive this host conforms to. **Blocked on that branch
-> merging:** the presence API is complete on lumina's
-> `presence-layout-animation` worktree branch (all phases, GPU-verified,
-> golden-gated) but not yet on `main`. Do not point this repo's `Cargo.toml`
-> at the worktree; wait for the merge.
+> **Status:** DESIGN — awaiting approval before implementation (the flow the
+> navigation/overlay work used). Supersedes the 2026-07-03 engine-integration
+> brief at this path.
 >
-> **Problem:** lumina-ui has a [`Toast`](../src/widgets/toast.rs) *card*
-> builder (variants, action button, dismiss affordance) but nothing that
-> *hosts* toasts: no global show/dismiss API, no corner stack, no auto-dismiss
-> timing, and no motion. The motion is the hard part — enter slide+fade, exit
-> that outlives the toast's removal from the tree, and survivors gliding into
-> the gap — and it is now entirely the engine's job.
+> **Problem:** lumina-ui has a toast *card* —
+> [`toast()` / `Toast` / `ToastVariant`](../src/widgets/toast.rs) with
+> variants, action button, dismiss affordance, theming — but no toast
+> *system*. To show a transient toast today an app hand-rolls a
+> `Signal<Option<Toast>>`, wires `.on_dismiss` manually, and positions the
+> card itself. Missing: a host that owns active toasts, renders them in a
+> corner overlay layer, animates them in/out, and auto-dismisses on timers.
+>
+> **Consumers:** every lumina app, hand-written first. The concrete first
+> consumer is lumina-builder's reaction codegen
+> (`../lumina-builder/docs/export-reactions-codegen.md` §11, §4.6), whose
+> requirements this design satisfies — with one deliberate deviation from its
+> assumed call shape, noted in [Builder conformance](#builder-conformance).
+>
+> **Motion dependency:** enter/exit/reflow animation rides lumina's per-view
+> presence primitive
+> ([`PER_VIEW_PRESENCE_AND_LAYOUT_ANIMATION_PLAN.md`](../../lumina/docs/implementation_plans/PER_VIEW_PRESENCE_AND_LAYOUT_ANIMATION_PLAN.md)),
+> complete on lumina's `presence-layout-animation` branch but not yet on
+> `main`. Everything else here (queue, timers, render site, a11y) is
+> implementable against today's lumina; do not point this repo at the
+> worktree — the motion lights up when the branch merges.
 
 ---
 
-## What the engine provides (contract)
+## Decisions (the three forks, resolved)
 
-The presence primitive makes the host almost declarative. The host opts in
-with `animate_children`; the engine reconciles keyed children across rebuilds
-into enter / exit / move / re-enter and springs each toward identity:
+### 1. Ownership: explicit cheap-clone handle
+
+```rust
+#[derive(Clone)]
+pub struct ToastHost { inner: Rc<RefCell<ToastHostState>> }
+
+impl ToastHost {
+    pub fn new() -> Self;
+    /// Enqueue a toast. Auto-dismisses after `duration`;
+    /// `Duration::ZERO` ⇒ sticky (never times out; rendered dismissible).
+    pub fn show(&self, toast: Toast, duration: Duration) -> ToastId;
+    /// Dismiss early (no-op if already gone). All dismiss paths converge here.
+    pub fn dismiss(&self, id: ToastId);
+    pub fn dismiss_all(&self);
+    pub fn position(&self, position: ToastPosition);  // default BottomTrailing
+}
+```
+
+The handle lives in the app's state struct and clones into closures — the
+same "struct of signal handles" idiom `navigation_demo` established, and
+exactly what the builder's generated `UiState` wants
+(`state.ui.toasts.show(..)` from inside a `fire_<event>` wrapper). Internally
+`Rc<RefCell<..>>` wrapping a `Signal<Vec<ActiveToast>>` so a `show` triggers
+the normal Signal-driven rebuild.
+
+**Rejected: ambient/context-provided (fork B).** A thread-local
+`toasts::show(..)` is more magic, harder for codegen to capture, and
+inconsistent with how every other lumina-ui capability is reached. If ambient
+ergonomics prove wanted, a `toasts::default_host()` convenience can layer on
+the handle later without breaking anything — not in v1.
+
+### 2. `show` takes the `Toast` builder, not a built `View`
+
+The host must own the dismiss lifecycle: it forces `dismissible(true)` on
+sticky toasts, routes the ✕ button and the action button into
+`self.dismiss(id)`, and still fires the user's own `.on_dismiss` /
+`.on_action` callbacks. That wiring happens at `build()` time, so `show`
+needs the unbuilt `Toast`. One small inline addition to `toast.rs` (adjacent
+gap, fixed with this work, not logged as a blocker): a `pub(crate)`
+`build_hosted(on_leave: impl Fn())` that chains the host's dismissal in
+front of the user callbacks — the public `build()` keeps today's manual
+semantics for standalone use.
+
+`show` returns a `ToastId` (monotonic `u64` newtype; also the presence key
+string) for programmatic early dismissal — the builder ignores the return
+value, hand-written apps get `host.dismiss(id)` for "replace the pending
+toast" flows.
+
+### 3. Render site: explicit `.toasts(&host)` attach, once at the root
+
+```rust
+pub trait ToastLayerExt { fn toasts(self, host: &ToastHost) -> View; }
+```
+
+PresentExt-style (`.modal` / `.sheet` / `.drawer` are the precedent), and the
+single-attach shape the builder generates. Internally it registers a new
+**`OverlayRegistration::ToastStack`** each build, carrying the host handle.
+Not `Floating`: semantically a toast stack is not a generic drag-preview
+indicator — it has a corner anchor, a z-band above presentations (a toast
+must be visible over a modal), and self-managed content; a dedicated
+registration variant is ~40 lines beside `Floating` and keeps
+`StandardResolver`'s match exhaustive and honest (semantic placement over
+physical convenience).
+
+**Rejected: implicit render (resolver always draws the ambient host).** Ties
+to fork 1's rejection; also breaks "the app chooses where" (an OS-shell style
+app may want toasts inside a particular region).
+
+## Behavior
+
+### Stacking & positioning
+
+- `ToastPosition`: `{Top, Bottom} × {Leading, Center, Trailing}`, default
+  **BottomTrailing**. Bottom positions stack newest-at-bottom (nearest the
+  edge), top positions newest-at-top — the newest toast always appears at
+  the screen edge and pushes older ones inward.
+- Column layout, themed spacing (`gap(8.0)` via theme token if one exists;
+  no hardcoded colors anywhere — the card already themes itself).
+- **Max visible 5; overflow queues.** A sixth `show` waits until a slot
+  frees. Queue over drop-oldest (dropping a "file deleted — Undo" toast to
+  make room for "saved" is data loss); collapse ("+3 more") is deferred —
+  with keyed presence children it is cheap to add later as just another
+  keyed child, and cutting it now is a whole capability cut cleanly.
+
+### Dismiss paths (all converge on `ToastHost::dismiss`)
+
+| Path | Wiring |
+|---|---|
+| Auto (timer) | per-toast `TimerHandle::schedule(key = id, duration, ‖ dismiss(id))` |
+| ✕ button | `build_hosted` chains `dismiss(id)` before the user's `.on_dismiss` |
+| Action button | fires the user's `.on_action`, then `dismiss(id)` (an acted-on toast is done) |
+| Programmatic | `host.dismiss(id)` / `dismiss_all()` |
+
+Early dismissal cancels the pending timer (`TimerHandle::cancel(key)`), so
+timers never fire into a dead toast and never leak past the host: keys are
+unique per id, and `dismiss_all` cancels the set. Mirrors how
+`StandardResolver::handle_backdrop_click`/`handle_escape` converge modal
+dismissal on one signal.
+
+Deferred, cut cleanly (not stubbed): swipe-to-dismiss (wants the gesture
+primitive), pause-on-hover (deadline suspension; additive later).
+
+### Timers & idle correctness
+
+Per-toast auto-dismiss uses the **ambient timer** — `current_timer()`, which
+the app runner already wires at startup (`app.rs:1184`,
+`set_timer(interaction_state().timer_handle())`), the same mechanism `Menu`
+uses for hover delays. No new timing machinery. Idle correctness falls out:
+`InteractionContext::tick_timers` reports pending timers as active, which
+flows through `Engine::tick_animations` into `animations_active`, so the loop
+keeps frames coming until the toast expires and re-idles after its exit
+settles. (That holds the loop at full frame rate for the toast's lifetime; a
+deadline-based `ControlFlow::WaitUntil` wake is a possible future
+optimization of the *timer system*, not toast-host scope.)
+
+Apps without the runner pass a handle explicitly:
+`ToastHost::with_timer(handle)`; `show` with no timer available renders the
+toast sticky and logs (graceful, never silent).
+
+### Animation (the engine primitive; nothing host-side)
+
+The host's stack container is one `animate_children` opt-in:
 
 ```rust
 View::new()
     .key("toast-host")
     .style(Style::new().column().gap(8.0).items_end())
     .animate_children(
-        ChildAnimation::slide(Edge::Right, 24.0) // slide+fade both ways
+        ChildAnimation::slide(edge_for(position), 24.0)  // slide+fade both ways
             .spring(Transition::SNAPPY)
-            .layout(true),                        // survivors FLIP into gaps
+            .layout(true),                                // survivors FLIP into gaps
     )
-    .children(/* one keyed toast card per live ToastId */)
+    .children(/* one keyed card per active toast, key = ToastId */)
 ```
 
-Facts the host design leans on (all as-built and tested engine-side):
+Everything else is engine-provided and engine-tested: a removed id
+exit-animates as a ghost that outlives the rebuild (captured across the
+resolver's per-frame tree swap), a re-shown id reverses mid-exit, survivors
+glide into gaps, a mid-slide toast is clickable where it is drawn, a ghost is
+never hittable, and reduced motion (the app sets
+`ViewTree::set_motion_preference`; lumina-ui's ambient reduced-motion
+preference should feed it) snaps everything. The host holds **zero**
+animation state — if it ever needs animation progress, the design is wrong.
 
-- **Identity is the key.** A stable `ToastId` string key per card is the
-  entire lifecycle contract. A key that disappears from the rebuilt tree exit-
-  animates as a frozen "ghost"; a key that returns mid-exit reverses from
-  wherever its exit had reached.
-- **The resolver flow needs nothing special.** `StandardResolver` rebuilds
-  overlay content into a fresh `ViewTree` every resolve; the engine captures
-  exits across `set_overlay`'s tree swap and migrates in-flight ghosts, and
-  per-key springs live in the shared `InteractionContext`, which already
-  survives those rebuilds. The host is not overlay-aware.
-- **Reduced motion is not the host's concern.** The app sets
-  `ViewTree::set_motion_preference` (propagated to overlay trees); under
-  `Reduce` the engine makes enters appear in place, exits snap without
-  ghosts, and moves reflow without gliding.
-- **One new per-frame call** drives everything (see frame loop below).
-
-## Architecture
-
-Three pieces, smallest-first:
-
-### 1. `ToastCenter` — global queue (`src/toast_center.rs`)
-
-Signal-backed so a mutation triggers the normal rebuild path:
+Frame-loop wiring (one line in `app.rs`, after `layout_view_tree` — ordering
+is load-bearing, bounds must be final):
 
 ```rust
-pub struct ToastId(u64);                      // monotonic; the presence key
-
-toasts::show(toast("Saved").variant(ToastVariant::Success)) -> ToastId;
-toasts::show_for(builder, Duration)           // explicit duration
-toasts::dismiss(id);                          // early dismissal
-toasts::dismiss_all();
+self.animations_active |= renderer
+    .interaction_state_mut()
+    .update_presence_animations(tree, dt);
 ```
 
-Thread-local center (same pattern as the overlay registration registry,
-`overlay/registration.rs:15`), holding `Signal<Vec<ToastEntry>>` where
-`ToastEntry = { id, builder: Arc<dyn Fn() -> View>, deadline: Option<Instant>,
-sticky: bool }`. `show` pushes and returns the id; expiry/dismiss remove the
-entry — removal *is* the exit animation, via presence.
+Known nuance: text carries its local overflow clip, so toast fades take the
+engine's per-quad premultiply path rather than the group-opacity flatten —
+correct rendering, subtly non-CSS group semantics mid-fade; a named engine
+follow-up, no host change when it lands.
 
-### 2. Host registration — a `Floating` overlay
+### Accessibility (non-negotiable)
 
-The stack lives in an overlay so it renders above modals and main-tree text.
-`OverlayRegistration::Floating` is already the right shape: no backdrop, does
-not block pointer events, content rendered as-is. The host registers once
-(app-level, or implicitly on first `show`) with a content builder that reads
-the center's signal and emits the `animate_children` column above, one keyed
-`Toast::build()` card per entry, anchored to a corner (default
-trailing-bottom, configurable).
+- The stack container gets `role(Role::Alert)`-family semantics with a
+  **polite** live region; `ToastVariant::Error` announces **assertive**.
+  lumina's a11y layer already models `Live::{Off, Polite, Assertive}` for
+  AccessKit and `aria-live`; if `View` lacks a `live()` passthrough to the
+  a11y node attributes, add it inline (small adjacent gap, same rule as
+  `build_hosted`).
+- Each card carries `.label(message)`; the ✕ and action buttons are the
+  existing focusable `Button` widgets, so keyboard dismissal works wherever
+  focus can reach the stack. Sticky toasts are always dismissible.
+- Auto-dismiss duration is the app's choice; the docs recommend ≥5 s for
+  toasts with actions (WCAG timing).
 
-Toast cards keep their interactivity for free: presence hit-testing follows
-the rendered position (a mid-slide toast is clickable where it is drawn), and
-a ghost is never hit — a dismissed toast stops responding the instant its id
-leaves the queue.
+### Threading
 
-### 3. Frame-loop wiring (`src/app.rs`)
+`show()` is **main-thread-only** (`Signal` and `Rc` are not `Send`), stated
+loudly in docs. Background work routes through the existing
+`AppContext::main_thread_sender` and calls `show` from the delivered
+closure — no `Send` wrapper in v1.
 
-Two additions, both tiny:
+### Feature flag
 
-- **Drive presence.** After `renderer.layout_view_tree(tree, w, h)`
-  (`app.rs:1663`) — ordering is load-bearing; bounds must be final:
+Lives with the card: the existing `toast` feature (already in `full`), plus
+the overlay module it registers into. No new flag.
 
-  ```rust
-  self.animations_active |= renderer
-      .interaction_state_mut()
-      .update_presence_animations(tree, dt);
-  ```
+## Worked example (hand-written app first)
 
-  Its return joins `update_overlay_animations` / `update_screen_transition`
-  in the redraw decision, so the loop keeps drawing while toasts animate and
-  idles when the last ghost drops. (`Renderer::layout_view_tree` already
-  auto-reconciles, so a rebuild that starts an animation forces the next
-  frame even before this tick runs.)
+```rust
+#[derive(Clone)]
+struct App {
+    items: Signal<Vec<Item>>,
+    toasts: ToastHost,
+}
 
-- **Stay awake for auto-dismiss.** Tracked here, not in the engine plan: a
-  10-second toast on an otherwise idle app must still expire on time. The
-  existing `intervals` / `fire_due_intervals` machinery (`app.rs`) is
-  periodic; toast deadlines are one-shot. Add a deadline wake: the center
-  exposes `next_deadline() -> Option<Instant>`, and the idle decision arms a
-  timer (or `ControlFlow::WaitUntil`) for the earliest one. On firing, the
-  center drops expired entries through its signal → rebuild → exit
-  animations. Hover-to-pause (deadline suspended while the pointer is over
-  the stack) extends deadlines rather than fighting the wake.
+// in a handler:
+.on_click({
+    let app = app.clone();
+    move || {
+        let removed = delete_selected(&app);
+        app.toasts.show(
+            toast(format!("Deleted \"{}\"", removed.name))
+                .variant(ToastVariant::Info)
+                .action("Undo")
+                .on_action({ let app = app.clone(); move || restore(&app) }),
+            Duration::from_secs(5),
+        );
+    }
+})
 
-## Non-goals
+// once, at the root:
+fn build(app: &App) -> View {
+    main_content(app).toasts(&app.toasts)
+}
+```
 
-- **No host-side animation state.** No opacity springs, no slide math, no
-  ghost bookkeeping — if the host ever needs to know animation progress, the
-  design is wrong; use the engine primitive.
-- **No stacking-limit collapse** ("+3 more") in v1. The presence primitive
-  makes it cheap later (the collapsed summary is just another keyed child).
-- **No `ExitMode::Collapse`** (slot shrinking before removal) — reserved
-  engine-side, deferred there.
+### Builder conformance
 
-## Known caveats
-
-- **Toast fades are per-quad, not group-opacity, for now.** Text always
-  carries its local overflow clip, and the engine's fade flattener routes
-  clip-carrying content to the per-quad premultiply path. Rendering is
-  correct and the difference is subtle (background bleeds slightly through
-  glyphs mid-fade instead of the card fading as one surface); the group
-  flatten for text is a named engine follow-up and requires no host changes
-  when it lands.
-- **Toast cards must stay cacheable** (they are: plain keyed Views). Exit
-  ghosts freeze from the scene-fragment cache; a never-rendered or uncacheable
-  card would snap out instead of animating (engine logs it).
+The builder's §4.6 call shape is met with **one deviation**: `show` takes the
+`Toast` builder, not `.build()`'s `View` (the host must own dismiss wiring;
+see fork 2). The generated call drops one `.build()` — lumina-builder's
+`export-reactions-codegen.md` §4.6/§11 should be updated to the landed API
+(that doc explicitly defers naming/shape to lumina-ui). Everything else it
+requires holds: cheap-clone handle storable in `UiState`, imperative `show`
+from event closures, `Duration::ZERO` ⇒ sticky, stacking, action button
+preserved (and now auto-dismissing), single root attach.
 
 ## Tests plan
 
-- **Unit (no GPU):** center semantics — show/dismiss/expiry ordering, sticky
-  entries surviving expiry sweeps, deadline computation with hover-pause.
-- **Lifecycle:** host content builder emits stable keys; dismissing the
-  middle entry removes exactly one key (the engine's stacked-lifetime
-  behavior is engine-tested; here we only verify our keys are stable and
-  unique).
-- **Goldens:** one enter + one middle-dismiss frame series of the real themed
-  toast card through the host, mirroring lumina's quad-only
-  `presence_toast_enter` / `presence_middle_dismiss_flip` goldens but with
-  real content (this repo's goldens already accept text).
-- **Idle correctness:** with one sticky toast settled, `needs_frame` reads
-  false; posting a timed toast arms the deadline wake and the loop re-idles
-  after its exit completes.
+- **Unit:** queue semantics (show/dismiss/dismiss_all, overflow queueing,
+  sticky never expiring, timer cancel on early dismiss — assert via the
+  timer's pending-request count); id/key stability and uniqueness.
+- **Lifecycle:** the registration emits one keyed card per active toast;
+  dismissing the middle entry removes exactly that key (stacked-lifetime
+  motion itself is engine-tested; here we verify our keys and wiring).
+- **Goldens:** enter and middle-dismiss frame series of the real themed card
+  through the host — the with-text counterpart of lumina's quad-only
+  `presence_toast_enter` / `presence_middle_dismiss_flip` goldens.
+- **Idle:** sticky toast settled ⇒ `needs_frame` false; timed toast ⇒ loop
+  stays awake, expires on time, re-idles after the exit completes.
+- **Visual verification** via the lumina-devtools MCP server on a
+  `toast_demo` example: stacking, overflow queueing, animation, auto-dismiss.
+
+---
+
+*Stop point: this design awaits approval before any implementation. When
+implemented: tests required, fmt clean, clippy green, no
+unwrap/expect/panic outside tests.*
