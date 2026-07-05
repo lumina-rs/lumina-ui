@@ -2213,3 +2213,208 @@ fn profiler_panel_selected() {
         result.max_error
     );
 }
+// =============================================================================
+// Toast host motion goldens (enter + middle-dismiss frame series)
+// =============================================================================
+//
+// The with-text counterpart of lumina's quad-only `presence_toast_enter` /
+// `presence_middle_dismiss_flip` goldens: real themed cards, shown through a
+// real `ToastHost`, rendered through the overlay resolver each frame exactly
+// as the production loop does (layout → presence tick → overlay scene cache →
+// present). The engine owns all the motion; these frames pin our wiring —
+// keys, stacking order, anchoring, and the exit ghost surviving the
+// resolver's per-frame overlay rebuild.
+//
+// The earliest frames (00–01) also pin the engine's current mid-fade
+// rendering: text-bearing content takes the per-quad premultiply fade, not
+// the group-opacity flatten, so shadows/icons read slightly non-uniform for
+// the first ~0.1s. That is the documented engine follow-up
+// (PER_VIEW_PRESENCE_AND_LAYOUT_ANIMATION_PLAN.md); re-baseline these frames
+// when it lands.
+mod toast_host_motion {
+    use lumina::backend::headless::{HeadlessConfig, HeadlessContext};
+    use lumina::testing::GoldenTest;
+    use lumina::{Style, View, ViewTree};
+    use lumina_ui::overlay::{StandardResolver, ToastLayerExt};
+    use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
+    use lumina_ui::{toast, ToastHost, ToastId, ToastVariant};
+    use std::time::Duration;
+
+    const W: u32 = 420;
+    const H: u32 = 320;
+    /// 20 fps spreads the SNAPPY spring across the series (mirrors lumina's
+    /// presence goldens).
+    const DT: f32 = 1.0 / 20.0;
+    const FRAME_COUNT: usize = 6;
+    const CLEAR: wgpu::Color = wgpu::Color {
+        r: 0.95,
+        g: 0.95,
+        b: 0.97,
+        a: 1.0,
+    };
+
+    struct MotionHarness {
+        context: HeadlessContext,
+        golden: GoldenTest,
+        tree: ViewTree,
+        host: ToastHost,
+    }
+
+    impl MotionHarness {
+        fn new() -> Self {
+            let config = HeadlessConfig::new(W, H)
+                .with_text()
+                .force_software(super::golden::should_force_software());
+            let mut context = pollster::block_on(HeadlessContext::new(config)).expect("context");
+
+            // Same theme/icon setup as WidgetTestHarness, so the cards render
+            // with the real close icon and Frosted palette.
+            let theme: Box<dyn lumina_ui::theme::Theme> = {
+                #[cfg(feature = "svg")]
+                {
+                    if let Some(icons) = lumina_ui::WidgetIcons::load_headless(&mut context, 16, 1.0)
+                    {
+                        lumina_ui::WidgetIcons::set_current(icons);
+                        Box::new(FrostedTheme::new().with_widget_icons(icons))
+                    } else {
+                        Box::new(FrostedTheme::new())
+                    }
+                }
+                #[cfg(not(feature = "svg"))]
+                {
+                    Box::new(FrostedTheme::new())
+                }
+            };
+            ThemeContext::set_current(ThemeContext::from_boxed(
+                theme,
+                Box::new(ObsidianTheme::new()),
+            ));
+
+            let golden = GoldenTest::new(super::golden::golden_dir())
+                .with_tolerance(2)
+                .with_create_if_missing(super::golden::should_update_golden());
+
+            let host = ToastHost::new();
+            lumina_ui::reset_build_ids();
+            let root = View::new()
+                .style(
+                    Style::new()
+                        .width_percent(100.0)
+                        .height_percent(100.0)
+                        .background(ThemeContext::current_theme().colors().background),
+                )
+                .toasts(&host);
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+
+            let mut harness = Self {
+                context,
+                golden,
+                tree,
+                host,
+            };
+            harness.layout();
+            harness
+        }
+
+        /// One production-shaped layout pass: the resolver rebuilds the toast
+        /// overlay and `set_overlay` migrates presence state across the swap.
+        fn layout(&mut self) {
+            let measurer = self
+                .context
+                .compositor_mut()
+                .text_renderer_mut()
+                .expect("text measurer");
+            self.tree
+                .compute_layout_with_text(W as f32, H as f32, measurer)
+                .expect("layout");
+        }
+
+        /// Ticks presence by `dt` and re-warms the overlay trees' scene
+        /// caches — the production overlay pass does this every frame, and
+        /// exit-ghost capture freezes fragments from exactly this cache.
+        fn tick_and_warm(&mut self, dt: f32) -> bool {
+            let animating = self
+                .context
+                .interaction_state_mut()
+                .update_presence_animations(&mut self.tree, dt);
+            let keys: Vec<String> = self.tree.overlays().map(|o| o.key.clone()).collect();
+            for key in keys {
+                // Split borrows: end the overlay borrow before touching state.
+                if let Some(overlay_tree) = self.tree.overlay_mut(&key) {
+                    let mut scratch = overlay_tree;
+                    let state = lumina::InteractionContext::new();
+                    let _ = scratch.generate_clipped_scene(&state, 0.0);
+                }
+            }
+            animating
+        }
+
+        fn render_and_compare(&mut self, name: &str) {
+            let pixels = self
+                .context
+                .render_clipped_view_tree(&self.tree, CLEAR)
+                .expect("render");
+            let result = self
+                .golden
+                .compare(name, &pixels, W, H)
+                .expect("golden comparison");
+            assert!(
+                result.matches,
+                "{name}: {} differing pixels ({:.2}%)",
+                result.differing_pixels,
+                result.diff_percentage()
+            );
+        }
+
+        /// Drives layout + presence until every spring and ghost settles.
+        fn settle(&mut self) {
+            for _ in 0..600 {
+                self.layout();
+                if !self.tick_and_warm(DT) {
+                    return;
+                }
+            }
+            panic!("presence did not settle in 30s of simulated time");
+        }
+
+        fn show_three(&mut self) -> Vec<ToastId> {
+            vec![
+                self.host
+                    .show(toast("File saved").variant(ToastVariant::Success), Duration::ZERO),
+                self.host.show(toast("Item deleted").action("Undo"), Duration::ZERO),
+                self.host.show(
+                    toast("Connection lost").variant(ToastVariant::Error),
+                    Duration::ZERO,
+                ),
+            ]
+        }
+    }
+
+    #[test]
+    fn toast_host_enter() {
+        let mut h = MotionHarness::new();
+        h.show_three();
+        for frame in 0..FRAME_COUNT {
+            h.layout();
+            h.tick_and_warm(DT);
+            h.render_and_compare(&format!("toast_host_enter_{frame:02}"));
+        }
+    }
+
+    #[test]
+    fn toast_host_middle_dismiss() {
+        let mut h = MotionHarness::new();
+        let ids = h.show_three();
+        h.settle();
+
+        // Dismiss the middle toast: its ghost slides out from its last slot
+        // while the neighbors FLIP to close the gap.
+        h.host.dismiss(ids[1]);
+        for frame in 0..FRAME_COUNT {
+            h.layout();
+            h.tick_and_warm(DT);
+            h.render_and_compare(&format!("toast_host_middle_dismiss_{frame:02}"));
+        }
+    }
+}
