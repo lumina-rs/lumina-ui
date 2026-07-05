@@ -29,7 +29,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use web_time::Instant;
 
-use lumina::{ActivityState, Color, Dimension, Effect, Engine, EventResult, Key, Modifiers, Overflow, Renderer, Shortcut, ShortcutRegistry, Signal, Style, View, ViewTree};
+use lumina::{ActivityState, Color, Dimension, Effect, Engine, EventResult, Key, Modifiers, MotionPreference, Overflow, Renderer, Shortcut, ShortcutRegistry, Signal, Style, View, ViewTree};
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -1082,13 +1082,24 @@ impl RunnerState {
             None => return,
         };
 
+        // Sync the ambient reduced-motion preference before the rebuild:
+        // presence exits snap (no ghost) under Reduce, and that capture
+        // happens inside set_root itself.
+        let motion = if crate::reduce_motion() {
+            MotionPreference::Reduce
+        } else {
+            MotionPreference::NoPreference
+        };
+
         if let Some(ref mut tree) = self.view_tree {
+            tree.set_motion_preference(motion);
             if let Err(e) = tree.set_root(view) {
                 eprintln!("Failed to set root: {e}");
             }
         } else {
             match ViewTree::new(view) {
                 Ok(mut tree) => {
+                    tree.set_motion_preference(motion);
                     tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
                     self.view_tree = Some(tree);
                 }
@@ -1588,6 +1599,11 @@ impl winit::application::ApplicationHandler for RunnerState {
                 #[cfg(feature = "profiler")]
                 let tick_start = Instant::now();
 
+                // Simulated time consumed by this frame's tick loop — the
+                // presence pipeline ticks by the same amount, but only after
+                // layout (bounds must be final when it reconciles).
+                let mut presence_dt = 0.0_f32;
+
                 if let (Some(renderer), Some(tree)) =
                     (&mut self.renderer, &mut self.view_tree)
                 {
@@ -1603,6 +1619,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                             .tick_animations(renderer.interaction_state_mut());
                         animations_active |= tree.update_overlay_animations(dt);
                         animations_active |= tree.update_screen_transition(dt);
+                        presence_dt += dt;
                         for f in &mut self.tick_fns {
                             f(dt);
                         }
@@ -1663,6 +1680,15 @@ impl winit::application::ApplicationHandler for RunnerState {
                 if let Err(e) = renderer.layout_view_tree(tree, w, h) {
                     eprintln!("Layout error: {e}");
                 }
+
+                // Per-view presence (enter springs, exit ghosts, FLIP) ticks
+                // AFTER layout: reconciliation reads final bounds, and ghosts
+                // must tick after reconcile — the engine method handles the
+                // internal ordering and the overlay trees. Its return keeps
+                // the loop awake until the last ghost expires.
+                self.animations_active |= renderer
+                    .interaction_state_mut()
+                    .update_presence_animations(tree, presence_dt);
 
                 // Overlays inserted by the resolver (e.g. a context menu opened
                 // by right-click) start with `animation_progress = 0.0` and only

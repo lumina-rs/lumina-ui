@@ -50,11 +50,15 @@ mod resolver;
 mod types;
 
 pub use components::{Dropdown, Modal, PresentExt, Presented, Tooltip};
+#[cfg(feature = "toast")]
+pub use components::ToastLayerExt;
 pub use registration::{
     generate_overlay_key, ContextMenuRegistration, DropdownRegistration, FloatingRegistration,
     OverlayRegistration, PresentationRegistration, TooltipContent, TooltipRegistration,
     UserDismissReason,
 };
+#[cfg(feature = "toast")]
+pub use registration::ToastStackRegistration;
 pub use resolver::StandardResolver;
 pub use types::{Alignment, Detent, DrawerEdge, ModalBackdrop, Presentation};
 

@@ -145,6 +145,8 @@ pub use widgets::{number_input, NumberInput, NumberInputState};
 pub use widgets::{progress_bar, spinner, ProgressBar, Spinner};
 pub use widgets::{radio_button, radio_group, RadioButton, RadioGroup};
 pub use widgets::{toast, Toast, ToastVariant};
+#[cfg(feature = "toast")]
+pub use widgets::{ToastHost, ToastId, ToastPosition, MAX_VISIBLE_TOASTS};
 pub use widgets::{confirm_dialog, alert_dialog, input_dialog, Dialog};
 pub use widgets::{badge, chip, Badge, BadgeVariant, Chip};
 pub use widgets::{breadcrumb, Breadcrumb};
@@ -177,6 +179,8 @@ pub use overlay::{
     OverlayRegistration, OverlayResolver, PresentExt, Presentation, PresentationRegistration,
     Presented, StandardResolver, Tooltip, TooltipContent, TooltipRegistration, UserDismissReason,
 };
+#[cfg(all(feature = "overlays", feature = "toast"))]
+pub use overlay::{ToastLayerExt, ToastStackRegistration};
 
 // Developer tools (visual inspector panel, performance profiler)
 #[cfg(any(feature = "inspector", feature = "profiler"))]
@@ -455,6 +459,12 @@ pub mod prelude {
         Presented, StandardResolver, Tooltip, TooltipContent, TooltipRegistration,
         UserDismissReason,
     };
+
+    // Toast host (system around the toast card)
+    #[cfg(feature = "toast")]
+    pub use crate::{ToastHost, ToastId, ToastPosition, MAX_VISIBLE_TOASTS};
+    #[cfg(all(feature = "overlays", feature = "toast"))]
+    pub use crate::ToastLayerExt;
 
     // Ambient timer
     pub use crate::{set_timer, current_timer};

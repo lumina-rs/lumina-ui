@@ -69,6 +69,12 @@ pub enum OverlayRegistration {
     /// does not block pointer events. Useful for transient visual indicators
     /// (selection marquees, drag previews) that must render above main-tree text.
     Floating(FloatingRegistration),
+    /// Corner toast stack — a full-viewport, content-hit-tested layer above
+    /// presentations (a toast must be visible over a modal). Attached once at
+    /// the root via [`ToastLayerExt::toasts`](super::ToastLayerExt); the
+    /// resolver rebuilds one keyed card per active toast every frame.
+    #[cfg(feature = "toast")]
+    ToastStack(ToastStackRegistration),
 }
 
 /// Registration data for a presented view (modal, sheet, drawer, fullscreen).
@@ -238,6 +244,19 @@ pub struct FloatingRegistration {
 
     /// Content builder — called each frame while visible.
     pub content: Arc<dyn Fn() -> View>,
+}
+
+/// Registration for the toast stack layer.
+///
+/// The layer exists for as long as the attach does — an empty stack renders
+/// nothing and (being content-hit-tested) consumes nothing, and keeping the
+/// layer alive lets the engine capture exit ghosts when the last toast
+/// dismisses.
+#[cfg(feature = "toast")]
+#[derive(Clone)]
+pub struct ToastStackRegistration {
+    /// The host whose active toasts the resolver renders each frame.
+    pub host: crate::widgets::ToastHost,
 }
 
 impl Default for DropdownRegistration {

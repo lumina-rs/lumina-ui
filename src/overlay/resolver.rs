@@ -36,6 +36,8 @@ use super::registration::{
     ContextMenuRegistration, DropdownRegistration, FloatingRegistration, OverlayRegistration,
     PresentationRegistration, TooltipContent, TooltipRegistration, UserDismissReason,
 };
+#[cfg(feature = "toast")]
+use super::registration::ToastStackRegistration;
 use super::types::{Alignment, Detent, ModalBackdrop, Presentation};
 use crate::nav::NavTransitionRegistration;
 use crate::theme::ThemeContext;
@@ -65,6 +67,11 @@ impl Default for TooltipState {
 /// after the cursor leaves the trigger before hiding (allows cursor to
 /// move onto the tooltip itself).
 const INTERACTIVE_GRACE_MS: u64 = 300;
+
+/// Z-band for the toast stack: above presentations (which sit at the default
+/// `0` — a toast must be visible over a modal), below devtools panels (1000).
+#[cfg(feature = "toast")]
+const TOAST_STACK_Z: i32 = 100;
 
 /// Standard overlay resolver for lumina-ui components.
 ///
@@ -533,6 +540,52 @@ impl StandardResolver {
         Some(OverlayLayer::new(key, overlay_tree))
     }
 
+    /// Resolves the toast stack registration into a full-viewport,
+    /// content-hit-tested layer.
+    ///
+    /// The layer is declared every frame the attach exists — even with no
+    /// active toasts. An empty stack renders nothing and consumes no input,
+    /// and keeping the layer alive is what lets `set_overlay`'s replace
+    /// branch capture an exit ghost when the last toast dismisses (an
+    /// undeclared layer would begin closing before the ghost was frozen).
+    /// The layer itself never animates (identity entry, instant spring);
+    /// all motion is per-card presence animation inside the tree.
+    #[cfg(feature = "toast")]
+    fn resolve_toast_stack(
+        &self,
+        key: &str,
+        reg: &ToastStackRegistration,
+        measurer: &mut &mut dyn TextMeasurer,
+        viewport: (f32, f32),
+    ) -> Option<OverlayLayer> {
+        let (vw, vh) = viewport;
+        let content = crate::widgets::toast_host::build_stack(&reg.host);
+        let mut overlay_tree = ViewTree::new(content).ok()?;
+        overlay_tree
+            .compute_layout_with_text(vw, vh, measurer)
+            .ok()?;
+
+        // Identity: opacity 1, scale 1, zero offset — the layer appears
+        // as-is at any spring progress.
+        let identity = ViewTransition {
+            opacity: 1.0,
+            scale: 1.0,
+            scale_anchor: [0.5, 0.5],
+            offset: [0.0, 0.0],
+        };
+
+        Some(
+            OverlayLayer::new(key, overlay_tree)
+                .blocks_pointer(false)
+                .traps_focus(false)
+                .hit_test_content(true)
+                .layout_size(vw, vh)
+                .entry(identity)
+                .spring_config(Transition::INSTANT.stiffness, 1.0)
+                .z_index(TOAST_STACK_Z),
+        )
+    }
+
     /// Resolves a dropdown registration into an overlay layer.
     fn resolve_dropdown(
         &self,
@@ -722,6 +775,10 @@ impl OverlayResolver for StandardResolver {
                 OverlayRegistration::Floating(reg) => {
                     self.resolve_floating(key, reg, &mut measurer, viewport)
                 }
+                #[cfg(feature = "toast")]
+                OverlayRegistration::ToastStack(reg) => {
+                    self.resolve_toast_stack(key, reg, &mut measurer, viewport)
+                }
             };
 
             if let Some(layer) = layer {
@@ -781,6 +838,10 @@ impl OverlayResolver for StandardResolver {
                     }
                     OverlayRegistration::Floating(reg) => {
                         self.resolve_floating(key, reg, &mut measurer, viewport)
+                    }
+                    #[cfg(feature = "toast")]
+                    OverlayRegistration::ToastStack(reg) => {
+                        self.resolve_toast_stack(key, reg, &mut measurer, viewport)
                     }
                 };
 
@@ -1885,6 +1946,164 @@ mod tests {
                 "top-level dropdown dismisses via the main-tree scan"
             );
             assert!(!visible.get());
+        }
+    }
+
+    // ======================================================================
+    // Toast stack lifecycle: one keyed card per active toast
+    // ======================================================================
+    // The stacked-lifetime motion itself is engine-tested (per-view presence);
+    // these verify our keys and wiring — the registration resolves to the
+    // right layer shape, and dismissing the middle toast removes exactly
+    // that key from the rebuilt stack.
+    #[cfg(feature = "toast")]
+    mod toast_stack {
+        use super::*;
+        use crate::overlay::ToastLayerExt;
+        use crate::widgets::{toast, ToastHost};
+
+        fn host_tree(host: &ToastHost) -> ViewTree {
+            crate::reset_build_ids();
+            let root = View::new()
+                .style(Style::new().width(800.0).height(600.0))
+                .toasts(host);
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            tree
+        }
+
+        fn layout(tree: &mut ViewTree) {
+            let mut m = MockMeasurer;
+            tree.compute_layout_with_text(800.0, 600.0, &mut m)
+                .expect("layout");
+        }
+
+        #[test]
+        fn stack_layer_carries_one_keyed_card_per_active_toast() {
+            let host = ToastHost::new();
+            let ids: Vec<_> = ["a", "b", "c"]
+                .iter()
+                .map(|m| host.show(toast(*m), Duration::ZERO))
+                .collect();
+            let mut tree = host_tree(&host);
+            layout(&mut tree);
+
+            let layer = tree.overlays().next().expect("toast layer declared");
+            assert!(!layer.blocks_pointer, "toasts never block the app");
+            assert!(!layer.traps_focus);
+            assert!(
+                layer.hit_test_content,
+                "only the cards themselves intercept input"
+            );
+            assert!(layer.backdrop.is_none());
+            for id in &ids {
+                assert!(
+                    layer.tree.find_view_by_key(&id.to_string()).is_some(),
+                    "card keyed {id} present"
+                );
+            }
+        }
+
+        #[test]
+        fn dismissing_the_middle_toast_removes_exactly_that_key() {
+            let host = ToastHost::new();
+            let ids: Vec<_> = ["a", "b", "c"]
+                .iter()
+                .map(|m| host.show(toast(*m), Duration::ZERO))
+                .collect();
+            let mut tree = host_tree(&host);
+            layout(&mut tree);
+
+            host.dismiss(ids[1]);
+            layout(&mut tree);
+
+            let layer = tree.overlays().next().expect("toast layer");
+            assert!(layer.tree.find_view_by_key(&ids[0].to_string()).is_some());
+            assert!(
+                layer.tree.find_view_by_key(&ids[1].to_string()).is_none(),
+                "the dismissed key left the rebuilt stack"
+            );
+            assert!(layer.tree.find_view_by_key(&ids[2].to_string()).is_some());
+        }
+
+        #[test]
+        fn empty_host_still_declares_an_inert_layer() {
+            // The layer exists while the attach does, so the engine can
+            // capture exit ghosts when the last toast dismisses. Empty, it
+            // renders nothing and (content-hit-tested) consumes nothing.
+            let host = ToastHost::new();
+            let mut tree = host_tree(&host);
+            layout(&mut tree);
+            assert_eq!(tree.overlays().count(), 1);
+        }
+
+        #[test]
+        fn idle_correctness_over_a_timed_toast_lifetime() {
+            // The loop must stay awake exactly as long as something owes
+            // frames: the enter spring, then the pending auto-dismiss timer,
+            // then the exit — and idle after that. (Without a rendered frame
+            // there is no cached fragment, so the exit snaps rather than
+            // ghosting — the engine's documented graceful path; ghost visuals
+            // are covered by the golden frame series.)
+            let mut ctx = lumina::InteractionContext::new();
+            let host = ToastHost::with_timer(ctx.timer_handle());
+            let mut tree = host_tree(&host);
+            host.show(toast("timed"), Duration::from_millis(200));
+            layout(&mut tree);
+
+            // Enter animates, then settles.
+            let dt = 1.0 / 60.0;
+            let mut ticks = 0;
+            while ctx.update_presence_animations(&mut tree, dt) {
+                ticks += 1;
+                assert!(ticks < 600, "enter spring never settled");
+            }
+            assert!(ticks > 0, "the card's enter owes at least one frame");
+
+            // Settled — but the pending timer still holds the loop awake.
+            assert!(
+                ctx.tick_timers(dt),
+                "the pending auto-dismiss keeps the loop awake"
+            );
+
+            // Expire the timer: the toast dismisses through the host.
+            ctx.tick_timers(0.5);
+            assert_eq!(host.visible_count(), 0);
+            layout(&mut tree);
+
+            // Drain whatever the exit owes, then the loop is fully idle.
+            let mut ticks = 0;
+            while ctx.update_presence_animations(&mut tree, dt) {
+                ticks += 1;
+                assert!(ticks < 600, "exit never settled");
+            }
+            assert!(!ctx.tick_timers(dt), "no timers remain — fully idle");
+        }
+
+        #[test]
+        fn toast_layer_sits_above_a_presentation() {
+            let host = ToastHost::new();
+            host.show(toast("over the modal"), Duration::ZERO);
+
+            let reg = presentation_reg(Presentation::modal(), true);
+            let root = View::new()
+                .style(Style::new().width(800.0).height(600.0))
+                .child(
+                    View::new()
+                        .key("p")
+                        .user_data(OverlayRegistration::Presentation(reg)),
+                )
+                .toasts(&host);
+            crate::reset_build_ids();
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            layout(&mut tree);
+
+            let layers: Vec<_> = tree.overlays().collect();
+            assert_eq!(layers.len(), 2);
+            // Overlays are kept sorted by z_index; the toast stack renders last.
+            assert!(layers[0].z_index < layers[1].z_index);
+            assert!(layers[1].hit_test_content, "the top layer is the toast stack");
         }
     }
 }

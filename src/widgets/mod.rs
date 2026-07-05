@@ -300,6 +300,8 @@ mod table;
 mod tabs;
 mod text_input;
 mod toast;
+#[cfg(feature = "toast")]
+pub(crate) mod toast_host;
 mod number_input;
 mod progress;
 mod radio;
@@ -331,6 +333,8 @@ pub use table::{table, SortDirection, Table, TableColumn};
 pub use tabs::{tabs, tabs_static, Tabs};
 pub use text_input::{text_input, TextFieldState, TextInput};
 pub use toast::{toast, Toast, ToastVariant};
+#[cfg(feature = "toast")]
+pub use toast_host::{ToastHost, ToastId, ToastPosition, MAX_VISIBLE_TOASTS};
 pub use text_area::{text_area, TextArea};
 pub use toggle::{toggle, toggle_knob_key, Toggle};
 pub use number_input::{number_input, NumberInput, NumberInputState};

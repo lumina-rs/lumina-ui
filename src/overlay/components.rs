@@ -42,7 +42,11 @@ use super::registration::{
     generate_overlay_key, DropdownRegistration, OverlayRegistration, PresentationRegistration,
     TooltipContent, TooltipRegistration, UserDismissReason,
 };
+#[cfg(feature = "toast")]
+use super::registration::ToastStackRegistration;
 use super::types::{Alignment, DrawerEdge, ModalBackdrop, Presentation};
+#[cfg(feature = "toast")]
+use crate::widgets::ToastHost;
 
 // =============================================================================
 // Modal Component
@@ -805,6 +809,39 @@ impl PresentExt for View {
 
     fn modal(self, visible: &Signal<bool>, content: impl Fn() -> View + 'static) -> View {
         self.present(visible, Presentation::modal(), content)
+    }
+}
+
+// =============================================================================
+// Toast layer attach
+// =============================================================================
+
+/// Renders a [`ToastHost`]'s stack over the receiver — attach **once, at the
+/// root**, the same shape as the [`PresentExt`] modifiers.
+///
+/// ```ignore
+/// fn build(app: &App) -> View {
+///     main_content(app).toasts(&app.toasts)
+/// }
+/// ```
+#[cfg(feature = "toast")]
+pub trait ToastLayerExt {
+    /// Attaches `host`'s toast stack as an overlay above this view (and above
+    /// any presentations). Layout-neutral: the receiver gains a zero-size
+    /// carrier child holding the registration.
+    fn toasts(self, host: &ToastHost) -> View;
+}
+
+#[cfg(feature = "toast")]
+impl ToastLayerExt for View {
+    fn toasts(self, host: &ToastHost) -> View {
+        let carrier = View::new()
+            .style(Style::new().absolute().width(0.0).height(0.0))
+            .key(generate_overlay_key("toast-stack"))
+            .user_data(OverlayRegistration::ToastStack(ToastStackRegistration {
+                host: host.clone(),
+            }));
+        self.child(carrier)
     }
 }
 
