@@ -1,8 +1,14 @@
 # Toast Host (`ToastHost` / `.toasts(&host)`)
 
-> **Status:** DESIGN — awaiting approval before implementation (the flow the
-> navigation/overlay work used). Supersedes the 2026-07-03 engine-integration
-> brief at this path.
+> **Status:** AS BUILT — approved 2026-07-03, implemented 2026-07-05
+> (`src/widgets/toast_host.rs`, `Toast::build_hosted` in
+> `src/widgets/toast.rs`, `OverlayRegistration::ToastStack` +
+> `StandardResolver::resolve_toast_stack`, `ToastLayerExt` in the overlay
+> module, presence tick + motion-preference wiring in `src/app.rs`,
+> `toast_demo` example, motion goldens). Inline **As built** notes below
+> record where reality deviated; the [as-built summary](#as-built-summary)
+> lists the engine additions the implementation surfaced. Supersedes the
+> 2026-07-03 engine-integration brief at this path.
 >
 > **Problem:** lumina-ui has a toast *card* —
 > [`toast()` / `Toast` / `ToastVariant`](../src/widgets/toast.rs) with
@@ -20,11 +26,9 @@
 >
 > **Motion dependency:** enter/exit/reflow animation rides lumina's per-view
 > presence primitive
-> ([`PER_VIEW_PRESENCE_AND_LAYOUT_ANIMATION_PLAN.md`](../../lumina/docs/implementation_plans/PER_VIEW_PRESENCE_AND_LAYOUT_ANIMATION_PLAN.md)),
-> complete on lumina's `presence-layout-animation` branch but not yet on
-> `main`. Everything else here (queue, timers, render site, a11y) is
-> implementable against today's lumina; do not point this repo at the
-> worktree — the motion lights up when the branch merges.
+> ([`PER_VIEW_PRESENCE_AND_LAYOUT_ANIMATION_PLAN.md`](../../lumina/docs/implementation_plans/PER_VIEW_PRESENCE_AND_LAYOUT_ANIMATION_PLAN.md)).
+> *As built:* the branch had merged to lumina `main` (`3cace57`) before this
+> work began; the host was implemented directly against it.
 
 ---
 
@@ -93,6 +97,25 @@ must be visible over a modal), and self-managed content; a dedicated
 registration variant is ~40 lines beside `Floating` and keeps
 `StandardResolver`'s match exhaustive and honest (semantic placement over
 physical convenience).
+
+**As built — layer geometry and hit-testing.** The stack layer is laid out at
+the **full viewport** (zero transform, `z_index` 100 — above presentations at
+0, below devtools at 1000) with the column flex-anchored to the
+`ToastPosition` corner. A fixed coordinate space is load-bearing for motion:
+with a content-sized, corner-offset tree, every insertion/removal would move
+the tree origin, so survivors would jump on screen instead of FLIP-gliding
+and exit ghosts would shift. A full-viewport non-blocking layer, however,
+would have swallowed all pointer input under lumina's bounds-based overlay
+routing — a missing engine primitive, added rather than worked around:
+**`OverlayLayer::hit_test_content`** (lumina `a76a1f9`) makes routing consume
+an event only where the overlay tree's `node_at` finds a view, falling
+through over empty regions. The stack container passes pointer events; only
+the cards intercept. Also as built: the layer is **declared whenever the
+attach exists**, not only while toasts are active — an empty stack renders
+and consumes nothing, and a permanently-declared layer is what lets
+`set_overlay`'s replace branch freeze exit ghosts when the *last* toast
+dismisses (an undeclared layer would begin closing before the ghost was
+captured). The layer itself never animates (identity entry, instant spring).
 
 **Rejected: implicit render (resolver always draws the ambient host).** Ties
 to fork 1's rejection; also breaks "the app chooses where" (an OS-shell style
@@ -195,7 +218,13 @@ follow-up, no host change when it lands.
   lumina's a11y layer already models `Live::{Off, Polite, Assertive}` for
   AccessKit and `aria-live`; if `View` lacks a `live()` passthrough to the
   a11y node attributes, add it inline (small adjacent gap, same rule as
-  `build_hosted`).
+  `build_hosted`). *As built:* `View::live()` was indeed missing and was
+  added in lumina (`0b62790`). The live-region semantics live on the
+  **cards** (each card: `Role::Alert` + `label(message)` + `Live::Polite`,
+  `Live::Assertive` for `Error`) so each arrival announces itself once with
+  the right urgency; the stack container is a named `Role::Group`
+  ("Notifications") rather than a second live region, avoiding double
+  announcements.
 - Each card carries `.label(message)`; the ✕ and action buttons are the
   existing focusable `Button` widgets, so keyboard dismissal works wherever
   focus can reach the stack. Sticky toasts are always dismissible.
@@ -212,7 +241,12 @@ closure — no `Send` wrapper in v1.
 ### Feature flag
 
 Lives with the card: the existing `toast` feature (already in `full`), plus
-the overlay module it registers into. No new flag.
+the overlay module it registers into. No new flag. *As built:* the host,
+registration variant, resolver arm, and `ToastLayerExt` are gated on `toast`
+(the overlay pieces additionally sit inside the `overlays`-gated module). The
+card itself was never actually gated on `toast` (the feature predates this
+work and gated nothing); that stands unchanged — gating it now would touch
+unrelated feature configurations for no capability gain.
 
 ## Worked example (hand-written app first)
 
@@ -260,19 +294,61 @@ preserved (and now auto-dismissing), single root attach.
 - **Unit:** queue semantics (show/dismiss/dismiss_all, overflow queueing,
   sticky never expiring, timer cancel on early dismiss — assert via the
   timer's pending-request count); id/key stability and uniqueness.
+  *As built:* 14 tests in `toast_host.rs`, plus 5 `build_hosted` chaining
+  tests in `toast.rs` driven through real pointer-event dispatch.
 - **Lifecycle:** the registration emits one keyed card per active toast;
   dismissing the middle entry removes exactly that key (stacked-lifetime
   motion itself is engine-tested; here we verify our keys and wiring).
+  *As built:* `overlay::resolver::tests::toast_stack` — plus layer shape
+  (non-blocking, content-hit-tested, no backdrop) and z-order above a
+  presentation.
 - **Goldens:** enter and middle-dismiss frame series of the real themed card
   through the host — the with-text counterpart of lumina's quad-only
   `presence_toast_enter` / `presence_middle_dismiss_flip` goldens.
+  *As built:* `toast_host_enter_00..05` / `toast_host_middle_dismiss_00..05`
+  (6 frames at 20 fps each), rendered through the resolver with the
+  production cadence. Frames 00–01 pin the engine's current per-quad
+  premultiply mid-fade for text-bearing content — the documented engine
+  follow-up; re-baseline them when it lands.
 - **Idle:** sticky toast settled ⇒ `needs_frame` false; timed toast ⇒ loop
   stays awake, expires on time, re-idles after the exit completes.
+  *As built:* `idle_correctness_over_a_timed_toast_lifetime` asserts the
+  engine-level equivalents (`update_presence_animations` return +
+  `tick_timers` activity) that `needs_frame` is composed from.
 - **Visual verification** via the lumina-devtools MCP server on a
   `toast_demo` example: stacking, overflow queueing, animation, auto-dismiss.
+  *As built:* the MCP server was down during implementation; the project
+  lead ran `toast_demo` live and approved behavior (the review surfaced the
+  dismiss-button sizing and wrapped-text alignment fixes below), with
+  headless renders covering the frame-by-frame states.
 
 ---
 
-*Stop point: this design awaits approval before any implementation. When
-implemented: tests required, fmt clean, clippy green, no
-unwrap/expect/panic outside tests.*
+## As-built summary
+
+Implemented 2026-07-05 exactly per the design above, except as noted inline.
+The implementation surfaced three lumina engine additions (each tested in
+lumina, committed on lumina `main`):
+
+1. **`OverlayLayer::hit_test_content`** (`a76a1f9`) — content-hit-tested
+   overlay routing, so the full-viewport stack layer consumes input only
+   over cards. The named missing primitive behind the render-site geometry
+   (see the fork-3 as-built note).
+2. **`View::live()`** (`0b62790`) — the a11y live-region passthrough the
+   design anticipated as a possible gap.
+3. **Wrapped-text measurement refresh** (`893cb9f`) — the layout pre-pass
+   stores an unbounded (single-line) text measurement that the renderer
+   aligns against, so any message that *wrapped* rendered half a line too
+   low. Surfaced by the toast card's wrapping message; fixed at the root in
+   `compute_layout_with_text` (re-measure wrapped runs at their final
+   width). Two dialog goldens re-baselined to their now-correct positions.
+
+Card-level fixes folded in (shared by standalone and hosted cards): the
+message wraps inside the card's fixed width instead of pushing the
+affordances past the card edge, and the dismiss glyph is sized to the card's
+type scale (the 11 px icon-button glyph read lost beside 14 px body text).
+Hosted cards key their buttons (`{id}-action` / `{id}-dismiss`) so pointer
+state survives the resolver's per-frame overlay rebuilds.
+
+*Deferred, cut cleanly (unchanged from the design): swipe-to-dismiss,
+pause-on-hover, "+3 more" overflow collapse, ambient `default_host()`.*
