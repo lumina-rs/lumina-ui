@@ -2418,3 +2418,41 @@ mod toast_host_motion {
         }
     }
 }
+
+#[test]
+fn toast_dismissible() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(TOAST_WIDTH, TOAST_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::toast_dismissible(false);
+    let result = harness.render_and_compare("toast_dismissible", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'toast_dismissible': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn toast_dismissible_dark() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(TOAST_WIDTH, TOAST_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::toast_dismissible(true);
+    let result = harness.render_and_compare("toast_dismissible_dark", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'toast_dismissible_dark': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}

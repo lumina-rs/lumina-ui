@@ -487,6 +487,27 @@ pub fn toast_with_action() -> View {
     )
 }
 
+/// Dismissible toasts, including a message long enough to wrap.
+///
+/// Pins the two card behaviors a short single-line scene can't: the message
+/// wrapping inside the card's fixed width with the text block vertically
+/// centered (equal padding above and below — the wrapped-text measurement
+/// bug rendered it half a line low), and the ✕ affordance sitting inside the
+/// card at the type scale, centered against the full text block.
+pub fn toast_dismissible(dark: bool) -> View {
+    let long = "Connection lost — changes are not being saved";
+    let mut error = toast(long).variant(ToastVariant::Error).dismissible(true);
+    let mut undo = toast("Item deleted").action("Undo").dismissible(true);
+    if dark {
+        error = error.dark();
+        undo = undo.dark();
+    }
+    vstack([error.build(), undo.build()])
+        .gap(12.0)
+        .padding(16.0)
+        .build()
+}
+
 // =============================================================================
 // Tree View Scenes
 // =============================================================================
