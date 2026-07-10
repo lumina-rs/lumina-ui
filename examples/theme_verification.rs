@@ -1,7 +1,7 @@
 //! Theme Platform Abstractions — Verification Demo
 //!
 //! Demonstrates every variant of every theme platform abstraction from
-//! `THEME_PLATFORM_PLAN.md`. Use this to visually confirm that all 29
+//! `docs/completed/THEME_PLATFORM_PLAN.md`. Use this to visually confirm that all 29
 //! theme properties are correctly wired end-to-end.
 //!
 //! # Running
