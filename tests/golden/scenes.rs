@@ -2492,6 +2492,57 @@ pub fn aqua_buttons() -> View {
     .with_style(|s| s.background(aqua_palette::BACKGROUND))
 }
 
+/// The widget sweep over pinstripes: gel buttons alongside the flat-field
+/// widgets (inputs, form controls, tabs, progress) that share the aqua accent.
+/// The pinstripe is painted inline since the golden height is known.
+pub fn aqua_widgets(height: u32) -> View {
+    use lumina_ui::theme::{aqua_palette, AquaTheme};
+    use lumina_ui::widgets::{progress_bar, slider, toggle};
+    let aqua = AquaTheme::new();
+    ThemeContext::set_current(ThemeContext::new(aqua.clone(), AquaTheme::graphite()));
+
+    let text_state = TextFieldState::new("Aqua");
+    let slider_val = Signal::new(0.6f32);
+    let on = Signal::new(true);
+
+    let stripe = 8.0 / height as f32;
+    center_in_frame(
+        vstack([
+            hstack([
+                button("Save").theme(&aqua).build(),
+                button("Cancel").variant(ButtonVariant::Secondary).theme(&aqua).build(),
+            ])
+            .gap(16.0)
+            .build(),
+            tabs_static(&["General", "Appearance", "Advanced"], 0).theme(&aqua).build(),
+            text_input(&text_state).theme(&aqua).placeholder("Type here...").build(),
+            hstack([
+                checkbox(true, "Checked").theme(&aqua).build(),
+                toggle(&on, "On").theme(&aqua).build(),
+            ])
+            .gap(16.0)
+            .build(),
+            slider(&slider_val).theme(&aqua).build(),
+            progress_bar(0.65).theme(&aqua).build(),
+        ])
+        .gap(14.0)
+        .build(),
+    )
+    .with_style(move |s| {
+        // Fill the canvas so the normalized stripe fraction resolves to the
+        // intended 4px bands (stops are relative to the box, not the canvas).
+        s.width_percent(100.0).height_percent(100.0).inline_gradient(
+            lumina::Gradient::linear(90.0)
+                .stop(aqua_palette::BACKGROUND, 0.0)
+                .stop(aqua_palette::BACKGROUND, stripe / 2.0)
+                .stop(Color::WHITE, stripe / 2.0)
+                .stop(Color::WHITE, stripe)
+                .repeating()
+                .build(),
+        )
+    })
+}
+
 /// The Graphite appearance's primary gel, for the accent-family contrast.
 pub fn aqua_graphite_buttons() -> View {
     use lumina_ui::theme::{aqua_palette, AquaTheme};

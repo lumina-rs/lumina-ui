@@ -1,7 +1,43 @@
 # Aqua Theme & Gel Button Surfaces
 
-**Status:** Proposed
+**Status:** Implemented (branch `aqua-theme`; see As Built below)
 **Motivating work:** Lumina's gel-button parity proof (`lumina/tests/visual/gel.rs`, merged to main) — stacked box-shadows, layer filters, per-corner radii with the CSS overlap rule, repeating multi-stop gradients, z-banded text.
+
+## As Built
+
+All four parts landed as designed, in the planned order. Deltas and findings:
+
+- **Lumina fix en route (Part A):** `StyleOverride::brightness` only adjusted
+  `style.background`, so gradient-filled views ignored hover/press brightness
+  entirely. Fixed in lumina `cfad67a` — brightness now reaches the simple
+  gradient pair and inline gradient stops (premultiplied lighten targets the
+  premultiplied white = alpha).
+- **Adjacent fix (Part B):** `ButtonTheme::secondary_background` /
+  `secondary_text` were dead fields — set by themes, never read by
+  `button.rs`, which derived accent-tinted text instead. The silver gel needs
+  dark labels, so Secondary now honors both; the fallbacks reproduce the old
+  derivation exactly (goldens unchanged).
+- **Focus-glow padding** landed as `SurfaceStacks` in `button.rs`: the resting
+  and pressed stacks carry a zero-alpha copy of the focus glow so all stacks
+  share a length and the halo animates element-wise.
+- **Aqua v1 state deltas** are brightness-only (+0.05 hover, −0.10 pressed);
+  `pressed_shadows` exists in the primitive but Aqua doesn't use it yet. The
+  label outline was dropped at the 13px font as anticipated; the blue label
+  shadow scales with the font em, not the button height.
+- **Pinstripes and normalized gradient stops:** stop positions are relative to
+  the box, so both the demo wallpaper (fixed 2400px height) and the golden
+  scene (canvas-filling box) size their box explicitly to keep the bands at
+  exactly 4px. A px-period gradient tile mode would remove this constraint;
+  noted as a lumina nice-to-have.
+- **Verification note:** dense 4px pinstripes moiré badly in scaled image
+  viewers — a suspected "white veil" over the gel goldens turned out to be a
+  viewer artifact. The golden PNGs were verified by per-pixel scans (stripe
+  pattern assertions), not by eye. Gamma compositing renders the gel, the
+  stripes, and z-banded text correctly together.
+- README has no theme list to update; `THEME_SPECIFICATION.md` gained the
+  `ButtonSurface` section instead.
+- The perf spot-check and six-theme visual pass moved to manual demo
+  verification (no MCP in the implementing session).
 
 ## Overview
 
