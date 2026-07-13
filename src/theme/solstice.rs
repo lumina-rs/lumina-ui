@@ -218,6 +218,8 @@ impl SolsticeTheme {
                 disabled_text: Some(palette::DISABLED_TEXT),
                 font_size: 13.0,
                 gradient_strength: 0.0,
+                primary_surface: None,
+                secondary_surface: None,
             },
 
             // ─── Text Input ─────────────────────────────────────────

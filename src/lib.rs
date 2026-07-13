@@ -90,6 +90,7 @@ pub use theme::{
     MotionProfile, ScrollOverscroll, SeparatorStyle, SpinnerStyle, DialogTheme, DragTheme,
     ShadowLevel, ShadowPreset, TextFieldVariant, TypeScale, EmberTheme, FrostedTheme,
     GlassTheme, HighContrastTheme, ObsidianTheme, SolsticeTheme, ThemeContext,
+    ButtonSurface, HighlightAnchor, SurfaceHighlight, SurfaceLabel,
 };
 #[cfg(feature = "overlays")]
 pub use theme::ContextMenuTheme;
@@ -481,6 +482,7 @@ pub mod prelude {
         Transition,  // Animation timing presets
         DragData, DragState, StyleOverride,  // Drag-and-drop
         BlendSpace,  // Compositing color space (see AppBuilder::blend_space)
+        Shadow, Filter,  // Box-shadow stacks & layer filters (ButtonSurface)
     };
 
     // Compositor bridge — Material system & renderer access
