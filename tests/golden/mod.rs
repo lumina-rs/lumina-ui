@@ -101,8 +101,12 @@ impl WidgetTestHarness {
         height: u32,
         golden_dir: impl AsRef<Path>,
     ) -> Result<Self, WidgetTestError> {
+        // Rgba8Unorm (not -Srgb) selects gamma-sRGB compositing via
+        // BlendSpace::of_format — the lumina-ui app runner's default blend
+        // space, so goldens match what apps render.
         let config = HeadlessConfig::new(width, height)
             .with_text()
+            .format(wgpu::TextureFormat::Rgba8Unorm)
             .force_software(should_force_software());
 
         let mut context = HeadlessContext::new(config).await?;

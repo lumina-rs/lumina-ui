@@ -195,6 +195,7 @@ pub struct AppBuilder {
     glyph_atlas_size: Option<u32>,
     glyph_atlas_max_size: Option<u32>,
     continuous_redraw: bool,
+    blend_space: lumina::BlendSpace,
 }
 
 /// A recurring callback scheduled by [`AppBuilder::on_interval`].
@@ -288,6 +289,7 @@ impl AppBuilder {
             glyph_atlas_size: None,
             glyph_atlas_max_size: None,
             continuous_redraw: false,
+            blend_space: lumina::BlendSpace::Srgb,
         }
     }
 
@@ -314,6 +316,22 @@ impl AppBuilder {
     /// Set whether the window is resizable. Defaults to `true`.
     pub fn resizable(mut self, resizable: bool) -> Self {
         self.resizable = Some(resizable);
+        self
+    }
+
+    /// Sets the color space alpha blending and compositing run in.
+    ///
+    /// lumina-ui apps default to [`BlendSpace::Srgb`](lumina::BlendSpace::Srgb):
+    /// gamma-encoded compositing, the space UI colors are designed in — it is
+    /// how native toolkits, browsers, and design tools blend, so theme values
+    /// render the way they were picked. Filter chains (blur) stay linear
+    /// underneath; this only affects blending and gradient interpolation.
+    ///
+    /// Pass [`BlendSpace::Linear`](lumina::BlendSpace::Linear) for physically
+    /// correct light mixing (lumina's engine default) — appropriate for
+    /// game-adjacent apps that composite widgets over linear-light scenes.
+    pub fn blend_space(mut self, space: lumina::BlendSpace) -> Self {
+        self.blend_space = space;
         self
     }
 
@@ -843,6 +861,7 @@ impl AppBuilder {
             intervals,
             glyph_atlas_size: self.glyph_atlas_size,
             glyph_atlas_max_size: self.glyph_atlas_max_size,
+            blend_space: self.blend_space,
             scrollable: self.scrollable,
             scroll_signal,
             scroll_content_height,
@@ -946,6 +965,9 @@ struct RunnerState {
     // Atlas config
     glyph_atlas_size: Option<u32>,
     glyph_atlas_max_size: Option<u32>,
+
+    // Compositing color space (see AppBuilder::blend_space)
+    blend_space: lumina::BlendSpace,
 
     // Idle frame suppression
     activity: ActivityState,
@@ -1282,6 +1304,7 @@ impl winit::application::ApplicationHandler for RunnerState {
         };
 
         let mut renderer_config = lumina::RendererConfig::default();
+        renderer_config.blend_space = self.blend_space;
         if let Some(size) = self.glyph_atlas_size {
             renderer_config.glyph_atlas_size = Some(size);
         }

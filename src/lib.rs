@@ -480,6 +480,7 @@ pub mod prelude {
         Key, Modifier, Shortcut, ShortcutRegistry,  // Keyboard shortcuts
         Transition,  // Animation timing presets
         DragData, DragState, StyleOverride,  // Drag-and-drop
+        BlendSpace,  // Compositing color space (see AppBuilder::blend_space)
     };
 
     // Compositor bridge — Material system & renderer access

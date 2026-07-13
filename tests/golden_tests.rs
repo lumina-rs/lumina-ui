@@ -2262,8 +2262,11 @@ mod toast_host_motion {
 
     impl MotionHarness {
         fn new() -> Self {
+            // Gamma-sRGB compositing, matching WidgetTestHarness and the app
+            // runner default (see tests/golden/mod.rs).
             let config = HeadlessConfig::new(W, H)
                 .with_text()
+                .format(wgpu::TextureFormat::Rgba8Unorm)
                 .force_software(super::golden::should_force_software());
             let mut context = pollster::block_on(HeadlessContext::new(config)).expect("context");
 
