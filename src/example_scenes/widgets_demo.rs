@@ -6,8 +6,8 @@ use lumina::{AlignItems, Color, ColorScheme, Dimension, FlexDirection, Signal, S
 
 use crate::layout::{hstack, label, section, spacer, vstack};
 use crate::theme::{
-    DefaultTheme, EmberTheme, FrostedTheme, GlassTheme, ObsidianTheme, SolsticeTheme, Theme,
-    ThemeContext,
+    aqua_palette, AquaTheme, DefaultTheme, EmberTheme, FrostedTheme, GlassTheme, ObsidianTheme,
+    SolsticeTheme, Theme, ThemeContext,
 };
 use crate::widgets::{
     button, checkbox, color_picker, confirm_dialog, alert_dialog, input_dialog,
@@ -53,8 +53,8 @@ pub fn sample_tree() -> Vec<TreeNode<String>> {
 // =============================================================================
 
 /// Theme names for cycling.
-pub const THEME_NAMES: [&str; 6] = [
-    "Default", "Frosted", "Obsidian", "Ember", "Solstice", "Glass",
+pub const THEME_NAMES: [&str; 7] = [
+    "Default", "Frosted", "Obsidian", "Ember", "Solstice", "Glass", "Aqua",
 ];
 
 /// Number of available themes.
@@ -65,6 +65,12 @@ pub const THEME_COUNT: usize = THEME_NAMES.len();
 /// Used by the demo to know when to paint the gradient wallpaper that makes
 /// the backdrop blur visible.
 pub const GLASS_THEME_INDEX: usize = 5;
+
+/// Index of the Aqua theme in [`THEME_NAMES`].
+///
+/// Used by the demo to know when to paint the pinstripe wallpaper the gel
+/// buttons were designed against.
+pub const AQUA_THEME_INDEX: usize = 6;
 
 /// Creates the appropriate theme for the given index and optional icons.
 pub fn make_theme(theme_index: usize, widget_icons: Option<WidgetIcons>) -> Box<dyn Theme> {
@@ -83,6 +89,7 @@ pub fn make_theme(theme_index: usize, widget_icons: Option<WidgetIcons>) -> Box<
         3 => theme!(EmberTheme::new()),
         4 => theme!(SolsticeTheme::new()),
         5 => theme!(GlassTheme::new()),
+        6 => theme!(AquaTheme::new()),
         _ => theme!(FrostedTheme::new()),
     }
 }
@@ -1256,10 +1263,13 @@ pub fn scene(
 
     // The Glass theme needs something colorful behind it for the backdrop
     // blur to be visible — a flat background blurs to itself. Paint a
-    // diagonal gradient wallpaper as the bottom layer.
+    // diagonal gradient wallpaper as the bottom layer. Aqua gets its
+    // signature pinstripes the same way.
     let mut outer_children: Vec<View> = Vec::with_capacity(2);
     if theme_index == GLASS_THEME_INDEX {
         outer_children.push(glass_wallpaper());
+    } else if theme_index == AQUA_THEME_INDEX {
+        outer_children.push(pinstripe_wallpaper());
     }
     outer_children.push(inner);
 
@@ -1282,6 +1292,37 @@ pub fn scene(
 ///
 /// The wallpaper is positioned absolute and `pointer_events(false)` so it
 /// never interferes with widget interaction.
+/// Builds the horizontal pinstripe wallpaper behind the demo when the Aqua
+/// theme is active — the light-gray/white 4px bands the translucent gel
+/// buttons were designed to composite against.
+///
+/// Gradient stops are normalized to the box, so the wallpaper takes a fixed
+/// tall height (rather than `fill`) to keep the stripe period at exactly 4px
+/// regardless of window size.
+fn pinstripe_wallpaper() -> View {
+    const HEIGHT: f32 = 2400.0;
+    const STRIPE: f32 = 8.0 / HEIGHT; // one 4px gray + 4px white pair
+
+    View::new().style(
+        Style::new()
+            .absolute()
+            .top(0.0)
+            .left(0.0)
+            .width_percent(100.0)
+            .height(HEIGHT)
+            .inline_gradient(
+                lumina::Gradient::linear(90.0)
+                    .stop(aqua_palette::BACKGROUND, 0.0)
+                    .stop(aqua_palette::BACKGROUND, STRIPE / 2.0)
+                    .stop(Color::WHITE, STRIPE / 2.0)
+                    .stop(Color::WHITE, STRIPE)
+                    .repeating()
+                    .build(),
+            )
+            .pointer_events(false),
+    )
+}
+
 fn glass_wallpaper() -> View {
     // A saturated indigo → magenta → orange diagonal sweep. Tuned dim enough
     // that the foreground glass and white text still read clearly, but
