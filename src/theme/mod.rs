@@ -52,6 +52,7 @@
 //! };
 //! ```
 
+mod aqua;
 mod ember;
 mod frosted;
 mod glass;
@@ -59,6 +60,7 @@ mod high_contrast;
 mod obsidian;
 mod solstice;
 
+pub use aqua::{AquaTheme, palette as aqua_palette};
 pub use ember::{EmberTheme, palette as ember_palette};
 pub use frosted::{FrostedTheme, palette as frosted_palette};
 pub use glass::{GlassTheme, palette as glass_palette};

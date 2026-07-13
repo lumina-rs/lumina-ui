@@ -101,6 +101,10 @@ struct ButtonThemeColors {
     // Semantic
     error: Color,
 
+    // Secondary variant (None = derived from accent)
+    secondary_bg: Option<Color>,
+    secondary_text: Option<Color>,
+
     // Ghost variant
     ghost_text: Color,
     ghost_hover_bg: Color,
@@ -193,6 +197,8 @@ impl ButtonThemeColors {
             }),
             text_on_error: contrast_text(colors.error),
             error: colors.error,
+            secondary_bg: button.secondary_background,
+            secondary_text: button.secondary_text,
             ghost_text: button.ghost_text_color.unwrap_or(colors.text),
             ghost_hover_bg: button.ghost_hover_background.unwrap_or(colors.hover_overlay),
             ghost_border_color: button.ghost_border_color.unwrap_or(Color::TRANSPARENT),
@@ -802,18 +808,30 @@ impl Button {
                 (bg, colors.text_on_accent, Color::TRANSPARENT, 0.0)
             }
             ButtonVariant::Secondary => {
-                // Secondary uses accent color with alpha for hover/press states
-                let alpha_pressed = if colors.is_dark { 0.2 } else { 0.15 };
-                let alpha_hovered = if colors.is_dark { 0.12 } else { 0.08 };
-
-                let bg = if self.pressed {
-                    colors.accent.with_alpha(alpha_pressed)
-                } else if self.hovered {
-                    colors.accent.with_alpha(alpha_hovered)
+                let text = colors.secondary_text.unwrap_or(colors.accent);
+                let rest_bg = colors.secondary_bg.unwrap_or(Color::TRANSPARENT);
+                let bg = if rest_bg.a > 0.5 {
+                    // Opaque themed background: hover/press darken it in place.
+                    if self.pressed {
+                        brighten(rest_bg, -0.12)
+                    } else if self.hovered {
+                        brighten(rest_bg, -0.06)
+                    } else {
+                        rest_bg
+                    }
                 } else {
-                    Color::TRANSPARENT
+                    // Transparent/absent: accent tints, the outlined idiom.
+                    let alpha_pressed = if colors.is_dark { 0.2 } else { 0.15 };
+                    let alpha_hovered = if colors.is_dark { 0.12 } else { 0.08 };
+                    if self.pressed {
+                        colors.accent.with_alpha(alpha_pressed)
+                    } else if self.hovered {
+                        colors.accent.with_alpha(alpha_hovered)
+                    } else {
+                        rest_bg
+                    }
                 };
-                (bg, colors.accent, colors.accent, colors.border_width)
+                (bg, text, colors.accent, colors.border_width)
             }
             ButtonVariant::Ghost => {
                 let bg = if self.pressed {
@@ -868,12 +886,17 @@ impl Button {
         match self.variant {
             ButtonVariant::Primary => (colors.accent_hover, colors.accent_pressed),
             ButtonVariant::Secondary => {
-                let alpha_hovered = if colors.is_dark { 0.12 } else { 0.08 };
-                let alpha_pressed = if colors.is_dark { 0.2 } else { 0.15 };
-                (
-                    colors.accent.with_alpha(alpha_hovered),
-                    colors.accent.with_alpha(alpha_pressed),
-                )
+                let rest_bg = colors.secondary_bg.unwrap_or(Color::TRANSPARENT);
+                if rest_bg.a > 0.5 {
+                    (brighten(rest_bg, -0.06), brighten(rest_bg, -0.12))
+                } else {
+                    let alpha_hovered = if colors.is_dark { 0.12 } else { 0.08 };
+                    let alpha_pressed = if colors.is_dark { 0.2 } else { 0.15 };
+                    (
+                        colors.accent.with_alpha(alpha_hovered),
+                        colors.accent.with_alpha(alpha_pressed),
+                    )
+                }
             }
             ButtonVariant::Ghost => (colors.ghost_hover_bg, colors.press_overlay),
             ButtonVariant::Danger => {

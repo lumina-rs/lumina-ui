@@ -2169,6 +2169,48 @@ fn hc_dialog() {
 }
 
 // =============================================================================
+// Aqua Theme
+// =============================================================================
+
+#[test]
+fn aqua_buttons() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(600, 240)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::aqua_buttons();
+    let result = harness.render_and_compare("aqua_buttons", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'aqua_buttons': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn aqua_graphite_buttons() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(440, 120)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::aqua_graphite_buttons();
+    let result = harness.render_and_compare("aqua_graphite_buttons", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'aqua_graphite_buttons': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
 // Profiler Panel
 // =============================================================================
 

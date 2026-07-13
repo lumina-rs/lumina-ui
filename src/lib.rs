@@ -84,12 +84,13 @@ pub use animation::{
 // Theming system
 pub mod theme;
 pub use theme::{
-    ember_palette, frosted_palette, glass_palette, high_contrast_palette, obsidian_palette,
+    aqua_palette, ember_palette, frosted_palette, glass_palette, high_contrast_palette,
+    obsidian_palette,
     solstice_palette, system_font_family, tonal_surface, ButtonOrder, ControlPlacement,
     ControlShape, Density, ElevationStyle, FocusIndicatorStyle, InteractionFeedback,
     MotionProfile, ScrollOverscroll, SeparatorStyle, SpinnerStyle, DialogTheme, DragTheme,
-    ShadowLevel, ShadowPreset, TextFieldVariant, TypeScale, EmberTheme, FrostedTheme,
-    GlassTheme, HighContrastTheme, ObsidianTheme, SolsticeTheme, ThemeContext,
+    ShadowLevel, ShadowPreset, TextFieldVariant, TypeScale, AquaTheme, EmberTheme,
+    FrostedTheme, GlassTheme, HighContrastTheme, ObsidianTheme, SolsticeTheme, ThemeContext,
     ButtonSurface, HighlightAnchor, SurfaceHighlight, SurfaceLabel,
 };
 #[cfg(feature = "overlays")]

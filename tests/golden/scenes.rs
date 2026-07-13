@@ -2446,3 +2446,66 @@ fn center_in_frame(view: View) -> View {
         .padding(32.0)
         .build()
 }
+
+// =============================================================================
+// Aqua Theme Scenes
+// =============================================================================
+
+/// Aqua gel buttons: primary (blue gel) and secondary (silver gel) across
+/// rest / hovered / pressed / focused, over the theme's window gray — the
+/// translucent gel body composites against it like the reference.
+pub fn aqua_buttons() -> View {
+    use lumina_ui::theme::{aqua_palette, AquaTheme};
+    let aqua = AquaTheme::new();
+    ThemeContext::set_current(ThemeContext::new(aqua.clone(), AquaTheme::graphite()));
+
+    let row = |variant: ButtonVariant| {
+        hstack([
+            button("Save").variant(variant).theme(&aqua).build(),
+            button("Save").variant(variant).hovered(true).theme(&aqua).build(),
+            button("Save").variant(variant).pressed(true).theme(&aqua).build(),
+            button("Save").variant(variant).focused(true).theme(&aqua).build(),
+        ])
+        .gap(16.0)
+        .build()
+    };
+
+    center_in_frame(
+        vstack([
+            row(ButtonVariant::Primary),
+            row(ButtonVariant::Secondary),
+            hstack([
+                button("Off")
+                    .variant(ButtonVariant::Primary)
+                    .disabled(true)
+                    .theme(&aqua)
+                    .build(),
+                button("Ghost").variant(ButtonVariant::Ghost).theme(&aqua).build(),
+                button("Delete").variant(ButtonVariant::Danger).theme(&aqua).build(),
+            ])
+            .gap(16.0)
+            .build(),
+        ])
+        .gap(20.0)
+        .build(),
+    )
+    .with_style(|s| s.background(aqua_palette::BACKGROUND))
+}
+
+/// The Graphite appearance's primary gel, for the accent-family contrast.
+pub fn aqua_graphite_buttons() -> View {
+    use lumina_ui::theme::{aqua_palette, AquaTheme};
+    let graphite = AquaTheme::graphite();
+    ThemeContext::set_current(ThemeContext::new(graphite.clone(), AquaTheme::new()));
+
+    center_in_frame(
+        hstack([
+            button("Save").theme(&graphite).build(),
+            button("Save").pressed(true).theme(&graphite).build(),
+            button("Save").focused(true).theme(&graphite).build(),
+        ])
+        .gap(16.0)
+        .build(),
+    )
+    .with_style(|s| s.background(aqua_palette::BACKGROUND))
+}
