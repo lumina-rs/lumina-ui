@@ -7,7 +7,7 @@
 //! halo pushed onto the same shadow stack rather than a ring.
 //!
 //! The gel recipe is carried by [`ButtonSurface`](super::ButtonSurface); the
-//! reference values live in `docs/AQUA_THEME_PLAN.md` and are proven
+//! reference values live in `docs/completed/AQUA_THEME_PLAN.md` and are proven
 //! pixel-for-pixel by lumina's `gel` visual fixtures.
 //!
 //! Two appearances are provided:
@@ -92,7 +92,7 @@ pub mod palette {
 //
 // Geometry is the CSS reference (1em = 48px, button 84px tall) scaled to
 // Aqua's 32px control height: every length × 32/84 ≈ 0.381. The derivation
-// table lives in docs/AQUA_THEME_PLAN.md Part B. (At the theme's 13px font
+// table lives in docs/completed/AQUA_THEME_PLAN.md Part B. (At the theme's 13px font
 // the reference proportion 1.75em would be 23px; 32px matches the toolkit's
 // control scale instead, with the gel scaled to fit.)
 

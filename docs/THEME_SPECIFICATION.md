@@ -224,7 +224,7 @@ halo appended to the shadow stack (replacing the focus ring), hover/pressed
 brightness deltas, and `SurfaceLabel` ink (outline, blurred shadow,
 tracking). Geometry is logical px designed against the theme's button height;
 the widget density-scales it. `AquaTheme` is the reference consumer — its
-values derive from lumina's gel parity fixture (see `docs/AQUA_THEME_PLAN.md`).
+values derive from lumina's gel parity fixture (see `docs/completed/AQUA_THEME_PLAN.md`).
 Surfaces are incompatible with `ControlShape::Squircle` (an inline material
 suppresses the style-level shadows and gradients a surface is made of);
 corner smoothing is skipped when a surface is active. Disabled buttons always
