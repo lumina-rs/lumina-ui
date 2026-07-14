@@ -34,6 +34,15 @@ All four parts landed as designed, in the planned order. Deltas and findings:
   viewer artifact. The golden PNGs were verified by per-pixel scans (stripe
   pattern assertions), not by eye. Gamma compositing renders the gel, the
   stripes, and z-banded text correctly together.
+- **Post-review fix (found in the user's demo pass):** dark theme window
+  backgrounds went pitch black under the gamma default. Render-pass clears
+  write raw values — quads encode in the shader, but the surface clear passed
+  the theme's linear background straight through, crushing linear ~0.005 to
+  byte ~1. Fixed at the root in lumina `45e7800`: `BlendSpace::clear_color()`
+  encodes clear values for gamma targets at the two compositor entry points.
+  All 271 lumina goldens unchanged (endpoint clears encode to themselves);
+  lumina-ui's baselines shifted one step brighter where the harness clear
+  shows (0.95 linear → byte 249, previously 242) and were regenerated.
 - README has no theme list to update; `THEME_SPECIFICATION.md` gained the
   `ButtonSurface` section instead.
 - The perf spot-check and six-theme visual pass moved to manual demo
