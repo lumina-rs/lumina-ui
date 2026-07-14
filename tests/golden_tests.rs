@@ -946,6 +946,25 @@ fn menu_full() {
 }
 
 #[test]
+fn menu_aqua() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(MENU_WIDTH, MENU_FULL_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::menu_aqua();
+    let result = harness.render_and_compare("menu_aqua", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'menu_aqua': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
 fn menu_with_submenus() {
     let mut harness = pollster::block_on(
         WidgetTestHarness::new(MENU_WIDTH, MENU_HEIGHT)
@@ -2193,12 +2212,11 @@ fn aqua_buttons() {
 
 #[test]
 fn aqua_widgets() {
-    const AQUA_SWEEP_HEIGHT: u32 = 420;
     let mut harness = pollster::block_on(
-        WidgetTestHarness::new(480, AQUA_SWEEP_HEIGHT)
+        WidgetTestHarness::new(480, 420)
     ).expect("Failed to create test harness");
 
-    let view = scenes::aqua_widgets(AQUA_SWEEP_HEIGHT);
+    let view = scenes::aqua_widgets();
     let result = harness.render_and_compare("aqua_widgets", view)
         .expect("Failed to render and compare");
 

@@ -364,6 +364,7 @@ impl SolsticeTheme {
                 shadow: 6.0,
                 shadow_color: Color::srgba(0.0, 0.0, 0.08, 0.55),
                 background: Some(palette::SURFACE_ELEVATED),
+                background_gradient: None,
                 border_color: Some(palette::BORDER),
                 glass_blur: 0.0,
                 material: None,

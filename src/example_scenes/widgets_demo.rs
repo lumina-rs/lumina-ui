@@ -1296,27 +1296,23 @@ pub fn scene(
 /// theme is active — the light-gray/white 4px bands the translucent gel
 /// buttons were designed to composite against.
 ///
-/// Gradient stops are normalized to the box, so the wallpaper takes a fixed
-/// tall height (rather than `fill`) to keep the stripe period at exactly 4px
-/// regardless of window size.
+/// The gradient declares its period in pixels (`period_px`), so the bands
+/// stay exactly 4px on any window size and the wallpaper simply fills.
 fn pinstripe_wallpaper() -> View {
-    const HEIGHT: f32 = 2400.0;
-    const STRIPE: f32 = 8.0 / HEIGHT; // one 4px gray + 4px white pair
-
     View::new().style(
         Style::new()
             .absolute()
             .top(0.0)
             .left(0.0)
-            .width_percent(100.0)
-            .height(HEIGHT)
+            .fill()
             .inline_gradient(
                 lumina::Gradient::linear(90.0)
                     .stop(aqua_palette::BACKGROUND, 0.0)
-                    .stop(aqua_palette::BACKGROUND, STRIPE / 2.0)
-                    .stop(Color::WHITE, STRIPE / 2.0)
-                    .stop(Color::WHITE, STRIPE)
+                    .stop(aqua_palette::BACKGROUND, 0.5)
+                    .stop(Color::WHITE, 0.5)
+                    .stop(Color::WHITE, 1.0)
                     .repeating()
+                    .period_px(8.0)
                     .build(),
             )
             .pointer_events(false),

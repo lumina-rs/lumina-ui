@@ -1908,6 +1908,13 @@ pub struct MenuTheme {
     pub shadow_color: Color,
     /// Menu background color (falls back to `ThemeColors::surface`).
     pub background: Option<Color>,
+    /// Optional multi-stop gradient rendered as the menu container's inline
+    /// gradient — e.g. Aqua's pinstripes via a px-period repeating gradient.
+    ///
+    /// Composes with the theme border and shadow (unlike [`Self::material`],
+    /// which takes over the whole surface treatment). Painted over
+    /// [`Self::background`], so an opaque gradient replaces it visually.
+    pub background_gradient: Option<lumina::GradientDefinition>,
     /// Menu border color (falls back to `ThemeColors::border`).
     pub border_color: Option<Color>,
     /// Backdrop blur radius for the menu container (`0.0` = no blur).
@@ -1993,6 +2000,7 @@ impl Default for MenuTheme {
             shadow: 12.0,
             shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.2),
             background: None,
+            background_gradient: None,
             border_color: None,
             glass_blur: 0.0,
             material: None,

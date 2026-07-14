@@ -359,6 +359,7 @@ impl EmberTheme {
                 shadow: 10.0,
                 shadow_color: Color::srgba(0.05, 0.02, 0.0, 0.40),
                 background: Some(palette::SURFACE_ELEVATED),
+                background_gradient: None,
                 border_color: Some(palette::BORDER),
                 glass_blur: 0.0,
                 material: None,

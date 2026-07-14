@@ -259,6 +259,22 @@ fn silver_gel(focus: Color) -> ButtonSurface {
     })
 }
 
+/// The menu surface's pinstripes: the wallpaper's 4px rhythm at a whisper of
+/// the wallpaper's contrast (white over `SURFACE` rather than `BACKGROUND`),
+/// so item text stays effortlessly readable. The px period keeps the bands
+/// exactly 4px whatever height the menu's items dictate — the constraint that
+/// made striped menus impossible with box-normalized stops.
+fn menu_pinstripe() -> lumina::GradientDefinition {
+    lumina::Gradient::linear(90.0)
+        .stop(palette::SURFACE, 0.0)
+        .stop(palette::SURFACE, 0.5)
+        .stop(Color::WHITE, 0.5)
+        .stop(Color::WHITE, 1.0)
+        .repeating()
+        .period_px(8.0)
+        .build()
+}
+
 /// Aqua theme — glossy gel light mode.
 ///
 /// # Example
@@ -448,6 +464,7 @@ impl AquaTheme {
             },
             menu: MenuTheme {
                 background: Some(palette::SURFACE_ELEVATED),
+                background_gradient: Some(menu_pinstripe()),
                 border_color: Some(palette::BORDER),
                 hover_background: Some(accent),
                 selected_background: Some(accent),

@@ -620,6 +620,7 @@ impl From<MenuItem> for MenuEntry {
 pub(crate) struct MenuThemeColors {
     // Container
     background: Color,
+    background_gradient: Option<lumina::GradientDefinition>,
     border: Color,
     corner_radius: f32,
     border_width: f32,
@@ -679,6 +680,7 @@ impl MenuThemeColors {
 
         Self {
             background: menu.background.unwrap_or(colors.surface_elevated),
+            background_gradient: menu.background_gradient,
             border: menu.border_color.unwrap_or(colors.border),
             corner_radius: menu.corner_radius,
             border_width: menu.border_width,
@@ -1011,6 +1013,11 @@ impl Menu {
                 .corner_radius(tc.corner_radius)
                 .overflow(Overflow::Hidden)
                 .shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 3.0]);
+            if let Some(gradient) = tc.background_gradient {
+                // Painted over the background fill, inside the same rounded
+                // SDF — border and shadow still come from the theme.
+                s = s.inline_gradient(gradient);
+            }
             if tc.glass_blur > 0.0 {
                 s = s.backdrop(tc.glass_blur);
             }

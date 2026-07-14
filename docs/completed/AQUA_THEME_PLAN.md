@@ -26,9 +26,16 @@ All four parts landed as designed, in the planned order. Deltas and findings:
   shadow scales with the font em, not the button height.
 - **Pinstripes and normalized gradient stops:** stop positions are relative to
   the box, so both the demo wallpaper (fixed 2400px height) and the golden
-  scene (canvas-filling box) size their box explicitly to keep the bands at
-  exactly 4px. A px-period gradient tile mode would remove this constraint;
-  noted as a lumina nice-to-have.
+  scene (canvas-filling box) originally sized their box explicitly to keep the
+  bands at exactly 4px. Lumina's px-period gradient tiling
+  (`docs/completed/PX_PERIOD_GRADIENT_TILING_PLAN.md`) removed this
+  constraint: both now use `fill` + `period_px(8.0)` with stops spanning one
+  period, rendering pixel-identically (the existing goldens passed untouched).
+  The same primitive unlocked the signature surface the workaround never
+  could: **striped menus**. `MenuTheme.background_gradient` renders as the
+  menu container's inline gradient (composing with theme border and shadow,
+  no `material` takeover), and Aqua sets a subtler white-over-`SURFACE`
+  pinstripe there — goldened as `menu_aqua`.
 - **Verification note:** dense 4px pinstripes moiré badly in scaled image
   viewers — a suspected "white veil" over the gel goldens turned out to be a
   viewer artifact. The golden PNGs were verified by per-pixel scans (stripe

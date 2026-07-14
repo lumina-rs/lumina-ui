@@ -716,6 +716,38 @@ pub fn menu_dark() -> View {
         )
 }
 
+/// The signature Aqua surface: a striped menu over the pinstripe wallpaper.
+/// The menu's height comes from its items, so its 4px bands are only possible
+/// because the theme's gradient declares its period in pixels — the
+/// motivating feature of px-period gradient tiling.
+pub fn menu_aqua() -> View {
+    use lumina_ui::theme::{aqua_palette, AquaTheme};
+    let aqua = AquaTheme::new();
+    ThemeContext::set_current(ThemeContext::new(aqua.clone(), AquaTheme::graphite()));
+
+    View::new()
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(aqua_palette::BACKGROUND),
+        )
+        .child(
+            center_in_frame(
+                menu(vec![
+                    menu_item("New File").shortcut("⌘N").into(),
+                    menu_item("Open...").shortcut("⌘O").into(),
+                    menu_separator(),
+                    menu_item("Save").shortcut("⌘S").into(),
+                    menu_item("Save As...").shortcut("⇧⌘S").into(),
+                ])
+                .selected(Some(3))
+                .theme(&aqua)
+                .build(),
+            ),
+        )
+}
+
 // =============================================================================
 // Menu Bar Scenes
 // =============================================================================
@@ -2494,8 +2526,9 @@ pub fn aqua_buttons() -> View {
 
 /// The widget sweep over pinstripes: gel buttons alongside the flat-field
 /// widgets (inputs, form controls, tabs, progress) that share the aqua accent.
-/// The pinstripe is painted inline since the golden height is known.
-pub fn aqua_widgets(height: u32) -> View {
+/// The pinstripe declares its 8px period in pixels, so it renders 4px bands
+/// at any canvas size.
+pub fn aqua_widgets() -> View {
     use lumina_ui::theme::{aqua_palette, AquaTheme};
     use lumina_ui::widgets::{progress_bar, slider, toggle};
     let aqua = AquaTheme::new();
@@ -2505,7 +2538,6 @@ pub fn aqua_widgets(height: u32) -> View {
     let slider_val = Signal::new(0.6f32);
     let on = Signal::new(true);
 
-    let stripe = 8.0 / height as f32;
     center_in_frame(
         vstack([
             hstack([
@@ -2529,15 +2561,14 @@ pub fn aqua_widgets(height: u32) -> View {
         .build(),
     )
     .with_style(move |s| {
-        // Fill the canvas so the normalized stripe fraction resolves to the
-        // intended 4px bands (stops are relative to the box, not the canvas).
         s.width_percent(100.0).height_percent(100.0).inline_gradient(
             lumina::Gradient::linear(90.0)
                 .stop(aqua_palette::BACKGROUND, 0.0)
-                .stop(aqua_palette::BACKGROUND, stripe / 2.0)
-                .stop(Color::WHITE, stripe / 2.0)
-                .stop(Color::WHITE, stripe)
+                .stop(aqua_palette::BACKGROUND, 0.5)
+                .stop(Color::WHITE, 0.5)
+                .stop(Color::WHITE, 1.0)
                 .repeating()
+                .period_px(8.0)
                 .build(),
         )
     })
