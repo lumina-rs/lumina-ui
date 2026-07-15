@@ -21,8 +21,8 @@
 use std::rc::Rc;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, ImeEvent, JustifyContent, KeyEvent,
-    PointerEvent, Style, StyleOverride, Transition, View,
+    AlignItems, Color, CursorStyle, EventResult, ImeContentKind, ImeContentType, ImeEvent,
+    JustifyContent, KeyEvent, PointerEvent, Style, StyleOverride, Transition, View,
 };
 
 #[cfg(feature = "a11y")]
@@ -546,6 +546,11 @@ impl TextArea {
                     EventResult::Consume
                 }
             });
+
+            // Multiline free-form text: keyboards label the enter key
+            // "return" and assistive typing stays on.
+            area_view =
+                area_view.ime_content(ImeContentType::new(ImeContentKind::Text).multiline());
 
             // Click to position cursor using text hit-test cache
             let text_key = format!("{}-text", key);

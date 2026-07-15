@@ -1817,6 +1817,9 @@ impl winit::application::ApplicationHandler for RunnerState {
                         let hit_caches = renderer.text_hit_caches().clone();
                         crate::set_text_hit_cache(hit_caches);
 
+                        // Publish keyboard-occlusion insets to build closures
+                        crate::set_safe_area_insets(renderer.safe_area_insets());
+
                         // Track IME state for cursor blink scheduling
                         self.ime_active = output.ime_allowed;
 

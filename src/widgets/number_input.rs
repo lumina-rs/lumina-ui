@@ -26,8 +26,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, JustifyContent, KeyEvent, PointerEvent,
-    ScrollEvent, ScrollPhase, Signal, Style, StyleOverride, Transition, View,
+    AlignItems, Color, CursorStyle, EventResult, ImeContentKind, ImeContentType, ImeEvent,
+    JustifyContent, KeyEvent, PointerEvent, ScrollEvent, ScrollPhase, Signal, Style,
+    StyleOverride, Transition, View,
 };
 
 #[cfg(feature = "a11y")]
@@ -923,6 +924,43 @@ impl NumberInput {
                     }
                 }
             });
+
+            // Committed text from platform text input (soft keyboards
+            // deliver characters as IME commits, not key events). Filtered
+            // through the same numeric gate as typed characters; preedit is
+            // ignored — numbers don't compose.
+            input_view = input_view.on_ime({
+                let state = state.clone();
+                move |event: &ImeEvent| {
+                    if let ImeEvent::Commit(text) = event {
+                        let digits: String =
+                            text.chars().filter(|ch| is_numeric_char(*ch)).collect();
+                        if digits.is_empty() {
+                            return EventResult::Consume;
+                        }
+                        if !state.editing.get_untracked() {
+                            state.start_editing(precision);
+                            // Replace the selected-all value, like the first
+                            // typed character does.
+                            state.field.with_field(|f| {
+                                let len = f.text().len();
+                                f.set_selection(0, len);
+                                f.delete_selection();
+                            });
+                        }
+                        state.field.with_field(|f| {
+                            for ch in digits.chars() {
+                                f.insert_char(ch);
+                            }
+                        });
+                        state.bump();
+                    }
+                    EventResult::Consume
+                }
+            });
+
+            // Numeric keypad on platform keyboards.
+            input_view = input_view.ime_content(ImeContentType::new(ImeContentKind::Number));
 
             // Click to position cursor using text hit-test cache
             let text_key = format!("{}-text", key);

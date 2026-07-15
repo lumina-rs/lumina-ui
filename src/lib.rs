@@ -309,6 +309,31 @@ pub fn text_hit_test(key: &str, window_x: f32, window_y: f32) -> Option<usize> {
 }
 
 // ---------------------------------------------------------------------------
+// Safe-area insets (thread-local ambient)
+// ---------------------------------------------------------------------------
+
+thread_local! {
+    static SAFE_AREA_INSETS: std::cell::Cell<lumina::api::SafeAreaInsets> =
+        const { std::cell::Cell::new(lumina::api::SafeAreaInsets::ZERO) };
+}
+
+/// Sets the ambient safe-area insets (called by the app runner each frame).
+pub fn set_safe_area_insets(insets: lumina::api::SafeAreaInsets) {
+    SAFE_AREA_INSETS.with(|cell| cell.set(insets));
+}
+
+/// Window regions obscured by platform UI, in logical pixels.
+///
+/// The dominant producer is the on-screen keyboard on mobile web (and later
+/// native mobile targets); desktop reads all-zero. Build closures can use
+/// this to pad layouts or scroll focused content clear of the keyboard —
+/// the value updates when the keyboard appears, disappears, or the device
+/// rotates.
+pub fn safe_area_insets() -> lumina::api::SafeAreaInsets {
+    SAFE_AREA_INSETS.with(|cell| cell.get())
+}
+
+// ---------------------------------------------------------------------------
 // Build Phase Profiling (thread-local accumulator)
 // ---------------------------------------------------------------------------
 
