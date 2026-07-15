@@ -1965,6 +1965,25 @@ fn color_swatch_open() {
     );
 }
 
+#[test]
+fn xy_pad_positions() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(480, 180)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::xy_pad_positions();
+    let result = harness.render_and_compare("xy_pad_positions", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'xy_pad_positions': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
 // =============================================================================
 // Toolbar Tests
 // =============================================================================

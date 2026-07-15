@@ -2097,6 +2097,29 @@ pub fn color_swatch_open() -> View {
     tooltip_on_gray(lumina_ui::popover_panel(picker))
 }
 
+/// Three xy pads with the dot at min, center, and max — locks the pad
+/// chrome (background, border, center guides) and the dot's inset-track
+/// positioning at the extremes.
+pub fn xy_pad_positions() -> View {
+    use lumina_ui::widgets::xy_pad;
+
+    let make = |x: f32, y: f32, key: &str| {
+        let sx = Signal::new(x);
+        let sy = Signal::new(y);
+        xy_pad(&sx, &sy).key(key).build()
+    };
+
+    tooltip_on_gray(
+        hstack([
+            make(0.0, 0.0, "pad-min"),
+            make(0.5, 0.5, "pad-center"),
+            make(1.0, 1.0, "pad-max"),
+        ])
+        .gap(16.0)
+        .build(),
+    )
+}
+
 // =============================================================================
 // Toolbar Scenes
 // =============================================================================
