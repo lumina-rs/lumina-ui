@@ -1,11 +1,15 @@
 //! Inspector pane.
 //!
-//! Tabbed property editor for the selected element. Four tabs so far:
-//! Transform (position/size/rotation/shape), Composite (backdrop blur +
-//! color composition), Displacement (UV refraction), and Lighting
-//! (specular/fresnel/light position/bevel — the top-level `Material`
-//! knobs). Later commits append Surface Effect, Shape Styling, Noise,
-//! Adaptive Vibrancy, and Advanced per `docs/GLASS_WORKSHOP_PLAN.md`.
+//! Tabbed property editor for the selected element. Four tabs: Transform
+//! (position/size/rotation/shape, plus the Shape Styling group for
+//! lenses), Composite (backdrop blur + color composition, plus the Noise
+//! / Adaptive Vibrancy / Advanced groups), Displacement (UV refraction),
+//! and Lighting (specular/fresnel/light position/bevel, plus the Surface
+//! Effect group). The five late-plan categories ship as
+//! collapsed-by-default [`collapsible_group`]s inside these tabs rather
+//! than as five more tabs — the tab bar is full at four labels, and the
+//! plan's own rule is "collapsed groups keep the default inspector short
+//! while leaving every knob one click away."
 //!
 //! # Data flow
 //!
@@ -29,8 +33,8 @@
 use std::f32::consts::PI;
 
 use lumina::{
-    backend::materials::Material, BackdropConfig, BlurAlgorithm, Color, DisplacementShape,
-    LightingMode, Signal, Style, View,
+    backend::materials::Material, AdaptiveVibrancyConfig, BackdropConfig, BlurAlgorithm, Color,
+    DisplacementShape, LightingMode, Signal, Style, SurfaceEffect, VibrancyBlendMode, View,
 };
 
 use crate::layout::{hstack, label, section, vstack};
@@ -140,7 +144,19 @@ fn element_inspector(element: &Element, state: &WorkshopState) -> View {
             Element::Lens(lens) => lighting_tab(lens, state),
             Element::Decoration(_) => decorations_no_glass("Lighting"),
         },
-        _ => transform_tab(element.transform(), &state.inspector_shape_open),
+        _ => match element {
+            // Lenses get the Shape Styling group (mask smoothing, border,
+            // shadow — Material chrome) under the shared transform fields.
+            Element::Lens(lens) => vstack([
+                transform_tab(element.transform(), &state.inspector_shape_open),
+                shape_styling_group(lens, state),
+            ])
+            .gap(spacing.lg)
+            .build(),
+            Element::Decoration(_) => {
+                transform_tab(element.transform(), &state.inspector_shape_open)
+            }
+        },
     };
 
     vstack([header, tab_bar, body]).gap(spacing.lg).build()
@@ -396,6 +412,9 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         tint,
         glass_fill,
         glass_tint,
+        noise_group(lens, state),
+        adaptive_vibrancy_group(lens, state),
+        advanced_group(lens, state),
     ])
     .gap(spacing.md)
     .build()
@@ -742,6 +761,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         strength,
         bevel_intensity,
         bevel_spread,
+        surface_effect_group(lens, state),
     ])
     .gap(spacing.md)
     .build()
@@ -861,13 +881,504 @@ fn lighting_f32_field(
 }
 
 // =============================================================================
+// Surface Effect group (Lighting tab)
+// =============================================================================
+
+/// Procedural animated overlays — shimmer / pulse / ripple. Collapsed by
+/// default (the common case is `Static`, i.e. off).
+fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
+    let quad = read_quad(&lens.material);
+    let mat = lens.material.clone();
+    let open = state.inspector_surface_effect_mode_open.clone();
+
+    collapsible_group(
+        "Surface Effect",
+        &state.inspector_surface_effect_expanded,
+        move || {
+            let theme = ThemeContext::current_theme();
+            let spacing = theme.spacing();
+
+            const LABELS: &[&str] = &["Static (off)", "Shimmer", "Pulse", "Ripple"];
+            let current = (quad.surface_effect as usize).min(LABELS.len() - 1);
+            let selected_idx = Signal::new(Some(current));
+            let effect_select = {
+                let sig = mat.clone();
+                select(LABELS, &selected_idx)
+                    .open_signal(&open)
+                    .on_change(move |idx, _label| {
+                        let effect = surface_effect_from_u32(idx as u32);
+                        let intensity = read_quad(&sig).surface_effect_intensity;
+                        update_material(&sig, |m| m.surface_effect(effect, intensity));
+                    })
+                    .build()
+            };
+            let effect_row = vstack([caption("Effect"), effect_select])
+                .gap(spacing.xs)
+                .build();
+
+            let is_static = quad.surface_effect == 0;
+            let animated_fields = if is_static {
+                disabled_note("Intensity / chromatic / speed", "Pick an effect above to enable.")
+            } else {
+                let intensity = lighting_f32_field(
+                    "Intensity",
+                    quad.surface_effect_intensity,
+                    0.0,
+                    1.0,
+                    0.05,
+                    2,
+                    {
+                        let sig = mat.clone();
+                        move |v| {
+                            let effect =
+                                surface_effect_from_u32(read_quad(&sig).surface_effect);
+                            update_material(&sig, |m| m.surface_effect(effect, v));
+                        }
+                    },
+                );
+                let chromatic = lighting_f32_field(
+                    "Chromatic dispersion",
+                    quad.surface_effect_chromatic,
+                    1.0,
+                    2.0,
+                    0.05,
+                    2,
+                    {
+                        let sig = mat.clone();
+                        move |v| update_material(&sig, |m| m.surface_effect_chromatic(v))
+                    },
+                );
+                let speed = lighting_f32_field(
+                    "Speed",
+                    quad.surface_effect_speed,
+                    0.0,
+                    5.0,
+                    0.1,
+                    1,
+                    {
+                        let sig = mat.clone();
+                        move |v| update_material(&sig, |m| m.surface_effect_speed(v))
+                    },
+                );
+                vstack([intensity, chromatic, speed]).gap(spacing.md).build()
+            };
+
+            vstack([effect_row, animated_fields]).gap(spacing.md).build()
+        },
+    )
+}
+
+fn surface_effect_from_u32(effect: u32) -> SurfaceEffect {
+    match effect {
+        1 => SurfaceEffect::Shimmer,
+        2 => SurfaceEffect::Pulse,
+        3 => SurfaceEffect::Ripple,
+        _ => SurfaceEffect::Static,
+    }
+}
+
+// =============================================================================
+// Shape Styling group (Transform tab, lens only)
+// =============================================================================
+
+/// Mask smoothing, border, and drop shadow — the `Material` chrome outside
+/// both the backdrop composite and the lighting model.
+///
+/// Note on the border: while an element is selected, the canvas replaces
+/// the material border with the 2px focus ring (`Material::border` is the
+/// only border channel a material-carrying view has). Border edits apply
+/// immediately but read back visually after deselecting — the helper text
+/// says so. A selection outline that composes with materials is engine
+/// work, tracked in the plan doc.
+fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
+    let quad = read_quad(&lens.material);
+    let shadow = first_shadow(&lens.material);
+    let mat = lens.material.clone();
+    let border_swatch = state.inspector_border_color.clone();
+    let shadow_swatch = state.inspector_shadow_color.clone();
+
+    collapsible_group(
+        "Shape Styling",
+        &state.inspector_shape_styling_expanded,
+        move || {
+            let theme = ThemeContext::current_theme();
+            let colors = theme.colors();
+            let spacing = theme.spacing();
+
+            let smoothing = lighting_f32_field(
+                "Corner smoothing (mask)",
+                quad.corner_smoothing,
+                0.0,
+                1.0,
+                0.05,
+                2,
+                {
+                    let sig = mat.clone();
+                    move |v| update_material(&sig, |m| m.corner_smoothing(v))
+                },
+            );
+
+            let border_width = lighting_f32_field(
+                "Border width",
+                quad.border_width,
+                0.0,
+                8.0,
+                0.5,
+                1,
+                {
+                    let sig = mat.clone();
+                    move |v| {
+                        let c = color_from_array(read_quad(&sig).border_color);
+                        update_material(&sig, |m| m.border(v, c));
+                    }
+                },
+            );
+            let border_color = {
+                let sig = mat.clone();
+                let swatch_view = color_swatch(&border_swatch)
+                    .key("shape-border-swatch")
+                    .label("Border color")
+                    .on_change(move |c| {
+                        let w = read_quad(&sig).border_width;
+                        update_material(&sig, |m| m.border(w, c));
+                    })
+                    .build();
+                hstack([swatch_view, caption("Border color")])
+                    .gap(spacing.sm)
+                    .align(lumina::AlignItems::Center)
+                    .build()
+            };
+            let border_note = label(
+                "The selection focus ring covers the border while selected — deselect to see it.",
+            )
+            .font_size(12.0)
+            .color(colors.text_tertiary)
+            .wrap(None)
+            .build();
+
+            let shadow_softness = lighting_f32_field(
+                "Shadow softness",
+                shadow.blur,
+                0.0,
+                40.0,
+                1.0,
+                0,
+                {
+                    let sig = mat.clone();
+                    move |v| {
+                        let s = first_shadow(&sig);
+                        update_material(&sig, |m| m.shadow(v, s.color, s.offset));
+                    }
+                },
+            );
+            let shadow_x = lighting_f32_field("Shadow offset X", shadow.offset[0], -40.0, 40.0, 1.0, 0, {
+                let sig = mat.clone();
+                move |v| {
+                    let s = first_shadow(&sig);
+                    update_material(&sig, |m| m.shadow(s.blur, s.color, [v, s.offset[1]]));
+                }
+            });
+            let shadow_y = lighting_f32_field("Shadow offset Y", shadow.offset[1], -40.0, 40.0, 1.0, 0, {
+                let sig = mat.clone();
+                move |v| {
+                    let s = first_shadow(&sig);
+                    update_material(&sig, |m| m.shadow(s.blur, s.color, [s.offset[0], v]));
+                }
+            });
+            let shadow_color = {
+                let sig = mat.clone();
+                let swatch_view = color_swatch(&shadow_swatch)
+                    .key("shape-shadow-swatch")
+                    .label("Shadow color")
+                    .on_change(move |c| {
+                        let s = first_shadow(&sig);
+                        update_material(&sig, |m| m.shadow(s.blur, c, s.offset));
+                    })
+                    .build();
+                hstack([swatch_view, caption("Shadow color")])
+                    .gap(spacing.sm)
+                    .align(lumina::AlignItems::Center)
+                    .build()
+            };
+
+            vstack([
+                smoothing,
+                border_width,
+                border_color,
+                border_note,
+                shadow_softness,
+                shadow_x,
+                shadow_y,
+                shadow_color,
+            ])
+            .gap(spacing.md)
+            .build()
+        },
+    )
+}
+
+/// The material's first box-shadow, or a zeroed transparent one when none
+/// is set (so editing softness/offset on a shadowless material starts
+/// from a sane baseline instead of garbage).
+fn first_shadow(sig: &Signal<Material>) -> lumina::Shadow {
+    sig.get().shadows().first().copied().unwrap_or(lumina::Shadow {
+        offset: [0.0, 4.0],
+        blur: 0.0,
+        spread: 0.0,
+        color: Color::BLACK.with_alpha(0.25),
+        inset: false,
+    })
+}
+
+fn color_from_array(rgba: [f32; 4]) -> Color {
+    Color::linear(rgba[0], rgba[1], rgba[2], rgba[3])
+}
+
+// =============================================================================
+// Noise / Adaptive Vibrancy / Advanced groups (Composite tab)
+// =============================================================================
+
+/// Anti-banding dither controls.
+fn noise_group(lens: &LensSpec, state: &WorkshopState) -> View {
+    let cfg = read_backdrop(&lens.material);
+    let mat = lens.material.clone();
+
+    collapsible_group("Noise", &state.inspector_noise_expanded, move || {
+        let theme = ThemeContext::current_theme();
+        let spacing = theme.spacing();
+
+        let intensity = backdrop_f32_field(
+            "Noise intensity",
+            &cfg,
+            &mat,
+            0.0,
+            0.15,
+            0.005,
+            3,
+            |c| c.noise_intensity,
+            |c, v| c.noise_intensity = v,
+        );
+        let stable = checkbox_row("Temporally stable (non-flickering)", cfg.noise_stable, {
+            let sig = mat.clone();
+            move || update_backdrop(&sig, |c| c.noise_stable = !c.noise_stable)
+        });
+        let blue = checkbox_row("Blue-noise distribution", cfg.blue_noise, {
+            let sig = mat.clone();
+            move || update_backdrop(&sig, |c| c.blue_noise = !c.blue_noise)
+        });
+
+        vstack([intensity, stable, blue]).gap(spacing.md).build()
+    })
+}
+
+/// Multi-scale + temporal vibrancy. A single enable checkbox drives the
+/// `Option<AdaptiveVibrancyConfig>`; the tuning fields appear when on.
+fn adaptive_vibrancy_group(lens: &LensSpec, state: &WorkshopState) -> View {
+    let cfg = read_backdrop(&lens.material);
+    let mat = lens.material.clone();
+    let blend_open = state.inspector_blend_mode_open.clone();
+
+    collapsible_group("Adaptive Vibrancy", &state.inspector_adaptive_expanded, move || {
+        let theme = ThemeContext::current_theme();
+        let spacing = theme.spacing();
+
+        let enabled = cfg.adaptive.is_some();
+        let enable = checkbox_row("Enable adaptive vibrancy", enabled, {
+            let sig = mat.clone();
+            move || {
+                update_backdrop(&sig, |c| {
+                    c.adaptive = if c.adaptive.is_some() {
+                        None
+                    } else {
+                        Some(AdaptiveVibrancyConfig::default())
+                    };
+                })
+            }
+        });
+
+        let Some(adaptive) = cfg.adaptive.as_ref() else {
+            return vstack([enable]).gap(spacing.md).build();
+        };
+
+        let sample_radius = backdrop_f32_field(
+            "Sample radius",
+            &cfg,
+            &mat,
+            1.0,
+            2.0,
+            0.1,
+            1,
+            |c| c.adaptive.as_ref().map_or(1.0, |a| a.sample_radius),
+            |c, v| {
+                if let Some(a) = c.adaptive.as_mut() {
+                    a.sample_radius = v;
+                }
+            },
+        );
+        let boost = backdrop_f32_field(
+            "Vibrancy boost",
+            &cfg,
+            &mat,
+            0.0,
+            1.0,
+            0.05,
+            2,
+            |c| c.adaptive.as_ref().map_or(0.0, |a| a.vibrancy_boost),
+            |c, v| {
+                if let Some(a) = c.adaptive.as_mut() {
+                    a.vibrancy_boost = v;
+                }
+            },
+        );
+        let border_blend = backdrop_f32_field(
+            "Border blend",
+            &cfg,
+            &mat,
+            0.0,
+            1.0,
+            0.05,
+            2,
+            |c| c.adaptive.as_ref().map_or(0.0, |a| a.border_blend),
+            |c, v| {
+                if let Some(a) = c.adaptive.as_mut() {
+                    a.border_blend = v;
+                }
+            },
+        );
+        let temporal = backdrop_f32_field(
+            "Temporal blend",
+            &cfg,
+            &mat,
+            0.0,
+            0.5,
+            0.02,
+            2,
+            |c| c.adaptive.as_ref().map_or(0.0, |a| a.temporal_blend),
+            |c, v| {
+                if let Some(a) = c.adaptive.as_mut() {
+                    a.temporal_blend = v;
+                }
+            },
+        );
+
+        const BLEND_LABELS: &[&str] = &["Auto", "Lighten", "Darken", "Overlay", "Soft light"];
+        let current = blend_mode_index(adaptive.blend_mode);
+        let selected_idx = Signal::new(Some(current));
+        let blend_select = {
+            let sig = mat.clone();
+            select(BLEND_LABELS, &selected_idx)
+                .open_signal(&blend_open)
+                .on_change(move |idx, _label| {
+                    let mode = blend_mode_from_index(idx);
+                    update_backdrop(&sig, |c| {
+                        if let Some(a) = c.adaptive.as_mut() {
+                            a.blend_mode = mode;
+                        }
+                    });
+                })
+                .build()
+        };
+        let blend_row = vstack([caption("Blend mode"), blend_select])
+            .gap(spacing.xs)
+            .build();
+
+        vstack([enable, sample_radius, boost, border_blend, temporal, blend_row])
+            .gap(spacing.md)
+            .build()
+    })
+}
+
+fn blend_mode_index(mode: VibrancyBlendMode) -> usize {
+    match mode {
+        VibrancyBlendMode::Auto => 0,
+        VibrancyBlendMode::Lighten => 1,
+        VibrancyBlendMode::Darken => 2,
+        VibrancyBlendMode::Overlay => 3,
+        VibrancyBlendMode::SoftLight => 4,
+    }
+}
+
+fn blend_mode_from_index(idx: usize) -> VibrancyBlendMode {
+    match idx {
+        1 => VibrancyBlendMode::Lighten,
+        2 => VibrancyBlendMode::Darken,
+        3 => VibrancyBlendMode::Overlay,
+        4 => VibrancyBlendMode::SoftLight,
+        _ => VibrancyBlendMode::Auto,
+    }
+}
+
+/// Backdrop stacking layer and the reduced-transparency accessibility
+/// fallback.
+fn advanced_group(lens: &LensSpec, state: &WorkshopState) -> View {
+    let cfg = read_backdrop(&lens.material);
+    let mat = lens.material.clone();
+    let fallback_swatch = state.inspector_fallback_color.clone();
+
+    collapsible_group("Advanced", &state.inspector_advanced_expanded, move || {
+        let theme = ThemeContext::current_theme();
+        let colors = theme.colors();
+        let spacing = theme.spacing();
+
+        let layer = backdrop_f32_field(
+            "Backdrop layer",
+            &cfg,
+            &mat,
+            0.0,
+            8.0,
+            1.0,
+            0,
+            |c| c.layer as f32,
+            |c, v| c.layer = v.max(0.0) as u32,
+        );
+        let reduced = checkbox_row(
+            "Reduced transparency (a11y)",
+            cfg.reduced_transparency,
+            {
+                let sig = mat.clone();
+                move || update_backdrop(&sig, |c| c.reduced_transparency = !c.reduced_transparency)
+            },
+        );
+        let fallback = {
+            let sig = mat.clone();
+            let swatch_view = color_swatch(&fallback_swatch)
+                .key("advanced-fallback-swatch")
+                .label("Fallback color")
+                .on_change(move |c| update_backdrop(&sig, move |cfg| cfg.solid_fallback_color = c))
+                .build();
+            vstack([
+                hstack([swatch_view, caption("Fallback color")])
+                    .gap(spacing.sm)
+                    .align(lumina::AlignItems::Center)
+                    .build(),
+                label("Replaces the blur when reduced transparency is on.")
+                    .font_size(12.0)
+                    .color(colors.text_tertiary)
+                    .wrap(None)
+                    .build(),
+            ])
+            .gap(spacing.xs)
+            .build()
+        };
+
+        vstack([layer, reduced, fallback]).gap(spacing.md).build()
+    })
+}
+
+// =============================================================================
 // Material read / write helpers (top-level fields)
 // =============================================================================
 
 /// Reads the built [`QuadMaterial`] out of a `Signal<Material>` for the
 /// top-level lighting fields that `BackdropConfig` doesn't carry.
+///
+/// Box-shadows are stripped before `build()` — `Material::build` asserts
+/// the shadow list is empty (shadows intern through `MaterialCache`, not
+/// the bare quad), and the shipped presets `glass_regular` /
+/// `liquid_glass_lens` do carry one. Shadows are read separately via
+/// [`Material::shadows`].
 fn read_quad(sig: &Signal<Material>) -> lumina::QuadMaterial {
-    sig.get().clone().build()
+    sig.get().box_shadow(Vec::new()).build()
 }
 
 /// Rewrites a `Signal<Material>` through one of `Material`'s own builder
@@ -888,8 +1399,13 @@ fn update_material(sig: &Signal<Material>, f: impl FnOnce(Material) -> Material)
 /// [`BackdropConfig::from_material`] — which round-trips every field the
 /// workshop edits (algorithm and downsample come along thanks to lumina's
 /// extension at `c15589d`, not dropped to defaults anymore).
+///
+/// Box-shadows are stripped first for the same reason as [`read_quad`] —
+/// `build()` asserts the shadow list is empty, and shadowed presets
+/// (`glass_regular`, `liquid_glass_lens`) would trip it. Only this read
+/// copy is stripped; the material in the signal keeps its shadows.
 fn read_backdrop(sig: &Signal<Material>) -> BackdropConfig {
-    BackdropConfig::from_material(&sig.get().clone().build())
+    BackdropConfig::from_material(&sig.get().box_shadow(Vec::new()).build())
 }
 
 /// Mutates one field of the `BackdropConfig` inside a `Signal<Material>`.
@@ -1004,6 +1520,54 @@ fn caption(text: &str) -> View {
     label(text).caption().build()
 }
 
+/// Collapsed-by-default group: a clickable header row (chevron + title)
+/// that toggles a persistent expanded signal; the body builds only while
+/// expanded. This is what keeps the default inspector short while leaving
+/// every knob one click away (the plan's collapsed-groups rule) — and why
+/// each group's expanded state lives on [`WorkshopState`], not in a
+/// build-local signal that would slam shut on every rebuild.
+fn collapsible_group(title: &str, expanded: &Signal<bool>, body: impl FnOnce() -> View) -> View {
+    let theme = ThemeContext::current_theme();
+    let colors = theme.colors();
+    let spacing = theme.spacing();
+
+    let is_open = expanded.get();
+    let chevron = if is_open { "\u{25BE}" } else { "\u{25B8}" }; // ▾ / ▸
+
+    let header = hstack([
+        label(chevron)
+            .font_size(11.0)
+            .color(colors.text_secondary)
+            .build(),
+        label(title)
+            .font_size(13.0)
+            .color(colors.text_secondary)
+            .build(),
+    ])
+    .gap(spacing.xs)
+    .build()
+    .with_style(|s| s.cursor(lumina::CursorStyle::Pointer))
+    .on_click({
+        let expanded = expanded.clone();
+        move || expanded.set(!expanded.get())
+    });
+
+    if is_open {
+        vstack([header, body()]).gap(spacing.md).build()
+    } else {
+        header
+    }
+}
+
+/// Checkbox row bound to a material read/write: displays `checked`, and
+/// `on_toggle` flips the underlying field (checkbox draws current state;
+/// the material write triggers the rebuild that re-reads it).
+fn checkbox_row(label_text: &str, checked: bool, on_toggle: impl Fn() + 'static) -> View {
+    crate::widgets::checkbox(checked, label_text)
+        .build()
+        .on_click(on_toggle)
+}
+
 fn find_element(elements: &[Element], id: ElementId) -> Option<Element> {
     elements.iter().find(|e| e.id() == id).cloned()
 }
@@ -1026,13 +1590,20 @@ fn reseed_color_pickers_if_changed(state: &WorkshopState, element: &Element) {
     }
     if let Element::Lens(lens) = element {
         let cfg = read_backdrop(&lens.material);
+        let quad = read_quad(&lens.material);
         state.inspector_tint.seed(cfg.tint);
         state.inspector_glass_fill.seed(cfg.glass_fill_color);
         state.inspector_glass_tint.seed(cfg.glass_tint_color);
+        state.inspector_border_color.seed(color_from_array(quad.border_color));
+        state.inspector_shadow_color.seed(first_shadow(&lens.material).color);
+        state.inspector_fallback_color.seed(cfg.solid_fallback_color);
         for swatch in [
             &state.inspector_tint,
             &state.inspector_glass_fill,
             &state.inspector_glass_tint,
+            &state.inspector_border_color,
+            &state.inspector_shadow_color,
+            &state.inspector_fallback_color,
         ] {
             swatch.open.set(false);
         }

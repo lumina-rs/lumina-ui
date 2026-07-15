@@ -215,6 +215,24 @@ pub struct WorkshopState {
     pub inspector_algorithm_open: Signal<bool>,
     /// Open state for the Lighting tab's mode dropdown.
     pub inspector_lighting_mode_open: Signal<bool>,
+    /// Open state for the Surface Effect group's effect dropdown.
+    pub inspector_surface_effect_mode_open: Signal<bool>,
+    /// Open state for the Adaptive Vibrancy group's blend-mode dropdown.
+    pub inspector_blend_mode_open: Signal<bool>,
+    /// Expanded state for the collapsed-by-default inspector groups:
+    /// Surface Effect (Lighting tab), Shape Styling (Transform tab), and
+    /// Noise / Adaptive Vibrancy / Advanced (Composite tab). Collapsed
+    /// groups keep the default inspector short while leaving every knob
+    /// one click away; persistent here so expanding survives rebuilds.
+    pub inspector_surface_effect_expanded: Signal<bool>,
+    /// Expanded state for the Transform tab's Shape Styling group.
+    pub inspector_shape_styling_expanded: Signal<bool>,
+    /// Expanded state for the Composite tab's Noise group.
+    pub inspector_noise_expanded: Signal<bool>,
+    /// Expanded state for the Composite tab's Adaptive Vibrancy group.
+    pub inspector_adaptive_expanded: Signal<bool>,
+    /// Expanded state for the Composite tab's Advanced group.
+    pub inspector_advanced_expanded: Signal<bool>,
     /// Which inspector tab is active: 0 = Transform, 1 = Composite,
     /// 2 = Displacement, 3 = Lighting. The tab switcher renders this as a
     /// horizontal `tabs()` bar and the inspector body matches on its value.
@@ -236,18 +254,24 @@ pub struct WorkshopState {
     /// taking `&state.inspector_scroll` here and `state.clone()` into the
     /// binary's callbacks all read/write the same scroll position.
     pub inspector_scroll: ScrollController,
-    /// Persistent state for the three Composite-tab color swatches. Each
-    /// owns its popover's open signal and the picker's `Signal<Hsv>` —
-    /// both must survive inspector rebuilds (the picker goes static and
-    /// the popover snaps shut otherwise). Seeded from the selected
-    /// element's material on selection change (see
-    /// [`Self::inspector_seeded_for`]).
+    /// Persistent state for the inspector's color swatches. Each owns its
+    /// popover's open signal and the picker's `Signal<Hsv>` — both must
+    /// survive inspector rebuilds (the picker goes static and the popover
+    /// snaps shut otherwise). Seeded from the selected element's material
+    /// on selection change (see [`Self::inspector_seeded_for`]).
     pub inspector_tint: ColorSwatchState,
     /// Swatch state for the glass-fill color. See [`Self::inspector_tint`].
     pub inspector_glass_fill: ColorSwatchState,
     /// Swatch state for the glass-tint overlay color.
     pub inspector_glass_tint: ColorSwatchState,
-    /// Element whose colors most recently seeded the three swatch states.
+    /// Swatch state for the Shape Styling border color.
+    pub inspector_border_color: ColorSwatchState,
+    /// Swatch state for the Shape Styling shadow color.
+    pub inspector_shadow_color: ColorSwatchState,
+    /// Swatch state for the Advanced group's reduced-transparency
+    /// fallback color.
+    pub inspector_fallback_color: ColorSwatchState,
+    /// Element whose colors most recently seeded the swatch states.
     /// Used by the inspector to detect selection changes and reseed once
     /// per change (not every rebuild — reseeding mid-drag would round-trip
     /// the just-written Color through `Hsv::from_color`, which is lossy at
@@ -316,6 +340,13 @@ impl WorkshopState {
             inspector_displacement_shape_open: Signal::new(false),
             inspector_algorithm_open: Signal::new(false),
             inspector_lighting_mode_open: Signal::new(false),
+            inspector_surface_effect_mode_open: Signal::new(false),
+            inspector_blend_mode_open: Signal::new(false),
+            inspector_surface_effect_expanded: Signal::new(false),
+            inspector_shape_styling_expanded: Signal::new(false),
+            inspector_noise_expanded: Signal::new(false),
+            inspector_adaptive_expanded: Signal::new(false),
+            inspector_advanced_expanded: Signal::new(false),
             active_tab: Signal::new(0),
             drag: Rc::new(Cell::new(MoveGesture::default())),
             // Zero initial bounds — `update_bounds(tree)` in the binary's
@@ -329,6 +360,9 @@ impl WorkshopState {
             inspector_tint: ColorSwatchState::new(Color::BLACK),
             inspector_glass_fill: ColorSwatchState::new(Color::BLACK),
             inspector_glass_tint: ColorSwatchState::new(Color::BLACK),
+            inspector_border_color: ColorSwatchState::new(Color::BLACK),
+            inspector_shadow_color: ColorSwatchState::new(Color::BLACK),
+            inspector_fallback_color: ColorSwatchState::new(Color::BLACK),
             inspector_seeded_for: Rc::new(Cell::new(None)),
         }
     }
