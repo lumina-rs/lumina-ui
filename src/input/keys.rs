@@ -85,12 +85,10 @@ impl Modifiers {
     /// On macOS this is Meta (Cmd), on other platforms this is Ctrl.
     /// Use this for platform-agnostic shortcuts like Cmd+C / Ctrl+C.
     pub fn command(&self) -> bool {
-        #[cfg(target_os = "macos")]
-        {
+        // Runtime, not cfg: on web the same binary serves every platform.
+        if lumina::platform::mac_keyboard_conventions() {
             self.meta
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
+        } else {
             self.ctrl
         }
     }
