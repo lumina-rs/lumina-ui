@@ -34,7 +34,9 @@ use lumina::{
 
 use crate::layout::{hstack, label, section, vstack};
 use crate::theme::ThemeContext;
-use crate::widgets::{color_picker, number_input, scroll_view, select, tabs, Hsv, NumberInputState};
+use crate::widgets::{
+    color_swatch, number_input, scroll_view, select, tabs, ColorSwatchState, NumberInputState,
+};
 
 use super::shape_labels;
 use super::state::{Element, ElementId, LensShape, LensSpec, Transform, WorkshopState};
@@ -69,9 +71,9 @@ pub fn inspector(state: &WorkshopState) -> View {
     };
 
     // `scroll_view(body).fill().controller(...)` so the inspector pane is
-    // scrollable when content overruns one viewport (which it does as soon
-    // as the Composite tab opens — three color pickers + sliders add up to
-    // ~900px). `.fill()` flex-grows the viewport to the pane's height
+    // scrollable when content overruns one viewport (short windows, and
+    // future tabs — Composite fits comfortably now that its three color
+    // fields are popover swatches). `.fill()` flex-grows the viewport to the pane's height
     // rather than the scroll_view's hard-coded 300px default, and reports
     // `external_bounds` so the binary's `after_layout` callback feeds back
     // measured content/viewport sizes via `update_bounds(tree)`.
@@ -353,28 +355,25 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
     let tint = backdrop_color_field(
         "Tint (effect-intensity)",
         "Applied during compositing. Drives blur-vibrancy strength.",
-        &cfg,
+        "composite-tint-swatch",
         mat,
-        &state.inspector_tint_hsv,
-        |c| c.tint,
+        &state.inspector_tint,
         |c, v| c.tint = v,
     );
     let glass_fill = backdrop_color_field(
         "Glass fill",
         "Semi-opaque base blended over blur before processing.",
-        &cfg,
+        "composite-glass-fill-swatch",
         mat,
-        &state.inspector_glass_fill_hsv,
-        |c| c.glass_fill_color,
+        &state.inspector_glass_fill,
         |c, v| c.glass_fill_color = v,
     );
     let glass_tint = backdrop_color_field(
         "Glass tint (overlay)",
         "User-facing tint overlaid after all processing — like Apple's .tint(.blue).",
-        &cfg,
+        "composite-glass-tint-swatch",
         mat,
-        &state.inspector_glass_tint_hsv,
-        |c| c.glass_tint_color,
+        &state.inspector_glass_tint,
         |c, v| c.glass_tint_color = v,
     );
 
@@ -678,43 +677,47 @@ fn backdrop_f32_field(
     vstack([caption(label_text), input]).gap(spacing.xs).build()
 }
 
-/// Full inline color picker bound to a BackdropConfig color getter/setter.
-/// A caption + short helper-text block above the picker explains the
-/// pipeline stage — tint vs glass_tint vs glass_fill are close in name but
-/// operate at distinct points in the composite.
+/// Compact color field bound to a BackdropConfig color setter: swatch +
+/// caption on one row, helper text below. The swatch opens the full color
+/// picker in a popover, so the three color fields cost one row each
+/// instead of a stacked tower of pickers. The helper text explains the
+/// pipeline stage — tint vs glass_tint vs glass_fill are close in name
+/// but operate at distinct points in the composite.
 ///
-/// `hsv` is a persistent `Signal<Hsv>` shared between rebuilds — without
-/// it, the picker renders in static mode (no pointer handlers, no
-/// targeting circle). Each color field on WorkshopState gets its own.
+/// `swatch` is a persistent [`ColorSwatchState`] on `WorkshopState` — it
+/// owns the popover's open signal and the picker's `Signal<Hsv>`, both of
+/// which must survive inspector rebuilds. `key` pins the popover's
+/// overlay identity so it stays open across rebuilds regardless of build
+/// order.
 fn backdrop_color_field(
     title: &str,
     helper: &str,
-    cfg: &BackdropConfig,
+    key: &str,
     sig: &Signal<Material>,
-    hsv: &Signal<Hsv>,
-    get: fn(&BackdropConfig) -> Color,
+    swatch: &ColorSwatchState,
     set: fn(&mut BackdropConfig, Color),
 ) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
     let spacing = theme.spacing();
 
-    let current = get(cfg);
     let sig = sig.clone();
-    let picker = color_picker(current)
-        .show_alpha(true)
-        .signal(hsv.clone())
+    let swatch_view = color_swatch(swatch)
+        .key(key)
+        .label(title)
         .on_change(move |c| update_backdrop(&sig, move |cfg| set(cfg, c)))
         .build();
 
     vstack([
-        caption(title),
+        hstack([swatch_view, caption(title)])
+            .gap(spacing.sm)
+            .align(lumina::AlignItems::Center)
+            .build(),
         label(helper)
             .font_size(12.0)
             .color(colors.text_tertiary)
             .wrap(None)
             .build(),
-        picker,
     ])
     .gap(spacing.xs)
     .build()
@@ -732,14 +735,17 @@ fn find_element(elements: &[Element], id: ElementId) -> Option<Element> {
     elements.iter().find(|e| e.id() == id).cloned()
 }
 
-/// Reseed the three Composite-tab picker HSV signals from the selected
+/// Reseed the three Composite-tab swatch states from the selected
 /// element's material — but only when the selected element changed since
 /// the last seed. Reseeding every rebuild would defeat the picker (round-
-/// trip through `Hsv::from_color` loses hue at `s=0`/`v=0`).
+/// trip through `Hsv::from_color` loses hue at `s=0`/`v=0` — see
+/// [`ColorSwatchState::seed`]). Switching elements also closes any open
+/// picker popover: it edits the previous element's color, and leaving it
+/// open would silently retarget the drag to the new selection.
 ///
 /// `state.inspector_seeded_for` holds the last-seeded element ID. We
 /// compare and short-circuit when it matches. Decoration elements have no
-/// material → we leave the signals as-is (composite tab is hidden anyway).
+/// material → we leave the states as-is (composite tab is hidden anyway).
 fn reseed_color_pickers_if_changed(state: &WorkshopState, element: &Element) {
     let id = element.id();
     if state.inspector_seeded_for.get() == Some(id) {
@@ -747,13 +753,16 @@ fn reseed_color_pickers_if_changed(state: &WorkshopState, element: &Element) {
     }
     if let Element::Lens(lens) = element {
         let cfg = read_backdrop(&lens.material);
-        state.inspector_tint_hsv.set(Hsv::from_color(cfg.tint));
-        state
-            .inspector_glass_fill_hsv
-            .set(Hsv::from_color(cfg.glass_fill_color));
-        state
-            .inspector_glass_tint_hsv
-            .set(Hsv::from_color(cfg.glass_tint_color));
+        state.inspector_tint.seed(cfg.tint);
+        state.inspector_glass_fill.seed(cfg.glass_fill_color);
+        state.inspector_glass_tint.seed(cfg.glass_tint_color);
+        for swatch in [
+            &state.inspector_tint,
+            &state.inspector_glass_fill,
+            &state.inspector_glass_tint,
+        ] {
+            swatch.open.set(false);
+        }
     }
     state.inspector_seeded_for.set(Some(id));
 }

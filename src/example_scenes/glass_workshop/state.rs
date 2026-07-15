@@ -14,7 +14,7 @@ use std::rc::Rc;
 use lumina::backend::materials::Material;
 use lumina::{Color, Signal};
 
-use crate::widgets::{Hsv, NumberInputState, ScrollController};
+use crate::widgets::{ColorSwatchState, NumberInputState, ScrollController};
 
 /// Scene frame width. Matches the `clipped_backdrop_nested_two_panels`
 /// golden so the workshop opens to the regression canary exactly.
@@ -234,17 +234,18 @@ pub struct WorkshopState {
     /// taking `&state.inspector_scroll` here and `state.clone()` into the
     /// binary's callbacks all read/write the same scroll position.
     pub inspector_scroll: ScrollController,
-    /// Persistent HSV signals for the three Composite-tab color pickers.
-    /// `color_picker(...).signal(sig)` is what wires the picker's pointer
-    /// handlers — without a persistent signal the picker renders static
-    /// (no targeting circle, no drag). They're seeded from the selected
-    /// element's material on selection change (see [`Self::seeded_for`]).
-    pub inspector_tint_hsv: Signal<Hsv>,
-    /// HSV signal for the glass-fill color picker. See [`Self::inspector_tint_hsv`].
-    pub inspector_glass_fill_hsv: Signal<Hsv>,
-    /// HSV signal for the glass-tint overlay color picker.
-    pub inspector_glass_tint_hsv: Signal<Hsv>,
-    /// Element whose colors most recently seeded the three HSV signals.
+    /// Persistent state for the three Composite-tab color swatches. Each
+    /// owns its popover's open signal and the picker's `Signal<Hsv>` —
+    /// both must survive inspector rebuilds (the picker goes static and
+    /// the popover snaps shut otherwise). Seeded from the selected
+    /// element's material on selection change (see
+    /// [`Self::inspector_seeded_for`]).
+    pub inspector_tint: ColorSwatchState,
+    /// Swatch state for the glass-fill color. See [`Self::inspector_tint`].
+    pub inspector_glass_fill: ColorSwatchState,
+    /// Swatch state for the glass-tint overlay color.
+    pub inspector_glass_tint: ColorSwatchState,
+    /// Element whose colors most recently seeded the three swatch states.
     /// Used by the inspector to detect selection changes and reseed once
     /// per change (not every rebuild — reseeding mid-drag would round-trip
     /// the just-written Color through `Hsv::from_color`, which is lossy at
@@ -322,9 +323,9 @@ impl WorkshopState {
             inspector_scroll: ScrollController::new(0.0, 0.0).key_prefix("inspector"),
             // HSV signals start at black; inspector::reseed_color_pickers
             // sets real values on first selection.
-            inspector_tint_hsv: Signal::new(Hsv::from_color(Color::BLACK)),
-            inspector_glass_fill_hsv: Signal::new(Hsv::from_color(Color::BLACK)),
-            inspector_glass_tint_hsv: Signal::new(Hsv::from_color(Color::BLACK)),
+            inspector_tint: ColorSwatchState::new(Color::BLACK),
+            inspector_glass_fill: ColorSwatchState::new(Color::BLACK),
+            inspector_glass_tint: ColorSwatchState::new(Color::BLACK),
             inspector_seeded_for: Rc::new(Cell::new(None)),
         }
     }
