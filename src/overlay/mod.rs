@@ -44,23 +44,24 @@
 //! | [`Modal`] | Centered dialog | Scrim/Blur | Yes |
 //! | [`Tooltip`] | Hover hints | None | No |
 //! | [`Dropdown`] | Anchored menus | None | Yes |
+//! | [`Popover`] | Anchored panels (color picker, xy pad) | None | Opt-in |
 mod components;
 pub(crate) mod registration;
 mod resolver;
 mod types;
 
-pub use components::{Dropdown, Modal, PresentExt, Presented, Tooltip};
+pub use components::{popover_panel, Dropdown, Modal, Popover, PresentExt, Presented, Tooltip};
 #[cfg(feature = "toast")]
 pub use components::ToastLayerExt;
 pub use registration::{
     generate_overlay_key, ContextMenuRegistration, DropdownRegistration, FloatingRegistration,
-    OverlayRegistration, PresentationRegistration, TooltipContent, TooltipRegistration,
-    UserDismissReason,
+    OverlayRegistration, PopoverRegistration, PresentationRegistration, TooltipContent,
+    TooltipRegistration, UserDismissReason,
 };
 #[cfg(feature = "toast")]
 pub use registration::ToastStackRegistration;
 pub use resolver::StandardResolver;
-pub use types::{Alignment, Detent, DrawerEdge, ModalBackdrop, Presentation};
+pub use types::{Alignment, Detent, DrawerEdge, ModalBackdrop, PopoverSurface, Presentation};
 
 // Re-export lumina's overlay types for convenience
 pub use lumina::layout::{Backdrop, OverlayLayer, OverlayResolver};

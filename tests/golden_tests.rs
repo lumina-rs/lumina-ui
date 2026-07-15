@@ -1905,6 +1905,29 @@ fn tooltip_arrow_offset() {
 }
 
 // =============================================================================
+// Popover Theme Tests
+// =============================================================================
+
+#[test]
+fn popover_panel_themed() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(300, 180)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::popover_panel_themed();
+    let result = harness.render_and_compare("popover_panel_themed", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'popover_panel_themed': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
 // Toolbar Tests
 // =============================================================================
 

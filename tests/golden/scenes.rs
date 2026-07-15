@@ -2036,6 +2036,37 @@ pub fn tooltip_arrow_offset() -> View {
 }
 
 // =============================================================================
+// Popover Scenes
+// =============================================================================
+
+/// The themed popover panel around representative content — locks the
+/// shared chrome (background, border, radius, shadow, padding) every
+/// popover gets. Renders through `popover_panel`, the exact surface the
+/// resolver applies, so chrome drift shows up here.
+pub fn popover_panel_themed() -> View {
+    let theme = ThemeContext::current_theme();
+    let colors = theme.colors();
+
+    let content = vstack([
+        label("Popover")
+            .font_size(13.0)
+            .color(colors.text)
+            .build(),
+        View::new().style(
+            Style::new()
+                .width(140.0)
+                .height(64.0)
+                .corner_radius(4.0)
+                .background(colors.primary.with_alpha(0.25)),
+        ),
+    ])
+    .gap(8.0)
+    .build();
+
+    tooltip_on_gray(lumina_ui::popover_panel(content))
+}
+
+// =============================================================================
 // Toolbar Scenes
 // =============================================================================
 
