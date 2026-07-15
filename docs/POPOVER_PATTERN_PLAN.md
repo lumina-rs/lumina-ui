@@ -1,6 +1,6 @@
 # Popover Pattern Plan
 
-**Status:** Commits 1–3 shipped on `glass-workshop` — `f92e880` (Popover primitive + PopoverTheme), `510f5da` (color_swatch, with `Role::ColorWell` in lumina `86958b9`), `c561c57` (workshop inspector migration). Commits 4–5 (`xy_pad`, `property_popover`) remain deferred until their consumers exist. See "Deltas from the shipped implementation" at the end for where the code deliberately departs from this design.
+**Status:** Commits 1–4 shipped on `glass-workshop` — `f92e880` (Popover primitive + PopoverTheme), `510f5da` (color_swatch, with `Role::ColorWell` in lumina `86958b9`), `c561c57` (workshop inspector migration), `e8b15d7`/`8ea2ffd` (xy_pad + workshop Lighting tab, inline rather than popover — see rollout item 4). Commit 5 (`property_popover`) remains deferred until the preset library exists. See "Deltas from the shipped implementation" at the end for where the code deliberately departs from this design.
 
 **Motivating consumer:** Glass Workshop inspector (see `docs/GLASS_WORKSHOP_PLAN.md`). The inspector needs three full color pickers (tint, glass_fill, glass_tint), an xy pad for `light_position`, and eventually a gradient editor. Inlining these stacks a ~600px-tall tower of pickers into a 250px-wide pane — not viable. Every mature design tool solves this with compact triggers (swatches, chevrons, icon buttons) that pop open the full control anchored to the trigger. The pattern recurs outside the workshop too — date pickers, rich-text bubble menus, emoji pickers, shortcut recorders, any "detail view of this property."
 
@@ -232,7 +232,7 @@ Five commits, each self-contained:
 
 3. ~~**Glass Workshop migration to popover colors.**~~ — landed at `c561c57`. The vstacked-picker tower becomes three swatch rows; the Composite tab fits in one viewport. Verified interactively (open, drag-in-SV with live lens update, outside-click dismiss).
 
-4. **`xy_pad` widget + `light_position` popover.** Unblocks the Lighting tab in workshop commit 4. Separable from 1–3 (gates on commit 1 only).
+4. ~~**`xy_pad` widget + `light_position` popover.**~~ — landed at `e8b15d7` (widget) + `8ea2ffd` (workshop Lighting tab). Delta: the pad sits **inline** in the Lighting tab, not behind a popover — one 120px pad fits the pane fine (the popover exists to collapse towers, and one pad isn't a tower), and it's paired with X/Y number fields for exact entry. The popover trigger form ("small preview showing the dot position") can come back if a denser consumer needs it.
 
 5. **`property_popover` + preset library.** Generic icon-button-opens-panel wrapper, consumed by the workshop's preset drawer in workshop commit 6. Separable from 4.
 
