@@ -6,8 +6,8 @@ use lumina::{AlignItems, Color, ColorScheme, Dimension, FlexDirection, Signal, S
 
 use crate::layout::{hstack, label, section, spacer, vstack};
 use crate::theme::{
-    aqua_palette, AquaTheme, DefaultTheme, EmberTheme, FrostedTheme, GlassTheme, ObsidianTheme,
-    SolsticeTheme, Theme, ThemeContext,
+    AquaTheme, DefaultTheme, EmberTheme, FrostedTheme, GlassTheme, ObsidianTheme, SolsticeTheme,
+    Theme, ThemeContext,
 };
 use crate::widgets::{
     button, checkbox, color_picker, confirm_dialog, alert_dialog, input_dialog,
@@ -1263,13 +1263,12 @@ pub fn scene(
 
     // The Glass theme needs something colorful behind it for the backdrop
     // blur to be visible — a flat background blurs to itself. Paint a
-    // diagonal gradient wallpaper as the bottom layer. Aqua gets its
-    // signature pinstripes the same way.
+    // diagonal gradient wallpaper as the bottom layer. (Aqua's window body
+    // stays the theme's flat gray; its pinstripes live on striped surfaces
+    // like menus, not the wallpaper.)
     let mut outer_children: Vec<View> = Vec::with_capacity(2);
     if theme_index == GLASS_THEME_INDEX {
         outer_children.push(glass_wallpaper());
-    } else if theme_index == AQUA_THEME_INDEX {
-        outer_children.push(pinstripe_wallpaper());
     }
     outer_children.push(inner);
 
@@ -1292,33 +1291,6 @@ pub fn scene(
 ///
 /// The wallpaper is positioned absolute and `pointer_events(false)` so it
 /// never interferes with widget interaction.
-/// Builds the horizontal pinstripe wallpaper behind the demo when the Aqua
-/// theme is active — the light-gray/white 4px bands the translucent gel
-/// buttons were designed to composite against.
-///
-/// The gradient declares its period in pixels (`period_px`), so the bands
-/// stay exactly 4px on any window size and the wallpaper simply fills.
-fn pinstripe_wallpaper() -> View {
-    View::new().style(
-        Style::new()
-            .absolute()
-            .top(0.0)
-            .left(0.0)
-            .fill()
-            .inline_gradient(
-                lumina::Gradient::linear(90.0)
-                    .stop(aqua_palette::BACKGROUND, 0.0)
-                    .stop(aqua_palette::BACKGROUND, 0.5)
-                    .stop(Color::WHITE, 0.5)
-                    .stop(Color::WHITE, 1.0)
-                    .repeating()
-                    .period_px(8.0)
-                    .build(),
-            )
-            .pointer_events(false),
-    )
-}
-
 fn glass_wallpaper() -> View {
     // A saturated indigo → magenta → orange diagonal sweep. Tuned dim enough
     // that the foreground glass and white text still read clearly, but
