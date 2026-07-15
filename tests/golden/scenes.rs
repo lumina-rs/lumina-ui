@@ -2066,6 +2066,37 @@ pub fn popover_panel_themed() -> View {
     tooltip_on_gray(lumina_ui::popover_panel(content))
 }
 
+/// Closed color swatches: opaque, translucent (checkerboard shows through),
+/// and disabled. Locks the color well's resting look.
+pub fn color_swatch_row() -> View {
+    use lumina_ui::widgets::{color_swatch, ColorSwatchState};
+
+    let opaque = ColorSwatchState::new(Color::srgba(0.86, 0.28, 0.22, 1.0));
+    let translucent = ColorSwatchState::new(Color::srgba(0.20, 0.45, 0.90, 0.45));
+    let disabled = ColorSwatchState::new(Color::srgba(0.30, 0.70, 0.40, 1.0));
+
+    tooltip_on_gray(
+        hstack([
+            color_swatch(&opaque).label("Opaque").build(),
+            color_swatch(&translucent).label("Translucent").build(),
+            color_swatch(&disabled).label("Disabled").disabled(true).build(),
+        ])
+        .gap(12.0)
+        .build(),
+    )
+}
+
+/// The swatch's open state: a full color picker inside the themed popover
+/// panel — the exact composition `color_swatch` shows when activated
+/// (rendered directly since the golden harness has no live overlay
+/// resolver).
+pub fn color_swatch_open() -> View {
+    let picker = color_picker(Color::srgba(0.20, 0.45, 0.90, 0.45))
+        .show_alpha(true)
+        .build();
+    tooltip_on_gray(lumina_ui::popover_panel(picker))
+}
+
 // =============================================================================
 // Toolbar Scenes
 // =============================================================================

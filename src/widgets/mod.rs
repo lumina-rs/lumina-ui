@@ -286,6 +286,8 @@ mod widget_key_scope_tests {
 mod button;
 mod checkbox;
 mod color_picker;
+#[cfg(feature = "overlays")]
+mod color_swatch;
 mod icon;
 mod image;
 mod list;
@@ -323,6 +325,8 @@ pub use icon::{icon, icon_button, EmbeddedIconSet, Icon, IconButton, IconSet, Ic
 pub use image::{image, Image};
 pub use checkbox::{checkbox, Checkbox};
 pub use color_picker::{color_picker, ColorPicker, Hsl, Hsv};
+#[cfg(feature = "overlays")]
+pub use color_swatch::{color_swatch, ColorSwatch, ColorSwatchState};
 pub use panel::{panel, Panel};
 pub use progress::{progress_bar, spinner, ProgressBar, Spinner};
 pub use radio::{radio_button, radio_group, RadioButton, RadioGroup};

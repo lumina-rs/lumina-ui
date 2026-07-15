@@ -1927,6 +1927,44 @@ fn popover_panel_themed() {
     );
 }
 
+#[test]
+fn color_swatch_row() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(220, 80)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::color_swatch_row();
+    let result = harness.render_and_compare("color_swatch_row", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'color_swatch_row': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn color_swatch_open() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(360, 420)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::color_swatch_open();
+    let result = harness.render_and_compare("color_swatch_open", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'color_swatch_open': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
 // =============================================================================
 // Toolbar Tests
 // =============================================================================
