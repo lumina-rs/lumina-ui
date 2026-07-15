@@ -436,6 +436,13 @@ impl ScrollViewBuilder {
             }
         };
 
+        // Register for programmatic reveal (keyboard avoidance, focus
+        // reveal): the runner routes scroll adjustments through the same
+        // signal user gestures drive.
+        if let Some(scroll_signal) = &self.scroll {
+            crate::register_scroll_container(viewport_key.to_string(), scroll_signal);
+        }
+
         let mut outer = View::new()
             .key(viewport_key)
             .style(outer_style)

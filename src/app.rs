@@ -811,6 +811,10 @@ impl AppBuilder {
                 }
             }));
 
+            // The root scroll participates in focused-widget reveal like
+            // any other scroll container.
+            crate::register_scroll_container("app-scroll-viewport", &signal);
+
             Some(signal)
         } else {
             None
@@ -879,6 +883,8 @@ impl AppBuilder {
             animations_active: false,
             has_continuous_animations: false,
             ime_active: false,
+            reveal_insets: lumina::api::SafeAreaInsets::ZERO,
+            reveal_focused: None,
             continuous_redraw: self.continuous_redraw,
             blink_tick: Signal::new(0u32),
             last_blink_phase: false,
@@ -974,6 +980,12 @@ struct RunnerState {
     animations_active: bool,
     has_continuous_animations: bool,
     ime_active: bool,
+    /// Edge-detection state for focused-widget reveal (keyboard avoidance):
+    /// last seen safe-area insets and focused key. Adjustments fire only on
+    /// changes, so users can scroll a focused field back under the keyboard
+    /// without the runner fighting them.
+    reveal_insets: lumina::api::SafeAreaInsets,
+    reveal_focused: Option<String>,
     continuous_redraw: bool,
 
     // Cursor blink
@@ -1820,6 +1832,15 @@ impl winit::application::ApplicationHandler for RunnerState {
                         // Publish keyboard-occlusion insets to build closures
                         crate::set_safe_area_insets(renderer.safe_area_insets());
 
+                        // Keep the focused widget clear of the on-screen
+                        // keyboard (and reveal it when focus moves offscreen)
+                        reveal_focused_widget(
+                            renderer,
+                            tree,
+                            &mut self.reveal_insets,
+                            &mut self.reveal_focused,
+                        );
+
                         // Track IME state for cursor blink scheduling
                         self.ime_active = output.ime_allowed;
 
@@ -1964,6 +1985,98 @@ impl winit::application::ApplicationHandler for RunnerState {
 // Auto-scroll helpers
 // ---------------------------------------------------------------------------
 
+/// Margin kept between a revealed widget and the visible-region edge — a
+/// field flush against the keyboard reads as clipped.
+const REVEAL_MARGIN: f32 = 8.0;
+
+/// Scrolls the focused widget into the unobscured region when the on-screen
+/// keyboard changes or focus moves.
+///
+/// This is the runner half of platform reveal behavior (`scrollIntoView`,
+/// `scrollRectToVisible`); the geometry lives in
+/// [`lumina::layout::reveal_delta`] and the ancestor walk in
+/// [`ViewTree::scroll_ancestors_of_key`]. Adjustments are routed through the
+/// signals scroll containers registered via
+/// [`register_scroll_container`](crate::register_scroll_container) — the
+/// signal each container's gestures already drive stays the single authority
+/// over scroll position.
+///
+/// Edge-triggered: fires when the safe-area insets or the focused key change,
+/// never continuously. Containers are adjusted nearest-first; the predicted
+/// (clamp-aware) shift carries to outer containers so what an inner container
+/// can't reveal bubbles outward.
+fn reveal_focused_widget(
+    renderer: &Renderer,
+    tree: &ViewTree,
+    last_insets: &mut lumina::api::SafeAreaInsets,
+    last_focused: &mut Option<String>,
+) {
+    let insets = renderer.safe_area_insets();
+    let focused: Option<String> = renderer
+        .interaction_state()
+        .focused()
+        .map(|k| k.to_string());
+
+    let edge = insets != *last_insets || focused != *last_focused;
+    *last_insets = insets;
+    *last_focused = focused.clone();
+    if !edge {
+        return;
+    }
+
+    let Some(key) = focused else { return };
+    let Some(root) = tree.cached_bounds() else { return };
+
+    // The window minus whatever platform UI obscures it.
+    let visible = lumina::Rect::new(
+        root.x + insets.left,
+        root.y + insets.top,
+        (root.width - insets.left - insets.right).max(0.0),
+        (root.height - insets.top - insets.bottom).max(0.0),
+    );
+    reveal_in_tree(tree, &key, visible);
+}
+
+/// Adjusts registered scroll containers, nearest first, so the view with
+/// `key` sits inside `visible`. The tree+registry core of
+/// [`reveal_focused_widget`], separated so it's testable without a renderer.
+fn reveal_in_tree(tree: &ViewTree, key: &str, visible: lumina::Rect) {
+    let Some((_, mut rect)) = tree.view_by_key(key) else { return };
+
+    for (container_key, container_bounds) in tree.scroll_ancestors_of_key(key) {
+        let Some(region) = container_bounds.intersection(&visible) else {
+            continue;
+        };
+        let (dx, dy) = lumina::layout::reveal_delta(rect, region, REVEAL_MARGIN);
+        if dx == 0.0 && dy == 0.0 {
+            continue;
+        }
+        let Some(signal) = crate::scroll_container_signal(&container_key) else {
+            continue;
+        };
+
+        let mut state = signal.get();
+        // Clamp-aware application: predict the actual shift so outer
+        // containers pick up what an inner container couldn't reveal.
+        let max_y = (state.content_height() - state.viewport_height()).max(0.0);
+        let max_x = (state.content_width() - state.viewport_width()).max(0.0);
+        let applied_y = (state.offset() + dy).clamp(0.0, max_y) - state.offset();
+        let applied_x = (state.offset_x() + dx).clamp(0.0, max_x) - state.offset_x();
+        if applied_x == 0.0 && applied_y == 0.0 {
+            continue;
+        }
+        if applied_y != 0.0 {
+            state.scroll_to(state.offset() + applied_y, true);
+        }
+        if applied_x != 0.0 {
+            state.scroll_to_x(state.offset_x() + applied_x, true);
+        }
+        signal.set(state);
+        rect.x -= applied_x;
+        rect.y -= applied_y;
+    }
+}
+
 /// Wraps a user's content view in a scroll container.
 ///
 /// The viewport fills the window and clips overflow. The content wrapper
@@ -2010,6 +2123,98 @@ fn wrap_in_scroll_container(
                 .style(style)
                 .child(content)
         })
+}
+
+#[cfg(test)]
+mod reveal_tests {
+    use super::*;
+    use lumina::{Overflow, Style, View};
+
+    /// A field parked under the keyboard gets its scroll container adjusted
+    /// (clamped to the container's real scroll range).
+    #[test]
+    fn reveal_scrolls_focused_field_toward_visible_region() {
+        // 840 of content in a 600-tall viewport; the field is the last 40.
+        let field = View::new()
+            .key("reveal-field")
+            .style(Style::new().width(100.0).height(40.0));
+        let spacer = View::new().style(Style::new().width(100.0).height(800.0));
+        let content = View::new()
+            .key("reveal-content")
+            .style(Style::new().column().width(200.0))
+            .child(spacer)
+            .child(field);
+        let viewport = View::new()
+            .key("reveal-viewport")
+            .style(
+                Style::new()
+                    .width(200.0)
+                    .height(600.0)
+                    .overflow(Overflow::Scroll),
+            )
+            .child(content);
+        let mut tree = ViewTree::new(View::new().child(viewport)).expect("tree");
+        tree.compute_layout(400.0, 600.0).expect("layout");
+
+        let signal = Signal::new(crate::ScrollState::new());
+        {
+            let mut state = signal.get();
+            state.set_bounds(0.0, 0.0, 840.0, 600.0);
+            signal.set(state);
+        }
+        crate::register_scroll_container("reveal-viewport", &signal);
+
+        // Keyboard covers the bottom half: only y 0..300 stays visible.
+        reveal_in_tree(&tree, "reveal-field", lumina::Rect::new(0.0, 0.0, 400.0, 300.0));
+
+        // The adjustment is animated; run the spring to rest. The needed
+        // scroll (548) exceeds the range, so it clamps to max (240).
+        let mut state = signal.get();
+        for _ in 0..600 {
+            state.tick(1.0 / 60.0);
+        }
+        assert!(
+            (state.offset() - 240.0).abs() < 1.0,
+            "expected clamped max scroll 240, got {}",
+            state.offset()
+        );
+    }
+
+    /// A field already visible must not move.
+    #[test]
+    fn reveal_leaves_visible_field_alone() {
+        let field = View::new()
+            .key("still-field")
+            .style(Style::new().width(100.0).height(40.0));
+        let content = View::new().style(Style::new().width(200.0)).child(field);
+        let viewport = View::new()
+            .key("still-viewport")
+            .style(
+                Style::new()
+                    .width(200.0)
+                    .height(600.0)
+                    .overflow(Overflow::Scroll),
+            )
+            .child(content);
+        let mut tree = ViewTree::new(View::new().child(viewport)).expect("tree");
+        tree.compute_layout(400.0, 600.0).expect("layout");
+
+        let signal = Signal::new(crate::ScrollState::new());
+        {
+            let mut state = signal.get();
+            state.set_bounds(0.0, 0.0, 840.0, 600.0);
+            signal.set(state);
+        }
+        crate::register_scroll_container("still-viewport", &signal);
+
+        reveal_in_tree(&tree, "still-field", lumina::Rect::new(0.0, 0.0, 400.0, 300.0));
+
+        let mut state = signal.get();
+        for _ in 0..60 {
+            state.tick(1.0 / 60.0);
+        }
+        assert_eq!(state.offset(), 0.0);
+    }
 }
 
 #[cfg(test)]

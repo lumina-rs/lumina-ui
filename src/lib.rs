@@ -334,6 +334,42 @@ pub fn safe_area_insets() -> lumina::api::SafeAreaInsets {
 }
 
 // ---------------------------------------------------------------------------
+// Scroll-container registry (thread-local ambient)
+// ---------------------------------------------------------------------------
+
+use lumina::Signal;
+
+thread_local! {
+    static SCROLL_CONTAINERS: RefCell<HashMap<String, Signal<ScrollState>>> =
+        RefCell::new(HashMap::new());
+}
+
+/// Registers a scroll container's state signal under its viewport key.
+///
+/// `scroll_view` (and the app runner's root scroll) call this during build so
+/// the runner can route programmatic scroll adjustments — revealing the
+/// focused widget when the on-screen keyboard appears, or when focus moves to
+/// an offscreen field — through the same signal user gestures drive. The
+/// signal stays the single authority over scroll position.
+///
+/// Custom scrollable widgets should register too if they want reveal
+/// behavior; the key must match the view that carries `Overflow::Scroll`.
+/// Re-registering a key replaces the entry. Entries for containers that no
+/// longer exist are inert — lookups only come from live-tree ancestor
+/// queries.
+pub fn register_scroll_container(viewport_key: impl Into<String>, signal: &Signal<ScrollState>) {
+    let key = viewport_key.into();
+    SCROLL_CONTAINERS.with(|cell| {
+        cell.borrow_mut().insert(key, signal.clone());
+    });
+}
+
+/// Looks up a registered scroll container's state signal by viewport key.
+pub fn scroll_container_signal(viewport_key: &str) -> Option<Signal<ScrollState>> {
+    SCROLL_CONTAINERS.with(|cell| cell.borrow().get(viewport_key).cloned())
+}
+
+// ---------------------------------------------------------------------------
 // Build Phase Profiling (thread-local accumulator)
 // ---------------------------------------------------------------------------
 
@@ -519,4 +555,41 @@ pub mod prelude {
         Gradient,  // Multi-stop gradient builder (Tier 3)
         Renderer, Frame, RenderLayer,
     };
+}
+
+#[cfg(test)]
+mod scroll_registry_tests {
+    use super::*;
+
+    #[test]
+    fn register_and_lookup() {
+        let signal = Signal::new(ScrollState::new());
+        register_scroll_container("test-viewport", &signal);
+
+        let found = scroll_container_signal("test-viewport").expect("registered");
+        // Writes through the looked-up signal reach the original.
+        let mut state = found.get();
+        state.set_bounds(0.0, 0.0, 1000.0, 400.0);
+        state.scroll_to(150.0, false);
+        found.set(state);
+        assert_eq!(signal.get().offset(), 150.0);
+
+        assert!(scroll_container_signal("unknown-viewport").is_none());
+    }
+
+    #[test]
+    fn re_registering_replaces_the_entry() {
+        let first = Signal::new(ScrollState::new());
+        let second = Signal::new(ScrollState::new());
+        register_scroll_container("swap-viewport", &first);
+        register_scroll_container("swap-viewport", &second);
+
+        let found = scroll_container_signal("swap-viewport").expect("registered");
+        let mut state = found.get();
+        state.set_bounds(0.0, 0.0, 500.0, 100.0);
+        state.scroll_to(42.0, false);
+        found.set(state);
+        assert_eq!(second.get().offset(), 42.0);
+        assert_eq!(first.get().offset(), 0.0);
+    }
 }
