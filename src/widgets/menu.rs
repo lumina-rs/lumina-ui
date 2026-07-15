@@ -44,6 +44,64 @@ use std::sync::Arc;
 
 thread_local! {
     static MENU_ID_COUNTER: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+
+    /// Per-frame cache of submenu state, keyed by `(menu_id, item_index)`.
+    ///
+    /// Overlay content closures rebuild every frame, creating fresh
+    /// `SubmenuState` signals each time. Without caching, hover/visibility
+    /// signals reset to `false` on the next frame and submenus never open.
+    ///
+    /// The cache preserves `SubmenuState` across rebuilds so the same
+    /// signals are reused. Entries are evicted when not looked up for one
+    /// full build cycle (see [`gc_submenu_cache`]).
+    static SUBMENU_CACHE: RefCell<HashMap<(String, usize), CachedSubmenuEntry>> =
+        RefCell::new(HashMap::new());
+}
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+struct CachedSubmenuEntry {
+    state: SubmenuState,
+    /// Set to `true` each time the entry is accessed. Cleared by
+    /// [`gc_submenu_cache`]. Entries that are still `false` after a
+    /// full build cycle are evicted.
+    touched: bool,
+}
+
+/// Evicts untouched submenu cache entries and resets touch flags.
+///
+/// Called from [`reset_menu_ids`] at the start of each build/resolve cycle.
+fn gc_submenu_cache() {
+    SUBMENU_CACHE.with(|cache| {
+        let mut c = cache.borrow_mut();
+        c.retain(|_, entry| entry.touched);
+        for entry in c.values_mut() {
+            entry.touched = false;
+        }
+    });
+}
+
+/// Returns a cached `SubmenuState` for the given menu + item index,
+/// creating a new one if no entry exists.
+fn cached_submenu_state(menu_id: &str, item_index: usize) -> SubmenuState {
+    SUBMENU_CACHE.with(|cache| {
+        let mut c = cache.borrow_mut();
+        let key = (menu_id.to_owned(), item_index);
+        let entry = c.entry(key).or_insert_with(|| CachedSubmenuEntry {
+            state: SubmenuState {
+                key: generate_menu_id("submenu"),
+                menu_id: generate_menu_id("menu"),
+                visible: Signal::new(false),
+                highlighted: Signal::new(None),
+                parent_hovered: Signal::new(false),
+                child_hovered: Signal::new(false),
+            },
+            touched: true,
+        });
+        entry.touched = true;
+        entry.state.clone()
+    })
 }
 
 /// Generates a deterministic ID for menu-related keys.
@@ -61,6 +119,7 @@ pub(crate) fn generate_menu_id(prefix: &str) -> String {
 /// Resets the menu ID counter for a new build cycle.
 pub(crate) fn reset_menu_ids() {
     MENU_ID_COUNTER.with(|c| c.set(0));
+    gc_submenu_cache();
 }
 
 // =============================================================================
@@ -561,6 +620,7 @@ impl From<MenuItem> for MenuEntry {
 pub(crate) struct MenuThemeColors {
     // Container
     background: Color,
+    background_gradient: Option<lumina::GradientDefinition>,
     border: Color,
     corner_radius: f32,
     border_width: f32,
@@ -568,6 +628,8 @@ pub(crate) struct MenuThemeColors {
     min_width: f32,
     shadow: f32,
     shadow_color: Color,
+    glass_blur: f32,
+    material: Option<lumina::Material>,
 
     // Items
     item_height: f32,
@@ -618,6 +680,7 @@ impl MenuThemeColors {
 
         Self {
             background: menu.background.unwrap_or(colors.surface_elevated),
+            background_gradient: menu.background_gradient,
             border: menu.border_color.unwrap_or(colors.border),
             corner_radius: menu.corner_radius,
             border_width: menu.border_width,
@@ -625,6 +688,8 @@ impl MenuThemeColors {
             min_width: menu.min_width,
             shadow: menu.shadow,
             shadow_color: menu.shadow_color,
+            glass_blur: menu.glass_blur,
+            material: menu.material.clone(),
 
             item_height: menu.item_height,
             item_padding: menu.item_padding,
@@ -921,14 +986,43 @@ impl Menu {
             }
         }
 
-        let mut menu_style = Style::new()
-            .column()
-            .min_width(tc.min_width)
-            .background(tc.background)
-            .border(tc.border_width, tc.border)
-            .corner_radius(tc.corner_radius)
-            .overflow(Overflow::Hidden)
-            .shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 3.0]);
+        // When the theme provides a complete surface material (e.g. liquid
+        // glass), it owns the entire visual treatment: blur, displacement,
+        // glass fill, specular, fresnel, border, shadow. Style-level
+        // border/shadow/backdrop synthesis is silently skipped when an
+        // inline material is set, so we route around them. The menu
+        // background must be transparent because the material carries its
+        // own glass_fill_color.
+        //
+        // The material's own `blur_radius` is authoritative — no theme-level
+        // override. Elevation is carried by shadow.
+        let mut menu_style = if let Some(theme_material) = tc.material.clone() {
+            Style::new()
+                .column()
+                .min_width(tc.min_width)
+                .background(Color::TRANSPARENT)
+                .corner_radius(tc.corner_radius)
+                .overflow(Overflow::Hidden)
+                .with_material(theme_material)
+        } else {
+            let mut s = Style::new()
+                .column()
+                .min_width(tc.min_width)
+                .background(tc.background)
+                .border(tc.border_width, tc.border)
+                .corner_radius(tc.corner_radius)
+                .overflow(Overflow::Hidden)
+                .shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 3.0]);
+            if let Some(gradient) = tc.background_gradient {
+                // Painted over the background fill, inside the same rounded
+                // SDF — border and shadow still come from the theme.
+                s = s.inline_gradient(gradient);
+            }
+            if tc.glass_blur > 0.0 {
+                s = s.backdrop(tc.glass_blur);
+            }
+            s
+        };
 
         if tc.padding > 0.0 {
             menu_style = menu_style
@@ -1220,15 +1314,10 @@ fn build_menu_item(
     #[cfg(feature = "overlays")]
     if let Some(ref submenu_items) = item.submenu {
         if !is_disabled {
-            // Use persistent signals from MenuItem (survive overlay content rebuilds)
-            let state = item.submenu_state.clone().unwrap_or_else(|| SubmenuState {
-                key: generate_menu_id("submenu"),
-                menu_id: generate_menu_id("menu"),
-                visible: Signal::new(false),
-                highlighted: Signal::new(None),
-                parent_hovered: Signal::new(false),
-                child_hovered: Signal::new(false),
-            });
+            // Look up cached state so signals survive overlay content
+            // rebuilds. Falls back to the MenuItem's own state (from
+            // .submenu()) if present.
+            let state = cached_submenu_state(menu_id, index);
             let submenu_visible = state.visible;
             let submenu_entries = submenu_items.clone();
             let submenu_tc = tc.clone();

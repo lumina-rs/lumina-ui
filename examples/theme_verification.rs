@@ -1,7 +1,7 @@
 //! Theme Platform Abstractions — Verification Demo
 //!
 //! Demonstrates every variant of every theme platform abstraction from
-//! `THEME_PLATFORM_PLAN.md`. Use this to visually confirm that all 29
+//! `docs/completed/THEME_PLATFORM_PLAN.md`. Use this to visually confirm that all 29
 //! theme properties are correctly wired end-to-end.
 //!
 //! # Running
@@ -73,7 +73,7 @@ fn main() {
             let ctx = match idx {
                 1 => ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()),
                 2 => ThemeContext::new(ObsidianTheme::new(), FrostedTheme::new()),
-                _ => ThemeContext::new(DefaultTheme::new(), DefaultTheme::dark()),
+                _ => ThemeContext::new(DefaultTheme::new(), ObsidianTheme::new()),
             };
             ThemeContext::set_current(ctx);
 
@@ -87,17 +87,12 @@ fn main() {
 // =============================================================================
 
 /// Creates a modified DefaultTheme with a specific platform abstraction override.
-/// The base inherits light/dark from the ambient theme's color scheme.
+///
+/// DefaultTheme is light-only by design — it has no dark variant (for dark UIs
+/// use Obsidian). The ⌘D cycle changes the ambient backdrop; these widgets
+/// always demonstrate DefaultTheme's own platform-abstraction fields against it.
 fn themed(f: impl FnOnce(&mut DefaultTheme)) -> DefaultTheme {
-    let theme = ThemeContext::current_theme();
-    let bg_lum = 0.2126 * theme.colors().background.r
-        + 0.7152 * theme.colors().background.g
-        + 0.0722 * theme.colors().background.b;
-    let mut t = if bg_lum < 0.5 {
-        DefaultTheme::dark()
-    } else {
-        DefaultTheme::new()
-    };
+    let mut t = DefaultTheme::new();
     f(&mut t);
     t
 }

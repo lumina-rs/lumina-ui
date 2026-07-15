@@ -217,6 +217,9 @@ impl EmberTheme {
                 disabled_text: Some(palette::DISABLED_TEXT),
                 font_size: 14.0,
                 gradient_strength: 0.0,
+                primary_surface: None,
+                secondary_surface: None,
+                danger_surface: None,
             },
 
             // ─── Text Input ─────────────────────────────────────────
@@ -329,6 +332,7 @@ impl EmberTheme {
                 shadow: 6.0,
                 shadow_color: Some(Color::srgba(0.05, 0.02, 0.0, 0.35)),
                 glass_blur: 0.0,
+                material: None,
             },
 
             // ─── List ───────────────────────────────────────────────
@@ -356,7 +360,10 @@ impl EmberTheme {
                 shadow: 10.0,
                 shadow_color: Color::srgba(0.05, 0.02, 0.0, 0.40),
                 background: Some(palette::SURFACE_ELEVATED),
+                background_gradient: None,
                 border_color: Some(palette::BORDER),
+                glass_blur: 0.0,
+                material: None,
 
                 item_height: 30.0,
                 item_padding: 12.0,

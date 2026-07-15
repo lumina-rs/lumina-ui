@@ -84,12 +84,14 @@ pub use animation::{
 // Theming system
 pub mod theme;
 pub use theme::{
-    ember_palette, frosted_palette, high_contrast_palette, obsidian_palette, solstice_palette,
-    system_font_family, tonal_surface, ButtonOrder, ControlPlacement, ControlShape, Density,
-    ElevationStyle, FocusIndicatorStyle, InteractionFeedback, MotionProfile, ScrollOverscroll,
-    SeparatorStyle, SpinnerStyle, DialogTheme, DragTheme, ShadowLevel, ShadowPreset,
-    TextFieldVariant, TypeScale, EmberTheme, FrostedTheme, HighContrastTheme, ObsidianTheme,
-    SolsticeTheme, ThemeContext,
+    aqua_palette, ember_palette, frosted_palette, glass_palette, high_contrast_palette,
+    obsidian_palette,
+    solstice_palette, system_font_family, tonal_surface, ButtonOrder, ControlPlacement,
+    ControlShape, Density, ElevationStyle, FocusIndicatorStyle, InteractionFeedback,
+    MotionProfile, ScrollOverscroll, SeparatorStyle, SpinnerStyle, DialogTheme, DragTheme,
+    ShadowLevel, ShadowPreset, TextFieldVariant, TypeScale, AquaTheme, EmberTheme,
+    FrostedTheme, GlassTheme, HighContrastTheme, ObsidianTheme, SolsticeTheme, ThemeContext,
+    ButtonSurface, HighlightAnchor, SurfaceHighlight, SurfaceLabel,
 };
 #[cfg(feature = "overlays")]
 pub use theme::ContextMenuTheme;
@@ -97,6 +99,13 @@ pub use theme::ContextMenuTheme;
 // Component primitive (isolated rebuild scope)
 pub mod component;
 pub use component::{component, process_partial_updates, sync_components};
+
+// Navigation runtime (route stack + per-entry state)
+pub mod nav;
+pub use nav::{
+    EntryScope, NavEntry, NavPath, NavTransition, NavTransitionSpec, NavigationStack, PopAttempt,
+    PopSource,
+};
 
 // App runner
 #[cfg(feature = "app-runner")]
@@ -138,6 +147,8 @@ pub use widgets::{number_input, NumberInput, NumberInputState};
 pub use widgets::{progress_bar, spinner, ProgressBar, Spinner};
 pub use widgets::{radio_button, radio_group, RadioButton, RadioGroup};
 pub use widgets::{toast, Toast, ToastVariant};
+#[cfg(feature = "toast")]
+pub use widgets::{ToastHost, ToastId, ToastPosition, MAX_VISIBLE_TOASTS};
 pub use widgets::{confirm_dialog, alert_dialog, input_dialog, Dialog};
 pub use widgets::{badge, chip, Badge, BadgeVariant, Chip};
 pub use widgets::{breadcrumb, Breadcrumb};
@@ -150,10 +161,10 @@ pub use widgets::validation::{
     self, Email, MaxLength, MinLength, Pattern, Required, ValidationResult, ValidationRule,
 };
 pub use widgets::{
-    list_view, scrollbar_view, ListItem, ListView, ScrollAxis, ScrollbarConfig, ScrollbarState,
-    ScrollController, ScrollState, SelectionState, DECELERATION_FAST, DECELERATION_NORMAL,
-    DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY, INPUT_GRACE_PERIOD, MAX_MOMENTUM_VELOCITY,
-    RUBBER_BAND_COEFFICIENT, VELOCITY_THRESHOLD, VELOCITY_WINDOW,
+    list_view, scrollbar_view, ListItem, ListView, ScrollAxis, ScrollController, Scroller,
+    ScrollState, ScrollbarConfig, ScrollbarState, SelectionState, DECELERATION_FAST,
+    DECELERATION_NORMAL, DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY, INPUT_GRACE_PERIOD,
+    MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT, VELOCITY_THRESHOLD, VELOCITY_WINDOW,
 };
 pub use widgets::{
     apply_scroll_offset, apply_scroll_offset_2d, apply_scroll_offset_2d_current,
@@ -165,11 +176,13 @@ pub use widgets::{
 pub mod overlay;
 #[cfg(feature = "overlays")]
 pub use overlay::{
-    Alignment, Backdrop, ContextMenuRegistration, Dropdown, DropdownRegistration,
-    FloatingRegistration, Modal, ModalBackdrop, ModalRegistration, OverlayLayer,
-    OverlayRegistration, OverlayResolver, StandardResolver, Tooltip, TooltipContent,
-    TooltipRegistration, UserDismissReason,
+    Alignment, Backdrop, ContextMenuRegistration, Detent, DrawerEdge, Dropdown,
+    DropdownRegistration, FloatingRegistration, Modal, ModalBackdrop, OverlayLayer,
+    OverlayRegistration, OverlayResolver, PresentExt, Presentation, PresentationRegistration,
+    Presented, StandardResolver, Tooltip, TooltipContent, TooltipRegistration, UserDismissReason,
 };
+#[cfg(all(feature = "overlays", feature = "toast"))]
+pub use overlay::{ToastLayerExt, ToastStackRegistration};
 
 // Developer tools (visual inspector panel, performance profiler)
 #[cfg(any(feature = "inspector", feature = "profiler"))]
@@ -189,7 +202,7 @@ pub mod example_scenes;
 // Ambient Timer
 // ============================================================================
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use lumina::TimerHandle;
 
 thread_local! {
@@ -218,6 +231,47 @@ pub fn set_timer(handle: TimerHandle) {
 /// Returns the ambient [`TimerHandle`], if one has been set via [`set_timer()`].
 pub fn current_timer() -> Option<TimerHandle> {
     AMBIENT_TIMER.with(|cell| cell.borrow().clone())
+}
+
+// ---------------------------------------------------------------------------
+// Ambient Reduced-Motion Preference
+// ---------------------------------------------------------------------------
+
+thread_local! {
+    /// `None` until first queried or explicitly set, then cached. Resolving the
+    /// OS preference can be costly (macOS shells out to `defaults`), so it is
+    /// done at most once per thread.
+    static REDUCE_MOTION: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+/// Overrides the ambient "reduce motion" accessibility preference.
+///
+/// Call once during app setup to force the value (e.g. from an in-app settings
+/// toggle), or in tests to make motion-dependent behavior deterministic. When
+/// left unset, [`reduce_motion`] resolves it from the OS the first time it is
+/// read and caches the result.
+///
+/// [`NavigationStack`] maps every animated [`NavTransition`] to an instant swap
+/// while this is `true`, honoring the user's accessibility choice without any
+/// per-screen wiring.
+pub fn set_reduce_motion(reduce: bool) {
+    REDUCE_MOTION.with(|cell| cell.set(Some(reduce)));
+}
+
+/// Returns whether the user prefers reduced motion.
+///
+/// Resolved from [`lumina::MotionPreference`] the first time it is queried and
+/// cached thereafter; override with [`set_reduce_motion`]. Defaults to `false`
+/// on platforms with no signal.
+pub fn reduce_motion() -> bool {
+    REDUCE_MOTION.with(|cell| match cell.get() {
+        Some(value) => value,
+        None => {
+            let value = lumina::MotionPreference::detect().prefers_reduced();
+            cell.set(Some(value));
+            value
+        }
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -252,6 +306,31 @@ pub fn text_hit_test(key: &str, window_x: f32, window_y: f32) -> Option<usize> {
             .and_then(|caches| caches.get(key))
             .and_then(|cache| cache.hit_test(window_x, window_y))
     })
+}
+
+// ---------------------------------------------------------------------------
+// Safe-area insets (thread-local ambient)
+// ---------------------------------------------------------------------------
+
+thread_local! {
+    static SAFE_AREA_INSETS: std::cell::Cell<lumina::api::SafeAreaInsets> =
+        const { std::cell::Cell::new(lumina::api::SafeAreaInsets::ZERO) };
+}
+
+/// Sets the ambient safe-area insets (called by the app runner each frame).
+pub fn set_safe_area_insets(insets: lumina::api::SafeAreaInsets) {
+    SAFE_AREA_INSETS.with(|cell| cell.set(insets));
+}
+
+/// Window regions obscured by platform UI, in logical pixels.
+///
+/// The dominant producer is the on-screen keyboard on mobile web (and later
+/// native mobile targets); desktop reads all-zero. Build closures can use
+/// this to pad layouts or scroll focused content clear of the keyboard —
+/// the value updates when the keyboard appears, disappears, or the device
+/// rotates.
+pub fn safe_area_insets() -> lumina::api::SafeAreaInsets {
+    SAFE_AREA_INSETS.with(|cell| cell.get())
 }
 
 // ---------------------------------------------------------------------------
@@ -352,11 +431,14 @@ pub mod prelude {
     pub use crate::{
         // Component primitive
         component,
+        // Navigation runtime
+        EntryScope, NavEntry, NavPath, NavTransition, NavTransitionSpec, NavigationStack,
+        PopAttempt, PopSource,
         // Animation
         Animated, AnimationGroup, GroupMode, Interpolate, Spring, Spring2D, Tween,
         // Theming
-        frosted_palette, high_contrast_palette, obsidian_palette,
-        FrostedTheme, HighContrastTheme, ObsidianTheme, ThemeContext,
+        frosted_palette, glass_palette, high_contrast_palette, obsidian_palette,
+        FrostedTheme, GlassTheme, HighContrastTheme, ObsidianTheme, ThemeContext,
         // View-based widgets
         button, Button, ButtonVariant,
         icon, icon_button, EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, WidgetIcons,
@@ -398,14 +480,24 @@ pub mod prelude {
     #[cfg(feature = "overlays")]
     pub use crate::{
         menu_bar, menu_bar_item, ContextMenu, ContextMenuTheme, MenuBar, MenuBarDirection,
-        Alignment, Backdrop, ContextMenuRegistration, Dropdown, DropdownRegistration,
-        FloatingRegistration, Modal, ModalBackdrop, ModalRegistration, OverlayLayer,
-        OverlayRegistration, OverlayResolver, StandardResolver, Tooltip, TooltipContent,
-        TooltipRegistration, UserDismissReason,
+        Alignment, Backdrop, ContextMenuRegistration, Detent, DrawerEdge, Dropdown,
+        DropdownRegistration, FloatingRegistration, Modal, ModalBackdrop, OverlayLayer,
+        OverlayRegistration, OverlayResolver, PresentExt, Presentation, PresentationRegistration,
+        Presented, StandardResolver, Tooltip, TooltipContent, TooltipRegistration,
+        UserDismissReason,
     };
+
+    // Toast host (system around the toast card)
+    #[cfg(feature = "toast")]
+    pub use crate::{ToastHost, ToastId, ToastPosition, MAX_VISIBLE_TOASTS};
+    #[cfg(all(feature = "overlays", feature = "toast"))]
+    pub use crate::ToastLayerExt;
 
     // Ambient timer
     pub use crate::{set_timer, current_timer};
+
+    // Ambient reduced-motion preference
+    pub use crate::{set_reduce_motion, reduce_motion};
 
     // Re-export commonly used lumina types
     pub use lumina::{
@@ -415,6 +507,8 @@ pub mod prelude {
         Key, Modifier, Shortcut, ShortcutRegistry,  // Keyboard shortcuts
         Transition,  // Animation timing presets
         DragData, DragState, StyleOverride,  // Drag-and-drop
+        BlendSpace,  // Compositing color space (see AppBuilder::blend_space)
+        Shadow, Filter,  // Box-shadow stacks & layer filters (ButtonSurface)
     };
 
     // Compositor bridge — Material system & renderer access

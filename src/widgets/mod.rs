@@ -300,6 +300,8 @@ mod table;
 mod tabs;
 mod text_input;
 mod toast;
+#[cfg(feature = "toast")]
+pub(crate) mod toast_host;
 mod number_input;
 mod progress;
 mod radio;
@@ -332,6 +334,8 @@ pub use table::{table, SortDirection, Table, TableColumn};
 pub use tabs::{tabs, tabs_static, Tabs};
 pub use text_input::{text_input, TextFieldState, TextInput};
 pub use toast::{toast, Toast, ToastVariant};
+#[cfg(feature = "toast")]
+pub use toast_host::{ToastHost, ToastId, ToastPosition, MAX_VISIBLE_TOASTS};
 pub use text_area::{text_area, TextArea};
 pub use toggle::{toggle, toggle_knob_key, Toggle};
 pub use number_input::{number_input, NumberInput, NumberInputState};
@@ -348,10 +352,10 @@ pub use menu::{menu, menu_item, menu_section, menu_separator, Menu, MenuBarItem,
 #[cfg(feature = "overlays")]
 pub use menu::{menu_bar, menu_bar_item, ContextMenu, MenuBar, MenuBarDirection};
 pub use list::{
-    list_view, scrollbar_view, ListItem, ListView, ScrollAxis, ScrollbarConfig, ScrollbarState,
-    ScrollController, ScrollState, SelectionState, DECELERATION_FAST, DECELERATION_NORMAL,
-    DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY, INPUT_GRACE_PERIOD, MAX_MOMENTUM_VELOCITY,
-    RUBBER_BAND_COEFFICIENT, VELOCITY_THRESHOLD, VELOCITY_WINDOW,
+    list_view, scrollbar_view, ListItem, ListView, ScrollAxis, ScrollController, Scroller,
+    ScrollState, ScrollbarConfig, ScrollbarState, SelectionState, DECELERATION_FAST,
+    DECELERATION_NORMAL, DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY, INPUT_GRACE_PERIOD,
+    MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT, VELOCITY_THRESHOLD, VELOCITY_WINDOW,
 };
 pub use scroll_view::{
     apply_scroll_offset, apply_scroll_offset_2d, apply_scroll_offset_2d_current,

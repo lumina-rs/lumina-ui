@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use lumina::{Signal, View};
 
-use super::types::{Alignment, ModalBackdrop};
+use super::types::{Alignment, ModalBackdrop, Presentation};
 
 use std::cell::Cell;
 
@@ -53,8 +53,12 @@ pub enum UserDismissReason {
 /// and creates/destroys overlays based on their state.
 #[derive(Clone)]
 pub enum OverlayRegistration {
-    /// Modal dialog registration.
-    Modal(ModalRegistration),
+    /// Presentation registration — modal, sheet, drawer, or fullscreen cover.
+    ///
+    /// The [`Modal`](super::Modal) builder produces a centered
+    /// [`Presentation::Modal`](super::Presentation::Modal) through this variant,
+    /// so there is one presentation code path.
+    Presentation(PresentationRegistration),
     /// Tooltip registration.
     Tooltip(TooltipRegistration),
     /// Dropdown menu registration.
@@ -65,34 +69,49 @@ pub enum OverlayRegistration {
     /// does not block pointer events. Useful for transient visual indicators
     /// (selection marquees, drag previews) that must render above main-tree text.
     Floating(FloatingRegistration),
+    /// Corner toast stack — a full-viewport, content-hit-tested layer above
+    /// presentations (a toast must be visible over a modal). Attached once at
+    /// the root via [`ToastLayerExt::toasts`](super::ToastLayerExt); the
+    /// resolver rebuilds one keyed card per active toast every frame.
+    #[cfg(feature = "toast")]
+    ToastStack(ToastStackRegistration),
 }
 
-/// Registration data for a modal dialog.
+/// Registration data for a presented view (modal, sheet, drawer, fullscreen).
 ///
-/// Modals are centered overlays that block background interaction
-/// and optionally trap focus.
+/// Discovered by [`StandardResolver`](super::StandardResolver) and turned into
+/// a single `OverlayLayer` whose anchor, backdrop, and entry transition follow
+/// the [`Presentation`] style. The existing [`Modal`](super::Modal) builder
+/// emits this with [`Presentation::Modal`].
 #[derive(Clone)]
-pub struct ModalRegistration {
-    /// Controls visibility - when true, modal is shown.
+pub struct PresentationRegistration {
+    /// Controls visibility — when true, the presentation is shown.
     pub visible: Signal<bool>,
 
-    /// Content builder function.
-    /// Called when modal opens to create the content View.
+    /// Content builder, called when the presentation opens to create the View.
     pub content: Arc<dyn Fn() -> View>,
+
+    /// Which presentation style (modal / sheet / drawer / fullscreen).
+    pub presentation: Presentation,
 
     /// Backdrop style (scrim, blur, or none).
     pub backdrop: ModalBackdrop,
 
-    /// Dismiss when clicking outside the modal content.
-    pub dismiss_on_outside: bool,
+    /// Dismiss when tapping the backdrop outside the content.
+    pub dismiss_on_backdrop: bool,
 
-    /// Dismiss when pressing Escape key.
+    /// Dismiss when the Escape key is pressed.
+    ///
+    /// Honored by [`StandardResolver::handle_escape`](super::StandardResolver)
+    /// once lumina routes Escape to the resolver; see the overlay keyboard
+    /// dismiss note. Today, Escape dismissal is wired by the app (the engine
+    /// hook is a separate, named follow-up).
     pub dismiss_on_escape: bool,
 
-    /// Trap focus within the modal (Tab cycles within).
+    /// Trap focus within the presentation while open (Tab cycles within).
     pub trap_focus: bool,
 
-    /// Optional callback when modal is dismissed by user interaction.
+    /// Optional callback when the presentation is dismissed by user interaction.
     pub on_dismiss: Option<Arc<dyn Fn(UserDismissReason)>>,
 }
 
@@ -225,6 +244,19 @@ pub struct FloatingRegistration {
 
     /// Content builder — called each frame while visible.
     pub content: Arc<dyn Fn() -> View>,
+}
+
+/// Registration for the toast stack layer.
+///
+/// The layer exists for as long as the attach does — an empty stack renders
+/// nothing and (being content-hit-tested) consumes nothing, and keeping the
+/// layer alive lets the engine capture exit ghosts when the last toast
+/// dismisses.
+#[cfg(feature = "toast")]
+#[derive(Clone)]
+pub struct ToastStackRegistration {
+    /// The host whose active toasts the resolver renders each frame.
+    pub host: crate::widgets::ToastHost,
 }
 
 impl Default for DropdownRegistration {

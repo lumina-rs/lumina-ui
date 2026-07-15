@@ -218,6 +218,9 @@ impl SolsticeTheme {
                 disabled_text: Some(palette::DISABLED_TEXT),
                 font_size: 13.0,
                 gradient_strength: 0.0,
+                primary_surface: None,
+                secondary_surface: None,
+                danger_surface: None,
             },
 
             // ─── Text Input ─────────────────────────────────────────
@@ -334,6 +337,7 @@ impl SolsticeTheme {
                 shadow: 4.0,
                 shadow_color: Some(Color::srgba(0.0, 0.0, 0.08, 0.50)),
                 glass_blur: 0.0,
+                material: None,
             },
 
             // ─── List ───────────────────────────────────────────────
@@ -361,7 +365,10 @@ impl SolsticeTheme {
                 shadow: 6.0,
                 shadow_color: Color::srgba(0.0, 0.0, 0.08, 0.55),
                 background: Some(palette::SURFACE_ELEVATED),
+                background_gradient: None,
                 border_color: Some(palette::BORDER),
+                glass_blur: 0.0,
+                material: None,
 
                 item_height: 28.0,
                 item_padding: 12.0,

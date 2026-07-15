@@ -35,13 +35,18 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, FontWeight, JustifyContent, Material, Position, Style, StyleOverride, TextOverflow, Transition, View};
+use lumina::{
+    AlignItems, Color, CursorStyle, Filter, FontWeight, Gradient, GradientDefinition,
+    JustifyContent, Material, Overflow, Position, Shadow, Style, StyleOverride, TextOverflow,
+    Transition, View,
+};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{
-    ControlShape, FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext,
+    ButtonSurface, ControlShape, FocusIndicatorStyle, HighlightAnchor, InteractionFeedback,
+    SurfaceHighlight, Theme, ThemeContext,
 };
 use crate::widgets::icon::{icon, IconSource};
 
@@ -96,6 +101,10 @@ struct ButtonThemeColors {
     // Semantic
     error: Color,
 
+    // Secondary variant (None = derived from accent)
+    secondary_bg: Option<Color>,
+    secondary_text: Option<Color>,
+
     // Ghost variant
     ghost_text: Color,
     ghost_hover_bg: Color,
@@ -122,6 +131,11 @@ struct ButtonThemeColors {
     border_width: f32,
     font_size: f32,
     gradient_strength: f32,
+
+    // Decorated (gel) surfaces per variant
+    primary_surface: Option<ButtonSurface>,
+    secondary_surface: Option<ButtonSurface>,
+    danger_surface: Option<ButtonSurface>,
 
     // Platform abstractions
     interaction_feedback: InteractionFeedback,
@@ -184,6 +198,8 @@ impl ButtonThemeColors {
             }),
             text_on_error: contrast_text(colors.error),
             error: colors.error,
+            secondary_bg: button.secondary_background,
+            secondary_text: button.secondary_text,
             ghost_text: button.ghost_text_color.unwrap_or(colors.text),
             ghost_hover_bg: button.ghost_hover_background.unwrap_or(colors.hover_overlay),
             ghost_border_color: button.ghost_border_color.unwrap_or(Color::TRANSPARENT),
@@ -201,6 +217,9 @@ impl ButtonThemeColors {
             border_width: button.border_width,
             font_size: button.font_size,
             gradient_strength: button.gradient_strength,
+            primary_surface: button.primary_surface.clone(),
+            secondary_surface: button.secondary_surface.clone(),
+            danger_surface: button.danger_surface.clone(),
 
             // Platform abstractions
             interaction_feedback: theme.interaction_feedback(),
@@ -490,29 +509,66 @@ impl Button {
         let font_size = self.font_size_override.unwrap_or(colors.font_size);
         let corner_radius = self.effective_corner_radius(&colors);
 
+        // Decorated (gel) surface for this variant, density-scaled. Disabled
+        // buttons always take the flat path — greyed-out gel reads as broken
+        // gel; flat grey reads as disabled.
+        let surface = if self.disabled {
+            None
+        } else {
+            match self.variant {
+                ButtonVariant::Primary => colors.primary_surface.as_ref(),
+                ButtonVariant::Secondary => colors.secondary_surface.as_ref(),
+                ButtonVariant::Danger => colors.danger_surface.as_ref(),
+                ButtonVariant::Ghost => None,
+            }
+            .map(|s| s.scaled(density))
+        };
+        let surface_stacks = surface.as_ref().map(SurfaceStacks::new);
+
         let mut style = Style::new()
             .height(height)
             .padding_edges(pad_v, pad_h, pad_v, pad_h)
-            .background(bg)
             .corner_radius(corner_radius)
-            .border(border_width, border_color)
             .center();
 
-        // Squircle support via material corner smoothing
-        if matches!(colors.control_shape, ControlShape::Squircle { .. }) {
-            style = style.with_material(Material::new().corner_smoothing(0.6));
-        }
+        if let (Some(surf), Some(stacks)) = (&surface, &surface_stacks) {
+            // Programmatic .hovered(true)/.pressed(true) render statically
+            // (goldens); live interaction animates the same deltas through
+            // the overrides below.
+            let static_brightness = if self.pressed {
+                surf.pressed_brightness
+            } else if self.hovered {
+                surf.hover_brightness
+            } else {
+                0.0
+            };
+            style = style
+                .inline_gradient(vertical_gradient(&surf.fill, static_brightness))
+                .box_shadow(stacks.static_stack(self.pressed, self.focused).to_vec());
+            if !surf.highlights.is_empty() {
+                // Clips the blurred highlights to the button shape —
+                // filter first, ancestor clip second.
+                style = style.overflow(Overflow::Hidden);
+            }
+        } else {
+            style = style.background(bg).border(border_width, border_color);
 
-        // Vertical gradient (KDE Breeze style)
-        if colors.gradient_strength > 0.0 && bg.a > 0.5 {
-            let s = colors.gradient_strength;
-            let top = Color::srgba(
-                (bg.r + s).min(1.0),
-                (bg.g + s).min(1.0),
-                (bg.b + s).min(1.0),
-                bg.a,
-            );
-            style = style.gradient(top, bg).gradient_angle_degrees(90.0);
+            // Squircle support via material corner smoothing
+            if matches!(colors.control_shape, ControlShape::Squircle { .. }) {
+                style = style.with_material(Material::new().corner_smoothing(0.6));
+            }
+
+            // Vertical gradient (KDE Breeze style)
+            if colors.gradient_strength > 0.0 && bg.a > 0.5 {
+                let s = colors.gradient_strength;
+                let top = Color::srgba(
+                    (bg.r + s).min(1.0),
+                    (bg.g + s).min(1.0),
+                    (bg.b + s).min(1.0),
+                    bg.a,
+                );
+                style = style.gradient(top, bg).gradient_angle_degrees(90.0);
+            }
         }
 
         // When icon is present, use row layout with gap
@@ -549,6 +605,9 @@ impl Button {
             if let Some(w) = font_weight {
                 label_view = label_view.text_weight(w);
             }
+            if let Some(ink) = surface.as_ref().and_then(|s| s.label) {
+                label_view = apply_label_ink(label_view, ink);
+            }
 
             View::new()
                 .style(style)
@@ -566,8 +625,19 @@ impl Button {
             if let Some(w) = font_weight {
                 v = v.text_weight(w);
             }
+            if let Some(ink) = surface.as_ref().and_then(|s| s.label) {
+                v = apply_label_ink(v, ink);
+            }
             v
         };
+
+        // Blurred highlight layers (gel shine/glow). The shine's z-index
+        // lifts it above the label; the glow stays beneath it.
+        if let Some(surf) = &surface {
+            for highlight in &surf.highlights {
+                view = view.child(highlight_view(highlight));
+            }
+        }
 
         #[cfg(feature = "a11y")]
         {
@@ -586,9 +656,29 @@ impl Button {
                 _ => colors.focus_color,
             };
 
-            // Interaction feedback: hover/pressed style overrides
-            let hover_override = StyleOverride::new().background(hover_bg);
-            let mut pressed_override = StyleOverride::new().background(pressed_bg);
+            // Interaction feedback: hover/pressed style overrides. Gel
+            // surfaces animate brightness on their gradient fill (plus an
+            // optional deepened pressed stack); flat buttons swap background.
+            let (hover_override, mut pressed_override) =
+                if let (Some(surf), Some(stacks)) = (&surface, &surface_stacks) {
+                    let mut hover = StyleOverride::new();
+                    if surf.hover_brightness != 0.0 {
+                        hover = hover.brightness(surf.hover_brightness);
+                    }
+                    let mut pressed = StyleOverride::new();
+                    if surf.pressed_brightness != 0.0 {
+                        pressed = pressed.brightness(surf.pressed_brightness);
+                    }
+                    if let Some(stack) = &stacks.pressed {
+                        pressed = pressed.box_shadow(stack.clone());
+                    }
+                    (hover, pressed)
+                } else {
+                    (
+                        StyleOverride::new().background(hover_bg),
+                        StyleOverride::new().background(pressed_bg),
+                    )
+                };
 
             match colors.interaction_feedback {
                 InteractionFeedback::Tint => {
@@ -604,14 +694,22 @@ impl Button {
                 }
             }
 
-            // Focus indicator style
-            let focused_override = match colors.focus_style {
-                FocusIndicatorStyle::Ring => StyleOverride::new()
-                    .outline(colors.focus_width, ring_color)
-                    .outline_offset(colors.focus_offset),
-                FocusIndicatorStyle::Underline => {
-                    // Underline is rendered as an absolute-positioned child in build_focus_ring()
-                    StyleOverride::new()
+            // Focus indicator style. A gel focus halo is the resting stack
+            // with the glow's alpha raised — the stacks share a length, so
+            // the halo fades in element-wise instead of popping.
+            let focused_override = if let Some(stack) =
+                surface_stacks.as_ref().and_then(|s| s.focused.as_ref())
+            {
+                StyleOverride::new().box_shadow(stack.clone())
+            } else {
+                match colors.focus_style {
+                    FocusIndicatorStyle::Ring => StyleOverride::new()
+                        .outline(colors.focus_width, ring_color)
+                        .outline_offset(colors.focus_offset),
+                    FocusIndicatorStyle::Underline => {
+                        // Underline is rendered as an absolute-positioned child in build_focus_ring()
+                        StyleOverride::new()
+                    }
                 }
             };
 
@@ -637,8 +735,13 @@ impl Button {
             }
         }
 
-        // Manual focus ring override (for programmatic .focused(true) without InteractionContext)
-        if self.focused && !self.disabled {
+        // Manual focus ring override (for programmatic .focused(true) without
+        // InteractionContext). A gel focus halo is already baked into the
+        // static shadow stack, so no ring child is added for it.
+        let focus_halo_active = surface_stacks
+            .as_ref()
+            .is_some_and(|s| s.focused.is_some());
+        if self.focused && !self.disabled && !focus_halo_active {
             view = view.child(self.build_focus_ring(&colors));
         }
 
@@ -708,18 +811,30 @@ impl Button {
                 (bg, colors.text_on_accent, Color::TRANSPARENT, 0.0)
             }
             ButtonVariant::Secondary => {
-                // Secondary uses accent color with alpha for hover/press states
-                let alpha_pressed = if colors.is_dark { 0.2 } else { 0.15 };
-                let alpha_hovered = if colors.is_dark { 0.12 } else { 0.08 };
-
-                let bg = if self.pressed {
-                    colors.accent.with_alpha(alpha_pressed)
-                } else if self.hovered {
-                    colors.accent.with_alpha(alpha_hovered)
+                let text = colors.secondary_text.unwrap_or(colors.accent);
+                let rest_bg = colors.secondary_bg.unwrap_or(Color::TRANSPARENT);
+                let bg = if rest_bg.a > 0.5 {
+                    // Opaque themed background: hover/press darken it in place.
+                    if self.pressed {
+                        brighten(rest_bg, -0.12)
+                    } else if self.hovered {
+                        brighten(rest_bg, -0.06)
+                    } else {
+                        rest_bg
+                    }
                 } else {
-                    Color::TRANSPARENT
+                    // Transparent/absent: accent tints, the outlined idiom.
+                    let alpha_pressed = if colors.is_dark { 0.2 } else { 0.15 };
+                    let alpha_hovered = if colors.is_dark { 0.12 } else { 0.08 };
+                    if self.pressed {
+                        colors.accent.with_alpha(alpha_pressed)
+                    } else if self.hovered {
+                        colors.accent.with_alpha(alpha_hovered)
+                    } else {
+                        rest_bg
+                    }
                 };
-                (bg, colors.accent, colors.accent, colors.border_width)
+                (bg, text, colors.accent, colors.border_width)
             }
             ButtonVariant::Ghost => {
                 let bg = if self.pressed {
@@ -774,12 +889,17 @@ impl Button {
         match self.variant {
             ButtonVariant::Primary => (colors.accent_hover, colors.accent_pressed),
             ButtonVariant::Secondary => {
-                let alpha_hovered = if colors.is_dark { 0.12 } else { 0.08 };
-                let alpha_pressed = if colors.is_dark { 0.2 } else { 0.15 };
-                (
-                    colors.accent.with_alpha(alpha_hovered),
-                    colors.accent.with_alpha(alpha_pressed),
-                )
+                let rest_bg = colors.secondary_bg.unwrap_or(Color::TRANSPARENT);
+                if rest_bg.a > 0.5 {
+                    (brighten(rest_bg, -0.06), brighten(rest_bg, -0.12))
+                } else {
+                    let alpha_hovered = if colors.is_dark { 0.12 } else { 0.08 };
+                    let alpha_pressed = if colors.is_dark { 0.2 } else { 0.15 };
+                    (
+                        colors.accent.with_alpha(alpha_hovered),
+                        colors.accent.with_alpha(alpha_pressed),
+                    )
+                }
             }
             ButtonVariant::Ghost => (colors.ghost_hover_bg, colors.press_overlay),
             ButtonVariant::Danger => {
@@ -805,6 +925,131 @@ impl Button {
             }
         }
     }
+}
+
+// =============================================================================
+// Gel Surface Helpers
+// =============================================================================
+
+/// The shadow stacks a gel surface renders with, precomputed so focus can
+/// animate: when a focus glow exists, the resting (and pressed) stacks carry
+/// a zero-alpha copy of it. Equal-length stacks let `StyleOverride::box_shadow`
+/// interpolate element-wise, so the halo fades in instead of swapping at the
+/// transition midpoint.
+struct SurfaceStacks {
+    resting: Vec<Shadow>,
+    pressed: Option<Vec<Shadow>>,
+    focused: Option<Vec<Shadow>>,
+}
+
+impl SurfaceStacks {
+    fn new(surface: &ButtonSurface) -> Self {
+        let focused = surface.focus_shadow.map(|glow| {
+            let mut stack = surface.shadows.clone();
+            stack.push(glow);
+            stack
+        });
+        let mut resting = surface.shadows.clone();
+        let mut pressed = surface.pressed_shadows.clone();
+        if let Some(glow) = surface.focus_shadow {
+            let hidden = Shadow {
+                color: glow.color.with_alpha(0.0),
+                ..glow
+            };
+            resting.push(hidden);
+            if let Some(stack) = pressed.as_mut() {
+                stack.push(hidden);
+            }
+        }
+        Self {
+            resting,
+            pressed,
+            focused,
+        }
+    }
+
+    /// The stack for a statically-rendered state (programmatic
+    /// `.pressed(true)` / `.focused(true)`, as golden tests use).
+    fn static_stack(&self, pressed: bool, focused: bool) -> &[Shadow] {
+        if pressed {
+            self.pressed.as_deref().unwrap_or(&self.resting)
+        } else if focused {
+            self.focused.as_deref().unwrap_or(&self.resting)
+        } else {
+            &self.resting
+        }
+    }
+}
+
+/// Builds a top→bottom multi-stop gradient from `(color, position)` stops,
+/// with a static brightness adjustment baked in. Live interaction animates
+/// brightness through `StyleOverride` instead; this handles programmatic
+/// hover/pressed rendering.
+fn vertical_gradient(stops: &[(Color, f32)], brightness: f32) -> GradientDefinition {
+    let mut gradient = Gradient::linear(90.0);
+    for &(color, position) in stops {
+        gradient = gradient.stop(brighten(color, brightness), position);
+    }
+    gradient.build()
+}
+
+/// Lightens (`adj > 0`) or darkens (`adj < 0`) a color toward white/black,
+/// preserving alpha — the static twin of `StyleOverride::brightness`.
+fn brighten(color: Color, adj: f32) -> Color {
+    if adj == 0.0 {
+        return color;
+    }
+    let target = if adj > 0.0 { 1.0 } else { 0.0 };
+    let t = adj.abs();
+    let mut color = color;
+    color.r += (target - color.r) * t;
+    color.g += (target - color.g) * t;
+    color.b += (target - color.b) * t;
+    color
+}
+
+/// Applies a gel surface's label ink (outline, blurred shadow, tracking).
+fn apply_label_ink(view: View, ink: crate::theme::SurfaceLabel) -> View {
+    let mut view = view;
+    if ink.letter_spacing != 0.0 {
+        view = view.letter_spacing(ink.letter_spacing);
+    }
+    if let Some((color, width)) = ink.outline {
+        view = view.text_outline(color, width);
+    }
+    if let Some((color, offset, blur)) = ink.shadow {
+        view = view.text_blur_shadow(color, offset, blur);
+    }
+    view
+}
+
+/// Builds one blurred highlight layer (shine/glow) as an absolutely
+/// positioned, non-interactive child. Left+right insets let the band track
+/// the button's content-driven width.
+fn highlight_view(highlight: &SurfaceHighlight) -> View {
+    let mut style = Style::new()
+        .absolute()
+        .left(highlight.inset_x)
+        .right(highlight.inset_x)
+        .height(highlight.height)
+        .corner_radii(highlight.corner_radii)
+        .inline_gradient(vertical_gradient(&highlight.fill, 0.0))
+        .pointer_events(false);
+    style = match highlight.anchor {
+        HighlightAnchor::Top(offset) => style.top(offset),
+        HighlightAnchor::Bottom(offset) => style.bottom(offset),
+    };
+    if highlight.blur > 0.0 {
+        style = style.filter(Filter::Blur(highlight.blur));
+    }
+    if highlight.above_label {
+        // Above the label text in z, so the blur washes the glyph tops.
+        style = style.z_index(2.0);
+    }
+    let view = View::new().style(style);
+    #[cfg(feature = "a11y")]
+    let view = view.a11y_hidden(true);
+    view
 }
 
 /// Converts the button builder into a View.
@@ -1017,5 +1262,196 @@ mod tests {
         // No icon means text is directly on the view, not as a child
         // (may have focus ring child if focused)
         assert!(view.child_views().is_empty());
+    }
+
+    // === Gel surface tests ===
+
+    /// A minimal two-highlight gel surface for tests.
+    fn gel_surface() -> ButtonSurface {
+        let shadow = |y: f32, inset: bool| Shadow {
+            offset: [0.0, y],
+            blur: 4.0,
+            spread: 1.0,
+            color: Color::srgba(0.0, 0.2, 0.6, 0.5),
+            inset,
+        };
+        ButtonSurface {
+            fill: vec![
+                (Color::srgba(0.0, 0.25, 0.7, 0.6), 0.0),
+                (Color::srgba(0.15, 0.6, 0.75, 0.6), 1.0),
+            ],
+            shadows: vec![shadow(2.0, false), shadow(1.5, true)],
+            highlights: vec![
+                SurfaceHighlight {
+                    inset_x: 8.0,
+                    height: 10.0,
+                    anchor: HighlightAnchor::Top(1.5),
+                    corner_radii: [36.0, 36.0, 9.0, 9.0],
+                    fill: vec![
+                        (Color::WHITE.with_alpha(0.9), 0.0),
+                        (Color::WHITE.with_alpha(0.3), 1.0),
+                    ],
+                    blur: 0.5,
+                    above_label: true,
+                },
+                SurfaceHighlight {
+                    inset_x: 11.0,
+                    height: 10.0,
+                    anchor: HighlightAnchor::Bottom(3.0),
+                    corner_radii: [14.0; 4],
+                    fill: vec![
+                        (Color::WHITE.with_alpha(0.2), 0.0),
+                        (Color::WHITE.with_alpha(0.5), 1.0),
+                    ],
+                    blur: 1.0,
+                    above_label: false,
+                },
+            ],
+            focus_shadow: Some(Shadow {
+                offset: [0.0, 0.0],
+                blur: 9.0,
+                spread: 0.0,
+                color: Color::srgba(0.2, 0.4, 0.9, 0.5),
+                inset: false,
+            }),
+            hover_brightness: 0.06,
+            pressed_brightness: -0.08,
+            pressed_shadows: Some(vec![shadow(2.5, false), shadow(2.5, true)]),
+            label: Some(crate::theme::SurfaceLabel {
+                outline: Some((Color::BLACK, 0.3)),
+                shadow: Some((Color::srgba(0.1, 0.3, 0.6, 0.5), [0.0, 3.0], 2.5)),
+                letter_spacing: 0.5,
+            }),
+        }
+    }
+
+    /// A DefaultTheme with the gel surface on the Primary variant.
+    fn gel_theme() -> crate::theme::DefaultTheme {
+        let mut theme = crate::theme::DefaultTheme::new();
+        theme.button.primary_surface = Some(gel_surface());
+        theme
+    }
+
+    #[test]
+    fn surface_stacks_pad_focus_glow_to_matching_length() {
+        let stacks = SurfaceStacks::new(&gel_surface());
+        // Resting and pressed stacks carry a hidden copy of the glow, so all
+        // three stacks share a length and focus animates element-wise.
+        assert_eq!(stacks.resting.len(), 3);
+        assert_eq!(stacks.pressed.as_ref().unwrap().len(), 3);
+        assert_eq!(stacks.focused.as_ref().unwrap().len(), 3);
+        assert_eq!(stacks.resting[2].color.a, 0.0);
+        assert_eq!(stacks.pressed.as_ref().unwrap()[2].color.a, 0.0);
+        assert!(stacks.focused.as_ref().unwrap()[2].color.a > 0.0);
+    }
+
+    #[test]
+    fn surface_stacks_without_focus_shadow_stay_unpadded() {
+        let mut surface = gel_surface();
+        surface.focus_shadow = None;
+        let stacks = SurfaceStacks::new(&surface);
+        assert_eq!(stacks.resting.len(), 2);
+        assert!(stacks.focused.is_none());
+    }
+
+    #[test]
+    fn surface_static_stack_prefers_pressed_over_focused() {
+        let stacks = SurfaceStacks::new(&gel_surface());
+        let pressed = stacks.static_stack(true, true);
+        assert_eq!(pressed[0].offset[1], 2.5);
+        let focused = stacks.static_stack(false, true);
+        assert!(focused[2].color.a > 0.0);
+        let resting = stacks.static_stack(false, false);
+        assert_eq!(resting[2].color.a, 0.0);
+    }
+
+    #[test]
+    fn brighten_preserves_alpha_and_direction() {
+        let base = Color::srgba(0.5, 0.5, 0.5, 0.6);
+        let lighter = brighten(base, 0.5);
+        let darker = brighten(base, -0.5);
+        assert!(lighter.r > base.r && lighter.g > base.g);
+        assert!(darker.r < base.r && darker.g < base.g);
+        assert_eq!(lighter.a, base.a);
+        assert_eq!(darker.a, base.a);
+        assert_eq!(brighten(base, 0.0), base);
+    }
+
+    #[test]
+    fn surface_scaled_multiplies_geometry_not_colors() {
+        let surface = gel_surface();
+        let scaled = surface.scaled(2.0);
+        assert_eq!(scaled.shadows[0].offset[1], 4.0);
+        assert_eq!(scaled.shadows[0].blur, 8.0);
+        assert_eq!(scaled.shadows[0].spread, 2.0);
+        assert_eq!(scaled.shadows[0].color, surface.shadows[0].color);
+        let highlight = &scaled.highlights[0];
+        assert_eq!(highlight.inset_x, 16.0);
+        assert_eq!(highlight.height, 20.0);
+        assert_eq!(highlight.anchor, HighlightAnchor::Top(3.0));
+        assert_eq!(highlight.corner_radii[0], 72.0);
+        assert_eq!(highlight.blur, 1.0);
+        assert_eq!(highlight.fill, surface.highlights[0].fill);
+        let ink = scaled.label.unwrap();
+        assert_eq!(ink.letter_spacing, 1.0);
+        assert_eq!(ink.outline.unwrap().1, 0.6);
+        assert_eq!(scaled.focus_shadow.unwrap().blur, 18.0);
+        // Identity scale is a plain clone.
+        assert_eq!(surface.scaled(1.0), surface);
+    }
+
+    #[test]
+    fn surfaced_button_gains_highlight_children() {
+        let theme = gel_theme();
+        let view = button("Gel").theme(&theme).build();
+        // Two highlights (shine + glow); label is text content, not a child.
+        assert_eq!(view.child_views().len(), 2);
+    }
+
+    #[test]
+    fn surface_only_applies_to_its_variant() {
+        let theme = gel_theme();
+        let secondary = button("Flat")
+            .variant(ButtonVariant::Secondary)
+            .theme(&theme)
+            .build();
+        assert!(secondary.child_views().is_empty());
+    }
+
+    #[test]
+    fn disabled_surfaced_button_takes_flat_path() {
+        let theme = gel_theme();
+        let view = button("Off").theme(&theme).disabled(true).build();
+        assert!(view.child_views().is_empty());
+    }
+
+    #[test]
+    fn focused_surfaced_button_uses_halo_not_ring_child() {
+        let theme = gel_theme();
+        // The halo lives in the shadow stack; no focus-ring child appears.
+        let view = button("Gel").theme(&theme).focused(true).build();
+        assert_eq!(view.child_views().len(), 2);
+
+        // Without a focus shadow, the manual ring child comes back.
+        let mut ringless = gel_theme();
+        ringless.button.primary_surface.as_mut().unwrap().focus_shadow = None;
+        let view = button("Gel").theme(&ringless).focused(true).build();
+        assert_eq!(view.child_views().len(), 3);
+    }
+
+    #[test]
+    fn surfaced_button_states_build() {
+        let theme = gel_theme();
+        for (hovered, pressed, focused) in
+            [(true, false, false), (false, true, false), (false, true, true)]
+        {
+            let view = button("Gel")
+                .theme(&theme)
+                .hovered(hovered)
+                .pressed(pressed)
+                .focused(focused)
+                .build();
+            let _ = view.id();
+        }
     }
 }

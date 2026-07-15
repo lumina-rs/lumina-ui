@@ -52,21 +52,25 @@
 //! };
 //! ```
 
+mod aqua;
 mod ember;
 mod frosted;
+mod glass;
 mod high_contrast;
 mod obsidian;
 mod solstice;
 
+pub use aqua::{AquaTheme, palette as aqua_palette};
 pub use ember::{EmberTheme, palette as ember_palette};
 pub use frosted::{FrostedTheme, palette as frosted_palette};
+pub use glass::{GlassTheme, palette as glass_palette};
 pub use high_contrast::{HighContrastTheme, palette as high_contrast_palette};
 pub use obsidian::{ObsidianTheme, palette as obsidian_palette};
 pub use solstice::{SolsticeTheme, palette as solstice_palette};
 
 use std::rc::Rc;
 
-use lumina::{Color, ColorScheme, Signal};
+use lumina::{Color, ColorScheme, Material, Shadow, Signal};
 
 // =============================================================================
 // Platform Font Detection
@@ -596,6 +600,152 @@ impl ThumbVisuals {
     }
 }
 
+// =============================================================================
+// Button Surfaces (gel)
+// =============================================================================
+
+/// Vertical anchor for a [`SurfaceHighlight`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HighlightAnchor {
+    /// Offset from the button's top edge, logical px.
+    Top(f32),
+    /// Offset from the button's bottom edge, logical px.
+    Bottom(f32),
+}
+
+/// A decorative blurred layer composited over a button's fill — the top
+/// shine or bottom glow of a gel button.
+///
+/// Highlights are blurred first, then clipped by the button's shape: a
+/// button with highlights renders with `Overflow::Hidden`, so the blurred
+/// gradient dissolves against the button edge instead of bleeding past it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SurfaceHighlight {
+    /// Horizontal inset from each side edge, logical px. The highlight's
+    /// width follows the button's content-driven width minus both insets.
+    pub inset_x: f32,
+    /// Band height, logical px.
+    pub height: f32,
+    /// Vertical position.
+    pub anchor: HighlightAnchor,
+    /// Corner radii `[top-left, top-right, bottom-right, bottom-left]` — raw
+    /// values; the engine's border-radius overlap rule scales down radii that
+    /// exceed the band, so oversized "capsule" radii are fine as written.
+    pub corner_radii: [f32; 4],
+    /// Vertical gradient stops `(color, position 0..=1)`, top → bottom.
+    pub fill: Vec<(Color, f32)>,
+    /// Gaussian blur radius, logical px. `0.0` renders the band sharp.
+    pub blur: f32,
+    /// Render above the button's label so the blur washes the glyph tops
+    /// (the classic gel shine). `false` renders beneath the label.
+    pub above_label: bool,
+}
+
+/// Label ink treatment for a [`ButtonSurface`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SurfaceLabel {
+    /// Outline color and width, logical px. The outline grows outward from
+    /// the glyph edge.
+    pub outline: Option<(Color, f32)>,
+    /// Blurred text shadow: color, `[x, y]` offset, blur radius.
+    pub shadow: Option<(Color, [f32; 2], f32)>,
+    /// Letter spacing, logical px.
+    pub letter_spacing: f32,
+}
+
+/// A complete decorated button surface — a gel button.
+///
+/// When a variant's surface is set on [`ButtonTheme`], the button builds a
+/// gradient-filled, shadow-stacked pill with blurred highlight layers instead
+/// of the flat color path. All geometry is in logical px, designed against the
+/// theme's button height; the widget applies density scaling.
+///
+/// Interaction states are expressed as deltas the engine can animate:
+/// brightness on hover/press (applied to the gradient fill), an optional
+/// pressed shadow stack, and a focus glow appended to the resting stack.
+///
+/// Surfaces are incompatible with [`ControlShape::Squircle`], which renders
+/// through an inline material — an inline material suppresses the style-level
+/// shadows and gradients a surface is made of. The widget skips corner
+/// smoothing when a surface is active.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ButtonSurface {
+    /// Vertical fill gradient stops `(color, position 0..=1)`, top → bottom.
+    /// Translucent stops are intentional — classic gel fills sit around 62%
+    /// alpha and pick up the surface behind them.
+    pub fill: Vec<(Color, f32)>,
+    /// Resting shadow stack in paint order; outer and inset shadows mix freely.
+    pub shadows: Vec<Shadow>,
+    /// Blurred decorative layers (shine, glow).
+    pub highlights: Vec<SurfaceHighlight>,
+    /// Glow shadow appended to the stack on keyboard focus. When set, this
+    /// halo *is* the focus indicator: the focus ring is not drawn.
+    pub focus_shadow: Option<Shadow>,
+    /// Brightness delta on hover (`0.0` = none, positive lightens).
+    pub hover_brightness: f32,
+    /// Brightness delta while pressed (typically negative — gel darkens).
+    pub pressed_brightness: f32,
+    /// Pressed-state shadow stack (e.g. a deepened inset crease). The same
+    /// length as `shadows` animates element-wise; a different length swaps at
+    /// the transition midpoint.
+    pub pressed_shadows: Option<Vec<Shadow>>,
+    /// Label ink treatment.
+    pub label: Option<SurfaceLabel>,
+}
+
+impl ButtonSurface {
+    /// Returns a copy with every geometric quantity — shadow offsets, blurs,
+    /// spreads, highlight boxes, label metrics — multiplied by `k`. Colors
+    /// and stop positions are untouched. The button widget uses this to apply
+    /// the theme's density scale, mirroring how flat buttons scale height and
+    /// padding.
+    pub(crate) fn scaled(&self, k: f32) -> Self {
+        if k == 1.0 {
+            return self.clone();
+        }
+        let scale_shadow = |s: &Shadow| Shadow {
+            offset: [s.offset[0] * k, s.offset[1] * k],
+            blur: s.blur * k,
+            spread: s.spread * k,
+            ..*s
+        };
+        Self {
+            fill: self.fill.clone(),
+            shadows: self.shadows.iter().map(scale_shadow).collect(),
+            highlights: self
+                .highlights
+                .iter()
+                .map(|h| SurfaceHighlight {
+                    inset_x: h.inset_x * k,
+                    height: h.height * k,
+                    anchor: match h.anchor {
+                        HighlightAnchor::Top(o) => HighlightAnchor::Top(o * k),
+                        HighlightAnchor::Bottom(o) => HighlightAnchor::Bottom(o * k),
+                    },
+                    corner_radii: h.corner_radii.map(|r| r * k),
+                    fill: h.fill.clone(),
+                    blur: h.blur * k,
+                    above_label: h.above_label,
+                })
+                .collect(),
+            focus_shadow: self.focus_shadow.as_ref().map(scale_shadow),
+            hover_brightness: self.hover_brightness,
+            pressed_brightness: self.pressed_brightness,
+            pressed_shadows: self
+                .pressed_shadows
+                .as_ref()
+                .map(|v| v.iter().map(scale_shadow).collect()),
+            label: self.label.map(|l| SurfaceLabel {
+                outline: l.outline.map(|(c, w)| (c, w * k)),
+                shadow: l.shadow.map(|(c, off, blur)| {
+                    (c, [off[0] * k, off[1] * k], blur * k)
+                }),
+                letter_spacing: l.letter_spacing * k,
+            }),
+        }
+    }
+}
+
 /// Theme colors for widget rendering.
 #[derive(Debug, Clone)]
 pub struct ThemeColors {
@@ -993,18 +1143,12 @@ impl ShadowPreset {
 
 /// Behavior when scrolling past content boundaries.
 ///
-/// macOS/iOS use rubber-band bounce, Android shows an edge glow,
-/// and Windows clamps to a hard stop.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ScrollOverscroll {
-    /// Rubber-band bounce (macOS/iOS).
-    Bounce,
-    /// Colored edge glow (Android).
-    Glow,
-    /// Hard stop — no overscroll (Windows).
-    #[default]
-    Clamp,
-}
+/// macOS/iOS use rubber-band bounce, Android shows an edge glow, and Windows
+/// clamps to a hard stop. This is the scroll-physics behavior enum, owned by
+/// Lumina as [`lumina::OverscrollMode`] (where the [`Scroller`](lumina::Scroller)
+/// primitive consumes it) and re-exported here under the theme's name so
+/// `Theme::scroll_overscroll` and the per-theme overrides read naturally.
+pub use lumina::OverscrollMode as ScrollOverscroll;
 
 /// Ordering of action buttons in dialogs and confirmation bars.
 ///
@@ -1215,6 +1359,12 @@ pub struct ButtonTheme {
     /// `0.0` = flat solid color (macOS, Material). Positive values lighten the
     /// top edge relative to the background color (KDE Breeze style ~0.03).
     pub gradient_strength: f32,
+    /// Decorated (gel) surface for the Primary variant. `None` = flat colors.
+    pub primary_surface: Option<ButtonSurface>,
+    /// Decorated (gel) surface for the Secondary variant. `None` = flat colors.
+    pub secondary_surface: Option<ButtonSurface>,
+    /// Decorated (gel) surface for the Danger variant. `None` = flat colors.
+    pub danger_surface: Option<ButtonSurface>,
 }
 
 impl Default for ButtonTheme {
@@ -1238,6 +1388,9 @@ impl Default for ButtonTheme {
             disabled_text: None,
             font_size: 14.0,
             gradient_strength: 0.0,
+            primary_surface: None,
+            secondary_surface: None,
+            danger_surface: None,
         }
     }
 }
@@ -1659,6 +1812,18 @@ pub struct PanelTheme {
     pub shadow_color: Option<Color>,
     /// Glass blur amount (0 = no blur).
     pub glass_blur: f32,
+    /// Optional surface material that fully describes the panel's appearance.
+    ///
+    /// When `Some`, the panel widget uses this material as its inline material
+    /// (e.g. [`Material::glass_regular_dark`] for liquid-glass vibrancy). Style-
+    /// level shadow, border, and background-synthesized backdrop blur are
+    /// silently dropped when an inline material is set (the renderer's
+    /// material auto-synthesis only runs when `inline_material` is `None`),
+    /// so the material is the *complete* surface description — borders,
+    /// shadows, displacement, specular highlights, and all.
+    ///
+    /// Leave as `None` for the default flat-blur / shadow synthesis path.
+    pub material: Option<Material>,
 }
 
 impl Default for PanelTheme {
@@ -1673,6 +1838,7 @@ impl Default for PanelTheme {
             shadow: 8.0,
             shadow_color: Some(Color::srgba(0.0, 0.0, 0.0, 0.1)),
             glass_blur: 0.0,
+            material: None,
         }
     }
 }
@@ -1745,8 +1911,31 @@ pub struct MenuTheme {
     pub shadow_color: Color,
     /// Menu background color (falls back to `ThemeColors::surface`).
     pub background: Option<Color>,
+    /// Optional multi-stop gradient rendered as the menu container's inline
+    /// gradient — e.g. Aqua's pinstripes via a px-period repeating gradient.
+    ///
+    /// Composes with the theme border and shadow (unlike [`Self::material`],
+    /// which takes over the whole surface treatment). Painted over
+    /// [`Self::background`], so an opaque gradient replaces it visually.
+    pub background_gradient: Option<lumina::GradientDefinition>,
     /// Menu border color (falls back to `ThemeColors::border`).
     pub border_color: Option<Color>,
+    /// Backdrop blur radius for the menu container (`0.0` = no blur).
+    ///
+    /// When non-zero, the menu container samples the layer behind it through a
+    /// Gaussian blur, producing a frosted-glass effect. The menu background
+    /// should be semi-transparent (alpha < 1.0) so the blur shows through.
+    /// Typical values: 16–32. Used by glass / vibrancy themes.
+    pub glass_blur: f32,
+    /// Optional surface material that fully describes the menu's appearance.
+    ///
+    /// When `Some`, the menu widget uses this material as its inline material
+    /// (e.g. [`Material::glass_regular_dark`] for liquid-glass vibrancy with
+    /// real lens displacement). Style-level shadow and border are dropped
+    /// when an inline material is set, so the material must encode them.
+    ///
+    /// Leave as `None` for the default flat-blur synthesis path.
+    pub material: Option<Material>,
 
     // Items
     /// Height of each menu item.
@@ -1814,7 +2003,10 @@ impl Default for MenuTheme {
             shadow: 12.0,
             shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.2),
             background: None,
+            background_gradient: None,
             border_color: None,
+            glass_blur: 0.0,
+            material: None,
 
             item_height: 28.0,
             item_padding: 12.0,
@@ -2603,6 +2795,36 @@ impl ButtonTheme {
             self.border_width,
             self.gradient_strength,
         );
+        for surface in [
+            &self.primary_surface,
+            &self.secondary_surface,
+            &self.danger_surface,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            surface.debug_validate();
+        }
+    }
+}
+
+impl ButtonSurface {
+    /// Checks surface geometry for NaN/Infinity/out-of-range in debug builds.
+    pub(crate) fn debug_validate(&self) {
+        debug_assert!(
+            self.fill.len() >= 2,
+            "ButtonSurface.fill needs at least 2 gradient stops, got {}",
+            self.fill.len()
+        );
+        for highlight in &self.highlights {
+            assert_positive!(highlight.height);
+            assert_non_negative!(highlight.inset_x, highlight.blur);
+            debug_assert!(
+                highlight.fill.len() >= 2,
+                "SurfaceHighlight.fill needs at least 2 gradient stops, got {}",
+                highlight.fill.len()
+            );
+        }
     }
 }
 
@@ -2736,6 +2958,7 @@ impl MenuTheme {
             self.separator_inset,
             self.separator_padding,
             self.section_padding_top,
+            self.glass_blur,
         );
     }
 }

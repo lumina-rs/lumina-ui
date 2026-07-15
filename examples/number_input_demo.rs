@@ -82,6 +82,7 @@ fn main() {
                     .range(-40.0, 120.0)
                     .step(0.5)
                     .precision(1)
+                    .scroll_to_step(true)
                     .theme(&*theme)
                     .build();
                 let temp_row = hstack([temp_label, temp_input])
@@ -96,6 +97,7 @@ fn main() {
                     .range(1.0, 99.0)
                     .step(1.0)
                     .precision(0)
+                    .scroll_to_step(true)
                     .theme(&*theme)
                     .build();
                 let qty_row = hstack([qty_label, qty_input])
@@ -110,6 +112,7 @@ fn main() {
                     .range(0.0, 100.0)
                     .step(5.0)
                     .precision(0)
+                    .scroll_to_step(true)
                     .theme(&*theme)
                     .build();
                 let pct_row = hstack([pct_label, pct_input])

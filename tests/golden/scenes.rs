@@ -487,6 +487,27 @@ pub fn toast_with_action() -> View {
     )
 }
 
+/// Dismissible toasts, including a message long enough to wrap.
+///
+/// Pins the two card behaviors a short single-line scene can't: the message
+/// wrapping inside the card's fixed width with the text block vertically
+/// centered (equal padding above and below — the wrapped-text measurement
+/// bug rendered it half a line low), and the ✕ affordance sitting inside the
+/// card at the type scale, centered against the full text block.
+pub fn toast_dismissible(dark: bool) -> View {
+    let long = "Connection lost — changes are not being saved";
+    let mut error = toast(long).variant(ToastVariant::Error).dismissible(true);
+    let mut undo = toast("Item deleted").action("Undo").dismissible(true);
+    if dark {
+        error = error.dark();
+        undo = undo.dark();
+    }
+    vstack([error.build(), undo.build()])
+        .gap(12.0)
+        .padding(16.0)
+        .build()
+}
+
 // =============================================================================
 // Tree View Scenes
 // =============================================================================
@@ -692,6 +713,38 @@ pub fn menu_dark() -> View {
                 .dark()
                 .build()
             )
+        )
+}
+
+/// The signature Aqua surface: a striped menu over the pinstripe wallpaper.
+/// The menu's height comes from its items, so its 4px bands are only possible
+/// because the theme's gradient declares its period in pixels — the
+/// motivating feature of px-period gradient tiling.
+pub fn menu_aqua() -> View {
+    use lumina_ui::theme::{aqua_palette, AquaTheme};
+    let aqua = AquaTheme::new();
+    ThemeContext::set_current(ThemeContext::new(aqua.clone(), AquaTheme::graphite()));
+
+    View::new()
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(aqua_palette::BACKGROUND),
+        )
+        .child(
+            center_in_frame(
+                menu(vec![
+                    menu_item("New File").shortcut("⌘N").into(),
+                    menu_item("Open...").shortcut("⌘O").into(),
+                    menu_separator(),
+                    menu_item("Save").shortcut("⌘S").into(),
+                    menu_item("Save As...").shortcut("⇧⌘S").into(),
+                ])
+                .selected(Some(3))
+                .theme(&aqua)
+                .build(),
+            ),
         )
 }
 
@@ -2358,9 +2411,183 @@ pub fn profiler_panel_selected() -> View {
 /// Centers a view in a frame with some padding.
 ///
 /// This provides consistent positioning for single-widget tests.
+// =============================================================================
+// Navigation Scenes
+// =============================================================================
+
+/// A `NavigationStack` rendering a pushed detail screen (header with a back
+/// affordance + title, over body content). Light theme.
+pub fn navigation_screen() -> View {
+    use lumina::ColorScheme;
+    use lumina_ui::theme::ThemeContext;
+    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Light));
+    navigation_scene()
+}
+
+/// The same navigation screen in the dark theme.
+pub fn navigation_screen_dark() -> View {
+    use lumina::ColorScheme;
+    use lumina_ui::theme::ThemeContext;
+    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Dark));
+    navigation_scene()
+}
+
+/// Builds a two-deep navigation stack and renders its top (detail) screen.
+/// Self-contained so the golden does not depend on the example crate.
+fn navigation_scene() -> View {
+    use lumina_ui::{NavPath, NavigationStack};
+
+    let nav = NavPath::new(0u32);
+    nav.push(1u32);
+
+    NavigationStack::new(&nav)
+        .destination(|route, _scope| {
+            let theme = ThemeContext::current_theme();
+            let colors = theme.colors();
+            let spacing = theme.spacing();
+
+            let header = hstack([
+                button("‹ Back").variant(ButtonVariant::Ghost).build(),
+                label(format!("Item {route}")).title().build(),
+            ])
+            .gap(spacing.sm)
+            .build();
+
+            let body = vstack([
+                label("Detail content for this screen.").build(),
+                button("Filters")
+                    .variant(ButtonVariant::Secondary)
+                    .build(),
+            ])
+            .gap(spacing.md)
+            .build();
+
+            vstack([header, lumina_ui::divider().build(), body])
+                .gap(spacing.md)
+                .padding(spacing.lg)
+                .build()
+                .with_style(move |s| s.background(colors.background))
+        })
+        .screen_label(|route| format!("Item {route}"))
+        .build()
+}
+
 fn center_in_frame(view: View) -> View {
     vstack([view])
         .center()
         .padding(32.0)
         .build()
+}
+
+// =============================================================================
+// Aqua Theme Scenes
+// =============================================================================
+
+/// Aqua gel buttons: primary (blue gel) and secondary (silver gel) across
+/// rest / hovered / pressed / focused, over the theme's window gray — the
+/// translucent gel body composites against it like the reference.
+pub fn aqua_buttons() -> View {
+    use lumina_ui::theme::{aqua_palette, AquaTheme};
+    let aqua = AquaTheme::new();
+    ThemeContext::set_current(ThemeContext::new(aqua.clone(), AquaTheme::graphite()));
+
+    let row = |variant: ButtonVariant| {
+        hstack([
+            button("Save").variant(variant).theme(&aqua).build(),
+            button("Save").variant(variant).hovered(true).theme(&aqua).build(),
+            button("Save").variant(variant).pressed(true).theme(&aqua).build(),
+            button("Save").variant(variant).focused(true).theme(&aqua).build(),
+        ])
+        .gap(16.0)
+        .build()
+    };
+
+    center_in_frame(
+        vstack([
+            row(ButtonVariant::Primary),
+            row(ButtonVariant::Secondary),
+            hstack([
+                button("Off")
+                    .variant(ButtonVariant::Primary)
+                    .disabled(true)
+                    .theme(&aqua)
+                    .build(),
+                button("Ghost").variant(ButtonVariant::Ghost).theme(&aqua).build(),
+                button("Delete").variant(ButtonVariant::Danger).theme(&aqua).build(),
+            ])
+            .gap(16.0)
+            .build(),
+        ])
+        .gap(20.0)
+        .build(),
+    )
+    .with_style(|s| s.background(aqua_palette::BACKGROUND))
+}
+
+/// The widget sweep over pinstripes: gel buttons alongside the flat-field
+/// widgets (inputs, form controls, tabs, progress) that share the aqua accent.
+/// The pinstripe declares its 8px period in pixels, so it renders 4px bands
+/// at any canvas size.
+pub fn aqua_widgets() -> View {
+    use lumina_ui::theme::{aqua_palette, AquaTheme};
+    use lumina_ui::widgets::{progress_bar, slider, toggle};
+    let aqua = AquaTheme::new();
+    ThemeContext::set_current(ThemeContext::new(aqua.clone(), AquaTheme::graphite()));
+
+    let text_state = TextFieldState::new("Aqua");
+    let slider_val = Signal::new(0.6f32);
+    let on = Signal::new(true);
+
+    center_in_frame(
+        vstack([
+            hstack([
+                button("Save").theme(&aqua).build(),
+                button("Cancel").variant(ButtonVariant::Secondary).theme(&aqua).build(),
+            ])
+            .gap(16.0)
+            .build(),
+            tabs_static(&["General", "Appearance", "Advanced"], 0).theme(&aqua).build(),
+            text_input(&text_state).theme(&aqua).placeholder("Type here...").build(),
+            hstack([
+                checkbox(true, "Checked").theme(&aqua).build(),
+                toggle(&on, "On").theme(&aqua).build(),
+            ])
+            .gap(16.0)
+            .build(),
+            slider(&slider_val).theme(&aqua).build(),
+            progress_bar(0.65).theme(&aqua).build(),
+        ])
+        .gap(14.0)
+        .build(),
+    )
+    .with_style(move |s| {
+        s.width_percent(100.0).height_percent(100.0).inline_gradient(
+            lumina::Gradient::linear(90.0)
+                .stop(aqua_palette::BACKGROUND, 0.0)
+                .stop(aqua_palette::BACKGROUND, 0.5)
+                .stop(Color::WHITE, 0.5)
+                .stop(Color::WHITE, 1.0)
+                .repeating()
+                .period_px(8.0)
+                .build(),
+        )
+    })
+}
+
+/// The Graphite appearance's primary gel, for the accent-family contrast.
+pub fn aqua_graphite_buttons() -> View {
+    use lumina_ui::theme::{aqua_palette, AquaTheme};
+    let graphite = AquaTheme::graphite();
+    ThemeContext::set_current(ThemeContext::new(graphite.clone(), AquaTheme::new()));
+
+    center_in_frame(
+        hstack([
+            button("Save").theme(&graphite).build(),
+            button("Save").pressed(true).theme(&graphite).build(),
+            button("Save").focused(true).theme(&graphite).build(),
+        ])
+        .gap(16.0)
+        .build(),
+    )
+    .with_style(|s| s.background(aqua_palette::BACKGROUND))
 }

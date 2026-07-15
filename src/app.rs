@@ -29,7 +29,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use web_time::Instant;
 
-use lumina::{ActivityState, Color, Dimension, Effect, Engine, EventResult, Key, Modifiers, Overflow, Renderer, Shortcut, ShortcutRegistry, Signal, Style, View, ViewTree};
+use lumina::{ActivityState, Color, Dimension, Effect, Engine, EventResult, Key, Modifiers, MotionPreference, Overflow, Renderer, Shortcut, ShortcutRegistry, Signal, Style, View, ViewTree};
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -195,6 +195,7 @@ pub struct AppBuilder {
     glyph_atlas_size: Option<u32>,
     glyph_atlas_max_size: Option<u32>,
     continuous_redraw: bool,
+    blend_space: lumina::BlendSpace,
 }
 
 /// A recurring callback scheduled by [`AppBuilder::on_interval`].
@@ -288,6 +289,7 @@ impl AppBuilder {
             glyph_atlas_size: None,
             glyph_atlas_max_size: None,
             continuous_redraw: false,
+            blend_space: lumina::BlendSpace::Srgb,
         }
     }
 
@@ -314,6 +316,22 @@ impl AppBuilder {
     /// Set whether the window is resizable. Defaults to `true`.
     pub fn resizable(mut self, resizable: bool) -> Self {
         self.resizable = Some(resizable);
+        self
+    }
+
+    /// Sets the color space alpha blending and compositing run in.
+    ///
+    /// lumina-ui apps default to [`BlendSpace::Srgb`](lumina::BlendSpace::Srgb):
+    /// gamma-encoded compositing, the space UI colors are designed in — it is
+    /// how native toolkits, browsers, and design tools blend, so theme values
+    /// render the way they were picked. Filter chains (blur) stay linear
+    /// underneath; this only affects blending and gradient interpolation.
+    ///
+    /// Pass [`BlendSpace::Linear`](lumina::BlendSpace::Linear) for physically
+    /// correct light mixing (lumina's engine default) — appropriate for
+    /// game-adjacent apps that composite widgets over linear-light scenes.
+    pub fn blend_space(mut self, space: lumina::BlendSpace) -> Self {
+        self.blend_space = space;
         self
     }
 
@@ -769,7 +787,7 @@ impl AppBuilder {
 
                     let mut state = state;
                     state.set_bounds(0.0, 0.0, c, v);
-                    state.tick(dt, c, v, 0.05);
+                    state.tick(dt);
                     scroll.set(state);
                 }
             }));
@@ -843,6 +861,7 @@ impl AppBuilder {
             intervals,
             glyph_atlas_size: self.glyph_atlas_size,
             glyph_atlas_max_size: self.glyph_atlas_max_size,
+            blend_space: self.blend_space,
             scrollable: self.scrollable,
             scroll_signal,
             scroll_content_height,
@@ -946,6 +965,9 @@ struct RunnerState {
     // Atlas config
     glyph_atlas_size: Option<u32>,
     glyph_atlas_max_size: Option<u32>,
+
+    // Compositing color space (see AppBuilder::blend_space)
+    blend_space: lumina::BlendSpace,
 
     // Idle frame suppression
     activity: ActivityState,
@@ -1082,13 +1104,24 @@ impl RunnerState {
             None => return,
         };
 
+        // Sync the ambient reduced-motion preference before the rebuild:
+        // presence exits snap (no ghost) under Reduce, and that capture
+        // happens inside set_root itself.
+        let motion = if crate::reduce_motion() {
+            MotionPreference::Reduce
+        } else {
+            MotionPreference::NoPreference
+        };
+
         if let Some(ref mut tree) = self.view_tree {
+            tree.set_motion_preference(motion);
             if let Err(e) = tree.set_root(view) {
                 eprintln!("Failed to set root: {e}");
             }
         } else {
             match ViewTree::new(view) {
                 Ok(mut tree) => {
+                    tree.set_motion_preference(motion);
                     tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
                     self.view_tree = Some(tree);
                 }
@@ -1122,6 +1155,35 @@ impl RunnerState {
 }
 
 impl RunnerState {
+    /// Whether this event is an Escape press that a currently-open overlay will
+    /// consume during dispatch — a blocking or focus-trapping layer either
+    /// dismisses itself on Escape or swallows the key.
+    ///
+    /// The runner checks this *before* `dispatch_event` (which mutates the
+    /// overlay set) so that, when an overlay takes the Escape, the app's own
+    /// Escape shortcut is skipped. Without this, a global "Escape to quit/back"
+    /// shortcut would also fire while the user only meant to close a sheet or
+    /// modal — the kind of ordering footgun an app author should never have to
+    /// know about.
+    fn escape_targets_overlay(&self, event: &WindowEvent) -> bool {
+        let is_escape_down = matches!(
+            event,
+            WindowEvent::KeyboardInput { event: ke, .. }
+                if ke.state == ElementState::Pressed
+                    && matches!(
+                        ke.physical_key,
+                        PhysicalKey::Code(code) if matches!(Key::from_winit(code), Some(Key::Escape))
+                    )
+        );
+        if !is_escape_down {
+            return false;
+        }
+        self.view_tree.as_ref().is_some_and(|tree| {
+            tree.overlays()
+                .any(|o| (o.blocks_pointer || o.traps_focus) && !o.is_closing)
+        })
+    }
+
     /// Completes initialization after the renderer is available.
     ///
     /// On desktop this runs synchronously in `resumed()`. On web it runs in
@@ -1242,6 +1304,7 @@ impl winit::application::ApplicationHandler for RunnerState {
         };
 
         let mut renderer_config = lumina::RendererConfig::default();
+        renderer_config.blend_space = self.blend_space;
         if let Some(size) = self.glyph_atlas_size {
             renderer_config.glyph_atlas_size = Some(size);
         }
@@ -1345,6 +1408,11 @@ impl winit::application::ApplicationHandler for RunnerState {
             f(&event);
         }
 
+        // Captured before dispatch (which mutates the overlay set): if an
+        // overlay will consume this Escape, the app's Escape shortcut is skipped
+        // below so it can't also fire.
+        let escape_targets_overlay = self.escape_targets_overlay(&event);
+
         if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
             renderer.dispatch_event(tree, &event);
 
@@ -1411,6 +1479,14 @@ impl winit::application::ApplicationHandler for RunnerState {
                         self.profiler_panel.toggle();
                         return;
                     }
+                    // An overlay just consumed this Escape during dispatch (it
+                    // closed itself or swallowed the key). Don't also run app
+                    // shortcuts — closing a sheet/modal must not trigger a
+                    // global Escape-to-quit/back.
+                    if escape_targets_overlay {
+                        return;
+                    }
+
                     let ctrl = self.modifiers.control_key();
                     let shift = self.modifiers.shift_key();
                     let alt = self.modifiers.alt_key();
@@ -1546,6 +1622,11 @@ impl winit::application::ApplicationHandler for RunnerState {
                 #[cfg(feature = "profiler")]
                 let tick_start = Instant::now();
 
+                // Simulated time consumed by this frame's tick loop — the
+                // presence pipeline ticks by the same amount, but only after
+                // layout (bounds must be final when it reconciles).
+                let mut presence_dt = 0.0_f32;
+
                 if let (Some(renderer), Some(tree)) =
                     (&mut self.renderer, &mut self.view_tree)
                 {
@@ -1560,6 +1641,8 @@ impl winit::application::ApplicationHandler for RunnerState {
                         animations_active |= self.engine
                             .tick_animations(renderer.interaction_state_mut());
                         animations_active |= tree.update_overlay_animations(dt);
+                        animations_active |= tree.update_screen_transition(dt);
+                        presence_dt += dt;
                         for f in &mut self.tick_fns {
                             f(dt);
                         }
@@ -1621,6 +1704,15 @@ impl winit::application::ApplicationHandler for RunnerState {
                     eprintln!("Layout error: {e}");
                 }
 
+                // Per-view presence (enter springs, exit ghosts, FLIP) ticks
+                // AFTER layout: reconciliation reads final bounds, and ghosts
+                // must tick after reconcile — the engine method handles the
+                // internal ordering and the overlay trees. Its return keeps
+                // the loop awake until the last ghost expires.
+                self.animations_active |= renderer
+                    .interaction_state_mut()
+                    .update_presence_animations(tree, presence_dt);
+
                 // Overlays inserted by the resolver (e.g. a context menu opened
                 // by right-click) start with `animation_progress = 0.0` and only
                 // tick once `update_overlay_animations` runs at the top of the
@@ -1629,6 +1721,18 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // external input event arrived. Re-checking after layout picks
                 // up these freshly-inserted overlays.
                 if tree.has_pending_overlay_animation() {
+                    self.animations_active = true;
+                }
+
+                // A screen transition is installed by the resolver during the
+                // layout above — after this frame's tick loop already ran — so a
+                // freshly-begun one sits at progress 0 until ticked. Force the
+                // next frame to start its spring; a running transition then keeps
+                // requesting frames through the tick loop until it settles.
+                if tree
+                    .screen_transition()
+                    .is_some_and(|st| !st.is_completed())
+                {
                     self.animations_active = true;
                 }
 
@@ -1712,6 +1816,9 @@ impl winit::application::ApplicationHandler for RunnerState {
                         // Update text hit-test cache for click-to-position
                         let hit_caches = renderer.text_hit_caches().clone();
                         crate::set_text_hit_cache(hit_caches);
+
+                        // Publish keyboard-occlusion insets to build closures
+                        crate::set_safe_area_insets(renderer.safe_area_insets());
 
                         // Track IME state for cursor blink scheduling
                         self.ime_active = output.ime_allowed;
@@ -1890,7 +1997,7 @@ fn wrap_in_scroll_container(
 
             let mut state = scroll_signal.get();
             state.set_bounds(0.0, 0.0, content_height, viewport_height);
-            state.apply_delta(-event.delta_y, event.precise, event.phase);
+            state.apply_event_vertical(event);
             scroll_signal.set(state);
             EventResult::Consume
         })

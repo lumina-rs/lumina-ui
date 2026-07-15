@@ -143,9 +143,11 @@ fn thumb_override(idle: &ThumbVisuals, target: &ThumbVisuals) -> StyleOverride {
         .background(target_bg)
         .border_width(target.border_width)
         .border_color(target.border_color)
-        .shadow_softness(target.shadow_softness)
-        .shadow_color(target.shadow_color)
-        .shadow_offset(target.shadow_offset);
+        .shadow(
+            target.shadow_softness,
+            target.shadow_color,
+            target.shadow_offset,
+        );
 
     // Size change via scale transform
     if (target.size - idle.size).abs() > f32::EPSILON && idle.size > 0.0 {

@@ -13,10 +13,12 @@
 //!     .build();
 //! ```
 
+use std::rc::Rc;
+
 use lumina::{AlignItems, Color, CursorStyle, JustifyContent, Position, Style, StyleOverride, Transition, View};
 
 #[cfg(feature = "a11y")]
-use lumina::Role;
+use lumina::{Live, Role};
 
 use crate::icons::WidgetIcons;
 use crate::theme::{ControlPlacement, IconButtonMetrics, Theme, ThemeContext};
@@ -27,9 +29,10 @@ use crate::widgets::icon::{icon, IconSource};
 // =============================================================================
 
 /// Visual variant for toast notifications.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ToastVariant {
     /// Neutral/informational toast.
+    #[default]
     Info,
     /// Success confirmation toast.
     Success,
@@ -37,12 +40,6 @@ pub enum ToastVariant {
     Warning,
     /// Error/failure toast.
     Error,
-}
-
-impl Default for ToastVariant {
-    fn default() -> Self {
-        Self::Info
-    }
 }
 
 // =============================================================================
@@ -143,7 +140,7 @@ impl ToastThemeColors {
 /// and call `.build()` to produce the `View`.
 pub struct Toast {
     message: String,
-    variant: ToastVariant,
+    pub(crate) variant: ToastVariant,
     action_label: Option<String>,
     on_action: Option<Box<dyn Fn() + 'static>>,
     dismissible: bool,
@@ -151,6 +148,26 @@ pub struct Toast {
     colors: Option<ToastThemeColors>,
     icon: Option<IconSource>,
     widget_icons: Option<WidgetIcons>,
+}
+
+/// Everything [`Toast::assemble`] needs to lay out one card, independent of
+/// whether the builder was consumed ([`Toast::build`]) or borrowed for a
+/// repeatable per-frame build ([`Toast::build_hosted`]).
+struct CardSpec {
+    colors: ToastThemeColors,
+    message: String,
+    variant: ToastVariant,
+    icon: Option<IconSource>,
+    widget_icons: Option<WidgetIcons>,
+    action_label: Option<String>,
+    on_action: Option<Box<dyn Fn() + 'static>>,
+    dismissible: bool,
+    on_dismiss: Option<Box<dyn Fn() + 'static>>,
+    /// Stable key prefix for the card's interactive children (`{prefix}-action`,
+    /// `{prefix}-dismiss`). Hosted cards set this to the toast's id key so
+    /// pointer state survives the resolver's per-frame overlay rebuilds;
+    /// standalone cards leave it `None` and rely on auto-keys.
+    key_prefix: Option<String>,
 }
 
 impl Toast {
@@ -239,16 +256,93 @@ impl Toast {
         let colors = self.colors.take().unwrap_or_else(||
             ToastThemeColors::from_theme(&*ThemeContext::current_theme())
         );
-        let tc = &colors;
+        Self::assemble(CardSpec {
+            colors,
+            message: self.message,
+            variant: self.variant,
+            icon: self.icon,
+            widget_icons: self.widget_icons,
+            action_label: self.action_label,
+            on_action: self.on_action,
+            dismissible: self.dismissible,
+            on_dismiss: self.on_dismiss,
+            key_prefix: None,
+        })
+    }
 
-        let accent = match self.variant {
+    /// Builds the card for a [`ToastHost`](crate::widgets::ToastHost), chaining
+    /// the host's dismissal into the interactive affordances:
+    ///
+    /// - the ✕ button dismisses through the host *first*, then fires the
+    ///   user's `.on_dismiss`;
+    /// - the action button fires the user's `.on_action`, then dismisses (an
+    ///   acted-on toast is done).
+    ///
+    /// Unlike [`build`](Self::build), this borrows the toast so the overlay
+    /// resolver can rebuild the card every frame. `force_dismissible` renders
+    /// the ✕ even when the builder didn't ask for it (sticky toasts must
+    /// always be dismissible).
+    pub(crate) fn build_hosted(
+        toast: &Rc<Self>,
+        on_leave: Rc<dyn Fn()>,
+        force_dismissible: bool,
+        key_prefix: &str,
+    ) -> View {
+        let colors = toast
+            .colors
+            .clone()
+            .unwrap_or_else(|| ToastThemeColors::from_theme(&*ThemeContext::current_theme()));
+
+        let on_action: Option<Box<dyn Fn() + 'static>> = toast.action_label.as_ref().map(|_| {
+            let toast = Rc::clone(toast);
+            let leave = Rc::clone(&on_leave);
+            Box::new(move || {
+                if let Some(action) = &toast.on_action {
+                    action();
+                }
+                leave();
+            }) as Box<dyn Fn() + 'static>
+        });
+
+        let dismissible = toast.dismissible || force_dismissible;
+        let on_dismiss: Option<Box<dyn Fn() + 'static>> = dismissible.then(|| {
+            let toast = Rc::clone(toast);
+            let leave = Rc::clone(&on_leave);
+            Box::new(move || {
+                leave();
+                if let Some(dismiss) = &toast.on_dismiss {
+                    dismiss();
+                }
+            }) as Box<dyn Fn() + 'static>
+        });
+
+        Self::assemble(CardSpec {
+            colors,
+            message: toast.message.clone(),
+            variant: toast.variant,
+            icon: toast.icon.clone(),
+            widget_icons: toast.widget_icons,
+            action_label: toast.action_label.clone(),
+            on_action,
+            dismissible,
+            on_dismiss,
+            key_prefix: Some(key_prefix.to_string()),
+        })
+    }
+
+    /// Lays out one toast card from a [`CardSpec`] — the shared back half of
+    /// [`build`](Self::build) and [`build_hosted`](Self::build_hosted).
+    fn assemble(spec: CardSpec) -> View {
+        let tc = &spec.colors;
+
+        let accent = match spec.variant {
             ToastVariant::Info => tc.info_accent,
             ToastVariant::Success => tc.success_accent,
             ToastVariant::Warning => tc.warning_accent,
             ToastVariant::Error => tc.error_accent,
         };
 
-        let background = match self.variant {
+        let background = match spec.variant {
             ToastVariant::Info => tc
                 .info_background
                 .unwrap_or_else(|| tc.background.lerp(tc.info_accent, 0.08)),
@@ -273,19 +367,23 @@ impl Toast {
                 .pointer_events(false),
         );
 
-        // Message text (decorative — pass pointer to toast container)
+        // Message text (decorative — pass pointer to toast container).
+        // Wraps within the card's fixed width; without this a long message
+        // keeps its single-line intrinsic width and shoves the action/dismiss
+        // affordances out past the card edge.
         let message_view = View::new()
-            .text(&self.message)
+            .text(&spec.message)
             .font_size(tc.font_size)
             .line_height(tc.font_size * 1.5)
             .font_family(&tc.font_family)
             .text_color(tc.text)
+            .text_wrap(None)
             .style(Style::new().flex_grow(1.0).pointer_events(false));
 
         let mut children = vec![accent_bar];
 
         // Optional icon (between accent bar and message)
-        if let Some(icon_source) = self.icon {
+        if let Some(icon_source) = spec.icon {
             let icon_view = icon(icon_source)
                 .size(tc.font_size + 2.0)
                 .color(accent)
@@ -297,9 +395,7 @@ impl Toast {
         children.push(message_view);
 
         // Optional action button
-        if self.action_label.is_some() {
-            let action_label = self.action_label.as_ref().unwrap();
-
+        if let Some(action_label) = &spec.action_label {
             // Derive hover color: slightly transparent version of accent
             let hover_bg = Color::srgba(accent.r, accent.g, accent.b, 0.12);
 
@@ -322,6 +418,10 @@ impl Toast {
                 .focusable(true)
                 .tab_index(0);
 
+            if let Some(prefix) = &spec.key_prefix {
+                action_view = action_view.key(format!("{prefix}-action"));
+            }
+
             #[cfg(feature = "a11y")]
             {
                 action_view = action_view
@@ -329,7 +429,7 @@ impl Toast {
                     .label(action_label);
             }
 
-            if let Some(handler) = self.on_action {
+            if let Some(handler) = spec.on_action {
                 action_view = action_view.on_click(handler);
             }
 
@@ -337,7 +437,7 @@ impl Toast {
         }
 
         // Dismiss button (X)
-        if self.dismissible {
+        if spec.dismissible {
             let ib = &tc.icon_button;
             let dismiss_hover = Color::srgba(tc.text.r, tc.text.g, tc.text.b, ib.hover_opacity);
             let placement = tc.dismiss_placement;
@@ -362,14 +462,17 @@ impl Toast {
                 };
             }
 
-            let dismiss_source = if let Some(icons) = self.widget_icons {
+            let dismiss_source = if let Some(icons) = spec.widget_icons {
                 IconSource::Texture(icons.close)
             } else {
                 IconSource::glyph('\u{2715}') // ✕ fallback
             };
+            // Sized to the card's own type scale rather than the generic
+            // icon-button glyph size (11px reads lost beside the toast's
+            // body text and full-strength action label).
             let dismiss_icon = icon(dismiss_source)
-                .size(ib.glyph_size)
-                .color(tc.text.with_alpha(0.4))
+                .size(tc.font_size)
+                .color(tc.text.with_alpha(0.55))
                 .build()
                 .with_style(|s| s.pointer_events(false));
 
@@ -385,6 +488,10 @@ impl Toast {
                 .focusable(true)
                 .tab_index(0);
 
+            if let Some(prefix) = &spec.key_prefix {
+                dismiss_view = dismiss_view.key(format!("{prefix}-dismiss"));
+            }
+
             #[cfg(feature = "a11y")]
             {
                 dismiss_view = dismiss_view
@@ -392,7 +499,7 @@ impl Toast {
                     .label("Dismiss");
             }
 
-            if let Some(handler) = self.on_dismiss {
+            if let Some(handler) = spec.on_dismiss {
                 dismiss_view = dismiss_view.on_click(handler);
             }
 
@@ -421,7 +528,13 @@ impl Toast {
             .style(toast_style)
             .children(children)
             .role(Role::Alert)
-            .label(&self.message);
+            .label(&spec.message)
+            // Announce arrivals without stealing focus: polite for status
+            // updates, assertive for errors the user must hear immediately.
+            .live(match spec.variant {
+                ToastVariant::Error => Live::Assertive,
+                _ => Live::Polite,
+            });
 
         #[cfg(not(feature = "a11y"))]
         let container = View::new()
@@ -568,5 +681,127 @@ mod tests {
         let view = toast("Info").build();
         // Should have 2 children: accent_bar, message
         assert_eq!(view.child_views().len(), 2);
+    }
+
+    // =========================================================================
+    // build_hosted: the host's dismiss chained around the user's callbacks
+    // =========================================================================
+
+    mod hosted {
+        use super::*;
+        use std::cell::RefCell;
+        use lumina::layout::TextMeasurer;
+        use lumina::{InteractionContext, PointerEvent, PointerEventKind, ViewTree};
+
+        struct MockMeasurer;
+        impl TextMeasurer for MockMeasurer {
+            fn measure_text(
+                &mut self,
+                text: &str,
+                font_size: f32,
+                line_height: f32,
+                _max_width: Option<f32>,
+                _font_weight: Option<u16>,
+                _font_family: Option<&str>,
+            ) -> (f32, f32) {
+                (text.len() as f32 * font_size * 0.6, line_height)
+            }
+        }
+
+        /// Shared call-order log the wrapped callbacks append to.
+        type CallLog = Rc<RefCell<Vec<&'static str>>>;
+
+        fn log_entry(log: &CallLog, entry: &'static str) -> impl Fn() + 'static {
+            let log = Rc::clone(log);
+            move || log.borrow_mut().push(entry)
+        }
+
+        /// Lays out a hosted card and clicks the center of the child keyed
+        /// `key` through real event dispatch (Down + Up).
+        fn click_key(card: lumina::View, key: &str) {
+            let mut tree = ViewTree::new(card).expect("tree");
+            let mut measurer = MockMeasurer;
+            tree.compute_layout_with_text(600.0, 200.0, &mut measurer)
+                .expect("layout");
+            let id = tree
+                .find_view_by_key(key)
+                .unwrap_or_else(|| panic!("no view keyed {key:?}"));
+            let bounds = tree.get_bounds(id).expect("bounds");
+            let (cx, cy) = (
+                bounds.x + bounds.width / 2.0,
+                bounds.y + bounds.height / 2.0,
+            );
+            let mut state = InteractionContext::new();
+            tree.handle_pointer_event(&mut state, PointerEvent::new(cx, cy), PointerEventKind::Down);
+            tree.handle_pointer_event(&mut state, PointerEvent::new(cx, cy), PointerEventKind::Up);
+        }
+
+        #[test]
+        fn action_fires_user_callback_then_dismisses() {
+            let log: CallLog = Rc::new(RefCell::new(Vec::new()));
+            let t = Rc::new(
+                toast("Deleted")
+                    .action("Undo")
+                    .on_action(log_entry(&log, "user-action")),
+            );
+            let card = Toast::build_hosted(&t, Rc::new(log_entry(&log, "host-dismiss")), false, "t");
+
+            click_key(card, "t-action");
+
+            assert_eq!(
+                *log.borrow(),
+                vec!["user-action", "host-dismiss"],
+                "action fires the user's callback, then dismisses through the host"
+            );
+        }
+
+        #[test]
+        fn dismiss_button_leaves_through_the_host_before_the_user_callback() {
+            let log: CallLog = Rc::new(RefCell::new(Vec::new()));
+            let t = Rc::new(toast("Saved").on_dismiss(log_entry(&log, "user-dismiss")));
+            let card = Toast::build_hosted(&t, Rc::new(log_entry(&log, "host-dismiss")), false, "t");
+
+            click_key(card, "t-dismiss");
+
+            assert_eq!(
+                *log.borrow(),
+                vec!["host-dismiss", "user-dismiss"],
+                "✕ dismisses through the host first, then fires the user's on_dismiss"
+            );
+        }
+
+        #[test]
+        fn force_dismissible_renders_the_dismiss_button() {
+            // A sticky toast whose builder never asked for ✕ still gets one,
+            // and it dismisses through the host (no user callback to fire).
+            let log: CallLog = Rc::new(RefCell::new(Vec::new()));
+            let t = Rc::new(toast("Pinned"));
+            let card = Toast::build_hosted(&t, Rc::new(log_entry(&log, "host-dismiss")), true, "t");
+
+            click_key(card, "t-dismiss");
+
+            assert_eq!(*log.borrow(), vec!["host-dismiss"]);
+        }
+
+        #[test]
+        fn hosted_card_builds_repeatedly_from_the_same_toast() {
+            // The resolver rebuilds the card every frame from the shared Rc.
+            let t = Rc::new(toast("Frame").action("Undo").on_action(|| {}));
+            let leave: Rc<dyn Fn()> = Rc::new(|| {});
+            let first = Toast::build_hosted(&t, Rc::clone(&leave), false, "t");
+            let second = Toast::build_hosted(&t, leave, false, "t");
+            assert_eq!(first.child_views().len(), second.child_views().len());
+        }
+
+        #[test]
+        fn action_without_user_callback_still_dismisses() {
+            let log: CallLog = Rc::new(RefCell::new(Vec::new()));
+            let t = Rc::new(toast("Done").action("OK"));
+            let card = Toast::build_hosted(&t, Rc::new(log_entry(&log, "host-dismiss")), false, "t");
+
+            click_key(card, "t-action");
+
+            assert_eq!(*log.borrow(), vec!["host-dismiss"]);
+        }
     }
 }

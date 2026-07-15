@@ -2,6 +2,13 @@
 
 Exact specifications for the lumina-ui theme system, matching the code in `src/theme/`.
 
+> **Note — two theming systems, one gap.** This `Theme` trait (Rust, per-widget) is
+> *not* the same as lumina's plaintext TOML theme format (`lumina/src/tools/style_format.rs`,
+> per-`Style`). They're currently unconnected, and the TOML side can't express rich glass
+> optics (bevel/specular/vibrancy/tint) because those live only on `Material`, not `Style`.
+> The framing and the options for bridging them ("shareable liquid glass in a file") are in
+> `lumina/docs/implementation_plans/THEME_SERIALIZATION_PLAN.md`.
+
 ---
 
 ## Theme Trait
@@ -208,6 +215,20 @@ Color fields (`Option<Color>`, `None` = auto-derive from `ThemeColors`):
 `primary_background`, `primary_hover`, `primary_pressed`, `primary_text`,
 `secondary_background`, `secondary_text`, `ghost_hover_background`,
 `disabled_background`, `disabled_text`
+
+**Gel surfaces** (`Option<ButtonSurface>`, `None` = flat colors):
+`primary_surface`, `secondary_surface`. A `ButtonSurface` is a complete
+decorated button — multi-stop gradient fill, stacked box-shadows, blurred
+`SurfaceHighlight` layers (shine/glow) clipped by the button shape, a focus
+halo appended to the shadow stack (replacing the focus ring), hover/pressed
+brightness deltas, and `SurfaceLabel` ink (outline, blurred shadow,
+tracking). Geometry is logical px designed against the theme's button height;
+the widget density-scales it. `AquaTheme` is the reference consumer — its
+values derive from lumina's gel parity fixture (see `docs/completed/AQUA_THEME_PLAN.md`).
+Surfaces are incompatible with `ControlShape::Squircle` (an inline material
+suppresses the style-level shadows and gradients a surface is made of);
+corner smoothing is skipped when a surface is active. Disabled buttons always
+render the flat path.
 
 ### TextInputTheme
 

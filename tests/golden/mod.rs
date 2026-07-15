@@ -101,8 +101,12 @@ impl WidgetTestHarness {
         height: u32,
         golden_dir: impl AsRef<Path>,
     ) -> Result<Self, WidgetTestError> {
+        // Rgba8Unorm (not -Srgb) selects gamma-sRGB compositing via
+        // BlendSpace::of_format — the lumina-ui app runner's default blend
+        // space, so goldens match what apps render.
         let config = HeadlessConfig::new(width, height)
             .with_text()
+            .format(wgpu::TextureFormat::Rgba8Unorm)
             .force_software(should_force_software());
 
         let mut context = HeadlessContext::new(config).await?;
@@ -215,7 +219,7 @@ pub struct SmokeTestResult {
 }
 
 /// Returns the default golden images directory.
-fn golden_dir() -> PathBuf {
+pub fn golden_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("golden")
 }
 
@@ -232,14 +236,14 @@ fn clear_color() -> wgpu::Color {
 /// Returns true if golden images should be updated instead of compared.
 ///
 /// Set `GOLDEN_UPDATE=1` environment variable to update golden images.
-fn should_update_golden() -> bool {
+pub fn should_update_golden() -> bool {
     env::var("GOLDEN_UPDATE").map(|v| v == "1" || v.to_lowercase() == "true").unwrap_or(false)
 }
 
 /// Returns true if we should force software rendering (for CI).
 ///
 /// Set `LIBGL_ALWAYS_SOFTWARE=1` or `GOLDEN_SOFTWARE=1` for software rendering.
-fn should_force_software() -> bool {
+pub fn should_force_software() -> bool {
     env::var("LIBGL_ALWAYS_SOFTWARE").is_ok()
         || env::var("GOLDEN_SOFTWARE").map(|v| v == "1").unwrap_or(false)
 }

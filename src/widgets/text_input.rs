@@ -25,8 +25,8 @@ use std::rc::Rc;
 use web_time::Instant;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, ImeEvent, JustifyContent, KeyEvent,
-    PointerEvent, Signal, Style, StyleOverride, Transition, View,
+    AlignItems, Color, CursorStyle, EventResult, ImeAction, ImeContentType, ImeEvent,
+    JustifyContent, KeyEvent, PointerEvent, Signal, Style, StyleOverride, Transition, View,
 };
 
 #[cfg(feature = "a11y")]
@@ -335,6 +335,7 @@ pub struct TextInput {
     leading_icon: Option<IconSource>,
     trailing_icon: Option<IconSource>,
     on_trailing_icon: Option<Rc<dyn Fn() + 'static>>,
+    content_type: Option<ImeContentType>,
 }
 
 impl TextInput {
@@ -355,6 +356,7 @@ impl TextInput {
             leading_icon: None,
             trailing_icon: None,
             on_trailing_icon: None,
+            content_type: None,
         }
     }
 
@@ -367,6 +369,30 @@ impl TextInput {
     /// Sets placeholder text shown when the field is empty.
     pub fn placeholder(mut self, text: impl Into<String>) -> Self {
         self.placeholder = text.into();
+        self
+    }
+
+    /// Declares what the field holds, for platform text input.
+    ///
+    /// Drives the on-screen keyboard layout (numeric, email, …), assistive
+    /// typing (autocorrect, autocapitalize), the enter key's label, and
+    /// password isolation (a `Password` field's text never reaches platform
+    /// text services).
+    ///
+    /// Defaults to free-form text; when [`on_submit`](Self::on_submit) is
+    /// set and no explicit enter action is declared, the keyboard shows
+    /// "Done".
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// use lumina::{ImeContentKind, ImeContentType};
+    ///
+    /// text_input(&email)
+    ///     .content_type(ImeContentType::new(ImeContentKind::Email))
+    /// ```
+    pub fn content_type(mut self, content_type: ImeContentType) -> Self {
+        self.content_type = Some(content_type);
         self
     }
 
@@ -877,6 +903,15 @@ impl TextInput {
                     EventResult::Consume
                 }
             });
+
+            // Declare content for platform text input. Enter submits here,
+            // so advertise "Done" on keyboards unless the caller chose an
+            // explicit action.
+            let mut content_type = self.content_type.unwrap_or_default();
+            if content_type.action == ImeAction::None && on_submit.is_some() {
+                content_type = content_type.with_action(ImeAction::Done);
+            }
+            input_view = input_view.ime_content(content_type);
 
             // Click to position cursor using text hit-test cache
             let text_key = format!("{}-text", key);

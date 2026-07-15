@@ -89,6 +89,12 @@ pub struct ScrollViewBuilder {
     /// parent space instead of a fixed pixel height. The scroll view must be
     /// inside a flex container for this to take effect.
     fill: bool,
+    /// When true, the compositor renders scroll content to an offscreen texture
+    /// and caches it across frames. Defaults to `true` — widget-library scroll
+    /// views wrap small, clipped regions where RTT caching preserves correct
+    /// paint ordering across the scroll boundary. Callers wrapping large
+    /// dynamic surfaces can opt out with `.cache_content(false)`.
+    cache_content: bool,
 }
 
 impl ScrollViewBuilder {
@@ -112,6 +118,7 @@ impl ScrollViewBuilder {
             external_bounds: false,
             event_filter: None,
             fill: false,
+            cache_content: true,
         }
     }
 
@@ -223,6 +230,21 @@ impl ScrollViewBuilder {
     pub fn fill(mut self) -> Self {
         self.fill = true;
         self.external_bounds = true;
+        self
+    }
+
+    /// Toggles offscreen-texture caching of the scroll viewport.
+    ///
+    /// When enabled (the default), the compositor renders this scroll view's
+    /// content to an offscreen texture and blits it each frame. This isolates
+    /// the scroll subtree's paint order from surrounding UI and keeps clipped
+    /// regions clean across the scroll boundary.
+    ///
+    /// Pass `false` to render directly into the main scene — appropriate for
+    /// scroll views wrapping large dynamic surfaces (e.g. a whole app shell)
+    /// where the per-frame offscreen pass is pure overhead.
+    pub fn cache_content(mut self, enabled: bool) -> Self {
+        self.cache_content = enabled;
         self
     }
 
@@ -364,14 +386,17 @@ impl ScrollViewBuilder {
         //
         // Uses Overflow::Scroll so Taffy tracks content_size (enabling
         // auto-measured scroll bounds via content_size_by_key) and the
-        // compositor caches scroll content to an RTT for efficient blitting.
+        // compositor clips children + applies the scroll offset. RTT caching
+        // of the viewport is opt-in via `.cache_content(true)`.
         let fill = self.fill;
+        let cache_content = self.cache_content;
         let outer_style = match axis {
             ScrollAxis::Vertical => {
                 let mut s = Style::new()
                     .width_percent(100.0)
                     .min_width(0.0)
                     .overflow(Overflow::Scroll)
+                    .cache_scroll_content(cache_content)
                     .position(Position::Relative)
                     .align(AlignItems::Start);
                 if fill {
@@ -386,6 +411,7 @@ impl ScrollViewBuilder {
                     .height_percent(100.0)
                     .min_height(0.0)
                     .overflow(Overflow::Scroll)
+                    .cache_scroll_content(cache_content)
                     .position(Position::Relative)
                     .align(AlignItems::Start);
                 if fill {
@@ -398,6 +424,7 @@ impl ScrollViewBuilder {
             ScrollAxis::Both => {
                 let mut s = Style::new()
                     .overflow(Overflow::Scroll)
+                    .cache_scroll_content(cache_content)
                     .position(Position::Relative)
                     .align(AlignItems::Start);
                 if fill {
@@ -432,27 +459,14 @@ impl ScrollViewBuilder {
                 if !external_bounds {
                     state.set_bounds(content_width, viewport_width, content_height, viewport_height);
                 }
-                // Pass `precise` and `phase` to drive momentum behavior
-                let precise = event.precise;
-                let phase = event.phase;
+                // The Scroller reads delta direction, `precise`, `phase`, and the
+                // OS-momentum flag straight off the event. Each axis variant maps
+                // the event the way that axis expects (the horizontal variant also
+                // folds a plain mouse wheel's `delta_y` into horizontal motion).
                 match axis {
-                    ScrollAxis::Vertical => {
-                        // Negate delta_y: positive scroll delta = scroll up = decrease offset
-                        state.apply_delta(-event.delta_y, precise, phase);
-                    }
-                    ScrollAxis::Horizontal => {
-                        // Negate delta_x for horizontal scrolling
-                        // Also use delta_y for horizontal (common for mouse wheel)
-                        let delta = if event.delta_x.abs() > event.delta_y.abs() {
-                            event.delta_x
-                        } else {
-                            event.delta_y
-                        };
-                        state.apply_delta_x(-delta, precise, phase);
-                    }
-                    ScrollAxis::Both => {
-                        state.apply_delta_xy(-event.delta_x, -event.delta_y, precise, phase);
-                    }
+                    ScrollAxis::Vertical => state.apply_event_vertical(event),
+                    ScrollAxis::Horizontal => state.apply_event_horizontal(event),
+                    ScrollAxis::Both => state.apply_event(event),
                 }
                 scroll_signal.set(state);
                 EventResult::Consume
@@ -1094,6 +1108,13 @@ mod tests {
     fn scroll_view_no_scrollbar() {
         let content = View::new().text("No scrollbar");
         let view = scroll_view(content).show_scrollbar(false).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn scroll_view_cache_content_opt_in() {
+        let content = View::new().text("Cached content");
+        let view = scroll_view(content).cache_content(true).build();
         let _ = view.id();
     }
 }

@@ -36,13 +36,17 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use lumina::{Signal, View};
+use lumina::{Signal, Style, View};
 
 use super::registration::{
-    generate_overlay_key, DropdownRegistration, ModalRegistration, OverlayRegistration,
+    generate_overlay_key, DropdownRegistration, OverlayRegistration, PresentationRegistration,
     TooltipContent, TooltipRegistration, UserDismissReason,
 };
-use super::types::{Alignment, ModalBackdrop};
+#[cfg(feature = "toast")]
+use super::registration::ToastStackRegistration;
+use super::types::{Alignment, DrawerEdge, ModalBackdrop, Presentation};
+#[cfg(feature = "toast")]
+use crate::widgets::ToastHost;
 
 // =============================================================================
 // Modal Component
@@ -176,11 +180,13 @@ impl Modal {
 
         let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("modal"));
 
-        let registration = OverlayRegistration::Modal(ModalRegistration {
+        // A modal is a centered Presentation — one presentation code path.
+        let registration = OverlayRegistration::Presentation(PresentationRegistration {
             visible: self.visible.clone(),
             content,
+            presentation: Presentation::modal(),
             backdrop: self.backdrop,
-            dismiss_on_outside: self.dismiss_on_outside,
+            dismiss_on_backdrop: self.dismiss_on_outside,
             dismiss_on_escape: self.dismiss_on_escape,
             trap_focus: self.trap_focus,
             on_dismiss: self.on_dismiss,
@@ -546,6 +552,299 @@ impl From<Dropdown> for View {
     }
 }
 
+// =============================================================================
+// Presentation (sheet / drawer / fullscreen / modal)
+// =============================================================================
+
+/// Default drawer thickness (a standard navigation-drawer width).
+const DEFAULT_DRAWER_SIZE: f32 = 280.0;
+
+/// Builds a zero-size carrier view that holds a [`PresentationRegistration`]
+/// for the resolver to discover. The carrier is absolutely positioned and
+/// sized to nothing, so it never disturbs the layout of whatever it rides on.
+fn presentation_carrier(key: String, reg: PresentationRegistration) -> View {
+    View::new()
+        .style(Style::new().absolute().width(0.0).height(0.0))
+        .key(key)
+        .user_data(OverlayRegistration::Presentation(reg))
+}
+
+/// Builds a registration with the per-style defaults (backdrop, dismiss
+/// behavior) baked in. Fullscreen comes out explicit-dismiss only.
+fn registration_with_defaults(
+    visible: &Signal<bool>,
+    presentation: Presentation,
+    content: Arc<dyn Fn() -> View>,
+) -> PresentationRegistration {
+    PresentationRegistration {
+        visible: visible.clone(),
+        content,
+        backdrop: presentation.default_backdrop(),
+        dismiss_on_backdrop: presentation.default_dismiss_on_backdrop(),
+        dismiss_on_escape: presentation.default_dismiss_on_escape(),
+        trap_focus: true,
+        presentation,
+        on_dismiss: None,
+    }
+}
+
+/// Headless builder for a presented view (sheet, drawer, fullscreen, or modal).
+///
+/// Unlike [`Modal`], `Presented` has no trigger — it is controlled entirely by
+/// its visibility signal. Place the built carrier anywhere in the tree; the
+/// resolver discovers it and lays the content over the current screen.
+///
+/// For the common cases, prefer the [`PresentExt`] view modifiers
+/// (`.sheet`, `.drawer`, `.fullscreen_cover`, `.modal`).
+///
+/// # Example
+///
+/// ```ignore
+/// let show_filters = Signal::new(false);
+///
+/// Presented::new(&show_filters)
+///     .presentation(Presentation::sheet())
+///     .on_dismiss(|_reason| { /* … */ })
+///     .content(|| filter_panel())
+///     .build()
+/// ```
+pub struct Presented {
+    key: Option<String>,
+    visible: Signal<bool>,
+    content: Option<Arc<dyn Fn() -> View>>,
+    presentation: Presentation,
+    backdrop: Option<ModalBackdrop>,
+    dismiss_on_backdrop: Option<bool>,
+    dismiss_on_escape: Option<bool>,
+    trap_focus: bool,
+    on_dismiss: Option<Arc<dyn Fn(UserDismissReason)>>,
+}
+
+impl Presented {
+    /// Creates a presentation bound to a visibility signal, defaulting to a
+    /// centered modal. Use [`presentation`](Self::presentation) to choose a
+    /// sheet, drawer, or fullscreen cover.
+    pub fn new(visible: &Signal<bool>) -> Self {
+        Self {
+            key: None,
+            visible: visible.clone(),
+            content: None,
+            presentation: Presentation::modal(),
+            backdrop: None,
+            dismiss_on_backdrop: None,
+            dismiss_on_escape: None,
+            trap_focus: true,
+            on_dismiss: None,
+        }
+    }
+
+    /// Sets a stable key. Auto-generated if omitted.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// Sets the presentation style.
+    pub fn presentation(mut self, presentation: Presentation) -> Self {
+        self.presentation = presentation;
+        self
+    }
+
+    /// Overrides the backdrop (defaults to the style's backdrop).
+    pub fn backdrop(mut self, backdrop: ModalBackdrop) -> Self {
+        self.backdrop = Some(backdrop);
+        self
+    }
+
+    /// Overrides whether a backdrop tap dismisses (defaults per style;
+    /// fullscreen is explicit-only).
+    pub fn dismiss_on_backdrop(mut self, dismiss: bool) -> Self {
+        self.dismiss_on_backdrop = Some(dismiss);
+        self
+    }
+
+    /// Overrides whether Escape dismisses (defaults per style).
+    pub fn dismiss_on_escape(mut self, dismiss: bool) -> Self {
+        self.dismiss_on_escape = Some(dismiss);
+        self
+    }
+
+    /// Sets whether focus is trapped within the presentation (default: true).
+    pub fn trap_focus(mut self, trap: bool) -> Self {
+        self.trap_focus = trap;
+        self
+    }
+
+    /// Sets a callback invoked when dismissed by user interaction.
+    pub fn on_dismiss<F: Fn(UserDismissReason) + 'static>(mut self, f: F) -> Self {
+        self.on_dismiss = Some(Arc::new(f));
+        self
+    }
+
+    /// Sets the content shown when the presentation is visible.
+    pub fn content<F: Fn() -> View + 'static>(mut self, f: F) -> Self {
+        self.content = Some(Arc::new(f));
+        self
+    }
+
+    /// Builds the headless carrier view.
+    ///
+    /// Returns an empty `View` (logging a warning) if no content was set, so a
+    /// misconfigured presentation never panics and never appears.
+    pub fn build(self) -> View {
+        let Some(content) = self.content else {
+            tracing::warn!(
+                "Presented::build() called without .content() — presentation will not appear"
+            );
+            return View::new();
+        };
+
+        let stable_key = self
+            .key
+            .unwrap_or_else(|| generate_overlay_key("presentation"));
+
+        let presentation = self.presentation;
+        let registration = PresentationRegistration {
+            visible: self.visible.clone(),
+            content,
+            backdrop: self.backdrop.unwrap_or_else(|| presentation.default_backdrop()),
+            dismiss_on_backdrop: self
+                .dismiss_on_backdrop
+                .unwrap_or_else(|| presentation.default_dismiss_on_backdrop()),
+            dismiss_on_escape: self
+                .dismiss_on_escape
+                .unwrap_or_else(|| presentation.default_dismiss_on_escape()),
+            trap_focus: self.trap_focus,
+            presentation,
+            on_dismiss: self.on_dismiss,
+        };
+
+        presentation_carrier(stable_key, registration)
+    }
+}
+
+impl From<Presented> for View {
+    fn from(presented: Presented) -> Self {
+        presented.build()
+    }
+}
+
+/// View modifiers that present a view over the receiver — the ergonomic sugar
+/// over [`Presented`].
+///
+/// Each modifier attaches a zero-size presentation carrier as a child of the
+/// receiver, so it is layout-neutral and **chainable**: a page can carry a
+/// sheet *and* a drawer at once.
+///
+/// ```ignore
+/// page_content
+///     .sheet(&show_filters, || filter_panel())
+///     .drawer(DrawerEdge::Leading, &menu_open, || nav_menu())
+///     .fullscreen_cover(&onboarding, || onboarding_flow())
+/// ```
+pub trait PresentExt {
+    /// Presents `content` over this view with an explicit [`Presentation`]
+    /// style and the style's default backdrop/dismiss behavior.
+    fn present(
+        self,
+        visible: &Signal<bool>,
+        presentation: Presentation,
+        content: impl Fn() -> View + 'static,
+    ) -> View;
+
+    /// Presents a bottom sheet (medium + large detents, with a grabber).
+    fn sheet(self, visible: &Signal<bool>, content: impl Fn() -> View + 'static) -> View;
+
+    /// Presents an edge-anchored drawer of the default width.
+    fn drawer(
+        self,
+        edge: DrawerEdge,
+        visible: &Signal<bool>,
+        content: impl Fn() -> View + 'static,
+    ) -> View;
+
+    /// Presents a full-viewport cover (explicit dismiss only).
+    fn fullscreen_cover(
+        self,
+        visible: &Signal<bool>,
+        content: impl Fn() -> View + 'static,
+    ) -> View;
+
+    /// Presents a centered modal — the alias for the `Presentation::Modal` case.
+    fn modal(self, visible: &Signal<bool>, content: impl Fn() -> View + 'static) -> View;
+}
+
+impl PresentExt for View {
+    fn present(
+        self,
+        visible: &Signal<bool>,
+        presentation: Presentation,
+        content: impl Fn() -> View + 'static,
+    ) -> View {
+        let reg = registration_with_defaults(visible, presentation, Arc::new(content));
+        let carrier = presentation_carrier(generate_overlay_key("presentation"), reg);
+        self.child(carrier)
+    }
+
+    fn sheet(self, visible: &Signal<bool>, content: impl Fn() -> View + 'static) -> View {
+        self.present(visible, Presentation::sheet(), content)
+    }
+
+    fn drawer(
+        self,
+        edge: DrawerEdge,
+        visible: &Signal<bool>,
+        content: impl Fn() -> View + 'static,
+    ) -> View {
+        self.present(visible, Presentation::drawer(edge, DEFAULT_DRAWER_SIZE), content)
+    }
+
+    fn fullscreen_cover(
+        self,
+        visible: &Signal<bool>,
+        content: impl Fn() -> View + 'static,
+    ) -> View {
+        self.present(visible, Presentation::fullscreen(), content)
+    }
+
+    fn modal(self, visible: &Signal<bool>, content: impl Fn() -> View + 'static) -> View {
+        self.present(visible, Presentation::modal(), content)
+    }
+}
+
+// =============================================================================
+// Toast layer attach
+// =============================================================================
+
+/// Renders a [`ToastHost`]'s stack over the receiver — attach **once, at the
+/// root**, the same shape as the [`PresentExt`] modifiers.
+///
+/// ```ignore
+/// fn build(app: &App) -> View {
+///     main_content(app).toasts(&app.toasts)
+/// }
+/// ```
+#[cfg(feature = "toast")]
+pub trait ToastLayerExt {
+    /// Attaches `host`'s toast stack as an overlay above this view (and above
+    /// any presentations). Layout-neutral: the receiver gains a zero-size
+    /// carrier child holding the registration.
+    fn toasts(self, host: &ToastHost) -> View;
+}
+
+#[cfg(feature = "toast")]
+impl ToastLayerExt for View {
+    fn toasts(self, host: &ToastHost) -> View {
+        let carrier = View::new()
+            .style(Style::new().absolute().width(0.0).height(0.0))
+            .key(generate_overlay_key("toast-stack"))
+            .user_data(OverlayRegistration::ToastStack(ToastStackRegistration {
+                host: host.clone(),
+            }));
+        self.child(carrier)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -608,4 +907,60 @@ mod tests {
             .build();
     }
 
+    #[test]
+    fn presented_without_content_returns_empty() {
+        let visible = Signal::new(false);
+        // Must not panic; returns an empty carrier.
+        let _view = Presented::new(&visible).build();
+    }
+
+    #[test]
+    fn presented_defaults_to_modal() {
+        let visible = Signal::new(false);
+        let p = Presented::new(&visible);
+        assert_eq!(p.presentation, Presentation::modal());
+        assert!(p.trap_focus);
+        assert!(p.backdrop.is_none(), "backdrop falls back to per-style default");
+    }
+
+    #[test]
+    fn presented_fullscreen_inherits_explicit_dismiss_defaults() {
+        // Build a fullscreen presentation and confirm the carrier carries a
+        // registration with explicit-only dismissal (no backdrop tap / Escape).
+        let visible = Signal::new(true);
+        let view = Presented::new(&visible)
+            .presentation(Presentation::fullscreen())
+            .content(|| View::new())
+            .build();
+        let reg = view
+            .get_user_data::<OverlayRegistration>()
+            .expect("carrier holds a registration");
+        match reg {
+            OverlayRegistration::Presentation(p) => {
+                assert!(!p.dismiss_on_backdrop);
+                assert!(!p.dismiss_on_escape);
+                assert!(p.trap_focus);
+            }
+            _ => panic!("expected Presentation registration"),
+        }
+    }
+
+    #[test]
+    fn present_modifier_attaches_chainable_carriers() {
+        // .sheet().drawer() must produce two independent registrations — the
+        // carriers ride as zero-size children so neither overwrites the other.
+        let show_sheet = Signal::new(false);
+        let show_drawer = Signal::new(false);
+        let page = View::new()
+            .child(View::new().text("page"))
+            .sheet(&show_sheet, || View::new())
+            .drawer(DrawerEdge::Leading, &show_drawer, || View::new());
+
+        let tree = lumina::ViewTree::new(page).expect("build tree");
+        let count = tree.query_user_data::<OverlayRegistration>().count();
+        assert_eq!(
+            count, 2,
+            "sheet + drawer should both survive as distinct carriers"
+        );
+    }
 }

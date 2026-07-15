@@ -21,19 +21,25 @@
 //! // - frame.view_tree() renders overlays automatically
 //! ```
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::time::Duration;
 use web_time::Instant;
 
-use lumina::layout::{Backdrop, OverlayLayer, OverlayResolver, RenderTransform, TextMeasurer};
-use lumina::{CalloutConfig, Edge, Rect, Style, View, ViewId, ViewTree};
+use lumina::layout::{
+    Backdrop, OverlayLayer, OverlayResolver, RenderTransform, ScreenTransition,
+    ScreenTransitionResolution, TextMeasurer,
+};
+use lumina::{CalloutConfig, Edge, Rect, Style, Transition, View, ViewId, ViewTransition, ViewTree};
 
 use super::registration::{
-    ContextMenuRegistration, DropdownRegistration, FloatingRegistration, ModalRegistration,
-    OverlayRegistration, TooltipContent, TooltipRegistration, UserDismissReason,
+    ContextMenuRegistration, DropdownRegistration, FloatingRegistration, OverlayRegistration,
+    PresentationRegistration, TooltipContent, TooltipRegistration, UserDismissReason,
 };
-use super::types::{Alignment, ModalBackdrop};
+#[cfg(feature = "toast")]
+use super::registration::ToastStackRegistration;
+use super::types::{Alignment, Detent, ModalBackdrop, Presentation};
+use crate::nav::NavTransitionRegistration;
 use crate::theme::ThemeContext;
 
 /// State tracked per tooltip for hover delay handling.
@@ -61,6 +67,11 @@ impl Default for TooltipState {
 /// after the cursor leaves the trigger before hiding (allows cursor to
 /// move onto the tooltip itself).
 const INTERACTIVE_GRACE_MS: u64 = 300;
+
+/// Z-band for the toast stack: above presentations (which sit at the default
+/// `0` — a toast must be visible over a modal), below devtools panels (1000).
+#[cfg(feature = "toast")]
+const TOAST_STACK_Z: i32 = 100;
 
 /// Standard overlay resolver for lumina-ui components.
 ///
@@ -104,6 +115,20 @@ pub struct StandardResolver {
     hovered_view: RefCell<Option<ViewId>>,
     /// Last-active time per delay group (for armed-hover behavior).
     delay_group_states: RefCell<HashMap<String, Instant>>,
+    /// Id of the screen transition currently installed in the tree, if any.
+    /// Lets `resolve_screen_transition` begin each transition exactly once,
+    /// `Keep` it while running, and replace it on interruption (a new id).
+    last_screen_transition: Cell<Option<u64>>,
+    /// Registrations discovered inside other overlays' trees during
+    /// [`resolve`](Self::resolve)'s Phase 2 nested scan, keyed by stable key.
+    ///
+    /// The dismiss handlers scan the main tree, but an overlay built inside
+    /// another overlay's content — e.g. a [`select`](crate::select) dropdown
+    /// placed in a [`Modal`](super::Modal) — registers in that overlay's tree,
+    /// where the handlers can't see it. This map is their fallback. It is
+    /// rebuilt from scratch each `resolve()`, so it always reflects the
+    /// currently live nested overlays.
+    nested_registry: RefCell<HashMap<String, OverlayRegistration>>,
 }
 
 impl StandardResolver {
@@ -113,6 +138,8 @@ impl StandardResolver {
             tooltip_states: RefCell::new(HashMap::new()),
             hovered_view: RefCell::new(None),
             delay_group_states: RefCell::new(HashMap::new()),
+            last_screen_transition: Cell::new(None),
+            nested_registry: RefCell::new(HashMap::new()),
         }
     }
 
@@ -126,11 +153,15 @@ impl StandardResolver {
         *self.hovered_view.borrow_mut() = view_id;
     }
 
-    /// Resolves a modal registration into an overlay layer.
-    fn resolve_modal(
+    /// Resolves a presentation registration (modal / sheet / drawer /
+    /// fullscreen) into a single overlay layer.
+    ///
+    /// Each style picks its own content layout box, screen anchor, and entry
+    /// transition; backdrop, pointer-blocking, and focus-trapping are shared.
+    fn resolve_presentation(
         &self,
         key: &str,
-        reg: &ModalRegistration,
+        reg: &PresentationRegistration,
         measurer: &mut &mut dyn TextMeasurer,
         viewport: (f32, f32),
     ) -> Option<OverlayLayer> {
@@ -138,49 +169,115 @@ impl StandardResolver {
             return None;
         }
 
-        // Build modal content
+        let (vw, vh) = viewport;
         let content = (reg.content)();
 
-        // Create overlay tree
-        let mut overlay_tree = ViewTree::new(content).ok()?;
-        overlay_tree
-            .compute_layout_with_text(viewport.0, viewport.1, measurer)
-            .ok()?;
+        // Per-style: build the content tree at its layout box, then compute the
+        // screen offset and the slide/fade the layer animates in with. SMOOTH
+        // (~300/1.0) for sheets/drawers/fullscreen; SNAPPY (700/1.0) for modals.
+        let (mut overlay_tree, offset_x, offset_y, entry, stiffness, layout_box) =
+            match &reg.presentation {
+            Presentation::Modal {
+                max_width,
+                max_height,
+            } => {
+                // Lay out within the optional caps, measure, then center.
+                let avail_w = max_width.map(|m| m.min(vw)).unwrap_or(vw);
+                let avail_h = max_height.map(|m| m.min(vh)).unwrap_or(vh);
+                let mut tree = ViewTree::new(content).ok()?;
+                tree.compute_layout_with_text(avail_w, avail_h, measurer).ok()?;
+                let b = tree.cached_bounds()?;
+                let ox = ((vw - b.width) / 2.0).max(0.0);
+                let oy = ((vh - b.height) / 2.0).max(0.0);
+                (tree, ox, oy, ViewTransition::modal(0.97, 0.4), 700.0, (avail_w, avail_h))
+            }
 
-        // Get content size and center in viewport
-        let bounds = overlay_tree.cached_bounds()?;
-        let offset_x = (viewport.0 - bounds.width) / 2.0;
-        let offset_y = (viewport.1 - bounds.height) / 2.0;
+            Presentation::Sheet {
+                detents,
+                initial,
+                grabber,
+            } => {
+                let detent = detents
+                    .get(*initial)
+                    .or_else(|| detents.first())
+                    .copied()
+                    .unwrap_or(Detent::MEDIUM);
+                let sheet_h = detent.resolve(vh);
+                let body = if *grabber {
+                    sheet_with_grabber(content)
+                } else {
+                    content
+                };
+                let mut tree = ViewTree::new(body).ok()?;
+                tree.compute_layout_with_text(vw, sheet_h, measurer).ok()?;
+                // Bottom-anchored; slides up from below its own height.
+                (tree, 0.0, vh - sheet_h, ViewTransition::offset(0.0, sheet_h), 300.0, (vw, sheet_h))
+            }
+
+            Presentation::Drawer { edge, size } => {
+                let size = *size;
+                let (w, h, ox, oy, entry) = match edge.resolve() {
+                    Edge::Left => (size, vh, 0.0, 0.0, ViewTransition::offset(-size, 0.0)),
+                    Edge::Right => {
+                        (size, vh, vw - size, 0.0, ViewTransition::offset(size, 0.0))
+                    }
+                    Edge::Top => (vw, size, 0.0, 0.0, ViewTransition::offset(0.0, -size)),
+                    Edge::Bottom => {
+                        (vw, size, 0.0, vh - size, ViewTransition::offset(0.0, size))
+                    }
+                };
+                let mut tree = ViewTree::new(content).ok()?;
+                tree.compute_layout_with_text(w, h, measurer).ok()?;
+                (tree, ox, oy, entry, 300.0, (w, h))
+            }
+
+            Presentation::Fullscreen => {
+                let mut tree = ViewTree::new(content).ok()?;
+                tree.compute_layout_with_text(vw, vh, measurer).ok()?;
+                (tree, 0.0, 0.0, ViewTransition::fade(), 300.0, (vw, vh))
+            }
+        };
+
         overlay_tree.set_transform(RenderTransform::with_offset(offset_x, offset_y));
 
-        // Convert backdrop
-        let backdrop = match reg.backdrop {
-            ModalBackdrop::Scrim(color) => Some(Backdrop::color(color)),
-            ModalBackdrop::Blur { radius, tint } => {
-                if let Some(tint) = tint {
-                    Some(Backdrop {
-                        color: Some(tint),
-                        blur_radius: radius,
-                    })
-                } else {
-                    Some(Backdrop::blur(radius))
-                }
-            }
-            ModalBackdrop::None => None,
+        // Reduced motion: collapse the entry to an instant appearance AND make the
+        // spring snap, so entry and exit are both instant. Dropping only the entry
+        // transform is no longer enough now that resolver overlays exit-animate:
+        // the engine would still run the spring 1 -> 0 for its full duration with
+        // an identity transform, leaving the panel fully visible and then popping
+        // out a beat later. INSTANT's stiffness crosses Spring1D's snap threshold,
+        // so progress jumps to its target in a single tick. Anchor, backdrop, and
+        // focus trap are unaffected. (Identity transition: opacity 1, scale 1,
+        // zero offset.)
+        let (entry, stiffness) = if crate::reduce_motion() {
+            (
+                ViewTransition {
+                    opacity: 1.0,
+                    scale: 1.0,
+                    scale_anchor: [0.5, 0.5],
+                    offset: [0.0, 0.0],
+                },
+                Transition::INSTANT.stiffness,
+            )
+        } else {
+            (entry, stiffness)
         };
 
-        // Use as_modal for proper entry/exit animations
-        let dim = match &backdrop {
-            Some(b) => b.color.map(|c| c.a).unwrap_or(0.5),
-            None => 0.0,
-        };
         let mut layer = OverlayLayer::new(key, overlay_tree)
-            .as_modal(dim)
-            .traps_focus(reg.trap_focus);
+            .blocks_pointer(true)
+            .traps_focus(reg.trap_focus)
+            .entry(entry)
+            .spring_config(stiffness, 1.0)
+            .layout_size(layout_box.0, layout_box.1);
 
-        // Override backdrop if custom blur/color specified
-        if let Some(backdrop) = backdrop {
+        if let Some(backdrop) = backdrop_to_lumina(reg.backdrop) {
             layer = layer.backdrop(backdrop);
+        }
+
+        // A bit of initial velocity gives the modal immediate visual response
+        // instead of the slow acceleration of a spring starting from rest.
+        if matches!(reg.presentation, Presentation::Modal { .. }) {
+            layer = layer.initial_velocity(3.0);
         }
 
         Some(layer)
@@ -365,7 +462,7 @@ impl StandardResolver {
             OverlayLayer::new(key, overlay_tree)
                 .blocks_pointer(true)
                 .traps_focus(false)
-                .entry(lumina::layout::OverlayTransition::fade().with_offset(0.0, 4.0))
+                .entry(ViewTransition::fade().with_offset(0.0, 4.0))
                 .spring_config(400.0, 1.0)
         } else {
             OverlayLayer::new(key, overlay_tree).as_tooltip()
@@ -443,6 +540,52 @@ impl StandardResolver {
         Some(OverlayLayer::new(key, overlay_tree))
     }
 
+    /// Resolves the toast stack registration into a full-viewport,
+    /// content-hit-tested layer.
+    ///
+    /// The layer is declared every frame the attach exists — even with no
+    /// active toasts. An empty stack renders nothing and consumes no input,
+    /// and keeping the layer alive is what lets `set_overlay`'s replace
+    /// branch capture an exit ghost when the last toast dismisses (an
+    /// undeclared layer would begin closing before the ghost was frozen).
+    /// The layer itself never animates (identity entry, instant spring);
+    /// all motion is per-card presence animation inside the tree.
+    #[cfg(feature = "toast")]
+    fn resolve_toast_stack(
+        &self,
+        key: &str,
+        reg: &ToastStackRegistration,
+        measurer: &mut &mut dyn TextMeasurer,
+        viewport: (f32, f32),
+    ) -> Option<OverlayLayer> {
+        let (vw, vh) = viewport;
+        let content = crate::widgets::toast_host::build_stack(&reg.host);
+        let mut overlay_tree = ViewTree::new(content).ok()?;
+        overlay_tree
+            .compute_layout_with_text(vw, vh, measurer)
+            .ok()?;
+
+        // Identity: opacity 1, scale 1, zero offset — the layer appears
+        // as-is at any spring progress.
+        let identity = ViewTransition {
+            opacity: 1.0,
+            scale: 1.0,
+            scale_anchor: [0.5, 0.5],
+            offset: [0.0, 0.0],
+        };
+
+        Some(
+            OverlayLayer::new(key, overlay_tree)
+                .blocks_pointer(false)
+                .traps_focus(false)
+                .hit_test_content(true)
+                .layout_size(vw, vh)
+                .entry(identity)
+                .spring_config(Transition::INSTANT.stiffness, 1.0)
+                .z_index(TOAST_STACK_Z),
+        )
+    }
+
     /// Resolves a dropdown registration into an overlay layer.
     fn resolve_dropdown(
         &self,
@@ -484,6 +627,76 @@ impl StandardResolver {
         }
         Some(layer)
     }
+
+    /// Dismisses the overlay registered under `overlay_key` for `reason`,
+    /// returning whether anything was actually dismissed. Backs both
+    /// [`handle_backdrop_click`](Self::handle_backdrop_click) and
+    /// [`handle_escape`](Self::handle_escape).
+    ///
+    /// An overlay usually registers on a view in the main `tree`, but one built
+    /// inside another overlay's content — e.g. a [`select`](crate::select)
+    /// dropdown in a [`Modal`](super::Modal) — registers in that overlay's tree
+    /// instead. The main-tree scan stays primary (so the handlers still work
+    /// before any `resolve()`, as the unit tests exercise them); the
+    /// [`nested_registry`](Self::nested_registry) populated during `resolve()`
+    /// is the fallback that reaches those nested overlays.
+    fn dismiss(&self, tree: &ViewTree, overlay_key: &str, reason: UserDismissReason) -> bool {
+        // Primary path — a registration on a view in the main tree.
+        for (_, key, registration, _) in tree.query_user_data::<OverlayRegistration>() {
+            if key == Some(overlay_key) {
+                return Self::dismiss_registration(overlay_key, registration, reason);
+            }
+        }
+
+        // Fallback — a registration nested in another overlay's tree. Clone it
+        // out first so the `RefCell` borrow doesn't span the `on_dismiss`
+        // callback (which could otherwise re-enter the resolver).
+        let nested = self.nested_registry.borrow().get(overlay_key).cloned();
+        nested.is_some_and(|reg| Self::dismiss_registration(overlay_key, &reg, reason))
+    }
+
+    /// Applies `reason` to a single registration: clears its visibility signal
+    /// and fires any dismiss callback, honoring the per-overlay opt-outs
+    /// (`dismiss_on_backdrop` / `dismiss_on_escape` / `dismiss_on_outside`).
+    /// Returns whether the overlay actually dismissed.
+    fn dismiss_registration(
+        overlay_key: &str,
+        registration: &OverlayRegistration,
+        reason: UserDismissReason,
+    ) -> bool {
+        let kind = match registration {
+            OverlayRegistration::Presentation(reg) => {
+                let allowed = match reason {
+                    UserDismissReason::ClickedOutside => reg.dismiss_on_backdrop,
+                    UserDismissReason::PressedEscape => reg.dismiss_on_escape,
+                    UserDismissReason::Programmatic => false,
+                };
+                if !allowed {
+                    return false;
+                }
+                reg.visible.set(false);
+                if let Some(ref on_dismiss) = reg.on_dismiss {
+                    on_dismiss(reason);
+                }
+                "presentation"
+            }
+            OverlayRegistration::Dropdown(reg) if reg.dismiss_on_outside => {
+                reg.visible.set(false);
+                "dropdown"
+            }
+            OverlayRegistration::ContextMenu(reg) if reg.dismiss_on_outside => {
+                reg.visible.set(false);
+                "context_menu"
+            }
+            // A dropdown / context menu that opted out of outside-dismiss, or a
+            // tooltip / floating overlay — which never blocks pointer or traps
+            // focus, so the engine never offers it these events.
+            _ => return false,
+        };
+
+        tracing::debug!(key = %overlay_key, kind, ?reason, "overlay dismissed");
+        true
+    }
 }
 
 impl Default for StandardResolver {
@@ -515,6 +728,11 @@ impl OverlayResolver for StandardResolver {
         // overlay content to silently fail.
         crate::reset_build_ids();
 
+        // Rebuild the nested-overlay registry from this resolve's Phase 2 scan
+        // (populated below). Clearing here keeps it in lockstep with the live
+        // overlays so the dismiss handlers never act on a stale nested entry.
+        self.nested_registry.borrow_mut().clear();
+
         // Build the ancestor chain of the hovered view (for tooltip hit testing).
         // A tooltip triggers when ANY ancestor of the hovered view is the anchor,
         // not just the exact hovered view — otherwise tooltips on views with
@@ -542,8 +760,8 @@ impl OverlayResolver for StandardResolver {
             };
 
             let layer = match registration {
-                OverlayRegistration::Modal(reg) => {
-                    self.resolve_modal(key, reg, &mut measurer, viewport)
+                OverlayRegistration::Presentation(reg) => {
+                    self.resolve_presentation(key, reg, &mut measurer, viewport)
                 }
                 OverlayRegistration::Tooltip(reg) => {
                     self.resolve_tooltip(key, reg, bounds, view_id, &hovered_ancestors, &mut measurer, viewport)
@@ -556,6 +774,10 @@ impl OverlayResolver for StandardResolver {
                 }
                 OverlayRegistration::Floating(reg) => {
                     self.resolve_floating(key, reg, &mut measurer, viewport)
+                }
+                #[cfg(feature = "toast")]
+                OverlayRegistration::ToastStack(reg) => {
+                    self.resolve_toast_stack(key, reg, &mut measurer, viewport)
                 }
             };
 
@@ -594,8 +816,8 @@ impl OverlayResolver for StandardResolver {
                 };
 
                 let layer = match registration {
-                    OverlayRegistration::Modal(reg) => {
-                        self.resolve_modal(key, reg, &mut measurer, viewport)
+                    OverlayRegistration::Presentation(reg) => {
+                        self.resolve_presentation(key, reg, &mut measurer, viewport)
                     }
                     OverlayRegistration::Tooltip(reg) => {
                         self.resolve_tooltip(
@@ -617,9 +839,21 @@ impl OverlayResolver for StandardResolver {
                     OverlayRegistration::Floating(reg) => {
                         self.resolve_floating(key, reg, &mut measurer, viewport)
                     }
+                    #[cfg(feature = "toast")]
+                    OverlayRegistration::ToastStack(reg) => {
+                        self.resolve_toast_stack(key, reg, &mut measurer, viewport)
+                    }
                 };
 
                 if let Some(layer) = layer {
+                    // This registration lives in `parent_layer.tree`, not the
+                    // main tree the dismiss handlers scan — record it so they can
+                    // find and close it. Cloning is cheap: the Signals/Arcs inside
+                    // are refcounted handles to shared state, so `visible.set(false)`
+                    // on the clone closes the real overlay.
+                    self.nested_registry
+                        .borrow_mut()
+                        .insert(key.to_string(), registration.clone());
                     nested_layers.push(layer);
                 }
             }
@@ -650,50 +884,91 @@ impl OverlayResolver for StandardResolver {
     }
 
     fn handle_backdrop_click(&self, tree: &ViewTree, overlay_key: &str) -> bool {
-        // Find the registration and check dismiss_on_outside
-        for (_, key, registration, _) in tree.query_user_data::<OverlayRegistration>() {
-            if key != Some(overlay_key) {
-                continue;
+        self.dismiss(tree, overlay_key, UserDismissReason::ClickedOutside)
+    }
+
+    /// Keyboard analog of [`handle_backdrop_click`](Self::handle_backdrop_click):
+    /// the engine calls this for the topmost blocking/focus-trapping overlay
+    /// when Escape is pressed (after the overlay's own subtree declines it), and
+    /// removes the overlay if this returns `true`.
+    ///
+    /// We set the registration's `visible` signal to `false` so the next resolve
+    /// does not re-create the layer, fire `on_dismiss`, and return `true`. A
+    /// presentation with `dismiss_on_escape == false` (e.g. fullscreen) returns
+    /// `false`; since it blocks pointer, Escape is swallowed rather than closing
+    /// it or leaking to the app.
+    fn handle_escape(&self, tree: &ViewTree, overlay_key: &str) -> bool {
+        self.dismiss(tree, overlay_key, UserDismissReason::PressedEscape)
+    }
+
+    fn resolve_screen_transition(
+        &self,
+        tree: &ViewTree,
+        text_measurer: &mut dyn TextMeasurer,
+        viewport: (f32, f32),
+    ) -> ScreenTransitionResolution {
+        // The first registration still in flight. A finalized one (`completed`
+        // already flipped) is about to be dropped by the next build, so ignore
+        // it and let the slot clear. Cloning detaches the borrow on `tree` so we
+        // can read `tree.screen_transition()` below.
+        let reg = tree
+            .query_user_data::<NavTransitionRegistration>()
+            .find(|(_, _, reg, _)| !reg.completed.get())
+            .map(|(_, _, reg, _)| reg.clone());
+
+        let Some(reg) = reg else {
+            self.last_screen_transition.set(None);
+            return ScreenTransitionResolution::Clear;
+        };
+
+        if self.last_screen_transition.get() == Some(reg.id) {
+            // We already began this transition on a prior frame.
+            match tree.screen_transition() {
+                Some(st) if !st.is_completed() => ScreenTransitionResolution::Keep,
+                _ => {
+                    // Settled (or the slot vanished). The live tree already
+                    // renders the destination, so dropping the snapshots is
+                    // seamless. Flipping `completed` rebuilds the stack, which
+                    // stops emitting the registration and clears the record.
+                    reg.completed.set(true);
+                    self.last_screen_transition.set(None);
+                    ScreenTransitionResolution::Clear
+                }
+            }
+        } else {
+            // A new (or replacement) transition: materialize both screens, lay
+            // them out at the viewport, and begin. The engine replaces any
+            // in-flight transition (the interruption policy).
+            let (vw, vh) = viewport;
+            let mut measurer = text_measurer;
+
+            let Ok(mut outgoing) = ViewTree::new((reg.outgoing)()) else {
+                return ScreenTransitionResolution::Clear;
+            };
+            let Ok(mut incoming) = ViewTree::new((reg.incoming)()) else {
+                return ScreenTransitionResolution::Clear;
+            };
+            if outgoing
+                .compute_layout_with_text(vw, vh, &mut measurer)
+                .is_err()
+                || incoming
+                    .compute_layout_with_text(vw, vh, &mut measurer)
+                    .is_err()
+            {
+                return ScreenTransitionResolution::Clear;
             }
 
-            match registration {
-                OverlayRegistration::Modal(reg) => {
-                    if reg.dismiss_on_outside {
-                        tracing::debug!(key = %overlay_key, kind = "modal", "overlay dismissed via backdrop");
-                        // Set visibility to false
-                        reg.visible.set(false);
-
-                        // Invoke callback if provided
-                        if let Some(ref on_dismiss) = reg.on_dismiss {
-                            on_dismiss(UserDismissReason::ClickedOutside);
-                        }
-
-                        return true;
-                    }
-                }
-                OverlayRegistration::Dropdown(reg) => {
-                    if reg.dismiss_on_outside {
-                        tracing::debug!(key = %overlay_key, kind = "dropdown", "overlay dismissed via backdrop");
-                        reg.visible.set(false);
-                        return true;
-                    }
-                }
-                OverlayRegistration::ContextMenu(reg) => {
-                    if reg.dismiss_on_outside {
-                        tracing::debug!(key = %overlay_key, kind = "context_menu", "overlay dismissed via backdrop");
-                        reg.visible.set(false);
-                        return true;
-                    }
-                }
-                OverlayRegistration::Tooltip(_) | OverlayRegistration::Floating(_) => {
-                    // Tooltips and floating overlays don't dismiss on backdrop click
-                }
-            }
-
-            break;
+            self.last_screen_transition.set(Some(reg.id));
+            // `trailing_sign` defaults to +1.0 (LTR); RTL awaits the engine's
+            // queryable layout direction (RTL_SUPPORT.md, Layer 4).
+            ScreenTransitionResolution::Begin(Box::new(ScreenTransition::new(
+                outgoing,
+                incoming,
+                reg.style.clone(),
+                reg.direction,
+                reg.transition,
+            )))
         }
-
-        false
     }
 
     fn set_hovered(&self, view_id: Option<ViewId>) {
@@ -715,6 +990,58 @@ impl OverlayResolver for StandardResolver {
         }
         earliest
     }
+}
+
+/// Converts a lumina-ui [`ModalBackdrop`] into the engine's [`Backdrop`].
+fn backdrop_to_lumina(backdrop: ModalBackdrop) -> Option<Backdrop> {
+    match backdrop {
+        ModalBackdrop::Scrim(color) => Some(Backdrop::color(color)),
+        ModalBackdrop::Blur { radius, tint } => Some(match tint {
+            Some(tint) => Backdrop {
+                color: Some(tint),
+                blur_radius: radius,
+            },
+            None => Backdrop::blur(radius),
+        }),
+        ModalBackdrop::None => None,
+    }
+}
+
+/// Wraps sheet content with a centered grab handle at the top — the visual cue
+/// that a panel is a sheet. (Drag-to-resize / swipe-to-dismiss is a separate,
+/// deferred capability; this is the affordance, not the gesture.)
+fn sheet_with_grabber(content: View) -> View {
+    let theme = ThemeContext::current_theme();
+    let colors = theme.colors();
+    let spacing = theme.spacing();
+
+    let grabber = View::new().style(
+        Style::new()
+            .width(36.0)
+            .height(5.0)
+            .background(colors.text_tertiary.with_alpha(0.5))
+            .corner_radius(2.5),
+    );
+    let handle = View::new()
+        .style(
+            Style::new()
+                .row()
+                .center()
+                .width_percent(100.0)
+                .padding_top(spacing.sm)
+                .padding_bottom(spacing.xs),
+        )
+        .child(grabber);
+
+    View::new()
+        .style(
+            Style::new()
+                .column()
+                .width_percent(100.0)
+                .height_percent(100.0),
+        )
+        .child(handle)
+        .child(content)
 }
 
 /// Creates a tooltip text view using the current theme.
@@ -876,12 +1203,272 @@ fn compute_alignment_position(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::types::DrawerEdge;
+    use std::sync::Arc;
+
+    /// Deterministic measurer so layout is GPU-free in unit tests.
+    struct MockMeasurer;
+    impl TextMeasurer for MockMeasurer {
+        fn measure_text(
+            &mut self,
+            text: &str,
+            font_size: f32,
+            line_height: f32,
+            _max_width: Option<f32>,
+            _font_weight: Option<u16>,
+            _font_family: Option<&str>,
+        ) -> (f32, f32) {
+            (text.len() as f32 * font_size * 0.6, line_height)
+        }
+    }
+
+    /// A 200×120 content presentation registration in the given style.
+    fn presentation_reg(presentation: Presentation, visible: bool) -> PresentationRegistration {
+        PresentationRegistration {
+            visible: lumina::Signal::new(visible),
+            content: Arc::new(|| {
+                View::new().style(Style::new().width(200.0).height(120.0))
+            }),
+            backdrop: presentation.default_backdrop(),
+            dismiss_on_backdrop: presentation.default_dismiss_on_backdrop(),
+            dismiss_on_escape: presentation.default_dismiss_on_escape(),
+            trap_focus: true,
+            presentation,
+            on_dismiss: None,
+        }
+    }
+
+    fn layer_for(presentation: Presentation) -> Option<OverlayLayer> {
+        let resolver = StandardResolver::new();
+        let reg = presentation_reg(presentation, true);
+        let mut m = MockMeasurer;
+        let mut measurer: &mut dyn TextMeasurer = &mut m;
+        resolver.resolve_presentation("p", &reg, &mut measurer, (800.0, 600.0))
+    }
+
+    fn layer_offset(layer: &OverlayLayer) -> (f32, f32) {
+        layer.tree.transform().map(|t| t.offset).unwrap_or((0.0, 0.0))
+    }
+
+    #[test]
+    fn presentation_hidden_yields_no_layer() {
+        let resolver = StandardResolver::new();
+        let reg = presentation_reg(Presentation::modal(), false);
+        let mut m = MockMeasurer;
+        let mut measurer: &mut dyn TextMeasurer = &mut m;
+        assert!(resolver
+            .resolve_presentation("p", &reg, &mut measurer, (800.0, 600.0))
+            .is_none());
+    }
+
+    #[test]
+    fn modal_is_centered_blocks_and_traps() {
+        let layer = layer_for(Presentation::modal()).expect("visible modal yields a layer");
+        assert!(layer.blocks_pointer);
+        assert!(layer.traps_focus);
+        assert!(layer.backdrop.is_some());
+        // 200×120 content centered in 800×600 → (300, 240).
+        let (ox, oy) = layer_offset(&layer);
+        assert!((ox - 300.0).abs() < 1.0, "modal x {ox}");
+        assert!((oy - 240.0).abs() < 1.0, "modal y {oy}");
+    }
+
+    #[test]
+    fn sheet_is_bottom_anchored() {
+        // Medium detent = 0.5·600 = 300 → anchored at y = 600 − 300 = 300.
+        let layer = layer_for(Presentation::sheet()).expect("sheet layer");
+        let (ox, oy) = layer_offset(&layer);
+        assert_eq!(ox, 0.0);
+        assert!((oy - 300.0).abs() < 1.0, "sheet y {oy}");
+    }
+
+    #[test]
+    fn drawer_anchors_to_resolved_edge() {
+        // Leading (left in LTR) sits at the origin.
+        let leading = layer_for(Presentation::drawer(DrawerEdge::Leading, 280.0)).unwrap();
+        assert_eq!(layer_offset(&leading), (0.0, 0.0));
+
+        // Trailing (right in LTR) sits at viewport_w − size.
+        let trailing = layer_for(Presentation::drawer(DrawerEdge::Trailing, 280.0)).unwrap();
+        let (tx, _) = layer_offset(&trailing);
+        assert!((tx - (800.0 - 280.0)).abs() < 1.0, "trailing x {tx}");
+
+        // Bottom sits at viewport_h − size.
+        let bottom = layer_for(Presentation::drawer(DrawerEdge::Bottom, 200.0)).unwrap();
+        let (_, by) = layer_offset(&bottom);
+        assert!((by - (600.0 - 200.0)).abs() < 1.0, "bottom y {by}");
+    }
+
+    #[test]
+    fn fullscreen_fills_origin_with_backdrop() {
+        let layer = layer_for(Presentation::fullscreen()).expect("fullscreen layer");
+        assert_eq!(layer_offset(&layer), (0.0, 0.0));
+        assert!(layer.backdrop.is_some());
+        assert!(layer.blocks_pointer);
+    }
+
+    #[test]
+    fn reduced_motion_collapses_presentation_entry_to_instant() {
+        // Normally a sheet slides up — a non-identity entry transition.
+        crate::set_reduce_motion(false);
+        let sheet = layer_for(Presentation::sheet()).expect("sheet layer");
+        assert!(
+            !sheet.entry_transition.is_identity(),
+            "sheet slides up under normal motion"
+        );
+
+        // Under reduced motion every presentation appears instantly: the slide /
+        // scale / fade collapses to identity, but the anchor still positions it.
+        crate::set_reduce_motion(true);
+        let drawer = layer_for(Presentation::drawer(DrawerEdge::Leading, 280.0)).unwrap();
+        assert!(
+            drawer.entry_transition.is_identity(),
+            "reduced motion drops the drawer slide"
+        );
+        assert_eq!(layer_offset(&drawer), (0.0, 0.0), "drawer still anchors left");
+        let modal = layer_for(Presentation::modal()).expect("modal layer");
+        assert!(
+            modal.entry_transition.is_identity(),
+            "reduced motion drops the modal scale/fade"
+        );
+        crate::set_reduce_motion(false);
+    }
+
+    #[test]
+    fn reduced_motion_presentation_exit_is_instant() {
+        // The dismiss must honor reduced motion too — and not by leaving the panel
+        // fully visible while an identity transform springs to 0. Under reduced
+        // motion the layer spring is INSTANT, so the exit snaps out in a single
+        // tick; under normal motion it animates over many.
+        fn ticks_to_remove_after_dismiss(reduce: bool) -> usize {
+            crate::set_reduce_motion(reduce);
+            let (mut tree, visible) = tree_with_presentation(Presentation::sheet());
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut m = MockMeasurer;
+
+            // Entry, settled.
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            for _ in 0..300 {
+                tree.update_overlay_animations(0.016);
+            }
+            assert_eq!(
+                tree.overlays().count(),
+                1,
+                "presentation present before dismiss"
+            );
+
+            // Dismiss: the next layout marks it closing (engine reconciliation).
+            visible.set(false);
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+
+            // Count exit ticks until removal.
+            let mut ticks = 0;
+            while tree.overlays().count() > 0 && ticks <= 1000 {
+                tree.update_overlay_animations(0.016);
+                ticks += 1;
+            }
+            crate::set_reduce_motion(false);
+            ticks
+        }
+
+        assert_eq!(
+            ticks_to_remove_after_dismiss(true),
+            1,
+            "reduced-motion exit snaps out in one tick"
+        );
+        assert!(
+            ticks_to_remove_after_dismiss(false) > 1,
+            "normal-motion exit animates over multiple ticks"
+        );
+    }
+
+    /// Resolves `presentation` with content that fills its container, then
+    /// returns the overlay tree's laid-out bounds — so a test can assert the
+    /// overlay is sized to its anchored box, not stretched to the 800×600 window.
+    fn filling_overlay_bounds(presentation: Presentation) -> lumina::Rect {
+        use std::sync::Arc;
+        let reg = PresentationRegistration {
+            visible: lumina::Signal::new(true),
+            content: Arc::new(|| {
+                View::new().style(Style::new().width_percent(100.0).height_percent(100.0))
+            }),
+            backdrop: presentation.default_backdrop(),
+            dismiss_on_backdrop: presentation.default_dismiss_on_backdrop(),
+            dismiss_on_escape: presentation.default_dismiss_on_escape(),
+            trap_focus: true,
+            presentation,
+            on_dismiss: None,
+        };
+        let view = View::new()
+            .key("p")
+            .user_data(OverlayRegistration::Presentation(reg));
+        let mut tree = ViewTree::new(view).unwrap();
+        tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+        let mut m = MockMeasurer;
+        tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+        tree.overlays().next().unwrap().tree.cached_bounds().unwrap()
+    }
+
+    #[test]
+    fn presentation_overlays_size_to_their_box_not_the_window() {
+        // width/height-percent content must fill the presentation's anchored box,
+        // not stretch to the whole window on relayout — the bug that made a drawer
+        // slide in from mid-screen and a sheet barely move on dismiss.
+
+        // A 280px leading drawer is 280 wide and full-height.
+        let drawer = filling_overlay_bounds(Presentation::drawer(DrawerEdge::Leading, 280.0));
+        assert!((drawer.width - 280.0).abs() < 1.0, "drawer width {}", drawer.width);
+        assert!((drawer.height - 600.0).abs() < 1.0, "drawer height {}", drawer.height);
+
+        // A medium sheet (Detent::MEDIUM = 0.5) is full-width and half-height —
+        // not the full 600 the window relayout used to give it.
+        let sheet = filling_overlay_bounds(Presentation::sheet());
+        assert!((sheet.width - 800.0).abs() < 1.0, "sheet width {}", sheet.width);
+        assert!((sheet.height - 300.0).abs() < 1.0, "sheet height {}", sheet.height);
+    }
+
+    /// Builds a tree whose root carries a presentation registration under `key`.
+    fn tree_with_presentation(presentation: Presentation) -> (ViewTree, lumina::Signal<bool>) {
+        let reg = presentation_reg(presentation, true);
+        let visible = reg.visible.clone();
+        let view = View::new()
+            .key("p")
+            .user_data(OverlayRegistration::Presentation(reg));
+        (ViewTree::new(view).expect("tree"), visible)
+    }
+
+    #[test]
+    fn escape_dismisses_a_dismissible_presentation() {
+        let (tree, visible) = tree_with_presentation(Presentation::sheet());
+        let resolver = StandardResolver::new();
+        assert!(resolver.handle_escape(&tree, "p"), "sheet dismisses on Escape");
+        assert!(!visible.get(), "Escape clears the visibility signal");
+    }
+
+    #[test]
+    fn escape_leaves_explicit_only_presentation_open() {
+        // Fullscreen is explicit-dismiss only (dismiss_on_escape == false): the
+        // resolver declines, so the engine swallows Escape without closing it.
+        let (tree, visible) = tree_with_presentation(Presentation::fullscreen());
+        let resolver = StandardResolver::new();
+        assert!(!resolver.handle_escape(&tree, "p"));
+        assert!(visible.get(), "fullscreen stays open on Escape");
+    }
+
+    #[test]
+    fn escape_ignores_unknown_key() {
+        let (tree, visible) = tree_with_presentation(Presentation::modal());
+        let resolver = StandardResolver::new();
+        assert!(!resolver.handle_escape(&tree, "no-such-key"));
+        assert!(visible.get());
+    }
 
     #[test]
     fn standard_resolver_starts_empty() {
         let resolver = StandardResolver::new();
         assert!(resolver.tooltip_states.borrow().is_empty());
         assert!(resolver.hovered_view.borrow().is_none());
+        assert!(resolver.nested_registry.borrow().is_empty());
     }
 
     #[test]
@@ -1054,5 +1641,469 @@ mod tests {
         let arrow_pos = ((anchor_cx - x) / tooltip_width).clamp(0.1, 0.9);
         // Arrow at 30/120 = 0.25 — shifted left to track anchor
         assert!((arrow_pos - 0.25).abs() < 0.01, "clamped arrow: {arrow_pos}");
+    }
+
+    /// Full engine→resolver Escape path — ported from the main-branch Modal
+    /// tests and re-pointed at `Presentation`. A real key event flows
+    /// `handle_key_event` → `try_escape_dismiss` → `handle_escape` and dismisses
+    /// (or is swallowed by) the overlay. The unknown-key case is already covered
+    /// by `escape_ignores_unknown_key` above, so it is not duplicated here.
+    mod escape_engine_path {
+        use super::*;
+        use lumina::{InteractionContext, Key, KeyEvent, Modifiers, Signal};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::{Arc, Mutex};
+
+        fn modal_reg(
+            visible: &Signal<bool>,
+            dismiss_on_escape: bool,
+            on_dismiss: Option<Arc<dyn Fn(UserDismissReason)>>,
+        ) -> OverlayRegistration {
+            OverlayRegistration::Presentation(PresentationRegistration {
+                visible: visible.clone(),
+                content: Arc::new(|| View::new().style(Style::new().width(200.0).height(100.0))),
+                presentation: Presentation::modal(),
+                backdrop: ModalBackdrop::None,
+                dismiss_on_backdrop: true,
+                dismiss_on_escape,
+                trap_focus: true,
+                on_dismiss,
+            })
+        }
+
+        /// Build a main tree with one keyed presentation carrier, install the
+        /// resolver, and resolve overlays so the engine has a layer to act on.
+        fn tree_with_modal(visible: &Signal<bool>, reg: OverlayRegistration) -> ViewTree {
+            let root = View::new()
+                .style(Style::new().width(400.0).height(300.0))
+                .child(View::new().key("modal").user_data(reg));
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut measurer = MockMeasurer;
+            tree.compute_layout_with_text(400.0, 300.0, &mut measurer)
+                .expect("layout");
+            let _ = visible;
+            tree
+        }
+
+        #[test]
+        fn presentation_dismissed_by_escape_through_engine() {
+            let visible = Signal::new(true);
+            let reason: Arc<Mutex<Option<UserDismissReason>>> = Arc::new(Mutex::new(None));
+            let on_dismiss: Arc<dyn Fn(UserDismissReason)> = Arc::new({
+                let reason = reason.clone();
+                move |r| *reason.lock().unwrap() = Some(r)
+            });
+
+            let mut tree = tree_with_modal(&visible, modal_reg(&visible, true, Some(on_dismiss)));
+            assert_eq!(tree.overlay_count(), 1, "presentation resolved into an overlay layer");
+
+            let mut state = InteractionContext::new();
+            let consumed =
+                tree.handle_key_event(&mut state, KeyEvent::down(Key::Escape, Modifiers::default()));
+
+            assert!(consumed, "Escape is consumed by the presentation");
+            assert!(!visible.get(), "visible signal set to false");
+            assert_eq!(
+                *reason.lock().unwrap(),
+                Some(UserDismissReason::PressedEscape),
+                "on_dismiss fired with PressedEscape"
+            );
+            // The presentation begins its close animation rather than vanishing;
+            // `update_overlay_animations` drops it once the spring settles.
+            assert!(
+                tree.overlays().next().is_some_and(|o| o.is_closing),
+                "the presentation begins closing"
+            );
+            for _ in 0..300 {
+                tree.update_overlay_animations(0.016);
+            }
+            assert_eq!(tree.overlay_count(), 0, "removed once the close settles");
+        }
+
+        #[test]
+        fn dismiss_on_escape_false_is_not_removed() {
+            let visible = Signal::new(true);
+            let mut tree = tree_with_modal(&visible, modal_reg(&visible, false, None));
+            assert_eq!(tree.overlay_count(), 1);
+
+            let mut state = InteractionContext::new();
+            let consumed =
+                tree.handle_key_event(&mut state, KeyEvent::down(Key::Escape, Modifiers::default()));
+
+            // The resolver declines (dismiss_on_escape == false). The presentation
+            // blocks pointer, so the engine swallows Escape rather than letting it
+            // leak, but the overlay stays open.
+            assert!(consumed, "a blocking presentation swallows Escape even when it declines");
+            assert!(visible.get(), "presentation stays visible");
+            assert_eq!(tree.overlay_count(), 1, "overlay remains");
+        }
+
+        #[test]
+        fn on_dismiss_not_fired_when_escape_declined() {
+            let visible = Signal::new(true);
+            let fired = Arc::new(AtomicBool::new(false));
+            let on_dismiss: Arc<dyn Fn(UserDismissReason)> = Arc::new({
+                let fired = fired.clone();
+                move |_| fired.store(true, Ordering::SeqCst)
+            });
+
+            let mut tree = tree_with_modal(&visible, modal_reg(&visible, false, Some(on_dismiss)));
+            let mut state = InteractionContext::new();
+            tree.handle_key_event(&mut state, KeyEvent::down(Key::Escape, Modifiers::default()));
+
+            assert!(!fired.load(Ordering::SeqCst), "on_dismiss only fires on actual dismissal");
+        }
+    }
+
+    // --- screen transitions --------------------------------------------------
+
+    mod screen_transition {
+        use super::*;
+        use crate::nav::{EntryScope, NavPath, NavigationStack};
+
+        #[derive(Clone, PartialEq)]
+        enum R {
+            Home,
+            Detail,
+        }
+
+        fn screen(route: &R, _: &EntryScope) -> View {
+            match route {
+                R::Home => View::new().text("home"),
+                R::Detail => View::new().text("detail"),
+            }
+        }
+
+        fn build(nav: &NavPath<R>) -> View {
+            NavigationStack::new(nav).destination(screen).build()
+        }
+
+        #[test]
+        fn begins_keeps_and_clears_with_completion_handshake() {
+            crate::set_reduce_motion(false);
+            let nav = NavPath::new(R::Home);
+
+            let mut tree = ViewTree::new(build(&nav)).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut m = MockMeasurer;
+
+            // Initial screen: no transition.
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            assert!(
+                tree.screen_transition().is_none(),
+                "the initial screen does not transition"
+            );
+
+            // Navigate, rebuild (as the build effect would), and lay out: the
+            // resolver should begin a transition at rest.
+            nav.push(R::Detail);
+            tree.set_root(build(&nav)).unwrap();
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            assert!(
+                tree.screen_transition().is_some(),
+                "a push begins a screen transition"
+            );
+            assert_eq!(tree.screen_transition().unwrap().progress, 0.0);
+
+            // While running, repeated layouts Keep the same spring (no rebuild
+            // of the two screens).
+            for _ in 0..3 {
+                tree.update_screen_transition(0.016);
+            }
+            let progress = tree.screen_transition().unwrap().progress;
+            assert!(progress > 0.0, "the spring advanced");
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            assert_eq!(
+                tree.screen_transition().unwrap().progress,
+                progress,
+                "Keep preserves the running spring"
+            );
+
+            // Drive to settle, then a layout finalizes: the slot clears and the
+            // completion signal flips (the build would then drop the record).
+            let mut guard = 0;
+            while tree.update_screen_transition(0.016) && guard < 600 {
+                guard += 1;
+            }
+            assert!(tree.screen_transition().unwrap().is_completed());
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            assert!(
+                tree.screen_transition().is_none(),
+                "a settled transition is cleared once committed"
+            );
+            assert!(
+                nav.pending_transition().is_some_and(|p| p.completed.get()),
+                "settle flips the completion handshake signal"
+            );
+        }
+    }
+
+    // --- nested overlay dismissal --------------------------------------------
+
+    /// An overlay built inside another overlay's content registers in *that*
+    /// overlay's tree, not the main tree the dismiss handlers scan. These guard
+    /// the Preferences regression: a `select` dropdown inside a `Modal` that
+    /// would not close on outside-click or Escape because the handlers never
+    /// found its registration.
+    mod nested_dismiss {
+        use super::*;
+        use lumina::Signal;
+        use lumina::layout::OverlayResolver;
+        use std::sync::Arc;
+
+        /// Builds a main tree whose root presents a modal whose content carries a
+        /// single keyed dropdown (`"dd"`). Returns the tree, the dropdown's shared
+        /// visibility signal, and a resolver that has already `resolve()`d once —
+        /// so its nested registry is populated, mirroring a live frame.
+        fn modal_with_nested_dropdown(
+            dismiss_on_outside: bool,
+        ) -> (ViewTree, Signal<bool>, StandardResolver) {
+            let dropdown_visible = Signal::new(true);
+            let content_visible = dropdown_visible.clone();
+
+            let modal = PresentationRegistration {
+                visible: Signal::new(true),
+                content: Arc::new(move || {
+                    View::new()
+                        .key("dd")
+                        .user_data(OverlayRegistration::Dropdown(DropdownRegistration {
+                            visible: content_visible.clone(),
+                            dismiss_on_outside,
+                            ..DropdownRegistration::default()
+                        }))
+                }),
+                backdrop: ModalBackdrop::None,
+                dismiss_on_backdrop: true,
+                dismiss_on_escape: true,
+                trap_focus: true,
+                presentation: Presentation::modal(),
+                on_dismiss: None,
+            };
+
+            let root = View::new()
+                .key("modal")
+                .user_data(OverlayRegistration::Presentation(modal));
+            let tree = ViewTree::new(root).expect("tree");
+
+            let resolver = StandardResolver::new();
+            let mut m = MockMeasurer;
+            resolver.resolve(&tree, &mut m, (800.0, 600.0));
+            (tree, dropdown_visible, resolver)
+        }
+
+        #[test]
+        fn backdrop_click_closes_dropdown_nested_in_modal() {
+            // The registration lives in the modal's overlay tree, so the
+            // main-tree scan misses it and the nested-registry fallback must
+            // catch it. Pre-fix this returned false and the dropdown stuck open.
+            let (tree, visible, resolver) = modal_with_nested_dropdown(true);
+            assert!(
+                resolver.handle_backdrop_click(&tree, "dd"),
+                "nested dropdown dismisses on outside click"
+            );
+            assert!(!visible.get(), "its shared visibility signal is cleared");
+        }
+
+        #[test]
+        fn escape_closes_dropdown_nested_in_modal() {
+            let (tree, visible, resolver) = modal_with_nested_dropdown(true);
+            assert!(
+                resolver.handle_escape(&tree, "dd"),
+                "nested dropdown dismisses on Escape"
+            );
+            assert!(!visible.get());
+        }
+
+        #[test]
+        fn nested_dropdown_opted_out_of_outside_dismiss_stays_open() {
+            let (tree, visible, resolver) = modal_with_nested_dropdown(false);
+            assert!(
+                !resolver.handle_backdrop_click(&tree, "dd"),
+                "dismiss_on_outside == false keeps the nested dropdown open"
+            );
+            assert!(visible.get());
+        }
+
+        #[test]
+        fn top_level_dropdown_still_dismisses_without_resolve() {
+            // Regression guard for the primary path: a dropdown registered on the
+            // main tree dismisses via the main-tree scan with no resolve() call,
+            // so the (empty) nested registry is never consulted.
+            let visible = Signal::new(true);
+            let root = View::new()
+                .key("dd")
+                .user_data(OverlayRegistration::Dropdown(DropdownRegistration {
+                    visible: visible.clone(),
+                    ..DropdownRegistration::default()
+                }));
+            let tree = ViewTree::new(root).expect("tree");
+
+            let resolver = StandardResolver::new();
+            assert!(resolver.nested_registry.borrow().is_empty());
+            assert!(
+                resolver.handle_backdrop_click(&tree, "dd"),
+                "top-level dropdown dismisses via the main-tree scan"
+            );
+            assert!(!visible.get());
+        }
+    }
+
+    // ======================================================================
+    // Toast stack lifecycle: one keyed card per active toast
+    // ======================================================================
+    // The stacked-lifetime motion itself is engine-tested (per-view presence);
+    // these verify our keys and wiring — the registration resolves to the
+    // right layer shape, and dismissing the middle toast removes exactly
+    // that key from the rebuilt stack.
+    #[cfg(feature = "toast")]
+    mod toast_stack {
+        use super::*;
+        use crate::overlay::ToastLayerExt;
+        use crate::widgets::{toast, ToastHost};
+
+        fn host_tree(host: &ToastHost) -> ViewTree {
+            crate::reset_build_ids();
+            let root = View::new()
+                .style(Style::new().width(800.0).height(600.0))
+                .toasts(host);
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            tree
+        }
+
+        fn layout(tree: &mut ViewTree) {
+            let mut m = MockMeasurer;
+            tree.compute_layout_with_text(800.0, 600.0, &mut m)
+                .expect("layout");
+        }
+
+        #[test]
+        fn stack_layer_carries_one_keyed_card_per_active_toast() {
+            let host = ToastHost::new();
+            let ids: Vec<_> = ["a", "b", "c"]
+                .iter()
+                .map(|m| host.show(toast(*m), Duration::ZERO))
+                .collect();
+            let mut tree = host_tree(&host);
+            layout(&mut tree);
+
+            let layer = tree.overlays().next().expect("toast layer declared");
+            assert!(!layer.blocks_pointer, "toasts never block the app");
+            assert!(!layer.traps_focus);
+            assert!(
+                layer.hit_test_content,
+                "only the cards themselves intercept input"
+            );
+            assert!(layer.backdrop.is_none());
+            for id in &ids {
+                assert!(
+                    layer.tree.find_view_by_key(&id.to_string()).is_some(),
+                    "card keyed {id} present"
+                );
+            }
+        }
+
+        #[test]
+        fn dismissing_the_middle_toast_removes_exactly_that_key() {
+            let host = ToastHost::new();
+            let ids: Vec<_> = ["a", "b", "c"]
+                .iter()
+                .map(|m| host.show(toast(*m), Duration::ZERO))
+                .collect();
+            let mut tree = host_tree(&host);
+            layout(&mut tree);
+
+            host.dismiss(ids[1]);
+            layout(&mut tree);
+
+            let layer = tree.overlays().next().expect("toast layer");
+            assert!(layer.tree.find_view_by_key(&ids[0].to_string()).is_some());
+            assert!(
+                layer.tree.find_view_by_key(&ids[1].to_string()).is_none(),
+                "the dismissed key left the rebuilt stack"
+            );
+            assert!(layer.tree.find_view_by_key(&ids[2].to_string()).is_some());
+        }
+
+        #[test]
+        fn empty_host_still_declares_an_inert_layer() {
+            // The layer exists while the attach does, so the engine can
+            // capture exit ghosts when the last toast dismisses. Empty, it
+            // renders nothing and (content-hit-tested) consumes nothing.
+            let host = ToastHost::new();
+            let mut tree = host_tree(&host);
+            layout(&mut tree);
+            assert_eq!(tree.overlays().count(), 1);
+        }
+
+        #[test]
+        fn idle_correctness_over_a_timed_toast_lifetime() {
+            // The loop must stay awake exactly as long as something owes
+            // frames: the enter spring, then the pending auto-dismiss timer,
+            // then the exit — and idle after that. (Without a rendered frame
+            // there is no cached fragment, so the exit snaps rather than
+            // ghosting — the engine's documented graceful path; ghost visuals
+            // are covered by the golden frame series.)
+            let mut ctx = lumina::InteractionContext::new();
+            let host = ToastHost::with_timer(ctx.timer_handle());
+            let mut tree = host_tree(&host);
+            host.show(toast("timed"), Duration::from_millis(200));
+            layout(&mut tree);
+
+            // Enter animates, then settles.
+            let dt = 1.0 / 60.0;
+            let mut ticks = 0;
+            while ctx.update_presence_animations(&mut tree, dt) {
+                ticks += 1;
+                assert!(ticks < 600, "enter spring never settled");
+            }
+            assert!(ticks > 0, "the card's enter owes at least one frame");
+
+            // Settled — but the pending timer still holds the loop awake.
+            assert!(
+                ctx.tick_timers(dt),
+                "the pending auto-dismiss keeps the loop awake"
+            );
+
+            // Expire the timer: the toast dismisses through the host.
+            ctx.tick_timers(0.5);
+            assert_eq!(host.visible_count(), 0);
+            layout(&mut tree);
+
+            // Drain whatever the exit owes, then the loop is fully idle.
+            let mut ticks = 0;
+            while ctx.update_presence_animations(&mut tree, dt) {
+                ticks += 1;
+                assert!(ticks < 600, "exit never settled");
+            }
+            assert!(!ctx.tick_timers(dt), "no timers remain — fully idle");
+        }
+
+        #[test]
+        fn toast_layer_sits_above_a_presentation() {
+            let host = ToastHost::new();
+            host.show(toast("over the modal"), Duration::ZERO);
+
+            let reg = presentation_reg(Presentation::modal(), true);
+            let root = View::new()
+                .style(Style::new().width(800.0).height(600.0))
+                .child(
+                    View::new()
+                        .key("p")
+                        .user_data(OverlayRegistration::Presentation(reg)),
+                )
+                .toasts(&host);
+            crate::reset_build_ids();
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            layout(&mut tree);
+
+            let layers: Vec<_> = tree.overlays().collect();
+            assert_eq!(layers.len(), 2);
+            // Overlays are kept sorted by z_index; the toast stack renders last.
+            assert!(layers[0].z_index < layers[1].z_index);
+            assert!(layers[1].hit_test_content, "the top layer is the toast stack");
+        }
     }
 }

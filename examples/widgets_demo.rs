@@ -38,7 +38,7 @@ fn main() {
     println!("Controls:");
     println!("  Click tabs/buttons to interact");
     println!(
-        "  \u{2318}D: Cycle themes (Default \u{2192} Frosted \u{2192} Obsidian \u{2192} Ember \u{2192} Solstice)"
+        "  \u{2318}D: Cycle themes (Default \u{2192} Frosted \u{2192} Obsidian \u{2192} Ember \u{2192} Solstice \u{2192} Glass \u{2192} Aqua)"
     );
     println!("  1-8: Switch tab panels");
     #[cfg(feature = "inspector")]
