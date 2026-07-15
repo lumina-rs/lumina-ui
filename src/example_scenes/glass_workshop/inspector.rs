@@ -1,9 +1,10 @@
 //! Inspector pane.
 //!
-//! Tabbed property editor for the selected element. Three tabs land in
-//! this commit: Transform (position/size/rotation/shape), Composite
-//! (backdrop blur + color composition), Displacement (UV refraction).
-//! Later commits append Lighting, Surface Effect, Shape Styling, Noise,
+//! Tabbed property editor for the selected element. Four tabs so far:
+//! Transform (position/size/rotation/shape), Composite (backdrop blur +
+//! color composition), Displacement (UV refraction), and Lighting
+//! (specular/fresnel/light position/bevel — the top-level `Material`
+//! knobs). Later commits append Surface Effect, Shape Styling, Noise,
 //! Adaptive Vibrancy, and Advanced per `docs/GLASS_WORKSHOP_PLAN.md`.
 //!
 //! # Data flow
@@ -28,8 +29,8 @@
 use std::f32::consts::PI;
 
 use lumina::{
-    backend::materials::Material, BackdropConfig, BlurAlgorithm, Color, DisplacementShape, Signal,
-    Style, View,
+    backend::materials::Material, BackdropConfig, BlurAlgorithm, Color, DisplacementShape,
+    LightingMode, Signal, Style, View,
 };
 
 use crate::layout::{hstack, label, section, vstack};
@@ -120,7 +121,11 @@ fn element_inspector(element: &Element, state: &WorkshopState) -> View {
         .color(theme.colors().text)
         .build();
 
-    let tab_bar = tabs(&["Transform", "Composite", "Displacement"], &state.active_tab).build();
+    let tab_bar = tabs(
+        &["Transform", "Composite", "Displacement", "Lighting"],
+        &state.active_tab,
+    )
+    .build();
 
     let body = match state.active_tab.get() {
         1 => match element {
@@ -130,6 +135,10 @@ fn element_inspector(element: &Element, state: &WorkshopState) -> View {
         2 => match element {
             Element::Lens(lens) => displacement_tab(lens, state),
             Element::Decoration(_) => decorations_no_glass("Displacement"),
+        },
+        3 => match element {
+            Element::Lens(lens) => lighting_tab(lens, state),
+            Element::Decoration(_) => decorations_no_glass("Lighting"),
         },
         _ => transform_tab(element.transform(), &state.inspector_shape_open),
     };
@@ -603,6 +612,270 @@ fn ior_step(shape: DisplacementShape) -> f32 {
         DisplacementShape::Swirl => 0.2,       // 40 clicks over 0..8
         DisplacementShape::None => 0.05,
     }
+}
+
+// =============================================================================
+// Lighting tab
+// =============================================================================
+
+/// Surface lighting — the top-level `Material` knobs outside the backdrop
+/// composite: specular highlight, fresnel rim, light position, dynamic
+/// lighting mode, and the bevel edge shading. Unlike the Composite /
+/// Displacement tabs these don't round-trip through `BackdropConfig`;
+/// reads come from the built [`QuadMaterial`] and writes go through
+/// `Material`'s own builder methods (see [`update_material`]).
+fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
+    let theme = ThemeContext::current_theme();
+    let spacing = theme.spacing();
+
+    let quad = read_quad(&lens.material);
+    let mat = &lens.material;
+
+    let spec_intensity = lighting_f32_field(
+        "Specular intensity",
+        quad.specular_intensity,
+        0.0,
+        1.0,
+        0.05,
+        2,
+        {
+            let sig = mat.clone();
+            move |v| {
+                let power = read_quad(&sig).specular_power;
+                update_material(&sig, |m| m.specular(v, power));
+            }
+        },
+    );
+    let spec_power = lighting_f32_field(
+        "Specular power",
+        quad.specular_power,
+        1.0,
+        64.0,
+        1.0,
+        0,
+        {
+            let sig = mat.clone();
+            move |v| {
+                let intensity = read_quad(&sig).specular_intensity;
+                update_material(&sig, |m| m.specular(intensity, v));
+            }
+        },
+    );
+    let fresnel = lighting_f32_field("Fresnel", quad.fresnel_intensity, 0.0, 2.0, 0.05, 2, {
+        let sig = mat.clone();
+        move |v| update_material(&sig, |m| m.fresnel(v))
+    });
+
+    let light_position = light_position_field(&quad, mat);
+
+    let mode_row = vstack([
+        caption("Lighting mode"),
+        lighting_mode_select(quad.lighting_mode, mat, &state.inspector_lighting_mode_open),
+    ])
+    .gap(spacing.xs)
+    .build();
+
+    let strength = if quad.lighting_mode == 0 {
+        disabled_note(
+            "Dynamic strength",
+            "Only applies when the mode is Cursor-tracking or Animated.",
+        )
+    } else {
+        lighting_f32_field(
+            "Dynamic strength",
+            quad.lighting_strength,
+            0.0,
+            1.0,
+            0.05,
+            2,
+            {
+                let sig = mat.clone();
+                move |v| {
+                    let mode = lighting_mode_from_u32(read_quad(&sig).lighting_mode);
+                    update_material(&sig, |m| m.dynamic_lighting(mode, v));
+                }
+            },
+        )
+    };
+
+    // `Material::bevel` resets the bevel colour to black on every call —
+    // fine while the workshop doesn't expose bevel_color; revisit when it
+    // does.
+    let bevel_intensity = lighting_f32_field(
+        "Bevel intensity",
+        quad.bevel_intensity,
+        0.0,
+        1.0,
+        0.05,
+        2,
+        {
+            let sig = mat.clone();
+            move |v| {
+                let spread = read_quad(&sig).bevel_spread;
+                update_material(&sig, |m| m.bevel(v, spread));
+            }
+        },
+    );
+    let bevel_spread = lighting_f32_field(
+        "Bevel spread (px)",
+        quad.bevel_spread,
+        0.0,
+        64.0,
+        2.0,
+        0,
+        {
+            let sig = mat.clone();
+            move |v| {
+                let intensity = read_quad(&sig).bevel_intensity;
+                update_material(&sig, |m| m.bevel(intensity, v));
+            }
+        },
+    );
+
+    vstack([
+        section("Lighting").build(),
+        spec_intensity,
+        spec_power,
+        fresnel,
+        light_position,
+        mode_row,
+        strength,
+        bevel_intensity,
+        bevel_spread,
+    ])
+    .gap(spacing.md)
+    .build()
+}
+
+/// Light position: an [`xy_pad`] for direct manipulation, with X/Y number
+/// fields beside it for exact entry (the 1-to-99 rule — a pad alone can't
+/// type 0.25). The pad's y range extends to −1 because the shipped glass
+/// presets place the light *above* the panel (`light_position(0.5, -0.3)`).
+///
+/// The pad's signals are recreated each rebuild, seeded from the material
+/// — safe because the pad writes absolute positions (no accumulated
+/// state) and its pointer capture survives rebuilds via the stable key.
+fn light_position_field(quad: &lumina::QuadMaterial, sig: &Signal<Material>) -> View {
+    let theme = ThemeContext::current_theme();
+    let colors = theme.colors();
+    let spacing = theme.spacing();
+
+    let x = Signal::new(quad.light_position_x);
+    let y = Signal::new(quad.light_position_y);
+
+    let pad = crate::widgets::xy_pad(&x, &y)
+        .key("lighting-light-pos")
+        .range_x(0.0, 1.0)
+        .range_y(-1.0, 1.0)
+        .label("Light position")
+        .on_change({
+            let sig = sig.clone();
+            move |px, py| update_material(&sig, |m| m.light_position(px, py))
+        })
+        .build();
+
+    let x_field = lighting_f32_field("X", quad.light_position_x, 0.0, 1.0, 0.05, 2, {
+        let sig = sig.clone();
+        move |v| {
+            let cy = read_quad(&sig).light_position_y;
+            update_material(&sig, |m| m.light_position(v, cy));
+        }
+    });
+    let y_field = lighting_f32_field("Y", quad.light_position_y, -1.0, 1.0, 0.05, 2, {
+        let sig = sig.clone();
+        move |v| {
+            let cx = read_quad(&sig).light_position_x;
+            update_material(&sig, |m| m.light_position(cx, v));
+        }
+    });
+
+    vstack([
+        caption("Light position"),
+        label("Drives specular and fresnel. Y below 0 places the light above the panel.")
+            .font_size(12.0)
+            .color(colors.text_tertiary)
+            .wrap(None)
+            .build(),
+        hstack([pad, vstack([x_field, y_field]).gap(spacing.sm).build()])
+            .gap(spacing.md)
+            .build(),
+    ])
+    .gap(spacing.xs)
+    .build()
+}
+
+/// Dropdown for the three `LightingMode` variants. Static = 0, Cursor = 1,
+/// Animated = 2 — the `as u32` discriminants pin the order.
+fn lighting_mode_select(mode: u32, sig: &Signal<Material>, open: &Signal<bool>) -> View {
+    const LABELS: &[&str] = &["Static", "Cursor-tracking", "Animated"];
+    let current = (mode as usize).min(LABELS.len() - 1);
+    let selected_idx = Signal::new(Some(current));
+
+    let sig = sig.clone();
+    select(LABELS, &selected_idx)
+        .open_signal(open)
+        .on_change(move |idx, _label| {
+            let mode = lighting_mode_from_u32(idx as u32);
+            let strength = read_quad(&sig).lighting_strength;
+            update_material(&sig, |m| m.dynamic_lighting(mode, strength));
+        })
+        .build()
+}
+
+fn lighting_mode_from_u32(mode: u32) -> LightingMode {
+    match mode {
+        1 => LightingMode::Cursor,
+        2 => LightingMode::Animated,
+        _ => LightingMode::Static,
+    }
+}
+
+/// Single-row f32 field bound to a top-level `Material` lighting knob.
+/// The sibling of [`backdrop_f32_field`] for fields outside the backdrop
+/// composite: the writer is a closure (not a `BackdropConfig` setter)
+/// because most lighting setters write paired values (`specular` takes
+/// intensity *and* power) and must read the partner at write time.
+fn lighting_f32_field(
+    label_text: &str,
+    current: f32,
+    min: f32,
+    max: f32,
+    step: f32,
+    precision: usize,
+    write: impl Fn(f32) + 'static,
+) -> View {
+    let theme = ThemeContext::current_theme();
+    let spacing = theme.spacing();
+
+    let state = NumberInputState::new(current);
+    let input = number_input(&state)
+        .key(&format!("lit-{}-{:p}", label_text, &state))
+        .range(min, max)
+        .step(step)
+        .precision(precision)
+        .width(FIELD_WIDTH)
+        .on_change(move |v| write(v))
+        .build();
+
+    vstack([caption(label_text), input]).gap(spacing.xs).build()
+}
+
+// =============================================================================
+// Material read / write helpers (top-level fields)
+// =============================================================================
+
+/// Reads the built [`QuadMaterial`] out of a `Signal<Material>` for the
+/// top-level lighting fields that `BackdropConfig` doesn't carry.
+fn read_quad(sig: &Signal<Material>) -> lumina::QuadMaterial {
+    sig.get().clone().build()
+}
+
+/// Rewrites a `Signal<Material>` through one of `Material`'s own builder
+/// methods. Same `set_unchecked` rationale as [`update_backdrop`]: every
+/// write is explicit user input, so skipping the (unavailable) equality
+/// gate costs nothing.
+fn update_material(sig: &Signal<Material>, f: impl FnOnce(Material) -> Material) {
+    sig.set_unchecked(f(sig.get()));
 }
 
 // =============================================================================

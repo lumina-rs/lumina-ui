@@ -213,11 +213,13 @@ pub struct WorkshopState {
     pub inspector_displacement_shape_open: Signal<bool>,
     /// Open state for the Composite tab's algorithm dropdown.
     pub inspector_algorithm_open: Signal<bool>,
+    /// Open state for the Lighting tab's mode dropdown.
+    pub inspector_lighting_mode_open: Signal<bool>,
     /// Which inspector tab is active: 0 = Transform, 1 = Composite,
-    /// 2 = Displacement. The tab switcher renders this as a horizontal
-    /// `tabs()` bar and the inspector body matches on its value. Persistent
-    /// across inspector rebuilds so switching tabs while dragging (etc.)
-    /// doesn't reset to Transform.
+    /// 2 = Displacement, 3 = Lighting. The tab switcher renders this as a
+    /// horizontal `tabs()` bar and the inspector body matches on its value.
+    /// Persistent across inspector rebuilds so switching tabs while
+    /// dragging (etc.) doesn't reset to Transform.
     pub active_tab: Signal<usize>,
     /// Active drag-to-move gesture. Persistent across canvas rebuilds —
     /// pointer_move writes transform signals, which rebuilds the canvas,
@@ -303,16 +305,17 @@ impl WorkshopState {
             elements: Signal::new(elements),
             selected: Signal::new(None),
             backdrop: Signal::new(BackdropPattern::Checkerboard { cell: 20.0 }),
-            // 0.62 gives the inspector ~420px at the default 1100px window
-            // width — enough headroom for the three tab labels to fit
-            // without truncation. A scrollable tab bar is deferred; later
-            // commits that add Lighting/Surface/Shape/Noise/Adaptive/
-            // Advanced sections will need one, but three tabs fit cleanly
-            // at this ratio.
-            split_ratio: Signal::new(0.62),
+            // 0.58 gives the inspector ~460px at the default 1100px window
+            // width — enough headroom for the four tab labels (through
+            // Lighting) to fit without truncation, while the canvas pane
+            // still holds the 400px scene frame with breathing room. A
+            // scrollable tab bar is deferred; the later Surface/Shape/
+            // Noise/Adaptive/Advanced sections will need one.
+            split_ratio: Signal::new(0.58),
             inspector_shape_open: Signal::new(false),
             inspector_displacement_shape_open: Signal::new(false),
             inspector_algorithm_open: Signal::new(false),
+            inspector_lighting_mode_open: Signal::new(false),
             active_tab: Signal::new(0),
             drag: Rc::new(Cell::new(MoveGesture::default())),
             // Zero initial bounds — `update_bounds(tree)` in the binary's
