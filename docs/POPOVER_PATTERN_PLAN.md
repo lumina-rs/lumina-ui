@@ -1,6 +1,6 @@
 # Popover Pattern Plan
 
-**Status:** Design — no code yet.
+**Status:** Commits 1–3 shipped on `glass-workshop` — `f92e880` (Popover primitive + PopoverTheme), `510f5da` (color_swatch, with `Role::ColorWell` in lumina `86958b9`), `c561c57` (workshop inspector migration). Commits 4–5 (`xy_pad`, `property_popover`) remain deferred until their consumers exist. See "Deltas from the shipped implementation" at the end for where the code deliberately departs from this design.
 
 **Motivating consumer:** Glass Workshop inspector (see `docs/GLASS_WORKSHOP_PLAN.md`). The inspector needs three full color pickers (tint, glass_fill, glass_tint), an xy pad for `light_position`, and eventually a gradient editor. Inlining these stacks a ~600px-tall tower of pickers into a 250px-wide pane — not viable. Every mature design tool solves this with compact triggers (swatches, chevrons, icon buttons) that pop open the full control anchored to the trigger. The pattern recurs outside the workshop too — date pickers, rich-text bubble menus, emoji pickers, shortcut recorders, any "detail view of this property."
 
@@ -226,11 +226,11 @@ The existing `StandardResolver` already has the z-ordering machinery from Dropdo
 
 Five commits, each self-contained:
 
-1. **`Popover` primitive + themed surface.** Register new `OverlayRegistration::Popover` variant, add `PopoverTheme` to the `Theme` trait, implement for `DefaultTheme`/`FrostedTheme`/`ObsidianTheme`. Resolver wraps content when `surface = Themed`. ~250 LOC.
+1. ~~**`Popover` primitive + themed surface.**~~ — landed at `f92e880`. `OverlayRegistration::Popover`, `Popover` builder, `PopoverTheme` on the `Theme` trait (a default method with `Option<Color>` fallbacks to `surface_elevated`/`border`, per the `TooltipTheme` convention — no per-theme impls needed), resolver wrap when `surface = Themed`, dismiss-on-outside/Escape through the merged `dismiss()`/`handle_escape` machinery, scale+fade entry.
 
-2. **`color_swatch` widget.** First consumer of `Popover`. Circular trigger + checkerboard-backed swatch, click opens `color_picker` inside a themed popover. Replaces the three inline color pickers in the workshop inspector. ~120 LOC.
+2. ~~**`color_swatch` widget.**~~ — landed at `510f5da` (plus lumina `86958b9` adding `Role::ColorWell`). Circular trigger + checkerboard-backed swatch, click/Enter/Space opens `color_picker` inside a themed popover.
 
-3. **Glass Workshop migration to popover colors.** Delete the vstacked-color-picker tower in the inspector; swap in `color_swatch` for tint / glass_fill / glass_tint. Not a code-quantity commit — scope is visual regression goldens and structural cleanup. ~60 LOC removed, ~30 added.
+3. ~~**Glass Workshop migration to popover colors.**~~ — landed at `c561c57`. The vstacked-picker tower becomes three swatch rows; the Composite tab fits in one viewport. Verified interactively (open, drag-in-SV with live lens update, outside-click dismiss).
 
 4. **`xy_pad` widget + `light_position` popover.** Unblocks the Lighting tab in workshop commit 4. Separable from 1–3 (gates on commit 1 only).
 
@@ -261,6 +261,20 @@ A sketch of what this plan *didn't* become, and why:
 - **"Single god-widget for all compact inspectors."** Every consumer wants slightly different triggers — a circle for color, a small 2D thumbnail for xy, a chevron for text lists. Layer 3 is deliberately per-consumer thin wrappers, not a unified `inspector_field()` abstraction. Three clear lines beat a premature abstraction.
 
 ---
+
+## Deltas from the shipped implementation
+
+Where commits 1–3 deliberately depart from the design above:
+
+1. **`ColorSwatchState` by construction, not `.open_signal()` + warn.** The plan's Layer-3 sketch had `color_swatch(color).open_signal(&open)` with a build-time warning when omitted. Shipped: `color_swatch(&ColorSwatchState)` where the state bundles the open signal *and* the picker's `Signal<Hsv>` — required at the constructor, so the silent-static-mode trap is unrepresentable rather than warned about. The Hsv signal has to live somewhere persistent anyway (the popover content closure rebuilds every frame; a per-build signal snaps the picker's hue mid-drag through gray), and bundling both into one state object mirrors `NumberInputState` / `ScrollController`.
+
+2. **`popover_panel()` is public.** The themed-surface wrapper the resolver applies for `PopoverSurface::Themed` is exported, so golden tests and static previews render the *exact* chrome a live popover gets instead of duplicating it (the drift trap the tooltip goldens fell into).
+
+3. **`max_width` / `max_height` cut from v1.** Content sizes intrinsically; content that can grow tall wraps itself in `scroll_view`. No consumer in commits 1–5 needs the fields, and cutting them removes a style-threading path through the resolver.
+
+4. **No dismissal debounce.** The plan called for debouncing signal-driven re-opens after a user dismiss. Unnecessary: the trigger-click toggle plus the engine's backdrop-click consumption is exactly Dropdown's proven behavior, and signals are levels, not edges — nothing re-opens unless app code sets the signal.
+
+5. **`PopoverTheme` uses `Option<Color>` fallbacks, not per-theme impls.** No theme overrides `tooltip_theme()` either; themes already flow through `colors()` and `shadow_preset()`, which the fallbacks consume.
 
 ## Related work
 

@@ -63,7 +63,7 @@ These widgets accept handlers like `on_change` and have at least one optional bu
 - `table` — column resize, sort, selection might gate on state signals.
 - `tree_view` — expand/collapse likely gates on a signal.
 - `toast` — auto-dismiss timer probably requires a state signal.
-- Future `Popover` (see `POPOVER_PATTERN_PLAN.md`) — explicitly *will* have this shape; design it to follow the new convention from day one.
+- ~~Future `Popover` (see `POPOVER_PATTERN_PLAN.md`)~~ — shipped (`f92e880`/`510f5da`) following a stronger convention than this plan's warn-at-build: `color_swatch` takes a `ColorSwatchState` (open signal + picker `Signal<Hsv>`) as a **constructor argument**, so the inert static mode is unrepresentable. New widgets whose interactivity needs persistent state should prefer that shape — state-by-construction beats warn-on-omission where it fits.
 
 ---
 
