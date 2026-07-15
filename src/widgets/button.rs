@@ -135,6 +135,7 @@ struct ButtonThemeColors {
     // Decorated (gel) surfaces per variant
     primary_surface: Option<ButtonSurface>,
     secondary_surface: Option<ButtonSurface>,
+    danger_surface: Option<ButtonSurface>,
 
     // Platform abstractions
     interaction_feedback: InteractionFeedback,
@@ -218,6 +219,7 @@ impl ButtonThemeColors {
             gradient_strength: button.gradient_strength,
             primary_surface: button.primary_surface.clone(),
             secondary_surface: button.secondary_surface.clone(),
+            danger_surface: button.danger_surface.clone(),
 
             // Platform abstractions
             interaction_feedback: theme.interaction_feedback(),
@@ -516,7 +518,8 @@ impl Button {
             match self.variant {
                 ButtonVariant::Primary => colors.primary_surface.as_ref(),
                 ButtonVariant::Secondary => colors.secondary_surface.as_ref(),
-                _ => None,
+                ButtonVariant::Danger => colors.danger_surface.as_ref(),
+                ButtonVariant::Ghost => None,
             }
             .map(|s| s.scaled(density))
         };

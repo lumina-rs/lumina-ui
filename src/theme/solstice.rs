@@ -220,6 +220,7 @@ impl SolsticeTheme {
                 gradient_strength: 0.0,
                 primary_surface: None,
                 secondary_surface: None,
+                danger_surface: None,
             },
 
             // ─── Text Input ─────────────────────────────────────────

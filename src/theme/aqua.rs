@@ -224,6 +224,26 @@ fn blue_gel() -> ButtonSurface {
     })
 }
 
+/// The danger gel — the blue family's relationships transposed to the
+/// `ERROR` red: deep saturated top, the base red at the waist, an
+/// orange-shifted bottom (red's analog of blue's cyan drift), with rim and
+/// bloom sharing one darker red the way the blue gel's do.
+fn danger_gel() -> ButtonSurface {
+    gel_surface(GelColors {
+        fill: [
+            Color::rgba(166, 24, 12, 159),
+            Color::rgba(210, 72, 50, 159),
+            Color::rgba(226, 128, 74, 159),
+        ],
+        drop: Color::rgba(0, 0, 0, 77),
+        rim: Color::rgba(178, 44, 28, 128),
+        crease: Color::rgba(56, 9, 4, 204),
+        bloom: Color::rgba(178, 44, 28, 191),
+        focus: palette::ERROR.with_alpha(0.5),
+        label_shadow: Some(Color::hex(0x7A1B10).with_alpha(0.5)),
+    })
+}
+
 /// The graphite gel — the blue family desaturated to warm grays.
 fn graphite_gel() -> ButtonSurface {
     gel_surface(GelColors {
@@ -389,6 +409,9 @@ impl AquaTheme {
                 disabled_text: Some(palette::DISABLED_TEXT),
                 primary_surface: Some(primary_gel),
                 secondary_surface: Some(silver_gel(accent.with_alpha(0.5))),
+                // Danger stays red in both appearances — it's semantic,
+                // not part of the blue/graphite accent family.
+                danger_surface: Some(danger_gel()),
                 ..Default::default()
             },
             text_input: TextInputTheme {

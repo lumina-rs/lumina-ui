@@ -1363,6 +1363,8 @@ pub struct ButtonTheme {
     pub primary_surface: Option<ButtonSurface>,
     /// Decorated (gel) surface for the Secondary variant. `None` = flat colors.
     pub secondary_surface: Option<ButtonSurface>,
+    /// Decorated (gel) surface for the Danger variant. `None` = flat colors.
+    pub danger_surface: Option<ButtonSurface>,
 }
 
 impl Default for ButtonTheme {
@@ -1388,6 +1390,7 @@ impl Default for ButtonTheme {
             gradient_strength: 0.0,
             primary_surface: None,
             secondary_surface: None,
+            danger_surface: None,
         }
     }
 }
@@ -2792,9 +2795,13 @@ impl ButtonTheme {
             self.border_width,
             self.gradient_strength,
         );
-        for surface in [&self.primary_surface, &self.secondary_surface]
-            .into_iter()
-            .flatten()
+        for surface in [
+            &self.primary_surface,
+            &self.secondary_surface,
+            &self.danger_surface,
+        ]
+        .into_iter()
+        .flatten()
         {
             surface.debug_validate();
         }
