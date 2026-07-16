@@ -2461,8 +2461,15 @@ mod toast_host_motion {
                 Box::new(ObsidianTheme::new()),
             ));
 
+            // Same cross-rasterizer diff budget as WidgetTestHarness: CI
+            // compares against baselines from a different rasterizer.
+            let max_diff_percent = std::env::var("GOLDEN_MAX_DIFF_PERCENT")
+                .ok()
+                .and_then(|v| v.parse::<f64>().ok())
+                .unwrap_or(0.0);
             let golden = GoldenTest::new(super::golden::golden_dir())
                 .with_tolerance(2)
+                .with_max_diff_fraction(max_diff_percent / 100.0)
                 .with_create_if_missing(super::golden::should_update_golden());
 
             let host = ToastHost::new();
