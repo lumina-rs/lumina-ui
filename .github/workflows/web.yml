@@ -37,6 +37,20 @@ jobs:
           ssh-key: ${{ secrets.LUMINA_DEPLOY_KEY }}
           path: lumina
 
+      # Transitive siblings: cargo loads path-dependency manifests during
+      # resolution even for optional, feature-disabled dependencies — lumina
+      # needs ../fontdf and lumina-ui needs ../lumina-devtools present.
+      - uses: actions/checkout@v4
+        with:
+          repository: lumina-rs/fontdf
+          ssh-key: ${{ secrets.FONTDF_DEPLOY_KEY }}
+          path: fontdf
+      - uses: actions/checkout@v4
+        with:
+          repository: lumina-rs/lumina-devtools
+          ssh-key: ${{ secrets.LUMINA_DEVTOOLS_DEPLOY_KEY }}
+          path: lumina-devtools
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
