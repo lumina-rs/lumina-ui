@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use lumina::{Signal, View};
 
-use super::types::{Alignment, ModalBackdrop, Presentation};
+use super::types::{Alignment, ModalBackdrop, PopoverSurface, Presentation};
 
 use std::cell::Cell;
 
@@ -63,6 +63,8 @@ pub enum OverlayRegistration {
     Tooltip(TooltipRegistration),
     /// Dropdown menu registration.
     Dropdown(DropdownRegistration),
+    /// Popover panel registration (anchored non-menu control).
+    Popover(PopoverRegistration),
     /// Context menu registration (right-click menu).
     ContextMenu(ContextMenuRegistration),
     /// Lightweight floating overlay — renders content as-is, no backdrop,
@@ -203,6 +205,62 @@ pub struct DropdownRegistration {
     pub blocks_pointer: bool,
 }
 
+/// Registration data for a popover panel.
+///
+/// A popover is the panel counterpart to a dropdown: it hosts a control the
+/// user interacts with (drag inside a color picker, adjust an xy pad, type
+/// in a field) before any close intent. Nothing auto-dismisses on child
+/// clicks — the popover closes on outside click, Escape, or programmatic
+/// signal write. Content sizes intrinsically; content that can grow tall
+/// should wrap itself in a [`scroll_view`](crate::scroll_view).
+#[derive(Clone)]
+pub struct PopoverRegistration {
+    /// Controls visibility - when true, popover is shown.
+    pub visible: Signal<bool>,
+
+    /// Content builder function.
+    pub content: Arc<dyn Fn() -> View>,
+
+    /// Preferred placement relative to trigger.
+    pub placement: Alignment,
+
+    /// Gap between trigger and popover edge.
+    pub offset: f32,
+
+    /// Flip placement if popover would clip viewport.
+    pub flip: bool,
+
+    /// Dismiss when clicking outside the popover.
+    pub dismiss_on_outside: bool,
+
+    /// Dismiss when Escape is pressed (after the popover's own subtree
+    /// declines the key).
+    pub dismiss_on_escape: bool,
+
+    /// Trap focus within the popover (Tab cycles within). Off by default —
+    /// opt in for popovers hosting multiple focusable controls.
+    pub trap_focus: bool,
+
+    /// Surface treatment: theme-provided panel chrome, or bare content.
+    pub surface: PopoverSurface,
+}
+
+impl Default for PopoverRegistration {
+    fn default() -> Self {
+        Self {
+            visible: Signal::new(false),
+            content: Arc::new(View::new),
+            placement: Alignment::BottomStart,
+            offset: 6.0,
+            flip: true,
+            dismiss_on_outside: true,
+            dismiss_on_escape: true,
+            trap_focus: false,
+            surface: PopoverSurface::Themed,
+        }
+    }
+}
+
 /// Registration data for a context menu (right-click menu).
 ///
 /// Context menus appear at the pointer position on right-click and dismiss
@@ -293,5 +351,17 @@ mod tests {
         assert_eq!(reg.placement, Alignment::BottomStart);
         assert!(reg.dismiss_on_outside);
         assert!(reg.dismiss_on_select);
+    }
+
+    #[test]
+    fn popover_registration_defaults() {
+        let reg = PopoverRegistration::default();
+        assert_eq!(reg.placement, Alignment::BottomStart);
+        assert_eq!(reg.offset, 6.0);
+        assert!(reg.flip);
+        assert!(reg.dismiss_on_outside);
+        assert!(reg.dismiss_on_escape);
+        assert!(!reg.trap_focus);
+        assert_eq!(reg.surface, PopoverSurface::Themed);
     }
 }

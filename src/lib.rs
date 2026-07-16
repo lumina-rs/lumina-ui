@@ -94,7 +94,7 @@ pub use theme::{
     ButtonSurface, HighlightAnchor, SurfaceHighlight, SurfaceLabel,
 };
 #[cfg(feature = "overlays")]
-pub use theme::ContextMenuTheme;
+pub use theme::{ContextMenuTheme, PopoverTheme};
 
 // Component primitive (isolated rebuild scope)
 pub mod component;
@@ -176,10 +176,11 @@ pub use widgets::{
 pub mod overlay;
 #[cfg(feature = "overlays")]
 pub use overlay::{
-    Alignment, Backdrop, ContextMenuRegistration, Detent, DrawerEdge, Dropdown,
+    popover_panel, Alignment, Backdrop, ContextMenuRegistration, Detent, DrawerEdge, Dropdown,
     DropdownRegistration, FloatingRegistration, Modal, ModalBackdrop, OverlayLayer,
-    OverlayRegistration, OverlayResolver, PresentExt, Presentation, PresentationRegistration,
-    Presented, StandardResolver, Tooltip, TooltipContent, TooltipRegistration, UserDismissReason,
+    OverlayRegistration, OverlayResolver, Popover, PopoverRegistration, PopoverSurface,
+    PresentExt, Presentation, PresentationRegistration, Presented, StandardResolver, Tooltip,
+    TooltipContent, TooltipRegistration, UserDismissReason,
 };
 #[cfg(all(feature = "overlays", feature = "toast"))]
 pub use overlay::{ToastLayerExt, ToastStackRegistration};

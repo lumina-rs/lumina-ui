@@ -1,0 +1,620 @@
+//! Workshop scene model.
+//!
+//! Everything the workshop edits lives here. Elements hold per-field
+//! [`Signal`]s (or [`NumberInputState`]s where number_input widgets bind
+//! directly) so inspector widgets bind to the authoritative state and the
+//! canvas re-renders on mutation without an intermediate translation layer.
+//! The [`Material`] signal on [`LensSpec`] is the full engine type — not a
+//! reduced bag — so every preset and every future field is reachable
+//! (see the rationale in `docs/GLASS_WORKSHOP_PLAN.md`).
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use lumina::backend::materials::Material;
+use lumina::{Color, Signal};
+
+use crate::widgets::{ColorSwatchState, NumberInputState, ScrollController};
+
+/// Scene frame width. Matches the `clipped_backdrop_nested_two_panels`
+/// golden so the workshop opens to the regression canary exactly.
+pub const SCENE_W: f32 = 400.0;
+/// Scene frame height. Pairs with [`SCENE_W`].
+pub const SCENE_H: f32 = 300.0;
+
+/// Stable identifier for a canvas element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ElementId(pub u32);
+
+/// Visual shape of a canvas element. `Rect` is the default; `Ellipse` is a
+/// shortcut that the inspector can set via shape selector. Rounded rectangles
+/// are represented as `Rect` with a non-zero `corner_radius`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LensShape {
+    /// Rectangle (use `corner_radius` for rounded corners).
+    Rect,
+    /// Ellipse; for square sizes, a circle.
+    Ellipse,
+}
+
+/// Fill style for a [`DecoSpec`]. Linear gradient only in v1 — radial and
+/// image fills ship with later commits.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Fill {
+    /// Solid color fill.
+    Solid(Color),
+    /// Linear gradient from `start` to `end` at `angle_rad` radians
+    /// (0 = left-to-right, following [`lumina::Style::gradient_angle`]).
+    Gradient {
+        /// Start color (left side at angle 0).
+        start: Color,
+        /// End color (right side at angle 0).
+        end: Color,
+        /// Angle in radians.
+        angle_rad: f32,
+    },
+}
+
+/// Backdrop pattern rendered behind all canvas elements.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BackdropPattern {
+    /// White base with black cells on `(row + col) % 2 == 0`, matching the
+    /// golden's fixture backdrop. `cell` is the cell side length in px.
+    Checkerboard {
+        /// Cell side length in pixels.
+        cell: f32,
+    },
+    /// Flat color backdrop.
+    Solid(Color),
+    /// Two-color linear gradient across the scene frame.
+    LinearGradient {
+        /// Start color (left side at angle 0).
+        start: Color,
+        /// End color.
+        end: Color,
+        /// Angle in radians (0 = left-to-right, following
+        /// [`lumina::Style::gradient_angle`]).
+        angle_rad: f32,
+    },
+    /// Two-color radial gradient centered in the scene frame.
+    RadialGradient {
+        /// Color at the center.
+        center: Color,
+        /// Color at the edge.
+        edge: Color,
+    },
+    /// Paragraphs of placeholder prose — the readability fixture. Glass
+    /// legibility over body text is the everyday case (sidebars, sheets,
+    /// toolbars float over documents), and fine strokes expose blur and
+    /// displacement artifacts that flat fields hide.
+    TextBlock {
+        /// Body font size in px.
+        font_size: f32,
+    },
+}
+
+/// Shared transform fields for every canvas element. Stored as
+/// [`NumberInputState`] so inspector number inputs bind directly and the
+/// canvas reads the same underlying signal — no translation layer, no edit
+/// state loss on external writes.
+#[derive(Clone)]
+pub struct Transform {
+    /// X of the top-left corner, in scene-frame coordinates.
+    pub x: NumberInputState,
+    /// Y of the top-left corner, in scene-frame coordinates.
+    pub y: NumberInputState,
+    /// Width in scene-frame coordinates.
+    pub w: NumberInputState,
+    /// Height in scene-frame coordinates.
+    pub h: NumberInputState,
+    /// Corner radius in pixels.
+    pub corner_radius: NumberInputState,
+    /// Rotation in radians (matches [`lumina::Style::rotate`]). Kept as a
+    /// raw `Signal<f32>` so `rotatable()` can bind directly; the inspector
+    /// wraps it in a degrees-facing [`NumberInputState`] per-build.
+    pub angle: Signal<f32>,
+    /// Outline shape.
+    pub shape: Signal<LensShape>,
+}
+
+impl Transform {
+    fn new(x: f32, y: f32, w: f32, h: f32, corner_radius: f32, angle_rad: f32, shape: LensShape) -> Self {
+        Self {
+            x: NumberInputState::new(x),
+            y: NumberInputState::new(y),
+            w: NumberInputState::new(w),
+            h: NumberInputState::new(h),
+            corner_radius: NumberInputState::new(corner_radius),
+            angle: Signal::new(angle_rad),
+            shape: Signal::new(shape),
+        }
+    }
+
+    /// Deep copy with independent state, nudged by `offset` (Clone shares
+    /// the underlying signals — see [`Element::duplicate_as`]).
+    fn duplicate_offset(&self, offset: [f32; 2]) -> Self {
+        Self::new(
+            self.x.get_untracked() + offset[0],
+            self.y.get_untracked() + offset[1],
+            self.w.get_untracked(),
+            self.h.get_untracked(),
+            self.corner_radius.get_untracked(),
+            self.angle.get_untracked(),
+            self.shape.get_untracked(),
+        )
+    }
+}
+
+/// A glass panel — renders with a full [`Material`] applied to its background.
+#[derive(Clone)]
+pub struct LensSpec {
+    /// Element identity.
+    pub id: ElementId,
+    /// Stacking order within the scene frame (lower = further back).
+    pub z: Signal<f32>,
+    /// Position, size, corner radius, rotation, shape.
+    pub transform: Transform,
+    /// Full material — surface lighting, backdrop composite, displacement, etc.
+    pub material: Signal<Material>,
+}
+
+/// A non-glass decoration — solid quad or gradient, composited between glass
+/// panels. Used to seed the backdrop with content so material effects on the
+/// glass above have something to sample.
+#[derive(Clone)]
+pub struct DecoSpec {
+    /// Element identity.
+    pub id: ElementId,
+    /// Stacking order within the scene frame.
+    pub z: Signal<f32>,
+    /// Position, size, corner radius, rotation, shape.
+    pub transform: Transform,
+    /// Fill (solid or gradient).
+    pub fill: Signal<Fill>,
+}
+
+/// A canvas element — either a glass lens or a decoration. Render order is
+/// determined by [`Self::z`].
+#[derive(Clone)]
+pub enum Element {
+    /// Glass panel with a [`Material`].
+    Lens(LensSpec),
+    /// Solid or gradient decoration.
+    Decoration(DecoSpec),
+}
+
+impl Element {
+    /// Element identity, regardless of kind.
+    pub fn id(&self) -> ElementId {
+        match self {
+            Element::Lens(l) => l.id,
+            Element::Decoration(d) => d.id,
+        }
+    }
+
+    /// Current z-order, regardless of kind.
+    pub fn z(&self) -> f32 {
+        match self {
+            Element::Lens(l) => l.z.get(),
+            Element::Decoration(d) => d.z.get(),
+        }
+    }
+
+    /// Shared transform, regardless of kind.
+    pub fn transform(&self) -> &Transform {
+        match self {
+            Element::Lens(l) => &l.transform,
+            Element::Decoration(d) => &d.transform,
+        }
+    }
+
+    /// Writes the z-order signal, regardless of kind.
+    pub fn set_z(&self, z: f32) {
+        match self {
+            Element::Lens(l) => l.z.set(z),
+            Element::Decoration(d) => d.z.set(z),
+        }
+    }
+
+    /// Deep copy with fresh identity and independent signals — `Clone` on
+    /// an `Element` shares signals (it's a handle), which is right for the
+    /// canvas/inspector but wrong for duplication: editing the copy would
+    /// edit the original. The copy is nudged by `offset` and stacked at
+    /// `z`.
+    fn duplicate_as(&self, id: ElementId, offset: [f32; 2], z: f32) -> Element {
+        let t = self.transform().duplicate_offset(offset);
+        match self {
+            Element::Lens(l) => Element::Lens(LensSpec {
+                id,
+                z: Signal::new(z),
+                transform: t,
+                material: Signal::new(l.material.get_untracked()),
+            }),
+            Element::Decoration(d) => Element::Decoration(DecoSpec {
+                id,
+                z: Signal::new(z),
+                transform: t,
+                fill: Signal::new(d.fill.get_untracked()),
+            }),
+        }
+    }
+}
+
+/// In-flight canvas drag-to-move gesture. Only one element can be dragged
+/// at a time, so a single slot on [`WorkshopState`] is enough. Held in an
+/// [`Rc<Cell<...>>`] because the canvas rebuilds on every transform-signal
+/// write (drag writes x/y on each move), which would otherwise destroy
+/// gesture state created inside the build closure.
+#[derive(Clone, Copy, Default)]
+pub struct MoveGesture {
+    /// Pointer position at gesture start (window coordinates).
+    pub pointer_start: [f32; 2],
+    /// Element's top-left at gesture start (scene-frame coordinates).
+    pub element_start: [f32; 2],
+    /// Pointer-down seen, move not yet exceeded the drag-slop threshold.
+    pub pending: bool,
+    /// Move gesture is live and writing position on every move.
+    pub active: bool,
+}
+
+/// Top-level workshop state. Every signal is a live binding shared between
+/// the canvas (read) and the inspector / gesture handlers (write).
+#[derive(Clone)]
+pub struct WorkshopState {
+    /// Ordered list of canvas elements. The list signal drives canvas
+    /// re-render when elements are added, removed, or reordered; each
+    /// element's internal signals drive finer-grained updates.
+    pub elements: Signal<Vec<Element>>,
+    /// Currently selected element's id, or `None` for no selection.
+    pub selected: Signal<Option<ElementId>>,
+    /// Backdrop pattern behind all canvas elements.
+    pub backdrop: Signal<BackdropPattern>,
+    /// Open state for the canvas's backdrop-pattern dropdown. Persistent at
+    /// workshop-state scope for the same reason as the inspector selects:
+    /// the canvas rebuilds on every element-signal write, and a build-local
+    /// open signal would snap the dropdown shut mid-interaction.
+    pub backdrop_select_open: Signal<bool>,
+    /// Split view ratio between canvas and inspector panes.
+    pub split_ratio: Signal<f32>,
+    /// Open/closed state for the inspector's shape `select` dropdown.
+    /// Persistent across inspector rebuilds so the dropdown toggles cleanly;
+    /// lives at workshop-state scope because only one inspector is visible
+    /// at a time (only one shape dropdown is ever open).
+    pub inspector_shape_open: Signal<bool>,
+    /// Open state for the Displacement tab's shape dropdown. Same rationale
+    /// as [`Self::inspector_shape_open`] — one selectable shape field visible
+    /// at a time, so a single slot here survives inspector rebuilds without
+    /// resetting mid-click.
+    pub inspector_displacement_shape_open: Signal<bool>,
+    /// Open state for the Composite tab's algorithm dropdown.
+    pub inspector_algorithm_open: Signal<bool>,
+    /// Open state for the Lighting tab's mode dropdown.
+    pub inspector_lighting_mode_open: Signal<bool>,
+    /// Open state for the Surface Effect group's effect dropdown.
+    pub inspector_surface_effect_mode_open: Signal<bool>,
+    /// Open state for the Adaptive Vibrancy group's blend-mode dropdown.
+    pub inspector_blend_mode_open: Signal<bool>,
+    /// Expanded state for the collapsed-by-default inspector groups:
+    /// Surface Effect (Lighting tab), Shape Styling (Transform tab), and
+    /// Noise / Adaptive Vibrancy / Advanced (Composite tab). Collapsed
+    /// groups keep the default inspector short while leaving every knob
+    /// one click away; persistent here so expanding survives rebuilds.
+    pub inspector_surface_effect_expanded: Signal<bool>,
+    /// Expanded state for the Transform tab's Shape Styling group.
+    pub inspector_shape_styling_expanded: Signal<bool>,
+    /// Expanded state for the Composite tab's Noise group.
+    pub inspector_noise_expanded: Signal<bool>,
+    /// Expanded state for the Composite tab's Adaptive Vibrancy group.
+    pub inspector_adaptive_expanded: Signal<bool>,
+    /// Expanded state for the Composite tab's Advanced group.
+    pub inspector_advanced_expanded: Signal<bool>,
+    /// Which inspector tab is active: 0 = Transform, 1 = Composite,
+    /// 2 = Displacement, 3 = Lighting. The tab switcher renders this as a
+    /// horizontal `tabs()` bar and the inspector body matches on its value.
+    /// Persistent across inspector rebuilds so switching tabs while
+    /// dragging (etc.) doesn't reset to Transform.
+    pub active_tab: Signal<usize>,
+    /// Active drag-to-move gesture. Persistent across canvas rebuilds —
+    /// pointer_move writes transform signals, which rebuilds the canvas,
+    /// which would reset a build-local gesture Rc mid-drag.
+    pub drag: Rc<Cell<MoveGesture>>,
+    /// Scroll controller for the inspector pane. The Composite +
+    /// Displacement tabs host content (3 color pickers, several sliders,
+    /// shape-dependent fields) that overruns one viewport at the default
+    /// 720px window height — a `scroll_view(...).fill().controller(...)`
+    /// in the inspector pane consumes this. Bounds are auto-measured each
+    /// frame by `update_bounds(tree)` in an `after_layout` callback wired
+    /// up in `examples/glass_workshop.rs`; physics tick by the same.
+    /// `ScrollController` clones share the underlying signal state, so
+    /// taking `&state.inspector_scroll` here and `state.clone()` into the
+    /// binary's callbacks all read/write the same scroll position.
+    pub inspector_scroll: ScrollController,
+    /// Persistent state for the inspector's color swatches. Each owns its
+    /// popover's open signal and the picker's `Signal<Hsv>` — both must
+    /// survive inspector rebuilds (the picker goes static and the popover
+    /// snaps shut otherwise). Seeded from the selected element's material
+    /// on selection change (see [`Self::inspector_seeded_for`]).
+    pub inspector_tint: ColorSwatchState,
+    /// Swatch state for the glass-fill color. See [`Self::inspector_tint`].
+    pub inspector_glass_fill: ColorSwatchState,
+    /// Swatch state for the glass-tint overlay color.
+    pub inspector_glass_tint: ColorSwatchState,
+    /// Swatch state for the Shape Styling border color.
+    pub inspector_border_color: ColorSwatchState,
+    /// Swatch state for the Shape Styling shadow color.
+    pub inspector_shadow_color: ColorSwatchState,
+    /// Swatch state for the Advanced group's reduced-transparency
+    /// fallback color.
+    pub inspector_fallback_color: ColorSwatchState,
+    /// Element whose colors most recently seeded the swatch states.
+    /// Used by the inspector to detect selection changes and reseed once
+    /// per change (not every rebuild — reseeding mid-drag would round-trip
+    /// the just-written Color through `Hsv::from_color`, which is lossy at
+    /// `s=0` and `v=0` and would snap the picker indicator).
+    pub inspector_seeded_for: Rc<Cell<Option<ElementId>>>,
+}
+
+impl WorkshopState {
+    /// Builds the default scene — a parameter-for-parameter replica of the
+    /// `clipped_backdrop_nested_two_panels` golden in `lumina/tests/visual/
+    /// clipped_backdrop_nested.rs`. A regression against this scene means
+    /// either a preset drifted, the material composite pipeline changed, or
+    /// rotation stopped threading through.
+    pub fn default_scene() -> Self {
+        let elements = vec![
+            // z=0.5: blue→red linear gradient clipped to a 100×100 circle
+            // (rect with corner_radius = 50 = half side, matching the golden's
+            // `.corner_radius(50.0)` trick rather than `.ellipse()`).
+            Element::Decoration(DecoSpec {
+                id: ElementId(0),
+                z: Signal::new(0.5),
+                transform: Transform::new(300.0, 120.0, 100.0, 100.0, 50.0, 0.0, LensShape::Rect),
+                fill: Signal::new(Fill::Gradient {
+                    start: Color::rgba(0, 0, 255, 255),
+                    end: Color::rgba(255, 0, 0, 255),
+                    angle_rad: 0.0,
+                }),
+            }),
+            // z=1.0: lower glass_clear panel.
+            Element::Lens(LensSpec {
+                id: ElementId(1),
+                z: Signal::new(1.0),
+                transform: Transform::new(30.0, 20.0, 340.0, 260.0, 24.0, 0.0, LensShape::Rect),
+                material: Signal::new(Material::glass_clear()),
+            }),
+            // z=1.5: red rectangle sandwiched between the two glass panels,
+            // so the upper panel's blur has content to pick up.
+            Element::Decoration(DecoSpec {
+                id: ElementId(2),
+                z: Signal::new(1.5),
+                transform: Transform::new(50.0, 40.0, 150.0, 110.0, 0.0, 0.0, LensShape::Rect),
+                fill: Signal::new(Fill::Solid(Color::rgba(255, 0, 0, 255))),
+            }),
+            // z=2.0: upper glass_clear panel, rotated 25° — the rotation
+            // canary the workshop was built around.
+            Element::Lens(LensSpec {
+                id: ElementId(3),
+                z: Signal::new(2.0),
+                transform: Transform::new(60.0, 30.0, 240.0, 200.0, 24.0, 25.0_f32.to_radians(), LensShape::Rect),
+                material: Signal::new(Material::glass_clear()),
+            }),
+        ];
+
+        Self {
+            elements: Signal::new(elements),
+            selected: Signal::new(None),
+            backdrop: Signal::new(BackdropPattern::Checkerboard { cell: 20.0 }),
+            backdrop_select_open: Signal::new(false),
+            // 0.58 gives the inspector ~460px at the default 1100px window
+            // width — enough headroom for the four tab labels (through
+            // Lighting) to fit without truncation, while the canvas pane
+            // still holds the 400px scene frame with breathing room. A
+            // scrollable tab bar is deferred; the later Surface/Shape/
+            // Noise/Adaptive/Advanced sections will need one.
+            split_ratio: Signal::new(0.58),
+            inspector_shape_open: Signal::new(false),
+            inspector_displacement_shape_open: Signal::new(false),
+            inspector_algorithm_open: Signal::new(false),
+            inspector_lighting_mode_open: Signal::new(false),
+            inspector_surface_effect_mode_open: Signal::new(false),
+            inspector_blend_mode_open: Signal::new(false),
+            inspector_surface_effect_expanded: Signal::new(false),
+            inspector_shape_styling_expanded: Signal::new(false),
+            inspector_noise_expanded: Signal::new(false),
+            inspector_adaptive_expanded: Signal::new(false),
+            inspector_advanced_expanded: Signal::new(false),
+            active_tab: Signal::new(0),
+            drag: Rc::new(Cell::new(MoveGesture::default())),
+            // Zero initial bounds — `update_bounds(tree)` in the binary's
+            // after_layout fills in actual viewport/content sizes on the
+            // first frame. `key_prefix("inspector")` namespaces the keyed
+            // scroll-content/viewport nodes so the binary can apply
+            // `set_scroll_offset_by_key("inspector-scroll-content", ...)`.
+            inspector_scroll: ScrollController::new(0.0, 0.0).key_prefix("inspector"),
+            // HSV signals start at black; inspector::reseed_color_pickers
+            // sets real values on first selection.
+            inspector_tint: ColorSwatchState::new(Color::BLACK),
+            inspector_glass_fill: ColorSwatchState::new(Color::BLACK),
+            inspector_glass_tint: ColorSwatchState::new(Color::BLACK),
+            inspector_border_color: ColorSwatchState::new(Color::BLACK),
+            inspector_shadow_color: ColorSwatchState::new(Color::BLACK),
+            inspector_fallback_color: ColorSwatchState::new(Color::BLACK),
+            inspector_seeded_for: Rc::new(Cell::new(None)),
+        }
+    }
+
+    /// The next unused element id (max existing + 1).
+    fn next_element_id(&self) -> ElementId {
+        let max = self
+            .elements
+            .get_untracked()
+            .iter()
+            .map(|e| e.id().0)
+            .max()
+            .unwrap_or(0);
+        ElementId(max + 1)
+    }
+
+    /// Duplicates the selected element: a deep copy (independent signals)
+    /// offset by (12, 12) — the standard paste-nudge — placed above
+    /// everything in z, and selected.
+    pub fn duplicate_selected(&self) {
+        let Some(sel) = self.selected.get_untracked() else {
+            return;
+        };
+        let elements = self.elements.get_untracked();
+        let Some(source) = elements.iter().find(|e| e.id() == sel) else {
+            return;
+        };
+
+        let id = self.next_element_id();
+        let top_z = elements
+            .iter()
+            .map(Element::z)
+            .fold(f32::NEG_INFINITY, f32::max);
+        let copy = source.duplicate_as(id, [12.0, 12.0], top_z + 0.5);
+
+        let mut next = elements;
+        next.push(copy);
+        // `Element` has no `PartialEq` (it's a bundle of signals), so
+        // `set` can't dedupe — `set_unchecked` notifies unconditionally,
+        // which is what a structural edit wants anyway.
+        self.elements.set_unchecked(next);
+        self.selected.set(Some(id));
+    }
+
+    /// Deletes the selected element and clears the selection.
+    pub fn delete_selected(&self) {
+        let Some(sel) = self.selected.get_untracked() else {
+            return;
+        };
+        let next: Vec<Element> = self
+            .elements
+            .get_untracked()
+            .into_iter()
+            .filter(|e| e.id() != sel)
+            .collect();
+        self.elements.set_unchecked(next);
+        self.selected.set(None);
+    }
+
+    /// Moves the selected element one step up (`true`) or down (`false`)
+    /// in z-order by swapping z values with its neighbor. No-op at the
+    /// top/bottom of the stack.
+    pub fn shift_selected_z(&self, up: bool) {
+        let Some(sel) = self.selected.get_untracked() else {
+            return;
+        };
+        let elements = self.elements.get_untracked();
+        let mut order: Vec<&Element> = elements.iter().collect();
+        order.sort_by(|a, b| a.z().total_cmp(&b.z()));
+
+        let Some(idx) = order.iter().position(|e| e.id() == sel) else {
+            return;
+        };
+        let neighbor = if up { idx + 1 } else { idx.wrapping_sub(1) };
+        let Some(other) = order.get(neighbor) else {
+            return;
+        };
+
+        let (za, zb) = (order[idx].z(), other.z());
+        order[idx].set_z(zb);
+        other.set_z(za);
+        // No list-signal write needed: the canvas build reads each z via
+        // `Element::z()` (a subscribing `.get()`), so the swap re-sorts
+        // and re-renders on its own.
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duplicate_creates_independent_copy_and_selects_it() {
+        let state = WorkshopState::default_scene();
+        let original_count = state.elements.get_untracked().len();
+        // Select the top lens (id 3 in the default scene).
+        state.selected.set(Some(ElementId(3)));
+
+        state.duplicate_selected();
+
+        let elements = state.elements.get_untracked();
+        assert_eq!(elements.len(), original_count + 1);
+        let copy_id = state.selected.get_untracked().expect("copy is selected");
+        assert_ne!(copy_id, ElementId(3), "selection moved to the copy");
+
+        let source = elements.iter().find(|e| e.id() == ElementId(3)).unwrap();
+        let copy = elements.iter().find(|e| e.id() == copy_id).unwrap();
+
+        // Nudged by (12, 12).
+        assert_eq!(
+            copy.transform().x.get_untracked(),
+            source.transform().x.get_untracked() + 12.0
+        );
+        // Stacked above everything.
+        assert!(copy.z() > elements.iter().map(Element::z).fold(f32::MIN, f32::max) - 0.6);
+
+        // Signals are independent: editing the copy leaves the source alone.
+        copy.transform().x.set(999.0);
+        assert_ne!(source.transform().x.get_untracked(), 999.0);
+    }
+
+    #[test]
+    fn delete_removes_selected_and_clears_selection() {
+        let state = WorkshopState::default_scene();
+        let original_count = state.elements.get_untracked().len();
+        state.selected.set(Some(ElementId(3)));
+
+        state.delete_selected();
+
+        let elements = state.elements.get_untracked();
+        assert_eq!(elements.len(), original_count - 1);
+        assert!(elements.iter().all(|e| e.id() != ElementId(3)));
+        assert!(state.selected.get_untracked().is_none());
+    }
+
+    #[test]
+    fn shift_z_swaps_with_neighbor_and_stops_at_extremes() {
+        let state = WorkshopState::default_scene();
+        // Default scene z-order: deco(0)=0.5, lens(1)=1.0, deco(2)=1.5, lens(3)=2.0.
+        state.selected.set(Some(ElementId(1)));
+        let z_of = |state: &WorkshopState, id: u32| {
+            state
+                .elements
+                .get_untracked()
+                .iter()
+                .find(|e| e.id() == ElementId(id))
+                .unwrap()
+                .z()
+        };
+
+        state.shift_selected_z(true); // swap with deco(2)
+        assert_eq!(z_of(&state, 1), 1.5);
+        assert_eq!(z_of(&state, 2), 1.0);
+
+        state.shift_selected_z(false); // swap back
+        assert_eq!(z_of(&state, 1), 1.0);
+        assert_eq!(z_of(&state, 2), 1.5);
+
+        // Bottom element can't go lower.
+        state.selected.set(Some(ElementId(0)));
+        state.shift_selected_z(false);
+        assert_eq!(z_of(&state, 0), 0.5);
+
+        // Top element can't go higher.
+        state.selected.set(Some(ElementId(3)));
+        state.shift_selected_z(true);
+        assert_eq!(z_of(&state, 3), 2.0);
+    }
+
+    #[test]
+    fn ops_without_selection_are_noops() {
+        let state = WorkshopState::default_scene();
+        let count = state.elements.get_untracked().len();
+        state.duplicate_selected();
+        state.delete_selected();
+        state.shift_selected_z(true);
+        assert_eq!(state.elements.get_untracked().len(), count);
+    }
+}

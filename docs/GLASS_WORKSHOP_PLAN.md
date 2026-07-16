@@ -1,6 +1,9 @@
 # Glass Workshop & `rotatable()` Primitive
 
-**Status:** Proposed — awaiting `clipped-backdrop-blur` merge to main
+**Status:**
+- **Part A (`rotatable()`)** — landed on branch `glass-workshop` at commit `7ffc7ea`.
+- **Part B (Glass Workshop example)** — **complete** (commits 1–8 landed; see "Commit sequencing"). Architecture audit settled on a View-based scene (not `Frame::clipped_groups`); see "Rendering" below. Deferred beyond v1: persistence (v2 section), image backdrop, per-pattern backdrop parameter editing, drag-to-position golden.
+
 **Motivating feature:** Per-quad rotation in the backdrop/lens pipeline (commit `342bc14` on main; clipped-path extension in the `clipped-backdrop-blur` worktree)
 
 ## Overview
@@ -18,38 +21,43 @@ The two are designed together because the workshop is the first consumer of `rot
 
 ---
 
-## Part A: `rotatable()` Primitive (lumina-ui)
+## Part A: `rotatable()` Primitive (lumina-ui) — **Landed**
 
-### Goal
+Shipped at `7ffc7ea` on branch `glass-workshop`. File: `src/widgets/rotatable.rs` (830 LOC including 20 unit tests). This section documents what landed; prior design drafts of this section are preserved in git history on the plan doc (see commits `69beb8c`, `f093efe`).
 
-A reusable view wrapper in lumina-ui that adds rotation gestures to any View, mirroring the shape of the existing `draggable()` primitive. The caller owns a `Signal<f32>` holding the current angle (in radians, matching `Style::rotate`) and the primitive writes to it in response to gesture input.
+### Goal (as shipped)
 
-### Non-goals
+A reusable view wrapper in lumina-ui that adds rotation gestures to any `View`, mirroring `draggable()`. The caller owns a `Signal<f32>` holding the current angle (radians, matching `Style::rotate`). `rotatable` writes to it in response to three input paths: a focus-gated handle, Alt+drag in the view body, and arrow-key/0 shortcuts. Rotation is applied internally via `.rotate(angle.get())` — the `.get()` subscribes the reactive scope so the wrapped view re-renders as the angle changes.
 
-- Skew, scale, or 3D rotation — out of scope; separate primitives if needed later.
-- Multi-touch pinch-rotate — desktop-first; touch via pointer emulation.
-- Rotation about an arbitrary pivot — v1 rotates around the view's geometric center. Custom pivots can be a v2 escape hatch.
+### Non-goals (unchanged)
 
-### API surface
+- Skew, scale, or 3D rotation.
+- Multi-touch pinch-rotate (desktop-first).
+- Rotation about an arbitrary pivot (v1 rotates around geometric center).
+
+### API surface (as shipped)
 
 ```rust
-// Builder, mirrors the shape of draggable()
-pub fn rotatable(view: View, angle: Signal<f32>) -> Rotatable;
+pub fn rotatable(content: View, angle: Signal<f32>) -> Rotatable;
 
 impl Rotatable {
-    /// Rotation increment for Left/Right arrow keys. Default: 1° (converted to radians).
-    pub fn key_step_degrees(self, degrees: f32) -> Self;
+    // Keyboard
+    pub fn key_step_degrees(self, degrees: f32) -> Self;          // default 1°
+    pub fn key_shift_multiplier(self, mult: f32) -> Self;         // default 15×
 
-    /// Multiplier for Shift+Left/Right. Default: 15×.
-    pub fn key_shift_multiplier(self, mult: f32) -> Self;
+    // Drag gates
+    pub fn alt_drag(self, enabled: bool) -> Self;                 // default true
+    pub fn show_handle(self, show: bool) -> Self;                 // default true
 
-    /// Show a visible handle above the view when focused. Default: true.
-    pub fn show_handle(self, show: bool) -> Self;
+    // Snap (drag-only; keyboard is already discrete)
+    pub fn snap_degrees(self, degrees: f32) -> Self;              // 0 or negative disables
+    pub fn snap_on_shift(self) -> Self;                           // default policy
+    pub fn snap_always(self) -> Self;                             // ignore Shift
 
-    /// Alt-drag anywhere inside the view rotates (no handle needed). Default: true.
-    pub fn alt_drag(self, enabled: bool) -> Self;
+    // Theming
+    pub fn theme(self, theme: &dyn Theme) -> Self;                // handle color override
 
-    /// Lifecycle callbacks — optional side effects (undo history, analytics, etc).
+    // Lifecycle callbacks
     pub fn on_rotate_start(self, f: impl Fn(f32) + 'static) -> Self;
     pub fn on_rotate_change(self, f: impl Fn(f32) + 'static) -> Self;
     pub fn on_rotate_end(self, f: impl Fn(f32) + 'static) -> Self;
@@ -58,112 +66,66 @@ impl Rotatable {
 }
 ```
 
-Composes cleanly with `draggable`:
+### Gesture semantics (as shipped)
 
-```rust
-let position = Signal::new(Vec2::new(100.0, 100.0));
-let angle    = Signal::new(0.0);
+1. **Handle drag** (visible when focused, `show_handle(true)`) — themed circle (`HANDLE_SIZE = 12px`) positioned `HANDLE_OFFSET = 20px` above the content's top edge. Primary-button down claims rotation, no modifier required.
+2. **Alt+drag** anywhere in the view body (`alt_drag(true)`) — claims rotation on Alt-held primary-button down; plain drags propagate so outer `draggable()` wrappers still see them.
+3. **Keyboard** — `ArrowLeft`/`ArrowRight` by `key_step_degrees` (default 1°), `Shift+Arrow` by `key_step_degrees × key_shift_multiplier` (default 15°), `0` resets. Lumina's key dispatch routes `on_key_down` only to the focused view, so keyboard rotation implicitly requires focus.
 
-draggable(
-    rotatable(shape_view, angle).build(),
-    DragData::new(lens_id),
-)
-.on_move(move |p| position.set(p))
-.build()
-```
+Both drag paths share `begin_gesture` / `update_gesture` / `end_gesture`, which capture `(start_rotation, start_pointer_angle)` on pointer-down, compute shortest-path delta on each move, and write through `write_angle` (epsilon-gated).
 
-### Gesture semantics
-
-Three input paths write to the same `Signal<f32>`:
-
-1. **Rotation handle** (visible when focused, `show_handle(true)`)
-   - Small 10×10 circle anchored at the top of the view at distance `height/2 + 16px` from center, rotated with the view.
-   - On pointer-down: record `(start_pointer_angle, start_rotation)` where `start_pointer_angle = atan2(pointer - center)`.
-   - On pointer-move: `angle = start_rotation + (atan2(current_pointer - center) - start_pointer_angle)`, normalized to shortest-path through wraparound.
-   - Cursor: custom rotation glyph on hover.
-
-2. **Alt+drag** (anywhere in the view body, when `alt_drag(true)`)
-   - Same math as the handle.
-   - Activated by the Alt modifier at pointer-down.
-   - Does not conflict with plain drag — un-modified drags pass through to `draggable`.
-
-3. **Keyboard** (when view has focus)
-   - `ArrowLeft` / `ArrowRight`: `angle ± key_step_degrees.to_radians()`.
-   - `Shift + Arrow*`: step multiplied by `key_shift_multiplier`.
-   - `0`: reset to `0.0`.
-
-### Interaction with `draggable`
-
-`draggable` and `rotatable` must not fight for the same pointer stream. Resolution rule, evaluated at pointer-down:
-
-- Event hits the rotation handle → `rotatable` claims.
-- Event hits view body AND Alt is held AND `alt_drag(true)` → `rotatable` claims.
-- Otherwise → event passes through to `draggable` or whatever lower handler exists.
-
-Implementation: `rotatable` wraps the view in a pointer-intercept layer that sets `pointer_events_pass_through` when neither claim condition matches.
+**Snap.** Drag path supports `snap_to_step(angle, step_rad)` via `SnapConfig::apply(angle, shift_held)`. Default policy: snap engages only while Shift is held (matching Figma / Sketch / Keynote / PowerPoint). `snap_always()` flips to unconditional. Keyboard is untouched — it's already discrete.
 
 ### Visual affordance
 
-The rotation handle is a child `View` injected into the layout tree only when:
-- `show_handle(true)` (default), and
-- the parent view has focus (via `FocusManager` observation).
+Owned + themed via focus-ring color (`theme.focus_ring().color`). Handle is a child `View` appended only when `show_handle && focused.get()` — toggling `focused` via Lumina's `on_focus`/`on_blur` handlers re-enters `build()` and the handle appears/disappears. The radial leader line from the plan's original draft isn't shipped in v1; the handle itself is enough of a marker given its position directly above center.
 
-It inherits the theme's focus-ring color for consistency. A short radial line connects the view's top edge to the handle so the rotation pivot is visually obvious.
+### State layout (as shipped)
 
-### State layout
+- `angle: Signal<f32>` — caller-owned, authoritative. Both read (subscribes rebuild) and written (from gestures/keys).
+- `focused: Signal<bool>` — persistent on the `Rotatable` builder struct (per the `widgets/menu.rs:SubmenuState` pattern — signals created inside `build()` would reset on every reactive rebuild and lose state mid-gesture). `.get()` in `build()` subscribes, so toggling it re-enters `build()`.
+- `state: Rc<RefCell<GestureState>>` — non-reactive capture used by pointer handlers; holds `{ active, start_rotation, start_pointer_angle }`. Shared between body-drag and handle-drag closures.
+- `SnapConfig { step_rad: Option<f32>, always: bool }` — zero-sized when disabled; Copy, threaded into both drag paths.
 
-```rust
-struct RotatableState {
-    angle: Signal<f32>,              // caller-owned, authoritative
-    active: Option<GestureSource>,   // None | Handle | AltDrag
-    start_rotation: f32,             // captured at pointer-down
-    start_pointer_angle: f32,        // captured at pointer-down
-    focused: Signal<bool>,           // drives handle visibility
-}
+The plan's original draft had a single `RotatableState` struct with a `GestureSource` enum tracking Handle vs. AltDrag; the shipped code collapses this — both sources run identical math, so a shared state suffices.
 
-enum GestureSource { Handle, AltDrag }
-```
+### Edge cases covered in tests
 
-No internal animation. The `Signal<f32>` change triggers re-render; if smoothing is desired, the caller wraps the signal with a spring.
+- **Wraparound at ±π** — `shortest_path_delta` returns `[-π, π]`; crossing the seam forward or backward produces a small delta, not ~-2π.
+- **Sub-pixel jitter** — `write_angle` gates on `|new - prev| > EPSILON_RAD` (5×10⁻⁴ rad ≈ 0.03°).
+- **Lost pointer-up** — `update_gesture` double-guards on `buttons_down & 1` so a stale `active` flag can't strand the gesture.
+- **Snap idempotence** — `snap_to_step(snap_to_step(a, s), s) == snap_to_step(a, s)`.
 
-### Edge cases
+### Deltas from the original design
 
-- **Wraparound at ±π**: compute the *shortest-path* delta so a drag across the wrap doesn't register as a –358° rotation.
-- **Sub-pixel jitter**: only write the signal when `|new - current| > ε` (ε ≈ 0.0005 rad ≈ 0.03°) to avoid re-render spam.
-- **Loss of focus mid-gesture**: continue the gesture until pointer-up; don't cancel.
-- **Nested `rotatable`**: inner claims first. Outer only fires if inner passes through.
+1. **Module path**: shipped as `src/widgets/rotatable.rs`, not `src/gestures/rotatable.rs`. The existing `drag` gesture primitive lives in `src/widgets/drag.rs` and there is no `gestures/` module today; matching convention over introducing a new module tree.
+2. **Snap**: added `snap_degrees` / `snap_always` / `snap_on_shift`. Not in the original spec, but essential for the workshop's rotation interactions (same expectation as every design tool).
+3. **`.theme()` method**: explicit accessor that captures `HandleColors` from a theme at build time, rather than only reading `ThemeContext::current_theme()` implicitly. Matches the `Draggable::theme()` shape.
+4. **Contract clarification**: `rotatable` applies rotation internally via `content.rotate(angle.get())`. An earlier design draft had the caller apply rotation themselves; folding it in makes the primitive a complete black box for rotation (content rotates, handle follows, gestures work) rather than a gesture recognizer the caller wires up separately.
+5. **Leader line**: dropped from v1. The handle's position above center is a clear-enough pivot indicator; adding a leader line would have cluttered the thin affordance without adding information.
+6. **Nested-rotatable resolution**: plan called for "inner claims first" conflict resolution; not implemented because no scenario in the workshop needs it. If nested rotatables land in a future consumer, revisit.
+7. **Pointer-events-pass-through interception**: plan called for a wrapping intercept layer. Not needed — chaining handlers directly on `content` with `Propagate` returns for non-claimed events gives the same effect with less structure.
 
-### Tests
+### Open question — resolved
 
-1. **Unit — angle math**: `atan2` at cardinal directions (0°, 90°, 180°, 270°) returns expected values; shortest-path logic handles the ±π discontinuity.
-2. **Unit — epsilon gate**: sub-ε deltas don't trigger signal writes.
-3. **Integration (headless harness)**: simulate pointer-down on handle, drag 90°, pointer-up — assert signal equals π/2.
-4. **Golden**: focused view renders handle; unfocused does not; `show_handle(false)` hides it regardless of focus.
-5. **Keyboard**: `ArrowRight`, `Shift+ArrowRight`, and `0` produce the configured deltas and reset respectively.
-6. **Composition**: `draggable(rotatable(view, angle), ...)` — verify drag and rotation don't interfere; Alt+drag rotates, plain drag translates.
+*Should `rotatable` own the handle's rendering, or expose a slot?* **Owned + themed via `theme.focus_ring().color`**, with `.theme(&dyn Theme)` for per-instance override. No `.with_handle(view)` escape hatch in v1 — if a consumer eventually needs a custom handle we can add it, but over-generalizing now would mean defending a slot API we can't predict the shape of.
 
-### File layout & LOC estimate
+### Tests (shipped vs. deferred)
 
-```
-lumina-ui/
-  src/
-    gestures/
-      rotatable.rs            (~200 LOC — builder, state, pointer/key handlers)
-      mod.rs                  (re-export)
-    lib.rs                    (pub use gestures::rotatable)
-  tests/
-    rotatable.rs              (~100 LOC)
-  examples/
-    rotatable_demo.rs         (~80 LOC — minimal standalone demo, not the workshop)
-```
+**Shipped** (20 passing unit tests in `rotatable::tests`):
+- Angle math: shortest-path at cardinals and across ±π (forward and backward), identity, opposite-sides arc direction.
+- Pointer-angle math at four cardinal directions on a 200×100 view.
+- Epsilon gate (`write_angle` ignores sub-threshold writes).
+- Snap math: rounds to nearest, idempotent, Shift-gated, `always` ignores Shift, disabled passthrough.
+- Builder defaults and overrides for every builder method including snap policies.
 
-Estimated ~380 LOC, one new test file, one minimal demo, no new dependencies.
+**Deferred to the workshop**:
+- Integration (pointer-down → drag → pointer-up simulation hitting the signal).
+- Keyboard integration (ArrowRight, Shift+ArrowRight, `0`).
+- Focus-gated handle visibility golden.
+- `draggable(rotatable(...))` composition — verify Alt+drag rotates, plain drag translates.
 
-### Open question (to resolve before implementing)
-
-**Should `rotatable` own the handle's rendering, or expose a slot?** Owning it makes every consumer consistent. Exposing a slot lets themes/apps substitute custom handles.
-
-**Recommended default**: owned + themed via focus-ring color, with a `.with_handle(view)` escape hatch for v2.
+These all require a live event loop (Lumina has no headless pointer/key simulation harness for widget-level handlers). The glass workshop example will be the first consumer that can exercise them; golden-image and programmatic-event coverage land there.
 
 ---
 
@@ -288,17 +250,21 @@ Several displacement fields change meaning across shapes. The inspector must ref
 
 ### Default scene
 
-Mirrors the `clipped_backdrop_nested_two_panels` golden so the workshop opens to the exact layout the fix was validated against:
+Mirrors the `clipped_backdrop_nested_two_panels` golden (`lumina/tests/visual/clipped_backdrop_nested.rs`) exactly, so the workshop opens to the layout the rotation fix was validated against:
 
 ```
-Checkerboard backdrop (400×300)
-├── gradient circle at (300, 120) 100×100, blue→red radial
-├── red decoration at (50, 40) 300×220
-├── lens 1: Material::glass_regular() at (30, 20) 340×260 z=1.0
-└── lens 2: Material::glass_clear()   at (60, 30) 240×200 z=2.0, rotated 15°
+Checkerboard backdrop (400×300, 20px cells)
+├── gradient circle at (300, 120) 100×100, blue→red radial, r=50, z=0.5
+├── red decoration at  (50,  40) 150×110,                               z=1.5
+├── lens 1: Material::glass_clear() at (30, 20) 340×260 r=24,           z=1.0
+└── lens 2: Material::glass_clear() at (60, 30) 240×200 r=24, 25°,      z=2.0
 ```
 
-Both lenses are constructed from the shipped presets — not hand-tuned knob values — so the default scene is a visual contract between Lumina's preset output and the workshop's renderer. A regression in either surfaces here first. New users also land on a scene where rotation is already visible on the top lens — the primary feature being demonstrated.
+Both lenses use `Material::glass_clear()` — matching the golden's canary construction. A workshop regression against this scene means either the preset drifted, the material composite pipeline changed, or rotation stopped threading through. New users also land on a scene where rotation is already visible on the top lens — the primary feature being demonstrated.
+
+**Placement inside the workshop canvas.** Positions in the scene above are relative to a 400×300 scene frame. The scene frame is centered (0.5, 0.5) within the workshop canvas, not pinned to the canvas's top-left. The canvas itself is sized to the split-view's left pane at runtime (~770×720 in the default window size); the scene frame floats at its center with unused canvas area serving as breathing room (and, in v2, a drag-beyond-scene region). Golden tests render at scene-frame size (400×300) and ignore the outer canvas chrome.
+
+(Earlier plan drafts called for `glass_regular` + `glass_clear` at 15°. The golden is the regression canary; matching the golden is the point.)
 
 ### Layout
 
@@ -354,9 +320,9 @@ split_view(
 | Left/Right | Rotate focused element by 1°. |
 | Shift+Left/Right | Rotate focused element by 15°. |
 | `0` | Reset focused element's rotation. |
-| Tab / Shift+Tab | Cycle selection through elements by z-order. |
+| Tab / Shift+Tab | Move focus (engine traversal); focusing an element selects it. |
 | Esc | Clear selection. |
-| `D` | Duplicate selected. |
+| `Shift+D` | Duplicate selected. |
 | `Delete` / `Backspace` | Delete selected. |
 | `[` / `]` | Move selected down/up in z-order. |
 
@@ -390,30 +356,63 @@ A global backdrop selector drives what renders behind all glass. Options:
 - Text block (Lorem ipsum, configurable font size)
 - Image (file picker, v2)
 
-The backdrop is a `ClippedQuadGroup` rendered at z=0.
+The backdrop is a fixed-size `View` composited as the canvas's z=0 layer (child absolutely positioned at `(0,0)`, sized to the canvas). Solid is a single background-colored View; checkerboard is a grid of absolute-positioned cell Views; gradients and text use `Style::background_gradient(...)` / `View::text(...)` respectively.
 
 ### Rendering
 
-The workshop uses the clipped backdrop path exclusively — it's the fit-for-purpose path when an app owns its own groups, and it exercises both the auto-path and clipped-path rotation fixes that this plan's feature depends on.
+The workshop is a View tree, not a custom Frame consumer. Every canvas element is a `View` with `Style::with_material(Material)` applied — the same hook used by `panel.rs` and `effects_showcase` in this crate. The ViewTree's standard scene builder walks the tree, emits one `ClippedQuadGroup` with material-carrying quads, and the existing clipped-path rendering code exercises the same per-quad rotation that `Frame::clipped_groups()` would. In other words: per-quad rotation through the material composite pipeline is exercised regardless of which path assembles the group.
 
 ```rust
-let groups = vec![
-    ClippedQuadGroup {
-        clip_rect: None,
-        clip_shapes: vec![],
-        alpha_mask: None,
-        quads: workshop_state.build_quads(),   // honors z, rotation, material
-        overlay_index: None,
-        scroll_container_key: None,
-    }
-];
+// Scene construction (library side — src/example_scenes/glass_workshop/)
+const SCENE_W: f32 = 400.0;
+const SCENE_H: f32 = 300.0;
 
-renderer.frame(clear_color, time)?
-    .clipped_groups(&groups)   // assumes Renderer adds this before workshop lands
-    .present()?;
+fn canvas(state: &WorkshopState) -> View {
+    // The outer canvas fills the split pane and centers the 400×300 scene frame.
+    let mut scene_children = vec![backdrop_view(state.backdrop.get())];
+    for element in state.elements.get() {
+        scene_children.push(element_view(&element, state));
+    }
+    let scene_frame = View::new()
+        .style(Style::new().size(SCENE_W, SCENE_H).relative())
+        .children(scene_children);
+    View::new()
+        .style(Style::new().fill().center())    // centers the scene frame
+        .children(vec![scene_frame])
+}
+
+fn element_view(el: &Element, state: &WorkshopState) -> View {
+    let base = View::new().style(
+        Style::new()
+            .absolute()
+            .left(el.position().get().x)
+            .top(el.position().get().y)
+            .size(el.size().get().x, el.size().get().y)
+            .rounded(el.corner_radius())
+            .with_material(el.material().get()),     // lens case
+    );
+    rotatable(draggable(base, DragData::new(el.id())).build(), el.angle().clone())
+        .build()
+}
+
+// Workshop scene returns View (split_view of canvas + inspector):
+fn scene(state: &WorkshopState) -> View {
+    split_view(canvas(state), inspector(state))
+        .ratio(0.70)
+        .build()
+}
+
+// examples/glass_workshop.rs — thin binary, follows drag_demo shape
+fn main() {
+    let state = WorkshopState::default_scene();
+    lumina_ui::app("Glass Workshop")
+        .size(1100, 720)
+        .build(move |_cx| example_scenes::glass_workshop::scene(&state))
+        .run();
+}
 ```
 
-This assumes the Path A API extension from the scouting phase (a `.clipped_groups()` method on `Frame`). If that API isn't in place when the workshop is built, fall back to driving `compositor.render_clipped_quads(...)` directly — see `tests/visual/clipped_backdrop_nested.rs` for the reference pattern.
+`Frame::clipped_groups()` on lumina main (commit `1c0e2f3`) was landed as a sequencing dependency before it was clear whether the workshop would need app-owned rendering. It turned out unnecessary for *this* consumer — the View path threads rotation through the same pipeline — but it stays landed on lumina as a public API for any future consumer that wants to bypass the ViewTree (external renderers, custom scene graphs).
 
 ### Persistence (v2, post-MVP)
 
@@ -427,44 +426,68 @@ Not part of MVP — shippable without this.
 
 The workshop is an example, not a library, so golden-test coverage is the primary safety net:
 
-1. **Default-scene golden**: fresh workshop at startup matches the nested-two-panels baseline exactly. Canary for the underlying fix.
-2. **Drag-to-position golden**: programmatically drag lens 2 to a fixed offset; golden captures result.
-3. **Rotation-via-keyboard golden**: press Right 45 times on selected lens; golden matches 45° rotation baseline.
-4. **Preset fidelity goldens**: applying each preset (`glass_clear`, `glass_regular`, `glass_regular_dark`, `liquid_glass_lens`, `holographic`) produces a distinct stable golden. These double as contract tests — if Lumina changes a preset, the workshop's golden shifts and the change is reviewed deliberately rather than discovered in production.
-5. **Shape-dependent label test**: switch `displacement_shape` across all six values; assert the inspector labels + disabled-state for `displacement_strength` / `displacement_ior` / `displacement_edge_strength` follow the shape-dependent table.
-6. **Round-trip test**: construct `Material::glass_regular()`, feed it into the inspector's reverse-binding, read every widget's value, and assert it matches the preset's field values field-for-field. This is the workshop's proof that "any glass material is reachable."
+1. ~~**Default-scene golden**~~ — shipped (`glass_workshop_default`). One caveat discovered while landing it: pixel-exact equality with lumina's `two_panels.png` baseline is impossible by construction, because lumina's visual harness composites in linear space (`Rgba8UnormSrgb` default) while lumina-ui goldens use the app runner's gamma-sRGB default (`Rgba8Unorm`). The scenes are parameter-identical and non-blended pixels (checkerboard cell interiors) are byte-equal — verified numerically; every difference sits on AA edges and glass-composited pixels. The workshop golden is the canary for what apps actually render; lumina's golden guards the linear engine path.
+2. **Drag-to-position golden** — deferred: still requires live-event-loop pointer simulation lumina doesn't have; the move gesture was verified interactively (commit 2b).
+3. ~~**Rotation golden**~~ — shipped as `glass_workshop_rotated` (top lens set to 45° via the same `angle` signal keyboard rotation writes; the key-dispatch path itself needs the live event loop, verified interactively in commit 6).
+4. ~~**Preset fidelity goldens**~~ — shipped, one per preset. The `glass_clear` golden is intentionally identical to the default scene — the preset *is* the default construction, and the golden locks that equivalence.
+5. ~~**Shape-dependent label test**~~ — shipped in commit 3 as `shape_labels` unit tests (7 tests over the label/enabled table).
+6. ~~**Round-trip test**~~ — shipped (`inspector::tests::preset_round_trip_through_inspector_helpers`), strengthened to all five presets: identity edits through `update_backdrop` + `update_material` must preserve the built `QuadMaterial`, the reconstructed `BackdropConfig`, and the box-shadow list (lumina `1775796` added the `PartialEq` derives). Caught the `update_backdrop` shadow-stripping bug on first run.
 
 ### File layout & LOC estimate
 
+Scene modules live under `src/example_scenes/` by convention (shared between the `examples/*.rs` binary and `tests/example_smoke_tests.rs`). Because the workshop is larger than any existing scene, it splits into a subdirectory — the first in `example_scenes/`, but a clean fit for the <1000-LOC-per-module rule:
+
 ```
 lumina-ui/
-  examples/
-    glass_workshop.rs              (~200 LOC — top-level event loop, state wiring)
+  src/example_scenes/
     glass_workshop/
-      state.rs                    (~100 LOC — Element/LensSpec/DecoSpec; Material comes from lumina)
-      canvas.rs                   (~150 LOC — renders scene, handles selection/drag)
-      inspector.rs                (~400 LOC — tabbed property panel across all Material + BackdropConfig + AdaptiveVibrancy fields)
-      shape_labels.rs             (~40 LOC — shape-dependent label/enabled tables for displacement widgets)
-      backdrop.rs                 (~80 LOC — backdrop pattern builders)
+      mod.rs                      (~40 LOC  — `pub fn scene(&WorkshopState) -> View`, re-exports)
+      state.rs                    (~120 LOC — ElementId, Element, LensSpec, DecoSpec, Fill, WorkshopState::default_scene())
+      canvas.rs                   (~180 LOC — backdrop + absolutely-positioned children, rotatable+draggable wrap, selection click handling)
+      inspector.rs                (~450 LOC — tabbed property panel across all Material + BackdropConfig + AdaptiveVibrancy fields)
+      shape_labels.rs             (~50 LOC  — shape-dependent label/enabled tables for displacement widgets)
+      backdrop.rs                 (~90 LOC  — backdrop pattern View builders)
+    mod.rs                        (+1 entry — register glass_workshop plus zero-param smoke wrapper)
+  examples/
+    glass_workshop.rs             (~50 LOC  — thin main, mirrors drag_demo.rs shape)
   tests/
-    glass_workshop_golden.rs       (~180 LOC — goldens + preset round-trip)
+    golden_tests.rs               (+ glass_workshop_default, _rotated, + 5 preset goldens, + round-trip)
 ```
 
-Estimated ~1,150 LOC across 6 source files and one test file. The inspector grew vs. the earlier estimate because it now covers the full parameter surface; there is no separate `presets.rs` because presets are just `Material::*` constructors called from a button handler.
+Estimated ~1,180 LOC across 6 scene files + thin binary + golden test entries. No separate `presets.rs` — presets are `Material::*` constructors called from button handlers.
+
+### Commit sequencing
+
+The workshop is built across multiple commits to keep each reviewable and to de-risk architectural assumptions before the inspector's ~450 LOC compounds:
+
+1. ~~**Scaffold + default scene rendering**~~ — landed at `0066783`. `state.rs`, `canvas.rs`, `backdrop.rs` (checkerboard only), `mod.rs`, stub inspector, thin binary, smoke test registration. 525 lines added; default scene matches the `clipped_backdrop_nested_two_panels` golden visually (verified with `scripts/capture_example.sh`). Architecture proved: `split_view(canvas, inspector)` with absolutely-positioned canvas children wrapped in `rotatable(draggable(...))` and `Style::with_material(signal.get())` composes end-to-end, per-quad rotation threads through the standard ViewTree pipeline.
+2. ~~**Selection + Transform tab**~~ — landed at `0070476`, select/icon fix at `0ab5851`. Click-to-select, 2px focus-ring border on selected, Transform tab (position, size, corner radius, rotation in degrees, shape). Editable scalars migrated from `Signal<f32>` to `NumberInputState` so canvas reads and inspector writes share one signal. ~350 LOC net (incl. state refactor).
+2a. ~~**Drag-to-move**~~ — landed at `bf16cd3` (with rotatable handler-chaining at `01f60e6` on the `glass-workshop` branch and `View::handlers_mut()` at `6f293ab` on lumina main). Plain primary-button drag moves canvas elements; Alt+drag still rotates. Rotatable now composes with prior pointer handlers instead of replacing them, so a plain-drag gesture and Alt+drag-rotate can coexist on one view. Move gesture lives inline in `canvas.rs`; extract to `src/widgets/movable.rs` when a second consumer motivates it.
+2b. ~~**Drag/click bug fixes**~~ — gesture state persistence + z_index + Lumina pointer_up fix. Three issues found during interactive testing: (1) `MoveGesture` was created inside the build closure, so canvas rebuilds (triggered by signal writes on every pointer_move) reset it mid-drag — moved to `WorkshopState.drag` as `Rc<Cell<MoveGesture>>`. (2) Element z-values from state weren't applied to `Style::z_index()`, so all quads had z=0 and the compositor's stratum builder couldn't separate the glass panels — backdrop for the upper glass didn't include the red rect between the panels. (3) Lumina's `handle_pointer_up` fired on_click before on_pointer_up; if on_click consumed (its default), on_pointer_up never ran, leaving pointer capture and gesture state stranded — fixed in lumina at `c3055ac` by firing on_pointer_up first (matching web DOM mouseup→click ordering).
+3. ~~**Composite + Displacement tabs**~~ — landed at `64dce3b` (plus lumina-side `250bd6f` for the algorithm + downsample round-trip through `QuadMaterial::from_material`). Tab switcher (Transform / Composite / Displacement) bound to `state.active_tab`. Composite edits blur_radius, downsample_factor, algorithm select, vibrancy, brightness, plus three full inline color pickers (tint, glass_fill, glass_tint) via persistent `Signal<Hsv>` state on `WorkshopState`. Displacement edits shape + corner_smoothing + shape-dependent strength/ior/edge with labels and ranges that change per shape via the new `shape_labels` module (7 unit tests). Editing flows through an `update_backdrop` helper that round-trips `BackdropConfig` via `from_material` + `.backdrop_blur(cfg)` so specular/inset/shadow/border are preserved. Lens focus indicator goes via `Material::border` instead of `Style::border` (the latter is clobbered by `with_material`). Inspector pane gets a `ScrollController` with `scroll_view(...).fill().controller(...)` plus `on_tick` / `after_layout` / `after_tick` binary callbacks. Several ergonomic fixes shipped inline: required `step` parameter on numeric fields (default `1.0` clamped normalized ranges on a single button press), `.wrap(None)` on body text labels (prevented horizontal bleed in the constrained pane), color picker `.signal()` activation (was missed on first pass — see new `docs/INTERACTIVE_WIDGET_ACTIVATION_PLAN.md` for the recurring widget-trap this exposed), split ratio 0.70 → 0.62 so three tab labels fit. ~850 LOC net (state +65, inspector +583, canvas +21, mod +1, examples +34, plus new shape_labels +150).
+4. ~~**Lighting + Surface Effect + Shape Styling + Noise tabs.**~~ — Lighting landed at `8ea2ffd` (specular, fresnel, light position via the new `xy_pad` widget `e8b15d7`, lighting mode + dynamic strength, bevel — the engine's current name for this plan's "inset"; reads via built `QuadMaterial`, writes via `Material` builder methods; split ratio 0.62 → 0.58 for the fourth tab label). Surface Effect + Shape Styling + Noise landed at `93d50dc` as collapsed-by-default groups inside the Lighting / Transform / Composite tabs (the tab bar is full at four labels; the "collapsed groups" rule from the Inspector section covers them).
+5. ~~**Adaptive Vibrancy + Advanced tabs**~~ — landed at `93d50dc` (same commit, Composite-tab groups). Required lumina `665ec13`: `BackdropConfig::from_material` now round-trips noise flags, layer, fallback color, and the adaptive config through `QuadMaterial` (480 → 528 bytes; before that, every material-path write silently dropped them and the adaptive toggle un-ticked itself). The plan's `linear_space` field no longer exists in `BackdropConfig`.
+6. ~~**Presets + keyboard shortcuts**~~ — landed at `b999aca`. Five preset buttons via the engine's real constructors (the "Custom" no-op button is cut — without preset detection it does nothing); Shift+D / Delete / Backspace / [ / ] / Esc scoped to the focused element. Deltas: Tab cycling is selection-follows-focus rather than a custom Tab handler (the engine consumes Tab for focus traversal before view handlers see it), and the example's Escape-quit binding moved to Cmd/Ctrl+Q. `rotatable` now chains prior focus/key handlers like it chains pointer handlers.
+7. ~~**Remaining backdrops**~~ — landed at `baf79d9`. Linear gradient (vertical blue→red via the simple 2-color Style gradient), radial gradient (white→blue through an inline `Gradient` definition — the simple path is linear/conic only), and lorem-ipsum text block (dark-on-white body text; fine glyph strokes expose blur/displacement artifacts flat fields hide), plus a backdrop dropdown pinned to the canvas's bottom-left (chrome outside the scene frame, invisible to goldens; open signal on `WorkshopState` like the inspector selects). Delta: pattern parameters (colors, cell size, font size) are fixed defaults carried by the enum, not yet editable — the plan's per-pattern pickers can bind to them later without touching the selector. Image pattern remains v2.
+8. ~~**Golden baselines + round-trip test**~~ — landed at `74b77e0` (with lumina `1775796` deriving `PartialEq` for `QuadMaterial`/`BackdropConfig`). Seven goldens at scene-frame size via the new `scene_frame()` export: default, 45°-rotated, and one per preset (the glass_clear golden is intentionally identical to the default — the preset *is* the default construction). The round-trip unit test (`inspector::tests`) passes every preset through the inspector's read/write helpers with identity edits and asserts quad + config + shadows survive field-for-field. It caught a real bug fixed in the same commit: `update_backdrop` built its read copy without stripping box-shadows, so editing any Composite/Displacement field on a shadowed preset (`glass_regular`, `liquid_glass_lens`) tripped `Material::build()`'s debug assert.
 
 ---
 
 ## Sequencing
 
-1. **Merge `clipped-backdrop-blur` into main** (includes rotation fix for the clipped path).
-2. **Add `Frame::clipped_groups()` to lumina**'s public Renderer API (or confirm it's already in place post-merge). Small addition (~20 LOC) — the workshop and future consumers both need it.
-3. **Implement `rotatable()` in lumina-ui** with its own tests and minimal demo. Lands standalone; workshop doesn't block it.
-4. **Build `examples/glass_workshop.rs` in lumina-ui**, composing `rotatable` + `draggable` + existing widgets.
-5. **Capture initial golden baselines** for the workshop's default scene and key interactions.
+1. ~~**Merge `clipped-backdrop-blur` into main**~~ — done (`d6acaa3` on lumina main; rotation fix for the clipped path is at `c79d1f6`).
+2. ~~**Add `Frame::clipped_groups()` to lumina**'s public Renderer API~~ — landed at `1c0e2f3` on lumina main. Turned out unused by the workshop itself (see Rendering section above) but stays as a public API for future app-owned-scene consumers.
+3. ~~**Implement `rotatable()` in lumina-ui**~~ — landed at `7ffc7ea` on `glass-workshop`. Standalone unit tests cover the pure math; integration tests deferred to step 4.
+4. ~~**Build the glass workshop scene as a View tree**~~ — done; all 8 commits in "Commit sequencing" landed.
+5. ~~**Capture golden baselines**~~ — done (commit 8, `74b77e0`).
 
-Each step is independently shippable and has clear acceptance criteria (tests pass, primitive is usable in a minimal demo, etc.). The workshop is the last step because it's the forcing function that validates every preceding layer.
+The original framing — "each step is independently shippable" — held: step 3 shipped before step 2 because `rotatable` has no dependency on the clipped-groups API. Step 4 was expected to be the first consumer of step 2's Frame API, but an architecture audit during step 4 showed the View path threads rotation through the same material pipeline without bypassing the ViewTree; the Frame API stays landed but unused for this consumer.
 
 ---
+
+## Known limitations
+
+- **Selected lenses hide their material border.** The canvas focus ring rides on `Material::border` (the only border channel a material-carrying view has — `Style::border` is skipped once `with_material` is set), so it replaces the lens's own border while selected. Shape Styling border edits apply immediately but read back visually after deselecting; the inspector's helper text says so. The proper fix is an engine primitive: a selection outline that composes with materials instead of overwriting a material channel.
 
 ## Related work
 

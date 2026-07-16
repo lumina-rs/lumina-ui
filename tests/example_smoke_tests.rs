@@ -58,6 +58,7 @@ smoke_test!(form_demo, 640, 820);
 smoke_test!(drag_demo, 740, 420);
 smoke_test!(widgets_demo, 900, 700);
 smoke_test!(component_os_shell, 1100, 720);
+smoke_test!(glass_workshop, 1100, 720);
 
 // =============================================================================
 // Meta-test: verify all_scenes() is in sync
@@ -70,7 +71,7 @@ fn all_scenes_registered() {
     // this count will drift. Update this when adding new scenes.
     assert_eq!(
         scenes.len(),
-        13,
+        14,
         "all_scenes() count doesn't match expected number of example scenes"
     );
 }

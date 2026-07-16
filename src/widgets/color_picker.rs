@@ -53,7 +53,7 @@ const HUE_BAR_HEIGHT: f32 = 14.0;
 const ALPHA_BAR_HEIGHT: f32 = 14.0;
 const INDICATOR_DIAMETER: f32 = 14.0;
 const INDICATOR_BORDER: f32 = 2.0;
-const CHECKER_SIZE: f32 = 7.0;
+pub(crate) const CHECKER_SIZE: f32 = 7.0;
 const CHECKER_LIGHT: Color = Color::WHITE;
 const CHECKER_DARK: Color = Color::linear(0.75, 0.75, 0.75, 1.0);
 
@@ -312,7 +312,7 @@ impl Hsv {
 /// transparency visually (the universal convention from Photoshop/Figma/etc.).
 ///
 /// Oversized so it fills any parent; the caller clips via `overflow: hidden`.
-fn build_checkerboard(width: f32, height: f32, cell: f32) -> View {
+pub(crate) fn build_checkerboard(width: f32, height: f32, cell: f32) -> View {
     let cols = (width / cell).ceil() as usize + 2;
     let rows = (height / cell).ceil() as usize + 2;
 

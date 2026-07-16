@@ -34,11 +34,12 @@ use lumina::{CalloutConfig, Edge, Rect, Style, Transition, View, ViewId, ViewTra
 
 use super::registration::{
     ContextMenuRegistration, DropdownRegistration, FloatingRegistration, OverlayRegistration,
-    PresentationRegistration, TooltipContent, TooltipRegistration, UserDismissReason,
+    PopoverRegistration, PresentationRegistration, TooltipContent, TooltipRegistration,
+    UserDismissReason,
 };
 #[cfg(feature = "toast")]
 use super::registration::ToastStackRegistration;
-use super::types::{Alignment, Detent, ModalBackdrop, Presentation};
+use super::types::{Alignment, Detent, ModalBackdrop, PopoverSurface, Presentation};
 use crate::nav::NavTransitionRegistration;
 use crate::theme::ThemeContext;
 
@@ -628,6 +629,59 @@ impl StandardResolver {
         Some(layer)
     }
 
+    /// Resolves a popover registration into an overlay layer.
+    ///
+    /// Structurally a dropdown (anchored, flipped, blocking), with two
+    /// deltas: the content may be wrapped in the theme's popover panel
+    /// (see [`themed_popover_surface`]), and focus trapping follows the
+    /// registration instead of being always-on — lightweight popovers
+    /// keep document tab order.
+    fn resolve_popover(
+        &self,
+        key: &str,
+        reg: &PopoverRegistration,
+        anchor_bounds: Rect,
+        measurer: &mut &mut dyn TextMeasurer,
+        viewport: (f32, f32),
+    ) -> Option<OverlayLayer> {
+        if !reg.visible.get() {
+            return None;
+        }
+
+        let content = (reg.content)();
+        let content = match reg.surface {
+            PopoverSurface::Themed => super::popover_panel(content),
+            PopoverSurface::Bare => content,
+        };
+
+        let mut overlay_tree = ViewTree::new(content).ok()?;
+        overlay_tree
+            .compute_layout_with_text(viewport.0, viewport.1, measurer)
+            .ok()?;
+
+        let bounds = overlay_tree.cached_bounds()?;
+        let (x, y, _) = compute_anchored_position(
+            &anchor_bounds,
+            (bounds.width, bounds.height),
+            reg.placement,
+            reg.offset,
+            reg.flip,
+            viewport,
+        );
+        overlay_tree.set_transform(RenderTransform::with_offset(x, y));
+
+        // Scale + fade from the anchor, snappy spring (~150ms). Same
+        // personality as a modal's entry, scaled down to panel weight.
+        Some(
+            OverlayLayer::new(key, overlay_tree)
+                .blocks_pointer(true)
+                .traps_focus(reg.trap_focus)
+                .entry(ViewTransition::modal(0.96, 0.0))
+                .spring_config(700.0, 1.0)
+                .initial_velocity(3.0),
+        )
+    }
+
     /// Dismisses the overlay registered under `overlay_key` for `reason`,
     /// returning whether anything was actually dismissed. Backs both
     /// [`handle_backdrop_click`](Self::handle_backdrop_click) and
@@ -679,6 +733,18 @@ impl StandardResolver {
                     on_dismiss(reason);
                 }
                 "presentation"
+            }
+            OverlayRegistration::Popover(reg) => {
+                let allowed = match reason {
+                    UserDismissReason::ClickedOutside => reg.dismiss_on_outside,
+                    UserDismissReason::PressedEscape => reg.dismiss_on_escape,
+                    UserDismissReason::Programmatic => false,
+                };
+                if !allowed {
+                    return false;
+                }
+                reg.visible.set(false);
+                "popover"
             }
             OverlayRegistration::Dropdown(reg) if reg.dismiss_on_outside => {
                 reg.visible.set(false);
@@ -769,6 +835,9 @@ impl OverlayResolver for StandardResolver {
                 OverlayRegistration::Dropdown(reg) => {
                     self.resolve_dropdown(key, reg, bounds, &mut measurer, viewport)
                 }
+                OverlayRegistration::Popover(reg) => {
+                    self.resolve_popover(key, reg, bounds, &mut measurer, viewport)
+                }
                 OverlayRegistration::ContextMenu(reg) => {
                     self.resolve_context_menu(key, reg, &mut measurer, viewport)
                 }
@@ -832,6 +901,9 @@ impl OverlayResolver for StandardResolver {
                     }
                     OverlayRegistration::Dropdown(reg) => {
                         self.resolve_dropdown(key, reg, screen_bounds, &mut measurer, viewport)
+                    }
+                    OverlayRegistration::Popover(reg) => {
+                        self.resolve_popover(key, reg, screen_bounds, &mut measurer, viewport)
                     }
                     OverlayRegistration::ContextMenu(reg) => {
                         self.resolve_context_menu(key, reg, &mut measurer, viewport)
@@ -1469,6 +1541,116 @@ mod tests {
         assert!(resolver.tooltip_states.borrow().is_empty());
         assert!(resolver.hovered_view.borrow().is_none());
         assert!(resolver.nested_registry.borrow().is_empty());
+    }
+
+    /// A 160×100 content popover registration.
+    fn popover_reg(visible: bool) -> PopoverRegistration {
+        PopoverRegistration {
+            visible: lumina::Signal::new(visible),
+            content: Arc::new(|| View::new().style(Style::new().width(160.0).height(100.0))),
+            ..PopoverRegistration::default()
+        }
+    }
+
+    fn popover_layer(reg: &PopoverRegistration) -> Option<OverlayLayer> {
+        let resolver = StandardResolver::new();
+        let anchor = Rect {
+            x: 100.0,
+            y: 50.0,
+            width: 40.0,
+            height: 24.0,
+        };
+        let mut m = MockMeasurer;
+        let mut measurer: &mut dyn TextMeasurer = &mut m;
+        resolver.resolve_popover("pop", reg, anchor, &mut measurer, (800.0, 600.0))
+    }
+
+    #[test]
+    fn popover_hidden_yields_no_layer() {
+        assert!(popover_layer(&popover_reg(false)).is_none());
+    }
+
+    #[test]
+    fn popover_blocks_pointer_without_trapping_focus() {
+        let layer = popover_layer(&popover_reg(true)).expect("visible popover yields a layer");
+        assert!(layer.blocks_pointer, "outside-click dismiss requires blocking");
+        assert!(!layer.traps_focus, "focus trap is opt-in");
+
+        let trapping = popover_layer(&PopoverRegistration {
+            trap_focus: true,
+            ..popover_reg(true)
+        })
+        .unwrap();
+        assert!(trapping.traps_focus);
+    }
+
+    #[test]
+    fn popover_anchors_below_start_with_offset() {
+        let layer = popover_layer(&popover_reg(true)).unwrap();
+        let (x, y) = layer_offset(&layer);
+        assert_eq!(x, 100.0, "BottomStart shares the anchor's left edge");
+        assert_eq!(y, 50.0 + 24.0 + 6.0, "below the anchor plus the 6px offset");
+    }
+
+    #[test]
+    fn popover_themed_surface_adds_panel_padding() {
+        // The themed wrapper must add the theme's panel chrome around the
+        // content; the bare surface must not. Compare laid-out sizes.
+        let themed = popover_layer(&popover_reg(true)).unwrap();
+        let bare = popover_layer(&PopoverRegistration {
+            surface: PopoverSurface::Bare,
+            ..popover_reg(true)
+        })
+        .unwrap();
+
+        let themed_bounds = themed.tree.cached_bounds().unwrap();
+        let bare_bounds = bare.tree.cached_bounds().unwrap();
+        assert_eq!(bare_bounds.width, 160.0);
+        assert_eq!(bare_bounds.height, 100.0);
+
+        let padding = crate::theme::ThemeContext::current_theme().popover_theme().padding;
+        assert_eq!(themed_bounds.width, 160.0 + 2.0 * padding);
+        assert_eq!(themed_bounds.height, 100.0 + 2.0 * padding);
+    }
+
+    /// Builds a tree whose root carries a popover registration under `key`.
+    fn tree_with_popover(reg: PopoverRegistration) -> (ViewTree, lumina::Signal<bool>) {
+        let visible = reg.visible.clone();
+        let view = View::new()
+            .key("pop")
+            .user_data(OverlayRegistration::Popover(reg));
+        (ViewTree::new(view).expect("tree"), visible)
+    }
+
+    #[test]
+    fn popover_dismisses_on_escape_and_outside_click() {
+        let (tree, visible) = tree_with_popover(popover_reg(true));
+        let resolver = StandardResolver::new();
+        assert!(resolver.handle_escape(&tree, "pop"));
+        assert!(!visible.get(), "Escape clears the visibility signal");
+
+        let (tree, visible) = tree_with_popover(popover_reg(true));
+        assert!(resolver.handle_backdrop_click(&tree, "pop"));
+        assert!(!visible.get(), "outside click clears the visibility signal");
+    }
+
+    #[test]
+    fn popover_dismiss_opt_outs_are_honored() {
+        let resolver = StandardResolver::new();
+
+        let (tree, visible) = tree_with_popover(PopoverRegistration {
+            dismiss_on_escape: false,
+            ..popover_reg(true)
+        });
+        assert!(!resolver.handle_escape(&tree, "pop"));
+        assert!(visible.get(), "escape opt-out keeps the popover open");
+
+        let (tree, visible) = tree_with_popover(PopoverRegistration {
+            dismiss_on_outside: false,
+            ..popover_reg(true)
+        });
+        assert!(!resolver.handle_backdrop_click(&tree, "pop"));
+        assert!(visible.get(), "outside-click opt-out keeps the popover open");
     }
 
     #[test]

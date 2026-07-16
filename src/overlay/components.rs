@@ -39,12 +39,12 @@ use std::time::Duration;
 use lumina::{Signal, Style, View};
 
 use super::registration::{
-    generate_overlay_key, DropdownRegistration, OverlayRegistration, PresentationRegistration,
-    TooltipContent, TooltipRegistration, UserDismissReason,
+    generate_overlay_key, DropdownRegistration, OverlayRegistration, PopoverRegistration,
+    PresentationRegistration, TooltipContent, TooltipRegistration, UserDismissReason,
 };
 #[cfg(feature = "toast")]
 use super::registration::ToastStackRegistration;
-use super::types::{Alignment, DrawerEdge, ModalBackdrop, Presentation};
+use super::types::{Alignment, DrawerEdge, ModalBackdrop, PopoverSurface, Presentation};
 #[cfg(feature = "toast")]
 use crate::widgets::ToastHost;
 
@@ -553,6 +553,219 @@ impl From<Dropdown> for View {
 }
 
 // =============================================================================
+// Popover Component
+// =============================================================================
+
+/// Builder for popover panels.
+///
+/// A popover is a floating, trigger-anchored panel hosting a non-menu
+/// control — a color picker, an xy pad, a date grid. It differs from
+/// [`Dropdown`] in one behavioral sentence: a dropdown is a menu of
+/// selectable items and dismisses when one is clicked; a popover hosts a
+/// control the user interacts with (drag, type, pick, adjust) and only
+/// dismisses on outside click, Escape, or a programmatic signal write.
+///
+/// By default the content is wrapped in the theme's popover panel
+/// ([`PopoverTheme`](crate::theme::PopoverTheme)) so every popover in the
+/// app shares the same chrome. Opt out with
+/// [`surface(PopoverSurface::Bare)`](Self::surface) for edge-to-edge
+/// content that paints its own surface.
+///
+/// The visibility signal must be persistent (stored on app state, not
+/// created inside a build closure) — a signal recreated on every rebuild
+/// resets to closed the moment anything re-renders.
+///
+/// # Example
+///
+/// ```ignore
+/// let open = Signal::new(false);  // persistent, on app state
+///
+/// let popover = Popover::new(&open)
+///     .trigger(swatch_view)
+///     .content(move || color_picker(color).signal(hsv.clone()).build())
+///     .build();
+/// ```
+pub struct Popover {
+    key: Option<String>,
+    visible: Signal<bool>,
+    trigger: Option<View>,
+    content: Option<Arc<dyn Fn() -> View>>,
+    placement: Alignment,
+    offset: f32,
+    flip: bool,
+    dismiss_on_outside: bool,
+    dismiss_on_escape: bool,
+    trap_focus: bool,
+    surface: PopoverSurface,
+}
+
+impl Popover {
+    /// Creates a popover bound to a visibility signal.
+    ///
+    /// The popover shows when the signal is true and hides when false.
+    /// User dismissal (outside click, Escape) sets the signal to false.
+    pub fn new(visible: &Signal<bool>) -> Self {
+        Self {
+            key: None,
+            visible: visible.clone(),
+            trigger: None,
+            content: None,
+            placement: Alignment::BottomStart,
+            offset: 6.0,
+            flip: true,
+            dismiss_on_outside: true,
+            dismiss_on_escape: true,
+            trap_focus: false,
+            surface: PopoverSurface::Themed,
+        }
+    }
+
+    /// Sets a stable key for this popover.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// Sets the trigger view (e.g., swatch or icon button that opens the
+    /// popover). Clicking the trigger toggles visibility.
+    ///
+    /// If not set, `build()` returns an empty `View`.
+    pub fn trigger(mut self, view: View) -> Self {
+        self.trigger = Some(view);
+        self
+    }
+
+    /// Sets the content shown in the popover when visible.
+    ///
+    /// If not set, `build()` returns the trigger unchanged.
+    pub fn content<F: Fn() -> View + 'static>(mut self, f: F) -> Self {
+        self.content = Some(Arc::new(f));
+        self
+    }
+
+    /// Sets the preferred placement (default: BottomStart).
+    pub fn placement(mut self, placement: Alignment) -> Self {
+        self.placement = placement;
+        self
+    }
+
+    /// Sets the offset from trigger edge (default: 6.0).
+    pub fn offset(mut self, offset: f32) -> Self {
+        self.offset = offset;
+        self
+    }
+
+    /// Sets whether to flip if clipped by viewport (default: true).
+    pub fn flip(mut self, flip: bool) -> Self {
+        self.flip = flip;
+        self
+    }
+
+    /// Sets whether clicking outside dismisses (default: true).
+    pub fn dismiss_on_outside(mut self, dismiss: bool) -> Self {
+        self.dismiss_on_outside = dismiss;
+        self
+    }
+
+    /// Sets whether Escape dismisses (default: true).
+    pub fn dismiss_on_escape(mut self, dismiss: bool) -> Self {
+        self.dismiss_on_escape = dismiss;
+        self
+    }
+
+    /// Sets whether to trap focus within the popover (default: false).
+    ///
+    /// Enable for popovers hosting multiple focusable controls (a form,
+    /// a date-picker grid) so Tab cycles inside instead of escaping to
+    /// the document.
+    pub fn trap_focus(mut self, trap: bool) -> Self {
+        self.trap_focus = trap;
+        self
+    }
+
+    /// Sets the surface treatment (default: [`PopoverSurface::Themed`]).
+    pub fn surface(mut self, surface: PopoverSurface) -> Self {
+        self.surface = surface;
+        self
+    }
+
+    /// Builds the popover container view.
+    ///
+    /// If no trigger was set, returns an empty `View`.
+    /// If no content was set, returns the trigger unchanged.
+    pub fn build(self) -> View {
+        let Some(trigger) = self.trigger else {
+            tracing::warn!("Popover::build() called without .trigger() — popover will not appear");
+            return View::new();
+        };
+
+        let Some(content) = self.content else {
+            tracing::warn!("Popover::build() called without .content() — popover will not appear");
+            return trigger;
+        };
+
+        let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("popover"));
+
+        let registration = OverlayRegistration::Popover(PopoverRegistration {
+            visible: self.visible.clone(),
+            content,
+            placement: self.placement,
+            offset: self.offset,
+            flip: self.flip,
+            dismiss_on_outside: self.dismiss_on_outside,
+            dismiss_on_escape: self.dismiss_on_escape,
+            trap_focus: self.trap_focus,
+            surface: self.surface,
+        });
+
+        let visible = self.visible;
+        trigger
+            .key(stable_key)
+            .user_data(registration)
+            .on_click(move || {
+                visible.set(!visible.get());
+            })
+    }
+}
+
+impl From<Popover> for View {
+    fn from(popover: Popover) -> Self {
+        popover.build()
+    }
+}
+
+/// Wraps content in the current theme's popover panel chrome.
+///
+/// This is the surface [`StandardResolver`](super::StandardResolver) applies
+/// for [`PopoverSurface::Themed`](super::PopoverSurface) — background, border,
+/// corner radius, shadow, and padding all from
+/// [`PopoverTheme`](crate::theme::PopoverTheme) — so every popover in the app
+/// reads as one designed surface. Public so static previews and golden tests
+/// can render the exact chrome a live popover gets.
+pub fn popover_panel(content: View) -> View {
+    let theme = crate::theme::ThemeContext::current_theme();
+    let pt = theme.popover_theme();
+    pt.debug_validate();
+    let colors = theme.colors();
+    let shadow = theme.shadow_preset(pt.shadow_level);
+
+    let mut style = Style::new()
+        .background(pt.background.unwrap_or(colors.surface_elevated))
+        .corner_radius(pt.corner_radius)
+        .padding(pt.padding)
+        .shadow(shadow.softness, shadow.color, shadow.offset);
+
+    if pt.border_width > 0.0 {
+        style = style.border(pt.border_width, pt.border_color.unwrap_or(colors.border));
+    }
+    if pt.min_width > 0.0 {
+        style = style.min_width(pt.min_width);
+    }
+
+    View::new().style(style).child(content)
+}
+
+// =============================================================================
 // Presentation (sheet / drawer / fullscreen / modal)
 // =============================================================================
 
@@ -889,6 +1102,32 @@ mod tests {
         assert_eq!(dropdown.placement, Alignment::BottomStart);
         assert!(dropdown.dismiss_on_outside);
         assert!(dropdown.dismiss_on_select);
+    }
+
+    #[test]
+    fn popover_builder_defaults() {
+        let visible = Signal::new(false);
+        let popover = Popover::new(&visible);
+
+        assert_eq!(popover.placement, Alignment::BottomStart);
+        assert_eq!(popover.offset, 6.0);
+        assert!(popover.flip);
+        assert!(popover.dismiss_on_outside);
+        assert!(popover.dismiss_on_escape);
+        assert!(!popover.trap_focus);
+        assert_eq!(popover.surface, PopoverSurface::Themed);
+    }
+
+    #[test]
+    fn popover_without_trigger_returns_empty() {
+        let visible = Signal::new(false);
+        let _view = Popover::new(&visible).content(View::new).build();
+    }
+
+    #[test]
+    fn popover_without_content_returns_trigger() {
+        let visible = Signal::new(false);
+        let _view = Popover::new(&visible).trigger(View::new()).build();
     }
 
     #[test]

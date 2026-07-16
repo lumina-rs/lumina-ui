@@ -1905,6 +1905,86 @@ fn tooltip_arrow_offset() {
 }
 
 // =============================================================================
+// Popover Theme Tests
+// =============================================================================
+
+#[test]
+fn popover_panel_themed() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(300, 180)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::popover_panel_themed();
+    let result = harness.render_and_compare("popover_panel_themed", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'popover_panel_themed': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn color_swatch_row() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(220, 80)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::color_swatch_row();
+    let result = harness.render_and_compare("color_swatch_row", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'color_swatch_row': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn color_swatch_open() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(360, 420)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::color_swatch_open();
+    let result = harness.render_and_compare("color_swatch_open", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'color_swatch_open': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn xy_pad_positions() {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(480, 180)
+    ).expect("Failed to create test harness");
+
+    let view = scenes::xy_pad_positions();
+    let result = harness.render_and_compare("xy_pad_positions", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'xy_pad_positions': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
 // Toolbar Tests
 // =============================================================================
 
@@ -2541,3 +2621,87 @@ fn toast_dismissible_dark() {
 }
 
 
+
+// =============================================================================
+// Glass Workshop Tests
+// =============================================================================
+
+/// Glass workshop goldens render at scene-frame size (`SCENE_W`×`SCENE_H`),
+/// ignoring the canvas chrome around it.
+const WORKSHOP_WIDTH: u32 = 400;
+const WORKSHOP_HEIGHT: u32 = 300;
+
+/// Shared body for the workshop goldens — same harness + assert shape as
+/// every other test in this file, parameterized on the scene view.
+fn glass_workshop_golden(name: &str, view: lumina::View) {
+    let mut harness = pollster::block_on(
+        WidgetTestHarness::new(WORKSHOP_WIDTH, WORKSHOP_HEIGHT)
+    ).expect("Failed to create test harness");
+
+    let result = harness.render_and_compare(name, view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for '{}': {:.2}% different ({} pixels, max error: {})",
+        name,
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn glass_workshop_default() {
+    glass_workshop_golden("glass_workshop_default", scenes::glass_workshop_default());
+}
+
+#[test]
+fn glass_workshop_rotated() {
+    glass_workshop_golden("glass_workshop_rotated", scenes::glass_workshop_rotated());
+}
+
+#[test]
+fn glass_workshop_preset_glass_clear() {
+    use lumina::backend::materials::Material;
+    glass_workshop_golden(
+        "glass_workshop_preset_glass_clear",
+        scenes::glass_workshop_preset(Material::glass_clear()),
+    );
+}
+
+#[test]
+fn glass_workshop_preset_glass_regular() {
+    use lumina::backend::materials::Material;
+    glass_workshop_golden(
+        "glass_workshop_preset_glass_regular",
+        scenes::glass_workshop_preset(Material::glass_regular()),
+    );
+}
+
+#[test]
+fn glass_workshop_preset_glass_regular_dark() {
+    use lumina::backend::materials::Material;
+    glass_workshop_golden(
+        "glass_workshop_preset_glass_regular_dark",
+        scenes::glass_workshop_preset(Material::glass_regular_dark()),
+    );
+}
+
+#[test]
+fn glass_workshop_preset_liquid_glass_lens() {
+    use lumina::backend::materials::Material;
+    glass_workshop_golden(
+        "glass_workshop_preset_liquid_glass_lens",
+        scenes::glass_workshop_preset(Material::liquid_glass_lens()),
+    );
+}
+
+#[test]
+fn glass_workshop_preset_holographic() {
+    use lumina::backend::materials::Material;
+    glass_workshop_golden(
+        "glass_workshop_preset_holographic",
+        scenes::glass_workshop_preset(Material::holographic()),
+    );
+}

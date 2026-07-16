@@ -147,6 +147,24 @@ impl ModalBackdrop {
     }
 }
 
+/// Surface treatment for a [`Popover`](super::Popover).
+///
+/// `Themed` is the default and the reason popovers exist as a distinct
+/// component: every popover in the app shares the same panel chrome
+/// (background, border, corner radius, shadow, padding) from
+/// [`PopoverTheme`](crate::theme::PopoverTheme), so a color picker, an
+/// xy pad, and a date picker all read as one design language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PopoverSurface {
+    /// Wrap the content in the theme's popover panel.
+    #[default]
+    Themed,
+    /// The caller owns the surface — the popover provides only anchoring,
+    /// dismissal, and stacking. Use for edge-to-edge content (image
+    /// previews, custom materials) that must paint its own chrome.
+    Bare,
+}
+
 // =============================================================================
 // Presentation
 // =============================================================================

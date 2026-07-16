@@ -286,6 +286,8 @@ mod widget_key_scope_tests {
 mod button;
 mod checkbox;
 mod color_picker;
+#[cfg(feature = "overlays")]
+mod color_swatch;
 mod icon;
 mod image;
 mod list;
@@ -308,6 +310,7 @@ mod radio;
 mod text_area;
 mod toggle;
 mod tree_view;
+mod xy_pad;
 mod dialog;
 mod badge;
 mod breadcrumb;
@@ -315,6 +318,7 @@ mod shortcut_label;
 mod status_bar;
 mod toolbar;
 pub mod drag;
+pub mod rotatable;
 pub mod validation;
 
 pub use button::{button, Button, ButtonTextInfo, ButtonVariant};
@@ -322,6 +326,8 @@ pub use icon::{icon, icon_button, EmbeddedIconSet, Icon, IconButton, IconSet, Ic
 pub use image::{image, Image};
 pub use checkbox::{checkbox, Checkbox};
 pub use color_picker::{color_picker, ColorPicker, Hsl, Hsv};
+#[cfg(feature = "overlays")]
+pub use color_swatch::{color_swatch, ColorSwatch, ColorSwatchState};
 pub use panel::{panel, Panel};
 pub use progress::{progress_bar, spinner, ProgressBar, Spinner};
 pub use radio::{radio_button, radio_group, RadioButton, RadioGroup};
@@ -339,6 +345,7 @@ pub use text_area::{text_area, TextArea};
 pub use toggle::{toggle, toggle_knob_key, Toggle};
 pub use number_input::{number_input, NumberInput, NumberInputState};
 pub use tree_view::{tree_view, TreeNode, TreeView};
+pub use xy_pad::{xy_pad, XyPad};
 pub use dialog::{confirm_dialog, alert_dialog, input_dialog, Dialog};
 pub use badge::{badge, chip, Badge, BadgeVariant, Chip};
 pub use breadcrumb::{breadcrumb, Breadcrumb};
@@ -346,6 +353,7 @@ pub use shortcut_label::{shortcut_label, shortcut_overlay, ShortcutLabel, Shortc
 pub use status_bar::{status_bar, StatusBar};
 pub use toolbar::{toolbar, Toolbar, ToolbarItem};
 pub use drag::{draggable, drop_zone, drag_preview, Draggable, DropZone, DragPreview};
+pub use rotatable::{rotatable, Rotatable};
 pub use menu::{menu, menu_item, menu_section, menu_separator, Menu, MenuBarItem, MenuEntry, MenuItem};
 #[cfg(feature = "overlays")]
 pub use menu::{menu_bar, menu_bar_item, ContextMenu, MenuBar, MenuBarDirection};

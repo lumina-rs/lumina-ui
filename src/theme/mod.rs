@@ -2694,6 +2694,49 @@ impl Default for TooltipTheme {
     }
 }
 
+/// Popover panel theme configuration.
+///
+/// A popover is a floating, trigger-anchored panel hosting a non-menu
+/// control (color picker, xy pad, date grid). This struct defines the
+/// shared panel chrome so every popover in the app reads as one surface —
+/// see [`Popover`](crate::overlay::Popover) and
+/// [`PopoverSurface::Themed`](crate::overlay::PopoverSurface).
+///
+/// Visually a popover is a small panel, sibling to a tooltip rather than
+/// to a control — hence the tooltip-scale corner radius and a shadow
+/// (not a border) as the primary depth cue.
+#[derive(Debug, Clone)]
+pub struct PopoverTheme {
+    /// Background color (falls back to `ThemeColors::surface_elevated`).
+    pub background: Option<Color>,
+    /// Border width. `0.0` = no border; the shadow carries depth alone.
+    pub border_width: f32,
+    /// Border color (falls back to `ThemeColors::border`).
+    pub border_color: Option<Color>,
+    /// Corner radius.
+    pub corner_radius: f32,
+    /// Shadow level.
+    pub shadow_level: ShadowLevel,
+    /// Inner padding around the content.
+    pub padding: f32,
+    /// Minimum panel width. `0.0` = intrinsic content width.
+    pub min_width: f32,
+}
+
+impl Default for PopoverTheme {
+    fn default() -> Self {
+        Self {
+            background: None,
+            border_width: 1.0,
+            border_color: None,
+            corner_radius: 6.0,
+            shadow_level: ShadowLevel::Md,
+            padding: 8.0,
+            min_width: 0.0,
+        }
+    }
+}
+
 /// Keyboard shortcut display theme configuration.
 #[derive(Debug, Clone)]
 pub struct ShortcutTheme {
@@ -3129,6 +3172,17 @@ impl TooltipTheme {
     }
 }
 
+impl PopoverTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_non_negative!(
+            self.border_width,
+            self.corner_radius,
+            self.padding,
+            self.min_width,
+        );
+    }
+}
+
 impl ShortcutTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.font_size, self.overlay_width, self.overlay_row_height,);
@@ -3291,6 +3345,11 @@ pub trait Theme {
     /// Get tooltip theme configuration.
     fn tooltip_theme(&self) -> TooltipTheme {
         TooltipTheme::default()
+    }
+
+    /// Get popover panel theme configuration.
+    fn popover_theme(&self) -> PopoverTheme {
+        PopoverTheme::default()
     }
 
     /// Get keyboard shortcut display theme configuration.

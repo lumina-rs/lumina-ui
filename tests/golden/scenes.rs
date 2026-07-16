@@ -2036,6 +2036,91 @@ pub fn tooltip_arrow_offset() -> View {
 }
 
 // =============================================================================
+// Popover Scenes
+// =============================================================================
+
+/// The themed popover panel around representative content — locks the
+/// shared chrome (background, border, radius, shadow, padding) every
+/// popover gets. Renders through `popover_panel`, the exact surface the
+/// resolver applies, so chrome drift shows up here.
+pub fn popover_panel_themed() -> View {
+    let theme = ThemeContext::current_theme();
+    let colors = theme.colors();
+
+    let content = vstack([
+        label("Popover")
+            .font_size(13.0)
+            .color(colors.text)
+            .build(),
+        View::new().style(
+            Style::new()
+                .width(140.0)
+                .height(64.0)
+                .corner_radius(4.0)
+                .background(colors.primary.with_alpha(0.25)),
+        ),
+    ])
+    .gap(8.0)
+    .build();
+
+    tooltip_on_gray(lumina_ui::popover_panel(content))
+}
+
+/// Closed color swatches: opaque, translucent (checkerboard shows through),
+/// and disabled. Locks the color well's resting look.
+pub fn color_swatch_row() -> View {
+    use lumina_ui::widgets::{color_swatch, ColorSwatchState};
+
+    let opaque = ColorSwatchState::new(Color::srgba(0.86, 0.28, 0.22, 1.0));
+    let translucent = ColorSwatchState::new(Color::srgba(0.20, 0.45, 0.90, 0.45));
+    let disabled = ColorSwatchState::new(Color::srgba(0.30, 0.70, 0.40, 1.0));
+
+    tooltip_on_gray(
+        hstack([
+            color_swatch(&opaque).label("Opaque").build(),
+            color_swatch(&translucent).label("Translucent").build(),
+            color_swatch(&disabled).label("Disabled").disabled(true).build(),
+        ])
+        .gap(12.0)
+        .build(),
+    )
+}
+
+/// The swatch's open state: a full color picker inside the themed popover
+/// panel — the exact composition `color_swatch` shows when activated
+/// (rendered directly since the golden harness has no live overlay
+/// resolver).
+pub fn color_swatch_open() -> View {
+    let picker = color_picker(Color::srgba(0.20, 0.45, 0.90, 0.45))
+        .show_alpha(true)
+        .build();
+    tooltip_on_gray(lumina_ui::popover_panel(picker))
+}
+
+/// Three xy pads with the dot at min, center, and max — locks the pad
+/// chrome (background, border, center guides) and the dot's inset-track
+/// positioning at the extremes.
+pub fn xy_pad_positions() -> View {
+    use lumina_ui::widgets::xy_pad;
+
+    let make = |x: f32, y: f32, key: &str| {
+        let sx = Signal::new(x);
+        let sy = Signal::new(y);
+        xy_pad(&sx, &sy).key(key).build()
+    };
+
+    tooltip_on_gray(
+        hstack([
+            make(0.0, 0.0, "pad-min"),
+            make(0.5, 0.5, "pad-center"),
+            make(1.0, 1.0, "pad-max"),
+        ])
+        .gap(16.0)
+        .build(),
+    )
+}
+
+// =============================================================================
 // Toolbar Scenes
 // =============================================================================
 
@@ -2590,4 +2675,60 @@ pub fn aqua_graphite_buttons() -> View {
         .build(),
     )
     .with_style(|s| s.background(aqua_palette::BACKGROUND))
+}
+
+// =============================================================================
+// Glass Workshop Scenes
+// =============================================================================
+
+/// The workshop's default scene frame — a parameter-for-parameter replica
+/// of lumina's `clipped_backdrop_nested_two_panels` golden, rendered
+/// through the workshop's own state + view pipeline. This is the canary
+/// the workshop was built around: a diff here means a preset drifted, the
+/// material composite pipeline changed, or per-quad rotation stopped
+/// threading through the ViewTree path.
+pub fn glass_workshop_default() -> View {
+    use lumina_ui::example_scenes::glass_workshop;
+    glass_workshop::scene_frame(&glass_workshop::WorkshopState::default_scene())
+}
+
+/// Default scene with the top lens rotated to 45° (from the default 25°),
+/// locking the full gesture-reachable rotation range: SDF mask, refraction
+/// gradients, and displacement must all counter-rotate together.
+pub fn glass_workshop_rotated() -> View {
+    use lumina_ui::example_scenes::glass_workshop;
+    let state = glass_workshop::WorkshopState::default_scene();
+    workshop_top_lens(&state).transform.angle.set(45.0_f32.to_radians());
+    glass_workshop::scene_frame(&state)
+}
+
+/// Default scene with `material` applied to the top (rotated) lens —
+/// exactly what the inspector's preset buttons do. One golden per shipped
+/// preset doubles as a contract test: if lumina changes a preset, the
+/// workshop golden shifts and the change is reviewed deliberately.
+pub fn glass_workshop_preset(material: lumina::backend::materials::Material) -> View {
+    use lumina_ui::example_scenes::glass_workshop;
+    let state = glass_workshop::WorkshopState::default_scene();
+    // `Material` has no `PartialEq`, so `set` can't dedupe; `set_unchecked`
+    // is the same write path the preset buttons use.
+    workshop_top_lens(&state).material.set_unchecked(material);
+    glass_workshop::scene_frame(&state)
+}
+
+/// The default scene's top lens (id 3, the 25°-rotated glass panel).
+/// The returned `LensSpec` is a clone, but clones share signals — writes
+/// through it edit the scene, which is the point.
+fn workshop_top_lens(
+    state: &lumina_ui::example_scenes::glass_workshop::WorkshopState,
+) -> lumina_ui::example_scenes::glass_workshop::LensSpec {
+    use lumina_ui::example_scenes::glass_workshop::{Element, ElementId};
+    state
+        .elements
+        .get_untracked()
+        .iter()
+        .find_map(|e| match e {
+            Element::Lens(l) if l.id == ElementId(3) => Some(l.clone()),
+            _ => None,
+        })
+        .expect("default scene has a top lens with id 3")
 }

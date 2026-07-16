@@ -34,6 +34,7 @@ pub mod drag_demo;
 pub mod widgets_demo;
 pub mod tree_demo;
 pub mod component_os_shell;
+pub mod glass_workshop;
 
 // Re-export key types used by examples
 pub use drag_demo::CardPayload;
@@ -162,6 +163,13 @@ pub fn component_os_shell() -> View {
     component_os_shell::scene(&state, false)
 }
 
+/// Glass Workshop at its default scene — a replica of the
+/// `clipped_backdrop_nested_two_panels` golden.
+pub fn glass_workshop() -> View {
+    let state = glass_workshop::WorkshopState::default_scene();
+    glass_workshop::scene(&state)
+}
+
 /// Returns all available scene functions with names and recommended dimensions.
 pub fn all_scenes() -> Vec<(&'static str, fn() -> View, u32, u32)> {
     vec![
@@ -178,5 +186,6 @@ pub fn all_scenes() -> Vec<(&'static str, fn() -> View, u32, u32)> {
         ("widgets_demo", widgets_demo, 900, 700),
         ("tree_demo", tree_demo, 700, 750),
         ("component_os_shell", component_os_shell, 1100, 720),
+        ("glass_workshop", glass_workshop, 1100, 720),
     ]
 }
