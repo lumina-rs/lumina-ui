@@ -1476,7 +1476,11 @@ fn read_backdrop(sig: &Signal<Material>) -> BackdropConfig {
 /// `QuadMaterial`.
 fn update_backdrop<F: FnOnce(&mut BackdropConfig)>(sig: &Signal<Material>, f: F) {
     let current = sig.get();
-    let mut cfg = BackdropConfig::from_material(&current.clone().build());
+    // Shadows stripped before `build()` for the same reason as
+    // [`read_backdrop`] — shadowed presets (`glass_regular`,
+    // `liquid_glass_lens`) trip build()'s empty-shadow debug assert.
+    // Only the read copy is stripped; `current` keeps its shadows.
+    let mut cfg = BackdropConfig::from_material(&current.clone().box_shadow(Vec::new()).build());
     f(&mut cfg);
     // `Material` doesn't implement `PartialEq`, so `Signal::set` can't
     // dedupe the write. `set_unchecked` skips the equality gate and
@@ -1682,3 +1686,67 @@ fn deg_to_rad(deg: f32) -> f32 {
 /// Compact column width for inspector number fields. Tuned so an (X, Y)
 /// pair fits on one line in a typical inspector pane without wrapping.
 const FIELD_WIDTH: f32 = 72.0;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The five shipped presets the workshop's buttons apply — the
+    /// materials the round-trip below must preserve exactly.
+    fn presets() -> [(&'static str, Material); 5] {
+        [
+            ("glass_clear", Material::glass_clear()),
+            ("glass_regular", Material::glass_regular()),
+            ("glass_regular_dark", Material::glass_regular_dark()),
+            ("liquid_glass_lens", Material::liquid_glass_lens()),
+            ("holographic", Material::holographic()),
+        ]
+    }
+
+    /// The workshop's proof that "any glass material is reachable": pass
+    /// every preset through the inspector's read/write helpers with
+    /// identity edits and assert nothing drifts. `update_backdrop` is the
+    /// path every Composite / Displacement / Noise / Adaptive field takes
+    /// (round-trips the full BackdropConfig through `from_material` +
+    /// `.backdrop_blur`); the specular write mirrors the Lighting tab's
+    /// paired setters, which read the partner field at write time. A field
+    /// dropped anywhere in that translation shows up here as a diff on the
+    /// built QuadMaterial.
+    #[test]
+    fn preset_round_trip_through_inspector_helpers() {
+        for (name, preset) in presets() {
+            let sig = Signal::new(preset);
+
+            let quad_before = read_quad(&sig);
+            let cfg_before = read_backdrop(&sig);
+            let shadows_before = sig.get_untracked().shadows().to_vec();
+
+            // Identity edit through the backdrop write path. Also guards
+            // the shadow-stripping fix: `glass_regular` and
+            // `liquid_glass_lens` carry a box-shadow, and an unstripped
+            // `build()` inside the helper would debug-assert right here.
+            update_backdrop(&sig, |_| {});
+            // Identity edit through the material write path, shaped like
+            // the Lighting tab's paired specular setter.
+            update_material(&sig, |m| {
+                m.specular(quad_before.specular_intensity, quad_before.specular_power)
+            });
+
+            assert_eq!(
+                read_quad(&sig),
+                quad_before,
+                "{name}: QuadMaterial drifted through identity writes"
+            );
+            assert_eq!(
+                read_backdrop(&sig),
+                cfg_before,
+                "{name}: BackdropConfig drifted through identity writes"
+            );
+            assert_eq!(
+                sig.get_untracked().shadows(),
+                &shadows_before[..],
+                "{name}: box-shadows dropped by a write"
+            );
+        }
+    }
+}

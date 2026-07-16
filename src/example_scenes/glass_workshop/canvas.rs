@@ -28,10 +28,12 @@ use super::state::{
     Transform, WorkshopState, SCENE_H, SCENE_W,
 };
 
-/// Builds the canvas pane: a fill-the-pane wrapper that centers a fixed-size
-/// scene frame. The scene frame holds the backdrop plus each element as an
-/// absolutely-positioned child (later children render on top).
-pub fn canvas(state: &WorkshopState) -> View {
+/// Builds the 400×300 scene frame alone: the backdrop plus each element as
+/// an absolutely-positioned child (later children render on top). This is
+/// the exact view the canvas centers in its pane — exported so golden
+/// tests render it at scene-frame size, chrome-free, and a workshop golden
+/// diffs against what the user actually sees.
+pub fn scene_frame(state: &WorkshopState) -> View {
     let backdrop = state.backdrop.get();
     let selected = state.selected.get();
     let mut elements: Vec<Element> = state.elements.get();
@@ -46,9 +48,16 @@ pub fn canvas(state: &WorkshopState) -> View {
         scene_children.push(element_view(el, selected, state));
     }
 
-    let scene_frame = View::new()
+    View::new()
         .style(Style::new().size(SCENE_W, SCENE_H))
-        .children(scene_children);
+        .children(scene_children)
+}
+
+/// Builds the canvas pane: a fill-the-pane wrapper that centers the
+/// fixed-size scene frame, with the backdrop selector pinned to the
+/// pane's bottom-left corner.
+pub fn canvas(state: &WorkshopState) -> View {
+    let scene_frame = scene_frame(state);
 
     let bg = ThemeContext::current_theme().colors().background;
     // Clicks on the empty canvas clear selection. Element on_clicks consume

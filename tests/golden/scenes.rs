@@ -2676,3 +2676,59 @@ pub fn aqua_graphite_buttons() -> View {
     )
     .with_style(|s| s.background(aqua_palette::BACKGROUND))
 }
+
+// =============================================================================
+// Glass Workshop Scenes
+// =============================================================================
+
+/// The workshop's default scene frame — a parameter-for-parameter replica
+/// of lumina's `clipped_backdrop_nested_two_panels` golden, rendered
+/// through the workshop's own state + view pipeline. This is the canary
+/// the workshop was built around: a diff here means a preset drifted, the
+/// material composite pipeline changed, or per-quad rotation stopped
+/// threading through the ViewTree path.
+pub fn glass_workshop_default() -> View {
+    use lumina_ui::example_scenes::glass_workshop;
+    glass_workshop::scene_frame(&glass_workshop::WorkshopState::default_scene())
+}
+
+/// Default scene with the top lens rotated to 45° (from the default 25°),
+/// locking the full gesture-reachable rotation range: SDF mask, refraction
+/// gradients, and displacement must all counter-rotate together.
+pub fn glass_workshop_rotated() -> View {
+    use lumina_ui::example_scenes::glass_workshop;
+    let state = glass_workshop::WorkshopState::default_scene();
+    workshop_top_lens(&state).transform.angle.set(45.0_f32.to_radians());
+    glass_workshop::scene_frame(&state)
+}
+
+/// Default scene with `material` applied to the top (rotated) lens —
+/// exactly what the inspector's preset buttons do. One golden per shipped
+/// preset doubles as a contract test: if lumina changes a preset, the
+/// workshop golden shifts and the change is reviewed deliberately.
+pub fn glass_workshop_preset(material: lumina::backend::materials::Material) -> View {
+    use lumina_ui::example_scenes::glass_workshop;
+    let state = glass_workshop::WorkshopState::default_scene();
+    // `Material` has no `PartialEq`, so `set` can't dedupe; `set_unchecked`
+    // is the same write path the preset buttons use.
+    workshop_top_lens(&state).material.set_unchecked(material);
+    glass_workshop::scene_frame(&state)
+}
+
+/// The default scene's top lens (id 3, the 25°-rotated glass panel).
+/// The returned `LensSpec` is a clone, but clones share signals — writes
+/// through it edit the scene, which is the point.
+fn workshop_top_lens(
+    state: &lumina_ui::example_scenes::glass_workshop::WorkshopState,
+) -> lumina_ui::example_scenes::glass_workshop::LensSpec {
+    use lumina_ui::example_scenes::glass_workshop::{Element, ElementId};
+    state
+        .elements
+        .get_untracked()
+        .iter()
+        .find_map(|e| match e {
+            Element::Lens(l) if l.id == ElementId(3) => Some(l.clone()),
+            _ => None,
+        })
+        .expect("default scene has a top lens with id 3")
+}
