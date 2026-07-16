@@ -132,8 +132,17 @@ impl WidgetTestHarness {
         ThemeContext::set_current(ThemeContext::from_boxed(theme, Box::new(ObsidianTheme::new())));
 
         let create_if_missing = should_update_golden();
+        // GOLDEN_MAX_DIFF_PERCENT grants a pixel-diff budget for comparing
+        // against baselines rendered by a different rasterizer (CI's
+        // llvmpipe vs the developer GPU that produced them). Unset means
+        // exact comparison.
+        let max_diff_percent = std::env::var("GOLDEN_MAX_DIFF_PERCENT")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(0.0);
         let golden = GoldenTest::new(golden_dir)
             .with_tolerance(2)
+            .with_max_diff_fraction(max_diff_percent / 100.0)
             .with_create_if_missing(create_if_missing);
 
         Ok(Self {

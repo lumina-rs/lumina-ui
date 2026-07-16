@@ -87,6 +87,11 @@ jobs:
       - name: Run golden image tests
         run: cargo test --features golden-tests --test golden_tests
         env:
+          # Baselines are rendered on a developer GPU; llvmpipe shifts
+          # anti-aliased edges by sub-perceptual amounts on <1% of pixels
+          # (observed max 0.83%). Real regressions move orders of magnitude
+          # more. Local runs stay exact (no budget).
+          GOLDEN_MAX_DIFF_PERCENT: "1.0"
           # Force software rendering for consistent results
           LIBGL_ALWAYS_SOFTWARE: 1
           # Use Mesa's software rasterizer

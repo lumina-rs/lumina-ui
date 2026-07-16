@@ -1765,6 +1765,11 @@ const SHORTCUT_HEIGHT: u32 = 80;
 
 #[test]
 fn shortcut_labels() {
+    // Shortcut labels render per keyboard convention (⌘S vs Ctrl+S); pin to
+    // the mac style the baselines were rendered with so the golden is
+    // deterministic on any platform. Thread-local, so no cross-test leak.
+    lumina::platform::set_mac_keyboard_conventions(Some(true));
+
     let mut harness = pollster::block_on(
         WidgetTestHarness::new(SHORTCUT_WIDTH, SHORTCUT_HEIGHT)
     ).expect("Failed to create test harness");
@@ -1784,6 +1789,9 @@ fn shortcut_labels() {
 
 #[test]
 fn shortcut_overlay_panel() {
+    // See shortcut_labels: pin the convention the baselines use.
+    lumina::platform::set_mac_keyboard_conventions(Some(true));
+
     let mut harness = pollster::block_on(
         WidgetTestHarness::new(500, 400)
     ).expect("Failed to create test harness");
