@@ -13,6 +13,7 @@ directory to fall back to in a browser). Fetch it once — it's git-ignored
 at 16 MB:
 
 ```bash
+mkdir -p assets
 curl -sL -o assets/NotoSansSC-Regular.otf \
   "https://github.com/notofonts/noto-cjk/raw/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf"
 ```
