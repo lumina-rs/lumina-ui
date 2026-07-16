@@ -69,7 +69,9 @@ jobs:
             libwayland-dev \
             libxkbcommon-dev \
             libegl1-mesa-dev \
-            libgles2-mesa-dev
+            libgles2-mesa-dev \
+            libgtk-3-dev \
+            libxdo-dev
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -149,7 +151,9 @@ jobs:
             libvulkan1 \
             mesa-vulkan-drivers \
             libwayland-dev \
-            libxkbcommon-dev
+            libxkbcommon-dev \
+            libgtk-3-dev \
+            libxdo-dev
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
