@@ -1,0 +1,20 @@
+[package]
+name = "lumina-ui-form-demo-web"
+version = "0.1.0"
+edition = "2024"
+description = "Browser harness for the lumina-ui form demo (trunk)"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# Exclude from the parent workspace
+[workspace]
+
+[dependencies]
+lumina-ui = { path = "../.." }
+# lumina-ui already depends on lumina; this direct dependency exists only to
+# switch on the WebGPU backend (feature unification). WebGL's glow backend
+# overflows slotmap's 32-bit capacity on wasm32 — use WebGPU.
+lumina = { path = "../../../lumina", features = ["webgpu"] }
+
+[profile.release]
+opt-level = "s"

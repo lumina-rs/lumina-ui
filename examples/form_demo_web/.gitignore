@@ -1,0 +1,3 @@
+# Fetched at setup (see README) — 16 MB of CJK glyphs don't belong in git.
+assets/*.otf
+dist/
