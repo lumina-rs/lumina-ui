@@ -199,7 +199,7 @@ fn wrap_interactive(
     // chained handler below.
     let shortcuts = state.clone();
     let with_keys = focusable.on_key_down(move |e: &KeyEvent| {
-        let KeyEvent::Down { key, .. } = e else {
+        let KeyEvent::Down { key, modifiers } = e else {
             return EventResult::Propagate;
         };
         match key {
@@ -207,7 +207,7 @@ fn wrap_interactive(
                 shortcuts.selected.set(None);
                 EventResult::Consume
             }
-            Key::D => {
+            Key::D if modifiers.shift => {
                 shortcuts.duplicate_selected();
                 EventResult::Consume
             }

@@ -22,7 +22,7 @@
 //! - **Tab / Shift+Tab**: move focus; focusing a canvas element selects it.
 //! - **Alt + drag inside element**: rotate. Arrow keys and `0` rotate the
 //!   focused element.
-//! - **D**: duplicate the focused element. **Delete / Backspace**: delete it.
+//! - **Shift+D**: duplicate the focused element. **Delete / Backspace**: delete it.
 //! - **[ / ]**: move the focused element down / up in z-order.
 //! - **Escape**: clear selection (closes any open popover first).
 //! - **Cmd/Ctrl+Q**: quit.
