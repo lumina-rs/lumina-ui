@@ -78,7 +78,19 @@ fn main() {
         })
         .after_layout({
             let mut state = state.clone();
-            move |tree| state.inspector_scroll.update_bounds(tree)
+            move |tree| {
+                state.inspector_scroll.update_bounds(tree);
+                // Feed the measured canvas-pane size back to the scene so
+                // Zoom::Fit tracks the split ratio and window size.
+                // `Signal::set` dedupes on equality, so steady-state
+                // layouts don't retrigger a canvas rebuild.
+                if let Some(bounds) = tree
+                    .find_view_by_key("workshop-canvas")
+                    .and_then(|id| tree.get_bounds(id))
+                {
+                    state.canvas_pane.set([bounds.width, bounds.height]);
+                }
+            }
         })
         .after_tick({
             let state = state.clone();

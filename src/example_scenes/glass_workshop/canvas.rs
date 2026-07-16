@@ -16,7 +16,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use lumina::{Color, EventResult, Key, KeyEvent, PointerEvent, Signal, Style, View};
+use lumina::{Color, EventResult, Key, KeyEvent, Overflow, PointerEvent, Signal, Style, View};
 
 use crate::layout::label;
 use crate::theme::ThemeContext;
@@ -25,15 +25,51 @@ use crate::widgets::{rotatable, select};
 use super::backdrop::backdrop_view;
 use super::state::{
     BackdropPattern, DecoSpec, Element, ElementId, Fill, LensShape, LensSpec, MoveGesture,
-    Transform, WorkshopState, SCENE_H, SCENE_W,
+    Transform, WorkshopState, Zoom, SCENE_H, SCENE_W,
 };
+
+/// Breathing room around the scene frame at [`Zoom::Fit`].
+const FIT_MARGIN: f32 = 24.0;
+/// Bottom strip reserved for the backdrop/zoom selectors, so a fitted scene
+/// never sits underneath them.
+const CHROME_STRIP: f32 = 56.0;
+/// Zoom clamp — below this the scene is an unreadable thumbnail, above it
+/// a blur-radius pixel covers a quarter of the pane.
+const ZOOM_MIN: f32 = 0.25;
+/// Upper zoom clamp; pairs with [`ZOOM_MIN`].
+const ZOOM_MAX: f32 = 4.0;
+
+/// Resolves the zoom mode against the measured pane to a concrete factor.
+fn zoom_factor(zoom: Zoom, pane: [f32; 2]) -> f32 {
+    let k = match zoom {
+        Zoom::Percent(p) => p,
+        Zoom::Fit => {
+            let avail_w = pane[0] - 2.0 * FIT_MARGIN;
+            let avail_h = pane[1] - CHROME_STRIP - 2.0 * FIT_MARGIN;
+            if avail_w <= 0.0 || avail_h <= 0.0 {
+                1.0
+            } else {
+                (avail_w / SCENE_W).min(avail_h / SCENE_H)
+            }
+        }
+    };
+    k.clamp(ZOOM_MIN, ZOOM_MAX)
+}
 
 /// Builds the 400×300 scene frame alone: the backdrop plus each element as
 /// an absolutely-positioned child (later children render on top). This is
-/// the exact view the canvas centers in its pane — exported so golden
-/// tests render it at scene-frame size, chrome-free, and a workshop golden
-/// diffs against what the user actually sees.
+/// the exact view the canvas scales into its pane — exported so golden
+/// tests render it at scene-frame size, chrome-free and at 1:1, and a
+/// workshop golden diffs against what the user actually sees.
 pub fn scene_frame(state: &WorkshopState) -> View {
+    scene_frame_at_zoom(state, 1.0)
+}
+
+/// [`scene_frame`] with the canvas zoom factor threaded into the element
+/// gesture handlers. Zoom is paint-phase (`subtree_scale` on the canvas
+/// wrapper — layout stays in scene coordinates), but drag deltas arrive in
+/// screen px and must divide by the factor to become scene units.
+fn scene_frame_at_zoom(state: &WorkshopState, zoom: f32) -> View {
     let backdrop = state.backdrop.get();
     let selected = state.selected.get();
     let mut elements: Vec<Element> = state.elements.get();
@@ -45,7 +81,7 @@ pub fn scene_frame(state: &WorkshopState) -> View {
     let mut scene_children: Vec<View> = Vec::with_capacity(elements.len() + 1);
     scene_children.push(backdrop_view(backdrop, SCENE_W, SCENE_H));
     for el in &elements {
-        scene_children.push(element_view(el, selected, state));
+        scene_children.push(element_view(el, selected, state, zoom));
     }
 
     View::new()
@@ -53,20 +89,45 @@ pub fn scene_frame(state: &WorkshopState) -> View {
         .children(scene_children)
 }
 
-/// Builds the canvas pane: a fill-the-pane wrapper that centers the
-/// fixed-size scene frame, with the backdrop selector pinned to the
-/// pane's bottom-left corner.
+/// Builds the canvas pane: the scene frame scaled to the pane (zoom-to-fit
+/// by default, fixed percentages via the zoom selector) with the
+/// backdrop/zoom chrome pinned to the pane's bottom-left corner.
+///
+/// Scaling rides `subtree_scale` on an absolutely-positioned wrapper —
+/// paint-phase only, so element coordinates, the inspector, and the golden
+/// tests all keep working in scene units. The wrapper is centered in the
+/// pane area above the chrome strip; at fixed zooms larger than the pane
+/// the overflow clips at the pane edge instead of bleeding into the
+/// inspector.
 pub fn canvas(state: &WorkshopState) -> View {
-    let scene_frame = scene_frame(state);
+    let pane = state.canvas_pane.get();
+    let zoom = zoom_factor(state.zoom.get(), pane);
+
+    let scene_wrapper = View::new()
+        .style(
+            Style::new()
+                .absolute()
+                .left(((pane[0] - SCENE_W * zoom) / 2.0).round())
+                .top(((pane[1] - CHROME_STRIP - SCENE_H * zoom) / 2.0).round())
+                .size(SCENE_W, SCENE_H)
+                .subtree_scale(zoom),
+        )
+        .child(scene_frame_at_zoom(state, zoom));
 
     let bg = ThemeContext::current_theme().colors().background;
     // Clicks on the empty canvas clear selection. Element on_clicks consume
     // their own events so the parent only receives clicks that miss.
     let clear_selected = state.selected.clone();
     View::new()
-        .style(Style::new().fill().center().background(bg))
-        .child(scene_frame)
-        .child(backdrop_selector(state))
+        .key("workshop-canvas")
+        .style(
+            Style::new()
+                .fill()
+                .background(bg)
+                .overflow(Overflow::Hidden),
+        )
+        .child(scene_wrapper)
+        .child(canvas_chrome(state))
         .on_click(move || {
             clear_selected.set(None);
         })
@@ -101,24 +162,33 @@ const BACKDROP_OPTIONS: &[(&str, BackdropPattern)] = &[
     ("Text", BackdropPattern::TextBlock { font_size: 14.0 }),
 ];
 
-/// Backdrop pattern dropdown pinned to the canvas's bottom-left corner —
-/// canvas chrome, outside the scene frame, so goldens (which render at
-/// scene-frame size) never see it. Matching on discriminant keeps the
-/// selection in sync even if the current pattern's parameters drift from
-/// the option defaults.
-fn backdrop_selector(state: &WorkshopState) -> View {
+/// Zoom options in selector order. `Fit` rescales with the pane; the fixed
+/// percentages are the standard design-tool steps.
+const ZOOM_OPTIONS: &[(&str, Zoom)] = &[
+    ("Fit", Zoom::Fit),
+    ("50%", Zoom::Percent(0.5)),
+    ("100%", Zoom::Percent(1.0)),
+    ("150%", Zoom::Percent(1.5)),
+    ("200%", Zoom::Percent(2.0)),
+];
+
+/// Canvas chrome row pinned to the pane's bottom-left corner: the backdrop
+/// pattern and zoom dropdowns, each with a caption. Chrome lives outside
+/// the scene frame, so goldens (which render at scene-frame size) never
+/// see it. Backdrop matching is by discriminant so the selection stays in
+/// sync even if the current pattern's parameters drift from the option
+/// defaults; zoom options are exact values, so plain equality works.
+fn canvas_chrome(state: &WorkshopState) -> View {
     let theme = ThemeContext::current_theme();
     let spacing = theme.spacing();
 
-    let current = state.backdrop.get();
-    let current_idx = BACKDROP_OPTIONS
+    let current_backdrop = state.backdrop.get();
+    let backdrop_idx = BACKDROP_OPTIONS
         .iter()
-        .position(|(_, p)| std::mem::discriminant(p) == std::mem::discriminant(&current));
-    let selected_idx = Signal::new(current_idx);
-
-    let labels: Vec<&str> = BACKDROP_OPTIONS.iter().map(|(l, _)| *l).collect();
+        .position(|(_, p)| std::mem::discriminant(p) == std::mem::discriminant(&current_backdrop));
+    let backdrop_labels: Vec<&str> = BACKDROP_OPTIONS.iter().map(|(l, _)| *l).collect();
     let backdrop = state.backdrop.clone();
-    let selector = select(&labels, &selected_idx)
+    let backdrop_select = select(&backdrop_labels, &Signal::new(backdrop_idx))
         .open_signal(&state.backdrop_select_open)
         .on_change(move |idx, _label| {
             let pattern = BACKDROP_OPTIONS[idx].1;
@@ -128,6 +198,26 @@ fn backdrop_selector(state: &WorkshopState) -> View {
         })
         .build();
 
+    let current_zoom = state.zoom.get();
+    let zoom_idx = ZOOM_OPTIONS.iter().position(|(_, z)| *z == current_zoom);
+    let zoom_labels: Vec<&str> = ZOOM_OPTIONS.iter().map(|(l, _)| *l).collect();
+    let zoom = state.zoom.clone();
+    let zoom_select = select(&zoom_labels, &Signal::new(zoom_idx))
+        .open_signal(&state.zoom_select_open)
+        .on_change(move |idx, _label| {
+            zoom.set(ZOOM_OPTIONS[idx].1);
+        })
+        .build();
+
+    // Caption+select pairs are tight (sm); the two pairs separate with a
+    // wider gap (lg) so each caption reads as belonging to its own control.
+    let pair = |caption: &str, control: View| {
+        View::new()
+            .style(Style::new().row().center().gap(spacing.sm))
+            .child(label(caption).caption().build())
+            .child(control)
+    };
+
     View::new()
         .style(
             Style::new()
@@ -136,24 +226,30 @@ fn backdrop_selector(state: &WorkshopState) -> View {
                 .bottom(spacing.md)
                 .row()
                 .center()
-                .gap(spacing.sm),
+                .gap(spacing.lg),
         )
-        .child(label("Backdrop").caption().build())
-        .child(selector)
+        .child(pair("Backdrop", backdrop_select))
+        .child(pair("Zoom", zoom_select))
 }
 
 fn element_view(
     element: &Element,
     selected_id: Option<ElementId>,
     state: &WorkshopState,
+    zoom: f32,
 ) -> View {
     match element {
-        Element::Lens(spec) => lens_view(spec, selected_id, state),
-        Element::Decoration(spec) => deco_view(spec, selected_id, state),
+        Element::Lens(spec) => lens_view(spec, selected_id, state, zoom),
+        Element::Decoration(spec) => deco_view(spec, selected_id, state, zoom),
     }
 }
 
-fn lens_view(spec: &LensSpec, selected_id: Option<ElementId>, state: &WorkshopState) -> View {
+fn lens_view(
+    spec: &LensSpec,
+    selected_id: Option<ElementId>,
+    state: &WorkshopState,
+    zoom: f32,
+) -> View {
     let is_selected = selected_id == Some(spec.id);
     let z = spec.z.get();
 
@@ -175,10 +271,15 @@ fn lens_view(spec: &LensSpec, selected_id: Option<ElementId>, state: &WorkshopSt
     // owned by the material above. Without this, both paths would try to
     // draw a border and the Style one would silently lose to the material.
     let base = View::new().style(shape_style(&spec.transform, z, false).with_material(material));
-    wrap_interactive(base, spec.id, &spec.transform, state)
+    wrap_interactive(base, spec.id, &spec.transform, state, zoom)
 }
 
-fn deco_view(spec: &DecoSpec, selected_id: Option<ElementId>, state: &WorkshopState) -> View {
+fn deco_view(
+    spec: &DecoSpec,
+    selected_id: Option<ElementId>,
+    state: &WorkshopState,
+    zoom: f32,
+) -> View {
     let is_selected = selected_id == Some(spec.id);
     let z = spec.z.get();
     let style = shape_style(&spec.transform, z, is_selected);
@@ -189,7 +290,7 @@ fn deco_view(spec: &DecoSpec, selected_id: Option<ElementId>, state: &WorkshopSt
         }
     };
     let base = View::new().style(style);
-    wrap_interactive(base, spec.id, &spec.transform, state)
+    wrap_interactive(base, spec.id, &spec.transform, state, zoom)
 }
 
 /// Absolutely-positioned shape sized and radius'd to spec. Shape choice maps
@@ -254,8 +355,9 @@ fn wrap_interactive(
     id: ElementId,
     transform: &Transform,
     state: &WorkshopState,
+    zoom: f32,
 ) -> View {
-    let movable = install_move_handlers(content, transform, &state.drag);
+    let movable = install_move_handlers(content, transform, &state.drag, zoom);
 
     // Selection fires on click (pointer-up-without-drag). A drag doesn't
     // generate a click, so dragging won't reselect.
@@ -315,7 +417,17 @@ fn wrap_interactive(
 /// [`WorkshopState`]. The gesture Rc must outlive a canvas rebuild, because
 /// pointer_move writes x/y signals, which the canvas subscribes to, which
 /// rebuilds the whole pane — a rebuild-local Rc would be reset mid-drag.
-fn install_move_handlers(view: View, transform: &Transform, drag: &Rc<Cell<MoveGesture>>) -> View {
+///
+/// `zoom` converts screen-px pointer deltas into scene units (the canvas
+/// paints the scene at `subtree_scale(zoom)` but element coordinates stay
+/// in scene space). Captured by value: a zoom change rebuilds the canvas
+/// and reinstalls these handlers, and it can't change mid-drag.
+fn install_move_handlers(
+    view: View,
+    transform: &Transform,
+    drag: &Rc<Cell<MoveGesture>>,
+    zoom: f32,
+) -> View {
     let x = transform.x.clone();
     let y = transform.y.clone();
 
@@ -348,13 +460,15 @@ fn install_move_handlers(view: View, transform: &Transform, drag: &Rc<Cell<MoveG
         }
         let dx = e.x - g.pointer_start[0];
         let dy = e.y - g.pointer_start[1];
+        // Slop is a screen-space feel threshold; the applied delta is in
+        // scene units, so it divides by the zoom factor.
         if g.pending && dx.hypot(dy) >= DRAG_SLOP_PX {
             g.pending = false;
             g.active = true;
         }
         if g.active {
-            x_move.set(g.element_start[0] + dx);
-            y_move.set(g.element_start[1] + dy);
+            x_move.set(g.element_start[0] + dx / zoom);
+            y_move.set(g.element_start[1] + dy / zoom);
             g_move.set(g);
             return EventResult::Consume;
         }

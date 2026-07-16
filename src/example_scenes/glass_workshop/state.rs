@@ -93,6 +93,18 @@ pub enum BackdropPattern {
     },
 }
 
+/// Canvas zoom level. `Fit` (the default) scales the scene frame to fill
+/// most of the measured canvas pane; `Percent` pins an exact factor.
+/// Painted via `subtree_scale` — layout stays in scene coordinates, so
+/// inspector values and golden tests are zoom-independent.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Zoom {
+    /// Scale the scene frame to the canvas pane, leaving breathing room.
+    Fit,
+    /// Fixed scale factor (1.0 = 100%).
+    Percent(f32),
+}
+
 /// Shared transform fields for every canvas element. Stored as
 /// [`NumberInputState`] so inspector number inputs bind directly and the
 /// canvas reads the same underlying signal — no translation layer, no edit
@@ -274,6 +286,16 @@ pub struct WorkshopState {
     /// the canvas rebuilds on every element-signal write, and a build-local
     /// open signal would snap the dropdown shut mid-interaction.
     pub backdrop_select_open: Signal<bool>,
+    /// Canvas zoom level. See [`Zoom`].
+    pub zoom: Signal<Zoom>,
+    /// Open state for the canvas's zoom dropdown.
+    pub zoom_select_open: Signal<bool>,
+    /// Measured size of the canvas pane in logical px, written by the
+    /// binary's `after_layout` callback (the pane is only knowable after
+    /// layout). Seeded with the default-window estimate so the first frame
+    /// fits approximately instead of flashing at 1:1; `Signal::set` dedupes
+    /// on equality, so steady-state layouts don't rebuild the canvas.
+    pub canvas_pane: Signal<[f32; 2]>,
     /// Split view ratio between canvas and inspector panes.
     pub split_ratio: Signal<f32>,
     /// Open/closed state for the inspector's shape `select` dropdown.
@@ -405,6 +427,11 @@ impl WorkshopState {
             selected: Signal::new(None),
             backdrop: Signal::new(BackdropPattern::Checkerboard { cell: 20.0 }),
             backdrop_select_open: Signal::new(false),
+            zoom: Signal::new(Zoom::Fit),
+            zoom_select_open: Signal::new(false),
+            // Default 1100×720 window at the 0.58 split → ~638×720 canvas
+            // pane. Corrected by the first after_layout measurement.
+            canvas_pane: Signal::new([638.0, 720.0]),
             // 0.58 gives the inspector ~460px at the default 1100px window
             // width — enough headroom for the four tab labels (through
             // Lighting) to fit without truncation, while the canvas pane
