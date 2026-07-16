@@ -396,16 +396,29 @@ impl From<Rotatable> for View {
 // Handler installation
 // =============================================================================
 
-fn install_focus_handlers(view: View, focused: Signal<bool>) -> View {
+fn install_focus_handlers(mut view: View, focused: Signal<bool>) -> View {
+    // Chain any focus handlers the caller already set — same composition
+    // rule as the pointer handlers: wrapping must not silently replace the
+    // content's own behavior (e.g. a canvas that selects on focus).
+    let (prior_focus, prior_blur) = match view.handlers_mut() {
+        Some(h) => (h.on_focus.take(), h.on_blur.take()),
+        None => (None, None),
+    };
     let focused_on = focused.clone();
     let focused_off = focused;
     view.on_focus(move || {
         focused_on.set(true);
-        EventResult::Propagate
+        match prior_focus {
+            Some(ref prior) => prior(),
+            None => EventResult::Propagate,
+        }
     })
     .on_blur(move || {
         focused_off.set(false);
-        EventResult::Propagate
+        match prior_blur {
+            Some(ref prior) => prior(),
+            None => EventResult::Propagate,
+        }
     })
 }
 
@@ -499,15 +512,24 @@ fn take_pointer_handlers(
 }
 
 fn install_key_handler(
-    view: View,
+    mut view: View,
     angle: Signal<f32>,
     key_step_rad: f32,
     key_shift_multiplier: f32,
     on_change: Option<Rc<Box<dyn Fn(f32)>>>,
 ) -> View {
+    // Chain a caller-installed key handler: keys rotatable doesn't claim
+    // (everything but Left/Right/0) fall through to it.
+    let prior_key = view
+        .handlers_mut()
+        .and_then(|h| h.on_key_down.take());
     view.on_key_down(move |e: &KeyEvent| {
+        let fall_through = |e: &KeyEvent| match prior_key {
+            Some(ref prior) => prior(e),
+            None => EventResult::Propagate,
+        };
         let KeyEvent::Down { key, modifiers } = e else {
-            return EventResult::Propagate;
+            return fall_through(e);
         };
         let step = if modifiers.shift {
             key_step_rad * key_shift_multiplier
@@ -518,7 +540,7 @@ fn install_key_handler(
             Key::Left => angle.get() - step,
             Key::Right => angle.get() + step,
             Key::Num0 => 0.0,
-            _ => return EventResult::Propagate,
+            _ => return fall_through(e),
         };
         write_angle(&angle, new_angle, &on_change);
         EventResult::Consume

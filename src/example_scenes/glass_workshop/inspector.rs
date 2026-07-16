@@ -120,10 +120,14 @@ fn element_inspector(element: &Element, state: &WorkshopState) -> View {
     let theme = ThemeContext::current_theme();
     let spacing = theme.spacing();
 
-    let header = label(element_header(element))
+    let mut header_block = vec![label(element_header(element))
         .font_size(16.0)
         .color(theme.colors().text)
-        .build();
+        .build()];
+    if let Element::Lens(lens) = element {
+        header_block.push(preset_rows(lens, state));
+    }
+    let header = vstack(header_block).gap(spacing.md).build();
 
     let tab_bar = tabs(
         &["Transform", "Composite", "Displacement", "Lighting"],
@@ -878,6 +882,62 @@ fn lighting_f32_field(
         .build();
 
     vstack([caption(label_text), input]).gap(spacing.xs).build()
+}
+
+// =============================================================================
+// Material presets
+// =============================================================================
+
+/// The shipped glass presets, by the engine's real constructors — never
+/// local copies, so preset fidelity tracks upstream by construction.
+const PRESETS: &[(&str, fn() -> Material)] = &[
+    ("Clear", Material::glass_clear),
+    ("Regular", Material::glass_regular),
+    ("Regular Dark", Material::glass_regular_dark),
+    ("Liquid Lens", Material::liquid_glass_lens),
+    ("Holographic", Material::holographic),
+];
+
+/// Preset buttons under the header: each writes the full `Material`
+/// atomically. Whatever tab is open re-reads the new material on the
+/// rebuild, and clearing `inspector_seeded_for` forces the color swatches
+/// to reseed too (they otherwise reseed only on selection change).
+///
+/// The plan's "Custom" no-op button is cut: without preset-detection
+/// logic it's a button that does nothing — the moment any field is
+/// edited, the material simply *is* custom.
+fn preset_rows(lens: &LensSpec, state: &WorkshopState) -> View {
+    let theme = ThemeContext::current_theme();
+    let spacing = theme.spacing();
+
+    let make_button = |label_text: &str, ctor: fn() -> Material| {
+        let sig = lens.material.clone();
+        let seeded = state.inspector_seeded_for.clone();
+        crate::widgets::button(label_text)
+            .variant(crate::widgets::ButtonVariant::Secondary)
+            .font_size(12.0)
+            .build()
+            .on_click(move || {
+                sig.set_unchecked(ctor());
+                seeded.set(None);
+            })
+    };
+
+    let buttons: Vec<View> = PRESETS
+        .iter()
+        .map(|(label_text, ctor)| make_button(label_text, *ctor))
+        .collect();
+    let mut iter = buttons.into_iter();
+    let first_row: Vec<View> = iter.by_ref().take(3).collect();
+    let second_row: Vec<View> = iter.collect();
+
+    vstack([
+        caption("Material preset"),
+        hstack(first_row).gap(spacing.sm).build(),
+        hstack(second_row).gap(spacing.sm).build(),
+    ])
+    .gap(spacing.sm)
+    .build()
 }
 
 // =============================================================================

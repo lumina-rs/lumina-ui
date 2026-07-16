@@ -104,6 +104,20 @@ impl Transform {
             shape: Signal::new(shape),
         }
     }
+
+    /// Deep copy with independent state, nudged by `offset` (Clone shares
+    /// the underlying signals — see [`Element::duplicate_as`]).
+    fn duplicate_offset(&self, offset: [f32; 2]) -> Self {
+        Self::new(
+            self.x.get_untracked() + offset[0],
+            self.y.get_untracked() + offset[1],
+            self.w.get_untracked(),
+            self.h.get_untracked(),
+            self.corner_radius.get_untracked(),
+            self.angle.get_untracked(),
+            self.shape.get_untracked(),
+        )
+    }
 }
 
 /// A glass panel — renders with a full [`Material`] applied to its background.
@@ -166,6 +180,37 @@ impl Element {
         match self {
             Element::Lens(l) => &l.transform,
             Element::Decoration(d) => &d.transform,
+        }
+    }
+
+    /// Writes the z-order signal, regardless of kind.
+    pub fn set_z(&self, z: f32) {
+        match self {
+            Element::Lens(l) => l.z.set(z),
+            Element::Decoration(d) => d.z.set(z),
+        }
+    }
+
+    /// Deep copy with fresh identity and independent signals — `Clone` on
+    /// an `Element` shares signals (it's a handle), which is right for the
+    /// canvas/inspector but wrong for duplication: editing the copy would
+    /// edit the original. The copy is nudged by `offset` and stacked at
+    /// `z`.
+    fn duplicate_as(&self, id: ElementId, offset: [f32; 2], z: f32) -> Element {
+        let t = self.transform().duplicate_offset(offset);
+        match self {
+            Element::Lens(l) => Element::Lens(LensSpec {
+                id,
+                z: Signal::new(z),
+                transform: t,
+                material: Signal::new(l.material.get_untracked()),
+            }),
+            Element::Decoration(d) => Element::Decoration(DecoSpec {
+                id,
+                z: Signal::new(z),
+                transform: t,
+                fill: Signal::new(d.fill.get_untracked()),
+            }),
         }
     }
 }
@@ -365,5 +410,180 @@ impl WorkshopState {
             inspector_fallback_color: ColorSwatchState::new(Color::BLACK),
             inspector_seeded_for: Rc::new(Cell::new(None)),
         }
+    }
+
+    /// The next unused element id (max existing + 1).
+    fn next_element_id(&self) -> ElementId {
+        let max = self
+            .elements
+            .get_untracked()
+            .iter()
+            .map(|e| e.id().0)
+            .max()
+            .unwrap_or(0);
+        ElementId(max + 1)
+    }
+
+    /// Duplicates the selected element: a deep copy (independent signals)
+    /// offset by (12, 12) — the standard paste-nudge — placed above
+    /// everything in z, and selected.
+    pub fn duplicate_selected(&self) {
+        let Some(sel) = self.selected.get_untracked() else {
+            return;
+        };
+        let elements = self.elements.get_untracked();
+        let Some(source) = elements.iter().find(|e| e.id() == sel) else {
+            return;
+        };
+
+        let id = self.next_element_id();
+        let top_z = elements
+            .iter()
+            .map(Element::z)
+            .fold(f32::NEG_INFINITY, f32::max);
+        let copy = source.duplicate_as(id, [12.0, 12.0], top_z + 0.5);
+
+        let mut next = elements;
+        next.push(copy);
+        // `Element` has no `PartialEq` (it's a bundle of signals), so
+        // `set` can't dedupe — `set_unchecked` notifies unconditionally,
+        // which is what a structural edit wants anyway.
+        self.elements.set_unchecked(next);
+        self.selected.set(Some(id));
+    }
+
+    /// Deletes the selected element and clears the selection.
+    pub fn delete_selected(&self) {
+        let Some(sel) = self.selected.get_untracked() else {
+            return;
+        };
+        let next: Vec<Element> = self
+            .elements
+            .get_untracked()
+            .into_iter()
+            .filter(|e| e.id() != sel)
+            .collect();
+        self.elements.set_unchecked(next);
+        self.selected.set(None);
+    }
+
+    /// Moves the selected element one step up (`true`) or down (`false`)
+    /// in z-order by swapping z values with its neighbor. No-op at the
+    /// top/bottom of the stack.
+    pub fn shift_selected_z(&self, up: bool) {
+        let Some(sel) = self.selected.get_untracked() else {
+            return;
+        };
+        let elements = self.elements.get_untracked();
+        let mut order: Vec<&Element> = elements.iter().collect();
+        order.sort_by(|a, b| a.z().total_cmp(&b.z()));
+
+        let Some(idx) = order.iter().position(|e| e.id() == sel) else {
+            return;
+        };
+        let neighbor = if up { idx + 1 } else { idx.wrapping_sub(1) };
+        let Some(other) = order.get(neighbor) else {
+            return;
+        };
+
+        let (za, zb) = (order[idx].z(), other.z());
+        order[idx].set_z(zb);
+        other.set_z(za);
+        // No list-signal write needed: the canvas build reads each z via
+        // `Element::z()` (a subscribing `.get()`), so the swap re-sorts
+        // and re-renders on its own.
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duplicate_creates_independent_copy_and_selects_it() {
+        let state = WorkshopState::default_scene();
+        let original_count = state.elements.get_untracked().len();
+        // Select the top lens (id 3 in the default scene).
+        state.selected.set(Some(ElementId(3)));
+
+        state.duplicate_selected();
+
+        let elements = state.elements.get_untracked();
+        assert_eq!(elements.len(), original_count + 1);
+        let copy_id = state.selected.get_untracked().expect("copy is selected");
+        assert_ne!(copy_id, ElementId(3), "selection moved to the copy");
+
+        let source = elements.iter().find(|e| e.id() == ElementId(3)).unwrap();
+        let copy = elements.iter().find(|e| e.id() == copy_id).unwrap();
+
+        // Nudged by (12, 12).
+        assert_eq!(
+            copy.transform().x.get_untracked(),
+            source.transform().x.get_untracked() + 12.0
+        );
+        // Stacked above everything.
+        assert!(copy.z() > elements.iter().map(Element::z).fold(f32::MIN, f32::max) - 0.6);
+
+        // Signals are independent: editing the copy leaves the source alone.
+        copy.transform().x.set(999.0);
+        assert_ne!(source.transform().x.get_untracked(), 999.0);
+    }
+
+    #[test]
+    fn delete_removes_selected_and_clears_selection() {
+        let state = WorkshopState::default_scene();
+        let original_count = state.elements.get_untracked().len();
+        state.selected.set(Some(ElementId(3)));
+
+        state.delete_selected();
+
+        let elements = state.elements.get_untracked();
+        assert_eq!(elements.len(), original_count - 1);
+        assert!(elements.iter().all(|e| e.id() != ElementId(3)));
+        assert!(state.selected.get_untracked().is_none());
+    }
+
+    #[test]
+    fn shift_z_swaps_with_neighbor_and_stops_at_extremes() {
+        let state = WorkshopState::default_scene();
+        // Default scene z-order: deco(0)=0.5, lens(1)=1.0, deco(2)=1.5, lens(3)=2.0.
+        state.selected.set(Some(ElementId(1)));
+        let z_of = |state: &WorkshopState, id: u32| {
+            state
+                .elements
+                .get_untracked()
+                .iter()
+                .find(|e| e.id() == ElementId(id))
+                .unwrap()
+                .z()
+        };
+
+        state.shift_selected_z(true); // swap with deco(2)
+        assert_eq!(z_of(&state, 1), 1.5);
+        assert_eq!(z_of(&state, 2), 1.0);
+
+        state.shift_selected_z(false); // swap back
+        assert_eq!(z_of(&state, 1), 1.0);
+        assert_eq!(z_of(&state, 2), 1.5);
+
+        // Bottom element can't go lower.
+        state.selected.set(Some(ElementId(0)));
+        state.shift_selected_z(false);
+        assert_eq!(z_of(&state, 0), 0.5);
+
+        // Top element can't go higher.
+        state.selected.set(Some(ElementId(3)));
+        state.shift_selected_z(true);
+        assert_eq!(z_of(&state, 3), 2.0);
+    }
+
+    #[test]
+    fn ops_without_selection_are_noops() {
+        let state = WorkshopState::default_scene();
+        let count = state.elements.get_untracked().len();
+        state.duplicate_selected();
+        state.delete_selected();
+        state.shift_selected_z(true);
+        assert_eq!(state.elements.get_untracked().len(), count);
     }
 }

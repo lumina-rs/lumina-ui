@@ -19,11 +19,15 @@
 //!
 //! - **Click element**: select (inspector shows Transform tab).
 //! - **Click canvas background**: clear selection.
+//! - **Tab / Shift+Tab**: move focus; focusing a canvas element selects it.
 //! - **Alt + drag inside element**: rotate. Arrow keys and `0` rotate the
-//!   focused element once it has focus.
-//! - **Escape**: quit.
+//!   focused element.
+//! - **D**: duplicate the focused element. **Delete / Backspace**: delete it.
+//! - **[ / ]**: move the focused element down / up in z-order.
+//! - **Escape**: clear selection (closes any open popover first).
+//! - **Cmd/Ctrl+Q**: quit.
 
-use lumina::{ColorScheme, Key, Shortcut};
+use lumina::{ColorScheme, Key, Modifier, Shortcut};
 use lumina_ui::example_scenes::glass_workshop::{scene, WorkshopState};
 #[cfg(feature = "svg")]
 use lumina_ui::{theme::ThemeContext, FrostedTheme, ObsidianTheme, WidgetIcons};
@@ -83,7 +87,12 @@ fn main() {
                 tree.set_scroll_offset_by_key("inspector-scroll-content", 0.0, -offset);
             }
         })
-        .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || std::process::exit(0))
+        // Escape now belongs to the scene (clear selection) and the overlay
+        // system (dismiss popovers), so quit moves to the platform-standard
+        // chord.
+        .global_shortcut(Shortcut::new(Modifier::Primary, Key::Q), "Quit", || {
+            std::process::exit(0)
+        })
         .build({
             let state = state.clone();
             move |_cx| scene(&state)

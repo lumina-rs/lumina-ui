@@ -16,7 +16,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use lumina::{Color, EventResult, PointerEvent, Signal, Style, View};
+use lumina::{Color, EventResult, Key, KeyEvent, PointerEvent, Style, View};
 
 use crate::theme::ThemeContext;
 use crate::widgets::rotatable;
@@ -42,7 +42,7 @@ pub fn canvas(state: &WorkshopState) -> View {
     let mut scene_children: Vec<View> = Vec::with_capacity(elements.len() + 1);
     scene_children.push(backdrop_view(backdrop, SCENE_W, SCENE_H));
     for el in &elements {
-        scene_children.push(element_view(el, selected, &state.selected, &state.drag));
+        scene_children.push(element_view(el, selected, state));
     }
 
     let scene_frame = View::new()
@@ -64,21 +64,15 @@ pub fn canvas(state: &WorkshopState) -> View {
 fn element_view(
     element: &Element,
     selected_id: Option<ElementId>,
-    selected_signal: &Signal<Option<ElementId>>,
-    drag: &Rc<Cell<MoveGesture>>,
+    state: &WorkshopState,
 ) -> View {
     match element {
-        Element::Lens(spec) => lens_view(spec, selected_id, selected_signal, drag),
-        Element::Decoration(spec) => deco_view(spec, selected_id, selected_signal, drag),
+        Element::Lens(spec) => lens_view(spec, selected_id, state),
+        Element::Decoration(spec) => deco_view(spec, selected_id, state),
     }
 }
 
-fn lens_view(
-    spec: &LensSpec,
-    selected_id: Option<ElementId>,
-    selected_signal: &Signal<Option<ElementId>>,
-    drag: &Rc<Cell<MoveGesture>>,
-) -> View {
+fn lens_view(spec: &LensSpec, selected_id: Option<ElementId>, state: &WorkshopState) -> View {
     let is_selected = selected_id == Some(spec.id);
     let z = spec.z.get();
 
@@ -100,15 +94,10 @@ fn lens_view(
     // owned by the material above. Without this, both paths would try to
     // draw a border and the Style one would silently lose to the material.
     let base = View::new().style(shape_style(&spec.transform, z, false).with_material(material));
-    wrap_interactive(base, spec.id, &spec.transform, selected_signal, drag)
+    wrap_interactive(base, spec.id, &spec.transform, state)
 }
 
-fn deco_view(
-    spec: &DecoSpec,
-    selected_id: Option<ElementId>,
-    selected_signal: &Signal<Option<ElementId>>,
-    drag: &Rc<Cell<MoveGesture>>,
-) -> View {
+fn deco_view(spec: &DecoSpec, selected_id: Option<ElementId>, state: &WorkshopState) -> View {
     let is_selected = selected_id == Some(spec.id);
     let z = spec.z.get();
     let style = shape_style(&spec.transform, z, is_selected);
@@ -119,7 +108,7 @@ fn deco_view(
         }
     };
     let base = View::new().style(style);
-    wrap_interactive(base, spec.id, &spec.transform, selected_signal, drag)
+    wrap_interactive(base, spec.id, &spec.transform, state)
 }
 
 /// Absolutely-positioned shape sized and radius'd to spec. Shape choice maps
@@ -183,17 +172,62 @@ fn wrap_interactive(
     content: View,
     id: ElementId,
     transform: &Transform,
-    selected: &Signal<Option<ElementId>>,
-    drag: &Rc<Cell<MoveGesture>>,
+    state: &WorkshopState,
 ) -> View {
-    let movable = install_move_handlers(content, transform, drag);
+    let movable = install_move_handlers(content, transform, &state.drag);
 
     // Selection fires on click (pointer-up-without-drag). A drag doesn't
     // generate a click, so dragging won't reselect.
-    let selected_on_click = selected.clone();
+    let selected_on_click = state.selected.clone();
     let clickable = movable.on_click(move || selected_on_click.set(Some(id)));
 
-    rotatable(clickable, transform.angle.clone()).build()
+    // Selection also follows focus, so the engine's Tab traversal (which
+    // visits these views — they're implicitly focusable via their
+    // handlers) cycles the selection through the elements. This replaces
+    // the plan's custom Tab handling: the engine consumes Tab for focus
+    // navigation before any view handler sees it, and overriding that
+    // would break keyboard access to the inspector.
+    let selected_on_focus = state.selected.clone();
+    let focusable = clickable.on_focus(move || {
+        selected_on_focus.set(Some(id));
+        EventResult::Propagate
+    });
+
+    // Element shortcuts. Scoped to the focused element (lumina routes keys
+    // to the focused view only), so typing "d" in an inspector field can
+    // never duplicate. Arrow keys and `0` are claimed by `rotatable`'s
+    // chained handler below.
+    let shortcuts = state.clone();
+    let with_keys = focusable.on_key_down(move |e: &KeyEvent| {
+        let KeyEvent::Down { key, .. } = e else {
+            return EventResult::Propagate;
+        };
+        match key {
+            Key::Escape => {
+                shortcuts.selected.set(None);
+                EventResult::Consume
+            }
+            Key::D => {
+                shortcuts.duplicate_selected();
+                EventResult::Consume
+            }
+            Key::Delete | Key::Backspace => {
+                shortcuts.delete_selected();
+                EventResult::Consume
+            }
+            Key::BracketRight => {
+                shortcuts.shift_selected_z(true);
+                EventResult::Consume
+            }
+            Key::BracketLeft => {
+                shortcuts.shift_selected_z(false);
+                EventResult::Consume
+            }
+            _ => EventResult::Propagate,
+        }
+    });
+
+    rotatable(with_keys, transform.angle.clone()).build()
 }
 
 /// Wires pointer_down/move/up to the persistent [`MoveGesture`] on
