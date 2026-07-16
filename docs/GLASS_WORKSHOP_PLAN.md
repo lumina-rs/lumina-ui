@@ -2,7 +2,7 @@
 
 **Status:**
 - **Part A (`rotatable()`)** — landed on branch `glass-workshop` at commit `7ffc7ea`.
-- **Part B (Glass Workshop example)** — in progress. Architecture audit settled on a View-based scene (not `Frame::clipped_groups`); see "Rendering" below. All prerequisites met: `clipped-backdrop-blur` merged to lumina main (`d6acaa3`), and `Frame::clipped_groups()` landed on lumina main at `1c0e2f3` (unused by the workshop, but stays as public API).
+- **Part B (Glass Workshop example)** — **complete** (commits 1–8 landed; see "Commit sequencing"). Architecture audit settled on a View-based scene (not `Frame::clipped_groups`); see "Rendering" below. Deferred beyond v1: persistence (v2 section), image backdrop, per-pattern backdrop parameter editing, drag-to-position golden.
 
 **Motivating feature:** Per-quad rotation in the backdrop/lens pipeline (commit `342bc14` on main; clipped-path extension in the `clipped-backdrop-blur` worktree)
 
@@ -426,12 +426,12 @@ Not part of MVP — shippable without this.
 
 The workshop is an example, not a library, so golden-test coverage is the primary safety net:
 
-1. **Default-scene golden**: fresh workshop at startup matches the nested-two-panels baseline exactly. Canary for the underlying fix.
-2. **Drag-to-position golden**: programmatically drag lens 2 to a fixed offset; golden captures result.
-3. **Rotation-via-keyboard golden**: press Right 45 times on selected lens; golden matches 45° rotation baseline.
-4. **Preset fidelity goldens**: applying each preset (`glass_clear`, `glass_regular`, `glass_regular_dark`, `liquid_glass_lens`, `holographic`) produces a distinct stable golden. These double as contract tests — if Lumina changes a preset, the workshop's golden shifts and the change is reviewed deliberately rather than discovered in production.
-5. **Shape-dependent label test**: switch `displacement_shape` across all six values; assert the inspector labels + disabled-state for `displacement_strength` / `displacement_ior` / `displacement_edge_strength` follow the shape-dependent table.
-6. **Round-trip test**: construct `Material::glass_regular()`, feed it into the inspector's reverse-binding, read every widget's value, and assert it matches the preset's field values field-for-field. This is the workshop's proof that "any glass material is reachable."
+1. ~~**Default-scene golden**~~ — shipped (`glass_workshop_default`). One caveat discovered while landing it: pixel-exact equality with lumina's `two_panels.png` baseline is impossible by construction, because lumina's visual harness composites in linear space (`Rgba8UnormSrgb` default) while lumina-ui goldens use the app runner's gamma-sRGB default (`Rgba8Unorm`). The scenes are parameter-identical and non-blended pixels (checkerboard cell interiors) are byte-equal — verified numerically; every difference sits on AA edges and glass-composited pixels. The workshop golden is the canary for what apps actually render; lumina's golden guards the linear engine path.
+2. **Drag-to-position golden** — deferred: still requires live-event-loop pointer simulation lumina doesn't have; the move gesture was verified interactively (commit 2b).
+3. ~~**Rotation golden**~~ — shipped as `glass_workshop_rotated` (top lens set to 45° via the same `angle` signal keyboard rotation writes; the key-dispatch path itself needs the live event loop, verified interactively in commit 6).
+4. ~~**Preset fidelity goldens**~~ — shipped, one per preset. The `glass_clear` golden is intentionally identical to the default scene — the preset *is* the default construction, and the golden locks that equivalence.
+5. ~~**Shape-dependent label test**~~ — shipped in commit 3 as `shape_labels` unit tests (7 tests over the label/enabled table).
+6. ~~**Round-trip test**~~ — shipped (`inspector::tests::preset_round_trip_through_inspector_helpers`), strengthened to all five presets: identity edits through `update_backdrop` + `update_material` must preserve the built `QuadMaterial`, the reconstructed `BackdropConfig`, and the box-shadow list (lumina `1775796` added the `PartialEq` derives). Caught the `update_backdrop` shadow-stripping bug on first run.
 
 ### File layout & LOC estimate
 
@@ -468,8 +468,8 @@ The workshop is built across multiple commits to keep each reviewable and to de-
 4. ~~**Lighting + Surface Effect + Shape Styling + Noise tabs.**~~ — Lighting landed at `8ea2ffd` (specular, fresnel, light position via the new `xy_pad` widget `e8b15d7`, lighting mode + dynamic strength, bevel — the engine's current name for this plan's "inset"; reads via built `QuadMaterial`, writes via `Material` builder methods; split ratio 0.62 → 0.58 for the fourth tab label). Surface Effect + Shape Styling + Noise landed at `93d50dc` as collapsed-by-default groups inside the Lighting / Transform / Composite tabs (the tab bar is full at four labels; the "collapsed groups" rule from the Inspector section covers them).
 5. ~~**Adaptive Vibrancy + Advanced tabs**~~ — landed at `93d50dc` (same commit, Composite-tab groups). Required lumina `665ec13`: `BackdropConfig::from_material` now round-trips noise flags, layer, fallback color, and the adaptive config through `QuadMaterial` (480 → 528 bytes; before that, every material-path write silently dropped them and the adaptive toggle un-ticked itself). The plan's `linear_space` field no longer exists in `BackdropConfig`.
 6. ~~**Presets + keyboard shortcuts**~~ — landed at `b999aca`. Five preset buttons via the engine's real constructors (the "Custom" no-op button is cut — without preset detection it does nothing); Shift+D / Delete / Backspace / [ / ] / Esc scoped to the focused element. Deltas: Tab cycling is selection-follows-focus rather than a custom Tab handler (the engine consumes Tab for focus traversal before view handlers see it), and the example's Escape-quit binding moved to Cmd/Ctrl+Q. `rotatable` now chains prior focus/key handlers like it chains pointer handlers.
-7. **Remaining backdrops** (solid / gradients / text). ~70 LOC.
-8. **Golden baselines** for default scene, rotated state, and each preset; preset round-trip test. ~180 LOC.
+7. ~~**Remaining backdrops**~~ — landed at `baf79d9`. Linear gradient (vertical blue→red via the simple 2-color Style gradient), radial gradient (white→blue through an inline `Gradient` definition — the simple path is linear/conic only), and lorem-ipsum text block (dark-on-white body text; fine glyph strokes expose blur/displacement artifacts flat fields hide), plus a backdrop dropdown pinned to the canvas's bottom-left (chrome outside the scene frame, invisible to goldens; open signal on `WorkshopState` like the inspector selects). Delta: pattern parameters (colors, cell size, font size) are fixed defaults carried by the enum, not yet editable — the plan's per-pattern pickers can bind to them later without touching the selector. Image pattern remains v2.
+8. ~~**Golden baselines + round-trip test**~~ — landed at `74b77e0` (with lumina `1775796` deriving `PartialEq` for `QuadMaterial`/`BackdropConfig`). Seven goldens at scene-frame size via the new `scene_frame()` export: default, 45°-rotated, and one per preset (the glass_clear golden is intentionally identical to the default — the preset *is* the default construction). The round-trip unit test (`inspector::tests`) passes every preset through the inspector's read/write helpers with identity edits and asserts quad + config + shadows survive field-for-field. It caught a real bug fixed in the same commit: `update_backdrop` built its read copy without stripping box-shadows, so editing any Composite/Displacement field on a shadowed preset (`glass_regular`, `liquid_glass_lens`) tripped `Material::build()`'s debug assert.
 
 ---
 
@@ -478,8 +478,8 @@ The workshop is built across multiple commits to keep each reviewable and to de-
 1. ~~**Merge `clipped-backdrop-blur` into main**~~ — done (`d6acaa3` on lumina main; rotation fix for the clipped path is at `c79d1f6`).
 2. ~~**Add `Frame::clipped_groups()` to lumina**'s public Renderer API~~ — landed at `1c0e2f3` on lumina main. Turned out unused by the workshop itself (see Rendering section above) but stays as a public API for future app-owned-scene consumers.
 3. ~~**Implement `rotatable()` in lumina-ui**~~ — landed at `7ffc7ea` on `glass-workshop`. Standalone unit tests cover the pure math; integration tests deferred to step 4.
-4. **Build the glass workshop scene as a View tree** in `src/example_scenes/glass_workshop/`, with a thin `examples/glass_workshop.rs` binary, composing `rotatable` + `draggable` + existing widgets + `Style::with_material`. Broken into the 8 commits listed in "Commit sequencing" above. *In progress.*
-5. **Capture golden baselines** (commit 8 of step 4).
+4. ~~**Build the glass workshop scene as a View tree**~~ — done; all 8 commits in "Commit sequencing" landed.
+5. ~~**Capture golden baselines**~~ — done (commit 8, `74b77e0`).
 
 The original framing — "each step is independently shippable" — held: step 3 shipped before step 2 because `rotatable` has no dependency on the clipped-groups API. Step 4 was expected to be the first consumer of step 2's Frame API, but an architecture audit during step 4 showed the View path threads rotation through the same material pipeline without bypassing the ViewTree; the Frame API stays landed but unused for this consumer.
 
