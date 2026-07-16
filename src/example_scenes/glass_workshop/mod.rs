@@ -25,7 +25,7 @@ pub use state::{
     SCENE_H, SCENE_W,
 };
 
-use lumina::View;
+use lumina::{Style, View};
 
 use crate::widgets::split_view;
 
@@ -33,8 +33,21 @@ use crate::widgets::split_view;
 /// smoke test and the interactive binary can share the same scene function.
 /// SVG chrome icons are read from the ambient [`ThemeContext`]; the app
 /// installs them via `ThemeContext::set_current(...)` in `on_setup`.
+///
+/// With the inspector minified, the split view is dropped entirely: the
+/// canvas takes the full window (its keyed root re-measures, so
+/// zoom-to-fit expands with it) and a floating pill in the top-right
+/// corner names the selection and restores the pane. `split_ratio` is
+/// never written, so expanding returns to the exact previous split.
 pub fn scene(state: &WorkshopState) -> View {
-    split_view(canvas::canvas(state), inspector::inspector(state))
-        .ratio(&state.split_ratio)
-        .build()
+    if state.inspector_minified.get() {
+        View::new()
+            .style(Style::new().fill())
+            .child(canvas::canvas(state))
+            .child(inspector::minified_pill(state))
+    } else {
+        split_view(canvas::canvas(state), inspector::inspector(state))
+            .ratio(&state.split_ratio)
+            .build()
+    }
 }

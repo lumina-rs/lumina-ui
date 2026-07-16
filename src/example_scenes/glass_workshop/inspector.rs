@@ -37,10 +37,11 @@ use lumina::{
     DisplacementShape, LightingMode, Signal, Style, SurfaceEffect, VibrancyBlendMode, View,
 };
 
-use crate::layout::{hstack, label, section, vstack};
+use crate::layout::{hstack, label, section, spacer, vstack};
 use crate::theme::ThemeContext;
 use crate::widgets::{
-    color_swatch, number_input, scroll_view, select, tabs, ColorSwatchState, NumberInputState,
+    color_swatch, icon_button, number_input, scroll_view, select, tabs, ColorSwatchState,
+    IconSource, NumberInputState,
 };
 
 use super::shape_labels;
@@ -72,7 +73,7 @@ pub fn inspector(state: &WorkshopState) -> View {
 
     let body = match selected_element {
         Some(element) => element_inspector(&element, state),
-        None => empty_inspector(),
+        None => empty_inspector(state),
     };
 
     // `scroll_view(body).fill().controller(...)` so the inspector pane is
@@ -101,12 +102,15 @@ pub fn inspector(state: &WorkshopState) -> View {
         .child(scrollable)
 }
 
-fn empty_inspector() -> View {
+fn empty_inspector(state: &WorkshopState) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
     let spacing = theme.spacing();
     vstack([
-        label("Inspector").font_size(16.0).color(colors.text).build(),
+        header_row(
+            label("Inspector").font_size(16.0).color(colors.text).build(),
+            state,
+        ),
         label("Select an element to edit its properties.")
             .font_size(13.0)
             .color(colors.text_secondary)
@@ -116,14 +120,28 @@ fn empty_inspector() -> View {
     .build()
 }
 
+/// Header line shared by both inspector states: the title on the left, the
+/// minify button pushed to the pane's right edge.
+fn header_row(title: View, state: &WorkshopState) -> View {
+    let minified = state.inspector_minified.clone();
+    let minify = icon_button(IconSource::glyph('»'), "Minify inspector")
+        .size(14.0)
+        .build()
+        .on_click(move || minified.set(true));
+    hstack([title, spacer().build(), minify]).build()
+}
+
 fn element_inspector(element: &Element, state: &WorkshopState) -> View {
     let theme = ThemeContext::current_theme();
     let spacing = theme.spacing();
 
-    let mut header_block = vec![label(element_header(element))
-        .font_size(16.0)
-        .color(theme.colors().text)
-        .build()];
+    let mut header_block = vec![header_row(
+        label(element_header(element))
+            .font_size(16.0)
+            .color(theme.colors().text)
+            .build(),
+        state,
+    )];
     if let Element::Lens(lens) = element {
         header_block.push(preset_rows(lens, state));
     }
@@ -172,6 +190,47 @@ fn element_header(element: &Element) -> String {
         Element::Lens(_) => format!("Lens #{id}"),
         Element::Decoration(_) => format!("Decoration #{id}"),
     }
+}
+
+/// Floating pill shown instead of the inspector while it is minified:
+/// names the current selection and hosts the expand button. Absolutely
+/// positioned in the window's top-right corner, over the full-width
+/// canvas; selection state keeps updating underneath, so the name tracks
+/// clicks even while minified.
+pub(super) fn minified_pill(state: &WorkshopState) -> View {
+    let theme = ThemeContext::current_theme();
+    let colors = theme.colors();
+    let spacing = theme.spacing();
+
+    let name = state
+        .selected
+        .get()
+        .and_then(|id| find_element(&state.elements.get(), id))
+        .map(|el| element_header(&el))
+        .unwrap_or_else(|| "No selection".to_string());
+
+    let minified = state.inspector_minified.clone();
+    let expand = icon_button(IconSource::glyph('«'), "Expand inspector")
+        .size(14.0)
+        .build()
+        .on_click(move || minified.set(false));
+
+    View::new()
+        .style(
+            Style::new()
+                .absolute()
+                .right(spacing.md)
+                .top(spacing.md)
+                .row()
+                .center()
+                .gap(spacing.sm)
+                .background(colors.surface)
+                .border(1.0, colors.border)
+                .corner_radius(theme.radii().md)
+                .padding(spacing.sm),
+        )
+        .child(label(name).font_size(13.0).color(colors.text).build())
+        .child(expand)
 }
 
 fn decorations_no_glass(tab_name: &str) -> View {

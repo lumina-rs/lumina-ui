@@ -71,7 +71,14 @@ pub fn scene_frame(state: &WorkshopState) -> View {
 /// screen px and must divide by the factor to become scene units.
 fn scene_frame_at_zoom(state: &WorkshopState, zoom: f32) -> View {
     let backdrop = state.backdrop.get();
-    let selected = state.selected.get();
+    // While the inspector is minified the selection ring (and the rotation
+    // handle below) are suppressed for a clean look at the glass; the
+    // selection itself stays live so the pill can name it.
+    let selected = if state.inspector_minified.get() {
+        None
+    } else {
+        state.selected.get()
+    };
     let mut elements: Vec<Element> = state.elements.get();
     // Stable z-ordered render list: lower z first, later siblings render on top.
     // `partial_cmp` only returns `None` for NaN; Equal keeps the user's order
@@ -410,7 +417,9 @@ fn wrap_interactive(
         }
     });
 
-    rotatable(with_keys, transform.angle.clone()).build()
+    rotatable(with_keys, transform.angle.clone())
+        .show_handle(!state.inspector_minified.get())
+        .build()
 }
 
 /// Wires pointer_down/move/up to the persistent [`MoveGesture`] on
