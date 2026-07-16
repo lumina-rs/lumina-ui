@@ -16,15 +16,16 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use lumina::{Color, EventResult, Key, KeyEvent, PointerEvent, Style, View};
+use lumina::{Color, EventResult, Key, KeyEvent, PointerEvent, Signal, Style, View};
 
+use crate::layout::label;
 use crate::theme::ThemeContext;
-use crate::widgets::rotatable;
+use crate::widgets::{rotatable, select};
 
 use super::backdrop::backdrop_view;
 use super::state::{
-    DecoSpec, Element, ElementId, Fill, LensShape, LensSpec, MoveGesture, Transform, WorkshopState,
-    SCENE_H, SCENE_W,
+    BackdropPattern, DecoSpec, Element, ElementId, Fill, LensShape, LensSpec, MoveGesture,
+    Transform, WorkshopState, SCENE_H, SCENE_W,
 };
 
 /// Builds the canvas pane: a fill-the-pane wrapper that centers a fixed-size
@@ -56,9 +57,80 @@ pub fn canvas(state: &WorkshopState) -> View {
     View::new()
         .style(Style::new().fill().center().background(bg))
         .child(scene_frame)
+        .child(backdrop_selector(state))
         .on_click(move || {
             clear_selected.set(None);
         })
+}
+
+/// Backdrop pattern options in selector order. Each entry pairs the label
+/// with the pattern instance the selector writes — the enum carries the
+/// parameters (cell size, colors, font size), so a future per-pattern
+/// options row can bind to them without changing the selector.
+///
+/// Palette notes: the gradients stay in the fixture vocabulary (pure blue /
+/// pure red, like the golden's deco circle); Solid is the mid-gray neutral
+/// for judging tint, brightness, and specular without pattern noise.
+const BACKDROP_OPTIONS: &[(&str, BackdropPattern)] = &[
+    ("Checkerboard", BackdropPattern::Checkerboard { cell: 20.0 }),
+    ("Solid", BackdropPattern::Solid(Color::rgba(128, 128, 128, 255))),
+    (
+        "Linear Gradient",
+        BackdropPattern::LinearGradient {
+            start: Color::rgba(0, 0, 255, 255),
+            end: Color::rgba(255, 0, 0, 255),
+            angle_rad: std::f32::consts::FRAC_PI_2,
+        },
+    ),
+    (
+        "Radial Gradient",
+        BackdropPattern::RadialGradient {
+            center: Color::WHITE,
+            edge: Color::rgba(0, 0, 255, 255),
+        },
+    ),
+    ("Text", BackdropPattern::TextBlock { font_size: 14.0 }),
+];
+
+/// Backdrop pattern dropdown pinned to the canvas's bottom-left corner —
+/// canvas chrome, outside the scene frame, so goldens (which render at
+/// scene-frame size) never see it. Matching on discriminant keeps the
+/// selection in sync even if the current pattern's parameters drift from
+/// the option defaults.
+fn backdrop_selector(state: &WorkshopState) -> View {
+    let theme = ThemeContext::current_theme();
+    let spacing = theme.spacing();
+
+    let current = state.backdrop.get();
+    let current_idx = BACKDROP_OPTIONS
+        .iter()
+        .position(|(_, p)| std::mem::discriminant(p) == std::mem::discriminant(&current));
+    let selected_idx = Signal::new(current_idx);
+
+    let labels: Vec<&str> = BACKDROP_OPTIONS.iter().map(|(l, _)| *l).collect();
+    let backdrop = state.backdrop.clone();
+    let selector = select(&labels, &selected_idx)
+        .open_signal(&state.backdrop_select_open)
+        .on_change(move |idx, _label| {
+            let pattern = BACKDROP_OPTIONS[idx].1;
+            if backdrop.get_untracked() != pattern {
+                backdrop.set(pattern);
+            }
+        })
+        .build();
+
+    View::new()
+        .style(
+            Style::new()
+                .absolute()
+                .left(spacing.md)
+                .bottom(spacing.md)
+                .row()
+                .center()
+                .gap(spacing.sm),
+        )
+        .child(label("Backdrop").caption().build())
+        .child(selector)
 }
 
 fn element_view(

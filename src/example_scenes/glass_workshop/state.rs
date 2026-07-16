@@ -66,6 +66,31 @@ pub enum BackdropPattern {
     },
     /// Flat color backdrop.
     Solid(Color),
+    /// Two-color linear gradient across the scene frame.
+    LinearGradient {
+        /// Start color (left side at angle 0).
+        start: Color,
+        /// End color.
+        end: Color,
+        /// Angle in radians (0 = left-to-right, following
+        /// [`lumina::Style::gradient_angle`]).
+        angle_rad: f32,
+    },
+    /// Two-color radial gradient centered in the scene frame.
+    RadialGradient {
+        /// Color at the center.
+        center: Color,
+        /// Color at the edge.
+        edge: Color,
+    },
+    /// Paragraphs of placeholder prose — the readability fixture. Glass
+    /// legibility over body text is the everyday case (sidebars, sheets,
+    /// toolbars float over documents), and fine strokes expose blur and
+    /// displacement artifacts that flat fields hide.
+    TextBlock {
+        /// Body font size in px.
+        font_size: f32,
+    },
 }
 
 /// Shared transform fields for every canvas element. Stored as
@@ -244,6 +269,11 @@ pub struct WorkshopState {
     pub selected: Signal<Option<ElementId>>,
     /// Backdrop pattern behind all canvas elements.
     pub backdrop: Signal<BackdropPattern>,
+    /// Open state for the canvas's backdrop-pattern dropdown. Persistent at
+    /// workshop-state scope for the same reason as the inspector selects:
+    /// the canvas rebuilds on every element-signal write, and a build-local
+    /// open signal would snap the dropdown shut mid-interaction.
+    pub backdrop_select_open: Signal<bool>,
     /// Split view ratio between canvas and inspector panes.
     pub split_ratio: Signal<f32>,
     /// Open/closed state for the inspector's shape `select` dropdown.
@@ -374,6 +404,7 @@ impl WorkshopState {
             elements: Signal::new(elements),
             selected: Signal::new(None),
             backdrop: Signal::new(BackdropPattern::Checkerboard { cell: 20.0 }),
+            backdrop_select_open: Signal::new(false),
             // 0.58 gives the inspector ~460px at the default 1100px window
             // width — enough headroom for the four tab labels (through
             // Lighting) to fit without truncation, while the canvas pane
