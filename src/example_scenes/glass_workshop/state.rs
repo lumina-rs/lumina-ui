@@ -290,6 +290,13 @@ pub struct WorkshopState {
     pub zoom: Signal<Zoom>,
     /// Open state for the canvas's zoom dropdown.
     pub zoom_select_open: Signal<bool>,
+    /// Whether the inspector is minified to a floating pill. While
+    /// minified the canvas takes the full window (zoom-to-fit expands
+    /// with it) and the selection ring + rotation handle are hidden — a
+    /// clean look at the glass. Selection itself is untouched, and
+    /// [`Self::split_ratio`] is never written, so expanding restores the
+    /// exact previous layout.
+    pub inspector_minified: Signal<bool>,
     /// Measured size of the canvas pane in logical px, written by the
     /// binary's `after_layout` callback (the pane is only knowable after
     /// layout). Seeded with the default-window estimate so the first frame
@@ -428,6 +435,7 @@ impl WorkshopState {
             backdrop: Signal::new(BackdropPattern::Checkerboard { cell: 20.0 }),
             backdrop_select_open: Signal::new(false),
             zoom: Signal::new(Zoom::Fit),
+            inspector_minified: Signal::new(false),
             zoom_select_open: Signal::new(false),
             // Default 1100×720 window at the 0.58 split → ~638×720 canvas
             // pane. Corrected by the first after_layout measurement.
