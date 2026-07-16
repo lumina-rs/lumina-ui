@@ -5,6 +5,11 @@
 #
 # The tests use software rendering (LIBGL_ALWAYS_SOFTWARE) for consistent
 # results across CI environments.
+#
+# Repo layout: lumina-ui reaches lumina via `path = "../lumina"`, so both
+# repos check out side by side *inside* the workspace (actions/checkout
+# rejects paths that escape it). lumina is private; LUMINA_DEPLOY_KEY holds
+# the private half of a read-only deploy key registered on lumina-rs/lumina.
 
 name: Golden Image Tests
 
@@ -13,6 +18,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Required for the update-golden job below.
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -22,19 +29,22 @@ jobs:
   golden-tests:
     name: Golden Image Tests
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lumina-ui
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          path: lumina-ui
 
       - name: Checkout lumina dependency
         uses: actions/checkout@v4
         with:
-          repository: example/lumina
-          path: ../lumina
-          # Note: In production, this would reference the actual lumina repo
-          # For now, this is a placeholder - the workflow assumes lumina is
-          # available at ../lumina (e.g., via a monorepo or submodule)
+          repository: lumina-rs/lumina
+          ssh-key: ${{ secrets.LUMINA_DEPLOY_KEY }}
+          path: lumina
 
       - name: Install system dependencies
         run: |
@@ -56,6 +66,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
+          workspaces: lumina-ui
 
       - name: Run golden image tests
         run: cargo test --features golden-tests --test golden_tests
@@ -73,8 +84,8 @@ jobs:
         with:
           name: golden-diffs
           path: |
-            golden/*_diff.png
-            golden/*_actual.png
+            lumina-ui/golden/*_diff.png
+            lumina-ui/golden/*_actual.png
           retention-days: 7
           if-no-files-found: ignore
 
@@ -84,19 +95,24 @@ jobs:
     name: Update Golden Images
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch'
+    defaults:
+      run:
+        working-directory: lumina-ui
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          path: lumina-ui
           # Need write access to push updated goldens
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Checkout lumina dependency
         uses: actions/checkout@v4
         with:
-          repository: example/lumina
-          path: ../lumina
+          repository: lumina-rs/lumina
+          ssh-key: ${{ secrets.LUMINA_DEPLOY_KEY }}
+          path: lumina
 
       - name: Install system dependencies
         run: |

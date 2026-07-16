@@ -28,12 +28,13 @@ jobs:
         with:
           path: lumina-ui
 
-      # If lumina-rs/lumina is private, the default GITHUB_TOKEN cannot read it —
-      # add a fine-grained PAT with contents:read as a `LUMINA_CHECKOUT`
-      # secret and pass it here as `token:`.
+      # lumina is private; the default GITHUB_TOKEN only reads the repo the
+      # workflow runs in. LUMINA_DEPLOY_KEY holds the private half of a
+      # read-only deploy key registered on lumina-rs/lumina.
       - uses: actions/checkout@v4
         with:
           repository: lumina-rs/lumina
+          ssh-key: ${{ secrets.LUMINA_DEPLOY_KEY }}
           path: lumina
 
       - uses: dtolnay/rust-toolchain@stable
