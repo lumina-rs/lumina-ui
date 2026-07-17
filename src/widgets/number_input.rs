@@ -1258,7 +1258,7 @@ fn apply_numeric_edit_action(
         }
 
         // --- Clipboard ---
-        #[cfg(all(feature = "desktop", not(target_arch = "wasm32")))]
+        #[cfg(not(target_arch = "wasm32"))]
         TextEditAction::Copy => {
             state.with_field(|f| {
                 if let Ok(mut clip) = lumina::Clipboard::new() {
@@ -1267,7 +1267,7 @@ fn apply_numeric_edit_action(
             });
             true
         }
-        #[cfg(all(feature = "desktop", not(target_arch = "wasm32")))]
+        #[cfg(not(target_arch = "wasm32"))]
         TextEditAction::Cut => {
             state.with_field(|f| {
                 if let Ok(mut clip) = lumina::Clipboard::new() {
@@ -1276,7 +1276,7 @@ fn apply_numeric_edit_action(
             });
             true
         }
-        #[cfg(all(feature = "desktop", not(target_arch = "wasm32")))]
+        #[cfg(not(target_arch = "wasm32"))]
         TextEditAction::Paste => {
             state.with_field(|f| {
                 if let Ok(mut clip) = lumina::Clipboard::new() {
@@ -1285,7 +1285,10 @@ fn apply_numeric_edit_action(
             });
             true
         }
-        #[cfg(not(all(feature = "desktop", not(target_arch = "wasm32"))))]
+        // On the web the browser performs copy/cut/paste against the hidden
+        // input's mirrored selection; the resulting edits return through
+        // `beforeinput`. Declining here keeps the chord on its default path.
+        #[cfg(target_arch = "wasm32")]
         TextEditAction::Copy | TextEditAction::Cut | TextEditAction::Paste => false,
 
         // --- Undo/Redo ---
