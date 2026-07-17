@@ -4,9 +4,13 @@ Design proposal for adaptive layouts in Lumina UI.
 
 ## Problem
 
-Today, widgets build against a fixed layout. The app runner handles `WindowEvent::Resized` by recreating the build effect, but widgets have no way to *know* the viewport size or adapt their structure. The comment in `app.rs:932` captures it:
-
-> "Window size isn't a signal, so the Effect won't catch it."
+Today, widgets build against a fixed layout. Window size is not part of the
+reactive system, so the app runner compensates with a blunt instrument: when a
+resize lands (the `pending_resize` branch of `RedrawRequested` in `app.rs`),
+it recreates the entire build effect, forcing a full rebuild of every app on
+every resize — whether or not anything in the app depends on window size.
+Meanwhile, widgets still have no way to *know* the viewport size or adapt
+their structure to it.
 
 This means:
 - An app can't show a sidebar on wide screens and collapse it on narrow ones
@@ -21,6 +25,7 @@ Flexbox handles *stretching*, but not *restructuring*.
 2. **Idiomatic** — follows existing patterns (ambient thread-local, Signal, builder API)
 3. **Layered** — raw signal for power users, size classes for common cases, layout helpers for convenience
 4. **Zero cost when unused** — apps that don't query the viewport pay nothing
+5. **Infallible** — no panicking paths; widgets work unchanged in golden tests and headless rendering
 
 ## Architecture
 
@@ -54,6 +59,11 @@ pub struct Viewport {
 }
 
 impl Viewport {
+    /// The value `viewport()` holds before the app runner publishes the real
+    /// window size — and permanently, in golden tests and headless rendering.
+    /// 800×600 matches the AppBuilder default and classifies as `Regular`.
+    pub const FALLBACK: Viewport = Viewport { width: 800.0, height: 600.0 };
+
     pub fn aspect_ratio(&self) -> f32 {
         self.width / self.height
     }
@@ -70,60 +80,93 @@ impl Viewport {
 
 ### Ambient context
 
-Following the `ThemeContext` / `set_timer()` pattern — a thread-local signal that the app runner owns and widgets can read:
+Following the `set_timer()` / `safe_area_insets()` pattern — a thread-local
+the app runner writes and widgets read. Unlike the earlier draft of this
+design, the ambient *owns* the signal and creates it lazily on first access.
+This makes `viewport()` infallible — no `Option`, no `unwrap()` in widget
+code (see `feedback_no_panics`) — and removes the need for a separate
+installer function. The runner, tests, and widgets all reach the same signal
+through the same public call:
 
 ```rust
+use std::cell::OnceCell;
+
 thread_local! {
-    static AMBIENT_VIEWPORT: RefCell<Option<Signal<Viewport>>> = const { RefCell::new(None) };
+    static AMBIENT_VIEWPORT: OnceCell<Signal<Viewport>> = const { OnceCell::new() };
 }
 
 /// Returns the ambient viewport signal.
 ///
-/// Widgets call this during `build()` to reactively adapt to window size.
-/// Returns `None` if no viewport has been set (e.g., in tests or golden image rendering).
-pub fn viewport() -> Option<Signal<Viewport>> {
-    AMBIENT_VIEWPORT.with(|cell| cell.borrow().clone())
-}
-
-/// Sets the ambient viewport signal. Called by the app runner.
-pub(crate) fn set_viewport_signal(signal: Signal<Viewport>) {
+/// Reading it inside a build closure creates a reactive dependency: the
+/// build re-runs when the window resizes. Outside an app runner (golden
+/// tests, headless rendering) the signal holds [`Viewport::FALLBACK`]
+/// until someone writes to it — tests set real values with
+/// `viewport().set(...)`.
+pub fn viewport() -> Signal<Viewport> {
     AMBIENT_VIEWPORT.with(|cell| {
-        *cell.borrow_mut() = Some(signal);
-    });
+        cell.get_or_init(|| Signal::new(Viewport::FALLBACK)).clone()
+    })
 }
 ```
 
 ### App runner integration
 
-In `AppBuilder::run()`, the runner creates the viewport signal and updates it on resize:
+Two touch points, both writing through the public `viewport()` accessor.
+
+**Initial sync** — after window creation, from the *actual* window size, not
+the configured one. With `.maximized(true)` the configured width/height and
+the real size differ until the first resize event; and logical size requires
+dividing by the scale factor:
 
 ```rust
-// In RunnerState initialization:
-let viewport_signal = Signal::new(Viewport {
-    width: self.width as f32,
-    height: self.height as f32,
+// After window + renderer creation:
+let size = window.inner_size();
+let scale = window.scale_factor() as f32;
+viewport().set(Viewport {
+    width: size.width as f32 / scale,
+    height: size.height as f32 / scale,
 });
-set_viewport_signal(viewport_signal.clone());
+```
 
-// In WindowEvent::Resized handler:
-WindowEvent::Resized(size) => {
+**Resize** — in `RedrawRequested`, where `pending_resize` is consumed. NOT in
+the raw `WindowEvent::Resized` handler: macOS can fire re-entrant `Resized`
+events mid-render (see the re-entrancy notes in `app.rs`), and `Signal::set`
+runs subscribed effects synchronously — setting the signal there would run
+the build closure during an in-flight render. The `pending_resize` deferral
+already exists to absorb exactly this; the signal write joins it:
+
+```rust
+if let Some((w, h)) = self.pending_resize.take() {
     let scale = renderer.scale_factor();
-    viewport_signal.set(Viewport {
-        width: size.width as f32 / scale,
-        height: size.height as f32 / scale,
+    viewport().set(Viewport {
+        width: w as f32 / scale,
+        height: h as f32 / scale,
     });
-    // The Effect system now catches this automatically —
-    // no need for the manual create_build_effect() workaround.
+    // No create_build_effect() recreation. If the build read viewport(),
+    // the set() above just re-ran it through normal dependency tracking
+    // (Effects re-track dependencies on every run, so no stale
+    // subscriptions accumulate). If it didn't, nothing rebuilds — see
+    // the behavior change note below.
+    self.apply_pending_view();
+    self.needs_rebuild.set(false);
 }
 ```
 
-This fixes the `app.rs:932` gap: once viewport is a signal, the build effect's dependency tracking picks it up automatically when any widget calls `viewport().get()`.
+> **Behavior change.** Today every app rebuilds on every resize. After this
+> change, apps that never read `viewport()` stop rebuilding on resize
+> entirely. Layout still recomputes every frame from `renderer.size()`, so
+> pure flexbox layouts adapt exactly as before — the only code affected is
+> anything that bakes window-size-dependent values into views at *build*
+> time through a side channel (e.g. reading `window.inner_size()` inside a
+> build closure). An audit of the in-tree examples found no such case, but
+> Phase 0 adds a `resize` tool to lumina-devtools so the removal can be
+> verified against the examples, not just reasoned about.
 
 ### Usage
 
 ```rust
 fn my_widget() -> View {
-    let vp = viewport().unwrap().get(); // reactive — triggers rebuild on resize
+    let vp = viewport().get(); // reactive — triggers rebuild on resize
 
     if vp.width > 800.0 {
         hstack([sidebar(), content()]).into()
@@ -147,7 +190,7 @@ Raw pixel queries get repetitive and inconsistent across an app. Size classes pr
 pub enum SizeClass {
     /// Narrow viewport (phone portrait, narrow window). < 600px default.
     Compact,
-    /// Medium viewport (tablet, half-screen). 600–1024px default.
+    /// Medium viewport (tablet, half-screen, small desktop window). 600–1024px default.
     Regular,
     /// Wide viewport (full desktop). > 1024px default.
     Expanded,
@@ -197,11 +240,13 @@ thread_local! {
 /// Returns the current horizontal size class based on viewport width.
 ///
 /// Convenience wrapper around `viewport()` + `Breakpoints::classify()`.
-/// Returns `None` if no viewport signal is set.
-pub fn width_class() -> Option<SizeClass> {
-    let vp = viewport()?.get();
+/// Reading it inside a build closure creates a reactive dependency on the
+/// viewport signal. Outside an app runner it classifies
+/// `Viewport::FALLBACK` (→ `Regular`).
+pub fn width_class() -> SizeClass {
+    let vp = viewport().get();
     let bp = AMBIENT_BREAKPOINTS.with(|cell| cell.get());
-    Some(bp.classify(vp.width))
+    bp.classify(vp.width)
 }
 
 /// Configures the breakpoint thresholds for size class computation.
@@ -211,6 +256,22 @@ pub fn set_breakpoints(breakpoints: Breakpoints) {
     AMBIENT_BREAKPOINTS.with(|cell| cell.set(breakpoints));
 }
 ```
+
+### Rebuild granularity
+
+`width_class()` depends on the raw viewport signal, so a build that calls it
+re-runs on every resize event even when the class doesn't change. This is not
+a regression — it matches the pre-signal behavior exactly (the runner rebuilt
+every app on every resize) — but it isn't the ideal either. The clean fix is
+a derived signal that only notifies observers when its *computed value*
+changes. Lumina doesn't have that primitive: `Computed` recomputes on every
+`get()` and never notifies observers, so it can't gate notification on the
+class boundary.
+
+**Missing primitive: change-only derived signals** (a `Memo`, in reactive
+terms). If per-pixel rebuilds during resize drags ever show up in profiles,
+the fix is adding that primitive to lumina's reactive system — not a caching
+workaround in lumina-ui.
 
 ### AppBuilder integration
 
@@ -231,7 +292,7 @@ impl AppBuilder {
 
 ```rust
 fn navigation() -> View {
-    match width_class().unwrap_or(SizeClass::Regular) {
+    match width_class() {
         SizeClass::Compact => bottom_tab_bar(&tabs),
         SizeClass::Regular => rail(&tabs),           // narrow sidebar, icons only
         SizeClass::Expanded => full_sidebar(&tabs),  // labels + icons
@@ -249,7 +310,11 @@ fn navigation() -> View {
 /// Builds different views based on the current size class.
 ///
 /// Each arm is only evaluated when its size class is active.
-/// Unspecified arms fall back: expanded → regular → compact.
+/// Unspecified arms fall back to the nearest specified one, preferring
+/// smaller: exact match, then the nearest smaller arm, then the nearest
+/// larger. A smaller layout always fits a larger window; the reverse is
+/// not true. As long as any arm is specified, `build()` never renders an
+/// empty view.
 ///
 /// # Example
 ///
@@ -274,15 +339,15 @@ impl Adaptive {
     pub fn expanded(mut self, f: impl FnOnce() -> View + 'static) -> Self { ... }
 
     pub fn build(self) -> View {
-        let class = width_class().unwrap_or(SizeClass::Regular);
-        // Try exact match, then fall back up the chain
-        match class {
-            SizeClass::Compact => self.compact,
-            SizeClass::Regular => self.regular.or(self.compact),
-            SizeClass::Expanded => self.expanded.or(self.regular).or(self.compact),
-        }
-        .map(|f| f())
-        .unwrap_or_else(View::new)
+        // Preference order per class: exact, nearest smaller, nearest larger.
+        let (first, second, third) = match width_class() {
+            SizeClass::Compact => (self.compact, self.regular, self.expanded),
+            SizeClass::Regular => (self.regular, self.compact, self.expanded),
+            SizeClass::Expanded => (self.expanded, self.regular, self.compact),
+        };
+        first.or(second).or(third)
+            .map(|f| f())
+            .unwrap_or_else(View::new) // only reachable with zero arms specified
     }
 }
 ```
@@ -293,6 +358,13 @@ The fallback chain means you only need to specify the variants that differ.
 
 ```rust
 /// A grid that adapts its column count to the available width.
+///
+/// By default the column count is computed from the **viewport** width —
+/// the grid assumes it spans the window. When it doesn't (a grid next to
+/// a sidebar, or inside a constrained pane), pass the width the parent
+/// actually gives it via [`available_width`], or the column count will be
+/// wrong by however much the viewport exceeds the container. True
+/// container-driven sizing is the container-query problem — see below.
 ///
 /// # Example
 ///
@@ -311,28 +383,54 @@ impl ResponsiveGrid {
     pub fn gap(mut self, gap: f32) -> Self { ... }
     pub fn padding(mut self, padding: f32) -> Self { ... }
 
+    /// Overrides the width the column count is computed from.
+    ///
+    /// Use when the grid does not span the full viewport (sidebar
+    /// layouts, split views, constrained panes).
+    pub fn available_width(mut self, width: f32) -> Self { ... }
+
     pub fn build(self) -> View {
-        let available = viewport()
-            .map(|vp| vp.get().width)
-            .unwrap_or(800.0)
-            - self.padding * 2.0;
+        let width = self.available_width
+            .unwrap_or_else(|| viewport().get().width);
+        let available = width - self.padding * 2.0;
 
         let cols = ((available + self.gap) / (self.min_column_width + self.gap))
             .floor()
             .max(1.0) as usize;
 
-        // Chunk items into rows of `cols` width
-        let rows: Vec<View> = self.items
-            .chunks(cols)
-            .map(|chunk| hstack(chunk.to_vec()).gap(self.gap).into())
-            .collect();
+        // Chunk by moving — View is not Clone (it carries boxed event
+        // handlers), so slice-based `chunks()` is not an option.
+        // Each cell gets width(0) + flex_grow(1): the zero width acts as
+        // the flex basis, so taffy grows all cells equally regardless of
+        // content. A partial last row is padded with phantom cells so its
+        // real cells match the column width of the rows above.
+        let cell = |item: Option<View>| {
+            let cell = View::new().style(Style::new().width(0.0).flex_grow(1.0));
+            match item {
+                Some(item) => cell.child(item),
+                None => cell,
+            }
+        };
+
+        let mut rows: Vec<View> = Vec::new();
+        let mut items = self.items.into_iter().peekable();
+        while items.peek().is_some() {
+            let mut row: Vec<View> =
+                items.by_ref().take(cols).map(|item| cell(Some(item))).collect();
+            let missing = cols - row.len();
+            row.extend((0..missing).map(|_| cell(None)));
+            rows.push(hstack(row).gap(self.gap).into());
+        }
 
         vstack(rows).gap(self.gap).padding(self.padding).into()
     }
 }
 ```
 
-> **Note:** A proper CSS Grid-style layout (intrinsic column sizing, span, named areas) would be a Lumina engine primitive. `responsive_grid` is a flexbox approximation that handles the common case of equal-width cards/tiles.
+> **Note:** A proper CSS Grid-style layout (intrinsic column sizing, span,
+> named areas) would be a Lumina engine primitive. `responsive_grid` is a
+> flexbox approximation that handles the common case of equal-width
+> cards/tiles.
 
 ---
 
@@ -341,58 +439,90 @@ impl ResponsiveGrid {
 Container queries (adapting a widget based on its *own* available space rather than the viewport) are more powerful but require fundamentally different infrastructure:
 
 1. **Layout chicken-and-egg** — a widget's available space is only known *after* layout, but the widget tree is built *before* layout. This requires either a two-pass build or deferred view construction.
-2. **Lumina's layout engine** is single-pass flexbox. Adding measure → decide → re-layout is a Lumina engine change, not something lumina-ui can bolt on.
+2. **Lumina's layout engine** runs one flexbox pass (plus a post-layout
+   wrapped-text re-measure); there is no general measure → rebuild →
+   re-layout loop. Adding one is a Lumina engine change, not something
+   lumina-ui can bolt on.
 
-**Not in scope.** Viewport-level adaptation covers the vast majority of responsive use cases (navigation patterns, column counts, show/hide panels). Container queries can be designed later as a Lumina layout primitive if real demand emerges.
+**Not in scope.** Viewport-level adaptation covers the vast majority of responsive use cases (navigation patterns, column counts, show/hide panels). Container queries can be designed later as a Lumina layout primitive if real demand emerges. Until then, the escape hatch for the one place it bites — `responsive_grid` inside a constrained pane — is the explicit `available_width` override.
 
 ---
 
 ## Decisions
 
-**Breakpoint defaults: 600/1024.** These are Material Design 3's compact/expanded thresholds. They work well for desktop-first apps where "compact" means "narrow window or split-screen" rather than "phone." Configurable via `set_breakpoints()`, so the defaults just need to be reasonable.
+**Breakpoint defaults: 600/1024.** The 600 boundary matches Material Design
+3's compact threshold. The upper boundary is deliberately *not* MD3's (840):
+lumina apps are desktop-first, and an 840–1024px window — half of a 1440p
+display, a comfortable laptop window — still reads as "medium," where a rail
+serves better than a full sidebar. 1024 draws the line where desktop apps
+conventionally go full-chrome. Configurable via `set_breakpoints()`, so the
+defaults just need to be reasonable.
 
-**No hysteresis.** CSS media queries don't have it. SwiftUI size classes don't have it. The build effect already coalesces to once per frame, so there's no multi-rebuild storm during a resize drag. The worst case — flickering when the edge sits exactly at 600px — is a niche scenario where the "correct" answer is ambiguous anyway. If it becomes a real problem, hysteresis can be added inside `Breakpoints::classify()` by tracking the last-emitted class, with zero API changes.
+**No hysteresis.** CSS media queries don't have it. SwiftUI size classes don't have it. In practice a resize produces at most one rebuild per frame: winit delivers roughly one `Resized` per frame, the runner writes the signal once per consumed resize, and `Signal::set` skips notification entirely when the value is unchanged. The worst case — flickering when the edge sits exactly at 600px — is a niche scenario where the "correct" answer is ambiguous anyway. If it becomes a real problem, hysteresis can be added inside `Breakpoints::classify()` by tracking the last-emitted class, with zero API changes.
 
 **No `height_class()`.** Vertical adaptation is extremely rare. The raw `viewport().get().height` is right there if someone needs it. If demand appears, it's a 5-line addition.
 
-**No debouncing.** `Signal::set()` skips notification when the value is equal (`PartialEq`). The build effect runs at most once per frame. Smooth resize is desirable — apps should visually adapt as you drag, not jump after you release. Debouncing would make resize feel laggy.
+**No debouncing.** `Signal::set()` skips notification when the value is equal (`PartialEq`). Smooth resize is desirable — apps should visually adapt as you drag, not jump after you release. Debouncing would make resize feel laggy.
+
+**No installer function.** An earlier draft had a `pub(crate) set_viewport_signal()` the runner used to install its own signal. That visibility couldn't work — the testing story requires setting the viewport from integration tests (`tests/`), which live outside the crate — and a public installer invites two sources of truth. The lazily-initialized ambient signal serves runner, widgets, and tests through one infallible accessor.
 
 ---
 
 ## Testing
 
-### Golden image tests
+### Unit and integration tests
 
-Golden tests run at fixed sizes and never set the viewport signal, so they're unaffected. Responsive behavior can be tested by setting the signal before building:
+`viewport()` is public and infallible, so responsive behavior is testable
+from anywhere — including integration tests — by writing to the signal
+before building:
 
 ```rust
 #[test]
 fn sidebar_collapses_on_narrow() {
-    let vp = Signal::new(Viewport { width: 500.0, height: 800.0 });
-    set_viewport_signal(vp.clone());
-
+    viewport().set(Viewport { width: 500.0, height: 800.0 });
     let view = my_app_layout();
     // Assert sidebar is absent...
 
-    vp.set(Viewport { width: 1200.0, height: 800.0 });
+    viewport().set(Viewport { width: 1200.0, height: 800.0 });
     let view = my_app_layout();
     // Assert sidebar is present...
 }
 ```
 
+The ambient is thread-local and each Rust test runs on its own thread, so
+tests can't leak viewport state into each other.
+
+### Golden image tests
+
+Golden tests never write the viewport signal, so they render against
+`Viewport::FALLBACK` (800×600 → `Regular`) — deterministic, and matching the
+size most goldens actually render at. Responsive goldens set the signal
+explicitly, as above.
+
 ### MCP visual testing
 
-Use the MCP server to test responsive behavior. A `resize` MCP tool would be a minor addition to lumina-devtools.
+Phase 0 adds a `resize` tool to lumina-devtools so responsive behavior can be
+exercised against the real runner: `launch` → `resize` → `list_elements` /
+`screenshot` at each breakpoint.
 
 ---
 
 ## Implementation Plan
 
+### Phase 0: Devtools `resize` tool (verification prerequisite)
+- Add a `resize` MCP tool to lumina-devtools
+- Needed before Phase 1 removes the rebuild-on-resize workaround: the
+  removal's safety claim ("layout alone adapts flex-based UIs") gets
+  verified against the in-tree examples, not just reasoned about
+
 ### Phase 1: Viewport Signal (foundation)
-- Add `Viewport` struct to `src/layout/mod.rs`
-- Add ambient viewport signal (`set_viewport_signal`, `viewport()`) to `src/lib.rs`
-- Update `AppBuilder::run()` to create and update the signal on resize
-- Remove the `create_build_effect()` workaround in the `Resized` handler
+- Add `Viewport` (with `FALLBACK`) to `src/layout/mod.rs`
+- Add the lazily-initialized ambient signal and public `viewport()` to `src/lib.rs`
+- App runner: initial sync from the real `window.inner_size()` / scale factor
+  after creation (covers `.maximized(true)`); on resize, write the signal at
+  `pending_resize` consumption in `RedrawRequested`
+- Remove the `create_build_effect()` recreation from the `pending_resize` branch
+- Resize-test the in-tree examples via the Phase 0 tool
 - Export `Viewport`, `viewport` from the crate
 
 ### Phase 2: Size Classes
@@ -403,6 +533,6 @@ Use the MCP server to test responsive behavior. A `resize` MCP tool would be a m
 
 ### Phase 3: Adaptive Helpers
 - Add `adaptive()` builder to `src/layout/mod.rs`
-- Add `responsive_grid()` to `src/layout/mod.rs`
+- Add `responsive_grid()` (including `available_width`) to `src/layout/mod.rs`
 - Export from crate
 - Build a responsive example (`examples/responsive_demo.rs`)
