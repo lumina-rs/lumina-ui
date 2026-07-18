@@ -1238,7 +1238,14 @@ impl RunnerState {
         {
             let mut dt = lumina_devtools::DevToolsServer::new(9229);
             match dt.start_with_tracing() {
-                Ok(()) => self.devtools = Some(dt),
+                Ok(()) => {
+                    // Inbound tool commands (resize, snapshot requests) must
+                    // wake the loop — an idle app (ControlFlow::Wait) would
+                    // otherwise leave them queued until the next OS event.
+                    let wake = window.clone();
+                    dt.set_wake_hook(move || wake.request_redraw());
+                    self.devtools = Some(dt);
+                }
                 Err(e) => eprintln!("Failed to start devtools server: {e}"),
             }
         }
