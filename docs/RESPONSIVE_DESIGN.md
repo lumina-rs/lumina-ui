@@ -269,9 +269,13 @@ pub fn set_breakpoints(breakpoints: Breakpoints) {
 `width_class()` as sketched above reads the raw viewport signal, so a build
 that calls it would re-run on every resize event even when the class doesn't
 change. Lumina now has the primitive that fixes this: `Computed<T>` is a
-change-only derived signal (merged 2026-07-18, c8b44aa in lumina) — it
-caches its value, recomputes when a tracked source changes, and notifies
-observers only when the recomputed value differs per `PartialEq`.
+lazy, change-only derived signal (memo semantics merged 2026-07-18 as
+c8b44aa, rebuilt the same day on the glitch-free push-pull core) — it
+computes on first read, recomputes at most once per transaction and only
+when pulled, and re-runs readers only when the recomputed value differs per
+`PartialEq`. The core is glitch-free: a build closure may read both
+`viewport()` and `width_class()` in the same pass (a diamond) and still runs
+exactly once per resize, always seeing the two values consistent.
 
 The implementation should therefore back `width_class()` with a
 `Computed<SizeClass>` over the viewport signal, created once by the app
@@ -286,8 +290,10 @@ let class = Computed::new(move || {
 
 Builds that read `width_class()` then subscribe to the *class*, not the raw
 width: a resize drag from 700 → 900 px recomputes the (cheap) classification
-per event but never re-runs builds, because the value stays `Regular` until
-the 1024 px boundary is crossed. One wrinkle: `set_breakpoints()` mutates a
+once per event (pulled by the subscribed build effect) but never re-runs
+builds, because the value stays `Regular` until the 1024 px boundary is
+crossed. If nothing subscribes, resizes cost one dirty-flag write and zero
+recomputes. One wrinkle: `set_breakpoints()` mutates a
 non-reactive `thread_local`, so a breakpoint change after startup won't
 recompute the class until the next resize — acceptable since breakpoints are
 documented as set-once-at-startup.
