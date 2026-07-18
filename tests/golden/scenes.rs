@@ -303,6 +303,45 @@ pub fn layout_hstack_spacer() -> View {
     .build()
 }
 
+/// The same responsive grid in a wide and a narrow pane: the wide pane fits
+/// three columns, the narrow one — columns derive from each container's own
+/// laid-out width, not the viewport.
+pub fn layout_responsive_grid() -> View {
+    fn card(index: usize) -> View {
+        let palette = [
+            Color::srgb(0.86, 0.34, 0.34),
+            Color::srgb(0.92, 0.62, 0.25),
+            Color::srgb(0.34, 0.72, 0.42),
+            Color::srgb(0.27, 0.55, 0.88),
+            Color::srgb(0.58, 0.42, 0.86),
+        ];
+        let color = palette[index % palette.len()];
+        View::new()
+            .text(format!("Card {}", index + 1))
+            .font_size(14.0)
+            .with_style(move |s| {
+                s.background(color)
+                    .corner_radius(8.0)
+                    .padding(10.0)
+                    .height(64.0)
+                    .text_color(Color::WHITE)
+            })
+    }
+
+    fn pane(width: f32, cards: usize) -> View {
+        lumina_ui::layout::responsive_grid((0..cards).map(card))
+            .min_column_width(200.0)
+            .gap(12.0)
+            .build()
+            .with_style(move |s| s.width(width))
+    }
+
+    vstack([pane(656.0, 5), pane(240.0, 2)])
+        .gap(16.0)
+        .padding(16.0)
+        .build()
+}
+
 /// Combined layout: form-like structure.
 pub fn layout_form() -> View {
     vstack([

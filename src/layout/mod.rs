@@ -22,7 +22,10 @@
 //! ]).padding(16.0).gap(12.0);
 //! ```
 
-use lumina::{AlignItems, Color, FlexDirection, FontWeight, JustifyContent, Style, TextOverflow, View};
+use lumina::{
+    AlignItems, Color, FlexDirection, FontWeight, GridTrack, JustifyContent, RepeatCount, Style,
+    TextOverflow, TrackBound, View,
+};
 
 use crate::theme::ThemeContext;
 
@@ -244,6 +247,83 @@ impl ZStack {
 impl From<ZStack> for View {
     fn from(stack: ZStack) -> Self {
         stack.build()
+    }
+}
+
+// =============================================================================
+// Responsive Grid
+// =============================================================================
+
+/// A card grid that fits as many equal-width columns as its container allows.
+///
+/// Sugar over [`Style::grid_columns`] with a CSS
+/// `repeat(auto-fill, minmax(min, 1fr))` template: the engine computes the
+/// column count from the container's laid-out width, so the grid adapts
+/// wherever it sits — beside a sidebar, inside a split pane, or spanning the
+/// window — with no viewport queries. Items flow row by row; a partial last
+/// row keeps the same column widths as the rows above.
+///
+/// Chain methods to configure, then use as a `View` via `build()` or
+/// `Into<View>`.
+pub struct ResponsiveGrid {
+    items: Vec<View>,
+    min_column_width: f32,
+    gap: f32,
+    padding: f32,
+}
+
+impl ResponsiveGrid {
+    /// Creates a new responsive grid with the given items.
+    pub fn new(items: impl IntoIterator<Item = View>) -> Self {
+        Self {
+            items: items.into_iter().collect(),
+            min_column_width: 280.0,
+            gap: 0.0,
+            padding: 0.0,
+        }
+    }
+
+    /// Sets the minimum column width in pixels. Default: 280.
+    ///
+    /// The grid fits as many columns of at least this width as possible,
+    /// then stretches them equally to fill the remaining space.
+    pub fn min_column_width(mut self, width: f32) -> Self {
+        self.min_column_width = width;
+        self
+    }
+
+    /// Sets the gap between columns and rows.
+    pub fn gap(mut self, gap: f32) -> Self {
+        self.gap = gap;
+        self
+    }
+
+    /// Sets uniform padding on all sides.
+    pub fn padding(mut self, padding: f32) -> Self {
+        self.padding = padding;
+        self
+    }
+
+    /// Builds the grid as a View.
+    pub fn build(self) -> View {
+        let style = Style::new()
+            .grid_columns([GridTrack::repeat(
+                RepeatCount::AutoFill,
+                vec![GridTrack::minmax(
+                    TrackBound::Px(self.min_column_width),
+                    TrackBound::Fr(1.0),
+                )],
+            )])
+            .gap(self.gap)
+            .padding(self.padding);
+
+        View::new().style(style).children(self.items)
+    }
+}
+
+impl From<ResponsiveGrid> for View {
+    fn from(grid: ResponsiveGrid) -> Self {
+        grid.build()
     }
 }
 
@@ -669,6 +749,24 @@ pub fn zstack(children: impl IntoIterator<Item = View>) -> ZStack {
     ZStack::new(children)
 }
 
+/// Creates a responsive card grid.
+///
+/// Columns are computed by the layout engine from the container's own
+/// width — as many columns of at least `min_column_width` as fit, stretched
+/// equally. No viewport queries, no manual column math.
+///
+/// # Example
+///
+/// ```ignore
+/// let ui = responsive_grid(cards)
+///     .min_column_width(280.0)
+///     .gap(16.0)
+///     .build();
+/// ```
+pub fn responsive_grid(items: impl IntoIterator<Item = View>) -> ResponsiveGrid {
+    ResponsiveGrid::new(items)
+}
+
 /// Creates a flexible spacer.
 ///
 /// # Example
@@ -770,6 +868,110 @@ mod tests {
         .build();
 
         let _ = view.id();
+    }
+
+    /// Builds a grid of keyed, fixed-height cells and returns the laid-out
+    /// tree, so tests can assert real column geometry via `view_by_key`.
+    fn layout_grid(
+        grid_width: f32,
+        cell_count: usize,
+        configure: impl FnOnce(ResponsiveGrid) -> ResponsiveGrid,
+    ) -> lumina::ViewTree {
+        let cells = (0..cell_count).map(|i| {
+            View::new()
+                .key(format!("cell-{i}"))
+                .style(Style::new().height(80.0))
+        });
+        let root = configure(responsive_grid(cells))
+            .build()
+            .with_style(move |s| s.width(grid_width));
+
+        let mut tree = lumina::ViewTree::new(root).expect("grid view builds a tree");
+        tree.compute_layout(grid_width, 600.0).expect("layout succeeds");
+        tree
+    }
+
+    fn cell_bounds(tree: &lumina::ViewTree, index: usize) -> lumina::Rect {
+        let (_, bounds) = tree
+            .view_by_key(&format!("cell-{index}"))
+            .expect("cell is registered by key");
+        bounds
+    }
+
+    /// Layout rounds to whole pixels and distributes fractional remainders
+    /// across tracks, so computed geometry can differ from the ideal by up
+    /// to a pixel.
+    #[track_caller]
+    fn assert_close(actual: f32, expected: f32, what: &str) {
+        assert!(
+            (actual - expected).abs() <= 1.0,
+            "{what}: expected {expected}, got {actual}"
+        );
+    }
+
+    #[test]
+    fn responsive_grid_children_are_flat() {
+        let items = (0..5).map(|i| View::new().key(format!("item-{i}")));
+        let view = responsive_grid(items).gap(16.0).build();
+
+        // No row wrappers, no phantom cells: the items are the direct
+        // children of a single grid container.
+        assert_eq!(view.child_views().len(), 5);
+        for (i, child) in view.child_views().iter().enumerate() {
+            assert_eq!(child.get_key(), Some(format!("item-{i}").as_str()));
+        }
+    }
+
+    #[test]
+    fn responsive_grid_fits_columns_to_container_width() {
+        // 920px container, 16px padding, 16px gap, 280px min column:
+        // 888px of content fits 3 columns (3*280 + 2*16 = 872), each
+        // stretched to (888 - 2*16) / 3 = 285.33px.
+        let tree = layout_grid(920.0, 5, |g| {
+            g.min_column_width(280.0).gap(16.0).padding(16.0)
+        });
+        let column = (888.0 - 2.0 * 16.0) / 3.0;
+
+        let first = cell_bounds(&tree, 0);
+        assert_close(first.x, 16.0, "cell 0 x");
+        assert_close(first.y, 16.0, "cell 0 y");
+        assert_close(first.width, column, "cell 0 width");
+
+        // Cells 1 and 2 share the first row at successive column offsets.
+        for i in 1..3 {
+            let bounds = cell_bounds(&tree, i);
+            assert_close(bounds.x, 16.0 + i as f32 * (column + 16.0), "row 1 cell x");
+            assert_close(bounds.y, 16.0, "row 1 cell y");
+            assert_close(bounds.width, column, "row 1 cell width");
+        }
+
+        // Cell 3 wraps to the second row, first column, one row + gap down.
+        let wrapped = cell_bounds(&tree, 3);
+        assert_close(wrapped.x, 16.0, "cell 3 x");
+        assert_close(wrapped.y, 16.0 + 80.0 + 16.0, "cell 3 y");
+
+        // The partial last row keeps the same column width — no stretching.
+        let last = cell_bounds(&tree, 4);
+        assert_close(last.width, column, "partial-row cell width");
+    }
+
+    #[test]
+    fn responsive_grid_collapses_to_one_column_when_narrow() {
+        // 300px container can't fit two 280px columns, so everything stacks
+        // full-width.
+        let tree = layout_grid(300.0, 3, |g| g.min_column_width(280.0).gap(12.0));
+
+        for i in 0..3 {
+            let bounds = cell_bounds(&tree, i);
+            assert_close(bounds.x, 0.0, "cell x");
+            assert_close(bounds.y, i as f32 * (80.0 + 12.0), "cell y");
+            assert_close(bounds.width, 300.0, "cell width");
+        }
+    }
+
+    #[test]
+    fn responsive_grid_converts_to_view() {
+        let _: View = responsive_grid([View::new()]).into();
     }
 
     #[test]

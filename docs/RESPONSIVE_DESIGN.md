@@ -14,10 +14,12 @@ their structure to it.
 
 This means:
 - An app can't show a sidebar on wide screens and collapse it on narrow ones
-- A grid can't switch from 3 columns to 1 column on mobile
 - Widgets can't conditionally show/hide elements based on available space
 
-Flexbox handles *stretching*, but not *restructuring*.
+Flexbox handles *stretching*, but not *restructuring*. (Column-count
+adaptation — 3 columns on desktop, 1 on mobile — used to be on this list,
+but lumina's CSS Grid solved it at the layout level; see
+`responsive_grid()` below.)
 
 ## Design Goals
 
@@ -34,7 +36,7 @@ Three layers, each built on the one below:
 ```
 ┌─────────────────────────────────────────────┐
 │  Layer 3: Adaptive Layout Helpers           │
-│  adaptive(), responsive_grid()              │
+│  adaptive()                                 │
 ├─────────────────────────────────────────────┤
 │  Layer 2: Size Classes                      │
 │  SizeClass enum, width_class(), Breakpoints │
@@ -43,6 +45,11 @@ Three layers, each built on the one below:
 │  Signal<Viewport>, ambient context          │
 └─────────────────────────────────────────────┘
 ```
+
+`responsive_grid()` (already implemented) lives alongside these helpers in
+`src/layout/mod.rs` but sits on none of the layers: it delegates column
+computation to lumina's CSS Grid, which sizes from the container, not the
+viewport.
 
 ---
 
@@ -356,16 +363,12 @@ The fallback chain means you only need to specify the variants that differ.
 
 ### `responsive_grid()` — auto-column grid
 
+**Implemented** (`src/layout/mod.rs`) — and no longer part of the viewport
+machinery. Lumina exposes CSS Grid on `Style`, and the engine computes the
+column count from the container's laid-out width at layout time.
+`responsive_grid()` is thin sugar over that primitive:
+
 ```rust
-/// A grid that adapts its column count to the available width.
-///
-/// By default the column count is computed from the **viewport** width —
-/// the grid assumes it spans the window. When it doesn't (a grid next to
-/// a sidebar, or inside a constrained pane), pass the width the parent
-/// actually gives it via [`available_width`], or the column count will be
-/// wrong by however much the viewport exceeds the container. True
-/// container-driven sizing is the container-query problem — see below.
-///
 /// # Example
 ///
 /// ```ignore
@@ -374,63 +377,36 @@ The fallback chain means you only need to specify the variants that differ.
 ///     .gap(16.0)
 ///     .build()
 /// ```
-pub struct ResponsiveGrid { ... }
-
-pub fn responsive_grid(items: impl IntoIterator<Item = View>) -> ResponsiveGrid { ... }
-
 impl ResponsiveGrid {
     pub fn min_column_width(mut self, width: f32) -> Self { ... }
     pub fn gap(mut self, gap: f32) -> Self { ... }
     pub fn padding(mut self, padding: f32) -> Self { ... }
 
-    /// Overrides the width the column count is computed from.
-    ///
-    /// Use when the grid does not span the full viewport (sidebar
-    /// layouts, split views, constrained panes).
-    pub fn available_width(mut self, width: f32) -> Self { ... }
-
     pub fn build(self) -> View {
-        let width = self.available_width
-            .unwrap_or_else(|| viewport().get().width);
-        let available = width - self.padding * 2.0;
+        let style = Style::new()
+            .grid_columns([GridTrack::repeat(
+                RepeatCount::AutoFill,
+                vec![GridTrack::minmax(
+                    TrackBound::Px(self.min_column_width),
+                    TrackBound::Fr(1.0),
+                )],
+            )])
+            .gap(self.gap)
+            .padding(self.padding);
 
-        let cols = ((available + self.gap) / (self.min_column_width + self.gap))
-            .floor()
-            .max(1.0) as usize;
-
-        // Chunk by moving — View is not Clone (it carries boxed event
-        // handlers), so slice-based `chunks()` is not an option.
-        // Each cell gets width(0) + flex_grow(1): the zero width acts as
-        // the flex basis, so taffy grows all cells equally regardless of
-        // content. A partial last row is padded with phantom cells so its
-        // real cells match the column width of the rows above.
-        let cell = |item: Option<View>| {
-            let cell = View::new().style(Style::new().width(0.0).flex_grow(1.0));
-            match item {
-                Some(item) => cell.child(item),
-                None => cell,
-            }
-        };
-
-        let mut rows: Vec<View> = Vec::new();
-        let mut items = self.items.into_iter().peekable();
-        while items.peek().is_some() {
-            let mut row: Vec<View> =
-                items.by_ref().take(cols).map(|item| cell(Some(item))).collect();
-            let missing = cols - row.len();
-            row.extend((0..missing).map(|_| cell(None)));
-            rows.push(hstack(row).gap(self.gap).into());
-        }
-
-        vstack(rows).gap(self.gap).padding(self.padding).into()
+        View::new().style(style).children(self.items)
     }
 }
 ```
 
-> **Note:** A proper CSS Grid-style layout (intrinsic column sizing, span,
-> named areas) would be a Lumina engine primitive. `responsive_grid` is a
-> flexbox approximation that handles the common case of equal-width
-> cards/tiles.
+Because the column count derives from the container rather than the
+viewport, a grid next to a sidebar or inside a split pane is correct by
+construction — no `available_width` override, no viewport read, no rebuild
+on resize (the engine re-runs layout every frame anyway). An earlier draft
+approximated this with flexbox: viewport-width column math, row chunking,
+and phantom cells padding the last row. All of that dissolved when the
+engine grew real grid — items are flat children of one grid container, and
+partial last rows keep their column width natively.
 
 ---
 
@@ -444,7 +420,7 @@ Container queries (adapting a widget based on its *own* available space rather t
    re-layout loop. Adding one is a Lumina engine change, not something
    lumina-ui can bolt on.
 
-**Not in scope.** Viewport-level adaptation covers the vast majority of responsive use cases (navigation patterns, column counts, show/hide panels). Container queries can be designed later as a Lumina layout primitive if real demand emerges. Until then, the escape hatch for the one place it bites — `responsive_grid` inside a constrained pane — is the explicit `available_width` override.
+**Not in scope.** Viewport-level adaptation covers the vast majority of responsive use cases (navigation patterns, show/hide panels). Container queries can be designed later as a Lumina layout primitive if real demand emerges. The case that used to bite — `responsive_grid` inside a constrained pane — dissolved when grids moved to the engine: auto-fill column counts are computed from the container's laid-out width, which is exactly the container-query answer for grids. What remains out of scope is container-driven *restructuring* — swapping widget trees based on a widget's own measured size.
 
 ---
 
@@ -533,6 +509,10 @@ exercised against the real runner: `launch` → `resize` → `list_elements` /
 
 ### Phase 3: Adaptive Helpers
 - Add `adaptive()` builder to `src/layout/mod.rs`
-- Add `responsive_grid()` (including `available_width`) to `src/layout/mod.rs`
+- ~~Add `responsive_grid()` to `src/layout/mod.rs`~~ **Done**, and
+  independently of this plan: it's sugar over lumina's CSS Grid
+  (`grid_columns` + auto-fill `minmax`), needs neither the viewport signal
+  nor `available_width`, and is already exported and tested (layout unit
+  tests + `layout_responsive_grid` golden)
 - Export from crate
 - Build a responsive example (`examples/responsive_demo.rs`)

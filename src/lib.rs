@@ -117,7 +117,7 @@ pub use app::{FileDropEvent, MainThreadSender};
 
 // Layout helpers
 pub mod layout;
-pub use layout::{vstack, hstack, zstack, spacer, divider, label, section, field, VStack, HStack, ZStack, Spacer, Divider, Label as LabelView};
+pub use layout::{vstack, hstack, zstack, responsive_grid, spacer, divider, label, section, field, VStack, HStack, ZStack, ResponsiveGrid, Spacer, Divider, Label as LabelView};
 
 // Built-in SVG icons for widget chrome
 pub mod icons;
