@@ -260,8 +260,9 @@ Add to your MCP configuration:
 2. **`screenshot`** — capture what's on screen and visually inspect it
 3. **`list_elements`** — get the widget tree with IDs, types, labels, and bounds
 4. **`click`/`hover`/`type_text`/`press_key`/`scroll`** — interact with the UI by element ID, label, or coordinates
-5. **`wait_for_idle`** — wait for animations to settle before taking screenshots
-6. **`screenshot`** again — verify the result after interaction
+5. **`resize`** — set the window content size in logical pixels (desktop only) to exercise responsive layout; the tool reports the actual resulting size, which may be clamped by the window manager
+6. **`wait_for_idle`** — wait for animations to settle before taking screenshots
+7. **`screenshot`** again — verify the result after interaction
 
 This is not optional for visual work. If you're building a widget or example, use the MCP server to confirm it looks and behaves correctly rather than guessing.
 

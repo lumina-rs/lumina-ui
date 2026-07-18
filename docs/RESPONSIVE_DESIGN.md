@@ -498,7 +498,14 @@ exercised against the real runner: `launch` → `resize` → `list_elements` /
 ## Implementation Plan
 
 ### Phase 0: Devtools `resize` tool (verification prerequisite)
-- Add a `resize` MCP tool to lumina-devtools
+
+**Done** (merged 2026-07-18, e313cd5 in lumina-devtools; companion
+`Resize` command + `Renderer::request_inner_size` in lumina, cfed8b3).
+
+- ~~Add a `resize` MCP tool to lumina-devtools~~ — resizes through the
+  inspector protocol (not OS-level input), so `WindowEvent::Resized`
+  exercises the app's real resize path; reports the actual settled
+  logical size, treating window-manager clamping as a normal outcome
 - Needed before Phase 1 removes the rebuild-on-resize workaround: the
   removal's safety claim ("layout alone adapts flex-based UIs") gets
   verified against the in-tree examples, not just reasoned about
