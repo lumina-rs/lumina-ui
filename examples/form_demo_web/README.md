@@ -7,24 +7,16 @@ clipboard, keyboard avoidance).
 
 ## Running
 
-The wasm build bundles a CJK font so IME input actually renders (the
-`default-fonts` feature only bundles Inter, and there's no system font
-directory to fall back to in a browser). Fetch it once — it's git-ignored
-at 16 MB:
-
-```bash
-mkdir -p assets
-curl -sL -o assets/NotoSansSC-Regular.otf \
-  "https://github.com/notofonts/noto-cjk/raw/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf"
-```
-
-Noto Sans CJK SC is licensed under the [SIL Open Font License 1.1][ofl].
-
-Then:
-
 ```bash
 trunk serve --release
 ```
+
+No font downloads: the demo enables lumina's on-demand font fallback
+(`renderer.enable_font_fallback()`), so CJK — or any script — fetches its
+Noto slice from Google Fonts the first time a glyph is missing and swaps
+in, webfont-style. The `default-fonts` feature only bundles Inter, and a
+browser has no system font directory; fallback is what makes IME input
+render without shipping a 16 MB CJK font in the binary.
 
 and open the printed URL. `--release` matters: debug wasm is enormous and
 slow.
@@ -39,4 +31,3 @@ slow.
   of the on-screen keyboard
 
 [trunk]: https://trunkrs.dev
-[ofl]: https://openfontlicense.org

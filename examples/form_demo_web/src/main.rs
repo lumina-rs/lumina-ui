@@ -35,15 +35,18 @@ fn main() {
         .min_size(400, 600)
         .scroll(true)
         // The wasm build only bundles Inter — no system font directory to
-        // fall back to for CJK glyphs, so committed hanzi/kana would render
-        // as tofu boxes. Register a CJK font so IME input actually displays.
+        // fall back to for CJK (or any other script), so typed hanzi/kana
+        // would render as tofu boxes. On-demand fallback fetches the right
+        // Noto slice from Google Fonts the moment a codepoint shapes to
+        // `.notdef`, so any script works without bundling fonts; the
+        // Han-unification variant follows the browser's language.
         .on_setup(|ctx| {
-            if let Some(text_renderer) = ctx.renderer.compositor_mut().text_renderer_mut() {
-                text_renderer
-                    .font_system_mut()
-                    .db_mut()
-                    .load_font_data(include_bytes!("../assets/NotoSansSC-Regular.otf").to_vec());
-            }
+            #[cfg(target_arch = "wasm32")]
+            ctx.renderer
+                .enable_font_fallback()
+                .expect("app runner always enables text support");
+            #[cfg(not(target_arch = "wasm32"))]
+            let _ = ctx;
         })
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
