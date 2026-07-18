@@ -266,19 +266,31 @@ pub fn set_breakpoints(breakpoints: Breakpoints) {
 
 ### Rebuild granularity
 
-`width_class()` depends on the raw viewport signal, so a build that calls it
-re-runs on every resize event even when the class doesn't change. This is not
-a regression — it matches the pre-signal behavior exactly (the runner rebuilt
-every app on every resize) — but it isn't the ideal either. The clean fix is
-a derived signal that only notifies observers when its *computed value*
-changes. Lumina doesn't have that primitive: `Computed` recomputes on every
-`get()` and never notifies observers, so it can't gate notification on the
-class boundary.
+`width_class()` as sketched above reads the raw viewport signal, so a build
+that calls it would re-run on every resize event even when the class doesn't
+change. Lumina now has the primitive that fixes this: `Computed<T>` is a
+change-only derived signal (merged 2026-07-18, c8b44aa in lumina) — it
+caches its value, recomputes when a tracked source changes, and notifies
+observers only when the recomputed value differs per `PartialEq`.
 
-**Missing primitive: change-only derived signals** (a `Memo`, in reactive
-terms). If per-pixel rebuilds during resize drags ever show up in profiles,
-the fix is adding that primitive to lumina's reactive system — not a caching
-workaround in lumina-ui.
+The implementation should therefore back `width_class()` with a
+`Computed<SizeClass>` over the viewport signal, created once by the app
+runner alongside the signal itself:
+
+```rust
+let class = Computed::new(move || {
+    let bp = AMBIENT_BREAKPOINTS.with(|cell| cell.get());
+    bp.classify(viewport_signal.get().width)
+});
+```
+
+Builds that read `width_class()` then subscribe to the *class*, not the raw
+width: a resize drag from 700 → 900 px recomputes the (cheap) classification
+per event but never re-runs builds, because the value stays `Regular` until
+the 1024 px boundary is crossed. One wrinkle: `set_breakpoints()` mutates a
+non-reactive `thread_local`, so a breakpoint change after startup won't
+recompute the class until the next resize — acceptable since breakpoints are
+documented as set-once-at-startup.
 
 ### AppBuilder integration
 
