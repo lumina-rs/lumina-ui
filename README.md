@@ -33,6 +33,7 @@ Building great GUI toolkits is extraordinarily difficult. The Rust community has
 - **iced** brought the elegant Elm architecture with beautiful, clean APIs
 - **Druid** advanced GUI research and its ideas live on in Xilem
 - **Slint** showed that declarative UI with a custom language could deliver native performance
+- **Floem** demonstrated fine-grained signal reactivity driving a retained tree at editor scale, powering Lapce
 - **Tauri** made cross-platform desktop apps accessible to web developers everywhere
 
 These projects taught us what works, what's hard, and what users need. The [2025 Survey of Rust GUI Libraries](https://www.boringcactus.com/2025/04/13/2025-survey-of-rust-gui-libraries.html) shows there's still work to do — not a criticism of past efforts, but recognition that GUI development is one of the hardest problems in software.
@@ -429,19 +430,20 @@ If you only target Apple platforms, SwiftUI is a great choice. If you want Rust'
 
 Each Rust GUI library makes different trade-offs. Here's how Lumina UI compares—not to suggest others are inferior, but to help you choose the right tool:
 
-| | Lumina UI | egui | iced | Slint |
-|---|---|---|---|---|
-| Rendering | GPU (wgpu) | GPU (wgpu/glow) | GPU (wgpu) | GPU/Software |
-| Architecture | Retained | Immediate | Elm-like | Declarative DSL |
-| Best For | Native-feel apps | Prototypes, tools | Elm fans, clean code | Embedded, designers |
-| IME Support | Full | Improving | Improving | Full |
-| Accessibility | AccessKit | In progress | In progress | Full |
-| Learning Curve | Low (pure Rust) | Very low | Medium | Medium (DSL) |
+| | Lumina UI | egui | iced | Slint | Floem |
+|---|---|---|---|---|---|
+| Rendering | GPU (wgpu) | GPU (wgpu/glow) | GPU (wgpu) | GPU/Software | GPU (wgpu) + CPU fallback |
+| Architecture | Retained | Immediate | Elm-like | Declarative DSL | Retained + signals |
+| Best For | Native-feel apps | Prototypes, tools | Elm fans, clean code | Embedded, designers | Editor-scale tools |
+| IME Support | Full | Improving | Improving | Full | Partial |
+| Accessibility | AccessKit | In progress | In progress | Full | Not yet |
+| Learning Curve | Low (pure Rust) | Very low | Medium | Medium (DSL) | Medium |
 
 **When to choose something else:**
 - **egui**: Best for debug UIs, game tools, and rapid prototyping where immediate mode shines
 - **iced**: Best if you love Elm's architecture and want functional, predictable state management
 - **Slint**: Best for embedded systems or when designers need visual tooling
+- **Floem**: Best for editor-style applications with huge virtualized lists — it powers Lapce and shares Lumina's fine-grained-reactivity architecture, though accessibility and a stable release cadence are still ahead of it
 
 ## Embedded Support
 
@@ -501,7 +503,7 @@ The detailed implementation plan has been moved to [docs/IMPLEMENTATION_PLAN.md]
 
 Lumina UI is built on the work of many:
 
-- The **egui**, **iced**, **Druid**, **Slint**, and **Tauri** teams for pioneering Rust GUI
+- The **egui**, **iced**, **Druid**, **Slint**, **Floem**, and **Tauri** teams for pioneering Rust GUI
 - **AccessKit** for making cross-platform accessibility possible
 - **cosmic-text** for excellent text shaping
 - **wgpu** for portable GPU abstraction
