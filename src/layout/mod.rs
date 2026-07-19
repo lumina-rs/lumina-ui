@@ -798,6 +798,47 @@ pub fn divider() -> Divider {
 }
 
 // =============================================================================
+// Viewport
+// =============================================================================
+
+/// The current viewport dimensions in logical pixels.
+///
+/// Read reactively via [`viewport()`](crate::viewport) — the app runner
+/// keeps the ambient signal in sync with the window's content size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Viewport {
+    /// Width in logical pixels.
+    pub width: f32,
+    /// Height in logical pixels.
+    pub height: f32,
+}
+
+impl Viewport {
+    /// The value [`viewport()`](crate::viewport) holds before the app runner
+    /// publishes the real window size — and permanently, in golden tests and
+    /// headless rendering. 800×600 matches the `AppBuilder` default size.
+    pub const FALLBACK: Viewport = Viewport {
+        width: 800.0,
+        height: 600.0,
+    };
+
+    /// Width divided by height.
+    pub fn aspect_ratio(&self) -> f32 {
+        self.width / self.height
+    }
+
+    /// Whether the viewport is wider than it is tall.
+    pub fn is_landscape(&self) -> bool {
+        self.width > self.height
+    }
+
+    /// Whether the viewport is taller than it is wide.
+    pub fn is_portrait(&self) -> bool {
+        self.height > self.width
+    }
+}
+
+// =============================================================================
 // Tests
 // =============================================================================
 
@@ -815,6 +856,39 @@ mod tests {
     fn hstack_creates_view() {
         let view = hstack([View::new(), View::new()]).gap(8.0).build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn viewport_orientation() {
+        let wide = Viewport {
+            width: 1200.0,
+            height: 800.0,
+        };
+        assert!(wide.is_landscape());
+        assert!(!wide.is_portrait());
+        assert_eq!(wide.aspect_ratio(), 1.5);
+
+        let tall = Viewport {
+            width: 400.0,
+            height: 800.0,
+        };
+        assert!(tall.is_portrait());
+        assert!(!tall.is_landscape());
+
+        // A square viewport is neither.
+        let square = Viewport {
+            width: 500.0,
+            height: 500.0,
+        };
+        assert!(!square.is_landscape());
+        assert!(!square.is_portrait());
+    }
+
+    #[test]
+    fn viewport_fallback_matches_app_builder_default() {
+        assert_eq!(Viewport::FALLBACK.width, 800.0);
+        assert_eq!(Viewport::FALLBACK.height, 600.0);
+        assert!(Viewport::FALLBACK.is_landscape());
     }
 
     #[test]

@@ -516,15 +516,22 @@ exercised against the real runner: `launch` → `resize` → `list_elements` /
   removal's safety claim ("layout alone adapts flex-based UIs") gets
   verified against the in-tree examples, not just reasoned about
 
-### Phase 1: Viewport Signal (foundation)
-- Add `Viewport` (with `FALLBACK`) to `src/layout/mod.rs`
-- Add the lazily-initialized ambient signal and public `viewport()` to `src/lib.rs`
-- App runner: initial sync from the real `window.inner_size()` / scale factor
+### Phase 1: Viewport Signal (foundation) — **Done**
+- ~~Add `Viewport` (with `FALLBACK`) to `src/layout/mod.rs`~~
+- ~~Add the lazily-initialized ambient signal and public `viewport()` to `src/lib.rs`~~
+- ~~App runner: initial sync from the real `window.inner_size()` / scale factor
   after creation (covers `.maximized(true)`); on resize, write the signal at
-  `pending_resize` consumption in `RedrawRequested`
-- Remove the `create_build_effect()` recreation from the `pending_resize` branch
-- Resize-test the in-tree examples via the Phase 0 tool
-- Export `Viewport`, `viewport` from the crate
+  `pending_resize` consumption in `RedrawRequested`~~
+- ~~Remove the `create_build_effect()` recreation from the `pending_resize` branch~~
+- ~~Resize-test in-tree examples~~ — verified live via
+  `scripts/interact_and_capture.sh --resize`: `responsive_demo` (reads the
+  signal) restructures across the 800 px threshold in both directions, and
+  `form_demo` (never reads it) resizes with correct per-frame layout and a
+  freshly rendered surface despite no longer rebuilding
+- ~~Export `Viewport`, `viewport` from the crate~~ (crate root + prelude)
+- `examples/responsive_demo.rs` was pulled forward from Phase 3 in minimal
+  form — it is the live test bed for the signal wiring; Phase 3 grows it
+  with `adaptive()` and size classes
 
 ### Phase 2: Size Classes
 - Add `SizeClass`, `Breakpoints` to `src/layout/mod.rs`

@@ -117,7 +117,7 @@ pub use app::{FileDropEvent, MainThreadSender};
 
 // Layout helpers
 pub mod layout;
-pub use layout::{vstack, hstack, zstack, responsive_grid, spacer, divider, label, section, field, VStack, HStack, ZStack, ResponsiveGrid, Spacer, Divider, Label as LabelView};
+pub use layout::{vstack, hstack, zstack, responsive_grid, spacer, divider, label, section, field, VStack, HStack, ZStack, ResponsiveGrid, Spacer, Divider, Label as LabelView, Viewport};
 
 // Built-in SVG icons for widget chrome
 pub mod icons;
@@ -203,7 +203,7 @@ pub mod example_scenes;
 // Ambient Timer
 // ============================================================================
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use lumina::TimerHandle;
 
 thread_local! {
@@ -332,6 +332,37 @@ pub fn set_safe_area_insets(insets: lumina::api::SafeAreaInsets) {
 /// rotates.
 pub fn safe_area_insets() -> lumina::api::SafeAreaInsets {
     SAFE_AREA_INSETS.with(|cell| cell.get())
+}
+
+// ---------------------------------------------------------------------------
+// Ambient Viewport Signal
+// ---------------------------------------------------------------------------
+
+thread_local! {
+    static AMBIENT_VIEWPORT: OnceCell<Signal<Viewport>> = const { OnceCell::new() };
+}
+
+/// Returns the ambient viewport signal.
+///
+/// Reading it inside a build closure creates a reactive dependency: the
+/// build re-runs when the window resizes. Outside an app runner (golden
+/// tests, headless rendering) the signal holds [`Viewport::FALLBACK`]
+/// until someone writes to it — tests set real values with
+/// `viewport().set(...)`.
+///
+/// # Example
+///
+/// ```ignore
+/// fn my_layout() -> View {
+///     if viewport().get().width > 800.0 {
+///         hstack([sidebar(), content()]).into()
+///     } else {
+///         vstack([content()]).into()
+///     }
+/// }
+/// ```
+pub fn viewport() -> Signal<Viewport> {
+    AMBIENT_VIEWPORT.with(|cell| cell.get_or_init(|| Signal::new(Viewport::FALLBACK)).clone())
 }
 
 // ---------------------------------------------------------------------------
@@ -511,6 +542,8 @@ pub mod prelude {
         // Layout helpers
         vstack, hstack, zstack, spacer, divider, label,
         VStack, HStack, ZStack, Spacer, Divider, LabelView,
+        // Responsive
+        viewport, Viewport,
     };
 
     // Overlay system
@@ -592,5 +625,56 @@ mod scroll_registry_tests {
         found.set(state);
         assert_eq!(second.get().offset(), 42.0);
         assert_eq!(first.get().offset(), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod viewport_tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    // Each #[test] runs on its own thread, so the thread-local ambient is
+    // fresh per test — writes here cannot leak into other tests.
+
+    #[test]
+    fn holds_fallback_until_written() {
+        assert_eq!(viewport().get(), Viewport::FALLBACK);
+    }
+
+    #[test]
+    fn accessor_returns_the_same_signal() {
+        viewport().set(Viewport {
+            width: 500.0,
+            height: 900.0,
+        });
+        assert_eq!(viewport().get().width, 500.0);
+    }
+
+    #[test]
+    fn build_effects_track_the_viewport() {
+        let runs = Rc::new(Cell::new(0));
+        let _effect = lumina::Effect::new({
+            let runs = runs.clone();
+            move || {
+                let _ = viewport().get();
+                runs.set(runs.get() + 1);
+            }
+        });
+        assert_eq!(runs.get(), 1); // ran immediately, tracked the signal
+
+        viewport().set(Viewport {
+            width: 1200.0,
+            height: 800.0,
+        });
+        assert_eq!(runs.get(), 2); // resize re-runs the build
+
+        // An identical size is skipped by Signal::set's PartialEq gate —
+        // no rebuild storm from duplicate Resized events.
+        viewport().set(Viewport {
+            width: 1200.0,
+            height: 800.0,
+        });
+        assert_eq!(runs.get(), 2);
     }
 }

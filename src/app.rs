@@ -1219,6 +1219,18 @@ impl RunnerState {
         // create_window_with_config does this automatically, but with_config does not.
         renderer.set_window(window.clone());
 
+        // Publish the real window size before the first build runs. The
+        // configured AppBuilder size is not authoritative — `.maximized(true)`
+        // and window-manager clamping both produce a different actual size.
+        {
+            let size = window.inner_size();
+            let scale = window.scale_factor() as f32;
+            crate::viewport().set(crate::layout::Viewport {
+                width: size.width as f32 / scale,
+                height: size.height as f32 / scale,
+            });
+        }
+
         // Load SVG widget icons and make them ambient
         #[cfg(feature = "svg")]
         if let Some(icons) = crate::WidgetIcons::load(&mut renderer, 16) {
@@ -1698,13 +1710,28 @@ impl winit::application::ApplicationHandler for RunnerState {
                     return;
                 }
 
-                // Apply pending resize: rebuild view so layout reflects new
-                // dimensions. Surface was already configured in the Resized
-                // handler; scene cache is auto-invalidated by compute_layout.
-                if let Some((_w, _h)) = self.pending_resize.take() {
-                    self.create_build_effect();
-                    self.apply_pending_view();
-                    self.needs_rebuild.set(false);
+                // Apply pending resize: publish the new logical size to the
+                // ambient viewport signal. Builds that read viewport() are
+                // re-run synchronously by set() through normal dependency
+                // tracking; builds that don't are left alone — the per-frame
+                // layout pass below adapts pure flex layouts to the new
+                // dimensions on its own. Surface was already configured in
+                // the Resized handler; scene cache is auto-invalidated by
+                // compute_layout.
+                if let Some((w, h)) = self.pending_resize.take() {
+                    if let Some(window) = &self.window {
+                        let scale = window.scale_factor() as f32;
+                        crate::viewport().set(crate::layout::Viewport {
+                            width: w as f32 / scale,
+                            height: h as f32 / scale,
+                        });
+                    }
+                    // If the viewport write re-ran the build, install the
+                    // fresh view now so this frame lays out the adapted tree.
+                    if self.needs_rebuild.get() {
+                        self.needs_rebuild.set(false);
+                        self.apply_pending_view();
+                    }
                 }
 
                 let Some(renderer) = &mut self.renderer else {
