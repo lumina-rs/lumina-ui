@@ -4,25 +4,21 @@
 //! a golden reference image.
 
 use lumina::{Color, DragData, Signal, Style, View};
-use lumina_ui::layout::{hstack, vstack, spacer, label};
-use lumina_ui::widgets::{
-    button, checkbox, color_picker, confirm_dialog, alert_dialog, draggable, drop_zone, icon,
-    toggle,
-    input_dialog, list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
-    menu_separator, select_static, split_view, table, tabs_static, text_input,
-    toast, tree_view, badge, breadcrumb, chip, shortcut_label, shortcut_overlay,
-    status_bar, toolbar,
-    BadgeVariant, ButtonVariant, IconSource, ListItem, MenuBarDirection, SelectionState,
-    SortDirection, TableColumn, TextFieldState, ToastVariant, ToolbarItem, TreeNode,
-};
+use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{Theme, ThemeContext};
+use lumina_ui::widgets::{
+    BadgeVariant, ButtonVariant, IconSource, ListItem, MenuBarDirection, SelectionState,
+    SortDirection, TableColumn, TextFieldState, ToastVariant, ToolbarItem, TreeNode, alert_dialog,
+    badge, breadcrumb, button, checkbox, chip, color_picker, confirm_dialog, draggable, drop_zone,
+    icon, input_dialog, list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
+    menu_separator, select_static, shortcut_label, shortcut_overlay, split_view, status_bar, table,
+    tabs_static, text_input, toast, toggle, toolbar, tree_view,
+};
 
 #[cfg(feature = "inspector")]
-use lumina::tools::{
-    A11yInspectorData, InspectorData, TextInspectorData, WidgetSnapshot,
-};
-#[cfg(feature = "inspector")]
 use lumina::Rect;
+#[cfg(feature = "inspector")]
+use lumina::tools::{A11yInspectorData, InspectorData, TextInspectorData, WidgetSnapshot};
 #[cfg(feature = "inspector")]
 use lumina_ui::tools::InspectorPanel;
 
@@ -32,11 +28,7 @@ use lumina_ui::tools::InspectorPanel;
 
 /// A single primary button, centered.
 pub fn button_primary() -> View {
-    center_in_frame(
-        button("Primary")
-            .variant(ButtonVariant::Primary)
-            .build()
-    )
+    center_in_frame(button("Primary").variant(ButtonVariant::Primary).build())
 }
 
 /// A single secondary button, centered.
@@ -44,26 +36,18 @@ pub fn button_secondary() -> View {
     center_in_frame(
         button("Secondary")
             .variant(ButtonVariant::Secondary)
-            .build()
+            .build(),
     )
 }
 
 /// A single ghost button, centered.
 pub fn button_ghost() -> View {
-    center_in_frame(
-        button("Ghost")
-            .variant(ButtonVariant::Ghost)
-            .build()
-    )
+    center_in_frame(button("Ghost").variant(ButtonVariant::Ghost).build())
 }
 
 /// A single danger button, centered.
 pub fn button_danger() -> View {
-    center_in_frame(
-        button("Danger")
-            .variant(ButtonVariant::Danger)
-            .build()
-    )
+    center_in_frame(button("Danger").variant(ButtonVariant::Danger).build())
 }
 
 /// All button variants in a row.
@@ -71,39 +55,35 @@ pub fn button_variants() -> View {
     center_in_frame(
         hstack([
             button("Primary").variant(ButtonVariant::Primary).build(),
-            button("Secondary").variant(ButtonVariant::Secondary).build(),
+            button("Secondary")
+                .variant(ButtonVariant::Secondary)
+                .build(),
             button("Ghost").variant(ButtonVariant::Ghost).build(),
             button("Danger").variant(ButtonVariant::Danger).build(),
         ])
         .gap(8.0)
-        .build()
+        .build(),
     )
 }
 
 /// Button states: normal, hovered, pressed.
 pub fn button_states() -> View {
     center_in_frame(
-        vstack([
-            hstack([
-                button("Normal").build(),
-                button("Hovered").hovered(true).build(),
-                button("Pressed").pressed(true).build(),
-            ])
-            .gap(8.0)
-            .build(),
+        vstack([hstack([
+            button("Normal").build(),
+            button("Hovered").hovered(true).build(),
+            button("Pressed").pressed(true).build(),
         ])
+        .gap(8.0)
+        .build()])
         .gap(12.0)
-        .build()
+        .build(),
     )
 }
 
 /// Button with focus ring visible.
 pub fn button_focused() -> View {
-    center_in_frame(
-        button("Focused")
-            .focused(true)
-            .build()
-    )
+    center_in_frame(button("Focused").focused(true).build())
 }
 
 /// Disabled buttons in various variants.
@@ -120,7 +100,7 @@ pub fn button_disabled() -> View {
                 .build(),
         ])
         .gap(8.0)
-        .build()
+        .build(),
     )
 }
 
@@ -130,7 +110,7 @@ pub fn button_danger_focused() -> View {
         button("Danger Focused")
             .variant(ButtonVariant::Danger)
             .focused(true)
-            .build()
+            .build(),
     )
 }
 
@@ -140,16 +120,12 @@ pub fn button_danger_focused() -> View {
 
 /// A checked checkbox, centered.
 pub fn checkbox_checked() -> View {
-    center_in_frame(
-        checkbox(true, "Enabled").build()
-    )
+    center_in_frame(checkbox(true, "Enabled").build())
 }
 
 /// An unchecked checkbox, centered.
 pub fn checkbox_unchecked() -> View {
-    center_in_frame(
-        checkbox(false, "Disabled").build()
-    )
+    center_in_frame(checkbox(false, "Disabled").build())
 }
 
 /// All checkbox states in a column.
@@ -162,20 +138,18 @@ pub fn checkbox_states() -> View {
             checkbox(false, "Unchecked Disabled").disabled(true).build(),
         ])
         .gap(8.0)
-        .build()
+        .build(),
     )
 }
 
 /// Checkbox with focus ring visible.
 pub fn checkbox_focused() -> View {
-    center_in_frame(
-        checkbox(true, "Focused").focused(true).build()
-    )
+    center_in_frame(checkbox(true, "Focused").focused(true).build())
 }
 
 /// Checkboxes in dark theme.
 pub fn checkbox_dark() -> View {
-    use lumina_ui::theme::{ObsidianTheme, FrostedTheme};
+    use lumina_ui::theme::{FrostedTheme, ObsidianTheme};
     let dark = ObsidianTheme::new();
     ThemeContext::set_current(ThemeContext::new(dark.clone(), FrostedTheme::new()));
     let bg = dark.colors().background;
@@ -191,11 +165,14 @@ pub fn checkbox_dark() -> View {
             vstack([
                 checkbox(true, "Checked").theme(&dark).build(),
                 checkbox(false, "Unchecked").theme(&dark).build(),
-                checkbox(true, "Disabled").theme(&dark).disabled(true).build(),
+                checkbox(true, "Disabled")
+                    .theme(&dark)
+                    .disabled(true)
+                    .build(),
             ])
             .gap(8.0)
             .padding(32.0)
-            .build()
+            .build(),
         )
 }
 
@@ -206,17 +183,13 @@ pub fn checkbox_dark() -> View {
 /// A toggle in the "on" state, centered.
 pub fn toggle_on() -> View {
     let enabled = Signal::new(true);
-    center_in_frame(
-        toggle(&enabled, "Enabled").build()
-    )
+    center_in_frame(toggle(&enabled, "Enabled").build())
 }
 
 /// A toggle in the "off" state, centered.
 pub fn toggle_off() -> View {
     let enabled = Signal::new(false);
-    center_in_frame(
-        toggle(&enabled, "Disabled").build()
-    )
+    center_in_frame(toggle(&enabled, "Disabled").build())
 }
 
 /// All toggle states in a column.
@@ -231,21 +204,19 @@ pub fn toggle_states() -> View {
             toggle(&off, "Off Disabled").disabled(true).build(),
         ])
         .gap(8.0)
-        .build()
+        .build(),
     )
 }
 
 /// Toggle with focus ring visible.
 pub fn toggle_focused() -> View {
     let enabled = Signal::new(true);
-    center_in_frame(
-        toggle(&enabled, "Focused").focused(true).build()
-    )
+    center_in_frame(toggle(&enabled, "Focused").focused(true).build())
 }
 
 /// Toggles in dark theme.
 pub fn toggle_dark() -> View {
-    use lumina_ui::theme::{ObsidianTheme, FrostedTheme};
+    use lumina_ui::theme::{FrostedTheme, ObsidianTheme};
     let dark = ObsidianTheme::new();
     ThemeContext::set_current(ThemeContext::new(dark.clone(), FrostedTheme::new()));
     let on = Signal::new(true);
@@ -267,7 +238,7 @@ pub fn toggle_dark() -> View {
             ])
             .gap(8.0)
             .padding(32.0)
-            .build()
+            .build(),
         )
 }
 
@@ -284,22 +255,20 @@ pub fn layout_vstack() -> View {
             button("Bottom").build(),
         ])
         .gap(8.0)
-        .build()
+        .build(),
     )
 }
 
 /// Horizontal stack with spacer pushing items apart.
 pub fn layout_hstack_spacer() -> View {
-    vstack([
-        hstack([
-            button("Left").build(),
-            spacer().into(),
-            button("Right").build(),
-        ])
-        .gap(0.0)
-        .padding(16.0)
-        .build(),
+    vstack([hstack([
+        button("Left").build(),
+        spacer().into(),
+        button("Right").build(),
     ])
+    .gap(0.0)
+    .padding(16.0)
+    .build()])
     .build()
 }
 
@@ -372,12 +341,10 @@ fn make_list_items(count: usize) -> Vec<ListItem<String>> {
 /// Basic list with 8 items, no selection.
 pub fn list_basic() -> View {
     let items = make_list_items(8);
-    list_view(&items, |data, _selected| {
-        label(data).build()
-    })
-    .viewport_height(200.0)
-    .item_height(32.0)
-    .build()
+    list_view(&items, |data, _selected| label(data).build())
+        .viewport_height(200.0)
+        .item_height(32.0)
+        .build()
 }
 
 /// List with items 1 and 3 selected.
@@ -407,13 +374,11 @@ pub fn list_with_selection() -> View {
 /// List with alternating row stripes.
 pub fn list_striped() -> View {
     let items = make_list_items(8);
-    list_view(&items, |data, _selected| {
-        label(data).build()
-    })
-    .striped(true)
-    .viewport_height(200.0)
-    .item_height(32.0)
-    .build()
+    list_view(&items, |data, _selected| label(data).build())
+        .striped(true)
+        .viewport_height(200.0)
+        .item_height(32.0)
+        .build()
 }
 
 /// List in dark theme.
@@ -441,29 +406,23 @@ pub fn list_dark() -> View {
 
 /// Tab bar with three tabs, first active.
 pub fn tabs_basic() -> View {
-    center_in_frame(
-        tabs_static(&["General", "Appearance", "Advanced"], 0).build()
-    )
+    center_in_frame(tabs_static(&["General", "Appearance", "Advanced"], 0).build())
 }
 
 /// Tab bar with middle tab active.
 pub fn tabs_active_middle() -> View {
-    center_in_frame(
-        tabs_static(&["General", "Appearance", "Advanced"], 1).build()
-    )
+    center_in_frame(tabs_static(&["General", "Appearance", "Advanced"], 1).build())
 }
 
 /// Tab bar in dark mode.
 pub fn tabs_dark() -> View {
     View::new()
         .style(Style::new().background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
-        .child(
-            center_in_frame(
-                tabs_static(&["General", "Appearance", "Advanced"], 0)
-                    .dark()
-                    .build()
-            )
-        )
+        .child(center_in_frame(
+            tabs_static(&["General", "Appearance", "Advanced"], 0)
+                .dark()
+                .build(),
+        ))
 }
 
 // =============================================================================
@@ -472,9 +431,7 @@ pub fn tabs_dark() -> View {
 
 /// Select with a chosen option.
 pub fn select_basic() -> View {
-    center_in_frame(
-        select_static(&["Small", "Medium", "Large"], Some(1)).build()
-    )
+    center_in_frame(select_static(&["Small", "Medium", "Large"], Some(1)).build())
 }
 
 /// Select with no selection (placeholder).
@@ -482,7 +439,7 @@ pub fn select_placeholder() -> View {
     center_in_frame(
         select_static(&["Red", "Green", "Blue"], None)
             .placeholder("Pick a color")
-            .build()
+            .build(),
     )
 }
 
@@ -507,9 +464,7 @@ pub fn toast_variants() -> View {
         toast("Disk space running low")
             .variant(ToastVariant::Warning)
             .build(),
-        toast("Upload failed")
-            .variant(ToastVariant::Error)
-            .build(),
+        toast("Upload failed").variant(ToastVariant::Error).build(),
     ])
     .gap(8.0)
     .padding(16.0)
@@ -522,7 +477,7 @@ pub fn toast_with_action() -> View {
         toast("Item deleted")
             .variant(ToastVariant::Success)
             .action("Undo")
-            .build()
+            .build(),
     )
 }
 
@@ -561,9 +516,8 @@ fn sample_tree() -> Vec<TreeNode<String>> {
             ]),
             TreeNode::leaf(5, "lib.rs".to_string()),
         ]),
-        TreeNode::new(6, "tests".to_string()).children(vec![
-            TreeNode::leaf(7, "golden_tests.rs".to_string()),
-        ]),
+        TreeNode::new(6, "tests".to_string())
+            .children(vec![TreeNode::leaf(7, "golden_tests.rs".to_string())]),
     ]
 }
 
@@ -575,11 +529,9 @@ pub fn tree_basic() -> View {
     expanded.insert(1);
     expanded.insert(6);
 
-    tree_view(&nodes, |data, _depth, _selected| {
-        label(data).build()
-    })
-    .expanded(expanded)
-    .build()
+    tree_view(&nodes, |data, _depth, _selected| label(data).build())
+        .expanded(expanded)
+        .build()
 }
 
 /// Tree view with selection.
@@ -590,12 +542,10 @@ pub fn tree_with_selection() -> View {
     expanded.insert(1);
     expanded.insert(6);
 
-    tree_view(&nodes, |data, _depth, _selected| {
-        label(data).build()
-    })
-    .expanded(expanded)
-    .selected(3)
-    .build()
+    tree_view(&nodes, |data, _depth, _selected| label(data).build())
+        .expanded(expanded)
+        .selected(3)
+        .build()
 }
 
 /// Tree view with trailing action icons (layers-panel pattern).
@@ -642,25 +592,21 @@ pub fn tree_with_actions() -> View {
 
 /// Color picker with an orange color.
 pub fn color_picker_basic() -> View {
-    center_in_frame(
-        color_picker(Color::srgb(1.0, 0.4, 0.0)).build()
-    )
+    center_in_frame(color_picker(Color::srgb(1.0, 0.4, 0.0)).build())
 }
 
 /// Color picker in dark mode.
 pub fn color_picker_dark() -> View {
     View::new()
-        .style(Style::new()
-            .width_percent(100.0)
-            .height_percent(100.0)
-            .background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
-        .child(
-            center_in_frame(
-                color_picker(Color::srgb(0.0, 0.5, 1.0))
-                    .dark()
-                    .build()
-            )
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::srgba(0.1, 0.1, 0.12, 1.0)),
         )
+        .child(center_in_frame(
+            color_picker(Color::srgb(0.0, 0.5, 1.0)).dark().build(),
+        ))
 }
 
 /// Color picker with alpha channel enabled and a semi-transparent color.
@@ -668,25 +614,25 @@ pub fn color_picker_alpha() -> View {
     center_in_frame(
         color_picker(Color::srgba(1.0, 0.4, 0.0, 0.5))
             .show_alpha(true)
-            .build()
+            .build(),
     )
 }
 
 /// Color picker with alpha channel in dark mode.
 pub fn color_picker_alpha_dark() -> View {
     View::new()
-        .style(Style::new()
-            .width_percent(100.0)
-            .height_percent(100.0)
-            .background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
-        .child(
-            center_in_frame(
-                color_picker(Color::srgba(0.0, 0.5, 1.0, 0.75))
-                    .show_alpha(true)
-                    .dark()
-                    .build()
-            )
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::srgba(0.1, 0.1, 0.12, 1.0)),
         )
+        .child(center_in_frame(
+            color_picker(Color::srgba(0.0, 0.5, 1.0, 0.75))
+                .show_alpha(true)
+                .dark()
+                .build(),
+        ))
 }
 
 // =============================================================================
@@ -721,15 +667,16 @@ pub fn menu_full() -> View {
 pub fn menu_with_submenus() -> View {
     menu(vec![
         menu_item("New").shortcut("⌘N").into(),
-        menu_item("Open Recent").submenu(vec![
-            menu_item("File 1.rs").into(),
-            menu_item("File 2.rs").into(),
-        ]).into(),
+        menu_item("Open Recent")
+            .submenu(vec![
+                menu_item("File 1.rs").into(),
+                menu_item("File 2.rs").into(),
+            ])
+            .into(),
         menu_separator(),
-        menu_item("Format").submenu(vec![
-            menu_item("Bold").into(),
-            menu_item("Italic").into(),
-        ]).into(),
+        menu_item("Format")
+            .submenu(vec![menu_item("Bold").into(), menu_item("Italic").into()])
+            .into(),
         menu_item("Save").shortcut("⌘S").into(),
     ])
     .build()
@@ -739,20 +686,18 @@ pub fn menu_with_submenus() -> View {
 pub fn menu_dark() -> View {
     View::new()
         .style(Style::new().background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
-        .child(
-            center_in_frame(
-                menu(vec![
-                    menu_item("New File").shortcut("⌘N").into(),
-                    menu_item("Open...").shortcut("⌘O").into(),
-                    menu_separator(),
-                    menu_item("Save").shortcut("⌘S").into(),
-                    menu_item("Save As...").shortcut("⇧⌘S").into(),
-                ])
-                .selected(Some(2))
-                .dark()
-                .build()
-            )
-        )
+        .child(center_in_frame(
+            menu(vec![
+                menu_item("New File").shortcut("⌘N").into(),
+                menu_item("Open...").shortcut("⌘O").into(),
+                menu_separator(),
+                menu_item("Save").shortcut("⌘S").into(),
+                menu_item("Save As...").shortcut("⇧⌘S").into(),
+            ])
+            .selected(Some(2))
+            .dark()
+            .build(),
+        ))
 }
 
 /// The signature Aqua surface: a striped menu over the pinstripe wallpaper.
@@ -760,7 +705,7 @@ pub fn menu_dark() -> View {
 /// because the theme's gradient declares its period in pixels — the
 /// motivating feature of px-period gradient tiling.
 pub fn menu_aqua() -> View {
-    use lumina_ui::theme::{aqua_palette, AquaTheme};
+    use lumina_ui::theme::{AquaTheme, aqua_palette};
     let aqua = AquaTheme::new();
     ThemeContext::set_current(ThemeContext::new(aqua.clone(), AquaTheme::graphite()));
 
@@ -771,20 +716,18 @@ pub fn menu_aqua() -> View {
                 .height_percent(100.0)
                 .background(aqua_palette::BACKGROUND),
         )
-        .child(
-            center_in_frame(
-                menu(vec![
-                    menu_item("New File").shortcut("⌘N").into(),
-                    menu_item("Open...").shortcut("⌘O").into(),
-                    menu_separator(),
-                    menu_item("Save").shortcut("⌘S").into(),
-                    menu_item("Save As...").shortcut("⇧⌘S").into(),
-                ])
-                .selected(Some(3))
-                .theme(&aqua)
-                .build(),
-            ),
-        )
+        .child(center_in_frame(
+            menu(vec![
+                menu_item("New File").shortcut("⌘N").into(),
+                menu_item("Open...").shortcut("⌘O").into(),
+                menu_separator(),
+                menu_item("Save").shortcut("⌘S").into(),
+                menu_item("Save As...").shortcut("⇧⌘S").into(),
+            ])
+            .selected(Some(3))
+            .theme(&aqua)
+            .build(),
+        ))
 }
 
 // =============================================================================
@@ -793,25 +736,32 @@ pub fn menu_aqua() -> View {
 
 /// Menu bar with File, Edit, View titles.
 pub fn menu_bar_basic() -> View {
-    vstack([
-        menu_bar(vec![
-            menu_bar_item("File", vec![
+    vstack([menu_bar(vec![
+        menu_bar_item(
+            "File",
+            vec![
                 menu_item("New").shortcut("⌘N").into(),
                 menu_item("Open").shortcut("⌘O").into(),
                 menu_separator(),
                 menu_item("Save").shortcut("⌘S").into(),
-            ]),
-            menu_bar_item("Edit", vec![
+            ],
+        ),
+        menu_bar_item(
+            "Edit",
+            vec![
                 menu_item("Undo").shortcut("⌘Z").into(),
                 menu_item("Redo").shortcut("⇧⌘Z").into(),
-            ]),
-            menu_bar_item("View", vec![
+            ],
+        ),
+        menu_bar_item(
+            "View",
+            vec![
                 menu_item("Sidebar").checked(true).into(),
                 menu_item("Toolbar").checked(true).into(),
-            ]),
-        ])
-        .build(),
+            ],
+        ),
     ])
+    .build()])
     .build()
 }
 
@@ -820,23 +770,20 @@ pub fn menu_bar_dark() -> View {
     View::new()
         .style(Style::new().background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
         .child(
-            vstack([
-                menu_bar(vec![
-                    menu_bar_item("File", vec![
+            vstack([menu_bar(vec![
+                menu_bar_item(
+                    "File",
+                    vec![
                         menu_item("New").shortcut("⌘N").into(),
                         menu_item("Open").shortcut("⌘O").into(),
-                    ]),
-                    menu_bar_item("Edit", vec![
-                        menu_item("Undo").shortcut("⌘Z").into(),
-                    ]),
-                    menu_bar_item("Help", vec![
-                        menu_item("About").into(),
-                    ]),
-                ])
-                .dark()
-                .build(),
+                    ],
+                ),
+                menu_bar_item("Edit", vec![menu_item("Undo").shortcut("⌘Z").into()]),
+                menu_bar_item("Help", vec![menu_item("About").into()]),
             ])
-            .build()
+            .dark()
+            .build()])
+            .build(),
         )
 }
 
@@ -847,24 +794,37 @@ pub fn menu_bar_vertical_icons() -> View {
 
     hstack([
         menu_bar(vec![
-            menu_bar_item("Explorer", vec![
-                menu_item("Open File").shortcut("⌘O").into(),
-                menu_item("Open Folder").into(),
-                menu_separator(),
-                menu_item("Recent Files").into(),
-            ]).icon(IconSource::Texture(icons.folder_open)),
-            menu_bar_item("Search", vec![
-                menu_item("Find in Files").shortcut("⇧⌘F").into(),
-                menu_item("Replace in Files").shortcut("⇧⌘H").into(),
-            ]).icon(IconSource::Texture(icons.search)),
-            menu_bar_item("Settings", vec![
-                menu_item("Preferences").into(),
-                menu_item("Keyboard Shortcuts").into(),
-            ]).icon(IconSource::Texture(icons.settings)),
-            menu_bar_item("Extensions", vec![
-                menu_item("Install").into(),
-                menu_item("Manage").into(),
-            ]).icon(IconSource::Texture(icons.grid_view)),
+            menu_bar_item(
+                "Explorer",
+                vec![
+                    menu_item("Open File").shortcut("⌘O").into(),
+                    menu_item("Open Folder").into(),
+                    menu_separator(),
+                    menu_item("Recent Files").into(),
+                ],
+            )
+            .icon(IconSource::Texture(icons.folder_open)),
+            menu_bar_item(
+                "Search",
+                vec![
+                    menu_item("Find in Files").shortcut("⇧⌘F").into(),
+                    menu_item("Replace in Files").shortcut("⇧⌘H").into(),
+                ],
+            )
+            .icon(IconSource::Texture(icons.search)),
+            menu_bar_item(
+                "Settings",
+                vec![
+                    menu_item("Preferences").into(),
+                    menu_item("Keyboard Shortcuts").into(),
+                ],
+            )
+            .icon(IconSource::Texture(icons.settings)),
+            menu_bar_item(
+                "Extensions",
+                vec![menu_item("Install").into(), menu_item("Manage").into()],
+            )
+            .icon(IconSource::Texture(icons.grid_view)),
         ])
         .direction(MenuBarDirection::Vertical)
         .build(),
@@ -887,16 +847,15 @@ pub fn menu_bar_vertical_icons_dark() -> View {
         .child(
             hstack([
                 menu_bar(vec![
-                    menu_bar_item("Explorer", vec![
-                        menu_item("Open File").into(),
-                        menu_item("Save").into(),
-                    ]).icon(IconSource::Texture(icons.folder_open)),
-                    menu_bar_item("Search", vec![
-                        menu_item("Find in Files").into(),
-                    ]).icon(IconSource::Texture(icons.search)),
-                    menu_bar_item("Settings", vec![
-                        menu_item("Preferences").into(),
-                    ]).icon(IconSource::Texture(icons.settings)),
+                    menu_bar_item(
+                        "Explorer",
+                        vec![menu_item("Open File").into(), menu_item("Save").into()],
+                    )
+                    .icon(IconSource::Texture(icons.folder_open)),
+                    menu_bar_item("Search", vec![menu_item("Find in Files").into()])
+                        .icon(IconSource::Texture(icons.search)),
+                    menu_bar_item("Settings", vec![menu_item("Preferences").into()])
+                        .icon(IconSource::Texture(icons.settings)),
                 ])
                 .direction(MenuBarDirection::Vertical)
                 .dark()
@@ -907,7 +866,7 @@ pub fn menu_bar_vertical_icons_dark() -> View {
                     .text_color(Color::hex(0x94A3B8))
                     .with_style(|s| s.flex_grow(1.0).center()),
             ])
-            .build()
+            .build(),
         )
 }
 
@@ -940,9 +899,7 @@ pub fn split_basic() -> View {
                 .padding(20.0),
         );
 
-    split_view(left, right)
-        .initial_ratio(0.4)
-        .build()
+    split_view(left, right).initial_ratio(0.4).build()
 }
 
 /// Vertical split view with two colored panes.
@@ -1001,10 +958,7 @@ pub fn split_dark() -> View {
                 .padding(20.0),
         );
 
-    split_view(left, right)
-        .dark()
-        .initial_ratio(0.3)
-        .build()
+    split_view(left, right).dark().initial_ratio(0.3).build()
 }
 
 // =============================================================================
@@ -1076,12 +1030,16 @@ pub fn table_sorted() -> View {
 /// Dark theme table on dark background.
 pub fn table_dark() -> View {
     let (columns, rows) = sample_table_data();
-    let tbl = table(&columns, &rows, |row: &Vec<String>, col: usize, _sel: bool| {
-        View::new()
-            .text(&row[col])
-            .font_size(13.0)
-            .text_color(Color::hex(0xE2E8F0))
-    })
+    let tbl = table(
+        &columns,
+        &rows,
+        |row: &Vec<String>, col: usize, _sel: bool| {
+            View::new()
+                .text(&row[col])
+                .font_size(13.0)
+                .text_color(Color::hex(0xE2E8F0))
+        },
+    )
     .dark()
     .striped(true)
     .viewport_height(220.0)
@@ -1106,27 +1064,30 @@ pub fn table_dark() -> View {
 /// Confirm dialog with default settings.
 pub fn dialog_confirm() -> View {
     center_in_frame(
-        confirm_dialog("Confirm Action", "Are you sure you want to proceed with this action?")
-            .build()
+        confirm_dialog(
+            "Confirm Action",
+            "Are you sure you want to proceed with this action?",
+        )
+        .build(),
     )
 }
 
 /// Confirm dialog with danger styling.
 pub fn dialog_confirm_danger() -> View {
     center_in_frame(
-        confirm_dialog("Delete Item", "This action cannot be undone. All data will be permanently removed.")
-            .danger(true)
-            .confirm_label("Delete")
-            .build()
+        confirm_dialog(
+            "Delete Item",
+            "This action cannot be undone. All data will be permanently removed.",
+        )
+        .danger(true)
+        .confirm_label("Delete")
+        .build(),
     )
 }
 
 /// Alert dialog with single OK button.
 pub fn dialog_alert() -> View {
-    center_in_frame(
-        alert_dialog("Success", "Your changes have been saved successfully.")
-            .build()
-    )
+    center_in_frame(alert_dialog("Success", "Your changes have been saved successfully.").build())
 }
 
 /// Input dialog with text field.
@@ -1135,7 +1096,7 @@ pub fn dialog_input() -> View {
     center_in_frame(
         input_dialog("Rename File", "Enter the new filename:", &state)
             .confirm_label("Rename")
-            .build()
+            .build(),
     )
 }
 
@@ -1428,7 +1389,9 @@ fn icon_grid(cells: Vec<View>, cols: usize) -> View {
 /// All icons — widget chrome and actions (light theme).
 pub fn icons_chrome_and_actions() -> View {
     let theme = ThemeContext::current_theme();
-    let icons = theme.widget_icons().expect("Widget icons must be loaded for icon golden tests");
+    let icons = theme
+        .widget_icons()
+        .expect("Widget icons must be loaded for icon golden tests");
     let c = theme.colors().text;
 
     let chrome = vec![
@@ -1470,7 +1433,9 @@ pub fn icons_chrome_and_actions() -> View {
 /// Navigation, status, and view icons (light theme).
 pub fn icons_nav_status_view() -> View {
     let theme = ThemeContext::current_theme();
-    let icons = theme.widget_icons().expect("Widget icons must be loaded for icon golden tests");
+    let icons = theme
+        .widget_icons()
+        .expect("Widget icons must be loaded for icon golden tests");
     let c = theme.colors().text;
 
     let nav = vec![
@@ -1518,7 +1483,9 @@ pub fn icons_nav_status_view() -> View {
 /// File, media, and text formatting icons (light theme).
 pub fn icons_file_media_text() -> View {
     let theme = ThemeContext::current_theme();
-    let icons = theme.widget_icons().expect("Widget icons must be loaded for icon golden tests");
+    let icons = theme
+        .widget_icons()
+        .expect("Widget icons must be loaded for icon golden tests");
     let c = theme.colors().text;
 
     let file = vec![
@@ -1562,7 +1529,9 @@ pub fn icons_file_media_text() -> View {
 /// Miscellaneous icons (light theme).
 pub fn icons_misc() -> View {
     let theme = ThemeContext::current_theme();
-    let icons = theme.widget_icons().expect("Widget icons must be loaded for icon golden tests");
+    let icons = theme
+        .widget_icons()
+        .expect("Widget icons must be loaded for icon golden tests");
     let c = theme.colors().text;
 
     let misc = vec![
@@ -1579,13 +1548,10 @@ pub fn icons_misc() -> View {
         icon_cell(icons.pin, "pin", c),
     ];
 
-    vstack([
-        section_header("Miscellaneous", c),
-        icon_grid(misc, 6),
-    ])
-    .gap(2.0)
-    .padding(20.0)
-    .build()
+    vstack([section_header("Miscellaneous", c), icon_grid(misc, 6)])
+        .gap(2.0)
+        .padding(20.0)
+        .build()
 }
 
 /// All icons in dark theme variant (chrome + actions subset for visual check).
@@ -1598,7 +1564,9 @@ pub fn icons_dark() -> View {
 
     // Get icons from current context (they're theme-independent textures)
     let theme = ThemeContext::current_theme();
-    let icons = theme.widget_icons().expect("Widget icons must be loaded for icon golden tests");
+    let icons = theme
+        .widget_icons()
+        .expect("Widget icons must be loaded for icon golden tests");
 
     let sample = vec![
         icon_cell(icons.search, "search", c),
@@ -1627,14 +1595,11 @@ pub fn icons_dark() -> View {
         icon_cell(icons.pin, "pin", c),
     ];
 
-    vstack([
-        section_header("Icons (Dark)", c),
-        icon_grid(sample, 6),
-    ])
-    .gap(2.0)
-    .padding(20.0)
-    .build()
-    .with_style(|s| s.background(bg))
+    vstack([section_header("Icons (Dark)", c), icon_grid(sample, 6)])
+        .gap(2.0)
+        .padding(20.0)
+        .build()
+        .with_style(|s| s.background(bg))
 }
 
 // =============================================================================
@@ -1658,14 +1623,12 @@ pub fn text_input_with_icons() -> View {
             .leading_icon(IconSource::Texture(icons.search))
             .placeholder("Search...")
             .build(),
-
         // Password field with trailing eye icon
         label("Password field").font_size(11.0).build(),
         text_input(&password_state)
             .key("password")
             .trailing_icon(IconSource::Texture(icons.eye))
             .build(),
-
         // Both icons — search with clear button
         label("Search with clear").font_size(11.0).build(),
         text_input(&empty_state)
@@ -1687,15 +1650,20 @@ pub fn dialog_with_icons() -> View {
     let icons = theme.widget_icons().expect("Widget icons must be loaded");
 
     vstack([
-        confirm_dialog("Delete Project?", "This action cannot be undone. All files will be permanently removed.")
-            .icon(IconSource::Texture(icons.warning))
-            .danger(true)
-            .confirm_label("Delete")
-            .build(),
-
-        alert_dialog("Settings Saved", "Your preferences have been updated successfully.")
-            .icon(IconSource::Texture(icons.info))
-            .build(),
+        confirm_dialog(
+            "Delete Project?",
+            "This action cannot be undone. All files will be permanently removed.",
+        )
+        .icon(IconSource::Texture(icons.warning))
+        .danger(true)
+        .confirm_label("Delete")
+        .build(),
+        alert_dialog(
+            "Settings Saved",
+            "Your preferences have been updated successfully.",
+        )
+        .icon(IconSource::Texture(icons.info))
+        .build(),
     ])
     .gap(16.0)
     .padding(20.0)
@@ -1714,7 +1682,7 @@ pub fn tabs_with_icons() -> View {
                 Some(IconSource::Texture(icons.settings)),
                 Some(IconSource::Texture(icons.user)),
             ])
-            .build()
+            .build(),
     )
 }
 
@@ -1768,11 +1736,7 @@ pub fn drag_sources() -> View {
     })
     .collect();
 
-    hstack(cards)
-        .gap(12.0)
-        .center()
-        .padding(24.0)
-        .build()
+    hstack(cards).gap(12.0).center().padding(24.0).build()
 }
 
 /// Drop zones — three empty slots with themed highlight styling.
@@ -1792,17 +1756,11 @@ pub fn drop_zones() -> View {
                         .corner_radius(8.0)
                         .border(1.0, Color::hex(0xE2E8F0)),
                 );
-            drop_zone(slot)
-                .accepts::<String>()
-                .build()
+            drop_zone(slot).accepts::<String>().build()
         })
         .collect();
 
-    hstack(slots)
-        .gap(12.0)
-        .center()
-        .padding(24.0)
-        .build()
+    hstack(slots).gap(12.0).center().padding(24.0).build()
 }
 
 /// Combined drag sources and drop zones in a vertical layout.
@@ -1844,9 +1802,7 @@ pub fn drag_and_drop_full() -> View {
                         .corner_radius(6.0)
                         .border(1.0, Color::hex(0xD1D5DB)),
                 );
-            drop_zone(slot)
-                .accepts::<String>()
-                .build()
+            drop_zone(slot).accepts::<String>().build()
         })
         .collect();
 
@@ -1878,9 +1834,7 @@ pub fn drag_dark() -> View {
                 .corner_radius(8.0)
                 .shadow(4.0, Color::BLACK.with_alpha(0.4), [0.0, 2.0]),
         );
-    let source = draggable(card, DragData::new("item"))
-        .dark()
-        .build();
+    let source = draggable(card, DragData::new("item")).dark().build();
 
     let slot = View::new()
         .text("Drop here")
@@ -1895,10 +1849,7 @@ pub fn drag_dark() -> View {
                 .corner_radius(8.0)
                 .border(1.0, Color::hex(0x334155)),
         );
-    let target = drop_zone(slot)
-        .accepts::<&str>()
-        .dark()
-        .build();
+    let target = drop_zone(slot).accepts::<&str>().dark().build();
 
     View::new()
         .style(
@@ -1913,7 +1864,7 @@ pub fn drag_dark() -> View {
                 .gap(24.0)
                 .center()
                 .padding(32.0)
-                .build()
+                .build(),
         )
 }
 
@@ -1923,14 +1874,20 @@ pub fn drag_dark() -> View {
 
 /// Row of shortcut labels.
 pub fn shortcut_labels() -> View {
-    use lumina::{Shortcut, Modifier, Key};
+    use lumina::{Key, Modifier, Shortcut};
     center_in_frame(
         hstack([
             shortcut_label(&Shortcut::save()).build(),
             shortcut_label(&Shortcut::redo()).build(),
-            shortcut_label(&Shortcut::with_modifiers([Modifier::Primary, Modifier::Alt], Key::T)).build(),
+            shortcut_label(&Shortcut::with_modifiers(
+                [Modifier::Primary, Modifier::Alt],
+                Key::T,
+            ))
+            .build(),
             shortcut_label(&Shortcut::key_only(Key::F5)).build(),
-        ]).gap(16.0).build()
+        ])
+        .gap(16.0)
+        .build(),
     )
 }
 
@@ -1946,9 +1903,7 @@ pub fn shortcut_overlay_panel() -> View {
     registry.register(Shortcut::redo(), "Redo".into());
     registry.register(Shortcut::find(), "Find".into());
 
-    center_in_frame(
-        shortcut_overlay(&registry).build()
-    )
+    center_in_frame(shortcut_overlay(&registry).build())
 }
 
 // =============================================================================
@@ -2038,50 +1993,70 @@ pub fn tooltip_dark() -> View {
     use lumina_ui::theme::ObsidianTheme;
     let dark = ObsidianTheme::new();
     ThemeContext::set_current(ThemeContext::new(
-        lumina_ui::theme::FrostedTheme::new(), dark.clone(),
+        lumina_ui::theme::FrostedTheme::new(),
+        dark.clone(),
     ));
 
     let content = build_tooltip_content(&dark, "Delete permanently");
 
     View::new()
-        .style(Style::new()
-            .width_percent(100.0)
-            .height_percent(100.0)
-            .background(Color::hex(0x121214))
-            .center()
-            .padding(32.0))
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::hex(0x121214))
+                .center()
+                .padding(32.0),
+        )
         .child(content)
 }
 
 /// Wraps a tooltip in a gray background so the white callout shape is visible.
 fn tooltip_on_gray(tooltip: View) -> View {
     View::new()
-        .style(Style::new()
-            .width_percent(100.0)
-            .height_percent(100.0)
-            .background(Color::hex(0xD0D0D4))
-            .center()
-            .padding(24.0))
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::hex(0xD0D0D4))
+                .center()
+                .padding(24.0),
+        )
         .child(tooltip)
 }
 
 /// Tooltip with callout arrow on bottom edge (tooltip above anchor).
 pub fn tooltip_with_arrow_down() -> View {
     let theme = ThemeContext::current_theme();
-    tooltip_on_gray(build_tooltip_callout(&*theme, "Tooltip with arrow", lumina::Edge::Bottom, 0.5))
+    tooltip_on_gray(build_tooltip_callout(
+        &*theme,
+        "Tooltip with arrow",
+        lumina::Edge::Bottom,
+        0.5,
+    ))
 }
 
 /// Tooltip with callout arrow on top edge (tooltip below anchor).
 pub fn tooltip_with_arrow_up() -> View {
     let theme = ThemeContext::current_theme();
-    tooltip_on_gray(build_tooltip_callout(&*theme, "Below the trigger", lumina::Edge::Top, 0.5))
+    tooltip_on_gray(build_tooltip_callout(
+        &*theme,
+        "Below the trigger",
+        lumina::Edge::Top,
+        0.5,
+    ))
 }
 
 /// Tooltip with offset arrow — simulates tooltip clamped to viewport edge
 /// where the arrow shifts left to still point at the trigger.
 pub fn tooltip_arrow_offset() -> View {
     let theme = ThemeContext::current_theme();
-    tooltip_on_gray(build_tooltip_callout(&*theme, "Arrow shifted left", lumina::Edge::Bottom, 0.2))
+    tooltip_on_gray(build_tooltip_callout(
+        &*theme,
+        "Arrow shifted left",
+        lumina::Edge::Bottom,
+        0.2,
+    ))
 }
 
 // =============================================================================
@@ -2097,10 +2072,7 @@ pub fn popover_panel_themed() -> View {
     let colors = theme.colors();
 
     let content = vstack([
-        label("Popover")
-            .font_size(13.0)
-            .color(colors.text)
-            .build(),
+        label("Popover").font_size(13.0).color(colors.text).build(),
         View::new().style(
             Style::new()
                 .width(140.0)
@@ -2118,7 +2090,7 @@ pub fn popover_panel_themed() -> View {
 /// Closed color swatches: opaque, translucent (checkerboard shows through),
 /// and disabled. Locks the color well's resting look.
 pub fn color_swatch_row() -> View {
-    use lumina_ui::widgets::{color_swatch, ColorSwatchState};
+    use lumina_ui::widgets::{ColorSwatchState, color_swatch};
 
     let opaque = ColorSwatchState::new(Color::srgba(0.86, 0.28, 0.22, 1.0));
     let translucent = ColorSwatchState::new(Color::srgba(0.20, 0.45, 0.90, 0.45));
@@ -2128,7 +2100,10 @@ pub fn color_swatch_row() -> View {
         hstack([
             color_swatch(&opaque).label("Opaque").build(),
             color_swatch(&translucent).label("Translucent").build(),
-            color_swatch(&disabled).label("Disabled").disabled(true).build(),
+            color_swatch(&disabled)
+                .label("Disabled")
+                .disabled(true)
+                .build(),
         ])
         .gap(12.0)
         .build(),
@@ -2187,7 +2162,8 @@ pub fn toolbar_basic() -> View {
         ToolbarItem::icon_disabled(IconSource::Texture(icons.paste), "Paste"),
         ToolbarItem::Spacer,
         ToolbarItem::icon(IconSource::Texture(icons.settings), "Settings", || {}),
-    ]).build()
+    ])
+    .build()
 }
 
 // =============================================================================
@@ -2196,17 +2172,17 @@ pub fn toolbar_basic() -> View {
 
 /// Breadcrumb with several path segments.
 pub fn breadcrumb_basic() -> View {
-    center_in_frame(
-        breadcrumb(&["Home", "Documents", "Projects", "lumina-ui"]).build()
-    )
+    center_in_frame(breadcrumb(&["Home", "Documents", "Projects", "lumina-ui"]).build())
 }
 
 /// Breadcrumb with truncation (long path collapsed to first + … + tail).
 pub fn breadcrumb_truncated() -> View {
     center_in_frame(
-        breadcrumb(&["Root", "Category", "Section", "Group", "Item A", "Item B", "Detail"])
-            .truncate(4)
-            .build()
+        breadcrumb(&[
+            "Root", "Category", "Section", "Group", "Item A", "Item B", "Detail",
+        ])
+        .truncate(4)
+        .build(),
     )
 }
 
@@ -2240,7 +2216,9 @@ pub fn badge_variants() -> View {
             badge("NEW").variant(BadgeVariant::Success).build(),
             badge("!").variant(BadgeVariant::Warning).build(),
             badge("Error").variant(BadgeVariant::Error).build(),
-        ]).gap(8.0).build()
+        ])
+        .gap(8.0)
+        .build(),
     )
 }
 
@@ -2251,7 +2229,9 @@ pub fn chip_states() -> View {
             chip("Rust").build(),
             chip("Go").selected(true).build(),
             chip("Python").removable(|| {}).build(),
-        ]).gap(8.0).build()
+        ])
+        .gap(8.0)
+        .build(),
     )
 }
 
@@ -2261,28 +2241,48 @@ pub fn chip_states() -> View {
 
 /// Button variants in high contrast theme.
 pub fn hc_buttons() -> View {
-    use lumina_ui::theme::{HighContrastTheme, FrostedTheme};
+    use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
     let hc = HighContrastTheme::new();
     ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
     center_in_frame(
         vstack([
             hstack([
-                button("Primary").variant(ButtonVariant::Primary).theme(&hc).build(),
-                button("Secondary").variant(ButtonVariant::Secondary).theme(&hc).build(),
-                button("Ghost").variant(ButtonVariant::Ghost).theme(&hc).build(),
-                button("Danger").variant(ButtonVariant::Danger).theme(&hc).build(),
-            ]).gap(8.0).build(),
-            hstack([
-                button("Disabled").variant(ButtonVariant::Primary).disabled(true).theme(&hc).build(),
-            ]).gap(8.0).build(),
-        ]).gap(12.0).build()
+                button("Primary")
+                    .variant(ButtonVariant::Primary)
+                    .theme(&hc)
+                    .build(),
+                button("Secondary")
+                    .variant(ButtonVariant::Secondary)
+                    .theme(&hc)
+                    .build(),
+                button("Ghost")
+                    .variant(ButtonVariant::Ghost)
+                    .theme(&hc)
+                    .build(),
+                button("Danger")
+                    .variant(ButtonVariant::Danger)
+                    .theme(&hc)
+                    .build(),
+            ])
+            .gap(8.0)
+            .build(),
+            hstack([button("Disabled")
+                .variant(ButtonVariant::Primary)
+                .disabled(true)
+                .theme(&hc)
+                .build()])
+            .gap(8.0)
+            .build(),
+        ])
+        .gap(12.0)
+        .build(),
     )
 }
 
 /// Form controls in high contrast theme: checkbox, toggle, radio.
 pub fn hc_form_controls() -> View {
-    use lumina_ui::theme::{HighContrastTheme, FrostedTheme};
-    use lumina_ui::widgets::{checkbox, toggle, radio_group};
+    use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
+    use lumina_ui::widgets::{checkbox, radio_group, toggle};
     let hc = HighContrastTheme::new();
     ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
     let on = Signal::new(true);
@@ -2293,20 +2293,28 @@ pub fn hc_form_controls() -> View {
             hstack([
                 checkbox(true, "Checked").theme(&hc).build(),
                 checkbox(false, "Unchecked").theme(&hc).build(),
-            ]).gap(16.0).build(),
+            ])
+            .gap(16.0)
+            .build(),
             hstack([
                 toggle(&on, "On").theme(&hc).build(),
                 toggle(&off, "Off").theme(&hc).build(),
-            ]).gap(16.0).build(),
+            ])
+            .gap(16.0)
+            .build(),
             radio_group(&["Option A", "Option B", "Option C"], &selected)
-                .theme(&hc).horizontal().build(),
-        ]).gap(16.0).build()
+                .theme(&hc)
+                .horizontal()
+                .build(),
+        ])
+        .gap(16.0)
+        .build(),
     )
 }
 
 /// Text input and slider in high contrast theme.
 pub fn hc_inputs() -> View {
-    use lumina_ui::theme::{HighContrastTheme, FrostedTheme};
+    use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
     use lumina_ui::widgets::slider;
     let hc = HighContrastTheme::new();
     ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
@@ -2314,46 +2322,51 @@ pub fn hc_inputs() -> View {
     let slider_val = Signal::new(0.6f32);
     center_in_frame(
         vstack([
-            text_input(&text_state).theme(&hc).placeholder("Type here...").build(),
+            text_input(&text_state)
+                .theme(&hc)
+                .placeholder("Type here...")
+                .build(),
             slider(&slider_val).theme(&hc).build(),
-        ]).gap(16.0).build()
+        ])
+        .gap(16.0)
+        .build(),
     )
 }
 
 /// Tabs and progress in high contrast theme.
 pub fn hc_tabs_progress() -> View {
-    use lumina_ui::theme::{HighContrastTheme, FrostedTheme};
+    use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
     use lumina_ui::widgets::{progress_bar, spinner};
     let hc = HighContrastTheme::new();
     ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
     center_in_frame(
         vstack([
-            tabs_static(&["General", "Appearance", "Advanced"], 0).theme(&hc).build(),
+            tabs_static(&["General", "Appearance", "Advanced"], 0)
+                .theme(&hc)
+                .build(),
             progress_bar(0.65).theme(&hc).build(),
             spinner().theme(&hc).build(),
-        ]).gap(16.0).build()
+        ])
+        .gap(16.0)
+        .build(),
     )
 }
 
 /// Panel with content in high contrast theme.
 pub fn hc_panel() -> View {
-    use lumina_ui::theme::{HighContrastTheme, FrostedTheme};
+    use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
     use lumina_ui::widgets::panel;
     let hc = HighContrastTheme::new();
     ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
-    center_in_frame(
-        panel()
-            .theme(&hc)
-            .build(vec![
-                label("High Contrast Panel").build(),
-                label("2px borders, no shadows, no blur.").build(),
-            ])
-    )
+    center_in_frame(panel().theme(&hc).build(vec![
+        label("High Contrast Panel").build(),
+        label("2px borders, no shadows, no blur.").build(),
+    ]))
 }
 
 /// Menu in high contrast theme.
 pub fn hc_menu() -> View {
-    use lumina_ui::theme::{HighContrastTheme, FrostedTheme};
+    use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
     let hc = HighContrastTheme::new();
     ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
     center_in_frame(
@@ -2366,13 +2379,13 @@ pub fn hc_menu() -> View {
             menu_item("Notes.md").into(),
         ])
         .theme(&hc)
-        .build()
+        .build(),
     )
 }
 
 /// Dialog in high contrast theme.
 pub fn hc_dialog() -> View {
-    use lumina_ui::theme::{HighContrastTheme, FrostedTheme};
+    use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
     let hc = HighContrastTheme::new();
     ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
     View::new()
@@ -2389,7 +2402,7 @@ pub fn hc_dialog() -> View {
                 .theme(&hc)
                 .danger(true)
                 .confirm_label("Delete")
-                .build()
+                .build(),
         )
 }
 
@@ -2589,9 +2602,7 @@ fn navigation_scene() -> View {
 
             let body = vstack([
                 label("Detail content for this screen.").build(),
-                button("Filters")
-                    .variant(ButtonVariant::Secondary)
-                    .build(),
+                button("Filters").variant(ButtonVariant::Secondary).build(),
             ])
             .gap(spacing.md)
             .build();
@@ -2607,10 +2618,7 @@ fn navigation_scene() -> View {
 }
 
 fn center_in_frame(view: View) -> View {
-    vstack([view])
-        .center()
-        .padding(32.0)
-        .build()
+    vstack([view]).center().padding(32.0).build()
 }
 
 // =============================================================================
@@ -2621,16 +2629,28 @@ fn center_in_frame(view: View) -> View {
 /// rest / hovered / pressed / focused, over the theme's window gray — the
 /// translucent gel body composites against it like the reference.
 pub fn aqua_buttons() -> View {
-    use lumina_ui::theme::{aqua_palette, AquaTheme};
+    use lumina_ui::theme::{AquaTheme, aqua_palette};
     let aqua = AquaTheme::new();
     ThemeContext::set_current(ThemeContext::new(aqua.clone(), AquaTheme::graphite()));
 
     let row = |variant: ButtonVariant| {
         hstack([
             button("Save").variant(variant).theme(&aqua).build(),
-            button("Save").variant(variant).hovered(true).theme(&aqua).build(),
-            button("Save").variant(variant).pressed(true).theme(&aqua).build(),
-            button("Save").variant(variant).focused(true).theme(&aqua).build(),
+            button("Save")
+                .variant(variant)
+                .hovered(true)
+                .theme(&aqua)
+                .build(),
+            button("Save")
+                .variant(variant)
+                .pressed(true)
+                .theme(&aqua)
+                .build(),
+            button("Save")
+                .variant(variant)
+                .focused(true)
+                .theme(&aqua)
+                .build(),
         ])
         .gap(16.0)
         .build()
@@ -2646,8 +2666,14 @@ pub fn aqua_buttons() -> View {
                     .disabled(true)
                     .theme(&aqua)
                     .build(),
-                button("Ghost").variant(ButtonVariant::Ghost).theme(&aqua).build(),
-                button("Delete").variant(ButtonVariant::Danger).theme(&aqua).build(),
+                button("Ghost")
+                    .variant(ButtonVariant::Ghost)
+                    .theme(&aqua)
+                    .build(),
+                button("Delete")
+                    .variant(ButtonVariant::Danger)
+                    .theme(&aqua)
+                    .build(),
             ])
             .gap(16.0)
             .build(),
@@ -2663,7 +2689,7 @@ pub fn aqua_buttons() -> View {
 /// The pinstripe declares its 8px period in pixels, so it renders 4px bands
 /// at any canvas size.
 pub fn aqua_widgets() -> View {
-    use lumina_ui::theme::{aqua_palette, AquaTheme};
+    use lumina_ui::theme::{AquaTheme, aqua_palette};
     use lumina_ui::widgets::{progress_bar, slider, toggle};
     let aqua = AquaTheme::new();
     ThemeContext::set_current(ThemeContext::new(aqua.clone(), AquaTheme::graphite()));
@@ -2676,12 +2702,20 @@ pub fn aqua_widgets() -> View {
         vstack([
             hstack([
                 button("Save").theme(&aqua).build(),
-                button("Cancel").variant(ButtonVariant::Secondary).theme(&aqua).build(),
+                button("Cancel")
+                    .variant(ButtonVariant::Secondary)
+                    .theme(&aqua)
+                    .build(),
             ])
             .gap(16.0)
             .build(),
-            tabs_static(&["General", "Appearance", "Advanced"], 0).theme(&aqua).build(),
-            text_input(&text_state).theme(&aqua).placeholder("Type here...").build(),
+            tabs_static(&["General", "Appearance", "Advanced"], 0)
+                .theme(&aqua)
+                .build(),
+            text_input(&text_state)
+                .theme(&aqua)
+                .placeholder("Type here...")
+                .build(),
             hstack([
                 checkbox(true, "Checked").theme(&aqua).build(),
                 toggle(&on, "On").theme(&aqua).build(),
@@ -2695,22 +2729,24 @@ pub fn aqua_widgets() -> View {
         .build(),
     )
     .with_style(move |s| {
-        s.width_percent(100.0).height_percent(100.0).inline_gradient(
-            lumina::Gradient::linear(90.0)
-                .stop(aqua_palette::BACKGROUND, 0.0)
-                .stop(aqua_palette::BACKGROUND, 0.5)
-                .stop(Color::WHITE, 0.5)
-                .stop(Color::WHITE, 1.0)
-                .repeating()
-                .period_px(8.0)
-                .build(),
-        )
+        s.width_percent(100.0)
+            .height_percent(100.0)
+            .inline_gradient(
+                lumina::Gradient::linear(90.0)
+                    .stop(aqua_palette::BACKGROUND, 0.0)
+                    .stop(aqua_palette::BACKGROUND, 0.5)
+                    .stop(Color::WHITE, 0.5)
+                    .stop(Color::WHITE, 1.0)
+                    .repeating()
+                    .period_px(8.0)
+                    .build(),
+            )
     })
 }
 
 /// The Graphite appearance's primary gel, for the accent-family contrast.
 pub fn aqua_graphite_buttons() -> View {
-    use lumina_ui::theme::{aqua_palette, AquaTheme};
+    use lumina_ui::theme::{AquaTheme, aqua_palette};
     let graphite = AquaTheme::graphite();
     ThemeContext::set_current(ThemeContext::new(graphite.clone(), AquaTheme::new()));
 
@@ -2747,7 +2783,10 @@ pub fn glass_workshop_default() -> View {
 pub fn glass_workshop_rotated() -> View {
     use lumina_ui::example_scenes::glass_workshop;
     let state = glass_workshop::WorkshopState::default_scene();
-    workshop_top_lens(&state).transform.angle.set(45.0_f32.to_radians());
+    workshop_top_lens(&state)
+        .transform
+        .angle
+        .set(45.0_f32.to_radians());
     glass_workshop::scene_frame(&state)
 }
 

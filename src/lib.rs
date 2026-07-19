@@ -77,21 +77,18 @@
 
 // Animation utilities
 pub mod animation;
-pub use animation::{
-    Animated, AnimationGroup, GroupMode, Interpolate, Spring, Spring2D, Tween,
-};
+pub use animation::{Animated, AnimationGroup, GroupMode, Interpolate, Spring, Spring2D, Tween};
 
 // Theming system
 pub mod theme;
 pub use theme::{
-    aqua_palette, ember_palette, frosted_palette, glass_palette, high_contrast_palette,
-    obsidian_palette,
-    solstice_palette, system_font_family, tonal_surface, ButtonOrder, ControlPlacement,
-    ControlShape, Density, ElevationStyle, FocusIndicatorStyle, InteractionFeedback,
-    MotionProfile, ScrollOverscroll, SeparatorStyle, SpinnerStyle, DialogTheme, DragTheme,
-    ShadowLevel, ShadowPreset, TextFieldVariant, TypeScale, AquaTheme, EmberTheme,
-    FrostedTheme, GlassTheme, HighContrastTheme, ObsidianTheme, SolsticeTheme, ThemeContext,
-    ButtonSurface, HighlightAnchor, SurfaceHighlight, SurfaceLabel,
+    AquaTheme, ButtonOrder, ButtonSurface, ControlPlacement, ControlShape, Density, DialogTheme,
+    DragTheme, ElevationStyle, EmberTheme, FocusIndicatorStyle, FrostedTheme, GlassTheme,
+    HighContrastTheme, HighlightAnchor, InteractionFeedback, MotionProfile, ObsidianTheme,
+    ScrollOverscroll, SeparatorStyle, ShadowLevel, ShadowPreset, SolsticeTheme, SpinnerStyle,
+    SurfaceHighlight, SurfaceLabel, TextFieldVariant, ThemeContext, TypeScale, aqua_palette,
+    ember_palette, frosted_palette, glass_palette, high_contrast_palette, obsidian_palette,
+    solstice_palette, system_font_family, tonal_surface,
 };
 #[cfg(feature = "overlays")]
 pub use theme::{ContextMenuTheme, PopoverTheme};
@@ -111,13 +108,16 @@ pub use nav::{
 #[cfg(feature = "app-runner")]
 mod app;
 #[cfg(feature = "app-runner")]
-pub use app::{app, AppBuilder, AppContext, SetupContext};
+pub use app::{AppBuilder, AppContext, SetupContext, app};
 #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
 pub use app::{FileDropEvent, MainThreadSender};
 
 // Layout helpers
 pub mod layout;
-pub use layout::{vstack, hstack, zstack, responsive_grid, spacer, divider, label, section, field, VStack, HStack, ZStack, ResponsiveGrid, Spacer, Divider, Label as LabelView, Viewport};
+pub use layout::{
+    Divider, HStack, Label as LabelView, ResponsiveGrid, Spacer, VStack, Viewport, ZStack, divider,
+    field, hstack, label, responsive_grid, section, spacer, vstack, zstack,
+};
 
 // Built-in SVG icons for widget chrome
 pub mod icons;
@@ -125,62 +125,64 @@ pub use icons::WidgetIcons;
 
 // Widget implementations
 pub mod widgets;
-pub use widgets::{button, Button, ButtonTextInfo, ButtonVariant};
-pub use widgets::{icon, icon_button, EmbeddedIconSet, Icon, IconButton, IconSet, IconSource};
-pub use widgets::{image, Image};
-pub use widgets::{checkbox, Checkbox};
-pub use widgets::{color_picker, ColorPicker, Hsl, Hsv};
-pub use widgets::{panel, Panel};
-pub use widgets::{rich_label, RichLabel};
-pub use widgets::{menu, menu_item, menu_section, menu_separator, Menu, MenuBarItem, MenuEntry, MenuItem};
-#[cfg(feature = "overlays")]
-pub use widgets::{menu_bar, menu_bar_item, ContextMenu, MenuBar, MenuBarDirection};
-pub use widgets::{select, select_items, select_option, Select, SelectOption};
-pub use widgets::{slider, Slider};
-pub use widgets::{split_view, SplitDirection, SplitView};
-pub use widgets::{table, SortDirection, Table, TableColumn};
-pub use widgets::{tabs, Tabs};
-pub use widgets::{text_input, TextFieldState, TextInput};
-pub use widgets::{text_area, TextArea};
-pub use widgets::{toggle, toggle_knob_key, Toggle};
-pub use widgets::{number_input, NumberInput, NumberInputState};
-pub use widgets::{progress_bar, spinner, ProgressBar, Spinner};
-pub use widgets::{radio_button, radio_group, RadioButton, RadioGroup};
-pub use widgets::{toast, Toast, ToastVariant};
-#[cfg(feature = "toast")]
-pub use widgets::{ToastHost, ToastId, ToastPosition, MAX_VISIBLE_TOASTS};
-pub use widgets::{confirm_dialog, alert_dialog, input_dialog, Dialog};
-pub use widgets::{badge, chip, Badge, BadgeVariant, Chip};
-pub use widgets::{breadcrumb, Breadcrumb};
-pub use widgets::{shortcut_label, shortcut_overlay, ShortcutLabel, ShortcutOverlay};
-pub use widgets::{status_bar, StatusBar};
-pub use widgets::{toolbar, Toolbar, ToolbarItem};
-pub use widgets::{draggable, drop_zone, drag_preview, Draggable, DropZone, DragPreview};
-pub use widgets::{tree_view, TreeNode, TreeView};
 pub use widgets::validation::{
     self, Email, MaxLength, MinLength, Pattern, Required, ValidationResult, ValidationRule,
 };
+pub use widgets::{Badge, BadgeVariant, Chip, badge, chip};
+pub use widgets::{Breadcrumb, breadcrumb};
+pub use widgets::{Button, ButtonTextInfo, ButtonVariant, button};
+pub use widgets::{Checkbox, checkbox};
+pub use widgets::{ColorPicker, Hsl, Hsv, color_picker};
+#[cfg(feature = "overlays")]
+pub use widgets::{ContextMenu, MenuBar, MenuBarDirection, menu_bar, menu_bar_item};
 pub use widgets::{
-    list_view, scrollbar_view, ListItem, ListView, ScrollAxis, ScrollController, Scroller,
-    ScrollState, ScrollbarConfig, ScrollbarState, SelectionState, DECELERATION_FAST,
-    DECELERATION_NORMAL, DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY, INPUT_GRACE_PERIOD,
-    MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT, VELOCITY_THRESHOLD, VELOCITY_WINDOW,
+    DECELERATION_FAST, DECELERATION_NORMAL, DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY,
+    INPUT_GRACE_PERIOD, ListItem, ListView, MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT,
+    ScrollAxis, ScrollController, ScrollState, ScrollbarConfig, ScrollbarState, Scroller,
+    SelectionState, VELOCITY_THRESHOLD, VELOCITY_WINDOW, list_view, scrollbar_view,
 };
+pub use widgets::{Dialog, alert_dialog, confirm_dialog, input_dialog};
+pub use widgets::{DragPreview, Draggable, DropZone, drag_preview, draggable, drop_zone};
+pub use widgets::{EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, icon, icon_button};
+pub use widgets::{Image, image};
+#[cfg(feature = "toast")]
+pub use widgets::{MAX_VISIBLE_TOASTS, ToastHost, ToastId, ToastPosition};
 pub use widgets::{
-    apply_scroll_offset, apply_scroll_offset_2d, apply_scroll_offset_2d_current,
-    apply_scroll_offset_current, scroll_view, ScrollViewBuilder,
+    Menu, MenuBarItem, MenuEntry, MenuItem, menu, menu_item, menu_section, menu_separator,
 };
+pub use widgets::{NumberInput, NumberInputState, number_input};
+pub use widgets::{Panel, panel};
+pub use widgets::{ProgressBar, Spinner, progress_bar, spinner};
+pub use widgets::{RadioButton, RadioGroup, radio_button, radio_group};
+pub use widgets::{RichLabel, rich_label};
+pub use widgets::{
+    ScrollViewBuilder, apply_scroll_offset, apply_scroll_offset_2d, apply_scroll_offset_2d_current,
+    apply_scroll_offset_current, scroll_view,
+};
+pub use widgets::{Select, SelectOption, select, select_items, select_option};
+pub use widgets::{ShortcutLabel, ShortcutOverlay, shortcut_label, shortcut_overlay};
+pub use widgets::{Slider, slider};
+pub use widgets::{SortDirection, Table, TableColumn, table};
+pub use widgets::{SplitDirection, SplitView, split_view};
+pub use widgets::{StatusBar, status_bar};
+pub use widgets::{Tabs, tabs};
+pub use widgets::{TextArea, text_area};
+pub use widgets::{TextFieldState, TextInput, text_input};
+pub use widgets::{Toast, ToastVariant, toast};
+pub use widgets::{Toggle, toggle, toggle_knob_key};
+pub use widgets::{Toolbar, ToolbarItem, toolbar};
+pub use widgets::{TreeNode, TreeView, tree_view};
 
 // Overlay system (tooltips, dropdowns, modals)
 #[cfg(feature = "overlays")]
 pub mod overlay;
 #[cfg(feature = "overlays")]
 pub use overlay::{
-    popover_panel, Alignment, Backdrop, ContextMenuRegistration, Detent, DrawerEdge, Dropdown,
+    Alignment, Backdrop, ContextMenuRegistration, Detent, DrawerEdge, Dropdown,
     DropdownRegistration, FloatingRegistration, Modal, ModalBackdrop, OverlayLayer,
-    OverlayRegistration, OverlayResolver, Popover, PopoverRegistration, PopoverSurface,
-    PresentExt, Presentation, PresentationRegistration, Presented, StandardResolver, Tooltip,
-    TooltipContent, TooltipRegistration, UserDismissReason,
+    OverlayRegistration, OverlayResolver, Popover, PopoverRegistration, PopoverSurface, PresentExt,
+    Presentation, PresentationRegistration, Presented, StandardResolver, Tooltip, TooltipContent,
+    TooltipRegistration, UserDismissReason, popover_panel,
 };
 #[cfg(all(feature = "overlays", feature = "toast"))]
 pub use overlay::{ToastLayerExt, ToastStackRegistration};
@@ -188,10 +190,10 @@ pub use overlay::{ToastLayerExt, ToastStackRegistration};
 // Developer tools (visual inspector panel, performance profiler)
 #[cfg(any(feature = "inspector", feature = "profiler"))]
 pub mod tools;
-#[cfg(feature = "inspector")]
-pub use tools::{DockSide, InspectorPanel, PropertyEdit, ElementInfo};
 #[cfg(feature = "profiler")]
 pub use tools::ProfilerPanel;
+#[cfg(feature = "inspector")]
+pub use tools::{DockSide, ElementInfo, InspectorPanel, PropertyEdit};
 #[cfg(all(feature = "profiler", feature = "golden-tests"))]
 pub use tools::{FrameDetail, ProfileSnapshot, TimelineBar};
 
@@ -203,8 +205,8 @@ pub mod example_scenes;
 // Ambient Timer
 // ============================================================================
 
-use std::cell::{Cell, OnceCell, RefCell};
 use lumina::TimerHandle;
+use std::cell::{Cell, OnceCell, RefCell};
 
 thread_local! {
     static AMBIENT_TIMER: RefCell<Option<TimerHandle>> = const { RefCell::new(None) };
@@ -279,8 +281,8 @@ pub fn reduce_motion() -> bool {
 // Ambient Text Hit-Test Cache
 // ---------------------------------------------------------------------------
 
-use std::collections::HashMap;
 use lumina::TextHitCache;
+use std::collections::HashMap;
 
 thread_local! {
     static TEXT_HIT_CACHE: RefCell<Option<HashMap<String, TextHitCache>>> = const { RefCell::new(None) };
@@ -497,97 +499,232 @@ pub mod prelude {
     //! ```
 
     pub use crate::{
+        // Animation
+        Animated,
+        AnimationGroup,
+        Badge,
+        BadgeVariant,
+        Breadcrumb,
+        Button,
+        ButtonVariant,
+        Checkbox,
+        Chip,
+        ColorPicker,
+        Dialog,
+        Divider,
+        DragPreview,
+        Draggable,
+        DropZone,
+        Email,
+        EmbeddedIconSet,
+        // Navigation runtime
+        EntryScope,
+        FrostedTheme,
+        GlassTheme,
+        GroupMode,
+        HStack,
+        HighContrastTheme,
+        Hsl,
+        Hsv,
+        Icon,
+        IconButton,
+        IconSet,
+        IconSource,
+        Image,
+        Interpolate,
+        LabelView,
+        ListItem,
+        ListView,
+        MaxLength,
+        Menu,
+        MenuBarItem,
+        MenuEntry,
+        MenuItem,
+        MinLength,
+        NavEntry,
+        NavPath,
+        NavTransition,
+        NavTransitionSpec,
+        NavigationStack,
+        NumberInput,
+        NumberInputState,
+        ObsidianTheme,
+        Panel,
+        Pattern,
+        PopAttempt,
+        PopSource,
+        ProgressBar,
+        RadioButton,
+        RadioGroup,
+        Required,
+        RichLabel,
+        ScrollAxis,
+        ScrollController,
+        ScrollState,
+        ScrollViewBuilder,
+        ScrollbarConfig,
+        ScrollbarState,
+        Select,
+        SelectOption,
+        SelectionState,
+        ShortcutLabel,
+        ShortcutOverlay,
+        Slider,
+        SortDirection,
+        Spacer,
+        Spinner,
+        SplitDirection,
+        SplitView,
+        Spring,
+        Spring2D,
+        StatusBar,
+        Table,
+        TableColumn,
+        Tabs,
+        TextArea,
+        TextFieldState,
+        TextInput,
+        ThemeContext,
+        Toast,
+        ToastVariant,
+        Toggle,
+        Toolbar,
+        ToolbarItem,
+        TreeNode,
+        TreeView,
+        Tween,
+        VStack,
+        ValidationResult,
+        ValidationRule,
+        Viewport,
+        WidgetIcons,
+        ZStack,
+        alert_dialog,
+        badge,
+        breadcrumb,
+        // View-based widgets
+        button,
+        checkbox,
+        chip,
+        color_picker,
         // Component primitive
         component,
-        // Navigation runtime
-        EntryScope, NavEntry, NavPath, NavTransition, NavTransitionSpec, NavigationStack,
-        PopAttempt, PopSource,
-        // Animation
-        Animated, AnimationGroup, GroupMode, Interpolate, Spring, Spring2D, Tween,
+        confirm_dialog,
+        divider,
+        drag_preview,
+        draggable,
+        drop_zone,
         // Theming
-        frosted_palette, glass_palette, high_contrast_palette, obsidian_palette,
-        FrostedTheme, GlassTheme, HighContrastTheme, ObsidianTheme, ThemeContext,
-        // View-based widgets
-        button, Button, ButtonVariant,
-        icon, icon_button, EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, WidgetIcons,
-        image, Image,
-        checkbox, Checkbox,
-        color_picker, ColorPicker, Hsl, Hsv,
-        panel, Panel,
-        rich_label, RichLabel,
-        menu, menu_item, menu_section, menu_separator, Menu, MenuBarItem, MenuEntry, MenuItem,
-        select, select_items, select_option, Select, SelectOption,
-        slider, Slider,
-        split_view, SplitDirection, SplitView,
-        table, SortDirection, Table, TableColumn,
-        tabs, Tabs,
-        text_input, TextFieldState, TextInput,
-        text_area, TextArea,
-        toggle, toggle_knob_key, Toggle,
-        number_input, NumberInput, NumberInputState,
-        progress_bar, spinner, ProgressBar, Spinner,
-        radio_button, radio_group, RadioButton, RadioGroup,
-        toast, Toast, ToastVariant,
-        confirm_dialog, alert_dialog, input_dialog, Dialog,
-        badge, chip, Badge, BadgeVariant, Chip,
-        breadcrumb, Breadcrumb,
-        shortcut_label, shortcut_overlay, ShortcutLabel, ShortcutOverlay,
-        status_bar, StatusBar,
-        toolbar, Toolbar, ToolbarItem,
-        draggable, drop_zone, drag_preview, Draggable, DropZone, DragPreview,
-        tree_view, TreeNode, TreeView,
-        Required, MinLength, MaxLength, Email, Pattern, ValidationResult, ValidationRule,
-        list_view, ListItem, ListView, ScrollAxis, ScrollController, ScrollState, SelectionState,
-        scroll_view, ScrollViewBuilder, ScrollbarState, ScrollbarConfig,
-        // Layout helpers
-        vstack, hstack, zstack, spacer, divider, label,
-        VStack, HStack, ZStack, Spacer, Divider, LabelView,
+        frosted_palette,
+        glass_palette,
+        high_contrast_palette,
+        hstack,
+        icon,
+        icon_button,
+        image,
+        input_dialog,
+        label,
+        list_view,
+        menu,
+        menu_item,
+        menu_section,
+        menu_separator,
+        number_input,
+        obsidian_palette,
+        panel,
+        progress_bar,
+        radio_button,
+        radio_group,
+        rich_label,
+        scroll_view,
+        select,
+        select_items,
+        select_option,
+        shortcut_label,
+        shortcut_overlay,
+        slider,
+        spacer,
+        spinner,
+        split_view,
+        status_bar,
+        table,
+        tabs,
+        text_area,
+        text_input,
+        toast,
+        toggle,
+        toggle_knob_key,
+        toolbar,
+        tree_view,
         // Responsive
-        viewport, Viewport,
+        viewport,
+        // Layout helpers
+        vstack,
+        zstack,
     };
 
     // Overlay system
     #[cfg(feature = "overlays")]
     pub use crate::{
-        menu_bar, menu_bar_item, ContextMenu, ContextMenuTheme, MenuBar, MenuBarDirection,
-        Alignment, Backdrop, ContextMenuRegistration, Detent, DrawerEdge, Dropdown,
-        DropdownRegistration, FloatingRegistration, Modal, ModalBackdrop, OverlayLayer,
-        OverlayRegistration, OverlayResolver, PresentExt, Presentation, PresentationRegistration,
-        Presented, StandardResolver, Tooltip, TooltipContent, TooltipRegistration,
-        UserDismissReason,
+        Alignment, Backdrop, ContextMenu, ContextMenuRegistration, ContextMenuTheme, Detent,
+        DrawerEdge, Dropdown, DropdownRegistration, FloatingRegistration, MenuBar,
+        MenuBarDirection, Modal, ModalBackdrop, OverlayLayer, OverlayRegistration, OverlayResolver,
+        PresentExt, Presentation, PresentationRegistration, Presented, StandardResolver, Tooltip,
+        TooltipContent, TooltipRegistration, UserDismissReason, menu_bar, menu_bar_item,
     };
 
     // Toast host (system around the toast card)
-    #[cfg(feature = "toast")]
-    pub use crate::{ToastHost, ToastId, ToastPosition, MAX_VISIBLE_TOASTS};
     #[cfg(all(feature = "overlays", feature = "toast"))]
     pub use crate::ToastLayerExt;
+    #[cfg(feature = "toast")]
+    pub use crate::{MAX_VISIBLE_TOASTS, ToastHost, ToastId, ToastPosition};
 
     // Ambient timer
-    pub use crate::{set_timer, current_timer};
+    pub use crate::{current_timer, set_timer};
 
     // Ambient reduced-motion preference
-    pub use crate::{set_reduce_motion, reduce_motion};
+    pub use crate::{reduce_motion, set_reduce_motion};
 
     // Re-export commonly used lumina types
     pub use lumina::{
-        View, ViewTree, Style, Color, Signal, Effect, Computed,
-        Quad, EventResult, PointerEvent, KeyEvent, CursorStyle,
+        BlendSpace, // Compositing color space (see AppBuilder::blend_space)
+        Color,
+        Computed,
+        CursorStyle,
+        DragData,
+        DragState,
+        Effect,
+        EventResult,
+        Filter, // Box-shadow stacks & layer filters (ButtonSurface)
+        Key,
+        KeyEvent,
+        Modifier,
+        PointerEvent,
+        Quad,
+        Shadow,
+        Shortcut,
+        ShortcutRegistry, // Keyboard shortcuts
+        Signal,
+        Style,
+        StyleOverride, // Drag-and-drop
         TimerHandle,
-        Key, Modifier, Shortcut, ShortcutRegistry,  // Keyboard shortcuts
-        Transition,  // Animation timing presets
-        DragData, DragState, StyleOverride,  // Drag-and-drop
-        BlendSpace,  // Compositing color space (see AppBuilder::blend_space)
-        Shadow, Filter,  // Box-shadow stacks & layer filters (ButtonSurface)
+        Transition, // Animation timing presets
+        View,
+        ViewTree,
     };
 
     // Compositor bridge — Material system & renderer access
     pub use lumina::{
-        Material, QuadMaterial,
-        SurfaceEffect, LightingMode, DisplacementShape,
         BackdropConfig,
-        Gradient,  // Multi-stop gradient builder (Tier 3)
-        Renderer, Frame, RenderLayer,
+        DisplacementShape,
+        Frame,
+        Gradient, // Multi-stop gradient builder (Tier 3)
+        LightingMode,
+        Material,
+        QuadMaterial,
+        RenderLayer,
+        Renderer,
+        SurfaceEffect,
     };
 }
 

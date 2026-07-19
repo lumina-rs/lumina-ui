@@ -27,8 +27,8 @@
 
 mod golden;
 
-use golden::scenes;
 use golden::WidgetTestHarness;
+use golden::scenes;
 
 // =============================================================================
 // Test Dimensions
@@ -94,12 +94,12 @@ const MENU_BAR_VERTICAL_HEIGHT: u32 = 200;
 
 #[test]
 fn button_primary() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::button_primary();
-    let result = harness.render_and_compare("button_primary", view)
+    let result = harness
+        .render_and_compare("button_primary", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -113,12 +113,12 @@ fn button_primary() {
 
 #[test]
 fn button_secondary() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::button_secondary();
-    let result = harness.render_and_compare("button_secondary", view)
+    let result = harness
+        .render_and_compare("button_secondary", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -132,12 +132,12 @@ fn button_secondary() {
 
 #[test]
 fn button_ghost() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::button_ghost();
-    let result = harness.render_and_compare("button_ghost", view)
+    let result = harness
+        .render_and_compare("button_ghost", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -151,12 +151,12 @@ fn button_ghost() {
 
 #[test]
 fn button_danger() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::button_danger();
-    let result = harness.render_and_compare("button_danger", view)
+    let result = harness
+        .render_and_compare("button_danger", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -170,12 +170,12 @@ fn button_danger() {
 
 #[test]
 fn button_variants() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(LAYOUT_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(LAYOUT_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::button_variants();
-    let result = harness.render_and_compare("button_variants", view)
+    let result = harness
+        .render_and_compare("button_variants", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -189,12 +189,12 @@ fn button_variants() {
 
 #[test]
 fn button_states() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(LAYOUT_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(LAYOUT_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::button_states();
-    let result = harness.render_and_compare("button_states", view)
+    let result = harness
+        .render_and_compare("button_states", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -208,12 +208,12 @@ fn button_states() {
 
 #[test]
 fn button_focused() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::button_focused();
-    let result = harness.render_and_compare("button_focused", view)
+    let result = harness
+        .render_and_compare("button_focused", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -227,12 +227,12 @@ fn button_focused() {
 
 #[test]
 fn button_disabled() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(LAYOUT_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(LAYOUT_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::button_disabled();
-    let result = harness.render_and_compare("button_disabled", view)
+    let result = harness
+        .render_and_compare("button_disabled", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -246,12 +246,12 @@ fn button_disabled() {
 
 #[test]
 fn button_danger_focused() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::button_danger_focused();
-    let result = harness.render_and_compare("button_danger_focused", view)
+    let result = harness
+        .render_and_compare("button_danger_focused", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -269,12 +269,12 @@ fn button_danger_focused() {
 
 #[test]
 fn checkbox_checked() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::checkbox_checked();
-    let result = harness.render_and_compare("checkbox_checked", view)
+    let result = harness
+        .render_and_compare("checkbox_checked", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -288,12 +288,12 @@ fn checkbox_checked() {
 
 #[test]
 fn checkbox_unchecked() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::checkbox_unchecked();
-    let result = harness.render_and_compare("checkbox_unchecked", view)
+    let result = harness
+        .render_and_compare("checkbox_unchecked", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -307,12 +307,12 @@ fn checkbox_unchecked() {
 
 #[test]
 fn checkbox_states() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::checkbox_states();
-    let result = harness.render_and_compare("checkbox_states", view)
+    let result = harness
+        .render_and_compare("checkbox_states", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -326,12 +326,12 @@ fn checkbox_states() {
 
 #[test]
 fn checkbox_focused() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::checkbox_focused();
-    let result = harness.render_and_compare("checkbox_focused", view)
+    let result = harness
+        .render_and_compare("checkbox_focused", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -345,12 +345,12 @@ fn checkbox_focused() {
 
 #[test]
 fn checkbox_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::checkbox_dark();
-    let result = harness.render_and_compare("checkbox_dark", view)
+    let result = harness
+        .render_and_compare("checkbox_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -368,12 +368,12 @@ fn checkbox_dark() {
 
 #[test]
 fn toggle_on() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::toggle_on();
-    let result = harness.render_and_compare("toggle_on", view)
+    let result = harness
+        .render_and_compare("toggle_on", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -387,12 +387,12 @@ fn toggle_on() {
 
 #[test]
 fn toggle_off() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::toggle_off();
-    let result = harness.render_and_compare("toggle_off", view)
+    let result = harness
+        .render_and_compare("toggle_off", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -406,12 +406,12 @@ fn toggle_off() {
 
 #[test]
 fn toggle_states() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::toggle_states();
-    let result = harness.render_and_compare("toggle_states", view)
+    let result = harness
+        .render_and_compare("toggle_states", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -425,12 +425,12 @@ fn toggle_states() {
 
 #[test]
 fn toggle_focused() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::toggle_focused();
-    let result = harness.render_and_compare("toggle_focused", view)
+    let result = harness
+        .render_and_compare("toggle_focused", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -444,12 +444,12 @@ fn toggle_focused() {
 
 #[test]
 fn toggle_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::toggle_dark();
-    let result = harness.render_and_compare("toggle_dark", view)
+    let result = harness
+        .render_and_compare("toggle_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -467,12 +467,12 @@ fn toggle_dark() {
 
 #[test]
 fn layout_vstack() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WIDGET_WIDTH, LAYOUT_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, LAYOUT_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::layout_vstack();
-    let result = harness.render_and_compare("layout_vstack", view)
+    let result = harness
+        .render_and_compare("layout_vstack", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -486,12 +486,12 @@ fn layout_vstack() {
 
 #[test]
 fn layout_hstack_spacer() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(LAYOUT_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(LAYOUT_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::layout_hstack_spacer();
-    let result = harness.render_and_compare("layout_hstack_spacer", view)
+    let result = harness
+        .render_and_compare("layout_hstack_spacer", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -505,12 +505,12 @@ fn layout_hstack_spacer() {
 
 #[test]
 fn layout_responsive_grid() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(GRID_WIDTH, GRID_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(GRID_WIDTH, GRID_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::layout_responsive_grid();
-    let result = harness.render_and_compare("layout_responsive_grid", view)
+    let result = harness
+        .render_and_compare("layout_responsive_grid", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -524,12 +524,12 @@ fn layout_responsive_grid() {
 
 #[test]
 fn layout_form() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(LAYOUT_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(LAYOUT_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::layout_form();
-    let result = harness.render_and_compare("layout_form", view)
+    let result = harness
+        .render_and_compare("layout_form", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -547,12 +547,12 @@ fn layout_form() {
 
 #[test]
 fn list_basic() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(LIST_WIDTH, LIST_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(LIST_WIDTH, LIST_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::list_basic();
-    let result = harness.render_and_compare("list_basic", view)
+    let result = harness
+        .render_and_compare("list_basic", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -566,12 +566,12 @@ fn list_basic() {
 
 #[test]
 fn list_with_selection() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(LIST_WIDTH, LIST_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(LIST_WIDTH, LIST_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::list_with_selection();
-    let result = harness.render_and_compare("list_with_selection", view)
+    let result = harness
+        .render_and_compare("list_with_selection", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -585,12 +585,12 @@ fn list_with_selection() {
 
 #[test]
 fn list_striped() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(LIST_WIDTH, LIST_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(LIST_WIDTH, LIST_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::list_striped();
-    let result = harness.render_and_compare("list_striped", view)
+    let result = harness
+        .render_and_compare("list_striped", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -604,12 +604,12 @@ fn list_striped() {
 
 #[test]
 fn list_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(LIST_WIDTH, LIST_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(LIST_WIDTH, LIST_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::list_dark();
-    let result = harness.render_and_compare("list_dark", view)
+    let result = harness
+        .render_and_compare("list_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -627,12 +627,12 @@ fn list_dark() {
 
 #[test]
 fn tabs_basic() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TABS_WIDTH, TABS_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TABS_WIDTH, TABS_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::tabs_basic();
-    let result = harness.render_and_compare("tabs_basic", view)
+    let result = harness
+        .render_and_compare("tabs_basic", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -646,12 +646,12 @@ fn tabs_basic() {
 
 #[test]
 fn tabs_active_middle() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TABS_WIDTH, TABS_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TABS_WIDTH, TABS_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::tabs_active_middle();
-    let result = harness.render_and_compare("tabs_active_middle", view)
+    let result = harness
+        .render_and_compare("tabs_active_middle", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -665,12 +665,12 @@ fn tabs_active_middle() {
 
 #[test]
 fn tabs_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TABS_WIDTH, TABS_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TABS_WIDTH, TABS_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::tabs_dark();
-    let result = harness.render_and_compare("tabs_dark", view)
+    let result = harness
+        .render_and_compare("tabs_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -688,12 +688,12 @@ fn tabs_dark() {
 
 #[test]
 fn select_basic() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(SELECT_WIDTH, SELECT_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(SELECT_WIDTH, SELECT_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::select_basic();
-    let result = harness.render_and_compare("select_basic", view)
+    let result = harness
+        .render_and_compare("select_basic", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -707,12 +707,12 @@ fn select_basic() {
 
 #[test]
 fn select_placeholder() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(SELECT_WIDTH, SELECT_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(SELECT_WIDTH, SELECT_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::select_placeholder();
-    let result = harness.render_and_compare("select_placeholder", view)
+    let result = harness
+        .render_and_compare("select_placeholder", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -726,12 +726,12 @@ fn select_placeholder() {
 
 #[test]
 fn select_open() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(SELECT_WIDTH, SELECT_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(SELECT_WIDTH, SELECT_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::select_open();
-    let result = harness.render_and_compare("select_open", view)
+    let result = harness
+        .render_and_compare("select_open", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -749,12 +749,12 @@ fn select_open() {
 
 #[test]
 fn toast_variants() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TOAST_WIDTH, TOAST_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TOAST_WIDTH, TOAST_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::toast_variants();
-    let result = harness.render_and_compare("toast_variants", view)
+    let result = harness
+        .render_and_compare("toast_variants", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -768,12 +768,12 @@ fn toast_variants() {
 
 #[test]
 fn toast_with_action() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TOAST_WIDTH, WIDGET_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TOAST_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::toast_with_action();
-    let result = harness.render_and_compare("toast_with_action", view)
+    let result = harness
+        .render_and_compare("toast_with_action", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -791,12 +791,12 @@ fn toast_with_action() {
 
 #[test]
 fn tree_basic() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TREE_WIDTH, TREE_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TREE_WIDTH, TREE_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::tree_basic();
-    let result = harness.render_and_compare("tree_basic", view)
+    let result = harness
+        .render_and_compare("tree_basic", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -810,12 +810,12 @@ fn tree_basic() {
 
 #[test]
 fn tree_with_selection() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TREE_WIDTH, TREE_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TREE_WIDTH, TREE_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::tree_with_selection();
-    let result = harness.render_and_compare("tree_with_selection", view)
+    let result = harness
+        .render_and_compare("tree_with_selection", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -829,12 +829,12 @@ fn tree_with_selection() {
 
 #[test]
 fn tree_with_actions() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TREE_WIDTH, TREE_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TREE_WIDTH, TREE_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::tree_with_actions();
-    let result = harness.render_and_compare("tree_with_actions", view)
+    let result = harness
+        .render_and_compare("tree_with_actions", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -852,12 +852,12 @@ fn tree_with_actions() {
 
 #[test]
 fn color_picker_basic() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(PICKER_WIDTH, PICKER_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(PICKER_WIDTH, PICKER_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::color_picker_basic();
-    let result = harness.render_and_compare("color_picker_basic", view)
+    let result = harness
+        .render_and_compare("color_picker_basic", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -871,12 +871,12 @@ fn color_picker_basic() {
 
 #[test]
 fn color_picker_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(PICKER_WIDTH, PICKER_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(PICKER_WIDTH, PICKER_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::color_picker_dark();
-    let result = harness.render_and_compare("color_picker_dark", view)
+    let result = harness
+        .render_and_compare("color_picker_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -890,12 +890,15 @@ fn color_picker_dark() {
 
 #[test]
 fn color_picker_alpha() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(PICKER_ALPHA_WIDTH, PICKER_ALPHA_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(
+        PICKER_ALPHA_WIDTH,
+        PICKER_ALPHA_HEIGHT,
+    ))
+    .expect("Failed to create test harness");
 
     let view = scenes::color_picker_alpha();
-    let result = harness.render_and_compare("color_picker_alpha", view)
+    let result = harness
+        .render_and_compare("color_picker_alpha", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -909,12 +912,15 @@ fn color_picker_alpha() {
 
 #[test]
 fn color_picker_alpha_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(PICKER_ALPHA_WIDTH, PICKER_ALPHA_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(
+        PICKER_ALPHA_WIDTH,
+        PICKER_ALPHA_HEIGHT,
+    ))
+    .expect("Failed to create test harness");
 
     let view = scenes::color_picker_alpha_dark();
-    let result = harness.render_and_compare("color_picker_alpha_dark", view)
+    let result = harness
+        .render_and_compare("color_picker_alpha_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -932,12 +938,12 @@ fn color_picker_alpha_dark() {
 
 #[test]
 fn menu_basic() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(MENU_WIDTH, MENU_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(MENU_WIDTH, MENU_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::menu_basic();
-    let result = harness.render_and_compare("menu_basic", view)
+    let result = harness
+        .render_and_compare("menu_basic", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -951,12 +957,12 @@ fn menu_basic() {
 
 #[test]
 fn menu_full() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(MENU_WIDTH, MENU_FULL_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(MENU_WIDTH, MENU_FULL_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::menu_full();
-    let result = harness.render_and_compare("menu_full", view)
+    let result = harness
+        .render_and_compare("menu_full", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -970,12 +976,12 @@ fn menu_full() {
 
 #[test]
 fn menu_aqua() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(MENU_WIDTH, MENU_FULL_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(MENU_WIDTH, MENU_FULL_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::menu_aqua();
-    let result = harness.render_and_compare("menu_aqua", view)
+    let result = harness
+        .render_and_compare("menu_aqua", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -989,12 +995,12 @@ fn menu_aqua() {
 
 #[test]
 fn menu_with_submenus() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(MENU_WIDTH, MENU_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(MENU_WIDTH, MENU_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::menu_with_submenus();
-    let result = harness.render_and_compare("menu_with_submenus", view)
+    let result = harness
+        .render_and_compare("menu_with_submenus", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1008,12 +1014,12 @@ fn menu_with_submenus() {
 
 #[test]
 fn menu_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(MENU_WIDTH, MENU_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(MENU_WIDTH, MENU_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::menu_dark();
-    let result = harness.render_and_compare("menu_dark", view)
+    let result = harness
+        .render_and_compare("menu_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1031,12 +1037,12 @@ fn menu_dark() {
 
 #[test]
 fn menu_bar_basic() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(MENU_BAR_WIDTH, MENU_BAR_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(MENU_BAR_WIDTH, MENU_BAR_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::menu_bar_basic();
-    let result = harness.render_and_compare("menu_bar_basic", view)
+    let result = harness
+        .render_and_compare("menu_bar_basic", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1050,12 +1056,12 @@ fn menu_bar_basic() {
 
 #[test]
 fn menu_bar_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(MENU_BAR_WIDTH, MENU_BAR_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(MENU_BAR_WIDTH, MENU_BAR_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::menu_bar_dark();
-    let result = harness.render_and_compare("menu_bar_dark", view)
+    let result = harness
+        .render_and_compare("menu_bar_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1069,12 +1075,15 @@ fn menu_bar_dark() {
 
 #[test]
 fn menu_bar_vertical_icons() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(MENU_BAR_VERTICAL_WIDTH, MENU_BAR_VERTICAL_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(
+        MENU_BAR_VERTICAL_WIDTH,
+        MENU_BAR_VERTICAL_HEIGHT,
+    ))
+    .expect("Failed to create test harness");
 
     let view = scenes::menu_bar_vertical_icons();
-    let result = harness.render_and_compare("menu_bar_vertical_icons", view)
+    let result = harness
+        .render_and_compare("menu_bar_vertical_icons", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1088,12 +1097,15 @@ fn menu_bar_vertical_icons() {
 
 #[test]
 fn menu_bar_vertical_icons_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(MENU_BAR_VERTICAL_WIDTH, MENU_BAR_VERTICAL_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(
+        MENU_BAR_VERTICAL_WIDTH,
+        MENU_BAR_VERTICAL_HEIGHT,
+    ))
+    .expect("Failed to create test harness");
 
     let view = scenes::menu_bar_vertical_icons_dark();
-    let result = harness.render_and_compare("menu_bar_vertical_icons_dark", view)
+    let result = harness
+        .render_and_compare("menu_bar_vertical_icons_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1111,12 +1123,12 @@ fn menu_bar_vertical_icons_dark() {
 
 #[test]
 fn split_basic() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(SPLIT_WIDTH, SPLIT_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(SPLIT_WIDTH, SPLIT_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::split_basic();
-    let result = harness.render_and_compare("split_basic", view)
+    let result = harness
+        .render_and_compare("split_basic", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1130,12 +1142,12 @@ fn split_basic() {
 
 #[test]
 fn split_vertical() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(SPLIT_WIDTH, SPLIT_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(SPLIT_WIDTH, SPLIT_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::split_vertical();
-    let result = harness.render_and_compare("split_vertical", view)
+    let result = harness
+        .render_and_compare("split_vertical", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1149,12 +1161,12 @@ fn split_vertical() {
 
 #[test]
 fn split_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(SPLIT_WIDTH, SPLIT_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(SPLIT_WIDTH, SPLIT_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::split_dark();
-    let result = harness.render_and_compare("split_dark", view)
+    let result = harness
+        .render_and_compare("split_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1172,12 +1184,12 @@ fn split_dark() {
 
 #[test]
 fn table_basic() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TABLE_WIDTH, TABLE_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TABLE_WIDTH, TABLE_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::table_basic();
-    let result = harness.render_and_compare("table_basic", view)
+    let result = harness
+        .render_and_compare("table_basic", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1191,12 +1203,12 @@ fn table_basic() {
 
 #[test]
 fn table_with_selection() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TABLE_WIDTH, TABLE_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TABLE_WIDTH, TABLE_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::table_with_selection();
-    let result = harness.render_and_compare("table_with_selection", view)
+    let result = harness
+        .render_and_compare("table_with_selection", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1210,12 +1222,12 @@ fn table_with_selection() {
 
 #[test]
 fn table_sorted() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TABLE_WIDTH, TABLE_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TABLE_WIDTH, TABLE_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::table_sorted();
-    let result = harness.render_and_compare("table_sorted", view)
+    let result = harness
+        .render_and_compare("table_sorted", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1229,12 +1241,12 @@ fn table_sorted() {
 
 #[test]
 fn table_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TABLE_WIDTH, TABLE_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TABLE_WIDTH, TABLE_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::table_dark();
-    let result = harness.render_and_compare("table_dark", view)
+    let result = harness
+        .render_and_compare("table_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1256,12 +1268,12 @@ const NAV_HEIGHT: u32 = 320;
 
 #[test]
 fn navigation_screen() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(NAV_WIDTH, NAV_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(NAV_WIDTH, NAV_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::navigation_screen();
-    let result = harness.render_and_compare("navigation_screen", view)
+    let result = harness
+        .render_and_compare("navigation_screen", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1275,12 +1287,12 @@ fn navigation_screen() {
 
 #[test]
 fn navigation_screen_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(NAV_WIDTH, NAV_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(NAV_WIDTH, NAV_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::navigation_screen_dark();
-    let result = harness.render_and_compare("navigation_screen_dark", view)
+    let result = harness
+        .render_and_compare("navigation_screen_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1298,12 +1310,12 @@ const DIALOG_HEIGHT: u32 = 250;
 
 #[test]
 fn dialog_confirm() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(DIALOG_WIDTH, DIALOG_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(DIALOG_WIDTH, DIALOG_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::dialog_confirm();
-    let result = harness.render_and_compare("dialog_confirm", view)
+    let result = harness
+        .render_and_compare("dialog_confirm", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1317,12 +1329,12 @@ fn dialog_confirm() {
 
 #[test]
 fn dialog_confirm_danger() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(DIALOG_WIDTH, DIALOG_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(DIALOG_WIDTH, DIALOG_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::dialog_confirm_danger();
-    let result = harness.render_and_compare("dialog_confirm_danger", view)
+    let result = harness
+        .render_and_compare("dialog_confirm_danger", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1336,12 +1348,12 @@ fn dialog_confirm_danger() {
 
 #[test]
 fn dialog_alert() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(DIALOG_WIDTH, DIALOG_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(DIALOG_WIDTH, DIALOG_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::dialog_alert();
-    let result = harness.render_and_compare("dialog_alert", view)
+    let result = harness
+        .render_and_compare("dialog_alert", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1355,12 +1367,12 @@ fn dialog_alert() {
 
 #[test]
 fn dialog_input() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(DIALOG_WIDTH, DIALOG_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(DIALOG_WIDTH, DIALOG_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::dialog_input();
-    let result = harness.render_and_compare("dialog_input", view)
+    let result = harness
+        .render_and_compare("dialog_input", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1374,12 +1386,12 @@ fn dialog_input() {
 
 #[test]
 fn dialog_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(DIALOG_WIDTH, DIALOG_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(DIALOG_WIDTH, DIALOG_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::dialog_dark();
-    let result = harness.render_and_compare("dialog_dark", view)
+    let result = harness
+        .render_and_compare("dialog_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1400,12 +1412,12 @@ const ICON_SLOT_HEIGHT: u32 = 300;
 
 #[test]
 fn text_input_with_icons() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(ICON_SLOT_WIDTH, ICON_SLOT_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(ICON_SLOT_WIDTH, ICON_SLOT_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::text_input_with_icons();
-    let result = harness.render_and_compare("text_input_with_icons", view)
+    let result = harness
+        .render_and_compare("text_input_with_icons", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1419,12 +1431,12 @@ fn text_input_with_icons() {
 
 #[test]
 fn dialog_with_icons() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(550, 380)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(550, 380))
+        .expect("Failed to create test harness");
 
     let view = scenes::dialog_with_icons();
-    let result = harness.render_and_compare("dialog_with_icons", view)
+    let result = harness
+        .render_and_compare("dialog_with_icons", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1438,12 +1450,12 @@ fn dialog_with_icons() {
 
 #[test]
 fn tabs_with_icons() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(500, 150)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(500, 150))
+        .expect("Failed to create test harness");
 
     let view = scenes::tabs_with_icons();
-    let result = harness.render_and_compare("tabs_with_icons", view)
+    let result = harness
+        .render_and_compare("tabs_with_icons", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1457,12 +1469,12 @@ fn tabs_with_icons() {
 
 #[test]
 fn select_with_icon() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(ICON_SLOT_WIDTH, 200)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(ICON_SLOT_WIDTH, 200))
+        .expect("Failed to create test harness");
 
     let view = scenes::select_with_icon();
-    let result = harness.render_and_compare("select_with_icon", view)
+    let result = harness
+        .render_and_compare("select_with_icon", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1485,12 +1497,12 @@ const ICONS_SMALL_HEIGHT: u32 = 220;
 
 #[test]
 fn icons_chrome_and_actions() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(ICONS_WIDTH, ICONS_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(ICONS_WIDTH, ICONS_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::icons_chrome_and_actions();
-    let result = harness.render_and_compare("icons_chrome_and_actions", view)
+    let result = harness
+        .render_and_compare("icons_chrome_and_actions", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1504,12 +1516,12 @@ fn icons_chrome_and_actions() {
 
 #[test]
 fn icons_nav_status_view() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(ICONS_WIDTH, ICONS_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(ICONS_WIDTH, ICONS_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::icons_nav_status_view();
-    let result = harness.render_and_compare("icons_nav_status_view", view)
+    let result = harness
+        .render_and_compare("icons_nav_status_view", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1523,12 +1535,12 @@ fn icons_nav_status_view() {
 
 #[test]
 fn icons_file_media_text() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(ICONS_WIDTH, ICONS_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(ICONS_WIDTH, ICONS_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::icons_file_media_text();
-    let result = harness.render_and_compare("icons_file_media_text", view)
+    let result = harness
+        .render_and_compare("icons_file_media_text", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1542,12 +1554,12 @@ fn icons_file_media_text() {
 
 #[test]
 fn icons_misc() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(ICONS_WIDTH, ICONS_SMALL_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(ICONS_WIDTH, ICONS_SMALL_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::icons_misc();
-    let result = harness.render_and_compare("icons_misc", view)
+    let result = harness
+        .render_and_compare("icons_misc", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1561,12 +1573,12 @@ fn icons_misc() {
 
 #[test]
 fn icons_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(ICONS_WIDTH, ICONS_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(ICONS_WIDTH, ICONS_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::icons_dark();
-    let result = harness.render_and_compare("icons_dark", view)
+    let result = harness
+        .render_and_compare("icons_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1587,12 +1599,12 @@ const DRAG_HEIGHT: u32 = 200;
 
 #[test]
 fn drag_sources() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(DRAG_WIDTH, DRAG_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(DRAG_WIDTH, DRAG_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::drag_sources();
-    let result = harness.render_and_compare("drag_sources", view)
+    let result = harness
+        .render_and_compare("drag_sources", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1606,12 +1618,12 @@ fn drag_sources() {
 
 #[test]
 fn drop_zones() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(DRAG_WIDTH, DRAG_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(DRAG_WIDTH, DRAG_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::drop_zones();
-    let result = harness.render_and_compare("drop_zones", view)
+    let result = harness
+        .render_and_compare("drop_zones", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1625,12 +1637,12 @@ fn drop_zones() {
 
 #[test]
 fn drag_and_drop_full() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(DRAG_WIDTH, 250)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(DRAG_WIDTH, 250))
+        .expect("Failed to create test harness");
 
     let view = scenes::drag_and_drop_full();
-    let result = harness.render_and_compare("drag_and_drop_full", view)
+    let result = harness
+        .render_and_compare("drag_and_drop_full", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1644,12 +1656,12 @@ fn drag_and_drop_full() {
 
 #[test]
 fn drag_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(DRAG_WIDTH, DRAG_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(DRAG_WIDTH, DRAG_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::drag_dark();
-    let result = harness.render_and_compare("drag_dark", view)
+    let result = harness
+        .render_and_compare("drag_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1667,12 +1679,12 @@ fn drag_dark() {
 
 #[test]
 fn inspector_panel() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(INSPECTOR_WIDTH, INSPECTOR_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(INSPECTOR_WIDTH, INSPECTOR_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::inspector_panel();
-    let result = harness.render_and_compare("inspector_panel", view)
+    let result = harness
+        .render_and_compare("inspector_panel", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1686,12 +1698,12 @@ fn inspector_panel() {
 
 #[test]
 fn inspector_panel_light() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(INSPECTOR_WIDTH, INSPECTOR_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(INSPECTOR_WIDTH, INSPECTOR_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::inspector_panel_light();
-    let result = harness.render_and_compare("inspector_panel_light", view)
+    let result = harness
+        .render_and_compare("inspector_panel_light", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1705,12 +1717,15 @@ fn inspector_panel_light() {
 
 #[test]
 fn inspector_empty() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(INSPECTOR_WIDTH, INSPECTOR_NARROW_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(
+        INSPECTOR_WIDTH,
+        INSPECTOR_NARROW_HEIGHT,
+    ))
+    .expect("Failed to create test harness");
 
     let view = scenes::inspector_empty();
-    let result = harness.render_and_compare("inspector_empty", view)
+    let result = harness
+        .render_and_compare("inspector_empty", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1724,12 +1739,15 @@ fn inspector_empty() {
 
 #[test]
 fn inspector_style_tab() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(INSPECTOR_WIDTH, INSPECTOR_TAB_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(
+        INSPECTOR_WIDTH,
+        INSPECTOR_TAB_HEIGHT,
+    ))
+    .expect("Failed to create test harness");
 
     let view = scenes::inspector_style_tab();
-    let result = harness.render_and_compare("inspector_style_tab", view)
+    let result = harness
+        .render_and_compare("inspector_style_tab", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1743,12 +1761,15 @@ fn inspector_style_tab() {
 
 #[test]
 fn inspector_state_tab() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(INSPECTOR_WIDTH, INSPECTOR_TAB_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(
+        INSPECTOR_WIDTH,
+        INSPECTOR_TAB_HEIGHT,
+    ))
+    .expect("Failed to create test harness");
 
     let view = scenes::inspector_state_tab();
-    let result = harness.render_and_compare("inspector_state_tab", view)
+    let result = harness
+        .render_and_compare("inspector_state_tab", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1762,12 +1783,15 @@ fn inspector_state_tab() {
 
 #[test]
 fn inspector_search() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(INSPECTOR_WIDTH, INSPECTOR_TAB_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(
+        INSPECTOR_WIDTH,
+        INSPECTOR_TAB_HEIGHT,
+    ))
+    .expect("Failed to create test harness");
 
     let view = scenes::inspector_search();
-    let result = harness.render_and_compare("inspector_search", view)
+    let result = harness
+        .render_and_compare("inspector_search", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1793,12 +1817,12 @@ fn shortcut_labels() {
     // deterministic on any platform. Thread-local, so no cross-test leak.
     lumina::platform::set_mac_keyboard_conventions(Some(true));
 
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(SHORTCUT_WIDTH, SHORTCUT_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(SHORTCUT_WIDTH, SHORTCUT_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::shortcut_labels();
-    let result = harness.render_and_compare("shortcut_labels", view)
+    let result = harness
+        .render_and_compare("shortcut_labels", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1815,12 +1839,12 @@ fn shortcut_overlay_panel() {
     // See shortcut_labels: pin the convention the baselines use.
     lumina::platform::set_mac_keyboard_conventions(Some(true));
 
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(500, 400)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(500, 400))
+        .expect("Failed to create test harness");
 
     let view = scenes::shortcut_overlay_panel();
-    let result = harness.render_and_compare("shortcut_overlay_panel", view)
+    let result = harness
+        .render_and_compare("shortcut_overlay_panel", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1842,12 +1866,12 @@ const TOOLTIP_ARROW_HEIGHT: u32 = 100;
 
 #[test]
 fn tooltip_themed() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::tooltip_themed();
-    let result = harness.render_and_compare("tooltip_themed", view)
+    let result = harness
+        .render_and_compare("tooltip_themed", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1861,12 +1885,12 @@ fn tooltip_themed() {
 
 #[test]
 fn tooltip_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::tooltip_dark();
-    let result = harness.render_and_compare("tooltip_dark", view)
+    let result = harness
+        .render_and_compare("tooltip_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1880,12 +1904,13 @@ fn tooltip_dark() {
 
 #[test]
 fn tooltip_with_arrow_down() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_ARROW_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness =
+        pollster::block_on(WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_ARROW_HEIGHT))
+            .expect("Failed to create test harness");
 
     let view = scenes::tooltip_with_arrow_down();
-    let result = harness.render_and_compare("tooltip_with_arrow_down", view)
+    let result = harness
+        .render_and_compare("tooltip_with_arrow_down", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1899,12 +1924,13 @@ fn tooltip_with_arrow_down() {
 
 #[test]
 fn tooltip_with_arrow_up() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_ARROW_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness =
+        pollster::block_on(WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_ARROW_HEIGHT))
+            .expect("Failed to create test harness");
 
     let view = scenes::tooltip_with_arrow_up();
-    let result = harness.render_and_compare("tooltip_with_arrow_up", view)
+    let result = harness
+        .render_and_compare("tooltip_with_arrow_up", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1918,12 +1944,13 @@ fn tooltip_with_arrow_up() {
 
 #[test]
 fn tooltip_arrow_offset() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_ARROW_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness =
+        pollster::block_on(WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_ARROW_HEIGHT))
+            .expect("Failed to create test harness");
 
     let view = scenes::tooltip_arrow_offset();
-    let result = harness.render_and_compare("tooltip_arrow_offset", view)
+    let result = harness
+        .render_and_compare("tooltip_arrow_offset", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1941,12 +1968,12 @@ fn tooltip_arrow_offset() {
 
 #[test]
 fn popover_panel_themed() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(300, 180)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(300, 180))
+        .expect("Failed to create test harness");
 
     let view = scenes::popover_panel_themed();
-    let result = harness.render_and_compare("popover_panel_themed", view)
+    let result = harness
+        .render_and_compare("popover_panel_themed", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1960,12 +1987,12 @@ fn popover_panel_themed() {
 
 #[test]
 fn color_swatch_row() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(220, 80)
-    ).expect("Failed to create test harness");
+    let mut harness =
+        pollster::block_on(WidgetTestHarness::new(220, 80)).expect("Failed to create test harness");
 
     let view = scenes::color_swatch_row();
-    let result = harness.render_and_compare("color_swatch_row", view)
+    let result = harness
+        .render_and_compare("color_swatch_row", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1979,12 +2006,12 @@ fn color_swatch_row() {
 
 #[test]
 fn color_swatch_open() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(360, 420)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(360, 420))
+        .expect("Failed to create test harness");
 
     let view = scenes::color_swatch_open();
-    let result = harness.render_and_compare("color_swatch_open", view)
+    let result = harness
+        .render_and_compare("color_swatch_open", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -1998,12 +2025,12 @@ fn color_swatch_open() {
 
 #[test]
 fn xy_pad_positions() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(480, 180)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(480, 180))
+        .expect("Failed to create test harness");
 
     let view = scenes::xy_pad_positions();
-    let result = harness.render_and_compare("xy_pad_positions", view)
+    let result = harness
+        .render_and_compare("xy_pad_positions", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2024,12 +2051,12 @@ const TOOLBAR_HEIGHT: u32 = 60;
 
 #[test]
 fn toolbar_basic() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TOOLBAR_WIDTH, TOOLBAR_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TOOLBAR_WIDTH, TOOLBAR_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::toolbar_basic();
-    let result = harness.render_and_compare("toolbar_basic", view)
+    let result = harness
+        .render_and_compare("toolbar_basic", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2050,12 +2077,13 @@ const STATUS_BAR_HEIGHT: u32 = 40;
 
 #[test]
 fn status_bar_basic() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(STATUS_BAR_WIDTH, STATUS_BAR_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness =
+        pollster::block_on(WidgetTestHarness::new(STATUS_BAR_WIDTH, STATUS_BAR_HEIGHT))
+            .expect("Failed to create test harness");
 
     let view = scenes::status_bar_basic();
-    let result = harness.render_and_compare("status_bar_basic", view)
+    let result = harness
+        .render_and_compare("status_bar_basic", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2076,12 +2104,13 @@ const BREADCRUMB_HEIGHT: u32 = 80;
 
 #[test]
 fn breadcrumb_basic() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(BREADCRUMB_WIDTH, BREADCRUMB_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness =
+        pollster::block_on(WidgetTestHarness::new(BREADCRUMB_WIDTH, BREADCRUMB_HEIGHT))
+            .expect("Failed to create test harness");
 
     let view = scenes::breadcrumb_basic();
-    let result = harness.render_and_compare("breadcrumb_basic", view)
+    let result = harness
+        .render_and_compare("breadcrumb_basic", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2095,12 +2124,13 @@ fn breadcrumb_basic() {
 
 #[test]
 fn breadcrumb_truncated() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(BREADCRUMB_WIDTH, BREADCRUMB_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness =
+        pollster::block_on(WidgetTestHarness::new(BREADCRUMB_WIDTH, BREADCRUMB_HEIGHT))
+            .expect("Failed to create test harness");
 
     let view = scenes::breadcrumb_truncated();
-    let result = harness.render_and_compare("breadcrumb_truncated", view)
+    let result = harness
+        .render_and_compare("breadcrumb_truncated", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2121,12 +2151,12 @@ const BADGE_HEIGHT: u32 = 120;
 
 #[test]
 fn badge_variants() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(BADGE_WIDTH, BADGE_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(BADGE_WIDTH, BADGE_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::badge_variants();
-    let result = harness.render_and_compare("badge_variants", view)
+    let result = harness
+        .render_and_compare("badge_variants", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2140,12 +2170,12 @@ fn badge_variants() {
 
 #[test]
 fn chip_states() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(BADGE_WIDTH, BADGE_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(BADGE_WIDTH, BADGE_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::chip_states();
-    let result = harness.render_and_compare("chip_states", view)
+    let result = harness
+        .render_and_compare("chip_states", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2167,12 +2197,12 @@ const HC_HEIGHT: u32 = 250;
 
 #[test]
 fn hc_buttons() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(HC_WIDTH, HC_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(HC_WIDTH, HC_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::hc_buttons();
-    let result = harness.render_and_compare("hc_buttons", view)
+    let result = harness
+        .render_and_compare("hc_buttons", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2186,12 +2216,12 @@ fn hc_buttons() {
 
 #[test]
 fn hc_form_controls() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(HC_WIDTH, 300)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(HC_WIDTH, 300))
+        .expect("Failed to create test harness");
 
     let view = scenes::hc_form_controls();
-    let result = harness.render_and_compare("hc_form_controls", view)
+    let result = harness
+        .render_and_compare("hc_form_controls", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2205,12 +2235,12 @@ fn hc_form_controls() {
 
 #[test]
 fn hc_inputs() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(HC_WIDTH, HC_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(HC_WIDTH, HC_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::hc_inputs();
-    let result = harness.render_and_compare("hc_inputs", view)
+    let result = harness
+        .render_and_compare("hc_inputs", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2224,12 +2254,12 @@ fn hc_inputs() {
 
 #[test]
 fn hc_tabs_progress() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(HC_WIDTH, 300)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(HC_WIDTH, 300))
+        .expect("Failed to create test harness");
 
     let view = scenes::hc_tabs_progress();
-    let result = harness.render_and_compare("hc_tabs_progress", view)
+    let result = harness
+        .render_and_compare("hc_tabs_progress", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2243,12 +2273,12 @@ fn hc_tabs_progress() {
 
 #[test]
 fn hc_panel() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(HC_WIDTH, HC_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(HC_WIDTH, HC_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::hc_panel();
-    let result = harness.render_and_compare("hc_panel", view)
+    let result = harness
+        .render_and_compare("hc_panel", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2262,12 +2292,12 @@ fn hc_panel() {
 
 #[test]
 fn hc_menu() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(MENU_WIDTH, MENU_FULL_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(MENU_WIDTH, MENU_FULL_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::hc_menu();
-    let result = harness.render_and_compare("hc_menu", view)
+    let result = harness
+        .render_and_compare("hc_menu", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2281,12 +2311,12 @@ fn hc_menu() {
 
 #[test]
 fn hc_dialog() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(HC_WIDTH, 300)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(HC_WIDTH, 300))
+        .expect("Failed to create test harness");
 
     let view = scenes::hc_dialog();
-    let result = harness.render_and_compare("hc_dialog", view)
+    let result = harness
+        .render_and_compare("hc_dialog", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2304,12 +2334,12 @@ fn hc_dialog() {
 
 #[test]
 fn aqua_buttons() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(600, 240)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(600, 240))
+        .expect("Failed to create test harness");
 
     let view = scenes::aqua_buttons();
-    let result = harness.render_and_compare("aqua_buttons", view)
+    let result = harness
+        .render_and_compare("aqua_buttons", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2323,12 +2353,12 @@ fn aqua_buttons() {
 
 #[test]
 fn aqua_widgets() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(480, 420)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(480, 420))
+        .expect("Failed to create test harness");
 
     let view = scenes::aqua_widgets();
-    let result = harness.render_and_compare("aqua_widgets", view)
+    let result = harness
+        .render_and_compare("aqua_widgets", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2342,12 +2372,12 @@ fn aqua_widgets() {
 
 #[test]
 fn aqua_graphite_buttons() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(440, 120)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(440, 120))
+        .expect("Failed to create test harness");
 
     let view = scenes::aqua_graphite_buttons();
-    let result = harness.render_and_compare("aqua_graphite_buttons", view)
+    let result = harness
+        .render_and_compare("aqua_graphite_buttons", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2369,12 +2399,12 @@ const PROFILER_HEIGHT: u32 = 600;
 
 #[test]
 fn profiler_panel() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(PROFILER_WIDTH, PROFILER_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(PROFILER_WIDTH, PROFILER_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::profiler_panel();
-    let result = harness.render_and_compare("profiler_panel", view)
+    let result = harness
+        .render_and_compare("profiler_panel", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2388,12 +2418,12 @@ fn profiler_panel() {
 
 #[test]
 fn profiler_panel_selected() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(PROFILER_WIDTH, PROFILER_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(PROFILER_WIDTH, PROFILER_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::profiler_panel_selected();
-    let result = harness.render_and_compare("profiler_panel_selected", view)
+    let result = harness
+        .render_and_compare("profiler_panel_selected", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2428,7 +2458,7 @@ mod toast_host_motion {
     use lumina::{Style, View, ViewTree};
     use lumina_ui::overlay::{StandardResolver, ToastLayerExt};
     use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
-    use lumina_ui::{toast, ToastHost, ToastId, ToastVariant};
+    use lumina_ui::{ToastHost, ToastId, ToastVariant, toast};
     use std::time::Duration;
 
     const W: u32 = 420;
@@ -2466,7 +2496,8 @@ mod toast_host_motion {
             let theme: Box<dyn lumina_ui::theme::Theme> = {
                 #[cfg(feature = "svg")]
                 {
-                    if let Some(icons) = lumina_ui::WidgetIcons::load_headless(&mut context, 16, 1.0)
+                    if let Some(icons) =
+                        lumina_ui::WidgetIcons::load_headless(&mut context, 16, 1.0)
                     {
                         lumina_ui::WidgetIcons::set_current(icons);
                         Box::new(FrostedTheme::new().with_widget_icons(icons))
@@ -2581,9 +2612,12 @@ mod toast_host_motion {
 
         fn show_three(&mut self) -> Vec<ToastId> {
             vec![
+                self.host.show(
+                    toast("File saved").variant(ToastVariant::Success),
+                    Duration::ZERO,
+                ),
                 self.host
-                    .show(toast("File saved").variant(ToastVariant::Success), Duration::ZERO),
-                self.host.show(toast("Item deleted").action("Undo"), Duration::ZERO),
+                    .show(toast("Item deleted").action("Undo"), Duration::ZERO),
                 self.host.show(
                     toast("Connection lost").variant(ToastVariant::Error),
                     Duration::ZERO,
@@ -2622,12 +2656,12 @@ mod toast_host_motion {
 
 #[test]
 fn toast_dismissible() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TOAST_WIDTH, TOAST_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TOAST_WIDTH, TOAST_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::toast_dismissible(false);
-    let result = harness.render_and_compare("toast_dismissible", view)
+    let result = harness
+        .render_and_compare("toast_dismissible", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2641,12 +2675,12 @@ fn toast_dismissible() {
 
 #[test]
 fn toast_dismissible_dark() {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(TOAST_WIDTH, TOAST_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TOAST_WIDTH, TOAST_HEIGHT))
+        .expect("Failed to create test harness");
 
     let view = scenes::toast_dismissible(true);
-    let result = harness.render_and_compare("toast_dismissible_dark", view)
+    let result = harness
+        .render_and_compare("toast_dismissible_dark", view)
         .expect("Failed to render and compare");
 
     assert!(
@@ -2657,8 +2691,6 @@ fn toast_dismissible_dark() {
         result.max_error
     );
 }
-
-
 
 // =============================================================================
 // Glass Workshop Tests
@@ -2672,11 +2704,11 @@ const WORKSHOP_HEIGHT: u32 = 300;
 /// Shared body for the workshop goldens — same harness + assert shape as
 /// every other test in this file, parameterized on the scene view.
 fn glass_workshop_golden(name: &str, view: lumina::View) {
-    let mut harness = pollster::block_on(
-        WidgetTestHarness::new(WORKSHOP_WIDTH, WORKSHOP_HEIGHT)
-    ).expect("Failed to create test harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WORKSHOP_WIDTH, WORKSHOP_HEIGHT))
+        .expect("Failed to create test harness");
 
-    let result = harness.render_and_compare(name, view)
+    let result = harness
+        .render_and_compare(name, view)
         .expect("Failed to render and compare");
 
     assert!(

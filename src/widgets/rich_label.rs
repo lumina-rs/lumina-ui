@@ -133,9 +133,9 @@ impl RichLabel {
     /// Each span becomes a child View with per-span font size, color, weight,
     /// and style applied. The container is a wrapping row so spans flow inline.
     pub fn build(self) -> View {
-        let theme_data = self.theme_data.unwrap_or_else(||
-            RichLabelThemeData::from_theme(&*ThemeContext::current_theme())
-        );
+        let theme_data = self
+            .theme_data
+            .unwrap_or_else(|| RichLabelThemeData::from_theme(&*ThemeContext::current_theme()));
         let td = &theme_data;
         let base_size = self.font_size.unwrap_or(td.font_size);
         let base_color = self.color.unwrap_or(td.text_color);
@@ -196,9 +196,7 @@ impl RichLabel {
             return children.into_iter().next().unwrap_or_default();
         }
 
-        let container_style = Style::new()
-            .row()
-            .align(AlignItems::Center);
+        let container_style = Style::new().row().align(AlignItems::Center);
 
         if !self.selectable {
             View::new()
@@ -231,11 +229,7 @@ fn resolve_span_style(
         Some(ss) => {
             let size = ss.font_size.unwrap_or(base_size);
             let color = ss.color.unwrap_or(base_color);
-            let family = ss
-                .font_family
-                .as_deref()
-                .unwrap_or(base_family)
-                .to_string();
+            let family = ss.font_family.as_deref().unwrap_or(base_family).to_string();
             (size, color, family)
         }
         None => (base_size, base_color, base_family.to_string()),
@@ -271,7 +265,7 @@ pub fn rich_label(content: RichText) -> RichLabel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lumina::{Color, RichText, TextSpan, SpanStyle, FontWeight};
+    use lumina::{Color, FontWeight, RichText, SpanStyle, TextSpan};
 
     #[test]
     fn empty_rich_text() {
@@ -287,13 +281,7 @@ mod tests {
 
     #[test]
     fn multiple_spans() {
-        let view = rich_label(
-            RichText::new()
-                .text("Hello, ")
-                .bold("world")
-                .text("!"),
-        )
-        .build();
+        let view = rich_label(RichText::new().text("Hello, ").bold("world").text("!")).build();
         let _ = view.id();
     }
 
@@ -334,9 +322,7 @@ mod tests {
 
     #[test]
     fn dark_theme() {
-        let view = rich_label(RichText::new().text("Dark"))
-            .dark()
-            .build();
+        let view = rich_label(RichText::new().text("Dark")).dark().build();
         let _ = view.id();
     }
 
@@ -387,20 +373,13 @@ mod tests {
 
     #[test]
     fn skips_empty_spans() {
-        let view = rich_label(
-            RichText::new()
-                .text("")
-                .text("visible")
-                .text(""),
-        )
-        .build();
+        let view = rich_label(RichText::new().text("").text("visible").text("")).build();
         let _ = view.id();
     }
 
     #[test]
     fn resolve_span_defaults() {
-        let (size, color, family) =
-            resolve_span_style(None, 14.0, Color::BLACK, "sans-serif");
+        let (size, color, family) = resolve_span_style(None, 14.0, Color::BLACK, "sans-serif");
         assert_eq!(size, 14.0);
         assert_eq!(color, Color::BLACK);
         assert_eq!(family, "sans-serif");
@@ -408,11 +387,8 @@ mod tests {
 
     #[test]
     fn resolve_span_overrides() {
-        let ss = SpanStyle::new()
-            .font_size(20.0)
-            .color(Color::hex(0xFF0000));
-        let (size, color, _) =
-            resolve_span_style(Some(&ss), 14.0, Color::BLACK, "sans-serif");
+        let ss = SpanStyle::new().font_size(20.0).color(Color::hex(0xFF0000));
+        let (size, color, _) = resolve_span_style(Some(&ss), 14.0, Color::BLACK, "sans-serif");
         assert_eq!(size, 20.0);
         assert_eq!(color, Color::hex(0xFF0000));
     }

@@ -737,9 +737,9 @@ impl ButtonSurface {
                 .map(|v| v.iter().map(scale_shadow).collect()),
             label: self.label.map(|l| SurfaceLabel {
                 outline: l.outline.map(|(c, w)| (c, w * k)),
-                shadow: l.shadow.map(|(c, off, blur)| {
-                    (c, [off[0] * k, off[1] * k], blur * k)
-                }),
+                shadow: l
+                    .shadow
+                    .map(|(c, off, blur)| (c, [off[0] * k, off[1] * k], blur * k)),
                 letter_spacing: l.letter_spacing * k,
             }),
         }
@@ -1620,7 +1620,7 @@ impl Default for RadioTheme {
             checked_border: None,   // Falls back to theme.colors.primary
             dot_color: None,        // Falls back to theme.colors.primary
             hover_color: None,
-            corner_radius: None,    // Fully round by default
+            corner_radius: None, // Fully round by default
             dot_corner_radius: None,
         }
     }
@@ -3028,11 +3028,7 @@ impl SelectTheme {
 impl TabsTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.height, self.font_size, self.indicator_height);
-        assert_non_negative!(
-            self.padding_horizontal,
-            self.gap,
-            self.indicator_radius,
-        );
+        assert_non_negative!(self.padding_horizontal, self.gap, self.indicator_radius,);
         for edge in [
             &self.border_top,
             &self.border_right,
@@ -3934,7 +3930,6 @@ impl DefaultTheme {
         theme.progress.spinner_color = Some(accent);
         theme
     }
-
 }
 
 impl Theme for DefaultTheme {
@@ -4252,7 +4247,10 @@ mod tests {
         let theme = ctx.get();
         // Frosted theme background is light
         let bg = theme.colors().background;
-        assert!(bg.luminance() > 0.5, "Frosted theme should have light background");
+        assert!(
+            bg.luminance() > 0.5,
+            "Frosted theme should have light background"
+        );
     }
 
     #[test]
@@ -4285,7 +4283,10 @@ mod tests {
 
         // ctx2 should see the change
         let bg = ctx2.get().colors().background;
-        assert!(bg.luminance() < 0.5, "Cloned context should see the dark theme");
+        assert!(
+            bg.luminance() < 0.5,
+            "Cloned context should see the dark theme"
+        );
     }
 
     #[test]
@@ -4305,7 +4306,10 @@ mod tests {
         ctx.set_rc(dark);
 
         let bg = ctx.get().colors().background;
-        assert!(bg.luminance() < 0.5, "Should have switched to dark theme via set_rc");
+        assert!(
+            bg.luminance() < 0.5,
+            "Should have switched to dark theme via set_rc"
+        );
     }
 
     #[test]
@@ -4657,19 +4661,31 @@ mod tests {
             let c = theme.colors();
 
             let bg_lum = c.background.luminance();
-            assert!(bg_lum < 0.2, "{name}: dark background luminance {bg_lum:.3}");
+            assert!(
+                bg_lum < 0.2,
+                "{name}: dark background luminance {bg_lum:.3}"
+            );
 
             let text_lum = c.text.luminance();
             assert!(text_lum > 0.7, "{name}: dark text luminance {text_lum:.3}");
 
             let surface_lum = c.surface.luminance();
-            assert!(surface_lum > bg_lum, "{name}: surface should be lighter than background");
+            assert!(
+                surface_lum > bg_lum,
+                "{name}: surface should be lighter than background"
+            );
 
             let elevated_lum = c.surface_elevated.luminance();
-            assert!(elevated_lum > surface_lum, "{name}: elevated should be lighter than surface");
+            assert!(
+                elevated_lum > surface_lum,
+                "{name}: elevated should be lighter than surface"
+            );
 
             let primary_contrast = contrast_ratio(c.primary, c.background);
-            assert!(primary_contrast >= 3.0, "{name}: primary/background contrast {primary_contrast:.1}");
+            assert!(
+                primary_contrast >= 3.0,
+                "{name}: primary/background contrast {primary_contrast:.1}"
+            );
         }
     }
 

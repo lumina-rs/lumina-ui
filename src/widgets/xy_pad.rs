@@ -93,7 +93,10 @@ impl XyPad {
 
     /// Sets the horizontal value range (default: 0..1).
     pub fn range_x(mut self, min: f32, max: f32) -> Self {
-        debug_assert!(min < max, "xy_pad range_x: min ({min}) must be less than max ({max})");
+        debug_assert!(
+            min < max,
+            "xy_pad range_x: min ({min}) must be less than max ({max})"
+        );
         if min <= max {
             self.min_x = min;
             self.max_x = max;
@@ -107,7 +110,10 @@ impl XyPad {
     /// Sets the vertical value range (default: 0..1). The range minimum is
     /// at the pad's top edge — screen-down increases the value.
     pub fn range_y(mut self, min: f32, max: f32) -> Self {
-        debug_assert!(min < max, "xy_pad range_y: min ({min}) must be less than max ({max})");
+        debug_assert!(
+            min < max,
+            "xy_pad range_y: min ({min}) must be less than max ({max})"
+        );
         if min <= max {
             self.min_y = min;
             self.max_y = max;
@@ -276,10 +282,8 @@ impl XyPad {
         let write_from_pointer = {
             let write = write.clone();
             move |e: &PointerEvent| {
-                let new_x =
-                    value_from_local(e.local_x, e.view_width, dot_radius, min_x, max_x);
-                let new_y =
-                    value_from_local(e.local_y, e.view_height, dot_radius, min_y, max_y);
+                let new_x = value_from_local(e.local_x, e.view_width, dot_radius, min_x, max_x);
+                let new_y = value_from_local(e.local_y, e.view_height, dot_radius, min_y, max_y);
                 write(new_x, new_y);
             }
         };
@@ -317,7 +321,11 @@ impl XyPad {
                         Some(Key::Down) => (0.0, 1.0),
                         _ => return EventResult::Propagate,
                     };
-                    let mult = if e.modifiers().shift { KEY_SHIFT_MULTIPLIER } else { 1.0 };
+                    let mult = if e.modifiers().shift {
+                        KEY_SHIFT_MULTIPLIER
+                    } else {
+                        1.0
+                    };
                     let step_x = (max_x - min_x) * KEY_STEP_FRACTION * mult;
                     let step_y = (max_y - min_y) * KEY_STEP_FRACTION * mult;
                     let new_x = (x.get_untracked() + dx * step_x).clamp(min_x, max_x);
@@ -405,5 +413,4 @@ mod tests {
         assert_eq!(pad.size, DEFAULT_SIZE);
         assert!(!pad.disabled);
     }
-
 }

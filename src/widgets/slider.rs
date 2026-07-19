@@ -28,16 +28,14 @@
 use std::rc::Rc;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, PointerEvent, Position,
-    Signal, Style, StyleOverride, Transition, View,
+    AlignItems, Color, CursorStyle, EventResult, PointerEvent, Position, Signal, Style,
+    StyleOverride, Transition, View,
 };
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{
-    Theme, ThemeContext, ThumbMaterial, ThumbVisuals,
-};
+use crate::theme::{Theme, ThemeContext, ThumbMaterial, ThumbVisuals};
 
 use super::generate_widget_key;
 
@@ -109,7 +107,14 @@ fn normalize(value: f32, min: f32, max: f32) -> f32 {
 }
 
 /// Convert a local_x position within the slider container to a value.
-fn value_from_pointer(local_x: f32, view_width: f32, thumb_radius: f32, min: f32, max: f32, step: f32) -> f32 {
+fn value_from_pointer(
+    local_x: f32,
+    view_width: f32,
+    thumb_radius: f32,
+    min: f32,
+    max: f32,
+    step: f32,
+) -> f32 {
     // Track spans from thumb_radius to (view_width - thumb_radius)
     let track_start = thumb_radius;
     let track_end = view_width - thumb_radius;
@@ -227,7 +232,10 @@ impl Slider {
 
     /// Sets the value range (default: 0.0 to 100.0).
     pub fn range(mut self, min: f32, max: f32) -> Self {
-        debug_assert!(min < max, "slider range: min ({min}) must be less than max ({max})");
+        debug_assert!(
+            min < max,
+            "slider range: min ({min}) must be less than max ({max})"
+        );
         // Swap if inverted in release to avoid silent backwards normalization
         if min <= max {
             self.min = min;
@@ -278,9 +286,10 @@ impl Slider {
     /// system handles all visual interpolation via spring physics. The
     /// container delegates pressed state to the thumb via `pressed_also`.
     pub fn build(mut self) -> View {
-        let td = self.theme_data.take().unwrap_or_else(||
-            SliderThemeData::from_theme(&*ThemeContext::current_theme())
-        );
+        let td = self
+            .theme_data
+            .take()
+            .unwrap_or_else(|| SliderThemeData::from_theme(&*ThemeContext::current_theme()));
         let value_signal = self.value;
         let min = self.min;
         let max = self.max;
@@ -390,13 +399,18 @@ impl Slider {
             .size(effective_idle.size, effective_idle.size)
             .corner_radius(effective_idle.size / 2.0)
             .background(eff_bg)
-            .shadow(effective_idle.shadow_softness, effective_idle.shadow_color, effective_idle.shadow_offset)
+            .shadow(
+                effective_idle.shadow_softness,
+                effective_idle.shadow_color,
+                effective_idle.shadow_offset,
+            )
             .cursor(cursor)
             .flex_shrink(0.0)
             .margin_left(-effective_idle.size / 2.0);
 
         if effective_idle.border_width > 0.0 {
-            thumb_style = thumb_style.border(effective_idle.border_width, effective_idle.border_color);
+            thumb_style =
+                thumb_style.border(effective_idle.border_width, effective_idle.border_color);
         }
         if eff_blur > 0.0 {
             thumb_style = thumb_style.backdrop(eff_blur);
@@ -421,22 +435,15 @@ impl Slider {
             if let Some(hover) = &td.hover_thumb {
                 thumb_view = thumb_view.hover_style(thumb_override(idle, hover));
             }
-            thumb_view = thumb_view
-                .transition(Transition::response(td.spring_response, td.spring_damping));
+            thumb_view =
+                thumb_view.transition(Transition::response(td.spring_response, td.spring_damping));
         }
 
         let thumb_track = View::new()
             .style(thumb_track_style)
-            .children(vec![
-                View::new().style(spacer_style),
-                thumb_view,
-            ]);
+            .children(vec![View::new().style(spacer_style), thumb_view]);
 
-        let children = vec![
-            track_bg,
-            track_fill,
-            thumb_track,
-        ];
+        let children = vec![track_bg, track_fill, thumb_track];
 
         let mut container = View::new()
             .style(container_style)
@@ -462,7 +469,12 @@ impl Slider {
                     let on_change = on_change.clone();
                     move |e: &PointerEvent| {
                         let new_val = value_from_pointer(
-                            e.local_x, e.view_width, thumb_radius, min, max, step,
+                            e.local_x,
+                            e.view_width,
+                            thumb_radius,
+                            min,
+                            max,
+                            step,
                         );
                         value_signal.set(new_val);
                         if let Some(ref cb) = on_change {
@@ -477,7 +489,12 @@ impl Slider {
                     move |e: &PointerEvent| {
                         if e.buttons_down & 1 != 0 {
                             let new_val = value_from_pointer(
-                                e.local_x, e.view_width, thumb_radius, min, max, step,
+                                e.local_x,
+                                e.view_width,
+                                thumb_radius,
+                                min,
+                                max,
+                                step,
                             );
                             value_signal.set(new_val);
                             if let Some(ref cb) = on_change {

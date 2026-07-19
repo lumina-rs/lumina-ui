@@ -12,7 +12,7 @@
 use std::sync::Mutex;
 
 use lumina::{Key, KeyEvent, Modifiers, View, ViewTree};
-use lumina_ui::{number_input, text_area, text_input, NumberInputState, TextFieldState};
+use lumina_ui::{NumberInputState, TextFieldState, number_input, text_area, text_input};
 
 /// The system clipboard is process-global; tests in this binary run on
 /// parallel threads and must not interleave their cut/paste sequences.

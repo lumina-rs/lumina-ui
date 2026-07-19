@@ -21,8 +21,8 @@ mod state;
 
 pub use canvas::scene_frame;
 pub use state::{
-    BackdropPattern, DecoSpec, Element, ElementId, Fill, LensShape, LensSpec, WorkshopState, Zoom,
-    SCENE_H, SCENE_W,
+    BackdropPattern, DecoSpec, Element, ElementId, Fill, LensShape, LensSpec, SCENE_H, SCENE_W,
+    WorkshopState, Zoom,
 };
 
 use lumina::{Style, View};

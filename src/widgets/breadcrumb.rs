@@ -17,7 +17,6 @@ use lumina::Role;
 
 use crate::theme::{Theme, ThemeContext};
 
-
 // =============================================================================
 // Theme Data
 // =============================================================================
@@ -90,9 +89,9 @@ impl Breadcrumb {
     /// Sets the separator string (default: "/").
     pub fn separator(mut self, sep: impl Into<String>) -> Self {
         // Ensure colors are resolved so we can modify the separator field
-        let colors = self.colors.get_or_insert_with(||
+        let colors = self.colors.get_or_insert_with(|| {
             BreadcrumbThemeData::from_theme(&*ThemeContext::current_theme())
-        );
+        });
         colors.separator = sep.into();
         self
     }
@@ -105,16 +104,18 @@ impl Breadcrumb {
 
     /// Uses the dark theme from the ambient context.
     pub fn dark(mut self) -> Self {
-        self.colors = Some(BreadcrumbThemeData::from_theme(&*ThemeContext::current_dark()));
+        self.colors = Some(BreadcrumbThemeData::from_theme(
+            &*ThemeContext::current_dark(),
+        ));
         self
     }
 
     /// Builds the breadcrumb view.
     pub fn build(self) -> View {
         let segments = self.apply_truncation();
-        let tc = self.colors.unwrap_or_else(||
-            BreadcrumbThemeData::from_theme(&*ThemeContext::current_theme())
-        );
+        let tc = self
+            .colors
+            .unwrap_or_else(|| BreadcrumbThemeData::from_theme(&*ThemeContext::current_theme()));
         let on_navigate = self.on_navigate.map(std::rc::Rc::new);
         let last_idx = segments.len().saturating_sub(1);
 
@@ -159,9 +160,8 @@ impl Breadcrumb {
                 .text_color(text_color);
 
             if !is_last && !is_ellipsis {
-                segment_view = segment_view.hover_style(
-                    lumina::StyleOverride::new().background(tc.hover_color),
-                );
+                segment_view = segment_view
+                    .hover_style(lumina::StyleOverride::new().background(tc.hover_color));
 
                 if let Some(ref nav) = on_navigate {
                     let nav = nav.clone();
@@ -180,14 +180,9 @@ impl Breadcrumb {
             children.push(segment_view);
         }
 
-        let row_style = Style::new()
-            .row()
-            .align(AlignItems::Center)
-            .gap(tc.gap);
+        let row_style = Style::new().row().align(AlignItems::Center).gap(tc.gap);
 
-        let mut view = View::new()
-            .style(row_style)
-            .children(children);
+        let mut view = View::new().style(row_style).children(children);
 
         #[cfg(feature = "a11y")]
         {
@@ -216,7 +211,11 @@ impl Breadcrumb {
             }
         }
 
-        segments.iter().enumerate().map(|(i, s)| (s.clone(), i)).collect()
+        segments
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (s.clone(), i))
+            .collect()
     }
 }
 

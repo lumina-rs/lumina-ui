@@ -22,7 +22,9 @@
 //!     .build();
 //! ```
 
-use lumina::{Color, ContinuousAnimation, Position, Signal, Shape, Style, StyleOverride, Transition, View};
+use lumina::{
+    Color, ContinuousAnimation, Position, Shape, Signal, Style, StyleOverride, Transition, View,
+};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
@@ -107,7 +109,9 @@ impl ProgressBar {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = Some(ProgressThemeColors::from_theme(&*ThemeContext::current_dark()));
+        self.colors = Some(ProgressThemeColors::from_theme(
+            &*ThemeContext::current_dark(),
+        ));
         self
     }
 
@@ -145,9 +149,10 @@ impl ProgressBar {
 
     /// Builds the progress bar `View`.
     pub fn build(mut self) -> View {
-        let colors = self.colors.take().unwrap_or_else(||
-            ProgressThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| ProgressThemeColors::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
         let value = self.value.clamp(0.0, 1.0);
         let density = tc.density_scale;
@@ -159,7 +164,9 @@ impl ProgressBar {
             // Animated: value spring drives width_percent via pre-layout override.
             // The renderer applies value_style to Taffy nodes before layout,
             // so width_percent is resolved correctly by the layout engine.
-            let key = self.key.clone()
+            let key = self
+                .key
+                .clone()
                 .unwrap_or_else(|| format!("__progress_fill_{:?}", signal.id()));
             let sig = signal.clone();
 
@@ -261,7 +268,9 @@ impl Spinner {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = Some(ProgressThemeColors::from_theme(&*ThemeContext::current_dark()));
+        self.colors = Some(ProgressThemeColors::from_theme(
+            &*ThemeContext::current_dark(),
+        ));
         self
     }
 
@@ -283,9 +292,10 @@ impl Spinner {
 
     /// Builds the spinner `View`.
     pub fn build(mut self) -> View {
-        let colors = self.colors.take().unwrap_or_else(||
-            ProgressThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| ProgressThemeColors::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
         let size = self.size.unwrap_or(tc.spinner_size);
         let stroke = tc.spinner_stroke_width;
@@ -353,19 +363,20 @@ fn build_dots_spinner(size: f32, dot_diameter: f32, count: usize, color: Color) 
         let origin_x = (center - cx) / dot_diameter;
         let origin_y = (center - cy) / dot_diameter;
 
-        children.push(View::new()
-            .style(
-                Style::new()
-                    .position(Position::Absolute)
-                    .left(cx)
-                    .top(cy)
-                    .size(dot_diameter, dot_diameter)
-                    .corner_radius(dot_diameter / 2.0)
-                    .background(color.with_alpha(opacity))
-                    .transform_origin(origin_x, origin_y)
-                    .pointer_events(false),
-            )
-            .animate(ContinuousAnimation::Rotate(1.0)),
+        children.push(
+            View::new()
+                .style(
+                    Style::new()
+                        .position(Position::Absolute)
+                        .left(cx)
+                        .top(cy)
+                        .size(dot_diameter, dot_diameter)
+                        .corner_radius(dot_diameter / 2.0)
+                        .background(color.with_alpha(opacity))
+                        .transform_origin(origin_x, origin_y)
+                        .pointer_events(false),
+                )
+                .animate(ContinuousAnimation::Rotate(1.0)),
         );
     }
     children
@@ -378,7 +389,13 @@ fn build_dots_spinner(size: f32, dot_diameter: f32, count: usize, color: Color) 
 ///
 /// When `gradient` is true, the arc fades from full opacity at the leading
 /// edge to transparent at the trailing edge.
-fn build_arc_spinner(size: f32, stroke: f32, sweep: f32, gradient: bool, color: Color) -> Vec<View> {
+fn build_arc_spinner(
+    size: f32,
+    stroke: f32,
+    sweep: f32,
+    gradient: bool,
+    color: Color,
+) -> Vec<View> {
     let sweep = sweep.clamp(0.1, 1.0);
     let sweep_angle = sweep * std::f32::consts::TAU;
 
@@ -396,7 +413,11 @@ fn build_arc_spinner(size: f32, stroke: f32, sweep: f32, gradient: bool, color: 
         style = style.background(color);
     }
 
-    vec![View::new().style(style).animate(ContinuousAnimation::Rotate(1.0))]
+    vec![
+        View::new()
+            .style(style)
+            .animate(ContinuousAnimation::Rotate(1.0)),
+    ]
 }
 
 // =============================================================================
@@ -538,9 +559,8 @@ mod tests {
         let light_lum = 0.2126 * light.track_color.r
             + 0.7152 * light.track_color.g
             + 0.0722 * light.track_color.b;
-        let dark_lum = 0.2126 * dark.track_color.r
-            + 0.7152 * dark.track_color.g
-            + 0.0722 * dark.track_color.b;
+        let dark_lum =
+            0.2126 * dark.track_color.r + 0.7152 * dark.track_color.g + 0.0722 * dark.track_color.b;
         assert!(
             (light_lum - dark_lum).abs() > 0.001,
             "Light and dark track colors should differ"

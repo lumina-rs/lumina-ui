@@ -151,12 +151,7 @@ pub fn render_element_node(info: &ElementInfo, _depth: usize, _selected: bool) -
 
     // Text content hint (e.g. "Submit") — shown in green for visual distinction
     if let Some(hint) = &info.text_hint {
-        children.push(
-            label(hint)
-                .font_size(11.0)
-                .color(TEXT_HINT_COLOR)
-                .build(),
-        );
+        children.push(label(hint).font_size(11.0).color(TEXT_HINT_COLOR).build());
     }
 
     View::new()
@@ -188,10 +183,7 @@ fn abbreviate_type(type_name: &str) -> String {
 // =============================================================================
 
 /// Filters tree nodes by a search query, preserving ancestor paths.
-pub fn filter_nodes(
-    nodes: &[TreeNode<ElementInfo>],
-    query: &str,
-) -> Vec<TreeNode<ElementInfo>> {
+pub fn filter_nodes(nodes: &[TreeNode<ElementInfo>], query: &str) -> Vec<TreeNode<ElementInfo>> {
     let query_lower = query.to_lowercase();
     nodes
         .iter()

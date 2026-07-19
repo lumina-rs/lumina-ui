@@ -29,17 +29,20 @@ use std::collections::HashSet;
 
 use lumina::tools::{Inspector, InspectorData, WidgetSnapshot};
 use lumina::{
-    AlignItems, Color, CursorStyle, OverlayLayer, Overflow, Position, Signal, Style,
-    StyleOverride, Transition, View, ViewId, ViewTree,
+    AlignItems, Color, CursorStyle, Overflow, OverlayLayer, Position, Signal, Style, StyleOverride,
+    Transition, View, ViewId, ViewTree,
 };
 
 use crate::icons::WidgetIcons;
 use crate::layout::{label, spacer, vstack};
 use crate::theme::{Theme, ThemeContext};
-use crate::widgets::{icon, scroll_view, split_view, text_input, tree_view, IconSource, ScrollController, ScrollState, TextFieldState};
+use crate::widgets::{
+    IconSource, ScrollController, ScrollState, TextFieldState, icon, scroll_view, split_view,
+    text_input, tree_view,
+};
 
 use super::element_tree::{filter_nodes, render_element_node, snapshot_to_nodes};
-use super::property_panel::{default_expanded_sections, property_tabs, PropertyColors};
+use super::property_panel::{PropertyColors, default_expanded_sections, property_tabs};
 
 // =============================================================================
 // Configuration
@@ -316,10 +319,7 @@ impl InspectorPanel {
         }
 
         // 3. Compute viewport width and store in signal for resize handle
-        let viewport_w = tree
-            .cached_bounds()
-            .map(|b| b.width)
-            .unwrap_or(900.0);
+        let viewport_w = tree.cached_bounds().map(|b| b.width).unwrap_or(900.0);
         self.viewport_width.set(viewport_w);
 
         // 4. Build the element highlight overlay (only in picking mode)
@@ -368,13 +368,9 @@ impl InspectorPanel {
 
             // Apply scroll offsets after set_root so the keyed views exist.
             let tree_offset = self.tree_scroll.get().offset();
-            overlay_tree.set_scroll_offset_by_key(
-                "tree-scroll-content", 0.0, -tree_offset,
-            );
+            overlay_tree.set_scroll_offset_by_key("tree-scroll-content", 0.0, -tree_offset);
             let prop_offset = self.property_scroll.offset();
-            overlay_tree.set_scroll_offset_by_key(
-                "props-scroll-content", 0.0, -prop_offset,
-            );
+            overlay_tree.set_scroll_offset_by_key("props-scroll-content", 0.0, -prop_offset);
 
             overlay_tree.set_transform(lumina::RenderTransform {
                 offset: (offset_x, 0.0),
@@ -391,9 +387,7 @@ impl InspectorPanel {
                 pivot: None,
                 force_rtt: false,
             });
-            tree.set_overlay(
-                OverlayLayer::new(OVERLAY_KEY, overlay_tree).z_index(1000),
-            );
+            tree.set_overlay(OverlayLayer::new(OVERLAY_KEY, overlay_tree).z_index(1000));
         }
     }
 
@@ -580,10 +574,7 @@ impl InspectorPanel {
             return;
         };
 
-        let viewport_h = tree
-            .cached_bounds()
-            .map(|b| b.height)
-            .unwrap_or(600.0);
+        let viewport_h = tree.cached_bounds().map(|b| b.height).unwrap_or(600.0);
 
         let is_selection = inspector.selected().is_some();
 
@@ -697,9 +688,7 @@ impl InspectorPanel {
                 pivot: None,
                 force_rtt: false,
             });
-            tree.set_overlay(
-                OverlayLayer::new(HIGHLIGHT_KEY, overlay_tree).z_index(999),
-            );
+            tree.set_overlay(OverlayLayer::new(HIGHLIGHT_KEY, overlay_tree).z_index(999));
         }
     }
 
@@ -739,11 +728,8 @@ impl InspectorPanel {
             sv = sv.dark();
         }
 
-        let mut panel_children: Vec<View> = vec![
-            self.build_header(&colors),
-            self.build_search(),
-            sv.build(),
-        ];
+        let mut panel_children: Vec<View> =
+            vec![self.build_header(&colors), self.build_search(), sv.build()];
 
         panel_children.push(self.build_resize_handle(&colors));
 
@@ -817,7 +803,11 @@ impl InspectorPanel {
                 View::new()
                     .text("\u{25CE}") // ◎
                     .font_size(14.0)
-                    .text_color(if is_picking { colors.badge_bg } else { colors.close_color })
+                    .text_color(if is_picking {
+                        colors.badge_bg
+                    } else {
+                        colors.close_color
+                    })
                     .text_centered()
                     .style(
                         Style::new()
@@ -829,10 +819,7 @@ impl InspectorPanel {
                             .cursor(CursorStyle::Pointer)
                             .pointer_events(true),
                     )
-                    .hover_style(
-                        StyleOverride::new()
-                            .background(colors.badge_bg.with_alpha(0.15)),
-                    )
+                    .hover_style(StyleOverride::new().background(colors.badge_bg.with_alpha(0.15)))
                     .transition(Transition::SNAPPY)
                     .on_click(move || {
                         picking.update(|p| *p = !*p);
@@ -848,14 +835,8 @@ impl InspectorPanel {
                             .cursor(CursorStyle::Pointer)
                             .pointer_events(true),
                     )
-                    .hover_style(
-                        StyleOverride::new()
-                            .background(Color::rgba(255, 60, 60, 30)),
-                    )
-                    .pressed_style(
-                        StyleOverride::new()
-                            .background(Color::rgba(255, 60, 60, 50)),
-                    )
+                    .hover_style(StyleOverride::new().background(Color::rgba(255, 60, 60, 30)))
+                    .pressed_style(StyleOverride::new().background(Color::rgba(255, 60, 60, 50)))
                     .transition(Transition::SNAPPY)
                     .children([close_icon_view(colors.close_color)])
                     .on_click(move || {
@@ -865,8 +846,7 @@ impl InspectorPanel {
     }
 
     fn build_search(&self) -> View {
-        let mut search = text_input(&self.search_query)
-            .placeholder("Search elements...");
+        let mut search = text_input(&self.search_query).placeholder("Search elements...");
         if self.dark_mode {
             search = search.dark();
         }
@@ -895,16 +875,14 @@ impl InspectorPanel {
                         .padding(16.0)
                         .min_height(60.0),
                 )
-                .children([
-                    label(if query.is_empty() {
-                        "No elements"
-                    } else {
-                        "No matching elements"
-                    })
-                    .font_size(12.0)
-                    .color(colors.empty_color)
-                    .build(),
-                ]);
+                .children([label(if query.is_empty() {
+                    "No elements"
+                } else {
+                    "No matching elements"
+                })
+                .font_size(12.0)
+                .color(colors.empty_color)
+                .build()]);
         }
 
         let selected_id = self.selected_node.get().unwrap_or(u64::MAX);
@@ -963,21 +941,19 @@ impl InspectorPanel {
                 )]),
             None => View::new()
                 .style(Style::new().flex_grow(1.0).center().padding(24.0))
-                .children([
-                    vstack([
-                        label("No element selected")
-                            .font_size(13.0)
-                            .color(colors.empty_color)
-                            .build(),
-                        label("Click an element in the tree above")
-                            .font_size(11.0)
-                            .color(colors.placeholder_color)
-                            .build(),
-                    ])
-                    .gap(6.0)
-                    .align(AlignItems::Center)
-                    .build(),
-                ]),
+                .children([vstack([
+                    label("No element selected")
+                        .font_size(13.0)
+                        .color(colors.empty_color)
+                        .build(),
+                    label("Click an element in the tree above")
+                        .font_size(11.0)
+                        .color(colors.placeholder_color)
+                        .build(),
+                ])
+                .gap(6.0)
+                .align(AlignItems::Center)
+                .build()]),
         }
     }
 
@@ -1018,11 +994,7 @@ impl InspectorPanel {
                         // each width change moves the handle, shifting local_x.
                         let vw = viewport_width.get();
                         let max_w = vw * MAX_WIDTH_FRACTION;
-                        let desired = if right_docked {
-                            vw - e.x
-                        } else {
-                            e.x
-                        };
+                        let desired = if right_docked { vw - e.x } else { e.x };
                         width.set(desired.clamp(MIN_WIDTH, max_w));
                     }
                     lumina::EventResult::Propagate

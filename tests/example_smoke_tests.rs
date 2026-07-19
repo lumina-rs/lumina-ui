@@ -26,9 +26,8 @@ macro_rules! smoke_test {
     ($name:ident, $width:expr, $height:expr) => {
         #[test]
         fn $name() {
-            let mut harness = pollster::block_on(
-                WidgetTestHarness::new($width, $height)
-            ).expect("Failed to create test harness");
+            let mut harness = pollster::block_on(WidgetTestHarness::new($width, $height))
+                .expect("Failed to create test harness");
 
             let view = example_scenes::$name();
             let result = harness.smoke_test(view);

@@ -33,13 +33,13 @@ use lumina::{
 use lumina::Role;
 
 use lumina::text::{
-    match_text_edit_action, next_grapheme, next_word, prev_grapheme, prev_word,
-    line_start, line_end, TextField, TextEditAction,
+    TextEditAction, TextField, line_end, line_start, match_text_edit_action, next_grapheme,
+    next_word, prev_grapheme, prev_word,
 };
 
 use crate::theme::{ControlShape, FocusIndicatorStyle, TextFieldVariant, Theme, ThemeContext};
 use crate::widgets::generate_widget_key;
-use crate::widgets::icon::{icon, IconSource};
+use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::validation::{ValidationResult, ValidationRule};
 
 // =============================================================================
@@ -544,9 +544,10 @@ impl TextInput {
     /// The view includes a styled container with text content and a cursor.
     /// All keyboard, IME, and pointer events are wired up internally.
     pub fn build(mut self) -> View {
-        let td = self.theme_data.take().unwrap_or_else(||
-            TextInputThemeData::from_theme(&*ThemeContext::current_theme())
-        );
+        let td = self
+            .theme_data
+            .take()
+            .unwrap_or_else(|| TextInputThemeData::from_theme(&*ThemeContext::current_theme()));
         let state = self.state;
         let disabled = self.disabled;
         let key = self.key;
@@ -643,9 +644,7 @@ impl TextInput {
                     .corner_radius(0.0);
             }
             TextFieldVariant::Filled => {
-                container_style = container_style
-                    .background(bg)
-                    .corner_radius(corner_radius);
+                container_style = container_style.background(bg).corner_radius(corner_radius);
                 // No border for Filled variant
             }
         }
@@ -661,22 +660,23 @@ impl TextInput {
         let children = if show_placeholder && !focused {
             // Placeholder text
             let ph_color = if disabled {
-                td.placeholder_color.with_alpha(td.placeholder_color.a * 0.5)
+                td.placeholder_color
+                    .with_alpha(td.placeholder_color.a * 0.5)
             } else {
                 td.placeholder_color
             };
-            vec![View::new()
-                .text(&placeholder)
-                .font_size(td.font_size)
-                .font_family(&td.font_family)
-                .style(
-                    Style::new()
-                        .text_color(ph_color)
-                        .pointer_events(false),
-                )]
+            vec![
+                View::new()
+                    .text(&placeholder)
+                    .font_size(td.font_size)
+                    .font_family(&td.font_family)
+                    .style(Style::new().text_color(ph_color).pointer_events(false)),
+            ]
         } else if show_placeholder && focused {
             // Focused with empty text: show placeholder dimmed + cursor
-            let ph_color = td.placeholder_color.with_alpha(td.placeholder_color.a * 0.5);
+            let ph_color = td
+                .placeholder_color
+                .with_alpha(td.placeholder_color.a * 0.5);
             let edit_info = if !disabled {
                 let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
                 Some(lumina::TextEditInfo {
@@ -692,17 +692,15 @@ impl TextInput {
             } else {
                 None
             };
-            vec![View::new()
-                .key(format!("{}-text", key))
-                .text(&placeholder)
-                .font_size(td.font_size)
-                .font_family(&td.font_family)
-                .text_edit_info(edit_info)
-                .style(
-                    Style::new()
-                        .text_color(ph_color)
-                        .pointer_events(false),
-                )]
+            vec![
+                View::new()
+                    .key(format!("{}-text", key))
+                    .text(&placeholder)
+                    .font_size(td.font_size)
+                    .font_family(&td.font_family)
+                    .text_edit_info(edit_info)
+                    .style(Style::new().text_color(ph_color).pointer_events(false)),
+            ]
         } else {
             let edit_info = if focused && !disabled {
                 let selection = state.with_field_ref(|f| f.selection());
@@ -730,13 +728,15 @@ impl TextInput {
                 None
             };
 
-            vec![View::new()
-                .key(format!("{}-text", key))
-                .text(&display_text)
-                .font_size(td.font_size)
-                .font_family(&td.font_family)
-                .text_edit_info(edit_info)
-                .style(text_style.clone())]
+            vec![
+                View::new()
+                    .key(format!("{}-text", key))
+                    .text(&display_text)
+                    .font_size(td.font_size)
+                    .font_family(&td.font_family)
+                    .text_edit_info(edit_info)
+                    .style(text_style.clone()),
+            ]
         };
 
         // --- Icon views and text content wrapper ---
@@ -765,7 +765,11 @@ impl TextInput {
                 .size(td.font_size)
                 .color(icon_color)
                 .build()
-                .with_style(|s| s.flex_shrink(0.0).pointer_events(false).margin_right(icon_gap));
+                .with_style(|s| {
+                    s.flex_shrink(0.0)
+                        .pointer_events(false)
+                        .margin_right(icon_gap)
+                });
             row_children.push(leading);
         }
 
@@ -782,9 +786,7 @@ impl TextInput {
                 // Interactive trailing icon: wrap in a clickable container
                 let trailing = View::new()
                     .child(icon_view.with_style(|s| s.pointer_events(false)))
-                    .with_style(|s| s
-                        .cursor(CursorStyle::Pointer)
-                        .flex_shrink(0.0))
+                    .with_style(|s| s.cursor(CursorStyle::Pointer).flex_shrink(0.0))
                     .on_pointer_down(move |_e: &PointerEvent| {
                         handler();
                         EventResult::Consume
@@ -863,11 +865,8 @@ impl TextInput {
                                 modifiers.alt,
                                 modifiers.meta,
                             ) {
-                                let handled = apply_edit_action(
-                                    &state,
-                                    action,
-                                    on_submit.as_deref(),
-                                );
+                                let handled =
+                                    apply_edit_action(&state, action, on_submit.as_deref());
                                 if handled {
                                     if let Some(ref cb) = on_change {
                                         cb(&state.get_untracked());
@@ -920,8 +919,7 @@ impl TextInput {
                 let text_key = text_key.clone();
                 move |e: &PointerEvent| {
                     let len = state.with_field_ref(|f| f.text().len());
-                    let byte_idx = crate::text_hit_test(&text_key, e.x, e.y)
-                        .unwrap_or(len);
+                    let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
 
                     if e.modifiers.shift {
                         state.with_field(|f| {
@@ -942,8 +940,7 @@ impl TextInput {
                 move |e: &PointerEvent| {
                     if e.buttons_down & 1 != 0 {
                         let len = state.with_field_ref(|f| f.text().len());
-                        let byte_idx = crate::text_hit_test(&text_key, e.x, e.y)
-                            .unwrap_or(len);
+                        let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
                         state.with_field(|f| {
                             let anchor = f.selection().anchor;
                             f.set_selection(anchor, byte_idx);
@@ -954,11 +951,7 @@ impl TextInput {
             });
 
             // Pointer up: end drag, release capture
-            input_view = input_view.on_pointer_up({
-                move |_: &PointerEvent| {
-                    EventResult::Release
-                }
-            });
+            input_view = input_view.on_pointer_up({ move |_: &PointerEvent| EventResult::Release });
 
             // Focus/blur tracking
             input_view = input_view.on_focus({
@@ -970,7 +963,8 @@ impl TextInput {
             });
             input_view = input_view.on_blur({
                 let focused = state.focused_signal();
-                let user_blur: Option<Rc<dyn Fn()>> = self.on_blur.take().map(|f| Rc::from(f) as Rc<dyn Fn()>);
+                let user_blur: Option<Rc<dyn Fn()>> =
+                    self.on_blur.take().map(|f| Rc::from(f) as Rc<dyn Fn()>);
                 move || {
                     focused.set(false);
                     if let Some(ref cb) = user_blur {
@@ -1270,11 +1264,15 @@ fn apply_edit_action(
 
         // --- Undo/Redo ---
         TextEditAction::Undo => {
-            state.with_field(|f| { f.undo(); });
+            state.with_field(|f| {
+                f.undo();
+            });
             true
         }
         TextEditAction::Redo => {
-            state.with_field(|f| { f.redo(); });
+            state.with_field(|f| {
+                f.redo();
+            });
             true
         }
 
@@ -1491,10 +1489,7 @@ mod tests {
     #[test]
     fn disabled_state() {
         let state = TextFieldState::new("readonly");
-        let _view = text_input(&state)
-            .key("test")
-            .disabled(true)
-            .build();
+        let _view = text_input(&state).key("test").disabled(true).build();
     }
 
     #[test]
@@ -1511,41 +1506,29 @@ mod tests {
         let state = TextFieldState::new("hello");
 
         let frosted = crate::theme::FrostedTheme::new();
-        let _view = text_input(&state)
-            .key("frosted")
-            .theme(&frosted)
-            .build();
+        let _view = text_input(&state).key("frosted").theme(&frosted).build();
 
         let obsidian = crate::theme::ObsidianTheme::new();
-        let _view = text_input(&state)
-            .key("obsidian")
-            .theme(&obsidian)
-            .build();
+        let _view = text_input(&state).key("obsidian").theme(&obsidian).build();
     }
 
     #[test]
     fn validation_required_empty() {
         use crate::widgets::validation::Required;
         let state = TextFieldState::new("");
-        let _view = text_input(&state)
-            .key("name")
-            .validate(Required)
-            .build();
+        let _view = text_input(&state).key("name").validate(Required).build();
     }
 
     #[test]
     fn validation_required_filled() {
         use crate::widgets::validation::Required;
         let state = TextFieldState::new("hello");
-        let _view = text_input(&state)
-            .key("name")
-            .validate(Required)
-            .build();
+        let _view = text_input(&state).key("name").validate(Required).build();
     }
 
     #[test]
     fn validation_multiple_rules() {
-        use crate::widgets::validation::{Required, MinLength, Email};
+        use crate::widgets::validation::{Email, MinLength, Required};
         let state = TextFieldState::new("a");
         let _view = text_input(&state)
             .key("email")

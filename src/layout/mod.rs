@@ -220,9 +220,7 @@ impl ZStack {
     /// The first child defines the size, subsequent children are overlaid.
     pub fn build(self) -> View {
         // For z-stack, we use a relative container with absolute children
-        let style = Style::new()
-            .align(self.align)
-            .justify(self.justify);
+        let style = Style::new().align(self.align).justify(self.justify);
 
         // Make overlay children absolute positioned
         let children: Vec<View> = self
@@ -698,12 +696,9 @@ pub fn section(title: impl Into<String>) -> Label {
 /// field("Temperature:", slider(&temp, 0.0..=100.0))
 /// ```
 pub fn field(label_text: impl Into<String>, content: impl Into<View>) -> View {
-    vstack([
-        label(label_text).caption().into(),
-        content.into(),
-    ])
-    .gap(4.0)
-    .build()
+    vstack([label(label_text).caption().into(), content.into()])
+        .gap(4.0)
+        .build()
 }
 
 /// Creates a vertical stack layout.
@@ -961,7 +956,8 @@ mod tests {
             .with_style(move |s| s.width(grid_width));
 
         let mut tree = lumina::ViewTree::new(root).expect("grid view builds a tree");
-        tree.compute_layout(grid_width, 600.0).expect("layout succeeds");
+        tree.compute_layout(grid_width, 600.0)
+            .expect("layout succeeds");
         tree
     }
 

@@ -99,7 +99,10 @@ mod tests {
 
     #[test]
     fn strength_label_changes_with_shape() {
-        assert_eq!(strength_label(DisplacementShape::ConvexLens), "Magnification");
+        assert_eq!(
+            strength_label(DisplacementShape::ConvexLens),
+            "Magnification"
+        );
         assert_eq!(strength_label(DisplacementShape::Ripple), "Wave amplitude");
         assert_eq!(strength_label(DisplacementShape::HeatHaze), "Distortion");
         assert_eq!(strength_label(DisplacementShape::Swirl), "Rotation (rad)");

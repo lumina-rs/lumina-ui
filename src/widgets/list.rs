@@ -194,7 +194,9 @@ impl ScrollbarConfig {
             radius: sv.scrollbar_radius,
             min_thumb_height: sv.min_thumb_height,
             track_color: sv.track_color.unwrap_or(colors.border.with_alpha(0.2)),
-            thumb_color: sv.thumb_color.unwrap_or(colors.text_secondary.with_alpha(0.4)),
+            thumb_color: sv
+                .thumb_color
+                .unwrap_or(colors.text_secondary.with_alpha(0.4)),
             thumb_hover_color: sv
                 .thumb_hover_color
                 .unwrap_or(colors.text_secondary.with_alpha(0.6)),
@@ -277,7 +279,9 @@ pub fn scrollbar_view(
         .unwrap_or(false);
 
     // Apply opacity to colors
-    let track_color = config.track_color.with_alpha(config.track_color.a * opacity);
+    let track_color = config
+        .track_color
+        .with_alpha(config.track_color.a * opacity);
     let thumb_color = if hovered {
         config
             .thumb_hover_color
@@ -292,35 +296,31 @@ pub fn scrollbar_view(
 
     // Track visual - background for the scrollbar
     // pointer_events_none() lets clicks pass through to parent
-    let track_visual = View::new()
-        .key("scrollbar-track")
-        .style(
-            Style::new()
-                .position(Position::Absolute)
-                .right(config.padding)
-                .top(config.padding)
-                .width(config.width)
-                .height(track_height)
-                .background(track_color)
-                .corner_radius(config.radius)
-                .pointer_events_none(),
-        );
+    let track_visual = View::new().key("scrollbar-track").style(
+        Style::new()
+            .position(Position::Absolute)
+            .right(config.padding)
+            .top(config.padding)
+            .width(config.width)
+            .height(track_height)
+            .background(track_color)
+            .corner_radius(config.radius)
+            .pointer_events_none(),
+    );
 
     // Thumb visual - the draggable indicator
     // pointer_events_none() lets clicks pass through to parent
-    let thumb_visual = View::new()
-        .key("scrollbar-thumb")
-        .style(
-            Style::new()
-                .position(Position::Absolute)
-                .right(config.padding)
-                .top(config.padding + thumb_y)
-                .width(config.width)
-                .height(thumb_height)
-                .background(thumb_color)
-                .corner_radius(config.radius)
-                .pointer_events_none(),
-        );
+    let thumb_visual = View::new().key("scrollbar-thumb").style(
+        Style::new()
+            .position(Position::Absolute)
+            .right(config.padding)
+            .top(config.padding + thumb_y)
+            .width(config.width)
+            .height(thumb_height)
+            .background(thumb_color)
+            .corner_radius(config.radius)
+            .pointer_events_none(),
+    );
 
     // === Unified Controller ===
     // The scrollbar container handles ALL events and uses math to determine intent.
@@ -633,8 +633,9 @@ pub enum ScrollAxis {
 // readers of the primitive. `ScrollState` is retained as an alias so the many
 // existing imports compile unchanged.
 pub use lumina::{
-    Scroller, Scroller as ScrollState, DECELERATION_FAST, DECELERATION_NORMAL, INPUT_GRACE_PERIOD,
-    MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT, VELOCITY_THRESHOLD, VELOCITY_WINDOW,
+    DECELERATION_FAST, DECELERATION_NORMAL, INPUT_GRACE_PERIOD, MAX_MOMENTUM_VELOCITY,
+    RUBBER_BAND_COEFFICIENT, Scroller, Scroller as ScrollState, VELOCITY_THRESHOLD,
+    VELOCITY_WINDOW,
 };
 
 // =============================================================================
@@ -806,7 +807,12 @@ impl ScrollController {
         content_height: f32,
     ) -> Self {
         let mut initial_state = ScrollState::new();
-        initial_state.set_bounds(content_width, viewport_width, content_height, viewport_height);
+        initial_state.set_bounds(
+            content_width,
+            viewport_width,
+            content_height,
+            viewport_height,
+        );
         Self {
             scroll: Signal::new(initial_state),
             scrollbar: Signal::new(ScrollbarState::new()),
@@ -919,10 +925,7 @@ impl ScrollController {
                 format!("{prefix}-scroll-content"),
                 format!("{prefix}-scroll-viewport"),
             ),
-            None => (
-                "scroll-content".to_string(),
-                "scroll-viewport".to_string(),
-            ),
+            None => ("scroll-content".to_string(), "scroll-viewport".to_string()),
         };
 
         let mut cw = self.content_width;
@@ -935,7 +938,10 @@ impl ScrollController {
             match self.axis {
                 ScrollAxis::Vertical => ch = bounds.height,
                 ScrollAxis::Horizontal => cw = bounds.width,
-                ScrollAxis::Both => { cw = bounds.width; ch = bounds.height; }
+                ScrollAxis::Both => {
+                    cw = bounds.width;
+                    ch = bounds.height;
+                }
             }
         }
         // Read the actual viewport layout size
@@ -943,7 +949,10 @@ impl ScrollController {
             match self.axis {
                 ScrollAxis::Vertical => vh = bounds.height,
                 ScrollAxis::Horizontal => vw = bounds.width,
-                ScrollAxis::Both => { vw = bounds.width; vh = bounds.height; }
+                ScrollAxis::Both => {
+                    vw = bounds.width;
+                    vh = bounds.height;
+                }
             }
         }
 
@@ -1293,10 +1302,8 @@ impl ScrollController {
         // Rebuild when glow intensities change (for Glow overscroll mode)
         let (glow_v_start, glow_v_end) = scroll.glow_vertical();
         let (glow_h_start, glow_h_end) = scroll.glow_horizontal();
-        let glow_active = glow_v_start > 0.01
-            || glow_v_end > 0.01
-            || glow_h_start > 0.01
-            || glow_h_end > 0.01;
+        let glow_active =
+            glow_v_start > 0.01 || glow_v_end > 0.01 || glow_h_start > 0.01 || glow_h_end > 0.01;
         if glow_active || self.prev_glow_active {
             self.needs_rebuild = true;
         }
@@ -1618,9 +1625,10 @@ where
 
     /// Builds the list View.
     pub fn build(mut self) -> View {
-        let colors = self.colors.take().unwrap_or_else(||
-            ListThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| ListThemeColors::from_theme(&*ThemeContext::current_theme()));
 
         // Ensure the scroll state has the correct overscroll mode
         if let Some(ref scroll_signal) = self.scroll {
@@ -1638,11 +1646,7 @@ where
             .map(|s| s.glow_vertical())
             .unwrap_or((0.0, 0.0));
 
-        let selection_state = self
-            .selection
-            .as_ref()
-            .map(|s| s.get())
-            .unwrap_or_default();
+        let selection_state = self.selection.as_ref().map(|s| s.get()).unwrap_or_default();
 
         // Collect item IDs for range selection
         let item_ids: Vec<u64> = self.items.iter().map(|i| i.id).collect();
@@ -1698,9 +1702,7 @@ where
                     .style(item_style)
                     .child(content)
                     .hover_style(StyleOverride::new().background(colors.hover_background))
-                    .selected_style(
-                        StyleOverride::new().background(colors.selected_background),
-                    )
+                    .selected_style(StyleOverride::new().background(colors.selected_background))
                     .transition(Transition::response(
                         colors.spring_response,
                         colors.spring_damping,
@@ -1855,42 +1857,38 @@ where
 
             if glow_top > 0.0 {
                 outer = outer.child(
-                    View::new()
-                        .key("glow-top")
-                        .style(
-                            Style::new()
-                                .position(Position::Absolute)
-                                .top(0.0)
-                                .left(0.0)
-                                .right(0.0)
-                                .height(glow_h)
-                                .gradient(
-                                    glow_color.with_alpha(glow_color.a * glow_top),
-                                    Color::TRANSPARENT,
-                                )
-                                .gradient_angle_degrees(90.0)
-                                .pointer_events(false),
-                        ),
+                    View::new().key("glow-top").style(
+                        Style::new()
+                            .position(Position::Absolute)
+                            .top(0.0)
+                            .left(0.0)
+                            .right(0.0)
+                            .height(glow_h)
+                            .gradient(
+                                glow_color.with_alpha(glow_color.a * glow_top),
+                                Color::TRANSPARENT,
+                            )
+                            .gradient_angle_degrees(90.0)
+                            .pointer_events(false),
+                    ),
                 );
             }
             if glow_bottom > 0.0 {
                 outer = outer.child(
-                    View::new()
-                        .key("glow-bottom")
-                        .style(
-                            Style::new()
-                                .position(Position::Absolute)
-                                .bottom(0.0)
-                                .left(0.0)
-                                .right(0.0)
-                                .height(glow_h)
-                                .gradient(
-                                    Color::TRANSPARENT,
-                                    glow_color.with_alpha(glow_color.a * glow_bottom),
-                                )
-                                .gradient_angle_degrees(90.0)
-                                .pointer_events(false),
-                        ),
+                    View::new().key("glow-bottom").style(
+                        Style::new()
+                            .position(Position::Absolute)
+                            .bottom(0.0)
+                            .left(0.0)
+                            .right(0.0)
+                            .height(glow_h)
+                            .gradient(
+                                Color::TRANSPARENT,
+                                glow_color.with_alpha(glow_color.a * glow_bottom),
+                            )
+                            .gradient_angle_degrees(90.0)
+                            .pointer_events(false),
+                    ),
                 );
             }
         }
@@ -2134,7 +2132,10 @@ mod tests {
         );
 
         // Solstice overrides it to 0.2
-        ThemeContext::set_current(ThemeContext::new(SolsticeTheme::new(), SolsticeTheme::new()));
+        ThemeContext::set_current(ThemeContext::new(
+            SolsticeTheme::new(),
+            SolsticeTheme::new(),
+        ));
         assert!(
             (controller.fade_duration() - 0.2).abs() < 1e-6,
             "Same controller under SolsticeTheme should pick up theme's 0.2, got {}",
@@ -2146,7 +2147,10 @@ mod tests {
     fn scroll_controller_set_fade_duration_overrides_theme() {
         use crate::theme::SolsticeTheme;
 
-        ThemeContext::set_current(ThemeContext::new(SolsticeTheme::new(), SolsticeTheme::new()));
+        ThemeContext::set_current(ThemeContext::new(
+            SolsticeTheme::new(),
+            SolsticeTheme::new(),
+        ));
         let mut controller = ScrollController::new(200.0, 1000.0);
         // Sanity: theme value first.
         assert!((controller.fade_duration() - 0.2).abs() < 1e-6);

@@ -34,7 +34,7 @@ use lumina::Role;
 
 use crate::icons::WidgetIcons;
 use crate::theme::{Theme, ThemeContext};
-use crate::widgets::icon::{icon, IconSource};
+use crate::widgets::icon::{IconSource, icon};
 
 #[cfg(feature = "overlays")]
 use crate::overlay::{Alignment, Dropdown};
@@ -212,9 +212,7 @@ impl NavState {
         let submenu_signals: Vec<Option<Signal<bool>>> = entries
             .iter()
             .map(|e| match e {
-                MenuEntry::Item(item) => {
-                    item.submenu_state.as_ref().map(|s| s.visible.clone())
-                }
+                MenuEntry::Item(item) => item.submenu_state.as_ref().map(|s| s.visible.clone()),
                 _ => None,
             })
             .collect();
@@ -286,7 +284,9 @@ impl NavState {
         // Check if a child submenu is currently open — delegate into it
         let highlighted_idx = self.highlighted.get();
         if let Some(idx) = highlighted_idx {
-            let active_sub = self.submenu_nav.get(idx)
+            let active_sub = self
+                .submenu_nav
+                .get(idx)
                 .and_then(|s| s.as_ref())
                 .filter(|s| s.visible.get_untracked());
 
@@ -309,7 +309,11 @@ impl NavState {
                                 s.set(Some(child_idx));
                             }
                             if let Some(ref f) = self.on_select {
-                                let label = sub.all_labels.get(child_idx).map(|s| s.as_str()).unwrap_or("");
+                                let label = sub
+                                    .all_labels
+                                    .get(child_idx)
+                                    .map(|s| s.as_str())
+                                    .unwrap_or("");
                                 f(child_idx, label);
                             }
                         }
@@ -329,9 +333,8 @@ impl NavState {
                     }
                     _ => {
                         if let Some(ch) = key_to_char(key) {
-                            let next = type_ahead_match(
-                                &sub.typeahead_labels, ch, sub.highlighted.get(),
-                            );
+                            let next =
+                                type_ahead_match(&sub.typeahead_labels, ch, sub.highlighted.get());
                             if next.is_some() {
                                 sub.highlighted.set(next);
                                 return EventResult::Consume;
@@ -361,7 +364,11 @@ impl NavState {
                         s.set(Some(target));
                     }
                     if let Some(ref f) = self.on_select {
-                        let label = self.all_labels.get(target).map(|s| s.as_str()).unwrap_or("");
+                        let label = self
+                            .all_labels
+                            .get(target)
+                            .map(|s| s.as_str())
+                            .unwrap_or("");
                         f(target, label);
                     }
                     if let Some(action) = self.item_actions.get(target).and_then(|a| a.as_ref()) {
@@ -389,7 +396,8 @@ impl NavState {
                 if let Some(target) = self.highlighted.get() {
                     if let Some(Some(sub)) = self.submenu_nav.get(target) {
                         tracing::debug!(item = target, "menu: submenu opened");
-                        self.submenu_signals.get(target)
+                        self.submenu_signals
+                            .get(target)
                             .and_then(|s| s.as_ref())
                             .map(|sv| sv.set(true));
                         let first = sub.actionable_indices.first().copied();
@@ -408,11 +416,7 @@ impl NavState {
             }
             _ => {
                 if let Some(ch) = key_to_char(key) {
-                    let next = type_ahead_match(
-                        &self.typeahead_labels,
-                        ch,
-                        self.highlighted.get(),
-                    );
+                    let next = type_ahead_match(&self.typeahead_labels, ch, self.highlighted.get());
                     if next.is_some() {
                         self.highlighted.set(next);
                         return EventResult::Consume;
@@ -483,16 +487,41 @@ fn type_ahead_match(labels: &[(usize, String)], ch: char, current: Option<usize>
 fn key_to_char(key: Key) -> Option<char> {
     use Key::*;
     match key {
-        A => Some('a'), B => Some('b'), C => Some('c'), D => Some('d'),
-        E => Some('e'), F => Some('f'), G => Some('g'), H => Some('h'),
-        I => Some('i'), J => Some('j'), K => Some('k'), L => Some('l'),
-        M => Some('m'), N => Some('n'), O => Some('o'), P => Some('p'),
-        Q => Some('q'), R => Some('r'), S => Some('s'), T => Some('t'),
-        U => Some('u'), V => Some('v'), W => Some('w'), X => Some('x'),
-        Y => Some('y'), Z => Some('z'),
-        Num0 => Some('0'), Num1 => Some('1'), Num2 => Some('2'),
-        Num3 => Some('3'), Num4 => Some('4'), Num5 => Some('5'),
-        Num6 => Some('6'), Num7 => Some('7'), Num8 => Some('8'),
+        A => Some('a'),
+        B => Some('b'),
+        C => Some('c'),
+        D => Some('d'),
+        E => Some('e'),
+        F => Some('f'),
+        G => Some('g'),
+        H => Some('h'),
+        I => Some('i'),
+        J => Some('j'),
+        K => Some('k'),
+        L => Some('l'),
+        M => Some('m'),
+        N => Some('n'),
+        O => Some('o'),
+        P => Some('p'),
+        Q => Some('q'),
+        R => Some('r'),
+        S => Some('s'),
+        T => Some('t'),
+        U => Some('u'),
+        V => Some('v'),
+        W => Some('w'),
+        X => Some('x'),
+        Y => Some('y'),
+        Z => Some('z'),
+        Num0 => Some('0'),
+        Num1 => Some('1'),
+        Num2 => Some('2'),
+        Num3 => Some('3'),
+        Num4 => Some('4'),
+        Num5 => Some('5'),
+        Num6 => Some('6'),
+        Num7 => Some('7'),
+        Num8 => Some('8'),
         Num9 => Some('9'),
         _ => None,
     }
@@ -710,31 +739,28 @@ impl MenuThemeColors {
 
             shortcut_color: menu.shortcut_color.unwrap_or(colors.text_secondary),
             hover_shortcut_color: if menu.hover_background.is_some() {
-                menu.selected_shortcut_color.unwrap_or_else(|| {
-                    menu.selected_text.unwrap_or(Color::WHITE).with_alpha(0.7)
-                })
+                menu.selected_shortcut_color
+                    .unwrap_or_else(|| menu.selected_text.unwrap_or(Color::WHITE).with_alpha(0.7))
             } else {
                 menu.shortcut_color.unwrap_or(colors.text_secondary)
             },
-            selected_shortcut_color: menu.selected_shortcut_color.unwrap_or_else(|| {
-                menu.selected_text.unwrap_or(Color::WHITE).with_alpha(0.7)
-            }),
+            selected_shortcut_color: menu
+                .selected_shortcut_color
+                .unwrap_or_else(|| menu.selected_text.unwrap_or(Color::WHITE).with_alpha(0.7)),
 
-            chevron_color: menu.chevron_color.unwrap_or_else(|| {
-                menu.shortcut_color.unwrap_or(colors.text_secondary)
-            }),
+            chevron_color: menu
+                .chevron_color
+                .unwrap_or_else(|| menu.shortcut_color.unwrap_or(colors.text_secondary)),
             hover_chevron_color: if menu.hover_background.is_some() {
-                menu.selected_chevron_color.unwrap_or_else(|| {
-                    menu.selected_text.unwrap_or(Color::WHITE)
-                })
+                menu.selected_chevron_color
+                    .unwrap_or_else(|| menu.selected_text.unwrap_or(Color::WHITE))
             } else {
-                menu.chevron_color.unwrap_or_else(|| {
-                    menu.shortcut_color.unwrap_or(colors.text_secondary)
-                })
+                menu.chevron_color
+                    .unwrap_or_else(|| menu.shortcut_color.unwrap_or(colors.text_secondary))
             },
-            selected_chevron_color: menu.selected_chevron_color.unwrap_or_else(|| {
-                menu.selected_text.unwrap_or(Color::WHITE)
-            }),
+            selected_chevron_color: menu
+                .selected_chevron_color
+                .unwrap_or_else(|| menu.selected_text.unwrap_or(Color::WHITE)),
 
             separator_height: menu.separator_height,
             separator_color: menu.separator_color.unwrap_or(colors.divider),
@@ -917,9 +943,7 @@ impl Menu {
             timer,
         } = self;
 
-        let tc = colors.unwrap_or_else(||
-            MenuThemeColors::from_theme(&*default_theme)
-        );
+        let tc = colors.unwrap_or_else(|| MenuThemeColors::from_theme(&*default_theme));
         let widget_icons = widget_icons.or_else(|| default_theme.widget_icons());
 
         // Resolve effective timer: explicit `.timer()` override, then ambient fallback
@@ -949,12 +973,8 @@ impl Menu {
         let _ = actionable_count; // used for a11y below
 
         // Track which actionable items are first/last for corner radius
-        let first_actionable_idx = items
-            .iter()
-            .position(|e| matches!(e, MenuEntry::Item(_)));
-        let last_actionable_idx = items
-            .iter()
-            .rposition(|e| matches!(e, MenuEntry::Item(_)));
+        let first_actionable_idx = items.iter().position(|e| matches!(e, MenuEntry::Item(_)));
+        let last_actionable_idx = items.iter().rposition(|e| matches!(e, MenuEntry::Item(_)));
 
         for (i, entry) in items.iter().enumerate() {
             match entry {
@@ -1030,9 +1050,7 @@ impl Menu {
                 .padding_bottom(tc.padding);
         }
 
-        let mut menu_view = View::new()
-            .style(menu_style)
-            .children(views);
+        let mut menu_view = View::new().style(menu_style).children(views);
 
         #[cfg(feature = "a11y")]
         {
@@ -1079,10 +1097,7 @@ fn build_menu_item(
     let is_highlighted = nav.highlighted.get_untracked() == Some(index);
 
     // Check if this item's submenu is currently open
-    let submenu_open = item
-        .submenu_state
-        .as_ref()
-        .is_some_and(|s| s.visible.get());
+    let submenu_open = item.submenu_state.as_ref().is_some_and(|s| s.visible.get());
 
     // Determine colors — submenu-open and highlighted (keyboard or mouse) items
     // get the hover highlight. `item_text` is Some only when we need to override
@@ -1150,8 +1165,7 @@ fn build_menu_item(
                 .build()
                 .with_style(|s| s.width(20.0).pointer_events(false))
         } else {
-            View::new()
-                .style(Style::new().width(20.0).pointer_events(false))
+            View::new().style(Style::new().width(20.0).pointer_events(false))
         };
         children.push(check_view);
     }
@@ -1163,11 +1177,12 @@ fn build_menu_item(
             .size(tc.font_size)
             .color(icon_color)
             .build()
-            .with_style(|s| s
-                .width(20.0)
-                .align(AlignItems::Center)
-                .center()
-                .pointer_events(false));
+            .with_style(|s| {
+                s.width(20.0)
+                    .align(AlignItems::Center)
+                    .center()
+                    .pointer_events(false)
+            });
         children.push(icon_view);
     }
 
@@ -1199,11 +1214,7 @@ fn build_menu_item(
                     .font_size(tc.font_size - 1.0)
                     .font_family(&tc.font_family)
                     .text_color(shortcut_color)
-                    .style(
-                        Style::new()
-                            .margin_left(24.0)
-                            .pointer_events(false),
-                    ),
+                    .style(Style::new().margin_left(24.0).pointer_events(false)),
             );
         }
     }
@@ -1240,19 +1251,17 @@ fn build_menu_item(
     // correct colors for label, shortcut, and chevron.
     if !is_selected && !is_disabled {
         let hl = nav.highlighted.clone();
-        view = view
-            .on_mouse_enter(move |_: &PointerEvent| {
-                hl.set(Some(index));
-                EventResult::Propagate
-            });
+        view = view.on_mouse_enter(move |_: &PointerEvent| {
+            hl.set(Some(index));
+            EventResult::Propagate
+        });
         let hl = nav.highlighted.clone();
-        view = view
-            .on_mouse_leave(move |_: &PointerEvent| {
-                if hl.get() == Some(index) {
-                    hl.set(None);
-                }
-                EventResult::Propagate
-            });
+        view = view.on_mouse_leave(move |_: &PointerEvent| {
+            if hl.get() == Some(index) {
+                hl.set(None);
+            }
+            EventResult::Propagate
+        });
     }
 
     // Click handler
@@ -1359,11 +1368,9 @@ fn build_menu_item(
                         // Cancel any pending close, schedule delayed open
                         t_enter.cancel(ck_enter.clone());
                         let sv = sv_enter.clone();
-                        t_enter.schedule(
-                            ok_enter.clone(),
-                            Duration::from_millis(200),
-                            move || sv.set(true),
-                        );
+                        t_enter.schedule(ok_enter.clone(), Duration::from_millis(200), move || {
+                            sv.set(true)
+                        });
                         EventResult::Propagate
                     })
                     .on_mouse_leave(move |_: &PointerEvent| {
@@ -1372,15 +1379,11 @@ fn build_menu_item(
                         t_leave.cancel(ok_leave.clone());
                         let sv = sv_leave.clone();
                         let ch = ch_leave.clone();
-                        t_leave.schedule(
-                            ck_leave.clone(),
-                            Duration::from_millis(300),
-                            move || {
-                                if !ch.get() {
-                                    sv.set(false);
-                                }
-                            },
-                        );
+                        t_leave.schedule(ck_leave.clone(), Duration::from_millis(300), move || {
+                            if !ch.get() {
+                                sv.set(false);
+                            }
+                        });
                         EventResult::Propagate
                     });
             } else {
@@ -1426,7 +1429,8 @@ fn build_menu_item(
                     let ph_leave2 = ph_content.clone();
                     let sv_leave2 = sv_content.clone();
 
-                    let mut submenu = Menu::with_colors(submenu_entries.clone(), submenu_tc.clone());
+                    let mut submenu =
+                        Menu::with_colors(submenu_entries.clone(), submenu_tc.clone());
                     submenu.id = submenu_menu_id.clone();
                     submenu.highlighted = submenu_hl.clone();
                     submenu.close_signal = Some(sv_content.clone());
@@ -1804,7 +1808,9 @@ impl MenuBar {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = Some(MenuBarThemeColors::from_theme(&*ThemeContext::current_dark()));
+        self.colors = Some(MenuBarThemeColors::from_theme(
+            &*ThemeContext::current_dark(),
+        ));
         self
     }
 
@@ -1819,15 +1825,19 @@ impl MenuBar {
 
     /// Builds the menu bar `View`.
     pub fn build(self) -> View {
-        use std::sync::Arc;
         use crate::overlay::{
-            generate_overlay_key, Alignment, DropdownRegistration, OverlayRegistration,
+            Alignment, DropdownRegistration, OverlayRegistration, generate_overlay_key,
         };
+        use std::sync::Arc;
 
-        let Self { items, direction, colors, timer } = self;
-        let tc = colors.unwrap_or_else(||
-            MenuBarThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let Self {
+            items,
+            direction,
+            colors,
+            timer,
+        } = self;
+        let tc = colors
+            .unwrap_or_else(|| MenuBarThemeColors::from_theme(&*ThemeContext::current_theme()));
         // Resolve effective timer: explicit `.timer()` override, then ambient fallback
         let timer = timer.or_else(crate::current_timer);
         let n = items.len();
@@ -1846,8 +1856,7 @@ impl MenuBar {
         };
 
         // Create a visibility signal per menu title
-        let signals: Rc<Vec<Signal<bool>>> =
-            Rc::new((0..n).map(|_| Signal::new(false)).collect());
+        let signals: Rc<Vec<Signal<bool>>> = Rc::new((0..n).map(|_| Signal::new(false)).collect());
 
         // First pass: build NavStates for all menus so any title can delegate
         // to any other menu's NavState (needed when Left/Right switches titles).
@@ -1909,9 +1918,7 @@ impl MenuBar {
                     .build()
                     .with_style(|s| s.pointer_events(false));
 
-                View::new()
-                    .style(title_style)
-                    .children(vec![icon_view])
+                View::new().style(title_style).children(vec![icon_view])
             } else {
                 // Text title (original behavior)
                 let title_style = Style::new()
@@ -1971,72 +1978,71 @@ impl MenuBar {
             // Each title can delegate to ANY open menu's NavState via all_navs.
             let sigs_key = signals.clone();
             let navs = all_navs.clone();
-            title_view = title_view
-                .focusable(true)
-                .tab_index(0)
-                .on_key_down(move |e: &KeyEvent| {
-                    if let Some(key) = e.key() {
-                        // Find which menu is currently open (if any)
-                        let open_idx = sigs_key.iter().position(|s| s.get());
+            title_view =
+                title_view
+                    .focusable(true)
+                    .tab_index(0)
+                    .on_key_down(move |e: &KeyEvent| {
+                        if let Some(key) = e.key() {
+                            // Find which menu is currently open (if any)
+                            let open_idx = sigs_key.iter().position(|s| s.get());
 
-                        // Delegate into the open menu's NavState
-                        if let Some(idx) = open_idx {
-                            let result = navs[idx].handle_key(key);
-                            if result != EventResult::Propagate {
-                                return result;
+                            // Delegate into the open menu's NavState
+                            if let Some(idx) = open_idx {
+                                let result = navs[idx].handle_key(key);
+                                if result != EventResult::Propagate {
+                                    return result;
+                                }
                             }
-                        }
 
-                        // Title-level bar navigation (Left/Right or Up/Down for vertical)
-                        // Use the open menu's index (not this title's index) so
-                        // Left/Right cycle through all titles correctly even when
-                        // focus stays on the originally-clicked title.
-                        if let Some(oi) = open_idx {
-                            if key == key_prev {
-                                let prev = if oi == 0 { n - 1 } else { oi - 1 };
-                                for (j, s) in sigs_key.iter().enumerate() {
-                                    s.set(j == prev);
+                            // Title-level bar navigation (Left/Right or Up/Down for vertical)
+                            // Use the open menu's index (not this title's index) so
+                            // Left/Right cycle through all titles correctly even when
+                            // focus stays on the originally-clicked title.
+                            if let Some(oi) = open_idx {
+                                if key == key_prev {
+                                    let prev = if oi == 0 { n - 1 } else { oi - 1 };
+                                    for (j, s) in sigs_key.iter().enumerate() {
+                                        s.set(j == prev);
+                                    }
+                                    return EventResult::Consume;
+                                } else if key == key_next {
+                                    let next = if oi + 1 >= n { 0 } else { oi + 1 };
+                                    for (j, s) in sigs_key.iter().enumerate() {
+                                        s.set(j == next);
+                                    }
+                                    return EventResult::Consume;
                                 }
-                                return EventResult::Consume;
-                            } else if key == key_next {
-                                let next = if oi + 1 >= n { 0 } else { oi + 1 };
-                                for (j, s) in sigs_key.iter().enumerate() {
-                                    s.set(j == next);
-                                }
-                                return EventResult::Consume;
                             }
-                        }
 
-                        match key {
-                            Key::Enter | Key::Space => {
-                                let currently_open = sigs_key[i].get();
-                                for s in sigs_key.iter() {
-                                    s.set(false);
+                            match key {
+                                Key::Enter | Key::Space => {
+                                    let currently_open = sigs_key[i].get();
+                                    for s in sigs_key.iter() {
+                                        s.set(false);
+                                    }
+                                    if !currently_open {
+                                        sigs_key[i].set(true);
+                                    }
+                                    EventResult::Consume
                                 }
-                                if !currently_open {
-                                    sigs_key[i].set(true);
+                                Key::Escape => {
+                                    for s in sigs_key.iter() {
+                                        s.set(false);
+                                    }
+                                    EventResult::Consume
                                 }
-                                EventResult::Consume
+                                _ => EventResult::Propagate,
                             }
-                            Key::Escape => {
-                                for s in sigs_key.iter() {
-                                    s.set(false);
-                                }
-                                EventResult::Consume
-                            }
-                            _ => EventResult::Propagate,
+                        } else {
+                            EventResult::Propagate
                         }
-                    } else {
-                        EventResult::Propagate
-                    }
-                });
+                    });
 
             // Accessibility
             #[cfg(feature = "a11y")]
             {
-                title_view = title_view
-                    .role(Role::MenuItem)
-                    .label(&bar_entry.label);
+                title_view = title_view.role(Role::MenuItem).label(&bar_entry.label);
             }
 
             // Wrap in Dropdown overlay via manual OverlayRegistration
@@ -2095,9 +2101,7 @@ impl MenuBar {
             bar_style = bar_style.gap(tc.gap);
         }
 
-        let mut bar_view = View::new()
-            .style(bar_style)
-            .children(title_views);
+        let mut bar_view = View::new().style(bar_style).children(title_views);
 
         #[cfg(feature = "a11y")]
         {
@@ -2324,12 +2328,12 @@ impl ContextMenu {
     /// If no trigger was set, returns an empty `View`.
     /// If no content was set (or items is empty), returns the trigger unchanged.
     pub fn build(self) -> View {
-        use crate::overlay::{
-            generate_overlay_key, ContextMenuRegistration, OverlayRegistration,
-        };
+        use crate::overlay::{ContextMenuRegistration, OverlayRegistration, generate_overlay_key};
 
         let Some(trigger) = self.trigger else {
-            tracing::warn!("ContextMenu::build() called without .trigger() — context menu will not appear");
+            tracing::warn!(
+                "ContextMenu::build() called without .trigger() — context menu will not appear"
+            );
             return View::new();
         };
 
@@ -2338,11 +2342,15 @@ impl ContextMenu {
 
         let content: Arc<dyn Fn() -> View> = match self.content {
             ContextMenuContent::Items(items) if items.is_empty() => {
-                tracing::warn!("ContextMenu::build() called with empty items — context menu will not appear");
+                tracing::warn!(
+                    "ContextMenu::build() called with empty items — context menu will not appear"
+                );
                 return trigger;
             }
             ContextMenuContent::None => {
-                tracing::warn!("ContextMenu::build() called without .items() or .content() — context menu will not appear");
+                tracing::warn!(
+                    "ContextMenu::build() called without .items() or .content() — context menu will not appear"
+                );
                 return trigger;
             }
             ContextMenuContent::Items(items) => {
@@ -2373,7 +2381,9 @@ impl ContextMenu {
             ContextMenuContent::Custom(f) => f,
         };
 
-        let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("context-menu"));
+        let stable_key = self
+            .key
+            .unwrap_or_else(|| generate_overlay_key("context-menu"));
 
         let registration = OverlayRegistration::ContextMenu(ContextMenuRegistration {
             visible: visible.clone(),
@@ -2525,46 +2535,32 @@ mod tests {
 
         let called = Rc::new(Cell::new(false));
         let called_clone = called.clone();
-        let _view = menu(vec![
-            menu_item("A").into(),
-            menu_item("B").into(),
-        ])
-        .on_select(move |_idx, _label| {
-            called_clone.set(true);
-        })
-        .build();
+        let _view = menu(vec![menu_item("A").into(), menu_item("B").into()])
+            .on_select(move |_idx, _label| {
+                called_clone.set(true);
+            })
+            .build();
         assert!(!called.get()); // Not called during build
     }
 
     #[test]
     fn menu_dark_theme() {
         let dark = ObsidianTheme::new();
-        let view = menu(vec![
-            menu_item("A").into(),
-            menu_item("B").into(),
-        ])
-        .theme(&dark)
-        .build();
+        let view = menu(vec![menu_item("A").into(), menu_item("B").into()])
+            .theme(&dark)
+            .build();
         let _ = view.id();
     }
 
     #[test]
     fn menu_dark_convenience() {
-        let view = menu(vec![
-            menu_item("A").into(),
-        ])
-        .dark()
-        .build();
+        let view = menu(vec![menu_item("A").into()]).dark().build();
         let _ = view.id();
     }
 
     #[test]
     fn menu_converts_to_view() {
-        let _view: View = menu(vec![
-            menu_item("X").into(),
-            menu_item("Y").into(),
-        ])
-        .into();
+        let _view: View = menu(vec![menu_item("X").into(), menu_item("Y").into()]).into();
     }
 
     #[test]
@@ -2620,16 +2616,20 @@ mod tests {
     #[test]
     fn menu_item_with_submenu() {
         let view = menu(vec![
-            menu_item("File").submenu(vec![
-                menu_item("New").into(),
-                menu_item("Open").into(),
-                menu_item("Save").into(),
-            ]).into(),
-            menu_item("Edit").submenu(vec![
-                menu_item("Cut").into(),
-                menu_item("Copy").into(),
-                menu_item("Paste").into(),
-            ]).into(),
+            menu_item("File")
+                .submenu(vec![
+                    menu_item("New").into(),
+                    menu_item("Open").into(),
+                    menu_item("Save").into(),
+                ])
+                .into(),
+            menu_item("Edit")
+                .submenu(vec![
+                    menu_item("Cut").into(),
+                    menu_item("Copy").into(),
+                    menu_item("Paste").into(),
+                ])
+                .into(),
         ])
         .build();
         let _ = view.id();
@@ -2638,17 +2638,20 @@ mod tests {
     #[test]
     fn menu_item_with_nested_submenu() {
         let view = menu(vec![
-            menu_item("Format").submenu(vec![
-                menu_item("Font").submenu(vec![
-                    menu_item("Bold").into(),
-                    menu_item("Italic").into(),
-                ]).into(),
-                menu_item("Size").submenu(vec![
-                    menu_item("Small").into(),
-                    menu_item("Medium").into(),
-                    menu_item("Large").into(),
-                ]).into(),
-            ]).into(),
+            menu_item("Format")
+                .submenu(vec![
+                    menu_item("Font")
+                        .submenu(vec![menu_item("Bold").into(), menu_item("Italic").into()])
+                        .into(),
+                    menu_item("Size")
+                        .submenu(vec![
+                            menu_item("Small").into(),
+                            menu_item("Medium").into(),
+                            menu_item("Large").into(),
+                        ])
+                        .into(),
+                ])
+                .into(),
         ])
         .build();
         let _ = view.id();
@@ -2657,12 +2660,14 @@ mod tests {
     #[test]
     fn menu_submenu_with_separators() {
         let view = menu(vec![
-            menu_item("View").submenu(vec![
-                menu_item("Sidebar").checked(true).into(),
-                menu_item("Toolbar").checked(true).into(),
-                menu_separator(),
-                menu_item("Full Screen").into(),
-            ]).into(),
+            menu_item("View")
+                .submenu(vec![
+                    menu_item("Sidebar").checked(true).into(),
+                    menu_item("Toolbar").checked(true).into(),
+                    menu_separator(),
+                    menu_item("Full Screen").into(),
+                ])
+                .into(),
         ])
         .build();
         let _ = view.id();
@@ -2671,9 +2676,10 @@ mod tests {
     #[test]
     fn menu_disabled_submenu_item() {
         let view = menu(vec![
-            menu_item("Recent").disabled(true).submenu(vec![
-                menu_item("File 1").into(),
-            ]).into(),
+            menu_item("Recent")
+                .disabled(true)
+                .submenu(vec![menu_item("File 1").into()])
+                .into(),
         ])
         .build();
         let _ = view.id();
@@ -2681,9 +2687,7 @@ mod tests {
 
     #[test]
     fn menu_submenu_has_chevron() {
-        let item = menu_item("Open Recent").submenu(vec![
-            menu_item("File 1").into(),
-        ]);
+        let item = menu_item("Open Recent").submenu(vec![menu_item("File 1").into()]);
         assert!(item.submenu.is_some());
         assert_eq!(item.label, "Open Recent");
     }
@@ -2694,10 +2698,10 @@ mod tests {
 
     #[test]
     fn menu_bar_item_builder() {
-        let item = menu_bar_item("File", vec![
-            menu_item("New").into(),
-            menu_item("Open").into(),
-        ]);
+        let item = menu_bar_item(
+            "File",
+            vec![menu_item("New").into(), menu_item("Open").into()],
+        );
         assert_eq!(item.label, "File");
         assert_eq!(item.entries.len(), 2);
     }
@@ -2717,13 +2721,11 @@ mod tests {
     #[test]
     fn menu_bar_creates_view() {
         let view = menu_bar(vec![
-            menu_bar_item("File", vec![
-                menu_item("New").into(),
-                menu_item("Open").into(),
-            ]),
-            menu_bar_item("Edit", vec![
-                menu_item("Undo").into(),
-            ]),
+            menu_bar_item(
+                "File",
+                vec![menu_item("New").into(), menu_item("Open").into()],
+            ),
+            menu_bar_item("Edit", vec![menu_item("Undo").into()]),
         ])
         .build();
         let _ = view.id();
@@ -2732,13 +2734,9 @@ mod tests {
     #[cfg(feature = "overlays")]
     #[test]
     fn menu_bar_dark_theme() {
-        let view = menu_bar(vec![
-            menu_bar_item("File", vec![
-                menu_item("New").into(),
-            ]),
-        ])
-        .dark()
-        .build();
+        let view = menu_bar(vec![menu_bar_item("File", vec![menu_item("New").into()])])
+            .dark()
+            .build();
         let _ = view.id();
     }
 
@@ -2746,11 +2744,10 @@ mod tests {
     #[test]
     fn menu_bar_custom_theme() {
         let theme = ObsidianTheme::new();
-        let view = menu_bar(vec![
-            menu_bar_item("View", vec![
-                menu_item("Sidebar").checked(true).into(),
-            ]),
-        ])
+        let view = menu_bar(vec![menu_bar_item(
+            "View",
+            vec![menu_item("Sidebar").checked(true).into()],
+        )])
         .theme(&theme)
         .build();
         let _ = view.id();
@@ -2766,52 +2763,52 @@ mod tests {
     #[cfg(feature = "overlays")]
     #[test]
     fn menu_bar_single_item() {
-        let view = menu_bar(vec![
-            menu_bar_item("Help", vec![
-                menu_item("About").into(),
-            ]),
-        ])
-        .build();
+        let view = menu_bar(vec![menu_bar_item("Help", vec![menu_item("About").into()])]).build();
         let _ = view.id();
     }
 
     #[cfg(feature = "overlays")]
     #[test]
     fn menu_bar_converts_to_view() {
-        let _view: View = menu_bar(vec![
-            menu_bar_item("File", vec![
-                menu_item("New").into(),
-            ]),
-        ])
-        .into();
+        let _view: View =
+            menu_bar(vec![menu_bar_item("File", vec![menu_item("New").into()])]).into();
     }
 
     #[cfg(feature = "overlays")]
     #[test]
     fn menu_bar_with_full_menus() {
         let view = menu_bar(vec![
-            menu_bar_item("File", vec![
-                menu_item("New").shortcut("⌘N").into(),
-                menu_item("Open").shortcut("⌘O").into(),
-                menu_separator(),
-                menu_item("Save").shortcut("⌘S").into(),
-                menu_item("Save As...").shortcut("⇧⌘S").into(),
-            ]),
-            menu_bar_item("Edit", vec![
-                menu_item("Undo").shortcut("⌘Z").into(),
-                menu_item("Redo").shortcut("⇧⌘Z").disabled(true).into(),
-                menu_separator(),
-                menu_section("Clipboard"),
-                menu_item("Cut").shortcut("⌘X").into(),
-                menu_item("Copy").shortcut("⌘C").into(),
-                menu_item("Paste").shortcut("⌘V").into(),
-            ]),
-            menu_bar_item("View", vec![
-                menu_item("Sidebar").checked(true).into(),
-                menu_item("Toolbar").checked(true).into(),
-                menu_separator(),
-                menu_item("Full Screen").into(),
-            ]),
+            menu_bar_item(
+                "File",
+                vec![
+                    menu_item("New").shortcut("⌘N").into(),
+                    menu_item("Open").shortcut("⌘O").into(),
+                    menu_separator(),
+                    menu_item("Save").shortcut("⌘S").into(),
+                    menu_item("Save As...").shortcut("⇧⌘S").into(),
+                ],
+            ),
+            menu_bar_item(
+                "Edit",
+                vec![
+                    menu_item("Undo").shortcut("⌘Z").into(),
+                    menu_item("Redo").shortcut("⇧⌘Z").disabled(true).into(),
+                    menu_separator(),
+                    menu_section("Clipboard"),
+                    menu_item("Cut").shortcut("⌘X").into(),
+                    menu_item("Copy").shortcut("⌘C").into(),
+                    menu_item("Paste").shortcut("⌘V").into(),
+                ],
+            ),
+            menu_bar_item(
+                "View",
+                vec![
+                    menu_item("Sidebar").checked(true).into(),
+                    menu_item("Toolbar").checked(true).into(),
+                    menu_separator(),
+                    menu_item("Full Screen").into(),
+                ],
+            ),
         ])
         .build();
         let _ = view.id();
@@ -2819,8 +2816,7 @@ mod tests {
 
     #[test]
     fn menu_item_with_icon() {
-        let item = menu_item("Settings")
-            .icon(IconSource::glyph('⚙'));
+        let item = menu_item("Settings").icon(IconSource::glyph('⚙'));
         assert!(item.icon.is_some());
     }
 
@@ -2843,8 +2839,8 @@ mod tests {
 
     #[test]
     fn menu_bar_item_with_icon() {
-        let item = menu_bar_item("File", vec![menu_item("New").into()])
-            .icon(IconSource::glyph('📁'));
+        let item =
+            menu_bar_item("File", vec![menu_item("New").into()]).icon(IconSource::glyph('📁'));
         assert!(item.title_icon.is_some());
         assert_eq!(item.label, "File"); // label preserved for a11y
     }
@@ -2864,15 +2860,12 @@ mod tests {
     #[test]
     fn menu_bar_vertical_with_icons() {
         let view = menu_bar(vec![
-            menu_bar_item("Explorer", vec![
-                menu_item("Open File").into(),
-            ]).icon(IconSource::glyph('📁')),
-            menu_bar_item("Search", vec![
-                menu_item("Find in Files").into(),
-            ]).icon(IconSource::glyph('🔍')),
-            menu_bar_item("Source Control", vec![
-                menu_item("Commit").into(),
-            ]).icon(IconSource::glyph('⎇')),
+            menu_bar_item("Explorer", vec![menu_item("Open File").into()])
+                .icon(IconSource::glyph('📁')),
+            menu_bar_item("Search", vec![menu_item("Find in Files").into()])
+                .icon(IconSource::glyph('🔍')),
+            menu_bar_item("Source Control", vec![menu_item("Commit").into()])
+                .icon(IconSource::glyph('⎇')),
         ])
         .direction(MenuBarDirection::Vertical)
         .build();
@@ -2884,9 +2877,7 @@ mod tests {
     fn menu_bar_horizontal_with_icons() {
         // Icons also work in horizontal mode
         let view = menu_bar(vec![
-            menu_bar_item("File", vec![
-                menu_item("New").into(),
-            ]).icon(IconSource::glyph('📄')),
+            menu_bar_item("File", vec![menu_item("New").into()]).icon(IconSource::glyph('📄')),
         ])
         .build();
         let _ = view.id();
@@ -2897,15 +2888,9 @@ mod tests {
     fn menu_bar_mixed_text_and_icon_titles() {
         // Mix of text and icon titles in the same bar
         let view = menu_bar(vec![
-            menu_bar_item("File", vec![
-                menu_item("New").into(),
-            ]).icon(IconSource::glyph('📁')),
-            menu_bar_item("Edit", vec![
-                menu_item("Undo").into(),
-            ]),  // text title
-            menu_bar_item("View", vec![
-                menu_item("Sidebar").into(),
-            ]).icon(IconSource::glyph('👁')),
+            menu_bar_item("File", vec![menu_item("New").into()]).icon(IconSource::glyph('📁')),
+            menu_bar_item("Edit", vec![menu_item("Undo").into()]), // text title
+            menu_bar_item("View", vec![menu_item("Sidebar").into()]).icon(IconSource::glyph('👁')),
         ])
         .direction(MenuBarDirection::Vertical)
         .build();
@@ -2973,10 +2958,7 @@ mod tests {
 
     #[test]
     fn type_ahead_case_insensitive() {
-        let labels = vec![
-            (0, "apple".to_string()),
-            (1, "Banana".to_string()),
-        ];
+        let labels = vec![(0, "apple".to_string()), (1, "Banana".to_string())];
         assert_eq!(type_ahead_match(&labels, 'A', None), Some(0));
         assert_eq!(type_ahead_match(&labels, 'B', None), Some(1));
     }
@@ -2994,10 +2976,7 @@ mod tests {
 
     #[test]
     fn type_ahead_no_match() {
-        let labels = vec![
-            (0, "Apple".to_string()),
-            (1, "Banana".to_string()),
-        ];
+        let labels = vec![(0, "Apple".to_string()), (1, "Banana".to_string())];
         assert_eq!(type_ahead_match(&labels, 'z', None), None);
     }
 
@@ -3023,12 +3002,9 @@ mod tests {
     #[test]
     fn menu_with_close_signal() {
         let close = Signal::new(true);
-        let view = menu(vec![
-            menu_item("A").into(),
-            menu_item("B").into(),
-        ])
-        .close_signal(&close)
-        .build();
+        let view = menu(vec![menu_item("A").into(), menu_item("B").into()])
+            .close_signal(&close)
+            .build();
         let _ = view.id();
     }
 
@@ -3051,11 +3027,11 @@ mod tests {
         // Items at indices 0, 1 (sep), 2, 3 (disabled), 4
         // Actionable: 0, 2, 4
         let items = vec![
-            menu_item("A").into(),                    // 0 - actionable
-            menu_separator(),                          // 1 - separator
-            menu_item("B").into(),                    // 2 - actionable
-            menu_item("C").disabled(true).into(),     // 3 - disabled
-            menu_item("D").into(),                    // 4 - actionable
+            menu_item("A").into(),                // 0 - actionable
+            menu_separator(),                     // 1 - separator
+            menu_item("B").into(),                // 2 - actionable
+            menu_item("C").disabled(true).into(), // 3 - disabled
+            menu_item("D").into(),                // 4 - actionable
         ];
 
         let actionable: Vec<usize> = items
@@ -3078,14 +3054,14 @@ mod tests {
     #[test]
     fn menu_bar_vertical_creates_view() {
         let view = menu_bar(vec![
-            menu_bar_item("File", vec![
-                menu_item("New").into(),
-                menu_item("Open").into(),
-            ]),
-            menu_bar_item("Edit", vec![
-                menu_item("Undo").into(),
-                menu_item("Redo").into(),
-            ]),
+            menu_bar_item(
+                "File",
+                vec![menu_item("New").into(), menu_item("Open").into()],
+            ),
+            menu_bar_item(
+                "Edit",
+                vec![menu_item("Undo").into(), menu_item("Redo").into()],
+            ),
         ])
         .direction(MenuBarDirection::Vertical)
         .build();
@@ -3096,11 +3072,10 @@ mod tests {
     #[test]
     fn menu_bar_vertical_dark_theme() {
         let dark = ObsidianTheme::new();
-        let view = menu_bar(vec![
-            menu_bar_item("Tools", vec![
-                menu_item("Settings").into(),
-            ]),
-        ])
+        let view = menu_bar(vec![menu_bar_item(
+            "Tools",
+            vec![menu_item("Settings").into()],
+        )])
         .direction(MenuBarDirection::Vertical)
         .theme(&dark)
         .build();
@@ -3110,22 +3085,16 @@ mod tests {
     #[cfg(feature = "overlays")]
     #[test]
     fn menu_bar_vertical_single_item() {
-        let view = menu_bar(vec![
-            menu_bar_item("Help", vec![
-                menu_item("About").into(),
-            ]),
-        ])
-        .direction(MenuBarDirection::Vertical)
-        .build();
+        let view = menu_bar(vec![menu_bar_item("Help", vec![menu_item("About").into()])])
+            .direction(MenuBarDirection::Vertical)
+            .build();
         let _ = view.id();
     }
 
     #[cfg(feature = "overlays")]
     #[test]
     fn menu_bar_direction_default_horizontal() {
-        let bar = menu_bar(vec![
-            menu_bar_item("File", vec![menu_item("New").into()]),
-        ]);
+        let bar = menu_bar(vec![menu_bar_item("File", vec![menu_item("New").into()])]);
         assert_eq!(bar.direction, MenuBarDirection::Horizontal);
     }
 
@@ -3142,9 +3111,7 @@ mod tests {
     #[cfg(feature = "overlays")]
     #[test]
     fn context_menu_without_trigger_returns_empty() {
-        let _view = ContextMenu::new()
-            .content(|| View::new())
-            .build();
+        let _view = ContextMenu::new().content(|| View::new()).build();
     }
 
     #[cfg(feature = "overlays")]
@@ -3176,10 +3143,9 @@ mod tests {
         let timer = ctx.timer_handle();
         let _view = menu(vec![
             menu_item("Cut").into(),
-            menu_item("Copy").submenu(vec![
-                menu_item("Sub A").into(),
-                menu_item("Sub B").into(),
-            ]).into(),
+            menu_item("Copy")
+                .submenu(vec![menu_item("Sub A").into(), menu_item("Sub B").into()])
+                .into(),
         ])
         .timer(timer)
         .build();
@@ -3191,9 +3157,9 @@ mod tests {
         crate::set_timer(ctx.timer_handle());
         // Menu should pick up the ambient timer automatically
         let _view = menu(vec![
-            menu_item("Paste").submenu(vec![
-                menu_item("Plain").into(),
-            ]).into(),
+            menu_item("Paste")
+                .submenu(vec![menu_item("Plain").into()])
+                .into(),
         ])
         .build();
         // Clean up ambient state
@@ -3207,11 +3173,7 @@ mod tests {
         crate::set_timer(ctx1.timer_handle());
         // Explicit timer should take precedence
         let timer2 = ctx2.timer_handle();
-        let _view = menu(vec![
-            menu_item("Test").into(),
-        ])
-        .timer(timer2)
-        .build();
+        let _view = menu(vec![menu_item("Test").into()]).timer(timer2).build();
         // Clean up
         crate::AMBIENT_TIMER.with(|cell| *cell.borrow_mut() = None);
     }
@@ -3221,14 +3183,15 @@ mod tests {
     fn menu_bar_with_timer_builds() {
         let ctx = lumina::InteractionContext::new();
         let timer = ctx.timer_handle();
-        let _view = menu_bar(vec![
-            menu_bar_item("File", vec![
+        let _view = menu_bar(vec![menu_bar_item(
+            "File",
+            vec![
                 menu_item("New").into(),
-                menu_item("Open").submenu(vec![
-                    menu_item("Recent").into(),
-                ]).into(),
-            ]),
-        ])
+                menu_item("Open")
+                    .submenu(vec![menu_item("Recent").into()])
+                    .into(),
+            ],
+        )])
         .timer(timer)
         .build();
     }
@@ -3241,9 +3204,9 @@ mod tests {
         let _view = ContextMenu::new()
             .trigger(View::new())
             .items(vec![
-                menu_item("Test").submenu(vec![
-                    menu_item("Sub").into(),
-                ]).into(),
+                menu_item("Test")
+                    .submenu(vec![menu_item("Sub").into()])
+                    .into(),
             ])
             .timer(timer)
             .build();

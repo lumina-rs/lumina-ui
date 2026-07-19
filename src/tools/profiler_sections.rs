@@ -12,7 +12,9 @@ use lumina::{
 
 use crate::layout::{hstack, label, spacer};
 
-use super::profiler_panel::{disclosure_icon, format_time, FrameDetail, ProfilerColors, TimelineBar};
+use super::profiler_panel::{
+    FrameDetail, ProfilerColors, TimelineBar, disclosure_icon, format_time,
+};
 use lumina::compositor::ProfileSummary;
 
 // =============================================================================
@@ -49,7 +51,12 @@ pub(super) fn build_summary(
             View::new()
                 .style(Style::new().column().gap(4.0).width_percent(50.0))
                 .children([
-                    metric_cell("FPS", &format!("{:.0}", summary.fps), colors.text_value, colors),
+                    metric_cell(
+                        "FPS",
+                        &format!("{:.0}", summary.fps),
+                        colors.text_value,
+                        colors,
+                    ),
                     metric_cell("Frame", &format_time(avg_us), colors.text_value, colors),
                 ]),
             // Right column: Budget + Frame count
@@ -84,10 +91,7 @@ fn metric_cell(name: &str, value: &str, value_color: Color, colors: &ProfilerCol
                 .font_size(9.0)
                 .color(colors.text_secondary)
                 .build(),
-            label(value)
-                .font_size(14.0)
-                .color(value_color)
-                .build(),
+            label(value).font_size(14.0).color(value_color).build(),
         ])
 }
 
@@ -166,12 +170,10 @@ pub(super) fn build_timeline(
                     .margin_edges(0.0, 8.0, 0.0, 8.0)
                     .corner_radius(4.0),
             )
-            .children([
-                label("Waiting for frames...")
-                    .font_size(11.0)
-                    .color(colors.text_secondary)
-                    .build(),
-            ]);
+            .children([label("Waiting for frames...")
+                .font_size(11.0)
+                .color(colors.text_secondary)
+                .build()]);
     }
 
     // Build bar views
@@ -201,30 +203,34 @@ pub(super) fn build_timeline(
         let left_pct = (i as f32 / bar_count as f32) * 100.0;
         let width_pct = (1.0 / bar_count as f32) * 100.0;
 
-        bars.push(View::new().style(
-            Style::new()
-                .position(Position::Absolute)
-                .left_percent(left_pct)
-                .bottom(0.0)
-                .width_percent(width_pct.max(0.5))
-                .height(bar_h)
-                .background(final_color)
-                .pointer_events(false),
-        ));
+        bars.push(
+            View::new().style(
+                Style::new()
+                    .position(Position::Absolute)
+                    .left_percent(left_pct)
+                    .bottom(0.0)
+                    .width_percent(width_pct.max(0.5))
+                    .height(bar_h)
+                    .background(final_color)
+                    .pointer_events(false),
+            ),
+        );
     }
 
     // Budget line
     let budget_y = (budget_us * scale).min((timeline_height - 2.0) as f64) as f32;
-    bars.push(View::new().style(
-        Style::new()
-            .position(Position::Absolute)
-            .left(0.0)
-            .right(0.0)
-            .bottom(budget_y)
-            .height(1.0)
-            .background(colors.budget_line)
-            .pointer_events(false),
-    ));
+    bars.push(
+        View::new().style(
+            Style::new()
+                .position(Position::Absolute)
+                .left(0.0)
+                .right(0.0)
+                .bottom(budget_y)
+                .height(1.0)
+                .background(colors.budget_line)
+                .pointer_events(false),
+        ),
+    );
 
     // Click overlay for frame selection
     let sel = selected_frame.clone();
@@ -276,18 +282,20 @@ pub(super) fn build_cpu_breakdown(
 ) -> View {
     let phases = &detail.cpu_phases;
     if phases.is_empty() {
-        return collapsible_section("CPU Phases", expanded, colors, vec![
-            label("No CPU spans recorded")
-                .font_size(11.0)
-                .color(colors.text_secondary)
-                .build(),
-        ]);
+        return collapsible_section(
+            "CPU Phases",
+            expanded,
+            colors,
+            vec![
+                label("No CPU spans recorded")
+                    .font_size(11.0)
+                    .color(colors.text_secondary)
+                    .build(),
+            ],
+        );
     }
 
-    let max_duration = phases
-        .iter()
-        .map(|s| s.duration_us)
-        .fold(0.0_f64, f64::max);
+    let max_duration = phases.iter().map(|s| s.duration_us).fold(0.0_f64, f64::max);
 
     let children: Vec<View> = phases
         .iter()
@@ -340,7 +348,12 @@ pub(super) fn build_gpu_breakdown(
         .build(),
     );
 
-    Some(collapsible_section("GPU Passes", expanded, colors, children))
+    Some(collapsible_section(
+        "GPU Passes",
+        expanded,
+        colors,
+        children,
+    ))
 }
 
 /// A single phase/pass row: label + time + proportional bar.
@@ -351,38 +364,36 @@ fn phase_bar(name: &str, duration_us: f64, max_us: f64, colors: &ProfilerColors)
         0.0
     };
 
-    View::new()
-        .style(Style::new().column().gap(2.0))
-        .children([
-            // Label row: name + time
-            hstack([
-                label(name)
-                    .font_size(11.0)
-                    .color(colors.text_secondary)
-                    .build(),
-                spacer().build(),
-                label(&format_time(duration_us))
-                    .font_size(11.0)
-                    .color(colors.text_value)
-                    .build(),
-            ])
-            .build(),
-            // Proportional bar
-            View::new()
-                .style(
-                    Style::new()
-                        .height(4.0)
-                        .background(colors.gauge_bg)
-                        .corner_radius(2.0),
-                )
-                .children([View::new().style(
-                    Style::new()
-                        .height(4.0)
-                        .width_percent(bar_pct)
-                        .background(colors.gauge_fill)
-                        .corner_radius(2.0),
-                )]),
+    View::new().style(Style::new().column().gap(2.0)).children([
+        // Label row: name + time
+        hstack([
+            label(name)
+                .font_size(11.0)
+                .color(colors.text_secondary)
+                .build(),
+            spacer().build(),
+            label(&format_time(duration_us))
+                .font_size(11.0)
+                .color(colors.text_value)
+                .build(),
         ])
+        .build(),
+        // Proportional bar
+        View::new()
+            .style(
+                Style::new()
+                    .height(4.0)
+                    .background(colors.gauge_bg)
+                    .corner_radius(2.0),
+            )
+            .children([View::new().style(
+                Style::new()
+                    .height(4.0)
+                    .width_percent(bar_pct)
+                    .background(colors.gauge_fill)
+                    .corner_radius(2.0),
+            )]),
+    ])
 }
 
 // =============================================================================
@@ -453,7 +464,11 @@ pub(super) fn build_resources(
         &detail.text_region_count.to_string(),
         colors,
     ));
-    children.push(prop_row("Draw calls", &detail.draw_call_count.to_string(), colors));
+    children.push(prop_row(
+        "Draw calls",
+        &detail.draw_call_count.to_string(),
+        colors,
+    ));
     children.push(prop_row(
         "Render targets",
         &detail.render_target_count.to_string(),
@@ -476,37 +491,35 @@ fn gauge_row(
 ) -> View {
     let bar_pct = (fraction * 100.0).clamp(0.0, 100.0);
 
-    View::new()
-        .style(Style::new().column().gap(2.0))
-        .children([
-            hstack([
-                label(name)
-                    .font_size(11.0)
-                    .color(colors.text_secondary)
-                    .build(),
-                spacer().build(),
-                label(value_text)
-                    .font_size(11.0)
-                    .color(colors.text_value)
-                    .build(),
-            ])
-            .build(),
-            // Progress bar
-            View::new()
-                .style(
-                    Style::new()
-                        .height(4.0)
-                        .background(colors.gauge_bg)
-                        .corner_radius(2.0),
-                )
-                .children([View::new().style(
-                    Style::new()
-                        .height(4.0)
-                        .width_percent(bar_pct)
-                        .background(fill_color)
-                        .corner_radius(2.0),
-                )]),
+    View::new().style(Style::new().column().gap(2.0)).children([
+        hstack([
+            label(name)
+                .font_size(11.0)
+                .color(colors.text_secondary)
+                .build(),
+            spacer().build(),
+            label(value_text)
+                .font_size(11.0)
+                .color(colors.text_value)
+                .build(),
         ])
+        .build(),
+        // Progress bar
+        View::new()
+            .style(
+                Style::new()
+                    .height(4.0)
+                    .background(colors.gauge_bg)
+                    .corner_radius(2.0),
+            )
+            .children([View::new().style(
+                Style::new()
+                    .height(4.0)
+                    .width_percent(bar_pct)
+                    .background(fill_color)
+                    .corner_radius(2.0),
+            )]),
+    ])
 }
 
 /// A simple property row: `name: value`.

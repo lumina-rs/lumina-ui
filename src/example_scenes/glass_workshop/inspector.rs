@@ -33,15 +33,15 @@
 use std::f32::consts::PI;
 
 use lumina::{
-    backend::materials::Material, AdaptiveVibrancyConfig, BackdropConfig, BlurAlgorithm, Color,
-    DisplacementShape, LightingMode, Signal, Style, SurfaceEffect, VibrancyBlendMode, View,
+    AdaptiveVibrancyConfig, BackdropConfig, BlurAlgorithm, Color, DisplacementShape, LightingMode,
+    Signal, Style, SurfaceEffect, VibrancyBlendMode, View, backend::materials::Material,
 };
 
 use crate::layout::{hstack, label, section, spacer, vstack};
 use crate::theme::ThemeContext;
 use crate::widgets::{
-    color_swatch, icon_button, number_input, scroll_view, select, tabs, ColorSwatchState,
-    IconSource, NumberInputState,
+    ColorSwatchState, IconSource, NumberInputState, color_swatch, icon_button, number_input,
+    scroll_view, select, tabs,
 };
 
 use super::shape_labels;
@@ -108,7 +108,10 @@ fn empty_inspector(state: &WorkshopState) -> View {
     let spacing = theme.spacing();
     vstack([
         header_row(
-            label("Inspector").font_size(16.0).color(colors.text).build(),
+            label("Inspector")
+                .font_size(16.0)
+                .color(colors.text)
+                .build(),
             state,
         ),
         label("Select an element to edit its properties.")
@@ -364,7 +367,11 @@ fn shape_select(shape: &Signal<LensShape>, open: &Signal<bool>) -> View {
     select(OPTIONS, &selected_idx)
         .open_signal(open)
         .on_change(move |idx, _label| {
-            let new_shape = if idx == 1 { LensShape::Ellipse } else { LensShape::Rect };
+            let new_shape = if idx == 1 {
+                LensShape::Ellipse
+            } else {
+                LensShape::Rect
+            };
             if shape_write.get_untracked() != new_shape {
                 shape_write.set(new_shape);
             }
@@ -486,11 +493,7 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
 /// Dropdown for the three `BlurAlgorithm` variants. Kawase = 0, Gaussian = 1,
 /// DualFilter = 2 — the `#[repr(u32)]` discriminants pin the order so the
 /// index here is the same as the one encoded into QuadMaterial.
-fn algorithm_select(
-    cfg: &BackdropConfig,
-    sig: &Signal<Material>,
-    open: &Signal<bool>,
-) -> View {
+fn algorithm_select(cfg: &BackdropConfig, sig: &Signal<Material>, open: &Signal<bool>) -> View {
     const LABELS: &[&str] = &["Kawase (fast)", "Gaussian (quality)", "Dual-filter (wide)"];
     let current = match cfg.algorithm {
         BlurAlgorithm::Kawase => 0,
@@ -653,10 +656,10 @@ fn strength_min(_shape: DisplacementShape) -> f32 {
 
 fn strength_max(shape: DisplacementShape) -> f32 {
     match shape {
-        DisplacementShape::Swirl => 2.0,      // radians
-        DisplacementShape::Ripple => 0.3,      // wave amplitude
-        DisplacementShape::HeatHaze => 0.2,    // distortion
-        _ => 1.0,                              // lenses: 0..=1 magnification
+        DisplacementShape::Swirl => 2.0,    // radians
+        DisplacementShape::Ripple => 0.3,   // wave amplitude
+        DisplacementShape::HeatHaze => 0.2, // distortion
+        _ => 1.0,                           // lenses: 0..=1 magnification
     }
 }
 
@@ -665,7 +668,7 @@ fn strength_step(shape: DisplacementShape) -> f32 {
         DisplacementShape::Swirl => 0.05,     // 40 clicks over 0..2
         DisplacementShape::Ripple => 0.01,    // 30 clicks over 0..0.3
         DisplacementShape::HeatHaze => 0.005, // 40 clicks over 0..0.2
-        _ => 0.02,                             // 50 clicks over 0..1
+        _ => 0.02,                            // 50 clicks over 0..1
     }
 }
 
@@ -679,9 +682,9 @@ fn ior_min(shape: DisplacementShape) -> f32 {
 fn ior_max(shape: DisplacementShape) -> f32 {
     match shape {
         DisplacementShape::ConvexLens | DisplacementShape::ConcaveLens => 3.0,
-        DisplacementShape::Ripple => 20.0,     // frequency
-        DisplacementShape::HeatHaze => 10.0,   // noise scale
-        DisplacementShape::Swirl => 8.0,       // falloff exponent
+        DisplacementShape::Ripple => 20.0,   // frequency
+        DisplacementShape::HeatHaze => 10.0, // noise scale
+        DisplacementShape::Swirl => 8.0,     // falloff exponent
         DisplacementShape::None => 3.0,
     }
 }
@@ -689,9 +692,9 @@ fn ior_max(shape: DisplacementShape) -> f32 {
 fn ior_step(shape: DisplacementShape) -> f32 {
     match shape {
         DisplacementShape::ConvexLens | DisplacementShape::ConcaveLens => 0.05, // 40 clicks over 1..3
-        DisplacementShape::Ripple => 0.5,      // 40 clicks over 0..20
-        DisplacementShape::HeatHaze => 0.25,   // 40 clicks over 0..10
-        DisplacementShape::Swirl => 0.2,       // 40 clicks over 0..8
+        DisplacementShape::Ripple => 0.5,    // 40 clicks over 0..20
+        DisplacementShape::HeatHaze => 0.25, // 40 clicks over 0..10
+        DisplacementShape::Swirl => 0.2,     // 40 clicks over 0..8
         DisplacementShape::None => 0.05,
     }
 }
@@ -728,21 +731,14 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
             }
         },
     );
-    let spec_power = lighting_f32_field(
-        "Specular power",
-        quad.specular_power,
-        1.0,
-        64.0,
-        1.0,
-        0,
-        {
+    let spec_power =
+        lighting_f32_field("Specular power", quad.specular_power, 1.0, 64.0, 1.0, 0, {
             let sig = mat.clone();
             move |v| {
                 let intensity = read_quad(&sig).specular_intensity;
                 update_material(&sig, |m| m.specular(intensity, v));
             }
-        },
-    );
+        });
     let fresnel = lighting_f32_field("Fresnel", quad.fresnel_intensity, 0.0, 2.0, 0.05, 2, {
         let sig = mat.clone();
         move |v| update_material(&sig, |m| m.fresnel(v))
@@ -798,21 +794,14 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
             }
         },
     );
-    let bevel_spread = lighting_f32_field(
-        "Bevel spread (px)",
-        quad.bevel_spread,
-        0.0,
-        64.0,
-        2.0,
-        0,
-        {
+    let bevel_spread =
+        lighting_f32_field("Bevel spread (px)", quad.bevel_spread, 0.0, 64.0, 2.0, 0, {
             let sig = mat.clone();
             move |v| {
                 let intensity = read_quad(&sig).bevel_intensity;
                 update_material(&sig, |m| m.bevel(intensity, v));
             }
-        },
-    );
+        });
 
     vstack([
         section("Lighting").build(),
@@ -1037,7 +1026,10 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
 
             let is_static = quad.surface_effect == 0;
             let animated_fields = if is_static {
-                disabled_note("Intensity / chromatic / speed", "Pick an effect above to enable.")
+                disabled_note(
+                    "Intensity / chromatic / speed",
+                    "Pick an effect above to enable.",
+                )
             } else {
                 let intensity = lighting_f32_field(
                     "Intensity",
@@ -1049,8 +1041,7 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
                     {
                         let sig = mat.clone();
                         move |v| {
-                            let effect =
-                                surface_effect_from_u32(read_quad(&sig).surface_effect);
+                            let effect = surface_effect_from_u32(read_quad(&sig).surface_effect);
                             update_material(&sig, |m| m.surface_effect(effect, v));
                         }
                     },
@@ -1067,22 +1058,19 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
                         move |v| update_material(&sig, |m| m.surface_effect_chromatic(v))
                     },
                 );
-                let speed = lighting_f32_field(
-                    "Speed",
-                    quad.surface_effect_speed,
-                    0.0,
-                    5.0,
-                    0.1,
-                    1,
-                    {
+                let speed =
+                    lighting_f32_field("Speed", quad.surface_effect_speed, 0.0, 5.0, 0.1, 1, {
                         let sig = mat.clone();
                         move |v| update_material(&sig, |m| m.surface_effect_speed(v))
-                    },
-                );
-                vstack([intensity, chromatic, speed]).gap(spacing.md).build()
+                    });
+                vstack([intensity, chromatic, speed])
+                    .gap(spacing.md)
+                    .build()
             };
 
-            vstack([effect_row, animated_fields]).gap(spacing.md).build()
+            vstack([effect_row, animated_fields])
+                .gap(spacing.md)
+                .build()
         },
     )
 }
@@ -1137,21 +1125,14 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
                 },
             );
 
-            let border_width = lighting_f32_field(
-                "Border width",
-                quad.border_width,
-                0.0,
-                8.0,
-                0.5,
-                1,
-                {
+            let border_width =
+                lighting_f32_field("Border width", quad.border_width, 0.0, 8.0, 0.5, 1, {
                     let sig = mat.clone();
                     move |v| {
                         let c = color_from_array(read_quad(&sig).border_color);
                         update_material(&sig, |m| m.border(v, c));
                     }
-                },
-            );
+                });
             let border_color = {
                 let sig = mat.clone();
                 let swatch_view = color_swatch(&border_swatch)
@@ -1175,35 +1156,30 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
             .wrap(None)
             .build();
 
-            let shadow_softness = lighting_f32_field(
-                "Shadow softness",
-                shadow.blur,
-                0.0,
-                40.0,
-                1.0,
-                0,
-                {
+            let shadow_softness =
+                lighting_f32_field("Shadow softness", shadow.blur, 0.0, 40.0, 1.0, 0, {
                     let sig = mat.clone();
                     move |v| {
                         let s = first_shadow(&sig);
                         update_material(&sig, |m| m.shadow(v, s.color, s.offset));
                     }
-                },
-            );
-            let shadow_x = lighting_f32_field("Shadow offset X", shadow.offset[0], -40.0, 40.0, 1.0, 0, {
-                let sig = mat.clone();
-                move |v| {
-                    let s = first_shadow(&sig);
-                    update_material(&sig, |m| m.shadow(s.blur, s.color, [v, s.offset[1]]));
-                }
-            });
-            let shadow_y = lighting_f32_field("Shadow offset Y", shadow.offset[1], -40.0, 40.0, 1.0, 0, {
-                let sig = mat.clone();
-                move |v| {
-                    let s = first_shadow(&sig);
-                    update_material(&sig, |m| m.shadow(s.blur, s.color, [s.offset[0], v]));
-                }
-            });
+                });
+            let shadow_x =
+                lighting_f32_field("Shadow offset X", shadow.offset[0], -40.0, 40.0, 1.0, 0, {
+                    let sig = mat.clone();
+                    move |v| {
+                        let s = first_shadow(&sig);
+                        update_material(&sig, |m| m.shadow(s.blur, s.color, [v, s.offset[1]]));
+                    }
+                });
+            let shadow_y =
+                lighting_f32_field("Shadow offset Y", shadow.offset[1], -40.0, 40.0, 1.0, 0, {
+                    let sig = mat.clone();
+                    move |v| {
+                        let s = first_shadow(&sig);
+                        update_material(&sig, |m| m.shadow(s.blur, s.color, [s.offset[0], v]));
+                    }
+                });
             let shadow_color = {
                 let sig = mat.clone();
                 let swatch_view = color_swatch(&shadow_swatch)
@@ -1240,13 +1216,17 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
 /// is set (so editing softness/offset on a shadowless material starts
 /// from a sane baseline instead of garbage).
 fn first_shadow(sig: &Signal<Material>) -> lumina::Shadow {
-    sig.get().shadows().first().copied().unwrap_or(lumina::Shadow {
-        offset: [0.0, 4.0],
-        blur: 0.0,
-        spread: 0.0,
-        color: Color::BLACK.with_alpha(0.25),
-        inset: false,
-    })
+    sig.get()
+        .shadows()
+        .first()
+        .copied()
+        .unwrap_or(lumina::Shadow {
+            offset: [0.0, 4.0],
+            blur: 0.0,
+            spread: 0.0,
+            color: Color::BLACK.with_alpha(0.25),
+            inset: false,
+        })
 }
 
 fn color_from_array(rgba: [f32; 4]) -> Color {
@@ -1297,114 +1277,125 @@ fn adaptive_vibrancy_group(lens: &LensSpec, state: &WorkshopState) -> View {
     let mat = lens.material.clone();
     let blend_open = state.inspector_blend_mode_open.clone();
 
-    collapsible_group("Adaptive Vibrancy", &state.inspector_adaptive_expanded, move || {
-        let theme = ThemeContext::current_theme();
-        let spacing = theme.spacing();
+    collapsible_group(
+        "Adaptive Vibrancy",
+        &state.inspector_adaptive_expanded,
+        move || {
+            let theme = ThemeContext::current_theme();
+            let spacing = theme.spacing();
 
-        let enabled = cfg.adaptive.is_some();
-        let enable = checkbox_row("Enable adaptive vibrancy", enabled, {
-            let sig = mat.clone();
-            move || {
-                update_backdrop(&sig, |c| {
-                    c.adaptive = if c.adaptive.is_some() {
-                        None
-                    } else {
-                        Some(AdaptiveVibrancyConfig::default())
-                    };
-                })
-            }
-        });
-
-        let Some(adaptive) = cfg.adaptive.as_ref() else {
-            return vstack([enable]).gap(spacing.md).build();
-        };
-
-        let sample_radius = backdrop_f32_field(
-            "Sample radius",
-            &cfg,
-            &mat,
-            1.0,
-            2.0,
-            0.1,
-            1,
-            |c| c.adaptive.as_ref().map_or(1.0, |a| a.sample_radius),
-            |c, v| {
-                if let Some(a) = c.adaptive.as_mut() {
-                    a.sample_radius = v;
-                }
-            },
-        );
-        let boost = backdrop_f32_field(
-            "Vibrancy boost",
-            &cfg,
-            &mat,
-            0.0,
-            1.0,
-            0.05,
-            2,
-            |c| c.adaptive.as_ref().map_or(0.0, |a| a.vibrancy_boost),
-            |c, v| {
-                if let Some(a) = c.adaptive.as_mut() {
-                    a.vibrancy_boost = v;
-                }
-            },
-        );
-        let border_blend = backdrop_f32_field(
-            "Border blend",
-            &cfg,
-            &mat,
-            0.0,
-            1.0,
-            0.05,
-            2,
-            |c| c.adaptive.as_ref().map_or(0.0, |a| a.border_blend),
-            |c, v| {
-                if let Some(a) = c.adaptive.as_mut() {
-                    a.border_blend = v;
-                }
-            },
-        );
-        let temporal = backdrop_f32_field(
-            "Temporal blend",
-            &cfg,
-            &mat,
-            0.0,
-            0.5,
-            0.02,
-            2,
-            |c| c.adaptive.as_ref().map_or(0.0, |a| a.temporal_blend),
-            |c, v| {
-                if let Some(a) = c.adaptive.as_mut() {
-                    a.temporal_blend = v;
-                }
-            },
-        );
-
-        const BLEND_LABELS: &[&str] = &["Auto", "Lighten", "Darken", "Overlay", "Soft light"];
-        let current = blend_mode_index(adaptive.blend_mode);
-        let selected_idx = Signal::new(Some(current));
-        let blend_select = {
-            let sig = mat.clone();
-            select(BLEND_LABELS, &selected_idx)
-                .open_signal(&blend_open)
-                .on_change(move |idx, _label| {
-                    let mode = blend_mode_from_index(idx);
+            let enabled = cfg.adaptive.is_some();
+            let enable = checkbox_row("Enable adaptive vibrancy", enabled, {
+                let sig = mat.clone();
+                move || {
                     update_backdrop(&sig, |c| {
-                        if let Some(a) = c.adaptive.as_mut() {
-                            a.blend_mode = mode;
-                        }
-                    });
-                })
-                .build()
-        };
-        let blend_row = vstack([caption("Blend mode"), blend_select])
-            .gap(spacing.xs)
-            .build();
+                        c.adaptive = if c.adaptive.is_some() {
+                            None
+                        } else {
+                            Some(AdaptiveVibrancyConfig::default())
+                        };
+                    })
+                }
+            });
 
-        vstack([enable, sample_radius, boost, border_blend, temporal, blend_row])
+            let Some(adaptive) = cfg.adaptive.as_ref() else {
+                return vstack([enable]).gap(spacing.md).build();
+            };
+
+            let sample_radius = backdrop_f32_field(
+                "Sample radius",
+                &cfg,
+                &mat,
+                1.0,
+                2.0,
+                0.1,
+                1,
+                |c| c.adaptive.as_ref().map_or(1.0, |a| a.sample_radius),
+                |c, v| {
+                    if let Some(a) = c.adaptive.as_mut() {
+                        a.sample_radius = v;
+                    }
+                },
+            );
+            let boost = backdrop_f32_field(
+                "Vibrancy boost",
+                &cfg,
+                &mat,
+                0.0,
+                1.0,
+                0.05,
+                2,
+                |c| c.adaptive.as_ref().map_or(0.0, |a| a.vibrancy_boost),
+                |c, v| {
+                    if let Some(a) = c.adaptive.as_mut() {
+                        a.vibrancy_boost = v;
+                    }
+                },
+            );
+            let border_blend = backdrop_f32_field(
+                "Border blend",
+                &cfg,
+                &mat,
+                0.0,
+                1.0,
+                0.05,
+                2,
+                |c| c.adaptive.as_ref().map_or(0.0, |a| a.border_blend),
+                |c, v| {
+                    if let Some(a) = c.adaptive.as_mut() {
+                        a.border_blend = v;
+                    }
+                },
+            );
+            let temporal = backdrop_f32_field(
+                "Temporal blend",
+                &cfg,
+                &mat,
+                0.0,
+                0.5,
+                0.02,
+                2,
+                |c| c.adaptive.as_ref().map_or(0.0, |a| a.temporal_blend),
+                |c, v| {
+                    if let Some(a) = c.adaptive.as_mut() {
+                        a.temporal_blend = v;
+                    }
+                },
+            );
+
+            const BLEND_LABELS: &[&str] = &["Auto", "Lighten", "Darken", "Overlay", "Soft light"];
+            let current = blend_mode_index(adaptive.blend_mode);
+            let selected_idx = Signal::new(Some(current));
+            let blend_select = {
+                let sig = mat.clone();
+                select(BLEND_LABELS, &selected_idx)
+                    .open_signal(&blend_open)
+                    .on_change(move |idx, _label| {
+                        let mode = blend_mode_from_index(idx);
+                        update_backdrop(&sig, |c| {
+                            if let Some(a) = c.adaptive.as_mut() {
+                                a.blend_mode = mode;
+                            }
+                        });
+                    })
+                    .build()
+            };
+            let blend_row = vstack([caption("Blend mode"), blend_select])
+                .gap(spacing.xs)
+                .build();
+
+            vstack([
+                enable,
+                sample_radius,
+                boost,
+                border_blend,
+                temporal,
+                blend_row,
+            ])
             .gap(spacing.md)
             .build()
-    })
+        },
+    )
 }
 
 fn blend_mode_index(mode: VibrancyBlendMode) -> usize {
@@ -1450,14 +1441,10 @@ fn advanced_group(lens: &LensSpec, state: &WorkshopState) -> View {
             |c| c.layer as f32,
             |c, v| c.layer = v.max(0.0) as u32,
         );
-        let reduced = checkbox_row(
-            "Reduced transparency (a11y)",
-            cfg.reduced_transparency,
-            {
-                let sig = mat.clone();
-                move || update_backdrop(&sig, |c| c.reduced_transparency = !c.reduced_transparency)
-            },
-        );
+        let reduced = checkbox_row("Reduced transparency (a11y)", cfg.reduced_transparency, {
+            let sig = mat.clone();
+            move || update_backdrop(&sig, |c| c.reduced_transparency = !c.reduced_transparency)
+        });
         let fallback = {
             let sig = mat.clone();
             let swatch_view = color_swatch(&fallback_swatch)
@@ -1717,9 +1704,15 @@ fn reseed_color_pickers_if_changed(state: &WorkshopState, element: &Element) {
         state.inspector_tint.seed(cfg.tint);
         state.inspector_glass_fill.seed(cfg.glass_fill_color);
         state.inspector_glass_tint.seed(cfg.glass_tint_color);
-        state.inspector_border_color.seed(color_from_array(quad.border_color));
-        state.inspector_shadow_color.seed(first_shadow(&lens.material).color);
-        state.inspector_fallback_color.seed(cfg.solid_fallback_color);
+        state
+            .inspector_border_color
+            .seed(color_from_array(quad.border_color));
+        state
+            .inspector_shadow_color
+            .seed(first_shadow(&lens.material).color);
+        state
+            .inspector_fallback_color
+            .seed(cfg.solid_fallback_color);
         for swatch in [
             &state.inspector_tint,
             &state.inspector_glass_fill,

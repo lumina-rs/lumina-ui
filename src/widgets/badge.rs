@@ -22,7 +22,6 @@ use lumina::Role;
 
 use crate::theme::{Theme, ThemeContext};
 
-
 // =============================================================================
 // Badge Variant
 // =============================================================================
@@ -111,13 +110,29 @@ impl BadgeThemeData {
             default_bg,
             default_text,
             info_bg: colors.primary.with_alpha(badge_alpha),
-            info_text: if is_dark { colors.primary } else { Color::hex(0x0000AA) },
+            info_text: if is_dark {
+                colors.primary
+            } else {
+                Color::hex(0x0000AA)
+            },
             success_bg: colors.success.with_alpha(badge_alpha),
-            success_text: if is_dark { colors.success } else { Color::hex(0x005500) },
+            success_text: if is_dark {
+                colors.success
+            } else {
+                Color::hex(0x005500)
+            },
             warning_bg: colors.warning.with_alpha(badge_alpha),
-            warning_text: if is_dark { colors.warning } else { Color::hex(0x6B4C00) },
+            warning_text: if is_dark {
+                colors.warning
+            } else {
+                Color::hex(0x6B4C00)
+            },
             error_bg: colors.error.with_alpha(badge_alpha),
-            error_text: if is_dark { colors.error } else { Color::hex(0x880000) },
+            error_text: if is_dark {
+                colors.error
+            } else {
+                Color::hex(0x880000)
+            },
 
             chip_height: bt.chip_height,
             chip_padding_h: bt.chip_padding_horizontal,
@@ -192,9 +207,10 @@ impl Badge {
 
     /// Builds the badge view.
     pub fn build(mut self) -> View {
-        let colors = self.colors.take().unwrap_or_else(||
-            BadgeThemeData::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| BadgeThemeData::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
 
         let (bg, text_color) = match self.variant {
@@ -308,14 +324,19 @@ impl Chip {
 
     /// Builds the chip view.
     pub fn build(mut self) -> View {
-        let colors = self.colors.take().unwrap_or_else(||
-            BadgeThemeData::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| BadgeThemeData::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
         let label = self.label.clone();
 
         let (bg, text_color, border_color) = if self.selected {
-            (tc.chip_selected_bg, tc.chip_selected_text, tc.chip_selected_bg)
+            (
+                tc.chip_selected_bg,
+                tc.chip_selected_text,
+                tc.chip_selected_bg,
+            )
         } else {
             (tc.chip_bg, tc.chip_text, tc.chip_border)
         };
@@ -359,14 +380,10 @@ impl Chip {
             );
         }
 
-        let mut view = View::new()
-            .style(base_style)
-            .children(children);
+        let mut view = View::new().style(base_style).children(children);
 
         if !self.selected {
-            view = view.hover_style(
-                lumina::StyleOverride::new().background(tc.chip_hover_bg),
-            );
+            view = view.hover_style(lumina::StyleOverride::new().background(tc.chip_hover_bg));
         }
 
         if let Some(on_click) = self.on_click {

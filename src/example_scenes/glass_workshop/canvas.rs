@@ -24,8 +24,8 @@ use crate::widgets::{rotatable, select};
 
 use super::backdrop::backdrop_view;
 use super::state::{
-    BackdropPattern, DecoSpec, Element, ElementId, Fill, LensShape, LensSpec, MoveGesture,
-    Transform, WorkshopState, Zoom, SCENE_H, SCENE_W,
+    BackdropPattern, DecoSpec, Element, ElementId, Fill, LensShape, LensSpec, MoveGesture, SCENE_H,
+    SCENE_W, Transform, WorkshopState, Zoom,
 };
 
 /// Breathing room around the scene frame at [`Zoom::Fit`].
@@ -83,7 +83,11 @@ fn scene_frame_at_zoom(state: &WorkshopState, zoom: f32) -> View {
     // Stable z-ordered render list: lower z first, later siblings render on top.
     // `partial_cmp` only returns `None` for NaN; Equal keeps the user's order
     // for ties.
-    elements.sort_by(|a, b| a.z().partial_cmp(&b.z()).unwrap_or(std::cmp::Ordering::Equal));
+    elements.sort_by(|a, b| {
+        a.z()
+            .partial_cmp(&b.z())
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
 
     let mut scene_children: Vec<View> = Vec::with_capacity(elements.len() + 1);
     scene_children.push(backdrop_view(backdrop, SCENE_W, SCENE_H));
@@ -150,7 +154,10 @@ pub fn canvas(state: &WorkshopState) -> View {
 /// for judging tint, brightness, and specular without pattern noise.
 const BACKDROP_OPTIONS: &[(&str, BackdropPattern)] = &[
     ("Checkerboard", BackdropPattern::Checkerboard { cell: 20.0 }),
-    ("Solid", BackdropPattern::Solid(Color::rgba(128, 128, 128, 255))),
+    (
+        "Solid",
+        BackdropPattern::Solid(Color::rgba(128, 128, 128, 255)),
+    ),
     (
         "Linear Gradient",
         BackdropPattern::LinearGradient {
@@ -292,9 +299,11 @@ fn deco_view(
     let style = shape_style(&spec.transform, z, is_selected);
     let style = match spec.fill.get() {
         Fill::Solid(color) => style.background(color),
-        Fill::Gradient { start, end, angle_rad } => {
-            style.gradient(start, end).gradient_angle(angle_rad)
-        }
+        Fill::Gradient {
+            start,
+            end,
+            angle_rad,
+        } => style.gradient(start, end).gradient_angle(angle_rad),
     };
     let base = View::new().style(style);
     wrap_interactive(base, spec.id, &spec.transform, state, zoom)

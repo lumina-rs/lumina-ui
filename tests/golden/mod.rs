@@ -30,10 +30,10 @@ pub mod scenes;
 use std::env;
 use std::path::{Path, PathBuf};
 
+use lumina::View;
 use lumina::backend::headless::{HeadlessConfig, HeadlessContext, HeadlessError};
 use lumina::layout::ViewTree;
 use lumina::testing::{ComparisonResult, GoldenTest, GoldenTestError};
-use lumina::View;
 
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
 
@@ -129,7 +129,10 @@ impl WidgetTestHarness {
                 Box::new(FrostedTheme::new())
             }
         };
-        ThemeContext::set_current(ThemeContext::from_boxed(theme, Box::new(ObsidianTheme::new())));
+        ThemeContext::set_current(ThemeContext::from_boxed(
+            theme,
+            Box::new(ObsidianTheme::new()),
+        ));
 
         let create_if_missing = should_update_golden();
         // GOLDEN_MAX_DIFF_PERCENT grants a pixel-diff budget for comparing
@@ -167,10 +170,14 @@ impl WidgetTestHarness {
         view: View,
     ) -> Result<ComparisonResult, WidgetTestError> {
         let tree = self.view_to_tree(view)?;
-        let pixels = self.context.render_clipped_view_tree(&tree, clear_color())
+        let pixels = self
+            .context
+            .render_clipped_view_tree(&tree, clear_color())
             .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))?;
 
-        let result = self.golden.compare(name, &pixels, self.width, self.height)?;
+        let result = self
+            .golden
+            .compare(name, &pixels, self.width, self.height)?;
         Ok(result)
     }
 
@@ -178,24 +185,25 @@ impl WidgetTestHarness {
     ///
     /// Use this to create initial golden images or update them
     /// after intentional visual changes.
-    pub fn render_and_save(
-        &mut self,
-        name: &str,
-        view: View,
-    ) -> Result<(), WidgetTestError> {
+    pub fn render_and_save(&mut self, name: &str, view: View) -> Result<(), WidgetTestError> {
         let tree = self.view_to_tree(view)?;
-        let pixels = self.context.render_clipped_view_tree(&tree, clear_color())
+        let pixels = self
+            .context
+            .render_clipped_view_tree(&tree, clear_color())
             .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))?;
 
-        self.golden.update_golden(name, &pixels, self.width, self.height)?;
+        self.golden
+            .update_golden(name, &pixels, self.width, self.height)?;
         Ok(())
     }
 
     /// Converts a View into a laid-out ViewTree with text measurement.
     fn view_to_tree(&mut self, view: View) -> Result<ViewTree, WidgetTestError> {
-        let mut tree = ViewTree::new(view)
-            .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
-        let text_measurer = self.context.compositor_mut().text_renderer_mut()
+        let mut tree = ViewTree::new(view).map_err(|e| WidgetTestError::Layout(e.to_string()))?;
+        let text_measurer = self
+            .context
+            .compositor_mut()
+            .text_renderer_mut()
             .expect("HeadlessConfig must enable .with_text() for widget testing");
         tree.compute_layout_with_text(self.width as f32, self.height as f32, text_measurer)
             .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
@@ -213,7 +221,8 @@ impl WidgetTestHarness {
     /// Returns the number of renderable quads. Panics on construction or
     /// layout errors, which is exactly what smoke tests want to catch.
     pub fn smoke_test(&mut self, view: View) -> SmokeTestResult {
-        let tree = self.view_to_tree(view)
+        let tree = self
+            .view_to_tree(view)
             .expect("View tree construction/layout failed");
         let quad_count = tree.generate_quads().len();
         SmokeTestResult { quad_count }
@@ -246,7 +255,9 @@ fn clear_color() -> wgpu::Color {
 ///
 /// Set `GOLDEN_UPDATE=1` environment variable to update golden images.
 pub fn should_update_golden() -> bool {
-    env::var("GOLDEN_UPDATE").map(|v| v == "1" || v.to_lowercase() == "true").unwrap_or(false)
+    env::var("GOLDEN_UPDATE")
+        .map(|v| v == "1" || v.to_lowercase() == "true")
+        .unwrap_or(false)
 }
 
 /// Returns true if we should force software rendering (for CI).
@@ -254,7 +265,9 @@ pub fn should_update_golden() -> bool {
 /// Set `LIBGL_ALWAYS_SOFTWARE=1` or `GOLDEN_SOFTWARE=1` for software rendering.
 pub fn should_force_software() -> bool {
     env::var("LIBGL_ALWAYS_SOFTWARE").is_ok()
-        || env::var("GOLDEN_SOFTWARE").map(|v| v == "1").unwrap_or(false)
+        || env::var("GOLDEN_SOFTWARE")
+            .map(|v| v == "1")
+            .unwrap_or(false)
 }
 
 /// Macro to generate golden image tests for a scene.

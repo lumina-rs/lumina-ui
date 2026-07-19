@@ -828,7 +828,10 @@ impl AnimationGroup {
     /// Returns 0.0 if the index is out of bounds.
     #[inline]
     pub fn progress(&self, index: usize) -> f32 {
-        self.entries.get(index).map(|e| e.progress.value()).unwrap_or(0.0)
+        self.entries
+            .get(index)
+            .map(|e| e.progress.value())
+            .unwrap_or(0.0)
     }
 
     /// Returns the number of animations in the group.
@@ -922,7 +925,9 @@ impl AnimationGroup {
         if !self.triggered {
             return false;
         }
-        self.entries.iter().any(|e| !e.started || !e.progress.is_settled())
+        self.entries
+            .iter()
+            .any(|e| !e.started || !e.progress.is_settled())
     }
 
     /// Returns whether all animations have completed.

@@ -231,7 +231,9 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             .set_pop_guard(self.block_pop.clone(), self.on_pop_blocked.clone());
 
         let Some(destination) = self.destination.clone() else {
-            tracing::warn!("NavigationStack::build() called without .destination() — nothing to render");
+            tracing::warn!(
+                "NavigationStack::build() called without .destination() — nothing to render"
+            );
             return empty_screen();
         };
 
@@ -260,8 +262,7 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             if pending.completed.get() {
                 self.path.clear_pending_transition();
             } else {
-                screen =
-                    screen.user_data(self.transition_registration(&destination, &pending));
+                screen = screen.user_data(self.transition_registration(&destination, &pending));
             }
         }
 

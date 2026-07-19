@@ -24,14 +24,14 @@ use lumina::compositor::{
     CpuSpan, DeltaUploadStats, FrameProfile, GpuFrameTiming, ProfileSummary, Profiler,
 };
 use lumina::{
-    AlignItems, Color, CursorStyle, OverlayLayer, Overflow, Position, Signal, Style,
-    StyleOverride, Transition, View, ViewTree,
+    AlignItems, Color, CursorStyle, Overflow, OverlayLayer, Position, Signal, Style, StyleOverride,
+    Transition, View, ViewTree,
 };
 
 use crate::icons::WidgetIcons;
 use crate::layout::{hstack, label, spacer};
 use crate::theme::{Theme, ThemeContext};
-use crate::widgets::{icon, IconSource, ScrollController};
+use crate::widgets::{IconSource, ScrollController, icon};
 
 use super::profiler_sections;
 
@@ -260,10 +260,7 @@ impl ProfilerPanel {
         self.capture_snapshot(profiler);
 
         // Compute viewport width for resize handle
-        let viewport_w = tree
-            .cached_bounds()
-            .map(|b| b.width)
-            .unwrap_or(900.0);
+        let viewport_w = tree.cached_bounds().map(|b| b.width).unwrap_or(900.0);
         self.viewport_width.set(viewport_w);
 
         // Build the panel view
@@ -283,9 +280,7 @@ impl ProfilerPanel {
             self.content_scroll.update_bounds(overlay_tree);
             let _ = overlay_tree.set_root(overlay_view);
             let offset = self.content_scroll.offset();
-            overlay_tree.set_scroll_offset_by_key(
-                "profiler-scroll-content", 0.0, -offset,
-            );
+            overlay_tree.set_scroll_offset_by_key("profiler-scroll-content", 0.0, -offset);
             overlay_tree.set_transform(lumina::RenderTransform {
                 offset: (offset_x, 0.0),
                 scale: 1.0,
@@ -301,9 +296,7 @@ impl ProfilerPanel {
                 pivot: None,
                 force_rtt: false,
             });
-            tree.set_overlay(
-                OverlayLayer::new(OVERLAY_KEY, overlay_tree).z_index(1000),
-            );
+            tree.set_overlay(OverlayLayer::new(OVERLAY_KEY, overlay_tree).z_index(1000));
         }
     }
 
@@ -388,11 +381,7 @@ impl ProfilerPanel {
         let mut panel_children: Vec<View> = vec![
             self.build_header(&snapshot.summary, &colors),
             build_divider(&colors),
-            profiler_sections::build_summary(
-                &snapshot.summary,
-                self.target_fps,
-                &colors,
-            ),
+            profiler_sections::build_summary(&snapshot.summary, self.target_fps, &colors),
             build_divider(&colors),
             profiler_sections::build_timeline(
                 &snapshot.timeline,
@@ -417,11 +406,7 @@ impl ProfilerPanel {
         panel_children.push(self.build_resize_handle(&colors));
 
         // Panel shadow offset depends on dock side
-        let shadow_offset = if left_docked {
-            [6.0, 0.0]
-        } else {
-            [-6.0, 0.0]
-        };
+        let shadow_offset = if left_docked { [6.0, 0.0] } else { [-6.0, 0.0] };
 
         // Accent border on inner edge
         let mut panel_style = Style::new()
@@ -501,14 +486,8 @@ impl ProfilerPanel {
                             .cursor(CursorStyle::Pointer)
                             .pointer_events(true),
                     )
-                    .hover_style(
-                        StyleOverride::new()
-                            .background(Color::rgba(255, 60, 60, 30)),
-                    )
-                    .pressed_style(
-                        StyleOverride::new()
-                            .background(Color::rgba(255, 60, 60, 50)),
-                    )
+                    .hover_style(StyleOverride::new().background(Color::rgba(255, 60, 60, 30)))
+                    .pressed_style(StyleOverride::new().background(Color::rgba(255, 60, 60, 50)))
                     .transition(Transition::SNAPPY)
                     .role(lumina::Role::Button)
                     .label("Close profiler")
@@ -519,11 +498,7 @@ impl ProfilerPanel {
             ])
     }
 
-    fn build_detail_content(
-        &self,
-        snapshot: &ProfileSnapshot,
-        colors: &ProfilerColors,
-    ) -> View {
+    fn build_detail_content(&self, snapshot: &ProfileSnapshot, colors: &ProfilerColors) -> View {
         let mut sections: Vec<View> = Vec::new();
 
         if let Some(detail) = &snapshot.selected_detail {
@@ -551,11 +526,9 @@ impl ProfilerPanel {
             ));
 
             // GPU passes (only shown when GPU timing is available)
-            if let Some(gpu) = profiler_sections::build_gpu_breakdown(
-                detail,
-                &self.expanded_sections,
-                colors,
-            ) {
+            if let Some(gpu) =
+                profiler_sections::build_gpu_breakdown(detail, &self.expanded_sections, colors)
+            {
                 sections.push(gpu);
             }
 
@@ -619,11 +592,7 @@ impl ProfilerPanel {
                     if e.buttons_down & 1 != 0 {
                         let vw = viewport_width.get();
                         let max_w = vw * MAX_WIDTH_FRACTION;
-                        let desired = if left_docked {
-                            e.x
-                        } else {
-                            vw - e.x
-                        };
+                        let desired = if left_docked { e.x } else { vw - e.x };
                         width.set(desired.clamp(MIN_WIDTH, max_w));
                     }
                     lumina::EventResult::Propagate
@@ -644,7 +613,9 @@ impl Default for ProfilerPanel {
 // =============================================================================
 
 fn default_expanded_sections() -> HashSet<&'static str> {
-    ["CPU Phases", "GPU Passes", "Resources"].into_iter().collect()
+    ["CPU Phases", "GPU Passes", "Resources"]
+        .into_iter()
+        .collect()
 }
 
 fn build_divider(colors: &ProfilerColors) -> View {
@@ -773,11 +744,7 @@ impl TimelineBar {
 #[cfg(feature = "golden-tests")]
 impl FrameDetail {
     /// Creates a mock frame detail for golden image testing.
-    pub fn mock(
-        frame_number: u64,
-        wall_time_us: f64,
-        cpu_phases: Vec<CpuSpan>,
-    ) -> Self {
+    pub fn mock(frame_number: u64, wall_time_us: f64, cpu_phases: Vec<CpuSpan>) -> Self {
         Self {
             frame_number,
             wall_time_us,

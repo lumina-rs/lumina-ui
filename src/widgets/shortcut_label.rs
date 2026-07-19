@@ -29,7 +29,6 @@ use crate::theme::{Theme, ThemeContext};
 // Shortcut Label Theme
 // =============================================================================
 
-
 // =============================================================================
 // Theme Data
 // =============================================================================
@@ -87,9 +86,9 @@ impl ShortcutLabel {
 
     /// Builds the shortcut label view.
     pub fn build(self) -> View {
-        let colors = self.colors.unwrap_or_else(||
-            ShortcutThemeData::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .unwrap_or_else(|| ShortcutThemeData::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
 
         View::new()
@@ -184,15 +183,17 @@ impl ShortcutOverlay {
 
     /// Uses the dark theme from the ambient context.
     pub fn dark(mut self) -> Self {
-        self.colors = Some(ShortcutOverlayThemeData::from_theme(&*ThemeContext::current_dark()));
+        self.colors = Some(ShortcutOverlayThemeData::from_theme(
+            &*ThemeContext::current_dark(),
+        ));
         self
     }
 
     /// Builds the shortcut overlay panel view.
     pub fn build(self) -> View {
-        let colors = self.colors.unwrap_or_else(||
+        let colors = self.colors.unwrap_or_else(|| {
             ShortcutOverlayThemeData::from_theme(&*ThemeContext::current_theme())
-        );
+        });
         let tc = &colors;
 
         // Title
@@ -202,25 +203,29 @@ impl ShortcutOverlay {
             .build();
 
         // Shortcut rows
-        let rows: Vec<View> = self.entries.iter().map(|(action, shortcut_text)| {
-            let action_label = View::new()
-                .text(action)
-                .font_size(tc.font_size)
-                .font_family(&tc.font_family)
-                .text_color(tc.text_color)
-                .style(Style::new().flex_grow(1.0));
+        let rows: Vec<View> = self
+            .entries
+            .iter()
+            .map(|(action, shortcut_text)| {
+                let action_label = View::new()
+                    .text(action)
+                    .font_size(tc.font_size)
+                    .font_family(&tc.font_family)
+                    .text_color(tc.text_color)
+                    .style(Style::new().flex_grow(1.0));
 
-            let shortcut_view = View::new()
-                .text(shortcut_text)
-                .font_size(tc.font_size)
-                .font_family(&tc.font_family)
-                .text_color(tc.shortcut_color);
+                let shortcut_view = View::new()
+                    .text(shortcut_text)
+                    .font_size(tc.font_size)
+                    .font_family(&tc.font_family)
+                    .text_color(tc.shortcut_color);
 
-            hstack([action_label, shortcut_view])
-                .gap(16.0)
-                .build()
-                .with_style(|s| s.height(tc.row_height).center())
-        }).collect();
+                hstack([action_label, shortcut_view])
+                    .gap(16.0)
+                    .build()
+                    .with_style(|s| s.height(tc.row_height).center())
+            })
+            .collect();
 
         let mut content = vec![title_view];
         content.extend(rows);
@@ -237,9 +242,7 @@ impl ShortcutOverlay {
         let shadow = ThemeContext::current_theme().shadow_preset(crate::ShadowLevel::Lg);
         let panel_style = panel_style.shadow(shadow.softness, shadow.color, shadow.offset);
 
-        let mut panel = View::new()
-            .style(panel_style)
-            .children(content);
+        let mut panel = View::new().style(panel_style).children(content);
 
         #[cfg(feature = "a11y")]
         {
@@ -315,8 +318,6 @@ mod tests {
     #[test]
     fn shortcut_overlay_custom_title() {
         let registry = ShortcutRegistry::<String>::new();
-        let _view = shortcut_overlay(&registry)
-            .title("Help")
-            .build();
+        let _view = shortcut_overlay(&registry).title("Help").build();
     }
 }

@@ -4,21 +4,20 @@ use std::collections::HashSet;
 
 use lumina::{AlignItems, Color, ColorScheme, Dimension, FlexDirection, Signal, Style, View};
 
+use crate::ContextMenu;
 use crate::layout::{hstack, label, section, spacer, vstack};
 use crate::theme::{
     AquaTheme, DefaultTheme, EmberTheme, FrostedTheme, GlassTheme, ObsidianTheme, SolsticeTheme,
     Theme, ThemeContext,
 };
 use crate::widgets::{
-    button, checkbox, color_picker, confirm_dialog, alert_dialog, input_dialog,
-    menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator,
-    number_input, panel, progress_bar, radio_group, select, select_static, spinner, split_view,
-    table, tabs, text_area, toast, toggle, tree_view, ButtonVariant, NumberInputState,
-    SelectionState, ScrollState, SortDirection, TableColumn, TextFieldState, ToastVariant,
-    TreeNode,
+    ButtonVariant, NumberInputState, ScrollState, SelectionState, SortDirection, TableColumn,
+    TextFieldState, ToastVariant, TreeNode, alert_dialog, button, checkbox, color_picker,
+    confirm_dialog, input_dialog, menu, menu_bar, menu_bar_item, menu_item, menu_section,
+    menu_separator, number_input, panel, progress_bar, radio_group, select, select_static, spinner,
+    split_view, table, tabs, text_area, toast, toggle, tree_view,
 };
 use crate::{Hsv, Modal, WidgetIcons};
-use crate::ContextMenu;
 
 // =============================================================================
 // Sample Data
@@ -42,9 +41,8 @@ pub fn sample_tree() -> Vec<TreeNode<String>> {
             ]),
             TreeNode::leaf(11, "lib.rs".to_string()),
         ]),
-        TreeNode::new(12, "examples".to_string()).children(vec![
-            TreeNode::leaf(13, "widgets_demo.rs".to_string()),
-        ]),
+        TreeNode::new(12, "examples".to_string())
+            .children(vec![TreeNode::leaf(13, "widgets_demo.rs".to_string())]),
     ]
 }
 
@@ -182,7 +180,11 @@ impl WidgetsDemoState {
         expanded.insert(12);
 
         Self {
-            theme_index: Signal::new(if ColorScheme::detect().is_dark() { 2usize } else { 1 }),
+            theme_index: Signal::new(if ColorScheme::detect().is_dark() {
+                2usize
+            } else {
+                1
+            }),
             active_tab: Signal::new(0usize),
             selected_size: Signal::new(Some(1usize)),
             selected_color: Signal::new(None),
@@ -202,7 +204,9 @@ impl WidgetsDemoState {
             radio_selection: Signal::new(0usize),
             radio_horizontal: Signal::new(1usize),
             progress_value: Signal::new(0.65f32),
-            text_area_state: TextFieldState::new("Hello, world!\nThis is a multi-line text area.\n\nType here to edit."),
+            text_area_state: TextFieldState::new(
+                "Hello, world!\nThis is a multi-line text area.\n\nType here to edit.",
+            ),
             number_value: NumberInputState::new(42.0),
             number_quantity: NumberInputState::new(1.0),
             table_selection: Signal::new(SelectionState::new()),
@@ -260,22 +264,16 @@ pub fn build_tabs_select_panel(
     let select_section = {
         let section_label = section("Select Widget").build();
 
-        let size_select = select(
-            &["Small", "Medium", "Large", "Extra Large"],
-            selected_size,
-        )
-        .open_signal(size_open)
-        .theme(theme)
-        .build();
+        let size_select = select(&["Small", "Medium", "Large", "Extra Large"], selected_size)
+            .open_signal(size_open)
+            .theme(theme)
+            .build();
 
-        let color_select = select(
-            &["Red", "Green", "Blue", "Yellow"],
-            selected_color,
-        )
-        .open_signal(color_open)
-        .placeholder("Pick a color...")
-        .theme(theme)
-        .build();
+        let color_select = select(&["Red", "Green", "Blue", "Yellow"], selected_color)
+            .open_signal(color_open)
+            .placeholder("Pick a color...")
+            .theme(theme)
+            .build();
 
         let disabled_select = select_static(&["Can't touch this"], Some(0))
             .theme(theme)
@@ -285,34 +283,28 @@ pub fn build_tabs_select_panel(
         vstack([
             section_label,
             hstack([
-                vstack([
-                    label("Size:").caption().build(),
-                    size_select,
-                ]).gap(4.0).build(),
-                vstack([
-                    label("Color:").caption().build(),
-                    color_select,
-                ]).gap(4.0).build(),
-                vstack([
-                    label("Disabled:").caption().build(),
-                    disabled_select,
-                ]).gap(4.0).build(),
-            ]).gap(16.0).build(),
+                vstack([label("Size:").caption().build(), size_select])
+                    .gap(4.0)
+                    .build(),
+                vstack([label("Color:").caption().build(), color_select])
+                    .gap(4.0)
+                    .build(),
+                vstack([label("Disabled:").caption().build(), disabled_select])
+                    .gap(4.0)
+                    .build(),
+            ])
+            .gap(16.0)
+            .build(),
         ])
         .gap(8.0)
         .build()
     };
 
-    vstack([tabs_section, select_section])
-        .gap(24.0)
-        .build()
+    vstack([tabs_section, select_section]).gap(24.0).build()
 }
 
 /// Toast panel.
-pub fn build_toast_panel(
-    toast_shown: &Signal<Option<ToastVariant>>,
-    theme: &dyn Theme,
-) -> View {
+pub fn build_toast_panel(toast_shown: &Signal<Option<ToastVariant>>, theme: &dyn Theme) -> View {
     let section_label = section("Toast Variants").build();
 
     let info = toast("Processing your request...")
@@ -380,9 +372,14 @@ pub fn build_toast_panel(
         .build();
 
     let mut children: Vec<View> = vec![
-        section_label, info, success, warning, error,
+        section_label,
+        info,
+        success,
+        warning,
+        error,
         spacer().min(8.0).into(),
-        trigger_label, buttons,
+        trigger_label,
+        buttons,
     ];
 
     if let Some(variant) = toast_shown.get() {
@@ -511,21 +508,18 @@ pub fn build_color_picker_panel(
                 .corner_radius(theme.radii().sm),
         );
 
-        let btn = hstack([
-            swatch,
-            label(*name).caption().build(),
-        ])
-        .gap(6.0)
-        .build()
-        .on_click({
-            let hsv_sig = picker_hsv.clone();
-            let color_sig = picker_color.clone();
-            let c = *color;
-            move || {
-                hsv_sig.set(Hsv::from_color(c));
-                color_sig.set(c);
-            }
-        });
+        let btn = hstack([swatch, label(*name).caption().build()])
+            .gap(6.0)
+            .build()
+            .on_click({
+                let hsv_sig = picker_hsv.clone();
+                let color_sig = picker_color.clone();
+                let c = *color;
+                move || {
+                    hsv_sig.set(Hsv::from_color(c));
+                    color_sig.set(c);
+                }
+            });
         preset_btns.push(btn);
     }
 
@@ -542,9 +536,16 @@ pub fn build_color_picker_panel(
     .caption()
     .build();
 
-    vstack([section_label, description, picker, presets_label, presets, info])
-        .gap(12.0)
-        .build()
+    vstack([
+        section_label,
+        description,
+        picker,
+        presets_label,
+        presets,
+        info,
+    ])
+    .gap(12.0)
+    .build()
 }
 
 /// Menu panel.
@@ -558,40 +559,54 @@ pub fn build_menu_panel(theme: &dyn Theme) -> View {
         .build();
 
     let bar = menu_bar(vec![
-        menu_bar_item("File", vec![
-            menu_item("New").shortcut("⌘N").into(),
-            menu_item("Open…").shortcut("⌘O").into(),
-            menu_item("Open Recent").submenu(vec![
-                menu_item("project.rs").into(),
-                menu_item("main.rs").into(),
-                menu_item("lib.rs").into(),
-            ]).into(),
-            menu_separator(),
-            menu_item("Save").shortcut("⌘S").into(),
-            menu_item("Save As…").shortcut("⇧⌘S").into(),
-        ]),
-        menu_bar_item("Edit", vec![
-            menu_item("Undo").shortcut("⌘Z").into(),
-            menu_item("Redo").shortcut("⇧⌘Z").disabled(true).into(),
-            menu_separator(),
-            menu_item("Cut").shortcut("⌘X").into(),
-            menu_item("Copy").shortcut("⌘C").into(),
-            menu_item("Paste").shortcut("⌘V").into(),
-        ]),
-        menu_bar_item("View", vec![
-            menu_item("Sidebar").checked(true).into(),
-            menu_item("Toolbar").checked(true).into(),
-            menu_item("Status Bar").checked(false).into(),
-            menu_separator(),
-            menu_item("Zoom In").shortcut("⌘+").into(),
-            menu_item("Zoom Out").shortcut("⌘-").into(),
-        ]),
-        menu_bar_item("Help", vec![
-            menu_item("Documentation").into(),
-            menu_item("Release Notes").into(),
-            menu_separator(),
-            menu_item("About").into(),
-        ]),
+        menu_bar_item(
+            "File",
+            vec![
+                menu_item("New").shortcut("⌘N").into(),
+                menu_item("Open…").shortcut("⌘O").into(),
+                menu_item("Open Recent")
+                    .submenu(vec![
+                        menu_item("project.rs").into(),
+                        menu_item("main.rs").into(),
+                        menu_item("lib.rs").into(),
+                    ])
+                    .into(),
+                menu_separator(),
+                menu_item("Save").shortcut("⌘S").into(),
+                menu_item("Save As…").shortcut("⇧⌘S").into(),
+            ],
+        ),
+        menu_bar_item(
+            "Edit",
+            vec![
+                menu_item("Undo").shortcut("⌘Z").into(),
+                menu_item("Redo").shortcut("⇧⌘Z").disabled(true).into(),
+                menu_separator(),
+                menu_item("Cut").shortcut("⌘X").into(),
+                menu_item("Copy").shortcut("⌘C").into(),
+                menu_item("Paste").shortcut("⌘V").into(),
+            ],
+        ),
+        menu_bar_item(
+            "View",
+            vec![
+                menu_item("Sidebar").checked(true).into(),
+                menu_item("Toolbar").checked(true).into(),
+                menu_item("Status Bar").checked(false).into(),
+                menu_separator(),
+                menu_item("Zoom In").shortcut("⌘+").into(),
+                menu_item("Zoom Out").shortcut("⌘-").into(),
+            ],
+        ),
+        menu_bar_item(
+            "Help",
+            vec![
+                menu_item("Documentation").into(),
+                menu_item("Release Notes").into(),
+                menu_separator(),
+                menu_item("About").into(),
+            ],
+        ),
     ])
     .theme(theme)
     .build();
@@ -650,11 +665,16 @@ pub fn build_menu_panel(theme: &dyn Theme) -> View {
         .build();
 
     vstack([
-        bar_label, bar_desc, bar,
+        bar_label,
+        bar_desc,
+        bar,
         spacer().min(16.0).into(),
-        menu_label, standalone,
+        menu_label,
+        standalone,
         spacer().min(16.0).into(),
-        ctx_label, ctx_desc, ctx_target,
+        ctx_label,
+        ctx_desc,
+        ctx_target,
     ])
     .gap(8.0)
     .build()
@@ -681,7 +701,9 @@ pub fn build_form_controls_panel(
 
     let toggle_wifi_view = toggle(toggle_wifi, "Wi-Fi").theme(theme).build();
     let toggle_dark_view = toggle(toggle_dark, "Dark Mode").theme(theme).build();
-    let toggle_notif = toggle(toggle_notifications, "Notifications").theme(theme).build();
+    let toggle_notif = toggle(toggle_notifications, "Notifications")
+        .theme(theme)
+        .build();
     let disabled_sig = Signal::new(false);
     let toggle_disabled = toggle(&disabled_sig, "Disabled")
         .theme(theme)
@@ -690,9 +712,14 @@ pub fn build_form_controls_panel(
 
     let toggle_section = vstack([
         toggle_label,
-        hstack([toggle_wifi_view, toggle_dark_view, toggle_notif, toggle_disabled])
-            .gap(24.0)
-            .build(),
+        hstack([
+            toggle_wifi_view,
+            toggle_dark_view,
+            toggle_notif,
+            toggle_disabled,
+        ])
+        .gap(24.0)
+        .build(),
     ])
     .gap(8.0)
     .build();
@@ -754,15 +781,15 @@ pub fn build_form_controls_panel(
     let radio_section = vstack([
         radio_label,
         hstack([
-            vstack([
-                label("Vertical:").caption().build(),
-                radio_vertical,
-            ]).gap(4.0).build(),
-            vstack([
-                label("Horizontal:").caption().build(),
-                radio_horiz,
-            ]).gap(4.0).build(),
-        ]).gap(32.0).build(),
+            vstack([label("Vertical:").caption().build(), radio_vertical])
+                .gap(4.0)
+                .build(),
+            vstack([label("Horizontal:").caption().build(), radio_horiz])
+                .gap(4.0)
+                .build(),
+        ])
+        .gap(32.0)
+        .build(),
     ])
     .gap(8.0)
     .build();
@@ -804,7 +831,9 @@ pub fn build_form_controls_panel(
             spacer().into(),
             dec_btn,
             inc_btn,
-        ]).gap(8.0).build(),
+        ])
+        .gap(8.0)
+        .build(),
     ])
     .gap(8.0)
     .build();
@@ -825,9 +854,7 @@ pub fn build_form_controls_panel(
         .caption()
         .build();
 
-    let textarea_section = vstack([textarea_label, area, area_info])
-        .gap(8.0)
-        .build();
+    let textarea_section = vstack([textarea_label, area, area_info]).gap(8.0).build();
 
     // Number Input section
     let number_label = section("Number Input").build();
@@ -860,23 +887,32 @@ pub fn build_form_controls_panel(
             vstack([
                 label("Temperature (\u{00B0}F):").caption().build(),
                 num_temp,
-            ]).gap(4.0).build(),
-            vstack([
-                label("Quantity:").caption().build(),
-                num_qty,
-            ]).gap(4.0).build(),
-            vstack([
-                label("Disabled:").caption().build(),
-                num_disabled,
-            ]).gap(4.0).build(),
-        ]).gap(16.0).build(),
+            ])
+            .gap(4.0)
+            .build(),
+            vstack([label("Quantity:").caption().build(), num_qty])
+                .gap(4.0)
+                .build(),
+            vstack([label("Disabled:").caption().build(), num_disabled])
+                .gap(4.0)
+                .build(),
+        ])
+        .gap(16.0)
+        .build(),
     ])
     .gap(8.0)
     .build();
 
-    vstack([toggle_section, checkbox_section, radio_section, progress_section, textarea_section, number_section])
-        .gap(24.0)
-        .build()
+    vstack([
+        toggle_section,
+        checkbox_section,
+        radio_section,
+        progress_section,
+        textarea_section,
+        number_section,
+    ])
+    .gap(24.0)
+    .build()
 }
 
 /// Table panel.
@@ -893,23 +929,77 @@ pub fn build_table_panel(
     let title = section("Data Table").build();
 
     let columns = vec![
-        TableColumn::new("Name", 160.0).sortable(true).resizable(true),
-        TableColumn::new("Role", 120.0).sortable(true).resizable(true),
+        TableColumn::new("Name", 160.0)
+            .sortable(true)
+            .resizable(true),
+        TableColumn::new("Role", 120.0)
+            .sortable(true)
+            .resizable(true),
         TableColumn::new("Department", 130.0).resizable(true),
         TableColumn::new("Status", 100.0).resizable(true),
     ];
 
     let mut rows: Vec<Vec<String>> = vec![
-        vec!["Alice Chen".into(), "Engineer".into(), "Platform".into(), "Active".into()],
-        vec!["Bob Smith".into(), "Designer".into(), "Product".into(), "Active".into()],
-        vec!["Carol Lee".into(), "Manager".into(), "Engineering".into(), "Away".into()],
-        vec!["Dan Park".into(), "Engineer".into(), "Platform".into(), "Active".into()],
-        vec!["Eve Tanaka".into(), "Designer".into(), "Brand".into(), "Offline".into()],
-        vec!["Frank Liu".into(), "Engineer".into(), "Data".into(), "Active".into()],
-        vec!["Grace Kim".into(), "Manager".into(), "Product".into(), "Active".into()],
-        vec!["Hiro Sato".into(), "Engineer".into(), "Platform".into(), "Away".into()],
-        vec!["Ivy Wang".into(), "Designer".into(), "Product".into(), "Active".into()],
-        vec!["Jack Rao".into(), "Engineer".into(), "Data".into(), "Active".into()],
+        vec![
+            "Alice Chen".into(),
+            "Engineer".into(),
+            "Platform".into(),
+            "Active".into(),
+        ],
+        vec![
+            "Bob Smith".into(),
+            "Designer".into(),
+            "Product".into(),
+            "Active".into(),
+        ],
+        vec![
+            "Carol Lee".into(),
+            "Manager".into(),
+            "Engineering".into(),
+            "Away".into(),
+        ],
+        vec![
+            "Dan Park".into(),
+            "Engineer".into(),
+            "Platform".into(),
+            "Active".into(),
+        ],
+        vec![
+            "Eve Tanaka".into(),
+            "Designer".into(),
+            "Brand".into(),
+            "Offline".into(),
+        ],
+        vec![
+            "Frank Liu".into(),
+            "Engineer".into(),
+            "Data".into(),
+            "Active".into(),
+        ],
+        vec![
+            "Grace Kim".into(),
+            "Manager".into(),
+            "Product".into(),
+            "Active".into(),
+        ],
+        vec![
+            "Hiro Sato".into(),
+            "Engineer".into(),
+            "Platform".into(),
+            "Away".into(),
+        ],
+        vec![
+            "Ivy Wang".into(),
+            "Designer".into(),
+            "Product".into(),
+            "Active".into(),
+        ],
+        vec![
+            "Jack Rao".into(),
+            "Engineer".into(),
+            "Data".into(),
+            "Active".into(),
+        ],
     ];
 
     let sort_col = table_sort_col.get();
@@ -930,13 +1020,17 @@ pub fn build_table_panel(
     let sort_col_sig = table_sort_col.clone();
     let sort_dir_sig = table_sort_dir.clone();
 
-    let mut tbl = table(&columns, &rows, |row: &Vec<String>, col: usize, selected: bool| {
-        let color = if selected { Color::WHITE } else { tc.text };
-        View::new()
-            .text(&row[col])
-            .font_size(13.0)
-            .text_color(color)
-    })
+    let mut tbl = table(
+        &columns,
+        &rows,
+        |row: &Vec<String>, col: usize, selected: bool| {
+            let color = if selected { Color::WHITE } else { tc.text };
+            View::new()
+                .text(&row[col])
+                .font_size(13.0)
+                .text_color(color)
+        },
+    )
     .selection(table_selection)
     .scroll(table_scroll)
     .column_widths(table_col_widths)
@@ -953,25 +1047,28 @@ pub fn build_table_panel(
     }
 
     let table_view = View::new()
-        .style(Style::new()
-            .corner_radius(theme.radii().lg)
-            .border(1.0, tc.border)
-            .overflow(lumina::Overflow::Hidden))
+        .style(
+            Style::new()
+                .corner_radius(theme.radii().lg)
+                .border(1.0, tc.border)
+                .overflow(lumina::Overflow::Hidden),
+        )
         .child(tbl.build());
 
     let sel_count = table_selection.get().selected.len();
     let hint_text = if sel_count > 0 {
-        format!("{} row{} selected. Click to select, Shift+click for range, Cmd+click to toggle.",
-            sel_count, if sel_count == 1 { "" } else { "s" })
+        format!(
+            "{} row{} selected. Click to select, Shift+click for range, Cmd+click to toggle.",
+            sel_count,
+            if sel_count == 1 { "" } else { "s" }
+        )
     } else {
         "Click rows to select. Sortable columns have clickable headers.".into()
     };
 
     let hint = label(&hint_text).caption().build();
 
-    vstack([title, table_view, hint])
-        .gap(12.0)
-        .build()
+    vstack([title, table_view, hint]).gap(12.0).build()
 }
 
 /// Split View panel.
@@ -991,10 +1088,12 @@ pub fn build_split_view_panel(
     .gap(4.0)
     .padding(12.0)
     .build()
-    .style(Style::new()
-        .width_percent(100.0)
-        .height_percent(100.0)
-        .background(tc.surface));
+    .style(
+        Style::new()
+            .width_percent(100.0)
+            .height_percent(100.0)
+            .background(tc.surface),
+    );
 
     let v_top = vstack([
         label("Editor").subheading().build(),
@@ -1003,10 +1102,12 @@ pub fn build_split_view_panel(
     .gap(4.0)
     .padding(12.0)
     .build()
-    .style(Style::new()
-        .width_percent(100.0)
-        .height_percent(100.0)
-        .background(tc.surface_elevated));
+    .style(
+        Style::new()
+            .width_percent(100.0)
+            .height_percent(100.0)
+            .background(tc.surface_elevated),
+    );
 
     let v_bottom = vstack([
         label("Terminal").subheading().build(),
@@ -1015,10 +1116,12 @@ pub fn build_split_view_panel(
     .gap(4.0)
     .padding(12.0)
     .build()
-    .style(Style::new()
-        .width_percent(100.0)
-        .height_percent(100.0)
-        .background(tc.surface));
+    .style(
+        Style::new()
+            .width_percent(100.0)
+            .height_percent(100.0)
+            .background(tc.surface),
+    );
 
     let h_right = split_view(v_top, v_bottom)
         .vertical()
@@ -1028,12 +1131,14 @@ pub fn build_split_view_panel(
         .build();
 
     let nested_split = View::new()
-        .style(Style::new()
-            .height(400.0)
-            .width_percent(100.0)
-            .corner_radius(theme.radii().lg)
-            .border(1.0, tc.border)
-            .overflow(lumina::Overflow::Hidden))
+        .style(
+            Style::new()
+                .height(400.0)
+                .width_percent(100.0)
+                .corner_radius(theme.radii().lg)
+                .border(1.0, tc.border)
+                .overflow(lumina::Overflow::Hidden),
+        )
         .child(
             split_view(h_left, h_right)
                 .ratio(split_ratio)
@@ -1047,9 +1152,7 @@ pub fn build_split_view_panel(
         .caption()
         .build();
 
-    vstack([h_label, nested_split, hint])
-        .gap(12.0)
-        .build()
+    vstack([h_label, nested_split, hint]).gap(12.0).build()
 }
 
 /// Dialog panel.
@@ -1077,16 +1180,19 @@ pub fn build_dialog_panel(
         .content({
             let show = show_confirm.clone();
             move || {
-                confirm_dialog("Confirm Action", "Are you sure you want to proceed with this action?")
-                    .on_confirm({
-                        let show = show.clone();
-                        move || show.set(false)
-                    })
-                    .on_cancel({
-                        let show = show.clone();
-                        move || show.set(false)
-                    })
-                    .build()
+                confirm_dialog(
+                    "Confirm Action",
+                    "Are you sure you want to proceed with this action?",
+                )
+                .on_confirm({
+                    let show = show.clone();
+                    move || show.set(false)
+                })
+                .on_cancel({
+                    let show = show.clone();
+                    move || show.set(false)
+                })
+                .build()
             }
         })
         .build();
@@ -1101,18 +1207,21 @@ pub fn build_dialog_panel(
         .content({
             let show = show_danger.clone();
             move || {
-                confirm_dialog("Delete Item", "This action cannot be undone. All data will be permanently removed.")
-                    .danger(true)
-                    .confirm_label("Delete")
-                    .on_confirm({
-                        let show = show.clone();
-                        move || show.set(false)
-                    })
-                    .on_cancel({
-                        let show = show.clone();
-                        move || show.set(false)
-                    })
-                    .build()
+                confirm_dialog(
+                    "Delete Item",
+                    "This action cannot be undone. All data will be permanently removed.",
+                )
+                .danger(true)
+                .confirm_label("Delete")
+                .on_confirm({
+                    let show = show.clone();
+                    move || show.set(false)
+                })
+                .on_cancel({
+                    let show = show.clone();
+                    move || show.set(false)
+                })
+                .build()
             }
         })
         .build();
@@ -1167,9 +1276,7 @@ pub fn build_dialog_panel(
         .gap(8.0)
         .build();
 
-    vstack([heading, desc, buttons_row])
-        .gap(12.0)
-        .build()
+    vstack([heading, desc, buttons_row]).gap(12.0).build()
 }
 
 // =============================================================================
@@ -1211,7 +1318,17 @@ pub fn scene(
 
     // Tab bar
     let tab_bar = tabs(
-        &["Tabs & Select", "Toast", "Tree View", "Color Picker", "Menu", "Form Controls", "Split View", "Table", "Dialog"],
+        &[
+            "Tabs & Select",
+            "Toast",
+            "Tree View",
+            "Color Picker",
+            "Menu",
+            "Form Controls",
+            "Split View",
+            "Table",
+            "Dialog",
+        ],
         &state.active_tab,
     )
     .theme(&*theme)
@@ -1219,21 +1336,49 @@ pub fn scene(
 
     // Tab content
     let content = match tab {
-        0 => build_tabs_select_panel(&state.selected_size, &state.selected_color, &state.size_open, &state.color_open, &*theme),
+        0 => build_tabs_select_panel(
+            &state.selected_size,
+            &state.selected_color,
+            &state.size_open,
+            &state.color_open,
+            &*theme,
+        ),
         1 => build_toast_panel(&state.toast_shown, &*theme),
         2 => build_tree_panel(&state.tree_expanded, &state.tree_selected, &*theme),
         3 => build_color_picker_panel(&state.picker_hsv, &state.picker_color, &*theme),
         4 => build_menu_panel(&*theme),
         5 => build_form_controls_panel(
-            &state.toggle_wifi, &state.toggle_dark, &state.toggle_notifications,
-            &state.check_agree, &state.check_newsletter, &state.check_remember,
-            &state.radio_selection, &state.radio_horizontal, &state.progress_value,
-            &state.text_area_state, &state.number_value, &state.number_quantity,
+            &state.toggle_wifi,
+            &state.toggle_dark,
+            &state.toggle_notifications,
+            &state.check_agree,
+            &state.check_newsletter,
+            &state.check_remember,
+            &state.radio_selection,
+            &state.radio_horizontal,
+            &state.progress_value,
+            &state.text_area_state,
+            &state.number_value,
+            &state.number_quantity,
             &*theme,
         ),
         6 => build_split_view_panel(&state.split_ratio, &state.split_v_ratio, &*theme),
-        7 => build_table_panel(&state.table_selection, &state.table_scroll, &state.table_sort_col, &state.table_sort_dir, &state.table_col_widths, &*theme),
-        8 => build_dialog_panel(&state.show_confirm, &state.show_danger, &state.show_alert, &state.show_input, &state.dialog_input_state, &*theme),
+        7 => build_table_panel(
+            &state.table_selection,
+            &state.table_scroll,
+            &state.table_sort_col,
+            &state.table_sort_dir,
+            &state.table_col_widths,
+            &*theme,
+        ),
+        8 => build_dialog_panel(
+            &state.show_confirm,
+            &state.show_danger,
+            &state.show_alert,
+            &state.show_input,
+            &state.dialog_input_state,
+            &*theme,
+        ),
         _ => View::new(),
     };
 
@@ -1296,7 +1441,7 @@ fn glass_wallpaper() -> View {
     // that the foreground glass and white text still read clearly, but
     // colorful enough that the blur shows real movement.
     let start = Color::hex(0x1E1B4B); // indigo-950
-    let end = Color::hex(0xC2410C);   // orange-700
+    let end = Color::hex(0xC2410C); // orange-700
     View::new().style(
         Style::new()
             .absolute()

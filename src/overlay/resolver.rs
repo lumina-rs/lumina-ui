@@ -30,15 +30,17 @@ use lumina::layout::{
     Backdrop, OverlayLayer, OverlayResolver, RenderTransform, ScreenTransition,
     ScreenTransitionResolution, TextMeasurer,
 };
-use lumina::{CalloutConfig, Edge, Rect, Style, Transition, View, ViewId, ViewTransition, ViewTree};
+use lumina::{
+    CalloutConfig, Edge, Rect, Style, Transition, View, ViewId, ViewTransition, ViewTree,
+};
 
+#[cfg(feature = "toast")]
+use super::registration::ToastStackRegistration;
 use super::registration::{
     ContextMenuRegistration, DropdownRegistration, FloatingRegistration, OverlayRegistration,
     PopoverRegistration, PresentationRegistration, TooltipContent, TooltipRegistration,
     UserDismissReason,
 };
-#[cfg(feature = "toast")]
-use super::registration::ToastStackRegistration;
 use super::types::{Alignment, Detent, ModalBackdrop, PopoverSurface, Presentation};
 use crate::nav::NavTransitionRegistration;
 use crate::theme::ThemeContext;
@@ -176,8 +178,9 @@ impl StandardResolver {
         // Per-style: build the content tree at its layout box, then compute the
         // screen offset and the slide/fade the layer animates in with. SMOOTH
         // (~300/1.0) for sheets/drawers/fullscreen; SNAPPY (700/1.0) for modals.
-        let (mut overlay_tree, offset_x, offset_y, entry, stiffness, layout_box) =
-            match &reg.presentation {
+        let (mut overlay_tree, offset_x, offset_y, entry, stiffness, layout_box) = match &reg
+            .presentation
+        {
             Presentation::Modal {
                 max_width,
                 max_height,
@@ -186,11 +189,19 @@ impl StandardResolver {
                 let avail_w = max_width.map(|m| m.min(vw)).unwrap_or(vw);
                 let avail_h = max_height.map(|m| m.min(vh)).unwrap_or(vh);
                 let mut tree = ViewTree::new(content).ok()?;
-                tree.compute_layout_with_text(avail_w, avail_h, measurer).ok()?;
+                tree.compute_layout_with_text(avail_w, avail_h, measurer)
+                    .ok()?;
                 let b = tree.cached_bounds()?;
                 let ox = ((vw - b.width) / 2.0).max(0.0);
                 let oy = ((vh - b.height) / 2.0).max(0.0);
-                (tree, ox, oy, ViewTransition::modal(0.97, 0.4), 700.0, (avail_w, avail_h))
+                (
+                    tree,
+                    ox,
+                    oy,
+                    ViewTransition::modal(0.97, 0.4),
+                    700.0,
+                    (avail_w, avail_h),
+                )
             }
 
             Presentation::Sheet {
@@ -212,20 +223,23 @@ impl StandardResolver {
                 let mut tree = ViewTree::new(body).ok()?;
                 tree.compute_layout_with_text(vw, sheet_h, measurer).ok()?;
                 // Bottom-anchored; slides up from below its own height.
-                (tree, 0.0, vh - sheet_h, ViewTransition::offset(0.0, sheet_h), 300.0, (vw, sheet_h))
+                (
+                    tree,
+                    0.0,
+                    vh - sheet_h,
+                    ViewTransition::offset(0.0, sheet_h),
+                    300.0,
+                    (vw, sheet_h),
+                )
             }
 
             Presentation::Drawer { edge, size } => {
                 let size = *size;
                 let (w, h, ox, oy, entry) = match edge.resolve() {
                     Edge::Left => (size, vh, 0.0, 0.0, ViewTransition::offset(-size, 0.0)),
-                    Edge::Right => {
-                        (size, vh, vw - size, 0.0, ViewTransition::offset(size, 0.0))
-                    }
+                    Edge::Right => (size, vh, vw - size, 0.0, ViewTransition::offset(size, 0.0)),
                     Edge::Top => (vw, size, 0.0, 0.0, ViewTransition::offset(0.0, -size)),
-                    Edge::Bottom => {
-                        (vw, size, 0.0, vh - size, ViewTransition::offset(0.0, size))
-                    }
+                    Edge::Bottom => (vw, size, 0.0, vh - size, ViewTransition::offset(0.0, size)),
                 };
                 let mut tree = ViewTree::new(content).ok()?;
                 tree.compute_layout_with_text(w, h, measurer).ok()?;
@@ -301,7 +315,9 @@ impl StandardResolver {
         // Check delay group: if another tooltip in the same group was recently showing,
         // skip the delay for this one
         let group_armed = if let Some(ref group) = reg.delay_group {
-            self.delay_group_states.borrow().get(group)
+            self.delay_group_states
+                .borrow()
+                .get(group)
                 .map(|t| t.elapsed() < Duration::from_millis(500))
                 .unwrap_or(false)
         } else {
@@ -363,7 +379,8 @@ impl StandardResolver {
 
                     // Record dismiss time for delay group
                     if let Some(ref group) = reg.delay_group {
-                        self.delay_group_states.borrow_mut()
+                        self.delay_group_states
+                            .borrow_mut()
                             .insert(group.clone(), Instant::now());
                     }
 
@@ -375,7 +392,8 @@ impl StandardResolver {
 
         // Record active time for delay group
         if let Some(ref group) = reg.delay_group {
-            self.delay_group_states.borrow_mut()
+            self.delay_group_states
+                .borrow_mut()
                 .insert(group.clone(), Instant::now());
         }
 
@@ -829,9 +847,15 @@ impl OverlayResolver for StandardResolver {
                 OverlayRegistration::Presentation(reg) => {
                     self.resolve_presentation(key, reg, &mut measurer, viewport)
                 }
-                OverlayRegistration::Tooltip(reg) => {
-                    self.resolve_tooltip(key, reg, bounds, view_id, &hovered_ancestors, &mut measurer, viewport)
-                }
+                OverlayRegistration::Tooltip(reg) => self.resolve_tooltip(
+                    key,
+                    reg,
+                    bounds,
+                    view_id,
+                    &hovered_ancestors,
+                    &mut measurer,
+                    viewport,
+                ),
                 OverlayRegistration::Dropdown(reg) => {
                     self.resolve_dropdown(key, reg, bounds, &mut measurer, viewport)
                 }
@@ -868,9 +892,7 @@ impl OverlayResolver for StandardResolver {
                 .unwrap_or((0.0, 0.0));
 
             for (view_id, stable_key, registration, local_bounds) in
-                parent_layer
-                    .tree
-                    .query_user_data::<OverlayRegistration>()
+                parent_layer.tree.query_user_data::<OverlayRegistration>()
             {
                 let Some(key) = stable_key else {
                     continue;
@@ -888,17 +910,15 @@ impl OverlayResolver for StandardResolver {
                     OverlayRegistration::Presentation(reg) => {
                         self.resolve_presentation(key, reg, &mut measurer, viewport)
                     }
-                    OverlayRegistration::Tooltip(reg) => {
-                        self.resolve_tooltip(
-                            key,
-                            reg,
-                            screen_bounds,
-                            view_id,
-                            &hovered_ancestors,
-                            &mut measurer,
-                            viewport,
-                        )
-                    }
+                    OverlayRegistration::Tooltip(reg) => self.resolve_tooltip(
+                        key,
+                        reg,
+                        screen_bounds,
+                        view_id,
+                        &hovered_ancestors,
+                        &mut measurer,
+                        viewport,
+                    ),
                     OverlayRegistration::Dropdown(reg) => {
                         self.resolve_dropdown(key, reg, screen_bounds, &mut measurer, viewport)
                     }
@@ -1274,8 +1294,8 @@ fn compute_alignment_position(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::types::DrawerEdge;
+    use super::*;
     use std::sync::Arc;
 
     /// Deterministic measurer so layout is GPU-free in unit tests.
@@ -1298,9 +1318,7 @@ mod tests {
     fn presentation_reg(presentation: Presentation, visible: bool) -> PresentationRegistration {
         PresentationRegistration {
             visible: lumina::Signal::new(visible),
-            content: Arc::new(|| {
-                View::new().style(Style::new().width(200.0).height(120.0))
-            }),
+            content: Arc::new(|| View::new().style(Style::new().width(200.0).height(120.0))),
             backdrop: presentation.default_backdrop(),
             dismiss_on_backdrop: presentation.default_dismiss_on_backdrop(),
             dismiss_on_escape: presentation.default_dismiss_on_escape(),
@@ -1319,7 +1337,11 @@ mod tests {
     }
 
     fn layer_offset(layer: &OverlayLayer) -> (f32, f32) {
-        layer.tree.transform().map(|t| t.offset).unwrap_or((0.0, 0.0))
+        layer
+            .tree
+            .transform()
+            .map(|t| t.offset)
+            .unwrap_or((0.0, 0.0))
     }
 
     #[test]
@@ -1328,9 +1350,11 @@ mod tests {
         let reg = presentation_reg(Presentation::modal(), false);
         let mut m = MockMeasurer;
         let mut measurer: &mut dyn TextMeasurer = &mut m;
-        assert!(resolver
-            .resolve_presentation("p", &reg, &mut measurer, (800.0, 600.0))
-            .is_none());
+        assert!(
+            resolver
+                .resolve_presentation("p", &reg, &mut measurer, (800.0, 600.0))
+                .is_none()
+        );
     }
 
     #[test]
@@ -1397,7 +1421,11 @@ mod tests {
             drawer.entry_transition.is_identity(),
             "reduced motion drops the drawer slide"
         );
-        assert_eq!(layer_offset(&drawer), (0.0, 0.0), "drawer still anchors left");
+        assert_eq!(
+            layer_offset(&drawer),
+            (0.0, 0.0),
+            "drawer still anchors left"
+        );
         let modal = layer_for(Presentation::modal()).expect("modal layer");
         assert!(
             modal.entry_transition.is_identity(),
@@ -1478,7 +1506,12 @@ mod tests {
         tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
         let mut m = MockMeasurer;
         tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
-        tree.overlays().next().unwrap().tree.cached_bounds().unwrap()
+        tree.overlays()
+            .next()
+            .unwrap()
+            .tree
+            .cached_bounds()
+            .unwrap()
     }
 
     #[test]
@@ -1489,14 +1522,30 @@ mod tests {
 
         // A 280px leading drawer is 280 wide and full-height.
         let drawer = filling_overlay_bounds(Presentation::drawer(DrawerEdge::Leading, 280.0));
-        assert!((drawer.width - 280.0).abs() < 1.0, "drawer width {}", drawer.width);
-        assert!((drawer.height - 600.0).abs() < 1.0, "drawer height {}", drawer.height);
+        assert!(
+            (drawer.width - 280.0).abs() < 1.0,
+            "drawer width {}",
+            drawer.width
+        );
+        assert!(
+            (drawer.height - 600.0).abs() < 1.0,
+            "drawer height {}",
+            drawer.height
+        );
 
         // A medium sheet (Detent::MEDIUM = 0.5) is full-width and half-height —
         // not the full 600 the window relayout used to give it.
         let sheet = filling_overlay_bounds(Presentation::sheet());
-        assert!((sheet.width - 800.0).abs() < 1.0, "sheet width {}", sheet.width);
-        assert!((sheet.height - 300.0).abs() < 1.0, "sheet height {}", sheet.height);
+        assert!(
+            (sheet.width - 800.0).abs() < 1.0,
+            "sheet width {}",
+            sheet.width
+        );
+        assert!(
+            (sheet.height - 300.0).abs() < 1.0,
+            "sheet height {}",
+            sheet.height
+        );
     }
 
     /// Builds a tree whose root carries a presentation registration under `key`.
@@ -1513,7 +1562,10 @@ mod tests {
     fn escape_dismisses_a_dismissible_presentation() {
         let (tree, visible) = tree_with_presentation(Presentation::sheet());
         let resolver = StandardResolver::new();
-        assert!(resolver.handle_escape(&tree, "p"), "sheet dismisses on Escape");
+        assert!(
+            resolver.handle_escape(&tree, "p"),
+            "sheet dismisses on Escape"
+        );
         assert!(!visible.get(), "Escape clears the visibility signal");
     }
 
@@ -1573,7 +1625,10 @@ mod tests {
     #[test]
     fn popover_blocks_pointer_without_trapping_focus() {
         let layer = popover_layer(&popover_reg(true)).expect("visible popover yields a layer");
-        assert!(layer.blocks_pointer, "outside-click dismiss requires blocking");
+        assert!(
+            layer.blocks_pointer,
+            "outside-click dismiss requires blocking"
+        );
         assert!(!layer.traps_focus, "focus trap is opt-in");
 
         let trapping = popover_layer(&PopoverRegistration {
@@ -1608,7 +1663,9 @@ mod tests {
         assert_eq!(bare_bounds.width, 160.0);
         assert_eq!(bare_bounds.height, 100.0);
 
-        let padding = crate::theme::ThemeContext::current_theme().popover_theme().padding;
+        let padding = crate::theme::ThemeContext::current_theme()
+            .popover_theme()
+            .padding;
         assert_eq!(themed_bounds.width, 160.0 + 2.0 * padding);
         assert_eq!(themed_bounds.height, 100.0 + 2.0 * padding);
     }
@@ -1650,7 +1707,10 @@ mod tests {
             ..popover_reg(true)
         });
         assert!(!resolver.handle_backdrop_click(&tree, "pop"));
-        assert!(visible.get(), "outside-click opt-out keeps the popover open");
+        assert!(
+            visible.get(),
+            "outside-click opt-out keeps the popover open"
+        );
     }
 
     #[test]
@@ -1747,7 +1807,10 @@ mod tests {
         // Compute arrow position the same way resolve_tooltip does
         let anchor_cx = anchor.x + anchor.width / 2.0; // 320.0
         let arrow_pos = ((anchor_cx - x) / tooltip_width).clamp(0.1, 0.9);
-        assert!((arrow_pos - 0.5).abs() < 0.01, "arrow should be centered: {arrow_pos}");
+        assert!(
+            (arrow_pos - 0.5).abs() < 0.01,
+            "arrow should be centered: {arrow_pos}"
+        );
     }
 
     #[test]
@@ -1790,13 +1853,19 @@ mod tests {
         let anchor_cx = narrow_anchor.x + narrow_anchor.width / 2.0; // 80.0
         let arrow_pos = ((anchor_cx - x2) / tooltip_width).clamp(0.1, 0.9);
         // Arrow should be at center since tooltip is centered over narrow anchor
-        assert!((arrow_pos - 0.5).abs() < 0.01, "narrow anchor arrow: {arrow_pos}");
+        assert!(
+            (arrow_pos - 0.5).abs() < 0.01,
+            "narrow anchor arrow: {arrow_pos}"
+        );
 
         // For the stretched anchor, the tooltip centers over a much wider area,
         // but the arrow position is still computed to point at anchor center
         let stretched_cx = stretched_anchor.x + stretched_anchor.width / 2.0; // 200.0
         let arrow_pos_stretched = ((stretched_cx - x) / tooltip_width).clamp(0.1, 0.9);
-        assert!((arrow_pos_stretched - 0.5).abs() < 0.01, "stretched anchor arrow: {arrow_pos_stretched}");
+        assert!(
+            (arrow_pos_stretched - 0.5).abs() < 0.01,
+            "stretched anchor arrow: {arrow_pos_stretched}"
+        );
     }
 
     #[test]
@@ -1822,7 +1891,10 @@ mod tests {
         let anchor_cx = anchor.x + anchor.width / 2.0; // 30.0
         let arrow_pos = ((anchor_cx - x) / tooltip_width).clamp(0.1, 0.9);
         // Arrow at 30/120 = 0.25 — shifted left to track anchor
-        assert!((arrow_pos - 0.25).abs() < 0.01, "clamped arrow: {arrow_pos}");
+        assert!(
+            (arrow_pos - 0.25).abs() < 0.01,
+            "clamped arrow: {arrow_pos}"
+        );
     }
 
     /// Full engine→resolver Escape path — ported from the main-branch Modal
@@ -1878,11 +1950,17 @@ mod tests {
             });
 
             let mut tree = tree_with_modal(&visible, modal_reg(&visible, true, Some(on_dismiss)));
-            assert_eq!(tree.overlay_count(), 1, "presentation resolved into an overlay layer");
+            assert_eq!(
+                tree.overlay_count(),
+                1,
+                "presentation resolved into an overlay layer"
+            );
 
             let mut state = InteractionContext::new();
-            let consumed =
-                tree.handle_key_event(&mut state, KeyEvent::down(Key::Escape, Modifiers::default()));
+            let consumed = tree.handle_key_event(
+                &mut state,
+                KeyEvent::down(Key::Escape, Modifiers::default()),
+            );
 
             assert!(consumed, "Escape is consumed by the presentation");
             assert!(!visible.get(), "visible signal set to false");
@@ -1910,13 +1988,18 @@ mod tests {
             assert_eq!(tree.overlay_count(), 1);
 
             let mut state = InteractionContext::new();
-            let consumed =
-                tree.handle_key_event(&mut state, KeyEvent::down(Key::Escape, Modifiers::default()));
+            let consumed = tree.handle_key_event(
+                &mut state,
+                KeyEvent::down(Key::Escape, Modifiers::default()),
+            );
 
             // The resolver declines (dismiss_on_escape == false). The presentation
             // blocks pointer, so the engine swallows Escape rather than letting it
             // leak, but the overlay stays open.
-            assert!(consumed, "a blocking presentation swallows Escape even when it declines");
+            assert!(
+                consumed,
+                "a blocking presentation swallows Escape even when it declines"
+            );
             assert!(visible.get(), "presentation stays visible");
             assert_eq!(tree.overlay_count(), 1, "overlay remains");
         }
@@ -1932,9 +2015,15 @@ mod tests {
 
             let mut tree = tree_with_modal(&visible, modal_reg(&visible, false, Some(on_dismiss)));
             let mut state = InteractionContext::new();
-            tree.handle_key_event(&mut state, KeyEvent::down(Key::Escape, Modifiers::default()));
+            tree.handle_key_event(
+                &mut state,
+                KeyEvent::down(Key::Escape, Modifiers::default()),
+            );
 
-            assert!(!fired.load(Ordering::SeqCst), "on_dismiss only fires on actual dismissal");
+            assert!(
+                !fired.load(Ordering::SeqCst),
+                "on_dismiss only fires on actual dismissal"
+            );
         }
     }
 
@@ -2142,7 +2231,7 @@ mod tests {
     mod toast_stack {
         use super::*;
         use crate::overlay::ToastLayerExt;
-        use crate::widgets::{toast, ToastHost};
+        use crate::widgets::{ToastHost, toast};
 
         fn host_tree(host: &ToastHost) -> ViewTree {
             crate::reset_build_ids();
@@ -2285,7 +2374,10 @@ mod tests {
             assert_eq!(layers.len(), 2);
             // Overlays are kept sorted by z_index; the toast stack renders last.
             assert!(layers[0].z_index < layers[1].z_index);
-            assert!(layers[1].hit_test_content, "the top layer is the toast stack");
+            assert!(
+                layers[1].hit_test_content,
+                "the top layer is the toast stack"
+            );
         }
     }
 }

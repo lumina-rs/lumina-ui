@@ -23,18 +23,18 @@
 
 use lumina::{Signal, View};
 
-pub mod menu_demo;
-pub mod effects_showcase;
-pub mod scroll_demos;
-pub mod overlay_demo;
-pub mod list_demo;
-pub mod select_demo;
-pub mod form_demo;
-pub mod drag_demo;
-pub mod widgets_demo;
-pub mod tree_demo;
 pub mod component_os_shell;
+pub mod drag_demo;
+pub mod effects_showcase;
+pub mod form_demo;
 pub mod glass_workshop;
+pub mod list_demo;
+pub mod menu_demo;
+pub mod overlay_demo;
+pub mod scroll_demos;
+pub mod select_demo;
+pub mod tree_demo;
+pub mod widgets_demo;
 
 // Re-export key types used by examples
 pub use drag_demo::CardPayload;
@@ -118,7 +118,17 @@ pub fn select_demo() -> View {
     let item_radius = Signal::new(0.0f32);
     let highlight_inset = Signal::new(0.0f32);
     let dark_mode = Signal::new(false);
-    select_demo::scene(false, &selected, &open, &menu_radius, &menu_border, &item_radius, &highlight_inset, &dark_mode, None)
+    select_demo::scene(
+        false,
+        &selected,
+        &open,
+        &menu_radius,
+        &menu_border,
+        &item_radius,
+        &highlight_inset,
+        &dark_mode,
+        None,
+    )
 }
 
 /// Form demo with light theme defaults.
@@ -129,7 +139,9 @@ pub fn form_demo() -> View {
     let disabled = crate::TextFieldState::new("This field is read-only");
     let submitted = Signal::new(String::new());
     let dark_mode = Signal::new(false);
-    form_demo::scene(false, &name, &email, &bio, &disabled, &submitted, &dark_mode)
+    form_demo::scene(
+        false, &name, &email, &bio, &disabled, &submitted, &dark_mode,
+    )
 }
 
 /// Drag demo with light theme defaults.
@@ -173,7 +185,12 @@ pub fn glass_workshop() -> View {
 /// Returns all available scene functions with names and recommended dimensions.
 pub fn all_scenes() -> Vec<(&'static str, fn() -> View, u32, u32)> {
     vec![
-        ("effects_showcase", effects_showcase as fn() -> View, 900, 700),
+        (
+            "effects_showcase",
+            effects_showcase as fn() -> View,
+            900,
+            700,
+        ),
         ("menu_demo", menu_demo, 700, 500),
         ("horizontal_scroll_demo", horizontal_scroll_demo, 600, 350),
         ("scroll_quads_demo", scroll_quads_demo, 500, 500),

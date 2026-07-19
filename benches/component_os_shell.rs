@@ -60,10 +60,10 @@
 
 use std::hint::black_box;
 
-use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
+use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use lumina::ViewTree;
 use lumina_ui::component::{process_partial_updates, sync_components};
-use lumina_ui::example_scenes::component_os_shell::{scene, OsShellState};
+use lumina_ui::example_scenes::component_os_shell::{OsShellState, scene};
 
 /// Window counts to sweep. The §4d target is 16 (≈1000 views, 23
 /// components); 4 and 64 bracket it to expose any tree-size dependence.

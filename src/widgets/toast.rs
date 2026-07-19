@@ -15,14 +15,17 @@
 
 use std::rc::Rc;
 
-use lumina::{AlignItems, Color, CursorStyle, JustifyContent, Position, Style, StyleOverride, Transition, View};
+use lumina::{
+    AlignItems, Color, CursorStyle, JustifyContent, Position, Style, StyleOverride, Transition,
+    View,
+};
 
 #[cfg(feature = "a11y")]
 use lumina::{Live, Role};
 
 use crate::icons::WidgetIcons;
 use crate::theme::{ControlPlacement, IconButtonMetrics, Theme, ThemeContext};
-use crate::widgets::icon::{icon, IconSource};
+use crate::widgets::icon::{IconSource, icon};
 
 // =============================================================================
 // Toast Variant
@@ -253,9 +256,10 @@ impl Toast {
 
     /// Builds the toast `View`.
     pub fn build(mut self) -> View {
-        let colors = self.colors.take().unwrap_or_else(||
-            ToastThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| ToastThemeColors::from_theme(&*ThemeContext::current_theme()));
         Self::assemble(CardSpec {
             colors,
             message: self.message,
@@ -424,9 +428,7 @@ impl Toast {
 
             #[cfg(feature = "a11y")]
             {
-                action_view = action_view
-                    .role(Role::Button)
-                    .label(action_label);
+                action_view = action_view.role(Role::Button).label(action_label);
             }
 
             if let Some(handler) = spec.on_action {
@@ -494,9 +496,7 @@ impl Toast {
 
             #[cfg(feature = "a11y")]
             {
-                dismiss_view = dismiss_view
-                    .role(Role::Button)
-                    .label("Dismiss");
+                dismiss_view = dismiss_view.role(Role::Button).label("Dismiss");
             }
 
             if let Some(handler) = spec.on_dismiss {
@@ -537,9 +537,7 @@ impl Toast {
             });
 
         #[cfg(not(feature = "a11y"))]
-        let container = View::new()
-            .style(toast_style)
-            .children(children);
+        let container = View::new().style(toast_style).children(children);
 
         container
     }
@@ -652,17 +650,13 @@ mod tests {
 
     #[test]
     fn toast_dismissible() {
-        let view = toast("Dismissible")
-            .dismissible(true)
-            .build();
+        let view = toast("Dismissible").dismissible(true).build();
         let _ = view.id();
     }
 
     #[test]
     fn toast_with_dismiss_handler() {
-        let view = toast("With handler")
-            .on_dismiss(|| {})
-            .build();
+        let view = toast("With handler").on_dismiss(|| {}).build();
         let _ = view.id();
     }
 
@@ -689,9 +683,9 @@ mod tests {
 
     mod hosted {
         use super::*;
-        use std::cell::RefCell;
         use lumina::layout::TextMeasurer;
         use lumina::{InteractionContext, PointerEvent, PointerEventKind, ViewTree};
+        use std::cell::RefCell;
 
         struct MockMeasurer;
         impl TextMeasurer for MockMeasurer {
@@ -732,7 +726,11 @@ mod tests {
                 bounds.y + bounds.height / 2.0,
             );
             let mut state = InteractionContext::new();
-            tree.handle_pointer_event(&mut state, PointerEvent::new(cx, cy), PointerEventKind::Down);
+            tree.handle_pointer_event(
+                &mut state,
+                PointerEvent::new(cx, cy),
+                PointerEventKind::Down,
+            );
             tree.handle_pointer_event(&mut state, PointerEvent::new(cx, cy), PointerEventKind::Up);
         }
 
@@ -744,7 +742,8 @@ mod tests {
                     .action("Undo")
                     .on_action(log_entry(&log, "user-action")),
             );
-            let card = Toast::build_hosted(&t, Rc::new(log_entry(&log, "host-dismiss")), false, "t");
+            let card =
+                Toast::build_hosted(&t, Rc::new(log_entry(&log, "host-dismiss")), false, "t");
 
             click_key(card, "t-action");
 
@@ -759,7 +758,8 @@ mod tests {
         fn dismiss_button_leaves_through_the_host_before_the_user_callback() {
             let log: CallLog = Rc::new(RefCell::new(Vec::new()));
             let t = Rc::new(toast("Saved").on_dismiss(log_entry(&log, "user-dismiss")));
-            let card = Toast::build_hosted(&t, Rc::new(log_entry(&log, "host-dismiss")), false, "t");
+            let card =
+                Toast::build_hosted(&t, Rc::new(log_entry(&log, "host-dismiss")), false, "t");
 
             click_key(card, "t-dismiss");
 
@@ -797,7 +797,8 @@ mod tests {
         fn action_without_user_callback_still_dismisses() {
             let log: CallLog = Rc::new(RefCell::new(Vec::new()));
             let t = Rc::new(toast("Done").action("OK"));
-            let card = Toast::build_hosted(&t, Rc::new(log_entry(&log, "host-dismiss")), false, "t");
+            let card =
+                Toast::build_hosted(&t, Rc::new(log_entry(&log, "host-dismiss")), false, "t");
 
             click_key(card, "t-action");
 

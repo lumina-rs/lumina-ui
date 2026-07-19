@@ -19,11 +19,11 @@
 use lumina::Color;
 
 use super::{
-    ButtonTheme, CheckboxTheme, FocusRingTheme, IconButtonMetrics,
-    InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme, PanelTheme, ProgressTheme,
-    RadioTheme, ScrollViewTheme, SelectTheme, SliderTheme, SplitViewTheme, TabsTheme,
-    TextInputTheme, Theme, ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial,
-    TableTheme, ThumbVisuals, ToastTheme, ToggleTheme,
+    ButtonTheme, CheckboxTheme, FocusRingTheme, IconButtonMetrics, InteractionStates, LabelTheme,
+    ListTheme, MenuBarTheme, MenuTheme, PanelTheme, ProgressTheme, RadioTheme, ScrollViewTheme,
+    SelectTheme, SliderTheme, SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, Theme,
+    ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
+    ToggleTheme,
 };
 
 /// Frosted theme color palette.
@@ -533,7 +533,10 @@ mod tests {
         // Button hover/pressed are derived, not identical to base accent
         let hover = theme.button().primary_hover.unwrap();
         let pressed = theme.button().primary_pressed.unwrap();
-        assert!(hover.r < purple.r, "Hover should be darkened for light theme");
+        assert!(
+            hover.r < purple.r,
+            "Hover should be darkened for light theme"
+        );
         assert!(pressed.r < hover.r, "Pressed should be darker than hover");
     }
 

@@ -34,8 +34,8 @@ use super::{
     IconButtonMetrics, InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme,
     PanelTheme, ProgressTheme, RadioTheme, ScrollViewTheme, SelectTheme, SliderTheme,
     SplitViewTheme, SurfaceHighlight, SurfaceLabel, TableTheme, TabsTheme, TextInputTheme, Theme,
-    ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals,
-    ToastTheme, ToggleTheme,
+    ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
+    ToggleTheme,
 };
 
 /// Aqua theme color palette.

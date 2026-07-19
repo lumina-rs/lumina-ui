@@ -14,7 +14,7 @@
 //! - **Q**: Quit
 
 use lumina::{Key, Shortcut};
-use lumina_ui::{apply_scroll_offset_2d, apply_scroll_offset_2d_current, ScrollController};
+use lumina_ui::{ScrollController, apply_scroll_offset_2d, apply_scroll_offset_2d_current};
 
 const VIEWPORT_WIDTH: f32 = 500.0;
 const CONTENT_WIDTH: f32 = 2000.0;
@@ -47,9 +47,7 @@ fn main() {
         .build({
             let scroll = scroll.clone();
 
-            move |_cx| {
-                lumina_ui::example_scenes::scroll_demos::horizontal_scroll_scene(&scroll)
-            }
+            move |_cx| lumina_ui::example_scenes::scroll_demos::horizontal_scroll_scene(&scroll)
         })
         .run();
 }

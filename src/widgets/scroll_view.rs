@@ -35,14 +35,17 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, Event, EventResult, FilterResult, Key, KeyEvent, Overflow, Position, Signal, Style, View};
+use lumina::{
+    AlignItems, Color, Event, EventResult, FilterResult, Key, KeyEvent, Overflow, Position, Signal,
+    Style, View,
+};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{ScrollOverscroll, Theme};
 use crate::widgets::list::{
-    scrollbar_view, ScrollAxis, ScrollbarConfig, ScrollbarState, ScrollController, ScrollState,
+    ScrollAxis, ScrollController, ScrollState, ScrollbarConfig, ScrollbarState, scrollbar_view,
 };
 
 // =============================================================================
@@ -215,7 +218,10 @@ impl ScrollViewBuilder {
     /// The filter runs before any built-in handler (scroll, keyboard).
     /// Return [`FilterResult::Consume`] to prevent the built-in handler
     /// from processing the event.
-    pub fn event_filter<F: for<'a> Fn(&Event<'a>) -> FilterResult + 'static>(mut self, filter: F) -> Self {
+    pub fn event_filter<F: for<'a> Fn(&Event<'a>) -> FilterResult + 'static>(
+        mut self,
+        filter: F,
+    ) -> Self {
         self.event_filter = Some(Box::new(filter));
         self
     }
@@ -428,7 +434,11 @@ impl ScrollViewBuilder {
                     .position(Position::Relative)
                     .align(AlignItems::Start);
                 if fill {
-                    s = s.flex_grow(1.0).flex_shrink(1.0).min_width(0.0).min_height(0.0);
+                    s = s
+                        .flex_grow(1.0)
+                        .flex_shrink(1.0)
+                        .min_width(0.0)
+                        .min_height(0.0);
                 } else {
                     s = s.width(viewport_width).height(viewport_height);
                 }
@@ -455,7 +465,12 @@ impl ScrollViewBuilder {
             // (skipped when caller manages bounds externally via after_layout)
             if !external_bounds {
                 let mut state = scroll_signal.get();
-                state.set_bounds(content_width, viewport_width, content_height, viewport_height);
+                state.set_bounds(
+                    content_width,
+                    viewport_width,
+                    content_height,
+                    viewport_height,
+                );
                 scroll_signal.set(state);
             }
 
@@ -464,7 +479,12 @@ impl ScrollViewBuilder {
                 // Ensure bounds are set before applying delta (Signal cloning may lose them)
                 // (skipped when caller manages bounds externally via after_layout)
                 if !external_bounds {
-                    state.set_bounds(content_width, viewport_width, content_height, viewport_height);
+                    state.set_bounds(
+                        content_width,
+                        viewport_width,
+                        content_height,
+                        viewport_height,
+                    );
                 }
                 // The Scroller reads delta direction, `precise`, `phase`, and the
                 // OS-momentum flag straight off the event. Each axis variant maps
@@ -582,36 +602,38 @@ impl ScrollViewBuilder {
 
                 if glow_top > 0.0 {
                     outer = outer.child(
-                        View::new()
-                            .key("glow-top")
-                            .style(
-                                Style::new()
-                                    .position(Position::Absolute)
-                                    .top(0.0)
-                                    .left(0.0)
-                                    .right(0.0)
-                                    .height(glow_h)
-                                    .gradient(glow_color.with_alpha(glow_color.a * glow_top), Color::TRANSPARENT)
-                                    .gradient_angle_degrees(90.0)
-                                    .pointer_events(false),
-                            ),
+                        View::new().key("glow-top").style(
+                            Style::new()
+                                .position(Position::Absolute)
+                                .top(0.0)
+                                .left(0.0)
+                                .right(0.0)
+                                .height(glow_h)
+                                .gradient(
+                                    glow_color.with_alpha(glow_color.a * glow_top),
+                                    Color::TRANSPARENT,
+                                )
+                                .gradient_angle_degrees(90.0)
+                                .pointer_events(false),
+                        ),
                     );
                 }
                 if glow_bottom > 0.0 {
                     outer = outer.child(
-                        View::new()
-                            .key("glow-bottom")
-                            .style(
-                                Style::new()
-                                    .position(Position::Absolute)
-                                    .bottom(0.0)
-                                    .left(0.0)
-                                    .right(0.0)
-                                    .height(glow_h)
-                                    .gradient(Color::TRANSPARENT, glow_color.with_alpha(glow_color.a * glow_bottom))
-                                    .gradient_angle_degrees(90.0)
-                                    .pointer_events(false),
-                            ),
+                        View::new().key("glow-bottom").style(
+                            Style::new()
+                                .position(Position::Absolute)
+                                .bottom(0.0)
+                                .left(0.0)
+                                .right(0.0)
+                                .height(glow_h)
+                                .gradient(
+                                    Color::TRANSPARENT,
+                                    glow_color.with_alpha(glow_color.a * glow_bottom),
+                                )
+                                .gradient_angle_degrees(90.0)
+                                .pointer_events(false),
+                        ),
                     );
                 }
             }
@@ -622,34 +644,36 @@ impl ScrollViewBuilder {
 
                 if glow_left > 0.0 {
                     outer = outer.child(
-                        View::new()
-                            .key("glow-left")
-                            .style(
-                                Style::new()
-                                    .position(Position::Absolute)
-                                    .top(0.0)
-                                    .left(0.0)
-                                    .bottom(0.0)
-                                    .width(glow_w)
-                                    .gradient(glow_color.with_alpha(glow_color.a * glow_left), Color::TRANSPARENT)
-                                    .pointer_events(false),
-                            ),
+                        View::new().key("glow-left").style(
+                            Style::new()
+                                .position(Position::Absolute)
+                                .top(0.0)
+                                .left(0.0)
+                                .bottom(0.0)
+                                .width(glow_w)
+                                .gradient(
+                                    glow_color.with_alpha(glow_color.a * glow_left),
+                                    Color::TRANSPARENT,
+                                )
+                                .pointer_events(false),
+                        ),
                     );
                 }
                 if glow_right > 0.0 {
                     outer = outer.child(
-                        View::new()
-                            .key("glow-right")
-                            .style(
-                                Style::new()
-                                    .position(Position::Absolute)
-                                    .top(0.0)
-                                    .right(0.0)
-                                    .bottom(0.0)
-                                    .width(glow_w)
-                                    .gradient(Color::TRANSPARENT, glow_color.with_alpha(glow_color.a * glow_right))
-                                    .pointer_events(false),
-                            ),
+                        View::new().key("glow-right").style(
+                            Style::new()
+                                .position(Position::Absolute)
+                                .top(0.0)
+                                .right(0.0)
+                                .bottom(0.0)
+                                .width(glow_w)
+                                .gradient(
+                                    Color::TRANSPARENT,
+                                    glow_color.with_alpha(glow_color.a * glow_right),
+                                )
+                                .pointer_events(false),
+                        ),
                     );
                 }
             }
@@ -743,7 +767,11 @@ impl ScrollViewBuilder {
                     ScrollAxis::Both => {
                         let mut s = Style::new().position(Position::Relative);
                         if fill {
-                            s = s.flex_grow(1.0).flex_shrink(1.0).min_width(0.0).min_height(0.0);
+                            s = s
+                                .flex_grow(1.0)
+                                .flex_shrink(1.0)
+                                .min_width(0.0)
+                                .min_height(0.0);
                         } else {
                             s = s.width(viewport_width).height(viewport_height);
                         }
@@ -806,7 +834,9 @@ fn scrollbar_view_horizontal(
         .unwrap_or(false);
 
     // Apply opacity to colors
-    let track_color = config.track_color.with_alpha(config.track_color.a * opacity);
+    let track_color = config
+        .track_color
+        .with_alpha(config.track_color.a * opacity);
     let thumb_color = if hovered {
         config
             .thumb_hover_color
@@ -820,34 +850,30 @@ fn scrollbar_view_horizontal(
     // === Visual-only children (pointer_events disabled) ===
 
     // Track visual
-    let track_visual = View::new()
-        .key("scrollbar-h-track")
-        .style(
-            Style::new()
-                .position(Position::Absolute)
-                .bottom(config.padding)
-                .left(config.padding)
-                .height(config.width)
-                .width(track_width)
-                .background(track_color)
-                .corner_radius(config.radius)
-                .pointer_events_none(),
-        );
+    let track_visual = View::new().key("scrollbar-h-track").style(
+        Style::new()
+            .position(Position::Absolute)
+            .bottom(config.padding)
+            .left(config.padding)
+            .height(config.width)
+            .width(track_width)
+            .background(track_color)
+            .corner_radius(config.radius)
+            .pointer_events_none(),
+    );
 
     // Thumb visual
-    let thumb_visual = View::new()
-        .key("scrollbar-h-thumb")
-        .style(
-            Style::new()
-                .position(Position::Absolute)
-                .left(config.padding + thumb_left)
-                .bottom(config.padding)
-                .width(thumb_width)
-                .height(config.width)
-                .background(thumb_color)
-                .corner_radius(config.radius)
-                .pointer_events_none(),
-        );
+    let thumb_visual = View::new().key("scrollbar-h-thumb").style(
+        Style::new()
+            .position(Position::Absolute)
+            .left(config.padding + thumb_left)
+            .bottom(config.padding)
+            .width(thumb_width)
+            .height(config.width)
+            .background(thumb_color)
+            .corner_radius(config.radius)
+            .pointer_events_none(),
+    );
 
     // === Unified Controller ===
     // Like the vertical scrollbar, a single parent handles ALL events.

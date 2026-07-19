@@ -26,12 +26,18 @@ fn main() {
     lumina_ui::app("Effects Showcase — Lumina UI")
         .size(900, 700)
         .min_size(700, 550)
-        .shortcut(Shortcut::key_only(Key::Escape), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
-            let dark_mode = dark_mode.clone();
-            move || dark_mode.update(|d| *d = !*d)
+        .shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
+            std::process::exit(0)
         })
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Toggle Dark Mode",
+            {
+                let dark_mode = dark_mode.clone();
+                move || dark_mode.update(|d| *d = !*d)
+            },
+        )
         .shortcut(Shortcut::key_only(Key::Right), "Next Effect", {
             let page = page.clone();
             move || {

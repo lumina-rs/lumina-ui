@@ -26,9 +26,7 @@ use lumina::{AlignItems, Color, CursorStyle, Position, Style, StyleOverride, Tra
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{
-    ControlShape, FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext,
-};
+use crate::theme::{ControlShape, FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext};
 
 // =============================================================================
 // Theme Colors Snapshot
@@ -141,7 +139,9 @@ impl Checkbox {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = Some(CheckboxThemeColors::from_theme(&*ThemeContext::current_dark()));
+        self.colors = Some(CheckboxThemeColors::from_theme(
+            &*ThemeContext::current_dark(),
+        ));
         self
     }
 
@@ -159,9 +159,10 @@ impl Checkbox {
 
     /// Builds the checkbox `View`.
     pub fn build(mut self) -> View {
-        let colors = self.colors.take().unwrap_or_else(||
-            CheckboxThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| CheckboxThemeColors::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
         let density = tc.density_scale;
 
@@ -214,11 +215,13 @@ impl Checkbox {
                 .font_size(size * 0.7)
                 .text_color(check_color)
                 .text_centered()
-                .style(Style::new()
-                    .position(Position::Absolute)
-                    .size(size, size)
-                    .left(0.0)
-                    .top(0.0));
+                .style(
+                    Style::new()
+                        .position(Position::Absolute)
+                        .size(size, size)
+                        .left(0.0)
+                        .top(0.0),
+                );
 
             box_view = box_view.child(check_view);
         }
@@ -402,7 +405,10 @@ mod tests {
 
     #[test]
     fn checkbox_disabled_no_focus_ring() {
-        let view = checkbox(false, "No ring").disabled(true).focused(true).build();
+        let view = checkbox(false, "No ring")
+            .disabled(true)
+            .focused(true)
+            .build();
         let _ = view.id();
     }
 

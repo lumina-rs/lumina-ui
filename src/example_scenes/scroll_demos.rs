@@ -2,10 +2,10 @@
 
 use lumina::{Color, ColorScheme, FlexDirection, Style, View};
 
+use crate::ScrollOverscroll;
 use crate::layout::{label, spacer, vstack};
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
-use crate::widgets::{scroll_view, ScrollController};
-use crate::ScrollOverscroll;
+use crate::widgets::{ScrollController, scroll_view};
 
 // =============================================================================
 // scroll_quads_demo
@@ -286,9 +286,11 @@ pub fn scroll_scene(
         label("Mouse wheel: Scroll | Arrows: Line scroll | Page Up/Down: Page scroll")
             .caption()
             .build(),
-        label("Home/End: Jump to top/bottom | O: Cycle overscroll | \u{2318}D: Dark mode | Q: Quit")
-            .caption()
-            .build(),
+        label(
+            "Home/End: Jump to top/bottom | O: Cycle overscroll | \u{2318}D: Dark mode | Q: Quit",
+        )
+        .caption()
+        .build(),
     ])
     .gap(2.0)
     .build();
@@ -316,5 +318,9 @@ pub fn scroll_scene(
     .gap(8.0)
     .padding(32.0)
     .build()
-    .with_style(|s| s.width_percent(100.0).height_percent(100.0).background(colors.background))
+    .with_style(|s| {
+        s.width_percent(100.0)
+            .height_percent(100.0)
+            .background(colors.background)
+    })
 }

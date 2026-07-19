@@ -143,9 +143,7 @@ pub(crate) fn reset_widget_keys() {
 /// The guard is panic-safe: even if the component's build closure
 /// panics, `Drop` pops the scope, preventing the stack from leaking
 /// entries into subsequent builds.
-pub(crate) fn enter_component_scope(
-    scope_key: Cow<'static, str>,
-) -> ComponentScopeGuard {
+pub(crate) fn enter_component_scope(scope_key: Cow<'static, str>) -> ComponentScopeGuard {
     COMPONENT_SCOPES.with(|scopes| {
         scopes.borrow_mut().push(ComponentScope {
             key: scope_key,
@@ -283,87 +281,89 @@ mod widget_key_scope_tests {
 // View-based widgets
 // =============================================================================
 
+mod badge;
+mod breadcrumb;
 mod button;
 mod checkbox;
 mod color_picker;
 #[cfg(feature = "overlays")]
 mod color_swatch;
+mod dialog;
+pub mod drag;
 mod icon;
 mod image;
 mod list;
 pub(crate) mod menu;
+mod number_input;
 mod panel;
+mod progress;
+mod radio;
 mod rich_label;
+pub mod rotatable;
 mod scroll_view;
 mod select;
+mod shortcut_label;
 mod slider;
 mod split_view;
+mod status_bar;
 mod table;
 mod tabs;
+mod text_area;
 mod text_input;
 mod toast;
 #[cfg(feature = "toast")]
 pub(crate) mod toast_host;
-mod number_input;
-mod progress;
-mod radio;
-mod text_area;
 mod toggle;
-mod tree_view;
-mod xy_pad;
-mod dialog;
-mod badge;
-mod breadcrumb;
-mod shortcut_label;
-mod status_bar;
 mod toolbar;
-pub mod drag;
-pub mod rotatable;
+mod tree_view;
 pub mod validation;
+mod xy_pad;
 
-pub use button::{button, Button, ButtonTextInfo, ButtonVariant};
-pub use icon::{icon, icon_button, EmbeddedIconSet, Icon, IconButton, IconSet, IconSource};
-pub use image::{image, Image};
-pub use checkbox::{checkbox, Checkbox};
-pub use color_picker::{color_picker, ColorPicker, Hsl, Hsv};
+pub use badge::{Badge, BadgeVariant, Chip, badge, chip};
+pub use breadcrumb::{Breadcrumb, breadcrumb};
+pub use button::{Button, ButtonTextInfo, ButtonVariant, button};
+pub use checkbox::{Checkbox, checkbox};
+pub use color_picker::{ColorPicker, Hsl, Hsv, color_picker};
 #[cfg(feature = "overlays")]
-pub use color_swatch::{color_swatch, ColorSwatch, ColorSwatchState};
-pub use panel::{panel, Panel};
-pub use progress::{progress_bar, spinner, ProgressBar, Spinner};
-pub use radio::{radio_button, radio_group, RadioButton, RadioGroup};
-pub use rich_label::{rich_label, RichLabel};
-pub use select::{select, select_items, select_option, select_static, Select, SelectOption};
-pub use slider::{slider, Slider};
-pub use split_view::{split_view, SplitDirection, SplitView};
-pub use table::{table, SortDirection, Table, TableColumn};
-pub use tabs::{tabs, tabs_static, Tabs};
-pub use text_input::{text_input, TextFieldState, TextInput};
-pub use toast::{toast, Toast, ToastVariant};
-#[cfg(feature = "toast")]
-pub use toast_host::{ToastHost, ToastId, ToastPosition, MAX_VISIBLE_TOASTS};
-pub use text_area::{text_area, TextArea};
-pub use toggle::{toggle, toggle_knob_key, Toggle};
-pub use number_input::{number_input, NumberInput, NumberInputState};
-pub use tree_view::{tree_view, TreeNode, TreeView};
-pub use xy_pad::{xy_pad, XyPad};
-pub use dialog::{confirm_dialog, alert_dialog, input_dialog, Dialog};
-pub use badge::{badge, chip, Badge, BadgeVariant, Chip};
-pub use breadcrumb::{breadcrumb, Breadcrumb};
-pub use shortcut_label::{shortcut_label, shortcut_overlay, ShortcutLabel, ShortcutOverlay};
-pub use status_bar::{status_bar, StatusBar};
-pub use toolbar::{toolbar, Toolbar, ToolbarItem};
-pub use drag::{draggable, drop_zone, drag_preview, Draggable, DropZone, DragPreview};
-pub use rotatable::{rotatable, Rotatable};
-pub use menu::{menu, menu_item, menu_section, menu_separator, Menu, MenuBarItem, MenuEntry, MenuItem};
-#[cfg(feature = "overlays")]
-pub use menu::{menu_bar, menu_bar_item, ContextMenu, MenuBar, MenuBarDirection};
+pub use color_swatch::{ColorSwatch, ColorSwatchState, color_swatch};
+pub use dialog::{Dialog, alert_dialog, confirm_dialog, input_dialog};
+pub use drag::{DragPreview, Draggable, DropZone, drag_preview, draggable, drop_zone};
+pub use icon::{EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, icon, icon_button};
+pub use image::{Image, image};
 pub use list::{
-    list_view, scrollbar_view, ListItem, ListView, ScrollAxis, ScrollController, Scroller,
-    ScrollState, ScrollbarConfig, ScrollbarState, SelectionState, DECELERATION_FAST,
-    DECELERATION_NORMAL, DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY, INPUT_GRACE_PERIOD,
-    MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT, VELOCITY_THRESHOLD, VELOCITY_WINDOW,
+    DECELERATION_FAST, DECELERATION_NORMAL, DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY,
+    INPUT_GRACE_PERIOD, ListItem, ListView, MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT,
+    ScrollAxis, ScrollController, ScrollState, ScrollbarConfig, ScrollbarState, Scroller,
+    SelectionState, VELOCITY_THRESHOLD, VELOCITY_WINDOW, list_view, scrollbar_view,
 };
+#[cfg(feature = "overlays")]
+pub use menu::{ContextMenu, MenuBar, MenuBarDirection, menu_bar, menu_bar_item};
+pub use menu::{
+    Menu, MenuBarItem, MenuEntry, MenuItem, menu, menu_item, menu_section, menu_separator,
+};
+pub use number_input::{NumberInput, NumberInputState, number_input};
+pub use panel::{Panel, panel};
+pub use progress::{ProgressBar, Spinner, progress_bar, spinner};
+pub use radio::{RadioButton, RadioGroup, radio_button, radio_group};
+pub use rich_label::{RichLabel, rich_label};
+pub use rotatable::{Rotatable, rotatable};
 pub use scroll_view::{
-    apply_scroll_offset, apply_scroll_offset_2d, apply_scroll_offset_2d_current,
-    apply_scroll_offset_current, scroll_view, ScrollViewBuilder,
+    ScrollViewBuilder, apply_scroll_offset, apply_scroll_offset_2d, apply_scroll_offset_2d_current,
+    apply_scroll_offset_current, scroll_view,
 };
+pub use select::{Select, SelectOption, select, select_items, select_option, select_static};
+pub use shortcut_label::{ShortcutLabel, ShortcutOverlay, shortcut_label, shortcut_overlay};
+pub use slider::{Slider, slider};
+pub use split_view::{SplitDirection, SplitView, split_view};
+pub use status_bar::{StatusBar, status_bar};
+pub use table::{SortDirection, Table, TableColumn, table};
+pub use tabs::{Tabs, tabs, tabs_static};
+pub use text_area::{TextArea, text_area};
+pub use text_input::{TextFieldState, TextInput, text_input};
+pub use toast::{Toast, ToastVariant, toast};
+#[cfg(feature = "toast")]
+pub use toast_host::{MAX_VISIBLE_TOASTS, ToastHost, ToastId, ToastPosition};
+pub use toggle::{Toggle, toggle, toggle_knob_key};
+pub use toolbar::{Toolbar, ToolbarItem, toolbar};
+pub use tree_view::{TreeNode, TreeView, tree_view};
+pub use xy_pad::{XyPad, xy_pad};

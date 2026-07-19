@@ -302,14 +302,14 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
     /// one-shot and bound to the *pushing* entry.
     pub fn push_for_result<T: 'static>(&self, route: R, on_result: impl Fn(T) + 'static) {
         if let Some(pusher_id) = self.entries.get().last().map(|e| e.id) {
-            let callback: Box<dyn Fn(Box<dyn Any>)> = Box::new(move |boxed| match boxed.downcast::<T>()
-            {
-                Ok(value) => on_result(*value),
-                Err(_) => debug_assert!(
-                    false,
-                    "pop_with delivered a result of the wrong type for this push_for_result"
-                ),
-            });
+            let callback: Box<dyn Fn(Box<dyn Any>)> =
+                Box::new(move |boxed| match boxed.downcast::<T>() {
+                    Ok(value) => on_result(*value),
+                    Err(_) => debug_assert!(
+                        false,
+                        "pop_with delivered a result of the wrong type for this push_for_result"
+                    ),
+                });
             self.store
                 .borrow_mut()
                 .entry(pusher_id)

@@ -28,9 +28,9 @@
 //! - **Cmd/Ctrl+Q**: quit.
 
 use lumina::{ColorScheme, Key, Modifier, Shortcut};
-use lumina_ui::example_scenes::glass_workshop::{scene, WorkshopState};
+use lumina_ui::example_scenes::glass_workshop::{WorkshopState, scene};
 #[cfg(feature = "svg")]
-use lumina_ui::{theme::ThemeContext, FrostedTheme, ObsidianTheme, WidgetIcons};
+use lumina_ui::{FrostedTheme, ObsidianTheme, WidgetIcons, theme::ThemeContext};
 
 fn main() {
     let state = WorkshopState::default_scene();

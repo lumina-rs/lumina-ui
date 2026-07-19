@@ -77,10 +77,14 @@ fn main() {
     lumina_ui::app("Navigation Demo")
         .size(900, 640)
         .min_size(520, 420)
-        .global_shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
-            let dark = app.dark.clone();
-            move || dark.update(|d| *d = !*d)
-        })
+        .global_shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Toggle Dark Mode",
+            {
+                let dark = app.dark.clone();
+                move || dark.update(|d| *d = !*d)
+            },
+        )
         .global_shortcut(Shortcut::key_only(Key::Escape), "Back / Quit", {
             let app = app.clone();
             move || {
@@ -245,21 +249,25 @@ fn settings_screen(app: &App) -> View {
         });
 
     let body = vstack(vec![
-        card(vstack(vec![
-            label("Appearance").build(),
-            toggle(&app.dark, "Dark mode").build(),
-            toggle(&app.reduce_motion, "Reduce motion (instant transitions)").build(),
-        ])
-        .gap(spacing().sm)
-        .build()),
-        card(vstack(vec![
-            secondary("Reset clears the whole navigation stack back to a single root screen.")
-                .wrap(None)
-                .build(),
-            reset,
-        ])
-        .gap(spacing().sm)
-        .build()),
+        card(
+            vstack(vec![
+                label("Appearance").build(),
+                toggle(&app.dark, "Dark mode").build(),
+                toggle(&app.reduce_motion, "Reduce motion (instant transitions)").build(),
+            ])
+            .gap(spacing().sm)
+            .build(),
+        ),
+        card(
+            vstack(vec![
+                secondary("Reset clears the whole navigation stack back to a single root screen.")
+                    .wrap(None)
+                    .build(),
+                reset,
+            ])
+            .gap(spacing().sm)
+            .build(),
+        ),
     ])
     .gap(spacing().md)
     .build();
@@ -362,13 +370,15 @@ fn discard_modal(app: &App) -> View {
             }
         });
 
-    card(vstack(vec![
-        label("Discard changes?").title().build(),
-        secondary("You have unsaved changes on this screen.").build(),
-        hstack(vec![keep, discard]).gap(spacing().sm).build(),
-    ])
-    .gap(spacing().md)
-    .build())
+    card(
+        vstack(vec![
+            label("Discard changes?").title().build(),
+            secondary("You have unsaved changes on this screen.").build(),
+            hstack(vec![keep, discard]).gap(spacing().sm).build(),
+        ])
+        .gap(spacing().md)
+        .build(),
+    )
     .with_style(|s| s.width(360.0))
 }
 

@@ -34,13 +34,13 @@
 use lumina::Color;
 
 use super::{
-    ButtonTheme, CheckboxTheme, ControlShape, Density, ElevationStyle, FocusIndicatorStyle,
-    FocusRingTheme, IconButtonMetrics, InteractionFeedback, InteractionStates, LabelTheme,
-    ListTheme, MenuBarTheme, MenuTheme, MotionProfile, PanelTheme, ProgressTheme, RadioTheme,
-    ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel, ShadowPreset,
-    SliderTheme, SpinnerStyle, SplitViewTheme, TabsTheme, TextFieldVariant, TextInputTheme, Theme,
-    ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbVisuals, ToastTheme, ToggleTheme,
-    TypeScale, ButtonOrder, TableTheme,
+    ButtonOrder, ButtonTheme, CheckboxTheme, ControlShape, Density, ElevationStyle,
+    FocusIndicatorStyle, FocusRingTheme, IconButtonMetrics, InteractionFeedback, InteractionStates,
+    LabelTheme, ListTheme, MenuBarTheme, MenuTheme, MotionProfile, PanelTheme, ProgressTheme,
+    RadioTheme, ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel,
+    ShadowPreset, SliderTheme, SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme,
+    TextFieldVariant, TextInputTheme, Theme, ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing,
+    ThumbVisuals, ToastTheme, ToggleTheme, TypeScale,
 };
 
 /// Ember theme color palette.
@@ -569,16 +569,8 @@ impl EmberTheme {
     /// The accent propagates to buttons, focus rings, selections, tabs,
     /// menus, toggles, sliders, and all other accent-derived values.
     pub fn with_accent(accent: Color) -> Self {
-        let hover = Color::linear_rgb(
-            accent.r * 1.10,
-            accent.g * 1.10,
-            accent.b * 1.10,
-        );
-        let pressed = Color::linear_rgb(
-            accent.r * 0.88,
-            accent.g * 0.88,
-            accent.b * 0.88,
-        );
+        let hover = Color::linear_rgb(accent.r * 1.10, accent.g * 1.10, accent.b * 1.10);
+        let pressed = Color::linear_rgb(accent.r * 0.88, accent.g * 0.88, accent.b * 0.88);
         let on_text = Color::hex(0x1A1614); // Dark text on accent
 
         let mut theme = Self::new();
@@ -901,7 +893,10 @@ mod tests {
         // Hover/pressed are derived, not identical
         let hover = theme.button().primary_hover.unwrap();
         let pressed = theme.button().primary_pressed.unwrap();
-        assert!(hover.r > coral.r, "Hover should be lightened for dark theme");
+        assert!(
+            hover.r > coral.r,
+            "Hover should be lightened for dark theme"
+        );
         assert!(pressed.r < coral.r, "Pressed should be darker than base");
     }
 
@@ -912,7 +907,10 @@ mod tests {
         // Warm shadows — increase with level
         assert_eq!(theme.shadow_preset(ShadowLevel::None).softness, 0.0);
         assert!(theme.shadow_preset(ShadowLevel::Sm).softness > 0.0);
-        assert!(theme.shadow_preset(ShadowLevel::Xl).softness > theme.shadow_preset(ShadowLevel::Sm).softness);
+        assert!(
+            theme.shadow_preset(ShadowLevel::Xl).softness
+                > theme.shadow_preset(ShadowLevel::Sm).softness
+        );
 
         // Shadow elevation style
         assert_eq!(theme.elevation_style(), ElevationStyle::Shadow);

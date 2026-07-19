@@ -25,8 +25,7 @@ use lumina::Role;
 
 use crate::overlay::{Alignment, Tooltip};
 use crate::theme::{Theme, ThemeContext};
-use crate::widgets::icon::{icon, IconSource};
-
+use crate::widgets::icon::{IconSource, icon};
 
 // =============================================================================
 // Toolbar Item
@@ -68,7 +67,11 @@ pub enum ToolbarItem {
 
 impl ToolbarItem {
     /// Creates a toolbar icon button.
-    pub fn icon(source: IconSource, label: impl Into<String>, on_click: impl Fn() + 'static) -> Self {
+    pub fn icon(
+        source: IconSource,
+        label: impl Into<String>,
+        on_click: impl Fn() + 'static,
+    ) -> Self {
         Self::Icon {
             source,
             label: label.into(),
@@ -190,13 +193,11 @@ impl ToolbarThemeData {
 /// Falls back to using the accessibility label as a stable key.
 fn wrap_tooltip(btn: View, tooltip: Option<String>, label: &str) -> View {
     match tooltip {
-        Some(text) => {
-            Tooltip::new(&text)
-                .key(format!("tb-{label}"))
-                .trigger(btn)
-                .placement(Alignment::Bottom)
-                .build()
-        }
+        Some(text) => Tooltip::new(&text)
+            .key(format!("tb-{label}"))
+            .trigger(btn)
+            .placement(Alignment::Bottom)
+            .build(),
         None => btn,
     }
 }
@@ -229,9 +230,9 @@ impl Toolbar {
 
     /// Builds the toolbar view.
     pub fn build(self) -> View {
-        let colors = self.colors.unwrap_or_else(||
-            ToolbarThemeData::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .unwrap_or_else(|| ToolbarThemeData::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
 
         let bar_style = Style::new()
@@ -248,13 +249,20 @@ impl Toolbar {
 
         for item in self.items {
             match item {
-                ToolbarItem::Icon { source, label, on_click, disabled, tooltip } => {
-                    let color = if disabled { tc.text_disabled } else { tc.text_color };
+                ToolbarItem::Icon {
+                    source,
+                    label,
+                    on_click,
+                    disabled,
+                    tooltip,
+                } => {
+                    let color = if disabled {
+                        tc.text_disabled
+                    } else {
+                        tc.text_color
+                    };
 
-                    let icon_view = icon(source)
-                        .size(tc.icon_size)
-                        .color(color)
-                        .build();
+                    let icon_view = icon(source).size(tc.icon_size).color(color).build();
 
                     let btn_style = Style::new()
                         .width(tc.height - 8.0)
@@ -268,15 +276,11 @@ impl Toolbar {
                         btn_style.cursor(CursorStyle::Pointer)
                     };
 
-                    let mut btn = View::new()
-                        .style(btn_style)
-                        .child(icon_view);
+                    let mut btn = View::new().style(btn_style).child(icon_view);
 
                     if !disabled {
                         btn = btn
-                            .hover_style(
-                                lumina::StyleOverride::new().background(tc.hover_bg),
-                            )
+                            .hover_style(lumina::StyleOverride::new().background(tc.hover_bg))
                             .on_click(on_click);
                     }
 
@@ -290,8 +294,17 @@ impl Toolbar {
 
                     children.push(wrap_tooltip(btn, tooltip, &label));
                 }
-                ToolbarItem::Text { label, on_click, disabled, tooltip } => {
-                    let text_color = if disabled { tc.text_disabled } else { tc.text_color };
+                ToolbarItem::Text {
+                    label,
+                    on_click,
+                    disabled,
+                    tooltip,
+                } => {
+                    let text_color = if disabled {
+                        tc.text_disabled
+                    } else {
+                        tc.text_color
+                    };
 
                     let btn_style = Style::new()
                         .padding_left(tc.item_padding)
@@ -315,9 +328,7 @@ impl Toolbar {
 
                     if !disabled {
                         btn = btn
-                            .hover_style(
-                                lumina::StyleOverride::new().background(tc.hover_bg),
-                            )
+                            .hover_style(lumina::StyleOverride::new().background(tc.hover_bg))
                             .on_click(on_click);
                     }
 
@@ -349,9 +360,7 @@ impl Toolbar {
             }
         }
 
-        let mut toolbar_view = View::new()
-            .style(bar_style)
-            .children(children);
+        let mut toolbar_view = View::new().style(bar_style).children(children);
 
         #[cfg(feature = "a11y")]
         {
@@ -400,7 +409,8 @@ mod tests {
         let _view = toolbar(vec![
             ToolbarItem::icon(IconSource::Glyph('\u{21B6}'), "Undo", || {}),
             ToolbarItem::icon(IconSource::Glyph('\u{21B7}'), "Redo", || {}),
-        ]).build();
+        ])
+        .build();
     }
 
     #[test]
@@ -408,7 +418,8 @@ mod tests {
         let _view = toolbar(vec![
             ToolbarItem::text("New", || {}),
             ToolbarItem::text("Open", || {}),
-        ]).build();
+        ])
+        .build();
     }
 
     #[test]
@@ -418,13 +429,16 @@ mod tests {
             ToolbarItem::Separator,
             ToolbarItem::Spacer,
             ToolbarItem::icon(IconSource::Glyph('B'), "Settings", || {}),
-        ]).build();
+        ])
+        .build();
     }
 
     #[test]
     fn toolbar_disabled_button() {
-        let _view = toolbar(vec![
-            ToolbarItem::icon_disabled(IconSource::Glyph('P'), "Paste"),
-        ]).build();
+        let _view = toolbar(vec![ToolbarItem::icon_disabled(
+            IconSource::Glyph('P'),
+            "Paste",
+        )])
+        .build();
     }
 }

@@ -19,8 +19,7 @@
 //! ```
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, JustifyContent, Signal, Style, StyleOverride,
-    View,
+    AlignItems, Color, CursorStyle, EventResult, JustifyContent, Signal, Style, StyleOverride, View,
 };
 
 #[cfg(feature = "a11y")]
@@ -239,15 +238,18 @@ impl SplitView {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = Some(SplitViewThemeColors::from_theme(&*ThemeContext::current_dark()));
+        self.colors = Some(SplitViewThemeColors::from_theme(
+            &*ThemeContext::current_dark(),
+        ));
         self
     }
 
     /// Builds the split view `View`.
     pub fn build(mut self) -> View {
-        let colors = self.colors.take().unwrap_or_else(||
-            SplitViewThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| SplitViewThemeColors::from_theme(&*ThemeContext::current_theme()));
 
         tracing::trace!(
             direction = ?self.direction,
@@ -467,9 +469,10 @@ impl SplitView {
             .label("Split view");
 
         #[cfg(not(feature = "a11y"))]
-        let container = View::new()
-            .style(container_style)
-            .children(vec![first_pane, divider, second_pane]);
+        let container =
+            View::new()
+                .style(container_style)
+                .children(vec![first_pane, divider, second_pane]);
 
         container
     }
@@ -619,12 +622,10 @@ mod tests {
         let dark = SplitViewThemeColors::from_theme(&obsidian);
 
         // Light background should be lighter than dark background
-        let light_lum = 0.2126 * light.background.r
-            + 0.7152 * light.background.g
-            + 0.0722 * light.background.b;
-        let dark_lum = 0.2126 * dark.background.r
-            + 0.7152 * dark.background.g
-            + 0.0722 * dark.background.b;
+        let light_lum =
+            0.2126 * light.background.r + 0.7152 * light.background.g + 0.0722 * light.background.b;
+        let dark_lum =
+            0.2126 * dark.background.r + 0.7152 * dark.background.g + 0.0722 * dark.background.b;
         assert!(
             light_lum > dark_lum,
             "Light theme background should be brighter than dark theme background"

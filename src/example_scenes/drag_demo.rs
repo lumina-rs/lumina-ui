@@ -32,11 +32,7 @@ pub const CARDS: &[(&str, u32)] = &[
 // UI builders
 // =============================================================================
 
-fn make_card(
-    name: &'static str,
-    color: Color,
-    last_source: &Signal<Option<CardPayload>>,
-) -> View {
+fn make_card(name: &'static str, color: Color, last_source: &Signal<Option<CardPayload>>) -> View {
     let theme = ThemeContext::current_theme();
     let radii = theme.radii();
 
@@ -65,11 +61,7 @@ fn make_card(
         .build()
 }
 
-fn make_slot(
-    index: usize,
-    filled: &Signal<Vec<Option<CardPayload>>>,
-    is_dark: bool,
-) -> View {
+fn make_slot(index: usize, filled: &Signal<Vec<Option<CardPayload>>>, is_dark: bool) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
     let radii = theme.radii();
@@ -80,7 +72,12 @@ fn make_slot(
     let (bg, border, text_color, slot_text) = if let Some(ref card) = fill {
         (card.color, card.color, Color::WHITE, card.name)
     } else {
-        (colors.surface, colors.border, colors.text_secondary, "Drop here")
+        (
+            colors.surface,
+            colors.border,
+            colors.text_secondary,
+            "Drop here",
+        )
     };
 
     let content = View::new()
@@ -182,9 +179,7 @@ pub fn scene(
         .collect();
 
     // Drop slots
-    let slot_views: Vec<View> = (0..5)
-        .map(|i| make_slot(i, slots, dark))
-        .collect();
+    let slot_views: Vec<View> = (0..5).map(|i| make_slot(i, slots, dark)).collect();
 
     // Preview overlay
     let preview = make_preview(drag_pos, last_source, dark);
@@ -200,9 +195,11 @@ pub fn scene(
         .children([
             vstack([
                 label("Drag & Drop Demo").title().build(),
-                label("Drag cards into the slots below. Press \u{2318}D for dark mode, R to reset.")
-                    .caption()
-                    .build(),
+                label(
+                    "Drag cards into the slots below. Press \u{2318}D for dark mode, R to reset.",
+                )
+                .caption()
+                .build(),
                 View::new().style(Style::new().height(20.0)),
                 section("Source Cards").build(),
                 hstack(cards).gap(12.0).center().build(),

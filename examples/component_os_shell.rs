@@ -33,7 +33,7 @@
 use std::time::Duration;
 
 use lumina::{Key, Shortcut};
-use lumina_ui::example_scenes::component_os_shell::{scene, OsShellState};
+use lumina_ui::example_scenes::component_os_shell::{OsShellState, scene};
 
 /// Number of windows in the visual example. Matches the §4d target
 /// (~1000 views, 23 components). Override at the call site if you want

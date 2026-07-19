@@ -48,7 +48,7 @@ use crate::theme::{
     ButtonSurface, ControlShape, FocusIndicatorStyle, HighlightAnchor, InteractionFeedback,
     SurfaceHighlight, Theme, ThemeContext,
 };
-use crate::widgets::icon::{icon, IconSource};
+use crate::widgets::icon::{IconSource, icon};
 
 // =============================================================================
 // Button Variant
@@ -184,24 +184,24 @@ impl ButtonThemeColors {
             }
         });
 
-        let accent_pressed = button.primary_pressed.unwrap_or_else(|| {
-            Color::srgb(accent.r * 0.75, accent.g * 0.75, accent.b * 0.75)
-        });
+        let accent_pressed = button
+            .primary_pressed
+            .unwrap_or_else(|| Color::srgb(accent.r * 0.75, accent.g * 0.75, accent.b * 0.75));
 
         Self {
             accent,
             accent_hover,
             accent_pressed,
             text_primary: colors.text,
-            text_on_accent: button.primary_text.unwrap_or_else(|| {
-                contrast_text(accent)
-            }),
+            text_on_accent: button.primary_text.unwrap_or_else(|| contrast_text(accent)),
             text_on_error: contrast_text(colors.error),
             error: colors.error,
             secondary_bg: button.secondary_background,
             secondary_text: button.secondary_text,
             ghost_text: button.ghost_text_color.unwrap_or(colors.text),
-            ghost_hover_bg: button.ghost_hover_background.unwrap_or(colors.hover_overlay),
+            ghost_hover_bg: button
+                .ghost_hover_background
+                .unwrap_or(colors.hover_overlay),
             ghost_border_color: button.ghost_border_color.unwrap_or(Color::TRANSPARENT),
             _hover_overlay: colors.hover_overlay,
             press_overlay: colors.press_overlay,
@@ -339,7 +339,9 @@ impl Button {
     ///
     /// This is the default, but can be used explicitly for clarity.
     pub fn light(mut self) -> Self {
-        self.colors = Some(ButtonThemeColors::from_theme(&*ThemeContext::current_light()));
+        self.colors = Some(ButtonThemeColors::from_theme(
+            &*ThemeContext::current_light(),
+        ));
         self
     }
 
@@ -471,9 +473,9 @@ impl Button {
 
     /// Resolves theme colors, using the ambient theme if none was set explicitly.
     fn resolve_colors(&self) -> ButtonThemeColors {
-        self.colors.clone().unwrap_or_else(||
-            ButtonThemeColors::from_theme(&*ThemeContext::current_theme())
-        )
+        self.colors
+            .clone()
+            .unwrap_or_else(|| ButtonThemeColors::from_theme(&*ThemeContext::current_theme()))
     }
 
     /// Resolves the effective corner radius from control shape and density.
@@ -490,9 +492,10 @@ impl Button {
     /// Builds the button `View`.
     pub fn build(mut self) -> View {
         // Resolve theme colors (deferred from construction to pick up ambient theme)
-        let colors = self.colors.take().unwrap_or_else(||
-            ButtonThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| ButtonThemeColors::from_theme(&*ThemeContext::current_theme()));
         let key = self
             .key
             .take()
@@ -697,21 +700,20 @@ impl Button {
             // Focus indicator style. A gel focus halo is the resting stack
             // with the glow's alpha raised — the stacks share a length, so
             // the halo fades in element-wise instead of popping.
-            let focused_override = if let Some(stack) =
-                surface_stacks.as_ref().and_then(|s| s.focused.as_ref())
-            {
-                StyleOverride::new().box_shadow(stack.clone())
-            } else {
-                match colors.focus_style {
-                    FocusIndicatorStyle::Ring => StyleOverride::new()
-                        .outline(colors.focus_width, ring_color)
-                        .outline_offset(colors.focus_offset),
-                    FocusIndicatorStyle::Underline => {
-                        // Underline is rendered as an absolute-positioned child in build_focus_ring()
-                        StyleOverride::new()
+            let focused_override =
+                if let Some(stack) = surface_stacks.as_ref().and_then(|s| s.focused.as_ref()) {
+                    StyleOverride::new().box_shadow(stack.clone())
+                } else {
+                    match colors.focus_style {
+                        FocusIndicatorStyle::Ring => StyleOverride::new()
+                            .outline(colors.focus_width, ring_color)
+                            .outline_offset(colors.focus_offset),
+                        FocusIndicatorStyle::Underline => {
+                            // Underline is rendered as an absolute-positioned child in build_focus_ring()
+                            StyleOverride::new()
+                        }
                     }
-                }
-            };
+                };
 
             view = view
                 .focusable(true)
@@ -738,9 +740,7 @@ impl Button {
         // Manual focus ring override (for programmatic .focused(true) without
         // InteractionContext). A gel focus halo is already baked into the
         // static shadow stack, so no ring child is added for it.
-        let focus_halo_active = surface_stacks
-            .as_ref()
-            .is_some_and(|s| s.focused.is_some());
+        let focus_halo_active = surface_stacks.as_ref().is_some_and(|s| s.focused.is_some());
         if self.focused && !self.disabled && !focus_halo_active {
             view = view.child(self.build_focus_ring(&colors));
         }
@@ -789,7 +789,6 @@ impl Button {
 
     /// Computes the colors based on variant and state.
     fn compute_colors(&self, colors: &ButtonThemeColors) -> (Color, Color, Color, f32) {
-
         if self.disabled {
             return (
                 colors.disabled_bg,
@@ -885,7 +884,6 @@ impl Button {
 
     /// Computes hover and pressed background colors for StyleOverride.
     fn compute_interactive_colors(&self, colors: &ButtonThemeColors) -> (Color, Color) {
-
         match self.variant {
             ButtonVariant::Primary => (colors.accent_hover, colors.accent_pressed),
             ButtonVariant::Secondary => {
@@ -1119,7 +1117,9 @@ mod tests {
     #[test]
     fn button_variants() {
         let _ = button("Primary").variant(ButtonVariant::Primary).build();
-        let _ = button("Secondary").variant(ButtonVariant::Secondary).build();
+        let _ = button("Secondary")
+            .variant(ButtonVariant::Secondary)
+            .build();
         let _ = button("Ghost").variant(ButtonVariant::Ghost).build();
         let _ = button("Danger").variant(ButtonVariant::Danger).build();
     }
@@ -1222,9 +1222,7 @@ mod tests {
     #[test]
     fn button_overflow() {
         use lumina::TextOverflow;
-        let view = button("Overflow")
-            .overflow(TextOverflow::Ellipsis)
-            .build();
+        let view = button("Overflow").overflow(TextOverflow::Ellipsis).build();
         let _ = view.id();
     }
 
@@ -1241,9 +1239,7 @@ mod tests {
 
     #[test]
     fn button_with_glyph_icon() {
-        let view = button("Settings")
-            .icon(IconSource::glyph('⚙'))
-            .build();
+        let view = button("Settings").icon(IconSource::glyph('⚙')).build();
         // Should have two children (icon + label)
         assert_eq!(view.child_views().len(), 2);
     }
@@ -1434,7 +1430,12 @@ mod tests {
 
         // Without a focus shadow, the manual ring child comes back.
         let mut ringless = gel_theme();
-        ringless.button.primary_surface.as_mut().unwrap().focus_shadow = None;
+        ringless
+            .button
+            .primary_surface
+            .as_mut()
+            .unwrap()
+            .focus_shadow = None;
         let view = button("Gel").theme(&ringless).focused(true).build();
         assert_eq!(view.child_views().len(), 3);
     }
@@ -1442,9 +1443,11 @@ mod tests {
     #[test]
     fn surfaced_button_states_build() {
         let theme = gel_theme();
-        for (hovered, pressed, focused) in
-            [(true, false, false), (false, true, false), (false, true, true)]
-        {
+        for (hovered, pressed, focused) in [
+            (true, false, false),
+            (false, true, false),
+            (false, true, true),
+        ] {
             let view = button("Gel")
                 .theme(&theme)
                 .hovered(hovered)

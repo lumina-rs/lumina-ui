@@ -34,7 +34,7 @@
 
 use lumina::{BackdropConfig, Color, Material, Style, View};
 
-use crate::theme::{tonal_surface, ControlShape, ElevationStyle, Theme, ThemeContext};
+use crate::theme::{ControlShape, ElevationStyle, Theme, ThemeContext, tonal_surface};
 
 // =============================================================================
 // Panel Builder
@@ -88,7 +88,9 @@ impl PanelThemeColors {
             surface: panel.background.unwrap_or(colors.surface),
             primary: colors.primary,
             border: panel.border_color.unwrap_or(colors.border),
-            shadow_color: panel.shadow_color.unwrap_or(Color::srgba(0.0, 0.0, 0.0, 0.15)),
+            shadow_color: panel
+                .shadow_color
+                .unwrap_or(Color::srgba(0.0, 0.0, 0.0, 0.15)),
             corner_radius: panel.corner_radius,
             padding: panel.padding,
             gap: panel.gap,
@@ -184,19 +186,22 @@ impl Panel {
 
     /// Builds the panel `View` with the given child views.
     pub fn build(mut self, children: Vec<View>) -> View {
-        let colors = self.colors.take().unwrap_or_else(||
-            PanelThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| PanelThemeColors::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
         let density = tc.density_scale;
 
         // Resolve corner radius from ControlShape
-        let radius = self.corner_radius.unwrap_or_else(|| match tc.control_shape {
-            ControlShape::Rounded { radius } => radius,
-            ControlShape::Pill => tc.corner_radius, // Pill doesn't make sense for panels; fallback
-            ControlShape::Sharp => 0.0,
-            ControlShape::Squircle { radius } => radius,
-        });
+        let radius = self
+            .corner_radius
+            .unwrap_or_else(|| match tc.control_shape {
+                ControlShape::Rounded { radius } => radius,
+                ControlShape::Pill => tc.corner_radius, // Pill doesn't make sense for panels; fallback
+                ControlShape::Sharp => 0.0,
+                ControlShape::Squircle { radius } => radius,
+            });
 
         let pad = self.padding.unwrap_or(tc.padding) * density;
         let border_w = self.border_width.unwrap_or(0.0);
@@ -265,10 +270,7 @@ impl Panel {
 
         // Drop shadow path — only when this theme expresses elevation as shadow
         // and the blur path didn't claim the surface.
-        if blur == 0.0
-            && matches!(tc.elevation_style, ElevationStyle::Shadow)
-            && shadow_s > 0.0
-        {
+        if blur == 0.0 && matches!(tc.elevation_style, ElevationStyle::Shadow) && shadow_s > 0.0 {
             let offset = self.shadow_offset.unwrap_or([0.0, shadow_s / 4.0]);
             style = style.shadow(shadow_s, shadow_c, offset);
         }
@@ -297,9 +299,7 @@ impl Panel {
             if border_w > 0.0 {
                 mat = mat.border(border_w, border_c);
             }
-            if blur == 0.0
-                && matches!(tc.elevation_style, ElevationStyle::Shadow)
-                && shadow_s > 0.0
+            if blur == 0.0 && matches!(tc.elevation_style, ElevationStyle::Shadow) && shadow_s > 0.0
             {
                 let offset = self.shadow_offset.unwrap_or([0.0, shadow_s / 4.0]);
                 mat = mat.shadow(shadow_s, shadow_c, offset);
@@ -376,10 +376,7 @@ mod tests {
 
     #[test]
     fn panel_with_children() {
-        let view = panel().build(vec![
-            View::new().text("Hello"),
-            View::new().text("World"),
-        ]);
+        let view = panel().build(vec![View::new().text("Hello"), View::new().text("World")]);
         let _ = view.id();
     }
 

@@ -19,11 +19,11 @@
 use lumina::Color;
 
 use super::{
-    ButtonTheme, CheckboxTheme, FocusRingTheme, IconButtonMetrics,
-    InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme, PanelTheme, ProgressTheme,
-    RadioTheme, ScrollViewTheme, SelectTheme, SliderTheme, SplitViewTheme, TabsTheme,
-    TextInputTheme, Theme, ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial,
-    TableTheme, ThumbVisuals, ToastTheme, ToggleTheme,
+    ButtonTheme, CheckboxTheme, FocusRingTheme, IconButtonMetrics, InteractionStates, LabelTheme,
+    ListTheme, MenuBarTheme, MenuTheme, PanelTheme, ProgressTheme, RadioTheme, ScrollViewTheme,
+    SelectTheme, SliderTheme, SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, Theme,
+    ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
+    ToggleTheme,
 };
 
 /// Obsidian theme color palette.
@@ -573,7 +573,10 @@ mod tests {
         // Button hover is lightened for dark theme, pressed is darkened
         let hover = theme.button().primary_hover.unwrap();
         let pressed = theme.button().primary_pressed.unwrap();
-        assert!(hover.r > accent.r, "Hover should be lightened for dark theme");
+        assert!(
+            hover.r > accent.r,
+            "Hover should be lightened for dark theme"
+        );
         assert!(pressed.r < accent.r, "Pressed should be darkened");
     }
 
@@ -588,11 +591,17 @@ mod tests {
         let theme = ObsidianTheme::new();
         // Background should be very dark (near black)
         let bg = theme.colors().background;
-        assert!(bg.luminance() < 0.1, "Dark theme background should have low luminance");
+        assert!(
+            bg.luminance() < 0.1,
+            "Dark theme background should have low luminance"
+        );
 
         // Text should be very light (near white)
         let text = theme.colors().text;
-        assert!(text.luminance() > 0.9, "Dark theme text should have high luminance");
+        assert!(
+            text.luminance() > 0.9,
+            "Dark theme text should have high luminance"
+        );
     }
 
     #[test]
@@ -608,6 +617,10 @@ mod tests {
         let contrast = (text_lum + 0.05) / (bg_lum + 0.05);
 
         // WCAG AA requires 4.5:1 for normal text
-        assert!(contrast > 4.5, "Contrast ratio {} should be > 4.5", contrast);
+        assert!(
+            contrast > 4.5,
+            "Contrast ratio {} should be > 4.5",
+            contrast
+        );
     }
 }

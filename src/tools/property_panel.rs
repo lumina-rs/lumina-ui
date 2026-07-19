@@ -14,7 +14,7 @@ use lumina::{AlignItems, Color, Signal, Style, StyleOverride, Transition, View};
 use crate::icons::WidgetIcons;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::Theme;
-use crate::widgets::{icon, scroll_view, tabs, IconSource, ScrollController};
+use crate::widgets::{IconSource, ScrollController, icon, scroll_view, tabs};
 
 // =============================================================================
 // PropertyColors
@@ -112,19 +112,20 @@ pub(crate) fn property_tabs(
         )
         .children([tab_content]);
 
-    let mut sv = scroll_view(content)
-        .fill()
-        .controller(scroll);
+    let mut sv = scroll_view(content).fill().controller(scroll);
     if dark_mode {
         sv = sv.dark();
     }
 
     View::new()
-        .style(Style::new().column().flex_grow(1.0).flex_shrink(1.0).min_height(0.0))
-        .children([
-            tab_bar,
-            sv.build(),
-        ])
+        .style(
+            Style::new()
+                .column()
+                .flex_grow(1.0)
+                .flex_shrink(1.0)
+                .min_height(0.0),
+        )
+        .children([tab_bar, sv.build()])
 }
 
 // =============================================================================
@@ -204,7 +205,11 @@ fn style_tab(
             }
         }
         if let Some(opacity) = data.opacity {
-            rows.push(prop_row("Opacity", &format!("{:.0}%", opacity * 100.0), colors));
+            rows.push(prop_row(
+                "Opacity",
+                &format!("{:.0}%", opacity * 100.0),
+                colors,
+            ));
         }
         if !data.shape_name.is_empty() && data.shape_name != "RoundedRect" {
             rows.push(prop_row("Shape", &data.shape_name, colors));
@@ -240,7 +245,11 @@ fn style_tab(
             rows.push(color_row("Color", color, colors));
         }
         if let Some(offset) = data.shadow_offset {
-            rows.push(prop_row("Offset", &format!("{}, {}", fmt_num(offset[0]), fmt_num(offset[1])), colors));
+            rows.push(prop_row(
+                "Offset",
+                &format!("{}, {}", fmt_num(offset[0]), fmt_num(offset[1])),
+                colors,
+            ));
         }
         if rows.is_empty() {
             rows.push(empty_section_label("No shadow", colors));
@@ -322,7 +331,11 @@ fn state_tab(
             rows.push(prop_row("Texture ID", &tex_id.to_string(), colors));
         }
         if let Some(mix) = data.texture_mix {
-            rows.push(prop_row("Texture Mix", &format!("{:.0}%", mix * 100.0), colors));
+            rows.push(prop_row(
+                "Texture Mix",
+                &format!("{:.0}%", mix * 100.0),
+                colors,
+            ));
         }
         rows
     }));
@@ -364,7 +377,10 @@ fn a11y_rows(a11y: &A11yInspectorData, colors: &PropertyColors) -> Vec<View> {
 
 fn text_rows(text: &TextInspectorData, colors: &PropertyColors) -> Vec<View> {
     let content_display = if text.content.len() > 40 {
-        format!("\"{}…\"", &text.content[..text.content.floor_char_boundary(40)])
+        format!(
+            "\"{}…\"",
+            &text.content[..text.content.floor_char_boundary(40)]
+        )
     } else {
         format!("\"{}\"", &text.content)
     };
@@ -385,7 +401,11 @@ fn text_rows(text: &TextInspectorData, colors: &PropertyColors) -> Vec<View> {
         rows.push(prop_row("Line Height", &fmt_px(lh), colors));
     }
     if text.letter_spacing.abs() > 0.01 {
-        rows.push(prop_row("Letter Spacing", &fmt_px(text.letter_spacing), colors));
+        rows.push(prop_row(
+            "Letter Spacing",
+            &fmt_px(text.letter_spacing),
+            colors,
+        ));
     }
     rows
 }
@@ -412,18 +432,28 @@ fn box_model_diagram(data: &InspectorData, colors: &PropertyColors) -> View {
                 .padding(6.0)
                 .min_height(24.0),
         )
-        .children([
-            label(&format!("{} \u{00D7} {}", fmt_num(w), fmt_num(h)))
-                .font_size(10.0)
-                .color(colors.text_primary)
-                .build(),
-        ]);
+        .children([label(&format!("{} \u{00D7} {}", fmt_num(w), fmt_num(h)))
+            .font_size(10.0)
+            .color(colors.text_primary)
+            .build()]);
 
     // Padding box (middle)
-    let padding_box = box_level("padding", colors.padding_color, [pt, pr, pb, pl], content_box, colors);
+    let padding_box = box_level(
+        "padding",
+        colors.padding_color,
+        [pt, pr, pb, pl],
+        content_box,
+        colors,
+    );
 
     // Margin box (outer)
-    let margin_box = box_level("margin", colors.margin_color, [mt, mr, mb, ml], padding_box, colors);
+    let margin_box = box_level(
+        "margin",
+        colors.margin_color,
+        [mt, mr, mb, ml],
+        padding_box,
+        colors,
+    );
 
     View::new()
         .style(Style::new().padding(4.0).center())
@@ -484,12 +514,10 @@ fn box_level(
             // Bottom row: bottom value (centered)
             View::new()
                 .style(Style::new().row().justify(lumina::JustifyContent::Center))
-                .children([
-                    label(&fmt_num(bottom))
-                        .font_size(10.0)
-                        .color(colors.box_model_value)
-                        .build(),
-                ]),
+                .children([label(&fmt_num(bottom))
+                    .font_size(10.0)
+                    .color(colors.box_model_value)
+                    .build()]),
         ])
 }
 
@@ -521,10 +549,11 @@ fn collapsible_section(
                     .cursor(lumina::CursorStyle::Pointer),
             )
             .hover_style(
-                StyleOverride::new()
-                    .background(colors.section_header_bg.with_alpha(
-                        (colors.section_header_bg.a + 0.04).min(1.0),
-                    )),
+                StyleOverride::new().background(
+                    colors
+                        .section_header_bg
+                        .with_alpha((colors.section_header_bg.a + 0.04).min(1.0)),
+                ),
             )
             .transition(Transition::SNAPPY)
             .children([
@@ -705,12 +734,10 @@ fn border_row(side: &str, width: f32, color: Color, colors: &PropertyColors) -> 
 fn empty_section_label(text: &str, colors: &PropertyColors) -> View {
     View::new()
         .style(Style::new().padding_edges(4.0, 8.0, 4.0, 0.0))
-        .children([
-            label(text)
-                .font_size(11.0)
-                .color(colors.text_secondary)
-                .build(),
-        ])
+        .children([label(text)
+            .font_size(11.0)
+            .color(colors.text_secondary)
+            .build()])
 }
 
 // =============================================================================

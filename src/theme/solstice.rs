@@ -35,13 +35,13 @@
 use lumina::Color;
 
 use super::{
-    ButtonTheme, CheckboxTheme, ControlShape, Density, ElevationStyle, FocusRingTheme,
-    IconButtonMetrics, InteractionFeedback, InteractionStates, LabelTheme, ListTheme,
-    MenuBarTheme, MenuTheme, MotionProfile, PanelTheme, ProgressTheme, RadioTheme,
-    ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel, ShadowPreset,
-    SliderTheme, SpinnerStyle, SplitViewTheme, TabsTheme, TextFieldVariant, TextInputTheme, Theme,
+    ButtonOrder, ButtonTheme, CheckboxTheme, ControlShape, Density, ElevationStyle, FocusRingTheme,
+    IconButtonMetrics, InteractionFeedback, InteractionStates, LabelTheme, ListTheme, MenuBarTheme,
+    MenuTheme, MotionProfile, PanelTheme, ProgressTheme, RadioTheme, ScrollOverscroll,
+    ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel, ShadowPreset, SliderTheme,
+    SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme, TextFieldVariant, TextInputTheme, Theme,
     ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbVisuals, ToastTheme, ToggleTheme,
-    TypeScale, ButtonOrder, TableTheme,
+    TypeScale,
 };
 
 /// Solstice theme color palette.
@@ -580,16 +580,8 @@ impl SolsticeTheme {
     /// The accent propagates to buttons, focus rings, selections, tabs,
     /// menus, toggles, sliders, and all other accent-derived values.
     pub fn with_accent(accent: Color) -> Self {
-        let hover = Color::linear_rgb(
-            accent.r * 1.12,
-            accent.g * 1.12,
-            accent.b * 1.12,
-        );
-        let pressed = Color::linear_rgb(
-            accent.r * 0.86,
-            accent.g * 0.86,
-            accent.b * 0.86,
-        );
+        let hover = Color::linear_rgb(accent.r * 1.12, accent.g * 1.12, accent.b * 1.12);
+        let pressed = Color::linear_rgb(accent.r * 0.86, accent.g * 0.86, accent.b * 0.86);
 
         let mut theme = Self::new();
 
@@ -918,7 +910,10 @@ mod tests {
         // Crisp shadows — increase with level
         assert_eq!(theme.shadow_preset(ShadowLevel::None).softness, 0.0);
         assert!(theme.shadow_preset(ShadowLevel::Sm).softness > 0.0);
-        assert!(theme.shadow_preset(ShadowLevel::Xl).softness > theme.shadow_preset(ShadowLevel::Sm).softness);
+        assert!(
+            theme.shadow_preset(ShadowLevel::Xl).softness
+                > theme.shadow_preset(ShadowLevel::Sm).softness
+        );
 
         // Shadow elevation
         assert_eq!(theme.elevation_style(), ElevationStyle::Shadow);

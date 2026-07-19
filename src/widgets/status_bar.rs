@@ -20,7 +20,6 @@ use lumina::Role;
 
 use crate::theme::{Theme, ThemeContext};
 
-
 // =============================================================================
 // Theme Data
 // =============================================================================
@@ -106,24 +105,29 @@ impl StatusBar {
 
     /// Uses the dark theme from the ambient context.
     pub fn dark(mut self) -> Self {
-        self.colors = Some(StatusBarThemeData::from_theme(&*ThemeContext::current_dark()));
+        self.colors = Some(StatusBarThemeData::from_theme(
+            &*ThemeContext::current_dark(),
+        ));
         self
     }
 
     /// Builds the status bar view.
     pub fn build(self) -> View {
-        let colors = self.colors.unwrap_or_else(||
-            StatusBarThemeData::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .unwrap_or_else(|| StatusBarThemeData::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
 
         // Apply default text styling to child views
         let style_children = |views: Vec<View>| -> Vec<View> {
-            views.into_iter().map(|v| {
-                v.font_size(tc.font_size)
-                    .font_family(&tc.font_family)
-                    .text_color(tc.text_color)
-            }).collect()
+            views
+                .into_iter()
+                .map(|v| {
+                    v.font_size(tc.font_size)
+                        .font_family(&tc.font_family)
+                        .text_color(tc.text_color)
+                })
+                .collect()
         };
 
         // Left section
@@ -170,9 +174,11 @@ impl StatusBar {
             .background(tc.background)
             .border_top(tc.border_width, tc.border_color);
 
-        let mut bar = View::new()
-            .style(bar_style)
-            .children(vec![left_section, center_section, right_section]);
+        let mut bar = View::new().style(bar_style).children(vec![
+            left_section,
+            center_section,
+            right_section,
+        ]);
 
         #[cfg(feature = "a11y")]
         {
@@ -225,8 +231,6 @@ mod tests {
 
     #[test]
     fn status_bar_left_only() {
-        let _view = status_bar()
-            .left(vec![View::new().text("Status")])
-            .build();
+        let _view = status_bar().left(vec![View::new().text("Status")]).build();
     }
 }

@@ -4,11 +4,11 @@ use std::collections::HashSet;
 
 use lumina::{ColorScheme, Signal, Style, View};
 
+use crate::ScrollController;
 use crate::icons::WidgetIcons;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
-use crate::widgets::{tree_view, TreeNode};
-use crate::ScrollController;
+use crate::widgets::{TreeNode, tree_view};
 
 /// Generates a synthetic file system tree with the given depth and branching factor.
 pub fn generate_file_tree(depth: usize, branch: usize) -> Vec<TreeNode<String>> {
@@ -43,7 +43,11 @@ fn generate_dir(
         let id = *next_id;
         *next_id += 1;
         let dir_name = if prefix.is_empty() {
-            DIRECTORY_NAMES.get(i).copied().unwrap_or("misc").to_string()
+            DIRECTORY_NAMES
+                .get(i)
+                .copied()
+                .unwrap_or("misc")
+                .to_string()
         } else {
             format!("{prefix}dir_{i}")
         };
@@ -55,7 +59,11 @@ fn generate_dir(
         let id = *next_id;
         *next_id += 1;
         let name = if prefix.is_empty() {
-            ROOT_FILES.get(i).copied().unwrap_or("README.md").to_string()
+            ROOT_FILES
+                .get(i)
+                .copied()
+                .unwrap_or("README.md")
+                .to_string()
         } else {
             format!("{prefix}mod.rs")
         };
@@ -70,7 +78,11 @@ const ROOT_FILES: &[&str] = &["Cargo.toml", "README.md"];
 /// Returns the set of IDs for nodes that should be expanded by default.
 pub fn default_expanded(nodes: &[TreeNode<String>]) -> HashSet<u64> {
     // Expand root-level directories
-    nodes.iter().filter(|n| n.has_children()).map(|n| n.id).collect()
+    nodes
+        .iter()
+        .filter(|n| n.has_children())
+        .map(|n| n.id)
+        .collect()
 }
 
 /// Counts total nodes in a tree.
@@ -120,11 +132,7 @@ pub fn scene(
     let expanded_snapshot = expanded.get();
 
     let mut tree = tree_view(nodes, {
-        move |data: &String, _depth, _selected| {
-            label(data)
-                .body()
-                .build()
-        }
+        move |data: &String, _depth, _selected| label(data).body().build()
     })
     .expanded_signal(expanded.clone())
     .controller(scroll)
@@ -153,18 +161,14 @@ pub fn scene(
         last.saturating_sub(first).min(visible_nodes)
     };
 
-    let title = label("Virtualized Tree View")
-        .title()
-        .build();
+    let title = label("Virtualized Tree View").title().build();
 
     let subtitle = label("File browser with thousands of nodes — only visible rows are rendered")
         .caption()
         .build();
 
     let stats = hstack([
-        label(&format!("Total: {total_nodes}"))
-            .caption()
-            .build(),
+        label(&format!("Total: {total_nodes}")).caption().build(),
         label(&format!("Expanded: {visible_nodes}"))
             .caption()
             .build(),
@@ -175,9 +179,12 @@ pub fn scene(
             }
             l.build()
         },
-        label(&format!("Selected: {}", selected_val.map_or("-".into(), |id| id.to_string())))
-            .caption()
-            .build(),
+        label(&format!(
+            "Selected: {}",
+            selected_val.map_or("-".into(), |id| id.to_string())
+        ))
+        .caption()
+        .build(),
     ])
     .gap(16.0)
     .build();
@@ -191,12 +198,13 @@ pub fn scene(
         )
         .child(tree_view);
 
-    let instructions = vstack([
-        label("Click: Select / Expand  |  \u{2318}D: Dark mode  |  Q: Quit")
-            .caption()
-            .build(),
-    ])
-    .build();
+    let instructions =
+        vstack([
+            label("Click: Select / Expand  |  \u{2318}D: Dark mode  |  Q: Quit")
+                .caption()
+                .build(),
+        ])
+        .build();
 
     let content = vstack([
         title,
@@ -212,6 +220,11 @@ pub fn scene(
     .build();
 
     View::new()
-        .style(Style::new().width_percent(100.0).height_percent(100.0).background(colors.background))
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(colors.background),
+        )
         .child(content)
 }

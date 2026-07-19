@@ -5,7 +5,7 @@ use lumina::{Color, ColorScheme, Signal, Style, View};
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::overlay::{Modal, Tooltip};
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
-use crate::widgets::{button, ButtonVariant};
+use crate::widgets::{ButtonVariant, button};
 use crate::{Alignment, ModalBackdrop};
 
 /// Builds modal content as a free function.
@@ -145,7 +145,9 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
                 label("This content will be dimmed when the modal opens.")
                     .caption()
                     .build(),
-                label("Hover over buttons to see tooltips.").caption().build(),
+                label("Hover over buttons to see tooltips.")
+                    .caption()
+                    .build(),
             ])
             .build()]),
         spacer().into(),
@@ -161,5 +163,9 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
     .gap(8.0)
     .padding(32.0)
     .build()
-    .with_style(|s| s.width_percent(100.0).height_percent(100.0).background(colors.background))
+    .with_style(|s| {
+        s.width_percent(100.0)
+            .height_percent(100.0)
+            .background(colors.background)
+    })
 }

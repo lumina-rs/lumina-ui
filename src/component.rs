@@ -161,8 +161,7 @@ where
         let first_run = Cell::new(true);
         Effect::new(move || {
             let view = {
-                let _scope =
-                    crate::widgets::enter_component_scope(scope_key.clone());
+                let _scope = crate::widgets::enter_component_scope(scope_key.clone());
                 build_fn()
             };
             // Apply the component key so partial-update Views carry the
@@ -693,8 +692,8 @@ mod tests {
             assert_eq!(dirty.len(), 1, "component should be dirty");
             assert_eq!(dirty[0].as_ref(), "counter");
 
-            let new_view = take_pending_view("counter")
-                .expect("pending view must be stashed by the effect");
+            let new_view =
+                take_pending_view("counter").expect("pending view must be stashed by the effect");
 
             // Drive patch_subtree — this is what the frame loop does.
             tree.patch_subtree("counter", new_view)

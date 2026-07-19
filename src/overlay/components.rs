@@ -38,12 +38,12 @@ use std::time::Duration;
 
 use lumina::{Signal, Style, View};
 
-use super::registration::{
-    generate_overlay_key, DropdownRegistration, OverlayRegistration, PopoverRegistration,
-    PresentationRegistration, TooltipContent, TooltipRegistration, UserDismissReason,
-};
 #[cfg(feature = "toast")]
 use super::registration::ToastStackRegistration;
+use super::registration::{
+    DropdownRegistration, OverlayRegistration, PopoverRegistration, PresentationRegistration,
+    TooltipContent, TooltipRegistration, UserDismissReason, generate_overlay_key,
+};
 use super::types::{Alignment, DrawerEdge, ModalBackdrop, PopoverSurface, Presentation};
 #[cfg(feature = "toast")]
 use crate::widgets::ToastHost;
@@ -514,12 +514,16 @@ impl Dropdown {
     /// If no content was set, returns the trigger unchanged.
     pub fn build(self) -> View {
         let Some(trigger) = self.trigger else {
-            tracing::warn!("Dropdown::build() called without .trigger() — dropdown will not appear");
+            tracing::warn!(
+                "Dropdown::build() called without .trigger() — dropdown will not appear"
+            );
             return View::new();
         };
 
         let Some(content) = self.content else {
-            tracing::warn!("Dropdown::build() called without .content() — dropdown will not appear");
+            tracing::warn!(
+                "Dropdown::build() called without .content() — dropdown will not appear"
+            );
             return trigger;
         };
 
@@ -920,7 +924,9 @@ impl Presented {
         let registration = PresentationRegistration {
             visible: self.visible.clone(),
             content,
-            backdrop: self.backdrop.unwrap_or_else(|| presentation.default_backdrop()),
+            backdrop: self
+                .backdrop
+                .unwrap_or_else(|| presentation.default_backdrop()),
             dismiss_on_backdrop: self
                 .dismiss_on_backdrop
                 .unwrap_or_else(|| presentation.default_dismiss_on_backdrop()),
@@ -977,11 +983,8 @@ pub trait PresentExt {
     ) -> View;
 
     /// Presents a full-viewport cover (explicit dismiss only).
-    fn fullscreen_cover(
-        self,
-        visible: &Signal<bool>,
-        content: impl Fn() -> View + 'static,
-    ) -> View;
+    fn fullscreen_cover(self, visible: &Signal<bool>, content: impl Fn() -> View + 'static)
+    -> View;
 
     /// Presents a centered modal — the alias for the `Presentation::Modal` case.
     fn modal(self, visible: &Signal<bool>, content: impl Fn() -> View + 'static) -> View;
@@ -1009,7 +1012,11 @@ impl PresentExt for View {
         visible: &Signal<bool>,
         content: impl Fn() -> View + 'static,
     ) -> View {
-        self.present(visible, Presentation::drawer(edge, DEFAULT_DRAWER_SIZE), content)
+        self.present(
+            visible,
+            Presentation::drawer(edge, DEFAULT_DRAWER_SIZE),
+            content,
+        )
     }
 
     fn fullscreen_cover(
@@ -1075,9 +1082,7 @@ mod tests {
     #[test]
     fn modal_without_content_returns_trigger() {
         let visible = Signal::new(false);
-        let _view = Modal::new(&visible)
-            .trigger(View::new())
-            .build();
+        let _view = Modal::new(&visible).trigger(View::new()).build();
     }
 
     #[test]
@@ -1133,17 +1138,13 @@ mod tests {
     #[test]
     fn dropdown_without_trigger_returns_empty() {
         let visible = Signal::new(false);
-        let _view = Dropdown::new(&visible)
-            .content(|| View::new())
-            .build();
+        let _view = Dropdown::new(&visible).content(|| View::new()).build();
     }
 
     #[test]
     fn dropdown_without_content_returns_trigger() {
         let visible = Signal::new(false);
-        let _view = Dropdown::new(&visible)
-            .trigger(View::new())
-            .build();
+        let _view = Dropdown::new(&visible).trigger(View::new()).build();
     }
 
     #[test]
@@ -1159,7 +1160,10 @@ mod tests {
         let p = Presented::new(&visible);
         assert_eq!(p.presentation, Presentation::modal());
         assert!(p.trap_focus);
-        assert!(p.backdrop.is_none(), "backdrop falls back to per-style default");
+        assert!(
+            p.backdrop.is_none(),
+            "backdrop falls back to per-style default"
+        );
     }
 
     #[test]

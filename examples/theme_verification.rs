@@ -18,10 +18,10 @@ use lumina::{AlignItems, FlexDirection, Key, Modifier, Shortcut, Signal, Style, 
 use lumina_ui::layout::{divider, hstack, label, section, vstack};
 use lumina_ui::theme::DefaultTheme;
 use lumina_ui::{
-    button, confirm_dialog, panel, scroll_view, text_input, ButtonOrder, ButtonVariant,
-    ControlShape, Density, ElevationStyle, FocusIndicatorStyle, FrostedTheme, InteractionFeedback,
-    MotionProfile, ObsidianTheme, ScrollOverscroll, SeparatorStyle, TextFieldState,
-    TextFieldVariant, ThemeContext,
+    ButtonOrder, ButtonVariant, ControlShape, Density, ElevationStyle, FocusIndicatorStyle,
+    FrostedTheme, InteractionFeedback, MotionProfile, ObsidianTheme, ScrollOverscroll,
+    SeparatorStyle, TextFieldState, TextFieldVariant, ThemeContext, button, confirm_dialog, panel,
+    scroll_view, text_input,
 };
 
 /// Persistent state for widgets that need it across rebuilds.
@@ -59,9 +59,7 @@ fn main() {
         .shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
             std::process::exit(0)
         })
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || {
-            std::process::exit(0)
-        })
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
         .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Cycle Theme", {
             let ti = state.theme_index.clone();
             move || {
@@ -222,14 +220,25 @@ fn elevation_style_section() -> View {
 
     let text_color = ThemeContext::current_theme().colors().text;
     let panel_content = |text: &str| -> Vec<View> {
-        vec![View::new().text(text).font_size(13.0).text_color(text_color)]
+        vec![
+            View::new()
+                .text(text)
+                .font_size(13.0)
+                .text_color(text_color),
+        ]
     };
 
     vstack([
         section("ElevationStyle").build(),
         hstack([
-            labeled_widget("Shadow", panel().theme(&shadow).build(panel_content("Shadow"))),
-            labeled_widget("Tonal (M3)", panel().theme(&tonal).build(panel_content("Tonal"))),
+            labeled_widget(
+                "Shadow",
+                panel().theme(&shadow).build(panel_content("Shadow")),
+            ),
+            labeled_widget(
+                "Tonal (M3)",
+                panel().theme(&tonal).build(panel_content("Tonal")),
+            ),
             labeled_widget("Blur", panel().theme(&blur).build(panel_content("Blur"))),
             labeled_widget("Flat", panel().theme(&flat).build(panel_content("Flat"))),
         ])
@@ -456,21 +465,25 @@ fn separator_style_section() -> View {
             if i > 0 {
                 match &sep {
                     SeparatorStyle::FullWidth => {
-                        rows.push(View::new().style(
-                            Style::new()
-                                .height(1.0)
-                                .width_percent(100.0)
-                                .background(colors.divider),
-                        ));
+                        rows.push(
+                            View::new().style(
+                                Style::new()
+                                    .height(1.0)
+                                    .width_percent(100.0)
+                                    .background(colors.divider),
+                            ),
+                        );
                     }
                     SeparatorStyle::Inset { leading } => {
-                        rows.push(View::new().style(
-                            Style::new()
-                                .height(1.0)
-                                .width_percent(100.0)
-                                .margin_left(*leading)
-                                .background(colors.divider),
-                        ));
+                        rows.push(
+                            View::new().style(
+                                Style::new()
+                                    .height(1.0)
+                                    .width_percent(100.0)
+                                    .margin_left(*leading)
+                                    .background(colors.divider),
+                            ),
+                        );
                     }
                     SeparatorStyle::None => {}
                 }

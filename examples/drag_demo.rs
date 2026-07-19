@@ -36,11 +36,17 @@ fn main() {
     lumina_ui::app("Drag & Drop Demo — lumina-ui")
         .size(740, 420)
         .min_size(500, 350)
-        .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
-            let dark_mode = dark_mode.clone();
-            move || dark_mode.update(|d| *d = !*d)
+        .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
+            std::process::exit(0)
         })
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Toggle Dark Mode",
+            {
+                let dark_mode = dark_mode.clone();
+                move || dark_mode.update(|d| *d = !*d)
+            },
+        )
         .shortcut(Shortcut::key_only(Key::R), "Reset Slots", {
             let slots = slots.clone();
             move || slots.set(vec![None; 5])
@@ -57,7 +63,12 @@ fn main() {
             let drag_pos = drag_pos.clone();
             let last_source = last_source.clone();
             move |_ctx: &lumina_ui::AppContext| {
-                lumina_ui::example_scenes::drag_demo::scene(dark_mode.get(), &slots, &drag_pos, &last_source)
+                lumina_ui::example_scenes::drag_demo::scene(
+                    dark_mode.get(),
+                    &slots,
+                    &drag_pos,
+                    &last_source,
+                )
             }
         })
         .run();

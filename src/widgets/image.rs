@@ -107,8 +107,7 @@ impl Image {
     ) -> Result<Self, TextureError> {
         let texture = renderer
             .load_image(bytes, label)
-            .ok_or(TextureError::UnsupportedFormat)?
-            ?;
+            .ok_or(TextureError::UnsupportedFormat)??;
         Ok(image(texture))
     }
 
@@ -186,9 +185,7 @@ impl Image {
         #[cfg(feature = "a11y")]
         {
             if let Some(ref alt) = self.alt {
-                view = view
-                    .role(lumina::Role::Image)
-                    .label(alt);
+                view = view.role(lumina::Role::Image).label(alt);
             } else {
                 // Decorative image — hide from accessibility tree
                 view = view.role(lumina::Role::Image);
@@ -244,19 +241,14 @@ mod tests {
 
     #[test]
     fn image_build_basic() {
-        let view = image(TextureId(1))
-            .width(100.0)
-            .height(100.0)
-            .build();
+        let view = image(TextureId(1)).width(100.0).height(100.0).build();
         // Should have no children (it's a leaf)
         assert!(view.child_views().is_empty());
     }
 
     #[test]
     fn image_build_with_tint() {
-        let view = image(TextureId(1))
-            .tint(Color::RED)
-            .build();
+        let view = image(TextureId(1)).tint(Color::RED).build();
         assert!(view.child_views().is_empty());
     }
 

@@ -36,9 +36,9 @@ use lumina::{AlignItems, Color, JustifyContent, Style, View};
 use lumina::Role;
 
 use crate::theme::{ButtonOrder, ControlShape, Theme, ThemeContext};
-use crate::widgets::button::{button, ButtonVariant};
-use crate::widgets::icon::{icon, IconSource};
-use crate::widgets::text_input::{text_input, TextFieldState};
+use crate::widgets::button::{ButtonVariant, button};
+use crate::widgets::icon::{IconSource, icon};
+use crate::widgets::text_input::{TextFieldState, text_input};
 
 // =============================================================================
 // Dialog Kind
@@ -219,9 +219,10 @@ impl Dialog {
     /// Returns a panel with title, body (message or input), and action buttons.
     /// Wrap in a [`Modal`] for overlay behavior.
     pub fn build(mut self) -> View {
-        let colors = self.colors.take().unwrap_or_else(||
-            DialogThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| DialogThemeColors::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
         let density = tc.density_scale;
         let padding = tc.padding * density;
@@ -244,7 +245,12 @@ impl Dialog {
                 .with_style(|s| s.pointer_events(false));
 
             View::new()
-                .style(Style::new().row().align(AlignItems::Center).gap(10.0 * density))
+                .style(
+                    Style::new()
+                        .row()
+                        .align(AlignItems::Center)
+                        .gap(10.0 * density),
+                )
                 .children(vec![icon_view, title_text])
                 .with_style(|s| s.pointer_events(false))
         } else {
@@ -281,9 +287,7 @@ impl Dialog {
         children.extend(body_views);
         children.push(actions);
 
-        let mut view = View::new()
-            .style(style)
-            .children(children);
+        let mut view = View::new().style(style).children(children);
 
         #[cfg(feature = "a11y")]
         {
@@ -321,17 +325,22 @@ impl Dialog {
 
         match self.kind {
             DialogKind::Alert => {
-                let ok_btn = button(&self.ok_label)
-                    .build()
-                    .on_click({
-                        let cb = self.on_confirm.clone();
-                        move || {
-                            if let Some(ref f) = cb { f(); }
+                let ok_btn = button(&self.ok_label).build().on_click({
+                    let cb = self.on_confirm.clone();
+                    move || {
+                        if let Some(ref f) = cb {
+                            f();
                         }
-                    });
+                    }
+                });
 
                 View::new()
-                    .style(Style::new().row().justify(JustifyContent::End).gap(button_gap))
+                    .style(
+                        Style::new()
+                            .row()
+                            .justify(JustifyContent::End)
+                            .gap(button_gap),
+                    )
                     .children(vec![ok_btn])
             }
             DialogKind::Confirm | DialogKind::Input => {
@@ -347,7 +356,9 @@ impl Dialog {
                     .on_click({
                         let cb = self.on_cancel.clone();
                         move || {
-                            if let Some(ref f) = cb { f(); }
+                            if let Some(ref f) = cb {
+                                f();
+                            }
                         }
                     });
 
@@ -357,7 +368,9 @@ impl Dialog {
                     .on_click({
                         let cb = self.on_confirm.clone();
                         move || {
-                            if let Some(ref f) = cb { f(); }
+                            if let Some(ref f) = cb {
+                                f();
+                            }
                         }
                     });
 
@@ -370,7 +383,12 @@ impl Dialog {
                     }
                     ButtonOrder::Stacked => {
                         return View::new()
-                            .style(Style::new().column().gap(button_gap).align(AlignItems::Stretch))
+                            .style(
+                                Style::new()
+                                    .column()
+                                    .gap(button_gap)
+                                    .align(AlignItems::Stretch),
+                            )
                             .children(vec![confirm_btn, cancel_btn]);
                     }
                 };
@@ -494,11 +512,15 @@ mod tests {
         let _view = confirm_dialog("Test", "Test message")
             .on_confirm({
                 let confirmed = confirmed.clone();
-                move || { confirmed.store(true, Ordering::SeqCst); }
+                move || {
+                    confirmed.store(true, Ordering::SeqCst);
+                }
             })
             .on_cancel({
                 let cancelled = cancelled.clone();
-                move || { cancelled.store(true, Ordering::SeqCst); }
+                move || {
+                    cancelled.store(true, Ordering::SeqCst);
+                }
             })
             .build();
     }
@@ -507,9 +529,7 @@ mod tests {
     fn dialog_custom_theme() {
         use crate::theme::ObsidianTheme;
         let theme = ObsidianTheme::new();
-        let view = confirm_dialog("Custom", "Message")
-            .theme(&theme)
-            .build();
+        let view = confirm_dialog("Custom", "Message").theme(&theme).build();
         let _ = view.id();
     }
 

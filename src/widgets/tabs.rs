@@ -15,15 +15,15 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, Transition, View};
+use lumina::{
+    AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, Transition, View,
+};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{
-    FocusIndicatorStyle, InteractionFeedback, SeparatorStyle, Theme, ThemeContext,
-};
-use crate::widgets::icon::{icon, IconSource};
+use crate::theme::{FocusIndicatorStyle, InteractionFeedback, SeparatorStyle, Theme, ThemeContext};
+use crate::widgets::icon::{IconSource, icon};
 
 // =============================================================================
 // Theme Colors Snapshot
@@ -190,9 +190,10 @@ impl Tabs {
 
     /// Builds the tab bar `View`.
     pub fn build(mut self) -> View {
-        let colors = self.colors.take().unwrap_or_else(||
-            TabsThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| TabsThemeColors::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
         let density = tc.density_scale;
         let on_change: Option<std::rc::Rc<dyn Fn(usize)>> =
@@ -258,9 +259,7 @@ impl Tabs {
                 text_view
             };
 
-            let mut tab_view = View::new()
-                .style(tab_style)
-                .child(content_view);
+            let mut tab_view = View::new().style(tab_style).child(content_view);
 
             // Active indicator (bottom bar)
             if is_active && !self.disabled {
@@ -281,7 +280,10 @@ impl Tabs {
             if !self.disabled {
                 let hover_override = StyleOverride::new().background(tc.hover_bg);
                 let pressed_bg = Color::srgba(
-                    tc.hover_bg.r, tc.hover_bg.g, tc.hover_bg.b, tc.hover_bg.a * 2.0,
+                    tc.hover_bg.r,
+                    tc.hover_bg.g,
+                    tc.hover_bg.b,
+                    tc.hover_bg.a * 2.0,
                 );
                 let mut pressed_override = StyleOverride::new().background(pressed_bg);
 
@@ -374,7 +376,8 @@ impl Tabs {
 
             // Insert separator between tabs (based on theme separator style)
             if i > 0 {
-                if let SeparatorStyle::FullWidth | SeparatorStyle::Inset { .. } = tc.separator_style {
+                if let SeparatorStyle::FullWidth | SeparatorStyle::Inset { .. } = tc.separator_style
+                {
                     // Separators between tabs are typically not used, but we respect the theme
                     // The tab bar's bottom border already handles separation from content
                 }
@@ -411,9 +414,7 @@ impl Tabs {
             .label("Tab navigation");
 
         #[cfg(not(feature = "a11y"))]
-        let container = View::new()
-            .style(bar_style)
-            .children(tab_views);
+        let container = View::new().style(bar_style).children(tab_views);
 
         container
     }
@@ -457,10 +458,7 @@ pub fn tabs(labels: &[&str], active: &Signal<usize>) -> Tabs {
 ///
 /// Use this for non-interactive/display-only tab bars (e.g., golden tests).
 pub fn tabs_static(labels: &[&str], active: usize) -> Tabs {
-    Tabs::new(
-        labels.iter().map(|s| s.to_string()).collect(),
-        active,
-    )
+    Tabs::new(labels.iter().map(|s| s.to_string()).collect(), active)
 }
 
 // =============================================================================
@@ -555,7 +553,9 @@ mod tests {
         let called = Rc::new(Cell::new(false));
         let called_clone = called.clone();
         let _view = tabs(&["A", "B"], &sig)
-            .on_tab_change(move |_idx| { called_clone.set(true); })
+            .on_tab_change(move |_idx| {
+                called_clone.set(true);
+            })
             .build();
         assert!(!called.get()); // Not called during build
     }
@@ -587,9 +587,7 @@ mod tests {
     fn tabs_with_icons_empty_vec() {
         // Empty icons vec should behave like no icons at all
         let sig = Signal::new(1usize);
-        let view = tabs(&["A", "B", "C"], &sig)
-            .icons(Vec::new())
-            .build();
+        let view = tabs(&["A", "B", "C"], &sig).icons(Vec::new()).build();
         let _ = view.id();
     }
 

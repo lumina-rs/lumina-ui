@@ -18,14 +18,14 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, Transition, View};
+use lumina::{
+    AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, Transition, View,
+};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{
-    FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext,
-};
+use crate::theme::{FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext};
 
 // =============================================================================
 // Theme Colors Snapshot
@@ -160,9 +160,10 @@ impl RadioButton {
 
     /// Builds the radio button `View`.
     pub fn build(mut self) -> View {
-        let colors = self.colors.take().unwrap_or_else(||
-            RadioThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| RadioThemeColors::from_theme(&*ThemeContext::current_theme()));
         build_radio_view(
             &self.label,
             self.selected,
@@ -233,9 +234,10 @@ impl RadioGroup {
 
     /// Builds the radio group `View`.
     pub fn build(mut self) -> View {
-        let colors = self.colors.take().unwrap_or_else(||
-            RadioThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| RadioThemeColors::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
         let density = tc.density_scale;
         let current = self.selected.get();
@@ -247,7 +249,9 @@ impl RadioGroup {
             .map(|(i, label)| {
                 let on_click = if !self.disabled {
                     let sig = self.selected.clone();
-                    Some(std::rc::Rc::new(move || { sig.set(i); }) as std::rc::Rc<dyn Fn()>)
+                    Some(std::rc::Rc::new(move || {
+                        sig.set(i);
+                    }) as std::rc::Rc<dyn Fn()>)
                 } else {
                     None
                 };
@@ -261,9 +265,7 @@ impl RadioGroup {
                 .align(AlignItems::Center)
                 .gap(tc.group_gap * density)
         } else {
-            Style::new()
-                .column()
-                .gap(tc.group_gap * density)
+            Style::new().column().gap(tc.group_gap * density)
         };
 
         if !self.disabled {
@@ -391,7 +393,9 @@ fn build_radio_view(
         // Circle click handler (consumes clicks on circle area)
         if let Some(ref handler) = on_click {
             let h = handler.clone();
-            circle_view = circle_view.on_click(move || { h(); });
+            circle_view = circle_view.on_click(move || {
+                h();
+            });
         }
     }
 
@@ -436,7 +440,9 @@ fn build_radio_view(
     if !disabled {
         if let Some(handler) = on_click {
             let h = handler.clone();
-            container = container.on_click(move || { h(); });
+            container = container.on_click(move || {
+                h();
+            });
         }
     }
 

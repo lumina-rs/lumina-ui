@@ -173,29 +173,22 @@ impl Icon {
 
     /// Builds the icon into a [`View`].
     pub fn build(self) -> View {
-        let theme_colors = self.theme_colors.unwrap_or_else(||
-            IconThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let theme_colors = self
+            .theme_colors
+            .unwrap_or_else(|| IconThemeColors::from_theme(&*ThemeContext::current_theme()));
         let color = self.color.unwrap_or(theme_colors.text);
 
         match self.source {
-            IconSource::Glyph(ch) => {
-                View::new()
-                    .text(ch.to_string())
-                    .font_size(self.size)
-                    .text_color(color)
-                    .font_family(theme_colors.font_family)
-                    .text_centered()
-                    .with_style(|s| s.height(self.size))
-            }
-            IconSource::Texture(texture_id) => {
-                View::new()
-                    .image_template(texture_id)
-                    .with_style(|s| s
-                        .width(self.size)
-                        .height(self.size)
-                        .background(color))
-            }
+            IconSource::Glyph(ch) => View::new()
+                .text(ch.to_string())
+                .font_size(self.size)
+                .text_color(color)
+                .font_family(theme_colors.font_family)
+                .text_centered()
+                .with_style(|s| s.height(self.size)),
+            IconSource::Texture(texture_id) => View::new()
+                .image_template(texture_id)
+                .with_style(|s| s.width(self.size).height(self.size).background(color)),
             IconSource::Svg(_svg_bytes) => {
                 // SVG icons require pre-rasterization via TextureManager::load_svg()
                 // before creating the View. This variant exists to allow the source
@@ -203,11 +196,11 @@ impl Icon {
                 // IconSource::Texture instead.
                 //
                 // A future API will accept a &TextureManager to do this automatically.
-                View::new()
-                    .with_style(|s| s
-                        .width(self.size)
+                View::new().with_style(|s| {
+                    s.width(self.size)
                         .height(self.size)
-                        .background(color.with_alpha(0.2)))
+                        .background(color.with_alpha(0.2))
+                })
             }
         }
     }
@@ -296,9 +289,9 @@ impl IconButton {
 
     /// Builds the icon button into a [`View`].
     pub fn build(self) -> View {
-        let theme_colors = self.theme_colors.unwrap_or_else(||
-            IconButtonThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let theme_colors = self
+            .theme_colors
+            .unwrap_or_else(|| IconButtonThemeColors::from_theme(&*ThemeContext::current_theme()));
         let padding = (self.icon.size * 0.25).max(4.0);
         let total_size = self.icon.size + padding * 2.0;
 
@@ -306,28 +299,27 @@ impl IconButton {
 
         let mut view = View::new()
             .child(icon_view)
-            .with_style(|s| s
-                .width(total_size)
-                .height(total_size)
-                .corner_radius(total_size * 0.25)
-                .justify(lumina::JustifyContent::Center)
-                .align(lumina::AlignItems::Center)
-                .cursor(lumina::CursorStyle::Pointer))
-            .hover_style(lumina::StyleOverride::new()
-                .background(theme_colors.hover_overlay))
-            .pressed_style(lumina::StyleOverride::new()
-                .background(theme_colors.press_overlay))
+            .with_style(|s| {
+                s.width(total_size)
+                    .height(total_size)
+                    .corner_radius(total_size * 0.25)
+                    .justify(lumina::JustifyContent::Center)
+                    .align(lumina::AlignItems::Center)
+                    .cursor(lumina::CursorStyle::Pointer)
+            })
+            .hover_style(lumina::StyleOverride::new().background(theme_colors.hover_overlay))
+            .pressed_style(lumina::StyleOverride::new().background(theme_colors.press_overlay))
             .focusable(true)
-            .focused_style(lumina::StyleOverride::new()
-                .outline(theme_colors.focus_width, theme_colors.focus_ring)
-                .outline_offset(theme_colors.focus_offset))
+            .focused_style(
+                lumina::StyleOverride::new()
+                    .outline(theme_colors.focus_width, theme_colors.focus_ring)
+                    .outline_offset(theme_colors.focus_offset),
+            )
             .transition(lumina::Transition::SNAPPY);
 
         #[cfg(feature = "a11y")]
         {
-            view = view
-                .role(lumina::Role::Button)
-                .label(&self.label);
+            view = view.role(lumina::Role::Button).label(&self.label);
         }
 
         let _ = &self.label; // suppress unused warning when a11y is disabled

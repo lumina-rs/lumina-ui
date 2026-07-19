@@ -36,8 +36,7 @@
 use std::rc::Rc;
 
 use lumina::{
-    Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, Position, Shape, Signal, Style,
-    View,
+    Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, Position, Shape, Signal, Style, View,
 };
 
 #[cfg(feature = "a11y")]
@@ -46,7 +45,7 @@ use lumina::Role;
 use crate::overlay::Popover;
 use crate::theme::ThemeContext;
 
-use super::color_picker::{build_checkerboard, color_picker, Hsv, CHECKER_SIZE};
+use super::color_picker::{CHECKER_SIZE, Hsv, build_checkerboard, color_picker};
 
 /// Default swatch diameter — sized to sit inside a standard inspector row.
 const DEFAULT_SIZE: f32 = 22.0;
@@ -330,9 +329,7 @@ mod tests {
         let tree = lumina::ViewTree::new(view).expect("tree");
         let popovers = tree
             .query_user_data::<crate::overlay::OverlayRegistration>()
-            .filter(|(_, _, reg, _)| {
-                matches!(reg, crate::overlay::OverlayRegistration::Popover(_))
-            })
+            .filter(|(_, _, reg, _)| matches!(reg, crate::overlay::OverlayRegistration::Popover(_)))
             .count();
         assert_eq!(popovers, 1, "swatch registers exactly one popover");
     }

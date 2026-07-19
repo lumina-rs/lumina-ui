@@ -5,19 +5,16 @@ use lumina::{ColorScheme, RichText, Signal, SpanStyle, Style, TextSpan, View};
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
 use crate::widgets::validation::{Email, MaxLength, MinLength, Required};
-use crate::widgets::{button, rich_label, text_input, ButtonVariant, TextFieldState};
+use crate::widgets::{ButtonVariant, TextFieldState, button, rich_label, text_input};
 
 // =============================================================================
 // Helpers
 // =============================================================================
 
 fn field_row(lbl: &str, input: View) -> View {
-    vstack([
-        label(lbl).caption().build(),
-        input,
-    ])
-    .gap(4.0)
-    .build()
+    vstack([label(lbl).caption().build(), input])
+        .gap(4.0)
+        .build()
 }
 
 // =============================================================================
@@ -53,9 +50,9 @@ pub fn scene(
     // =============================================================
 
     let title = rich_label(
-        RichText::new().text("Form ").push(
-            TextSpan::new("Demo").style(SpanStyle::new().color(colors.primary).bold()),
-        ),
+        RichText::new()
+            .text("Form ")
+            .push(TextSpan::new("Demo").style(SpanStyle::new().color(colors.primary).bold())),
     )
     .font_size(22.0)
     .color(colors.text)
@@ -337,5 +334,9 @@ pub fn scene(
     .gap(4.0)
     .padding(32.0)
     .build()
-    .with_style(|s| s.width_percent(100.0).height_percent(100.0).background(colors.background))
+    .with_style(|s| {
+        s.width_percent(100.0)
+            .height_percent(100.0)
+            .background(colors.background)
+    })
 }

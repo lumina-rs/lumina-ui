@@ -76,7 +76,9 @@ pub fn scene(dark: bool) -> View {
         label(mode_label).caption().into(),
         bar,
         View::new().style(Style::new().flex_grow(1.0)),
-        label("\u{2318}D: toggle theme  |  Q: quit").caption().into(),
+        label("\u{2318}D: toggle theme  |  Q: quit")
+            .caption()
+            .into(),
     ])
     .gap(8.0)
     .padding(24.0)

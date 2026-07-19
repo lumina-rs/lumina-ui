@@ -123,7 +123,10 @@ struct SnapConfig {
 }
 
 impl SnapConfig {
-    const DISABLED: Self = Self { step_rad: None, always: false };
+    const DISABLED: Self = Self {
+        step_rad: None,
+        always: false,
+    };
 
     /// Apply snap to a candidate angle given the current Shift modifier state.
     #[inline]
@@ -325,8 +328,8 @@ impl Rotatable {
             on_end,
         } = self;
 
-        let colors = colors
-            .unwrap_or_else(|| HandleColors::from_theme(&*ThemeContext::current_theme()));
+        let colors =
+            colors.unwrap_or_else(|| HandleColors::from_theme(&*ThemeContext::current_theme()));
         let key_step_rad = key_step_degrees.to_radians();
 
         // Shared gesture state — pointer_down/move/up all need to see the
@@ -372,13 +375,7 @@ impl Rotatable {
         // focused.get() read above. Toggling the signal re-enters build().
         if show_handle && is_focused {
             view = view.child(build_handle(
-                colors,
-                angle,
-                state,
-                snap,
-                on_start,
-                on_change,
-                on_end,
+                colors, angle, state, snap, on_start, on_change, on_end,
             ));
         }
 
@@ -520,9 +517,7 @@ fn install_key_handler(
 ) -> View {
     // Chain a caller-installed key handler: keys rotatable doesn't claim
     // (everything but Left/Right/0) fall through to it.
-    let prior_key = view
-        .handlers_mut()
-        .and_then(|h| h.on_key_down.take());
+    let prior_key = view.handlers_mut().and_then(|h| h.on_key_down.take());
     view.on_key_down(move |e: &KeyEvent| {
         let fall_through = |e: &KeyEvent| match prior_key {
             Some(ref prior) => prior(e),
@@ -844,7 +839,10 @@ mod tests {
     #[test]
     fn snap_on_shift_engages_only_when_shift_held() {
         let step = 15.0_f32.to_radians();
-        let cfg = SnapConfig { step_rad: Some(step), always: false };
+        let cfg = SnapConfig {
+            step_rad: Some(step),
+            always: false,
+        };
         let angle = step * 2.0 + 0.02; // just past 30°, not yet at a boundary
         // Shift held → snaps.
         let snapped = cfg.apply(angle, true);
@@ -857,7 +855,10 @@ mod tests {
     #[test]
     fn snap_always_ignores_shift() {
         let step = 15.0_f32.to_radians();
-        let cfg = SnapConfig { step_rad: Some(step), always: true };
+        let cfg = SnapConfig {
+            step_rad: Some(step),
+            always: true,
+        };
         let angle = step * 2.0 + 0.02;
         assert!((cfg.apply(angle, true) - step * 2.0).abs() < ASSERT_EPS);
         assert!((cfg.apply(angle, false) - step * 2.0).abs() < ASSERT_EPS);
@@ -909,8 +910,8 @@ mod tests {
     // canvas) on the same view. Alt+drag still rotates; everything else
     // falls through to the prior handler.
 
-    use std::cell::Cell;
     use lumina::api::events::Modifiers;
+    use std::cell::Cell;
 
     fn pd(button: u8, alt: bool) -> PointerEvent {
         let mut e = PointerEvent::default();

@@ -173,7 +173,12 @@ impl ValidationRule for Email {
         }
         // Simple check: non-empty parts around a single @
         let parts: Vec<&str> = value.split('@').collect();
-        if parts.len() == 2 && !parts[0].is_empty() && parts[1].contains('.') && !parts[1].starts_with('.') && !parts[1].ends_with('.') {
+        if parts.len() == 2
+            && !parts[0].is_empty()
+            && parts[1].contains('.')
+            && !parts[1].starts_with('.')
+            && !parts[1].ends_with('.')
+        {
             ValidationResult::Valid
         } else {
             ValidationResult::Error("Enter a valid email address".into())
@@ -303,19 +308,13 @@ mod tests {
 
     #[test]
     fn validate_all_all_pass() {
-        let rules: Vec<Box<dyn ValidationRule>> = vec![
-            Box::new(Required),
-            Box::new(MinLength(3)),
-        ];
+        let rules: Vec<Box<dyn ValidationRule>> = vec![Box::new(Required), Box::new(MinLength(3))];
         assert!(validate_all("hello", &rules).is_valid());
     }
 
     #[test]
     fn validate_all_first_error() {
-        let rules: Vec<Box<dyn ValidationRule>> = vec![
-            Box::new(Required),
-            Box::new(MinLength(3)),
-        ];
+        let rules: Vec<Box<dyn ValidationRule>> = vec![Box::new(Required), Box::new(MinLength(3))];
         let result = validate_all("", &rules);
         assert!(result.is_error());
         assert_eq!(result.message(), Some("This field is required"));
@@ -324,8 +323,8 @@ mod tests {
     #[test]
     fn validate_all_error_over_warning() {
         let rules: Vec<Box<dyn ValidationRule>> = vec![
-            Box::new(MaxLength(10)),  // will warn at 6+ chars
-            Box::new(MinLength(20)),  // will error
+            Box::new(MaxLength(10)), // will warn at 6+ chars
+            Box::new(MinLength(20)), // will error
         ];
         let result = validate_all("short", &rules);
         assert!(result.is_error()); // MinLength error wins over MaxLength warning
@@ -333,9 +332,7 @@ mod tests {
 
     #[test]
     fn validate_all_warning_fallback() {
-        let rules: Vec<Box<dyn ValidationRule>> = vec![
-            Box::new(MaxLength(10)),
-        ];
+        let rules: Vec<Box<dyn ValidationRule>> = vec![Box::new(MaxLength(10))];
         let result = validate_all("123456789", &rules);
         assert!(result.is_warning());
     }

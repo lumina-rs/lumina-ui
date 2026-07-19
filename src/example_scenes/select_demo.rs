@@ -2,13 +2,13 @@
 
 use lumina::{ColorScheme, Signal, Style, View};
 
+use crate::icons::WidgetIcons;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::{
     FrostedTheme, ListTheme, ObsidianTheme, SelectTheme, Theme, ThemeAnimation, ThemeColors,
     ThemeContext, ThemeRadii, ThemeSpacing,
 };
-use crate::icons::WidgetIcons;
-use crate::widgets::{button, select, slider, ButtonVariant};
+use crate::widgets::{ButtonVariant, button, select, slider};
 
 // =============================================================================
 // Theme wrapper
@@ -50,32 +50,84 @@ impl DemoTheme {
 }
 
 impl Theme for DemoTheme {
-    fn colors(&self) -> &ThemeColors { self.inner.colors() }
-    fn spacing(&self) -> &ThemeSpacing { self.inner.spacing() }
-    fn radii(&self) -> &ThemeRadii { self.inner.radii() }
-    fn animation(&self) -> &ThemeAnimation { self.inner.animation() }
-    fn focus_ring(&self) -> &crate::theme::FocusRingTheme { self.inner.focus_ring() }
-    fn font_family(&self) -> &str { self.inner.font_family() }
-    fn button(&self) -> &crate::theme::ButtonTheme { self.inner.button() }
-    fn text_input(&self) -> &crate::theme::TextInputTheme { self.inner.text_input() }
-    fn checkbox(&self) -> &crate::theme::CheckboxTheme { self.inner.checkbox() }
-    fn slider(&self) -> &crate::theme::SliderTheme { self.inner.slider() }
-    fn label(&self) -> &crate::theme::LabelTheme { self.inner.label() }
-    fn panel(&self) -> &crate::theme::PanelTheme { self.inner.panel() }
-    fn list(&self) -> &ListTheme { &self.list_override }
-    fn menu(&self) -> &crate::theme::MenuTheme { self.inner.menu() }
-    fn menu_bar(&self) -> &crate::theme::MenuBarTheme { self.inner.menu_bar() }
-    fn select(&self) -> &SelectTheme { &self.select_override }
-    fn scroll_view(&self) -> &crate::theme::ScrollViewTheme { self.inner.scroll_view() }
-    fn tabs(&self) -> &crate::theme::TabsTheme { self.inner.tabs() }
-    fn toast(&self) -> &crate::theme::ToastTheme { self.inner.toast() }
-    fn toggle(&self) -> &crate::theme::ToggleTheme { self.inner.toggle() }
-    fn radio(&self) -> &crate::theme::RadioTheme { self.inner.radio() }
-    fn progress(&self) -> &crate::theme::ProgressTheme { self.inner.progress() }
-    fn split_view(&self) -> &crate::theme::SplitViewTheme { self.inner.split_view() }
-    fn table(&self) -> &crate::theme::TableTheme { self.inner.table() }
-    fn icon_button(&self) -> &crate::theme::IconButtonMetrics { self.inner.icon_button() }
-    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> { self.inner.widget_icons() }
+    fn colors(&self) -> &ThemeColors {
+        self.inner.colors()
+    }
+    fn spacing(&self) -> &ThemeSpacing {
+        self.inner.spacing()
+    }
+    fn radii(&self) -> &ThemeRadii {
+        self.inner.radii()
+    }
+    fn animation(&self) -> &ThemeAnimation {
+        self.inner.animation()
+    }
+    fn focus_ring(&self) -> &crate::theme::FocusRingTheme {
+        self.inner.focus_ring()
+    }
+    fn font_family(&self) -> &str {
+        self.inner.font_family()
+    }
+    fn button(&self) -> &crate::theme::ButtonTheme {
+        self.inner.button()
+    }
+    fn text_input(&self) -> &crate::theme::TextInputTheme {
+        self.inner.text_input()
+    }
+    fn checkbox(&self) -> &crate::theme::CheckboxTheme {
+        self.inner.checkbox()
+    }
+    fn slider(&self) -> &crate::theme::SliderTheme {
+        self.inner.slider()
+    }
+    fn label(&self) -> &crate::theme::LabelTheme {
+        self.inner.label()
+    }
+    fn panel(&self) -> &crate::theme::PanelTheme {
+        self.inner.panel()
+    }
+    fn list(&self) -> &ListTheme {
+        &self.list_override
+    }
+    fn menu(&self) -> &crate::theme::MenuTheme {
+        self.inner.menu()
+    }
+    fn menu_bar(&self) -> &crate::theme::MenuBarTheme {
+        self.inner.menu_bar()
+    }
+    fn select(&self) -> &SelectTheme {
+        &self.select_override
+    }
+    fn scroll_view(&self) -> &crate::theme::ScrollViewTheme {
+        self.inner.scroll_view()
+    }
+    fn tabs(&self) -> &crate::theme::TabsTheme {
+        self.inner.tabs()
+    }
+    fn toast(&self) -> &crate::theme::ToastTheme {
+        self.inner.toast()
+    }
+    fn toggle(&self) -> &crate::theme::ToggleTheme {
+        self.inner.toggle()
+    }
+    fn radio(&self) -> &crate::theme::RadioTheme {
+        self.inner.radio()
+    }
+    fn progress(&self) -> &crate::theme::ProgressTheme {
+        self.inner.progress()
+    }
+    fn split_view(&self) -> &crate::theme::SplitViewTheme {
+        self.inner.split_view()
+    }
+    fn table(&self) -> &crate::theme::TableTheme {
+        self.inner.table()
+    }
+    fn icon_button(&self) -> &crate::theme::IconButtonMetrics {
+        self.inner.icon_button()
+    }
+    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
+        self.inner.widget_icons()
+    }
 }
 
 // =============================================================================
@@ -89,10 +141,7 @@ fn build_slider_row(
     min: f32,
     max: f32,
 ) -> View {
-    let lbl = label(name)
-        .body()
-        .build()
-        .with_style(|s| s.width(160.0));
+    let lbl = label(name).body().build().with_style(|s| s.width(160.0));
 
     let s = slider(signal)
         .key(name)
@@ -153,11 +202,15 @@ pub fn scene(
 ) -> View {
     let base: Box<dyn Theme> = if dark {
         let mut t = ObsidianTheme::new();
-        if let Some(icons) = icons { t = t.with_widget_icons(icons); }
+        if let Some(icons) = icons {
+            t = t.with_widget_icons(icons);
+        }
         Box::new(t)
     } else {
         let mut t = FrostedTheme::new();
-        if let Some(icons) = icons { t = t.with_widget_icons(icons); }
+        if let Some(icons) = icons {
+            t = t.with_widget_icons(icons);
+        }
         Box::new(t)
     };
 
@@ -203,12 +256,9 @@ pub fn scene(
     .theme(&demo)
     .build();
 
-    let select_section = vstack([
-        label("Dropdown").body().into(),
-        select_widget,
-    ])
-    .gap(8.0)
-    .build();
+    let select_section = vstack([label("Dropdown").body().into(), select_widget])
+        .gap(8.0)
+        .build();
 
     // Slider controls
     let mr_val = menu_radius.get();
@@ -306,11 +356,16 @@ pub fn scene(
     .build();
 
     // Main layout
-    let content = vstack([header, select_section, controls])
-        .gap(24.0)
-        .build();
+    let content = vstack([header, select_section, controls]).gap(24.0).build();
 
     View::new()
-        .style(Style::new().column().width_percent(100.0).height_percent(100.0).padding(32.0).background(tc.background))
+        .style(
+            Style::new()
+                .column()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .padding(32.0)
+                .background(tc.background),
+        )
         .children(vec![content])
 }

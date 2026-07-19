@@ -133,9 +133,11 @@ pub fn effect_catalog() -> Vec<EffectEntry> {
         EffectEntry {
             name: "Border + Shadow",
             description: "border(3, cyan) + shadow(30, blue)",
-            material: Material::new()
-                .border(3.0, Color::hex(0x00CCFF))
-                .shadow(30.0, Color::hex(0x0066FF).with_alpha(0.8), [0.0, 4.0]),
+            material: Material::new().border(3.0, Color::hex(0x00CCFF)).shadow(
+                30.0,
+                Color::hex(0x0066FF).with_alpha(0.8),
+                [0.0, 4.0],
+            ),
             accent: Color::hex(0x2a3050),
             see_through: true,
         },
@@ -228,10 +230,8 @@ fn build_shape_grid(entry: &EffectEntry, dark: bool) -> View {
             .background(bg),
         mat,
     );
-    let small_circle = shape_with_material(
-        Style::new().size(72.0, 72.0).ellipse().background(bg),
-        mat,
-    );
+    let small_circle =
+        shape_with_material(Style::new().size(72.0, 72.0).ellipse().background(bg), mat);
     let row2 = hstack([star, rounded_rect, tall_pill, triangle, small_circle])
         .gap(16.0)
         .center()
@@ -281,10 +281,7 @@ fn build_shape_grid(entry: &EffectEntry, dark: bool) -> View {
         .center()
         .build();
 
-    vstack([row1, row2, row3])
-        .gap(20.0)
-        .center()
-        .build()
+    vstack([row1, row2, row3]).gap(20.0).center().build()
 }
 
 // =============================================================================

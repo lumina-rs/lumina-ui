@@ -44,9 +44,7 @@
 //! ```
 
 use lumina::api::drag::accepts as accepts_type;
-use lumina::{
-    Color, DragData, EventResult, Signal, Style, StyleOverride, Transition, View,
-};
+use lumina::{Color, DragData, EventResult, Signal, Style, StyleOverride, Transition, View};
 
 use crate::theme::{Theme, ThemeContext};
 
@@ -167,13 +165,14 @@ impl Draggable {
     /// drag behavior, hover/pressed overlays, and transition animation
     /// on top of whatever styling the content already has.
     pub fn build(self) -> View {
-        let tc = self.colors.unwrap_or_else(||
-            DragThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let tc = self
+            .colors
+            .unwrap_or_else(|| DragThemeColors::from_theme(&*ThemeContext::current_theme()));
 
         // Don't call .style() — that would replace the content's existing style.
         // Only add behavioral wiring and interactive style overlays.
-        let mut view = self.content
+        let mut view = self
+            .content
             .draggable(self.data)
             .hover_style(
                 StyleOverride::new()
@@ -310,9 +309,9 @@ impl DropZone {
 
     /// Builds the final [`View`] with drop target behavior.
     pub fn build(self) -> View {
-        let tc = self.colors.unwrap_or_else(||
-            DragThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let tc = self
+            .colors
+            .unwrap_or_else(|| DragThemeColors::from_theme(&*ThemeContext::current_theme()));
 
         let accepts = self.accepts_fn.unwrap_or_else(|| {
             // Accept everything if no predicate specified
@@ -327,7 +326,8 @@ impl DropZone {
                 .shadow(tc.drop_highlight_glow, color.with_alpha(0.25), [0.0, 0.0])
         });
 
-        let mut view = self.content
+        let mut view = self
+            .content
             .drop_target(accepts)
             .drag_over_style(highlight)
             .transition(Transition::SNAPPY);
@@ -456,12 +456,11 @@ impl DragPreview {
     /// off-screen). When `Some([x, y])`, it positions itself absolutely at
     /// those coordinates with the configured offset.
     pub fn build(self) -> View {
-        let tc = self.colors.unwrap_or_else(||
-            DragThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let tc = self
+            .colors
+            .unwrap_or_else(|| DragThemeColors::from_theme(&*ThemeContext::current_theme()));
         let pos = self.position.get();
-        let content = self.content
-            .unwrap_or_else(|| View::new().text(""));
+        let content = self.content.unwrap_or_else(|| View::new().text(""));
 
         match pos {
             Some([x, y]) => {
@@ -483,14 +482,13 @@ impl DragPreview {
             }
             None => {
                 // Hidden: zero-size, off-screen
-                View::new()
-                    .style(
-                        Style::new()
-                            .absolute()
-                            .width(0.0)
-                            .height(0.0)
-                            .pointer_events_none(),
-                    )
+                View::new().style(
+                    Style::new()
+                        .absolute()
+                        .width(0.0)
+                        .height(0.0)
+                        .pointer_events_none(),
+                )
             }
         }
     }
@@ -603,9 +601,7 @@ mod tests {
     #[test]
     fn drop_zone_creates_view() {
         let content = View::new().text("Drop here");
-        let view = drop_zone(content)
-            .accepts::<u32>()
-            .build();
+        let view = drop_zone(content).accepts::<u32>().build();
         let _ = view.id();
     }
 
@@ -655,10 +651,7 @@ mod tests {
     fn drop_zone_with_theme() {
         let content = View::new().text("Slot");
         let theme = ObsidianTheme::new();
-        let view = drop_zone(content)
-            .accepts::<u32>()
-            .theme(&theme)
-            .build();
+        let view = drop_zone(content).accepts::<u32>().theme(&theme).build();
         let _ = view.id();
     }
 
@@ -714,9 +707,7 @@ mod tests {
     #[test]
     fn drag_preview_converts_to_view() {
         let sig = Signal::new(None);
-        let _view: View = drag_preview(&sig)
-            .content(View::new().text("Ghost"))
-            .into();
+        let _view: View = drag_preview(&sig).content(View::new().text("Ghost")).into();
     }
 
     #[test]

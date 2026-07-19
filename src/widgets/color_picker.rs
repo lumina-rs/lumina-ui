@@ -22,8 +22,8 @@
 use std::rc::Rc;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, Gradient, Overflow, PointerEvent, Position,
-    Shape, Signal, Style, View,
+    AlignItems, Color, CursorStyle, EventResult, Gradient, Overflow, PointerEvent, Position, Shape,
+    Signal, Style, View,
 };
 
 #[cfg(feature = "a11y")]
@@ -104,7 +104,12 @@ impl Hsl {
         let l = (max + min) / 2.0;
 
         if delta < f32::EPSILON {
-            return Self { h: 0.0, s: 0.0, l, a: color.a };
+            return Self {
+                h: 0.0,
+                s: 0.0,
+                l,
+                a: color.a,
+            };
         }
 
         let s = if l < 0.5 {
@@ -121,7 +126,12 @@ impl Hsl {
             ((r - g) / delta + 4.0) * 60.0
         };
 
-        Self { h, s, l, a: color.a }
+        Self {
+            h,
+            s,
+            l,
+            a: color.a,
+        }
     }
 
     /// Converts HSL to RGB Color, preserving alpha.
@@ -238,7 +248,12 @@ impl Hsv {
         let v = max;
 
         if delta < f32::EPSILON {
-            return Self { h: 0.0, s: 0.0, v, a: color.a };
+            return Self {
+                h: 0.0,
+                s: 0.0,
+                v,
+                a: color.a,
+            };
         }
 
         let s = delta / max;
@@ -251,7 +266,12 @@ impl Hsv {
             ((r - g) / delta + 4.0) * 60.0
         };
 
-        Self { h, s, v, a: color.a }
+        Self {
+            h,
+            s,
+            v,
+            a: color.a,
+        }
     }
 
     /// Converts HSV to RGB Color, preserving alpha.
@@ -321,7 +341,11 @@ pub(crate) fn build_checkerboard(width: f32, height: f32, cell: f32) -> View {
         let mut cells = Vec::with_capacity(cols);
         for col in 0..cols {
             let is_light = (row + col) % 2 == 0;
-            let color = if is_light { CHECKER_LIGHT } else { CHECKER_DARK };
+            let color = if is_light {
+                CHECKER_LIGHT
+            } else {
+                CHECKER_DARK
+            };
             cells.push(
                 View::new().style(
                     Style::new()
@@ -334,12 +358,7 @@ pub(crate) fn build_checkerboard(width: f32, height: f32, cell: f32) -> View {
         }
         row_views.push(
             View::new()
-                .style(
-                    Style::new()
-                        .row()
-                        .height(cell)
-                        .pointer_events(false),
-                )
+                .style(Style::new().row().height(cell).pointer_events(false))
                 .children(cells),
         );
     }
@@ -427,7 +446,9 @@ impl ColorPicker {
 
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
-        self.colors = Some(ColorPickerThemeColors::from_theme(&*ThemeContext::current_dark()));
+        self.colors = Some(ColorPickerThemeColors::from_theme(
+            &*ThemeContext::current_dark(),
+        ));
         self
     }
 
@@ -479,9 +500,8 @@ impl ColorPicker {
             swatch_size,
             colors,
         } = self;
-        let colors = colors.unwrap_or_else(||
-            ColorPickerThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = colors
+            .unwrap_or_else(|| ColorPickerThemeColors::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
         let on_change: Option<Rc<dyn Fn(Color)>> = on_change.map(|f| Rc::from(f));
 
@@ -557,12 +577,7 @@ impl ColorPicker {
         }
 
         let bottom_row = View::new()
-            .style(
-                Style::new()
-                    .row()
-                    .align(AlignItems::Center)
-                    .gap(tc.spacing),
-            )
+            .style(Style::new().row().align(AlignItems::Center).gap(tc.spacing))
             .children(bottom_children);
 
         children.push(bottom_row);
@@ -623,11 +638,10 @@ fn build_sv_area(
     );
 
     // Event capture layer (transparent, handles drag)
-    let mut event_layer = View::new().style(
-        fill.clone().cursor(CursorStyle::Crosshair),
-    )
-    .focusable(true)
-    .tab_index(0);
+    let mut event_layer = View::new()
+        .style(fill.clone().cursor(CursorStyle::Crosshair))
+        .focusable(true)
+        .tab_index(0);
 
     if let Some(sig) = hsv_signal.clone() {
         let on_change_down = on_change.clone();
@@ -678,9 +692,12 @@ fn build_sv_area(
         ));
 
     #[cfg(not(feature = "a11y"))]
-    let container = View::new()
-        .style(container_style)
-        .children(vec![hue_layer, black_layer, event_layer, crosshair]);
+    let container = View::new().style(container_style).children(vec![
+        hue_layer,
+        black_layer,
+        event_layer,
+        crosshair,
+    ]);
 
     container
 }
@@ -765,11 +782,10 @@ fn build_hue_bar(
     );
 
     // Event capture layer
-    let mut event_layer = View::new().style(
-        fill.cursor(CursorStyle::Pointer),
-    )
-    .focusable(true)
-    .tab_index(0);
+    let mut event_layer = View::new()
+        .style(fill.cursor(CursorStyle::Pointer))
+        .focusable(true)
+        .tab_index(0);
 
     if let Some(sig) = hsv_signal.clone() {
         let on_change_down = on_change.clone();
@@ -810,9 +826,10 @@ fn build_hue_bar(
         .label(&format!("Hue: {:.0}\u{00B0}", hsv.h));
 
     #[cfg(not(feature = "a11y"))]
-    let container = View::new()
-        .style(container_style)
-        .children(vec![gradient_bar, event_layer, thumb]);
+    let container =
+        View::new()
+            .style(container_style)
+            .children(vec![gradient_bar, event_layer, thumb]);
 
     container
 }
@@ -868,11 +885,10 @@ fn build_alpha_bar(
         .children(vec![checker, gradient_layer]);
 
     // Event capture layer
-    let mut event_layer = View::new().style(
-        fill.cursor(CursorStyle::Pointer),
-    )
-    .focusable(true)
-    .tab_index(0);
+    let mut event_layer = View::new()
+        .style(fill.cursor(CursorStyle::Pointer))
+        .focusable(true)
+        .tab_index(0);
 
     if let Some(sig) = hsv_signal.clone() {
         let on_change_down = on_change.clone();
@@ -1183,9 +1199,7 @@ mod tests {
 
     #[test]
     fn color_picker_no_hex() {
-        let view = color_picker(Color::hex(0x00FF00))
-            .show_hex(false)
-            .build();
+        let view = color_picker(Color::hex(0x00FF00)).show_hex(false).build();
         let _ = view.id();
     }
 
@@ -1197,9 +1211,7 @@ mod tests {
 
     #[test]
     fn color_picker_custom_swatch() {
-        let view = color_picker(Color::hex(0xFF0000))
-            .swatch_size(48.0)
-            .build();
+        let view = color_picker(Color::hex(0xFF0000)).swatch_size(48.0).build();
         let _ = view.id();
     }
 
@@ -1238,5 +1250,4 @@ mod tests {
         let view = color_picker(Color::hex(0xFF0000)).build();
         let _ = view.id();
     }
-
 }

@@ -27,18 +27,18 @@ use std::rc::Rc;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeContentKind, ImeContentType, ImeEvent,
-    JustifyContent, KeyEvent, PointerEvent, ScrollEvent, ScrollPhase, Signal, Style,
-    StyleOverride, Transition, View,
+    JustifyContent, KeyEvent, PointerEvent, ScrollEvent, ScrollPhase, Signal, Style, StyleOverride,
+    Transition, View,
 };
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use lumina::text::{match_text_edit_action, TextEditAction};
+use lumina::text::{TextEditAction, match_text_edit_action};
 
 use crate::theme::{ControlShape, FocusIndicatorStyle, TextFieldVariant, Theme, ThemeContext};
 use crate::widgets::generate_widget_key;
-use crate::widgets::icon::{icon, IconSource};
+use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::text_input::TextFieldState;
 
 // =============================================================================
@@ -478,9 +478,10 @@ impl NumberInput {
 
     /// Builds the number input into a [`View`].
     pub fn build(mut self) -> View {
-        let td = self.theme_data.take().unwrap_or_else(||
-            NumberInputThemeData::from_theme(&*ThemeContext::current_theme())
-        );
+        let td = self
+            .theme_data
+            .take()
+            .unwrap_or_else(|| NumberInputThemeData::from_theme(&*ThemeContext::current_theme()));
         let state = self.state;
         let min = self.min;
         let max = self.max;
@@ -559,9 +560,7 @@ impl NumberInput {
                     .corner_radius(0.0);
             }
             TextFieldVariant::Filled => {
-                container_style = container_style
-                    .background(bg)
-                    .corner_radius(corner_radius);
+                container_style = container_style.background(bg).corner_radius(corner_radius);
             }
         }
 
@@ -603,22 +602,18 @@ impl NumberInput {
             .build()
             .with_style(|s| s.pointer_events(false));
 
-        let mut up_btn = View::new()
-            .child(up_icon)
-            .style(
-                btn_style
-                    .clone()
-                    .cursor(if can_increment {
-                        CursorStyle::Pointer
-                    } else {
-                        CursorStyle::Default
-                    }),
-            );
+        let mut up_btn =
+            View::new()
+                .child(up_icon)
+                .style(btn_style.clone().cursor(if can_increment {
+                    CursorStyle::Pointer
+                } else {
+                    CursorStyle::Default
+                }));
 
         if can_increment {
             up_btn = up_btn.hover_style(
-                StyleOverride::new()
-                    .background(td.stepper_hover_color.with_alpha(0.08)),
+                StyleOverride::new().background(td.stepper_hover_color.with_alpha(0.08)),
             );
         }
 
@@ -631,19 +626,15 @@ impl NumberInput {
 
         let mut down_btn = View::new()
             .child(down_icon)
-            .style(
-                btn_style
-                    .cursor(if can_decrement {
-                        CursorStyle::Pointer
-                    } else {
-                        CursorStyle::Default
-                    }),
-            );
+            .style(btn_style.cursor(if can_decrement {
+                CursorStyle::Pointer
+            } else {
+                CursorStyle::Default
+            }));
 
         if can_decrement {
             down_btn = down_btn.hover_style(
-                StyleOverride::new()
-                    .background(td.stepper_hover_color.with_alpha(0.08)),
+                StyleOverride::new().background(td.stepper_hover_color.with_alpha(0.08)),
             );
         }
 
@@ -668,9 +659,9 @@ impl NumberInput {
             // --- Editing mode: declarative caret/selection via TextEditInfo ---
             let cursor_visible = !disabled && state.field.cursor_visible(td.cursor_blink_ms);
 
-            let (edit_text, cursor_pos) = state.field.with_field_ref(|f| {
-                (f.display_text().to_string(), f.cursor())
-            });
+            let (edit_text, cursor_pos) = state
+                .field
+                .with_field_ref(|f| (f.display_text().to_string(), f.cursor()));
 
             let edit_info = if !disabled {
                 let selection = state.field.with_field_ref(|f| f.selection());
@@ -709,7 +700,11 @@ impl NumberInput {
         } else if display_text.is_empty() || display_text == "NaN" {
             // --- Placeholder ---
             View::new()
-                .text(if placeholder.is_empty() { "0" } else { &placeholder })
+                .text(if placeholder.is_empty() {
+                    "0"
+                } else {
+                    &placeholder
+                })
                 .font_size(td.font_size)
                 .font_family(&td.font_family)
                 .text_centered()
@@ -775,7 +770,8 @@ impl NumberInput {
                     final_style = final_style.outline(td.focus_ring_width, td.focus_ring_color);
                 }
                 FocusIndicatorStyle::Underline => {
-                    final_style = final_style.border_bottom(td.focus_ring_width, td.focus_ring_color);
+                    final_style =
+                        final_style.border_bottom(td.focus_ring_width, td.focus_ring_color);
                 }
             }
         }
@@ -786,10 +782,7 @@ impl NumberInput {
             .focusable(!disabled)
             .focused_style(StyleOverride::new())
             .transition(Transition::response(td.spring_response, td.spring_damping))
-            .children(vec![
-                value_view,
-                stepper_column,
-            ]);
+            .children(vec![value_view, stepper_column]);
 
         // --- Event handlers ---
         if !disabled {
@@ -866,7 +859,9 @@ impl NumberInput {
                                     // Enter commits
                                     TextEditAction::InsertNewline => {
                                         if state.editing.get_untracked() {
-                                            if let Some(new) = state.commit_edit(min, max, precision) {
+                                            if let Some(new) =
+                                                state.commit_edit(min, max, precision)
+                                            {
                                                 if let Some(ref cb) = on_change {
                                                     cb(new);
                                                 }
@@ -894,10 +889,8 @@ impl NumberInput {
                                     // All other text edit actions: forward to text field
                                     _ => {
                                         if state.editing.get_untracked() {
-                                            let handled = apply_numeric_edit_action(
-                                                &state.field,
-                                                action,
-                                            );
+                                            let handled =
+                                                apply_numeric_edit_action(&state.field, action);
                                             if handled {
                                                 state.bump();
                                                 EventResult::Consume
@@ -972,8 +965,7 @@ impl NumberInput {
                         state.start_editing(precision);
                     }
                     let len = state.field.with_field_ref(|f| f.text().len());
-                    let byte_idx = crate::text_hit_test(&text_key, e.x, e.y)
-                        .unwrap_or(len);
+                    let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
 
                     if e.modifiers.shift {
                         state.field.with_field(|f| {
@@ -995,8 +987,7 @@ impl NumberInput {
                 move |e: &PointerEvent| {
                     if e.buttons_down & 1 != 0 {
                         let len = state.field.with_field_ref(|f| f.text().len());
-                        let byte_idx = crate::text_hit_test(&text_key, e.x, e.y)
-                            .unwrap_or(len);
+                        let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
                         state.field.with_field(|f| {
                             let anchor = f.selection().anchor;
                             f.set_selection(anchor, byte_idx);
@@ -1008,11 +999,7 @@ impl NumberInput {
             });
 
             // Pointer up: release capture
-            input_view = input_view.on_pointer_up({
-                move |_: &PointerEvent| {
-                    EventResult::Release
-                }
-            });
+            input_view = input_view.on_pointer_up({ move |_: &PointerEvent| EventResult::Release });
 
             // Scroll-to-step: when enabled, the wheel/trackpad steps the value
             // while the cursor is over the widget. Hit-test routing in Lumina
@@ -1091,11 +1078,8 @@ fn is_numeric_char(ch: char) -> bool {
 
 /// Applies a text edit action to a TextFieldState, limited to actions that
 /// make sense for numeric input (no newlines).
-fn apply_numeric_edit_action(
-    state: &TextFieldState,
-    action: TextEditAction,
-) -> bool {
-    use lumina::text::{next_grapheme, prev_grapheme, next_word, prev_word};
+fn apply_numeric_edit_action(state: &TextFieldState, action: TextEditAction) -> bool {
+    use lumina::text::{next_grapheme, next_word, prev_grapheme, prev_word};
 
     match action {
         // --- Cursor movement ---
@@ -1293,11 +1277,15 @@ fn apply_numeric_edit_action(
 
         // --- Undo/Redo ---
         TextEditAction::Undo => {
-            state.with_field(|f| { f.undo(); });
+            state.with_field(|f| {
+                f.undo();
+            });
             true
         }
         TextEditAction::Redo => {
-            state.with_field(|f| { f.redo(); });
+            state.with_field(|f| {
+                f.redo();
+            });
             true
         }
 
@@ -1442,19 +1430,13 @@ mod tests {
     #[test]
     fn at_min_boundary() {
         let state = NumberInputState::new(0.0);
-        let _view = number_input(&state)
-            .key("test")
-            .range(0.0, 10.0)
-            .build();
+        let _view = number_input(&state).key("test").range(0.0, 10.0).build();
     }
 
     #[test]
     fn at_max_boundary() {
         let state = NumberInputState::new(10.0);
-        let _view = number_input(&state)
-            .key("test")
-            .range(0.0, 10.0)
-            .build();
+        let _view = number_input(&state).key("test").range(0.0, 10.0).build();
     }
 
     #[test]
@@ -1599,8 +1581,7 @@ mod tests {
         // events should not.
         let state = NumberInputState::new(0.0);
         for i in 1..=9 {
-            let (result, new) =
-                state.apply_scroll(&trackpad(5.0), 1.0, 0.0, 100.0, 0, 50.0);
+            let (result, new) = state.apply_scroll(&trackpad(5.0), 1.0, 0.0, 100.0, 0, 50.0);
             assert_eq!(result, EventResult::Consume);
             assert!(new.is_none(), "step fired prematurely at iteration {i}");
             approx(state.get(), 0.0);

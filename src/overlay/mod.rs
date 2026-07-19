@@ -50,16 +50,16 @@ pub(crate) mod registration;
 mod resolver;
 mod types;
 
-pub use components::{popover_panel, Dropdown, Modal, Popover, PresentExt, Presented, Tooltip};
 #[cfg(feature = "toast")]
 pub use components::ToastLayerExt;
-pub use registration::{
-    generate_overlay_key, ContextMenuRegistration, DropdownRegistration, FloatingRegistration,
-    OverlayRegistration, PopoverRegistration, PresentationRegistration, TooltipContent,
-    TooltipRegistration, UserDismissReason,
-};
+pub use components::{Dropdown, Modal, Popover, PresentExt, Presented, Tooltip, popover_panel};
 #[cfg(feature = "toast")]
 pub use registration::ToastStackRegistration;
+pub use registration::{
+    ContextMenuRegistration, DropdownRegistration, FloatingRegistration, OverlayRegistration,
+    PopoverRegistration, PresentationRegistration, TooltipContent, TooltipRegistration,
+    UserDismissReason, generate_overlay_key,
+};
 pub use resolver::StandardResolver;
 pub use types::{Alignment, Detent, DrawerEdge, ModalBackdrop, PopoverSurface, Presentation};
 

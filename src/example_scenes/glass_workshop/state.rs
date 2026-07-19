@@ -130,7 +130,15 @@ pub struct Transform {
 }
 
 impl Transform {
-    fn new(x: f32, y: f32, w: f32, h: f32, corner_radius: f32, angle_rad: f32, shape: LensShape) -> Self {
+    fn new(
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        corner_radius: f32,
+        angle_rad: f32,
+        shape: LensShape,
+    ) -> Self {
         Self {
             x: NumberInputState::new(x),
             y: NumberInputState::new(y),
@@ -424,7 +432,15 @@ impl WorkshopState {
             Element::Lens(LensSpec {
                 id: ElementId(3),
                 z: Signal::new(2.0),
-                transform: Transform::new(60.0, 30.0, 240.0, 200.0, 24.0, 25.0_f32.to_radians(), LensShape::Rect),
+                transform: Transform::new(
+                    60.0,
+                    30.0,
+                    240.0,
+                    200.0,
+                    24.0,
+                    25.0_f32.to_radians(),
+                    LensShape::Rect,
+                ),
                 material: Signal::new(Material::glass_clear()),
             }),
         ];

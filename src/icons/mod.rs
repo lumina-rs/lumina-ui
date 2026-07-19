@@ -294,7 +294,6 @@ pub const PIN_SVG: &[u8] = include_bytes!("pin.svg");
 #[derive(Debug, Clone, Copy)]
 pub struct WidgetIcons {
     // -- Widget chrome --
-
     /// Chevron pointing down (select triggers, collapsible headers).
     pub chevron_down: TextureId,
     /// Chevron pointing up (number input increment stepper).
@@ -315,7 +314,6 @@ pub struct WidgetIcons {
     pub sort_desc: TextureId,
 
     // -- Actions --
-
     /// Magnifying glass (search/find).
     pub search: TextureId,
     /// Plus sign (add item).
@@ -340,7 +338,6 @@ pub struct WidgetIcons {
     pub settings: TextureId,
 
     // -- Navigation --
-
     /// Arrow pointing left.
     pub arrow_left: TextureId,
     /// Arrow pointing right.
@@ -361,7 +358,6 @@ pub struct WidgetIcons {
     pub zoom_out: TextureId,
 
     // -- Status --
-
     /// Circle with "i" (information).
     pub info: TextureId,
     /// Triangle with "!" (warning).
@@ -370,7 +366,6 @@ pub struct WidgetIcons {
     pub error: TextureId,
 
     // -- View --
-
     /// Eye open (visibility on).
     pub eye: TextureId,
     /// Eye with slash (visibility off).
@@ -389,7 +384,6 @@ pub struct WidgetIcons {
     pub filter: TextureId,
 
     // -- File --
-
     /// Page (generic document/file).
     pub document: TextureId,
     /// Page with plus (new document).
@@ -406,7 +400,6 @@ pub struct WidgetIcons {
     pub upload: TextureId,
 
     // -- Media --
-
     /// Play triangle.
     pub play: TextureId,
     /// Two vertical bars (pause).
@@ -419,7 +412,6 @@ pub struct WidgetIcons {
     pub skip_back: TextureId,
 
     // -- Text formatting --
-
     /// Bold B.
     pub bold: TextureId,
     /// Italic I.
@@ -434,7 +426,6 @@ pub struct WidgetIcons {
     pub align_right: TextureId,
 
     // -- Misc --
-
     /// Five-pointed star outline (favorite).
     pub star: TextureId,
     /// Five-pointed star filled (active favorite).
@@ -470,10 +461,7 @@ impl WidgetIcons {
     ///
     /// Requires the `svg` feature.
     #[cfg(feature = "svg")]
-    pub fn load(
-        renderer: &mut lumina::Renderer,
-        size: u32,
-    ) -> Option<Self> {
+    pub fn load(renderer: &mut lumina::Renderer, size: u32) -> Option<Self> {
         let scale = renderer.scale_factor();
         let mut load = |svg: &[u8]| load_white_svg_renderer(renderer, svg, size, scale);
 

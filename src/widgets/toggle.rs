@@ -32,14 +32,14 @@
 //! );
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, Transition, View};
+use lumina::{
+    AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, Transition, View,
+};
 
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::theme::{
-    FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext,
-};
+use crate::theme::{FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext};
 
 // =============================================================================
 // Theme Colors Snapshot
@@ -109,15 +109,9 @@ impl ToggleThemeColors {
         Self {
             on_color,
             off_color,
-            off_hover_color: tg
-                .off_hover_color
-                .unwrap_or(colors.hover_overlay),
+            off_hover_color: tg.off_hover_color.unwrap_or(colors.hover_overlay),
             on_hover_color: tg.on_hover_color.unwrap_or_else(|| {
-                Color::srgb(
-                    on_color.r * 0.9,
-                    on_color.g * 0.9,
-                    on_color.b * 0.9,
-                )
+                Color::srgb(on_color.r * 0.9, on_color.g * 0.9, on_color.b * 0.9)
             }),
             knob_color: tg.knob_color.unwrap_or(Color::WHITE),
             knob_shadow_softness: tg.knob_shadow_softness,
@@ -205,9 +199,10 @@ impl Toggle {
 
     /// Builds the toggle `View`.
     pub fn build(mut self) -> View {
-        let colors = self.colors.take().unwrap_or_else(||
-            ToggleThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| ToggleThemeColors::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
         let density = tc.density_scale;
         let enabled = self.enabled.get();
@@ -333,7 +328,9 @@ impl Toggle {
                 .transition(Transition::response(tc.spring_response, tc.spring_damping))
                 .on_click({
                     let sig = self.enabled.clone();
-                    move || { sig.update(|v| *v = !*v); }
+                    move || {
+                        sig.update(|v| *v = !*v);
+                    }
                 });
         }
 
@@ -379,7 +376,9 @@ impl Toggle {
         if !self.disabled {
             container = container.on_click({
                 let sig = self.enabled.clone();
-                move || { sig.update(|v| *v = !*v); }
+                move || {
+                    sig.update(|v| *v = !*v);
+                }
             });
         }
 

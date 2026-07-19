@@ -29,7 +29,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use web_time::Instant;
 
-use lumina::{ActivityState, Color, Dimension, Effect, Engine, EventResult, Key, Modifiers, MotionPreference, Overflow, Renderer, Shortcut, ShortcutRegistry, Signal, Style, View, ViewTree};
+use lumina::{
+    ActivityState, Color, Dimension, Effect, Engine, EventResult, Key, Modifiers, MotionPreference,
+    Overflow, Renderer, Shortcut, ShortcutRegistry, Signal, Style, View, ViewTree,
+};
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -724,8 +727,7 @@ impl AppBuilder {
             use tracing_subscriber::EnvFilter;
             tracing_subscriber::fmt()
                 .with_env_filter(
-                    EnvFilter::try_from_default_env()
-                        .unwrap_or_else(|_| EnvFilter::new("warn")),
+                    EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn")),
                 )
                 .init();
         }
@@ -1201,7 +1203,10 @@ impl RunnerState {
     /// On desktop this runs synchronously in `resumed()`. On web it runs in
     /// `RedrawRequested` once the async GPU initialization finishes.
     fn finish_init(&mut self, mut renderer: Renderer<'static>) {
-        let window = self.window.clone().expect("window must be set before finish_init");
+        let window = self
+            .window
+            .clone()
+            .expect("window must be set before finish_init");
 
         // Run user setup (icon loading, theme configuration, etc.)
         if let Some(setup) = self.setup_fn.take() {
@@ -1345,9 +1350,12 @@ impl winit::application::ApplicationHandler for RunnerState {
 
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let (renderer, window) =
-                pollster::block_on(Renderer::create_window_with_config(attrs, event_loop, renderer_config))
-                    .expect("Failed to create renderer");
+            let (renderer, window) = pollster::block_on(Renderer::create_window_with_config(
+                attrs,
+                event_loop,
+                renderer_config,
+            ))
+            .expect("Failed to create renderer");
             self.window = Some(window);
             self.finish_init(renderer);
         }
@@ -1362,8 +1370,16 @@ impl winit::application::ApplicationHandler for RunnerState {
                 .unwrap_or(1.0);
             let (vp_w, vp_h) = web_sys::window()
                 .map(|w| {
-                    let w_val = w.inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(800.0);
-                    let h_val = w.inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(600.0);
+                    let w_val = w
+                        .inner_width()
+                        .ok()
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(800.0);
+                    let h_val = w
+                        .inner_height()
+                        .ok()
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(600.0);
                     (w_val as u32, h_val as u32)
                 })
                 .unwrap_or((800, 600));
@@ -1374,7 +1390,9 @@ impl winit::application::ApplicationHandler for RunnerState {
                 .with_append(true);
 
             let window = Arc::new(
-                event_loop.create_window(attrs).expect("Failed to create window"),
+                event_loop
+                    .create_window(attrs)
+                    .expect("Failed to create window"),
             );
             self.window = Some(window.clone());
 
@@ -1394,13 +1412,8 @@ impl winit::application::ApplicationHandler for RunnerState {
             let phys_h = (vp_h as f64 * dpr) as u32;
             let pending = self.web_pending_init.clone();
             wasm_bindgen_futures::spawn_local(async move {
-                match Renderer::with_config(
-                    window,
-                    phys_w.max(1),
-                    phys_h.max(1),
-                    renderer_config,
-                )
-                .await
+                match Renderer::with_config(window, phys_w.max(1), phys_h.max(1), renderer_config)
+                    .await
                 {
                     Ok(renderer) => {
                         *pending.borrow_mut() = Some(renderer);
@@ -1458,7 +1471,11 @@ impl winit::application::ApplicationHandler for RunnerState {
         }
 
         // Global key event callbacks — fire for both press and release
-        if let WindowEvent::KeyboardInput { event: ref key_event, .. } = event {
+        if let WindowEvent::KeyboardInput {
+            event: ref key_event,
+            ..
+        } = event
+        {
             if let PhysicalKey::Code(code) = key_event.physical_key {
                 if let Some(key) = Key::from_winit(code) {
                     let pressed = key_event.state == ElementState::Pressed;
@@ -1489,9 +1506,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                 }
             }
 
-            WindowEvent::KeyboardInput { event, .. }
-                if event.state == ElementState::Pressed =>
-            {
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 if let PhysicalKey::Code(code) = event.physical_key {
                     let key = match Key::from_winit(code) {
                         Some(k) => k,
@@ -1534,9 +1549,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                     }
 
                     // Skip normal shortcuts when a text widget has focus
-                    if let (Some(renderer), Some(tree)) =
-                        (&self.renderer, &self.view_tree)
-                    {
+                    if let (Some(renderer), Some(tree)) = (&self.renderer, &self.view_tree) {
                         if tree.focused_view_wants_ime(renderer.interaction_state()) {
                             return;
                         }
@@ -1633,9 +1646,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                 }
 
                 #[cfg(feature = "profiler")]
-                if let (Some(renderer), Some(tree)) =
-                    (&self.renderer, &mut self.view_tree)
-                {
+                if let (Some(renderer), Some(tree)) = (&self.renderer, &mut self.view_tree) {
                     self.profiler_panel
                         .update(tree, renderer.compositor().profiler());
                     if self.profiler_panel.is_visible() {
@@ -1658,9 +1669,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // layout (bounds must be final when it reconciles).
                 let mut presence_dt = 0.0_f32;
 
-                if let (Some(renderer), Some(tree)) =
-                    (&mut self.renderer, &mut self.view_tree)
-                {
+                if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
                     self.engine.update_timing();
                     let dt = self.engine.tick_rate().as_secs_f32();
 
@@ -1669,7 +1678,8 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                     let mut animations_active = false;
                     while self.engine.consume_tick() {
-                        animations_active |= self.engine
+                        animations_active |= self
+                            .engine
                             .tick_animations(renderer.interaction_state_mut());
                         animations_active |= tree.update_overlay_animations(dt);
                         animations_active |= tree.update_screen_transition(dt);
@@ -1966,7 +1976,10 @@ impl winit::application::ApplicationHandler for RunnerState {
             return;
         }
 
-        if self.activity.needs_frame(self.animations_active, self.has_continuous_animations) {
+        if self
+            .activity
+            .needs_frame(self.animations_active, self.has_continuous_animations)
+        {
             if let Some(window) = &self.window {
                 window.request_redraw();
             }
@@ -2059,7 +2072,9 @@ fn reveal_focused_widget(
     }
 
     let Some(key) = focused else { return };
-    let Some(root) = tree.cached_bounds() else { return };
+    let Some(root) = tree.cached_bounds() else {
+        return;
+    };
 
     // The window minus whatever platform UI obscures it.
     let visible = lumina::Rect::new(
@@ -2075,7 +2090,9 @@ fn reveal_focused_widget(
 /// `key` sits inside `visible`. The tree+registry core of
 /// [`reveal_focused_widget`], separated so it's testable without a renderer.
 fn reveal_in_tree(tree: &ViewTree, key: &str, visible: lumina::Rect) {
-    let Some((_, mut rect)) = tree.view_by_key(key) else { return };
+    let Some((_, mut rect)) = tree.view_by_key(key) else {
+        return;
+    };
 
     for (container_key, container_bounds) in tree.scroll_ancestors_of_key(key) {
         let Some(region) = container_bounds.intersection(&visible) else {
@@ -2199,7 +2216,11 @@ mod reveal_tests {
         crate::register_scroll_container("reveal-viewport", &signal);
 
         // Keyboard covers the bottom half: only y 0..300 stays visible.
-        reveal_in_tree(&tree, "reveal-field", lumina::Rect::new(0.0, 0.0, 400.0, 300.0));
+        reveal_in_tree(
+            &tree,
+            "reveal-field",
+            lumina::Rect::new(0.0, 0.0, 400.0, 300.0),
+        );
 
         // The adjustment is animated; run the spring to rest. The needed
         // scroll (548) exceeds the range, so it clamps to max (240).
@@ -2241,7 +2262,11 @@ mod reveal_tests {
         }
         crate::register_scroll_container("still-viewport", &signal);
 
-        reveal_in_tree(&tree, "still-field", lumina::Rect::new(0.0, 0.0, 400.0, 300.0));
+        reveal_in_tree(
+            &tree,
+            "still-field",
+            lumina::Rect::new(0.0, 0.0, 400.0, 300.0),
+        );
 
         let mut state = signal.get();
         for _ in 0..60 {
@@ -2529,11 +2554,10 @@ mod tests {
         let log: Rc<RefCell<Vec<(Key, bool)>>> = Rc::new(RefCell::new(Vec::new()));
         let log_clone = log.clone();
 
-        let mut fns: Vec<Box<dyn FnMut(Key, bool, Modifiers)>> = vec![Box::new(
-            move |key, pressed, _mods| {
+        let mut fns: Vec<Box<dyn FnMut(Key, bool, Modifiers)>> =
+            vec![Box::new(move |key, pressed, _mods| {
                 log_clone.borrow_mut().push((key, pressed));
-            },
-        )];
+            })];
 
         // Simulate press
         let mods = Modifiers::none();
@@ -2556,11 +2580,10 @@ mod tests {
         let captured: Rc<RefCell<Option<Modifiers>>> = Rc::new(RefCell::new(None));
         let captured_clone = captured.clone();
 
-        let mut fns: Vec<Box<dyn FnMut(Key, bool, Modifiers)>> = vec![Box::new(
-            move |_key, _pressed, mods| {
+        let mut fns: Vec<Box<dyn FnMut(Key, bool, Modifiers)>> =
+            vec![Box::new(move |_key, _pressed, mods| {
                 *captured_clone.borrow_mut() = Some(mods);
-            },
-        )];
+            })];
 
         let mods = Modifiers {
             shift: true,

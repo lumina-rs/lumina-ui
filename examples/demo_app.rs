@@ -14,8 +14,8 @@
 
 use lumina::{ColorScheme, Key, Modifier, Shortcut, Signal};
 use lumina_ui::layout::{hstack, label, section, spacer, vstack};
-use lumina_ui::widgets::{button, slider, ButtonVariant};
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
+use lumina_ui::widgets::{ButtonVariant, button, slider};
 
 fn main() {
     let dark_mode = Signal::new(ColorScheme::detect().is_dark());
@@ -30,10 +30,14 @@ fn main() {
         .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
             std::process::exit(0)
         })
-        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
-            let dark_mode = dark_mode.clone();
-            move || dark_mode.update(|d| *d = !*d)
-        })
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Toggle Dark Mode",
+            {
+                let dark_mode = dark_mode.clone();
+                move || dark_mode.update(|d| *d = !*d)
+            },
+        )
         .build({
             let dark_mode = dark_mode.clone();
             let click_count = click_count.clone();
@@ -104,7 +108,10 @@ fn main() {
                     });
 
                 let buttons = hstack([
-                    btn_primary, btn_secondary, btn_ghost, btn_danger,
+                    btn_primary,
+                    btn_secondary,
+                    btn_ghost,
+                    btn_danger,
                     spacer().into(),
                     theme_btn,
                 ])
@@ -116,7 +123,9 @@ fn main() {
                 let slider_val = slider_value.get();
 
                 let slider_row = hstack([
-                    label(&format!("Value: {:.0}", slider_val)).caption().build(),
+                    label(&format!("Value: {:.0}", slider_val))
+                        .caption()
+                        .build(),
                     slider(&slider_value)
                         .key("slider-main")
                         .range(0.0, 100.0)
@@ -150,9 +159,10 @@ fn main() {
                 .gap(12.0)
                 .build();
 
-                let sliders_section = vstack([slider_heading, slider_row, disabled_row, focused_row])
-                    .gap(8.0)
-                    .build();
+                let sliders_section =
+                    vstack([slider_heading, slider_row, disabled_row, focused_row])
+                        .gap(8.0)
+                        .build();
 
                 // Click counter
                 let counter = label(&format!("Clicks: {}", click_count.get()))
@@ -177,7 +187,11 @@ fn main() {
                 .gap(8.0)
                 .padding(32.0)
                 .build()
-                .with_style(|s| s.background(colors.background).width_percent(100.0).height_percent(100.0))
+                .with_style(|s| {
+                    s.background(colors.background)
+                        .width_percent(100.0)
+                        .height_percent(100.0)
+                })
             }
         })
         .run();

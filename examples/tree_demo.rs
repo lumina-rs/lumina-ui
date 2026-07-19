@@ -26,7 +26,9 @@ fn main() {
     let total = lumina_ui::example_scenes::tree_demo::count_nodes(&nodes);
 
     let dark_mode = Signal::new(true);
-    let expanded = Signal::new(lumina_ui::example_scenes::tree_demo::default_expanded(&nodes));
+    let expanded = Signal::new(lumina_ui::example_scenes::tree_demo::default_expanded(
+        &nodes,
+    ));
     let selected: Signal<Option<u64>> = Signal::new(None);
 
     // Item height must match the theme's list().item_height (used by tree_view internally).
@@ -55,20 +57,22 @@ fn main() {
             }
         })
         .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
-            let dark_mode = dark_mode.clone();
-            move || dark_mode.update(|d| *d = !*d)
-        })
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Toggle Dark Mode",
+            {
+                let dark_mode = dark_mode.clone();
+                move || dark_mode.update(|d| *d = !*d)
+            },
+        )
         .on_tick({
             let mut scroll = scroll.clone();
             let expanded = expanded.clone();
             let nodes = nodes.clone();
             move |dt| {
                 // Update content height when expand/collapse changes the visible count
-                let visible = lumina_ui::example_scenes::tree_demo::count_visible(
-                    &nodes,
-                    &expanded.get(),
-                );
+                let visible =
+                    lumina_ui::example_scenes::tree_demo::count_visible(&nodes, &expanded.get());
                 let new_content_height = visible as f32 * item_height;
                 scroll.set_content_height(new_content_height);
                 scroll.tick(dt);

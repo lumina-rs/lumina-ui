@@ -46,14 +46,14 @@ use lumina::{
 #[cfg(feature = "a11y")]
 use lumina::Role;
 
-use crate::overlay::Dropdown;
 use crate::icons::WidgetIcons;
+use crate::overlay::Dropdown;
 use crate::theme::{FocusIndicatorStyle, Theme, ThemeContext};
-use crate::widgets::icon::{icon, IconSource};
+use crate::widgets::icon::{IconSource, icon};
 
 use std::rc::Rc;
 
-use super::menu::{menu_item, Menu, MenuEntry, MenuThemeColors, NavState};
+use super::menu::{Menu, MenuEntry, MenuThemeColors, NavState, menu_item};
 
 // =============================================================================
 // Select Option
@@ -332,12 +332,14 @@ impl Select {
     /// This renders the trigger button. When `open` is true, also renders
     /// the dropdown menu below with clickable items.
     pub fn build(mut self) -> View {
-        let trigger_colors = self.trigger_colors.take().unwrap_or_else(||
-            SelectTriggerColors::from_theme(&*ThemeContext::current_theme())
-        );
-        let menu_colors = self.menu_colors.take().unwrap_or_else(||
-            MenuThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let trigger_colors = self
+            .trigger_colors
+            .take()
+            .unwrap_or_else(|| SelectTriggerColors::from_theme(&*ThemeContext::current_theme()));
+        let menu_colors = self
+            .menu_colors
+            .take()
+            .unwrap_or_else(|| MenuThemeColors::from_theme(&*ThemeContext::current_theme()));
         let Self {
             options,
             selected,
@@ -361,8 +363,7 @@ impl Select {
             .map(|s| s.get_untracked())
             .unwrap_or(open);
 
-        let on_change: Option<Rc<dyn Fn(usize, &str)>> =
-            on_change.map(|f| Rc::from(f));
+        let on_change: Option<Rc<dyn Fn(usize, &str)>> = on_change.map(|f| Rc::from(f));
 
         // Display text
         let (display_text, text_color) = if let Some(idx) = selected {
@@ -455,9 +456,7 @@ impl Select {
         trigger_children.push(label_view);
         trigger_children.push(chevron);
 
-        let mut trigger = View::new()
-            .style(trigger_style)
-            .children(trigger_children);
+        let mut trigger = View::new().style(trigger_style).children(trigger_children);
 
         // Interactive styles
         if !disabled {
@@ -721,36 +720,28 @@ mod tests {
     #[test]
     fn select_with_placeholder() {
         let sig = Signal::new(None);
-        let view = select(&["A", "B"], &sig)
-            .placeholder("Choose...")
-            .build();
+        let view = select(&["A", "B"], &sig).placeholder("Choose...").build();
         let _ = view.id();
     }
 
     #[test]
     fn select_disabled() {
         let sig = Signal::new(Some(0usize));
-        let view = select(&["A", "B"], &sig)
-            .disabled(true)
-            .build();
+        let view = select(&["A", "B"], &sig).disabled(true).build();
         let _ = view.id();
     }
 
     #[test]
     fn select_focused() {
         let sig = Signal::new(Some(1usize));
-        let view = select(&["A", "B"], &sig)
-            .focused(true)
-            .build();
+        let view = select(&["A", "B"], &sig).focused(true).build();
         let _ = view.id();
     }
 
     #[test]
     fn select_open() {
         let sig = Signal::new(Some(1usize));
-        let view = select(&["Red", "Green", "Blue"], &sig)
-            .open(true)
-            .build();
+        let view = select(&["Red", "Green", "Blue"], &sig).open(true).build();
         let _ = view.id();
     }
 
@@ -758,9 +749,7 @@ mod tests {
     fn select_dark_theme() {
         let dark = ObsidianTheme::new();
         let sig = Signal::new(Some(0usize));
-        let view = select(&["A", "B"], &sig)
-            .theme(&dark)
-            .build();
+        let view = select(&["A", "B"], &sig).theme(&dark).build();
         let _ = view.id();
     }
 
@@ -799,7 +788,9 @@ mod tests {
         let called = Rc::new(Cell::new(false));
         let called_clone = called.clone();
         let _view = select(&["A", "B"], &sig)
-            .on_change(move |_idx, _label| { called_clone.set(true); })
+            .on_change(move |_idx, _label| {
+                called_clone.set(true);
+            })
             .open(true)
             .build();
         assert!(!called.get()); // Not called during build
@@ -835,7 +826,8 @@ mod tests {
                 select_option("Large"),
             ],
             &sig,
-        ).build();
+        )
+        .build();
         let _ = view.id();
     }
 
@@ -871,7 +863,8 @@ mod tests {
                 select_option("Blue").icon(IconSource::glyph('B')),
             ],
             &sig,
-        ).build();
+        )
+        .build();
         let _ = view.id();
     }
 

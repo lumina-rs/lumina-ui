@@ -29,8 +29,8 @@ use lumina::{
 use lumina::Role;
 
 use lumina::text::{
-    match_text_edit_action, next_grapheme, next_word, prev_grapheme, prev_word,
-    line_start, line_end, TextEditAction,
+    TextEditAction, line_end, line_start, match_text_edit_action, next_grapheme, next_word,
+    prev_grapheme, prev_word,
 };
 
 use crate::theme::{ControlShape, FocusIndicatorStyle, TextFieldVariant, Theme, ThemeContext};
@@ -94,7 +94,9 @@ impl TextAreaThemeData {
             cursor_blink_ms: ti.cursor_blink_ms,
             selection_color: ti.selection_color.unwrap_or(colors.selection),
             font_size: ti.font_size,
-            line_height: ti.font_size * ti.line_height_multiplier.unwrap_or(theme.type_scale().line_height),
+            line_height: ti.font_size
+                * ti.line_height_multiplier
+                    .unwrap_or(theme.type_scale().line_height),
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
             font_family: theme.font_family().to_string(),
@@ -243,9 +245,10 @@ impl TextArea {
 
     /// Builds the text area into a [`View`].
     pub fn build(mut self) -> View {
-        let td = self.theme_data.take().unwrap_or_else(||
-            TextAreaThemeData::from_theme(&*ThemeContext::current_theme())
-        );
+        let td = self
+            .theme_data
+            .take()
+            .unwrap_or_else(|| TextAreaThemeData::from_theme(&*ThemeContext::current_theme()));
         let state = self.state;
         let disabled = self.disabled;
         let key = self.key;
@@ -286,7 +289,8 @@ impl TextArea {
         let container_height = (visible_rows as f32 * line_h) + (pad_v * 2.0);
 
         // Scroll offset: ensure cursor line is visible
-        let (cursor_line, _cursor_col) = cursor_line_col(&display_text, cursor_pos.min(display_text.len()));
+        let (cursor_line, _cursor_col) =
+            cursor_line_col(&display_text, cursor_pos.min(display_text.len()));
         let viewport_lines = visible_rows;
         // Simple scroll: track which line offset shows at top
         // We compute scroll_top_line so cursor_line is in view
@@ -358,9 +362,7 @@ impl TextArea {
                     .corner_radius(0.0);
             }
             TextFieldVariant::Filled => {
-                container_style = container_style
-                    .background(bg)
-                    .corner_radius(corner_radius);
+                container_style = container_style.background(bg).corner_radius(corner_radius);
             }
         }
 
@@ -370,23 +372,28 @@ impl TextArea {
 
         let children = if show_placeholder && !focused {
             let ph_color = if disabled {
-                td.placeholder_color.with_alpha(td.placeholder_color.a * 0.5)
+                td.placeholder_color
+                    .with_alpha(td.placeholder_color.a * 0.5)
             } else {
                 td.placeholder_color
             };
-            vec![View::new()
-                .text(&placeholder)
-                .font_size(td.font_size)
-                .font_family(&td.font_family)
-                .style(
-                    Style::new()
-                        .text_color(ph_color)
-                        .pointer_events(false)
-                        .height(line_h),
-                )]
+            vec![
+                View::new()
+                    .text(&placeholder)
+                    .font_size(td.font_size)
+                    .font_family(&td.font_family)
+                    .style(
+                        Style::new()
+                            .text_color(ph_color)
+                            .pointer_events(false)
+                            .height(line_h),
+                    ),
+            ]
         } else if show_placeholder && focused {
             // Focused with empty text: show placeholder dimmed + cursor
-            let ph_color = td.placeholder_color.with_alpha(td.placeholder_color.a * 0.5);
+            let ph_color = td
+                .placeholder_color
+                .with_alpha(td.placeholder_color.a * 0.5);
             let edit_info = if !disabled {
                 let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
                 Some(lumina::TextEditInfo {
@@ -402,17 +409,15 @@ impl TextArea {
             } else {
                 None
             };
-            vec![View::new()
-                .key(format!("{}-text", key))
-                .text(&placeholder)
-                .font_size(td.font_size)
-                .font_family(&td.font_family)
-                .text_edit_info(edit_info)
-                .style(
-                    Style::new()
-                        .text_color(ph_color)
-                        .pointer_events(false),
-                )]
+            vec![
+                View::new()
+                    .key(format!("{}-text", key))
+                    .text(&placeholder)
+                    .font_size(td.font_size)
+                    .font_family(&td.font_family)
+                    .text_edit_info(edit_info)
+                    .style(Style::new().text_color(ph_color).pointer_events(false)),
+            ]
         } else {
             // Declarative caret/selection: render full text as a single view,
             // scroll by translating the content up, container clips via Overflow::Hidden.
@@ -442,19 +447,21 @@ impl TextArea {
                 None
             };
 
-            vec![View::new()
-                .key(format!("{}-text", key))
-                .text(&display_text)
-                .font_size(td.font_size)
-                .font_family(&td.font_family)
-                .line_height(td.line_height)
-                .text_edit_info(edit_info)
-                .style(
-                    Style::new()
-                        .text_color(text_col)
-                        .pointer_events(false)
-                        .translation(0.0, -scroll_offset_y),
-                )]
+            vec![
+                View::new()
+                    .key(format!("{}-text", key))
+                    .text(&display_text)
+                    .font_size(td.font_size)
+                    .font_family(&td.font_family)
+                    .line_height(td.line_height)
+                    .text_edit_info(edit_info)
+                    .style(
+                        Style::new()
+                            .text_color(text_col)
+                            .pointer_events(false)
+                            .translation(0.0, -scroll_offset_y),
+                    ),
+            ]
         };
 
         // --- Focus indicator ---
@@ -465,7 +472,8 @@ impl TextArea {
                     final_style = final_style.outline(td.focus_ring_width, td.focus_ring_color);
                 }
                 FocusIndicatorStyle::Underline => {
-                    final_style = final_style.border_bottom(td.focus_ring_width, td.focus_ring_color);
+                    final_style =
+                        final_style.border_bottom(td.focus_ring_width, td.focus_ring_color);
                 }
             }
         }
@@ -487,46 +495,44 @@ impl TextArea {
             area_view = area_view.on_key_down({
                 let state = state.clone();
                 let on_change = on_change.clone();
-                move |event: &KeyEvent| {
-                    match event {
-                        KeyEvent::Char { ch, modifiers } => {
-                            if modifiers.meta || modifiers.ctrl {
-                                return EventResult::Propagate;
-                            }
-                            if ch.is_control() {
-                                return EventResult::Propagate;
-                            }
-                            state.with_field(|f| {
-                                f.insert_char(*ch);
-                            });
-                            if let Some(ref cb) = on_change {
-                                cb(&state.get_untracked());
-                            }
-                            EventResult::Consume
+                move |event: &KeyEvent| match event {
+                    KeyEvent::Char { ch, modifiers } => {
+                        if modifiers.meta || modifiers.ctrl {
+                            return EventResult::Propagate;
                         }
-                        KeyEvent::Down { key, modifiers } => {
-                            if let Some(action) = match_text_edit_action(
-                                *key,
-                                modifiers.shift,
-                                modifiers.ctrl,
-                                modifiers.alt,
-                                modifiers.meta,
-                            ) {
-                                let handled = apply_multiline_edit_action(&state, action);
-                                if handled {
-                                    if let Some(ref cb) = on_change {
-                                        cb(&state.get_untracked());
-                                    }
-                                    EventResult::Consume
-                                } else {
-                                    EventResult::Propagate
+                        if ch.is_control() {
+                            return EventResult::Propagate;
+                        }
+                        state.with_field(|f| {
+                            f.insert_char(*ch);
+                        });
+                        if let Some(ref cb) = on_change {
+                            cb(&state.get_untracked());
+                        }
+                        EventResult::Consume
+                    }
+                    KeyEvent::Down { key, modifiers } => {
+                        if let Some(action) = match_text_edit_action(
+                            *key,
+                            modifiers.shift,
+                            modifiers.ctrl,
+                            modifiers.alt,
+                            modifiers.meta,
+                        ) {
+                            let handled = apply_multiline_edit_action(&state, action);
+                            if handled {
+                                if let Some(ref cb) = on_change {
+                                    cb(&state.get_untracked());
                                 }
+                                EventResult::Consume
                             } else {
                                 EventResult::Propagate
                             }
+                        } else {
+                            EventResult::Propagate
                         }
-                        _ => EventResult::Propagate,
                     }
+                    _ => EventResult::Propagate,
                 }
             });
 
@@ -559,8 +565,7 @@ impl TextArea {
                 let text_key = text_key.clone();
                 move |e: &PointerEvent| {
                     let len = state.with_field_ref(|f| f.text().len());
-                    let byte_idx = crate::text_hit_test(&text_key, e.x, e.y)
-                        .unwrap_or(len);
+                    let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
 
                     if e.modifiers.shift {
                         state.with_field(|f| {
@@ -581,8 +586,7 @@ impl TextArea {
                 move |e: &PointerEvent| {
                     if e.buttons_down & 1 != 0 {
                         let len = state.with_field_ref(|f| f.text().len());
-                        let byte_idx = crate::text_hit_test(&text_key, e.x, e.y)
-                            .unwrap_or(len);
+                        let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
                         state.with_field(|f| {
                             let anchor = f.selection().anchor;
                             f.set_selection(anchor, byte_idx);
@@ -593,11 +597,7 @@ impl TextArea {
             });
 
             // Pointer up: end drag, release capture
-            area_view = area_view.on_pointer_up({
-                move |_: &PointerEvent| {
-                    EventResult::Release
-                }
-            });
+            area_view = area_view.on_pointer_up({ move |_: &PointerEvent| EventResult::Release });
 
             // Focus/blur tracking
             area_view = area_view.on_focus({
@@ -642,10 +642,7 @@ impl From<TextArea> for View {
 ///
 /// Unlike the single-line version, this handles Enter (inserts newline),
 /// Up/Down (moves between logical lines), and Tab (inserts spaces).
-fn apply_multiline_edit_action(
-    state: &TextFieldState,
-    action: TextEditAction,
-) -> bool {
+fn apply_multiline_edit_action(state: &TextFieldState, action: TextEditAction) -> bool {
     match action {
         // --- Newline insertion ---
         TextEditAction::InsertNewline => {
@@ -927,11 +924,15 @@ fn apply_multiline_edit_action(
 
         // --- Undo/Redo ---
         TextEditAction::Undo => {
-            state.with_field(|f| { f.undo(); });
+            state.with_field(|f| {
+                f.undo();
+            });
             true
         }
         TextEditAction::Redo => {
-            state.with_field(|f| { f.redo(); });
+            state.with_field(|f| {
+                f.redo();
+            });
             true
         }
     }

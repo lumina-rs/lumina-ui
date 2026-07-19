@@ -222,11 +222,7 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
         let launcher_open = state.launcher_open.clone();
         move || {
             let open = launcher_open.get();
-            taskbar_button(
-                if open { "Apps ▾" } else { "Apps ▸" },
-                open,
-                colors,
-            )
+            taskbar_button(if open { "Apps ▾" } else { "Apps ▸" }, open, colors)
         }
     });
 
@@ -251,14 +247,11 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
                     )
                 })
                 .collect();
-            hstack(pips)
-                .gap(6.0)
-                .build()
-                .with_style(|s| {
-                    s.padding_edges(8.0, 12.0, 8.0, 12.0)
-                        .background(colors.surface)
-                        .corner_radius(6.0)
-                })
+            hstack(pips).gap(6.0).build().with_style(|s| {
+                s.padding_edges(8.0, 12.0, 8.0, 12.0)
+                    .background(colors.surface)
+                    .corner_radius(6.0)
+            })
         }
     });
 
@@ -299,16 +292,22 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
         }
     });
 
-    hstack([app_launcher, workspace_switcher, spacer().build(), system_tray, clock])
-        .gap(8.0)
-        .align(AlignItems::Center)
-        .build()
-        .with_style(|s| {
-            s.padding_edges(8.0, 12.0, 8.0, 12.0)
-                .background(colors.surface_elevated)
-                .corner_radius(8.0)
-                .min_height(44.0)
-        })
+    hstack([
+        app_launcher,
+        workspace_switcher,
+        spacer().build(),
+        system_tray,
+        clock,
+    ])
+    .gap(8.0)
+    .align(AlignItems::Center)
+    .build()
+    .with_style(|s| {
+        s.padding_edges(8.0, 12.0, 8.0, 12.0)
+            .background(colors.surface_elevated)
+            .corner_radius(8.0)
+            .min_height(44.0)
+    })
 }
 
 fn taskbar_button(text: &str, active: bool, colors: ShellColors) -> View {
@@ -330,7 +329,11 @@ fn taskbar_button(text: &str, active: bool, colors: ShellColors) -> View {
 fn tray_indicator(text: &str, on: bool, colors: ShellColors) -> View {
     label(text)
         .caption()
-        .color(if on { colors.text } else { colors.text_secondary })
+        .color(if on {
+            colors.text
+        } else {
+            colors.text_secondary
+        })
         .build()
         .with_style(|s| {
             s.padding_edges(4.0, 8.0, 4.0, 8.0)
@@ -441,26 +444,24 @@ fn build_window_component(i: usize, w: &WindowSignals, colors: ShellColors) -> V
         // rest are clipped. The clipped rows still exist in the View
         // tree, so the bench (which only counts views, not pixels) is
         // unaffected.
-        vstack([title_bar, content])
-            .build()
-            .with_style(move |s| {
-                s.position(Position::Absolute)
-                    .left(x)
-                    .top(y)
-                    .width(width)
-                    .height(height)
-                    .background(colors.surface_elevated)
-                    .corner_radius(6.0)
-                    .overflow(Overflow::Hidden)
-                    .border(
-                        1.0,
-                        if is_focused {
-                            colors.accent_dim
-                        } else {
-                            colors.divider
-                        },
-                    )
-            })
+        vstack([title_bar, content]).build().with_style(move |s| {
+            s.position(Position::Absolute)
+                .left(x)
+                .top(y)
+                .width(width)
+                .height(height)
+                .background(colors.surface_elevated)
+                .corner_radius(6.0)
+                .overflow(Overflow::Hidden)
+                .border(
+                    1.0,
+                    if is_focused {
+                        colors.accent_dim
+                    } else {
+                        colors.divider
+                    },
+                )
+        })
     })
 }
 
@@ -490,10 +491,7 @@ fn window_content_row(i: usize, colors: ShellColors) -> View {
             .caption()
             .color(colors.text)
             .build(),
-        label("·")
-            .caption()
-            .color(colors.text_secondary)
-            .build(),
+        label("·").caption().color(colors.text_secondary).build(),
         spacer().build(),
     ])
     .gap(6.0)
@@ -565,19 +563,9 @@ fn build_sidebar(state: &OsShellState, colors: ShellColors) -> View {
 /// Panel body shared by all three sidebar components. `body_rows`
 /// produces a fixed number of placeholder rows so each sidebar panel
 /// builds ~12 views: 1 frame + 1 header + 1 subtitle + N rows × 3 views.
-fn sidebar_panel(
-    title: &str,
-    subtitle: &str,
-    body_rows: usize,
-    colors: ShellColors,
-) -> View {
+fn sidebar_panel(title: &str, subtitle: &str, body_rows: usize, colors: ShellColors) -> View {
     let mut children: Vec<View> = Vec::with_capacity(2 + body_rows);
-    children.push(
-        label(title)
-            .caption()
-            .color(colors.text)
-            .build(),
-    );
+    children.push(label(title).caption().color(colors.text).build());
     children.push(
         label(subtitle)
             .caption()
@@ -591,10 +579,7 @@ fn sidebar_panel(
         .gap(4.0)
         .padding(10.0)
         .build()
-        .with_style(|s| {
-            s.background(colors.surface_elevated)
-                .corner_radius(6.0)
-        })
+        .with_style(|s| s.background(colors.surface_elevated).corner_radius(6.0))
 }
 
 fn sidebar_row(i: usize, colors: ShellColors) -> View {

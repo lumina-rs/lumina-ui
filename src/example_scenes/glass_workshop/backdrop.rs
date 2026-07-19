@@ -15,9 +15,11 @@ pub fn backdrop_view(pattern: BackdropPattern, scene_w: f32, scene_h: f32) -> Vi
     match pattern {
         BackdropPattern::Solid(color) => solid_view(color, scene_w, scene_h),
         BackdropPattern::Checkerboard { cell } => checkerboard_view(cell, scene_w, scene_h),
-        BackdropPattern::LinearGradient { start, end, angle_rad } => {
-            linear_gradient_view(start, end, angle_rad, scene_w, scene_h)
-        }
+        BackdropPattern::LinearGradient {
+            start,
+            end,
+            angle_rad,
+        } => linear_gradient_view(start, end, angle_rad, scene_w, scene_h),
         BackdropPattern::RadialGradient { center, edge } => {
             radial_gradient_view(center, edge, scene_w, scene_h)
         }
@@ -93,14 +95,16 @@ fn checkerboard_view(cell: f32, w: f32, h: f32) -> View {
     for r in 0..rows {
         for c in 0..cols {
             if (r + c) % 2 == 0 {
-                children.push(View::new().style(
-                    Style::new()
-                        .absolute()
-                        .left(c as f32 * cell)
-                        .top(r as f32 * cell)
-                        .size(cell, cell)
-                        .background(Color::BLACK),
-                ));
+                children.push(
+                    View::new().style(
+                        Style::new()
+                            .absolute()
+                            .left(c as f32 * cell)
+                            .top(r as f32 * cell)
+                            .size(cell, cell)
+                            .background(Color::BLACK),
+                    ),
+                );
             }
         }
     }

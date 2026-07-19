@@ -40,12 +40,18 @@ fn main() {
                 let _ = cx;
             }
         })
-        .shortcut(Shortcut::key_only(Key::Escape), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
-            let dark_mode = dark_mode.clone();
-            move || dark_mode.update(|d| *d = !*d)
+        .shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
+            std::process::exit(0)
         })
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Toggle Dark Mode",
+            {
+                let dark_mode = dark_mode.clone();
+                move || dark_mode.update(|d| *d = !*d)
+            },
+        )
         .build({
             let dark_mode = dark_mode.clone();
             let selected = selected.clone();
@@ -59,7 +65,17 @@ fn main() {
             move |_cx| {
                 let dark = dark_mode.get();
                 let icons = widget_icons.get();
-                lumina_ui::example_scenes::select_demo::scene(dark, &selected, &open, &menu_radius, &menu_border, &item_radius, &highlight_inset, &dark_mode, icons)
+                lumina_ui::example_scenes::select_demo::scene(
+                    dark,
+                    &selected,
+                    &open,
+                    &menu_radius,
+                    &menu_border,
+                    &item_radius,
+                    &highlight_inset,
+                    &dark_mode,
+                    icons,
+                )
             }
         })
         .run();

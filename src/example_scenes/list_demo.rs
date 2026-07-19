@@ -4,7 +4,7 @@ use lumina::{Color, ColorScheme, Signal, Style, View};
 
 use crate::layout::{label, spacer, vstack};
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
-use crate::widgets::{list_view, ListItem, ScrollController, SelectionState};
+use crate::widgets::{ListItem, ScrollController, SelectionState, list_view};
 
 /// Builds the list demo view.
 pub fn scene(
@@ -31,11 +31,7 @@ pub fn scene(
     let colors = theme.colors();
     let bg_surface = colors.surface;
 
-    let selected_color = if dark {
-        Color::WHITE
-    } else {
-        colors.primary
-    };
+    let selected_color = if dark { Color::WHITE } else { colors.primary };
     let unselected_color = colors.text;
     let list = list_view(items, move |data, selected| {
         let text_color = if selected {
@@ -113,6 +109,11 @@ pub fn scene(
     .build();
 
     View::new()
-        .style(Style::new().width_percent(100.0).height_percent(100.0).background(colors.background))
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(colors.background),
+        )
         .child(content)
 }

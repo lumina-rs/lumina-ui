@@ -37,9 +37,9 @@ use lumina::Role;
 
 use crate::icons::WidgetIcons;
 use crate::theme::{Theme, ThemeContext};
-use crate::widgets::icon::{icon, IconSource};
+use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::list::{
-    scrollbar_view, ScrollbarConfig, ScrollbarState, ScrollState, SelectionState,
+    ScrollState, ScrollbarConfig, ScrollbarState, SelectionState, scrollbar_view,
 };
 
 // =============================================================================
@@ -170,7 +170,9 @@ impl TableThemeColors {
             striped: t.striped,
             stripe_color: t.stripe_color.unwrap_or(Color::BLACK.with_alpha(0.02)),
             resize_handle_width: t.resize_handle_width,
-            resize_handle_color: t.resize_handle_color.unwrap_or(colors.primary.with_alpha(0.4)),
+            resize_handle_color: t
+                .resize_handle_color
+                .unwrap_or(colors.primary.with_alpha(0.4)),
             sort_indicator_color: t.sort_indicator_color.unwrap_or(colors.text_secondary),
 
             hover_bg: list.hover_background.unwrap_or(colors.hover_overlay),
@@ -345,9 +347,10 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         let on_sort_rc: Option<std::rc::Rc<dyn Fn(usize, SortDirection)>> =
             self.on_sort.take().map(|f| std::rc::Rc::from(f) as _);
 
-        let colors = self.colors.take().unwrap_or_else(||
-            TableThemeColors::from_theme(&*ThemeContext::current_theme())
-        );
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| TableThemeColors::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
         let num_cols = self.columns.len();
         let num_rows = self.rows.len();
@@ -369,17 +372,18 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         };
 
         let num_separators = if num_cols > 1 { num_cols - 1 } else { 0 };
-        let total_width: f32 = col_widths.iter().sum::<f32>() + num_separators as f32 * tc.border_width;
+        let total_width: f32 =
+            col_widths.iter().sum::<f32>() + num_separators as f32 * tc.border_width;
 
         // Scroll offset
-        let scroll_offset = self.scroll.as_ref().map(|s| s.get().offset()).unwrap_or(0.0);
+        let scroll_offset = self
+            .scroll
+            .as_ref()
+            .map(|s| s.get().offset())
+            .unwrap_or(0.0);
 
         // Selection state
-        let selection = self
-            .selection
-            .as_ref()
-            .map(|s| s.get())
-            .unwrap_or_default();
+        let selection = self.selection.as_ref().map(|s| s.get()).unwrap_or_default();
 
         // Build header row
         let header_row = self.build_header(&col_widths, tc, on_sort_rc, self.widget_icons);
@@ -408,7 +412,8 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         let fits = (viewport_height / row_height).ceil() as usize;
         let last_visible = (first_visible + fits).min(num_rows);
 
-        let mut row_views: Vec<View> = Vec::with_capacity(last_visible.saturating_sub(first_visible));
+        let mut row_views: Vec<View> =
+            Vec::with_capacity(last_visible.saturating_sub(first_visible));
 
         for i in first_visible..last_visible {
             let row_data = &self.rows[i];
@@ -563,9 +568,10 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
 
         #[cfg(feature = "a11y")]
         {
-            scroll_viewport = scroll_viewport
-                .role(Role::Group)
-                .label(&format!("Table with {} rows and {} columns", num_rows, num_cols));
+            scroll_viewport = scroll_viewport.role(Role::Group).label(&format!(
+                "Table with {} rows and {} columns",
+                num_rows, num_cols
+            ));
         }
 
         // Scrollbar
@@ -645,25 +651,27 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             let current_dir = if is_sorted { sort_dir } else { None };
 
             // Header label
-            let mut label_children: Vec<View> = vec![View::new()
-                .text(&col.header)
-                .font_size(tc.header_font_size)
-                .line_height(tc.header_font_size * 1.4)
-                .font_family(&tc.font_family)
-                .text_color(tc.header_text)
-                .with_style(|s| s.pointer_events(false))];
+            let mut label_children: Vec<View> = vec![
+                View::new()
+                    .text(&col.header)
+                    .font_size(tc.header_font_size)
+                    .line_height(tc.header_font_size * 1.4)
+                    .font_family(&tc.font_family)
+                    .text_color(tc.header_text)
+                    .with_style(|s| s.pointer_events(false)),
+            ];
 
             // Sort indicator (SVG icon when available, glyph fallback)
             if col.sortable {
                 let icon_source = match (current_dir, widget_icons) {
-                    (Some(SortDirection::Ascending), Some(icons)) =>
-                        Some(IconSource::Texture(icons.sort_asc)),
-                    (Some(SortDirection::Descending), Some(icons)) =>
-                        Some(IconSource::Texture(icons.sort_desc)),
-                    (Some(SortDirection::Ascending), None) =>
-                        Some(IconSource::glyph('\u{25B2}')),
-                    (Some(SortDirection::Descending), None) =>
-                        Some(IconSource::glyph('\u{25BC}')),
+                    (Some(SortDirection::Ascending), Some(icons)) => {
+                        Some(IconSource::Texture(icons.sort_asc))
+                    }
+                    (Some(SortDirection::Descending), Some(icons)) => {
+                        Some(IconSource::Texture(icons.sort_desc))
+                    }
+                    (Some(SortDirection::Ascending), None) => Some(IconSource::glyph('\u{25B2}')),
+                    (Some(SortDirection::Descending), None) => Some(IconSource::glyph('\u{25BC}')),
                     (None, _) => None,
                 };
                 if let Some(source) = icon_source {
@@ -773,13 +781,15 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                     }
                 }
 
-                header_cells.push(View::new().style(
-                    Style::new()
-                        .width(tc.border_width)
-                        .height(tc.header_height)
-                        .background(tc.border_color)
-                        .pointer_events(false),
-                ));
+                header_cells.push(
+                    View::new().style(
+                        Style::new()
+                            .width(tc.border_width)
+                            .height(tc.header_height)
+                            .background(tc.border_color)
+                            .pointer_events(false),
+                    ),
+                );
             }
         }
 
@@ -848,13 +858,15 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
 
             // Column border between cells
             if col_idx < self.columns.len() - 1 {
-                cells.push(View::new().style(
-                    Style::new()
-                        .width(tc.border_width)
-                        .height(row_height)
-                        .background(tc.border_color)
-                        .pointer_events(false),
-                ));
+                cells.push(
+                    View::new().style(
+                        Style::new()
+                            .width(tc.border_width)
+                            .height(row_height)
+                            .background(tc.border_color)
+                            .pointer_events(false),
+                    ),
+                );
             }
         }
 
@@ -895,16 +907,18 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         }
 
         // Bottom border for each row
-        row = row.child(View::new().style(
-            Style::new()
-                .position(Position::Absolute)
-                .bottom(0.0)
-                .left(0.0)
-                .width(total_width)
-                .height(tc.border_width)
-                .background(tc.border_color)
-                .pointer_events(false),
-        ));
+        row = row.child(
+            View::new().style(
+                Style::new()
+                    .position(Position::Absolute)
+                    .bottom(0.0)
+                    .left(0.0)
+                    .width(total_width)
+                    .height(tc.border_width)
+                    .background(tc.border_color)
+                    .pointer_events(false),
+            ),
+        );
 
         #[cfg(feature = "a11y")]
         {
@@ -1020,9 +1034,7 @@ mod tests {
         let cols = sample_columns();
         let rows = sample_rows();
         let sel = Signal::new(SelectionState::with_selected(0));
-        let view = table(&cols, &rows, render_cell)
-            .selection(&sel)
-            .build();
+        let view = table(&cols, &rows, render_cell).selection(&sel).build();
         let _ = view.id();
     }
 
@@ -1031,9 +1043,7 @@ mod tests {
         let cols = sample_columns();
         let rows = sample_rows();
         let scroll = Signal::new(ScrollState::new());
-        let view = table(&cols, &rows, render_cell)
-            .scroll(&scroll)
-            .build();
+        let view = table(&cols, &rows, render_cell).scroll(&scroll).build();
         let _ = view.id();
     }
 
@@ -1124,12 +1134,10 @@ mod tests {
         let light = TableThemeColors::from_theme(&frosted);
         let dark = TableThemeColors::from_theme(&obsidian);
 
-        let light_lum = 0.2126 * light.header_bg.r
-            + 0.7152 * light.header_bg.g
-            + 0.0722 * light.header_bg.b;
-        let dark_lum = 0.2126 * dark.header_bg.r
-            + 0.7152 * dark.header_bg.g
-            + 0.0722 * dark.header_bg.b;
+        let light_lum =
+            0.2126 * light.header_bg.r + 0.7152 * light.header_bg.g + 0.0722 * light.header_bg.b;
+        let dark_lum =
+            0.2126 * dark.header_bg.r + 0.7152 * dark.header_bg.g + 0.0722 * dark.header_bg.b;
         assert!(
             light_lum > dark_lum,
             "Light header bg should be brighter than dark"
@@ -1144,9 +1152,7 @@ mod tests {
     #[test]
     fn large_dataset_virtualization() {
         let cols = vec![TableColumn::new("Item", 200.0)];
-        let rows: Vec<Vec<String>> = (0..10_000)
-            .map(|i| vec![format!("Item {}", i)])
-            .collect();
+        let rows: Vec<Vec<String>> = (0..10_000).map(|i| vec![format!("Item {}", i)]).collect();
         let scroll = Signal::new(ScrollState::new());
         // Should not create 10k views
         let view = table(&cols, &rows, render_cell)

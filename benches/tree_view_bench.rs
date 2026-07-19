@@ -12,10 +12,10 @@ use std::collections::HashSet;
 
 use std::hint::black_box;
 
-use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
+use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use lumina::{Color, View};
-use lumina_ui::widgets::{tree_view, TreeNode};
 use lumina_ui::ScrollController;
+use lumina_ui::widgets::{TreeNode, tree_view};
 
 /// Generates a deep tree that produces `target` expanded nodes.
 /// Uses depth/branching to approximate the target count.

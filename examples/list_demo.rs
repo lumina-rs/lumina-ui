@@ -33,7 +33,6 @@ const ITEM_HEIGHT: f32 = 44.0;
 const LIST_HEIGHT: f32 = 400.0;
 
 fn main() {
-
     let subjects = [
         "Meeting notes - Q1 planning session",
         "Invoice #4521 - Acme Corp",
@@ -68,15 +67,23 @@ fn main() {
         .size(600, 700)
         .min_size(400, 400)
         .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
-        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
-            let dark_mode = dark_mode.clone();
-            move || dark_mode.update(|d| *d = !*d)
-        })
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Toggle Dark Mode",
+            {
+                let dark_mode = dark_mode.clone();
+                move || dark_mode.update(|d| *d = !*d)
+            },
+        )
         .shortcut(Shortcut::key_only(Key::S), "Toggle Scroll Animation", {
             let animated_scroll = animated_scroll.clone();
             move || {
                 animated_scroll.update(|a| *a = !*a);
-                let mode = if animated_scroll.get() { "smooth" } else { "instant" };
+                let mode = if animated_scroll.get() {
+                    "smooth"
+                } else {
+                    "instant"
+                };
                 println!("Scroll animation: {mode}");
             }
         })

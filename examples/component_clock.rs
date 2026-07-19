@@ -45,7 +45,7 @@ use std::time::Duration;
 use lumina::{ColorScheme, Key, Shortcut, Signal};
 use lumina_ui::component;
 use lumina_ui::layout::{hstack, label, spacer, vstack};
-use lumina_ui::theme::{frosted_palette, ThemeContext};
+use lumina_ui::theme::{ThemeContext, frosted_palette};
 
 fn main() {
     // Ambient theme. Set once before the app runs — the parent build

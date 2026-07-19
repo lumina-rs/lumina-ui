@@ -20,12 +20,11 @@
 use lumina::Color;
 
 use super::{
-    ButtonTheme, CheckboxTheme, ControlShape, ElevationStyle, FocusIndicatorStyle,
-    FocusRingTheme, IconButtonMetrics, InteractionFeedback, InteractionStates, LabelTheme,
-    ListTheme, MenuBarTheme, MenuTheme, PanelTheme, ProgressTheme, RadioTheme, ScrollViewTheme,
-    SelectTheme, SliderTheme, SpinnerStyle, SplitViewTheme, TabsTheme, TableTheme, TextInputTheme,
-    Theme, ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals,
-    ToastTheme, ToggleTheme,
+    ButtonTheme, CheckboxTheme, ControlShape, ElevationStyle, FocusIndicatorStyle, FocusRingTheme,
+    IconButtonMetrics, InteractionFeedback, InteractionStates, LabelTheme, ListTheme, MenuBarTheme,
+    MenuTheme, PanelTheme, ProgressTheme, RadioTheme, ScrollViewTheme, SelectTheme, SliderTheme,
+    SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, Theme, ThemeAnimation,
+    ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme,
 };
 
 /// High contrast color palette — WCAG AAA compliant.
@@ -159,8 +158,8 @@ impl HighContrastTheme {
             animation: ThemeAnimation::default(),
             focus_ring: FocusRingTheme {
                 style: FocusIndicatorStyle::Ring,
-                width: 3.0,        // Bold focus ring
-                offset: 2.0,       // Wider offset for visibility
+                width: 3.0,  // Bold focus ring
+                offset: 2.0, // Wider offset for visibility
                 color: palette::FOCUS_RING,
                 corner_radius_offset: 2.0,
                 danger_color: palette::ERROR,
@@ -202,7 +201,7 @@ impl HighContrastTheme {
                 ..Default::default()
             },
             slider: SliderTheme {
-                track_height: 6.0,  // Thicker track for visibility
+                track_height: 6.0, // Thicker track for visibility
                 track_radius: 3.0,
                 track_background: Some(palette::DISABLED_BG),
                 track_fill: Some(palette::ACCENT),
@@ -260,9 +259,9 @@ impl HighContrastTheme {
                 border_width: 2.0,
                 background: Some(Color::WHITE),
                 border_color: Some(palette::BORDER),
-                shadow: 0.0,        // No shadows — use borders
+                shadow: 0.0, // No shadows — use borders
                 shadow_color: None,
-                glass_blur: 0.0,    // No blur
+                glass_blur: 0.0, // No blur
                 ..Default::default()
             },
             list: ListTheme {
@@ -351,12 +350,15 @@ impl HighContrastTheme {
                 ..Default::default()
             },
             progress: ProgressTheme {
-                bar_height: 8.0,  // Thicker bar
+                bar_height: 8.0, // Thicker bar
                 bar_radius: 4.0,
                 track_color: Some(palette::DISABLED_BG),
                 fill_color: Some(palette::ACCENT),
                 spinner_color: Some(palette::ACCENT),
-                spinner_style: SpinnerStyle::Arc { sweep: 0.75, gradient: false }, // No gradient
+                spinner_style: SpinnerStyle::Arc {
+                    sweep: 0.75,
+                    gradient: false,
+                }, // No gradient
                 ..Default::default()
             },
             split_view: SplitViewTheme {
@@ -555,7 +557,10 @@ mod tests {
             palette::DISABLED_TEXT,
         ];
         for color in &colors {
-            assert_eq!(color.a, 1.0, "All high contrast palette colors must be fully opaque");
+            assert_eq!(
+                color.a, 1.0,
+                "All high contrast palette colors must be fully opaque"
+            );
         }
     }
 
@@ -567,7 +572,10 @@ mod tests {
         // Panel must not use shadows
         assert_eq!(theme.panel().shadow, 0.0);
         // Slider thumb must be solid in all states
-        assert!(matches!(theme.slider().thumb.idle.material, ThumbMaterial::Solid));
+        assert!(matches!(
+            theme.slider().thumb.idle.material,
+            ThumbMaterial::Solid
+        ));
         if let Some(ref pressed) = theme.slider().thumb.pressed {
             assert!(matches!(pressed.material, ThumbMaterial::Solid));
         }
@@ -576,12 +584,29 @@ mod tests {
     #[test]
     fn thick_borders() {
         let theme = HighContrastTheme::new();
-        assert!(theme.button().border_width >= 2.0, "Button borders must be ≥ 2px");
-        assert!(theme.text_input().border_width >= 2.0, "Text input borders must be ≥ 2px");
-        assert!(theme.checkbox().border_width >= 2.0, "Checkbox borders must be ≥ 2px");
-        assert!(theme.panel().border_width >= 2.0, "Panel borders must be ≥ 2px");
-        assert!(theme.menu().border_width >= 2.0, "Menu borders must be ≥ 2px");
-        let tabs_bottom = theme.tabs().border_bottom
+        assert!(
+            theme.button().border_width >= 2.0,
+            "Button borders must be ≥ 2px"
+        );
+        assert!(
+            theme.text_input().border_width >= 2.0,
+            "Text input borders must be ≥ 2px"
+        );
+        assert!(
+            theme.checkbox().border_width >= 2.0,
+            "Checkbox borders must be ≥ 2px"
+        );
+        assert!(
+            theme.panel().border_width >= 2.0,
+            "Panel borders must be ≥ 2px"
+        );
+        assert!(
+            theme.menu().border_width >= 2.0,
+            "Menu borders must be ≥ 2px"
+        );
+        let tabs_bottom = theme
+            .tabs()
+            .border_bottom
             .expect("High contrast tabs must have a bottom border");
         assert!(tabs_bottom.0 >= 2.0, "Tabs borders must be ≥ 2px");
     }
@@ -590,8 +615,15 @@ mod tests {
     fn bold_focus_ring() {
         let theme = HighContrastTheme::new();
         assert!(theme.focus_ring().width >= 3.0, "Focus ring must be ≥ 3px");
-        assert!(!theme.focus_ring().keyboard_only, "Focus ring should always show in high contrast");
-        assert_eq!(theme.focus_ring().color.a, 1.0, "Focus ring must be fully opaque");
+        assert!(
+            !theme.focus_ring().keyboard_only,
+            "Focus ring should always show in high contrast"
+        );
+        assert_eq!(
+            theme.focus_ring().color.a,
+            1.0,
+            "Focus ring must be fully opaque"
+        );
     }
 
     #[test]
@@ -603,7 +635,10 @@ mod tests {
     #[test]
     fn scrollbars_always_visible() {
         let theme = HighContrastTheme::new();
-        assert!(!theme.scroll_view().auto_hide, "Scrollbars must always be visible");
+        assert!(
+            !theme.scroll_view().auto_hide,
+            "Scrollbars must always be visible"
+        );
     }
 
     #[test]
@@ -617,12 +652,20 @@ mod tests {
         use crate::{ShadowLevel, ShadowPreset};
         let theme = HighContrastTheme::new();
         let levels = [
-            ShadowLevel::None, ShadowLevel::Xs, ShadowLevel::Sm,
-            ShadowLevel::Md, ShadowLevel::Lg, ShadowLevel::Xl,
+            ShadowLevel::None,
+            ShadowLevel::Xs,
+            ShadowLevel::Sm,
+            ShadowLevel::Md,
+            ShadowLevel::Lg,
+            ShadowLevel::Xl,
         ];
         for level in &levels {
             let preset = theme.shadow_preset(*level);
-            assert_eq!(preset.softness, 0.0, "High contrast must have no shadows at {:?}", level);
+            assert_eq!(
+                preset.softness, 0.0,
+                "High contrast must have no shadows at {:?}",
+                level
+            );
             assert_eq!(preset.color, ShadowPreset::NONE.color);
         }
     }

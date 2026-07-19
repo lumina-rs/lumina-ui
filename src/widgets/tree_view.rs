@@ -57,9 +57,9 @@ use lumina::Role;
 
 use crate::icons::WidgetIcons;
 use crate::theme::{ScrollOverscroll, Theme, ThemeContext};
-use crate::widgets::icon::{icon, IconSource};
+use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::list::{
-    scrollbar_view, ScrollbarConfig, ScrollbarState, ScrollController, ScrollState,
+    ScrollController, ScrollState, ScrollbarConfig, ScrollbarState, scrollbar_view,
 };
 
 // =============================================================================
@@ -465,10 +465,14 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
     /// Builds the tree view `View`.
     pub fn build(mut self) -> View {
         let default_theme = ThemeContext::current_theme();
-        let colors = self.colors.take().unwrap_or_else(||
-            TreeThemeColors::from_theme(&*default_theme)
-        );
-        let widget_icons = self.widget_icons.take().or_else(|| default_theme.widget_icons());
+        let colors = self
+            .colors
+            .take()
+            .unwrap_or_else(|| TreeThemeColors::from_theme(&*default_theme));
+        let widget_icons = self
+            .widget_icons
+            .take()
+            .or_else(|| default_theme.widget_icons());
 
         if self.viewport_height.is_some() {
             self.build_virtualized(colors, widget_icons)
@@ -478,7 +482,11 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
     }
 
     /// Non-virtualized path: renders all expanded rows (original behavior).
-    fn build_non_virtualized(self, colors: TreeThemeColors, widget_icons: Option<WidgetIcons>) -> View {
+    fn build_non_virtualized(
+        self,
+        colors: TreeThemeColors,
+        widget_icons: Option<WidgetIcons>,
+    ) -> View {
         let expanded_signal = self.expanded_signal;
         let on_select: Option<std::rc::Rc<dyn Fn(u64)>> =
             self.on_select.map(|f| std::rc::Rc::from(f));
@@ -520,9 +528,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             .role(Role::Tree);
 
         #[cfg(not(feature = "a11y"))]
-        let container = View::new()
-            .style(container_style)
-            .children(rows);
+        let container = View::new().style(container_style).children(rows);
 
         container
     }
@@ -538,7 +544,9 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         let total_expanded = flat.len();
 
         // Phase 2: Compute visible range
-        let scroll_offset = self.scroll.as_ref()
+        let scroll_offset = self
+            .scroll
+            .as_ref()
             .map(|s| s.get().offset())
             .unwrap_or(0.0);
         let visible = visible_range(scroll_offset, item_height, viewport_height, total_expanded);
@@ -563,48 +571,52 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         let trailing_actions_fn: Option<std::rc::Rc<dyn Fn(&T, usize, bool) -> Vec<View>>> =
             self.trailing_actions_fn.map(|f| std::rc::Rc::from(f));
 
-        let items: Vec<View> = flat[visible.clone()].iter().enumerate().map(|(vi, flat_node)| {
-            let global_index = visible.start + vi;
-            let y_offset = global_index as f32 * item_height - scroll_offset;
+        let items: Vec<View> = flat[visible.clone()]
+            .iter()
+            .enumerate()
+            .map(|(vi, flat_node)| {
+                let global_index = visible.start + vi;
+                let y_offset = global_index as f32 * item_height - scroll_offset;
 
-            // Look up the actual node data
-            let node = find_node(&self.nodes, flat_node.node_id)
-                .expect("FlatNode ID must exist in tree");
+                // Look up the actual node data
+                let node = find_node(&self.nodes, flat_node.node_id)
+                    .expect("FlatNode ID must exist in tree");
 
-            let is_selected = self.selected == Some(flat_node.node_id);
-            let is_highlighted = self.highlighted == Some(flat_node.node_id) && !is_selected;
+                let is_selected = self.selected == Some(flat_node.node_id);
+                let is_highlighted = self.highlighted == Some(flat_node.node_id) && !is_selected;
 
-            let mut row = Self::build_row(
-                node,
-                flat_node.depth,
-                is_selected,
-                is_highlighted,
-                flat_node.is_expanded,
-                flat_node.has_children,
-                &colors,
-                &self.render_fn,
-                &label_fn,
-                &icon_fn,
-                &trailing_actions_fn,
-                &expanded_signal,
-                &on_select,
-                &on_context_menu,
-                widget_icons,
-                &self.pool,
-            );
+                let mut row = Self::build_row(
+                    node,
+                    flat_node.depth,
+                    is_selected,
+                    is_highlighted,
+                    flat_node.is_expanded,
+                    flat_node.has_children,
+                    &colors,
+                    &self.render_fn,
+                    &label_fn,
+                    &icon_fn,
+                    &trailing_actions_fn,
+                    &expanded_signal,
+                    &on_select,
+                    &on_context_menu,
+                    widget_icons,
+                    &self.pool,
+                );
 
-            // Override style to use absolute positioning
-            row = row
-                .key(format!("tree-{}", flat_node.node_id))
-                .with_style(|s| {
-                    s.position(Position::Absolute)
-                        .top(y_offset)
-                        .left(0.0)
-                        .right(0.0)
-                });
+                // Override style to use absolute positioning
+                row = row
+                    .key(format!("tree-{}", flat_node.node_id))
+                    .with_style(|s| {
+                        s.position(Position::Absolute)
+                            .top(y_offset)
+                            .left(0.0)
+                            .right(0.0)
+                    });
 
-            row
-        }).collect();
+                row
+            })
+            .collect();
 
         // Phase 4: Build scroll container
         let content_height = total_expanded as f32 * item_height;
@@ -660,11 +672,13 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         }
 
         // Scrollbar
-        let scrollbar_opacity = self.scrollbar
+        let scrollbar_opacity = self
+            .scrollbar
             .as_ref()
             .map(|s| s.get().opacity)
             .unwrap_or(1.0);
-        let scrollbar_hovered = self.scrollbar
+        let scrollbar_hovered = self
+            .scrollbar
             .as_ref()
             .map(|s| s.get().hovered)
             .unwrap_or(false);
@@ -735,16 +749,42 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             let has_children = node.has_children();
 
             rows.push(Self::build_row(
-                node, depth, is_selected, is_highlighted, is_expanded, has_children,
-                colors, render_fn, label_fn, icon_fn, trailing_actions_fn,
-                expanded_signal, on_select, on_context_menu, widget_icons, pool,
+                node,
+                depth,
+                is_selected,
+                is_highlighted,
+                is_expanded,
+                has_children,
+                colors,
+                render_fn,
+                label_fn,
+                icon_fn,
+                trailing_actions_fn,
+                expanded_signal,
+                on_select,
+                on_context_menu,
+                widget_icons,
+                pool,
             ));
 
             if has_children && is_expanded {
                 Self::flatten_nodes(
-                    &node.children, depth + 1, expanded, selected, highlighted,
-                    colors, render_fn, label_fn, icon_fn, trailing_actions_fn,
-                    expanded_signal, on_select, on_context_menu, widget_icons, rows, pool,
+                    &node.children,
+                    depth + 1,
+                    expanded,
+                    selected,
+                    highlighted,
+                    colors,
+                    render_fn,
+                    label_fn,
+                    icon_fn,
+                    trailing_actions_fn,
+                    expanded_signal,
+                    on_select,
+                    on_context_menu,
+                    widget_icons,
+                    rows,
+                    pool,
                 );
             }
         }
@@ -777,7 +817,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                 Some(icons) if is_expanded => IconSource::Texture(icons.disclosure_down),
                 Some(icons) => IconSource::Texture(icons.disclosure_right),
                 None if is_expanded => IconSource::glyph('\u{25BE}'), // ▾ fallback
-                None => IconSource::glyph('\u{25B8}'), // ▸ fallback
+                None => IconSource::glyph('\u{25B8}'),                // ▸ fallback
             };
             icon(source)
                 .size(tc.font_size)
@@ -785,8 +825,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                 .build()
                 .with_style(|s| s.width(16.0).pointer_events(false))
         } else {
-            View::new()
-                .style(Style::new().width(16.0).pointer_events(false))
+            View::new().style(Style::new().width(16.0).pointer_events(false))
         };
 
         // Node icon: custom icon_fn takes priority, then default folder/document from WidgetIcons
@@ -806,7 +845,11 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             })
         };
         let node_icon_view = icon_source.map(|source| {
-            let color = if is_selected { tc.selected_text } else { tc.text };
+            let color = if is_selected {
+                tc.selected_text
+            } else {
+                tc.text
+            };
             icon(source)
                 .size(tc.font_size)
                 .color(color)
@@ -918,9 +961,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             } else {
                 format!("Tree item {}", node.id)
             };
-            row = row
-                .role(Role::TreeItem)
-                .label(&a11y_label);
+            row = row.role(Role::TreeItem).label(&a11y_label);
         }
 
         row
@@ -1003,14 +1044,12 @@ mod tests {
     use crate::theme::ObsidianTheme;
 
     fn sample_tree() -> Vec<TreeNode<String>> {
-        vec![
-            TreeNode::new(0, "Root".to_string()).children(vec![
+        vec![TreeNode::new(0, "Root".to_string()).children(vec![
                 TreeNode::leaf(1, "Child A".to_string()),
                 TreeNode::new(2, "Child B".to_string()).children(vec![
                     TreeNode::leaf(3, "Grandchild".to_string()),
                 ]),
-            ]),
-        ]
+            ])]
     }
 
     fn render_label(data: &String, _depth: usize, _selected: bool) -> View {
@@ -1029,16 +1068,18 @@ mod tests {
     #[test]
     fn tree_with_selection() {
         let nodes = sample_tree();
-        let view = tree_view(&nodes, render_label)
-            .selected(1)
-            .build();
+        let view = tree_view(&nodes, render_label).selected(1).build();
         let _ = view.id();
     }
 
     /// Finds the first descendant of `view` whose handlers have `on_context_menu`
     /// attached. Used by the context-menu tests to locate a specific row.
     fn find_row_with_context_menu(view: &View) -> Option<&View> {
-        if view.handlers().and_then(|h| h.on_context_menu.as_ref()).is_some() {
+        if view
+            .handlers()
+            .and_then(|h| h.on_context_menu.as_ref())
+            .is_some()
+        {
             return Some(view);
         }
         for child in view.child_views() {
@@ -1086,8 +1127,8 @@ mod tests {
                 .build()
         };
 
-        let row = find_row_with_context_menu(&view)
-            .expect("tree row must have context menu handler");
+        let row =
+            find_row_with_context_menu(&view).expect("tree row must have context menu handler");
         let handler = row
             .handlers()
             .and_then(|h| h.on_context_menu.as_ref())
@@ -1102,8 +1143,16 @@ mod tests {
         let result = handler(&event);
 
         assert_eq!(fired.get(), 1, "handler should have fired exactly once");
-        assert_eq!(last_id.get(), 0, "root node is the first row and should be reported");
-        assert_eq!(last_xy.get(), (123.5, 456.5), "PointerEvent position should pass through");
+        assert_eq!(
+            last_id.get(),
+            0,
+            "root node is the first row and should be reported"
+        );
+        assert_eq!(
+            last_xy.get(),
+            (123.5, 456.5),
+            "PointerEvent position should pass through"
+        );
         assert!(matches!(result, EventResult::Consume));
     }
 
@@ -1126,9 +1175,7 @@ mod tests {
         let mut expanded = HashSet::new();
         expanded.insert(0);
         // Don't expand node 2, so grandchild should not be visible
-        let view = tree_view(&nodes, render_label)
-            .expanded(expanded)
-            .build();
+        let view = tree_view(&nodes, render_label).expanded(expanded).build();
         let _ = view.id();
     }
 
@@ -1183,9 +1230,7 @@ mod tests {
     #[test]
     fn tree_dark_theme() {
         let nodes = sample_tree();
-        let view = tree_view(&nodes, render_label)
-            .dark()
-            .build();
+        let view = tree_view(&nodes, render_label).dark().build();
         let _ = view.id();
     }
 
@@ -1193,9 +1238,7 @@ mod tests {
     fn tree_with_theme() {
         let nodes = sample_tree();
         let obsidian = ObsidianTheme::new();
-        let view = tree_view(&nodes, render_label)
-            .theme(&obsidian)
-            .build();
+        let view = tree_view(&nodes, render_label).theme(&obsidian).build();
         let _ = view.id();
     }
 
@@ -1464,10 +1507,9 @@ mod tests {
     fn tree_with_trailing_actions() {
         let nodes = sample_tree();
         let view = tree_view(&nodes, render_label)
-            .trailing_actions(|_data, _depth, _selected| vec![
-                View::new().text("action1"),
-                View::new().text("action2"),
-            ])
+            .trailing_actions(|_data, _depth, _selected| {
+                vec![View::new().text("action1"), View::new().text("action2")]
+            })
             .build();
         let _ = view.id();
     }
@@ -1504,9 +1546,7 @@ mod tests {
         let view = tree_view(&nodes, render_label)
             .viewport_height(300.0)
             .scroll(&scroll)
-            .trailing_actions(|_data, _depth, _selected| vec![
-                View::new().text("action"),
-            ])
+            .trailing_actions(|_data, _depth, _selected| vec![View::new().text("action")])
             .build();
         let _ = view.id();
     }
