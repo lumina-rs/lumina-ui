@@ -481,6 +481,7 @@ pub struct Label {
     overflow: TextOverflow,
     font_family: Option<String>,
     weight: Option<FontWeight>,
+    scalable: bool,
 }
 
 impl Label {
@@ -495,6 +496,7 @@ impl Label {
             overflow: TextOverflow::Clip,
             font_family: None,
             weight: None,
+            scalable: false,
         }
     }
 
@@ -564,6 +566,23 @@ impl Label {
     /// Sets the font weight.
     pub fn weight(mut self, weight: FontWeight) -> Self {
         self.weight = Some(weight);
+        self
+    }
+
+    /// Renders this label with resolution-independent SDF text.
+    ///
+    /// Glyphs come from lumina's MTSDF atlas and stay sharp at any size —
+    /// each glyph is cached once regardless of how many sizes it appears at,
+    /// so this is the right choice for labels whose font size animates
+    /// (pulsing headlines, zoomable UI). Leave it off for static body text;
+    /// the raster atlas is more memory-efficient at fixed sizes.
+    ///
+    /// Requires lumina's `text-sdf` feature (forward it via lumina-ui's
+    /// `text-sdf` feature). Without it the label compiles unchanged and
+    /// falls back to raster rendering. Vibrant or shadow/outline styled text
+    /// also renders raster — see [`View::text_scalable`] for the full rules.
+    pub fn scalable(mut self) -> Self {
+        self.scalable = true;
         self
     }
 
@@ -637,6 +656,10 @@ impl Label {
 
         if self.centered {
             view = view.text_centered();
+        }
+
+        if self.scalable {
+            view = view.text_scalable();
         }
 
         view
@@ -1064,6 +1087,15 @@ mod tests {
     #[test]
     fn label_converts_to_view() {
         let _: View = label("Convert").into();
+    }
+
+    #[test]
+    fn label_scalable_sets_text_flag() {
+        let view = label("Sharp").scalable().build();
+        assert!(view.text_content().expect("label has text").scalable);
+
+        let view = label("Soft").build();
+        assert!(!view.text_content().expect("label has text").scalable);
     }
 
     #[test]

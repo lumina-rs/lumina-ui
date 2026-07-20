@@ -57,6 +57,10 @@ criterion = { version = "0.8", features = ["html_reports"] }
 [features]
 default = ["full", "a11y", "svg", "app-runner", "example-scenes"]
 
+# Resolution-independent MTSDF text — enables label(...).scalable() to
+# actually take lumina's SDF pipeline (raster fallback without it).
+text-sdf = ["lumina/text-sdf"]
+
 # =============================================================================
 # Widget Sets
 # =============================================================================
