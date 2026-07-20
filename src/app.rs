@@ -29,9 +29,11 @@ use std::sync::Arc;
 use std::time::Duration;
 use web_time::Instant;
 
+use lumina::backend::{RenderError, SurfaceFailure};
 use lumina::{
-    ActivityState, Color, Dimension, Effect, Engine, EventResult, Key, Modifiers, MotionPreference,
-    Overflow, Renderer, Shortcut, ShortcutRegistry, Signal, Style, View, ViewTree,
+    Color, DecideInputs, Dimension, Effect, Engine, EventResult, FramePacer, Key, Modifiers,
+    MotionPreference, Overflow, Pace, Renderer, Shortcut, ShortcutRegistry, Signal, Style, View,
+    ViewTree,
 };
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, WindowEvent};
@@ -900,7 +902,7 @@ impl AppBuilder {
             start_time: now,
             pending_view: Rc::new(RefCell::new(None)),
             needs_rebuild: Rc::new(Cell::new(false)),
-            activity: ActivityState::new(),
+            pacer: FramePacer::new(now),
             animations_active: false,
             has_continuous_animations: false,
             ime_active: false,
@@ -996,8 +998,8 @@ struct RunnerState {
     // Compositing color space (see AppBuilder::blend_space)
     blend_space: lumina::BlendSpace,
 
-    // Idle frame suppression
-    activity: ActivityState,
+    // Occlusion-aware idle frame suppression
+    pacer: FramePacer,
     animations_active: bool,
     has_continuous_animations: bool,
     ime_active: bool,
@@ -1456,18 +1458,16 @@ impl winit::application::ApplicationHandler for RunnerState {
         _id: winit::window::WindowId,
         event: WindowEvent,
     ) {
-        // Mark activity for events that should wake rendering from idle
-        match &event {
-            WindowEvent::CursorMoved { .. }
-            | WindowEvent::MouseInput { .. }
-            | WindowEvent::KeyboardInput { .. }
-            | WindowEvent::Touch { .. }
-            | WindowEvent::MouseWheel { .. }
-            | WindowEvent::Ime { .. }
-            | WindowEvent::Focused(_) => {
-                self.activity.mark_input();
-            }
-            _ => {}
+        // Feed the pacer: this marks input for interactive events, tracks
+        // window occlusion (Occluded, and reveal via input/focus), and
+        // requests a frame on resize/scale/theme changes.
+        let now = Instant::now();
+        self.pacer.observe_window_event(&event, now);
+        // A focus change should also wake a frame (focus rings appear/clear,
+        // tooltips dismiss) without altering visibility — the pacer treats
+        // focus as reveal-evidence at most, not as a frame driver.
+        if matches!(&event, WindowEvent::Focused(_)) {
+            self.pacer.activity().request_frame();
         }
 
         // User event hook — observes all events before built-in handling
@@ -1673,13 +1673,17 @@ impl winit::application::ApplicationHandler for RunnerState {
                     self.profiler_panel
                         .update(tree, renderer.compositor().profiler());
                     if self.profiler_panel.is_visible() {
-                        self.activity.request_frame();
+                        self.pacer.activity().request_frame();
                     }
                 }
 
-                // Reset engine timing after an idle period to avoid a burst
-                // of catch-up ticks from accumulated time.
-                if self.activity.was_idle() {
+                // Reset engine timing after an idle period — or after the
+                // window was revealed from hidden — to avoid a burst of
+                // catch-up ticks from accumulated time. take_resume_pending
+                // is called unconditionally so the reveal flag is always
+                // cleared, even when we were also idle.
+                let resumed = self.pacer.take_resume_pending();
+                if self.pacer.activity().was_idle() || resumed {
                     self.engine.reset_after_idle();
                 }
 
@@ -1882,11 +1886,18 @@ impl winit::application::ApplicationHandler for RunnerState {
                     a: 1.0,
                 };
 
-                let time = self.start_time.elapsed().as_secs_f32();
+                // Paced animation time: frozen across any interval the window
+                // was hidden, so continuous animations resume in place rather
+                // than jumping forward on reveal.
+                let time = self.pacer.time(now);
                 let alpha = self.engine.interpolation_alpha();
                 self.rendering = true;
-                let result = renderer
-                    .frame(clear_color, time)
+                let frame_result = renderer.frame(clear_color, time);
+                // Observe the acquire outcome for occlusion inference: a
+                // SurfaceOccluded/timeout here is how a hidden window is
+                // detected on platforms without an Occluded event.
+                self.pacer.observe_frame_result(&frame_result, now);
+                let result = frame_result
                     .map(|frame| frame.animated_clipped_view_tree(tree, alpha).present());
                 self.rendering = false;
 
@@ -1924,8 +1935,17 @@ impl winit::application::ApplicationHandler for RunnerState {
                             }
                         }
                     }
-                    Ok(Err(e)) => eprintln!("Render error: {e}"),
-                    Err(e) => eprintln!("Frame error: {e}"),
+                    // Transient surface states (hidden window, reconfiguring
+                    // surface) are not real errors — the pacer has already
+                    // recorded any occlusion and the renderer recovers next
+                    // frame. Only genuine failures are worth logging.
+                    Ok(Err(e)) if !is_transient_surface_error(&e) => {
+                        eprintln!("Render error: {e}")
+                    }
+                    Err(e) if !is_transient_surface_error(&e) => {
+                        eprintln!("Frame error: {e}")
+                    }
+                    Ok(Err(_)) | Err(_) => {}
                 }
 
                 // If a re-entrant Resized arrived during rendering (from
@@ -1978,77 +1998,93 @@ impl winit::application::ApplicationHandler for RunnerState {
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, _event: ()) {
         // Woken by MainThreadSender — a background task posted a callback.
         // Request a frame so RedrawRequested fires and drains the channel.
-        self.activity.request_frame();
+        self.pacer.activity().request_frame();
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        // Bypass idle suppression when continuous_redraw is enabled
-        if self.continuous_redraw {
-            if let Some(window) = &self.window {
-                window.request_redraw();
-            }
-            return;
-        }
+        let now = Instant::now();
 
         // Signal-driven rebuilds (e.g. cursor moved via arrow key) need an
-        // immediate redraw so the updated view is applied this frame.
+        // immediate redraw so the updated view is applied this frame — latch
+        // a frame request the pacer will honour below.
         if self.needs_rebuild.get() {
-            if let Some(window) = &self.window {
-                window.request_redraw();
-            }
-            return;
-        }
-
-        if self
-            .activity
-            .needs_frame(self.animations_active, self.has_continuous_animations)
-        {
-            if let Some(window) = &self.window {
-                window.request_redraw();
-            }
-            return;
+            self.pacer.activity().request_frame();
         }
 
         // Wall-clock wake-up sources: cursor blink, tooltip delays, and
         // periodic intervals all need the loop to wake at a specific
-        // instant even when no input or animation is pending. Collect
-        // each subsystem's next deadline and pick the earliest — a
-        // single `WaitUntil` ensures the most urgent deadline wins
-        // regardless of which subsystem registered it. Without this
-        // merge, a 200 ms-from-now cursor blink could preempt a
-        // 50 ms-from-now interval just because the blink check ran
-        // first. Gated to non-wasm because the wasm loop is rAF-driven
-        // and runs continuously while visible — these subsystems fire
-        // naturally inside the next `RedrawRequested` there without
-        // needing `WaitUntil` scheduling.
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let now = Instant::now();
-            let deadlines = [
-                self.cursor_blink_next_wake(now),
-                self.tooltip_next_wake(),
-                next_interval_wake(&self.intervals),
-            ];
-            if let Some(earliest) = earliest_wake(&deadlines) {
-                if earliest <= now {
-                    // At least one deadline has elapsed — fire this frame.
-                    // The corresponding subsystem (blink phase update,
-                    // tooltip show, interval callback) runs inside
-                    // `RedrawRequested`.
-                    self.activity.request_frame();
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
-                } else {
-                    event_loop.set_control_flow(ControlFlow::WaitUntil(earliest));
+        // instant even when no input or animation is pending. Collect each
+        // subsystem's next deadline and pick the earliest — a single wake
+        // ensures the most urgent deadline wins regardless of which
+        // subsystem registered it (a 200 ms blink must not preempt a 50 ms
+        // interval). Native only: the wasm loop is rAF-driven and runs
+        // continuously while visible, so these fire inside the next
+        // RedrawRequested without WaitUntil scheduling.
+        let external_deadline = self.next_external_deadline(now);
+
+        // continuous_redraw is expressed as a perpetual continuous animation
+        // so the pacer still gates it on visibility — unlike the old
+        // unconditional bypass, a hidden window now stops rendering.
+        let pace = self.pacer.decide(
+            now,
+            DecideInputs {
+                animations_active: self.animations_active,
+                has_continuous: self.has_continuous_animations || self.continuous_redraw,
+                external_deadline,
+            },
+        );
+
+        match pace {
+            Pace::Render => {
+                if let Some(window) = &self.window {
+                    window.request_redraw();
                 }
-                return;
+            }
+            Pace::WakeAt(deadline) => {
+                event_loop.set_control_flow(ControlFlow::WaitUntil(deadline));
+            }
+            Pace::Sleep => {
+                event_loop.set_control_flow(ControlFlow::Wait);
             }
         }
-
-        // Truly idle — ControlFlow::Wait sleeps until the next window event
-        event_loop.set_control_flow(ControlFlow::Wait);
     }
+}
+
+impl RunnerState {
+    /// The earliest wall-clock instant a timing subsystem needs the loop to
+    /// wake at — cursor blink, tooltip delay, or a periodic interval —
+    /// regardless of input or animation. `None` when nothing is scheduled.
+    ///
+    /// Native only: on wasm the loop is `requestAnimationFrame`-driven, so
+    /// these subsystems fire inside the next frame without a scheduled wake.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn next_external_deadline(&self, now: Instant) -> Option<Instant> {
+        let deadlines = [
+            self.cursor_blink_next_wake(now),
+            self.tooltip_next_wake(),
+            next_interval_wake(&self.intervals),
+        ];
+        earliest_wake(&deadlines)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn next_external_deadline(&self, _now: Instant) -> Option<Instant> {
+        None
+    }
+}
+
+/// Whether a render/frame failure is a transient surface state to skip
+/// silently rather than log: the window is hidden (occlusion is tracked by
+/// the [`FramePacer`]) or the surface is mid-reconfigure, both of which the
+/// renderer recovers from on the next frame.
+fn is_transient_surface_error(err: &RenderError) -> bool {
+    matches!(
+        err,
+        RenderError::SurfaceOccluded
+            | RenderError::SurfaceAcquire(
+                SurfaceFailure::Lost | SurfaceFailure::Outdated | SurfaceFailure::Timeout,
+            )
+    )
 }
 
 // ---------------------------------------------------------------------------
