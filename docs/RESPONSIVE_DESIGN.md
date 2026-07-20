@@ -277,9 +277,10 @@ when pulled, and re-runs readers only when the recomputed value differs per
 `viewport()` and `width_class()` in the same pass (a diamond) and still runs
 exactly once per resize, always seeing the two values consistent.
 
-The implementation should therefore back `width_class()` with a
-`Computed<SizeClass>` over the viewport signal, created once by the app
-runner alongside the signal itself:
+The implementation (in `src/responsive.rs`) therefore backs `width_class()`
+with a `Computed<SizeClass>` over the viewport signal, created lazily on
+first call in a thread-local `OnceCell` — the same ambient pattern as the
+viewport signal itself, needing no app-runner wiring:
 
 ```rust
 let class = Computed::new(move || {
