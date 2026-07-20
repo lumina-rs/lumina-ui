@@ -322,6 +322,25 @@ impl AppBuilder {
         self
     }
 
+    /// Sets the breakpoint thresholds [`width_class()`](crate::width_class)
+    /// classifies the viewport against: widths below `compact_below` are
+    /// [`SizeClass::Compact`](crate::SizeClass::Compact), widths at or above
+    /// `expanded_above` are
+    /// [`SizeClass::Expanded`](crate::SizeClass::Expanded). Defaults are
+    /// 600/1024.
+    ///
+    /// Takes effect immediately (the thresholds are a thread-local ambient,
+    /// written here on the main thread where builds run). Set-once-at-startup
+    /// is the contract — see [`set_breakpoints`](crate::set_breakpoints) for
+    /// why a mid-session change only applies at the next resize.
+    pub fn breakpoints(self, compact_below: f32, expanded_above: f32) -> Self {
+        crate::set_breakpoints(crate::Breakpoints {
+            compact: compact_below,
+            expanded: expanded_above,
+        });
+        self
+    }
+
     /// Sets the color space alpha blending and compositing run in.
     ///
     /// lumina-ui apps default to [`BlendSpace::Srgb`](lumina::BlendSpace::Srgb):

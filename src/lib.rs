@@ -119,6 +119,10 @@ pub use layout::{
     field, hstack, label, responsive_grid, section, spacer, vstack, zstack,
 };
 
+// Responsive size classes over the ambient viewport
+pub mod responsive;
+pub use responsive::{Breakpoints, SizeClass, set_breakpoints, width_class};
+
 // Built-in SVG icons for widget chrome
 pub mod icons;
 pub use icons::WidgetIcons;
@@ -660,8 +664,12 @@ pub mod prelude {
         viewport,
         // Layout helpers
         vstack,
+        width_class,
         zstack,
     };
+
+    // Responsive size classes
+    pub use crate::{Breakpoints, SizeClass, set_breakpoints};
 
     // Overlay system
     #[cfg(feature = "overlays")]

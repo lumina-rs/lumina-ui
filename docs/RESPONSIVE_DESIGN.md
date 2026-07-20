@@ -533,11 +533,19 @@ exercised against the real runner: `launch` → `resize` → `list_elements` /
   form — it is the live test bed for the signal wiring; Phase 3 grows it
   with `adaptive()` and size classes
 
-### Phase 2: Size Classes
-- Add `SizeClass`, `Breakpoints` to `src/layout/mod.rs`
-- Add `width_class()`, `set_breakpoints()` to `src/lib.rs`
-- Add `AppBuilder::breakpoints()` method
-- Export from crate
+### Phase 2: Size Classes — **Done**
+- ~~Add `SizeClass`, `Breakpoints`~~ — landed in a new `src/responsive.rs`
+  rather than `src/layout/mod.rs` (which is past the module-size limit),
+  together with the ambient breakpoints and the `Computed<SizeClass>` memo
+  from "Rebuild granularity"
+- ~~Add `width_class()`, `set_breakpoints()`~~ (in `src/responsive.rs`,
+  re-exported from the crate root)
+- ~~Add `AppBuilder::breakpoints()` method~~
+- ~~Export from crate~~ (crate root + prelude)
+- Unit tests cover the rebuild-granularity contract: class-only readers see
+  zero re-runs for non-crossing resizes, and a build reading both
+  `viewport()` and `width_class()` (the diamond) runs exactly once per
+  resize with the pair consistent
 
 ### Phase 3: Adaptive Helpers
 - Add `adaptive()` builder to `src/layout/mod.rs`
