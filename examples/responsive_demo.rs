@@ -9,24 +9,16 @@
 //! cargo run --example responsive_demo
 //! ```
 
-use lumina::{FlexDirection, Style, View};
+use lumina::View;
 use lumina_ui::layout::{hstack, label, section, vstack};
 use lumina_ui::theme::{Theme, ThemeContext};
 use lumina_ui::{panel, viewport};
 
-/// Wraps a panel in a column flex container so it stretches to the
-/// width the parent row assigns (cross-axis stretch is the default).
-fn cell(style: Style, inner: View) -> View {
-    View::new()
-        .style(style.flex_direction(FlexDirection::Column))
-        .children(vec![inner])
-}
-
 fn sidebar(theme: &dyn Theme) -> View {
     let gap = theme.spacing().sm;
-    cell(
-        Style::new().width(220.0),
-        panel().theme(theme).build(vec![
+    panel()
+        .theme(theme)
+        .build(vec![
             vstack([
                 section("Navigation").build(),
                 label("Overview").build(),
@@ -35,8 +27,8 @@ fn sidebar(theme: &dyn Theme) -> View {
             ])
             .gap(gap)
             .build(),
-        ]),
-    )
+        ])
+        .with_style(|s| s.width(220.0))
 }
 
 fn content(theme: &dyn Theme, wide: bool) -> View {
@@ -47,17 +39,17 @@ fn content(theme: &dyn Theme, wide: bool) -> View {
         "Narrow layout: the sidebar is hidden. Widen the window past \
          800 logical pixels to bring it back."
     };
-    // width(0) is the flex basis: the cell's width comes entirely from
-    // grow, so it fills whatever the sidebar leaves (taffy does not
-    // redistribute free space reliably with an auto basis).
-    cell(
-        Style::new().width(0.0).flex_grow(1.0),
-        panel().theme(theme).build(vec![
+    // flex(1) fills whatever width the sidebar leaves, including space a
+    // capped sibling frees up — its zero basis is what makes the split
+    // exact regardless of content.
+    panel()
+        .theme(theme)
+        .build(vec![
             vstack([section("Content").build(), label(body).wrap(None).build()])
                 .gap(gap)
                 .build(),
-        ]),
-    )
+        ])
+        .with_style(|s| s.flex(1.0))
 }
 
 fn main() {
@@ -89,11 +81,7 @@ fn main() {
                 .gap(spacing.md)
                 .padding(spacing.lg)
                 .build()
-                .with_style(move |s| {
-                    s.background(background)
-                        .width_percent(100.0)
-                        .height_percent(100.0)
-                })
+                .with_style(move |s| s.background(background))
         })
         .run();
 }

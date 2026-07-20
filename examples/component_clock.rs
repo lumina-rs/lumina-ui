@@ -161,11 +161,7 @@ fn main() {
                     .gap(16.0)
                     .padding(24.0)
                     .build()
-                    .with_style(|s| {
-                        s.background(frosted_palette::BACKGROUND)
-                            .width_percent(100.0)
-                            .height_percent(100.0)
-                    })
+                    .with_style(|s| s.background(frosted_palette::BACKGROUND))
             }
         })
         .run();

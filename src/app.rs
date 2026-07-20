@@ -1097,14 +1097,18 @@ impl RunnerState {
                 main_thread_sender: main_thread_sender.clone(),
             };
             let view = (build_fn.borrow_mut())(&cx);
-            let view = if scrollable {
-                if let Some(ref scroll) = scroll_signal {
-                    wrap_in_scroll_container(view, scroll, &scroll_content_h, &scroll_viewport_h)
-                } else {
-                    view
-                }
-            } else {
-                view
+            // Root-fill default: an app root fills the window unless it sizes
+            // itself. Which axes need help differs by mode — the scrollable
+            // wrapper stretches width and must leave height content-driven,
+            // while an unwrapped root fills both axes directly.
+            let view = match &scroll_signal {
+                Some(scroll) if scrollable => wrap_in_scroll_container(
+                    fill_auto_scroll_root(view),
+                    scroll,
+                    &scroll_content_h,
+                    &scroll_viewport_h,
+                ),
+                _ => fill_auto_root_axes(view),
             };
             *pending_view.borrow_mut() = Some(view);
             needs_rebuild.set(true);
@@ -2132,6 +2136,46 @@ fn reveal_in_tree(tree: &ViewTree, key: &str, visible: lumina::Rect) {
 ///
 /// The viewport fills the window and clips overflow. The content wrapper
 /// gets scroll offset applied after layout to enable smooth scrolling.
+/// Sizes the root view to fill the window on any axis the app left `Auto`.
+///
+/// An unsized root collapses to fit-content: layout still "works", the tree
+/// just doesn't reach the window edges — a silent failure every windowed app
+/// used to paper over with `.width_percent(100.0).height_percent(100.0)`.
+/// The fill is per-axis and touches only `Auto`, so a root that sizes itself
+/// (px or percent, on either axis) keeps that size.
+///
+/// This is the non-scrollable variant; roots headed into the scroll wrapper
+/// go through [`fill_auto_scroll_root`] instead, because a definite height
+/// would cap the scrollable extent at one screen.
+fn fill_auto_root_axes(view: View) -> View {
+    view.with_style(|mut s| {
+        if matches!(s.width, Dimension::Auto) {
+            s.width = Dimension::Percent(100.0);
+        }
+        if matches!(s.height, Dimension::Auto) {
+            s.height = Dimension::Percent(100.0);
+        }
+        s
+    })
+}
+
+/// Prepares the app root for the scrollable wrapper.
+///
+/// Inside the column-direction wrapper an `Auto` width already stretches to
+/// the window (flex cross-axis stretch), and an `Auto` height must stay
+/// content-driven so content taller than the window produces a scrollable
+/// extent. The one gap is content *shorter* than the window: a pure-auto
+/// root would stop above the bottom edge, so an `Auto` height gains
+/// `min_height: 100%` — tall content still grows past it and scrolls.
+fn fill_auto_scroll_root(view: View) -> View {
+    view.with_style(|mut s| {
+        if matches!(s.height, Dimension::Auto) && matches!(s.min_height, Dimension::Auto) {
+            s.min_height = Dimension::Percent(100.0);
+        }
+        s
+    })
+}
+
 fn wrap_in_scroll_container(
     content: View,
     scroll: &Signal<crate::ScrollState>,
@@ -2142,10 +2186,19 @@ fn wrap_in_scroll_container(
     let ch = content_h.clone();
     let vh = viewport_h.clone();
 
+    // The viewport→content chain is column-direction on purpose: heights are
+    // then flex MAIN-axis sizes, which taffy derives from content, so a tall
+    // app root propagates its full extent up to the viewport's content size
+    // (what `content_size_by_key` reports and scrolling runs on). In a row
+    // chain, heights are cross-axis sizes and align-items stretch clamps
+    // every level to the window — the scroll extent can never exceed one
+    // screen. Widths are unaffected: the cross-axis stretch is exactly what
+    // makes the content fill the window horizontally.
     View::new()
         .key("app-scroll-viewport")
         .style(
             Style::new()
+                .column()
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .overflow(Overflow::Scroll),
@@ -2166,7 +2219,7 @@ fn wrap_in_scroll_container(
             EventResult::Consume
         })
         .child({
-            let mut style = Style::new().width_percent(100.0);
+            let mut style = Style::new().column().width_percent(100.0);
             style.min_height = Dimension::Percent(100.0);
             style.flex_shrink = 0.0;
             View::new()
@@ -2174,6 +2227,109 @@ fn wrap_in_scroll_container(
                 .style(style)
                 .child(content)
         })
+}
+
+#[cfg(test)]
+mod root_fill_tests {
+    use super::*;
+    use lumina::{Style, View, ViewTree};
+
+    fn bounds_of(tree: &ViewTree, key: &str) -> lumina::Rect {
+        let (_, bounds) = tree.view_by_key(key).expect("view is registered by key");
+        bounds
+    }
+
+    #[test]
+    fn auto_sized_root_fills_the_window() {
+        let child = View::new().style(Style::new().width(100.0).height(50.0));
+        let root = fill_auto_root_axes(View::new().key("root").child(child));
+
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(800.0, 600.0).expect("layout");
+
+        let bounds = bounds_of(&tree, "root");
+        assert_eq!(bounds.width, 800.0, "auto width fills the window");
+        assert_eq!(bounds.height, 600.0, "auto height fills the window");
+    }
+
+    #[test]
+    fn explicitly_sized_axis_is_left_alone() {
+        let root = fill_auto_root_axes(View::new().key("root").style(Style::new().width(300.0)));
+
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(800.0, 600.0).expect("layout");
+
+        let bounds = bounds_of(&tree, "root");
+        assert_eq!(bounds.width, 300.0, "explicit width is respected");
+        assert_eq!(bounds.height, 600.0, "the auto axis still fills");
+    }
+
+    /// Lays out an app root through the same path the build effect uses in
+    /// scrollable mode: root-fill, then the scroll wrapper.
+    fn layout_scrollable(app_root: View, w: f32, h: f32) -> ViewTree {
+        let signal = Signal::new(crate::ScrollState::new());
+        let content_h = Rc::new(Cell::new(0.0));
+        let viewport_h = Rc::new(Cell::new(0.0));
+        let wrapped = wrap_in_scroll_container(
+            fill_auto_scroll_root(app_root),
+            &signal,
+            &content_h,
+            &viewport_h,
+        );
+        let mut tree = ViewTree::new(wrapped).expect("tree");
+        tree.compute_layout(w, h).expect("layout");
+        tree
+    }
+
+    /// Content taller than the window: the viewport fills the window while
+    /// its content size — what the runner reads via `content_size_by_key`
+    /// to drive scrolling — reports the full overflowing extent, and the
+    /// auto-width root still stretches to the window edge.
+    #[test]
+    fn scrollable_root_reports_overflowing_extent() {
+        let app_root = View::new()
+            .key("app-root")
+            .style(Style::new().column())
+            .child(View::new().style(Style::new().width(100.0).height(900.0)));
+        let tree = layout_scrollable(app_root, 400.0, 600.0);
+
+        let viewport = bounds_of(&tree, "app-scroll-viewport");
+        assert_eq!(viewport.width, 400.0, "viewport fills the window width");
+        assert_eq!(viewport.height, 600.0, "viewport fills the window height");
+
+        let root = bounds_of(&tree, "app-root");
+        assert_eq!(root.width, 400.0, "auto-width root stretches to the window");
+        assert_eq!(root.height, 900.0, "root height stays content-driven");
+
+        let (_, extent) = tree
+            .content_size_by_key("app-scroll-viewport")
+            .expect("viewport reports a content size");
+        assert_eq!(
+            extent, 900.0,
+            "scrollable extent is the full content height"
+        );
+    }
+
+    /// Content shorter than the window: the root's min-height fill keeps its
+    /// background reaching the bottom edge, and the extent matches the
+    /// window so scrolling never engages.
+    #[test]
+    fn scrollable_root_shorter_than_window_reaches_the_bottom() {
+        let app_root = View::new()
+            .key("app-root")
+            .style(Style::new().column())
+            .child(View::new().style(Style::new().width(100.0).height(100.0)));
+        let tree = layout_scrollable(app_root, 400.0, 600.0);
+
+        let root = bounds_of(&tree, "app-root");
+        assert_eq!(root.width, 400.0, "root stretches to the window width");
+        assert_eq!(root.height, 600.0, "root reaches the bottom edge");
+
+        let (_, extent) = tree
+            .content_size_by_key("app-scroll-viewport")
+            .expect("viewport reports a content size");
+        assert_eq!(extent, 600.0, "nothing to scroll");
+    }
 }
 
 #[cfg(test)]

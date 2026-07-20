@@ -84,6 +84,55 @@ What *would* be a real bug is if there were no escape hatch. There is — `.alig
 
 ---
 
+## Root sizing: the app runner fills for you
+
+> **Pattern:** the view returned from `app(...).build(|cx| ...)` fills the window with no sizing styles at all.
+
+### The non-obvious requirement
+
+There isn't one anymore — that's the point. A root with `Auto` width/height used to collapse to fit-content, so every example ended with `.with_style(|s| s.width_percent(100.0).height_percent(100.0))`. The runner now applies that default itself, per axis, and only to axes left `Auto`: a root that sets any explicit size (px or percent, on either axis) keeps it.
+
+The two runner modes fill differently, and the difference is load-bearing:
+
+- **Non-scrollable** (`.scroll(false)`): both `Auto` axes become `100%`.
+- **Scrollable** (the default): the scroll wrapper stretches an `Auto` width, and an `Auto` height gains `min_height: 100%` instead of a definite height — the root reaches the bottom edge when content is short, but grows past the window when content is tall, which is what produces a scrollable extent. Giving the root a definite `height_percent(100.0)` here caps nothing (it resolves against the grown wrapper), but it's noise; leave the height alone.
+
+### The signal you've hit it
+
+You haven't sized the root, the layout looks plausible, but the background stops at the content's edge and the rest of the window renders as void. If you see this today, you're not going through the runner (direct `ViewTree` consumers — golden tests, embedded compositors — get no fill; fit-content roots are legitimate there).
+
+### The fix
+
+Delete the boilerplate. Style the root for what it is (`background`, padding, direction) and let the runner size it. To opt out, size the root explicitly — any non-`Auto` axis is respected.
+
+---
+
+## Proportional fills: `flex(n)`, not `flex_grow` alone
+
+> **Pattern:** a row (or column) whose children share space in a fixed ratio — sidebar + content, split panes, equal-width button rows.
+
+### The non-obvious requirement
+
+`flex_grow` alone distributes *leftover* space on top of each child's natural size (its `Auto` flex basis), so the ratio you wrote isn't the ratio you get: a child with more content starts bigger. Worse, when a growing child sits next to a `max_width`-capped sibling, taffy doesn't rescue the capped child's excess with an auto basis — it becomes dead space.
+
+The old workaround was `width(0.0).flex_grow(1.0)` — zero basis smuggled in through width. That version breaks silently in column containers, where the main-axis basis is the *height*.
+
+### The fix
+
+`Style::flex(n)` — the CSS `flex: n` shorthand: grow `n`, shrink `1`, basis `0`. Axis-agnostic, so the same call is correct in rows and columns, and space freed by a capped sibling is reabsorbed:
+
+```rust
+let sidebar = panel().build(children).with_style(|s| s.width(220.0));
+let content = panel().build(children).with_style(|s| s.flex(1.0));
+hstack([sidebar, content]).gap(16.0).build()
+```
+
+For a bare basis without the shorthand, `Style::flex_basis(px)` / `flex_basis_percent(p)` map straight to taffy's `flex_basis`.
+
+One spec subtlety worth knowing: grow factors that sum below `1.0` receive only that *fraction* of the free space (CSS spec behavior, not a bug). Use whole-number factors — `flex(1.0)`, `flex(3.0)` — unless you want that effect.
+
+---
+
 ## How lumina-ui compares to other UI engines
 
 Three clusters of UI engines on this question:
