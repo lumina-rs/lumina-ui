@@ -63,18 +63,24 @@ No infrastructure exists between "arrange widgets in stacks" and "ship a polishe
 
 **Where it lives**: Staggered entrance and basic view transitions belong in lumina-ui. Shared element transitions require Lumina engine work first (noted in IMPLEMENTATION_PLAN.md Phase 5.4).
 
-## Gap 4: Responsive Layout
+## Gap 4: Responsive Layout — **Resolved**
 
-**Problem**: `RESPONSIVE_DESIGN.md` documents a layered responsive architecture (Viewport signal, SizeClass, adaptive helpers) but implementation is minimal. The Viewport signal exists; the adaptive helpers don't. Developers can't easily say "show sidebar above 800px, hide below" without manual signal wiring.
+The layered responsive architecture is implemented and the design doc has
+moved to `docs/completed/RESPONSIVE_DESIGN.md`. The ambient `viewport()`
+signal, `SizeClass`/`Breakpoints`/`width_class()` (backed by a change-only
+`Computed` memo), and the `adaptive()` builder all ship; `responsive_grid()`
+derives its column count from the container via lumina's CSS Grid. "Show
+sidebar above 800px, hide below" is now a plain `adaptive()` or
+`width_class()` match — no manual signal wiring.
 
-**What's needed** (in lumina-ui):
+Two items from the original scope were **deliberately not built**, pending
+real demand rather than speculative generality:
 
-- **`SizeClass` enum** (Compact / Regular / Expanded) derived from viewport width, with standard breakpoints.
-- **`Adaptive` wrapper** that takes a size-class-to-View mapping: "at compact show bottom tabs, at regular show sidebar." One declaration, automatic switching.
-- **Responsive spacing** — theme spacing tokens that scale with viewport class (tighter on compact, more generous on expanded).
-- **Integration with page compositions** — SidebarLayout auto-collapses at compact, CardGrid adjusts column count, FormLayout switches from 2-column to single-column.
-
-**Where it lives**: lumina-ui. The responsive design doc already scoped this correctly — it just needs implementation.
+- **Responsive spacing** — theme spacing tokens that scale with viewport
+  class. No consumer has needed it; the raw class is available if one does.
+- **Composition integration** — auto-collapsing SidebarLayout etc. These are
+  page-composition widgets that don't exist yet; they'll consume `adaptive()`
+  when they're built.
 
 ## Gap 5: Elevation & Depth System
 

@@ -1,5 +1,5 @@
 //! Responsive size classes over the ambient viewport (Layer 2 of
-//! `docs/RESPONSIVE_DESIGN.md`).
+//! `docs/completed/RESPONSIVE_DESIGN.md`).
 //!
 //! [`width_class()`] names the viewport width — [`Compact`](SizeClass::Compact),
 //! [`Regular`](SizeClass::Regular), or [`Expanded`](SizeClass::Expanded) —
