@@ -548,12 +548,28 @@ exercised against the real runner: `launch` → `resize` → `list_elements` /
   `viewport()` and `width_class()` (the diamond) runs exactly once per
   resize with the pair consistent
 
-### Phase 3: Adaptive Helpers
-- Add `adaptive()` builder to `src/layout/mod.rs`
+### Phase 3: Adaptive Helpers — **Done**
+- ~~Add `adaptive()` builder~~ — landed in `src/responsive.rs` next to
+  `width_class()` (not `src/layout/mod.rs`, which is over the module-size
+  limit — same placement call as Phase 2). Implements the smaller-preferring
+  fallback exactly as specified: active class, then nearest smaller, then
+  nearest larger; only the winning arm's closure is evaluated; an all-empty
+  builder returns an empty `View` rather than panicking. `impl From<Adaptive>
+  for View` matches the layout-builder idiom.
 - ~~Add `responsive_grid()` to `src/layout/mod.rs`~~ **Done**, and
   independently of this plan: it's sugar over lumina's CSS Grid
   (`grid_columns` + auto-fill `minmax`), needs neither the viewport signal
   nor `available_width`, and is already exported and tested (layout unit
   tests + `layout_responsive_grid` golden)
-- Export from crate
-- Build a responsive example (`examples/responsive_demo.rs`)
+- ~~Export from crate~~ (`adaptive`, `Adaptive` from crate root + prelude)
+- ~~Build a responsive example~~ — `examples/responsive_demo.rs` grew from
+  the Phase 1 two-way boolean into a three-class progressive-disclosure
+  layout (content → +navigation → +details) via `adaptive()`. Verified live
+  across all three breakpoints with `scripts/interact_and_capture.sh
+  --resize`: Compact renders one full-width content panel, Regular adds the
+  220 px navigation rail, Expanded adds the 240 px details aside — fixed
+  widths landing exactly, content flexing to fill.
+
+The rebuild-granularity contract carries through: because `adaptive()` reads
+`width_class()`, a build using it re-runs only when a breakpoint is crossed,
+unit-tested alongside the builder.

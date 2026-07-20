@@ -11,7 +11,7 @@
 
 use std::cell::{Cell, OnceCell};
 
-use lumina::Computed;
+use lumina::{Computed, View};
 
 /// Horizontal size class, following the compact/regular/expanded convention.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -126,6 +126,97 @@ pub fn width_class() -> SizeClass {
 /// width against the *old* thresholds until the window next resizes.
 pub fn set_breakpoints(breakpoints: Breakpoints) {
     AMBIENT_BREAKPOINTS.with(|cell| cell.set(breakpoints));
+}
+
+/// Selects a view to build based on the current [`SizeClass`].
+///
+/// Created by [`adaptive()`]. Set one closure per size class you want to
+/// handle; [`build`](Adaptive::build) evaluates only the one that wins for
+/// the current [`width_class()`] and returns its `View`. Because it reads
+/// `width_class()`, a build that uses `adaptive()` re-runs when — and only
+/// when — the viewport crosses a breakpoint.
+///
+/// # Fallback
+///
+/// Unspecified arms fall back to the nearest specified one, **preferring
+/// smaller**: the active class first, then the nearest smaller arm, then
+/// the nearest larger. A smaller layout always fits a larger window, so a
+/// window wider than any layout you designed for still gets your widest;
+/// the reverse — forcing a wide layout into a narrow window — is what the
+/// preference avoids. Specify only the classes that actually differ:
+///
+/// ```ignore
+/// // A two-layout app: stacked when narrow, side-by-side otherwise.
+/// // Expanded is unspecified, so it falls back to the Regular arm.
+/// adaptive()
+///     .compact(|| vstack([nav(), content()]).into())
+///     .regular(|| hstack([nav(), content()]).into())
+///     .build()
+/// ```
+///
+/// With no arm specified for any reachable class, `build()` returns an
+/// empty [`View`] — harmless, but it means you forgot to describe a layout.
+pub struct Adaptive {
+    compact: Option<Box<dyn FnOnce() -> View>>,
+    regular: Option<Box<dyn FnOnce() -> View>>,
+    expanded: Option<Box<dyn FnOnce() -> View>>,
+}
+
+/// Starts an [`Adaptive`] builder that picks a layout by [`SizeClass`].
+///
+/// See [`Adaptive`] for the fallback rules and an example.
+pub fn adaptive() -> Adaptive {
+    Adaptive {
+        compact: None,
+        regular: None,
+        expanded: None,
+    }
+}
+
+impl Adaptive {
+    /// Sets the view built when the viewport is [`SizeClass::Compact`].
+    pub fn compact(mut self, f: impl FnOnce() -> View + 'static) -> Self {
+        self.compact = Some(Box::new(f));
+        self
+    }
+
+    /// Sets the view built when the viewport is [`SizeClass::Regular`].
+    pub fn regular(mut self, f: impl FnOnce() -> View + 'static) -> Self {
+        self.regular = Some(Box::new(f));
+        self
+    }
+
+    /// Sets the view built when the viewport is [`SizeClass::Expanded`].
+    pub fn expanded(mut self, f: impl FnOnce() -> View + 'static) -> Self {
+        self.expanded = Some(Box::new(f));
+        self
+    }
+
+    /// Evaluates the arm that wins for the current [`width_class()`] and
+    /// returns its view, applying the smaller-preferring fallback described
+    /// on [`Adaptive`]. Returns an empty [`View`] only when no arm covers a
+    /// reachable class.
+    pub fn build(self) -> View {
+        // Preference per active class: exact, then nearest smaller, then
+        // nearest larger. A smaller layout fits a larger window; not vice
+        // versa — so we only ever fall *up* as a last resort.
+        let (first, second, third) = match width_class() {
+            SizeClass::Compact => (self.compact, self.regular, self.expanded),
+            SizeClass::Regular => (self.regular, self.compact, self.expanded),
+            SizeClass::Expanded => (self.expanded, self.regular, self.compact),
+        };
+        first
+            .or(second)
+            .or(third)
+            .map(|f| f())
+            .unwrap_or_else(View::new)
+    }
+}
+
+impl From<Adaptive> for View {
+    fn from(adaptive: Adaptive) -> Self {
+        adaptive.build()
+    }
 }
 
 #[cfg(test)]
@@ -274,5 +365,122 @@ mod tests {
 
         set_width(710.0);
         assert_eq!(width_class(), SizeClass::Compact);
+    }
+
+    // --- adaptive() ---------------------------------------------------------
+
+    /// Builds an `adaptive()` whose arms record which one ran, into `log`,
+    /// and how many arms were evaluated, into `runs`. Only the arms named in
+    /// `arms` are specified, so fallback behavior is observable by omission.
+    fn probe(
+        arms: &[SizeClass],
+        log: &Rc<Cell<&'static str>>,
+        runs: &Rc<Cell<usize>>,
+    ) -> super::Adaptive {
+        let arm = |a: &mut super::Adaptive, class: SizeClass, name: &'static str| {
+            let log = log.clone();
+            let runs = runs.clone();
+            let f = move || {
+                log.set(name);
+                runs.set(runs.get() + 1);
+                View::new()
+            };
+            match class {
+                SizeClass::Compact => a.compact = Some(Box::new(f)),
+                SizeClass::Regular => a.regular = Some(Box::new(f)),
+                SizeClass::Expanded => a.expanded = Some(Box::new(f)),
+            }
+        };
+        let mut a = adaptive();
+        for &class in arms {
+            let name = match class {
+                SizeClass::Compact => "compact",
+                SizeClass::Regular => "regular",
+                SizeClass::Expanded => "expanded",
+            };
+            arm(&mut a, class, name);
+        }
+        a
+    }
+
+    fn chose(width: f32, arms: &[SizeClass]) -> (&'static str, usize) {
+        set_width(width);
+        let log = Rc::new(Cell::new("<none>"));
+        let runs = Rc::new(Cell::new(0));
+        let _ = probe(arms, &log, &runs).build();
+        (log.get(), runs.get())
+    }
+
+    #[test]
+    fn adaptive_picks_the_exact_arm() {
+        let all = &[SizeClass::Compact, SizeClass::Regular, SizeClass::Expanded];
+        assert_eq!(chose(320.0, all), ("compact", 1));
+        assert_eq!(chose(800.0, all), ("regular", 1));
+        assert_eq!(chose(1600.0, all), ("expanded", 1));
+    }
+
+    #[test]
+    fn adaptive_evaluates_only_the_winning_arm() {
+        // Three arms specified, but exactly one closure must run — the other
+        // two are never evaluated, so their side effects never happen.
+        let all = &[SizeClass::Compact, SizeClass::Regular, SizeClass::Expanded];
+        let (_, runs) = chose(800.0, all);
+        assert_eq!(runs, 1);
+    }
+
+    #[test]
+    fn adaptive_falls_back_to_nearest_smaller() {
+        // Regular active, only compact specified → falls down to compact.
+        assert_eq!(chose(800.0, &[SizeClass::Compact]).0, "compact");
+        // Expanded active, compact + regular specified → nearest smaller is
+        // regular, not compact.
+        assert_eq!(
+            chose(1600.0, &[SizeClass::Compact, SizeClass::Regular]).0,
+            "regular"
+        );
+    }
+
+    #[test]
+    fn adaptive_falls_up_only_when_no_smaller_exists() {
+        // Compact active, only regular specified → nothing smaller, so it
+        // falls up to regular.
+        assert_eq!(chose(320.0, &[SizeClass::Regular]).0, "regular");
+        // Compact active, only expanded specified → falls all the way up.
+        assert_eq!(chose(320.0, &[SizeClass::Expanded]).0, "expanded");
+    }
+
+    #[test]
+    fn adaptive_with_no_arms_builds_empty_without_panicking() {
+        set_width(800.0);
+        // No arm covers any class: returns an empty View rather than
+        // panicking or looping.
+        let _: View = adaptive().build();
+    }
+
+    #[test]
+    fn adaptive_rebuilds_only_on_breakpoint_crossings() {
+        // adaptive() reads width_class(), so it inherits the class-only
+        // rebuild granularity: a build using it re-runs on crossings, not on
+        // every resize pixel.
+        set_width(700.0);
+        let runs = Rc::new(Cell::new(0));
+        let _effect = lumina::Effect::new({
+            let runs = runs.clone();
+            move || {
+                let _: View = adaptive()
+                    .compact(View::new)
+                    .regular(View::new)
+                    .expanded(View::new)
+                    .into();
+                runs.set(runs.get() + 1);
+            }
+        });
+        assert_eq!(runs.get(), 1);
+
+        set_width(900.0); // still Regular
+        assert_eq!(runs.get(), 1, "non-crossing resize must not rebuild");
+
+        set_width(1400.0); // crosses into Expanded
+        assert_eq!(runs.get(), 2);
     }
 }

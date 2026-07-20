@@ -1,9 +1,15 @@
 //! Responsive Demo
 //!
-//! Demonstrates the ambient viewport signal: the header shows the live
-//! window size, and the layout restructures around 800 logical pixels —
-//! a navigation sidebar sits beside the content on wide windows and
-//! disappears on narrow ones. Resize the window to watch builds react.
+//! Progressive disclosure driven by size classes. The same content is
+//! restructured across three breakpoints with [`adaptive`]:
+//!
+//! - **Compact** (< 600 px): content only.
+//! - **Regular** (600–1024 px): navigation rail beside the content.
+//! - **Expanded** (≥ 1024 px): navigation, content, and a details aside.
+//!
+//! The header names the live viewport size and its size class. Resize the
+//! window — the layout re-runs only when a breakpoint is crossed, not on
+//! every pixel.
 //!
 //! ```bash
 //! cargo run --example responsive_demo
@@ -12,9 +18,10 @@
 use lumina::View;
 use lumina_ui::layout::{hstack, label, section, vstack};
 use lumina_ui::theme::{Theme, ThemeContext};
-use lumina_ui::{panel, viewport};
+use lumina_ui::{SizeClass, adaptive, panel, viewport, width_class};
 
-fn sidebar(theme: &dyn Theme) -> View {
+/// Navigation rail — a fixed-width column of destinations.
+fn navigation(theme: &dyn Theme) -> View {
     let gap = theme.spacing().sm;
     panel()
         .theme(theme)
@@ -31,25 +38,37 @@ fn sidebar(theme: &dyn Theme) -> View {
         .with_style(|s| s.width(220.0))
 }
 
-fn content(theme: &dyn Theme, wide: bool) -> View {
+/// Primary content — flexes to fill the space the fixed panels leave.
+fn content(theme: &dyn Theme, note: &str) -> View {
     let gap = theme.spacing().sm;
-    let body = if wide {
-        "Wide layout: the sidebar sits beside this content."
-    } else {
-        "Narrow layout: the sidebar is hidden. Widen the window past \
-         800 logical pixels to bring it back."
-    };
-    // flex(1) fills whatever width the sidebar leaves, including space a
-    // capped sibling frees up — its zero basis is what makes the split
-    // exact regardless of content.
+    // flex(1) fills whatever width the fixed panels leave, including space a
+    // capped sibling frees up — its zero basis is what makes the split exact
+    // regardless of content.
     panel()
         .theme(theme)
         .build(vec![
-            vstack([section("Content").build(), label(body).wrap(None).build()])
+            vstack([section("Content").build(), label(note).wrap(None).build()])
                 .gap(gap)
                 .build(),
         ])
         .with_style(|s| s.flex(1.0))
+}
+
+/// Secondary details — only shown when there is room to spare (Expanded).
+fn details(theme: &dyn Theme) -> View {
+    let gap = theme.spacing().sm;
+    panel()
+        .theme(theme)
+        .build(vec![
+            vstack([
+                section("Details").build(),
+                label("Modified today").build(),
+                label("3 collaborators").build(),
+            ])
+            .gap(gap)
+            .build(),
+        ])
+        .with_style(|s| s.width(240.0))
 }
 
 fn main() {
@@ -60,21 +79,64 @@ fn main() {
             let theme = ThemeContext::current_theme();
             let spacing = theme.spacing();
 
-            // Reactive: reading the signal makes the build re-run on resize.
+            // Reading the viewport and the size class both subscribe this
+            // build: the header updates every resize, the body only when a
+            // breakpoint is crossed. The glitch-free core keeps them
+            // consistent and coalesces to one rebuild.
             let vp = viewport().get();
-            let wide = vp.width > 800.0;
-
-            let header = label(format!("{:.0} × {:.0} logical px", vp.width, vp.height))
-                .heading()
-                .build();
-
-            let body = if wide {
-                hstack([sidebar(&*theme), content(&*theme, true)])
-                    .gap(spacing.md)
-                    .build()
-            } else {
-                hstack([content(&*theme, false)]).build()
+            let class_name = match width_class() {
+                SizeClass::Compact => "Compact",
+                SizeClass::Regular => "Regular",
+                SizeClass::Expanded => "Expanded",
             };
+            let header = label(format!(
+                "{:.0} × {:.0} logical px — {class_name}",
+                vp.width, vp.height
+            ))
+            .heading()
+            .build();
+
+            // Each arm captures its own theme clone — only the winning arm
+            // runs, so the other clones are never made. The helpers already
+            // return `View`, so no `.into()` is needed.
+            let md = spacing.md;
+            let body = adaptive()
+                .compact({
+                    let theme = theme.clone();
+                    move || {
+                        content(
+                            &*theme,
+                            "Compact: content only. Widen to reveal navigation.",
+                        )
+                    }
+                })
+                .regular({
+                    let theme = theme.clone();
+                    move || {
+                        hstack([
+                            navigation(&*theme),
+                            content(&*theme, "Regular: navigation rail beside the content."),
+                        ])
+                        .gap(md)
+                        .build()
+                    }
+                })
+                .expanded({
+                    let theme = theme.clone();
+                    move || {
+                        hstack([
+                            navigation(&*theme),
+                            content(
+                                &*theme,
+                                "Expanded: navigation, content, and a details aside.",
+                            ),
+                            details(&*theme),
+                        ])
+                        .gap(md)
+                        .build()
+                    }
+                })
+                .build();
 
             let background = theme.colors().background;
             vstack([header, body])

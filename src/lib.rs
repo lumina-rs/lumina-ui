@@ -121,7 +121,7 @@ pub use layout::{
 
 // Responsive size classes over the ambient viewport
 pub mod responsive;
-pub use responsive::{Breakpoints, SizeClass, set_breakpoints, width_class};
+pub use responsive::{Adaptive, Breakpoints, SizeClass, adaptive, set_breakpoints, width_class};
 
 // Built-in SVG icons for widget chrome
 pub mod icons;
@@ -603,6 +603,8 @@ pub mod prelude {
         Viewport,
         WidgetIcons,
         ZStack,
+        // Responsive
+        adaptive,
         alert_dialog,
         badge,
         breadcrumb,
@@ -660,7 +662,6 @@ pub mod prelude {
         toggle_knob_key,
         toolbar,
         tree_view,
-        // Responsive
         viewport,
         // Layout helpers
         vstack,
@@ -669,7 +670,7 @@ pub mod prelude {
     };
 
     // Responsive size classes
-    pub use crate::{Breakpoints, SizeClass, set_breakpoints};
+    pub use crate::{Adaptive, Breakpoints, SizeClass, set_breakpoints};
 
     // Overlay system
     #[cfg(feature = "overlays")]
