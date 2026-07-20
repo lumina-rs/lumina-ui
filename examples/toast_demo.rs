@@ -139,7 +139,7 @@ fn scene(dark: bool, toasts: &ToastHost, deleted_count: &Signal<u32>) -> View {
     .build()
     .with_style(|s| {
         let bg = ThemeContext::current_theme().colors().background;
-        s.width_percent(100.0).height_percent(100.0).background(bg)
+        s.background(bg)
     });
 
     // The single root attach — the host renders its stack above everything.

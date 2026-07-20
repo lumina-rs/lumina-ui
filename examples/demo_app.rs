@@ -187,11 +187,7 @@ fn main() {
                 .gap(8.0)
                 .padding(32.0)
                 .build()
-                .with_style(|s| {
-                    s.background(colors.background)
-                        .width_percent(100.0)
-                        .height_percent(100.0)
-                })
+                .with_style(|s| s.background(colors.background))
             }
         })
         .run();
