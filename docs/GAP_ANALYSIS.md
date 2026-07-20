@@ -38,6 +38,8 @@ No infrastructure exists between "arrange widgets in stacks" and "ship a polishe
 
 **Where it lives**: lumina-ui's `layout/` module. These are general-purpose patterns, not builder-specific.
 
+**Plan of record**: `docs/COMPOSITION_WIDGETS_PLAN.md` — scopes the five widgets over the shipped responsive primitives, with the CardGrid/`responsive_grid` redundancy and the SidebarLayout/MasterDetail interaction-model decisions called out.
+
 ## Gap 2: Typography Scale
 
 **Problem**: The theme provides `font_size()` (14), `heading_size()` (20), and `small_size()` (12) — three sizes. Real applications need a type ramp: display, headline, title, body-large, body, label, caption, overline. Without this, developers pick arbitrary font sizes and the result has no typographic rhythm.
