@@ -580,6 +580,63 @@ fn layout_form_two_column() {
 }
 
 #[test]
+fn layout_sidebar_docked() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(820, 420))
+        .expect("Failed to create test harness");
+
+    let view = scenes::layout_sidebar_docked();
+    let result = harness
+        .render_and_compare("layout_sidebar_docked", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'layout_sidebar_docked': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn layout_sidebar_expanded() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(1200, 420))
+        .expect("Failed to create test harness");
+
+    let view = scenes::layout_sidebar_expanded();
+    let result = harness
+        .render_and_compare("layout_sidebar_expanded", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'layout_sidebar_expanded': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn layout_sidebar_compact() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(420, 640))
+        .expect("Failed to create test harness");
+
+    let view = scenes::layout_sidebar_compact();
+    let result = harness
+        .render_and_compare("layout_sidebar_compact", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'layout_sidebar_compact': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
 fn layout_form() {
     let mut harness = pollster::block_on(WidgetTestHarness::new(LAYOUT_WIDTH, WIDGET_HEIGHT))
         .expect("Failed to create test harness");

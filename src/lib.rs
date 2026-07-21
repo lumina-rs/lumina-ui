@@ -115,9 +115,9 @@ pub use app::{FileDropEvent, MainThreadSender};
 // Layout helpers
 pub mod layout;
 pub use layout::{
-    Divider, FormLayout, HStack, Label as LabelView, PageContainer, ResponsiveGrid, Spacer, VStack,
-    Viewport, ZStack, divider, field, form, hstack, label, page, responsive_grid, section, spacer,
-    vstack, zstack,
+    Divider, FormLayout, HStack, Label as LabelView, PageContainer, ResponsiveGrid, SidebarLayout,
+    Spacer, VStack, Viewport, ZStack, divider, field, form, hstack, label, page, responsive_grid,
+    section, sidebar_layout, spacer, vstack, zstack,
 };
 
 // Responsive size classes over the ambient viewport
@@ -576,6 +576,7 @@ pub mod prelude {
         SelectionState,
         ShortcutLabel,
         ShortcutOverlay,
+        SidebarLayout,
         Slider,
         SortDirection,
         Spacer,
@@ -653,6 +654,7 @@ pub mod prelude {
         select_option,
         shortcut_label,
         shortcut_overlay,
+        sidebar_layout,
         slider,
         spacer,
         spinner,

@@ -4,11 +4,16 @@
 //!
 //! Design of record: `docs/COMPOSITION_WIDGETS_PLAN.md`.
 
-use lumina::{AlignItems, FlexDirection, GridTrack, Style, View};
+use std::rc::Rc;
 
-use super::{label, section, vstack};
+use lumina::{AlignItems, FlexDirection, GridTrack, Signal, Style, View};
+
+use super::{hstack, label, section, vstack};
 use crate::theme::ThemeContext;
-use crate::{SizeClass, safe_area_insets, width_class};
+use crate::{
+    DrawerEdge, IconSource, PresentExt, SizeClass, WidgetIcons, icon_button, safe_area_insets,
+    split_view, width_class,
+};
 
 /// Default content cap — a readable measure that keeps body content from
 /// stretching across an ultrawide display.
@@ -244,6 +249,235 @@ impl From<FormLayout> for View {
     }
 }
 
+// =============================================================================
+// SidebarLayout
+// =============================================================================
+
+/// Default docked sidebar width — wide enough for a navigation list with icons
+/// and labels without crowding the content.
+const DEFAULT_SIDEBAR_WIDTH: f32 = 260.0;
+/// Default lower bound for the drag-resizable docked sidebar.
+const DEFAULT_MIN_SIDEBAR_WIDTH: f32 = 200.0;
+/// Default upper bound for the drag-resizable docked sidebar.
+const DEFAULT_MAX_SIDEBAR_WIDTH: f32 = 400.0;
+
+/// A navigation pane beside main content that **docks and drag-resizes when the
+/// viewport is wide, and becomes an edge drawer when it is
+/// [`Compact`](SizeClass::Compact)** — the standard app shell, responsive
+/// without per-app wiring.
+///
+/// - **Regular / Expanded:** a [`split_view`](crate::split_view) whose sidebar
+///   holds a fixed pixel [`width`](SidebarLayout::sidebar_width) — draggable via
+///   the divider and persistable through a caller `Signal` — with the main
+///   content filling the rest. `open == false` hides the sidebar entirely.
+/// - **Compact:** the sidebar leaves the flow and is surfaced on demand as a
+///   leading [`drawer`](PresentExt::drawer). A built-in toggle in a slim top bar
+///   opens it, and tapping the backdrop dismisses it.
+///
+/// One `open` `Signal` is the single source of truth across both form factors
+/// (`true` = sidebar shown / drawer open), so the state survives resizing across
+/// a breakpoint.
+///
+/// # State
+///
+/// `open` and `width` follow the [`split_view`](crate::split_view) convention:
+/// bind a caller-owned `Signal` to drive and persist them
+/// ([`open`](SidebarLayout::open), [`sidebar_width`](SidebarLayout::sidebar_width)),
+/// or set a plain initial value the widget owns
+/// ([`initial_open`](SidebarLayout::initial_open),
+/// [`initial_width`](SidebarLayout::initial_width)). A responsive app that
+/// reaches Compact should bind `open` to persistent state — the drawer's
+/// open/closed state must outlive the content rebuilds that a plain initial
+/// value is reset by. The uncontrolled default is `open` (shown); on a Compact
+/// viewport that means the drawer starts open, so initialize the bound `Signal`
+/// to `false` (or from the initial size class) to start closed.
+///
+/// # Keyboard
+///
+/// The Compact toggle is a focusable button, so it activates with Enter/Space.
+/// A focus-independent shortcut (e.g. ⌘/Ctrl-B toggling the docked sidebar)
+/// belongs to the app: keyboard events dispatch only to the focused view, never
+/// to an ancestor layout, so a layout widget cannot own a global shortcut
+/// without stealing focus. Wire an app-level `global_shortcut` to flip the bound
+/// `open` `Signal`.
+///
+/// # Example
+///
+/// ```ignore
+/// let sidebar_open = Signal::new(width_class() != SizeClass::Compact);
+/// let sidebar_width = Signal::new(260.0);
+///
+/// sidebar_layout(|| nav_list(&route), content_for(&route))
+///     .sidebar_width(&sidebar_width)
+///     .open(&sidebar_open)
+///     .build()
+/// ```
+pub struct SidebarLayout {
+    sidebar: Rc<dyn Fn() -> View>,
+    main: View,
+    width: Signal<f32>,
+    open: Signal<bool>,
+    min_width: f32,
+    max_width: f32,
+}
+
+/// Assembles a [`SidebarLayout`] from a `sidebar` builder and the `main`
+/// content.
+///
+/// `sidebar` is a builder rather than a plain `View` because the Compact drawer
+/// rebuilds its contents each time it opens; `main` is built once for the form
+/// factor in play.
+pub fn sidebar_layout(
+    sidebar: impl Fn() -> View + 'static,
+    main: impl Into<View>,
+) -> SidebarLayout {
+    SidebarLayout {
+        sidebar: Rc::new(sidebar),
+        main: main.into(),
+        width: Signal::new(DEFAULT_SIDEBAR_WIDTH),
+        open: Signal::new(true),
+        min_width: DEFAULT_MIN_SIDEBAR_WIDTH,
+        max_width: DEFAULT_MAX_SIDEBAR_WIDTH,
+    }
+}
+
+impl SidebarLayout {
+    /// Binds the docked sidebar's pixel width to a caller `Signal` — drag the
+    /// divider to change it, persist it across sessions. Default: 260.
+    pub fn sidebar_width(mut self, width: &Signal<f32>) -> Self {
+        self.width = width.clone();
+        self
+    }
+
+    /// Sets the docked sidebar's initial pixel width as a value the widget owns
+    /// (the uncontrolled counterpart to [`sidebar_width`](Self::sidebar_width)).
+    pub fn initial_width(mut self, width: f32) -> Self {
+        self.width = Signal::new(width.max(0.0));
+        self
+    }
+
+    /// Binds whether the sidebar is shown to a caller `Signal` (`true` = docked
+    /// sidebar visible / Compact drawer open). Default: shown.
+    pub fn open(mut self, open: &Signal<bool>) -> Self {
+        self.open = open.clone();
+        self
+    }
+
+    /// Sets the initial shown/hidden state as a value the widget owns (the
+    /// uncontrolled counterpart to [`open`](Self::open)).
+    pub fn initial_open(mut self, open: bool) -> Self {
+        self.open = Signal::new(open);
+        self
+    }
+
+    /// Sets the docked sidebar's minimum drag width. Default: 200.
+    pub fn min_width(mut self, min: f32) -> Self {
+        self.min_width = min;
+        self
+    }
+
+    /// Sets the docked sidebar's maximum drag width. Default: 400.
+    pub fn max_width(mut self, max: f32) -> Self {
+        self.max_width = max;
+        self
+    }
+
+    /// Builds the layout as a [`View`]. Reads [`width_class()`], so the build
+    /// re-runs when the viewport crosses a breakpoint, swapping docked split for
+    /// drawer.
+    pub fn build(self) -> View {
+        if width_class() == SizeClass::Compact {
+            self.build_compact()
+        } else {
+            self.build_docked()
+        }
+    }
+
+    /// Regular / Expanded: a drag-resizable split with a fixed-width sidebar, or
+    /// just the main content when hidden.
+    fn build_docked(self) -> View {
+        if self.open.get() {
+            let sidebar = (self.sidebar)();
+            split_view(sidebar, self.main)
+                .first_size(&self.width)
+                .min_first(self.min_width)
+                .max_first(self.max_width)
+                .build()
+        } else {
+            fill(self.main)
+        }
+    }
+
+    /// Compact: main content under a slim toggle bar, with the sidebar attached
+    /// as a leading drawer bound to `open`.
+    fn build_compact(self) -> View {
+        let theme = ThemeContext::current_theme();
+        let sp = theme.spacing();
+        let colors = theme.colors();
+        let safe = safe_area_insets();
+
+        // A hamburger that flips `open`; the drawer follows the same Signal.
+        let toggle = {
+            let open = self.open.clone();
+            icon_button(sidebar_icon_source(), "Show sidebar")
+                .size(sp.lg)
+                .build()
+                .on_click(move || open.set(!open.get()))
+        };
+
+        // Slim top bar: surface-tinted, clearing the safe area, holding the
+        // toggle at the leading edge.
+        let bar = hstack([toggle]).build().with_style(move |s| {
+            s.width_percent(100.0)
+                .align(AlignItems::Center)
+                .background(colors.surface)
+                .padding_edges(sp.sm + safe.top, sp.md, sp.sm, sp.md + safe.left)
+        });
+
+        // Main fills the height beneath the bar.
+        let main = fill(self.main).with_style(|s| s.flex_grow(1.0).min_height(0.0));
+
+        let body = vstack([bar, main]).build().with_style(|s| {
+            s.width_percent(100.0)
+                .height_percent(100.0)
+                .background(colors.background)
+        });
+
+        // The drawer rebuilds the sidebar on each open; bind it to `open`.
+        let sidebar = self.sidebar.clone();
+        body.drawer(DrawerEdge::Leading, &self.open, move || (sidebar)())
+    }
+}
+
+impl From<SidebarLayout> for View {
+    fn from(layout: SidebarLayout) -> Self {
+        layout.build()
+    }
+}
+
+/// Wraps a view in a container that fills its parent on both axes, so a bare
+/// piece of content owns the whole region rather than sizing to itself.
+fn fill(content: View) -> View {
+    View::new()
+        .style(
+            Style::new()
+                .flex_direction(FlexDirection::Column)
+                .width_percent(100.0)
+                .height_percent(100.0),
+        )
+        .children(vec![content])
+}
+
+/// The sidebar toggle glyph: the loaded `sidebar` icon texture, falling back to
+/// the ☰ glyph when the icon set is not registered (e.g. headless tests without
+/// icons).
+fn sidebar_icon_source() -> IconSource {
+    match WidgetIcons::current() {
+        Some(icons) => IconSource::Texture(icons.sidebar),
+        None => IconSource::glyph('\u{2630}'),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -302,5 +536,78 @@ mod tests {
             .field("Email", View::new())
             .columns_when_wide(2)
             .into();
+    }
+
+    #[test]
+    fn sidebar_defaults_are_the_documented_widths() {
+        let s = sidebar_layout(View::new, View::new());
+        assert_eq!(s.width.get(), DEFAULT_SIDEBAR_WIDTH);
+        assert_eq!(s.min_width, DEFAULT_MIN_SIDEBAR_WIDTH);
+        assert_eq!(s.max_width, DEFAULT_MAX_SIDEBAR_WIDTH);
+        assert!(s.open.get(), "sidebar defaults to shown");
+    }
+
+    #[test]
+    fn sidebar_setters_bind_and_clamp() {
+        let width = Signal::new(320.0);
+        let open = Signal::new(false);
+        let s = sidebar_layout(View::new, View::new())
+            .sidebar_width(&width)
+            .open(&open)
+            .min_width(120.0)
+            .max_width(500.0);
+        // Bound signals are shared, not copied.
+        width.set(300.0);
+        assert_eq!(s.width.get(), 300.0);
+        assert!(!s.open.get());
+        assert_eq!(s.min_width, 120.0);
+        assert_eq!(s.max_width, 500.0);
+
+        // The uncontrolled initial width floors a negative to zero.
+        let s2 = sidebar_layout(View::new, View::new()).initial_width(-40.0);
+        assert_eq!(s2.width.get(), 0.0);
+    }
+
+    #[test]
+    fn sidebar_builds_across_breakpoints() {
+        use crate::{Viewport, viewport};
+
+        // The sidebar factory must be callable more than once (docked build,
+        // then Compact drawer), so a shared counter proves it isn't a one-shot.
+        let builds = std::rc::Rc::new(std::cell::Cell::new(0));
+
+        let make = || {
+            let builds = builds.clone();
+            sidebar_layout(
+                move || {
+                    builds.set(builds.get() + 1);
+                    View::new()
+                },
+                View::new(),
+            )
+        };
+
+        // Docked (Regular): a split with a visible sidebar.
+        viewport().set(Viewport {
+            width: 1000.0,
+            height: 800.0,
+        });
+        let _: View = make().build();
+
+        // Docked but hidden: main only, no sidebar built.
+        let before = builds.get();
+        viewport().set(Viewport {
+            width: 1000.0,
+            height: 800.0,
+        });
+        let _: View = make().initial_open(false).build();
+        assert_eq!(builds.get(), before, "hidden docked sidebar isn't built");
+
+        // Compact: a drawer over the main content.
+        viewport().set(Viewport {
+            width: 420.0,
+            height: 800.0,
+        });
+        let _: View = make().into();
     }
 }

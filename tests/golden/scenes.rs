@@ -363,6 +363,72 @@ pub fn layout_form_two_column() -> View {
         .build()
 }
 
+/// A static nav-pane placeholder — a stack of bordered rows standing in for
+/// navigation items — so the sidebar goldens don't depend on interactive lists.
+fn sidebar_nav() -> View {
+    let rows = (0..6).map(|_| {
+        View::new().with_style(|s| {
+            s.height(26.0)
+                .border(1.0, Color::srgb(0.45, 0.45, 0.5))
+                .corner_radius(6.0)
+        })
+    });
+    vstack(rows).gap(8.0).padding(12.0).build().with_style(|s| {
+        s.width_percent(100.0)
+            .height_percent(100.0)
+            .background(Color::srgb(0.16, 0.16, 0.19))
+    })
+}
+
+/// A static main-content placeholder for the sidebar goldens.
+fn sidebar_main() -> View {
+    View::new()
+        .child(View::new().with_style(|s| {
+            s.width_percent(100.0)
+                .height(120.0)
+                .background(Color::srgb(0.27, 0.55, 0.88))
+                .corner_radius(8.0)
+        }))
+        .with_style(|s| {
+            s.width_percent(100.0)
+                .height_percent(100.0)
+                .padding(16.0)
+                .background(Color::srgb(0.10, 0.10, 0.12))
+        })
+}
+
+/// Builds a sidebar scene at a fixed viewport width, then restores the ambient
+/// viewport so the size class this scene forces doesn't leak into sibling
+/// goldens sharing the test thread. The class is read during `build`, so the
+/// returned tree is already frozen by the time the viewport resets.
+fn sidebar_scene(width: f32, height: f32, open: bool) -> View {
+    lumina_ui::viewport().set(lumina_ui::Viewport { width, height });
+    let view = lumina_ui::sidebar_layout(sidebar_nav, sidebar_main())
+        .initial_open(open)
+        .build();
+    lumina_ui::viewport().set(lumina_ui::Viewport::FALLBACK);
+    view
+}
+
+/// SidebarLayout docked at Regular: a fixed-width sidebar left of the main
+/// content, split by the draggable divider.
+pub fn layout_sidebar_docked() -> View {
+    sidebar_scene(820.0, 420.0, true)
+}
+
+/// SidebarLayout at Expanded: the sidebar holds the same fixed pixel width while
+/// the main content absorbs the extra room — the fixed-pane property a ratio
+/// split would not have.
+pub fn layout_sidebar_expanded() -> View {
+    sidebar_scene(1200.0, 420.0, true)
+}
+
+/// SidebarLayout at Compact: the sidebar leaves the flow, leaving the main
+/// content under a slim toggle bar (the drawer starts closed).
+pub fn layout_sidebar_compact() -> View {
+    sidebar_scene(420.0, 640.0, false)
+}
+
 /// Combined layout: form-like structure.
 pub fn layout_form() -> View {
     vstack([
