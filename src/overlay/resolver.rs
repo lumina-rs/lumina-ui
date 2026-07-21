@@ -291,8 +291,18 @@ impl StandardResolver {
 
         // A bit of initial velocity gives the modal immediate visual response
         // instead of the slow acceleration of a spring starting from rest.
+        //
+        // The modal also needs an explicit exit transition. Its entry —
+        // `modal(0.97, 0.4)` — starts at 0.4 opacity for a snappy pop-in, so
+        // reusing it in reverse only fades the modal to 0.4 before the engine
+        // hard-removes the overlay at progress < 0.01, which reads as a stall
+        // near 70% opacity followed by a pop. `scale_and_fade` fades fully to
+        // zero on the way out. (Sheet/Drawer/Fullscreen reverse cleanly, so
+        // they keep the default entry-in-reverse exit.)
         if matches!(reg.presentation, Presentation::Modal { .. }) {
-            layer = layer.initial_velocity(3.0);
+            layer = layer
+                .initial_velocity(3.0)
+                .exit(ViewTransition::scale_and_fade(0.97));
         }
 
         Some(layer)
