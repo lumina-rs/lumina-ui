@@ -30,7 +30,7 @@ use lumina::{
 use crate::theme::ThemeContext;
 
 pub mod composition;
-pub use composition::{PageContainer, page};
+pub use composition::{FormLayout, PageContainer, form, page};
 
 // =============================================================================
 // Stack Builders

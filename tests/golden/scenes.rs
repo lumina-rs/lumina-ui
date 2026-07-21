@@ -326,6 +326,43 @@ pub fn layout_page_container() -> View {
         .with_style(|s| s.background(Color::srgb(0.10, 0.10, 0.12)))
 }
 
+/// A static input placeholder — a bordered box — for form goldens, so the
+/// scene doesn't depend on interactive text-input rendering.
+fn form_input() -> View {
+    View::new().with_style(|s| {
+        s.height(30.0)
+            .border(1.0, Color::srgb(0.45, 0.45, 0.5))
+            .corner_radius(6.0)
+    })
+}
+
+/// FormLayout, single column: label/field pairs aligned on one `Auto` gutter
+/// sized to the widest label ("Phone number"), with a spanning section header.
+pub fn layout_form_single_column() -> View {
+    lumina_ui::layout::form()
+        .field("Name", form_input())
+        .field("Email", form_input())
+        .field("Phone number", form_input())
+        .section("Notes")
+        .field("Body", form_input())
+        .build()
+}
+
+/// FormLayout, two columns: `[Auto, Fr, Auto, Fr]` — two pairs per row, the
+/// section header spanning all four tracks onto its own row.
+pub fn layout_form_two_column() -> View {
+    lumina_ui::layout::form()
+        .field("First name", form_input())
+        .field("Last name", form_input())
+        .field("Email address", form_input())
+        .field("Phone", form_input())
+        .section("Location")
+        .field("City", form_input())
+        .field("Notes", form_input())
+        .columns_when_wide(2)
+        .build()
+}
+
 /// Combined layout: form-like structure.
 pub fn layout_form() -> View {
     vstack([

@@ -115,8 +115,9 @@ pub use app::{FileDropEvent, MainThreadSender};
 // Layout helpers
 pub mod layout;
 pub use layout::{
-    Divider, HStack, Label as LabelView, PageContainer, ResponsiveGrid, Spacer, VStack, Viewport,
-    ZStack, divider, field, hstack, label, page, responsive_grid, section, spacer, vstack, zstack,
+    Divider, FormLayout, HStack, Label as LabelView, PageContainer, ResponsiveGrid, Spacer, VStack,
+    Viewport, ZStack, divider, field, form, hstack, label, page, responsive_grid, section, spacer,
+    vstack, zstack,
 };
 
 // Responsive size classes over the ambient viewport
@@ -523,6 +524,7 @@ pub mod prelude {
         EmbeddedIconSet,
         // Navigation runtime
         EntryScope,
+        FormLayout,
         FrostedTheme,
         GlassTheme,
         GroupMode,
@@ -621,6 +623,7 @@ pub mod prelude {
         drag_preview,
         draggable,
         drop_zone,
+        form,
         // Theming
         frosted_palette,
         glass_palette,
