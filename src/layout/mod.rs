@@ -649,9 +649,13 @@ impl Label {
             view = view.font_family(family);
         }
 
-        if let Some(color) = self.color {
-            view = view.text_color(color);
-        }
+        // Default to the theme's primary text color so a plain label is
+        // readable on the current theme. Without this the renderer falls back
+        // to black (view_tree_text.rs), which is invisible on dark themes.
+        let color = self
+            .color
+            .unwrap_or_else(|| ThemeContext::current_theme().colors().text);
+        view = view.text_color(color);
 
         if let Some(weight) = self.weight {
             view = view.text_weight(weight);
@@ -1099,6 +1103,27 @@ mod tests {
 
         let view = label("Soft").build();
         assert!(!view.text_content().expect("label has text").scalable);
+    }
+
+    #[test]
+    fn label_defaults_to_theme_text_color() {
+        // A plain label with no explicit color must resolve to the theme's
+        // text color, not fall through to the renderer's black — otherwise
+        // body text is invisible on dark themes.
+        let expected = ThemeContext::current_theme().colors().text;
+        let view = label("Body").build();
+        assert_eq!(
+            view.text_content().expect("label has text").color,
+            Some(expected),
+        );
+
+        // An explicit color still wins.
+        let red = Color::srgb(1.0, 0.0, 0.0);
+        let view = label("Red").color(red).build();
+        assert_eq!(
+            view.text_content().expect("label has text").color,
+            Some(red),
+        );
     }
 
     #[test]
