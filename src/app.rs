@@ -1194,35 +1194,6 @@ impl RunnerState {
 }
 
 impl RunnerState {
-    /// Whether this event is an Escape press that a currently-open overlay will
-    /// consume during dispatch — a blocking or focus-trapping layer either
-    /// dismisses itself on Escape or swallows the key.
-    ///
-    /// The runner checks this *before* `dispatch_event` (which mutates the
-    /// overlay set) so that, when an overlay takes the Escape, the app's own
-    /// Escape shortcut is skipped. Without this, a global "Escape to quit/back"
-    /// shortcut would also fire while the user only meant to close a sheet or
-    /// modal — the kind of ordering footgun an app author should never have to
-    /// know about.
-    fn escape_targets_overlay(&self, event: &WindowEvent) -> bool {
-        let is_escape_down = matches!(
-            event,
-            WindowEvent::KeyboardInput { event: ke, .. }
-                if ke.state == ElementState::Pressed
-                    && matches!(
-                        ke.physical_key,
-                        PhysicalKey::Code(code) if matches!(Key::from_winit(code), Some(Key::Escape))
-                    )
-        );
-        if !is_escape_down {
-            return false;
-        }
-        self.view_tree.as_ref().is_some_and(|tree| {
-            tree.overlays()
-                .any(|o| (o.blocks_pointer || o.traps_focus) && !o.is_closing)
-        })
-    }
-
     /// Completes initialization after the renderer is available.
     ///
     /// On desktop this runs synchronously in `resumed()`. On web it runs in
@@ -1475,13 +1446,14 @@ impl winit::application::ApplicationHandler for RunnerState {
             f(&event);
         }
 
-        // Captured before dispatch (which mutates the overlay set): if an
-        // overlay will consume this Escape, the app's Escape shortcut is skipped
-        // below so it can't also fire.
-        let escape_targets_overlay = self.escape_targets_overlay(&event);
+        // Whether a view or engine interaction consumed the event during
+        // dispatch — an overlay taking Escape, a drag cancel, a focused
+        // widget. Gates the app-level Escape fallbacks below so closing a
+        // sheet (or cancelling a drag) can't also trigger them.
+        let mut tree_consumed = false;
 
         if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
-            renderer.dispatch_event(tree, &event);
+            tree_consumed = renderer.dispatch_event(tree, &event);
 
             // Update overlay hover tracking for tooltips
             if matches!(event, WindowEvent::CursorMoved { .. }) {
@@ -1548,11 +1520,14 @@ impl winit::application::ApplicationHandler for RunnerState {
                         self.profiler_panel.toggle();
                         return;
                     }
-                    // An overlay just consumed this Escape during dispatch (it
-                    // closed itself or swallowed the key). Don't also run app
-                    // shortcuts — closing a sheet/modal must not trigger a
-                    // global Escape-to-quit/back.
-                    if escape_targets_overlay {
+                    // The tree just consumed this Escape during dispatch (an
+                    // overlay closed itself or swallowed the key, a drag was
+                    // cancelled, a focused widget took it). Don't also run app
+                    // shortcuts or system back — closing a sheet/modal must
+                    // not trigger a global Escape-to-quit/back. Deliberately
+                    // Escape-scoped: for other keys, global shortcuts keep
+                    // firing even when a widget handled the key.
+                    if key == Key::Escape && tree_consumed {
                         return;
                     }
 
@@ -1586,6 +1561,32 @@ impl winit::application::ApplicationHandler for RunnerState {
                             return;
                         }
                     }
+
+                    // Automatic system back: an Escape nothing else wanted —
+                    // no overlay, no drag, no focused widget, no app shortcut
+                    // — pops the most local back scope (a NavigationStack's
+                    // registered handler). The overlay tier of dispatch_back
+                    // is vacuous here: an open blocking overlay would have
+                    // consumed the key during dispatch above. Apps opt into
+                    // Escape-to-quit with a shortcut, which ran first.
+                    if key == Key::Escape {
+                        if let Some(tree) = &mut self.view_tree {
+                            crate::back::dispatch_back(tree);
+                        }
+                    }
+                }
+            }
+
+            // The mouse back button (thumb button) is a discrete system-back
+            // source: full dispatch — topmost open overlay first, then the
+            // innermost registered back scope.
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: winit::event::MouseButton::Back,
+                ..
+            } => {
+                if let Some(tree) = &mut self.view_tree {
+                    crate::back::dispatch_back(tree);
                 }
             }
 

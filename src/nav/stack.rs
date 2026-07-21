@@ -270,8 +270,14 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
     }
 
     /// Wraps a screen in its per-entry [`component`] (so widget keys are scoped
-    /// to the entry and interaction state survives rebuilds) and tags it as the
-    /// focus + announcement target.
+    /// to the entry and interaction state survives rebuilds), tags it as the
+    /// focus + announcement target, and registers it as a back-request scope.
+    ///
+    /// Everything is attached *inside* the component closure: a subtree patch
+    /// (an in-screen signal update re-running just this component) replaces
+    /// the screen's root view with the closure's output, so anything attached
+    /// outside would be lost on the first patch — the a11y role and label
+    /// with it, and back would silently stop reaching this stack.
     fn build_screen(
         &self,
         destination: &Rc<dyn Fn(&R, &EntryScope) -> View>,
@@ -281,13 +287,35 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
         let scope = self.path.scope_for(entry.id);
         let route = entry.route.clone();
         let destination = destination.clone();
-        let mut screen = component(entry_key(entry.id), move || destination(&route, &scope))
-            .role(Role::Navigation)
-            .focusable(true);
-        if !label.is_empty() {
-            screen = screen.label(label.to_string());
-        }
-        screen
+        let label = label.to_string();
+        let path = self.path.clone();
+        component(entry_key(entry.id), move || {
+            // A platform back request pops this stack — through the guard
+            // (system_back), never a raw pop, so block_pop / on_pop_blocked
+            // keep working. A blocked attempt still consumed the request:
+            // the guard's owner is now showing its "discard?" UI. At the
+            // root there is nothing to pop; decline so an enclosing scope
+            // (an outer stack) can take the request.
+            let back = crate::back::BackHandlerRegistration::new({
+                let path = path.clone();
+                move || {
+                    if path.can_pop() {
+                        path.system_back();
+                        true
+                    } else {
+                        false
+                    }
+                }
+            });
+            let mut screen = destination(&route, &scope)
+                .role(Role::Navigation)
+                .focusable(true)
+                .user_data(back);
+            if !label.is_empty() {
+                screen = screen.label(label.clone());
+            }
+            screen
+        })
     }
 
     /// Detects a top-entry change; on a change, commits it immediately

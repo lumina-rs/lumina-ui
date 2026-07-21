@@ -98,6 +98,9 @@ pub mod component;
 pub use component::{component, process_partial_updates, sync_components};
 
 // Navigation runtime (route stack + per-entry state)
+pub mod back;
+pub use back::{BackHandlerRegistration, dispatch_back};
+
 pub mod nav;
 pub use nav::{
     EntryScope, NavEntry, NavPath, NavTransition, NavTransitionSpec, NavigationStack, PopAttempt,

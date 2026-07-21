@@ -166,14 +166,17 @@ list_detail(&selection, list_pane, |selected| detail_for(selected))
 - **Selection binding:** `&Signal<Option<Id>>` (aligns with `SelectionState`
   and the list widgets), or the uncontrolled initial-value form.
 
-> **External dependency — mobile back, honestly.** Two gaps live in the
-> navigation runtime, not this plan (per `NAVIGATION_PLAN.md`): the OS back
-> button is not auto-hooked yet — the app wires the platform back to
-> `NavPath::system_back()` (the API exists); and the interactive
-> finger-tracking **swipe-back gesture is deferred** to lumina's
-> `ScreenTransition` Phase 4. So ListDetail on mobile gets button/system
-> back with an animated slide today, and edge-swipe-back when the engine
-> primitive lands. Named here rather than worked around.
+> **External dependency — mobile back, honestly.** The navigation runtime
+> now has a central back dispatcher (`src/back.rs`, per
+> `NAVIGATION_PLAN.md`): desktop back sources (Escape, mouse back) reach
+> overlays and `NavPath::system_back()` automatically, and ListDetail's
+> compact detail pane can register its own tree-resident
+> `BackHandlerRegistration` — its position in the tree gives it correct
+> precedence (inside the screen, so it closes before the stack pops) with
+> zero per-app wiring. Still external: the browser and Android back
+> *emitters* into that dispatcher, and the interactive finger-tracking
+> **swipe-back gesture**, deferred to lumina's `ScreenTransition` Phase 4.
+> Named here rather than worked around.
 
 ---
 
@@ -197,6 +200,12 @@ reusing `split_view` makes the richer version cheap.
 pushes the detail as a real screen with slide + working system back.
 *Rejected:* the self-contained "clear selection = back" swap — it has no mobile
 back affordance (the OS back button does nothing) and is a desktop-only story.
+*Revisit before Phase 3 (ListDetail):* the back dispatcher removes the
+rejection's premise — a self-contained swap can now register a
+`BackHandlerRegistration` and the OS back button clears the selection with
+correct precedence, no ambient nav stack required. That would also dissolve
+Decision 3b's lazy-nav requirement. Weigh push-with-transition against the
+now-viable self-contained swap when ListDetail is built.
 
 **Decision 3b — nav dependency: required lazily.** ListDetail uses the
 ambient `NavigationStack` for its Compact push only; Expanded/Regular is a pure
@@ -278,6 +287,7 @@ the engine auto-hook lands.
 `docs/completed/` when done.
 
 ### External dependencies (tracked, not built here)
-- OS back-button auto-hook and interactive swipe-back — navigation runtime /
-  lumina `ScreenTransition` Phase 4. ListDetail's mobile back improves for
-  free when they land.
+- Browser and Android back emitters (the desktop back dispatcher exists —
+  ListDetail registers a `BackHandlerRegistration` and both platforms light
+  up when their emitters land) and interactive swipe-back — navigation
+  runtime / lumina `ScreenTransition` Phase 4.

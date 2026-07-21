@@ -17,7 +17,9 @@
 //! cargo run --example navigation_demo --features overlays
 //! ```
 //!
-//! Cmd/Ctrl+D toggles light/dark. Escape acts as system back (or quits at the root).
+//! Cmd/Ctrl+D toggles light/dark. Escape and the mouse back button act as
+//! system back automatically — no wiring in this file: overlays close first,
+//! then the stack pops through the guard.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -85,20 +87,10 @@ fn main() {
                 move || dark.update(|d| *d = !*d)
             },
         )
-        .global_shortcut(Shortcut::key_only(Key::Escape), "Back / Quit", {
-            let app = app.clone();
-            move || {
-                // Open overlays (sheet / drawer / modal) close themselves on
-                // Escape — the runtime handles that before this shortcut runs, so
-                // it only deals with navigation: back if there's history (which
-                // the pop guard may intercept → discard modal), else quit.
-                if app.nav.can_pop() {
-                    app.nav.system_back();
-                } else {
-                    std::process::exit(0);
-                }
-            }
-        })
+        // No Escape wiring: system back is automatic. Escape (or the mouse
+        // back button) closes an open sheet / drawer / modal first, then pops
+        // the stack through the pop guard — the runner's back dispatcher
+        // routes it to the NavigationStack's registered handler.
         .build({
             let app = app.clone();
             move |_cx| {

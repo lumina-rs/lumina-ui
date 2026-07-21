@@ -392,9 +392,16 @@ is the app's (or the builder's) design decision, and lumina-ui has no opinion
 about title bars. Instead it exposes the mechanism:
 
 - A `back()` helper on `NavPath` (`pop`) the app wires to its own button.
-- `system_back()` for hardware/system back: the app wires Escape (desktop) or the
-  platform back gesture to it, and it pops through the guard when `can_pop()`.
-  (No engine auto-back hook yet — "automatic" system-back is app-wired today.)
+- `system_back()` for hardware/system back, popping through the guard when
+  `can_pop()`. On desktop this is **automatic**: the runner routes Escape and
+  the mouse back button through the central back dispatcher (`dispatch_back`,
+  `src/back.rs`) — topmost open overlay first, then registered back scopes
+  innermost-first. `NavigationStack` registers its scope as a tree-resident
+  `BackHandlerRegistration`, so back reaches the stack with zero app wiring
+  and an app Escape shortcut still wins (it runs before the dispatcher).
+  Browser back (popstate ↔ history sync) and the Android hardware back
+  callback are the remaining platform entry points; each lands as a small
+  emitter that calls the same dispatcher.
 - The **interactive back gesture** (edge-swipe that tracks the finger) drives the
   same `ScreenTransition` spring directly — shared plumbing with the Presentation
   swipe-to-dismiss (lumina `SCREEN_TRANSITION_PLAN.md`, Phase 4).
@@ -568,7 +575,7 @@ nuance · ⬜ deliberate non-goal.
 | Back-stack screen state retained on return | UIKit, SwiftUI, Jetpack, Flutter, RN | ✅ per-entry state scope |
 | State restoration (process death) | SwiftUI, Jetpack, go_router | 🟡 `signal()` / `routes()` expose the stack; route + per-entry-state serialization is app/builder |
 | Navigation guard (confirm / block leave) | RN, RR/TanStack, Flutter, Angular | ✅ `block_pop` + `on_pop_blocked`, all sources |
-| System / hardware back | Android, SwiftUI, Flutter | 🟡 `system_back()` through the guard; app wires the key (no engine auto-back hook yet) |
+| System / hardware back | Android, SwiftUI, Flutter | 🟢 auto on desktop: Escape / mouse back → back dispatcher → overlay dismiss, then `system_back()` through the guard; browser & Android emitters pending |
 | Built-in slide / fade transitions | All | ✅ `SlidePush` / `Fade` animate via `ScreenTransition`; instant under reduced motion |
 | Fully custom transitions | UIKit, Flutter | ✅ `NavTransition::Custom` → `ScreenTransitionStyle::Custom` |
 | Interactive swipe-back gesture | UIKit, RN, Flutter, SwiftUI | 🟡 `ScreenTransition` Phase 4 (shared gesture→spring primitive) |
