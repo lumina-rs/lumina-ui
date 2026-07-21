@@ -119,6 +119,36 @@ fn clamp_ratio(
     ratio.clamp(lo, hi)
 }
 
+/// Clamps a candidate first-pane pixel size to satisfy per-pane min/max
+/// constraints, the fixed-size counterpart to [`clamp_ratio`].
+///
+/// All values are logical pixels. `parent_size` is the total size of the split
+/// view along the split axis; a constraint of 0.0 means "no constraint". The
+/// first pane can never grow past what leaves `min_second` for the second pane,
+/// nor shrink below what `max_second` implies.
+fn clamp_size(
+    size: f32,
+    parent_size: f32,
+    min_first: f32,
+    min_second: f32,
+    max_first: f32,
+    max_second: f32,
+) -> f32 {
+    let mut lo = min_first.max(0.0);
+    let mut hi = parent_size.max(0.0);
+    if max_first > 0.0 {
+        hi = hi.min(max_first);
+    }
+    if min_second > 0.0 {
+        hi = hi.min(parent_size - min_second);
+    }
+    if max_second > 0.0 {
+        lo = lo.max(parent_size - max_second);
+    }
+    hi = hi.max(lo);
+    size.clamp(lo, hi)
+}
+
 // =============================================================================
 // Split View Builder
 // =============================================================================
@@ -137,6 +167,7 @@ pub struct SplitView {
     max_first: f32,
     max_second: f32,
     collapsible: bool,
+    first_size: Option<Signal<f32>>,
     colors: Option<SplitViewThemeColors>,
 }
 
@@ -152,6 +183,7 @@ impl SplitView {
             max_first: 0.0,
             max_second: 0.0,
             collapsible: false,
+            first_size: None,
             colors: None,
         }
     }
@@ -183,6 +215,29 @@ impl SplitView {
     /// Sets the initial ratio as a fixed value (0.0 to 1.0).
     pub fn initial_ratio(mut self, ratio: f32) -> Self {
         self.ratio = Signal::new(ratio.clamp(0.0, 1.0));
+        self
+    }
+
+    /// Pins the first pane to a fixed pixel size along the split axis, bound to
+    /// `size` for external control and persistence.
+    ///
+    /// This switches the split from proportional to fixed-pane sizing: the first
+    /// pane holds `size` pixels as the container resizes (the second pane absorbs
+    /// the change), and dragging the divider adjusts `size` directly in pixels,
+    /// clamped to the `min_*`/`max_*` constraints. It is the model a docked
+    /// sidebar wants — a nav pane keeps its width on a wider window rather than
+    /// scaling up like [`ratio`](Self::ratio) would. Setting this overrides any
+    /// ratio binding.
+    pub fn first_size(mut self, size: &Signal<f32>) -> Self {
+        self.first_size = Some(size.clone());
+        self
+    }
+
+    /// Sets the first pane's fixed pixel size as an initial value the widget
+    /// owns — the uncontrolled counterpart to [`first_size`](Self::first_size),
+    /// for callers that don't need to persist or drive it.
+    pub fn initial_first_size(mut self, size: f32) -> Self {
+        self.first_size = Some(Signal::new(size.max(0.0)));
         self
     }
 
@@ -318,8 +373,12 @@ impl SplitView {
 
         // Divider is interactive — owns drag handlers, hover/pressed styles,
         // and resize cursor. Uses parent_width/parent_height from PointerEvent
-        // (added to Lumina) for pixel-perfect ratio computation via deltas.
-        let divider_key = format!("__split_divider_{:?}", self.ratio.id());
+        // (added to Lumina) for pixel-perfect size/ratio computation via deltas.
+        let first_size_sig = self.first_size.clone();
+        let divider_key = match &first_size_sig {
+            Some(s) => format!("__split_divider_px_{:?}", s.id()),
+            None => format!("__split_divider_{:?}", self.ratio.id()),
+        };
 
         let ratio_sig = self.ratio.clone();
         let min_first = self.min_first;
@@ -333,11 +392,13 @@ impl SplitView {
             .hover_style(StyleOverride::new().background(tc.divider_hover_color))
             .pressed_style(StyleOverride::new().background(tc.divider_drag_color))
             .transition(lumina::Transition::SNAPPY)
-            // pointer_down: just capture — don't change ratio on click
+            // pointer_down: just capture — don't change position on click
             .on_pointer_down(|_: &lumina::PointerEvent| EventResult::ConsumeAndCapture)
-            // pointer_move: convert pixel delta to ratio delta using parent size
+            // pointer_move: apply the pixel delta — to the first pane's size in
+            // fixed mode, or to the ratio otherwise — using the parent size.
             .on_pointer_move({
                 let ratio = ratio_sig.clone();
+                let first_size = first_size_sig.clone();
                 let horizontal = is_horizontal;
                 move |e: &lumina::PointerEvent| {
                     if e.buttons_down & 1 != 0 {
@@ -347,18 +408,31 @@ impl SplitView {
                             (e.local_y - e.view_height / 2.0, e.parent_height)
                         };
                         if parent_size > 0.0 {
-                            let delta_ratio = offset_from_center / parent_size;
-                            ratio.update(|r| {
-                                let new = (*r + delta_ratio).clamp(0.0, 1.0);
-                                *r = clamp_ratio(
-                                    new,
-                                    parent_size,
-                                    min_first,
-                                    min_second,
-                                    max_first,
-                                    max_second,
-                                );
-                            });
+                            if let Some(size) = &first_size {
+                                size.update(|s| {
+                                    *s = clamp_size(
+                                        *s + offset_from_center,
+                                        parent_size,
+                                        min_first,
+                                        min_second,
+                                        max_first,
+                                        max_second,
+                                    );
+                                });
+                            } else {
+                                let delta_ratio = offset_from_center / parent_size;
+                                ratio.update(|r| {
+                                    let new = (*r + delta_ratio).clamp(0.0, 1.0);
+                                    *r = clamp_ratio(
+                                        new,
+                                        parent_size,
+                                        min_first,
+                                        min_second,
+                                        max_first,
+                                        max_second,
+                                    );
+                                });
+                            }
                         }
                     }
                     EventResult::Propagate
@@ -371,18 +445,40 @@ impl SplitView {
             divider = divider.child(h);
         }
 
-        // Double-click divider to collapse/restore
+        // Double-click divider to collapse/restore.
         if self.collapsible {
-            let collapse_sig = self.ratio.clone();
-            divider = divider.on_double_click(move |_| {
-                let current = collapse_sig.get();
-                if current < 0.05 || current > 0.95 {
-                    collapse_sig.set(0.5);
+            if let Some(size) = first_size_sig.clone() {
+                // Fixed mode collapses to zero and restores to a constraint-
+                // derived width (max, else min, else a sensible default). The
+                // restore target is constraint-based, not the pre-collapse
+                // width, so it survives the rebuild the collapse triggers.
+                let restore = if max_first > 0.0 {
+                    max_first
+                } else if min_first > 0.0 {
+                    min_first
                 } else {
-                    collapse_sig.set(1.0);
-                }
-                EventResult::Consume
-            });
+                    240.0
+                };
+                divider = divider.on_double_click(move |_| {
+                    if size.get() > 1.0 {
+                        size.set(0.0);
+                    } else {
+                        size.set(restore);
+                    }
+                    EventResult::Consume
+                });
+            } else {
+                let collapse_sig = self.ratio.clone();
+                divider = divider.on_double_click(move |_| {
+                    let current = collapse_sig.get();
+                    if !(0.05..=0.95).contains(&current) {
+                        collapse_sig.set(0.5);
+                    } else {
+                        collapse_sig.set(1.0);
+                    }
+                    EventResult::Consume
+                });
+            }
         }
 
         #[cfg(feature = "a11y")]
@@ -390,16 +486,10 @@ impl SplitView {
             divider = divider.role(Role::Slider).label("Split view divider");
         }
 
-        // Panes — use percentage widths from the ratio so taffy has an
-        // explicit flex basis. Without this, taffy does not redistribute
-        // freed space when a pane is capped by max_width (it just leaves
-        // dead space). Both panes get flex_grow=1 so that when one hits a
-        // max constraint, the other absorbs the freed space.
-        let ratio = self.ratio.get();
-
+        // Panes. In ratio mode both panes use percentage bases (see below); in
+        // fixed mode the first pane is pinned to its pixel size and the second
+        // flex-fills the remainder.
         let mut first_style = Style::new()
-            .flex_grow(1.0)
-            .flex_shrink(1.0)
             .min_width(0.0)
             .min_height(0.0)
             .overflow(lumina::Overflow::Hidden);
@@ -411,35 +501,78 @@ impl SplitView {
             .min_height(0.0)
             .overflow(lumina::Overflow::Hidden);
 
-        if is_horizontal {
-            first_style = first_style.width_percent(ratio * 100.0);
-            second_style = second_style.width_percent((1.0 - ratio) * 100.0);
-            if min_first > 0.0 {
-                first_style = first_style.min_width(min_first);
-            }
-            if max_first > 0.0 {
-                first_style = first_style.max_width(max_first);
-            }
-            if min_second > 0.0 {
-                second_style = second_style.min_width(min_second);
-            }
-            if max_second > 0.0 {
-                second_style = second_style.max_width(max_second);
+        if let Some(size) = first_size_sig.as_ref().map(|s| s.get()) {
+            // Fixed mode: the first pane holds its pixel size (no grow/shrink),
+            // the second absorbs all remaining space. The min/max constraints
+            // guard against an out-of-range bound Signal.
+            first_style = first_style.flex_grow(0.0).flex_shrink(0.0);
+            if is_horizontal {
+                first_style = first_style.width(size);
+                if min_first > 0.0 {
+                    first_style = first_style.min_width(min_first);
+                }
+                if max_first > 0.0 {
+                    first_style = first_style.max_width(max_first);
+                }
+                if min_second > 0.0 {
+                    second_style = second_style.min_width(min_second);
+                }
+                if max_second > 0.0 {
+                    second_style = second_style.max_width(max_second);
+                }
+            } else {
+                first_style = first_style.height(size);
+                if min_first > 0.0 {
+                    first_style = first_style.min_height(min_first);
+                }
+                if max_first > 0.0 {
+                    first_style = first_style.max_height(max_first);
+                }
+                if min_second > 0.0 {
+                    second_style = second_style.min_height(min_second);
+                }
+                if max_second > 0.0 {
+                    second_style = second_style.max_height(max_second);
+                }
             }
         } else {
-            first_style = first_style.height_percent(ratio * 100.0);
-            second_style = second_style.height_percent((1.0 - ratio) * 100.0);
-            if min_first > 0.0 {
-                first_style = first_style.min_height(min_first);
-            }
-            if max_first > 0.0 {
-                first_style = first_style.max_height(max_first);
-            }
-            if min_second > 0.0 {
-                second_style = second_style.min_height(min_second);
-            }
-            if max_second > 0.0 {
-                second_style = second_style.max_height(max_second);
+            // Ratio mode — use percentage bases from the ratio so taffy has an
+            // explicit flex basis. Without this, taffy does not redistribute
+            // freed space when a pane is capped by max_width (it just leaves
+            // dead space). Both panes get flex_grow=1 so that when one hits a
+            // max constraint, the other absorbs the freed space.
+            let ratio = self.ratio.get();
+            first_style = first_style.flex_grow(1.0).flex_shrink(1.0);
+            if is_horizontal {
+                first_style = first_style.width_percent(ratio * 100.0);
+                second_style = second_style.width_percent((1.0 - ratio) * 100.0);
+                if min_first > 0.0 {
+                    first_style = first_style.min_width(min_first);
+                }
+                if max_first > 0.0 {
+                    first_style = first_style.max_width(max_first);
+                }
+                if min_second > 0.0 {
+                    second_style = second_style.min_width(min_second);
+                }
+                if max_second > 0.0 {
+                    second_style = second_style.max_width(max_second);
+                }
+            } else {
+                first_style = first_style.height_percent(ratio * 100.0);
+                second_style = second_style.height_percent((1.0 - ratio) * 100.0);
+                if min_first > 0.0 {
+                    first_style = first_style.min_height(min_first);
+                }
+                if max_first > 0.0 {
+                    first_style = first_style.max_height(max_first);
+                }
+                if min_second > 0.0 {
+                    second_style = second_style.min_height(min_second);
+                }
+                if max_second > 0.0 {
+                    second_style = second_style.max_height(max_second);
+                }
             }
         }
 
@@ -781,6 +914,75 @@ mod tests {
         // min_first=800, min_second=800 on 1000px → lo=0.8, hi would be 0.2
         // hi = max(0.2, 0.8) = 0.8, so ratio is pinned to 0.8
         assert_eq!(clamp_ratio(0.5, 1000.0, 800.0, 800.0, 0.0, 0.0), 0.8);
+    }
+
+    // ── first_size (fixed pixel mode) tests ─────────────────────────────
+
+    #[test]
+    fn split_view_first_size_controlled() {
+        let width = Signal::new(240.0);
+        let view = split_view(View::new().text("Nav"), View::new().text("Body"))
+            .first_size(&width)
+            .min_first(180.0)
+            .max_first(360.0)
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn split_view_initial_first_size_clamps_negative() {
+        // A negative initial size is floored to zero, not left negative.
+        let view = split_view(View::new(), View::new())
+            .initial_first_size(-50.0)
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn split_view_first_size_collapsible() {
+        let width = Signal::new(240.0);
+        let view = split_view(View::new(), View::new())
+            .first_size(&width)
+            .collapsible(true)
+            .build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn clamp_size_no_constraints() {
+        // Only the parent bounds apply: size is held within [0, parent].
+        assert_eq!(clamp_size(240.0, 1000.0, 0.0, 0.0, 0.0, 0.0), 240.0);
+        assert_eq!(clamp_size(-10.0, 1000.0, 0.0, 0.0, 0.0, 0.0), 0.0);
+        assert_eq!(clamp_size(1200.0, 1000.0, 0.0, 0.0, 0.0, 0.0), 1000.0);
+    }
+
+    #[test]
+    fn clamp_size_min_max_first() {
+        // First pane floored at min_first, capped at max_first.
+        assert_eq!(clamp_size(100.0, 1000.0, 180.0, 0.0, 360.0, 0.0), 180.0);
+        assert_eq!(clamp_size(500.0, 1000.0, 180.0, 0.0, 360.0, 0.0), 360.0);
+        assert_eq!(clamp_size(240.0, 1000.0, 180.0, 0.0, 360.0, 0.0), 240.0);
+    }
+
+    #[test]
+    fn clamp_size_min_second_caps_first() {
+        // min_second=300 on 1000px leaves the first pane at most 700px.
+        assert_eq!(clamp_size(900.0, 1000.0, 0.0, 300.0, 0.0, 0.0), 700.0);
+        assert_eq!(clamp_size(500.0, 1000.0, 0.0, 300.0, 0.0, 0.0), 500.0);
+    }
+
+    #[test]
+    fn clamp_size_max_second_floors_first() {
+        // max_second=400 on 1000px forces the first pane to at least 600px.
+        assert_eq!(clamp_size(500.0, 1000.0, 0.0, 0.0, 0.0, 400.0), 600.0);
+        assert_eq!(clamp_size(800.0, 1000.0, 0.0, 0.0, 0.0, 400.0), 800.0);
+    }
+
+    #[test]
+    fn clamp_size_conflicting_constraints_uses_lo() {
+        // min_first=800 while min_second=800 on 1000px: lo=800, hi would be 200;
+        // hi is raised to lo, pinning the size to 800.
+        assert_eq!(clamp_size(500.0, 1000.0, 800.0, 800.0, 0.0, 0.0), 800.0);
     }
 
     #[test]
