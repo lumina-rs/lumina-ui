@@ -429,6 +429,39 @@ pub fn layout_sidebar_compact() -> View {
     sidebar_scene(420.0, 640.0, false)
 }
 
+/// Builds a list-detail scene at a fixed viewport width and selection, then
+/// restores the ambient viewport (same thread-local hygiene as
+/// [`sidebar_scene`]).
+fn list_detail_scene(width: f32, height: f32, selected: Option<u64>) -> View {
+    lumina_ui::viewport().set(lumina_ui::Viewport { width, height });
+    let selection = Signal::new(selected);
+    let placeholder = View::new().with_style(|s| {
+        s.width_percent(100.0)
+            .height_percent(100.0)
+            .background(Color::srgb(0.10, 0.10, 0.12))
+    });
+    let view = lumina_ui::list_detail(&selection, sidebar_nav(), |_| sidebar_main())
+        .placeholder(placeholder)
+        .build();
+    lumina_ui::viewport().set(lumina_ui::Viewport::FALLBACK);
+    view
+}
+
+/// ListDetail wide (Regular): the list pane beside the selected item's detail.
+pub fn layout_list_detail_wide() -> View {
+    list_detail_scene(900.0, 420.0, Some(2))
+}
+
+/// ListDetail Compact with nothing selected: the list fills the screen.
+pub fn layout_list_detail_compact_list() -> View {
+    list_detail_scene(420.0, 640.0, None)
+}
+
+/// ListDetail Compact with a selection: the detail has drilled in over the list.
+pub fn layout_list_detail_compact_detail() -> View {
+    list_detail_scene(420.0, 640.0, Some(2))
+}
+
 /// Combined layout: form-like structure.
 pub fn layout_form() -> View {
     vstack([

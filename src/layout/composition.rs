@@ -6,13 +6,15 @@
 
 use std::rc::Rc;
 
-use lumina::{AlignItems, FlexDirection, GridTrack, Signal, Style, View};
+use lumina::{
+    AlignItems, ChildAnimation, Edge, FlexDirection, GridTrack, Signal, Style, Transition, View,
+};
 
 use super::{hstack, label, section, vstack};
 use crate::theme::ThemeContext;
 use crate::{
-    DrawerEdge, IconSource, PresentExt, SizeClass, WidgetIcons, icon_button, safe_area_insets,
-    split_view, width_class,
+    BackHandlerRegistration, DrawerEdge, IconSource, PresentExt, SizeClass, WidgetIcons,
+    icon_button, safe_area_insets, split_view, width_class,
 };
 
 /// Default content cap — a readable measure that keeps body content from
@@ -478,6 +480,172 @@ fn sidebar_icon_source() -> IconSource {
     }
 }
 
+// =============================================================================
+// ListDetail
+// =============================================================================
+
+/// A list (or tree) bound to a detail view by a single-selection `Signal`, laid
+/// out **side-by-side when the viewport is wide and as a push/pop drill-down
+/// when it is [`Compact`](SizeClass::Compact)** — the mail-app / file-browser
+/// pattern, responsive with no per-app wiring.
+///
+/// - **Regular / Expanded:** a drag-resizable [`split_view`](crate::split_view)
+///   with the list in a fixed-width pane and the selected item's detail filling
+///   the rest (a [`placeholder`](ListDetail::placeholder) shows when nothing is
+///   selected).
+/// - **Compact:** the list fills the screen; selecting an item slides the detail
+///   in over it, and back slides the list back. Back is wired through the
+///   central [back dispatcher](crate::dispatch_back): the detail registers a
+///   [`BackHandlerRegistration`], so the platform back gesture / Escape / an
+///   overlay-aware app back all return to the list, sequenced correctly against
+///   any open overlays — no per-app wiring, and the OS back button is
+///   meaningful.
+///
+/// The `selection` `Signal` is the single source of truth across both form
+/// factors: the caller's list pane writes it on click (bind it to
+/// [`list_view`](crate::list_view)'s selection or your own handler), and
+/// clearing it (or a back request at Compact) returns to the list.
+///
+/// # Example
+///
+/// ```ignore
+/// let selection = Signal::new(None::<u64>);
+/// let list = list_view(&items, render_row).selection(selection_state).build();
+///
+/// list_detail(&selection, list, |id| message_detail(id))
+///     .placeholder(empty_hint("Select a message"))
+///     .build()
+/// ```
+pub struct ListDetail {
+    selection: Signal<Option<u64>>,
+    list: View,
+    detail: Rc<dyn Fn(u64) -> View>,
+    placeholder: View,
+    width: Signal<f32>,
+    min_width: f32,
+    max_width: f32,
+}
+
+/// Assembles a [`ListDetail`] from a `selection` `Signal`, the `list` pane, and
+/// a `detail` builder that renders the selected item's id.
+///
+/// `selection` is caller-owned by nature — the list pane writes it, so there is
+/// no uncontrolled form. `list` is built once; `detail` is called with the
+/// selected id and may run again as the selection changes.
+pub fn list_detail(
+    selection: &Signal<Option<u64>>,
+    list: impl Into<View>,
+    detail: impl Fn(u64) -> View + 'static,
+) -> ListDetail {
+    ListDetail {
+        selection: selection.clone(),
+        list: list.into(),
+        detail: Rc::new(detail),
+        placeholder: View::new(),
+        width: Signal::new(DEFAULT_SIDEBAR_WIDTH),
+        min_width: DEFAULT_MIN_SIDEBAR_WIDTH,
+        max_width: DEFAULT_MAX_SIDEBAR_WIDTH,
+    }
+}
+
+impl ListDetail {
+    /// Sets the view shown in the detail pane when nothing is selected (wide
+    /// layouts only — Compact simply shows the list). Default: an empty pane.
+    pub fn placeholder(mut self, placeholder: impl Into<View>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    /// Binds the wide-layout list pane's pixel width to a caller `Signal` —
+    /// drag-resizable and persistable, as in [`SidebarLayout`]. Default: 260.
+    pub fn list_width(mut self, width: &Signal<f32>) -> Self {
+        self.width = width.clone();
+        self
+    }
+
+    /// Sets the wide-layout list pane's initial pixel width (the uncontrolled
+    /// counterpart to [`list_width`](Self::list_width)).
+    pub fn initial_list_width(mut self, width: f32) -> Self {
+        self.width = Signal::new(width.max(0.0));
+        self
+    }
+
+    /// Sets the list pane's minimum drag width. Default: 200.
+    pub fn min_width(mut self, min: f32) -> Self {
+        self.min_width = min;
+        self
+    }
+
+    /// Sets the list pane's maximum drag width. Default: 400.
+    pub fn max_width(mut self, max: f32) -> Self {
+        self.max_width = max;
+        self
+    }
+
+    /// Builds the layout as a [`View`]. Reads [`width_class()`], so the build
+    /// re-runs when the viewport crosses a breakpoint, swapping the side-by-side
+    /// split for the push/pop drill-down.
+    pub fn build(self) -> View {
+        if width_class() == SizeClass::Compact {
+            self.build_compact()
+        } else {
+            self.build_wide()
+        }
+    }
+
+    /// Regular / Expanded: list pane beside the selected item's detail.
+    fn build_wide(self) -> View {
+        let detail = match self.selection.get() {
+            Some(id) => (self.detail)(id),
+            None => self.placeholder,
+        };
+        split_view(fill(self.list), fill(detail))
+            .first_size(&self.width)
+            .min_first(self.min_width)
+            .max_first(self.max_width)
+            .build()
+    }
+
+    /// Compact: the list fills the screen; a selection slides its detail in over
+    /// it, and a back request slides back to the list.
+    fn build_compact(self) -> View {
+        let child = match self.selection.get() {
+            Some(id) => {
+                // The detail owns a back-request scope: a platform back / Escape
+                // clears the selection (returning to the list) and consumes the
+                // request; with nothing selected it declines so an enclosing
+                // scope can take it.
+                let selection = self.selection.clone();
+                let back = BackHandlerRegistration::new(move || {
+                    if selection.get().is_some() {
+                        selection.set(None);
+                        true
+                    } else {
+                        false
+                    }
+                });
+                fill((self.detail)(id)).key("ld-detail").user_data(back)
+            }
+            None => fill(self.list).key("ld-list"),
+        };
+
+        // `animate_children` reconciles the single keyed child across the swap:
+        // the outgoing pane slides out and the incoming one slides in, the
+        // drill-down feel without a navigation stack.
+        View::new()
+            .key("ld-compact")
+            .style(Style::new().width_percent(100.0).height_percent(100.0))
+            .animate_children(ChildAnimation::slide(Edge::Right, 48.0).spring(Transition::SNAPPY))
+            .child(child)
+    }
+}
+
+impl From<ListDetail> for View {
+    fn from(layout: ListDetail) -> Self {
+        layout.build()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -566,6 +734,92 @@ mod tests {
         // The uncontrolled initial width floors a negative to zero.
         let s2 = sidebar_layout(View::new, View::new()).initial_width(-40.0);
         assert_eq!(s2.width.get(), 0.0);
+    }
+
+    #[test]
+    fn list_detail_defaults_and_setters() {
+        let selection = Signal::new(Some(2u64));
+        let ld = list_detail(&selection, View::new(), |_| View::new());
+        assert_eq!(ld.width.get(), DEFAULT_SIDEBAR_WIDTH);
+        assert_eq!(ld.min_width, DEFAULT_MIN_SIDEBAR_WIDTH);
+        assert_eq!(ld.max_width, DEFAULT_MAX_SIDEBAR_WIDTH);
+        // Bound selection is shared, not copied.
+        selection.set(None);
+        assert_eq!(ld.selection.get(), None);
+
+        let ld = list_detail(&selection, View::new(), |_| View::new()).initial_list_width(-10.0);
+        assert_eq!(ld.width.get(), 0.0, "negative initial width floors to zero");
+    }
+
+    #[test]
+    fn list_detail_builds_across_breakpoints() {
+        use crate::{Viewport, viewport};
+
+        let selection = Signal::new(None::<u64>);
+        let detail_runs = std::rc::Rc::new(std::cell::Cell::new(0));
+        let make = || {
+            let detail_runs = detail_runs.clone();
+            list_detail(&selection, View::new(), move |_| {
+                detail_runs.set(detail_runs.get() + 1);
+                View::new()
+            })
+        };
+
+        // Wide, nothing selected: the split shows the placeholder, no detail built.
+        viewport().set(Viewport {
+            width: 1000.0,
+            height: 800.0,
+        });
+        let _: View = make().build();
+        assert_eq!(detail_runs.get(), 0, "no detail built with no selection");
+
+        // Wide, selected: the detail is built for the split's second pane.
+        selection.set(Some(1));
+        let before = detail_runs.get();
+        let _: View = make().build();
+        assert_eq!(detail_runs.get(), before + 1);
+
+        // Compact, selected: the detail drills in.
+        viewport().set(Viewport {
+            width: 420.0,
+            height: 800.0,
+        });
+        let _: View = make().into();
+
+        viewport().set(Viewport::FALLBACK);
+    }
+
+    #[test]
+    fn list_detail_compact_back_clears_selection() {
+        use crate::{Viewport, dispatch_back, viewport};
+        use lumina::ViewTree;
+
+        viewport().set(Viewport {
+            width: 420.0,
+            height: 800.0,
+        });
+        let selection = Signal::new(Some(3u64));
+        let view = list_detail(&selection, View::new(), |id| {
+            View::new().text(format!("detail {id}"))
+        })
+        .build();
+
+        let mut tree = ViewTree::new(view).expect("tree");
+        // A back request reaches the detail's registered handler: it clears the
+        // selection (drilling back to the list) and consumes the request.
+        assert!(
+            dispatch_back(&mut tree),
+            "back consumed by the detail scope"
+        );
+        assert_eq!(selection.get(), None, "selection cleared");
+        // With nothing selected the handler declines, so back would propagate to
+        // an enclosing scope rather than being silently swallowed.
+        assert!(
+            !dispatch_back(&mut tree),
+            "no selection → handler declines the request"
+        );
+
+        viewport().set(Viewport::FALLBACK);
     }
 
     #[test]
