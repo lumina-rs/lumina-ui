@@ -555,7 +555,7 @@ mod tests {
     fn timer_schedules_and_cancels_on_early_dismiss() {
         // The timer's pending-request count observes schedule + cancel
         // without an engine tick loop.
-        let mut ctx = lumina::InteractionContext::new();
+        let ctx = lumina::InteractionContext::new();
         let handle = ctx.timer_handle();
         let host = ToastHost::with_timer(handle.clone());
 

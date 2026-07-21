@@ -999,7 +999,7 @@ impl NumberInput {
             });
 
             // Pointer up: release capture
-            input_view = input_view.on_pointer_up({ move |_: &PointerEvent| EventResult::Release });
+            input_view = input_view.on_pointer_up(move |_: &PointerEvent| EventResult::Release);
 
             // Scroll-to-step: when enabled, the wheel/trackpad steps the value
             // while the cursor is over the widget. Hit-test routing in Lumina

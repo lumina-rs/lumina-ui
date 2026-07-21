@@ -951,7 +951,7 @@ impl TextInput {
             });
 
             // Pointer up: end drag, release capture
-            input_view = input_view.on_pointer_up({ move |_: &PointerEvent| EventResult::Release });
+            input_view = input_view.on_pointer_up(move |_: &PointerEvent| EventResult::Release);
 
             // Focus/blur tracking
             input_view = input_view.on_focus({

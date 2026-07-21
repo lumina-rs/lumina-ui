@@ -597,7 +597,7 @@ impl TextArea {
             });
 
             // Pointer up: end drag, release capture
-            area_view = area_view.on_pointer_up({ move |_: &PointerEvent| EventResult::Release });
+            area_view = area_view.on_pointer_up(move |_: &PointerEvent| EventResult::Release);
 
             // Focus/blur tracking
             area_view = area_view.on_focus({
