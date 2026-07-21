@@ -34,11 +34,11 @@ No infrastructure exists between "arrange widgets in stacks" and "ship a polishe
 - **`SidebarLayout`** — collapsible sidebar + main content with proper divider, keyboard toggle, width persistence. This is the most common desktop app structure and it requires ~200 lines of careful split-view wiring today.
 - **`FormLayout`** — aligned label-field pairs with consistent spacing, optional multi-column at wider viewports, field grouping with section headers. The `field()` helper exists but doesn't handle alignment or responsive column count.
 - **`CardGrid`** — auto-column-count grid based on available width with consistent gap. CSS grid's `auto-fill, minmax()` equivalent. Currently requires manual column math.
-- **`MasterDetail`** — list/tree on the left, detail view on the right, with selection binding. Mail app / file browser pattern. Combines SidebarLayout + List + content routing.
+- **`ListDetail`** — list/tree on the left, detail view on the right, with selection binding. Mail app / file browser pattern. Combines SidebarLayout + List + content routing.
 
 **Where it lives**: lumina-ui's `layout/` module. These are general-purpose patterns, not builder-specific.
 
-**Plan of record**: `docs/COMPOSITION_WIDGETS_PLAN.md` — scopes the five widgets over the shipped responsive primitives, with the CardGrid/`responsive_grid` redundancy and the SidebarLayout/MasterDetail interaction-model decisions called out.
+**Plan of record**: `docs/COMPOSITION_WIDGETS_PLAN.md` — scopes the five widgets over the shipped responsive primitives, with the CardGrid/`responsive_grid` redundancy and the SidebarLayout/ListDetail interaction-model decisions called out.
 
 ## Gap 2: Typography Scale
 

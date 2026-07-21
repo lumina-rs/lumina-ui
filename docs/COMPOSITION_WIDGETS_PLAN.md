@@ -12,7 +12,7 @@ implemented.
 ## Problem
 
 Every application needs the same handful of page structures — sidebar +
-main content, a max-width centered body, a labelled form, a master/detail
+main content, a max-width centered body, a labelled form, a list-detail
 split. Each is rebuilt from scratch with raw stacks, and most get the same
 things wrong: content stretches edge-to-edge on an ultrawide monitor, spacing
 drifts off the theme scale, forms misalign, and nothing adapts when the window
@@ -50,7 +50,7 @@ Four widgets, in dependency order. (`CardGrid` was considered and cut —
 | `PageContainer` | Max-width, centered, density-padded body wrapper | stacks, `Style::max_width`, `safe_area_insets()` |
 | `FormLayout` | Grid-aligned label/field pairs, responsive columns | CSS Grid `Auto`/`Fr` tracks, `field()`, `width_class()` |
 | `SidebarLayout` | Collapsible + drag-resizable sidebar + main | `split_view()`, `adaptive()`, `width_class()` |
-| `MasterDetail` | List/tree + detail, selection-bound, nav-pushing on mobile | `SidebarLayout` + `list_view` + `NavigationStack` |
+| `ListDetail` | List/tree + detail, selection-bound, nav-pushing on mobile | `SidebarLayout` + `list_view` + `NavigationStack` |
 
 **Where it lives:** a new `src/layout/composition.rs` submodule. `layout/` is
 already a directory module (`layout/mod.rs` is over the 1000-line limit, so
@@ -141,14 +141,14 @@ sidebar_layout(nav_pane, main_content)
   composition widget and not just a bare `split_view`.
 - **Keyboard toggle** flips `collapsed` through a standard shortcut.
 
-### `MasterDetail` — list + detail, selection-bound
+### `ListDetail` — list + detail, selection-bound
 
 The mail-app / file-browser pattern: a list or tree on the left, a detail view
 on the right, bound by a selection `Signal`. Its two form factors share that
 Signal as the single source of truth.
 
 ```rust
-master_detail(&selection, list_pane, |selected| detail_for(selected))
+list_detail(&selection, list_pane, |selected| detail_for(selected))
 ```
 
 - **Expanded/Regular: side-by-side.** A `SidebarLayout` (list = sidebar,
@@ -171,7 +171,7 @@ master_detail(&selection, list_pane, |selected| detail_for(selected))
 > button is not auto-hooked yet — the app wires the platform back to
 > `NavPath::system_back()` (the API exists); and the interactive
 > finger-tracking **swipe-back gesture is deferred** to lumina's
-> `ScreenTransition` Phase 4. So MasterDetail on mobile gets button/system
+> `ScreenTransition` Phase 4. So ListDetail on mobile gets button/system
 > back with an animated slide today, and edge-swipe-back when the engine
 > primitive lands. Named here rather than worked around.
 
@@ -193,12 +193,12 @@ toggle-drawer at Compact. *Rejected:* collapse-only with a fixed width — it
 shipped faster but left the standard desktop drag-resize on the table, and
 reusing `split_view` makes the richer version cheap.
 
-**Decision 3 — MasterDetail on Compact: NavigationStack push.** Selecting
+**Decision 3 — ListDetail on Compact: NavigationStack push.** Selecting
 pushes the detail as a real screen with slide + working system back.
 *Rejected:* the self-contained "clear selection = back" swap — it has no mobile
 back affordance (the OS back button does nothing) and is a desktop-only story.
 
-**Decision 3b — nav dependency: required lazily.** MasterDetail uses the
+**Decision 3b — nav dependency: required lazily.** ListDetail uses the
 ambient `NavigationStack` for its Compact push only; Expanded/Regular is a pure
 split needing no nav. *Rejected:* "nav if present, else swap" — it reintroduces
 the weak swap path and doubles the Compact code.
@@ -228,7 +228,7 @@ established precedent.
 - **No responsive spacing tokens.** Deferred with Gap 4; compositions use the
   existing density-scaled spacing.
 - **No content patterns** (empty states, skeletons) — that's Gap 6, separate.
-- **No navigation-runtime work.** MasterDetail consumes `NavigationStack` as
+- **No navigation-runtime work.** ListDetail consumes `NavigationStack` as
   it stands; the OS-back auto-hook and interactive swipe-back are the nav
   runtime's / lumina engine's to deliver (noted above), not this plan's.
 
@@ -237,14 +237,14 @@ established precedent.
 - **Unit:** each widget is a function of its Signals and the viewport, so
   drive `viewport().set(...)` and the state signals and assert structure — the
   `RESPONSIVE_DESIGN.md` pattern. Assert the responsive pivots: sidebar docked
-  at Regular / drawer at Compact, form one-column vs. two, MasterDetail
+  at Regular / drawer at Compact, form one-column vs. two, ListDetail
   side-by-side at Expanded vs. push at Compact.
 - **Golden images:** one per widget at `Viewport::FALLBACK` (Regular), plus
-  Compact and Expanded goldens for SidebarLayout and MasterDetail where the
+  Compact and Expanded goldens for SidebarLayout and ListDetail where the
   pivot is the whole point.
 - **Live resize:** verify each across breakpoints with
   `scripts/interact_and_capture.sh --resize` (or the devtools `resize` MCP
-  tool), pixel-scanning the pivot as done for `responsive_demo`. MasterDetail
+  tool), pixel-scanning the pivot as done for `responsive_demo`. ListDetail
   on Compact additionally exercises a real nav push/pop.
 
 ## Implementation Plan
@@ -265,7 +265,7 @@ The flagship. `split_view`-backed docked pane with persistent `sidebar_width`
 (controlled or `initial_width`), collapsing to a toggle-drawer at Compact,
 keyboard toggle on `collapsed`. Compact/Regular/Expanded goldens + live resize.
 
-### Phase 4: `MasterDetail`
+### Phase 4: `ListDetail`
 Composes SidebarLayout + `list_view` + selection Signal for Expanded; pushes
 the detail on the ambient `NavigationStack` at Compact (required lazily,
 degrade-not-crash when absent). Verify the desktop split and a real mobile
@@ -279,5 +279,5 @@ the engine auto-hook lands.
 
 ### External dependencies (tracked, not built here)
 - OS back-button auto-hook and interactive swipe-back — navigation runtime /
-  lumina `ScreenTransition` Phase 4. MasterDetail's mobile back improves for
+  lumina `ScreenTransition` Phase 4. ListDetail's mobile back improves for
   free when they land.
