@@ -311,6 +311,21 @@ pub fn layout_responsive_grid() -> View {
         .build()
 }
 
+/// Page container: content caps at a max width narrower than the render
+/// surface and centers, so the darker window background shows in the side
+/// margins on either side of the lighter capped block.
+pub fn layout_page_container() -> View {
+    let block = View::new().with_style(|s| {
+        s.background(Color::srgb(0.27, 0.55, 0.88))
+            .corner_radius(8.0)
+            .height(180.0)
+    });
+    lumina_ui::layout::page(block)
+        .max_width(400.0)
+        .build()
+        .with_style(|s| s.background(Color::srgb(0.10, 0.10, 0.12)))
+}
+
 /// Combined layout: form-like structure.
 pub fn layout_form() -> View {
     vstack([

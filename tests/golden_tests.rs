@@ -523,6 +523,25 @@ fn layout_responsive_grid() {
 }
 
 #[test]
+fn layout_page_container() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(LAYOUT_WIDTH, LAYOUT_HEIGHT))
+        .expect("Failed to create test harness");
+
+    let view = scenes::layout_page_container();
+    let result = harness
+        .render_and_compare("layout_page_container", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'layout_page_container': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
 fn layout_form() {
     let mut harness = pollster::block_on(WidgetTestHarness::new(LAYOUT_WIDTH, WIDGET_HEIGHT))
         .expect("Failed to create test harness");
