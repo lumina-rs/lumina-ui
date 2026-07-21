@@ -1841,6 +1841,11 @@ impl winit::application::ApplicationHandler for RunnerState {
                     f(tree);
                 }
 
+                // Push each fill-mode container's measured height into its
+                // signal, so a virtualized list that fills its parent learns
+                // how tall it actually is and re-renders the right rows.
+                crate::apply_measured_viewports(tree);
+
                 #[cfg(feature = "profiler")]
                 let layout_dur = layout_start.elapsed();
 

@@ -1430,6 +1430,7 @@ where
     scrollbar: Option<Signal<ScrollbarState>>,
     item_height: f32,
     viewport_height: f32,
+    fill: bool,
     colors: Option<ListThemeColors>,
     scrollbar_config: ScrollbarConfig,
     show_scrollbar: bool,
@@ -1454,6 +1455,7 @@ where
             scrollbar: None,
             item_height: DEFAULT_ITEM_HEIGHT,
             viewport_height: DEFAULT_VIEWPORT_HEIGHT,
+            fill: true,
             colors: None,
             scrollbar_config: ScrollbarConfig::light(),
             show_scrollbar: true,
@@ -1572,9 +1574,27 @@ where
         self
     }
 
-    /// Sets viewport height.
+    /// Pins the visible height to a fixed value instead of filling the
+    /// container.
+    ///
+    /// By default a list **fills its parent** and measures its own height after
+    /// layout (see [`fill`](Self::fill)); this opts into a fixed height — for a
+    /// list that should size to a set number of rows rather than stretch.
     pub fn viewport_height(mut self, height: f32) -> Self {
         self.viewport_height = height;
+        self.fill = false;
+        self
+    }
+
+    /// Sets whether the list fills its parent's height (the default) or uses a
+    /// fixed [`viewport_height`](Self::viewport_height).
+    ///
+    /// A filling list needs no magic height number: it stretches to its flex
+    /// parent and learns its real height from layout, virtualizing to match.
+    /// The first frame is seeded from the ambient viewport height, so it renders
+    /// a screenful immediately rather than flashing empty.
+    pub fn fill(mut self, fill: bool) -> Self {
+        self.fill = fill;
         self
     }
 
@@ -1646,6 +1666,25 @@ where
         let selection_state = self.selection.as_ref().map(|s| s.get()).unwrap_or_default();
 
         // Collect item IDs for range selection
+        // In fill mode the visible height comes from layout, one step after this
+        // build. The list keys its viewport and reads the height back through a
+        // registered signal — persisted across rebuilds via the registry so it
+        // never oscillates — seeded from the ambient viewport for the first
+        // frame. A fixed `viewport_height` skips all of this.
+        let viewport_key: Option<String> = if self.fill {
+            let key = crate::widgets::generate_widget_key("list-viewport");
+            let height = crate::measured_viewport_signal(&key).unwrap_or_else(|| {
+                let seed = crate::viewport().get_untracked().height.max(1.0);
+                let signal = Signal::new(seed);
+                crate::register_measured_viewport(&key, &signal);
+                signal
+            });
+            self.viewport_height = height.get().max(1.0);
+            Some(key)
+        } else {
+            None
+        };
+
         let item_ids: Vec<u64> = self.items.iter().map(|i| i.id).collect();
         let item_height = self.item_height;
         let viewport_height = self.viewport_height;
@@ -1727,26 +1766,45 @@ where
             })
             .collect();
 
-        // Inner container - leave room for scrollbar
-        let inner = View::new()
-            .style(
-                Style::new()
-                    .position(Position::Relative)
-                    .left(0.0)
-                    .right(0.0)
-                    .height(viewport_height),
-            )
-            .children(items);
+        // Fill mode fills the flex-sized outer; fixed mode takes the set height.
+        let inner_style = if self.fill {
+            Style::new()
+                .position(Position::Relative)
+                .width_percent(100.0)
+                .height_percent(100.0)
+        } else {
+            Style::new()
+                .position(Position::Relative)
+                .left(0.0)
+                .right(0.0)
+                .height(viewport_height)
+        };
+        let inner = View::new().style(inner_style).children(items);
 
-        // Outer container with scroll handling - leave room for scrollbar
-        let outer_style = Style::new()
-            .position(Position::Absolute)
-            .left(0.0)
-            .right(scrollbar_space)
-            .height(viewport_height)
-            .overflow(Overflow::Hidden);
+        // Fill mode grows to the parent, keyed so the runner can feed its
+        // measured height back; fixed mode is an absolute box of the set height.
+        let outer_style = if self.fill {
+            Style::new()
+                .position(Position::Relative)
+                .flex_grow(1.0)
+                .flex_shrink(1.0)
+                .width_percent(100.0)
+                .min_height(0.0)
+                .padding_edges(0.0, scrollbar_space, 0.0, 0.0)
+                .overflow(Overflow::Hidden)
+        } else {
+            Style::new()
+                .position(Position::Absolute)
+                .left(0.0)
+                .right(scrollbar_space)
+                .height(viewport_height)
+                .overflow(Overflow::Hidden)
+        };
 
         let mut outer = View::new().style(outer_style).child(inner);
+        if let Some(ref key) = viewport_key {
+            outer = outer.key(key.clone());
+        }
 
         // Add scroll handler
         let content_height = self.content_height();
@@ -1912,15 +1970,26 @@ where
                 self.scroll.clone(),
                 self.scrollbar.clone(),
             ) {
-                // Wrap outer and scrollbar in a container with Position::Relative
+                // Wrap outer and scrollbar in a positioned container. In fill
+                // mode it grows to the parent (the keyed `outer` fills it, so
+                // its measured height is still the viewport height); in fixed
+                // mode it takes the set height.
+                let wrapper_style = if self.fill {
+                    Style::new()
+                        .width_percent(100.0)
+                        .flex_grow(1.0)
+                        .flex_shrink(1.0)
+                        .min_height(0.0)
+                        .position(Position::Relative)
+                } else {
+                    Style::new()
+                        .width_percent(100.0)
+                        .height(viewport_height)
+                        .position(Position::Relative)
+                };
                 outer = View::new()
                     .key("list-with-scrollbar")
-                    .style(
-                        Style::new()
-                            .width_percent(100.0)
-                            .height(viewport_height)
-                            .position(Position::Relative),
-                    )
+                    .style(wrapper_style)
                     .children([outer, scrollbar]);
             }
         }
@@ -2029,6 +2098,42 @@ mod tests {
         let items = make_items(100);
         let view = list_view(&items, |data, _| View::new().text(data)).build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn list_view_fills_by_default() {
+        // No viewport_height: the list fills its container. It builds without a
+        // magic height, seeding its visible height from the ambient viewport.
+        let items = make_items(100);
+        let lv = list_view(&items, |data, _| View::new().text(data));
+        assert!(lv.fill, "a fresh list fills its container by default");
+        let _ = lv.build().id();
+    }
+
+    #[test]
+    fn viewport_height_opts_out_of_fill() {
+        let items = make_items(10);
+        let lv = list_view(&items, |data, _| View::new().text(data)).viewport_height(200.0);
+        assert!(!lv.fill, "a fixed viewport_height turns filling off");
+        assert_eq!(lv.viewport_height, 200.0);
+    }
+
+    #[test]
+    fn measured_viewport_registry_round_trips() {
+        // The persistence handle a fill-mode list reuses across rebuilds: a
+        // registered signal is found by key (so the measured height is not
+        // re-seeded), and an unregistered key is absent.
+        let signal = Signal::new(0.0);
+        crate::register_measured_viewport("list-viewport-test", &signal);
+        let found = crate::measured_viewport_signal("list-viewport-test");
+        assert!(found.is_some());
+        found.unwrap().set(321.0);
+        assert_eq!(
+            signal.get(),
+            321.0,
+            "the registry hands back the same signal"
+        );
+        assert!(crate::measured_viewport_signal("list-viewport-absent").is_none());
     }
 
     #[test]

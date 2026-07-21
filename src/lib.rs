@@ -416,6 +416,57 @@ pub fn scroll_container_signal(viewport_key: &str) -> Option<Signal<ScrollState>
     SCROLL_CONTAINERS.with(|cell| cell.borrow().get(viewport_key).cloned())
 }
 
+thread_local! {
+    /// Viewport keys whose laid-out height is pushed into a signal after each
+    /// layout pass — the backing of a fill-to-container virtualized list, which
+    /// needs its measured height to decide which rows to render.
+    static MEASURED_VIEWPORTS: RefCell<HashMap<String, Signal<f32>>> =
+        RefCell::new(HashMap::new());
+}
+
+/// Registers `signal` to receive the laid-out height of the view keyed
+/// `viewport_key`, refreshed by [`apply_measured_viewports`] after every layout.
+///
+/// A widget that fills its container can't know its own height at build time —
+/// layout resolves it one step later. It keys its viewport, registers a height
+/// signal here, and reads that signal back to size itself; the value settles on
+/// the next frame. Look the signal up with [`measured_viewport_signal`] before
+/// creating a new one so the measured height survives rebuilds (a fresh signal
+/// each build would oscillate between the seed and the measurement).
+pub fn register_measured_viewport(viewport_key: impl Into<String>, signal: &Signal<f32>) {
+    MEASURED_VIEWPORTS.with(|cell| {
+        cell.borrow_mut()
+            .insert(viewport_key.into(), signal.clone());
+    });
+}
+
+/// Looks up the height signal registered for `viewport_key` — the persistence
+/// handle a fill-mode widget reuses across rebuilds rather than re-seeding.
+pub fn measured_viewport_signal(viewport_key: &str) -> Option<Signal<f32>> {
+    MEASURED_VIEWPORTS.with(|cell| cell.borrow().get(viewport_key).cloned())
+}
+
+/// Pushes each registered viewport's laid-out height into its signal. The app
+/// runner calls this once per frame, after layout. Keys absent from the tree
+/// are skipped, so a stale registration is inert. Entries are cloned out before
+/// updating: a `set` runs dependent effects synchronously, which may rebuild
+/// and re-register — that must not run while the registry is borrowed.
+pub fn apply_measured_viewports(tree: &lumina::ViewTree) {
+    let entries: Vec<(String, Signal<f32>)> = MEASURED_VIEWPORTS.with(|cell| {
+        cell.borrow()
+            .iter()
+            .map(|(key, signal)| (key.clone(), signal.clone()))
+            .collect()
+    });
+    for (key, signal) in entries {
+        if let Some((_, rect)) = tree.view_by_key(&key)
+            && (signal.get_untracked() - rect.height).abs() > 0.5
+        {
+            signal.set(rect.height);
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Build Phase Profiling (thread-local accumulator)
 // ---------------------------------------------------------------------------
