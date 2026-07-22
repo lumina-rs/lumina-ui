@@ -462,6 +462,84 @@ pub fn layout_list_detail_compact_detail() -> View {
     list_detail_scene(420.0, 640.0, Some(2))
 }
 
+// =============================================================================
+// Content Pattern Scenes (EmptyState, LoadingSkeleton, ErrorState)
+// =============================================================================
+
+/// A bounded surface pane standing in for a real list/detail/page region, so a
+/// content pattern that fills and centers has a definite height to center in.
+fn content_frame(view: View, width: f32, height: f32) -> View {
+    let surface = ThemeContext::current_theme().colors().surface;
+    View::new()
+        .style(
+            Style::new()
+                .flex_direction(lumina::FlexDirection::Column)
+                .size(width, height)
+                .background(surface),
+        )
+        .child(view)
+}
+
+/// EmptyState: hero glyph, title, wrapped description, and a primary action,
+/// centered on both axes within a bounded pane.
+pub fn content_empty_state() -> View {
+    content_frame(
+        lumina_ui::empty_state("No messages")
+            .description("Messages you receive will show up here.")
+            .icon(IconSource::glyph('\u{2709}'))
+            .action("Compose", || {})
+            .build(),
+        420.0,
+        340.0,
+    )
+}
+
+/// LoadingSkeleton: the three primitives composed into a card placeholder — an
+/// avatar circle beside two lines, an image block, and a ragged paragraph.
+/// Renders at the pulse's mid-opacity resting point (the harness does not step
+/// animation), so it is deterministic.
+pub fn content_skeleton() -> View {
+    use lumina_ui::{skeleton, skeleton_block, skeleton_circle, skeleton_line};
+
+    let header = hstack([
+        skeleton_circle(48.0),
+        vstack([
+            skeleton_line().width(160.0).build(),
+            skeleton_line().width(100.0).build(),
+        ])
+        .gap(10.0)
+        .build(),
+    ])
+    .gap(16.0)
+    .build();
+
+    content_frame(
+        vstack([
+            header,
+            skeleton_block(340.0, 120.0),
+            skeleton().lines(3).build(),
+        ])
+        .gap(20.0)
+        .padding(24.0)
+        .build(),
+        392.0,
+        360.0,
+    )
+}
+
+/// ErrorState: the error icon (glyph fallback with no icon set loaded), a
+/// headline, a description, and a retry action, centered in a bounded pane.
+pub fn content_error_state() -> View {
+    content_frame(
+        lumina_ui::error_state("Couldn't load messages")
+            .description("Check your connection and try again.")
+            .retry("Try again", || {})
+            .build(),
+        420.0,
+        340.0,
+    )
+}
+
 /// Combined layout: form-like structure.
 pub fn layout_form() -> View {
     vstack([
