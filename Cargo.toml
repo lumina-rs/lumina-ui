@@ -143,12 +143,11 @@ desktop = [
 ]
 
 # Embedded: the engine's embedded footprint (DRM/KMS + text) — no overlays,
-# no accessibility backend, no desktop integration
+# no accessibility backend, no desktop integration. lumina-ui always renders
+# text, so there is deliberately no embedded-minimal here: a text-free
+# extreme-constraint build composes lumina directly with its
+# `embedded-minimal` profile.
 embedded = ["lumina/embedded"]
-
-# Embedded minimal: the leanest engine footprint (DRM/KMS, pre-rendered text
-# assets upstream; lumina-ui itself always keeps lumina/text on)
-embedded-minimal = ["lumina/embedded-minimal"]
 
 # =============================================================================
 # Developer Tooling

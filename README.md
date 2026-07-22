@@ -454,17 +454,19 @@ Lumina UI supports Linux-based embedded systems with careful feature gating:
 [dependencies]
 lumina-ui = { version = "0.1", default-features = false, features = ["embedded"] }
 
-# For minimal UI (buttons + panels only)
-lumina-ui = { version = "0.1", default-features = false, features = ["embedded-minimal"] }
 ```
 
 ### Feature Profiles
 
-| Profile | Widgets | Accessibility | Use Case |
-|---------|---------|---------------|----------|
-| `default` | All | Yes | Desktop apps |
-| `embedded` | Core (Button, Slider, Checkbox, Panel) | No | Pi, kiosks |
-| `embedded-minimal` | Button, Panel only | No | Minimal UIs |
+| Profile | Engine footprint | Accessibility backend | Use Case |
+|---------|------------------|-----------------------|----------|
+| `default` | Desktop (dialogs, tray, clipboard) | Yes | Desktop apps |
+| `embedded` | DRM/KMS + text, no desktop deps | No | Pi, kiosks, HMIs |
+
+Every profile compiles the full widget set — the linker strips what an app
+doesn't use. Text-free extreme-constraint builds (icon-only displays,
+pre-rendered assets) compose lumina directly with its `embedded-minimal`
+profile; a widget toolkit without text isn't a meaningful product.
 
 ### Memory-Efficient Rendering
 

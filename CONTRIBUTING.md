@@ -25,7 +25,8 @@ svg = ["lumina/svg"]             # resvg icon rasterization
 # Profiles — widgets on a named engine footprint
 desktop = ["overlays", "toast", "a11y", "ime", "svg", "app-runner", "clipboard", "default-fonts", "lumina/desktop"]
 embedded = ["lumina/embedded"]
-embedded-minimal = ["lumina/embedded-minimal"]
+# No embedded-minimal: lumina-ui always renders text — text-free builds use
+# lumina directly.
 ```
 
 A lumina-ui profile always forwards the same-named lumina profile — a profile means "these widgets on that engine footprint", never widgets alone. `cargo tree --no-default-features --features embedded` must show no desktop dependencies (no arboard, rfd, tray-icon, muda, accesskit).
@@ -55,7 +56,7 @@ cargo check --no-default-features --features embedded
 cargo build --release --example widgets_demo 2>&1 | tail -1
 ```
 
-If your change adds more than ~50KB to the `embedded-minimal` binary and isn't gated, it won't be merged.
+If your change adds more than ~50KB to the `embedded` binary and isn't a gated dependency, it won't be merged.
 
 ## AI Contributions
 
@@ -217,7 +218,7 @@ cargo test --features testing
 GOLDEN_UPDATE=1 cargo test --features testing
 
 # Check that minimal builds compile
-cargo check --no-default-features --features embedded-minimal
+cargo check --no-default-features --features embedded
 
 # Run the demo
 cargo run --example widgets_demo
