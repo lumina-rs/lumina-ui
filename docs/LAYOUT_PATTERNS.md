@@ -133,6 +133,24 @@ One spec subtlety worth knowing: grow factors that sum below `1.0` receive only 
 
 ---
 
+## Filling children need a bounded parent
+
+> **Pattern:** a `list_view` (or a filling `scroll_view`) that should take the height its container leaves it.
+
+### The non-obvious requirement
+
+`flex_grow` distributes *free space* along the main axis, and free space only exists when the container has a **definite** main size. A column that sizes to its content — a bare `vstack`, or any parent never given a height — has no free space, so a filling child falls back to its flex basis. For a virtualized `list_view` (rows are absolutely positioned, so its intrinsic height is ~0) that basis is ~0: the list collapses to one row, or vanishes. This is CSS flexbox's definite-height-must-propagate rule, inherited faithfully through taffy — not a lumina bug, and the same reason `height_percent(100.0)` needs a sized parent to resolve against.
+
+### The signal you've hit it
+
+You put a `list_view` in a column and it renders one row tall (or blank) though the window has room. Passing `viewport_height(px)` "fixes" it — because that opts *out* of filling — which is the tell that the parent was content-sized, not bounded.
+
+### The fix
+
+Put the fill inside a container that establishes a bounded height — the composition widgets all do. `page(content)` fills the window and hands its content a bounded height; `SidebarLayout` and `ListDetail` panes are bounded through `split_view`. So `page(list_view(&items, row).build())` just works, no magic number. Assembling raw stacks instead, keep the height chain definite from the root down: the app runner fills the root for you (see *Root sizing*), so the break is almost always a content-sized `vstack` in the middle — give it `height_percent(100.0)` or `flex(1.0)`. Or opt out of filling entirely with `.viewport_height(px)` for a fixed-height list.
+
+---
+
 ## How lumina-ui compares to other UI engines
 
 Three clusters of UI engines on this question:

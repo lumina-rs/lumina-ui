@@ -24,21 +24,35 @@ The goal is to raise the floor from "beautiful widgets, DIY layout" to "beautifu
 
 No infrastructure exists between "arrange widgets in stacks" and "ship a polished app." A developer who follows the Design Guide and uses theme tokens consistently can build something good — but the toolkit doesn't make that the path of least resistance.
 
-## Gap 1: Page Composition
+## Gap 1: Page Composition — **Resolved**
 
-**Problem**: Every application needs the same handful of page structures — sidebar + main content, header + body + footer, centered form, card grid — but every developer builds them from scratch using raw VStack/HStack. Most get the spacing, max-width constraints, and responsive behavior wrong.
+The page-composition layer ships in `src/layout/composition.rs`, exported from
+the crate root and prelude, and the design doc has moved to
+`docs/completed/COMPOSITION_WIDGETS_PLAN.md`. Four widgets, each a thin
+arrangement over the responsive primitives (Gap 4) and existing pieces —
+`split_view`, `field()`, `list_view`, `panel`, the stacks, CSS Grid:
 
-**What's needed** (in lumina-ui):
+- **`page(content).max_width(px)`** — caps content to a readable measure,
+  centers it, density-scaled padding plus the platform safe-area. Fills its
+  height, so a filling child (a `list_view`, a scroll view) stretches to it.
+- **`form().field(l, c).section(t).columns_when_wide(n)`** — CSS-Grid form
+  whose `[Auto, Fr]` gutter aligns labels to the widest at layout time; two
+  pairs per row (`[Auto, Fr, Auto, Fr]`) when wide, stacked when Compact.
+- **`sidebar_layout(nav, main).sidebar_width(&w).open(&o)`** — a drag-resizable
+  fixed-pixel sidebar (via `split_view`'s new `first_size` mode) that collapses
+  to a leading drawer at Compact.
+- **`list_detail(&sel, list, |id| detail(id))`** — side-by-side when wide;
+  drills the detail in over the list at Compact, with back routed through the
+  central back dispatcher so the OS back button returns to the list.
 
-- **`PageContainer`** — max-width constraint, horizontal centering, density-aware padding, safe area respect. The thing that keeps content from touching the edges and stretching to 2560px on an ultrawide monitor.
-- **`SidebarLayout`** — collapsible sidebar + main content with proper divider, keyboard toggle, width persistence. This is the most common desktop app structure and it requires ~200 lines of careful split-view wiring today.
-- **`FormLayout`** — aligned label-field pairs with consistent spacing, optional multi-column at wider viewports, field grouping with section headers. The `field()` helper exists but doesn't handle alignment or responsive column count.
-- **`CardGrid`** — auto-column-count grid based on available width with consistent gap. CSS grid's `auto-fill, minmax()` equivalent. Currently requires manual column math.
-- **`ListDetail`** — list/tree on the left, detail view on the right, with selection binding. Mail app / file browser pattern. Combines SidebarLayout + List + content routing.
+**`CardGrid` was cut** — `responsive_grid()` (Gap 4) already computes auto-fill
+columns from the container; a second widget would duplicate it.
 
-**Where it lives**: lumina-ui's `layout/` module. These are general-purpose patterns, not builder-specific.
-
-**Plan of record**: `docs/COMPOSITION_WIDGETS_PLAN.md` — scopes the five widgets over the shipped responsive primitives, with the CardGrid/`responsive_grid` redundancy and the SidebarLayout/ListDetail interaction-model decisions called out.
+`examples/composition_demo.rs` composes all four as one app shell across
+breakpoints. The interaction-model decisions and the pivots forced during
+implementation (SidebarLayout's `open` polarity, ListDetail's back-dispatcher
+approach in place of an ambient nav stack that does not exist) are recorded in
+the retired plan.
 
 ## Gap 2: Typography Scale
 
@@ -124,7 +138,7 @@ real demand rather than speculative generality:
 | Priority | Gap | Impact | Effort |
 |----------|-----|--------|--------|
 | 1 | **Typography Scale** | High — affects every screen, foundational for hierarchy | Low — theme expansion + Label updates |
-| 2 | **Page Composition** | High — most direct path from "widgets" to "app" | Medium — 4-5 layout helpers |
+| ~~2~~ | **Page Composition** — ✅ Resolved (`layout/composition.rs`) | High — most direct path from "widgets" to "app" | Medium — 4-5 layout helpers |
 | 3 | **Elevation System** | Medium — visual depth consistency | Low — formalize existing ShadowLevel |
 | 4 | **Content Patterns** | Medium — eliminates boilerplate, raises quality floor | Low — 3 standard widgets |
 | 5 | **Responsive Layout** | High for cross-platform — lower for desktop-only apps | Medium — design doc exists, needs implementation |
