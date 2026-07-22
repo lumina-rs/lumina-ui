@@ -41,6 +41,7 @@
 
 use std::collections::HashSet;
 use std::ops::Range;
+use std::rc::Rc;
 
 use lumina::{
     Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, Position, SharedViewPool, Signal,
@@ -1366,6 +1367,10 @@ struct ListThemeColors {
     // Platform abstractions
     spring_response: f32,
     spring_damping: f32,
+
+    focus_ring: Color,
+    focus_width: f32,
+    focus_offset: f32,
 }
 
 impl ListThemeColors {
@@ -1374,6 +1379,7 @@ impl ListThemeColors {
         let colors = theme.colors();
         let list = theme.list();
         let motion = theme.motion_profile();
+        let focus = theme.focus_ring();
         let bg = colors.background;
         let luminance = bg.luminance();
         let is_dark = luminance < 0.5;
@@ -1388,6 +1394,9 @@ impl ListThemeColors {
             stripe_color: list.stripe_color,
             spring_response: motion.spring_response,
             spring_damping: motion.spring_damping,
+            focus_ring: colors.focus_ring,
+            focus_width: focus.width,
+            focus_offset: focus.offset,
         }
     }
 }
@@ -1435,7 +1444,7 @@ where
     scrollbar_config: ScrollbarConfig,
     show_scrollbar: bool,
     striped: bool,
-    on_activate: Option<Box<dyn Fn(u64) + 'static>>,
+    on_activate: Option<Rc<dyn Fn(u64) + 'static>>,
     overscroll_mode: ScrollOverscroll,
     glow_color: Color,
     pool: Option<SharedViewPool>,
@@ -1487,9 +1496,11 @@ where
         self
     }
 
-    /// Sets a callback for item activation (double-click or Enter key).
+    /// Sets a callback for item activation — double-clicking an item, or
+    /// pressing Enter with the list focused. Distinct from selection (a single
+    /// click): activation is the "open this item" action.
     pub fn on_activate<C: Fn(u64) + 'static>(mut self, callback: C) -> Self {
-        self.on_activate = Some(Box::new(callback));
+        self.on_activate = Some(Rc::new(callback));
         self
     }
 
@@ -1698,6 +1709,7 @@ where
 
         // Build visible items
         let total_items = self.items.len();
+        let on_activate = self.on_activate.clone();
         let visible = self.visible_range(scroll_offset);
         let items: Vec<View> = visible
             .map(|i| {
@@ -1750,6 +1762,16 @@ where
                         let mut state = sel.get();
                         state.select_single(item_id);
                         sel.set(state);
+                    });
+                }
+
+                // Double-click activates the item — the "open" action, separate
+                // from the single-click selection above.
+                if let Some(activate) = &on_activate {
+                    let activate = activate.clone();
+                    item_view = item_view.on_double_click(move |_| {
+                        activate(item_id);
+                        EventResult::Consume
                     });
                 }
 
@@ -1825,6 +1847,7 @@ where
         let selection_for_keys = self.selection.clone();
         let scroll_for_keys = self.scroll.clone();
         let item_ids_for_keys = item_ids.clone();
+        let on_activate_keys = self.on_activate.clone();
 
         outer = outer.on_key_down(move |event| {
             // KeyEvent is an enum - extract key and modifiers from Down variant
@@ -1867,6 +1890,12 @@ where
                     sel.set(selection);
                     return EventResult::Consume;
                 }
+                Key::Enter if on_activate_keys.is_some() => {
+                    if let (Some(activate), Some(id)) = (&on_activate_keys, selection.focused) {
+                        activate(id);
+                    }
+                    return EventResult::Consume;
+                }
                 _ => None,
             };
 
@@ -1896,6 +1925,17 @@ where
 
             EventResult::Propagate
         });
+
+        // A list with selection or activation is a keyboard target, so the
+        // arrow-key nav and Enter activation reach its handler; a static display
+        // list stays out of the tab order.
+        if self.selection.is_some() || self.on_activate.is_some() {
+            outer = outer.focusable(true).focused_style(
+                StyleOverride::new()
+                    .outline(colors.focus_width, colors.focus_ring)
+                    .outline_offset(colors.focus_offset),
+            );
+        }
 
         {
             outer = outer
@@ -2098,6 +2138,17 @@ mod tests {
         let items = make_items(100);
         let view = list_view(&items, |data, _| View::new().text(data)).build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn on_activate_is_stored_and_builds() {
+        // The callback used to be stored but never wired to a handler; guard
+        // that it's retained (it's now invoked on double-click / Enter) and that
+        // a list carrying one still builds.
+        let items = make_items(5);
+        let lv = list_view(&items, |data, _| View::new().text(data)).on_activate(|_| {});
+        assert!(lv.on_activate.is_some());
+        let _ = lv.build().id();
     }
 
     #[test]
