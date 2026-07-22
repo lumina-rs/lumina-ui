@@ -29,5 +29,6 @@ fn main() {
 
             move |_cx| lumina_ui::example_scenes::menu_demo::scene(dark_mode.get())
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }

@@ -69,5 +69,6 @@ fn main() {
                 lumina_ui::example_scenes::effects_showcase::scene(dark, cur_page)
             }
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }

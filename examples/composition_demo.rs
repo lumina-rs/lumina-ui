@@ -218,5 +218,6 @@ fn main() {
                 .max_width(320.0)
                 .build()
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }

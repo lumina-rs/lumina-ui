@@ -40,5 +40,6 @@ fn main() {
 
             move |_cx| lumina_ui::example_scenes::overlay_demo::scene(dark_mode.get(), &show_modal)
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }

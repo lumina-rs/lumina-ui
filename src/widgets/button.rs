@@ -588,8 +588,8 @@ impl Button {
 
         // Build the base view — when icon present, text goes in a child
         let font_weight = self.font_weight_override;
-        let mut view = if has_icon {
-            let icon_view = icon(self.icon.take().unwrap())
+        let mut view = if let Some(icon_source) = self.icon.take() {
+            let icon_view = icon(icon_source)
                 .size(font_size)
                 .color(text_color)
                 .build()

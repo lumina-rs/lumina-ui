@@ -149,5 +149,5 @@ fn main() {
                     .with_style(|s| s.background(colors.background))
             }
         })
-        .run();
+        .run().expect("failed to run app");
 }

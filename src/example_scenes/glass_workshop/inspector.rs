@@ -1485,6 +1485,9 @@ fn advanced_group(lens: &LensSpec, state: &WorkshopState) -> View {
 /// makes the `Ok` branch total. Shadows are read separately via
 /// [`Material::shadows`].
 fn read_quad(sig: &Signal<Material>) -> lumina::QuadMaterial {
+    // Shadows stripped on the line above, so `build()`'s only error path
+    // (`ShadowsRequireCache`) is unreachable.
+    #[allow(clippy::expect_used)]
     sig.get()
         .box_shadow(Vec::new())
         .build()
@@ -1516,6 +1519,8 @@ fn update_material(sig: &Signal<Material>, f: impl FnOnce(Material) -> Material)
 /// it. Only this read copy is stripped; the material in the signal keeps
 /// its shadows.
 fn read_backdrop(sig: &Signal<Material>) -> BackdropConfig {
+    // Shadows stripped here make `build()`'s `ShadowsRequireCache` unreachable.
+    #[allow(clippy::expect_used)]
     let quad = sig
         .get()
         .box_shadow(Vec::new())
@@ -1536,6 +1541,7 @@ fn update_backdrop<F: FnOnce(&mut BackdropConfig)>(sig: &Signal<Material>, f: F)
     // [`read_backdrop`] — shadowed presets (`glass_regular`,
     // `liquid_glass_lens`) make build() return Err(ShadowsRequireCache).
     // Only the read copy is stripped; `current` keeps its shadows.
+    #[allow(clippy::expect_used)]
     let stripped = current
         .clone()
         .box_shadow(Vec::new())

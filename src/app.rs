@@ -45,6 +45,54 @@ use winit::window::Window;
 use crate::overlay::StandardResolver;
 use crate::theme::ThemeContext;
 
+/// Why an [`AppBuilder::run`] ended before the window closed normally.
+///
+/// The happy path (window opened, ran, closed) returns `Ok(())`. These are
+/// the ways startup or the event loop can fail instead — each fatal, with no
+/// state left to recover to.
+#[derive(Debug)]
+pub enum AppRunError {
+    /// The winit event loop could not be created, or ran into an OS error.
+    EventLoop(winit::error::EventLoopError),
+    /// The renderer could not be initialized (window or GPU surface).
+    Renderer(RenderError),
+    /// [`run`](AppBuilder::run) was called without a preceding
+    /// [`build`](AppBuilder::build) — there is no view to render.
+    NotBuilt,
+}
+
+impl std::fmt::Display for AppRunError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::EventLoop(e) => write!(f, "event loop error: {e}"),
+            Self::Renderer(e) => write!(f, "renderer initialization failed: {e}"),
+            Self::NotBuilt => write!(f, "run() called before build()"),
+        }
+    }
+}
+
+impl std::error::Error for AppRunError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::EventLoop(e) => Some(e),
+            Self::Renderer(e) => Some(e),
+            Self::NotBuilt => None,
+        }
+    }
+}
+
+impl From<winit::error::EventLoopError> for AppRunError {
+    fn from(e: winit::error::EventLoopError) -> Self {
+        Self::EventLoop(e)
+    }
+}
+
+impl From<RenderError> for AppRunError {
+    fn from(e: RenderError) -> Self {
+        Self::Renderer(e)
+    }
+}
+
 /// A cloneable, `Send` handle for posting closures to the main thread.
 ///
 /// Background threads can use this to safely update signals after completing
@@ -741,9 +789,11 @@ impl AppBuilder {
 
     /// Runs the application.
     ///
-    /// On desktop, this blocks until the window is closed.
-    /// On web, this sets up the event loop and returns immediately.
-    pub fn run(mut self) {
+    /// On desktop, this blocks until the window is closed, then returns
+    /// `Ok(())` — or an [`AppRunError`] if the event loop, window, or renderer
+    /// failed to start. On web, it sets up the event loop and returns `Ok(())`
+    /// immediately; startup errors there surface through the browser console.
+    pub fn run(mut self) -> Result<(), AppRunError> {
         #[cfg(all(not(feature = "devtools"), not(target_arch = "wasm32")))]
         {
             use tracing_subscriber::EnvFilter;
@@ -756,7 +806,7 @@ impl AppBuilder {
         #[cfg(target_arch = "wasm32")]
         console_error_panic_hook::set_once();
 
-        let event_loop = EventLoop::new().expect("Failed to create event loop");
+        let event_loop = EventLoop::new()?;
         if self.continuous_redraw {
             event_loop.set_control_flow(ControlFlow::Poll);
         } else {
@@ -869,9 +919,7 @@ impl AppBuilder {
             resizable: self.resizable,
             background: self.background,
             setup_fn: self.setup_fn,
-            build_fn: Rc::new(RefCell::new(
-                self.build_fn.expect("build() must be called before run()"),
-            )),
+            build_fn: Rc::new(RefCell::new(self.build_fn.ok_or(AppRunError::NotBuilt)?)),
             shortcuts: self.shortcuts,
             shortcut_registry,
             #[cfg(not(target_arch = "wasm32"))]
@@ -896,6 +944,8 @@ impl AppBuilder {
             scroll_viewport_height,
             pending_resize: None,
             rendering: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            startup_error: None,
             window: None,
             renderer: None,
             engine: Engine::new(240),
@@ -932,13 +982,20 @@ impl AppBuilder {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let mut runner = runner;
-            event_loop.run_app(&mut runner).expect("Event loop error");
+            event_loop.run_app(&mut runner)?;
+            // A fatal error inside a winit callback (renderer init) can't
+            // propagate out of `run_app`; the callback stashes it here and
+            // exits the loop, so surface it once the loop unwinds.
+            if let Some(err) = runner.startup_error.take() {
+                return Err(err);
+            }
         }
         #[cfg(target_arch = "wasm32")]
         {
             use winit::platform::web::EventLoopExtWebSys;
             event_loop.spawn_app(runner);
         }
+        Ok(())
     }
 }
 
@@ -1032,6 +1089,11 @@ struct RunnerState {
     // surface.configure() while a SurfaceTexture is alive.
     rendering: bool,
 
+    // A fatal error raised inside a winit callback (renderer init), stashed
+    // so `run()` can return it after the loop exits — callbacks return `()`.
+    #[cfg(not(target_arch = "wasm32"))]
+    startup_error: Option<AppRunError>,
+
     // Framework
     window: Option<Arc<Window>>,
     renderer: Option<Renderer<'static>>,
@@ -1087,6 +1149,8 @@ impl RunnerState {
         let build_fn = self.build_fn.clone();
         let pending_view = self.pending_view.clone();
         let needs_rebuild = self.needs_rebuild.clone();
+        // Only reached via `finish_init`, which runs after `self.window` is set.
+        #[allow(clippy::unwrap_used)]
         let window = self.window.clone().unwrap();
 
         // Install the component system's redraw requester so that
@@ -1201,6 +1265,8 @@ impl RunnerState {
     /// On desktop this runs synchronously in `resumed()`. On web it runs in
     /// `RedrawRequested` once the async GPU initialization finishes.
     fn finish_init(&mut self, mut renderer: Renderer<'static>) {
+        // Both call sites set `self.window = Some(_)` immediately before this.
+        #[allow(clippy::expect_used)]
         let window = self
             .window
             .clone()
@@ -1355,12 +1421,18 @@ impl winit::application::ApplicationHandler for RunnerState {
 
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let (renderer, window) = pollster::block_on(Renderer::create_window_with_config(
+            let (renderer, window) = match pollster::block_on(Renderer::create_window_with_config(
                 attrs,
                 event_loop,
                 renderer_config,
-            ))
-            .expect("Failed to create renderer");
+            )) {
+                Ok(pair) => pair,
+                Err(err) => {
+                    self.startup_error = Some(err.into());
+                    event_loop.exit();
+                    return;
+                }
+            };
             self.window = Some(window);
             self.finish_init(renderer);
         }
