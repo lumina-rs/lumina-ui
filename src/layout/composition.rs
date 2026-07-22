@@ -2,7 +2,7 @@
 //! layout primitives and the responsive layer, so apps stop rebuilding
 //! sidebar/form/master-detail scaffolding by hand.
 //!
-//! Design of record: `docs/COMPOSITION_WIDGETS_PLAN.md`.
+//! Design of record: `docs/completed/COMPOSITION_WIDGETS_PLAN.md`.
 
 use std::rc::Rc;
 

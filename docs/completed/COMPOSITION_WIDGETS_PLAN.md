@@ -6,8 +6,11 @@ Closes Gap 1 of `docs/GAP_ANALYSIS.md`, and consumes the responsive
 primitives (`adaptive()`, `width_class()`, `responsive_grid()`) shipped by
 `docs/completed/RESPONSIVE_DESIGN.md`.
 
-**Status:** design settled — the five decisions below are resolved. Not yet
-implemented.
+**Status:** IMPLEMENTED and shipped in `src/layout/composition.rs`, exported
+from the crate root and prelude; retired here. `examples/composition_demo.rs`
+exercises all four widgets as one app shell across breakpoints. What changed
+between this design and the shipped code is recorded in *Implementation notes*
+at the end.
 
 ## Problem
 
@@ -291,3 +294,36 @@ the engine auto-hook lands.
   ListDetail registers a `BackHandlerRegistration` and both platforms light
   up when their emitters land) and interactive swipe-back — navigation
   runtime / lumina `ScreenTransition` Phase 4.
+
+---
+
+## Implementation notes (as shipped)
+
+Where the shipped code diverges from the design above, and why:
+
+- **`SidebarLayout` uses `open` polarity, not `collapsed`.** The Compact drawer
+  is a `PresentExt` drawer whose `visible` `Signal` is written on
+  backdrop-dismiss and must read `true` = shown; the caller `Signal` drives it
+  directly, so one `open` `Signal` governs both docked visibility and the drawer
+  with no inversion or build-created state.
+- **The keyboard toggle is app-level, not widget-owned.** Key events dispatch
+  only to the focused view, never bubbling to an ancestor layout, so a
+  focus-independent ⌘/Ctrl-B belongs to an app `global_shortcut`. The Compact
+  toggle button is focusable, so Enter/Space still work.
+- **`split_view` gained a fixed-pixel mode (`first_size`).** A docked sidebar
+  wants a pixel width that holds as the window resizes; `split_view` was
+  ratio-only, which would scale the sidebar with the window. `SidebarLayout`
+  (and `ListDetail`'s wide split) build on the new mode.
+- **Decision 3's "ambient NavigationStack" does not exist — ListDetail pivoted
+  to the back dispatcher.** Navigation is explicitly wired and `NavPath<R>` is
+  generic over the app's route enum, unreachable from a generic widget. Instead
+  the Compact detail registers a `BackHandlerRegistration`, so a platform back /
+  Escape clears the selection and returns to the list — no ambient nav, correct
+  precedence against overlays. ListDetail composes `split_view` directly (not
+  `SidebarLayout`, whose only extra is a Compact drawer ListDetail replaces).
+- **Two adjacent fixes the widgets depend on.** `list_view` now **fills its
+  container by default** (a measured-viewport primitive feeds its laid-out
+  height back after layout) rather than needing a magic `viewport_height`; and
+  `page()` **fills its height** so a filling child stretches to it. Both are
+  documented in `docs/LAYOUT_PATTERNS.md` ("Filling children need a bounded
+  parent").
