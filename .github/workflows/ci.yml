@@ -1,0 +1,128 @@
+# Build and feature-matrix checks.
+#
+# The widget-set profile cleanup (2026-07) found that lean feature combos had
+# silently rotted for months because CI only ever built the default set. This
+# workflow is the guard against that class of rot: every feature builds alone,
+# the lean canaries build warning-free, and the embedded profile is proven to
+# exclude the desktop dependency stack.
+#
+# Repo layout mirrors golden.yml: lumina-ui reaches lumina via
+# `path = "../lumina"`, so siblings check out side by side inside the
+# workspace. Transitive siblings (fontdf, lumina-devtools) must be present
+# because cargo loads path-dependency manifests during resolution even for
+# optional, feature-disabled dependencies.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  check:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lumina-ui
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: lumina-ui
+      - uses: actions/checkout@v4
+        with:
+          repository: lumina-rs/lumina
+          ssh-key: ${{ secrets.LUMINA_DEPLOY_KEY }}
+          path: lumina
+      - uses: actions/checkout@v4
+        with:
+          repository: lumina-rs/fontdf
+          ssh-key: ${{ secrets.FONTDF_DEPLOY_KEY }}
+          path: fontdf
+      - uses: actions/checkout@v4
+        with:
+          repository: lumina-rs/lumina-devtools
+          ssh-key: ${{ secrets.LUMINA_DEVTOOLS_DEPLOY_KEY }}
+          path: lumina-devtools
+      # gtk3/libxdo: lumina/desktop links tray-icon and muda on Linux.
+      # wayland/xkbcommon: winit's Linux backends (app-runner feature).
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libxdo-dev libwayland-dev libxkbcommon-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: lumina-ui
+      - run: cargo fmt --check
+      - run: cargo check
+        env: { RUSTFLAGS: "-D warnings" }
+      - run: cargo test --lib
+
+  feature-matrix:
+    name: Feature Matrix
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lumina-ui
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: lumina-ui
+      - uses: actions/checkout@v4
+        with:
+          repository: lumina-rs/lumina
+          ssh-key: ${{ secrets.LUMINA_DEPLOY_KEY }}
+          path: lumina
+      - uses: actions/checkout@v4
+        with:
+          repository: lumina-rs/fontdf
+          ssh-key: ${{ secrets.FONTDF_DEPLOY_KEY }}
+          path: fontdf
+      - uses: actions/checkout@v4
+        with:
+          repository: lumina-rs/lumina-devtools
+          ssh-key: ${{ secrets.LUMINA_DEVTOOLS_DEPLOY_KEY }}
+          path: lumina-devtools
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libxdo-dev libwayland-dev libxkbcommon-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: lumina-ui
+      - run: cargo install cargo-hack --locked
+      # Each feature on its own, plus --no-default-features. `embedded` is
+      # excluded because it pulls lumina's Linux DRM stack, which is unported
+      # (same exclusion lumina's own matrix makes); its dependency-graph
+      # promise is guarded below without compiling it. --all-features is
+      # excluded for the same transitive reason.
+      - run: cargo hack check --each-feature --no-dev-deps --exclude-features embedded --exclude-all-features
+      # Lean canaries build warning-free: dead-code warnings in a lean config
+      # are the early signal that something drifted behind the wrong gate.
+      - run: cargo check --no-default-features
+        env: { RUSTFLAGS: "-D warnings" }
+      - run: cargo check --no-default-features --features overlays,toast,app-runner,a11y,clipboard
+        env: { RUSTFLAGS: "-D warnings" }
+      - run: cargo check --no-default-features --features desktop
+        env: { RUSTFLAGS: "-D warnings" }
+      - run: cargo check --features testing
+        env: { RUSTFLAGS: "-D warnings" }
+      # The embedded profile's whole point: no desktop dependencies. cargo
+      # tree resolves without compiling, so this holds even while the DRM
+      # stack itself is unported.
+      - name: Embedded profile excludes desktop deps
+        run: |
+          for dep in arboard rfd tray-icon muda accesskit resvg notify wgpu-profiler; do
+            if cargo tree --no-default-features --features embedded -i "$dep" >/dev/null 2>&1; then
+              echo "::error::embedded profile leaks $dep into the dependency graph"
+              exit 1
+            fi
+          done
