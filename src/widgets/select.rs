@@ -43,7 +43,6 @@ use lumina::{
     Style, StyleOverride, Transition, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
@@ -471,7 +470,6 @@ impl Select {
         }
 
         // Accessibility
-        #[cfg(feature = "a11y")]
         {
             let a11y_label = if let Some(idx) = selected {
                 if idx < options.len() {
@@ -514,11 +512,7 @@ impl Select {
                     .pointer_events(false),
             };
 
-            #[cfg(feature = "a11y")]
             let focus_view = View::new().style(indicator_style).a11y_hidden(true);
-
-            #[cfg(not(feature = "a11y"))]
-            let focus_view = View::new().style(indicator_style);
 
             trigger = trigger.child(focus_view);
         }

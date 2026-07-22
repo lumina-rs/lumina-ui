@@ -119,9 +119,11 @@ pub use app::{FileDropEvent, MainThreadSender};
 pub mod layout;
 pub use layout::{
     Divider, FormLayout, HStack, Label as LabelView, ListDetail, PageContainer, ResponsiveGrid,
-    SidebarLayout, Spacer, VStack, Viewport, ZStack, divider, field, form, hstack, label,
-    list_detail, page, responsive_grid, section, sidebar_layout, spacer, vstack, zstack,
+    Spacer, VStack, Viewport, ZStack, divider, field, form, hstack, label, list_detail, page,
+    responsive_grid, section, spacer, vstack, zstack,
 };
+#[cfg(feature = "overlays")]
+pub use layout::{SidebarLayout, sidebar_layout};
 
 // Responsive size classes over the ambient viewport
 pub mod responsive;
@@ -155,6 +157,7 @@ pub use widgets::{EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, icon, 
 pub use widgets::{Image, image};
 #[cfg(feature = "toast")]
 pub use widgets::{MAX_VISIBLE_TOASTS, ToastHost, ToastId, ToastPosition};
+#[cfg(feature = "overlays")]
 pub use widgets::{
     Menu, MenuBarItem, MenuEntry, MenuItem, menu, menu_item, menu_section, menu_separator,
 };
@@ -167,6 +170,7 @@ pub use widgets::{
     ScrollViewBuilder, apply_scroll_offset, apply_scroll_offset_2d, apply_scroll_offset_2d_current,
     apply_scroll_offset_current, scroll_view,
 };
+#[cfg(feature = "overlays")]
 pub use widgets::{Select, SelectOption, select, select_items, select_option};
 pub use widgets::{ShortcutLabel, ShortcutOverlay, shortcut_label, shortcut_overlay};
 pub use widgets::{Slider, slider};
@@ -178,6 +182,7 @@ pub use widgets::{TextArea, text_area};
 pub use widgets::{TextFieldState, TextInput, text_input};
 pub use widgets::{Toast, ToastVariant, toast};
 pub use widgets::{Toggle, toggle, toggle_knob_key};
+#[cfg(feature = "overlays")]
 pub use widgets::{Toolbar, ToolbarItem, toolbar};
 pub use widgets::{TreeNode, TreeView, tree_view};
 
@@ -478,8 +483,11 @@ pub fn register_post_build(f: impl Fn(&mut lumina::InteractionContext) + 'static
 /// Called by the app runner at the start of each rebuild so that
 /// widget keys are deterministic and stable across rebuilds.
 pub fn reset_build_ids() {
-    overlay::registration::reset_overlay_keys();
-    widgets::menu::reset_menu_ids();
+    #[cfg(feature = "overlays")]
+    {
+        overlay::registration::reset_overlay_keys();
+        widgets::menu::reset_menu_ids();
+    }
     widgets::reset_widget_keys();
 }
 
@@ -546,10 +554,6 @@ pub mod prelude {
         ListItem,
         ListView,
         MaxLength,
-        Menu,
-        MenuBarItem,
-        MenuEntry,
-        MenuItem,
         MinLength,
         NavEntry,
         NavPath,
@@ -575,12 +579,9 @@ pub mod prelude {
         ScrollViewBuilder,
         ScrollbarConfig,
         ScrollbarState,
-        Select,
-        SelectOption,
         SelectionState,
         ShortcutLabel,
         ShortcutOverlay,
-        SidebarLayout,
         Slider,
         SortDirection,
         Spacer,
@@ -600,8 +601,6 @@ pub mod prelude {
         Toast,
         ToastVariant,
         Toggle,
-        Toolbar,
-        ToolbarItem,
         TreeNode,
         TreeView,
         Tween,
@@ -641,10 +640,6 @@ pub mod prelude {
         label,
         list_detail,
         list_view,
-        menu,
-        menu_item,
-        menu_section,
-        menu_separator,
         number_input,
         obsidian_palette,
         page,
@@ -654,12 +649,8 @@ pub mod prelude {
         radio_group,
         rich_label,
         scroll_view,
-        select,
-        select_items,
-        select_option,
         shortcut_label,
         shortcut_overlay,
-        sidebar_layout,
         slider,
         spacer,
         spinner,
@@ -672,7 +663,6 @@ pub mod prelude {
         toast,
         toggle,
         toggle_knob_key,
-        toolbar,
         tree_view,
         viewport,
         // Layout helpers
@@ -688,10 +678,13 @@ pub mod prelude {
     #[cfg(feature = "overlays")]
     pub use crate::{
         Alignment, Backdrop, ContextMenu, ContextMenuRegistration, ContextMenuTheme, Detent,
-        DrawerEdge, Dropdown, DropdownRegistration, FloatingRegistration, MenuBar,
-        MenuBarDirection, Modal, ModalBackdrop, OverlayLayer, OverlayRegistration, OverlayResolver,
-        PresentExt, Presentation, PresentationRegistration, Presented, StandardResolver, Tooltip,
-        TooltipContent, TooltipRegistration, UserDismissReason, menu_bar, menu_bar_item,
+        DrawerEdge, Dropdown, DropdownRegistration, FloatingRegistration, Menu, MenuBar,
+        MenuBarDirection, MenuBarItem, MenuEntry, MenuItem, Modal, ModalBackdrop, OverlayLayer,
+        OverlayRegistration, OverlayResolver, PresentExt, Presentation, PresentationRegistration,
+        Presented, Select, SelectOption, SidebarLayout, StandardResolver, Toolbar, ToolbarItem,
+        Tooltip, TooltipContent, TooltipRegistration, UserDismissReason, menu, menu_bar,
+        menu_bar_item, menu_item, menu_section, menu_separator, select, select_items,
+        select_option, sidebar_layout, toolbar,
     };
 
     // Toast host (system around the toast card)

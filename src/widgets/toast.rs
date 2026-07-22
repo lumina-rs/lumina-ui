@@ -13,6 +13,7 @@
 //!     .build();
 //! ```
 
+#[cfg(feature = "toast")]
 use std::rc::Rc;
 
 use lumina::{
@@ -20,7 +21,6 @@ use lumina::{
     View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::{Live, Role};
 
 use crate::icons::WidgetIcons;
@@ -286,6 +286,7 @@ impl Toast {
     /// resolver can rebuild the card every frame. `force_dismissible` renders
     /// the ✕ even when the builder didn't ask for it (sticky toasts must
     /// always be dismissible).
+    #[cfg(feature = "toast")]
     pub(crate) fn build_hosted(
         toast: &Rc<Self>,
         on_leave: Rc<dyn Fn()>,
@@ -426,7 +427,6 @@ impl Toast {
                 action_view = action_view.key(format!("{prefix}-action"));
             }
 
-            #[cfg(feature = "a11y")]
             {
                 action_view = action_view.role(Role::Button).label(action_label);
             }
@@ -494,7 +494,6 @@ impl Toast {
                 dismiss_view = dismiss_view.key(format!("{prefix}-dismiss"));
             }
 
-            #[cfg(feature = "a11y")]
             {
                 dismiss_view = dismiss_view.role(Role::Button).label("Dismiss");
             }
@@ -523,7 +522,6 @@ impl Toast {
             .corner_radius(tc.corner_radius)
             .shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 3.0]);
 
-        #[cfg(feature = "a11y")]
         let container = View::new()
             .style(toast_style)
             .children(children)
@@ -535,9 +533,6 @@ impl Toast {
                 ToastVariant::Error => Live::Assertive,
                 _ => Live::Polite,
             });
-
-        #[cfg(not(feature = "a11y"))]
-        let container = View::new().style(toast_style).children(children);
 
         container
     }

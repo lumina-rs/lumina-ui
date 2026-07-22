@@ -31,7 +31,6 @@ use lumina::{
     Transition, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use lumina::text::{TextEditAction, match_text_edit_action};
@@ -1029,7 +1028,6 @@ impl NumberInput {
             }
         }
 
-        #[cfg(feature = "a11y")]
         {
             input_view = input_view
                 .role(Role::TextField)
@@ -1242,7 +1240,7 @@ fn apply_numeric_edit_action(state: &TextFieldState, action: TextEditAction) -> 
         }
 
         // --- Clipboard ---
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(feature = "clipboard", not(target_arch = "wasm32")))]
         TextEditAction::Copy => {
             state.with_field(|f| {
                 if let Ok(mut clip) = lumina::Clipboard::new() {
@@ -1251,7 +1249,7 @@ fn apply_numeric_edit_action(state: &TextFieldState, action: TextEditAction) -> 
             });
             true
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(feature = "clipboard", not(target_arch = "wasm32")))]
         TextEditAction::Cut => {
             state.with_field(|f| {
                 if let Ok(mut clip) = lumina::Clipboard::new() {
@@ -1260,7 +1258,7 @@ fn apply_numeric_edit_action(state: &TextFieldState, action: TextEditAction) -> 
             });
             true
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(feature = "clipboard", not(target_arch = "wasm32")))]
         TextEditAction::Paste => {
             state.with_field(|f| {
                 if let Ok(mut clip) = lumina::Clipboard::new() {
@@ -1272,7 +1270,9 @@ fn apply_numeric_edit_action(state: &TextFieldState, action: TextEditAction) -> 
         // On the web the browser performs copy/cut/paste against the hidden
         // input's mirrored selection; the resulting edits return through
         // `beforeinput`. Declining here keeps the chord on its default path.
-        #[cfg(target_arch = "wasm32")]
+        // Without the `clipboard` feature there is no system clipboard to
+        // talk to, so the chords decline the same way.
+        #[cfg(any(target_arch = "wasm32", not(feature = "clipboard")))]
         TextEditAction::Copy | TextEditAction::Cut | TextEditAction::Paste => false,
 
         // --- Undo/Redo ---

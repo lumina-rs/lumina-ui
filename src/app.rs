@@ -41,6 +41,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::PhysicalKey;
 use winit::window::Window;
 
+#[cfg(feature = "overlays")]
 use crate::overlay::StandardResolver;
 use crate::theme::ThemeContext;
 
@@ -1161,6 +1162,7 @@ impl RunnerState {
             match ViewTree::new(view) {
                 Ok(mut tree) => {
                     tree.set_motion_preference(motion);
+                    #[cfg(feature = "overlays")]
                     tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
                     self.view_tree = Some(tree);
                 }
@@ -1310,10 +1312,15 @@ impl RunnerState {
     /// delegating to the overlay resolver. `None` if no tooltip is
     /// waiting on its hover delay.
     fn tooltip_next_wake(&self) -> Option<Instant> {
-        self.view_tree
-            .as_ref()
-            .and_then(|t| t.overlay_resolver())
-            .and_then(|r| r.next_wake())
+        #[cfg(feature = "overlays")]
+        {
+            self.view_tree
+                .as_ref()
+                .and_then(|t| t.overlay_resolver())
+                .and_then(|r| r.next_wake())
+        }
+        #[cfg(not(feature = "overlays"))]
+        None
     }
 }
 

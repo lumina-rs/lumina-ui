@@ -15,7 +15,6 @@
 
 use lumina::{AlignItems, Color, JustifyContent, Style, View};
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{Theme, ThemeContext};
@@ -180,7 +179,6 @@ impl StatusBar {
             right_section,
         ]);
 
-        #[cfg(feature = "a11y")]
         {
             bar = bar.role(Role::Navigation).label("Status bar");
         }

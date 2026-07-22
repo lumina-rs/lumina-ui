@@ -18,4 +18,5 @@ pub use scope::EntryScope;
 pub use stack::{NavTransition, NavTransitionSpec, NavigationStack};
 
 // Internal: discovered by the overlay resolver to drive screen transitions.
+#[cfg(feature = "overlays")]
 pub(crate) use stack::NavTransitionRegistration;

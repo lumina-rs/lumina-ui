@@ -317,7 +317,6 @@ impl IconButton {
             )
             .transition(lumina::Transition::SNAPPY);
 
-        #[cfg(feature = "a11y")]
         {
             view = view.role(lumina::Role::Button).label(&self.label);
         }
@@ -384,6 +383,8 @@ pub struct EmbeddedIconSet {
     loaded: HashMap<&'static str, TextureId>,
 }
 
+// Consumed by the svg rasterization path; inert metadata without it.
+#[cfg_attr(not(feature = "svg"), allow(dead_code))]
 struct IconEntry {
     name: &'static str,
     svg_data: &'static [u8],

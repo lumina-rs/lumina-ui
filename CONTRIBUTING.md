@@ -4,36 +4,37 @@ We welcome contributions from humans, AI agents, and organizations alike. Lumina
 
 ## Feature Gating: Protecting Binary Size
 
-Every feature added to lumina-ui costs something. A kiosk running on a Raspberry Pi shouldn't pay for a color picker it will never use. An embedded HMI shouldn't link accessibility infrastructure that has no screen reader to talk to.
+Every dependency added to lumina-ui costs something. A kiosk running on a Raspberry Pi shouldn't link a system-tray library it can never show. An embedded HMI shouldn't link accessibility infrastructure that has no screen reader to talk to.
 
-**The rule is simple: if a user hasn't opted in, they don't pay for it.**
+**The rule is simple: if a user hasn't opted in, they don't pay for the dependencies.**
 
 ### How Feature Gating Works
 
-Lumina UI uses Cargo features organized into tiers:
+Widget *code* is not gated: every widget module always compiles, and the linker strips whatever an app doesn't call — per-widget features would gate nothing but ideology. Features gate the things the linker can't strip: dependencies and engine capability.
 
 ```toml
-# Individual widgets — each is independently toggleable
-text-input = []
-buttons = []
-sliders = []
-color-picker = []
+# Real code gates — subsystems, not widgets
+overlays = []            # tooltips, dropdowns, modals + the widgets built on them
+toast = ["overlays"]     # toast host and queue
 
-# Capability features — cross-cutting concerns
-a11y = []
-ime = []
-svg = ["lumina/svg"]
+# Capability features — forward the same-named engine capability
+a11y = ["lumina/a11y"]           # AccessKit backend (declaring roles is always on)
+clipboard = ["lumina/clipboard"] # arboard-backed copy/cut/paste
+svg = ["lumina/svg"]             # resvg icon rasterization
 
-# Profiles — convenience bundles for common targets
-desktop = ["full", "a11y", "ime", "svg"]
-embedded = ["core"]
-embedded-minimal = ["buttons", "panels"]
+# Profiles — widgets on a named engine footprint
+desktop = ["overlays", "toast", "a11y", "ime", "svg", "app-runner", "clipboard", "default-fonts", "lumina/desktop"]
+embedded = ["lumina/embedded"]
+embedded-minimal = ["lumina/embedded-minimal"]
 ```
+
+A lumina-ui profile always forwards the same-named lumina profile — a profile means "these widgets on that engine footprint", never widgets alone. `cargo tree --no-default-features --features embedded` must show no desktop dependencies (no arboard, rfd, tray-icon, muda, accesskit).
 
 ### When You Must Gate
 
-- **New widget modules.** Add a feature flag in `Cargo.toml`, gate the module with `#[cfg(feature = "...")]`, and add it to the `full` set if it's generally useful.
 - **New dependencies.** Always `optional = true`. Wire through a feature flag. Document the size cost in a comment.
+- **New engine capability.** If lumina gates it, forward it under the *same feature name* (`clipboard = ["lumina/clipboard"]`) — never let widget code assume an engine feature that a profile doesn't guarantee.
+- **New overlay-backed widgets.** Gate the module on `overlays` alongside select, menus, and the color swatch.
 - **Platform-specific code.** Use `#[cfg(target_os = "...")]` or `#[cfg(target_arch = "...")]` and keep platform modules behind feature flags.
 - **Developer tooling.** Gate behind `devtools`, `inspector`, or a new dev-only feature. Never in `default`.
 
@@ -46,9 +47,9 @@ embedded-minimal = ["buttons", "panels"]
 ### Checking Your Work
 
 ```bash
-# Verify minimal builds still compile
-cargo check --no-default-features --features buttons,panels
-cargo check --no-default-features --features core
+# Verify the lean builds still compile warning-free
+cargo check --no-default-features
+cargo check --no-default-features --features embedded
 
 # Check binary size impact (compare before/after)
 cargo build --release --example widgets_demo 2>&1 | tail -1

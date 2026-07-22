@@ -293,6 +293,7 @@ pub mod drag;
 mod icon;
 mod image;
 mod list;
+#[cfg(feature = "overlays")]
 pub(crate) mod menu;
 mod number_input;
 mod panel;
@@ -301,6 +302,7 @@ mod radio;
 mod rich_label;
 pub mod rotatable;
 mod scroll_view;
+#[cfg(feature = "overlays")]
 mod select;
 mod shortcut_label;
 mod slider;
@@ -314,6 +316,7 @@ mod toast;
 #[cfg(feature = "toast")]
 pub(crate) mod toast_host;
 mod toggle;
+#[cfg(feature = "overlays")]
 mod toolbar;
 mod tree_view;
 pub mod validation;
@@ -338,6 +341,7 @@ pub use list::{
 };
 #[cfg(feature = "overlays")]
 pub use menu::{ContextMenu, MenuBar, MenuBarDirection, menu_bar, menu_bar_item};
+#[cfg(feature = "overlays")]
 pub use menu::{
     Menu, MenuBarItem, MenuEntry, MenuItem, menu, menu_item, menu_section, menu_separator,
 };
@@ -351,6 +355,7 @@ pub use scroll_view::{
     ScrollViewBuilder, apply_scroll_offset, apply_scroll_offset_2d, apply_scroll_offset_2d_current,
     apply_scroll_offset_current, scroll_view,
 };
+#[cfg(feature = "overlays")]
 pub use select::{Select, SelectOption, select, select_items, select_option, select_static};
 pub use shortcut_label::{ShortcutLabel, ShortcutOverlay, shortcut_label, shortcut_overlay};
 pub use slider::{Slider, slider};
@@ -364,6 +369,7 @@ pub use toast::{Toast, ToastVariant, toast};
 #[cfg(feature = "toast")]
 pub use toast_host::{MAX_VISIBLE_TOASTS, ToastHost, ToastId, ToastPosition};
 pub use toggle::{Toggle, toggle, toggle_knob_key};
+#[cfg(feature = "overlays")]
 pub use toolbar::{Toolbar, ToolbarItem, toolbar};
 pub use tree_view::{TreeNode, TreeView, tree_view};
 pub use xy_pad::{XyPad, xy_pad};

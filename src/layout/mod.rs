@@ -30,9 +30,9 @@ use lumina::{
 use crate::theme::ThemeContext;
 
 pub mod composition;
-pub use composition::{
-    FormLayout, ListDetail, PageContainer, SidebarLayout, form, list_detail, page, sidebar_layout,
-};
+pub use composition::{FormLayout, ListDetail, PageContainer, form, list_detail, page};
+#[cfg(feature = "overlays")]
+pub use composition::{SidebarLayout, sidebar_layout};
 
 // =============================================================================
 // Stack Builders

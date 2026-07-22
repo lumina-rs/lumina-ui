@@ -20,7 +20,6 @@
 
 use lumina::{AlignItems, Color, CursorStyle, Style, View};
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::overlay::{Alignment, Tooltip};
@@ -284,7 +283,6 @@ impl Toolbar {
                             .on_click(on_click);
                     }
 
-                    #[cfg(feature = "a11y")]
                     {
                         btn = btn.role(Role::Button).label(&label);
                         if disabled {
@@ -332,7 +330,6 @@ impl Toolbar {
                             .on_click(on_click);
                     }
 
-                    #[cfg(feature = "a11y")]
                     {
                         btn = btn.role(Role::Button).label(&label);
                         if disabled {
@@ -362,7 +359,6 @@ impl Toolbar {
 
         let mut toolbar_view = View::new().style(bar_style).children(children);
 
-        #[cfg(feature = "a11y")]
         {
             toolbar_view = toolbar_view.role(Role::Navigation).label("Toolbar");
         }

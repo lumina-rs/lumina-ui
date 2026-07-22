@@ -22,7 +22,6 @@ use lumina::{
     AlignItems, Color, CursorStyle, EventResult, JustifyContent, Signal, Style, StyleOverride, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{Theme, ThemeContext};
@@ -341,10 +340,7 @@ impl SplitView {
                     .pointer_events(false)
             };
 
-            #[cfg(feature = "a11y")]
             let h = View::new().style(handle_style).a11y_hidden(true);
-            #[cfg(not(feature = "a11y"))]
-            let h = View::new().style(handle_style);
             Some(h)
         } else {
             None
@@ -481,7 +477,6 @@ impl SplitView {
             }
         }
 
-        #[cfg(feature = "a11y")]
         {
             divider = divider.role(Role::Slider).label("Split view divider");
         }
@@ -594,18 +589,11 @@ impl SplitView {
                 .background(tc.background)
         };
 
-        #[cfg(feature = "a11y")]
         let container = View::new()
             .style(container_style)
             .children(vec![first_pane, divider, second_pane])
             .role(Role::Group)
             .label("Split view");
-
-        #[cfg(not(feature = "a11y"))]
-        let container =
-            View::new()
-                .style(container_style)
-                .children(vec![first_pane, divider, second_pane]);
 
         container
     }

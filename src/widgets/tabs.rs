@@ -19,7 +19,6 @@ use lumina::{
     AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, Transition, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{FocusIndicatorStyle, InteractionFeedback, SeparatorStyle, Theme, ThemeContext};
@@ -321,7 +320,6 @@ impl Tabs {
             }
 
             // Accessibility
-            #[cfg(feature = "a11y")]
             {
                 tab_view = tab_view
                     .role(Role::Tab)
@@ -355,11 +353,7 @@ impl Tabs {
                         .pointer_events(false),
                 };
 
-                #[cfg(feature = "a11y")]
                 let focus_view = View::new().style(indicator_style).a11y_hidden(true);
-
-                #[cfg(not(feature = "a11y"))]
-                let focus_view = View::new().style(indicator_style);
 
                 tab_view = tab_view.child(focus_view);
             }
@@ -406,15 +400,11 @@ impl Tabs {
             bar_style = bar_style.border_left(w, c);
         }
 
-        #[cfg(feature = "a11y")]
         let container = View::new()
             .style(bar_style)
             .children(tab_views)
             .role(Role::Navigation)
             .label("Tab navigation");
-
-        #[cfg(not(feature = "a11y"))]
-        let container = View::new().style(bar_style).children(tab_views);
 
         container
     }

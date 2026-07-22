@@ -47,7 +47,6 @@ use lumina::{
     Style, StyleOverride, Transition, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::{AccessibilityAttrs, Role};
 
 use crate::theme::{ScrollOverscroll, Theme, ThemeContext};
@@ -1715,7 +1714,6 @@ where
                     });
                 }
 
-                #[cfg(feature = "a11y")]
                 {
                     item_view = item_view.accessibility(
                         AccessibilityAttrs::new()
@@ -1841,7 +1839,6 @@ where
             EventResult::Propagate
         });
 
-        #[cfg(feature = "a11y")]
         {
             outer = outer
                 .role(Role::List)

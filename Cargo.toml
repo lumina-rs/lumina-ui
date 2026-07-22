@@ -17,7 +17,12 @@ path = "src/lib.rs"
 [dependencies]
 # Core rendering - the Lumina compositor
 # Provides: View, Style, Signal, Effect, Computed, Layout (Taffy), Accessibility
-lumina = { path = "../lumina" }
+#
+# default-features = false so the widget-set profiles control what engine
+# capability they pull: an `embedded` build must not silently link tray icons,
+# file dialogs, and clipboard just because they are in lumina's desktop
+# default. `text` is unconditional — widgets without text don't exist.
+lumina = { path = "../lumina", default-features = false, features = ["text"] }
 
 # Cross-platform time (works on native and WASM)
 web-time = "1.1"
@@ -55,50 +60,41 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 criterion = { version = "0.8", features = ["html_reports"] }
 
 [features]
-default = ["full", "a11y", "svg", "app-runner", "example-scenes"]
+# The default desktop experience — mirrors what lumina's own default feature
+# set provided before this crate took the lumina dependency lean
+# (default-features = false): engine desktop integration, accessibility,
+# bundled fonts, clipboard-backed editing.
+default = [
+  "overlays",
+  "toast",
+  "a11y",
+  "svg",
+  "app-runner",
+  "example-scenes",
+  "clipboard",
+  "default-fonts",
+  "lumina/desktop",
+]
 
 # Resolution-independent MTSDF text — enables label(...).scalable() to
 # actually take lumina's SDF pipeline (raster fallback without it).
 text-sdf = ["lumina/text-sdf"]
 
 # =============================================================================
-# Widget Sets
+# Widget Capabilities
 # =============================================================================
+# Every widget module is always compiled — the linker strips what an app
+# doesn't call, so per-widget features would gate nothing but compile time.
+# Only two capabilities carry real code:
 
-# All widgets with full functionality
-full = [
-  "text-input",
-  "buttons",
-  "sliders",
-  "lists",
-  "panels",
-  "scroll-view",
-  "checkbox",
-  "overlays",
-  "tabs",
-  "select",
-  "toast",
-  "tree-view",
-  "color-picker",
-]
-
-# Core widgets suitable for embedded (no complex text editing)
-core = ["buttons", "sliders", "panels", "checkbox"]
-
-# Individual widget features for minimal builds
-text-input = []
-buttons = []
-sliders = []
-lists = []
-panels = []
-scroll-view = []
-checkbox = []
+# The overlay system (tooltips, dropdowns, popovers, modals) and the widgets
+# built on it: select, menus, color swatch, toolbar tooltips, drawer
+# compositions
 overlays = []
-tabs = []
-select = []
-toast = []
-tree-view = []
-color-picker = []
+
+# Toast notifications (host, queue, registration) — presented through the
+# overlay system
+toast = ["overlays"]
 
 # =============================================================================
 # Platform & Capability Features
@@ -107,8 +103,17 @@ color-picker = []
 # SVG icon rasterization (adds resvg dependency via lumina)
 svg = ["lumina/svg"]
 
-# Accessibility support via AccessKit (adds ~200KB)
-a11y = []
+# Accessibility: this crate's role/label plumbing AND the engine's AccessKit
+# backend — one switch, so widgets are never "accessible" atop a deaf engine
+a11y = ["lumina/a11y"]
+
+# System clipboard for text_input / text_area / number_input copy-cut-paste.
+# Forwards lumina's granular clipboard (arboard), not the whole desktop
+# bundle. Without it the edit chords decline, same as on the web.
+clipboard = ["lumina/clipboard"]
+
+# Bundled Inter fonts — a guaranteed default face on every platform
+default-fonts = ["lumina/default-fonts"]
 
 # IME support for international text input (requires lumina Phase 8.5)
 ime = []
@@ -120,14 +125,30 @@ ime = []
 # App runner — zero-boilerplate window/renderer/event loop
 app-runner = ["dep:winit", "dep:pollster", "dep:wgpu", "dep:tracing-subscriber"]
 
-# Desktop: full widgets with accessibility and SVG icons
-desktop = ["full", "a11y", "ime", "svg", "app-runner"]
+# Profiles forward the same-named lumina profile: a lumina-ui profile means
+# "these widgets on that engine footprint", never widgets alone.
 
-# Embedded: core widgets, no accessibility, optimized for size
-embedded = ["core"]
+# Desktop: full widgets with accessibility, SVG icons, and the engine's
+# desktop integration (dialogs, tray, menus, clipboard)
+desktop = [
+  "overlays",
+  "toast",
+  "a11y",
+  "ime",
+  "svg",
+  "app-runner",
+  "clipboard",
+  "default-fonts",
+  "lumina/desktop",
+]
 
-# Embedded minimal: absolute minimum for simple UIs
-embedded-minimal = ["buttons", "panels"]
+# Embedded: the engine's embedded footprint (DRM/KMS + text) — no overlays,
+# no accessibility backend, no desktop integration
+embedded = ["lumina/embedded"]
+
+# Embedded minimal: the leanest engine footprint (DRM/KMS, pre-rendered text
+# assets upstream; lumina-ui itself always keeps lumina/text on)
+embedded-minimal = ["lumina/embedded-minimal"]
 
 # =============================================================================
 # Developer Tooling
@@ -139,23 +160,11 @@ devtools = ["lumina/devtools-server", "dep:lumina-devtools"]
 
 # Visual inspector panel — interactive element tree, tabbed properties, search, live editing
 # Wraps lumina's core Inspector (Tier 1) with lumina-ui widgets (Tier 2)
-inspector = [
-  "lumina/devtools",
-  "tree-view",
-  "tabs",
-  "scroll-view",
-  "text-input",
-  "panels",
-  "color-picker",
-]
+inspector = ["lumina/devtools"]
 
 # Performance profiler panel — frame timeline, CPU/GPU breakdown, resource gauges
 # Wraps lumina's Profiler (Stage 1) with a rich visualization panel (Stage 2)
-profiler = [
-  "lumina/profiler",
-  "panels",
-  "scroll-view",
-]
+profiler = ["lumina/profiler"]
 
 # =============================================================================
 # Testing Features
@@ -167,7 +176,7 @@ testing = ["lumina/testing", "inspector", "profiler"]
 
 # Extractable example scenes for headless smoke tests
 # Each scene recreates the initial-frame View of the corresponding example
-example-scenes = ["full", "overlays"]
+example-scenes = ["overlays"]
 
 [[bench]]
 name = "tree_view_bench"

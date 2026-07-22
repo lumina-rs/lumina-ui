@@ -7,7 +7,6 @@ use lumina::{QuadInstance, TextInstance};
 
 use crate::text::TextLayout;
 
-#[cfg(feature = "a11y")]
 use lumina::AccessibilityAttrs;
 
 /// Unique identifier for a widget instance.
@@ -289,7 +288,6 @@ pub trait Widget {
     ///
     /// Override this to provide custom accessibility information.
     /// This method is only available when the `a11y` feature is enabled.
-    #[cfg(feature = "a11y")]
     fn accessibility(&self) -> Option<AccessibilityAttrs> {
         None
     }

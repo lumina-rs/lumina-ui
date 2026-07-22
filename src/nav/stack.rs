@@ -85,6 +85,9 @@ pub struct NavTransitionSpec {
 ///
 /// [`StandardResolver`]: crate::overlay::StandardResolver
 #[derive(Clone)]
+// Read only by the overlay resolver; without `overlays` the registration is
+// still attached as inert user data.
+#[cfg_attr(not(feature = "overlays"), allow(dead_code))]
 pub(crate) struct NavTransitionRegistration {
     /// Identifies this transition so the resolver begins it exactly once and
     /// replaces an in-flight one on interruption. Matches

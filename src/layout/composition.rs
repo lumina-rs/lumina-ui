@@ -10,12 +10,13 @@ use lumina::{
     AlignItems, ChildAnimation, Edge, FlexDirection, GridTrack, Signal, Style, Transition, View,
 };
 
-use super::{hstack, label, section, vstack};
+#[cfg(feature = "overlays")]
+use super::hstack;
+use super::{label, section, vstack};
 use crate::theme::ThemeContext;
-use crate::{
-    BackHandlerRegistration, DrawerEdge, IconSource, PresentExt, SizeClass, WidgetIcons,
-    icon_button, safe_area_insets, split_view, width_class,
-};
+use crate::{BackHandlerRegistration, SizeClass, safe_area_insets, split_view, width_class};
+#[cfg(feature = "overlays")]
+use crate::{DrawerEdge, IconSource, PresentExt, WidgetIcons, icon_button};
 
 /// Default content cap — a readable measure that keeps body content from
 /// stretching across an ultrawide display.
@@ -263,6 +264,7 @@ const DEFAULT_MIN_SIDEBAR_WIDTH: f32 = 200.0;
 /// Default upper bound for the drag-resizable docked sidebar.
 const DEFAULT_MAX_SIDEBAR_WIDTH: f32 = 400.0;
 
+#[cfg(feature = "overlays")]
 /// A navigation pane beside main content that **docks and drag-resizes when the
 /// viewport is wide, and becomes an edge drawer when it is
 /// [`Compact`](SizeClass::Compact)** — the standard app shell, responsive
@@ -323,6 +325,7 @@ pub struct SidebarLayout {
     max_width: f32,
 }
 
+#[cfg(feature = "overlays")]
 /// Assembles a [`SidebarLayout`] from a `sidebar` builder and the `main`
 /// content.
 ///
@@ -343,6 +346,7 @@ pub fn sidebar_layout(
     }
 }
 
+#[cfg(feature = "overlays")]
 impl SidebarLayout {
     /// Binds the docked sidebar's pixel width to a caller `Signal` — drag the
     /// divider to change it, persist it across sessions. Default: 260.
@@ -451,6 +455,7 @@ impl SidebarLayout {
     }
 }
 
+#[cfg(feature = "overlays")]
 impl From<SidebarLayout> for View {
     fn from(layout: SidebarLayout) -> Self {
         layout.build()
@@ -473,6 +478,7 @@ fn fill(content: View) -> View {
 /// The sidebar toggle glyph: the loaded `sidebar` icon texture, falling back to
 /// the ☰ glyph when the icon set is not registered (e.g. headless tests without
 /// icons).
+#[cfg(feature = "overlays")]
 fn sidebar_icon_source() -> IconSource {
     match WidgetIcons::current() {
         Some(icons) => IconSource::Texture(icons.sidebar),
@@ -706,6 +712,7 @@ mod tests {
             .into();
     }
 
+    #[cfg(feature = "overlays")]
     #[test]
     fn sidebar_defaults_are_the_documented_widths() {
         let s = sidebar_layout(View::new, View::new());
@@ -715,6 +722,7 @@ mod tests {
         assert!(s.open.get(), "sidebar defaults to shown");
     }
 
+    #[cfg(feature = "overlays")]
     #[test]
     fn sidebar_setters_bind_and_clamp() {
         let width = Signal::new(320.0);
@@ -822,6 +830,7 @@ mod tests {
         viewport().set(Viewport::FALLBACK);
     }
 
+    #[cfg(feature = "overlays")]
     #[test]
     fn sidebar_builds_across_breakpoints() {
         use crate::{Viewport, viewport};

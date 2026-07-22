@@ -29,7 +29,6 @@ use lumina::{
     Style, StyleOverride, TimerHandle, Transition, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
@@ -1052,7 +1051,6 @@ impl Menu {
 
         let mut menu_view = View::new().style(menu_style).children(views);
 
-        #[cfg(feature = "a11y")]
         {
             menu_view = menu_view
                 .role(Role::Menu)
@@ -1311,7 +1309,6 @@ fn build_menu_item(
     }
 
     // Accessibility
-    #[cfg(feature = "a11y")]
     {
         view = view
             .role(Role::MenuItem)
@@ -1514,14 +1511,10 @@ fn build_separator(tc: &MenuThemeColors) -> View {
             .padding_right(tc.separator_inset);
     }
 
-    #[cfg(feature = "a11y")]
     let container = View::new()
         .style(container_style)
         .child(line)
         .a11y_hidden(true);
-
-    #[cfg(not(feature = "a11y"))]
-    let container = View::new().style(container_style).child(line);
 
     container
 }
@@ -1552,7 +1545,6 @@ fn build_section_header(label: &str, tc: &MenuThemeColors) -> View {
         .text_color(tc.section_color)
         .style(style);
 
-    #[cfg(feature = "a11y")]
     {
         view = view.role(Role::Label).label(label);
     }
@@ -1938,7 +1930,6 @@ impl MenuBar {
             };
 
             // Accessibility: when icon replaces text, set a11y label from the text
-            #[cfg(feature = "a11y")]
             if bar_entry.title_icon.is_some() {
                 title_view = title_view.label(&bar_entry.label);
             }
@@ -2040,7 +2031,6 @@ impl MenuBar {
                     });
 
             // Accessibility
-            #[cfg(feature = "a11y")]
             {
                 title_view = title_view.role(Role::MenuItem).label(&bar_entry.label);
             }
@@ -2103,7 +2093,6 @@ impl MenuBar {
 
         let mut bar_view = View::new().style(bar_style).children(title_views);
 
-        #[cfg(feature = "a11y")]
         {
             bar_view = bar_view
                 .role(Role::Menu)

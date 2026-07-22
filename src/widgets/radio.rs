@@ -22,7 +22,6 @@ use lumina::{
     AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, Transition, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext};
@@ -272,15 +271,11 @@ impl RadioGroup {
             group_style = group_style.cursor(CursorStyle::Pointer);
         }
 
-        #[cfg(feature = "a11y")]
         let container = View::new()
             .style(group_style)
             .children(children)
             .role(Role::Group)
             .label("radio group");
-
-        #[cfg(not(feature = "a11y"))]
-        let container = View::new().style(group_style).children(children);
 
         container
     }
@@ -423,18 +418,12 @@ fn build_radio_view(
         row_style = row_style.cursor(CursorStyle::Pointer);
     }
 
-    #[cfg(feature = "a11y")]
     let mut container = View::new()
         .style(row_style)
         .children(vec![circle_view, label_view])
         .role(Role::RadioButton)
         .label(label)
         .a11y_disabled(disabled);
-
-    #[cfg(not(feature = "a11y"))]
-    let mut container = View::new()
-        .style(row_style)
-        .children(vec![circle_view, label_view]);
 
     // Container click handler (catches clicks on label area)
     if !disabled {
@@ -468,11 +457,7 @@ fn build_radio_view(
                 .background(tc.focus_color),
         };
 
-        #[cfg(feature = "a11y")]
         let indicator = View::new().style(indicator_style).a11y_hidden(true);
-
-        #[cfg(not(feature = "a11y"))]
-        let indicator = View::new().style(indicator_style);
 
         container = container.child(indicator);
     }

@@ -39,7 +39,6 @@ use lumina::{
     Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, Position, Shape, Signal, Style, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::overlay::Popover;
@@ -215,15 +214,12 @@ impl ColorSwatch {
             well = well.with_style(|s| s.background(current));
         }
 
-        #[cfg(feature = "a11y")]
         {
             well = well
                 .role(Role::ColorWell)
                 .label(self.label.as_deref().unwrap_or("Color"))
                 .a11y_disabled(self.disabled);
         }
-        #[cfg(not(feature = "a11y"))]
-        let _ = &self.label;
 
         if self.disabled {
             return well;

@@ -23,7 +23,6 @@
 
 use lumina::{AlignItems, Color, CursorStyle, Position, Style, StyleOverride, Transition, View};
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{ControlShape, FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext};
@@ -287,18 +286,12 @@ impl Checkbox {
             row_style = row_style.cursor(CursorStyle::Pointer);
         }
 
-        #[cfg(feature = "a11y")]
         let mut container = View::new()
             .style(row_style)
             .children(vec![box_view, label_view])
             .role(Role::Checkbox)
             .label(&self.label)
             .a11y_disabled(self.disabled);
-
-        #[cfg(not(feature = "a11y"))]
-        let mut container = View::new()
-            .style(row_style)
-            .children(vec![box_view, label_view]);
 
         // Focus indicator on the checkbox box area
         if self.focused && !self.disabled {
@@ -322,11 +315,7 @@ impl Checkbox {
                     .background(tc.focus_color),
             };
 
-            #[cfg(feature = "a11y")]
             let indicator = View::new().style(indicator_style).a11y_hidden(true);
-
-            #[cfg(not(feature = "a11y"))]
-            let indicator = View::new().style(indicator_style);
 
             container = container.child(indicator);
         }

@@ -36,7 +36,6 @@ use lumina::{
     AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, Transition, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext};
@@ -260,20 +259,12 @@ impl Toggle {
 
         let knob_key_str = toggle_knob_key(&self.label);
 
-        #[cfg(feature = "a11y")]
         let knob = View::new()
             .key(knob_key_str.clone())
             .style(knob_style)
             .selected_style(StyleOverride::new().translation(delta_x, 0.0))
             .selected_transition(Transition::response(tc.spring_response, tc.spring_damping))
             .a11y_hidden(true);
-
-        #[cfg(not(feature = "a11y"))]
-        let knob = View::new()
-            .key(knob_key_str)
-            .style(knob_style)
-            .selected_style(StyleOverride::new().translation(delta_x, 0.0))
-            .selected_transition(Transition::response(tc.spring_response, tc.spring_damping));
 
         // Build track
         let track_cr = tc.track_radius.unwrap_or(th / 2.0);
@@ -358,18 +349,12 @@ impl Toggle {
             row_style = row_style.cursor(CursorStyle::Pointer);
         }
 
-        #[cfg(feature = "a11y")]
         let mut container = View::new()
             .style(row_style)
             .children(vec![track, label_view])
             .role(Role::Checkbox)
             .label(&self.label)
             .a11y_disabled(self.disabled);
-
-        #[cfg(not(feature = "a11y"))]
-        let mut container = View::new()
-            .style(row_style)
-            .children(vec![track, label_view]);
 
         // Container also gets a click handler for clicks on the label area.
         // Track clicks are consumed by the track's handler and won't reach here.
@@ -404,11 +389,7 @@ impl Toggle {
                     .background(tc.focus_color),
             };
 
-            #[cfg(feature = "a11y")]
             let indicator = View::new().style(indicator_style).a11y_hidden(true);
-
-            #[cfg(not(feature = "a11y"))]
-            let indicator = View::new().style(indicator_style);
 
             container = container.child(indicator);
         }

@@ -59,6 +59,7 @@ thread_local! {
 ///
 /// The app runner registers this during startup so component effects
 /// can wake the event loop via `window.request_redraw()`.
+#[cfg(feature = "app-runner")]
 pub(crate) fn set_redraw_requester(f: Rc<dyn Fn()>) {
     REDRAW_REQUESTER.with(|cell| *cell.borrow_mut() = Some(f));
 }

@@ -34,7 +34,6 @@ use lumina::{
     Transition, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::ThemeContext;
@@ -247,7 +246,6 @@ impl XyPad {
             .transition(Transition::SNAPPY)
             .children(vec![h_guide, v_guide, dot]);
 
-        #[cfg(feature = "a11y")]
         {
             pad = pad
                 .role(Role::Group)
@@ -259,8 +257,6 @@ impl XyPad {
                 ))
                 .a11y_disabled(disabled);
         }
-        #[cfg(not(feature = "a11y"))]
-        let _ = &label;
 
         if disabled {
             return pad;

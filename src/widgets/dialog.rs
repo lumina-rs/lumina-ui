@@ -32,7 +32,6 @@ use std::sync::Arc;
 
 use lumina::{AlignItems, Color, JustifyContent, Style, View};
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{ButtonOrder, ControlShape, Theme, ThemeContext};
@@ -289,7 +288,6 @@ impl Dialog {
 
         let mut view = View::new().style(style).children(children);
 
-        #[cfg(feature = "a11y")]
         {
             view = view.role(Role::Dialog).label(&self.title);
         }

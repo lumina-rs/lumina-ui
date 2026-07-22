@@ -2986,6 +2986,7 @@ impl ListTheme {
     }
 }
 
+#[cfg(feature = "overlays")]
 impl MenuTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.item_height, self.min_width, self.section_font_size);
@@ -3006,6 +3007,7 @@ impl MenuTheme {
     }
 }
 
+#[cfg(feature = "overlays")]
 impl MenuBarTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.height, self.title_font_size);
@@ -3013,6 +3015,7 @@ impl MenuBarTheme {
     }
 }
 
+#[cfg(feature = "overlays")]
 impl SelectTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.menu_min_width);
@@ -3133,6 +3136,7 @@ impl BadgeTheme {
     }
 }
 
+#[cfg(feature = "overlays")]
 impl ToolbarTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.height, self.icon_size, self.font_size);
@@ -3155,6 +3159,7 @@ impl StatusBarTheme {
     }
 }
 
+#[cfg(feature = "overlays")]
 impl TooltipTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.font_size);
@@ -3168,6 +3173,7 @@ impl TooltipTheme {
     }
 }
 
+#[cfg(feature = "overlays")]
 impl PopoverTheme {
     pub(crate) fn debug_validate(&self) {
         assert_non_negative!(

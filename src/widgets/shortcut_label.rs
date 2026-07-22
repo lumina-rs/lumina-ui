@@ -19,7 +19,6 @@
 use lumina::{Color, Shortcut, ShortcutRegistry, Style, View};
 use std::fmt::Display;
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::layout::{hstack, label};
@@ -240,7 +239,6 @@ impl ShortcutOverlay {
 
         let mut panel = View::new().style(panel_style).children(content);
 
-        #[cfg(feature = "a11y")]
         {
             panel = panel.role(Role::Dialog).label(&self.title);
         }

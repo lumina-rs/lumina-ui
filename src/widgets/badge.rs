@@ -17,7 +17,6 @@
 
 use lumina::{AlignItems, Color, CursorStyle, FontWeight, Style, View};
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{Theme, ThemeContext};
@@ -243,7 +242,6 @@ impl Badge {
             view = view.text_weight(weight);
         }
 
-        #[cfg(feature = "a11y")]
         {
             view = view.role(Role::Label).label(&self.text);
         }
@@ -392,7 +390,6 @@ impl Chip {
             });
         }
 
-        #[cfg(feature = "a11y")]
         {
             view = view.role(Role::Button).label(&label);
         }

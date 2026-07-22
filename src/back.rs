@@ -235,11 +235,9 @@ mod tests {
         // (nothing to pop), inner-b consumes — outer scopes are never asked.
         let root = handler_view(&order, "outer", false)
             .child(handler_view(&order, "inner-a", false))
-            .child(handler_view(&order, "inner-b", true).child(handler_view(
-                &order,
-                "deepest",
-                false,
-            )));
+            .child(
+                handler_view(&order, "inner-b", true).child(handler_view(&order, "deepest", false)),
+            );
         let mut tree = ViewTree::new(root).expect("tree");
 
         assert!(dispatch_back(&mut tree));
@@ -322,7 +320,10 @@ mod tests {
             .build();
         let mut tree = ViewTree::new(screen).expect("tree");
 
-        assert!(dispatch_back(&mut tree), "blocked attempt is still consumed");
+        assert!(
+            dispatch_back(&mut tree),
+            "blocked attempt is still consumed"
+        );
         assert_eq!(nav.depth(), 2, "guard held the stack in place");
         assert_eq!(*sources.borrow(), vec![PopSource::SystemBack]);
 

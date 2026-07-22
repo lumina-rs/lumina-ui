@@ -32,7 +32,6 @@ use lumina::{
     StyleOverride, Transition, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{Theme, ThemeContext, ThumbMaterial, ThumbVisuals};
@@ -507,7 +506,6 @@ impl Slider {
                 .on_pointer_up(|_: &PointerEvent| EventResult::Release);
         }
 
-        #[cfg(feature = "a11y")]
         {
             container = container
                 .role(Role::Slider)

@@ -32,7 +32,6 @@ use lumina::{
     SharedViewPool, Signal, Style, StyleOverride, Transition, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
@@ -566,7 +565,6 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         // Focusable for keyboard navigation
         scroll_viewport = scroll_viewport.focusable(true).tab_index(0);
 
-        #[cfg(feature = "a11y")]
         {
             scroll_viewport = scroll_viewport.role(Role::Group).label(&format!(
                 "Table with {} rows and {} columns",
@@ -719,7 +717,6 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                 }
             }
 
-            #[cfg(feature = "a11y")]
             {
                 cell = cell.role(Role::Heading { level: 2 }).label(&col.header);
             }
@@ -920,7 +917,6 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             ),
         );
 
-        #[cfg(feature = "a11y")]
         {
             row = row
                 .role(Role::Group)

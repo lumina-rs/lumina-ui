@@ -52,7 +52,6 @@ use lumina::{
     Signal, Style, StyleOverride, Transition, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
@@ -521,14 +520,10 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
 
         let container_style = Style::new().column().width_percent(100.0);
 
-        #[cfg(feature = "a11y")]
         let container = View::new()
             .style(container_style)
             .children(rows)
             .role(Role::Tree);
-
-        #[cfg(not(feature = "a11y"))]
-        let container = View::new().style(container_style).children(rows);
 
         container
     }
@@ -714,11 +709,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             )
             .children(wrapper_children);
 
-        #[cfg(feature = "a11y")]
         let container = wrapper.role(Role::Tree);
-
-        #[cfg(not(feature = "a11y"))]
-        let container = wrapper;
 
         container
     }
@@ -954,7 +945,6 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         }
 
         // Accessibility — use label_fn for meaningful labels, fall back to id
-        #[cfg(feature = "a11y")]
         {
             let a11y_label = if let Some(lf) = label_fn {
                 lf(&node.data)

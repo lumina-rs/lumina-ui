@@ -41,7 +41,6 @@ use lumina::{
     Transition, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{
@@ -641,7 +640,6 @@ impl Button {
             }
         }
 
-        #[cfg(feature = "a11y")]
         {
             view = view
                 .role(Role::Button)
@@ -776,11 +774,7 @@ impl Button {
                 .background(ring_color),
         };
 
-        #[cfg(feature = "a11y")]
         let indicator = View::new().style(indicator_style).a11y_hidden(true);
-
-        #[cfg(not(feature = "a11y"))]
-        let indicator = View::new().style(indicator_style);
 
         indicator
     }
@@ -1043,7 +1037,6 @@ fn highlight_view(highlight: &SurfaceHighlight) -> View {
         style = style.z_index(2.0);
     }
     let view = View::new().style(style);
-    #[cfg(feature = "a11y")]
     let view = view.a11y_hidden(true);
     view
 }

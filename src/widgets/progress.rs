@@ -26,7 +26,6 @@ use lumina::{
     Color, ContinuousAnimation, Position, Shape, Signal, Style, StyleOverride, Transition, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{SpinnerStyle, Theme, ThemeContext};
@@ -217,14 +216,7 @@ impl ProgressBar {
             .label
             .unwrap_or_else(|| format!("{}%", (value * 100.0).round() as u32));
 
-        #[cfg(feature = "a11y")]
         let container = track.role(Role::ProgressBar).label(&label_text);
-
-        #[cfg(not(feature = "a11y"))]
-        let container = {
-            let _ = &label_text;
-            track
-        };
 
         container
     }
@@ -317,14 +309,7 @@ impl Spinner {
 
         let label_text = self.label.unwrap_or_else(|| "Loading".to_string());
 
-        #[cfg(feature = "a11y")]
         let result = container.role(Role::Image).label(&label_text);
-
-        #[cfg(not(feature = "a11y"))]
-        let result = {
-            let _ = &label_text;
-            container
-        };
 
         result
     }

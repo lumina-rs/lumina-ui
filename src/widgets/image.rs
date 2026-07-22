@@ -182,7 +182,6 @@ impl Image {
 
         let mut view = View::new().style(style);
 
-        #[cfg(feature = "a11y")]
         {
             if let Some(ref alt) = self.alt {
                 view = view.role(lumina::Role::Image).label(alt);

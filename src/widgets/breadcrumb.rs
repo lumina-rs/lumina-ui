@@ -12,7 +12,6 @@
 
 use lumina::{AlignItems, Color, CursorStyle, Style, View};
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{Theme, ThemeContext};
@@ -171,7 +170,6 @@ impl Breadcrumb {
                     });
                 }
 
-                #[cfg(feature = "a11y")]
                 {
                     segment_view = segment_view.role(Role::Link).label(label);
                 }
@@ -184,7 +182,6 @@ impl Breadcrumb {
 
         let mut view = View::new().style(row_style).children(children);
 
-        #[cfg(feature = "a11y")]
         {
             view = view.role(Role::Navigation).label("Breadcrumb");
         }

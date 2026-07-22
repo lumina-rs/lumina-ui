@@ -374,7 +374,6 @@ impl ToastHost {
 pub(crate) fn build_stack(host: &ToastHost) -> lumina::View {
     use lumina::{AlignItems, ChildAnimation, Edge, JustifyContent, Style, Transition, View};
 
-    #[cfg(feature = "a11y")]
     use lumina::Role;
 
     use crate::theme::ThemeContext;
@@ -424,7 +423,6 @@ pub(crate) fn build_stack(host: &ToastHost) -> lumina::View {
                 .layout(true),
         );
 
-    #[cfg(feature = "a11y")]
     {
         // The cards carry the live-region semantics (polite; assertive for
         // errors) — the container just groups and names them.

@@ -40,7 +40,6 @@ use lumina::{
     Style, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{ScrollOverscroll, Theme};
@@ -582,7 +581,6 @@ impl ScrollViewBuilder {
             EventResult::Propagate
         });
 
-        #[cfg(feature = "a11y")]
         {
             outer = outer.role(Role::Group).label("Scrollable region");
         }

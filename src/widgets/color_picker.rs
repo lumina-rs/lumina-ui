@@ -26,7 +26,6 @@ use lumina::{
     Signal, Style, View,
 };
 
-#[cfg(feature = "a11y")]
 use lumina::Role;
 
 use crate::theme::{Theme, ThemeContext};
@@ -587,15 +586,11 @@ impl ColorPicker {
             .gap(tc.spacing)
             .padding(tc.spacing);
 
-        #[cfg(feature = "a11y")]
         let container = View::new()
             .style(picker_style)
             .children(children)
             .role(Role::Group)
             .label(&format!("Color picker: {}", hsv.to_hex_string()));
-
-        #[cfg(not(feature = "a11y"))]
-        let container = View::new().style(picker_style).children(children);
 
         container
     }
@@ -678,7 +673,6 @@ fn build_sv_area(
         .corner_radius(radius)
         .overflow(Overflow::Hidden);
 
-    #[cfg(feature = "a11y")]
     let container = View::new()
         .style(container_style)
         .children(vec![hue_layer, black_layer, event_layer, crosshair])
@@ -688,14 +682,6 @@ fn build_sv_area(
             hsv.s * 100.0,
             hsv.v * 100.0
         ));
-
-    #[cfg(not(feature = "a11y"))]
-    let container = View::new().style(container_style).children(vec![
-        hue_layer,
-        black_layer,
-        event_layer,
-        crosshair,
-    ]);
 
     container
 }
@@ -815,18 +801,11 @@ fn build_hue_bar(
         .height(HUE_BAR_HEIGHT)
         .position(Position::Relative);
 
-    #[cfg(feature = "a11y")]
     let container = View::new()
         .style(container_style)
         .children(vec![gradient_bar, event_layer, thumb])
         .role(Role::Slider)
         .label(&format!("Hue: {:.0}\u{00B0}", hsv.h));
-
-    #[cfg(not(feature = "a11y"))]
-    let container =
-        View::new()
-            .style(container_style)
-            .children(vec![gradient_bar, event_layer, thumb]);
 
     container
 }
@@ -917,17 +896,11 @@ fn build_alpha_bar(
         .height(ALPHA_BAR_HEIGHT)
         .position(Position::Relative);
 
-    #[cfg(feature = "a11y")]
     let container = View::new()
         .style(container_style)
         .children(vec![pill, event_layer, thumb])
         .role(Role::Slider)
         .label(&format!("Opacity: {:.0}%", hsv.a * 100.0));
-
-    #[cfg(not(feature = "a11y"))]
-    let container = View::new()
-        .style(container_style)
-        .children(vec![pill, event_layer, thumb]);
 
     container
 }
