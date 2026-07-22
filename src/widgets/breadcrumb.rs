@@ -193,19 +193,20 @@ impl Breadcrumb {
     fn apply_truncation(&self) -> Vec<(String, usize)> {
         let segments = &self.segments;
 
-        if let Some(max) = self.max_visible {
-            if segments.len() > max && max >= 3 {
-                // Show first, ellipsis, then last (max-2) segments
-                let tail_count = max - 2;
-                let tail_start = segments.len() - tail_count;
+        if let Some(max) = self.max_visible
+            && segments.len() > max
+            && max >= 3
+        {
+            // Show first, ellipsis, then last (max-2) segments
+            let tail_count = max - 2;
+            let tail_start = segments.len() - tail_count;
 
-                let mut result = vec![(segments[0].clone(), 0)];
-                result.push(("\u{2026}".to_string(), 0)); // …
-                for i in tail_start..segments.len() {
-                    result.push((segments[i].clone(), i));
-                }
-                return result;
+            let mut result = vec![(segments[0].clone(), 0)];
+            result.push(("\u{2026}".to_string(), 0)); // …
+            for (i, s) in segments.iter().enumerate().skip(tail_start) {
+                result.push((s.clone(), i));
             }
+            return result;
         }
 
         segments

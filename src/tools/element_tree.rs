@@ -88,12 +88,11 @@ fn build_element_info(snap: &WidgetSnapshot) -> ElementInfo {
 
     // Text content hint — show quoted text for text-bearing views
     let text_hint = snap.text.as_ref().map(|t| {
-        let truncated = if t.len() > 24 {
+        if t.len() > 24 {
             format!("\"{}…\"", &t[..t.floor_char_boundary(24)])
         } else {
             format!("\"{}\"", t)
-        };
-        truncated
+        }
     });
 
     ElementInfo {

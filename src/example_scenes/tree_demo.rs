@@ -168,18 +168,18 @@ pub fn scene(
         .build();
 
     let stats = hstack([
-        label(&format!("Total: {total_nodes}")).caption().build(),
-        label(&format!("Expanded: {visible_nodes}"))
+        label(format!("Total: {total_nodes}")).caption().build(),
+        label(format!("Expanded: {visible_nodes}"))
             .caption()
             .build(),
         {
-            let mut l = label(&format!("Rendered: {rendered}")).caption();
+            let mut l = label(format!("Rendered: {rendered}")).caption();
             if rendered < visible_nodes {
                 l = l.color(colors.success);
             }
             l.build()
         },
-        label(&format!(
+        label(format!(
             "Selected: {}",
             selected_val.map_or("-".into(), |id| id.to_string())
         ))

@@ -271,13 +271,11 @@ impl RadioGroup {
             group_style = group_style.cursor(CursorStyle::Pointer);
         }
 
-        let container = View::new()
+        View::new()
             .style(group_style)
             .children(children)
             .role(Role::Group)
-            .label("radio group");
-
-        container
+            .label("radio group")
     }
 }
 
@@ -426,13 +424,11 @@ fn build_radio_view(
         .a11y_disabled(disabled);
 
     // Container click handler (catches clicks on label area)
-    if !disabled {
-        if let Some(handler) = on_click {
-            let h = handler.clone();
-            container = container.on_click(move || {
-                h();
-            });
-        }
+    if !disabled && let Some(handler) = on_click {
+        let h = handler.clone();
+        container = container.on_click(move || {
+            h();
+        });
     }
 
     // Focus indicator on the radio circle area

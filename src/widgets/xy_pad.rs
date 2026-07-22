@@ -249,7 +249,7 @@ impl XyPad {
         {
             pad = pad
                 .role(Role::Group)
-                .label(&format!(
+                .label(format!(
                     "{}: {:.2}, {:.2}",
                     label.as_deref().unwrap_or("XY pad"),
                     cur_x,

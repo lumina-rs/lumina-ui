@@ -79,10 +79,10 @@ impl SliderThemeData {
             track_radius: slider.track_radius,
             track_bg: slider.track_background.unwrap_or(colors.border),
             track_fill: slider.track_fill.unwrap_or(colors.primary),
-            idle_thumb: slider.thumb.idle.clone(),
-            pressed_thumb: slider.thumb.pressed.clone(),
-            hover_thumb: slider.thumb.hover.clone(),
-            disabled_thumb: slider.thumb.disabled.clone(),
+            idle_thumb: slider.thumb.idle,
+            pressed_thumb: slider.thumb.pressed,
+            hover_thumb: slider.thumb.hover,
+            disabled_thumb: slider.thumb.disabled,
             focus_ring_color: focus.color,
             focus_ring_width: focus.width,
 
@@ -509,7 +509,7 @@ impl Slider {
         {
             container = container
                 .role(Role::Slider)
-                .label(&format!("{:.1}", current_value))
+                .label(format!("{:.1}", current_value))
                 .a11y_disabled(disabled);
         }
 

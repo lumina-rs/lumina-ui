@@ -327,7 +327,7 @@ fn scalar_number_input(
     precision: usize,
 ) -> View {
     number_input(state)
-        .key(&format!("tx-{}-{:p}", label, state))
+        .key(format!("tx-{}-{:p}", label, state))
         .range(min, max)
         .precision(precision)
         .width(FIELD_WIDTH)
@@ -345,7 +345,7 @@ fn rotation_input(angle_rad: &Signal<f32>) -> View {
     let degrees_state = NumberInputState::new(rad_to_deg(angle_rad.get()));
     let angle = angle_rad.clone();
     number_input(&degrees_state)
-        .key(&format!("tx-rot-{:p}", angle_rad))
+        .key(format!("tx-rot-{:p}", angle_rad))
         .range(-360.0, 360.0)
         .precision(1)
         .width(FIELD_WIDTH)
@@ -921,12 +921,12 @@ fn lighting_f32_field(
 
     let state = NumberInputState::new(current);
     let input = number_input(&state)
-        .key(&format!("lit-{}-{:p}", label_text, &state))
+        .key(format!("lit-{}-{:p}", label_text, &state))
         .range(min, max)
         .step(step)
         .precision(precision)
         .width(FIELD_WIDTH)
-        .on_change(move |v| write(v))
+        .on_change(write)
         .build();
 
     vstack([caption(label_text), input]).gap(spacing.xs).build()
@@ -1563,6 +1563,7 @@ fn update_backdrop<F: FnOnce(&mut BackdropConfig)>(sig: &Signal<Material>, f: F)
 /// fields are normalized (0..1) or small-range (-1..1, 0..2) where a
 /// one-unit stepper click either clamps or skips past all interesting
 /// values. Callers pick a step that covers the range in ~20–50 clicks.
+#[allow(clippy::too_many_arguments)]
 fn backdrop_f32_field(
     label_text: &str,
     cfg: &BackdropConfig,
@@ -1580,7 +1581,7 @@ fn backdrop_f32_field(
     let state = NumberInputState::new(get(cfg));
     let sig = sig.clone();
     let input = number_input(&state)
-        .key(&format!("cpx-{}-{:p}", label_text, &state))
+        .key(format!("cpx-{}-{:p}", label_text, &state))
         .range(min, max)
         .step(step)
         .precision(precision)

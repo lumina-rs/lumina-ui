@@ -68,6 +68,9 @@ use lumina::{Color, EventResult, Position, Signal, Style, View};
 
 use crate::theme::{Theme, ThemeContext};
 
+/// A boxed pointer handler, as stored on a [`View`]'s handler slots.
+type PointerHandler = Box<dyn Fn(&PointerEvent) -> EventResult>;
+
 /// Smallest angle change that triggers a signal write. Writes below this
 /// threshold would cause redraw churn without any visible difference
 /// (~0.03° ≈ sub-pixel rotation on a 2000px view).
@@ -494,9 +497,9 @@ fn install_body_drag_handlers(
 fn take_pointer_handlers(
     view: &mut View,
 ) -> (
-    Option<Box<dyn Fn(&PointerEvent) -> EventResult>>,
-    Option<Box<dyn Fn(&PointerEvent) -> EventResult>>,
-    Option<Box<dyn Fn(&PointerEvent) -> EventResult>>,
+    Option<PointerHandler>,
+    Option<PointerHandler>,
+    Option<PointerHandler>,
 ) {
     match view.handlers_mut() {
         Some(h) => (
@@ -914,18 +917,19 @@ mod tests {
     use std::cell::Cell;
 
     fn pd(button: u8, alt: bool) -> PointerEvent {
-        let mut e = PointerEvent::default();
-        e.button = button;
-        e.modifiers = Modifiers {
-            alt,
-            ..Modifiers::default()
-        };
-        e.buttons_down = if button == 0 { 1 } else { 0 };
-        e.view_width = 200.0;
-        e.view_height = 100.0;
-        e.local_x = 150.0;
-        e.local_y = 50.0;
-        e
+        PointerEvent {
+            button,
+            modifiers: Modifiers {
+                alt,
+                ..Modifiers::default()
+            },
+            buttons_down: if button == 0 { 1 } else { 0 },
+            view_width: 200.0,
+            view_height: 100.0,
+            local_x: 150.0,
+            local_y: 50.0,
+            ..PointerEvent::default()
+        }
     }
 
     #[test]

@@ -502,7 +502,7 @@ impl ColorPicker {
         let colors = colors
             .unwrap_or_else(|| ColorPickerThemeColors::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
-        let on_change: Option<Rc<dyn Fn(Color)>> = on_change.map(|f| Rc::from(f));
+        let on_change: Option<Rc<dyn Fn(Color)>> = on_change.map(Rc::from);
 
         // 2D Saturation-Value area
         let sv_area = build_sv_area(tc, hsv, &hsv_signal, &on_change);
@@ -586,13 +586,11 @@ impl ColorPicker {
             .gap(tc.spacing)
             .padding(tc.spacing);
 
-        let container = View::new()
+        View::new()
             .style(picker_style)
             .children(children)
             .role(Role::Group)
-            .label(&format!("Color picker: {}", hsv.to_hex_string()));
-
-        container
+            .label(format!("Color picker: {}", hsv.to_hex_string()))
     }
 }
 
@@ -673,17 +671,15 @@ fn build_sv_area(
         .corner_radius(radius)
         .overflow(Overflow::Hidden);
 
-    let container = View::new()
+    View::new()
         .style(container_style)
         .children(vec![hue_layer, black_layer, event_layer, crosshair])
         .role(Role::Slider)
-        .label(&format!(
+        .label(format!(
             "Saturation: {:.0}%, Brightness: {:.0}%",
             hsv.s * 100.0,
             hsv.v * 100.0
-        ));
-
-    container
+        ))
 }
 
 /// Builds an indicator dot (crosshair or thumb) using a 0x0 anchor positioned
@@ -801,13 +797,11 @@ fn build_hue_bar(
         .height(HUE_BAR_HEIGHT)
         .position(Position::Relative);
 
-    let container = View::new()
+    View::new()
         .style(container_style)
         .children(vec![gradient_bar, event_layer, thumb])
         .role(Role::Slider)
-        .label(&format!("Hue: {:.0}\u{00B0}", hsv.h));
-
-    container
+        .label(format!("Hue: {:.0}\u{00B0}", hsv.h))
 }
 
 fn update_hue(sig: &Signal<Hsv>, on_change: &Option<Rc<dyn Fn(Color)>>, e: &PointerEvent) {
@@ -896,13 +890,11 @@ fn build_alpha_bar(
         .height(ALPHA_BAR_HEIGHT)
         .position(Position::Relative);
 
-    let container = View::new()
+    View::new()
         .style(container_style)
         .children(vec![pill, event_layer, thumb])
         .role(Role::Slider)
-        .label(&format!("Opacity: {:.0}%", hsv.a * 100.0));
-
-    container
+        .label(format!("Opacity: {:.0}%", hsv.a * 100.0))
 }
 
 fn update_alpha(sig: &Signal<Hsv>, on_change: &Option<Rc<dyn Fn(Color)>>, e: &PointerEvent) {

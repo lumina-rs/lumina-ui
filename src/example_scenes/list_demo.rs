@@ -57,7 +57,7 @@ pub fn scene(
 
     let title = label("Virtualized List Demo").title().build();
 
-    let stats = label(&format!(
+    let stats = label(format!(
         "Items: {:5} | Selected: {:4} | Visible: {:2} | Scroll: {:6.0}px",
         item_count,
         selection_state.selected.len(),
@@ -77,7 +77,7 @@ pub fn scene(
         label("\u{2318}D: Dark mode | Cmd+A: Select all | Escape: Clear")
             .caption()
             .build(),
-        label(&format!(
+        label(format!(
             "T: Top | B: Bottom | G: Item 5000 | S: Toggle animation [{}]",
             if animated { "smooth" } else { "instant" }
         ))

@@ -192,7 +192,7 @@ fn flatten_metadata<T: Clone>(
 }
 
 /// Finds a node by ID in the tree. Returns a reference to the node.
-fn find_node<'a, T: Clone>(nodes: &'a [TreeNode<T>], id: u64) -> Option<&'a TreeNode<T>> {
+fn find_node<T: Clone>(nodes: &[TreeNode<T>], id: u64) -> Option<&TreeNode<T>> {
     for node in nodes {
         if node.id == id {
             return Some(node);
@@ -487,8 +487,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         widget_icons: Option<WidgetIcons>,
     ) -> View {
         let expanded_signal = self.expanded_signal;
-        let on_select: Option<std::rc::Rc<dyn Fn(u64)>> =
-            self.on_select.map(|f| std::rc::Rc::from(f));
+        let on_select: Option<std::rc::Rc<dyn Fn(u64)>> = self.on_select.map(std::rc::Rc::from);
         let on_context_menu: Option<std::rc::Rc<dyn Fn(u64, &PointerEvent) -> EventResult>> =
             self.on_context_menu.map(|f| std::rc::Rc::from(f));
         let label_fn: Option<std::rc::Rc<dyn Fn(&T) -> String>> =
@@ -520,12 +519,10 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
 
         let container_style = Style::new().column().width_percent(100.0);
 
-        let container = View::new()
+        View::new()
             .style(container_style)
             .children(rows)
-            .role(Role::Tree);
-
-        container
+            .role(Role::Tree)
     }
 
     /// Virtualized path: only renders rows visible in the viewport.
@@ -555,8 +552,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
 
         // Phase 3: Build Views only for visible rows
         let expanded_signal = self.expanded_signal;
-        let on_select: Option<std::rc::Rc<dyn Fn(u64)>> =
-            self.on_select.map(|f| std::rc::Rc::from(f));
+        let on_select: Option<std::rc::Rc<dyn Fn(u64)>> = self.on_select.map(std::rc::Rc::from);
         let on_context_menu: Option<std::rc::Rc<dyn Fn(u64, &PointerEvent) -> EventResult>> =
             self.on_context_menu.map(|f| std::rc::Rc::from(f));
         let label_fn: Option<std::rc::Rc<dyn Fn(&T) -> String>> =
@@ -709,9 +705,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             )
             .children(wrapper_children);
 
-        let container = wrapper.role(Role::Tree);
-
-        container
+        wrapper.role(Role::Tree)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -918,16 +912,14 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         let sel_handler = on_select.clone();
         if exp_sig.is_some() || sel_handler.is_some() {
             row = row.on_click(move || {
-                if has_children {
-                    if let Some(ref sig) = exp_sig {
-                        sig.update(|set| {
-                            if set.contains(&node_id) {
-                                set.remove(&node_id);
-                            } else {
-                                set.insert(node_id);
-                            }
-                        });
-                    }
+                if has_children && let Some(ref sig) = exp_sig {
+                    sig.update(|set| {
+                        if set.contains(&node_id) {
+                            set.remove(&node_id);
+                        } else {
+                            set.insert(node_id);
+                        }
+                    });
                 }
                 if let Some(ref handler) = sel_handler {
                     handler(node_id);

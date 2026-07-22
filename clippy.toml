@@ -1,0 +1,8 @@
+# A widget toolkit stores its callbacks as typed fields: nearly every widget
+# owns one or more `Option<Box<dyn Fn(..) -> ..>>` handlers. These score above
+# clippy's default type-complexity threshold of 250 yet read perfectly clearly
+# at the field — factoring each single callback into a named alias would add
+# indirection without reuse. The raised threshold still catches genuinely
+# compound types (e.g. a tuple of three repeated handler boxes), which we do
+# name instead.
+type-complexity-threshold = 1000

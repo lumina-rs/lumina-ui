@@ -1133,6 +1133,9 @@ fn sample_table_data() -> (Vec<TableColumn>, Vec<Vec<String>>) {
     (columns, rows)
 }
 
+// `&Vec` (not `&[_]`) because `table()` binds this as `Fn(&T, ..)` with
+// `T = Vec<String>`, so the parameter type must be exactly `&Vec<String>`.
+#[allow(clippy::ptr_arg)]
 fn table_render_cell(row: &Vec<String>, col: usize, _selected: bool) -> View {
     View::new()
         .text(&row[col])
@@ -2703,13 +2706,6 @@ pub fn profiler_panel_selected() -> View {
 }
 
 // =============================================================================
-// Helpers
-// =============================================================================
-
-/// Centers a view in a frame with some padding.
-///
-/// This provides consistent positioning for single-widget tests.
-// =============================================================================
 // Navigation Scenes
 // =============================================================================
 
@@ -2768,6 +2764,9 @@ fn navigation_scene() -> View {
         .build()
 }
 
+/// Centers a view in a frame with some padding.
+///
+/// This provides consistent positioning for single-widget tests.
 fn center_in_frame(view: View) -> View {
     vstack([view]).center().padding(32.0).build()
 }

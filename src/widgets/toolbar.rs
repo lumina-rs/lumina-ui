@@ -31,6 +31,11 @@ use crate::widgets::icon::{IconSource, icon};
 // =============================================================================
 
 /// An item in a toolbar.
+// `Custom(View)` is far larger than the other variants, but a toolbar holds a
+// handful of short-lived items — boxing every item to shrink the enum would
+// trade the `Custom(view)` construction ergonomics for a memory saving that
+// never matters at this scale.
+#[allow(clippy::large_enum_variant)]
 pub enum ToolbarItem {
     /// An icon button with a label for accessibility.
     Icon {

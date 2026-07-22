@@ -370,7 +370,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             self.columns.iter().map(|c| c.width).collect()
         };
 
-        let num_separators = if num_cols > 1 { num_cols - 1 } else { 0 };
+        let num_separators = num_cols.saturating_sub(1);
         let total_width: f32 =
             col_widths.iter().sum::<f32>() + num_separators as f32 * tc.border_width;
 
@@ -509,36 +509,35 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                         _ => None,
                     };
 
-                    if let Some(idx) = new_idx {
-                        if idx < row_ids.len() {
-                            let id = row_ids[idx];
-                            let mut new_sel = current.clone();
-                            if modifiers.shift {
-                                new_sel.select_range(id, &row_ids);
-                            } else if modifiers.meta || modifiers.ctrl {
-                                new_sel.toggle(id);
-                            } else {
-                                new_sel.select_single(id);
-                            }
-                            sel.set(new_sel);
-
-                            // Scroll to keep focused row visible
-                            let row_top = idx as f32 * row_height;
-                            let row_bottom = row_top + row_height;
-                            let mut scroll = sig_key.get();
-                            let current_offset = scroll.offset();
-                            if row_top < current_offset {
-                                scroll.set_offset(row_top);
-                                sig_key.set(scroll);
-                            } else if row_bottom > current_offset + viewport_height {
-                                scroll.set_offset(
-                                    (row_bottom - viewport_height).clamp(0.0, max_scroll),
-                                );
-                                sig_key.set(scroll);
-                            }
-
-                            return EventResult::Consume;
+                    if let Some(idx) = new_idx
+                        && idx < row_ids.len()
+                    {
+                        let id = row_ids[idx];
+                        let mut new_sel = current.clone();
+                        if modifiers.shift {
+                            new_sel.select_range(id, &row_ids);
+                        } else if modifiers.meta || modifiers.ctrl {
+                            new_sel.toggle(id);
+                        } else {
+                            new_sel.select_single(id);
                         }
+                        sel.set(new_sel);
+
+                        // Scroll to keep focused row visible
+                        let row_top = idx as f32 * row_height;
+                        let row_bottom = row_top + row_height;
+                        let mut scroll = sig_key.get();
+                        let current_offset = scroll.offset();
+                        if row_top < current_offset {
+                            scroll.set_offset(row_top);
+                            sig_key.set(scroll);
+                        } else if row_bottom > current_offset + viewport_height {
+                            scroll
+                                .set_offset((row_bottom - viewport_height).clamp(0.0, max_scroll));
+                            sig_key.set(scroll);
+                        }
+
+                        return EventResult::Consume;
                     }
 
                     // Select all
@@ -550,11 +549,9 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                     }
 
                     // Escape clears selection
-                    if matches!(key, Key::Escape) {
-                        if !current.selected.is_empty() {
-                            sel.set(SelectionState::new());
-                            return EventResult::Consume;
-                        }
+                    if matches!(key, Key::Escape) && !current.selected.is_empty() {
+                        sel.set(SelectionState::new());
+                        return EventResult::Consume;
                     }
                 }
 
@@ -566,7 +563,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         scroll_viewport = scroll_viewport.focusable(true).tab_index(0);
 
         {
-            scroll_viewport = scroll_viewport.role(Role::Group).label(&format!(
+            scroll_viewport = scroll_viewport.role(Role::Group).label(format!(
                 "Table with {} rows and {} columns",
                 num_rows, num_cols
             ));
@@ -704,17 +701,17 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                 .transition(Transition::response(tc.spring_response, tc.spring_damping));
 
             // Sort click handler
-            if col.sortable {
-                if let Some(ref handler) = on_sort {
-                    let handler = handler.clone();
-                    let next_dir = match current_dir {
-                        Some(SortDirection::Ascending) => SortDirection::Descending,
-                        _ => SortDirection::Ascending,
-                    };
-                    cell = cell.on_click(move || {
-                        handler(col_idx, next_dir);
-                    });
-                }
+            if col.sortable
+                && let Some(ref handler) = on_sort
+            {
+                let handler = handler.clone();
+                let next_dir = match current_dir {
+                    Some(SortDirection::Ascending) => SortDirection::Descending,
+                    _ => SortDirection::Ascending,
+                };
+                cell = cell.on_click(move || {
+                    handler(col_idx, next_dir);
+                });
             }
 
             {
@@ -725,57 +722,57 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
 
             // Column border
             if col_idx < self.columns.len() - 1 {
-                if col.resizable {
-                    if let Some(ref widths_sig) = self.column_widths {
-                        let handle_w = tc.resize_handle_width;
-                        let handle_color = tc.resize_handle_color;
-                        let min_w = col.min_width;
-                        let max_w = col.max_width;
+                if col.resizable
+                    && let Some(ref widths_sig) = self.column_widths
+                {
+                    let handle_w = tc.resize_handle_width;
+                    let handle_color = tc.resize_handle_color;
+                    let min_w = col.min_width;
+                    let max_w = col.max_width;
 
-                        let handle = View::new()
+                    let handle = View::new()
+                        .style(
+                            Style::new()
+                                .position(Position::Absolute)
+                                .width(handle_w)
+                                .height(tc.header_height)
+                                .right(-(handle_w - tc.border_width) / 2.0)
+                                .top(0.0)
+                                .cursor(CursorStyle::ColResize)
+                                .z_index(5.0),
+                        )
+                        .hover_style(StyleOverride::new().background(handle_color))
+                        .transition(Transition::SNAPPY)
+                        .on_pointer_down(|_: &PointerEvent| EventResult::ConsumeAndCapture)
+                        .on_pointer_move({
+                            let sig = widths_sig.clone();
+                            move |e: &PointerEvent| {
+                                if e.buttons_down & 1 != 0 {
+                                    let delta = e.local_x - handle_w / 2.0;
+                                    sig.update(|widths| {
+                                        if col_idx < widths.len() {
+                                            widths[col_idx] =
+                                                (widths[col_idx] + delta).clamp(min_w, max_w);
+                                        }
+                                    });
+                                }
+                                EventResult::Propagate
+                            }
+                        })
+                        .on_pointer_up(|_: &PointerEvent| EventResult::Release);
+
+                    header_cells.push(
+                        View::new()
                             .style(
                                 Style::new()
-                                    .position(Position::Absolute)
-                                    .width(handle_w)
+                                    .width(tc.border_width)
                                     .height(tc.header_height)
-                                    .right(-(handle_w - tc.border_width) / 2.0)
-                                    .top(0.0)
-                                    .cursor(CursorStyle::ColResize)
-                                    .z_index(5.0),
+                                    .background(tc.border_color)
+                                    .position(Position::Relative),
                             )
-                            .hover_style(StyleOverride::new().background(handle_color))
-                            .transition(Transition::SNAPPY)
-                            .on_pointer_down(|_: &PointerEvent| EventResult::ConsumeAndCapture)
-                            .on_pointer_move({
-                                let sig = widths_sig.clone();
-                                move |e: &PointerEvent| {
-                                    if e.buttons_down & 1 != 0 {
-                                        let delta = e.local_x - handle_w / 2.0;
-                                        sig.update(|widths| {
-                                            if col_idx < widths.len() {
-                                                widths[col_idx] =
-                                                    (widths[col_idx] + delta).clamp(min_w, max_w);
-                                            }
-                                        });
-                                    }
-                                    EventResult::Propagate
-                                }
-                            })
-                            .on_pointer_up(|_: &PointerEvent| EventResult::Release);
-
-                        header_cells.push(
-                            View::new()
-                                .style(
-                                    Style::new()
-                                        .width(tc.border_width)
-                                        .height(tc.header_height)
-                                        .background(tc.border_color)
-                                        .position(Position::Relative),
-                                )
-                                .child(handle),
-                        );
-                        continue;
-                    }
+                            .child(handle),
+                    );
+                    continue;
                 }
 
                 header_cells.push(
@@ -920,7 +917,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         {
             row = row
                 .role(Role::Group)
-                .label(&format!("Row {}", row_index + 1));
+                .label(format!("Row {}", row_index + 1));
         }
 
         row
@@ -997,6 +994,9 @@ mod tests {
         ]
     }
 
+    // `&Vec` (not `&[_]`) because `table()` binds this as `Fn(&T, ..)` with
+    // `T = Vec<String>`, so the parameter type must be exactly `&Vec<String>`.
+    #[allow(clippy::ptr_arg)]
     fn render_cell(row: &Vec<String>, col: usize, _selected: bool) -> View {
         View::new().text(&row[col])
     }

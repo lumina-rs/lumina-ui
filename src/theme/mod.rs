@@ -523,9 +523,10 @@ impl<T: Clone> InteractionStates<T> {
 /// Most themes use `Solid` — the thumb is an opaque circle. macOS-style themes
 /// can use `Glass` to make the thumb translucent when pressed, revealing the
 /// track beneath it.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum ThumbMaterial {
     /// Solid opaque fill.
+    #[default]
     Solid,
     /// Glass/frosted effect — the thumb becomes translucent.
     ///
@@ -537,12 +538,6 @@ pub enum ThumbMaterial {
         /// Tint color overlay on the blurred backdrop.
         tint: Color,
     },
-}
-
-impl Default for ThumbMaterial {
-    fn default() -> Self {
-        Self::Solid
-    }
 }
 
 /// Visual properties for a slider thumb in a specific interaction state.
@@ -3032,18 +3027,19 @@ impl TabsTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.height, self.font_size, self.indicator_height);
         assert_non_negative!(self.padding_horizontal, self.gap, self.indicator_radius,);
-        for edge in [
+        for (width, _) in [
             &self.border_top,
             &self.border_right,
             &self.border_bottom,
             &self.border_left,
-        ] {
-            if let Some((width, _)) = edge {
-                debug_assert!(
-                    *width >= 0.0,
-                    "TabsTheme border edge width must be non-negative, got {width}",
-                );
-            }
+        ]
+        .into_iter()
+        .flatten()
+        {
+            debug_assert!(
+                *width >= 0.0,
+                "TabsTheme border edge width must be non-negative, got {width}",
+            );
         }
     }
 }

@@ -280,7 +280,7 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
             let secs = t as u32;
             let mins = secs / 60;
             let hours = (mins / 60) % 24;
-            label(&format!("{:02}:{:02}:{:02}", hours, mins % 60, secs % 60))
+            label(format!("{:02}:{:02}:{:02}", hours, mins % 60, secs % 60))
                 .caption()
                 .color(colors.text)
                 .build()
@@ -486,7 +486,7 @@ fn window_content_row(i: usize, colors: ShellColors) -> View {
                 .corner_radius(2.0)
                 .background(colors.primary.with_alpha(0.4)),
         ),
-        label(&format!("Item {}", i + 1))
+        label(format!("Item {}", i + 1))
             .caption()
             .color(colors.text)
             .build(),
@@ -590,7 +590,7 @@ fn sidebar_row(i: usize, colors: ShellColors) -> View {
                 .corner_radius(3.0)
                 .background(colors.divider),
         ),
-        label(&format!("Row {}", i + 1))
+        label(format!("Row {}", i + 1))
             .caption()
             .color(colors.text_secondary)
             .build(),

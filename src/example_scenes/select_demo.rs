@@ -157,6 +157,7 @@ fn build_slider_row(
     hstack([lbl, s, val]).gap(12.0).build()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_preset_button(
     name: &str,
     radius: f32,
@@ -189,6 +190,7 @@ fn build_preset_button(
 // =============================================================================
 
 /// Builds the select demo view.
+#[allow(clippy::too_many_arguments)]
 pub fn scene(
     dark: bool,
     selected: &Signal<Option<usize>>,
@@ -345,7 +347,7 @@ pub fn scene(
         ])
         .gap(8.0)
         .build(),
-        label(&format!(
+        label(format!(
             "menu_corner_radius: {:.1}  menu_border_width: {:.1}  item_radius: {:.1}  highlight_inset: {:.1}",
             mr_val, mb_val, ir_val, hi_val
         ))

@@ -194,14 +194,12 @@ impl Panel {
         let density = tc.density_scale;
 
         // Resolve corner radius from ControlShape
-        let radius = self
-            .corner_radius
-            .unwrap_or_else(|| match tc.control_shape {
-                ControlShape::Rounded { radius } => radius,
-                ControlShape::Pill => tc.corner_radius, // Pill doesn't make sense for panels; fallback
-                ControlShape::Sharp => 0.0,
-                ControlShape::Squircle { radius } => radius,
-            });
+        let radius = self.corner_radius.unwrap_or(match tc.control_shape {
+            ControlShape::Rounded { radius } => radius,
+            ControlShape::Pill => tc.corner_radius, // Pill doesn't make sense for panels; fallback
+            ControlShape::Sharp => 0.0,
+            ControlShape::Squircle { radius } => radius,
+        });
 
         let pad = self.padding.unwrap_or(tc.padding) * density;
         let border_w = self.border_width.unwrap_or(0.0);

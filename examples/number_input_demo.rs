@@ -133,7 +133,7 @@ fn main() {
                     .build();
 
                 // Current values readout
-                let readout = label(&format!(
+                let readout = label(format!(
                     "temp={:.1}  qty={:.0}  pct={:.0}",
                     temperature.get(),
                     quantity.get(),

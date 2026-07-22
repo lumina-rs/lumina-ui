@@ -196,7 +196,7 @@ impl Tabs {
         let tc = &colors;
         let density = tc.density_scale;
         let on_change: Option<std::rc::Rc<dyn Fn(usize)>> =
-            self.on_tab_change.map(|f| std::rc::Rc::from(f));
+            self.on_tab_change.map(std::rc::Rc::from);
         let tab_count = self.labels.len();
 
         let mut tab_views: Vec<View> = Vec::with_capacity(tab_count);
@@ -369,12 +369,11 @@ impl Tabs {
             }
 
             // Theme separator styles between tabs are intentionally not drawn:
-            if i > 0 {
-                if let SeparatorStyle::FullWidth | SeparatorStyle::Inset { .. } = tc.separator_style
-                {
-                    // Separators between tabs are typically not used, but we respect the theme
-                    // The tab bar's bottom border already handles separation from content
-                }
+            if i > 0
+                && let SeparatorStyle::FullWidth | SeparatorStyle::Inset { .. } = tc.separator_style
+            {
+                // Separators between tabs are typically not used, but we respect the theme
+                // The tab bar's bottom border already handles separation from content
             }
 
             tab_views.push(tab_view);
@@ -400,13 +399,11 @@ impl Tabs {
             bar_style = bar_style.border_left(w, c);
         }
 
-        let container = View::new()
+        View::new()
             .style(bar_style)
             .children(tab_views)
             .role(Role::Navigation)
-            .label("Tab navigation");
-
-        container
+            .label("Tab navigation")
     }
 }
 

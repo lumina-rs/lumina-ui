@@ -182,7 +182,7 @@ fn item_screen(app: &App, id: u32, scope: &EntryScope) -> View {
     // back, and is dropped when this item is popped off the stack.
     let taps = scope.state("taps", || 0_i32);
 
-    let tap_button = button(&format!("Tapped {} times", taps.get()))
+    let tap_button = button(format!("Tapped {} times", taps.get()))
         .variant(ButtonVariant::Secondary)
         .build()
         .on_click({

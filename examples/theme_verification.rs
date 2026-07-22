@@ -612,7 +612,7 @@ fn scroll_overscroll_section() -> View {
         for i in 0..20 {
             items.push(
                 View::new()
-                    .text(&format!("Item {}", i + 1))
+                    .text(format!("Item {}", i + 1))
                     .font_size(13.0)
                     .text_color(colors.text)
                     .style(Style::new().padding(8.0).padding_left(12.0)),

@@ -321,7 +321,7 @@ impl Default for DropdownRegistration {
     fn default() -> Self {
         Self {
             visible: Signal::new(false),
-            content: Arc::new(|| View::new()),
+            content: Arc::new(View::new),
             placement: Alignment::BottomStart,
             offset: 4.0,
             flip: true,

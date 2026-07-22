@@ -422,7 +422,7 @@ fn box_model_diagram(data: &InspectorData, colors: &PropertyColors) -> View {
                 .padding(6.0)
                 .min_height(24.0),
         )
-        .children([label(&format!("{} \u{00D7} {}", fmt_num(w), fmt_num(h)))
+        .children([label(format!("{} \u{00D7} {}", fmt_num(w), fmt_num(h)))
             .font_size(10.0)
             .color(colors.text_primary)
             .build()]);
@@ -477,7 +477,7 @@ fn box_level(
                     .color(colors.box_model_label)
                     .build(),
                 spacer().build(),
-                label(&fmt_num(top))
+                label(fmt_num(top))
                     .font_size(10.0)
                     .color(colors.box_model_value)
                     .build(),
@@ -486,14 +486,14 @@ fn box_level(
             .build(),
             // Middle row: left value | inner | right value
             hstack([
-                label(&fmt_num(left))
+                label(fmt_num(left))
                     .font_size(10.0)
                     .color(colors.box_model_value)
                     .build(),
                 View::new()
                     .style(Style::new().flex_grow(1.0))
                     .children([inner]),
-                label(&fmt_num(right))
+                label(fmt_num(right))
                     .font_size(10.0)
                     .color(colors.box_model_value)
                     .build(),
@@ -504,7 +504,7 @@ fn box_level(
             // Bottom row: bottom value (centered)
             View::new()
                 .style(Style::new().row().justify(lumina::JustifyContent::Center))
-                .children([label(&fmt_num(bottom))
+                .children([label(fmt_num(bottom))
                     .font_size(10.0)
                     .color(colors.box_model_value)
                     .build()]),
@@ -671,7 +671,7 @@ fn color_row(name: &str, color: Color, colors: &PropertyColors) -> View {
                     .border_right(1.0, colors.swatch_border)
                     .border_bottom(1.0, colors.swatch_border),
             ),
-            label(&format!("{}{}", hex, alpha_suffix))
+            label(format!("{}{}", hex, alpha_suffix))
                 .font_size(12.0)
                 .color(colors.text_value)
                 .build(),
@@ -713,7 +713,7 @@ fn border_row(side: &str, width: f32, color: Color, colors: &PropertyColors) -> 
                     .border_right(1.0, colors.swatch_border)
                     .border_bottom(1.0, colors.swatch_border),
             ),
-            label(&format!("{} \u{00B7} {}", fmt_px(width), hex))
+            label(format!("{} \u{00B7} {}", fmt_px(width), hex))
                 .font_size(12.0)
                 .color(colors.text_value)
                 .build(),

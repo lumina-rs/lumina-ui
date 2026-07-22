@@ -160,17 +160,17 @@ impl RichLabel {
                     .text_color(color)
                     .font_family(&family)
                     .line_height(line_height)
-                    .text_overflow(self.overflow.clone());
+                    .text_overflow(self.overflow);
 
                 // Apply weight via style if not Normal
-                if let Some(ref ss) = span.span_style {
-                    if matches!(ss.weight, Some(FontWeight::Bold)) {
-                        view = view.style(
-                            Style::new()
-                                .pointer_events(self.selectable)
-                                .flex_shrink(0.0),
-                        );
-                    }
+                if let Some(ref ss) = span.span_style
+                    && matches!(ss.weight, Some(FontWeight::Bold))
+                {
+                    view = view.style(
+                        Style::new()
+                            .pointer_events(self.selectable)
+                            .flex_shrink(0.0),
+                    );
                 }
 
                 if !self.selectable {

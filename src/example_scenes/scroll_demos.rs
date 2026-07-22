@@ -264,7 +264,7 @@ pub fn scroll_scene(
 
     let title = label("ScrollView Demo").title().build();
 
-    let stats = label(&format!(
+    let stats = label(format!(
         "Scroll: {:5.0}px / {:5.0}px ({:3.0}%) | Velocity: {:6.1}",
         offset.max(0.0),
         max_scroll,
@@ -274,11 +274,11 @@ pub fn scroll_scene(
     .caption()
     .build();
 
-    let overscroll_info = label(&format!("Overscroll: {}", overscroll_label(overscroll)))
+    let overscroll_info = label(format!("Overscroll: {}", overscroll_label(overscroll)))
         .caption()
         .build();
 
-    let rebuild_info = label(&format!("Rebuilds: {}", rebuild_count))
+    let rebuild_info = label(format!("Rebuilds: {}", rebuild_count))
         .caption()
         .build();
 

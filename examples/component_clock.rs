@@ -137,12 +137,12 @@ fn main() {
                         let now = time.get();
                         vstack([
                             label("clock").caption().build(),
-                            label(&format!("{:.1} s", now)).title().build(),
+                            label(format!("{:.1} s", now)).title().build(),
                             spacer().min(16.0).into(),
-                            label(&format!("parent builds: {}", parent_builds.get()))
+                            label(format!("parent builds: {}", parent_builds.get()))
                                 .caption()
                                 .build(),
-                            label(&format!("clock builds:  {}", clock_builds.get()))
+                            label(format!("clock builds:  {}", clock_builds.get()))
                                 .caption()
                                 .build(),
                         ])
