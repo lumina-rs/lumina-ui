@@ -76,6 +76,8 @@ impl PageContainer {
                     .flex_direction(FlexDirection::Column)
                     .width_percent(100.0)
                     .max_width(self.max_width)
+                    .flex_grow(1.0)
+                    .min_height(0.0)
                     .padding_edges(
                         pad + safe.top,
                         pad + safe.right,
@@ -655,6 +657,44 @@ impl From<ListDetail> for View {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_gives_its_content_a_bounded_height() {
+        // page() fills the window, so its content area is height-bounded — a
+        // fill-mode child (a list, a scroll view) stretches to it. Without the
+        // inner's flex_grow the content column was content-sized and a fill list
+        // collapsed to ~one row; this guards that.
+        use lumina::{TextMeasurer, ViewTree};
+        struct M;
+        impl TextMeasurer for M {
+            fn measure_text(
+                &mut self,
+                t: &str,
+                fs: f32,
+                lh: f32,
+                _: Option<f32>,
+                _: Option<u16>,
+                _: Option<&str>,
+            ) -> (f32, f32) {
+                (t.len() as f32 * fs * 0.6, lh)
+            }
+        }
+        let items: Vec<crate::ListItem<String>> = (0..50)
+            .map(|i| crate::ListItem::new(i, format!("row {i}")))
+            .collect();
+        let view =
+            page(crate::list_view(&items, |d, _| View::new().text(d.clone())).build()).build();
+        let mut tree = ViewTree::new(view).unwrap();
+        tree.compute_layout_with_text(400.0, 800.0, &mut M).unwrap();
+        let height = tree
+            .view_by_key("list-with-scrollbar")
+            .map(|(_, r)| r.height)
+            .expect("the list is in the tree");
+        assert!(
+            height > 600.0,
+            "a fill list in page() should fill the bounded height, got {height}"
+        );
+    }
 
     #[test]
     fn page_builds_and_converts() {
