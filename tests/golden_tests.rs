@@ -694,6 +694,63 @@ fn layout_list_detail_compact_detail() {
 }
 
 #[test]
+fn content_empty_state() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(420, 340))
+        .expect("Failed to create test harness");
+
+    let view = scenes::content_empty_state();
+    let result = harness
+        .render_and_compare("content_empty_state", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'content_empty_state': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn content_skeleton() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(392, 360))
+        .expect("Failed to create test harness");
+
+    let view = scenes::content_skeleton();
+    let result = harness
+        .render_and_compare("content_skeleton", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'content_skeleton': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn content_error_state() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(420, 340))
+        .expect("Failed to create test harness");
+
+    let view = scenes::content_error_state();
+    let result = harness
+        .render_and_compare("content_error_state", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'content_error_state': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
 fn layout_form() {
     let mut harness = pollster::block_on(WidgetTestHarness::new(LAYOUT_WIDTH, WIDGET_HEIGHT))
         .expect("Failed to create test harness");

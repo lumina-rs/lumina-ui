@@ -14,6 +14,7 @@ use lumina::{
 use super::hstack;
 use super::{label, section, vstack};
 use crate::theme::ThemeContext;
+use crate::widgets::empty_state;
 use crate::{BackHandlerRegistration, SizeClass, safe_area_insets, split_view, width_class};
 #[cfg(feature = "overlays")]
 use crate::{DrawerEdge, IconSource, PresentExt, WidgetIcons, icon_button};
@@ -528,7 +529,7 @@ pub struct ListDetail {
     selection: Signal<Option<u64>>,
     list: View,
     detail: Rc<dyn Fn(u64) -> View>,
-    placeholder: View,
+    placeholder: Option<View>,
     width: Signal<f32>,
     min_width: f32,
     max_width: f32,
@@ -549,7 +550,7 @@ pub fn list_detail(
         selection: selection.clone(),
         list: list.into(),
         detail: Rc::new(detail),
-        placeholder: View::new(),
+        placeholder: None,
         width: Signal::new(DEFAULT_SIDEBAR_WIDTH),
         min_width: DEFAULT_MIN_SIDEBAR_WIDTH,
         max_width: DEFAULT_MAX_SIDEBAR_WIDTH,
@@ -558,9 +559,10 @@ pub fn list_detail(
 
 impl ListDetail {
     /// Sets the view shown in the detail pane when nothing is selected (wide
-    /// layouts only — Compact simply shows the list). Default: an empty pane.
+    /// layouts only — Compact simply shows the list). Defaults to an
+    /// [`empty_state`](crate::empty_state) prompting a selection.
     pub fn placeholder(mut self, placeholder: impl Into<View>) -> Self {
-        self.placeholder = placeholder.into();
+        self.placeholder = Some(placeholder.into());
         self
     }
 
@@ -605,7 +607,9 @@ impl ListDetail {
     fn build_wide(self) -> View {
         let detail = match self.selection.get() {
             Some(id) => (self.detail)(id),
-            None => self.placeholder,
+            None => self
+                .placeholder
+                .unwrap_or_else(|| empty_state("Nothing selected").build()),
         };
         split_view(fill(self.list), fill(detail))
             .first_size(&self.width)
