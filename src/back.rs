@@ -116,7 +116,7 @@ mod tests {
     };
     use lumina::{Signal, Style, TextMeasurer, View};
     use std::cell::RefCell;
-    use std::sync::Arc;
+    use std::rc::Rc;
 
     /// Deterministic measurer so layout is GPU-free in unit tests.
     struct MockMeasurer;
@@ -137,7 +137,7 @@ mod tests {
     fn presentation_reg(visible: &Signal<bool>, dismiss_on_escape: bool) -> OverlayRegistration {
         OverlayRegistration::Presentation(PresentationRegistration {
             visible: visible.clone(),
-            content: Arc::new(|| View::new().style(Style::new().width(200.0).height(100.0))),
+            content: Rc::new(|| View::new().style(Style::new().width(200.0).height(100.0))),
             presentation: Presentation::modal(),
             backdrop: ModalBackdrop::None,
             dismiss_on_backdrop: true,

@@ -3,7 +3,7 @@
 //! These types are attached to Views via `user_data` and discovered by
 //! `OverlayContext::sync_with_tree()` to manage overlay lifecycle.
 
-use std::sync::Arc;
+use std::rc::Rc;
 use std::time::Duration;
 
 use lumina::{Signal, View};
@@ -91,7 +91,7 @@ pub struct PresentationRegistration {
     pub visible: Signal<bool>,
 
     /// Content builder, called when the presentation opens to create the View.
-    pub content: Arc<dyn Fn() -> View>,
+    pub content: Rc<dyn Fn() -> View>,
 
     /// Which presentation style (modal / sheet / drawer / fullscreen).
     pub presentation: Presentation,
@@ -114,7 +114,7 @@ pub struct PresentationRegistration {
     pub trap_focus: bool,
 
     /// Optional callback when the presentation is dismissed by user interaction.
-    pub on_dismiss: Option<Arc<dyn Fn(UserDismissReason)>>,
+    pub on_dismiss: Option<Rc<dyn Fn(UserDismissReason)>>,
 }
 
 /// Content for a tooltip - either simple text or custom View.
@@ -123,7 +123,7 @@ pub enum TooltipContent {
     /// Simple text tooltip.
     Text(String),
     /// Custom content builder.
-    Custom(Arc<dyn Fn() -> View>),
+    Custom(Rc<dyn Fn() -> View>),
 }
 
 /// Registration data for a tooltip.
@@ -181,7 +181,7 @@ pub struct DropdownRegistration {
     pub visible: Signal<bool>,
 
     /// Content builder function.
-    pub content: Arc<dyn Fn() -> View>,
+    pub content: Rc<dyn Fn() -> View>,
 
     /// Preferred placement relative to trigger.
     pub placement: Alignment,
@@ -219,7 +219,7 @@ pub struct PopoverRegistration {
     pub visible: Signal<bool>,
 
     /// Content builder function.
-    pub content: Arc<dyn Fn() -> View>,
+    pub content: Rc<dyn Fn() -> View>,
 
     /// Preferred placement relative to trigger.
     pub placement: Alignment,
@@ -249,7 +249,7 @@ impl Default for PopoverRegistration {
     fn default() -> Self {
         Self {
             visible: Signal::new(false),
-            content: Arc::new(View::new),
+            content: Rc::new(View::new),
             placement: Alignment::BottomStart,
             offset: 6.0,
             flip: true,
@@ -275,7 +275,7 @@ pub struct ContextMenuRegistration {
 
     /// Content builder function.
     /// Called when the context menu opens to create the content View.
-    pub content: Arc<dyn Fn() -> View>,
+    pub content: Rc<dyn Fn() -> View>,
 
     /// Preferred placement relative to click position.
     pub placement: Alignment,
@@ -301,7 +301,7 @@ pub struct FloatingRegistration {
     pub visible: Signal<bool>,
 
     /// Content builder — called each frame while visible.
-    pub content: Arc<dyn Fn() -> View>,
+    pub content: Rc<dyn Fn() -> View>,
 }
 
 /// Registration for the toast stack layer.
@@ -321,7 +321,7 @@ impl Default for DropdownRegistration {
     fn default() -> Self {
         Self {
             visible: Signal::new(false),
-            content: Arc::new(View::new),
+            content: Rc::new(View::new),
             placement: Alignment::BottomStart,
             offset: 4.0,
             flip: true,

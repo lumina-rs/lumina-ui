@@ -39,7 +39,6 @@ use crate::widgets::icon::{IconSource, icon};
 use crate::overlay::{Alignment, Dropdown};
 
 #[cfg(feature = "overlays")]
-use std::sync::Arc;
 
 thread_local! {
     static MENU_ID_COUNTER: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
@@ -1820,7 +1819,6 @@ impl MenuBar {
         use crate::overlay::{
             Alignment, DropdownRegistration, OverlayRegistration, generate_overlay_key,
         };
-        use std::sync::Arc;
 
         let Self {
             items,
@@ -2043,13 +2041,7 @@ impl MenuBar {
             let close_visible = bar_entry.close_visible;
             let visible = signals[i].clone();
             let menu_timer = timer.clone();
-            // The overlay-content type is `Arc<dyn Fn() -> View>` across the
-            // public registration API (and consumer crates construct it as
-            // such). This closure captures single-threaded `Signal`/`View`
-            // state, so the `Arc` is never shared across threads, but the
-            // field type is what it is.
-            #[allow(clippy::arc_with_non_send_sync)]
-            let content_fn: Arc<dyn Fn() -> View> = Arc::new(move || {
+            let content_fn: Rc<dyn Fn() -> View> = Rc::new(move || {
                 let mut m = Menu::with_colors(entries.clone(), menu_colors.clone());
                 m.id = stable_menu_id.clone();
                 m.highlighted = menu_highlighted.clone();
@@ -2189,7 +2181,7 @@ pub struct ContextMenu {
 enum ContextMenuContent {
     None,
     Items(Vec<MenuEntry>),
-    Custom(Arc<dyn Fn() -> View>),
+    Custom(Rc<dyn Fn() -> View>),
 }
 
 #[cfg(feature = "overlays")]
@@ -2239,7 +2231,7 @@ impl ContextMenu {
     ///
     /// For menu-style content, prefer `.items()` which auto-wires close behavior.
     pub fn content<F: Fn() -> View + 'static>(mut self, f: F) -> Self {
-        self.content = ContextMenuContent::Custom(Arc::new(f));
+        self.content = ContextMenuContent::Custom(Rc::new(f));
         self
     }
 
@@ -2335,11 +2327,7 @@ impl ContextMenu {
         let visible = Signal::new(false);
         let position = Signal::new((0.0_f32, 0.0_f32));
 
-        // See the note at the menu-bar dropdown above: the content closures
-        // capture single-threaded state, but the registration API's content
-        // type is `Arc<dyn Fn() -> View>`.
-        #[allow(clippy::arc_with_non_send_sync)]
-        let content: Arc<dyn Fn() -> View> = match self.content {
+        let content: Rc<dyn Fn() -> View> = match self.content {
             ContextMenuContent::Items(items) if items.is_empty() => {
                 tracing::warn!(
                     "ContextMenu::build() called with empty items — context menu will not appear"
@@ -2362,7 +2350,7 @@ impl ContextMenu {
                 // navigation state persist across overlay content rebuilds.
                 let stable_id = generate_menu_id("menu");
                 let stable_highlighted = Signal::new(None);
-                Arc::new(move || {
+                Rc::new(move || {
                     let mut m = match colors {
                         Some(ref c) => Menu::with_colors(items.clone(), c.clone()),
                         None => menu(items.clone()),
