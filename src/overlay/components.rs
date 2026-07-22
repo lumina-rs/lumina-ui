@@ -33,7 +33,7 @@
 //!     .build();
 //! ```
 
-use std::sync::Arc;
+use std::rc::Rc;
 use std::time::Duration;
 
 use lumina::{Signal, Style, View};
@@ -83,12 +83,12 @@ pub struct Modal {
     key: Option<String>,
     visible: Signal<bool>,
     trigger: Option<View>,
-    content: Option<Arc<dyn Fn() -> View>>,
+    content: Option<Rc<dyn Fn() -> View>>,
     backdrop: ModalBackdrop,
     dismiss_on_outside: bool,
     dismiss_on_escape: bool,
     trap_focus: bool,
-    on_dismiss: Option<Arc<dyn Fn(UserDismissReason)>>,
+    on_dismiss: Option<Rc<dyn Fn(UserDismissReason)>>,
 }
 
 impl Modal {
@@ -133,7 +133,7 @@ impl Modal {
     /// The content function is called each time the modal opens.
     /// If not set, `build()` returns the trigger view unchanged.
     pub fn content<F: Fn() -> View + 'static>(mut self, f: F) -> Self {
-        self.content = Some(Arc::new(f));
+        self.content = Some(Rc::new(f));
         self
     }
 
@@ -163,7 +163,7 @@ impl Modal {
 
     /// Sets a callback invoked when the modal is dismissed by user interaction.
     pub fn on_dismiss<F: Fn(UserDismissReason) + 'static>(mut self, f: F) -> Self {
-        self.on_dismiss = Some(Arc::new(f));
+        self.on_dismiss = Some(Rc::new(f));
         self
     }
 
@@ -264,11 +264,11 @@ impl Tooltip {
     }
 
     /// Creates a tooltip with custom content.
-    pub fn custom<F: Fn() -> View + Send + Sync + 'static>(content: F) -> Self {
+    pub fn custom<F: Fn() -> View + 'static>(content: F) -> Self {
         Self {
             key: None,
             trigger: None,
-            content: TooltipContent::Custom(Arc::new(content)),
+            content: TooltipContent::Custom(Rc::new(content)),
             placement: Alignment::Top,
             delay: Duration::from_millis(500),
             offset: 4.0,
@@ -296,7 +296,7 @@ impl Tooltip {
     /// .interactive(true)
     /// .build()
     /// ```
-    pub fn rich<F: Fn() -> View + Send + Sync + 'static>(content: F) -> Self {
+    pub fn rich<F: Fn() -> View + 'static>(content: F) -> Self {
         Self::custom(content)
     }
 
@@ -419,7 +419,7 @@ pub struct Dropdown {
     key: Option<String>,
     visible: Signal<bool>,
     trigger: Option<View>,
-    content: Option<Arc<dyn Fn() -> View>>,
+    content: Option<Rc<dyn Fn() -> View>>,
     placement: Alignment,
     offset: f32,
     flip: bool,
@@ -465,7 +465,7 @@ impl Dropdown {
     ///
     /// If not set, `build()` returns the trigger unchanged.
     pub fn content<F: Fn() -> View + 'static>(mut self, f: F) -> Self {
-        self.content = Some(Arc::new(f));
+        self.content = Some(Rc::new(f));
         self
     }
 
@@ -593,7 +593,7 @@ pub struct Popover {
     key: Option<String>,
     visible: Signal<bool>,
     trigger: Option<View>,
-    content: Option<Arc<dyn Fn() -> View>>,
+    content: Option<Rc<dyn Fn() -> View>>,
     placement: Alignment,
     offset: f32,
     flip: bool,
@@ -643,7 +643,7 @@ impl Popover {
     ///
     /// If not set, `build()` returns the trigger unchanged.
     pub fn content<F: Fn() -> View + 'static>(mut self, f: F) -> Self {
-        self.content = Some(Arc::new(f));
+        self.content = Some(Rc::new(f));
         self
     }
 
@@ -791,7 +791,7 @@ fn presentation_carrier(key: String, reg: PresentationRegistration) -> View {
 fn registration_with_defaults(
     visible: &Signal<bool>,
     presentation: Presentation,
-    content: Arc<dyn Fn() -> View>,
+    content: Rc<dyn Fn() -> View>,
 ) -> PresentationRegistration {
     PresentationRegistration {
         visible: visible.clone(),
@@ -828,13 +828,13 @@ fn registration_with_defaults(
 pub struct Presented {
     key: Option<String>,
     visible: Signal<bool>,
-    content: Option<Arc<dyn Fn() -> View>>,
+    content: Option<Rc<dyn Fn() -> View>>,
     presentation: Presentation,
     backdrop: Option<ModalBackdrop>,
     dismiss_on_backdrop: Option<bool>,
     dismiss_on_escape: Option<bool>,
     trap_focus: bool,
-    on_dismiss: Option<Arc<dyn Fn(UserDismissReason)>>,
+    on_dismiss: Option<Rc<dyn Fn(UserDismissReason)>>,
 }
 
 impl Presented {
@@ -894,13 +894,13 @@ impl Presented {
 
     /// Sets a callback invoked when dismissed by user interaction.
     pub fn on_dismiss<F: Fn(UserDismissReason) + 'static>(mut self, f: F) -> Self {
-        self.on_dismiss = Some(Arc::new(f));
+        self.on_dismiss = Some(Rc::new(f));
         self
     }
 
     /// Sets the content shown when the presentation is visible.
     pub fn content<F: Fn() -> View + 'static>(mut self, f: F) -> Self {
-        self.content = Some(Arc::new(f));
+        self.content = Some(Rc::new(f));
         self
     }
 
@@ -997,7 +997,7 @@ impl PresentExt for View {
         presentation: Presentation,
         content: impl Fn() -> View + 'static,
     ) -> View {
-        let reg = registration_with_defaults(visible, presentation, Arc::new(content));
+        let reg = registration_with_defaults(visible, presentation, Rc::new(content));
         let carrier = presentation_carrier(generate_overlay_key("presentation"), reg);
         self.child(carrier)
     }

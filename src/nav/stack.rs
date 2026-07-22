@@ -1,7 +1,6 @@
 //! [`NavigationStack`]: renders the top of a [`NavPath`] as the live screen.
 
 use std::rc::Rc;
-use std::sync::Arc;
 
 use lumina::layout::{NavDirection, ScreenTransitionStyle};
 use lumina::{Role, Signal, Transition, View, ViewTransition};
@@ -95,9 +94,9 @@ pub(crate) struct NavTransitionRegistration {
     pub(crate) id: u64,
     /// Builds the entering screen's view (becomes the live content; rendered as
     /// the incoming snapshot during the animation).
-    pub(crate) incoming: Arc<dyn Fn() -> View>,
+    pub(crate) incoming: Rc<dyn Fn() -> View>,
     /// Builds the leaving screen's view (the outgoing snapshot).
-    pub(crate) outgoing: Arc<dyn Fn() -> View>,
+    pub(crate) outgoing: Rc<dyn Fn() -> View>,
     /// How the two screens animate.
     pub(crate) style: ScreenTransitionStyle,
     /// Push (drill-in) vs pop (back) — sets which screen is on top and the slide
@@ -432,11 +431,11 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
         destination: &Rc<dyn Fn(&R, &EntryScope) -> View>,
         entry: &NavEntry<R>,
         key: &'static str,
-    ) -> Arc<dyn Fn() -> View> {
+    ) -> Rc<dyn Fn() -> View> {
         let destination = destination.clone();
         let scope = self.path.scope_for(entry.id);
         let route = entry.route.clone();
-        Arc::new(move || {
+        Rc::new(move || {
             let destination = destination.clone();
             let scope = scope.clone();
             let route = route.clone();

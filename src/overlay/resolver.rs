@@ -935,7 +935,7 @@ impl OverlayResolver for StandardResolver {
                 if let Some(layer) = layer {
                     // This registration lives in `parent_layer.tree`, not the
                     // main tree the dismiss handlers scan — record it so they can
-                    // find and close it. Cloning is cheap: the Signals/Arcs inside
+                    // find and close it. Cloning is cheap: the Signals/Rcs inside
                     // are refcounted handles to shared state, so `visible.set(false)`
                     // on the clone closes the real overlay.
                     self.nested_registry
@@ -1291,7 +1291,7 @@ fn compute_alignment_position(
 mod tests {
     use super::super::types::DrawerEdge;
     use super::*;
-    use std::sync::Arc;
+    use std::rc::Rc;
 
     /// Deterministic measurer so layout is GPU-free in unit tests.
     struct MockMeasurer;
@@ -1313,7 +1313,7 @@ mod tests {
     fn presentation_reg(presentation: Presentation, visible: bool) -> PresentationRegistration {
         PresentationRegistration {
             visible: lumina::Signal::new(visible),
-            content: Arc::new(|| View::new().style(Style::new().width(200.0).height(120.0))),
+            content: Rc::new(|| View::new().style(Style::new().width(200.0).height(120.0))),
             backdrop: presentation.default_backdrop(),
             dismiss_on_backdrop: presentation.default_dismiss_on_backdrop(),
             dismiss_on_escape: presentation.default_dismiss_on_escape(),
@@ -1481,10 +1481,9 @@ mod tests {
     /// returns the overlay tree's laid-out bounds — so a test can assert the
     /// overlay is sized to its anchored box, not stretched to the 800×600 window.
     fn filling_overlay_bounds(presentation: Presentation) -> lumina::Rect {
-        use std::sync::Arc;
         let reg = PresentationRegistration {
             visible: lumina::Signal::new(true),
-            content: Arc::new(|| {
+            content: Rc::new(|| {
                 View::new().style(Style::new().width_percent(100.0).height_percent(100.0))
             }),
             backdrop: presentation.default_backdrop(),
@@ -1594,7 +1593,7 @@ mod tests {
     fn popover_reg(visible: bool) -> PopoverRegistration {
         PopoverRegistration {
             visible: lumina::Signal::new(visible),
-            content: Arc::new(|| View::new().style(Style::new().width(160.0).height(100.0))),
+            content: Rc::new(|| View::new().style(Style::new().width(160.0).height(100.0))),
             ..PopoverRegistration::default()
         }
     }
@@ -1900,17 +1899,18 @@ mod tests {
     mod escape_engine_path {
         use super::*;
         use lumina::{InteractionContext, Key, KeyEvent, Modifiers, Signal};
+        use std::rc::Rc;
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::{Arc, Mutex};
 
         fn modal_reg(
             visible: &Signal<bool>,
             dismiss_on_escape: bool,
-            on_dismiss: Option<Arc<dyn Fn(UserDismissReason)>>,
+            on_dismiss: Option<Rc<dyn Fn(UserDismissReason)>>,
         ) -> OverlayRegistration {
             OverlayRegistration::Presentation(PresentationRegistration {
                 visible: visible.clone(),
-                content: Arc::new(|| View::new().style(Style::new().width(200.0).height(100.0))),
+                content: Rc::new(|| View::new().style(Style::new().width(200.0).height(100.0))),
                 presentation: Presentation::modal(),
                 backdrop: ModalBackdrop::None,
                 dismiss_on_backdrop: true,
@@ -1939,7 +1939,7 @@ mod tests {
         fn presentation_dismissed_by_escape_through_engine() {
             let visible = Signal::new(true);
             let reason: Arc<Mutex<Option<UserDismissReason>>> = Arc::new(Mutex::new(None));
-            let on_dismiss: Arc<dyn Fn(UserDismissReason)> = Arc::new({
+            let on_dismiss: Rc<dyn Fn(UserDismissReason)> = Rc::new({
                 let reason = reason.clone();
                 move |r| *reason.lock().unwrap() = Some(r)
             });
@@ -2003,7 +2003,7 @@ mod tests {
         fn on_dismiss_not_fired_when_escape_declined() {
             let visible = Signal::new(true);
             let fired = Arc::new(AtomicBool::new(false));
-            let on_dismiss: Arc<dyn Fn(UserDismissReason)> = Arc::new({
+            let on_dismiss: Rc<dyn Fn(UserDismissReason)> = Rc::new({
                 let fired = fired.clone();
                 move |_| fired.store(true, Ordering::SeqCst)
             });
@@ -2116,7 +2116,7 @@ mod tests {
         use super::*;
         use lumina::Signal;
         use lumina::layout::OverlayResolver;
-        use std::sync::Arc;
+        use std::rc::Rc;
 
         /// Builds a main tree whose root presents a modal whose content carries a
         /// single keyed dropdown (`"dd"`). Returns the tree, the dropdown's shared
@@ -2128,12 +2128,9 @@ mod tests {
             let dropdown_visible = Signal::new(true);
             let content_visible = dropdown_visible.clone();
 
-            // Content type is the registration API's `Arc<dyn Fn() -> View>`;
-            // this test closure captures single-threaded state.
-            #[allow(clippy::arc_with_non_send_sync)]
             let modal = PresentationRegistration {
                 visible: Signal::new(true),
-                content: Arc::new(move || {
+                content: Rc::new(move || {
                     View::new()
                         .key("dd")
                         .user_data(OverlayRegistration::Dropdown(DropdownRegistration {
