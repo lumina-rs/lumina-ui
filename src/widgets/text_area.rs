@@ -543,10 +543,10 @@ impl TextArea {
                     state.with_field(|f| {
                         f.handle_ime(event);
                     });
-                    if matches!(event, ImeEvent::Commit(_)) {
-                        if let Some(ref cb) = on_change {
-                            cb(&state.get_untracked());
-                        }
+                    if matches!(event, ImeEvent::Commit(_))
+                        && let Some(ref cb) = on_change
+                    {
+                        cb(&state.get_untracked());
                     }
                     EventResult::Consume
                 }

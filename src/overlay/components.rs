@@ -1138,7 +1138,7 @@ mod tests {
     #[test]
     fn dropdown_without_trigger_returns_empty() {
         let visible = Signal::new(false);
-        let _view = Dropdown::new(&visible).content(|| View::new()).build();
+        let _view = Dropdown::new(&visible).content(View::new).build();
     }
 
     #[test]
@@ -1173,7 +1173,7 @@ mod tests {
         let visible = Signal::new(true);
         let view = Presented::new(&visible)
             .presentation(Presentation::fullscreen())
-            .content(|| View::new())
+            .content(View::new)
             .build();
         let reg = view
             .get_user_data::<OverlayRegistration>()
@@ -1196,8 +1196,8 @@ mod tests {
         let show_drawer = Signal::new(false);
         let page = View::new()
             .child(View::new().text("page"))
-            .sheet(&show_sheet, || View::new())
-            .drawer(DrawerEdge::Leading, &show_drawer, || View::new());
+            .sheet(&show_sheet, View::new)
+            .drawer(DrawerEdge::Leading, &show_drawer, View::new);
 
         let tree = lumina::ViewTree::new(page).expect("build tree");
         let count = tree.query_user_data::<OverlayRegistration>().count();

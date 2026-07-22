@@ -520,78 +520,78 @@ impl Select {
         // Interactive mode: use the Dropdown overlay system for proper
         // positioning, event routing, and click-outside dismissal.
         // The dropdown content is a Menu widget with arrow key nav + type-ahead.
-        if let Some(open_sig) = open_signal {
-            if !disabled {
-                let menu_options = options;
-                let menu_selected_signal = selected_signal;
-                let menu_open_signal = open_sig.clone();
-                let menu_on_change = on_change;
-                let menu_mc = menu_colors;
-                let menu_highlighted = Signal::new(None);
-                // Stable menu ID so item keys persist across overlay rebuilds
-                let stable_menu_id = super::menu::generate_menu_id("menu");
+        if let Some(open_sig) = open_signal
+            && !disabled
+        {
+            let menu_options = options;
+            let menu_selected_signal = selected_signal;
+            let menu_open_signal = open_sig.clone();
+            let menu_on_change = on_change;
+            let menu_mc = menu_colors;
+            let menu_highlighted = Signal::new(None);
+            // Stable menu ID so item keys persist across overlay rebuilds
+            let stable_menu_id = super::menu::generate_menu_id("menu");
 
-                // Build NavState so the trigger can drive menu keyboard nav
-                // (overlay content can't receive focus directly).
-                let nav_entries = Self::build_entries(&menu_options);
-                let menu_nav = NavState::from_entries(
-                    &nav_entries,
-                    menu_highlighted.clone(),
-                    Some(menu_open_signal.clone()),
-                    menu_selected_signal.clone(),
-                    menu_on_change.as_ref().map(|f| f.clone()),
-                );
+            // Build NavState so the trigger can drive menu keyboard nav
+            // (overlay content can't receive focus directly).
+            let nav_entries = Self::build_entries(&menu_options);
+            let menu_nav = NavState::from_entries(
+                &nav_entries,
+                menu_highlighted.clone(),
+                Some(menu_open_signal.clone()),
+                menu_selected_signal.clone(),
+                menu_on_change.as_ref().map(|f| f.clone()),
+            );
 
-                // Add keyboard handler to trigger
-                let open_for_key = open_sig.clone();
-                trigger = trigger.on_key_down(move |e: &KeyEvent| {
-                    if let Some(key) = e.key() {
-                        if open_for_key.get() {
-                            let result = menu_nav.handle_key(key);
-                            if result != EventResult::Propagate {
-                                return result;
-                            }
+            // Add keyboard handler to trigger
+            let open_for_key = open_sig.clone();
+            trigger = trigger.on_key_down(move |e: &KeyEvent| {
+                if let Some(key) = e.key() {
+                    if open_for_key.get() {
+                        let result = menu_nav.handle_key(key);
+                        if result != EventResult::Propagate {
+                            return result;
                         }
-                        // When closed: Down/Enter/Space opens the dropdown
-                        match key {
-                            Key::Down | Key::Enter | Key::Space => {
-                                if !open_for_key.get() {
-                                    open_for_key.set(true);
-                                    return EventResult::Consume;
-                                }
-                                EventResult::Propagate
-                            }
-                            _ => EventResult::Propagate,
-                        }
-                    } else {
-                        EventResult::Propagate
                     }
-                });
+                    // When closed: Down/Enter/Space opens the dropdown
+                    match key {
+                        Key::Down | Key::Enter | Key::Space => {
+                            if !open_for_key.get() {
+                                open_for_key.set(true);
+                                return EventResult::Consume;
+                            }
+                            EventResult::Propagate
+                        }
+                        _ => EventResult::Propagate,
+                    }
+                } else {
+                    EventResult::Propagate
+                }
+            });
 
-                return Dropdown::new(&open_sig)
-                    .trigger(trigger)
-                    .content(move || {
-                        let current = menu_selected_signal
-                            .as_ref()
-                            .and_then(|s| s.get_untracked());
-                        let entries = Self::build_entries(&menu_options);
-                        let mut m = Menu::with_colors(entries, menu_mc.clone());
-                        m.id = stable_menu_id.clone();
-                        m.highlighted = menu_highlighted.clone();
-                        if let Some(ref sig) = menu_selected_signal {
-                            m = m.selected_signal(sig);
-                        } else {
-                            m = m.selected(current);
-                        }
-                        if let Some(ref cb) = menu_on_change {
-                            let cb = cb.clone();
-                            m = m.on_select(move |idx, label| cb(idx, label));
-                        }
-                        m = m.close_signal(&menu_open_signal);
-                        m.build()
-                    })
-                    .build();
-            }
+            return Dropdown::new(&open_sig)
+                .trigger(trigger)
+                .content(move || {
+                    let current = menu_selected_signal
+                        .as_ref()
+                        .and_then(|s| s.get_untracked());
+                    let entries = Self::build_entries(&menu_options);
+                    let mut m = Menu::with_colors(entries, menu_mc.clone());
+                    m.id = stable_menu_id.clone();
+                    m.highlighted = menu_highlighted.clone();
+                    if let Some(ref sig) = menu_selected_signal {
+                        m = m.selected_signal(sig);
+                    } else {
+                        m = m.selected(current);
+                    }
+                    if let Some(ref cb) = menu_on_change {
+                        let cb = cb.clone();
+                        m = m.on_select(move |idx, label| cb(idx, label));
+                    }
+                    m = m.close_signal(&menu_open_signal);
+                    m.build()
+                })
+                .build();
         }
 
         // Static mode: inline column layout (for golden tests / previews).

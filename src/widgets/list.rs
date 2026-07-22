@@ -111,15 +111,13 @@ impl ScrollbarState {
             self.time_since_activity += dt;
         }
 
-        let target_opacity = if !auto_hide {
-            1.0
-        } else if self.hovered || self.dragging {
-            1.0
-        } else if self.time_since_activity < hide_delay {
-            1.0
-        } else {
-            0.0
-        };
+        let target_opacity =
+            if !auto_hide || self.hovered || self.dragging || self.time_since_activity < hide_delay
+            {
+                1.0
+            } else {
+                0.0
+            };
 
         // Animate opacity
         if fade_duration > 0.0 {
@@ -240,6 +238,10 @@ impl ScrollbarConfig {
 /// * `config` - Scrollbar visual configuration
 /// * `scroll_signal` - Optional signal for scroll state (enables dragging)
 /// * `scrollbar_signal` - Optional signal for scrollbar state (enables dragging)
+// Scrollbar geometry, appearance, and the two optional state signals — the
+// natural inputs to render one scrollbar. Kept as positional parameters to
+// mirror `scroll_view::scrollbar_view_horizontal`.
+#[allow(clippy::too_many_arguments)]
 pub fn scrollbar_view(
     scroll_offset: f32,
     content_height: f32,
@@ -1544,7 +1546,7 @@ where
     }
 
     /// Sets the theme.
-    pub fn theme<'t>(mut self, theme: &'t dyn Theme) -> Self {
+    pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(ListThemeColors::from_theme(theme));
         self.scrollbar_config = ScrollbarConfig::from_theme(theme);
         self.overscroll_mode = theme.scroll_overscroll();

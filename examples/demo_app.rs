@@ -123,9 +123,7 @@ fn main() {
                 let slider_val = slider_value.get();
 
                 let slider_row = hstack([
-                    label(&format!("Value: {:.0}", slider_val))
-                        .caption()
-                        .build(),
+                    label(format!("Value: {:.0}", slider_val)).caption().build(),
                     slider(&slider_value)
                         .key("slider-main")
                         .range(0.0, 100.0)
@@ -165,7 +163,7 @@ fn main() {
                         .build();
 
                 // Click counter
-                let counter = label(&format!("Clicks: {}", click_count.get()))
+                let counter = label(format!("Clicks: {}", click_count.get()))
                     .heading()
                     .build();
 

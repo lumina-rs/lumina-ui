@@ -801,12 +801,11 @@ impl NumberInput {
                 let state = state.clone();
                 let on_change = on_change.clone();
                 move || {
-                    if state.editing.get_untracked() {
-                        if let Some(new) = state.commit_edit(min, max, precision) {
-                            if let Some(ref cb) = on_change {
-                                cb(new);
-                            }
-                        }
+                    if state.editing.get_untracked()
+                        && let Some(new) = state.commit_edit(min, max, precision)
+                        && let Some(ref cb) = on_change
+                    {
+                        cb(new);
                     }
                     EventResult::Propagate
                 }
@@ -857,14 +856,12 @@ impl NumberInput {
                                 match action {
                                     // Enter commits
                                     TextEditAction::InsertNewline => {
-                                        if state.editing.get_untracked() {
-                                            if let Some(new) =
+                                        if state.editing.get_untracked()
+                                            && let Some(new) =
                                                 state.commit_edit(min, max, precision)
-                                            {
-                                                if let Some(ref cb) = on_change {
-                                                    cb(new);
-                                                }
-                                            }
+                                            && let Some(ref cb) = on_change
+                                        {
+                                            cb(new);
                                         }
                                         EventResult::Consume
                                     }
@@ -1017,10 +1014,10 @@ impl NumberInput {
                             precision,
                             SCROLL_PIXELS_PER_STEP,
                         );
-                        if let Some(new) = new_value {
-                            if let Some(ref cb) = on_change {
-                                cb(new);
-                            }
+                        if let Some(new) = new_value
+                            && let Some(ref cb) = on_change
+                        {
+                            cb(new);
                         }
                         result
                     }
@@ -1389,7 +1386,7 @@ mod tests {
 
     #[test]
     fn format_value_decimal() {
-        assert_eq!(format_value(3.14159, 2), "3.14");
+        assert_eq!(format_value(1.23456, 2), "1.23");
     }
 
     #[test]
@@ -1399,8 +1396,8 @@ mod tests {
 
     #[test]
     fn round_to_precision_works() {
-        let v = round_to_precision(3.14159, 2);
-        assert!((v - 3.14).abs() < f32::EPSILON);
+        let v = round_to_precision(1.23456, 2);
+        assert!((v - 1.23).abs() < f32::EPSILON);
     }
 
     #[test]

@@ -1298,7 +1298,7 @@ impl RunnerState {
             return None;
         }
         let elapsed_ms = self.start_time.elapsed().as_millis() as u64;
-        let phase = (elapsed_ms / 500) % 2 == 0;
+        let phase = (elapsed_ms / 500).is_multiple_of(2);
         if phase != self.last_blink_phase {
             // Phase already crossed — caller will redraw this frame.
             return Some(now);
@@ -1342,8 +1342,10 @@ impl winit::application::ApplicationHandler for RunnerState {
             attrs
         };
 
-        let mut renderer_config = lumina::RendererConfig::default();
-        renderer_config.blend_space = self.blend_space;
+        let mut renderer_config = lumina::RendererConfig {
+            blend_space: self.blend_space,
+            ..Default::default()
+        };
         if let Some(size) = self.glyph_atlas_size {
             renderer_config.glyph_atlas_size = Some(size);
         }
@@ -1477,20 +1479,18 @@ impl winit::application::ApplicationHandler for RunnerState {
             event: ref key_event,
             ..
         } = event
+            && let PhysicalKey::Code(code) = key_event.physical_key
+            && let Some(key) = Key::from_winit(code)
         {
-            if let PhysicalKey::Code(code) = key_event.physical_key {
-                if let Some(key) = Key::from_winit(code) {
-                    let pressed = key_event.state == ElementState::Pressed;
-                    let mods = Modifiers {
-                        shift: self.modifiers.shift_key(),
-                        ctrl: self.modifiers.control_key(),
-                        alt: self.modifiers.alt_key(),
-                        meta: self.modifiers.super_key(),
-                    };
-                    for f in &mut self.key_event_fns {
-                        f(key.clone(), pressed, mods);
-                    }
-                }
+            let pressed = key_event.state == ElementState::Pressed;
+            let mods = Modifiers {
+                shift: self.modifiers.shift_key(),
+                ctrl: self.modifiers.control_key(),
+                alt: self.modifiers.alt_key(),
+                meta: self.modifiers.super_key(),
+            };
+            for f in &mut self.key_event_fns {
+                f(key, pressed, mods);
             }
         }
 
@@ -1545,25 +1545,21 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                     // Global shortcuts fire even when a text widget has focus
                     for entry in &mut self.shortcuts {
-                        if entry.global
-                            && entry.shortcut.matches(key.clone(), ctrl, shift, alt, cmd)
-                        {
+                        if entry.global && entry.shortcut.matches(key, ctrl, shift, alt, cmd) {
                             (entry.handler)();
                             return;
                         }
                     }
 
                     // Skip normal shortcuts when a text widget has focus
-                    if let (Some(renderer), Some(tree)) = (&self.renderer, &self.view_tree) {
-                        if tree.focused_view_wants_ime(renderer.interaction_state()) {
-                            return;
-                        }
+                    if let (Some(renderer), Some(tree)) = (&self.renderer, &self.view_tree)
+                        && tree.focused_view_wants_ime(renderer.interaction_state())
+                    {
+                        return;
                     }
 
                     for entry in &mut self.shortcuts {
-                        if !entry.global
-                            && entry.shortcut.matches(key.clone(), ctrl, shift, alt, cmd)
-                        {
+                        if !entry.global && entry.shortcut.matches(key, ctrl, shift, alt, cmd) {
                             (entry.handler)();
                             return;
                         }
@@ -1576,10 +1572,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                     // is vacuous here: an open blocking overlay would have
                     // consumed the key during dispatch above. Apps opt into
                     // Escape-to-quit with a shortcut, which ran first.
-                    if key == Key::Escape {
-                        if let Some(tree) = &mut self.view_tree {
-                            crate::back::dispatch_back(tree);
-                        }
+                    if key == Key::Escape
+                        && let Some(tree) = &mut self.view_tree
+                    {
+                        crate::back::dispatch_back(tree);
                     }
                 }
             }
@@ -1941,7 +1937,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                         // cursor visibility.
                         if output.ime_allowed {
                             let elapsed = self.start_time.elapsed().as_millis() as u64;
-                            let phase = (elapsed / 500) % 2 == 0;
+                            let phase = (elapsed / 500).is_multiple_of(2);
                             if phase != self.last_blink_phase {
                                 self.last_blink_phase = phase;
                                 self.blink_tick.update(|t| *t = t.wrapping_add(1));
@@ -1964,10 +1960,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // If a re-entrant Resized arrived during rendering (from
                 // surface.configure() triggering frame_did_change), request
                 // another frame so it gets applied in the next Phase 1.
-                if self.pending_resize.is_some() {
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
+                if self.pending_resize.is_some()
+                    && let Some(window) = &self.window
+                {
+                    window.request_redraw();
                 }
 
                 #[cfg(feature = "devtools")]

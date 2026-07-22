@@ -557,7 +557,6 @@ pub fn run_post_build(ctx: &mut lumina::InteractionContext) {
 /// Library version
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Prelude for convenient imports
 pub mod prelude {
     //! Convenient imports for common usage.
     //!

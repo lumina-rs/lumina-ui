@@ -522,7 +522,7 @@ impl Toast {
             .corner_radius(tc.corner_radius)
             .shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 3.0]);
 
-        let container = View::new()
+        View::new()
             .style(toast_style)
             .children(children)
             .role(Role::Alert)
@@ -532,9 +532,7 @@ impl Toast {
             .live(match spec.variant {
                 ToastVariant::Error => Live::Assertive,
                 _ => Live::Polite,
-            });
-
-        container
+            })
     }
 }
 

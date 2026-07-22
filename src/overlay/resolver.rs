@@ -46,7 +46,7 @@ use crate::nav::NavTransitionRegistration;
 use crate::theme::ThemeContext;
 
 /// State tracked per tooltip for hover delay handling.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 struct TooltipState {
     /// When hover started (for delay tracking).
     hover_start: Option<Instant>,
@@ -54,16 +54,6 @@ struct TooltipState {
     is_showing: bool,
     /// When the cursor left the trigger (for interactive tooltip grace period).
     leave_time: Option<Instant>,
-}
-
-impl Default for TooltipState {
-    fn default() -> Self {
-        Self {
-            hover_start: None,
-            is_showing: false,
-            leave_time: None,
-        }
-    }
 }
 
 /// Grace period for interactive tooltips — how long the tooltip stays
@@ -306,6 +296,10 @@ impl StandardResolver {
     }
 
     /// Resolves a tooltip registration into an overlay layer.
+    // Resolving one tooltip needs its key, registration, anchor geometry and
+    // id, the hover ancestry, a text measurer, and the viewport — all distinct
+    // inputs with no natural grouping.
+    #[allow(clippy::too_many_arguments)]
     fn resolve_tooltip(
         &self,
         key: &str,
@@ -2134,6 +2128,9 @@ mod tests {
             let dropdown_visible = Signal::new(true);
             let content_visible = dropdown_visible.clone();
 
+            // Content type is the registration API's `Arc<dyn Fn() -> View>`;
+            // this test closure captures single-threaded state.
+            #[allow(clippy::arc_with_non_send_sync)]
             let modal = PresentationRegistration {
                 visible: Signal::new(true),
                 content: Arc::new(move || {

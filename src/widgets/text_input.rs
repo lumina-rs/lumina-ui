@@ -176,7 +176,7 @@ impl TextFieldState {
         if elapsed < blink_ms {
             return true;
         }
-        (elapsed / blink_ms) % 2 == 0
+        (elapsed / blink_ms).is_multiple_of(2)
     }
 
     /// Returns `true` if the cursor blink phase changed since the last call.

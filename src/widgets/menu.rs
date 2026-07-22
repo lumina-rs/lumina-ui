@@ -392,17 +392,16 @@ impl NavState {
                 }
             }
             Key::Right => {
-                if let Some(target) = self.highlighted.get() {
-                    if let Some(Some(sub)) = self.submenu_nav.get(target) {
-                        tracing::debug!(item = target, "menu: submenu opened");
-                        self.submenu_signals
-                            .get(target)
-                            .and_then(|s| s.as_ref())
-                            .map(|sv| sv.set(true));
-                        let first = sub.actionable_indices.first().copied();
-                        sub.highlighted.set(first);
-                        return EventResult::Consume;
+                if let Some(target) = self.highlighted.get()
+                    && let Some(Some(sub)) = self.submenu_nav.get(target)
+                {
+                    tracing::debug!(item = target, "menu: submenu opened");
+                    if let Some(sv) = self.submenu_signals.get(target).and_then(|s| s.as_ref()) {
+                        sv.set(true)
                     }
+                    let first = sub.actionable_indices.first().copied();
+                    sub.highlighted.set(first);
+                    return EventResult::Consume;
                 }
                 EventResult::Propagate
             }
@@ -473,10 +472,10 @@ fn type_ahead_match(labels: &[(usize, String)], ch: char, current: Option<usize>
     for offset in 0..labels.len() {
         let pos = (start + offset) % labels.len();
         let (idx, label) = &labels[pos];
-        if let Some(first) = label.chars().next() {
-            if first.to_lowercase().next() == Some(target) {
-                return Some(*idx);
-            }
+        if let Some(first) = label.chars().next()
+            && first.to_lowercase().next() == Some(target)
+        {
+            return Some(*idx);
         }
     }
     None
@@ -1054,7 +1053,7 @@ impl Menu {
         {
             menu_view = menu_view
                 .role(Role::Menu)
-                .label(&format!("Menu, {} items", actionable_count));
+                .label(format!("Menu, {} items", actionable_count));
         }
 
         menu_view
@@ -1072,6 +1071,10 @@ impl From<Menu> for View {
 // =============================================================================
 
 /// Builds a single actionable menu item view.
+// Builds one menu row from its full context (theme, layout flags, nav state,
+// icons). The parameters are this row's natural inputs; bagging them into a
+// struct used at a single call site would add indirection, not clarity.
+#[allow(clippy::too_many_arguments)]
 fn build_menu_item(
     index: usize,
     item: &MenuItem,
@@ -1197,24 +1200,24 @@ fn build_menu_item(
 
     // Shortcut text (right-aligned) — not shown for submenu items.
     // Uses theme-defined colors for both normal and highlighted states.
-    if item.submenu.is_none() {
-        if let Some(ref shortcut) = item.shortcut {
-            let shortcut_color = if is_selected {
-                tc.selected_shortcut_color
-            } else if submenu_open || is_highlighted {
-                tc.hover_shortcut_color
-            } else {
-                tc.shortcut_color
-            };
-            children.push(
-                View::new()
-                    .text(shortcut)
-                    .font_size(tc.font_size - 1.0)
-                    .font_family(&tc.font_family)
-                    .text_color(shortcut_color)
-                    .style(Style::new().margin_left(24.0).pointer_events(false)),
-            );
-        }
+    if item.submenu.is_none()
+        && let Some(ref shortcut) = item.shortcut
+    {
+        let shortcut_color = if is_selected {
+            tc.selected_shortcut_color
+        } else if submenu_open || is_highlighted {
+            tc.hover_shortcut_color
+        } else {
+            tc.shortcut_color
+        };
+        children.push(
+            View::new()
+                .text(shortcut)
+                .font_size(tc.font_size - 1.0)
+                .font_family(&tc.font_family)
+                .text_color(shortcut_color)
+                .style(Style::new().margin_left(24.0).pointer_events(false)),
+        );
     }
 
     // Submenu chevron indicator (right-aligned)
@@ -1318,173 +1321,172 @@ fn build_menu_item(
 
     // Submenu: wrap item in Dropdown overlay (requires overlays feature)
     #[cfg(feature = "overlays")]
-    if let Some(ref submenu_items) = item.submenu {
-        if !is_disabled {
-            // Look up cached state so signals survive overlay content
-            // rebuilds. Falls back to the MenuItem's own state (from
-            // .submenu()) if present.
-            let state = cached_submenu_state(menu_id, index);
-            let submenu_visible = state.visible;
-            let submenu_entries = submenu_items.clone();
-            let submenu_tc = tc.clone();
+    if let Some(ref submenu_items) = item.submenu
+        && !is_disabled
+    {
+        // Look up cached state so signals survive overlay content
+        // rebuilds. Falls back to the MenuItem's own state (from
+        // .submenu()) if present.
+        let state = cached_submenu_state(menu_id, index);
+        let submenu_visible = state.visible;
+        let submenu_entries = submenu_items.clone();
+        let submenu_tc = tc.clone();
 
-            let parent_hovered = state.parent_hovered;
-            let child_hovered = state.child_hovered;
+        let parent_hovered = state.parent_hovered;
+        let child_hovered = state.child_hovered;
 
-            // Timer keys for this submenu (unique per item index + submenu key).
-            // Stored as String so they can be cloned into Fn closures for
-            // TimerHandle::cancel/schedule (which needs Into<Cow<'static, str>>).
-            let open_key = format!("open-submenu-{}", state.key);
-            let close_key = format!("close-submenu-{}", state.key);
+        // Timer keys for this submenu (unique per item index + submenu key).
+        // Stored as String so they can be cloned into Fn closures for
+        // TimerHandle::cancel/schedule (which needs Into<Cow<'static, str>>).
+        let open_key = format!("open-submenu-{}", state.key);
+        let close_key = format!("close-submenu-{}", state.key);
 
-            // Parent item: open on hover, close when leaving (if child not hovered).
-            // IMPORTANT: This on_mouse_enter REPLACES the one set earlier (line ~1010),
-            // so we must also sync the highlighted signal here.
-            //
-            // With a TimerHandle: 200ms open delay, 300ms close delay.
-            // Without: instant open/close (backward-compatible).
-            let sv_enter = submenu_visible.clone();
-            let ph_enter = parent_hovered.clone();
-            let hl_enter = nav.highlighted.clone();
-            let sv_leave = submenu_visible.clone();
-            let ph_leave = parent_hovered.clone();
-            let ch_leave = child_hovered.clone();
+        // Parent item: open on hover, close when leaving (if child not hovered).
+        // IMPORTANT: This on_mouse_enter REPLACES the one set earlier (line ~1010),
+        // so we must also sync the highlighted signal here.
+        //
+        // With a TimerHandle: 200ms open delay, 300ms close delay.
+        // Without: instant open/close (backward-compatible).
+        let sv_enter = submenu_visible.clone();
+        let ph_enter = parent_hovered.clone();
+        let hl_enter = nav.highlighted.clone();
+        let sv_leave = submenu_visible.clone();
+        let ph_leave = parent_hovered.clone();
+        let ch_leave = child_hovered.clone();
 
-            if let Some(t) = timer.as_ref() {
-                let t_enter = t.clone();
-                let ok_enter = open_key.clone();
-                let ck_enter = close_key.clone();
-                let t_leave = t.clone();
-                let ok_leave = open_key.clone();
-                let ck_leave = close_key.clone();
+        if let Some(t) = timer.as_ref() {
+            let t_enter = t.clone();
+            let ok_enter = open_key.clone();
+            let ck_enter = close_key.clone();
+            let t_leave = t.clone();
+            let ok_leave = open_key.clone();
+            let ck_leave = close_key.clone();
 
-                view = view
-                    .on_mouse_enter(move |_: &PointerEvent| {
-                        hl_enter.set(Some(index));
-                        ph_enter.set(true);
-                        // Cancel any pending close, schedule delayed open
-                        t_enter.cancel(ck_enter.clone());
-                        let sv = sv_enter.clone();
-                        t_enter.schedule(ok_enter.clone(), Duration::from_millis(200), move || {
-                            sv.set(true)
-                        });
-                        EventResult::Propagate
-                    })
-                    .on_mouse_leave(move |_: &PointerEvent| {
-                        ph_leave.set(false);
-                        // Cancel any pending open, schedule delayed close
-                        t_leave.cancel(ok_leave.clone());
-                        let sv = sv_leave.clone();
-                        let ch = ch_leave.clone();
-                        t_leave.schedule(ck_leave.clone(), Duration::from_millis(300), move || {
-                            if !ch.get() {
-                                sv.set(false);
-                            }
-                        });
-                        EventResult::Propagate
+            view = view
+                .on_mouse_enter(move |_: &PointerEvent| {
+                    hl_enter.set(Some(index));
+                    ph_enter.set(true);
+                    // Cancel any pending close, schedule delayed open
+                    t_enter.cancel(ck_enter.clone());
+                    let sv = sv_enter.clone();
+                    t_enter.schedule(ok_enter.clone(), Duration::from_millis(200), move || {
+                        sv.set(true)
                     });
-            } else {
-                view = view
-                    .on_mouse_enter(move |_: &PointerEvent| {
-                        hl_enter.set(Some(index));
-                        ph_enter.set(true);
-                        sv_enter.set(true);
-                        EventResult::Propagate
-                    })
-                    .on_mouse_leave(move |_: &PointerEvent| {
-                        ph_leave.set(false);
-                        if !ch_leave.get() {
-                            sv_leave.set(false);
-                        }
-                        EventResult::Propagate
-                    });
-            }
-
-            // Build submenu content with hover coordination
-            let ch_content = child_hovered.clone();
-            let ph_content = parent_hovered.clone();
-            let sv_content = submenu_visible.clone();
-            let submenu_menu_id = state.menu_id.clone();
-            let submenu_hl = state.highlighted.clone();
-            let submenu_timer = timer.clone();
-            let child_open_key = open_key.clone();
-            let child_close_key = close_key;
-            let child_timer = timer.clone();
-
-            view = Dropdown::new(&submenu_visible)
-                .key(state.key)
-                .trigger(view)
-                .placement(Alignment::EndTop)
-                .offset(0.0)
-                .dismiss_on_outside(true)
-                .dismiss_on_select(true)
-                .blocks_pointer(false)
-                .content(move || {
-                    let ch_enter = ch_content.clone();
-                    let sv_enter2 = sv_content.clone();
-                    let ch_leave2 = ch_content.clone();
-                    let ph_leave2 = ph_content.clone();
-                    let sv_leave2 = sv_content.clone();
-
-                    let mut submenu =
-                        Menu::with_colors(submenu_entries.clone(), submenu_tc.clone());
-                    submenu.id = submenu_menu_id.clone();
-                    submenu.highlighted = submenu_hl.clone();
-                    submenu.close_signal = Some(sv_content.clone());
-                    submenu.timer = submenu_timer.clone();
-
-                    let content_view = submenu.build();
-
-                    if let Some(t) = child_timer.as_ref() {
-                        let t_enter = t.clone();
-                        let ck_enter = child_close_key.clone();
-                        let t_leave = t.clone();
-                        let ok_leave = child_open_key.clone();
-                        let ck_leave = child_close_key.clone();
-
-                        content_view
-                            .on_mouse_enter(move |_: &PointerEvent| {
-                                ch_enter.set(true);
-                                // Cancel any pending close — mouse is inside submenu
-                                t_enter.cancel(ck_enter.clone());
-                                sv_enter2.set(true);
-                                EventResult::Propagate
-                            })
-                            .on_mouse_leave(move |_: &PointerEvent| {
-                                ch_leave2.set(false);
-                                // Cancel open, schedule delayed close
-                                t_leave.cancel(ok_leave.clone());
-                                let sv = sv_leave2.clone();
-                                let ph = ph_leave2.clone();
-                                t_leave.schedule(
-                                    ck_leave.clone(),
-                                    Duration::from_millis(300),
-                                    move || {
-                                        if !ph.get() {
-                                            sv.set(false);
-                                        }
-                                    },
-                                );
-                                EventResult::Propagate
-                            })
-                    } else {
-                        content_view
-                            .on_mouse_enter(move |_: &PointerEvent| {
-                                ch_enter.set(true);
-                                sv_enter2.set(true);
-                                EventResult::Propagate
-                            })
-                            .on_mouse_leave(move |_: &PointerEvent| {
-                                ch_leave2.set(false);
-                                if !ph_leave2.get() {
-                                    sv_leave2.set(false);
-                                }
-                                EventResult::Propagate
-                            })
-                    }
+                    EventResult::Propagate
                 })
-                .build();
+                .on_mouse_leave(move |_: &PointerEvent| {
+                    ph_leave.set(false);
+                    // Cancel any pending open, schedule delayed close
+                    t_leave.cancel(ok_leave.clone());
+                    let sv = sv_leave.clone();
+                    let ch = ch_leave.clone();
+                    t_leave.schedule(ck_leave.clone(), Duration::from_millis(300), move || {
+                        if !ch.get() {
+                            sv.set(false);
+                        }
+                    });
+                    EventResult::Propagate
+                });
+        } else {
+            view = view
+                .on_mouse_enter(move |_: &PointerEvent| {
+                    hl_enter.set(Some(index));
+                    ph_enter.set(true);
+                    sv_enter.set(true);
+                    EventResult::Propagate
+                })
+                .on_mouse_leave(move |_: &PointerEvent| {
+                    ph_leave.set(false);
+                    if !ch_leave.get() {
+                        sv_leave.set(false);
+                    }
+                    EventResult::Propagate
+                });
         }
+
+        // Build submenu content with hover coordination
+        let ch_content = child_hovered.clone();
+        let ph_content = parent_hovered.clone();
+        let sv_content = submenu_visible.clone();
+        let submenu_menu_id = state.menu_id.clone();
+        let submenu_hl = state.highlighted.clone();
+        let submenu_timer = timer.clone();
+        let child_open_key = open_key.clone();
+        let child_close_key = close_key;
+        let child_timer = timer.clone();
+
+        view = Dropdown::new(&submenu_visible)
+            .key(state.key)
+            .trigger(view)
+            .placement(Alignment::EndTop)
+            .offset(0.0)
+            .dismiss_on_outside(true)
+            .dismiss_on_select(true)
+            .blocks_pointer(false)
+            .content(move || {
+                let ch_enter = ch_content.clone();
+                let sv_enter2 = sv_content.clone();
+                let ch_leave2 = ch_content.clone();
+                let ph_leave2 = ph_content.clone();
+                let sv_leave2 = sv_content.clone();
+
+                let mut submenu = Menu::with_colors(submenu_entries.clone(), submenu_tc.clone());
+                submenu.id = submenu_menu_id.clone();
+                submenu.highlighted = submenu_hl.clone();
+                submenu.close_signal = Some(sv_content.clone());
+                submenu.timer = submenu_timer.clone();
+
+                let content_view = submenu.build();
+
+                if let Some(t) = child_timer.as_ref() {
+                    let t_enter = t.clone();
+                    let ck_enter = child_close_key.clone();
+                    let t_leave = t.clone();
+                    let ok_leave = child_open_key.clone();
+                    let ck_leave = child_close_key.clone();
+
+                    content_view
+                        .on_mouse_enter(move |_: &PointerEvent| {
+                            ch_enter.set(true);
+                            // Cancel any pending close — mouse is inside submenu
+                            t_enter.cancel(ck_enter.clone());
+                            sv_enter2.set(true);
+                            EventResult::Propagate
+                        })
+                        .on_mouse_leave(move |_: &PointerEvent| {
+                            ch_leave2.set(false);
+                            // Cancel open, schedule delayed close
+                            t_leave.cancel(ok_leave.clone());
+                            let sv = sv_leave2.clone();
+                            let ph = ph_leave2.clone();
+                            t_leave.schedule(
+                                ck_leave.clone(),
+                                Duration::from_millis(300),
+                                move || {
+                                    if !ph.get() {
+                                        sv.set(false);
+                                    }
+                                },
+                            );
+                            EventResult::Propagate
+                        })
+                } else {
+                    content_view
+                        .on_mouse_enter(move |_: &PointerEvent| {
+                            ch_enter.set(true);
+                            sv_enter2.set(true);
+                            EventResult::Propagate
+                        })
+                        .on_mouse_leave(move |_: &PointerEvent| {
+                            ch_leave2.set(false);
+                            if !ph_leave2.get() {
+                                sv_leave2.set(false);
+                            }
+                            EventResult::Propagate
+                        })
+                }
+            })
+            .build();
     }
 
     view
@@ -1511,12 +1513,10 @@ fn build_separator(tc: &MenuThemeColors) -> View {
             .padding_right(tc.separator_inset);
     }
 
-    let container = View::new()
+    View::new()
         .style(container_style)
         .child(line)
-        .a11y_hidden(true);
-
-    container
+        .a11y_hidden(true)
 }
 
 /// Builds a section header label.
@@ -2043,6 +2043,12 @@ impl MenuBar {
             let close_visible = bar_entry.close_visible;
             let visible = signals[i].clone();
             let menu_timer = timer.clone();
+            // The overlay-content type is `Arc<dyn Fn() -> View>` across the
+            // public registration API (and consumer crates construct it as
+            // such). This closure captures single-threaded `Signal`/`View`
+            // state, so the `Arc` is never shared across threads, but the
+            // field type is what it is.
+            #[allow(clippy::arc_with_non_send_sync)]
             let content_fn: Arc<dyn Fn() -> View> = Arc::new(move || {
                 let mut m = Menu::with_colors(entries.clone(), menu_colors.clone());
                 m.id = stable_menu_id.clone();
@@ -2096,7 +2102,7 @@ impl MenuBar {
         {
             bar_view = bar_view
                 .role(Role::Menu)
-                .label(&format!("Menu bar, {} menus", n));
+                .label(format!("Menu bar, {} menus", n));
         }
 
         bar_view
@@ -2329,6 +2335,10 @@ impl ContextMenu {
         let visible = Signal::new(false);
         let position = Signal::new((0.0_f32, 0.0_f32));
 
+        // See the note at the menu-bar dropdown above: the content closures
+        // capture single-threaded state, but the registration API's content
+        // type is `Arc<dyn Fn() -> View>`.
+        #[allow(clippy::arc_with_non_send_sync)]
         let content: Arc<dyn Fn() -> View> = match self.content {
             ContextMenuContent::Items(items) if items.is_empty() => {
                 tracing::warn!(
@@ -2384,7 +2394,7 @@ impl ContextMenu {
             dismiss_on_outside: self.dismiss_on_outside,
         });
 
-        let on_open: Option<Rc<dyn Fn()>> = self.on_open.map(|f| Rc::from(f));
+        let on_open: Option<Rc<dyn Fn()>> = self.on_open.map(Rc::from);
 
         trigger
             .key(stable_key)
@@ -3015,7 +3025,7 @@ mod tests {
     fn actionable_indices_skip_separators_and_disabled() {
         // Items at indices 0, 1 (sep), 2, 3 (disabled), 4
         // Actionable: 0, 2, 4
-        let items = vec![
+        let items = [
             menu_item("A").into(),                // 0 - actionable
             menu_separator(),                     // 1 - separator
             menu_item("B").into(),                // 2 - actionable
@@ -3100,7 +3110,7 @@ mod tests {
     #[cfg(feature = "overlays")]
     #[test]
     fn context_menu_without_trigger_returns_empty() {
-        let _view = ContextMenu::new().content(|| View::new()).build();
+        let _view = ContextMenu::new().content(View::new).build();
     }
 
     #[cfg(feature = "overlays")]

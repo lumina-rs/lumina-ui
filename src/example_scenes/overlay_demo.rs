@@ -90,7 +90,6 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
                 .build(),
         )
         .content({
-            let dark = dark;
             let show_modal = show_modal.clone();
             move || build_modal_content(dark, show_modal.clone())
         })

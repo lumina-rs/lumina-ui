@@ -115,7 +115,7 @@ fn budget_cell(pct: f64, bar_color: Color, colors: &ProfilerColors) -> View {
                 .font_size(9.0)
                 .color(colors.text_secondary)
                 .build(),
-            label(&format!("{:.0}%", pct * 100.0))
+            label(format!("{:.0}%", pct * 100.0))
                 .font_size(14.0)
                 .color(bar_color)
                 .build(),
@@ -340,7 +340,7 @@ pub(super) fn build_gpu_breakdown(
                 .color(colors.text_primary)
                 .build(),
             spacer().build(),
-            label(&format_time(timing.gpu_total_us))
+            label(format_time(timing.gpu_total_us))
                 .font_size(11.0)
                 .color(colors.text_value)
                 .build(),
@@ -372,7 +372,7 @@ fn phase_bar(name: &str, duration_us: f64, max_us: f64, colors: &ProfilerColors)
                 .color(colors.text_secondary)
                 .build(),
             spacer().build(),
-            label(&format_time(duration_us))
+            label(format_time(duration_us))
                 .font_size(11.0)
                 .color(colors.text_value)
                 .build(),
@@ -582,7 +582,7 @@ fn collapsible_section(
             )
             .transition(Transition::SNAPPY)
             .role(Role::Button)
-            .label(&format!("Toggle {title} section"))
+            .label(format!("Toggle {title} section"))
             .children([
                 disclosure_icon(is_expanded, colors.section_text),
                 label(title)

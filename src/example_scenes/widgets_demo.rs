@@ -170,6 +170,12 @@ pub struct WidgetsDemoState {
     pub dialog_input_state: TextFieldState,
 }
 
+impl Default for WidgetsDemoState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl WidgetsDemoState {
     /// Creates a new state with the same defaults as the example's `main()`.
     pub fn new() -> Self {
@@ -433,7 +439,7 @@ pub fn build_tree_panel(
             let is_file = data.ends_with(".rs");
             let icon = if is_file { "\u{1F4C4} " } else { "\u{1F4C1} " };
             View::new()
-                .text(&format!("{}{}", icon, data))
+                .text(format!("{}{}", icon, data))
                 .font_size(13.0)
                 .text_color(text_color)
         }
@@ -526,7 +532,7 @@ pub fn build_color_picker_panel(
     let presets = hstack(preset_btns).gap(12.0).build();
 
     let hex = hsv.to_hex_string();
-    let info = label(&format!(
+    let info = label(format!(
         "Current: {}  |  H: {:.0}\u{00B0}  S: {:.0}%  V: {:.0}%",
         hex,
         hsv.h,
@@ -681,6 +687,7 @@ pub fn build_menu_panel(theme: &dyn Theme) -> View {
 }
 
 /// Form Controls panel.
+#[allow(clippy::too_many_arguments)]
 pub fn build_form_controls_panel(
     toggle_wifi: &Signal<bool>,
     toggle_dark: &Signal<bool>,
@@ -850,7 +857,7 @@ pub fn build_form_controls_panel(
 
     let char_count = text_area_state.get().len();
     let line_count = text_area_state.get().matches('\n').count() + 1;
-    let area_info = label(&format!("{} chars, {} lines", char_count, line_count))
+    let area_info = label(format!("{} chars, {} lines", char_count, line_count))
         .caption()
         .build();
 
@@ -1005,16 +1012,16 @@ pub fn build_table_panel(
     let sort_col = table_sort_col.get();
     let sort_dir = table_sort_dir.get();
 
-    if let (Some(col), Some(dir)) = (sort_col, sort_dir) {
-        if col < columns.len() {
-            rows.sort_by(|a, b| {
-                let cmp = a[col].cmp(&b[col]);
-                match dir {
-                    SortDirection::Ascending => cmp,
-                    SortDirection::Descending => cmp.reverse(),
-                }
-            });
-        }
+    if let (Some(col), Some(dir)) = (sort_col, sort_dir)
+        && col < columns.len()
+    {
+        rows.sort_by(|a, b| {
+            let cmp = a[col].cmp(&b[col]);
+            match dir {
+                SortDirection::Ascending => cmp,
+                SortDirection::Descending => cmp.reverse(),
+            }
+        });
     }
 
     let sort_col_sig = table_sort_col.clone();
@@ -1303,7 +1310,7 @@ pub fn scene(
     let title = label("Lumina UI Widgets Demo").title().build();
 
     let theme_name = THEME_NAMES[theme_index];
-    let theme_btn = button(&format!("Theme: {theme_name}"))
+    let theme_btn = button(format!("Theme: {theme_name}"))
         .variant(ButtonVariant::Ghost)
         .theme(&*theme)
         .build()

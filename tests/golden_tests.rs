@@ -2745,7 +2745,7 @@ mod toast_host_motion {
             for key in keys {
                 // Split borrows: end the overlay borrow before touching state.
                 if let Some(overlay_tree) = self.tree.overlay_mut(&key) {
-                    let mut scratch = overlay_tree;
+                    let scratch = overlay_tree;
                     let state = lumina::InteractionContext::new();
                     let _ = scratch.generate_clipped_scene(&state, 0.0);
                 }

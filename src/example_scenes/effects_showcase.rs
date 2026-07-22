@@ -298,13 +298,13 @@ pub fn scene(dark: bool, page: usize) -> View {
     let counter = format!("{} / {}", page + 1, total);
 
     let content = vstack([
-        label(&format!("{}  —  {}", entry.name, entry.description))
+        label(format!("{}  —  {}", entry.name, entry.description))
             .heading()
             .into(),
         spacer().min(12.0).into(),
         build_shape_grid(entry, dark),
         spacer().min(12.0).into(),
-        label(&format!(
+        label(format!(
             "← →  {}   |   D: Theme   |   Mouse: Hover shapes",
             counter
         ))

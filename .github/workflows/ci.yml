@@ -57,11 +57,18 @@ jobs:
           sudo apt-get install -y libgtk-3-dev libxdo-dev libwayland-dev libxkbcommon-dev
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: lumina-ui
       - run: cargo fmt --check
+      # Clippy is a blocking gate. Default lib+bins, the lean end of the
+      # feature ladder, and the full target set (tests + example scenes) all
+      # ride at zero warnings — the callback-heavy `type-complexity-threshold`
+      # lives in clippy.toml.
+      - run: cargo clippy -- -D warnings
+      - run: cargo clippy --no-default-features -- -D warnings
+      - run: cargo clippy --all-targets --features testing,example-scenes -- -D warnings
       - run: cargo check
         env: { RUSTFLAGS: "-D warnings" }
       - run: cargo test --lib

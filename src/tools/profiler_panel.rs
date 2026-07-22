@@ -470,7 +470,7 @@ impl ProfilerPanel {
                     ),
                 // FPS indicator
                 View::new()
-                    .text(&format!("{:.0} fps", fps))
+                    .text(format!("{:.0} fps", fps))
                     .font_size(11.0)
                     .text_color(fps_color)
                     .style(Style::new().pointer_events(false)),
@@ -505,12 +505,12 @@ impl ProfilerPanel {
             // Frame info header
             sections.push(
                 hstack([
-                    label(&format!("Frame #{}", detail.frame_number))
+                    label(format!("Frame #{}", detail.frame_number))
                         .font_size(11.0)
                         .color(colors.text_secondary)
                         .build(),
                     spacer().build(),
-                    label(&format_time(detail.wall_time_us))
+                    label(format_time(detail.wall_time_us))
                         .font_size(11.0)
                         .color(colors.text_value)
                         .build(),

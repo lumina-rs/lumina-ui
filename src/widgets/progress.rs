@@ -216,9 +216,7 @@ impl ProgressBar {
             .label
             .unwrap_or_else(|| format!("{}%", (value * 100.0).round() as u32));
 
-        let container = track.role(Role::ProgressBar).label(&label_text);
-
-        container
+        track.role(Role::ProgressBar).label(&label_text)
     }
 }
 
@@ -309,9 +307,7 @@ impl Spinner {
 
         let label_text = self.label.unwrap_or_else(|| "Loading".to_string());
 
-        let result = container.role(Role::Image).label(&label_text);
-
-        result
+        container.role(Role::Image).label(&label_text)
     }
 }
 

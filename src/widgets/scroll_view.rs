@@ -794,6 +794,8 @@ impl ScrollViewBuilder {
 /// - Click on thumb: start drag with pointer capture
 /// - Click on track: jump to position
 /// - Drag: update scroll position based on drag delta
+// Horizontal counterpart to `list::scrollbar_view`; same parameter shape.
+#[allow(clippy::too_many_arguments)]
 fn scrollbar_view_horizontal(
     scroll_offset: f32,
     content_width: f32,

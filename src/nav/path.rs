@@ -259,11 +259,11 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
     /// Routes through the pop guard.
     pub fn pop_to_where(&self, pred: impl Fn(&R) -> bool) {
         let entries = self.entries.get();
-        if let Some(idx) = entries.iter().rposition(|e| pred(&e.route)) {
-            if idx + 1 < entries.len() {
-                let target = entries[..=idx].to_vec();
-                self.guarded_replace(PopSource::Programmatic, target);
-            }
+        if let Some(idx) = entries.iter().rposition(|e| pred(&e.route))
+            && idx + 1 < entries.len()
+        {
+            let target = entries[..=idx].to_vec();
+            self.guarded_replace(PopSource::Programmatic, target);
         }
     }
 
@@ -437,10 +437,10 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
     /// Commits a pop target: clears the new top's expired result callback (a
     /// plain pop returns no result), swaps the stack, drops orphaned scopes.
     fn commit_pop(&self, target: Vec<NavEntry<R>>) {
-        if let Some(new_top_id) = target.last().map(|e| e.id) {
-            if let Some(state) = self.store.borrow_mut().get_mut(&new_top_id) {
-                state.on_result = None;
-            }
+        if let Some(new_top_id) = target.last().map(|e| e.id)
+            && let Some(state) = self.store.borrow_mut().get_mut(&new_top_id)
+        {
+            state.on_result = None;
         }
         self.entries.set(target);
         self.prune_store();

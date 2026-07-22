@@ -25,6 +25,12 @@
 //! assert!(result.matches, "Diff: {:.2}%", result.diff_percentage());
 //! ```
 
+// This module is compiled into every integration-test binary that declares
+// `mod golden;` (golden_tests, example_smoke_tests, …). Each binary exercises
+// a different subset of the scenes and harness methods, so items unused by one
+// binary are load-bearing in another — the usual shared-test-support pattern.
+#![allow(dead_code)]
+
 pub mod scenes;
 
 use std::env;

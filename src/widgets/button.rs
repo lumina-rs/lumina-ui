@@ -774,9 +774,7 @@ impl Button {
                 .background(ring_color),
         };
 
-        let indicator = View::new().style(indicator_style).a11y_hidden(true);
-
-        indicator
+        View::new().style(indicator_style).a11y_hidden(true)
     }
 
     /// Computes the colors based on variant and state.
@@ -1037,8 +1035,8 @@ fn highlight_view(highlight: &SurfaceHighlight) -> View {
         style = style.z_index(2.0);
     }
     let view = View::new().style(style);
-    let view = view.a11y_hidden(true);
-    view
+
+    view.a11y_hidden(true)
 }
 
 /// Converts the button builder into a View.

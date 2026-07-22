@@ -31,18 +31,13 @@ use crate::theme::{Theme, ThemeContext};
 // =============================================================================
 
 /// The direction of a split view's divider.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SplitDirection {
     /// Horizontal split: left | right panes, divider is vertical bar.
+    #[default]
     Horizontal,
     /// Vertical split: top / bottom panes, divider is horizontal bar.
     Vertical,
-}
-
-impl Default for SplitDirection {
-    fn default() -> Self {
-        Self::Horizontal
-    }
 }
 
 // =============================================================================
@@ -589,13 +584,11 @@ impl SplitView {
                 .background(tc.background)
         };
 
-        let container = View::new()
+        View::new()
             .style(container_style)
             .children(vec![first_pane, divider, second_pane])
             .role(Role::Group)
-            .label("Split view");
-
-        container
+            .label("Split view")
     }
 }
 

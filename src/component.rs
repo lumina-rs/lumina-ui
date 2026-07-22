@@ -367,7 +367,7 @@ mod tests {
     #[test]
     fn component_returns_view_with_key_attached() {
         with_clean_registry(|| {
-            let view = component("widget", || View::new());
+            let view = component("widget", View::new);
             assert_eq!(view.get_key(), Some("widget"));
             assert_eq!(live_count(), 1);
         });
@@ -498,8 +498,8 @@ mod tests {
     #[test]
     fn sync_with_tree_evicts_stale_components() {
         with_clean_registry(|| {
-            let _v1 = component("gone", || View::new());
-            let _v2 = component("stays", || View::new());
+            let _v1 = component("gone", View::new);
+            let _v2 = component("stays", View::new);
             assert_eq!(live_count(), 2);
 
             sync_with_tree(|k| k == "stays");
