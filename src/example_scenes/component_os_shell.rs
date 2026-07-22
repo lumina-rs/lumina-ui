@@ -398,7 +398,6 @@ fn build_window_component(i: usize, w: &WindowSignals, colors: ShellColors) -> V
             traffic_light(Color::rgb(255, 95, 86)),
             traffic_light(Color::rgb(255, 189, 46)),
             traffic_light(Color::rgb(39, 201, 63)),
-            // Title label
             label(&title_text)
                 .caption()
                 .color(if is_focused {

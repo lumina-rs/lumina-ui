@@ -142,7 +142,6 @@ fn layout_tab(
     // Box model diagram (always shown)
     sections.push(box_model_diagram(data, colors));
 
-    // Dimensions section
     sections.push(collapsible_section("Dimensions", expanded, colors, {
         let mut rows = vec![
             prop_row("Width", &fmt_px(data.bounds.width), colors),
@@ -156,7 +155,6 @@ fn layout_tab(
         rows
     }));
 
-    // Spacing section
     sections.push(collapsible_section("Spacing", expanded, colors, {
         let mut rows = vec![
             prop_row("Padding", &fmt_edges(&data.padding), colors),
@@ -168,7 +166,6 @@ fn layout_tab(
         rows
     }));
 
-    // Flex Layout section
     sections.push(collapsible_section("Flex Layout", expanded, colors, {
         vec![
             prop_row("Direction", &fmt_debug(&data.flex_direction), colors),
@@ -191,7 +188,6 @@ fn style_tab(
 ) -> View {
     let mut sections = Vec::new();
 
-    // Appearance section
     sections.push(collapsible_section("Appearance", expanded, colors, {
         let mut rows = Vec::new();
         if let Some(bg) = data.background {
@@ -220,7 +216,6 @@ fn style_tab(
         rows
     }));
 
-    // Borders section
     sections.push(collapsible_section("Borders", expanded, colors, {
         let labels = ["Top", "Right", "Bottom", "Left"];
         let mut rows = Vec::new();
@@ -235,7 +230,6 @@ fn style_tab(
         rows
     }));
 
-    // Shadow section
     sections.push(collapsible_section("Shadow", expanded, colors, {
         let mut rows = Vec::new();
         if let Some(softness) = data.shadow_softness {
@@ -257,7 +251,6 @@ fn style_tab(
         rows
     }));
 
-    // Transform section
     sections.push(collapsible_section("Transform", expanded, colors, {
         let mut rows = Vec::new();
         if let Some(z) = data.z_index {
@@ -296,7 +289,6 @@ fn state_tab(
 ) -> View {
     let mut sections = Vec::new();
 
-    // Accessibility section
     sections.push(collapsible_section("Accessibility", expanded, colors, {
         match &data.a11y {
             Some(a11y) => a11y_rows(a11y, colors),
@@ -304,7 +296,6 @@ fn state_tab(
         }
     }));
 
-    // Text section
     sections.push(collapsible_section("Text", expanded, colors, {
         match &data.text_info {
             Some(text) => text_rows(text, colors),
@@ -312,7 +303,6 @@ fn state_tab(
         }
     }));
 
-    // Element Info section
     sections.push(collapsible_section("Element", expanded, colors, {
         let mut rows = vec![
             prop_row("View ID", &data.view_id.0.to_string(), colors),

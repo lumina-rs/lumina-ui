@@ -374,7 +374,7 @@ impl Tabs {
                 }
             }
 
-            // Insert separator between tabs (based on theme separator style)
+            // Theme separator styles between tabs are intentionally not drawn:
             if i > 0 {
                 if let SeparatorStyle::FullWidth | SeparatorStyle::Inset { .. } = tc.separator_style
                 {

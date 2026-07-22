@@ -111,7 +111,6 @@ impl ScrollbarState {
             self.time_since_activity += dt;
         }
 
-        // Calculate target opacity
         let target_opacity = if !auto_hide {
             1.0
         } else if self.hovered || self.dragging {
@@ -1257,7 +1256,6 @@ impl ScrollController {
             }
         }
 
-        // Detect state changes for rebuild
         self.detect_changes();
     }
 

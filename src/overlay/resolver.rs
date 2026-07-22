@@ -148,9 +148,6 @@ impl StandardResolver {
 
     /// Sets the currently hovered view ID for tooltip tracking.
     ///
-    /// Call this before layout to update hover state for tooltips.
-    /// Sets the currently hovered view ID for tooltip tracking.
-    ///
     /// Called by the app builder each frame with the ViewId under the cursor.
     pub fn set_hovered(&self, view_id: Option<ViewId>) {
         *self.hovered_view.borrow_mut() = view_id;
@@ -514,10 +511,7 @@ impl StandardResolver {
 
         let (click_x, click_y) = reg.position.get();
 
-        // Build content
         let content = (reg.content)();
-
-        // Create overlay tree
         let mut overlay_tree = ViewTree::new(content).ok()?;
         overlay_tree
             .compute_layout_with_text(viewport.0, viewport.1, measurer)
@@ -628,10 +622,7 @@ impl StandardResolver {
             return None;
         }
 
-        // Build dropdown content
         let content = (reg.content)();
-
-        // Create overlay tree
         let mut overlay_tree = ViewTree::new(content).ok()?;
         overlay_tree
             .compute_layout_with_text(viewport.0, viewport.1, measurer)

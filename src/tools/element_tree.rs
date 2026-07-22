@@ -74,7 +74,6 @@ fn convert_node(snap: &WidgetSnapshot) -> TreeNode<ElementInfo> {
 fn build_element_info(snap: &WidgetSnapshot) -> ElementInfo {
     let type_badge = abbreviate_type(&snap.type_name);
 
-    // Build the display label — prefer a11y label, then role hint, then dims
     let display_label = if let Some(lbl) = &snap.label {
         // A11y label is the best source
         lbl.clone()
@@ -128,7 +127,6 @@ fn fmt_int(v: f32) -> String {
 /// Layout: `[Badge] label  "text hint"`
 pub fn render_element_node(info: &ElementInfo, _depth: usize, _selected: bool) -> View {
     let mut children: Vec<View> = vec![
-        // Type badge
         View::new()
             .text(&info.type_badge)
             .font_size(10.0)
@@ -141,7 +139,6 @@ pub fn render_element_node(info: &ElementInfo, _depth: usize, _selected: bool) -
             ),
     ];
 
-    // Display label
     children.push(
         label(&info.display_label)
             .font_size(12.0)

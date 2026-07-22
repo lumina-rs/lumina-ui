@@ -508,7 +508,6 @@ impl ColorPicker {
         // 2D Saturation-Value area
         let sv_area = build_sv_area(tc, hsv, &hsv_signal, &on_change);
 
-        // Hue bar
         let hue_bar = build_hue_bar(tc, hsv, &hsv_signal, &on_change);
 
         let mut children = vec![sv_area, hue_bar];
@@ -672,7 +671,6 @@ fn build_sv_area(
         false,
     );
 
-    // Container
     let container_style = Style::new()
         .width_percent(100.0)
         .height(SV_AREA_HEIGHT)
@@ -812,7 +810,6 @@ fn build_hue_bar(
     let thumb_size = HUE_BAR_HEIGHT + 4.0;
     let thumb = build_indicator(hue_norm * 100.0, 50.0, thumb_size, true);
 
-    // Container
     let container_style = Style::new()
         .width_percent(100.0)
         .height(HUE_BAR_HEIGHT)

@@ -227,7 +227,6 @@ impl ZStack {
         // For z-stack, we use a relative container with absolute children
         let style = Style::new().align(self.align).justify(self.justify);
 
-        // Make overlay children absolute positioned
         let children: Vec<View> = self
             .children
             .into_iter()
@@ -237,7 +236,6 @@ impl ZStack {
                     // First child defines size (relative positioning)
                     child
                 } else {
-                    // Overlay children are absolute positioned to fill
                     child.with_style(|s| s.absolute().inset(0.0, 0.0, 0.0, 0.0))
                 }
             })

@@ -341,14 +341,14 @@ impl InspectorPanel {
             return;
         };
 
-        // 6. Compute the offset to position the panel at the correct edge
+        // 7. Compute the offset to position the panel at the correct edge
         let panel_w = self.width.get();
         let offset_x = match self.dock_side {
             DockSide::Right => viewport_w - panel_w,
             DockSide::Left => 0.0,
         };
 
-        // 7. Update or create the panel overlay
+        // 8. Update or create the panel overlay
         if let Some(overlay_tree) = tree.overlay_mut(OVERLAY_KEY) {
             // Read layout-measured bounds from the previous frame to update
             // the tree scroll state (content_size vs viewport_size).

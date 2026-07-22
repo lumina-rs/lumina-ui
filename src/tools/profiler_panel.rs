@@ -663,7 +663,6 @@ pub(super) fn disclosure_icon(expanded: bool, color: Color) -> View {
     icon(source).size(10.0).color(color).build()
 }
 
-/// Formats microseconds as a human-readable time string.
 /// Quantize a microsecond timing value to reduce unique formatted strings.
 ///
 /// Without quantization, sub-microsecond jitter produces a different string
@@ -686,6 +685,7 @@ fn quantize_us(us: f64) -> f64 {
     }
 }
 
+/// Formats microseconds as a human-readable time string.
 pub(super) fn format_time(us: f64) -> String {
     let us = quantize_us(us);
     if us >= 1000.0 {

@@ -583,7 +583,6 @@ impl Button {
                 .gap(6.0 * density);
         }
 
-        // Add pointer cursor for enabled buttons
         if !self.disabled {
             style = style.cursor(CursorStyle::Pointer);
         }
@@ -652,7 +651,6 @@ impl Button {
 
         view = view.key(key);
 
-        // Focusable when enabled
         if !self.disabled {
             let ring_color = match self.variant {
                 ButtonVariant::Danger => colors.focus_danger_color,
@@ -1110,7 +1108,6 @@ mod tests {
     #[test]
     fn button_creates_view() {
         let view = button("Test").build();
-        // View was created successfully
         let _ = view.id();
     }
 
@@ -1149,14 +1146,12 @@ mod tests {
 
     #[test]
     fn button_focus_ring_added_when_focused() {
-        // Focused button should have focus ring child
         let view = button("Focused").focused(true).build();
         let _ = view.id();
     }
 
     #[test]
     fn disabled_button_no_focus_ring() {
-        // Disabled focused button should NOT have focus ring
         let view = button("Disabled").disabled(true).focused(true).build();
         let _ = view.id();
     }
@@ -1178,14 +1173,12 @@ mod tests {
 
     #[test]
     fn button_dark_convenience() {
-        // Test the .dark() convenience method
         let view = button("Dark").dark().build();
         let _ = view.id();
     }
 
     #[test]
     fn button_light_convenience() {
-        // Test the .light() convenience method (explicit default)
         let view = button("Light").light().build();
         let _ = view.id();
     }

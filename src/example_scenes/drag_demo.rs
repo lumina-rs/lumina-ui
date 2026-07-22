@@ -172,16 +172,13 @@ pub fn scene(
     let theme = ThemeContext::current_theme();
     let bg = theme.colors().background;
 
-    // Source cards
     let cards: Vec<View> = CARDS
         .iter()
         .map(|(name, hex)| make_card(name, Color::hex(*hex), last_source))
         .collect();
 
-    // Drop slots
     let slot_views: Vec<View> = (0..5).map(|i| make_slot(i, slots, dark)).collect();
 
-    // Preview overlay
     let preview = make_preview(drag_pos, last_source, dark);
 
     View::new()

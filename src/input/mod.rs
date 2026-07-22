@@ -173,7 +173,6 @@ impl InputState {
                 }
             }
             InputEvent::PointerUp { x, y, button } => {
-                // Only update position if valid (non-zero or we already have no position)
                 if *x != 0.0 || *y != 0.0 || self.pointer_pos.is_none() {
                     self.pointer_pos = Some((*x, *y));
                 }

@@ -170,8 +170,6 @@ impl RichLabel {
                                 .pointer_events(self.selectable)
                                 .flex_shrink(0.0),
                         );
-                        // Bold is rendered by setting a bold font family suffix
-                        // For now, we rely on the font system to handle weight
                     }
                 }
 
