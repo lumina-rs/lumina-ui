@@ -1008,7 +1008,7 @@ impl InspectorPanel {
 // Golden test helpers
 // =============================================================================
 
-#[cfg(feature = "golden-tests")]
+#[cfg(feature = "testing")]
 impl InspectorPanel {
     /// Sets a mock snapshot for golden image testing.
     pub fn set_mock_snapshot(&mut self, snapshot: WidgetSnapshot) {

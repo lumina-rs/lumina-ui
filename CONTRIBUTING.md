@@ -70,7 +70,7 @@ AI-generated contributions are welcome and encouraged. Claude, Copilot, Cursor, 
 
 4. **Golden image tests for visual changes.** If your change affects how any widget looks, you must:
    - Add or update golden image tests
-   - Run `GOLDEN_UPDATE=1 cargo test --features golden-tests` to generate baselines
+   - Run `GOLDEN_UPDATE=1 cargo test --features testing` to generate baselines
    - Visually inspect the generated PNGs — don't just trust that they "pass"
    - Include the golden images in your PR
 
@@ -210,10 +210,10 @@ If you find a security issue in Lumina UI, please report it privately via GitHub
 cargo test
 
 # Run golden image tests
-cargo test --features golden-tests
+cargo test --features testing
 
 # Update golden baselines after visual changes
-GOLDEN_UPDATE=1 cargo test --features golden-tests
+GOLDEN_UPDATE=1 cargo test --features testing
 
 # Check that minimal builds compile
 cargo check --no-default-features --features embedded-minimal

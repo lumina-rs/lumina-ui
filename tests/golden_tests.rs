@@ -6,13 +6,13 @@
 //!
 //! ```bash
 //! # Run all golden tests
-//! cargo test --features golden-tests --test golden_tests
+//! cargo test --features testing --test golden_tests
 //!
 //! # Run specific test
-//! cargo test --features golden-tests --test golden_tests button_primary
+//! cargo test --features testing --test golden_tests button_primary
 //!
 //! # Update golden images (after visual review)
-//! GOLDEN_UPDATE=1 cargo test --features golden-tests --test golden_tests
+//! GOLDEN_UPDATE=1 cargo test --features testing --test golden_tests
 //! ```
 //!
 //! # CI Configuration
@@ -20,10 +20,10 @@
 //! For CI environments without GPU, use software rendering:
 //!
 //! ```bash
-//! LIBGL_ALWAYS_SOFTWARE=1 cargo test --features golden-tests --test golden_tests
+//! LIBGL_ALWAYS_SOFTWARE=1 cargo test --features testing --test golden_tests
 //! ```
 
-#![cfg(feature = "golden-tests")]
+#![cfg(feature = "testing")]
 
 mod golden;
 

@@ -699,7 +699,7 @@ pub(super) fn format_time(us: f64) -> String {
 // Golden test helpers
 // =============================================================================
 
-#[cfg(feature = "golden-tests")]
+#[cfg(feature = "testing")]
 impl ProfilerPanel {
     /// Sets a mock snapshot for golden image testing.
     pub fn set_mock_snapshot(&mut self, snapshot: ProfileSnapshot) {
@@ -717,7 +717,7 @@ impl ProfilerPanel {
     }
 }
 
-#[cfg(feature = "golden-tests")]
+#[cfg(feature = "testing")]
 impl ProfileSnapshot {
     /// Creates a mock snapshot for golden image testing.
     pub fn new(
@@ -733,7 +733,7 @@ impl ProfileSnapshot {
     }
 }
 
-#[cfg(feature = "golden-tests")]
+#[cfg(feature = "testing")]
 impl TimelineBar {
     /// Creates a mock timeline bar for golden image testing.
     pub fn new(wall_time_us: f64) -> Self {
@@ -741,7 +741,7 @@ impl TimelineBar {
     }
 }
 
-#[cfg(feature = "golden-tests")]
+#[cfg(feature = "testing")]
 impl FrameDetail {
     /// Creates a mock frame detail for golden image testing.
     pub fn mock(frame_number: u64, wall_time_us: f64, cpu_phases: Vec<CpuSpan>) -> Self {

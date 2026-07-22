@@ -140,7 +140,7 @@ devtools = ["lumina/devtools-server", "dep:lumina-devtools"]
 # Visual inspector panel — interactive element tree, tabbed properties, search, live editing
 # Wraps lumina's core Inspector (Tier 1) with lumina-ui widgets (Tier 2)
 inspector = [
-  "lumina/dev-tools",
+  "lumina/devtools",
   "tree-view",
   "tabs",
   "scroll-view",
@@ -163,7 +163,7 @@ profiler = [
 
 # Golden image visual regression tests
 # Enables lumina's testing module for headless rendering and golden comparison
-golden-tests = ["lumina/testing", "inspector", "profiler"]
+testing = ["lumina/testing", "inspector", "profiler"]
 
 # Extractable example scenes for headless smoke tests
 # Each scene recreates the initial-frame View of the corresponding example

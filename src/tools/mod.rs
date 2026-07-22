@@ -25,5 +25,5 @@ pub use element_tree::ElementInfo;
 pub use inspector_panel::{DockSide, InspectorPanel, PropertyEdit};
 #[cfg(feature = "profiler")]
 pub use profiler_panel::ProfilerPanel;
-#[cfg(all(feature = "profiler", feature = "golden-tests"))]
+#[cfg(all(feature = "profiler", feature = "testing"))]
 pub use profiler_panel::{FrameDetail, ProfileSnapshot, TimelineBar};

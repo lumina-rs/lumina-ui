@@ -228,9 +228,9 @@ a11y roles/labels/keyboard present, no hex literals, no panics on caller input.
 ## 7. Testing & verification
 
 - **Smoke:** the registered `scene()` is exercised by the example smoke-test harness
-  (`cargo test --features "golden-tests,example-scenes" --test example_smoke_tests`).
+  (`cargo test --features "testing,example-scenes" --test example_smoke_tests`).
 - **Golden:** one per steady state listed in the phases; regenerate surgically with
-  `--exact` names and `GOLDEN_UPDATE=1` (golden feature is `golden-tests` per the test
+  `--exact` names and `GOLDEN_UPDATE=1` (golden feature is `testing` per the test
   commands; curate diffs surgically — running unrelated tests re-dirties baselines).
 - **Visual:** MCP `launch` → `list_elements` (structure, cheap) → ≤2–3 `screenshot`s at
   milestones; describe and move on. No screenshot loops.

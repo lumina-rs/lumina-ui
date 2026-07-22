@@ -202,7 +202,7 @@ pub mod tools;
 pub use tools::ProfilerPanel;
 #[cfg(feature = "inspector")]
 pub use tools::{DockSide, ElementInfo, InspectorPanel, PropertyEdit};
-#[cfg(all(feature = "profiler", feature = "golden-tests"))]
+#[cfg(all(feature = "profiler", feature = "testing"))]
 pub use tools::{FrameDetail, ProfileSnapshot, TimelineBar};
 
 // Extractable example scenes for headless smoke testing

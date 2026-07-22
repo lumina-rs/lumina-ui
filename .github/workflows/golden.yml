@@ -85,7 +85,7 @@ jobs:
           workspaces: lumina-ui
 
       - name: Run golden image tests
-        run: cargo test --features golden-tests --test golden_tests
+        run: cargo test --features testing --test golden_tests
         env:
           # Baselines are rendered on a developer GPU; llvmpipe shifts
           # anti-aliased edges by sub-perceptual amounts on <1% of pixels
@@ -164,7 +164,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Update golden images
-        run: cargo test --features golden-tests --test golden_tests
+        run: cargo test --features testing --test golden_tests
         env:
           GOLDEN_UPDATE: 1
           LIBGL_ALWAYS_SOFTWARE: 1

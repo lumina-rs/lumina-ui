@@ -11,10 +11,10 @@
 //! # Running
 //!
 //! ```bash
-//! cargo test --features "golden-tests,example-scenes" --test example_smoke_tests
+//! cargo test --features "testing,example-scenes" --test example_smoke_tests
 //! ```
 
-#![cfg(all(feature = "golden-tests", feature = "example-scenes"))]
+#![cfg(all(feature = "testing", feature = "example-scenes"))]
 
 mod golden;
 
