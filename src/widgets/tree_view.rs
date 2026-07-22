@@ -569,7 +569,9 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                 let global_index = visible.start + vi;
                 let y_offset = global_index as f32 * item_height - scroll_offset;
 
-                // Look up the actual node data
+                // `flat` is produced by flattening `self.nodes`, so every
+                // FlatNode's id resolves back to a node in the same tree.
+                #[allow(clippy::expect_used)]
                 let node = find_node(&self.nodes, flat_node.node_id)
                     .expect("FlatNode ID must exist in tree");
 

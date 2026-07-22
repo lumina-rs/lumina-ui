@@ -164,5 +164,6 @@ fn main() {
                     .with_style(|s| s.background(frosted_palette::BACKGROUND))
             }
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }

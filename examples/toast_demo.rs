@@ -43,7 +43,8 @@ fn main() {
 
             move |_cx| scene(dark_mode.get(), &toasts, &deleted_count)
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }
 
 fn scene(dark: bool, toasts: &ToastHost, deleted_count: &Signal<u32>) -> View {

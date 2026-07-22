@@ -84,5 +84,6 @@ fn main() {
                 .placeholder(placeholder)
                 .build()
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }

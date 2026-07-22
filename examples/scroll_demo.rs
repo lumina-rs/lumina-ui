@@ -99,5 +99,6 @@ fn main() {
                 )
             }
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }

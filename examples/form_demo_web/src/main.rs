@@ -95,5 +95,5 @@ fn main() {
         std::process::exit(0)
     });
 
-    app.run();
+    app.run().expect("failed to run app");
 }

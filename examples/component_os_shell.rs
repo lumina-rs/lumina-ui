@@ -87,5 +87,6 @@ fn main() {
             // resize, never on a clock tick or window drift.
             scene(&state, false)
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }

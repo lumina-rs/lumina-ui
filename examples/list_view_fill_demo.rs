@@ -54,5 +54,6 @@ fn main() {
                     .background(colors.background)
             })
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }

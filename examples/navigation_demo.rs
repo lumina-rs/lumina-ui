@@ -107,7 +107,8 @@ fn main() {
                 app_view(&app)
             }
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }
 
 /// Composes the navigation stack with the sheet, drawer, and discard modal.

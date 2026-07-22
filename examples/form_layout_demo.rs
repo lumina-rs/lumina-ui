@@ -45,5 +45,6 @@ fn main() {
                 .build()
                 .with_style(move |s| s.background(background))
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }

@@ -109,5 +109,6 @@ fn main() {
             let icons = widget_icons.get();
             lumina_ui::example_scenes::widgets_demo::scene(&state, theme_idx, icons)
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }

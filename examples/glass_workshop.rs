@@ -109,5 +109,6 @@ fn main() {
             let state = state.clone();
             move |_cx| scene(&state)
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }

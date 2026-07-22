@@ -74,6 +74,9 @@
 #![warn(missing_docs)]
 #![warn(clippy::all)]
 #![deny(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
+#![cfg_attr(not(test), deny(clippy::expect_used))]
+#![cfg_attr(not(test), deny(clippy::panic))]
 
 // Animation utilities
 pub mod animation;
@@ -111,7 +114,7 @@ pub use nav::{
 #[cfg(feature = "app-runner")]
 mod app;
 #[cfg(feature = "app-runner")]
-pub use app::{AppBuilder, AppContext, SetupContext, app};
+pub use app::{AppBuilder, AppContext, AppRunError, SetupContext, app};
 #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
 pub use app::{FileDropEvent, MainThreadSender};
 

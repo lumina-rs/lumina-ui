@@ -47,5 +47,6 @@ fn main() {
                 .build()
                 .with_style(|s| s.width_percent(100.0).height_percent(100.0))
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }

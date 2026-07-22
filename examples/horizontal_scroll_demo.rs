@@ -49,5 +49,6 @@ fn main() {
 
             move |_cx| lumina_ui::example_scenes::scroll_demos::horizontal_scroll_scene(&scroll)
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }

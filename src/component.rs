@@ -202,6 +202,7 @@ where
     // run. `build_fn` must return synchronously for this to succeed —
     // it is a `Fn() -> View`, so this invariant is enforced by the
     // type system.
+    #[allow(clippy::expect_used)]
     let view = pending_view
         .borrow_mut()
         .take()
