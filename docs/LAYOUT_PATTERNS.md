@@ -135,7 +135,7 @@ One spec subtlety worth knowing: grow factors that sum below `1.0` receive only 
 
 ## Filling children need a bounded parent
 
-> **Pattern:** a `list_view` (or a filling `scroll_view`) that should take the height its container leaves it.
+> **Pattern:** a `list_view` (or a filling `scroll_view`) that should take the height its container leaves it — or an `empty_state` / `error_state` that should center in it.
 
 ### The non-obvious requirement
 
@@ -148,6 +148,8 @@ You put a `list_view` in a column and it renders one row tall (or blank) though 
 ### The fix
 
 Put the fill inside a container that establishes a bounded height — the composition widgets all do. `page(content)` fills the window and hands its content a bounded height; `SidebarLayout` and `ListDetail` panes are bounded through `split_view`. So `page(list_view(&items, row).build())` just works, no magic number. Assembling raw stacks instead, keep the height chain definite from the root down: the app runner fills the root for you (see *Root sizing*), so the break is almost always a content-sized `vstack` in the middle — give it `height_percent(100.0)` or `flex(1.0)`. Or opt out of filling entirely with `.viewport_height(px)` for a fixed-height list.
+
+The same requirement governs the [content patterns](GAP_ANALYSIS.md#gap-6-content-patterns). `empty_state`, `error_state`, and a filling skeleton layout all stretch to their parent and center on both axes — so they only *look* centered inside a height-bounded parent. Dropped into `page()`, a `SidebarLayout`/`ListDetail` pane, or any region given `flex(1.0)` and a definite height, they fill and center as intended; dropped into a bare content-sized `vstack` there is no height to center within, and they collapse to their content and sit at the top. `ListDetail` uses `empty_state` for its default placeholder precisely because its detail pane is already bounded.
 
 ---
 

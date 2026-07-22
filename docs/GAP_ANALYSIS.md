@@ -54,9 +54,16 @@ implementation (SidebarLayout's `open` polarity, ListDetail's back-dispatcher
 approach in place of an ambient nav stack that does not exist) are recorded in
 the retired plan.
 
-## Gap 2: Typography Scale
+## Gap 2: Typography Scale — **Partial**
 
-**Problem**: The theme provides `font_size()` (14), `heading_size()` (20), and `small_size()` (12) — three sizes. Real applications need a type ramp: display, headline, title, body-large, body, label, caption, overline. Without this, developers pick arbitrary font sizes and the result has no typographic rhythm.
+Themes carry a `TypeScale`, but today it encodes **weights** only
+(`heading_weight`, `label_weight`, `body_weight`) — the `Label` size presets
+(`title` 22, `heading` 16, `body` 14, `caption` 12) are hardcoded in
+`layout/mod.rs`, not pulled from a per-theme size ramp. So the named tiers exist
+and read from the theme's weights, but their sizes and line-heights are fixed and
+do not scale with density. The remaining work is a real size+leading ramp on
+`TypeScale` that each theme can shape and `Label` reads from — the next
+deliberate pass.
 
 **What's needed** (in lumina-ui):
 
@@ -67,9 +74,15 @@ the retired plan.
 
 **Where it lives**: lumina-ui's theme system (`TypeScale` expansion) and `Label` widget.
 
-## Gap 3: Motion Choreography
+## Gap 3: Motion Choreography — **Partial**
 
-**Problem**: Individual widgets animate smoothly (spring-based hover, press, focus transitions). But page-level motion — staggered list entry, coordinated section reveals, shared-element transitions between views — doesn't exist. Applications feel static at the macro level even though micro-interactions are polished.
+Page-level motion is mostly in place. `View::animate_children(ChildAnimation)`
+wires staggered/coordinated child entrance to composition (lumina), and
+`ScreenTransition` / `ScreenTransitionStyle` drive animated view swaps — used by
+the navigation stack and by `ListDetail`'s Compact drill-down. What remains is
+**shared-element transitions** (an element in view A morphing into its
+counterpart in view B), which need engine-level element identity across view
+trees (IMPLEMENTATION_PLAN.md Phase 5.4).
 
 **What's needed**:
 
@@ -98,29 +111,51 @@ real demand rather than speculative generality:
   page-composition widgets that don't exist yet; they'll consume `adaptive()`
   when they're built.
 
-## Gap 5: Elevation & Depth System
+## Gap 5: Elevation & Depth System — **Resolved**
 
-**Problem**: `ElevationStyle` exists as a theme enum (Shadow/Tonal/Blur/Flat) but there's no structured elevation scale. Widgets apply shadows ad-hoc. A `ShadowLevel` enum exists but isn't consistently used across all widgets. The result: some panels float, some don't, with no clear hierarchy.
+Themes expose a structured elevation scale as `ShadowLevel`
+(`None`/`Xs`/`Sm`/`Md`/`Lg`/`Xl`), resolved per theme through
+`shadow_preset(level) -> ShadowPreset` so the same level maps to the concrete
+shadow the theme's `ElevationStyle` calls for. Widgets draw their depth from
+this scale rather than ad-hoc shadows, giving a consistent floating hierarchy
+across panels, overlays, and drag previews.
 
-**What's needed** (in lumina-ui):
+## Gap 6: Content Patterns — **Resolved**
 
-- **Elevation scale** (0-5) where each level maps to concrete shadow/tonal/blur values depending on the theme's `ElevationStyle`. Level 0 = flush, level 1 = subtle lift, level 3 = modal overlay, level 5 = drag preview.
-- **Widget defaults** — panels at level 1, dropdowns at level 2, modals at level 3, toasts at level 4. Encoded in themes, not hardcoded per widget.
-- **Consistent API** — `View::elevation(2)` or equivalent, resolved through theme.
+The three content patterns ship in `src/widgets/`, exported from the crate root
+and prelude. Each is a theme-native `View` builder — semantic color tokens,
+`ThemeSpacing`, theme radii, icon textures with glyph fallbacks — and each is
+verified by a golden and by the live `examples/content_patterns_demo`.
 
-**Where it lives**: lumina-ui's theme system.
+- **`empty_state(title).description(..).icon(src).action(label, cb)`** — a hero
+  icon over a prominent title, a wrapped muted description, and a primary
+  action, filled and centered on both axes. `ListDetail` renders one as its
+  default placeholder, so an unselected detail pane is a designed empty state
+  rather than a blank rectangle.
+- **`skeleton_line()` / `skeleton_block(w, h)` / `skeleton_circle(d)`**, and
+  **`skeleton().lines(n)`** for a paragraph placeholder — animated loading
+  shapes that preview the content they stand in for. They pulse via the engine's
+  `ContinuousAnimation::Pulse` (no per-frame stepping; a still capture renders at
+  the pulse's resting mid-opacity, so they are deterministic under test).
+- **`error_state(title).description(..).retry(label, cb)`** — the recoverable
+  error screen: an error-tinted icon, a headline, a description, and a retry
+  action.
 
-## Gap 6: Content Patterns
+**`ErrorBoundary` is a presentational error state, not a catching boundary.** A
+true boundary — one that catches a panic raised while a subtree *builds* and
+substitutes a fallback — cannot be built at the widget tier: a `View` is a
+value, not a running computation lumina-ui can wrap in a recovery scope.
+Catching mid-build, unwinding the partial tree, and keeping the reactive graph
+consistent would require an **engine** primitive that runs view closures inside
+a recovery scope and surfaces the failure to a handler. That primitive does not
+exist, and faking it would be a workaround. `error_state` is the honest,
+useful half — rendered when the app *holds* an error (a `Signal<Option<E>>`) —
+and a catching `error_boundary(|| subtree)` combinator can layer on the same
+presentation once the engine grows the recovery scope.
 
-**Problem**: Common content patterns — empty states, loading skeletons, error boundaries, placeholder content — appear in every application but have no standard implementation. Each developer invents their own "No items found" layout with inconsistent styling.
-
-**What's needed** (in lumina-ui):
-
-- **`EmptyState`** — icon + title + description + optional action button, centered in available space. Used when a list/table/view has no content.
-- **`LoadingSkeleton`** — animated placeholder shapes that match the layout of the content they replace. Pulse or shimmer animation.
-- **`ErrorBoundary`** — catches widget errors and displays a recoverable error state rather than crashing the UI. Icon + message + retry button.
-
-**Where it lives**: lumina-ui's `widgets/` module. These are standard widget-tier components, not page compositions.
+All three fill and center within their parent, so they need a height-bounded
+parent to center in — the same flexbox definite-height requirement the
+composition widgets satisfy (see `docs/LAYOUT_PATTERNS.md`).
 
 ## Gap 7: Example Applications
 
@@ -135,15 +170,20 @@ real demand rather than speculative generality:
 
 ## Priority Order
 
-| Priority | Gap | Impact | Effort |
-|----------|-----|--------|--------|
-| 1 | **Typography Scale** | High — affects every screen, foundational for hierarchy | Low — theme expansion + Label updates |
-| ~~2~~ | **Page Composition** — ✅ Resolved (`layout/composition.rs`) | High — most direct path from "widgets" to "app" | Medium — 4-5 layout helpers |
-| 3 | **Elevation System** | Medium — visual depth consistency | Low — formalize existing ShadowLevel |
-| 4 | **Content Patterns** | Medium — eliminates boilerplate, raises quality floor | Low — 3 standard widgets |
-| 5 | **Responsive Layout** | High for cross-platform — lower for desktop-only apps | Medium — design doc exists, needs implementation |
-| 6 | **Example Applications** | High — reference implementations teach more than docs | Medium — requires gaps 1-3 first |
-| 7 | **Motion Choreography** | Medium — polish tier, not structural | High — may need engine support |
+Status legend: ✅ resolved · ◐ partial · ☐ not started.
+
+| Gap | Status | Impact | What remains |
+|-----|--------|--------|--------------|
+| **Page Composition** (`layout/composition.rs`) | ✅ | High — most direct path from "widgets" to "app" | — |
+| **Responsive Layout** (`viewport`, `width_class`, `adaptive`) | ✅ | High for cross-platform | — |
+| **Elevation System** (`ShadowLevel` + `shadow_preset`) | ✅ | Medium — depth consistency | — |
+| **Content Patterns** (`empty_state`, `skeleton`, `error_state`) | ✅ | Medium — raises the quality floor | — |
+| **Typography Scale** (`TypeScale`) | ◐ | High — foundational for hierarchy | Size + line-height ramp per theme; `Label` sizes still hardcoded |
+| **Motion Choreography** (`animate_children`, `ScreenTransition`) | ◐ | Medium — polish tier | Shared-element transitions (needs engine element identity) |
+| **Example Applications** | ☐ | High — references teach more than docs | A complete app end-to-end; wants Typography + Motion finished first |
+
+**Next:** a deliberate Typography ramp pass (Gap 2), then a real end-to-end
+example application (Gap 7).
 
 ## What Belongs Where
 
