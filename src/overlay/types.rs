@@ -173,7 +173,7 @@ pub enum PopoverSurface {
 ///
 /// `Leading`/`Trailing` are *logical* — they resolve to a physical [`Edge`]
 /// based on the layout direction. Today lumina has no queryable tree-wide
-/// layout direction (see lumina `docs/RTL_SUPPORT.md`), so [`resolve`] maps
+/// layout direction (see lumina `docs/implementation_plans/RTL_SUPPORT.md`), so [`resolve`] maps
 /// them under the **LTR** assumption: `Leading → Left`, `Trailing → Right`.
 /// When the engine exposes resolved direction, only [`resolve`] changes —
 /// the public `Leading`/`Trailing` vocabulary, which app code writes against,

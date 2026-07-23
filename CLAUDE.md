@@ -171,7 +171,7 @@ Key rules:
 6. **Query platform abstractions.** Use `elevation_style()`, `control_shape()`, `interaction_feedback()`, etc. when building new components. These let the theme control behavioral aesthetics, not just colors.
 7. **Whitespace is structure.** Elements close together are perceived as related. Groups need separation. Containers need breathing room. Don't cram.
 
-See `docs/DESIGN_GUIDE.md` for the full guide on design languages, common mistakes, and building examples that look good.
+See `docs/reference/DESIGN_GUIDE.md` for the full guide on design languages, common mistakes, and building examples that look good.
 
 ### Interaction Design
 
@@ -184,7 +184,7 @@ Key rules:
 3. **Use `on_click` for discrete actions, `on_pointer_down` for drag/capture.** Buttons, tabs, menu items, and toggles use `on_click` (fires on release, supports press-drag-cancel, works with keyboard). `on_pointer_down` is for drag initiation and press-and-hold only.
 4. **Size to content class, not container.** Number inputs, date fields, and other bounded-content controls should have a sensible default width. A number showing "8" shouldn't stretch to 400 pixels. The parent layout constrains overall width; the control sizes to its data.
 
-See `docs/UX_PATTERNS.md` for the full guide on interaction models, save semantics, widget selection, keyboard navigation, accessibility, and form layout.
+See `docs/reference/UX_PATTERNS.md` for the full guide on interaction models, save semantics, widget selection, keyboard navigation, accessibility, and form layout.
 
 ### Completion Criteria
 
@@ -229,12 +229,11 @@ cargo run --example visual_preview      # Generate preview images
 
 | Document | Purpose |
 |----------|---------|
-| `docs/IMPLEMENTATION_PLAN.md` | Implementation status and roadmap |
-| `docs/THEME_SPECIFICATION.md` | Theme colors and materials |
-| `docs/DESIGN_GUIDE.md` | Aesthetic principles and theme usage |
-| `docs/UX_PATTERNS.md` | Interaction models, save semantics, keyboard navigation, accessibility |
-| `docs/LAYOUT_PATTERNS.md` | Non-obvious layout patterns and the seams between conventions (e.g. canvas-style absolute layouts inside flex parents) |
-| `docs/GOLDEN_IMAGE_TESTING.md` | Visual regression testing |
+| `docs/implementation_plans/IMPLEMENTATION_PLAN.md` | Implementation status and roadmap |
+| `docs/reference/THEME_SPECIFICATION.md` | Theme colors and materials |
+| `docs/reference/DESIGN_GUIDE.md` | Aesthetic principles and theme usage |
+| `docs/reference/UX_PATTERNS.md` | Interaction models, save semantics, keyboard navigation, accessibility |
+| `docs/reference/LAYOUT_PATTERNS.md` | Non-obvious layout patterns and the seams between conventions (e.g. canvas-style absolute layouts inside flex parents) |
 
 ## Visual Verification with MCP Server
 

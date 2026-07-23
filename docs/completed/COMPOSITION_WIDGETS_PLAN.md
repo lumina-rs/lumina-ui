@@ -2,7 +2,7 @@
 
 Design of record for lumina-ui's page-composition layer — the reusable page
 structures that today every app rebuilds by hand from raw `vstack`/`hstack`.
-Closes Gap 1 of `docs/GAP_ANALYSIS.md`, and consumes the responsive
+Closes Gap 1 of `docs/analyses/GAP_ANALYSIS.md`, and consumes the responsive
 primitives (`adaptive()`, `width_class()`, `responsive_grid()`) shipped by
 `docs/completed/RESPONSIVE_DESIGN.md`.
 
@@ -37,7 +37,7 @@ exist; nothing yet consumes them at the page level.
    one column, the grid recounts columns. Opt out, don't opt in.
 3. **Theme-native.** All spacing from `ThemeSpacing`, all surfaces from
    semantic tokens, density-aware. A composition widget that hardcodes
-   `24.0` is broken (see `docs/DESIGN_GUIDE.md`).
+   `24.0` is broken (see `docs/reference/DESIGN_GUIDE.md`).
 4. **State stays the caller's — with a simple default.** Mutable state is a
    caller-owned `Signal` when the app wants to drive or persist it, and a
    plain initial value otherwise, mirroring `split_view`'s
@@ -325,5 +325,5 @@ Where the shipped code diverges from the design above, and why:
   container by default** (a measured-viewport primitive feeds its laid-out
   height back after layout) rather than needing a magic `viewport_height`; and
   `page()` **fills its height** so a filling child stretches to it. Both are
-  documented in `docs/LAYOUT_PATTERNS.md` ("Filling children need a bounded
+  documented in `docs/reference/LAYOUT_PATTERNS.md` ("Filling children need a bounded
   parent").

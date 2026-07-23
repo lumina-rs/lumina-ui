@@ -6,7 +6,7 @@
 //! canvas re-renders on mutation without an intermediate translation layer.
 //! The [`Material`] signal on [`LensSpec`] is the full engine type — not a
 //! reduced bag — so every preset and every future field is reachable
-//! (see the rationale in `docs/GLASS_WORKSHOP_PLAN.md`).
+//! (see the rationale in `docs/completed/GLASS_WORKSHOP_PLAN.md`).
 
 use std::cell::Cell;
 use std::rc::Rc;

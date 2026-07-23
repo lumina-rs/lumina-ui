@@ -499,7 +499,7 @@ loop {
 
 ## Roadmap
 
-The detailed implementation plan has been moved to [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+The detailed implementation plan has been moved to [docs/implementation_plans/IMPLEMENTATION_PLAN.md](docs/implementation_plans/IMPLEMENTATION_PLAN.md).
 
 ## Acknowledgments
 

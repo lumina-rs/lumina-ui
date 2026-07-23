@@ -96,7 +96,7 @@ launcher_bar  (Position left edge, full height, width ~ icon + 2*sm, dark surfac
 ```
 
 Absolutely-positioned decorations over a flex tile follow the canvas-in-flex pattern in
-`docs/LAYOUT_PATTERNS.md` — read it before wiring pips/badge/progress.
+`docs/reference/LAYOUT_PATTERNS.md` — read it before wiring pips/badge/progress.
 
 **Theming & the brand-color question.** Unity's look is aubergine (`#2C001E`-ish) with
 an orange highlight — but the project rule is *all colors flow through the theme, no hex

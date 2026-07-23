@@ -11,7 +11,7 @@
 //! This commit ships the scaffolding and default scene (a parameter replica
 //! of `clipped_backdrop_nested_two_panels`). Selection, Inspector tabs,
 //! presets, extra backdrops, keyboard shortcuts, and goldens ship in
-//! subsequent commits — see `docs/GLASS_WORKSHOP_PLAN.md` for the sequence.
+//! subsequent commits — see `docs/completed/GLASS_WORKSHOP_PLAN.md` for the sequence.
 
 mod backdrop;
 mod canvas;

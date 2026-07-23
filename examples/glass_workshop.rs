@@ -7,7 +7,7 @@
 //!
 //! This commit ships the canvas + selection + Transform tab; full inspector
 //! tabs, presets, and goldens arrive in later commits. See
-//! `docs/GLASS_WORKSHOP_PLAN.md` for the sequence.
+//! `docs/completed/GLASS_WORKSHOP_PLAN.md` for the sequence.
 //!
 //! # Running
 //!

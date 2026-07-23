@@ -168,7 +168,7 @@ general-purpose — every app needs the same ones — and they are **runtime**
 behaviors, not authoring conveniences. They belong in the toolkit.
 
 This is also a hard requirement for lumina-builder. The builder's export
-(`docs/IMPLEMENTATION_PLAN.md` §1.5, §1.14) would otherwise have to *generate* a
+(`docs/implementation_plans/IMPLEMENTATION_PLAN.md` §1.5, §1.14) would otherwise have to *generate* a
 bespoke `ZStack` + backdrop + spring-transition + swipe-gesture implementation
 inline in every exported `ui.rs`. That is exactly the "workaround instead of
 missing primitive" failure the builder's CLAUDE.md warns against: if the builder

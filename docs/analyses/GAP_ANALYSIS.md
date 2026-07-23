@@ -155,7 +155,7 @@ presentation once the engine grows the recovery scope.
 
 All three fill and center within their parent, so they need a height-bounded
 parent to center in — the same flexbox definite-height requirement the
-composition widgets satisfy (see `docs/LAYOUT_PATTERNS.md`).
+composition widgets satisfy (see `docs/reference/LAYOUT_PATTERNS.md`).
 
 ## Gap 7: Example Applications
 

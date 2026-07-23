@@ -23,7 +23,7 @@
 //! centered when that parent has a bounded height — `page()`, `SidebarLayout`
 //! panes, and `ListDetail` panes all provide one. Inside a plain content-sized
 //! `vstack` there is no height to center within, so it collapses to its content
-//! and sits at the top. See `docs/LAYOUT_PATTERNS.md`.
+//! and sits at the top. See `docs/reference/LAYOUT_PATTERNS.md`.
 
 use lumina::{AlignItems, Role, View};
 

@@ -186,7 +186,7 @@ Single PR, branch `widget-activation-warnings` or similar. Roughly:
 
 3. **Rename activate methods** — add the new name, keep the old as `#[deprecated]` alias. ~10 LOC per widget. Update one demo each (`example_scenes/widgets_demo.rs`, any tools/* consumers, the workshop's inspector). ~50 LOC of churn.
 
-4. **Author-time doc** — add a short "Authoring an Interactive Widget" section to `docs/DESIGN_GUIDE.md` or a new `docs/WIDGET_AUTHORING.md` codifying: (a) interactive activation goes through one well-named method (`.bind(...)` or domain-specific equivalent), (b) `build()` warns when `on_change` is set but the activate method isn't, (c) golden-test consumers explicitly call a separate static constructor (e.g. `color_picker_static(color)`) rather than dropping the activate method on an interactive builder.
+4. **Author-time doc** — add a short "Authoring an Interactive Widget" section to `docs/reference/DESIGN_GUIDE.md` or a new `docs/WIDGET_AUTHORING.md` codifying: (a) interactive activation goes through one well-named method (`.bind(...)` or domain-specific equivalent), (b) `build()` warns when `on_change` is set but the activate method isn't, (c) golden-test consumers explicitly call a separate static constructor (e.g. `color_picker_static(color)`) rather than dropping the activate method on an interactive builder.
 
 5. **Tests** — none required for the warnings themselves, but each affected widget should have a smoke test verifying that *with* the activate method called, the handler does fire. Most likely already exist (widgets_demo path); just confirm.
 
@@ -210,7 +210,7 @@ Once the sweep lands, this becomes the contract for new interactive widgets:
 
 ## Related work
 
-- `docs/POPOVER_PATTERN_PLAN.md` — `Popover` will have this exact shape; the new convention applies the day Popover lands.
-- `docs/ERGONOMICS_PLAN.md` — broader app-ergonomics plan; this doc is a single-issue sibling, not a section.
+- `docs/implementation_plans/POPOVER_PATTERN_PLAN.md` — `Popover` will have this exact shape; the new convention applies the day Popover lands.
+- `docs/completed/ERGONOMICS_PLAN.md` — broader app-ergonomics plan; this doc is a single-issue sibling, not a section.
 - `feedback_widget_interactive_gate_methods.md` (auto-memory) — the field-level rule encoding the same lesson for future Claude sessions.
 - `Dropdown::build()` / `Modal::build()` / `Tooltip::build()` in `src/overlay/components.rs` — the warn-on-misuse pattern this plan generalizes.

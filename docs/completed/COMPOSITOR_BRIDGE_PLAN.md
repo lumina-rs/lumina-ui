@@ -19,7 +19,7 @@ lumina-ui widgets use `View` + `Style`, which covers standard UI needs. But an a
 
 4. **Advanced gradient registration is opaque** — multi-stop gradients require `renderer.compositor_mut().gradients_mut().add(...)` which returns an ID. This pattern isn't documented anywhere in lumina-ui.
 
-5. **Material presets document exists but isn't code** — `docs/MATERIAL_PRESETS.md` defines presets as code snippets but they aren't shipped as actual functions.
+5. **Material presets document exists but isn't code** — `docs/implementation_plans/MATERIAL_PRESETS.md` defines presets as code snippets but they aren't shipped as actual functions.
 
 ---
 
@@ -189,7 +189,7 @@ An example that demonstrates mixing lumina-ui widgets with compositor-level visu
 
 ### Task 4: Document the Escape Hatches
 
-**Files:** `docs/COMPOSITOR_BRIDGE.md` (new — this section becomes the final reference doc, replacing the plan sections)
+**Files:** `docs/reference/COMPOSITOR_BRIDGE.md` (new — this section becomes the final reference doc, replacing the plan sections)
 **Effort:** Medium
 
 A reference document covering the three tiers of visual capability and when to use each:

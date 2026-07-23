@@ -509,7 +509,7 @@ lumina-ui integration: **✅ Complete**
 
 ## Phase 4.5: Navigation & Presentation Runtime (lumina-ui) ✅
 **Status**: Complete (lumina-ui slice), including animated screen transitions on the lumina `ScreenTransition` primitive
-**Goal**: A route-driven screen stack and presentation overlays — the navigation runtime that both hand-written apps and the lumina-builder code generator target instead of hand-rolling a stack + overlay scaffolding. Design of record: `docs/NAVIGATION_PLAN.md`.
+**Goal**: A route-driven screen stack and presentation overlays — the navigation runtime that both hand-written apps and the lumina-builder code generator target instead of hand-rolling a stack + overlay scaffolding. Design of record: `docs/completed/NAVIGATION_PLAN.md`.
 
 **Navigation model** (`src/nav/`): **✅ Complete**
 - [x] `NavPath<R>` — reactive history of `NavEntry { route, id }` with stable per-push identity (same route twice = distinct entries): `push` / `pop` / `pop_to` / `pop_to_where` / `pop_to_root` / `replace_top` / `set_root` / `from` / `top` (→ `Option<R>`, panic-free) / `depth` / `can_pop` / `routes` / `signal`
@@ -534,7 +534,7 @@ lumina-ui integration: **✅ Complete**
 - [x] **Unit Tests**: 48 (25 navigation: NavPath / EntryScope / result channel / pop guard / NavigationStack lifecycle; 17 presentation: resolver anchoring / Escape dismissal / builders; 6 screen-transition: `NavTransition`→style mapping, reduced-motion collapse, direction derivation, pending-state, and the resolver begin→keep→clear completion handshake)
 - [x] **Golden Image Tests**: `navigation_screen`, `navigation_screen_dark` (header + body, light/dark)
 - [x] **Demo**: `examples/navigation_demo.rs` — Library → Item → Settings, bottom sheet + leading drawer + pop-guard-driven discard modal, per-entry scoped tap count
-- [x] **Doc**: `docs/NAVIGATION_PLAN.md` status updated to implemented
+- [x] **Doc**: `docs/completed/NAVIGATION_PLAN.md` status updated to implemented
 
 **Animated transitions** (on the lumina `ScreenTransition` primitive — `<workspace>/lumina/docs/implementation_plans/SCREEN_TRANSITION_PLAN.md`): **✅ Complete**
 - [x] Animated `SlidePush` / `Fade` / `Custom` screen transitions, composited over the live screen; reduced motion → instant

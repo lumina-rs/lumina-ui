@@ -1,6 +1,6 @@
 //! Composition Widgets Demo
 //!
-//! The page-composition layer from `docs/COMPOSITION_WIDGETS_PLAN.md`, shown as
+//! The page-composition layer from `docs/completed/COMPOSITION_WIDGETS_PLAN.md`, shown as
 //! one app shell. A [`sidebar_layout`] docks a navigation pane (a filling
 //! [`list_view`]) beside the section content and collapses it to a drawer when
 //! the window is narrow. Each section exercises one composition:

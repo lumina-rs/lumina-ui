@@ -7,7 +7,7 @@
 //! showing a static label, and must disable `displacement_edge_strength`
 //! for shapes where the shader ignores it.
 //!
-//! The mapping is the canonical one from `docs/GLASS_WORKSHOP_PLAN.md`
+//! The mapping is the canonical one from `docs/completed/GLASS_WORKSHOP_PLAN.md`
 //! ("Shape-dependent parameter semantics"). Lumina's own docs at
 //! `src/compositor/config.rs:369–398` are the upstream source of truth;
 //! if they drift, update this table.

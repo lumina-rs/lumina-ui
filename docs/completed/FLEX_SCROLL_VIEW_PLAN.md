@@ -1,5 +1,9 @@
 # Flex Scroll View
 
+**Status: shipped** as `scroll_view(...).fill()` (implies `external_bounds`;
+see `src/widgets/scroll_view.rs`). The checklists below predate the
+implementation and were never ticked off.
+
 `scroll_view` today requires a fixed pixel `viewport_height` (default 300px) and an explicit `ScrollState` signal. This makes it unusable in flex layouts where the scroll container should fill available space — the most common case (sidebars, inspector panels, chat windows, settings screens).
 
 The engine already has everything needed: `Overflow::Scroll` creates a scroll container whose children don't force the parent to grow, `content_size_by_key()` reads the content extent after layout, and `set_scroll_offset_by_key()` drives scrolling. The widget just doesn't use them.

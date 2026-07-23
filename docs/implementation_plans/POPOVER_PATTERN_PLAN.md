@@ -2,7 +2,7 @@
 
 **Status:** Commits 1–4 shipped on `glass-workshop` — `f92e880` (Popover primitive + PopoverTheme), `510f5da` (color_swatch, with `Role::ColorWell` in lumina `86958b9`), `c561c57` (workshop inspector migration), `e8b15d7`/`8ea2ffd` (xy_pad + workshop Lighting tab, inline rather than popover — see rollout item 4). Commit 5 (`property_popover`) remains deferred until the preset library exists. See "Deltas from the shipped implementation" at the end for where the code deliberately departs from this design.
 
-**Motivating consumer:** Glass Workshop inspector (see `docs/GLASS_WORKSHOP_PLAN.md`). The inspector needs three full color pickers (tint, glass_fill, glass_tint), an xy pad for `light_position`, and eventually a gradient editor. Inlining these stacks a ~600px-tall tower of pickers into a 250px-wide pane — not viable. Every mature design tool solves this with compact triggers (swatches, chevrons, icon buttons) that pop open the full control anchored to the trigger. The pattern recurs outside the workshop too — date pickers, rich-text bubble menus, emoji pickers, shortcut recorders, any "detail view of this property."
+**Motivating consumer:** Glass Workshop inspector (see `docs/completed/GLASS_WORKSHOP_PLAN.md`). The inspector needs three full color pickers (tint, glass_fill, glass_tint), an xy pad for `light_position`, and eventually a gradient editor. Inlining these stacks a ~600px-tall tower of pickers into a 250px-wide pane — not viable. Every mature design tool solves this with compact triggers (swatches, chevrons, icon buttons) that pop open the full control anchored to the trigger. The pattern recurs outside the workshop too — date pickers, rich-text bubble menus, emoji pickers, shortcut recorders, any "detail view of this property."
 
 This plan proposes how Lumina UI should express that pattern idiomatically.
 
@@ -281,5 +281,5 @@ Where commits 1–3 deliberately depart from the design above:
 - `src/overlay/components.rs` — existing `Modal` / `Tooltip` / `Dropdown` / `ContextMenu` / `Floating`. This plan extends the set, doesn't replace.
 - `src/overlay/resolver.rs` — `StandardResolver`; extensions for popover outside-click union, open-close animations.
 - `src/widgets/color_picker.rs` — existing inline color picker. Becomes popover content, unchanged.
-- `docs/GLASS_WORKSHOP_PLAN.md` — first consumer driving the requirements.
-- `docs/DESIGN_GUIDE.md` — will get a short "Popovers vs Dropdowns" section once Layer 1 lands.
+- `docs/completed/GLASS_WORKSHOP_PLAN.md` — first consumer driving the requirements.
+- `docs/reference/DESIGN_GUIDE.md` — will get a short "Popovers vs Dropdowns" section once Layer 1 lands.
