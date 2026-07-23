@@ -5,6 +5,12 @@
 //! internally for the dropdown content, giving selects the same keyboard
 //! navigation, type-ahead, and theming as standalone menus.
 //!
+//! Interaction is state-by-construction: [`select`] and [`select_items`] take
+//! both the `selected` and `open` signals at construction, so a dropdown that
+//! never opens is a compile error rather than a silently inert trigger.
+//! [`select_static`] renders a display-only trigger from a fixed index for
+//! goldens and previews.
+//!
 //! # Examples
 //!
 //! Simple string options:
@@ -14,8 +20,9 @@
 //! use lumina::Signal;
 //!
 //! let selected = Signal::new(Some(1usize));
+//! let open = Signal::new(false);  // persistent, on app state
 //!
-//! let view = select(&["Small", "Medium", "Large"], &selected)
+//! let view = select(&["Small", "Medium", "Large"], &selected, &open)
 //!     .placeholder("Choose size")
 //!     .build();
 //! ```
@@ -27,6 +34,7 @@
 //! use lumina::Signal;
 //!
 //! let selected = Signal::new(None);
+//! let open = Signal::new(false);
 //!
 //! let view = select_items(
 //!     &[
@@ -35,6 +43,7 @@
 //!         select_option("Large").on_select(|| set_size(Size::Large)),
 //!     ],
 //!     &selected,
+//!     &open,
 //! ).build();
 //! ```
 
@@ -192,8 +201,9 @@ impl SelectTriggerColors {
 
 /// A select/dropdown builder that creates a `View` when finalized.
 ///
-/// Use `select(options, selected)` to create a builder, then configure
-/// and call `.build()` to produce the `View`.
+/// Use [`select`] or [`select_items`] (interactive, signal-backed) or
+/// [`select_static`] (display-only) to create a builder, then configure and
+/// call `.build()` to produce the `View`.
 ///
 /// Internally uses [`Menu`] for the dropdown content, inheriting its
 /// keyboard navigation (Up/Down arrows, type-ahead, Escape) and theming.
@@ -289,22 +299,12 @@ impl Select {
         self
     }
 
-    /// Binds the open/closed signal, activating the dropdown.
-    ///
-    /// This is the activation method: without it the trigger renders but never
-    /// opens, and [`on_change`](Self::on_change) never fires. When set, clicking
-    /// the trigger toggles the signal, and selecting an item closes the dropdown
-    /// automatically.
-    pub fn bind_open(mut self, signal: &Signal<bool>) -> Self {
-        self.open_signal = Some(signal.clone());
-        self
-    }
-
     /// Sets a callback for when a menu item is selected.
     ///
     /// The callback receives the index and label of the selected option.
-    /// Requires [`bind_open`](Self::bind_open) to activate the dropdown; a
-    /// handler set without it never fires.
+    /// Fires on the interactive [`select`]/[`select_items`] path. On a
+    /// [`select_static`] trigger there is no open signal to drive the dropdown,
+    /// so the handler never fires.
     pub fn on_change(mut self, handler: impl Fn(usize, &str) + 'static) -> Self {
         self.on_change = Some(Box::new(handler));
         self
@@ -363,9 +363,10 @@ impl Select {
 
         if on_change.is_some() && open_signal.is_none() {
             crate::diagnostics::warn_once!(
-                "select::build() called with .on_change but no .bind_open(...) — \
-                 the dropdown never opens and the handler will never fire. \
-                 Pass a persistent Signal<bool> via .bind_open(&open) to activate it."
+                "select_static(...).on_change(...) — a static select has no open \
+                 signal, so the dropdown never opens and the handler will never \
+                 fire. Build an interactive select with select(opts, &selected, \
+                 &open) instead."
             );
         }
 
@@ -639,10 +640,13 @@ impl From<Select> for View {
 // Public API
 // =============================================================================
 
-/// Creates a select widget bound to a signal.
+/// Creates an interactive select widget bound to a selection and open signal.
 ///
-/// The signal is updated when an item is selected from the dropdown.
-/// For per-item action callbacks, use [`select_items()`] instead.
+/// `selected` is updated when an item is chosen; `open` drives the dropdown's
+/// visibility (clicking the trigger toggles it, choosing an item closes it).
+/// Both are required at construction, so an inert select — a trigger whose
+/// dropdown never opens — is a compile error. For per-item action callbacks,
+/// use [`select_items()`]; for a display-only trigger, use [`select_static()`].
 ///
 /// # Example
 ///
@@ -651,22 +655,25 @@ impl From<Select> for View {
 /// use lumina::Signal;
 ///
 /// let selected = Signal::new(Some(1usize));
+/// let open = Signal::new(false);  // persistent, on app state
 ///
-/// let view = select(&["Small", "Medium", "Large"], &selected).build();
+/// let view = select(&["Small", "Medium", "Large"], &selected, &open).build();
 /// ```
-pub fn select(options: &[&str], selected: &Signal<Option<usize>>) -> Select {
+pub fn select(options: &[&str], selected: &Signal<Option<usize>>, open: &Signal<bool>) -> Select {
     let mut s = Select::new(
         options.iter().map(|s| select_option(*s)).collect(),
         selected.get(),
     );
     s.selected_signal = Some(selected.clone());
+    s.open_signal = Some(open.clone());
     s
 }
 
-/// Creates a select widget with [`SelectOption`] items bound to a signal.
+/// Creates an interactive select widget with [`SelectOption`] items.
 ///
 /// Each option can carry its own action callback via [`SelectOption::on_select`],
-/// avoiding fragile index-based dispatch.
+/// avoiding fragile index-based dispatch. Like [`select`], both `selected` and
+/// `open` are required at construction.
 ///
 /// # Example
 ///
@@ -675,6 +682,7 @@ pub fn select(options: &[&str], selected: &Signal<Option<usize>>) -> Select {
 /// use lumina::Signal;
 ///
 /// let selected = Signal::new(None);
+/// let open = Signal::new(false);
 ///
 /// let view = select_items(
 ///     &[
@@ -683,11 +691,17 @@ pub fn select(options: &[&str], selected: &Signal<Option<usize>>) -> Select {
 ///         select_option("Large").on_select(|| set_size(Size::Large)),
 ///     ],
 ///     &selected,
+///     &open,
 /// ).build();
 /// ```
-pub fn select_items(options: &[SelectOption], selected: &Signal<Option<usize>>) -> Select {
+pub fn select_items(
+    options: &[SelectOption],
+    selected: &Signal<Option<usize>>,
+    open: &Signal<bool>,
+) -> Select {
     let mut s = Select::new(options.to_vec(), selected.get());
     s.selected_signal = Some(selected.clone());
+    s.open_signal = Some(open.clone());
     s
 }
 
@@ -713,42 +727,50 @@ mod tests {
     #[test]
     fn select_creates_view() {
         let sig = Signal::new(Some(0usize));
-        let view = select(&["A", "B", "C"], &sig).build();
+        let open = Signal::new(false);
+        let view = select(&["A", "B", "C"], &sig, &open).build();
         let _ = view.id();
     }
 
     #[test]
     fn select_no_selection() {
         let sig = Signal::new(None);
-        let view = select(&["A", "B"], &sig).build();
+        let open = Signal::new(false);
+        let view = select(&["A", "B"], &sig, &open).build();
         let _ = view.id();
     }
 
     #[test]
     fn select_with_placeholder() {
         let sig = Signal::new(None);
-        let view = select(&["A", "B"], &sig).placeholder("Choose...").build();
+        let open = Signal::new(false);
+        let view = select(&["A", "B"], &sig, &open)
+            .placeholder("Choose...")
+            .build();
         let _ = view.id();
     }
 
     #[test]
     fn select_disabled() {
         let sig = Signal::new(Some(0usize));
-        let view = select(&["A", "B"], &sig).disabled(true).build();
+        let open = Signal::new(false);
+        let view = select(&["A", "B"], &sig, &open).disabled(true).build();
         let _ = view.id();
     }
 
     #[test]
     fn select_focused() {
         let sig = Signal::new(Some(1usize));
-        let view = select(&["A", "B"], &sig).focused(true).build();
+        let open = Signal::new(false);
+        let view = select(&["A", "B"], &sig, &open).focused(true).build();
         let _ = view.id();
     }
 
     #[test]
-    fn select_open() {
-        let sig = Signal::new(Some(1usize));
-        let view = select(&["Red", "Green", "Blue"], &sig).open(true).build();
+    fn select_static_open_renders_menu_inline() {
+        let view = select_static(&["Red", "Green", "Blue"], Some(1))
+            .open(true)
+            .build();
         let _ = view.id();
     }
 
@@ -756,27 +778,31 @@ mod tests {
     fn select_dark_theme() {
         let dark = ObsidianTheme::new();
         let sig = Signal::new(Some(0usize));
-        let view = select(&["A", "B"], &sig).theme(&dark).build();
+        let open = Signal::new(false);
+        let view = select(&["A", "B"], &sig, &open).theme(&dark).build();
         let _ = view.id();
     }
 
     #[test]
     fn select_dark_convenience() {
         let sig = Signal::new(Some(0usize));
-        let view = select(&["A", "B"], &sig).dark().build();
+        let open = Signal::new(false);
+        let view = select(&["A", "B"], &sig, &open).dark().build();
         let _ = view.id();
     }
 
     #[test]
     fn select_converts_to_view() {
         let sig = Signal::new(Some(0usize));
-        let _view: View = select(&["X", "Y"], &sig).into();
+        let open = Signal::new(false);
+        let _view: View = select(&["X", "Y"], &sig, &open).into();
     }
 
     #[test]
     fn select_out_of_bounds_shows_placeholder() {
         let sig = Signal::new(Some(99usize));
-        let view = select(&["A", "B"], &sig).build();
+        let open = Signal::new(false);
+        let view = select(&["A", "B"], &sig, &open).build();
         let _ = view.id();
     }
 
@@ -792,34 +818,31 @@ mod tests {
         use std::rc::Rc;
 
         let sig = Signal::new(None);
+        let open = Signal::new(false);
         let called = Rc::new(Cell::new(false));
         let called_clone = called.clone();
-        let _view = select(&["A", "B"], &sig)
+        let _view = select(&["A", "B"], &sig, &open)
             .on_change(move |_idx, _label| {
                 called_clone.set(true);
             })
-            .open(true)
             .build();
         assert!(!called.get()); // Not called during build
     }
 
     #[test]
-    fn select_bind_open_activates_interactive_build() {
+    fn select_signal_activates_interactive_build() {
         let selected = Signal::new(Some(0usize));
         let open = Signal::new(false);
-        let view = select(&["A", "B"], &selected)
-            .bind_open(&open)
+        let view = select(&["A", "B"], &selected, &open)
             .on_change(|_idx, _label| {})
             .build();
         let _ = view.id();
     }
 
     #[test]
-    fn select_uses_menu_internally() {
-        // Verify that the select dropdown uses Menu for its content.
-        // Build with .open(true) to render the menu inline.
-        let sig = Signal::new(Some(1usize));
-        let view = select(&["Apple", "Banana", "Cherry"], &sig)
+    fn select_static_uses_menu_internally() {
+        // The static open path renders the dropdown as a Menu inline.
+        let view = select_static(&["Apple", "Banana", "Cherry"], Some(1))
             .open(true)
             .build();
         let _ = view.id();
@@ -828,7 +851,8 @@ mod tests {
     #[test]
     fn select_with_icon() {
         let sig = Signal::new(Some(0usize));
-        let view = select(&["Red", "Green", "Blue"], &sig)
+        let open = Signal::new(false);
+        let view = select(&["Red", "Green", "Blue"], &sig, &open)
             .icon(IconSource::glyph('\u{1F3A8}'))
             .build();
         let _ = view.id();
@@ -837,6 +861,7 @@ mod tests {
     #[test]
     fn select_items_creates_view() {
         let sig = Signal::new(Some(0usize));
+        let open = Signal::new(false);
         let view = select_items(
             &[
                 select_option("Small"),
@@ -844,6 +869,7 @@ mod tests {
                 select_option("Large"),
             ],
             &sig,
+            &open,
         )
         .build();
         let _ = view.id();
@@ -855,6 +881,7 @@ mod tests {
         use std::rc::Rc;
 
         let sig = Signal::new(None);
+        let open = Signal::new(false);
         let small_called = Rc::new(Cell::new(false));
         let small_clone = small_called.clone();
 
@@ -865,8 +892,8 @@ mod tests {
                 select_option("Large").disabled(true),
             ],
             &sig,
+            &open,
         )
-        .open(true)
         .build();
         assert!(!small_called.get()); // Not called during build
     }
@@ -874,6 +901,7 @@ mod tests {
     #[test]
     fn select_items_with_icons() {
         let sig = Signal::new(Some(1usize));
+        let open = Signal::new(false);
         let view = select_items(
             &[
                 select_option("Red").icon(IconSource::glyph('R')),
@@ -881,6 +909,7 @@ mod tests {
                 select_option("Blue").icon(IconSource::glyph('B')),
             ],
             &sig,
+            &open,
         )
         .build();
         let _ = view.id();
@@ -889,14 +918,15 @@ mod tests {
     #[test]
     fn select_items_disabled_option() {
         let sig = Signal::new(None);
+        let open = Signal::new(false);
         let view = select_items(
             &[
                 select_option("Available"),
                 select_option("Unavailable").disabled(true),
             ],
             &sig,
+            &open,
         )
-        .open(true)
         .build();
         let _ = view.id();
     }

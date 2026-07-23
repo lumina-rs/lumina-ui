@@ -250,8 +250,7 @@ impl ColorSwatch {
         let mut popover = Popover::new(&self.state.open)
             .trigger(well)
             .content(move || {
-                let mut picker = color_picker(hsv_signal.get_untracked().to_color())
-                    .bind(&hsv_signal)
+                let mut picker = color_picker(&hsv_signal)
                     .show_alpha(show_alpha)
                     .show_hex(show_hex);
                 if let Some(ref cb) = on_change {

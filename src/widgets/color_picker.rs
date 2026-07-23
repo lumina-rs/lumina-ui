@@ -4,17 +4,27 @@
 //! with a 2D saturation-value area, hue bar, optional alpha bar, preview
 //! swatch, and hex label.
 //!
+//! Interaction is state-by-construction: [`color_picker`] takes a
+//! `&Signal<Hsv>` and is the only way to build an interactive picker, so
+//! forgetting to activate it is a compile error rather than a silently inert
+//! widget. [`color_picker_static`] renders a display-only picker from a plain
+//! `Color` for goldens and previews.
+//!
 //! # Example
 //!
 //! ```ignore
-//! use lumina::Color;
-//! use lumina_ui::widgets::color_picker;
+//! use lumina::{Color, Signal};
+//! use lumina_ui::widgets::{color_picker, color_picker_static};
+//! use lumina_ui::widgets::color_picker::Hsv;
 //!
-//! let view = color_picker(Color::hex(0xFF6600))
+//! // Interactive: the signal is the picker's source of truth.
+//! let hsv = Signal::new(Hsv::from_color(Color::hex(0xFF6600)));
+//! let view = color_picker(&hsv)
+//!     .on_change(|c| println!("{c:?}"))
 //!     .build();
 //!
-//! // With alpha channel support:
-//! let view = color_picker(Color::hex(0xFF6600).with_alpha(0.5))
+//! // Display-only, with alpha channel support:
+//! let view = color_picker_static(Color::hex(0xFF6600).with_alpha(0.5))
 //!     .show_alpha(true)
 //!     .build();
 //! ```
@@ -412,7 +422,8 @@ impl ColorPickerThemeColors {
 
 /// A color picker builder that creates a `View` when finalized.
 ///
-/// Use `color_picker(color)` to create a builder, then configure
+/// Use [`color_picker`] (interactive, signal-backed) or
+/// [`color_picker_static`] (display-only) to create a builder, then configure
 /// and call `.build()` to produce the `View`.
 pub struct ColorPicker {
     hsv: Hsv,
@@ -425,10 +436,10 @@ pub struct ColorPicker {
 }
 
 impl ColorPicker {
-    fn new(color: Color) -> Self {
+    fn with_state(hsv: Hsv, hsv_signal: Option<Signal<Hsv>>) -> Self {
         Self {
-            hsv: Hsv::from_color(color),
-            hsv_signal: None,
+            hsv,
+            hsv_signal,
             on_change: None,
             show_hex: true,
             show_alpha: false,
@@ -475,22 +486,11 @@ impl ColorPicker {
         self
     }
 
-    /// Binds the picker to a `Signal<Hsv>`, activating interaction.
-    ///
-    /// This is the activation method: without it the picker renders in static
-    /// mode and never fires [`on_change`](Self::on_change). The signal is the
-    /// picker's source of truth — pointer drags on the SV area, hue bar, and
-    /// alpha bar write to it.
-    pub fn bind(mut self, signal: &Signal<Hsv>) -> Self {
-        self.hsv = signal.get_untracked();
-        self.hsv_signal = Some(signal.clone());
-        self
-    }
-
     /// Sets a callback for when the color changes.
     ///
-    /// Requires [`bind`](Self::bind) to activate the picker; a handler set
-    /// without it never fires.
+    /// Fires on the interactive [`color_picker`] path. On a
+    /// [`color_picker_static`] picker there is no signal to drive changes, so
+    /// the handler never fires.
     pub fn on_change(mut self, handler: impl Fn(Color) + 'static) -> Self {
         self.on_change = Some(Box::new(handler));
         self
@@ -509,9 +509,9 @@ impl ColorPicker {
         } = self;
         if on_change.is_some() && hsv_signal.is_none() {
             crate::diagnostics::warn_once!(
-                "color_picker::build() called with .on_change but no .bind(...) — \
-                 the picker renders in static mode and the handler will never fire. \
-                 Pass a persistent Signal<Hsv> via .bind(&hsv) to activate it."
+                "color_picker_static(...).on_change(...) — a static picker renders \
+                 in display mode and the handler will never fire. Build an \
+                 interactive picker with color_picker(&hsv) instead."
             );
         }
         let colors = colors
@@ -936,27 +936,48 @@ impl From<ColorPicker> for View {
 // Public API
 // =============================================================================
 
-/// Creates a color picker initialized with the given color.
+/// Creates an interactive color picker backed by a `Signal<Hsv>`.
 ///
-/// Returns a `ColorPicker` builder that can be configured and converted to a `View`.
+/// The signal is the picker's source of truth: pointer drags on the SV area,
+/// hue bar, and alpha bar write to it, and the picker seeds its initial value
+/// from `hsv.get_untracked()`. Because the signal is required at construction,
+/// an inert picker (a handler that never fires) is a compile error rather than
+/// a runtime surprise. For a display-only picker, use [`color_picker_static`].
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina::{Color, Signal};
+/// use lumina_ui::widgets::color_picker;
+/// use lumina_ui::widgets::color_picker::Hsv;
+///
+/// let hsv = Signal::new(Hsv::from_color(Color::hex(0xFF6600)));
+/// let view = color_picker(&hsv)
+///     .on_change(|c| println!("{c:?}"))
+///     .build();
+/// ```
+pub fn color_picker(hsv: &Signal<Hsv>) -> ColorPicker {
+    ColorPicker::with_state(hsv.get_untracked(), Some(hsv.clone()))
+}
+
+/// Creates a display-only color picker seeded from a fixed color.
+///
+/// The picker renders identically to [`color_picker`] but has no signal, so it
+/// never fires [`on_change`](ColorPicker::on_change) — use it for goldens,
+/// previews, and other non-interactive contexts.
 ///
 /// # Example
 ///
 /// ```ignore
 /// use lumina::Color;
-/// use lumina_ui::widgets::color_picker;
+/// use lumina_ui::widgets::color_picker_static;
 ///
-/// // Opaque color picker (default)
-/// let view = color_picker(Color::hex(0xFF6600))
-///     .build();
-///
-/// // With alpha channel support
-/// let view = color_picker(Color::hex(0xFF6600).with_alpha(0.5))
+/// let view = color_picker_static(Color::hex(0xFF6600).with_alpha(0.5))
 ///     .show_alpha(true)
 ///     .build();
 /// ```
-pub fn color_picker(color: Color) -> ColorPicker {
-    ColorPicker::new(color)
+pub fn color_picker_static(color: Color) -> ColorPicker {
+    ColorPicker::with_state(Hsv::from_color(color), None)
 }
 
 // =============================================================================
@@ -1169,54 +1190,55 @@ mod tests {
     // --- Color picker builder tests ---
 
     #[test]
-    fn color_picker_creates_view() {
-        let view = color_picker(Color::hex(0xFF6600)).build();
+    fn color_picker_static_creates_view() {
+        let view = color_picker_static(Color::hex(0xFF6600)).build();
         let _ = view.id();
     }
 
     #[test]
-    fn color_picker_bind_activates_interactive_build() {
+    fn color_picker_signal_activates_interactive_build() {
         let sig = Signal::new(Hsv::from_color(Color::hex(0xFF6600)));
-        let view = color_picker(Color::hex(0xFF6600))
-            .bind(&sig)
-            .on_change(|_c| {})
-            .build();
+        let view = color_picker(&sig).on_change(|_c| {}).build();
         let _ = view.id();
     }
 
     #[test]
     fn color_picker_no_hex() {
-        let view = color_picker(Color::hex(0x00FF00)).show_hex(false).build();
+        let view = color_picker_static(Color::hex(0x00FF00))
+            .show_hex(false)
+            .build();
         let _ = view.id();
     }
 
     #[test]
     fn color_picker_dark_theme() {
-        let view = color_picker(Color::hex(0x0066FF)).dark().build();
+        let view = color_picker_static(Color::hex(0x0066FF)).dark().build();
         let _ = view.id();
     }
 
     #[test]
     fn color_picker_custom_swatch() {
-        let view = color_picker(Color::hex(0xFF0000)).swatch_size(48.0).build();
+        let view = color_picker_static(Color::hex(0xFF0000))
+            .swatch_size(48.0)
+            .build();
         let _ = view.id();
     }
 
     #[test]
     fn color_picker_with_theme() {
         let obsidian = ObsidianTheme::new();
-        let view = color_picker(Color::WHITE).theme(&obsidian).build();
+        let view = color_picker_static(Color::WHITE).theme(&obsidian).build();
         let _ = view.id();
     }
 
     #[test]
     fn color_picker_converts_to_view() {
-        let _view: View = color_picker(Color::BLACK).into();
+        let _view: View = color_picker_static(Color::BLACK).into();
     }
 
     #[test]
     fn color_picker_with_alpha_creates_view() {
-        let view = color_picker(Color::hex(0xFF6600).with_alpha(0.5))
+        let view = color_picker_static(Color::hex(0xFF6600).with_alpha(0.5))
             .show_alpha(true)
             .build();
         let _ = view.id();
@@ -1224,7 +1246,7 @@ mod tests {
 
     #[test]
     fn color_picker_with_alpha_dark() {
-        let view = color_picker(Color::hex(0x0066FF).with_alpha(0.75))
+        let view = color_picker_static(Color::hex(0x0066FF).with_alpha(0.75))
             .show_alpha(true)
             .dark()
             .build();
@@ -1234,7 +1256,7 @@ mod tests {
     #[test]
     fn color_picker_show_alpha_default_is_false() {
         // Default picker should not include alpha bar — same child count as before
-        let view = color_picker(Color::hex(0xFF0000)).build();
+        let view = color_picker_static(Color::hex(0xFF0000)).build();
         let _ = view.id();
     }
 }

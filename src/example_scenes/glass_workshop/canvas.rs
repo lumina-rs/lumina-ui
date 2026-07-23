@@ -202,26 +202,32 @@ fn canvas_chrome(state: &WorkshopState) -> View {
         .position(|(_, p)| std::mem::discriminant(p) == std::mem::discriminant(&current_backdrop));
     let backdrop_labels: Vec<&str> = BACKDROP_OPTIONS.iter().map(|(l, _)| *l).collect();
     let backdrop = state.backdrop.clone();
-    let backdrop_select = select(&backdrop_labels, &Signal::new(backdrop_idx))
-        .bind_open(&state.backdrop_select_open)
-        .on_change(move |idx, _label| {
-            let pattern = BACKDROP_OPTIONS[idx].1;
-            if backdrop.get_untracked() != pattern {
-                backdrop.set(pattern);
-            }
-        })
-        .build();
+    let backdrop_select = select(
+        &backdrop_labels,
+        &Signal::new(backdrop_idx),
+        &state.backdrop_select_open,
+    )
+    .on_change(move |idx, _label| {
+        let pattern = BACKDROP_OPTIONS[idx].1;
+        if backdrop.get_untracked() != pattern {
+            backdrop.set(pattern);
+        }
+    })
+    .build();
 
     let current_zoom = state.zoom.get();
     let zoom_idx = ZOOM_OPTIONS.iter().position(|(_, z)| *z == current_zoom);
     let zoom_labels: Vec<&str> = ZOOM_OPTIONS.iter().map(|(l, _)| *l).collect();
     let zoom = state.zoom.clone();
-    let zoom_select = select(&zoom_labels, &Signal::new(zoom_idx))
-        .bind_open(&state.zoom_select_open)
-        .on_change(move |idx, _label| {
-            zoom.set(ZOOM_OPTIONS[idx].1);
-        })
-        .build();
+    let zoom_select = select(
+        &zoom_labels,
+        &Signal::new(zoom_idx),
+        &state.zoom_select_open,
+    )
+    .on_change(move |idx, _label| {
+        zoom.set(ZOOM_OPTIONS[idx].1);
+    })
+    .build();
 
     // Caption+select pairs are tight (sm); the two pairs separate with a
     // wider gap (lg) so each caption reads as belonging to its own control.

@@ -270,16 +270,22 @@ pub fn build_tabs_select_panel(
     let select_section = {
         let section_label = section("Select Widget").build();
 
-        let size_select = select(&["Small", "Medium", "Large", "Extra Large"], selected_size)
-            .bind_open(size_open)
-            .theme(theme)
-            .build();
+        let size_select = select(
+            &["Small", "Medium", "Large", "Extra Large"],
+            selected_size,
+            size_open,
+        )
+        .theme(theme)
+        .build();
 
-        let color_select = select(&["Red", "Green", "Blue", "Yellow"], selected_color)
-            .bind_open(color_open)
-            .placeholder("Pick a color...")
-            .theme(theme)
-            .build();
+        let color_select = select(
+            &["Red", "Green", "Blue", "Yellow"],
+            selected_color,
+            color_open,
+        )
+        .placeholder("Pick a color...")
+        .theme(theme)
+        .build();
 
         let disabled_select = select_static(&["Can't touch this"], Some(0))
             .theme(theme)
@@ -483,12 +489,10 @@ pub fn build_color_picker_panel(
         .build();
 
     let hsv = picker_hsv.get();
-    let current_color = hsv.to_color();
 
-    let picker = color_picker(current_color)
+    let picker = color_picker(picker_hsv)
         .theme(theme)
         .swatch_size(32.0)
-        .bind(picker_hsv)
         .on_change({
             let sig = picker_color.clone();
             move |c| sig.set(c)

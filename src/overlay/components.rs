@@ -174,7 +174,9 @@ impl Modal {
     /// unchanged.
     pub fn build(self) -> View {
         let Some(content) = self.content else {
-            crate::diagnostics::warn_once!("Modal::build() called without .content() — modal will not appear");
+            crate::diagnostics::warn_once!(
+                "Modal::build() called without .content() — modal will not appear"
+            );
             return self.trigger.unwrap_or_default();
         };
 
@@ -362,7 +364,9 @@ impl Tooltip {
     /// If no trigger was set, returns an empty `View`.
     pub fn build(self) -> View {
         let Some(trigger) = self.trigger else {
-            crate::diagnostics::warn_once!("Tooltip::build() called without .trigger() — tooltip will not appear");
+            crate::diagnostics::warn_once!(
+                "Tooltip::build() called without .trigger() — tooltip will not appear"
+            );
             return View::new();
         };
 
@@ -586,7 +590,7 @@ impl From<Dropdown> for View {
 ///
 /// let popover = Popover::new(&open)
 ///     .trigger(swatch_view)
-///     .content(move || color_picker(color).bind(&hsv).build())
+///     .content(move || color_picker(&hsv).build())
 ///     .build();
 /// ```
 pub struct Popover {
@@ -699,12 +703,16 @@ impl Popover {
     /// If no content was set, returns the trigger unchanged.
     pub fn build(self) -> View {
         let Some(trigger) = self.trigger else {
-            crate::diagnostics::warn_once!("Popover::build() called without .trigger() — popover will not appear");
+            crate::diagnostics::warn_once!(
+                "Popover::build() called without .trigger() — popover will not appear"
+            );
             return View::new();
         };
 
         let Some(content) = self.content else {
-            crate::diagnostics::warn_once!("Popover::build() called without .content() — popover will not appear");
+            crate::diagnostics::warn_once!(
+                "Popover::build() called without .content() — popover will not appear"
+            );
             return trigger;
         };
 

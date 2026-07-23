@@ -9,10 +9,10 @@ use lumina_ui::theme::{Theme, ThemeContext};
 use lumina_ui::widgets::{
     BadgeVariant, ButtonVariant, IconSource, ListItem, MenuBarDirection, SelectionState,
     SortDirection, TableColumn, TextFieldState, ToastVariant, ToolbarItem, TreeNode, alert_dialog,
-    badge, breadcrumb, button, checkbox, chip, color_picker, confirm_dialog, draggable, drop_zone,
-    icon, input_dialog, list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
-    menu_separator, select_static, shortcut_label, shortcut_overlay, split_view, status_bar, table,
-    tabs_static, text_input, toast, toggle, toolbar, tree_view,
+    badge, breadcrumb, button, checkbox, chip, color_picker_static, confirm_dialog, draggable,
+    drop_zone, icon, input_dialog, list_view, menu, menu_bar, menu_bar_item, menu_item,
+    menu_section, menu_separator, select_static, shortcut_label, shortcut_overlay, split_view,
+    status_bar, table, tabs_static, text_input, toast, toggle, toolbar, tree_view,
 };
 
 #[cfg(feature = "inspector")]
@@ -815,7 +815,7 @@ pub fn tree_with_actions() -> View {
 
 /// Color picker with an orange color.
 pub fn color_picker_basic() -> View {
-    center_in_frame(color_picker(Color::srgb(1.0, 0.4, 0.0)).build())
+    center_in_frame(color_picker_static(Color::srgb(1.0, 0.4, 0.0)).build())
 }
 
 /// Color picker in dark mode.
@@ -828,14 +828,16 @@ pub fn color_picker_dark() -> View {
                 .background(Color::srgba(0.1, 0.1, 0.12, 1.0)),
         )
         .child(center_in_frame(
-            color_picker(Color::srgb(0.0, 0.5, 1.0)).dark().build(),
+            color_picker_static(Color::srgb(0.0, 0.5, 1.0))
+                .dark()
+                .build(),
         ))
 }
 
 /// Color picker with alpha channel enabled and a semi-transparent color.
 pub fn color_picker_alpha() -> View {
     center_in_frame(
-        color_picker(Color::srgba(1.0, 0.4, 0.0, 0.5))
+        color_picker_static(Color::srgba(1.0, 0.4, 0.0, 0.5))
             .show_alpha(true)
             .build(),
     )
@@ -851,7 +853,7 @@ pub fn color_picker_alpha_dark() -> View {
                 .background(Color::srgba(0.1, 0.1, 0.12, 1.0)),
         )
         .child(center_in_frame(
-            color_picker(Color::srgba(0.0, 0.5, 1.0, 0.75))
+            color_picker_static(Color::srgba(0.0, 0.5, 1.0, 0.75))
                 .show_alpha(true)
                 .dark()
                 .build(),
@@ -2338,7 +2340,7 @@ pub fn color_swatch_row() -> View {
 /// (rendered directly since the golden harness has no live overlay
 /// resolver).
 pub fn color_swatch_open() -> View {
-    let picker = color_picker(Color::srgba(0.20, 0.45, 0.90, 0.45))
+    let picker = color_picker_static(Color::srgba(0.20, 0.45, 0.90, 0.45))
         .show_alpha(true)
         .build();
     tooltip_on_gray(lumina_ui::popover_panel(picker))
