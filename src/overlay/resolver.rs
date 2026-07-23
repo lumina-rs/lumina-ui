@@ -1265,51 +1265,54 @@ fn swipe_dismiss_axis(presentation: &Presentation) -> Option<(PanAxis, f32)> {
 /// the surface extent is known. Cross-axis movement never arms (the engine
 /// recognizer rejects it), so a horizontal carousel inside a sheet keeps
 /// working.
-fn attach_dismiss_pan(mut surface: View, axis: PanAxis, reg: &PresentationRegistration) -> View {
-    // Overlay trees are rebuilt every frame; the engine migrates an in-flight
-    // pan across `set_overlay` by KEY. An unkeyed surface would strand the
-    // gesture one frame after it arms. Respect an app-set key if present —
-    // migration works through it just the same.
-    if surface.get_key().is_none() {
-        surface = surface.key("__presentation-dismiss-surface");
-    }
+fn attach_dismiss_pan(content: View, axis: PanAxis, reg: &PresentationRegistration) -> View {
     let drag = reg.drag.clone();
     let release = reg.drag_release.clone();
-    surface.on_pan(PanGesture::new(axis), move |phase| match phase {
-        PanPhase::Begin { .. } => EventResult::Consume,
-        PanPhase::Update {
-            translation_x,
-            translation_y,
-        } => {
-            drag.set(Some(match axis {
-                PanAxis::Horizontal => translation_x,
-                PanAxis::Vertical => translation_y,
-            }));
-            EventResult::Consume
-        }
-        PanPhase::End {
-            translation_x,
-            translation_y,
-            velocity_x,
-            velocity_y,
-        } => {
-            // The lift's translation is the finger's final position — it may
-            // land past the last Update, and the release decision uses it.
-            drag.set(Some(match axis {
-                PanAxis::Horizontal => translation_x,
-                PanAxis::Vertical => translation_y,
-            }));
-            release.set(Some(match axis {
-                PanAxis::Horizontal => velocity_x,
-                PanAxis::Vertical => velocity_y,
-            }));
-            EventResult::Release
-        }
-        PanPhase::Cancel => {
-            release.set(Some(0.0));
-            EventResult::Release
-        }
-    })
+    // A filling wrapper carries the gesture, for two load-bearing reasons:
+    // the pan must cover the ENTIRE presented box (a drag arms from a
+    // drawer's empty lower half, not only where the app's content happens to
+    // lay out), and the engine migrates an in-flight pan across the
+    // per-frame `set_overlay` rebuild by KEY — the wrapper owns a stable one
+    // without touching the app's own content keys.
+    View::new()
+        .key("__presentation-dismiss-surface")
+        .style(Style::new().width_percent(100.0).height_percent(100.0))
+        .child(content)
+        .on_pan(PanGesture::new(axis), move |phase| match phase {
+            PanPhase::Begin { .. } => EventResult::Consume,
+            PanPhase::Update {
+                translation_x,
+                translation_y,
+            } => {
+                drag.set(Some(match axis {
+                    PanAxis::Horizontal => translation_x,
+                    PanAxis::Vertical => translation_y,
+                }));
+                EventResult::Consume
+            }
+            PanPhase::End {
+                translation_x,
+                translation_y,
+                velocity_x,
+                velocity_y,
+            } => {
+                // The lift's translation is the finger's final position — it may
+                // land past the last Update, and the release decision uses it.
+                drag.set(Some(match axis {
+                    PanAxis::Horizontal => translation_x,
+                    PanAxis::Vertical => translation_y,
+                }));
+                release.set(Some(match axis {
+                    PanAxis::Horizontal => velocity_x,
+                    PanAxis::Vertical => velocity_y,
+                }));
+                EventResult::Release
+            }
+            PanPhase::Cancel => {
+                release.set(Some(0.0));
+                EventResult::Release
+            }
+        })
 }
 
 /// Converts a lumina-ui [`ModalBackdrop`] into the engine's [`Backdrop`].
@@ -2844,6 +2847,53 @@ mod tests {
             tree.update_overlay_animations(0.016);
             let pinned = tree.overlay("drawer").unwrap().animation_progress;
             assert!((pinned - 0.5).abs() < 1e-3, "pinned {pinned}");
+        }
+
+        /// The drawer twin of the sheet touch test: leftward drag on an open
+        /// leading drawer, real touch events, per-frame overlay rebuilds.
+        #[test]
+        fn touch_drag_on_the_drawer_pins_and_dismisses() {
+            use winit::event::TouchPhase;
+
+            let dismissed = Rc::new(RefCell::new(Vec::new()));
+            let sink = dismissed.clone();
+            let mut reg = presentation_reg(
+                Presentation::Drawer {
+                    edge: DrawerEdge::Leading,
+                    size: 260.0,
+                },
+                true,
+            );
+            reg.on_dismiss = Some(Rc::new(move |reason| sink.borrow_mut().push(reason)));
+            let visible = reg.visible.clone();
+            let root = View::new()
+                .key("drawer")
+                .user_data(OverlayRegistration::Presentation(reg));
+            let mut tree = ViewTree::new(root).unwrap();
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            settle(&mut tree);
+            let mut state = lumina::InteractionContext::new();
+
+            // Press inside the 260 px drawer, drag left past halfway, lift.
+            tree.handle_touch(&mut state, 1, TouchPhase::Started, 200.0, 300.0);
+            layout(&mut tree);
+            tree.handle_touch(&mut state, 1, TouchPhase::Moved, 188.0, 302.0);
+            layout(&mut tree);
+            tree.handle_touch(&mut state, 1, TouchPhase::Moved, 70.0, 305.0);
+            layout(&mut tree);
+            tree.update_overlay_animations(0.016);
+            let pinned = tree.overlay("drawer").unwrap().animation_progress;
+            assert!(
+                (pinned - (1.0 - 130.0 / 260.0)).abs() < 1e-3,
+                "drawer pinned to the finger, got {pinned}"
+            );
+
+            tree.handle_touch(&mut state, 1, TouchPhase::Ended, 40.0, 305.0);
+            layout(&mut tree);
+            tree.update_overlay_animations(0.016);
+            layout(&mut tree);
+            assert!(!visible.get(), "leftward touch drag dismisses the drawer");
+            assert_eq!(*dismissed.borrow(), vec![UserDismissReason::Swiped]);
         }
 
         #[test]
