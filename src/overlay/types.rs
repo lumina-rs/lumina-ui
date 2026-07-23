@@ -357,6 +357,15 @@ impl Presentation {
     pub fn default_dismiss_on_escape(&self) -> bool {
         !matches!(self, Presentation::Fullscreen)
     }
+
+    /// Whether this style dismisses on a drag toward its exit edge by default.
+    /// Only sheets and drawers have a natural drag axis.
+    pub fn default_dismiss_on_swipe(&self) -> bool {
+        matches!(
+            self,
+            Presentation::Sheet { .. } | Presentation::Drawer { .. }
+        )
+    }
 }
 
 #[cfg(test)]

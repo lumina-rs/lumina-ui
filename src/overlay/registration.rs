@@ -43,6 +43,8 @@ pub enum UserDismissReason {
     ClickedOutside,
     /// User pressed Escape key.
     PressedEscape,
+    /// User swiped the surface toward its exit edge (sheet down, drawer out).
+    Swiped,
     /// Programmatic close.
     Programmatic,
 }
@@ -112,6 +114,22 @@ pub struct PresentationRegistration {
 
     /// Trap focus within the presentation while open (Tab cycles within).
     pub trap_focus: bool,
+
+    /// Dismiss by dragging the surface toward its exit edge — a sheet slides
+    /// down, a drawer slides back out. Only sheets and drawers have a natural
+    /// drag axis; the flag is inert for modal / fullscreen.
+    pub dismiss_on_swipe: bool,
+
+    /// Live swipe-to-dismiss drag state, written by the pan handler the
+    /// resolver attaches to the surface: signed translation along the dismiss
+    /// axis, in **pixels** (the handler doesn't know the surface extent; the
+    /// resolver converts to progress-units). `None` outside a drag.
+    pub(crate) drag: Signal<Option<f32>>,
+
+    /// Release velocity along the dismiss axis in px/sec once the finger
+    /// lifts; `None` while dragging. Cleared by the resolver after it maps the
+    /// release into the engine.
+    pub(crate) drag_release: Signal<Option<f32>>,
 
     /// Optional callback when the presentation is dismissed by user interaction.
     pub on_dismiss: Option<Rc<dyn Fn(UserDismissReason)>>,

@@ -22,16 +22,17 @@
 //! ```
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 use web_time::Instant;
 
 use lumina::layout::{
-    Backdrop, OverlayLayer, OverlayResolver, RenderTransform, ScreenTransition,
+    Backdrop, InteractiveDismiss, OverlayLayer, OverlayResolver, RenderTransform, ScreenTransition,
     ScreenTransitionResolution, TextMeasurer,
 };
 use lumina::{
-    CalloutConfig, Edge, Rect, Style, Transition, View, ViewId, ViewTransition, ViewTree,
+    CalloutConfig, Edge, EventResult, PanAxis, PanGesture, PanPhase, Rect, Style, Transition, View,
+    ViewId, ViewTransition, ViewTree,
 };
 
 #[cfg(feature = "toast")]
@@ -112,6 +113,13 @@ pub struct StandardResolver {
     /// Lets `resolve_screen_transition` begin each transition exactly once,
     /// `Keep` it while running, and replace it on interruption (a new id).
     last_screen_transition: Cell<Option<u64>>,
+    /// Presentation keys whose swipe-to-dismiss release has been handed to the
+    /// engine but whose dismiss/reopen decision hasn't been observed yet. The
+    /// engine decides in `update_overlay_animations` (decisive fling, else
+    /// position); the next resolve reads the overlay's `is_closing` to learn
+    /// which way it went. Scoped to released swipes so an overlay re-shown
+    /// mid-exit is never mistaken for a swipe dismissal.
+    pending_swipe_decisions: RefCell<HashSet<String>>,
     /// Registrations discovered inside other overlays' trees during
     /// [`resolve`](Self::resolve)'s Phase 2 nested scan, keyed by stable key.
     ///
@@ -132,6 +140,7 @@ impl StandardResolver {
             hovered_view: RefCell::new(None),
             delay_group_states: RefCell::new(HashMap::new()),
             last_screen_transition: Cell::new(None),
+            pending_swipe_decisions: RefCell::new(HashSet::new()),
             nested_registry: RefCell::new(HashMap::new()),
         }
     }
@@ -150,14 +159,49 @@ impl StandardResolver {
     /// transition; backdrop, pointer-blocking, and focus-trapping are shared.
     fn resolve_presentation(
         &self,
+        tree: &ViewTree,
         key: &str,
         reg: &PresentationRegistration,
         measurer: &mut &mut dyn TextMeasurer,
         viewport: (f32, f32),
     ) -> Option<OverlayLayer> {
         if !reg.visible.get() {
+            self.pending_swipe_decisions.borrow_mut().remove(key);
             return None;
         }
+
+        // A swipe release handed to the engine on an earlier frame: observe
+        // which way `update_overlay_animations` decided. Closing while still
+        // declared can only mean the swipe dismissed (every other close path
+        // flips `visible` first); stopping the declaration here lets the exit
+        // reconciliation finish the already-running spring seamlessly.
+        if self.pending_swipe_decisions.borrow().contains(key) {
+            match tree.overlay(key) {
+                Some(layer) if layer.is_closing => {
+                    self.pending_swipe_decisions.borrow_mut().remove(key);
+                    self.finalize_swipe_dismiss(reg);
+                    return None;
+                }
+                Some(layer) if layer.interactive_dismiss.is_none() => {
+                    // The engine consumed the release and chose reopen.
+                    self.pending_swipe_decisions.borrow_mut().remove(key);
+                }
+                Some(_) => {} // release not yet ticked — keep waiting
+                None => {
+                    // Removed before we observed (an instant exit under
+                    // reduced motion settles within a frame): dismissed.
+                    self.pending_swipe_decisions.borrow_mut().remove(key);
+                    self.finalize_swipe_dismiss(reg);
+                    return None;
+                }
+            }
+        }
+
+        let swipe_axis = if reg.dismiss_on_swipe {
+            swipe_dismiss_axis(&reg.presentation)
+        } else {
+            None
+        };
 
         let (vw, vh) = viewport;
         let content = (reg.content)();
@@ -207,6 +251,13 @@ impl StandardResolver {
                 } else {
                     content
                 };
+                // The pan wraps the whole surface (grabber included) so a
+                // drag starting on the grabber — the primary affordance —
+                // arms too.
+                let body = match swipe_axis {
+                    Some((axis, _)) => attach_dismiss_pan(body, axis, reg),
+                    None => body,
+                };
                 let mut tree = ViewTree::new(body).ok()?;
                 tree.compute_layout_with_text(vw, sheet_h, measurer).ok()?;
                 // Bottom-anchored; slides up from below its own height.
@@ -227,6 +278,10 @@ impl StandardResolver {
                     Edge::Right => (size, vh, vw - size, 0.0, ViewTransition::offset(size, 0.0)),
                     Edge::Top => (vw, size, 0.0, 0.0, ViewTransition::offset(0.0, -size)),
                     Edge::Bottom => (vw, size, 0.0, vh - size, ViewTransition::offset(0.0, size)),
+                };
+                let content = match swipe_axis {
+                    Some((axis, _)) => attach_dismiss_pan(content, axis, reg),
+                    None => content,
                 };
                 let mut tree = ViewTree::new(content).ok()?;
                 tree.compute_layout_with_text(w, h, measurer).ok()?;
@@ -292,7 +347,53 @@ impl StandardResolver {
                 .exit(ViewTransition::scale_and_fade(0.97));
         }
 
+        // Map the live swipe signals onto the layer's interactive-dismiss
+        // state. The field is set fresh each frame (`set_overlay` deliberately
+        // does not migrate it): while dragging it pins the overlay to the
+        // finger; a release hands the engine the fling exactly once — the
+        // signals clear here, so later frames leave the spring alone while
+        // the pending-decision set waits for the engine's verdict.
+        if let Some((axis, sign)) = swipe_axis {
+            let extent = match axis {
+                PanAxis::Horizontal => layout_box.0,
+                PanAxis::Vertical => layout_box.1,
+            }
+            .max(1.0);
+            let progress = |t: f32| (1.0 - (sign * t) / extent).clamp(0.0, 1.0);
+            match (reg.drag.get(), reg.drag_release.get()) {
+                (drag, Some(velocity)) => {
+                    layer.interactive_dismiss = Some(InteractiveDismiss {
+                        progress: progress(drag.unwrap_or(0.0)),
+                        released: Some(-(sign * velocity) / extent),
+                    });
+                    reg.drag.set(None);
+                    reg.drag_release.set(None);
+                    self.pending_swipe_decisions
+                        .borrow_mut()
+                        .insert(key.to_string());
+                }
+                (Some(translation), None) => {
+                    layer.interactive_dismiss = Some(InteractiveDismiss {
+                        progress: progress(translation),
+                        released: None,
+                    });
+                }
+                (None, None) => {}
+            }
+        }
+
         Some(layer)
+    }
+
+    /// Ends a swipe the engine decided as dismiss: the registration stops
+    /// declaring (the exit reconciliation finishes the spring) and the app
+    /// hears why.
+    fn finalize_swipe_dismiss(&self, reg: &PresentationRegistration) {
+        reg.visible.set(false);
+        if let Some(on_dismiss) = &reg.on_dismiss {
+            on_dismiss(UserDismissReason::Swiped);
+        }
+        tracing::debug!("presentation dismissed by swipe");
     }
 
     /// Resolves a tooltip registration into an overlay layer.
@@ -736,6 +837,7 @@ impl StandardResolver {
                 let allowed = match reason {
                     UserDismissReason::ClickedOutside => reg.dismiss_on_backdrop,
                     UserDismissReason::PressedEscape => reg.dismiss_on_escape,
+                    UserDismissReason::Swiped => reg.dismiss_on_swipe,
                     UserDismissReason::Programmatic => false,
                 };
                 if !allowed {
@@ -751,7 +853,8 @@ impl StandardResolver {
                 let allowed = match reason {
                     UserDismissReason::ClickedOutside => reg.dismiss_on_outside,
                     UserDismissReason::PressedEscape => reg.dismiss_on_escape,
-                    UserDismissReason::Programmatic => false,
+                    // A popover has no swipe affordance.
+                    UserDismissReason::Swiped | UserDismissReason::Programmatic => false,
                 };
                 if !allowed {
                     return false;
@@ -840,7 +943,7 @@ impl OverlayResolver for StandardResolver {
 
             let layer = match registration {
                 OverlayRegistration::Presentation(reg) => {
-                    self.resolve_presentation(key, reg, &mut measurer, viewport)
+                    self.resolve_presentation(tree, key, reg, &mut measurer, viewport)
                 }
                 OverlayRegistration::Tooltip(reg) => self.resolve_tooltip(
                     key,
@@ -903,7 +1006,7 @@ impl OverlayResolver for StandardResolver {
 
                 let layer = match registration {
                     OverlayRegistration::Presentation(reg) => {
-                        self.resolve_presentation(key, reg, &mut measurer, viewport)
+                        self.resolve_presentation(tree, key, reg, &mut measurer, viewport)
                     }
                     OverlayRegistration::Tooltip(reg) => self.resolve_tooltip(
                         key,
@@ -1122,6 +1225,62 @@ impl OverlayResolver for StandardResolver {
         }
         earliest
     }
+}
+
+/// The dismiss axis for a swipeable presentation, with the drag sign that
+/// moves the surface toward its exit edge (`+1` = positive along the axis).
+/// `None` for styles with no natural drag axis (modal, fullscreen).
+fn swipe_dismiss_axis(presentation: &Presentation) -> Option<(PanAxis, f32)> {
+    match presentation {
+        Presentation::Sheet { .. } => Some((PanAxis::Vertical, 1.0)),
+        Presentation::Drawer { edge, .. } => Some(match edge.resolve() {
+            Edge::Left => (PanAxis::Horizontal, -1.0),
+            Edge::Right => (PanAxis::Horizontal, 1.0),
+            Edge::Top => (PanAxis::Vertical, -1.0),
+            Edge::Bottom => (PanAxis::Vertical, 1.0),
+        }),
+        Presentation::Modal { .. } | Presentation::Fullscreen => None,
+    }
+}
+
+/// Attaches the swipe-to-dismiss pan to a presentation surface.
+///
+/// The handler writes raw pixel translation/velocity along the axis into the
+/// registration's drag signals; the resolver converts to progress-units where
+/// the surface extent is known. Cross-axis movement never arms (the engine
+/// recognizer rejects it), so a horizontal carousel inside a sheet keeps
+/// working.
+fn attach_dismiss_pan(surface: View, axis: PanAxis, reg: &PresentationRegistration) -> View {
+    let drag = reg.drag.clone();
+    let release = reg.drag_release.clone();
+    surface.on_pan(PanGesture::new(axis), move |phase| match phase {
+        PanPhase::Begin { .. } => EventResult::Consume,
+        PanPhase::Update {
+            translation_x,
+            translation_y,
+        } => {
+            drag.set(Some(match axis {
+                PanAxis::Horizontal => translation_x,
+                PanAxis::Vertical => translation_y,
+            }));
+            EventResult::Consume
+        }
+        PanPhase::End {
+            velocity_x,
+            velocity_y,
+            ..
+        } => {
+            release.set(Some(match axis {
+                PanAxis::Horizontal => velocity_x,
+                PanAxis::Vertical => velocity_y,
+            }));
+            EventResult::Release
+        }
+        PanPhase::Cancel => {
+            release.set(Some(0.0));
+            EventResult::Release
+        }
+    })
 }
 
 /// Converts a lumina-ui [`ModalBackdrop`] into the engine's [`Backdrop`].
@@ -1363,6 +1522,9 @@ mod tests {
             dismiss_on_backdrop: presentation.default_dismiss_on_backdrop(),
             dismiss_on_escape: presentation.default_dismiss_on_escape(),
             trap_focus: true,
+            dismiss_on_swipe: presentation.default_dismiss_on_swipe(),
+            drag: lumina::Signal::new(None),
+            drag_release: lumina::Signal::new(None),
             presentation,
             on_dismiss: None,
         }
@@ -1371,9 +1533,10 @@ mod tests {
     fn layer_for(presentation: Presentation) -> Option<OverlayLayer> {
         let resolver = StandardResolver::new();
         let reg = presentation_reg(presentation, true);
+        let main = ViewTree::new(View::new()).unwrap();
         let mut m = MockMeasurer;
         let mut measurer: &mut dyn TextMeasurer = &mut m;
-        resolver.resolve_presentation("p", &reg, &mut measurer, (800.0, 600.0))
+        resolver.resolve_presentation(&main, "p", &reg, &mut measurer, (800.0, 600.0))
     }
 
     fn layer_offset(layer: &OverlayLayer) -> (f32, f32) {
@@ -1392,7 +1555,13 @@ mod tests {
         let mut measurer: &mut dyn TextMeasurer = &mut m;
         assert!(
             resolver
-                .resolve_presentation("p", &reg, &mut measurer, (800.0, 600.0))
+                .resolve_presentation(
+                    &ViewTree::new(View::new()).unwrap(),
+                    "p",
+                    &reg,
+                    &mut measurer,
+                    (800.0, 600.0),
+                )
                 .is_none()
         );
     }
@@ -1534,6 +1703,9 @@ mod tests {
             backdrop: presentation.default_backdrop(),
             dismiss_on_backdrop: presentation.default_dismiss_on_backdrop(),
             dismiss_on_escape: presentation.default_dismiss_on_escape(),
+            dismiss_on_swipe: presentation.default_dismiss_on_swipe(),
+            drag: lumina::Signal::new(None),
+            drag_release: lumina::Signal::new(None),
             trap_focus: true,
             presentation,
             on_dismiss: None,
@@ -1960,6 +2132,9 @@ mod tests {
                 backdrop: ModalBackdrop::None,
                 dismiss_on_backdrop: true,
                 dismiss_on_escape,
+                dismiss_on_swipe: false,
+                drag: Signal::new(None),
+                drag_release: Signal::new(None),
                 trap_focus: true,
                 on_dismiss,
             })
@@ -2187,6 +2362,9 @@ mod tests {
                 backdrop: ModalBackdrop::None,
                 dismiss_on_backdrop: true,
                 dismiss_on_escape: true,
+                dismiss_on_swipe: false,
+                drag: Signal::new(None),
+                drag_release: Signal::new(None),
                 trap_focus: true,
                 presentation: Presentation::modal(),
                 on_dismiss: None,
@@ -2418,6 +2596,201 @@ mod tests {
                 layers[1].hit_test_content,
                 "the top layer is the toast stack"
             );
+        }
+    }
+
+    mod swipe_dismiss {
+        use super::*;
+        use lumina::Signal;
+        use std::cell::RefCell;
+
+        /// A sheet registration with captured dismiss reasons and cloned drag
+        /// signal handles: `(reg, drag, release, visible, dismissed)`.
+        #[allow(clippy::type_complexity)]
+        fn swipe_sheet() -> (
+            PresentationRegistration,
+            Signal<Option<f32>>,
+            Signal<Option<f32>>,
+            Signal<bool>,
+            Rc<RefCell<Vec<UserDismissReason>>>,
+        ) {
+            let dismissed = Rc::new(RefCell::new(Vec::new()));
+            let sink = dismissed.clone();
+            let mut reg = presentation_reg(Presentation::sheet(), true);
+            reg.on_dismiss = Some(Rc::new(move |reason| sink.borrow_mut().push(reason)));
+            let drag = reg.drag.clone();
+            let release = reg.drag_release.clone();
+            let visible = reg.visible.clone();
+            (reg, drag, release, visible, dismissed)
+        }
+
+        /// Main tree with a keyed sheet carrier and an installed resolver.
+        fn tree_with_sheet(reg: PresentationRegistration) -> ViewTree {
+            let root = View::new()
+                .key("sheet")
+                .user_data(OverlayRegistration::Presentation(reg));
+            let mut tree = ViewTree::new(root).unwrap();
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            tree
+        }
+
+        fn layout(tree: &mut ViewTree) {
+            let mut m = MockMeasurer;
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+        }
+
+        fn settle(tree: &mut ViewTree) {
+            for _ in 0..600 {
+                layout(tree);
+                if !tree.update_overlay_animations(0.016) {
+                    return;
+                }
+            }
+            panic!("overlay animations must settle");
+        }
+
+        /// The full loop: drag pins the sheet to the finger, a decisive
+        /// downward fling dismisses, the resolver observes the engine's
+        /// decision, flips `visible`, and reports `Swiped`.
+        #[test]
+        fn sheet_fling_dismisses_and_reports_swiped() {
+            let (reg, drag, release, visible, dismissed) = swipe_sheet();
+            let mut tree = tree_with_sheet(reg);
+            settle(&mut tree);
+            assert!(tree.overlay("sheet").unwrap().animation_progress > 0.99);
+
+            // Drag 200 px down: the medium detent on a 600-high viewport is a
+            // 300 px sheet, so the finger pins progress at 1 − 200/300.
+            drag.set(Some(200.0));
+            layout(&mut tree);
+            tree.update_overlay_animations(0.016);
+            let pinned = tree.overlay("sheet").unwrap().animation_progress;
+            assert!(
+                (pinned - (1.0 - 200.0 / 300.0)).abs() < 1e-3,
+                "pinned {pinned}"
+            );
+
+            // Release with a hard downward fling: 900 px/s over a 300 px sheet
+            // is −3 progress-units/sec — decisive toward dismiss.
+            release.set(Some(900.0));
+            layout(&mut tree);
+            assert_eq!(drag.get(), None, "signals clear once the release maps");
+            assert_eq!(release.get(), None);
+            tree.update_overlay_animations(0.016);
+            assert!(
+                tree.overlay("sheet").unwrap().is_closing,
+                "the engine decided dismiss"
+            );
+            assert!(visible.get(), "not yet observed");
+
+            // The next resolve observes the decision.
+            layout(&mut tree);
+            assert!(
+                !visible.get(),
+                "swipe dismissal flips the visibility signal"
+            );
+            assert_eq!(*dismissed.borrow(), vec![UserDismissReason::Swiped]);
+
+            // The exit spring finishes and the overlay is removed.
+            settle(&mut tree);
+            assert!(tree.overlay("sheet").is_none());
+        }
+
+        #[test]
+        fn short_drag_release_springs_back_open() {
+            let (reg, drag, release, visible, dismissed) = swipe_sheet();
+            let mut tree = tree_with_sheet(reg);
+            settle(&mut tree);
+
+            drag.set(Some(60.0)); // progress 0.8 — above the dismiss threshold
+            layout(&mut tree);
+            tree.update_overlay_animations(0.016);
+
+            release.set(Some(0.0)); // no fling: position decides — reopen
+            layout(&mut tree);
+            tree.update_overlay_animations(0.016);
+            assert!(!tree.overlay("sheet").unwrap().is_closing);
+
+            settle(&mut tree);
+            let overlay = tree.overlay("sheet").expect("cancel keeps the sheet");
+            assert!((overlay.animation_progress - 1.0).abs() < 1e-2);
+            assert!(visible.get(), "a cancelled swipe never flips visibility");
+            assert!(dismissed.borrow().is_empty(), "no dismiss report on cancel");
+
+            // The decision bookkeeping cleared: a second gesture works.
+            drag.set(Some(250.0));
+            layout(&mut tree);
+            tree.update_overlay_animations(0.016);
+            release.set(Some(0.0)); // low position — dismiss
+            layout(&mut tree);
+            tree.update_overlay_animations(0.016);
+            layout(&mut tree);
+            assert!(!visible.get(), "the second gesture dismisses");
+            assert_eq!(*dismissed.borrow(), vec![UserDismissReason::Swiped]);
+        }
+
+        #[test]
+        fn dismiss_on_swipe_false_ignores_drag_signals() {
+            let (mut reg, drag, release, visible, dismissed) = swipe_sheet();
+            reg.dismiss_on_swipe = false;
+            let mut tree = tree_with_sheet(reg);
+            settle(&mut tree);
+
+            drag.set(Some(250.0));
+            layout(&mut tree);
+            tree.update_overlay_animations(0.016);
+            assert!(
+                (tree.overlay("sheet").unwrap().animation_progress - 1.0).abs() < 1e-2,
+                "a disabled swipe never pins progress"
+            );
+
+            release.set(Some(900.0));
+            layout(&mut tree);
+            tree.update_overlay_animations(0.016);
+            layout(&mut tree);
+            assert!(visible.get());
+            assert!(dismissed.borrow().is_empty());
+        }
+
+        #[test]
+        fn left_drawer_dismisses_leftward() {
+            // A left drawer's exit edge is the left: negative-x drag lowers
+            // progress.
+            let mut reg = presentation_reg(
+                Presentation::Drawer {
+                    edge: DrawerEdge::Leading,
+                    size: 260.0,
+                },
+                true,
+            );
+            reg.dismiss_on_swipe = true;
+            let drag = reg.drag.clone();
+            let root = View::new()
+                .key("drawer")
+                .user_data(OverlayRegistration::Presentation(reg));
+            let mut tree = ViewTree::new(root).unwrap();
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            settle(&mut tree);
+
+            drag.set(Some(-130.0)); // half the 260 px drawer leftward
+            layout(&mut tree);
+            tree.update_overlay_animations(0.016);
+            let pinned = tree.overlay("drawer").unwrap().animation_progress;
+            assert!((pinned - 0.5).abs() < 1e-3, "pinned {pinned}");
+        }
+
+        #[test]
+        fn swiped_reason_honors_the_dismiss_on_swipe_flag() {
+            let (mut reg, _drag, _release, visible, dismissed) = swipe_sheet();
+            reg.dismiss_on_swipe = false;
+            let wrapped = OverlayRegistration::Presentation(reg);
+            assert!(!StandardResolver::dismiss_registration(
+                "k",
+                &wrapped,
+                UserDismissReason::Swiped
+            ));
+            assert!(visible.get());
+            assert!(dismissed.borrow().is_empty());
         }
     }
 
