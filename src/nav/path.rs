@@ -184,6 +184,11 @@ pub struct NavPath<R> {
     /// Recorded on a navigating build (or at gesture Begin) and observed
     /// across rebuilds until it settles. See [`Pending`].
     pending: Rc<RefCell<Option<Pending<R>>>>,
+    /// Bumped when the pending slot changes without any other observable
+    /// signal changing — a gesture Begin deliberately mutates no entries, yet
+    /// its registration only reaches the resolver through a rebuild. Builds
+    /// subscribe via [`track_pending`](Self::track_pending).
+    pending_rev: Signal<u64>,
     /// Monotonic id source for [`PendingTransition::id`], independent of entry
     /// ids so a transition id never collides with an entry id.
     next_txn_id: Rc<Cell<u64>>,
@@ -198,6 +203,7 @@ impl<R> Clone for NavPath<R> {
             guard: self.guard.clone(),
             committed: self.committed.clone(),
             pending: self.pending.clone(),
+            pending_rev: self.pending_rev.clone(),
             next_txn_id: self.next_txn_id.clone(),
         }
     }
@@ -249,6 +255,7 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
             guard: Rc::new(RefCell::new(PopGuard::default())),
             committed: Rc::new(RefCell::new(None)),
             pending: Rc::new(RefCell::new(None)),
+            pending_rev: Signal::new(0),
             next_txn_id: Rc::new(Cell::new(0)),
         }
     }
@@ -589,7 +596,18 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
             outcome: Signal::new(None),
         };
         *self.pending.borrow_mut() = Some(Pending::Interactive(pop.clone()));
+        // The one write that must reach the reactive system: nothing else
+        // observable changes at Begin, and without a rebuild the registration
+        // never enters the tree for the resolver to discover.
+        self.pending_rev.update(|r| *r = r.wrapping_add(1));
         Some(pop)
+    }
+
+    /// Subscribes the calling reactive context to pending-slot shape changes.
+    /// Called by every `NavigationStack` build so a gesture Begin — which
+    /// mutates no entries — still re-runs it.
+    pub(crate) fn track_pending(&self) {
+        let _ = self.pending_rev.get();
     }
 
     /// Commits a completed interactive pop: pops the stack through the guard

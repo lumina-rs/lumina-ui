@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Navigation Demo — lumina-ui</title>
+    <!-- Debug harness only: on-device console + raw pointer-event tap, so a
+         phone can report whether gestures reach the page and whether the
+         browser cancels them mid-stream. Remove for any real deployment. -->
+    <script src="https://cdn.jsdelivr.net/npm/eruda"></script>
+    <script>
+      eruda.init();
+      let moves = 0;
+      const log = (e) =>
+        console.log(
+          `${e.type} ${e.pointerType} (${Math.round(e.clientX)},${Math.round(
+            e.clientY
+          )}) defaultPrevented=${e.defaultPrevented}`
+        );
+      addEventListener("pointerdown", log, true);
+      addEventListener(
+        "pointermove",
+        (e) => {
+          moves += 1;
+          if (moves % 10 === 1) log(e);
+        },
+        true
+      );
+      addEventListener("pointerup", log, true);
+      addEventListener("pointercancel", log, true);
+      addEventListener("touchstart", (e) => console.log("touchstart"), true);
+      addEventListener("touchcancel", (e) => console.log("TOUCHCANCEL"), true);
+    </script>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #141414;
+        /* The app owns every drag: no pull-to-refresh (it would fight the
+           sheet's downward drag) and no browser overscroll-history swipe. */
+        overscroll-behavior: none;
+      }
+      canvas {
+        display: block;
+        outline: none;
+        touch-action: none;
+      }
+      #webgpu-warning {
+        color: #ddd;
+        font: 15px/1.5 system-ui, sans-serif;
+        max-width: 34em;
+        margin: 20vh auto 0;
+        padding: 0 1.5em;
+      }
+    </style>
+    <script>
+      // wgpu drives the canvas through WebGPU, which browsers expose only in
+      // SECURE contexts. A plain-HTTP LAN address (http://192.168.x.x) is
+      // insecure: getContext("webgpu") still returns a context object, but
+      // the global GPUCanvasContext interface is absent, so wgpu's instanceof
+      // cast panics. localhost is always a secure context — reach the dev
+      // machine as localhost from a phone via `adb reverse`.
+      addEventListener("DOMContentLoaded", () => {
+        const warn = (text) => {
+          const msg = document.createElement("div");
+          msg.id = "webgpu-warning";
+          msg.textContent = text;
+          document.body.appendChild(msg);
+        };
+        if (!window.isSecureContext) {
+          warn(
+            "WebGPU needs a secure context, and this page was opened over " +
+              "plain HTTP on a LAN address. On a USB-connected phone run " +
+              "`adb reverse tcp:8765 tcp:8765` and open " +
+              "http://localhost:8765 instead."
+          );
+        } else if (!navigator.gpu) {
+          warn(
+            "This demo needs WebGPU, which this browser doesn't provide — " +
+              "please open it in a recent Chrome (Android 12+ / desktop)."
+          );
+        }
+      });
+    </script>
+  </head>
+  <body></body>
+</html>

@@ -178,6 +178,7 @@ pub struct NavigationStack<R> {
     screen_label: Option<Rc<dyn Fn(&R) -> String>>,
     block_pop: Option<Signal<bool>>,
     on_pop_blocked: Option<Rc<dyn Fn(PopAttempt)>>,
+    back_swipe_edge_width: f32,
 }
 
 impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
@@ -193,7 +194,19 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             screen_label: None,
             block_pop: None,
             on_pop_blocked: None,
+            back_swipe_edge_width: lumina::DEFAULT_PAN_EDGE_WIDTH,
         }
+    }
+
+    /// Sets how far from the leading edge (in logical pixels) the interactive
+    /// back-swipe arms (default [`lumina::DEFAULT_PAN_EDGE_WIDTH`], 20 px —
+    /// the iOS strip). Widen it on targets where the OS or browser owns the
+    /// outermost edge: Android gesture navigation and mobile-browser history
+    /// swipes both claim roughly the outer 20–30 px, so a web-deployed app
+    /// needs its strip to start inside that. `0.0` disables the gesture.
+    pub fn back_swipe_edge_width(mut self, width: f32) -> Self {
+        self.back_swipe_edge_width = width.max(0.0);
+        self
     }
 
     /// Sets the screen builder: maps the top route + its [`EntryScope`] to a
@@ -278,6 +291,11 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             return empty_screen();
         };
 
+        // Subscribe to pending-slot changes: a gesture Begin mutates nothing
+        // else observable, yet its registration only reaches the resolver
+        // through this build re-running.
+        self.path.track_pending();
+
         // Resolve a settled interactive pop BEFORE reading the top: a
         // completed gesture pops the stack now — the animation already
         // happened, so the ensuing commit is *silent* (lifecycle and focus
@@ -361,6 +379,7 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
         let destination = destination.clone();
         let label = label.to_string();
         let path = self.path.clone();
+        let edge_width = self.back_swipe_edge_width;
         component(entry_key(entry.id), move || {
             // A platform back request pops this stack — through the guard
             // (system_back), never a raw pop, so block_pop / on_pop_blocked
@@ -415,11 +434,15 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             let mut screen = destination(&route, &scope)
                 .role(Role::Navigation)
                 .focusable(true)
-                .user_data(back)
-                .on_pan(
-                    PanGesture::new(PanAxis::Horizontal).from_edge(PanEdge::Leading),
+                .user_data(back);
+            if edge_width > 0.0 {
+                screen = screen.on_pan(
+                    PanGesture::new(PanAxis::Horizontal)
+                        .from_edge(PanEdge::Leading)
+                        .edge_width(edge_width),
                     pan,
                 );
+            }
             if !label.is_empty() {
                 screen = screen.label(label.clone());
             }
@@ -1050,6 +1073,104 @@ mod tests {
         assert!(reg.interactive.is_some());
         assert!(!reg.is_finalized());
         assert!(matches!(reg.direction, NavDirection::Pop));
+    }
+
+    #[test]
+    fn gesture_begin_reruns_a_reactive_build() {
+        crate::set_reduce_motion(false);
+        let nav = NavPath::new(Route::Home);
+        nav.push(Route::Detail(1));
+
+        // The app runner's rebuild IS a reactive effect over build(). The
+        // original bug: gesture Begin mutated only a RefCell, so this effect
+        // never re-ran and the interactive registration never reached the
+        // resolver — the gesture was inert in any real app, while tests that
+        // called build() by hand stayed green.
+        let builds = Rc::new(RefCell::new(0));
+        let _effect = {
+            let nav = nav.clone();
+            let builds = builds.clone();
+            lumina::effect(move || {
+                *builds.borrow_mut() += 1;
+                let _ = NavigationStack::new(&nav)
+                    .destination(|r, _| View::new().text(title(r)))
+                    .build();
+            })
+        };
+        let after_initial = *builds.borrow();
+        assert!(after_initial >= 1, "effect ran the initial build");
+
+        nav.begin_interactive_pop().expect("armed");
+        assert!(
+            *builds.borrow() > after_initial,
+            "gesture Begin must re-run the build so the registration reaches the resolver"
+        );
+    }
+
+    #[test]
+    fn fast_touch_swipe_from_edge_begins_interactive_pop() {
+        use lumina::ViewTree;
+        use winit::event::TouchPhase;
+
+        crate::set_reduce_motion(false);
+        let nav = NavPath::new(Route::Home);
+        nav.push(Route::Detail(1));
+        let view = NavigationStack::new(&nav)
+            // Full-viewport screens, as the app runner's root-fill produces.
+            .destination(|r, _| {
+                View::new()
+                    .style(lumina::Style::new().width(400.0).height(600.0))
+                    .text(title(r))
+            })
+            .back_swipe_edge_width(80.0)
+            .build();
+
+        let mut tree = ViewTree::new(view).unwrap();
+        tree.compute_layout(400.0, 600.0).unwrap();
+        let mut state = lumina::InteractionContext::new();
+
+        // A natural phone swipe: the first move already jumps past the 8 px
+        // touch slop, exercising the touch state machine's drag arbitration,
+        // not just the below-slop pointer path.
+        tree.handle_touch(&mut state, 1, TouchPhase::Started, 30.0, 200.0);
+        assert!(
+            nav.interactive_pop().is_none(),
+            "no pop before the threshold"
+        );
+        tree.handle_touch(&mut state, 1, TouchPhase::Moved, 42.0, 202.0);
+        assert!(
+            nav.interactive_pop().is_some(),
+            "a fast edge swipe must begin the interactive pop"
+        );
+
+        tree.handle_touch(&mut state, 1, TouchPhase::Moved, 80.0, 205.0);
+        let pop = nav.interactive_pop().unwrap();
+        assert_eq!(
+            pop.translation.get(),
+            50.0,
+            "translation follows the finger"
+        );
+
+        tree.handle_touch(&mut state, 1, TouchPhase::Ended, 160.0, 205.0);
+        let pop = nav.interactive_pop().unwrap();
+        assert!(pop.released.get().is_some(), "lift releases the gesture");
+    }
+
+    #[test]
+    fn back_swipe_edge_width_is_configurable_and_zero_disables() {
+        let nav = NavPath::new(Route::Home);
+        let stack = NavigationStack::new(&nav)
+            .destination(|r, _| View::new().text(title(r)))
+            .back_swipe_edge_width(80.0);
+        assert_eq!(stack.back_swipe_edge_width, 80.0);
+
+        let disabled = NavigationStack::new(&nav)
+            .destination(|r, _| View::new().text(title(r)))
+            .back_swipe_edge_width(-5.0);
+        assert_eq!(
+            disabled.back_swipe_edge_width, 0.0,
+            "negative clamps to disabled"
+        );
     }
 
     #[test]
