@@ -364,8 +364,7 @@ fn shape_select(shape: &Signal<LensShape>, open: &Signal<bool>) -> View {
     let selected_idx = Signal::new(Some(current_idx));
 
     let shape_write = shape.clone();
-    select(OPTIONS, &selected_idx)
-        .bind_open(open)
+    select(OPTIONS, &selected_idx, open)
         .on_change(move |idx, _label| {
             let new_shape = if idx == 1 {
                 LensShape::Ellipse
@@ -503,8 +502,7 @@ fn algorithm_select(cfg: &BackdropConfig, sig: &Signal<Material>, open: &Signal<
     let selected_idx = Signal::new(Some(current));
 
     let sig = sig.clone();
-    select(LABELS, &selected_idx)
-        .bind_open(open)
+    select(LABELS, &selected_idx, open)
         .on_change(move |idx, _label| {
             let algo = match idx {
                 1 => BlurAlgorithm::Gaussian,
@@ -618,8 +616,7 @@ fn displacement_shape_select(
     let selected_idx = Signal::new(Some(current_idx));
 
     let sig = sig.clone();
-    select(&shape_labels::ALL_LABELS, &selected_idx)
-        .bind_open(open)
+    select(&shape_labels::ALL_LABELS, &selected_idx, open)
         .on_change(move |idx, _label| {
             let new_shape = shape_labels::from_index(idx);
             update_backdrop(&sig, |c| c.displacement_shape = new_shape as u32);
@@ -884,8 +881,7 @@ fn lighting_mode_select(mode: u32, sig: &Signal<Material>, open: &Signal<bool>) 
     let selected_idx = Signal::new(Some(current));
 
     let sig = sig.clone();
-    select(LABELS, &selected_idx)
-        .bind_open(open)
+    select(LABELS, &selected_idx, open)
         .on_change(move |idx, _label| {
             let mode = lighting_mode_from_u32(idx as u32);
             let strength = read_quad(&sig).lighting_strength;
@@ -1011,8 +1007,7 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
             let selected_idx = Signal::new(Some(current));
             let effect_select = {
                 let sig = mat.clone();
-                select(LABELS, &selected_idx)
-                    .bind_open(&open)
+                select(LABELS, &selected_idx, &open)
                     .on_change(move |idx, _label| {
                         let effect = surface_effect_from_u32(idx as u32);
                         let intensity = read_quad(&sig).surface_effect_intensity;
@@ -1368,8 +1363,7 @@ fn adaptive_vibrancy_group(lens: &LensSpec, state: &WorkshopState) -> View {
             let selected_idx = Signal::new(Some(current));
             let blend_select = {
                 let sig = mat.clone();
-                select(BLEND_LABELS, &selected_idx)
-                    .bind_open(&blend_open)
+                select(BLEND_LABELS, &selected_idx, &blend_open)
                     .on_change(move |idx, _label| {
                         let mode = blend_mode_from_index(idx);
                         update_backdrop(&sig, |c| {

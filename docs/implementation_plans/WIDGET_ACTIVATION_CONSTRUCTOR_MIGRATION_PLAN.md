@@ -1,6 +1,14 @@
 # Widget Activation: Constructor Migration Plan
 
-**Status:** Design — no code yet.
+**Status:** Implemented in lumina-ui (branch `widget-constructor-migration`).
+lumina-builder fast-follow (step 4) pending.
+
+**Implementation note — `select_items`:** the plan scoped the `select` change to
+`select(...)`, but `select_items(...)` shares the same interactive Select and the
+same trap. Requiring `open` on only one of the two would leave the plan's central
+claim false ("the missing-activation condition is now reachable only through the
+`_static` constructor"), so `select_items` took the required `open` argument too.
+It has no first-party interactive callsites, so this added no callsite churn.
 
 **Depends on:** `INTERACTIVE_WIDGET_ACTIVATION_PLAN.md` (the activate-or-warn work,
 shipped `447527b`) and the "Activation under AI-authored callers" section of

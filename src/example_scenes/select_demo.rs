@@ -252,8 +252,8 @@ pub fn scene(
     let select_widget = select(
         &["Apple", "Banana", "Cherry", "Date", "Elderberry", "Fig"],
         selected,
+        open,
     )
-    .bind_open(open)
     .placeholder("Pick a fruit...")
     .theme(&demo)
     .build();

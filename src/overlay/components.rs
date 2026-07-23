@@ -593,7 +593,7 @@ impl From<Dropdown> for View {
 ///
 /// let popover = Popover::new(&open)
 ///     .trigger(swatch_view)
-///     .content(move || color_picker(color).bind(&hsv).build())
+///     .content(move || color_picker(&hsv).build())
 ///     .build();
 /// ```
 pub struct Popover {
