@@ -994,13 +994,13 @@ impl OverlayResolver for StandardResolver {
         text_measurer: &mut dyn TextMeasurer,
         viewport: (f32, f32),
     ) -> ScreenTransitionResolution {
-        // The first registration still in flight. A finalized one (`completed`
-        // already flipped) is about to be dropped by the next build, so ignore
-        // it and let the slot clear. Cloning detaches the borrow on `tree` so we
-        // can read `tree.screen_transition()` below.
+        // The first registration still in flight. A finalized one (settle
+        // already reported) is about to be dropped by the next build, so
+        // ignore it and let the slot clear. Cloning detaches the borrow on
+        // `tree` so we can read `tree.screen_transition()` below.
         let reg = tree
             .query_user_data::<NavTransitionRegistration>()
-            .find(|(_, _, reg, _)| !reg.completed.get())
+            .find(|(_, _, reg, _)| !reg.is_finalized())
             .map(|(_, _, reg, _)| reg.clone());
 
         let Some(reg) = reg else {
@@ -1010,14 +1010,46 @@ impl OverlayResolver for StandardResolver {
 
         if self.last_screen_transition.get() == Some(reg.id) {
             // We already began this transition on a prior frame.
-            match tree.screen_transition() {
-                Some(st) if !st.is_completed() => ScreenTransitionResolution::Keep,
-                _ => {
+            match (&reg.interactive, tree.screen_transition()) {
+                (None, Some(st)) if !st.is_completed() => ScreenTransitionResolution::Keep,
+                (None, _) => {
                     // Settled (or the slot vanished). The live tree already
                     // renders the destination, so dropping the snapshots is
                     // seamless. Flipping `completed` rebuilds the stack, which
                     // stops emitting the registration and clears the record.
                     reg.completed.set(true);
+                    self.last_screen_transition.set(None);
+                    ScreenTransitionResolution::Clear
+                }
+                (Some(drive), Some(st)) if st.is_settled() => {
+                    // The gesture's spring settled. Report which way: the
+                    // build commits the pop (true) or drops the record
+                    // (false), then stops emitting the registration.
+                    drive.outcome.set(Some(st.is_completed()));
+                    self.last_screen_transition.set(None);
+                    ScreenTransitionResolution::Clear
+                }
+                (Some(drive), Some(_)) => {
+                    // In flight: map the pixel-domain drag signals into
+                    // progress-units using the slide width (the viewport — v1
+                    // transitions are full-viewport). Release is idempotent in
+                    // the engine, so re-emitting it while the spring runs is
+                    // harmless.
+                    let slide_width = viewport.0.max(1.0);
+                    match drive.released.get() {
+                        Some(velocity) => {
+                            ScreenTransitionResolution::Release(velocity / slide_width)
+                        }
+                        None => ScreenTransitionResolution::Drive(
+                            (drive.translation.get() / slide_width).clamp(0.0, 1.0),
+                        ),
+                    }
+                }
+                (Some(drive), None) => {
+                    // The slot vanished under the gesture (a manual
+                    // begin/clear raced it). Nothing settled at complete —
+                    // report cancel so the stack stays put.
+                    drive.outcome.set(Some(false));
                     self.last_screen_transition.set(None);
                     ScreenTransitionResolution::Clear
                 }
@@ -1048,13 +1080,26 @@ impl OverlayResolver for StandardResolver {
             self.last_screen_transition.set(Some(reg.id));
             // `trailing_sign` defaults to +1.0 (LTR); RTL awaits the engine's
             // queryable layout direction (RTL_SUPPORT.md, Layer 4).
-            ScreenTransitionResolution::Begin(Box::new(ScreenTransition::new(
-                outgoing,
-                incoming,
-                reg.style.clone(),
-                reg.direction,
-                reg.transition,
-            )))
+            let transition = if reg.interactive.is_some() {
+                // Paused at progress 0 under the finger; Drive/Release own it
+                // from here.
+                ScreenTransition::new_interactive(
+                    outgoing,
+                    incoming,
+                    reg.style.clone(),
+                    reg.direction,
+                    reg.transition,
+                )
+            } else {
+                ScreenTransition::new(
+                    outgoing,
+                    incoming,
+                    reg.style.clone(),
+                    reg.direction,
+                    reg.transition,
+                )
+            };
+            ScreenTransitionResolution::Begin(Box::new(transition))
         }
     }
 
@@ -2372,6 +2417,171 @@ mod tests {
             assert!(
                 layers[1].hit_test_content,
                 "the top layer is the toast stack"
+            );
+        }
+    }
+
+    mod interactive_screen_transition {
+        use super::*;
+        use crate::nav::InteractiveDrive;
+        use lumina::Signal;
+        use lumina::layout::{NavDirection, ScreenTransitionResolution, ScreenTransitionStyle};
+
+        fn drive() -> InteractiveDrive {
+            InteractiveDrive {
+                translation: Signal::new(0.0),
+                released: Signal::new(None),
+                outcome: Signal::new(None),
+            }
+        }
+
+        fn interactive_reg(drive: &InteractiveDrive) -> NavTransitionRegistration {
+            NavTransitionRegistration {
+                id: 7,
+                incoming: Rc::new(View::new),
+                outgoing: Rc::new(View::new),
+                style: ScreenTransitionStyle::slide(),
+                direction: NavDirection::Pop,
+                transition: lumina::Transition::SNAPPY,
+                completed: Signal::new(false),
+                interactive: Some(drive.clone()),
+            }
+        }
+
+        /// The full resolver loop for a back-swipe: Begin installs a held
+        /// interactive transition, Drive maps drag pixels into progress-units,
+        /// Release maps the fling, and the settle reports the outcome.
+        #[test]
+        fn drives_releases_and_reports_outcome() {
+            let drive = drive();
+            let mut tree = ViewTree::new(View::new().user_data(interactive_reg(&drive))).unwrap();
+            let resolver = StandardResolver::new();
+            let mut m = MockMeasurer;
+            let viewport = (800.0, 600.0);
+
+            // Frame 1: Begin — installed paused at 0; ticking is inert.
+            let mut measurer: &mut dyn TextMeasurer = &mut m;
+            let res = OverlayResolver::resolve_screen_transition(
+                &resolver,
+                &tree,
+                &mut measurer,
+                viewport,
+            );
+            let ScreenTransitionResolution::Begin(st) = res else {
+                panic!("expected Begin, got {res:?}");
+            };
+            tree.begin_screen_transition(*st);
+            assert!(
+                !tree.update_screen_transition(0.016),
+                "held under the finger"
+            );
+            assert_eq!(tree.screen_transition().unwrap().progress, 0.0);
+
+            // Frame 2: Drive — 200 px over the 800 px slide width = 0.25.
+            drive.translation.set(200.0);
+            let mut measurer: &mut dyn TextMeasurer = &mut m;
+            let res = OverlayResolver::resolve_screen_transition(
+                &resolver,
+                &tree,
+                &mut measurer,
+                viewport,
+            );
+            let ScreenTransitionResolution::Drive(p) = res else {
+                panic!("expected Drive, got {res:?}");
+            };
+            assert!((p - 0.25).abs() < 1e-6);
+            tree.set_screen_transition_progress(p);
+            assert_eq!(tree.screen_transition().unwrap().progress, 0.25);
+
+            // Frame 3: Release — a decisive forward fling, two slide-widths/sec.
+            drive.released.set(Some(1600.0));
+            let mut measurer: &mut dyn TextMeasurer = &mut m;
+            let res = OverlayResolver::resolve_screen_transition(
+                &resolver,
+                &tree,
+                &mut measurer,
+                viewport,
+            );
+            let ScreenTransitionResolution::Release(v) = res else {
+                panic!("expected Release, got {res:?}");
+            };
+            assert!((v - 2.0).abs() < 1e-6);
+            tree.release_screen_transition(v);
+            for _ in 0..600 {
+                if !tree.update_screen_transition(0.016) {
+                    break;
+                }
+            }
+
+            // Frame 4: settled at complete — outcome reported, slot cleared.
+            let mut measurer: &mut dyn TextMeasurer = &mut m;
+            let res = OverlayResolver::resolve_screen_transition(
+                &resolver,
+                &tree,
+                &mut measurer,
+                viewport,
+            );
+            assert!(matches!(res, ScreenTransitionResolution::Clear));
+            assert_eq!(drive.outcome.get(), Some(true));
+        }
+
+        #[test]
+        fn cancelled_settle_reports_false() {
+            let drive = drive();
+            let mut tree = ViewTree::new(View::new().user_data(interactive_reg(&drive))).unwrap();
+            let resolver = StandardResolver::new();
+            let mut m = MockMeasurer;
+            let viewport = (800.0, 600.0);
+
+            let mut measurer: &mut dyn TextMeasurer = &mut m;
+            let res = OverlayResolver::resolve_screen_transition(
+                &resolver,
+                &tree,
+                &mut measurer,
+                viewport,
+            );
+            let ScreenTransitionResolution::Begin(st) = res else {
+                panic!("expected Begin, got {res:?}");
+            };
+            tree.begin_screen_transition(*st);
+
+            // A short drag released with no fling springs back and cancels.
+            tree.set_screen_transition_progress(0.2);
+            tree.release_screen_transition(0.0);
+            for _ in 0..600 {
+                if !tree.update_screen_transition(0.016) {
+                    break;
+                }
+            }
+
+            let mut measurer: &mut dyn TextMeasurer = &mut m;
+            let res = OverlayResolver::resolve_screen_transition(
+                &resolver,
+                &tree,
+                &mut measurer,
+                viewport,
+            );
+            assert!(matches!(res, ScreenTransitionResolution::Clear));
+            assert_eq!(drive.outcome.get(), Some(false));
+        }
+
+        #[test]
+        fn finalized_interactive_registration_is_ignored() {
+            let drive = drive();
+            drive.outcome.set(Some(false));
+            let tree = ViewTree::new(View::new().user_data(interactive_reg(&drive))).unwrap();
+            let resolver = StandardResolver::new();
+            let mut m = MockMeasurer;
+            let mut measurer: &mut dyn TextMeasurer = &mut m;
+            let res = OverlayResolver::resolve_screen_transition(
+                &resolver,
+                &tree,
+                &mut measurer,
+                (800.0, 600.0),
+            );
+            assert!(
+                matches!(res, ScreenTransitionResolution::Clear),
+                "a settled gesture's registration must not be re-begun"
             );
         }
     }

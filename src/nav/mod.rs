@@ -20,3 +20,7 @@ pub use stack::{NavTransition, NavTransitionSpec, NavigationStack};
 // Internal: discovered by the overlay resolver to drive screen transitions.
 #[cfg(feature = "overlays")]
 pub(crate) use stack::NavTransitionRegistration;
+// Production code only field-accesses the interactive payload through the
+// registration; naming the type is a test-only need.
+#[cfg(all(feature = "overlays", test))]
+pub(crate) use stack::InteractiveDrive;
