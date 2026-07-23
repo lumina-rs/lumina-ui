@@ -1265,7 +1265,14 @@ fn swipe_dismiss_axis(presentation: &Presentation) -> Option<(PanAxis, f32)> {
 /// the surface extent is known. Cross-axis movement never arms (the engine
 /// recognizer rejects it), so a horizontal carousel inside a sheet keeps
 /// working.
-fn attach_dismiss_pan(surface: View, axis: PanAxis, reg: &PresentationRegistration) -> View {
+fn attach_dismiss_pan(mut surface: View, axis: PanAxis, reg: &PresentationRegistration) -> View {
+    // Overlay trees are rebuilt every frame; the engine migrates an in-flight
+    // pan across `set_overlay` by KEY. An unkeyed surface would strand the
+    // gesture one frame after it arms. Respect an app-set key if present —
+    // migration works through it just the same.
+    if surface.get_key().is_none() {
+        surface = surface.key("__presentation-dismiss-surface");
+    }
     let drag = reg.drag.clone();
     let release = reg.drag_release.clone();
     surface.on_pan(PanGesture::new(axis), move |phase| match phase {
@@ -1281,10 +1288,17 @@ fn attach_dismiss_pan(surface: View, axis: PanAxis, reg: &PresentationRegistrati
             EventResult::Consume
         }
         PanPhase::End {
+            translation_x,
+            translation_y,
             velocity_x,
             velocity_y,
-            ..
         } => {
+            // The lift's translation is the finger's final position — it may
+            // land past the last Update, and the release decision uses it.
+            drag.set(Some(match axis {
+                PanAxis::Horizontal => translation_x,
+                PanAxis::Vertical => translation_y,
+            }));
             release.set(Some(match axis {
                 PanAxis::Horizontal => velocity_x,
                 PanAxis::Vertical => velocity_y,
@@ -2709,6 +2723,44 @@ mod tests {
             // The exit spring finishes and the overlay is removed.
             settle(&mut tree);
             assert!(tree.overlay("sheet").is_none());
+        }
+
+        /// The full device path: real touch events through the root tree,
+        /// with layout (and therefore a fresh overlay tree via `set_overlay`)
+        /// between every event, as the frame loop produces. Regression for
+        /// the armed pan being destroyed by the per-frame overlay rebuild.
+        #[test]
+        fn touch_drag_on_the_sheet_pins_and_dismisses() {
+            use winit::event::TouchPhase;
+
+            let (reg, _drag, _release, visible, dismissed) = swipe_sheet();
+            let mut tree = tree_with_sheet(reg);
+            settle(&mut tree);
+            let mut state = lumina::InteractionContext::new();
+
+            // 800×600 viewport, medium detent → a 300 px sheet at y = 300.
+            tree.handle_touch(&mut state, 1, TouchPhase::Started, 400.0, 350.0);
+            layout(&mut tree); // per-frame rebuild while the pan is pending
+            // Fast first move: past the 8 px touch slop in one event.
+            tree.handle_touch(&mut state, 1, TouchPhase::Moved, 400.0, 362.0);
+            layout(&mut tree);
+            tree.handle_touch(&mut state, 1, TouchPhase::Moved, 400.0, 470.0);
+            layout(&mut tree);
+            tree.update_overlay_animations(0.016);
+            let pinned = tree.overlay("sheet").unwrap().animation_progress;
+            assert!(
+                (pinned - (1.0 - 120.0 / 300.0)).abs() < 1e-3,
+                "sheet pinned to the finger through per-frame rebuilds, got {pinned}"
+            );
+
+            // Lift below the halfway progress (all velocity samples are
+            // microseconds apart → zero-velocity window → position decides).
+            tree.handle_touch(&mut state, 1, TouchPhase::Ended, 400.0, 520.0);
+            layout(&mut tree); // maps the release into the engine
+            tree.update_overlay_animations(0.016); // engine decides: dismiss
+            layout(&mut tree); // resolver observes the verdict
+            assert!(!visible.get(), "touch swipe dismisses the sheet");
+            assert_eq!(*dismissed.borrow(), vec![UserDismissReason::Swiped]);
         }
 
         #[test]
