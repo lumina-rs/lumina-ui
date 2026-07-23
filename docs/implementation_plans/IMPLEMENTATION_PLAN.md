@@ -611,20 +611,33 @@ lumina-ui integration: **✅ Complete**
 - [x] Golden image tests: 2 (badge variants, chip states)
 - [x] Unit tests: 6
 
-### Phase 5.4: Shared Element Transitions
+### Phase 5.4: Shared Element Transitions ✅
+**Status**: Complete
 **Goal**: Hero animations that morph a widget between two states or positions.
 
-Lumina prerequisites:
-- [ ] Element identity tracking across `ViewTree::set_root()` rebuilds (match by key)
-- [ ] `View::transition_id(str)` — marks a view for shared-element matching
-- [ ] Snapshot captured before rebuild: bounds, style, content hash
-- [ ] Interpolation engine: lerp position, size, corner radius, opacity, background between old and new state
-- [ ] Transition runs as a temporary overlay during the animation window
+Lumina prerequisites (shipped in lumina, `SHARED_ELEMENT_TRANSITION_PLAN.md`):
+- [x] Element identity tracking across `ViewTree::set_root()` rebuilds (match by key)
+- [x] `View::transition_id(str)` — marks a view for shared-element matching
+- [x] Snapshot captured before rebuild: bounds, style, frozen content fragment
+- [x] Interpolation engine: lerp position, size, corner radius, opacity, background between old and new state
+- [x] Transition renders in a dedicated z-band (`[900, 1000)`) for the animation window
 
-lumina-ui integration:
-- [ ] `SharedTransition` builder — `.duration(f32)`, `.curve(TransitionCurve)`, `.on_complete(fn)`
-- [ ] Route-level API: `transition_group(old_view, new_view)` triggers matching
-- [ ] Demo: `examples/shared_transition_demo.rs` — card expanding into detail view
+lumina-ui integration (`src/shared_transition.rs`):
+- [x] `SharedTransition` builder — `.duration(f32)`, `.curve(Transition)`, `.on_complete(fn)`.
+  `curve` takes lumina's `Transition` presets directly (the vocabulary every other
+  lumina-ui animation API already uses) rather than a parallel `TransitionCurve` enum;
+  `.duration` remaps the curve's speed (response = duration / 3) keeping its damping.
+  `.transition()` exposes the mapped engine spring for direct-`ViewTree` consumers.
+- [x] Route-level API: `transition_group(transition, swap)` — arms matching, then runs
+  the state change that triggers the rebuild (in the reactive model the runner owns
+  `set_root`, so the API wraps the *swap*, not the two views). `NavigationStack`
+  routes need nothing: `begin_screen_transition` auto-matches tagged views.
+- [x] App-runner wiring: arm before `set_root`, `update_shared_transition(dt)` tick,
+  post-layout completed→`on_complete`→clear handshake (screen-synced slots left to
+  `clear_screen_transition`)
+- [x] Demo: `examples/shared_transition_demo.rs` — card expanding into detail view
+- [x] Golden image tests: 2 (`shared_transition_midflight`, `shared_transition_settled`)
+- [x] Unit tests: 10 (builder mapping, ambient arm, lifecycle handshake, superseding)
 
 ### Phase 5.5: Keyboard Shortcut Display ✅
 **Status**: Complete
