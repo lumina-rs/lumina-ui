@@ -325,7 +325,7 @@ impl Toast {
             colors,
             message: toast.message.clone(),
             variant: toast.variant,
-            icon: toast.icon.clone(),
+            icon: toast.icon,
             widget_icons: toast.widget_icons,
             action_label: toast.action_label.clone(),
             on_action,
@@ -465,7 +465,7 @@ impl Toast {
             }
 
             let dismiss_source = if let Some(icons) = spec.widget_icons {
-                IconSource::Texture(icons.close)
+                icons.close
             } else {
                 IconSource::glyph('\u{2715}') // ✕ fallback
             };

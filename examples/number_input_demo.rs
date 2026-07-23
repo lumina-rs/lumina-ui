@@ -6,9 +6,6 @@
 //! cargo run --example number_input_demo
 //! ```
 
-use std::cell::Cell;
-use std::rc::Rc;
-
 use lumina::{AlignItems, ColorScheme, Key, Modifier, Shortcut, Signal};
 use lumina_ui::layout::{hstack, label, vstack};
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
@@ -21,21 +18,9 @@ fn main() {
     let quantity = NumberInputState::new(1.0);
     let percentage = NumberInputState::new(50.0);
 
-    let widget_icons: Rc<Cell<Option<WidgetIcons>>> = Rc::new(Cell::new(None));
-
     lumina_ui::app("Number Input Demo")
         .size(480, 400)
         .min_size(320, 300)
-        .on_setup({
-            let icons = widget_icons.clone();
-            move |cx| {
-                #[cfg(feature = "svg")]
-                {
-                    icons.set(WidgetIcons::load(cx.renderer, 16));
-                }
-                let _ = cx;
-            }
-        })
         .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
             std::process::exit(0)
         })
@@ -48,11 +33,10 @@ fn main() {
             let temperature = temperature.clone();
             let quantity = quantity.clone();
             let percentage = percentage.clone();
-            let widget_icons = widget_icons.clone();
 
             move |_cx| {
                 let is_dark = dark_mode.get();
-                let icons = widget_icons.get();
+                let icons = WidgetIcons::current();
                 let theme: Box<dyn Theme> = if is_dark {
                     let mut t = ObsidianTheme::new();
                     if let Some(icons) = icons { t = t.with_widget_icons(icons); }

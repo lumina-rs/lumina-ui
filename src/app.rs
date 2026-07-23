@@ -1300,12 +1300,6 @@ impl RunnerState {
             });
         }
 
-        // Load SVG widget icons and make them ambient
-        #[cfg(feature = "svg")]
-        if let Some(icons) = crate::WidgetIcons::load(&mut renderer, 16) {
-            crate::WidgetIcons::set_current(icons);
-        }
-
         // Set up ambient timer for hover delays (menus, tooltips)
         crate::set_timer(renderer.interaction_state().timer_handle());
 
@@ -1862,6 +1856,11 @@ impl winit::application::ApplicationHandler for RunnerState {
                 if let Err(e) = renderer.layout_view_tree(tree, w, h) {
                     eprintln!("Layout error: {e}");
                 }
+
+                // SVG sources rasterize at their laid-out size, so this must
+                // run after layout and before quads are generated.
+                #[cfg(feature = "svg")]
+                renderer.resolve_svg_images(tree);
 
                 // Per-view presence (enter springs, exit ghosts, FLIP) ticks
                 // AFTER layout: reconciliation reads final bounds, and ghosts

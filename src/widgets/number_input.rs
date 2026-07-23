@@ -578,12 +578,12 @@ impl NumberInput {
         };
 
         let up_source = if let Some(icons) = widget_icons {
-            IconSource::Texture(icons.chevron_up)
+            icons.chevron_up
         } else {
             IconSource::glyph('\u{25B4}') // ▴ fallback
         };
         let down_source = if let Some(icons) = widget_icons {
-            IconSource::Texture(icons.chevron_down)
+            icons.chevron_down
         } else {
             IconSource::glyph('\u{25BE}') // ▾ fallback
         };

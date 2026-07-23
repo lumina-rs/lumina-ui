@@ -801,8 +801,8 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         // Chevron/expand toggle (SVG disclosure arrows when available, glyph fallback)
         let chevron = if has_children {
             let source = match widget_icons {
-                Some(icons) if is_expanded => IconSource::Texture(icons.disclosure_down),
-                Some(icons) => IconSource::Texture(icons.disclosure_right),
+                Some(icons) if is_expanded => icons.disclosure_down,
+                Some(icons) => icons.disclosure_right,
                 None if is_expanded => IconSource::glyph('\u{25BE}'), // ▾ fallback
                 None => IconSource::glyph('\u{25B8}'),                // ▸ fallback
             };
@@ -822,12 +822,12 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             widget_icons.map(|icons| {
                 if has_children {
                     if is_expanded {
-                        IconSource::Texture(icons.folder_open)
+                        icons.folder_open
                     } else {
-                        IconSource::Texture(icons.folder)
+                        icons.folder
                     }
                 } else {
-                    IconSource::Texture(icons.document)
+                    icons.document
                 }
             })
         };

@@ -1,7 +1,7 @@
 //! Icon widget for displaying vector icons, glyphs, and textures.
 //!
 //! Icons can come from three sources:
-//! - **SVG bytes**: Rasterized at the requested size via `resvg` (requires lumina `svg` feature)
+//! - **SVG bytes**: Rasterized at the laid-out display size (requires the `svg` feature)
 //! - **Glyphs**: Unicode characters from the current font
 //! - **Textures**: Pre-loaded GPU textures from [`TextureManager`](lumina::TextureManager)
 //!
@@ -64,7 +64,7 @@ use crate::theme::{Theme, ThemeContext};
 // =============================================================================
 
 /// Source for an icon's visual content.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub enum IconSource {
     /// A Unicode glyph character (e.g., '✕', '⚙', '★').
     ///
@@ -75,12 +75,15 @@ pub enum IconSource {
     /// A pre-loaded GPU texture from [`TextureManager`](lumina::TextureManager).
     ///
     /// Use this when you've already rasterized an SVG or loaded an image.
+    /// The texture blurs if displayed larger than it was rasterized —
+    /// prefer [`Svg`](Self::Svg) for resolution independence.
     Texture(TextureId),
 
-    /// Raw SVG bytes to be rasterized at display time.
+    /// Raw SVG bytes rasterized at the icon's laid-out size.
     ///
-    /// Requires the lumina `svg` feature. The SVG is rasterized once
-    /// and cached as a texture.
+    /// Requires the `svg` feature. The SVG rasterizes after layout at the
+    /// displayed size × DPI and is cached by content and size, so it is
+    /// crisp at any size. Without the feature it renders a placeholder.
     Svg(&'static [u8]),
 }
 
@@ -189,19 +192,16 @@ impl Icon {
             IconSource::Texture(texture_id) => View::new()
                 .image_template(texture_id)
                 .with_style(|s| s.width(self.size).height(self.size).background(color)),
-            IconSource::Svg(_svg_bytes) => {
-                // SVG icons require pre-rasterization via TextureManager::load_svg()
-                // before creating the View. This variant exists to allow the source
-                // enum to carry the data, but users should rasterize first and use
-                // IconSource::Texture instead.
-                //
-                // A future API will accept a &TextureManager to do this automatically.
-                View::new().with_style(|s| {
-                    s.width(self.size)
-                        .height(self.size)
-                        .background(color.with_alpha(0.2))
-                })
-            }
+            #[cfg(feature = "svg")]
+            IconSource::Svg(svg_bytes) => View::new()
+                .svg_image(white_filled(svg_bytes), true)
+                .with_style(|s| s.width(self.size).height(self.size).background(color)),
+            #[cfg(not(feature = "svg"))]
+            IconSource::Svg(_) => View::new().with_style(|s| {
+                s.width(self.size)
+                    .height(self.size)
+                    .background(color.with_alpha(0.2))
+            }),
         }
     }
 }
@@ -209,6 +209,18 @@ impl Icon {
 impl From<Icon> for View {
     fn from(icon: Icon) -> Self {
         icon.build()
+    }
+}
+
+/// Replaces `currentColor` with white so the rasterized alpha+white output
+/// works as a template stencil tinted by the view's background color.
+/// Same content always produces the same bytes, so the engine's content+size
+/// cache still deduplicates across builds.
+#[cfg(feature = "svg")]
+fn white_filled(svg: &[u8]) -> Vec<u8> {
+    match std::str::from_utf8(svg) {
+        Ok(s) => s.replace("currentColor", "#ffffff").into_bytes(),
+        Err(_) => svg.to_vec(),
     }
 }
 

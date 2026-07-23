@@ -120,11 +120,11 @@ impl From<ErrorState> for View {
     }
 }
 
-/// The default error icon: the loaded `error` texture, falling back to a
-/// glyph (⊗) when no icon set is registered (e.g. headless tests).
+/// The default error icon: the icon set's `error` SVG, falling back to a
+/// glyph (⊗) on builds without an icon set (no `svg` feature, no override).
 fn default_error_icon() -> IconSource {
     match WidgetIcons::current() {
-        Some(icons) => IconSource::Texture(icons.error),
+        Some(icons) => icons.error,
         None => IconSource::glyph('\u{2297}'),
     }
 }
@@ -149,8 +149,12 @@ mod tests {
     }
 
     #[test]
-    fn error_state_falls_back_to_glyph_without_icons() {
-        // No ambient WidgetIcons in a unit test → glyph fallback, no panic.
+    fn error_state_default_icon_matches_build_features() {
+        // svg builds always have the built-in set (no loading step); only
+        // no-svg builds fall back to the glyph.
+        #[cfg(feature = "svg")]
+        assert!(matches!(default_error_icon(), IconSource::Svg(_)));
+        #[cfg(not(feature = "svg"))]
         assert!(matches!(default_error_icon(), IconSource::Glyph(_)));
     }
 }

@@ -14,9 +14,6 @@
 //! cargo run --example tree_demo
 //! ```
 
-use std::cell::Cell;
-use std::rc::Rc;
-
 use lumina::{Key, Modifier, Shortcut, Signal};
 use lumina_ui::{ScrollController, WidgetIcons};
 
@@ -39,23 +36,12 @@ fn main() {
     let visible = lumina_ui::example_scenes::tree_demo::count_visible(&nodes, &expanded.get());
     let content_height = visible as f32 * item_height;
     let scroll = ScrollController::new(viewport_height, content_height);
-    let widget_icons: Rc<Cell<Option<WidgetIcons>>> = Rc::new(Cell::new(None));
 
     println!("Tree demo: {total} total nodes, {visible} initially visible");
 
     lumina_ui::app("Lumina UI - Virtualized Tree View")
         .size(700, 750)
         .min_size(400, 400)
-        .on_setup({
-            let icons = widget_icons.clone();
-            move |cx| {
-                #[cfg(feature = "svg")]
-                {
-                    icons.set(WidgetIcons::load(cx.renderer, 16));
-                }
-                let _ = cx;
-            }
-        })
         .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
@@ -92,7 +78,7 @@ fn main() {
                     &expanded,
                     &selected,
                     &scroll,
-                    widget_icons.get(),
+                    WidgetIcons::current(),
                 )
             }
         })

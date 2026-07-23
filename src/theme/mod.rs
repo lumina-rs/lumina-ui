@@ -314,12 +314,12 @@ impl ThemeContext {
     ///
     /// Once set, all widgets created on this thread automatically use this
     /// theme — no `.theme()` calls needed. Call this once at app startup
-    /// after loading icons and creating your theme.
+    /// after creating your theme.
     ///
     /// # Example
     ///
     /// ```ignore
-    /// let icons = WidgetIcons::load(&mut renderer, 16).unwrap();
+    /// let icons = WidgetIcons::builtin();
     /// let light = FrostedTheme::new().with_widget_icons(icons);
     /// let dark = ObsidianTheme::new().with_widget_icons(icons);
     /// ThemeContext::set_current(ThemeContext::new(light, dark));
@@ -3368,13 +3368,13 @@ pub trait Theme {
     /// Get icon button metrics (close, clear, disclosure glyphs).
     fn icon_button(&self) -> &IconButtonMetrics;
 
-    /// Pre-loaded widget icon textures (chevrons, checkmarks, close, etc.).
+    /// Widget chrome icons (chevrons, checkmarks, close, etc.).
     ///
-    /// Returns `None` when icons haven't been loaded yet (e.g. before the
-    /// renderer is available). Widgets fall back to Unicode glyphs in that case.
+    /// Returns `None` when no icon set has been installed on the theme —
+    /// widgets fall back to Unicode glyphs in that case.
     ///
-    /// Set via [`with_widget_icons()`](DefaultTheme::with_widget_icons) after
-    /// calling [`WidgetIcons::load()`](crate::WidgetIcons::load).
+    /// Set via [`with_widget_icons()`](DefaultTheme::with_widget_icons),
+    /// typically with [`WidgetIcons::builtin()`](crate::WidgetIcons::builtin).
     fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
         None
     }
@@ -3632,8 +3632,8 @@ pub struct DefaultTheme {
     pub type_scale: TypeScale,
     /// Animation personality.
     pub motion_profile: MotionProfile,
-    /// Pre-loaded widget icon textures. `None` until loaded via
-    /// [`WidgetIcons::load()`](crate::WidgetIcons::load).
+    /// Widget chrome icons. `None` until installed via
+    /// [`with_widget_icons()`](Self::with_widget_icons).
     pub widget_icons: Option<crate::icons::WidgetIcons>,
 }
 

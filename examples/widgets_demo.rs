@@ -16,9 +16,6 @@
 //! cargo run --example widgets_demo
 //! ```
 
-use std::cell::Cell;
-use std::rc::Rc;
-
 use lumina_ui::WidgetIcons;
 use lumina_ui::example_scenes::widgets_demo::WidgetsDemoState;
 
@@ -30,7 +27,6 @@ use lumina::{Key, Modifier, Shortcut};
 
 fn main() {
     let state = WidgetsDemoState::new();
-    let widget_icons: Rc<Cell<Option<WidgetIcons>>> = Rc::new(Cell::new(None));
 
     println!("Lumina UI \u{2014} Widgets Demo");
     println!("=============================");
@@ -48,16 +44,6 @@ fn main() {
     lumina_ui::app("Lumina UI \u{2014} Widgets Demo")
         .size(900, 700)
         .min_size(600, 400)
-        .on_setup({
-            let icons = widget_icons.clone();
-            move |cx| {
-                #[cfg(feature = "svg")]
-                {
-                    icons.set(WidgetIcons::load(cx.renderer, 16));
-                }
-                let _ = cx; // suppress unused warning when svg feature is off
-            }
-        })
         .shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
             std::process::exit(0)
         })
@@ -106,7 +92,7 @@ fn main() {
         })
         .build(move |_cx| {
             let theme_idx = state.theme_index.get();
-            let icons = widget_icons.get();
+            let icons = WidgetIcons::current();
             lumina_ui::example_scenes::widgets_demo::scene(&state, theme_idx, icons)
         })
         .run()

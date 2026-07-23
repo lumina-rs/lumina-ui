@@ -800,14 +800,8 @@ pub fn tree_with_actions() -> View {
     .trailing_actions(move |_data, _depth, selected| {
         let color = if selected { selected_text } else { icon_color };
         vec![
-            icon(IconSource::Texture(icons.eye))
-                .size(14.0)
-                .color(color)
-                .build(),
-            icon(IconSource::Texture(icons.lock))
-                .size(14.0)
-                .color(color)
-                .build(),
+            icon(icons.eye).size(14.0).color(color).build(),
+            icon(icons.lock).size(14.0).color(color).build(),
         ]
     })
     .expanded(expanded)
@@ -1032,7 +1026,7 @@ pub fn menu_bar_vertical_icons() -> View {
                     menu_item("Recent Files").into(),
                 ],
             )
-            .icon(IconSource::Texture(icons.folder_open)),
+            .icon(icons.folder_open),
             menu_bar_item(
                 "Search",
                 vec![
@@ -1040,7 +1034,7 @@ pub fn menu_bar_vertical_icons() -> View {
                     menu_item("Replace in Files").shortcut("⇧⌘H").into(),
                 ],
             )
-            .icon(IconSource::Texture(icons.search)),
+            .icon(icons.search),
             menu_bar_item(
                 "Settings",
                 vec![
@@ -1048,12 +1042,12 @@ pub fn menu_bar_vertical_icons() -> View {
                     menu_item("Keyboard Shortcuts").into(),
                 ],
             )
-            .icon(IconSource::Texture(icons.settings)),
+            .icon(icons.settings),
             menu_bar_item(
                 "Extensions",
                 vec![menu_item("Install").into(), menu_item("Manage").into()],
             )
-            .icon(IconSource::Texture(icons.grid_view)),
+            .icon(icons.grid_view),
         ])
         .direction(MenuBarDirection::Vertical)
         .build(),
@@ -1080,11 +1074,11 @@ pub fn menu_bar_vertical_icons_dark() -> View {
                         "Explorer",
                         vec![menu_item("Open File").into(), menu_item("Save").into()],
                     )
-                    .icon(IconSource::Texture(icons.folder_open)),
+                    .icon(icons.folder_open),
                     menu_bar_item("Search", vec![menu_item("Find in Files").into()])
-                        .icon(IconSource::Texture(icons.search)),
+                        .icon(icons.search),
                     menu_bar_item("Settings", vec![menu_item("Preferences").into()])
-                        .icon(IconSource::Texture(icons.settings)),
+                        .icon(icons.settings),
                 ])
                 .direction(MenuBarDirection::Vertical)
                 .dark()
@@ -1575,12 +1569,9 @@ pub fn inspector_search() -> View {
 // =============================================================================
 
 /// Helper: renders a single icon with a label below it.
-fn icon_cell(texture_id: lumina::TextureId, name: &str, color: Color) -> View {
+fn icon_cell(source: IconSource, name: &str, color: Color) -> View {
     vstack([
-        icon(IconSource::Texture(texture_id))
-            .size(28.0)
-            .color(color)
-            .build(),
+        icon(source).size(28.0).color(color).build(),
         View::new()
             .text(name)
             .font_size(11.0)
@@ -1852,21 +1843,21 @@ pub fn text_input_with_icons() -> View {
         label("Search field").font_size(11.0).build(),
         text_input(&search_state)
             .key("search")
-            .leading_icon(IconSource::Texture(icons.search))
+            .leading_icon(icons.search)
             .placeholder("Search...")
             .build(),
         // Password field with trailing eye icon
         label("Password field").font_size(11.0).build(),
         text_input(&password_state)
             .key("password")
-            .trailing_icon(IconSource::Texture(icons.eye))
+            .trailing_icon(icons.eye)
             .build(),
         // Both icons — search with clear button
         label("Search with clear").font_size(11.0).build(),
         text_input(&empty_state)
             .key("search-clear")
-            .leading_icon(IconSource::Texture(icons.search))
-            .trailing_icon(IconSource::Texture(icons.close))
+            .leading_icon(icons.search)
+            .trailing_icon(icons.close)
             .placeholder("Type to search...")
             .build(),
     ])
@@ -1886,7 +1877,7 @@ pub fn dialog_with_icons() -> View {
             "Delete Project?",
             "This action cannot be undone. All files will be permanently removed.",
         )
-        .icon(IconSource::Texture(icons.warning))
+        .icon(icons.warning)
         .danger(true)
         .confirm_label("Delete")
         .build(),
@@ -1894,7 +1885,7 @@ pub fn dialog_with_icons() -> View {
             "Settings Saved",
             "Your preferences have been updated successfully.",
         )
-        .icon(IconSource::Texture(icons.info))
+        .icon(icons.info)
         .build(),
     ])
     .gap(16.0)
@@ -1910,9 +1901,9 @@ pub fn tabs_with_icons() -> View {
     center_in_frame(
         tabs_static(&["Home", "Settings", "User"], 0)
             .icons(vec![
-                Some(IconSource::Texture(icons.home)),
-                Some(IconSource::Texture(icons.settings)),
-                Some(IconSource::Texture(icons.user)),
+                Some(icons.home),
+                Some(icons.settings),
+                Some(icons.user),
             ])
             .build(),
     )
@@ -1925,10 +1916,10 @@ pub fn select_with_icon() -> View {
 
     vstack([
         select_static(&["Last 7 days", "Last 30 days", "Last year"], Some(0))
-            .icon(IconSource::Texture(icons.calendar))
+            .icon(icons.calendar)
             .build(),
         select_static(&["All files", "Documents", "Images"], None)
-            .icon(IconSource::Texture(icons.filter))
+            .icon(icons.filter)
             .placeholder("Filter by type")
             .build(),
     ])
@@ -2386,14 +2377,14 @@ pub fn toolbar_basic() -> View {
     let icons = theme.widget_icons().expect("Widget icons must be loaded");
 
     toolbar(vec![
-        ToolbarItem::icon(IconSource::Texture(icons.undo), "Undo", || {}),
-        ToolbarItem::icon(IconSource::Texture(icons.redo), "Redo", || {}),
+        ToolbarItem::icon(icons.undo, "Undo", || {}),
+        ToolbarItem::icon(icons.redo, "Redo", || {}),
         ToolbarItem::Separator,
-        ToolbarItem::icon(IconSource::Texture(icons.cut), "Cut", || {}),
-        ToolbarItem::icon(IconSource::Texture(icons.copy), "Copy", || {}),
-        ToolbarItem::icon_disabled(IconSource::Texture(icons.paste), "Paste"),
+        ToolbarItem::icon(icons.cut, "Cut", || {}),
+        ToolbarItem::icon(icons.copy, "Copy", || {}),
+        ToolbarItem::icon_disabled(icons.paste, "Paste"),
         ToolbarItem::Spacer,
-        ToolbarItem::icon(IconSource::Texture(icons.settings), "Settings", || {}),
+        ToolbarItem::icon(icons.settings, "Settings", || {}),
     ])
     .build()
 }

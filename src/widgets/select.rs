@@ -233,10 +233,11 @@ impl Select {
         }
     }
 
-    /// Sets pre-loaded SVG icons for widget chrome.
+    /// Sets the SVG icon set for widget chrome.
     ///
     /// When set, uses crisp SVG-based chevrons instead of Unicode glyphs.
-    /// Load icons via [`WidgetIcons::load()`] at application startup.
+    /// Defaults to the ambient theme's icons — install a set with
+    /// `with_widget_icons(WidgetIcons::builtin())` on the theme.
     pub fn icons(mut self, icons: WidgetIcons) -> Self {
         self.widget_icons = Some(icons);
         self
@@ -315,7 +316,7 @@ impl Select {
                     item = item.disabled(true);
                 }
                 if let Some(ref icon) = opt.icon {
-                    item = item.icon(icon.clone());
+                    item = item.icon(*icon);
                 }
                 if let Some(ref action) = opt.action {
                     let action = action.clone();
@@ -402,7 +403,7 @@ impl Select {
         // Chevron indicator — pass-through for pointer
         let chevron_size = tc.font_size;
         let chevron_source = if let Some(icons) = widget_icons {
-            IconSource::Texture(icons.chevron_down)
+            icons.chevron_down
         } else {
             IconSource::glyph('\u{25BE}') // ▾ fallback
         };

@@ -162,7 +162,7 @@ pub(crate) fn centered_message(
         );
     }
     let text_group = vstack(text_group)
-        .gap(sp.sm)
+        .gap(sp.md)
         .align(AlignItems::Center)
         .build();
 

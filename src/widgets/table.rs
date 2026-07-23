@@ -659,12 +659,8 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             // Sort indicator (SVG icon when available, glyph fallback)
             if col.sortable {
                 let icon_source = match (current_dir, widget_icons) {
-                    (Some(SortDirection::Ascending), Some(icons)) => {
-                        Some(IconSource::Texture(icons.sort_asc))
-                    }
-                    (Some(SortDirection::Descending), Some(icons)) => {
-                        Some(IconSource::Texture(icons.sort_desc))
-                    }
+                    (Some(SortDirection::Ascending), Some(icons)) => Some(icons.sort_asc),
+                    (Some(SortDirection::Descending), Some(icons)) => Some(icons.sort_desc),
                     (Some(SortDirection::Ascending), None) => Some(IconSource::glyph('\u{25B2}')),
                     (Some(SortDirection::Descending), None) => Some(IconSource::glyph('\u{25BC}')),
                     (None, _) => None,

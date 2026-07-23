@@ -1038,7 +1038,7 @@ impl Default for InspectorPanel {
 /// Builds a close icon view, preferring SVG texture when ambient icons are loaded.
 fn close_icon_view(color: Color) -> View {
     let source = match WidgetIcons::current() {
-        Some(icons) => IconSource::Texture(icons.close),
+        Some(icons) => icons.close,
         None => IconSource::glyph('\u{00D7}'), // × fallback
     };
     icon(source).size(12.0).color(color).build()

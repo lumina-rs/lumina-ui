@@ -614,9 +614,9 @@ fn disclosure_icon_view(expanded: bool, color: Color) -> View {
     let source = match WidgetIcons::current() {
         Some(icons) => {
             if expanded {
-                IconSource::Texture(icons.disclosure_down)
+                icons.disclosure_down
             } else {
-                IconSource::Texture(icons.disclosure_right)
+                icons.disclosure_right
             }
         }
         None => {

@@ -115,20 +115,14 @@ impl WidgetTestHarness {
             .format(wgpu::TextureFormat::Rgba8Unorm)
             .force_software(should_force_software());
 
-        let mut context = HeadlessContext::new(config).await?;
+        let context = HeadlessContext::new(config).await?;
 
-        // Load widget icons and set up ambient theme so widgets get icons automatically
+        // Wire icons into the ambient theme so theme-channel widgets
+        // (select, number_input, tree_view) get them automatically.
         let theme: Box<dyn lumina_ui::theme::Theme> = {
             #[cfg(feature = "svg")]
             {
-                if let Some(icons) = lumina_ui::WidgetIcons::load_headless(&mut context, 16, 1.0) {
-                    tracing::debug!("Golden test harness: widget icons loaded");
-                    lumina_ui::WidgetIcons::set_current(icons);
-                    Box::new(FrostedTheme::new().with_widget_icons(icons))
-                } else {
-                    tracing::warn!("Golden test harness: failed to load widget icons");
-                    Box::new(FrostedTheme::new())
-                }
+                Box::new(FrostedTheme::new().with_widget_icons(lumina_ui::WidgetIcons::builtin()))
             }
             #[cfg(not(feature = "svg"))]
             {
@@ -213,6 +207,10 @@ impl WidgetTestHarness {
             .expect("HeadlessConfig must enable .with_text() for widget testing");
         tree.compute_layout_with_text(self.width as f32, self.height as f32, text_measurer)
             .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
+        // Same post-layout pass the app runner performs: rasterize SVG
+        // sources at their laid-out size so goldens match the live app.
+        #[cfg(feature = "svg")]
+        self.context.resolve_svg_images(&mut tree, 1.0);
         Ok(tree)
     }
 

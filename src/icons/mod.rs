@@ -1,19 +1,19 @@
 //! Built-in SVG icons for widget chrome and standard UI actions.
 //!
-//! Provides pre-rasterized icon textures for standard widget elements like
-//! chevrons, close buttons, and checkmarks, as well as commonly needed
-//! application icons (search, clipboard, navigation, etc.). Icons are
-//! rasterized once at application startup via [`WidgetIcons::load()`] and
-//! referenced by [`TextureId`](lumina::TextureId) during widget building.
+//! Provides SVG icon sources for standard widget elements like chevrons,
+//! close buttons, and checkmarks, as well as commonly needed application
+//! icons (search, clipboard, navigation, etc.). Each icon rasterizes on
+//! demand at the size it is laid out at, so it is crisp at any display
+//! size and DPI — there is no startup bake.
 //!
 //! # Usage
 //!
 //! ```ignore
-//! // At app init, after renderer is ready:
-//! let icons = WidgetIcons::load(&mut renderer, 24);
+//! // No loading step: the built-in set is available anywhere.
+//! let icons = WidgetIcons::builtin();
 //!
 //! // Use in widgets — color is applied at render time:
-//! let close_view = icon(IconSource::Texture(icons.close))
+//! let close_view = icon(icons.close)
 //!     .size(16.0)
 //!     .color(Color::WHITE)
 //!     .build();
@@ -21,10 +21,10 @@
 //!
 //! # Tinting
 //!
-//! Icons are rasterized in white and tinted at render time via Lumina's
-//! template rendering mode. The texture alpha acts as a stencil for the
-//! fill color set on the view. This means a single set of textures works
-//! with any theme — color is applied dynamically via `icon().color()`.
+//! Icons rasterize in white and are tinted at render time via Lumina's
+//! template rendering mode. The rasterized alpha acts as a stencil for the
+//! fill color set on the view. This means a single icon set works with any
+//! theme — color is applied dynamically via `icon().color()`.
 //!
 //! # Icon Categories
 //!
@@ -40,7 +40,7 @@
 //! | **Text formatting** | bold, italic, underline, align\_left/center/right |
 //! | **Misc** | settings, star, link, external\_link, lock, unlock, user, pin, etc. |
 
-use lumina::TextureId;
+use crate::widgets::IconSource;
 
 // =============================================================================
 // SVG Data (embedded at compile time)
@@ -275,17 +275,18 @@ pub const PIN_SVG: &[u8] = include_bytes!("pin.svg");
 // Widget Icons
 // =============================================================================
 
-/// Pre-loaded textures for standard widget and application icons.
+/// The standard widget and application icon set.
 ///
-/// Created via [`WidgetIcons::load()`], which rasterizes embedded SVGs
-/// in white at the renderer's current DPI scale. All fields are [`TextureId`]
-/// values ready for use with [`IconSource::Texture`](crate::IconSource).
+/// Every field is an [`IconSource`] ready to pass to
+/// [`icon()`](crate::widgets::icon()). The built-in set
+/// ([`WidgetIcons::builtin()`]) carries SVG sources that rasterize on
+/// demand at each icon's laid-out size, so icons stay crisp at any size.
 ///
 /// # Tinting
 ///
-/// Icons are rasterized in white and tinted at render time via template
+/// Icons rasterize in white and are tinted at render time via template
 /// rendering. Set the desired color with `icon(source).color(my_color)`.
-/// A single set of textures works across all themes.
+/// A single icon set works across all themes.
 ///
 /// # Categories
 ///
@@ -295,404 +296,244 @@ pub const PIN_SVG: &[u8] = include_bytes!("pin.svg");
 pub struct WidgetIcons {
     // -- Widget chrome --
     /// Chevron pointing down (select triggers, collapsible headers).
-    pub chevron_down: TextureId,
+    pub chevron_down: IconSource,
     /// Chevron pointing up (number input increment stepper).
-    pub chevron_up: TextureId,
+    pub chevron_up: IconSource,
     /// Chevron pointing right (collapsed tree nodes).
-    pub chevron_right: TextureId,
+    pub chevron_right: IconSource,
     /// Close X (toast dismiss, dialog close).
-    pub close: TextureId,
+    pub close: IconSource,
     /// Checkmark (menu checked state).
-    pub checkmark: TextureId,
+    pub checkmark: IconSource,
     /// Small disclosure arrow pointing right (submenus, collapsed items).
-    pub disclosure_right: TextureId,
+    pub disclosure_right: IconSource,
     /// Small disclosure arrow pointing down (expanded items).
-    pub disclosure_down: TextureId,
+    pub disclosure_down: IconSource,
     /// Sort ascending arrow (table column headers).
-    pub sort_asc: TextureId,
+    pub sort_asc: IconSource,
     /// Sort descending arrow (table column headers).
-    pub sort_desc: TextureId,
+    pub sort_desc: IconSource,
 
     // -- Actions --
     /// Magnifying glass (search/find).
-    pub search: TextureId,
+    pub search: IconSource,
     /// Plus sign (add item).
-    pub plus: TextureId,
+    pub plus: IconSource,
     /// Minus sign (remove item).
-    pub minus: TextureId,
+    pub minus: IconSource,
     /// Counter-clockwise arrow (undo).
-    pub undo: TextureId,
+    pub undo: IconSource,
     /// Clockwise arrow (redo).
-    pub redo: TextureId,
+    pub redo: IconSource,
     /// Overlapping rectangles (copy).
-    pub copy: TextureId,
+    pub copy: IconSource,
     /// Scissors (cut).
-    pub cut: TextureId,
+    pub cut: IconSource,
     /// Clipboard (paste).
-    pub paste: TextureId,
+    pub paste: IconSource,
     /// Trash can (delete).
-    pub trash: TextureId,
+    pub trash: IconSource,
     /// Circular arrows (refresh/reload).
-    pub refresh: TextureId,
+    pub refresh: IconSource,
     /// Gear/cog (settings/preferences).
-    pub settings: TextureId,
+    pub settings: IconSource,
 
     // -- Navigation --
     /// Arrow pointing left.
-    pub arrow_left: TextureId,
+    pub arrow_left: IconSource,
     /// Arrow pointing right.
-    pub arrow_right: TextureId,
+    pub arrow_right: IconSource,
     /// Arrow pointing up.
-    pub arrow_up: TextureId,
+    pub arrow_up: IconSource,
     /// Arrow pointing down.
-    pub arrow_down: TextureId,
+    pub arrow_down: IconSource,
     /// House (home/start).
-    pub home: TextureId,
+    pub home: IconSource,
     /// Expand corners (enter fullscreen).
-    pub fullscreen: TextureId,
+    pub fullscreen: IconSource,
     /// Contract corners (exit fullscreen).
-    pub fullscreen_exit: TextureId,
+    pub fullscreen_exit: IconSource,
     /// Magnifying glass with plus (zoom in).
-    pub zoom_in: TextureId,
+    pub zoom_in: IconSource,
     /// Magnifying glass with minus (zoom out).
-    pub zoom_out: TextureId,
+    pub zoom_out: IconSource,
 
     // -- Status --
     /// Circle with "i" (information).
-    pub info: TextureId,
+    pub info: IconSource,
     /// Triangle with "!" (warning).
-    pub warning: TextureId,
+    pub warning: IconSource,
     /// Circle with X (error).
-    pub error: TextureId,
+    pub error: IconSource,
 
     // -- View --
     /// Eye open (visibility on).
-    pub eye: TextureId,
+    pub eye: IconSource,
     /// Eye with slash (visibility off).
-    pub eye_off: TextureId,
+    pub eye_off: IconSource,
     /// Three horizontal dots (overflow menu).
-    pub more_horizontal: TextureId,
+    pub more_horizontal: IconSource,
     /// Three horizontal lines (hamburger menu).
-    pub menu: TextureId,
+    pub menu: IconSource,
     /// 2x2 grid of squares (grid view).
-    pub grid_view: TextureId,
+    pub grid_view: IconSource,
     /// Lines with bullets (list view).
-    pub list_view: TextureId,
+    pub list_view: IconSource,
     /// Rectangle with left partition (sidebar panel).
-    pub sidebar: TextureId,
+    pub sidebar: IconSource,
     /// Funnel (filter).
-    pub filter: TextureId,
+    pub filter: IconSource,
 
     // -- File --
     /// Page (generic document/file).
-    pub document: TextureId,
+    pub document: IconSource,
     /// Page with plus (new document).
-    pub document_new: TextureId,
+    pub document_new: IconSource,
     /// Closed folder (directory/container).
-    pub folder: TextureId,
+    pub folder: IconSource,
     /// Open folder (expanded directory).
-    pub folder_open: TextureId,
+    pub folder_open: IconSource,
     /// Floppy disk (save).
-    pub save: TextureId,
+    pub save: IconSource,
     /// Arrow into tray (download).
-    pub download: TextureId,
+    pub download: IconSource,
     /// Arrow from tray (upload).
-    pub upload: TextureId,
+    pub upload: IconSource,
 
     // -- Media --
     /// Play triangle.
-    pub play: TextureId,
+    pub play: IconSource,
     /// Two vertical bars (pause).
-    pub pause: TextureId,
+    pub pause: IconSource,
     /// Square (stop).
-    pub stop: TextureId,
+    pub stop: IconSource,
     /// Triangle with bar (skip forward).
-    pub skip_forward: TextureId,
+    pub skip_forward: IconSource,
     /// Triangle with bar (skip back).
-    pub skip_back: TextureId,
+    pub skip_back: IconSource,
 
     // -- Text formatting --
     /// Bold B.
-    pub bold: TextureId,
+    pub bold: IconSource,
     /// Italic I.
-    pub italic: TextureId,
+    pub italic: IconSource,
     /// Underlined U.
-    pub underline: TextureId,
+    pub underline: IconSource,
     /// Lines flush left (left alignment).
-    pub align_left: TextureId,
+    pub align_left: IconSource,
     /// Lines centered (center alignment).
-    pub align_center: TextureId,
+    pub align_center: IconSource,
     /// Lines flush right (right alignment).
-    pub align_right: TextureId,
+    pub align_right: IconSource,
 
     // -- Misc --
     /// Five-pointed star outline (favorite).
-    pub star: TextureId,
+    pub star: IconSource,
     /// Five-pointed star filled (active favorite).
-    pub star_filled: TextureId,
+    pub star_filled: IconSource,
     /// Chain links (hyperlink).
-    pub link: TextureId,
+    pub link: IconSource,
     /// Box with arrow (external link).
-    pub external_link: TextureId,
+    pub external_link: IconSource,
     /// Six-dot grip (drag handle).
-    pub drag_handle: TextureId,
+    pub drag_handle: IconSource,
     /// Person silhouette (user/account).
-    pub user: TextureId,
+    pub user: IconSource,
     /// Closed padlock (locked).
-    pub lock: TextureId,
+    pub lock: IconSource,
     /// Open padlock (unlocked).
-    pub unlock: TextureId,
+    pub unlock: IconSource,
     /// Calendar page (date picker).
-    pub calendar: TextureId,
+    pub calendar: IconSource,
     /// Clock face (time picker).
-    pub clock: TextureId,
+    pub clock: IconSource,
     /// Push pin (pinned).
-    pub pin: TextureId,
+    pub pin: IconSource,
 }
 
 impl WidgetIcons {
-    /// Rasterizes all built-in icons in white at the given size.
+    /// The built-in icon set, backed by the embedded SVG sources.
     ///
-    /// Call this once after the renderer is initialized. Icons are rasterized
-    /// in white and tinted at render time via template rendering — a single
-    /// set of textures works with any theme.
-    ///
-    /// `size` is in logical pixels; the actual texture is scaled by DPI.
-    ///
-    /// Requires the `svg` feature.
+    /// Each icon rasterizes on demand at the size it is laid out at (scaled
+    /// by DPI) and is cached by content and size, so it is crisp at every
+    /// display size — there is no fixed bake to upscale. Rasterization
+    /// requires the `svg` feature; without it these sources render nothing,
+    /// which is why [`current()`](Self::current) only serves this set on
+    /// `svg` builds.
     #[cfg(feature = "svg")]
-    pub fn load(renderer: &mut lumina::Renderer, size: u32) -> Option<Self> {
-        let scale = renderer.scale_factor();
-        let mut load = |svg: &[u8]| load_white_svg_renderer(renderer, svg, size, scale);
-
-        Some(Self {
-            // Widget chrome
-            chevron_down: load(CHEVRON_DOWN_SVG)?,
-            chevron_up: load(CHEVRON_UP_SVG)?,
-            chevron_right: load(CHEVRON_RIGHT_SVG)?,
-            close: load(CLOSE_SVG)?,
-            checkmark: load(CHECKMARK_SVG)?,
-            disclosure_right: load(DISCLOSURE_RIGHT_SVG)?,
-            disclosure_down: load(DISCLOSURE_DOWN_SVG)?,
-            sort_asc: load(SORT_ASC_SVG)?,
-            sort_desc: load(SORT_DESC_SVG)?,
-
-            // Actions
-            search: load(SEARCH_SVG)?,
-            plus: load(PLUS_SVG)?,
-            minus: load(MINUS_SVG)?,
-            undo: load(UNDO_SVG)?,
-            redo: load(REDO_SVG)?,
-            copy: load(COPY_SVG)?,
-            cut: load(CUT_SVG)?,
-            paste: load(PASTE_SVG)?,
-            trash: load(TRASH_SVG)?,
-            refresh: load(REFRESH_SVG)?,
-            settings: load(SETTINGS_SVG)?,
-
-            // Navigation
-            arrow_left: load(ARROW_LEFT_SVG)?,
-            arrow_right: load(ARROW_RIGHT_SVG)?,
-            arrow_up: load(ARROW_UP_SVG)?,
-            arrow_down: load(ARROW_DOWN_SVG)?,
-            home: load(HOME_SVG)?,
-            fullscreen: load(FULLSCREEN_SVG)?,
-            fullscreen_exit: load(FULLSCREEN_EXIT_SVG)?,
-            zoom_in: load(ZOOM_IN_SVG)?,
-            zoom_out: load(ZOOM_OUT_SVG)?,
-
-            // Status
-            info: load(INFO_SVG)?,
-            warning: load(WARNING_SVG)?,
-            error: load(ERROR_SVG)?,
-
-            // View
-            eye: load(EYE_SVG)?,
-            eye_off: load(EYE_OFF_SVG)?,
-            more_horizontal: load(MORE_HORIZONTAL_SVG)?,
-            menu: load(MENU_SVG)?,
-            grid_view: load(GRID_VIEW_SVG)?,
-            list_view: load(LIST_VIEW_SVG)?,
-            sidebar: load(SIDEBAR_SVG)?,
-            filter: load(FILTER_SVG)?,
-
-            // File
-            document: load(DOCUMENT_SVG)?,
-            document_new: load(DOCUMENT_NEW_SVG)?,
-            folder: load(FOLDER_SVG)?,
-            folder_open: load(FOLDER_OPEN_SVG)?,
-            save: load(SAVE_SVG)?,
-            download: load(DOWNLOAD_SVG)?,
-            upload: load(UPLOAD_SVG)?,
-
-            // Media
-            play: load(PLAY_SVG)?,
-            pause: load(PAUSE_SVG)?,
-            stop: load(STOP_SVG)?,
-            skip_forward: load(SKIP_FORWARD_SVG)?,
-            skip_back: load(SKIP_BACK_SVG)?,
-
-            // Text formatting
-            bold: load(BOLD_SVG)?,
-            italic: load(ITALIC_SVG)?,
-            underline: load(UNDERLINE_SVG)?,
-            align_left: load(ALIGN_LEFT_SVG)?,
-            align_center: load(ALIGN_CENTER_SVG)?,
-            align_right: load(ALIGN_RIGHT_SVG)?,
-
-            // Misc
-            star: load(STAR_SVG)?,
-            star_filled: load(STAR_FILLED_SVG)?,
-            link: load(LINK_SVG)?,
-            external_link: load(EXTERNAL_LINK_SVG)?,
-            drag_handle: load(DRAG_HANDLE_SVG)?,
-            user: load(USER_SVG)?,
-            lock: load(LOCK_SVG)?,
-            unlock: load(UNLOCK_SVG)?,
-            calendar: load(CALENDAR_SVG)?,
-            clock: load(CLOCK_SVG)?,
-            pin: load(PIN_SVG)?,
-        })
+    pub const fn builtin() -> Self {
+        Self {
+            chevron_down: IconSource::Svg(CHEVRON_DOWN_SVG),
+            chevron_up: IconSource::Svg(CHEVRON_UP_SVG),
+            chevron_right: IconSource::Svg(CHEVRON_RIGHT_SVG),
+            close: IconSource::Svg(CLOSE_SVG),
+            checkmark: IconSource::Svg(CHECKMARK_SVG),
+            disclosure_right: IconSource::Svg(DISCLOSURE_RIGHT_SVG),
+            disclosure_down: IconSource::Svg(DISCLOSURE_DOWN_SVG),
+            sort_asc: IconSource::Svg(SORT_ASC_SVG),
+            sort_desc: IconSource::Svg(SORT_DESC_SVG),
+            search: IconSource::Svg(SEARCH_SVG),
+            plus: IconSource::Svg(PLUS_SVG),
+            minus: IconSource::Svg(MINUS_SVG),
+            undo: IconSource::Svg(UNDO_SVG),
+            redo: IconSource::Svg(REDO_SVG),
+            copy: IconSource::Svg(COPY_SVG),
+            cut: IconSource::Svg(CUT_SVG),
+            paste: IconSource::Svg(PASTE_SVG),
+            trash: IconSource::Svg(TRASH_SVG),
+            refresh: IconSource::Svg(REFRESH_SVG),
+            settings: IconSource::Svg(SETTINGS_SVG),
+            arrow_left: IconSource::Svg(ARROW_LEFT_SVG),
+            arrow_right: IconSource::Svg(ARROW_RIGHT_SVG),
+            arrow_up: IconSource::Svg(ARROW_UP_SVG),
+            arrow_down: IconSource::Svg(ARROW_DOWN_SVG),
+            home: IconSource::Svg(HOME_SVG),
+            fullscreen: IconSource::Svg(FULLSCREEN_SVG),
+            fullscreen_exit: IconSource::Svg(FULLSCREEN_EXIT_SVG),
+            zoom_in: IconSource::Svg(ZOOM_IN_SVG),
+            zoom_out: IconSource::Svg(ZOOM_OUT_SVG),
+            info: IconSource::Svg(INFO_SVG),
+            warning: IconSource::Svg(WARNING_SVG),
+            error: IconSource::Svg(ERROR_SVG),
+            eye: IconSource::Svg(EYE_SVG),
+            eye_off: IconSource::Svg(EYE_OFF_SVG),
+            more_horizontal: IconSource::Svg(MORE_HORIZONTAL_SVG),
+            menu: IconSource::Svg(MENU_SVG),
+            grid_view: IconSource::Svg(GRID_VIEW_SVG),
+            list_view: IconSource::Svg(LIST_VIEW_SVG),
+            sidebar: IconSource::Svg(SIDEBAR_SVG),
+            filter: IconSource::Svg(FILTER_SVG),
+            document: IconSource::Svg(DOCUMENT_SVG),
+            document_new: IconSource::Svg(DOCUMENT_NEW_SVG),
+            folder: IconSource::Svg(FOLDER_SVG),
+            folder_open: IconSource::Svg(FOLDER_OPEN_SVG),
+            save: IconSource::Svg(SAVE_SVG),
+            download: IconSource::Svg(DOWNLOAD_SVG),
+            upload: IconSource::Svg(UPLOAD_SVG),
+            play: IconSource::Svg(PLAY_SVG),
+            pause: IconSource::Svg(PAUSE_SVG),
+            stop: IconSource::Svg(STOP_SVG),
+            skip_forward: IconSource::Svg(SKIP_FORWARD_SVG),
+            skip_back: IconSource::Svg(SKIP_BACK_SVG),
+            bold: IconSource::Svg(BOLD_SVG),
+            italic: IconSource::Svg(ITALIC_SVG),
+            underline: IconSource::Svg(UNDERLINE_SVG),
+            align_left: IconSource::Svg(ALIGN_LEFT_SVG),
+            align_center: IconSource::Svg(ALIGN_CENTER_SVG),
+            align_right: IconSource::Svg(ALIGN_RIGHT_SVG),
+            star: IconSource::Svg(STAR_SVG),
+            star_filled: IconSource::Svg(STAR_FILLED_SVG),
+            link: IconSource::Svg(LINK_SVG),
+            external_link: IconSource::Svg(EXTERNAL_LINK_SVG),
+            drag_handle: IconSource::Svg(DRAG_HANDLE_SVG),
+            user: IconSource::Svg(USER_SVG),
+            lock: IconSource::Svg(LOCK_SVG),
+            unlock: IconSource::Svg(UNLOCK_SVG),
+            calendar: IconSource::Svg(CALENDAR_SVG),
+            clock: IconSource::Svg(CLOCK_SVG),
+            pin: IconSource::Svg(PIN_SVG),
+        }
     }
-
-    /// Rasterizes all built-in icons for headless/testing contexts.
-    ///
-    /// Equivalent to [`load()`](Self::load) but works with a
-    /// [`HeadlessContext`](lumina::backend::headless::HeadlessContext) instead
-    /// of a windowed [`Renderer`](lumina::Renderer).
-    ///
-    /// `scale_factor` is the DPI multiplier (typically `1.0` for tests).
-    ///
-    /// Requires the `svg` feature.
-    #[cfg(feature = "svg")]
-    pub fn load_headless(
-        ctx: &mut lumina::backend::headless::HeadlessContext,
-        size: u32,
-        scale_factor: f32,
-    ) -> Option<Self> {
-        tracing::debug!(size, scale_factor, "Loading widget icons (headless)");
-        let mut load = |svg: &[u8]| load_white_svg_headless(ctx, svg, size, scale_factor);
-
-        Some(Self {
-            // Widget chrome
-            chevron_down: load(CHEVRON_DOWN_SVG)?,
-            chevron_up: load(CHEVRON_UP_SVG)?,
-            chevron_right: load(CHEVRON_RIGHT_SVG)?,
-            close: load(CLOSE_SVG)?,
-            checkmark: load(CHECKMARK_SVG)?,
-            disclosure_right: load(DISCLOSURE_RIGHT_SVG)?,
-            disclosure_down: load(DISCLOSURE_DOWN_SVG)?,
-            sort_asc: load(SORT_ASC_SVG)?,
-            sort_desc: load(SORT_DESC_SVG)?,
-
-            // Actions
-            search: load(SEARCH_SVG)?,
-            plus: load(PLUS_SVG)?,
-            minus: load(MINUS_SVG)?,
-            undo: load(UNDO_SVG)?,
-            redo: load(REDO_SVG)?,
-            copy: load(COPY_SVG)?,
-            cut: load(CUT_SVG)?,
-            paste: load(PASTE_SVG)?,
-            trash: load(TRASH_SVG)?,
-            refresh: load(REFRESH_SVG)?,
-            settings: load(SETTINGS_SVG)?,
-
-            // Navigation
-            arrow_left: load(ARROW_LEFT_SVG)?,
-            arrow_right: load(ARROW_RIGHT_SVG)?,
-            arrow_up: load(ARROW_UP_SVG)?,
-            arrow_down: load(ARROW_DOWN_SVG)?,
-            home: load(HOME_SVG)?,
-            fullscreen: load(FULLSCREEN_SVG)?,
-            fullscreen_exit: load(FULLSCREEN_EXIT_SVG)?,
-            zoom_in: load(ZOOM_IN_SVG)?,
-            zoom_out: load(ZOOM_OUT_SVG)?,
-
-            // Status
-            info: load(INFO_SVG)?,
-            warning: load(WARNING_SVG)?,
-            error: load(ERROR_SVG)?,
-
-            // View
-            eye: load(EYE_SVG)?,
-            eye_off: load(EYE_OFF_SVG)?,
-            more_horizontal: load(MORE_HORIZONTAL_SVG)?,
-            menu: load(MENU_SVG)?,
-            grid_view: load(GRID_VIEW_SVG)?,
-            list_view: load(LIST_VIEW_SVG)?,
-            sidebar: load(SIDEBAR_SVG)?,
-            filter: load(FILTER_SVG)?,
-
-            // File
-            document: load(DOCUMENT_SVG)?,
-            document_new: load(DOCUMENT_NEW_SVG)?,
-            folder: load(FOLDER_SVG)?,
-            folder_open: load(FOLDER_OPEN_SVG)?,
-            save: load(SAVE_SVG)?,
-            download: load(DOWNLOAD_SVG)?,
-            upload: load(UPLOAD_SVG)?,
-
-            // Media
-            play: load(PLAY_SVG)?,
-            pause: load(PAUSE_SVG)?,
-            stop: load(STOP_SVG)?,
-            skip_forward: load(SKIP_FORWARD_SVG)?,
-            skip_back: load(SKIP_BACK_SVG)?,
-
-            // Text formatting
-            bold: load(BOLD_SVG)?,
-            italic: load(ITALIC_SVG)?,
-            underline: load(UNDERLINE_SVG)?,
-            align_left: load(ALIGN_LEFT_SVG)?,
-            align_center: load(ALIGN_CENTER_SVG)?,
-            align_right: load(ALIGN_RIGHT_SVG)?,
-
-            // Misc
-            star: load(STAR_SVG)?,
-            star_filled: load(STAR_FILLED_SVG)?,
-            link: load(LINK_SVG)?,
-            external_link: load(EXTERNAL_LINK_SVG)?,
-            drag_handle: load(DRAG_HANDLE_SVG)?,
-            user: load(USER_SVG)?,
-            lock: load(LOCK_SVG)?,
-            unlock: load(UNLOCK_SVG)?,
-            calendar: load(CALENDAR_SVG)?,
-            clock: load(CLOCK_SVG)?,
-            pin: load(PIN_SVG)?,
-        })
-    }
-}
-
-/// Rasterizes an SVG with `currentColor` replaced by white (windowed renderer).
-#[cfg(feature = "svg")]
-fn load_white_svg_renderer(
-    renderer: &mut lumina::Renderer,
-    svg_data: &[u8],
-    size: u32,
-    scale: f32,
-) -> Option<TextureId> {
-    let svg_str = std::str::from_utf8(svg_data).ok()?;
-    let colored = svg_str.replace("currentColor", "#ffffff");
-
-    renderer
-        .load_svg_texture(colored.as_bytes(), size, size, scale, None)?
-        .ok()
-}
-
-/// Rasterizes an SVG with `currentColor` replaced by white (headless context).
-#[cfg(feature = "svg")]
-fn load_white_svg_headless(
-    ctx: &mut lumina::backend::headless::HeadlessContext,
-    svg_data: &[u8],
-    size: u32,
-    scale: f32,
-) -> Option<TextureId> {
-    let svg_str = std::str::from_utf8(svg_data).ok()?;
-    let colored = svg_str.replace("currentColor", "#ffffff");
-
-    ctx.load_svg_texture(colored.as_bytes(), size, size, scale, None)?
-        .ok()
 }
 
 /// All SVG constants for iteration in tests.
@@ -791,16 +632,23 @@ thread_local! {
 impl WidgetIcons {
     /// Sets the ambient [`WidgetIcons`] for the current thread.
     ///
-    /// Call this once after loading icons (typically in `on_setup`). Widgets
-    /// and dev tools can then retrieve the icons via [`WidgetIcons::current()`]
-    /// without needing them passed explicitly.
+    /// The `svg` default is [`builtin()`](Self::builtin), so this is only
+    /// needed to install a custom icon set (typically in `on_setup`).
+    /// Widgets and dev tools retrieve the icons via
+    /// [`WidgetIcons::current()`] without needing them passed explicitly.
     pub fn set_current(icons: WidgetIcons) {
         AMBIENT_ICONS.with(|cell| cell.set(Some(icons)));
     }
 
-    /// Returns the ambient [`WidgetIcons`], if set via [`set_current()`](Self::set_current).
+    /// Returns the ambient [`WidgetIcons`]: the set installed via
+    /// [`set_current()`](Self::set_current), or [`builtin()`](Self::builtin)
+    /// on `svg` builds. `None` only without the `svg` feature and no
+    /// installed set — widgets then fall back to Unicode glyphs.
     pub fn current() -> Option<WidgetIcons> {
-        AMBIENT_ICONS.with(|cell| cell.get())
+        let ambient = AMBIENT_ICONS.with(|cell| cell.get());
+        #[cfg(feature = "svg")]
+        let ambient = ambient.or(Some(Self::builtin()));
+        ambient
     }
 }
 

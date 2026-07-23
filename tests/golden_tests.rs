@@ -2717,21 +2717,16 @@ mod toast_host_motion {
                 .with_text()
                 .format(wgpu::TextureFormat::Rgba8Unorm)
                 .force_software(super::golden::should_force_software());
-            let mut context = pollster::block_on(HeadlessContext::new(config)).expect("context");
+            let context = pollster::block_on(HeadlessContext::new(config)).expect("context");
 
             // Same theme/icon setup as WidgetTestHarness, so the cards render
             // with the real close icon and Frosted palette.
             let theme: Box<dyn lumina_ui::theme::Theme> = {
                 #[cfg(feature = "svg")]
                 {
-                    if let Some(icons) =
-                        lumina_ui::WidgetIcons::load_headless(&mut context, 16, 1.0)
-                    {
-                        lumina_ui::WidgetIcons::set_current(icons);
-                        Box::new(FrostedTheme::new().with_widget_icons(icons))
-                    } else {
-                        Box::new(FrostedTheme::new())
-                    }
+                    Box::new(
+                        FrostedTheme::new().with_widget_icons(lumina_ui::WidgetIcons::builtin()),
+                    )
                 }
                 #[cfg(not(feature = "svg"))]
                 {
@@ -2788,6 +2783,10 @@ mod toast_host_motion {
             self.tree
                 .compute_layout_with_text(W as f32, H as f32, measurer)
                 .expect("layout");
+            // Same post-layout pass as the app runner: the toast close icon
+            // is an SVG source that resolves at its laid-out size.
+            #[cfg(feature = "svg")]
+            self.context.resolve_svg_images(&mut self.tree, 1.0);
         }
 
         /// Ticks presence by `dt` and re-warms the overlay trees' scene

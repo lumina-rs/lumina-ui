@@ -484,7 +484,7 @@ fn fill(content: View) -> View {
 #[cfg(feature = "overlays")]
 fn sidebar_icon_source() -> IconSource {
     match WidgetIcons::current() {
-        Some(icons) => IconSource::Texture(icons.sidebar),
+        Some(icons) => icons.sidebar,
         None => IconSource::glyph('\u{2630}'),
     }
 }

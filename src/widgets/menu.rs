@@ -1155,7 +1155,7 @@ fn build_menu_item(
         let check_view = if is_checked {
             let color = item_text.unwrap_or(tc.text);
             let source = if let Some(icons) = widget_icons {
-                IconSource::Texture(icons.checkmark)
+                icons.checkmark
             } else {
                 IconSource::glyph(tc.checkmark_glyph) // fallback
             };
@@ -1173,7 +1173,7 @@ fn build_menu_item(
     // Icon column (fixed width, before label)
     if let Some(ref icon_source) = item.icon {
         let icon_color = item_text.unwrap_or(tc.text);
-        let icon_view = icon(icon_source.clone())
+        let icon_view = icon(*icon_source)
             .size(tc.font_size)
             .color(icon_color)
             .build()
@@ -1230,7 +1230,7 @@ fn build_menu_item(
             tc.chevron_color
         };
         let chevron_source = if let Some(icons) = widget_icons {
-            IconSource::Texture(icons.disclosure_right)
+            icons.disclosure_right
         } else {
             IconSource::glyph('\u{203A}') // › fallback
         };
@@ -1902,7 +1902,7 @@ impl MenuBar {
                     .center()
                     .cursor(CursorStyle::Pointer);
 
-                let icon_view = icon(icon_source.clone())
+                let icon_view = icon(*icon_source)
                     .size(tc.icon_size)
                     .color(tc.title_color)
                     .build()

@@ -237,7 +237,7 @@ impl Dialog {
 
         let title_view = if let Some(ref source) = self.icon {
             let icon_size = tc.title_font_size * 1.5;
-            let icon_view = icon(source.clone())
+            let icon_view = icon(*source)
                 .size(icon_size)
                 .color(tc.title_color)
                 .build()

@@ -43,20 +43,19 @@ fn main() {
         // prevent the whole window from scrolling when the inspector tries
         // to consume wheel events.
         .scroll(false)
-        .on_setup(|cx| {
-            // SVG chrome icons (select chevrons, number-input steppers, etc.)
-            // must upload to the GPU after the renderer is live, so the load
-            // happens here. Install them on the ambient theme so every widget
-            // the scene builds picks them up — no per-widget plumbing.
+        .on_setup(|_cx| {
+            // Install the built-in SVG chrome icons (select chevrons,
+            // number-input steppers, etc.) on the ambient theme so every
+            // widget the scene builds picks them up — no per-widget plumbing.
             #[cfg(feature = "svg")]
-            if let Some(icons) = WidgetIcons::load(cx.renderer, 16) {
+            {
+                let icons = WidgetIcons::builtin();
                 let light = FrostedTheme::new().with_widget_icons(icons);
                 let dark = ObsidianTheme::new().with_widget_icons(icons);
                 let ctx = ThemeContext::new(light, dark);
                 ctx.apply_color_scheme(ColorScheme::detect());
                 ThemeContext::set_current(ctx);
             }
-            let _ = cx; // suppress unused warning when svg feature is off
         })
         // Drive the inspector scroll controller. Three callbacks, each
         // taking its own clone of the shared `WorkshopState` (ScrollController

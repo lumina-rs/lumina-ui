@@ -238,7 +238,7 @@ impl Tabs {
 
             let content_view = if let Some(source) = tab_icon {
                 // Icon + text row
-                let icon_view = icon(source.clone())
+                let icon_view = icon(*source)
                     .size(tc.font_size)
                     .color(text_color)
                     .build()
