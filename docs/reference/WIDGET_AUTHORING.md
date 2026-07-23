@@ -53,6 +53,18 @@ tabs_static(&["One", "Two"], 0)          // static: no signal, no handlers
 Never let a single builder be either-or, where dropping one method silently
 degrades it from interactive to inert. That is the trap this contract closes.
 
+**Exception for migrated widgets.** `select_static` / `color_picker_static` return
+the *same* builder type as their interactive constructors, which still exposes
+`.on_change` — so this rule holds only for the *primary* trap (their interactive
+constructors require the activation signal, so forgetting it is a compile error).
+The residual — `.on_change` on the static builder — is caught by a narrowed
+`warn_once!`, not the type system. This is a deliberate, documented concession:
+these widgets share a large render path between static and interactive modes, and
+splitting them into separate types to compile-close a rare mistake (a handler on
+an explicitly-static preview) isn't worth the extraction. New widgets, which pay
+no such extraction cost, follow the strict form above. See
+`docs/implementation_plans/WIDGET_ACTIVATION_CONSTRUCTOR_MIGRATION_PLAN.md`.
+
 ## 3. If a builder method is unavoidable, name it to telegraph activation
 
 Some widgets genuinely can't take their state at construction — the state is
@@ -132,6 +144,37 @@ machinery for one boolean, and it breaks runtime-conditional binding
 (`if editable { b = b.bind(&sig) }` stops compiling when the branches have
 different types). See `docs/implementation_plans/INTERACTIVE_WIDGET_ACTIVATION_PLAN.md`
 for the full reasoning.
+
+## Activation under AI-authored callers
+
+A growing share of the code that calls these widgets is written by coding agents,
+and that changes which guard actually catches the trap. An agent closes one loop:
+generate → `cargo check` → read the diagnostic → fix. A **type error is inside
+that loop; a runtime `warn_once!` is not.** A mis-wired `widget(x).on_change(h).build()`
+compiles clean, the agent marks the task done, and the warning never fires in the
+agent's view — it surfaces at runtime, in a frame the agent may never render, on a
+`tracing` sink the harness may not surface. So for machine-written callers, the
+builder-method + warn path (§3/§4) is a backstop that mostly reaches humans who
+run the app, not the agents authoring the calls.
+
+This does **not** argue for a type-state builder. It argues for putting the
+invariant where `cargo check` can see it — which **state-by-construction (§1)
+already does**, at a fraction of type-state's cost. `widget(state)` with a
+required state argument makes the inert case a compile error, in the agent's loop,
+with no generics, no `PhantomData`, and no broken conditional binding. That is the
+whole point of preferring it.
+
+Consequences for how you weigh the mechanisms:
+
+- **State-by-construction (§1) is the target, not just the greenfield default.**
+  When an existing interactive widget is next touched, prefer migrating its
+  activation signal from an optional builder method into a required constructor
+  argument. See
+  `docs/implementation_plans/WIDGET_ACTIVATION_CONSTRUCTOR_MIGRATION_PLAN.md`.
+- **`warn_once!` (§4) is an out-of-compiler-loop backstop.** Keep it for the
+  dual-use case where state genuinely can't be a constructor argument, but treat
+  it as the weaker guard it is — it does not participate in the feedback channel
+  a coding agent reads. Do not reach for it when construction can carry the state.
 
 ## See also
 
