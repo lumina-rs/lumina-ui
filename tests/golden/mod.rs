@@ -197,8 +197,44 @@ impl WidgetTestHarness {
         Ok(())
     }
 
+    /// Renders an already-laid-out tree — e.g. one mid-way through a
+    /// shared-element transition — and compares against a golden image.
+    /// [`render_and_compare`](Self::render_and_compare) covers the common
+    /// single-`View` case.
+    pub fn compare_tree(
+        &mut self,
+        name: &str,
+        tree: &ViewTree,
+    ) -> Result<ComparisonResult, WidgetTestError> {
+        let pixels = self
+            .context
+            .render_clipped_view_tree(tree, clear_color())
+            .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))?;
+        let result = self
+            .golden
+            .compare(name, &pixels, self.width, self.height)?;
+        Ok(result)
+    }
+
+    /// Re-lays-out `tree` at the harness dimensions (after a `set_root`).
+    pub fn layout(&mut self, tree: &mut ViewTree) -> Result<(), WidgetTestError> {
+        let text_measurer = self
+            .context
+            .compositor_mut()
+            .text_renderer_mut()
+            .expect("HeadlessConfig must enable .with_text() for widget testing");
+        tree.compute_layout_with_text(self.width as f32, self.height as f32, text_measurer)
+            .map_err(|e| WidgetTestError::Layout(e.to_string()))
+    }
+
+    /// Direct access to the headless context for multi-frame test flows
+    /// (warm renders, scene-cache passes).
+    pub fn context_mut(&mut self) -> &mut HeadlessContext {
+        &mut self.context
+    }
+
     /// Converts a View into a laid-out ViewTree with text measurement.
-    fn view_to_tree(&mut self, view: View) -> Result<ViewTree, WidgetTestError> {
+    pub fn view_to_tree(&mut self, view: View) -> Result<ViewTree, WidgetTestError> {
         let mut tree = ViewTree::new(view).map_err(|e| WidgetTestError::Layout(e.to_string()))?;
         let text_measurer = self
             .context

@@ -955,6 +955,7 @@ impl AppBuilder {
             engine: Engine::new(240),
             view_tree: None,
             start_time: now,
+            shared_on_complete: None,
             pending_view: Rc::new(RefCell::new(None)),
             needs_rebuild: Rc::new(Cell::new(false)),
             pacer: FramePacer::new(now),
@@ -1105,6 +1106,10 @@ struct RunnerState {
     view_tree: Option<ViewTree>,
     start_time: Instant,
 
+    // The completion callback of the in-flight shared-element transition,
+    // parked at arm time and fired by the post-layout handshake.
+    shared_on_complete: Option<crate::shared_transition::OnComplete>,
+
     // Build tracking — Effect-based dependency tracking.
     //
     // The build function runs inside an Effect, which tracks which signals
@@ -1223,10 +1228,14 @@ impl RunnerState {
 
         if let Some(ref mut tree) = self.view_tree {
             tree.set_motion_preference(motion);
+            // Arm any pending shared-element transition before the root swap —
+            // the engine captures old-side snapshots during set_root itself.
+            crate::shared_transition::arm_pending(tree, &mut self.shared_on_complete);
             if let Err(e) = tree.set_root(view) {
                 eprintln!("Failed to set root: {e}");
             }
         } else {
+            crate::shared_transition::drain_pending_without_tree();
             match ViewTree::new(view) {
                 Ok(mut tree) => {
                     tree.set_motion_preference(motion);
@@ -1784,6 +1793,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                             .tick_animations(renderer.interaction_state_mut());
                         animations_active |= tree.update_overlay_animations(dt);
                         animations_active |= tree.update_screen_transition(dt);
+                        animations_active |= tree.update_shared_transition(dt);
                         presence_dt += dt;
                         for f in &mut self.tick_fns {
                             f(dt);
@@ -1895,6 +1905,18 @@ impl winit::application::ApplicationHandler for RunnerState {
                     .screen_transition()
                     .is_some_and(|st| !st.is_completed())
                 {
+                    self.animations_active = true;
+                }
+
+                // Shared-element completion handshake. Runs after layout so the
+                // instant-completion cases (nothing matched, reduced motion) —
+                // which resolve during the layout above — finish the same frame.
+                crate::shared_transition::finish_completed(tree, &mut self.shared_on_complete);
+
+                // A standalone morph armed this frame resolved at the layout
+                // above at progress 0 (the screen-transition situation exactly);
+                // force the next frame to start its spring.
+                if tree.shared_transition().is_some_and(|t| !t.is_completed()) {
                     self.animations_active = true;
                 }
 

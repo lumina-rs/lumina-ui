@@ -113,6 +113,10 @@ pub use nav::{
     PopSource,
 };
 
+// Shared-element (hero) transitions for state-driven view swaps
+pub mod shared_transition;
+pub use shared_transition::{SharedTransition, shared_transition, transition_group};
+
 // App runner
 #[cfg(feature = "app-runner")]
 mod app;
@@ -644,6 +648,7 @@ pub mod prelude {
         ScrollbarConfig,
         ScrollbarState,
         SelectionState,
+        SharedTransition,
         ShortcutLabel,
         ShortcutOverlay,
         Slider,
@@ -713,6 +718,8 @@ pub mod prelude {
         radio_group,
         rich_label,
         scroll_view,
+        // Shared-element (hero) transitions
+        shared_transition,
         shortcut_label,
         shortcut_overlay,
         slider,
@@ -727,6 +734,7 @@ pub mod prelude {
         toast,
         toggle,
         toggle_knob_key,
+        transition_group,
         tree_view,
         viewport,
         // Layout helpers
