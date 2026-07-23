@@ -114,6 +114,53 @@ pub(crate) struct PendingTransition<R> {
     pub(crate) completed: Signal<bool>,
 }
 
+/// An in-flight *interactive* pop (back-swipe): the finger drives the
+/// transition and the stack is **not** mutated until the gesture completes.
+///
+/// The tentative-commit model: `from` (the current top) stays live on the
+/// stack throughout the drag; the transition merely composites it sliding off
+/// over `to`. On completion the stack is popped *silently* — lifecycle and
+/// focus advance, but no new [`PendingTransition`] is recorded because the
+/// animation already happened. On cancel the record is simply dropped: there
+/// is no partial state to roll back.
+///
+/// The drag signals carry **pixels** (translation along the pan axis, release
+/// velocity in px/sec): the pan handler that writes them doesn't know the
+/// slide width, while the resolver that reads them knows the viewport and maps
+/// them into progress-units for the engine.
+#[derive(Clone)]
+pub(crate) struct InteractivePop<R> {
+    /// Distinguishes this gesture from other transitions, same id space as
+    /// [`PendingTransition::id`].
+    pub(crate) id: u64,
+    /// The current top (outgoing) — still on the stack until completion.
+    pub(crate) from: NavEntry<R>,
+    /// The entry beneath (incoming) — the pop target.
+    pub(crate) to: NavEntry<R>,
+    /// Signed drag translation along the pan axis, in pixels; written by the
+    /// pan handler each move.
+    pub(crate) translation: Signal<f32>,
+    /// Release velocity in px/sec once the finger lifts; `None` while dragging.
+    pub(crate) released: Signal<Option<f32>>,
+    /// Set by the resolver once the engine's spring settles: `Some(true)` —
+    /// commit the pop; `Some(false)` — cancelled, keep the origin. The build
+    /// observes it and performs the commit/cancel.
+    pub(crate) outcome: Signal<Option<bool>>,
+}
+
+/// The single pending-transition slot: a discrete navigation animating over
+/// already-committed state, or an interactive pop whose commit is deferred to
+/// gesture completion. Mutual exclusion is real — beginning either replaces
+/// the other (the interruption policy).
+#[derive(Clone)]
+pub(crate) enum Pending<R> {
+    /// Discrete nav: the stack is already mutated; the transition animates
+    /// over the live destination.
+    Discrete(PendingTransition<R>),
+    /// Interactive pop: the stack is untouched; commit happens at completion.
+    Interactive(InteractivePop<R>),
+}
+
 /// A reactive navigation history. The last entry is the visible route; the
 /// rest are back history.
 ///
@@ -133,10 +180,15 @@ pub struct NavPath<R> {
     /// that drives `on_appear`/`on_disappear` and focus-on-navigate. Lives
     /// here (not in the consumed builder) so it persists across rebuilds.
     committed: Rc<RefCell<Option<NavEntry<R>>>>,
-    /// The in-flight animated transition, if any. Recorded on a navigating
-    /// build and observed across rebuilds until it settles. See
-    /// [`PendingTransition`].
-    pending: Rc<RefCell<Option<PendingTransition<R>>>>,
+    /// The in-flight animated transition, if any — discrete or interactive.
+    /// Recorded on a navigating build (or at gesture Begin) and observed
+    /// across rebuilds until it settles. See [`Pending`].
+    pending: Rc<RefCell<Option<Pending<R>>>>,
+    /// Bumped when the pending slot changes without any other observable
+    /// signal changing — a gesture Begin deliberately mutates no entries, yet
+    /// its registration only reaches the resolver through a rebuild. Builds
+    /// subscribe via [`track_pending`](Self::track_pending).
+    pending_rev: Signal<u64>,
     /// Monotonic id source for [`PendingTransition::id`], independent of entry
     /// ids so a transition id never collides with an entry id.
     next_txn_id: Rc<Cell<u64>>,
@@ -151,6 +203,7 @@ impl<R> Clone for NavPath<R> {
             guard: self.guard.clone(),
             committed: self.committed.clone(),
             pending: self.pending.clone(),
+            pending_rev: self.pending_rev.clone(),
             next_txn_id: self.next_txn_id.clone(),
         }
     }
@@ -202,6 +255,7 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
             guard: Rc::new(RefCell::new(PopGuard::default())),
             committed: Rc::new(RefCell::new(None)),
             pending: Rc::new(RefCell::new(None)),
+            pending_rev: Signal::new(0),
             next_txn_id: Rc::new(Cell::new(0)),
         }
     }
@@ -478,15 +532,30 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
         *self.committed.borrow_mut() = entry;
     }
 
-    /// The in-flight animated transition, if any.
+    /// The in-flight *discrete* transition, if any (`None` while an
+    /// interactive pop is in flight).
     pub(crate) fn pending_transition(&self) -> Option<PendingTransition<R>> {
-        self.pending.borrow().clone()
+        match &*self.pending.borrow() {
+            Some(Pending::Discrete(p)) => Some(p.clone()),
+            _ => None,
+        }
+    }
+
+    /// The in-flight interactive pop, if any (`None` while a discrete
+    /// transition is in flight).
+    pub(crate) fn interactive_pop(&self) -> Option<InteractivePop<R>> {
+        match &*self.pending.borrow() {
+            Some(Pending::Interactive(p)) => Some(p.clone()),
+            _ => None,
+        }
     }
 
     /// Records a fresh animated transition from `from` to `to`, replacing any
     /// in-flight one (the interruption case — the engine likewise replaces a
-    /// running transition). Allocates a new id and a fresh `completed` signal so
-    /// the resolver treats it as distinct from the one it replaces.
+    /// running transition; an interactive pop interrupted by a discrete nav is
+    /// abandoned the same way, its stack untouched). Allocates a new id and a
+    /// fresh `completed` signal so the resolver treats it as distinct from the
+    /// one it replaces.
     pub(crate) fn begin_pending_transition(&self, from: NavEntry<R>, to: NavEntry<R>) {
         let pending = PendingTransition {
             id: alloc_id(&self.next_txn_id),
@@ -494,12 +563,88 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
             to,
             completed: Signal::new(false),
         };
-        *self.pending.borrow_mut() = Some(pending);
+        *self.pending.borrow_mut() = Some(Pending::Discrete(pending));
     }
 
     /// Drops the in-flight transition record (called once it has settled).
     pub(crate) fn clear_pending_transition(&self) {
         *self.pending.borrow_mut() = None;
+    }
+
+    /// Begins an interactive pop of the current top, **without mutating the
+    /// stack** — the commit is deferred to [`commit_interactive_pop`]
+    /// (`Self::commit_interactive_pop`). Returns the record whose signals the
+    /// pan handler drives, or `None` when there is nothing to pop or the pop
+    /// guard blocked the gesture (the blocked attempt is surfaced exactly like
+    /// a blocked button pop, as [`PopSource::SystemBack`] — a swipe is the
+    /// platform back gesture).
+    pub(crate) fn begin_interactive_pop(&self) -> Option<InteractivePop<R>> {
+        let entries = self.entries.get();
+        if entries.len() <= 1 {
+            return None;
+        }
+        let target = entries[..entries.len() - 1].to_vec();
+        if self.is_blocked(PopSource::SystemBack, target) {
+            return None;
+        }
+        let pop = InteractivePop {
+            id: alloc_id(&self.next_txn_id),
+            from: entries[entries.len() - 1].clone(),
+            to: entries[entries.len() - 2].clone(),
+            translation: Signal::new(0.0),
+            released: Signal::new(None),
+            outcome: Signal::new(None),
+        };
+        *self.pending.borrow_mut() = Some(Pending::Interactive(pop.clone()));
+        // The one write that must reach the reactive system: nothing else
+        // observable changes at Begin, and without a rebuild the registration
+        // never enters the tree for the resolver to discover.
+        self.pending_rev.update(|r| *r = r.wrapping_add(1));
+        Some(pop)
+    }
+
+    /// Subscribes the calling reactive context to pending-slot shape changes.
+    /// Called by every `NavigationStack` build so a gesture Begin — which
+    /// mutates no entries — still re-runs it.
+    pub(crate) fn track_pending(&self) {
+        let _ = self.pending_rev.get();
+    }
+
+    /// Commits a completed interactive pop: pops the stack through the guard
+    /// and drops the record. Returns `true` if the pop happened.
+    ///
+    /// The guard is consulted again here (it was already consulted at Begin)
+    /// because it can arm mid-gesture; a blocked commit drops the record with
+    /// the stack untouched — the live content was the origin screen all along,
+    /// so the UI simply stays put while `on_pop_blocked` fires.
+    ///
+    /// Defensive: if a discrete navigation mutated the stack mid-gesture, the
+    /// recorded `from` is no longer the top and the commit is a no-op — the
+    /// gesture's world no longer exists.
+    pub(crate) fn commit_interactive_pop(&self) -> bool {
+        let Some(pop) = self.interactive_pop() else {
+            return false;
+        };
+        *self.pending.borrow_mut() = None;
+        let entries = self.entries.get();
+        if entries.last().map(|e| e.id) != Some(pop.from.id) {
+            return false;
+        }
+        let target = entries[..entries.len() - 1].to_vec();
+        if self.is_blocked(PopSource::SystemBack, target.clone()) {
+            return false;
+        }
+        self.commit_pop(target);
+        true
+    }
+
+    /// Drops a cancelled interactive pop. Stack, committed top, lifecycle, and
+    /// focus are all untouched — cancel is free because nothing was mutated.
+    pub(crate) fn cancel_interactive_pop(&self) {
+        let mut pending = self.pending.borrow_mut();
+        if matches!(&*pending, Some(Pending::Interactive(_))) {
+            *pending = None;
+        }
     }
 
     /// The top entry (route + id), or `None` for the degenerate empty path.

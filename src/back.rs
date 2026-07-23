@@ -142,6 +142,9 @@ mod tests {
             backdrop: ModalBackdrop::None,
             dismiss_on_backdrop: true,
             dismiss_on_escape,
+            dismiss_on_swipe: false,
+            drag: Signal::new(None),
+            drag_release: Signal::new(None),
             trap_focus: true,
             on_dismiss: None,
         })

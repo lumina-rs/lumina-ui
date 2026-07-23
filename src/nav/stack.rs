@@ -3,9 +3,12 @@
 use std::rc::Rc;
 
 use lumina::layout::{NavDirection, ScreenTransitionStyle};
-use lumina::{Role, Signal, Transition, View, ViewTransition};
+use lumina::{
+    EventResult, PanAxis, PanEdge, PanGesture, PanPhase, Role, Signal, Transition, View,
+    ViewTransition,
+};
 
-use super::path::{NavEntry, NavPath, PendingTransition, PopAttempt};
+use super::path::{InteractivePop, NavEntry, NavPath, PendingTransition, PopAttempt};
 use super::scope::EntryScope;
 use crate::component;
 
@@ -105,8 +108,44 @@ pub(crate) struct NavTransitionRegistration {
     /// The spring preset driving the shared progress.
     pub(crate) transition: Transition,
     /// Flipped by the resolver on settle; observed by the build effect to drop
-    /// the registration and the pending record.
+    /// the registration and the pending record. For an interactive
+    /// registration this is inert — [`InteractiveDrive::outcome`] is the
+    /// settle handshake instead.
     pub(crate) completed: Signal<bool>,
+    /// `Some` for an interactive pop: the drag/release/outcome signals the
+    /// resolver maps onto the engine's `Drive`/`Release` resolution arms.
+    /// `None` for a discrete navigation.
+    pub(crate) interactive: Option<InteractiveDrive>,
+}
+
+impl NavTransitionRegistration {
+    /// Whether this registration's transition already settled — a finalized
+    /// registration is about to be dropped by the next build and must not be
+    /// (re-)begun by the resolver.
+    #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
+    pub(crate) fn is_finalized(&self) -> bool {
+        match &self.interactive {
+            Some(drive) => drive.outcome.get().is_some(),
+            None => self.completed.get(),
+        }
+    }
+}
+
+/// The interactive half of a [`NavTransitionRegistration`]: the pan handler
+/// writes the pixel-domain drag signals, the resolver reads them (it knows the
+/// viewport, so it owns the pixels → progress-units conversion) and reports
+/// the settle outcome back.
+#[derive(Clone)]
+#[cfg_attr(not(feature = "overlays"), allow(dead_code))]
+pub(crate) struct InteractiveDrive {
+    /// Signed drag translation along the pan axis, in pixels.
+    pub(crate) translation: Signal<f32>,
+    /// Release velocity in px/sec; `None` while the finger is down.
+    pub(crate) released: Signal<Option<f32>>,
+    /// `Some(true)` = spring settled at complete (commit the pop);
+    /// `Some(false)` = settled at cancel. Written by the resolver, observed by
+    /// the build.
+    pub(crate) outcome: Signal<Option<bool>>,
 }
 
 /// Renders the top route of a [`NavPath`] as the live main-tree content and
@@ -139,6 +178,7 @@ pub struct NavigationStack<R> {
     screen_label: Option<Rc<dyn Fn(&R) -> String>>,
     block_pop: Option<Signal<bool>>,
     on_pop_blocked: Option<Rc<dyn Fn(PopAttempt)>>,
+    back_swipe_edge_width: f32,
 }
 
 impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
@@ -154,7 +194,19 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             screen_label: None,
             block_pop: None,
             on_pop_blocked: None,
+            back_swipe_edge_width: lumina::DEFAULT_PAN_EDGE_WIDTH,
         }
+    }
+
+    /// Sets how far from the leading edge (in logical pixels) the interactive
+    /// back-swipe arms (default [`lumina::DEFAULT_PAN_EDGE_WIDTH`], 20 px —
+    /// the iOS strip). Widen it on targets where the OS or browser owns the
+    /// outermost edge: Android gesture navigation and mobile-browser history
+    /// swipes both claim roughly the outer 20–30 px, so a web-deployed app
+    /// needs its strip to start inside that. `0.0` disables the gesture.
+    pub fn back_swipe_edge_width(mut self, width: f32) -> Self {
+        self.back_swipe_edge_width = width.max(0.0);
+        self
     }
 
     /// Sets the screen builder: maps the top route + its [`EntryScope`] to a
@@ -239,6 +291,20 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             return empty_screen();
         };
 
+        // Subscribe to pending-slot changes: a gesture Begin mutates nothing
+        // else observable, yet its registration only reaches the resolver
+        // through this build re-running.
+        self.path.track_pending();
+
+        // Resolve a settled interactive pop BEFORE reading the top: a
+        // completed gesture pops the stack now — the animation already
+        // happened, so the ensuing commit is *silent* (lifecycle and focus
+        // advance, but no new transition is recorded). A cancelled gesture
+        // just drops its record; nothing was mutated, so there is nothing to
+        // undo. Reading `outcome` here also subscribes this build to the
+        // resolver's settle report.
+        let silent_commit = self.resolve_interactive_outcome();
+
         let Some(top) = self.path.top_entry() else {
             // Degenerate empty path (only reachable via NavPath::from(vec![])).
             return empty_screen();
@@ -246,7 +312,7 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
 
         // Commit the navigation (lifecycle, focus, diff state) and, for an
         // animated edge, record the pending transition.
-        self.commit_navigation(&top);
+        self.commit_navigation(&top, !silent_commit);
 
         // Always render the live top screen.
         let label = self
@@ -259,16 +325,38 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
         // Attach the transition registration while one is in flight. Reading
         // `completed` subscribes this build: when the resolver flips it on
         // settle, the build re-runs, drops the registration, and clears the
-        // record.
+        // record. An in-flight interactive pop attaches its registration the
+        // same way, with the drag signals aboard.
         if let Some(pending) = self.path.pending_transition() {
             if pending.completed.get() {
                 self.path.clear_pending_transition();
             } else {
                 screen = screen.user_data(self.transition_registration(&destination, &pending));
             }
+        } else if let Some(pop) = self.path.interactive_pop() {
+            // outcome is None here: a settled gesture was resolved (and its
+            // record cleared) above.
+            screen = screen.user_data(self.interactive_registration(&destination, &pop));
         }
 
         screen
+    }
+
+    /// Handles a settled interactive pop at the top of a build: commits the
+    /// pop for `Some(true)`, drops the record for `Some(false)`. Returns
+    /// `true` when the stack was popped (the ensuing commit must be silent).
+    fn resolve_interactive_outcome(&self) -> bool {
+        let Some(pop) = self.path.interactive_pop() else {
+            return false;
+        };
+        match pop.outcome.get() {
+            Some(true) => self.path.commit_interactive_pop(),
+            Some(false) => {
+                self.path.cancel_interactive_pop();
+                false
+            }
+            None => false,
+        }
     }
 
     /// Wraps a screen in its per-entry [`component`] (so widget keys are scoped
@@ -291,6 +379,7 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
         let destination = destination.clone();
         let label = label.to_string();
         let path = self.path.clone();
+        let edge_width = self.back_swipe_edge_width;
         component(entry_key(entry.id), move || {
             // A platform back request pops this stack — through the guard
             // (system_back), never a raw pop, so block_pop / on_pop_blocked
@@ -309,10 +398,51 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
                     }
                 }
             });
+            // The interactive back-swipe: an edge pan on the screen container.
+            // Begin arms only when a pop is possible and unblocked
+            // (begin_interactive_pop consults the guard); declining leaves an
+            // edge-adjacent child's press as an ordinary tap. Update/End write
+            // the pixel-domain drag signals the resolver maps onto the engine.
+            let pan_path = path.clone();
+            let pan = move |phase| match phase {
+                PanPhase::Begin { .. } => match pan_path.begin_interactive_pop() {
+                    Some(_) => EventResult::Consume,
+                    None => EventResult::Propagate,
+                },
+                PanPhase::Update { translation_x, .. } => {
+                    if let Some(pop) = pan_path.interactive_pop() {
+                        pop.translation.set(translation_x);
+                    }
+                    EventResult::Consume
+                }
+                PanPhase::End { velocity_x, .. } => {
+                    if let Some(pop) = pan_path.interactive_pop() {
+                        pop.released.set(Some(velocity_x));
+                    }
+                    EventResult::Release
+                }
+                // Capture lost / Escape: release with no fling — position
+                // decides, which almost always springs back to the origin.
+                PanPhase::Cancel => {
+                    if let Some(pop) = pan_path.interactive_pop() {
+                        pop.released.set(Some(0.0));
+                    }
+                    EventResult::Release
+                }
+            };
+
             let mut screen = destination(&route, &scope)
                 .role(Role::Navigation)
                 .focusable(true)
                 .user_data(back);
+            if edge_width > 0.0 {
+                screen = screen.on_pan(
+                    PanGesture::new(PanAxis::Horizontal)
+                        .from_edge(PanEdge::Leading)
+                        .edge_width(edge_width),
+                    pan,
+                );
+            }
             if !label.is_empty() {
                 screen = screen.label(label.clone());
             }
@@ -322,8 +452,11 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
 
     /// Detects a top-entry change; on a change, commits it immediately
     /// (lifecycle, focus, and diff state advance now — the live tree already
-    /// renders the new top) and records a pending transition for animated edges.
-    fn commit_navigation(&self, top: &NavEntry<R>) {
+    /// renders the new top) and, when `animate` is set, records a pending
+    /// transition for animated edges. A completed interactive pop commits with
+    /// `animate = false`: its animation already played under the finger, so
+    /// recording another would replay it.
+    fn commit_navigation(&self, top: &NavEntry<R>, animate: bool) {
         let previous = self.path.committed_top();
         let changed = previous.as_ref().map(|p| p.id) != Some(top.id);
         if !changed {
@@ -352,9 +485,12 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
         });
 
         // Record an animated transition for this edge, unless it is the initial
-        // screen or resolves to an instant swap (NavTransition::None or reduced
-        // motion) — those hard-skip the transition machinery entirely.
-        if let Some(prev) = previous {
+        // screen, a silent (post-gesture) commit, or an instant swap
+        // (NavTransition::None or reduced motion) — those hard-skip the
+        // transition machinery entirely.
+        if let Some(prev) = previous
+            && animate
+        {
             let transition = self.resolved_transition(&prev.route, &top.route);
             let reduced = crate::reduce_motion();
             tracing::trace!(
@@ -416,6 +552,40 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             direction: self.derive_direction(pending.from.id),
             transition: SCREEN_TRANSITION_SPRING,
             completed: pending.completed.clone(),
+            interactive: None,
+        }
+    }
+
+    /// The registration for an in-flight interactive pop.
+    ///
+    /// Reduced motion keeps the gesture — the screen tracking the finger is
+    /// direct manipulation, not motion — so the style is NOT collapsed to an
+    /// instant swap; instead the release spring becomes [`Transition::INSTANT`],
+    /// which settles on the first tick (no rebound easing, no fling ballistics).
+    fn interactive_registration(
+        &self,
+        destination: &Rc<dyn Fn(&R, &EntryScope) -> View>,
+        pop: &InteractivePop<R>,
+    ) -> NavTransitionRegistration {
+        NavTransitionRegistration {
+            id: pop.id,
+            incoming: self.snapshot_builder(destination, &pop.to, "nav-transition-in"),
+            outgoing: self.snapshot_builder(destination, &pop.from, "nav-transition-out"),
+            style: self
+                .resolved_transition(&pop.from.route, &pop.to.route)
+                .to_style(),
+            direction: NavDirection::Pop,
+            transition: if crate::reduce_motion() {
+                Transition::INSTANT
+            } else {
+                SCREEN_TRANSITION_SPRING
+            },
+            completed: Signal::new(false),
+            interactive: Some(InteractiveDrive {
+                translation: pop.translation.clone(),
+                released: pop.released.clone(),
+                outcome: pop.outcome.clone(),
+            }),
         }
     }
 
@@ -668,5 +838,361 @@ mod tests {
             nav.pending_transition().is_none(),
             "NavTransition::None never records a transition"
         );
+    }
+
+    // --- interactive pop (tentative commit) ----------------------------------
+
+    /// A stack fixture at Home→Detail(1), fully committed (two builds run),
+    /// with lifecycle counters and the post-build queue drained. Returns
+    /// `(nav, build, appeared, disappeared)`.
+    fn committed_two_deep() -> (
+        NavPath<Route>,
+        Rc<dyn Fn() -> View>,
+        Rc<RefCell<Vec<Route>>>,
+        Rc<RefCell<Vec<Route>>>,
+    ) {
+        crate::set_reduce_motion(false);
+        let nav = NavPath::new(Route::Home);
+        let appeared = Rc::new(RefCell::new(Vec::new()));
+        let disappeared = Rc::new(RefCell::new(Vec::new()));
+        let build: Rc<dyn Fn() -> View> = {
+            let nav = nav.clone();
+            let appeared = appeared.clone();
+            let disappeared = disappeared.clone();
+            Rc::new(move || {
+                let a = appeared.clone();
+                let d = disappeared.clone();
+                NavigationStack::new(&nav)
+                    .destination(|route, _| View::new().text(title(route)))
+                    .on_appear(move |r| a.borrow_mut().push(r.clone()))
+                    .on_disappear(move |r| d.borrow_mut().push(r.clone()))
+                    .build()
+            })
+        };
+
+        let _ = build();
+        nav.push(Route::Detail(1));
+        let _ = build();
+        // Finalize the push's discrete transition and drop it, as the resolver
+        // + rebuild would.
+        if let Some(pending) = nav.pending_transition() {
+            pending.completed.set(true);
+        }
+        let _ = build();
+        assert!(nav.pending_transition().is_none(), "fixture starts settled");
+
+        // Drain focus/post-build callbacks queued by the builds above.
+        let mut ctx = lumina::InteractionContext::new();
+        crate::run_post_build(&mut ctx);
+
+        appeared.borrow_mut().clear();
+        disappeared.borrow_mut().clear();
+        (nav, build, appeared, disappeared)
+    }
+
+    #[test]
+    fn completed_gesture_commits_exactly_one_silent_pop() {
+        let (nav, build, appeared, disappeared) = committed_two_deep();
+
+        let pop = nav.begin_interactive_pop().expect("armed");
+        assert_eq!(nav.depth(), 2, "Begin mutates nothing");
+
+        // Mid-drag build: registration attached, still zero lifecycle.
+        let _ = build();
+        assert_eq!(nav.depth(), 2);
+        assert!(appeared.borrow().is_empty() && disappeared.borrow().is_empty());
+        assert!(nav.interactive_pop().is_some());
+
+        // The engine settled at complete.
+        pop.outcome.set(Some(true));
+        let _ = build();
+
+        assert_eq!(nav.depth(), 1, "exactly one pop");
+        assert_eq!(nav.top(), Some(Route::Home));
+        assert_eq!(nav.committed_top().map(|e| e.route), Some(Route::Home));
+        assert_eq!(*disappeared.borrow(), vec![Route::Detail(1)]);
+        assert_eq!(*appeared.borrow(), vec![Route::Home]);
+        assert!(
+            nav.pending_transition().is_none(),
+            "a silent commit records NO new transition — the animation already played"
+        );
+        assert!(nav.interactive_pop().is_none(), "record cleared");
+
+        // Focus moved to the revealed screen.
+        let home_id = nav.top_entry().unwrap().id;
+        let mut ctx = lumina::InteractionContext::new();
+        crate::run_post_build(&mut ctx);
+        assert_eq!(ctx.focused(), Some(entry_key(home_id).as_str()));
+
+        // A further build is a no-op: one gesture, one pop, one lifecycle pair.
+        let _ = build();
+        assert_eq!(nav.depth(), 1);
+        assert_eq!(disappeared.borrow().len(), 1);
+        assert_eq!(appeared.borrow().len(), 1);
+    }
+
+    #[test]
+    fn cancelled_gesture_mutates_nothing() {
+        let (nav, build, appeared, disappeared) = committed_two_deep();
+        let before_committed = nav.committed_top().map(|e| e.id);
+
+        let pop = nav.begin_interactive_pop().expect("armed");
+        let _ = build();
+
+        // The engine settled at cancel (short drag sprang back).
+        pop.outcome.set(Some(false));
+        let _ = build();
+
+        assert_eq!(nav.depth(), 2, "zero stack mutation");
+        assert_eq!(nav.top(), Some(Route::Detail(1)));
+        assert_eq!(
+            nav.committed_top().map(|e| e.id),
+            before_committed,
+            "diff state untouched"
+        );
+        assert!(
+            appeared.borrow().is_empty() && disappeared.borrow().is_empty(),
+            "zero lifecycle"
+        );
+        assert!(nav.interactive_pop().is_none(), "record cleared");
+
+        // Zero focus move: the post-build queue holds no focus callback.
+        let mut ctx = lumina::InteractionContext::new();
+        crate::run_post_build(&mut ctx);
+        assert_eq!(ctx.focused(), None);
+    }
+
+    #[test]
+    fn begin_at_root_declines() {
+        crate::set_reduce_motion(false);
+        let nav = NavPath::new(Route::Home);
+        assert!(nav.begin_interactive_pop().is_none(), "nothing to pop");
+        assert!(nav.interactive_pop().is_none());
+    }
+
+    #[test]
+    fn begin_respects_the_pop_guard() {
+        let (nav, build, _appeared, _disappeared) = committed_two_deep();
+        let blocked = Signal::new(true);
+        let attempts = Rc::new(RefCell::new(0));
+        let sink = attempts.clone();
+        let _ = {
+            NavigationStack::new(&nav)
+                .destination(|r, _| View::new().text(title(r)))
+                .block_pop(&blocked)
+                .on_pop_blocked(move |_| *sink.borrow_mut() += 1)
+                .build()
+        };
+
+        assert!(
+            nav.begin_interactive_pop().is_none(),
+            "a blocked pop never arms the gesture"
+        );
+        assert_eq!(
+            *attempts.borrow(),
+            1,
+            "the attempt surfaces like a blocked button pop"
+        );
+        assert_eq!(nav.depth(), 2);
+
+        // Unblocking re-enables the gesture.
+        blocked.set(false);
+        assert!(nav.begin_interactive_pop().is_some());
+        let _ = build();
+    }
+
+    #[test]
+    fn guard_armed_mid_gesture_blocks_the_commit() {
+        let (nav, _build, appeared, disappeared) = committed_two_deep();
+        let blocked = Signal::new(false);
+        let attempts = Rc::new(RefCell::new(0));
+        // The guarded builder is the ONLY one used here: build() reinstalls
+        // the pop guard, so a settle processed by an unguarded builder would
+        // wipe the guard before the commit consults it.
+        let guarded_build = {
+            let nav = nav.clone();
+            let blocked = blocked.clone();
+            let sink = attempts.clone();
+            move || {
+                let sink = sink.clone();
+                NavigationStack::new(&nav)
+                    .destination(|r, _| View::new().text(title(r)))
+                    .block_pop(&blocked)
+                    .on_pop_blocked(move |_| *sink.borrow_mut() += 1)
+                    .build()
+            }
+        };
+        let _ = guarded_build();
+
+        let pop = nav.begin_interactive_pop().expect("unblocked at Begin");
+        blocked.set(true); // the guard arms mid-drag
+        pop.outcome.set(Some(true));
+        let _ = guarded_build();
+
+        assert_eq!(nav.depth(), 2, "blocked commit leaves the stack put");
+        assert_eq!(*attempts.borrow(), 1);
+        assert!(
+            nav.interactive_pop().is_none(),
+            "the gesture is over either way"
+        );
+        assert!(
+            appeared.borrow().is_empty() && disappeared.borrow().is_empty(),
+            "no lifecycle for a blocked commit"
+        );
+    }
+
+    #[test]
+    fn discrete_interruption_orphans_the_gesture() {
+        let (nav, build, _appeared, _disappeared) = committed_two_deep();
+
+        let pop = nav.begin_interactive_pop().expect("armed");
+        // A discrete navigation lands mid-drag (e.g. a deep link).
+        nav.push(Route::Detail(2));
+        let _ = build();
+        assert!(
+            nav.pending_transition().is_some(),
+            "the discrete nav replaced the pending slot"
+        );
+
+        // The orphaned gesture's settle must not pop the new top.
+        pop.outcome.set(Some(true));
+        let depth_before = nav.depth();
+        let _ = build();
+        assert_eq!(nav.depth(), depth_before, "orphaned outcome is inert");
+    }
+
+    #[test]
+    fn interactive_registration_rides_the_screen_while_in_flight() {
+        let (nav, build, _appeared, _disappeared) = committed_two_deep();
+        let _pop = nav.begin_interactive_pop().expect("armed");
+
+        let view = build();
+        let reg = view
+            .get_user_data::<NavTransitionRegistration>()
+            .expect("interactive registration attached");
+        assert!(reg.interactive.is_some());
+        assert!(!reg.is_finalized());
+        assert!(matches!(reg.direction, NavDirection::Pop));
+    }
+
+    #[test]
+    fn gesture_begin_reruns_a_reactive_build() {
+        crate::set_reduce_motion(false);
+        let nav = NavPath::new(Route::Home);
+        nav.push(Route::Detail(1));
+
+        // The app runner's rebuild IS a reactive effect over build(). The
+        // original bug: gesture Begin mutated only a RefCell, so this effect
+        // never re-ran and the interactive registration never reached the
+        // resolver — the gesture was inert in any real app, while tests that
+        // called build() by hand stayed green.
+        let builds = Rc::new(RefCell::new(0));
+        let _effect = {
+            let nav = nav.clone();
+            let builds = builds.clone();
+            lumina::effect(move || {
+                *builds.borrow_mut() += 1;
+                let _ = NavigationStack::new(&nav)
+                    .destination(|r, _| View::new().text(title(r)))
+                    .build();
+            })
+        };
+        let after_initial = *builds.borrow();
+        assert!(after_initial >= 1, "effect ran the initial build");
+
+        nav.begin_interactive_pop().expect("armed");
+        assert!(
+            *builds.borrow() > after_initial,
+            "gesture Begin must re-run the build so the registration reaches the resolver"
+        );
+    }
+
+    #[test]
+    fn fast_touch_swipe_from_edge_begins_interactive_pop() {
+        use lumina::ViewTree;
+        use winit::event::TouchPhase;
+
+        crate::set_reduce_motion(false);
+        let nav = NavPath::new(Route::Home);
+        nav.push(Route::Detail(1));
+        let view = NavigationStack::new(&nav)
+            // Full-viewport screens, as the app runner's root-fill produces.
+            .destination(|r, _| {
+                View::new()
+                    .style(lumina::Style::new().width(400.0).height(600.0))
+                    .text(title(r))
+            })
+            .back_swipe_edge_width(80.0)
+            .build();
+
+        let mut tree = ViewTree::new(view).unwrap();
+        tree.compute_layout(400.0, 600.0).unwrap();
+        let mut state = lumina::InteractionContext::new();
+
+        // A natural phone swipe: the first move already jumps past the 8 px
+        // touch slop, exercising the touch state machine's drag arbitration,
+        // not just the below-slop pointer path.
+        tree.handle_touch(&mut state, 1, TouchPhase::Started, 30.0, 200.0);
+        assert!(
+            nav.interactive_pop().is_none(),
+            "no pop before the threshold"
+        );
+        tree.handle_touch(&mut state, 1, TouchPhase::Moved, 42.0, 202.0);
+        assert!(
+            nav.interactive_pop().is_some(),
+            "a fast edge swipe must begin the interactive pop"
+        );
+
+        tree.handle_touch(&mut state, 1, TouchPhase::Moved, 80.0, 205.0);
+        let pop = nav.interactive_pop().unwrap();
+        assert_eq!(
+            pop.translation.get(),
+            50.0,
+            "translation follows the finger"
+        );
+
+        tree.handle_touch(&mut state, 1, TouchPhase::Ended, 160.0, 205.0);
+        let pop = nav.interactive_pop().unwrap();
+        assert!(pop.released.get().is_some(), "lift releases the gesture");
+    }
+
+    #[test]
+    fn back_swipe_edge_width_is_configurable_and_zero_disables() {
+        let nav = NavPath::new(Route::Home);
+        let stack = NavigationStack::new(&nav)
+            .destination(|r, _| View::new().text(title(r)))
+            .back_swipe_edge_width(80.0);
+        assert_eq!(stack.back_swipe_edge_width, 80.0);
+
+        let disabled = NavigationStack::new(&nav)
+            .destination(|r, _| View::new().text(title(r)))
+            .back_swipe_edge_width(-5.0);
+        assert_eq!(
+            disabled.back_swipe_edge_width, 0.0,
+            "negative clamps to disabled"
+        );
+    }
+
+    #[test]
+    fn reduced_motion_keeps_the_gesture_with_instant_release() {
+        let (nav, _build, _appeared, _disappeared) = committed_two_deep();
+        crate::set_reduce_motion(true);
+        let pop = nav
+            .begin_interactive_pop()
+            .expect("gesture stays under reduced motion");
+
+        let stack = NavigationStack::new(&nav).destination(|r, _| View::new().text(title(r)));
+        let destination = stack.destination.clone().unwrap();
+        let reg = stack.interactive_registration(&destination, &pop);
+        assert_eq!(
+            reg.transition.stiffness,
+            Transition::INSTANT.stiffness,
+            "release resolves instantly under reduced motion"
+        );
+        assert!(
+            !matches!(reg.style, ScreenTransitionStyle::None),
+            "the style still tracks the finger — direct manipulation is not motion"
+        );
+        crate::set_reduce_motion(false);
     }
 }

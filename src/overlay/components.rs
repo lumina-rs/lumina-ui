@@ -174,7 +174,9 @@ impl Modal {
     /// unchanged.
     pub fn build(self) -> View {
         let Some(content) = self.content else {
-            crate::diagnostics::warn_once!("Modal::build() called without .content() — modal will not appear");
+            crate::diagnostics::warn_once!(
+                "Modal::build() called without .content() — modal will not appear"
+            );
             return self.trigger.unwrap_or_default();
         };
 
@@ -188,6 +190,9 @@ impl Modal {
             backdrop: self.backdrop,
             dismiss_on_backdrop: self.dismiss_on_outside,
             dismiss_on_escape: self.dismiss_on_escape,
+            dismiss_on_swipe: false,
+            drag: Signal::new(None),
+            drag_release: Signal::new(None),
             trap_focus: self.trap_focus,
             on_dismiss: self.on_dismiss,
         });
@@ -362,7 +367,9 @@ impl Tooltip {
     /// If no trigger was set, returns an empty `View`.
     pub fn build(self) -> View {
         let Some(trigger) = self.trigger else {
-            crate::diagnostics::warn_once!("Tooltip::build() called without .trigger() — tooltip will not appear");
+            crate::diagnostics::warn_once!(
+                "Tooltip::build() called without .trigger() — tooltip will not appear"
+            );
             return View::new();
         };
 
@@ -699,12 +706,16 @@ impl Popover {
     /// If no content was set, returns the trigger unchanged.
     pub fn build(self) -> View {
         let Some(trigger) = self.trigger else {
-            crate::diagnostics::warn_once!("Popover::build() called without .trigger() — popover will not appear");
+            crate::diagnostics::warn_once!(
+                "Popover::build() called without .trigger() — popover will not appear"
+            );
             return View::new();
         };
 
         let Some(content) = self.content else {
-            crate::diagnostics::warn_once!("Popover::build() called without .content() — popover will not appear");
+            crate::diagnostics::warn_once!(
+                "Popover::build() called without .content() — popover will not appear"
+            );
             return trigger;
         };
 
@@ -799,6 +810,9 @@ fn registration_with_defaults(
         backdrop: presentation.default_backdrop(),
         dismiss_on_backdrop: presentation.default_dismiss_on_backdrop(),
         dismiss_on_escape: presentation.default_dismiss_on_escape(),
+        dismiss_on_swipe: presentation.default_dismiss_on_swipe(),
+        drag: Signal::new(None),
+        drag_release: Signal::new(None),
         trap_focus: true,
         presentation,
         on_dismiss: None,
@@ -833,6 +847,7 @@ pub struct Presented {
     backdrop: Option<ModalBackdrop>,
     dismiss_on_backdrop: Option<bool>,
     dismiss_on_escape: Option<bool>,
+    dismiss_on_swipe: Option<bool>,
     trap_focus: bool,
     on_dismiss: Option<Rc<dyn Fn(UserDismissReason)>>,
 }
@@ -850,6 +865,7 @@ impl Presented {
             backdrop: None,
             dismiss_on_backdrop: None,
             dismiss_on_escape: None,
+            dismiss_on_swipe: None,
             trap_focus: true,
             on_dismiss: None,
         }
@@ -877,6 +893,14 @@ impl Presented {
     /// fullscreen is explicit-only).
     pub fn dismiss_on_backdrop(mut self, dismiss: bool) -> Self {
         self.dismiss_on_backdrop = Some(dismiss);
+        self
+    }
+
+    /// Overrides whether a drag toward the exit edge dismisses (defaults per
+    /// style: sheets and drawers yes, modal / fullscreen no — they have no
+    /// drag axis). Disable for a "required" sheet the user must complete.
+    pub fn dismiss_on_swipe(mut self, dismiss: bool) -> Self {
+        self.dismiss_on_swipe = Some(dismiss);
         self
     }
 
@@ -933,6 +957,11 @@ impl Presented {
             dismiss_on_escape: self
                 .dismiss_on_escape
                 .unwrap_or_else(|| presentation.default_dismiss_on_escape()),
+            dismiss_on_swipe: self
+                .dismiss_on_swipe
+                .unwrap_or_else(|| presentation.default_dismiss_on_swipe()),
+            drag: Signal::new(None),
+            drag_release: Signal::new(None),
             trap_focus: self.trap_focus,
             presentation,
             on_dismiss: self.on_dismiss,

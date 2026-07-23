@@ -63,7 +63,9 @@ struct App {
 
 const FILTER_LABELS: [&str; 3] = ["Available now", "Recently added", "Favorites only"];
 
-fn main() {
+// `pub` so the browser harness (examples/navigation_demo_web) can include
+// this file as a module and call the same entry point.
+pub fn main() {
     let app = App {
         nav: NavPath::new(Route::Library),
         dark: Signal::new(ColorScheme::detect().is_dark()),
@@ -114,6 +116,10 @@ fn main() {
 /// Composes the navigation stack with the sheet, drawer, and discard modal.
 fn app_view(app: &App) -> View {
     NavigationStack::new(&app.nav)
+        // Wider than the 20 px default so the back-swipe stays reachable in a
+        // mobile browser, where the OS gesture zone and the browser's history
+        // swipe own roughly the outermost 20–30 px of the screen.
+        .back_swipe_edge_width(80.0)
         .destination({
             let app = app.clone();
             move |route, scope| match route {
