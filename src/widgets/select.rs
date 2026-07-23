@@ -289,11 +289,13 @@ impl Select {
         self
     }
 
-    /// Binds a signal that controls the open/closed state of the dropdown.
+    /// Binds the open/closed signal, activating the dropdown.
     ///
-    /// When set, clicking the trigger toggles the signal, and selecting an
-    /// item closes the dropdown automatically.
-    pub fn open_signal(mut self, signal: &Signal<bool>) -> Self {
+    /// This is the activation method: without it the trigger renders but never
+    /// opens, and [`on_change`](Self::on_change) never fires. When set, clicking
+    /// the trigger toggles the signal, and selecting an item closes the dropdown
+    /// automatically.
+    pub fn bind_open(mut self, signal: &Signal<bool>) -> Self {
         self.open_signal = Some(signal.clone());
         self
     }
@@ -301,6 +303,8 @@ impl Select {
     /// Sets a callback for when a menu item is selected.
     ///
     /// The callback receives the index and label of the selected option.
+    /// Requires [`bind_open`](Self::bind_open) to activate the dropdown; a
+    /// handler set without it never fires.
     pub fn on_change(mut self, handler: impl Fn(usize, &str) + 'static) -> Self {
         self.on_change = Some(Box::new(handler));
         self
@@ -356,6 +360,14 @@ impl Select {
             leading_icon,
         } = self;
         let tc = trigger_colors;
+
+        if on_change.is_some() && open_signal.is_none() {
+            crate::diagnostics::warn_once!(
+                "select::build() called with .on_change but no .bind_open(...) — \
+                 the dropdown never opens and the handler will never fire. \
+                 Pass a persistent Signal<bool> via .bind_open(&open) to activate it."
+            );
+        }
 
         // Resolve open state: signal takes priority over static bool
         let open = open_signal
@@ -789,6 +801,17 @@ mod tests {
             .open(true)
             .build();
         assert!(!called.get()); // Not called during build
+    }
+
+    #[test]
+    fn select_bind_open_activates_interactive_build() {
+        let selected = Signal::new(Some(0usize));
+        let open = Signal::new(false);
+        let view = select(&["A", "B"], &selected)
+            .bind_open(&open)
+            .on_change(|_idx, _label| {})
+            .build();
+        let _ = view.id();
     }
 
     #[test]

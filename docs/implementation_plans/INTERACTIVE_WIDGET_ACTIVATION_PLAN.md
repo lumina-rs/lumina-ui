@@ -96,7 +96,7 @@ Example, for `color_picker`:
 ```rust
 pub fn build(self) -> View {
     if self.on_change.is_some() && self.hsv_signal.is_none() {
-        tracing::warn!(
+        warn_once!(
             "color_picker::build() called with .on_change but no .signal(...) — \
              the picker will render in static mode and the handler will never fire. \
              Pass a persistent Signal<Hsv> via .signal(&hsv) to activate it."
@@ -105,6 +105,8 @@ pub fn build(self) -> View {
     // ... rest unchanged ...
 }
 ```
+
+**`build()` runs on every reactive rebuild, so the warning must be deduped.** A mis-wired widget inside an animating view rebuilds many times a second; a naked `tracing::warn!` would emit the same line per frame and drown the terminal. Guard it behind a warn-once mechanism keyed per call site — a `std::sync::Once`, or a shared thread-local set of already-warned message keys — so the diagnostic fires exactly once per process regardless of rebuild cadence. Ship this as a small `warn_once!` macro in a shared module and route every widget's activation warning through it; `Dropdown` / `Modal` should migrate to the same macro (they carry the same latent per-frame spam, merely triggered rarely enough that no one has hit it yet).
 
 This is the **single highest-leverage change** in this whole plan. It surfaces the bug in `cargo run` output on the first frame, costs almost nothing to add, breaks no APIs, and matches the convention `Dropdown` / `Modal` / `Tooltip::trigger` already follow.
 
@@ -122,38 +124,37 @@ The method name should telegraph that this is the activation, not an optional bi
 
 The `bind` / `bind_open` naming follows SwiftUI / Compose convention: "this is the data binding that activates the widget." It reads as required at the call site, the way `.signal()` doesn't.
 
-Keep the old method names as deprecated aliases for one minor version, then drop them. Pre-1.0 — breaking changes are free, but a deprecation cycle gives in-flight branches one merge window to catch up.
+The rename also corrects a real signature inconsistency, so make it deliberate rather than incidental: `select.open_signal` and `scroll_view.controller` take the signal **by reference** (`&Signal<bool>`, `&ScrollController`) and clone internally, but `color_picker.signal` takes `Signal<Hsv>` **by value** — the lone outlier. The proposed `color_picker.bind(&Signal<Hsv>)` moves it to by-reference in line with the rest. Signals are `Rc`-backed and cheap to clone, so by-reference-then-clone is the house convention; the doc calls this out so the reviewer reads the changed ownership as intended, not a typo.
 
-### Layer 3 — Type-state builder (optional, for next redesign)
+Rename outright — no deprecated aliases. This codebase doesn't carry deprecated code; pre-1.0 breaking changes are free, and a leftover `#[deprecated]` alias is exactly the kind of "almost right" cruft the rename exists to remove. Migrate every first-party callsite in the same change, and update downstream consumers (`lumina-builder`) as a fast follow.
 
-If we ever want compile-time enforcement, lift the activation into the type:
+### Layer 3 — State-by-construction for the inert-proof tier (the durable fix)
+
+Layers 1 and 2 make the trap *loud* and *self-documenting*, but the builder is still shaped so the inert state exists and is the default. For widgets where interactivity is inseparable from persistent state, the durable fix is to make the inert state **unrepresentable** — and the codebase already has the pattern for it. The Popover work (`f92e880` / `510f5da`) shipped `color_swatch(state: ColorSwatchState)` taking its state (open signal + picker `Signal<Hsv>`) as a **constructor argument**. There is no builder path that omits it; static mode simply isn't a value the type can hold.
+
+New interactive widgets whose behavior depends on persistent state should follow that shape:
 
 ```rust
-pub struct ColorPicker<Mode> { /* ... */ }
+// State is a required constructor argument, not an optional builder method.
+pub fn color_picker(state: &ColorPickerState) -> ColorPicker { ... }
 
-pub struct Static;
-pub struct Interactive { hsv: Signal<Hsv> }
-
-impl<M> ColorPicker<M> {
-    pub fn theme(self, theme: &dyn Theme) -> Self { ... }
-    // appearance methods on both
-}
-
-impl ColorPicker<Static> {
-    // on_change does not exist on Static — type error if called.
-    pub fn bind(self, sig: &Signal<Hsv>) -> ColorPicker<Interactive> { ... }
-    pub fn build(self) -> View { /* static-mode render */ }
-}
-
-impl ColorPicker<Interactive> {
-    pub fn on_change(self, f: impl Fn(Color) + 'static) -> Self { ... }
-    pub fn build(self) -> View { /* interactive render */ }
-}
+// Golden/preview variant is a SEPARATE constructor — never the same builder
+// with the activate method dropped.
+pub fn color_picker_static(color: Color) -> ColorPickerStatic { ... }
 ```
 
-`color_picker(color).on_change(handler).build()` now fails to compile — `on_change` doesn't exist on `ColorPicker<Static>`. The reader is *forced* to write `.bind(&signal)` before they can register a handler.
+`color_picker_static` returns a distinct builder that has no `on_change` and no activate method, so there is nothing to forget. The interactive `color_picker` cannot be built inert. This subsumes authoring guideline #3 below — static mode is its own constructor — and it deletes internal optionality as a bonus: `color_picker` today threads `&Option<Signal<Hsv>>` through six helpers (`build_sv_area`, `build_hue_bar`, `build_alpha_bar`, `update_sv`, `update_hue`, `update_alpha`), each carrying a `None` case that becomes structurally impossible once the signal is a constructor argument.
 
-**Cost:** every widget in the table grows two PhantomData-parameterized impl blocks. Slightly heavier type errors. Slightly more code to author when introducing a new widget. Not catastrophic, but enough that I'd only take it on as part of a deliberate widget-API redesign — not piecemeal.
+**Why not a type-state builder.** An earlier draft proposed lifting the mode into a type parameter (`ColorPicker<Static>` / `ColorPicker<Interactive>`), so `on_change` wouldn't exist on the static type. It is rejected, for reasons that outweigh the compile-time guarantee:
+
+- **The invariant is a single bit.** Type-state earns its complexity when it enforces *ordering* or *accumulation* — several required steps that must all happen, in sequence. Activation is one boolean gate; a phantom-parameterized two-impl-block machine is disproportionate machinery for one bit of state.
+- **It breaks runtime-conditional binding.** `let mut b = color_picker(c); if editable { b = b.bind(&sig); } b.build()` stops compiling, because the branches have different types — forcing every callsite that decides interactivity at runtime (disabled states, read-only previews, permission-gated editors) to duplicate the whole chain across an `if`/`else`. For a UI toolkit that is a common case, not an edge one.
+- **It fragments the API.** A partially-built `ColorPicker<M>` can't be stored in a struct field or a `Vec`, or returned from a helper, without naming the mode. And applying it piecemeal leaves the toolkit with two widget idioms — the consistency cost the constructor-arg pattern avoids entirely.
+- **The compile-time win is marginal here.** The project mandates visual verification: a widget cannot land without being run, so Layer 1's warn-once is *always* seen during development. Compile-error-versus-loud-first-frame-warning buys a few seconds of feedback loop in exchange for the permanent ergonomic regressions above.
+
+Type-state stays on the table only for a hypothetical future widget with a genuine multi-step required protocol (several methods that must all be called, in order). No widget in the current inventory is that shape, so it remains a note, not a plan.
+
+**Cost of the constructor-arg fix:** it's a breaking signature change per widget (state moves from builder method to constructor argument) plus a separate `_static` constructor. Pre-1.0, breaking changes are free; do it per widget as each is touched, or as one sweep — either composes with Layers 1 and 2 rather than replacing them.
 
 ---
 
@@ -161,10 +162,10 @@ impl ColorPicker<Interactive> {
 
 Ship **Layer 1 + Layer 2 together** as a single PR, as a sibling to the Workshop work.
 
-- Layer 1 alone catches the bug at first run, which is the most important property.
-- Layer 2 makes the code self-documenting at the call site, so the warning becomes redundant for new authors who read the API and pick the obvious-named method.
+- Layer 1 alone catches the bug at first run, which is the most important property — with warn-once dedup so a per-frame rebuild doesn't flood the terminal.
+- Layer 2 makes the code self-documenting at the call site, so the warning becomes redundant for new authors who read the API and pick the obvious-named method, and folds in the `color_picker` by-value → by-reference signature fix.
 
-Defer Layer 3 unless and until a wider widget-API redesign happens. The type-state approach has compounding benefits if it's the dominant pattern, but mixing it with the current builder style is friction without payoff.
+Adopt **Layer 3 (state-by-construction) as the standing convention for new interactive widgets** — it's the shape the Popover work already set, and it makes the inert state unrepresentable rather than merely loud. Retrofit existing widgets to it opportunistically as each is next touched, not as a blocking sweep. Type-state is explicitly **not** pursued: a single activation bit doesn't justify the machinery, and it breaks runtime-conditional binding.
 
 ---
 
@@ -174,21 +175,23 @@ Single PR, branch `widget-activation-warnings` or similar. Roughly:
 
 1. **Audit pass** — `grep` every `widgets/*.rs` for the shape `if let Some(...) = self.<field> { ... pointer handler ... }` inside `build()`. Update the inventory table above. Estimated 30 min, returns the canonical list.
 
-2. **Per-widget warn** — in `build()` for each affected widget, add the `tracing::warn!` block. Pattern:
+2. **Shared `warn_once!` macro** — add a small dedup macro (backed by a `Once` or a thread-local set of already-warned keys) in a shared module, so a per-frame rebuild emits each activation warning at most once per process. Route `Dropdown` / `Modal` / `Tooltip` through it too.
+
+3. **Per-widget warn** — in `build()` for each affected widget, add the guard. Pattern:
    ```rust
    if self.on_change.is_some() && self.<activate_signal>.is_none() {
-       tracing::warn!("<widget>::build() called with .on_change but no .<activate_method>(...) — \
-                       <widget> will render in static mode. Pass <signal type> via .<activate_method>(...) \
-                       to activate it.");
+       warn_once!("<widget>::build() called with .on_change but no .<activate_method>(...) — \
+                   <widget> will render in static mode. Pass <signal type> via .<activate_method>(...) \
+                   to activate it.");
    }
    ```
    ~5 LOC per widget, ~30 LOC total for 3–6 widgets.
 
-3. **Rename activate methods** — add the new name, keep the old as `#[deprecated]` alias. ~10 LOC per widget. Update one demo each (`example_scenes/widgets_demo.rs`, any tools/* consumers, the workshop's inspector). ~50 LOC of churn.
+4. **Rename activate methods** — rename outright (no alias), and move `color_picker` to by-reference. Migrate every first-party callsite in the same change (`example_scenes/widgets_demo.rs`, `select_demo.rs`, the glass workshop inspector/canvas, `color_swatch`). ~50 LOC of churn. Downstream (`lumina-builder`) updated as a fast follow.
 
-4. **Author-time doc** — add a short "Authoring an Interactive Widget" section to `docs/reference/DESIGN_GUIDE.md` or a new `docs/WIDGET_AUTHORING.md` codifying: (a) interactive activation goes through one well-named method (`.bind(...)` or domain-specific equivalent), (b) `build()` warns when `on_change` is set but the activate method isn't, (c) golden-test consumers explicitly call a separate static constructor (e.g. `color_picker_static(color)`) rather than dropping the activate method on an interactive builder.
+5. **Author-time doc** — add a short "Authoring an Interactive Widget" section to `docs/reference/DESIGN_GUIDE.md` or a new `docs/WIDGET_AUTHORING.md` codifying: (a) prefer state-by-construction (state as a constructor argument) so the inert state is unrepresentable, with a separate `_static` constructor for goldens; (b) where a builder method is used instead, interactive activation goes through one well-named method (`.bind(...)` or domain-specific equivalent); (c) `build()` warns (once) when `on_change` is set but the activate method isn't.
 
-5. **Tests** — none required for the warnings themselves, but each affected widget should have a smoke test verifying that *with* the activate method called, the handler does fire. Most likely already exist (widgets_demo path); just confirm.
+6. **Tests** — none required for the warnings themselves, but each affected widget should have a smoke test verifying that *with* the activate method called, the handler does fire. Most likely already exist (widgets_demo path); just confirm.
 
 Total estimated cost: ~150 LOC + one PR review cycle. Lowest-cost win in the codebase that I know of for ergonomics-per-byte.
 
@@ -198,19 +201,21 @@ Total estimated cost: ~150 LOC + one PR review cycle. Lowest-cost win in the cod
 
 Once the sweep lands, this becomes the contract for new interactive widgets:
 
-1. **One activation method.** A widget that has an interactive mode exposes exactly one method that toggles it on. Name it `.bind(...)` if it takes a single source-of-truth signal, or a domain-specific name (`.controller(...)`, `.state(...)`) if a richer object is required. Avoid neutral-sounding names like `.signal()`.
+1. **Prefer state-by-construction.** If a widget's interactivity depends on persistent state, take that state as a *constructor argument* (`widget(state)`), the way `color_swatch(ColorSwatchState)` does. The inert state then can't be constructed, so there's nothing to forget and no warning to need. This is the default shape for new interactive widgets.
 
-2. **Warn at `build()`.** If the widget accepts handlers (`on_change`, `on_select`, `on_dismiss`, etc.) and they're set without the activate method, emit a `tracing::warn!` describing the missed activation. Reference `Dropdown::build()` for the convention.
+2. **Static mode is a separate constructor.** Provide the static / golden-only variant as its own constructor (`widget_static(...)`) with no `on_change` and no activation gate. Never let one builder type be either-or — that's the trap this plan closes.
 
-3. **Static mode is opt-in.** If you want a static / golden-only variant, provide a *separate constructor* (`widget_static(...)`) that returns a builder without `on_change` and without the activate-method gate. Don't let the same builder type be either-or — that's the trap we're closing.
+3. **If a builder method is unavoidable, use one well-named activation method.** For widgets that genuinely can't take state at construction, expose exactly one method that turns interactivity on. Name it `.bind(...)` for a single source-of-truth signal, or a domain-specific name (`.controller(...)`, `.state(...)`) for a richer object. Avoid neutral-sounding names like `.signal()`.
 
-4. **Document the contract.** In the widget's module doc, name the activate method by name in the first paragraph. Future readers should see the contract before they see the API.
+4. **Warn once at `build()`.** For the builder-method style, if the widget accepts handlers (`on_change`, `on_select`, `on_dismiss`, etc.) and they're set without the activate method, emit a deduped `warn_once!` describing the missed activation. Reference `Dropdown::build()` for the convention.
+
+5. **Document the contract.** In the widget's module doc, name the activation shape — the state argument or the activate method — in the first paragraph. Future readers should see the contract before they see the API.
 
 ---
 
 ## Related work
 
-- `docs/implementation_plans/POPOVER_PATTERN_PLAN.md` — `Popover` will have this exact shape; the new convention applies the day Popover lands.
+- `docs/implementation_plans/POPOVER_PATTERN_PLAN.md` — `color_swatch` (shipped `f92e880` / `510f5da`) already takes its state as a constructor argument; it's the reference implementation of the state-by-construction shape Layer 3 generalizes.
 - `docs/completed/ERGONOMICS_PLAN.md` — broader app-ergonomics plan; this doc is a single-issue sibling, not a section.
 - `feedback_widget_interactive_gate_methods.md` (auto-memory) — the field-level rule encoding the same lesson for future Claude sessions.
 - `Dropdown::build()` / `Modal::build()` / `Tooltip::build()` in `src/overlay/components.rs` — the warn-on-misuse pattern this plan generalizes.

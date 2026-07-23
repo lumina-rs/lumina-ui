@@ -271,12 +271,12 @@ pub fn build_tabs_select_panel(
         let section_label = section("Select Widget").build();
 
         let size_select = select(&["Small", "Medium", "Large", "Extra Large"], selected_size)
-            .open_signal(size_open)
+            .bind_open(size_open)
             .theme(theme)
             .build();
 
         let color_select = select(&["Red", "Green", "Blue", "Yellow"], selected_color)
-            .open_signal(color_open)
+            .bind_open(color_open)
             .placeholder("Pick a color...")
             .theme(theme)
             .build();
@@ -488,7 +488,7 @@ pub fn build_color_picker_panel(
     let picker = color_picker(current_color)
         .theme(theme)
         .swatch_size(32.0)
-        .signal(picker_hsv.clone())
+        .bind(picker_hsv)
         .on_change({
             let sig = picker_color.clone();
             move |c| sig.set(c)

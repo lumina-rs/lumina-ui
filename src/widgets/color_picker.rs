@@ -475,14 +475,22 @@ impl ColorPicker {
         self
     }
 
-    /// Binds the picker to a Signal for interactive updates.
-    pub fn signal(mut self, signal: Signal<Hsv>) -> Self {
+    /// Binds the picker to a `Signal<Hsv>`, activating interaction.
+    ///
+    /// This is the activation method: without it the picker renders in static
+    /// mode and never fires [`on_change`](Self::on_change). The signal is the
+    /// picker's source of truth — pointer drags on the SV area, hue bar, and
+    /// alpha bar write to it.
+    pub fn bind(mut self, signal: &Signal<Hsv>) -> Self {
         self.hsv = signal.get_untracked();
-        self.hsv_signal = Some(signal);
+        self.hsv_signal = Some(signal.clone());
         self
     }
 
     /// Sets a callback for when the color changes.
+    ///
+    /// Requires [`bind`](Self::bind) to activate the picker; a handler set
+    /// without it never fires.
     pub fn on_change(mut self, handler: impl Fn(Color) + 'static) -> Self {
         self.on_change = Some(Box::new(handler));
         self
@@ -499,6 +507,13 @@ impl ColorPicker {
             swatch_size,
             colors,
         } = self;
+        if on_change.is_some() && hsv_signal.is_none() {
+            crate::diagnostics::warn_once!(
+                "color_picker::build() called with .on_change but no .bind(...) — \
+                 the picker renders in static mode and the handler will never fire. \
+                 Pass a persistent Signal<Hsv> via .bind(&hsv) to activate it."
+            );
+        }
         let colors = colors
             .unwrap_or_else(|| ColorPickerThemeColors::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
@@ -1156,6 +1171,16 @@ mod tests {
     #[test]
     fn color_picker_creates_view() {
         let view = color_picker(Color::hex(0xFF6600)).build();
+        let _ = view.id();
+    }
+
+    #[test]
+    fn color_picker_bind_activates_interactive_build() {
+        let sig = Signal::new(Hsv::from_color(Color::hex(0xFF6600)));
+        let view = color_picker(Color::hex(0xFF6600))
+            .bind(&sig)
+            .on_change(|_c| {})
+            .build();
         let _ = view.id();
     }
 

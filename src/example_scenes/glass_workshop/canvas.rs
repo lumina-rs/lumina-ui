@@ -203,7 +203,7 @@ fn canvas_chrome(state: &WorkshopState) -> View {
     let backdrop_labels: Vec<&str> = BACKDROP_OPTIONS.iter().map(|(l, _)| *l).collect();
     let backdrop = state.backdrop.clone();
     let backdrop_select = select(&backdrop_labels, &Signal::new(backdrop_idx))
-        .open_signal(&state.backdrop_select_open)
+        .bind_open(&state.backdrop_select_open)
         .on_change(move |idx, _label| {
             let pattern = BACKDROP_OPTIONS[idx].1;
             if backdrop.get_untracked() != pattern {
@@ -217,7 +217,7 @@ fn canvas_chrome(state: &WorkshopState) -> View {
     let zoom_labels: Vec<&str> = ZOOM_OPTIONS.iter().map(|(l, _)| *l).collect();
     let zoom = state.zoom.clone();
     let zoom_select = select(&zoom_labels, &Signal::new(zoom_idx))
-        .open_signal(&state.zoom_select_open)
+        .bind_open(&state.zoom_select_open)
         .on_change(move |idx, _label| {
             zoom.set(ZOOM_OPTIONS[idx].1);
         })

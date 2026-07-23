@@ -78,6 +78,9 @@
 #![cfg_attr(not(test), deny(clippy::expect_used))]
 #![cfg_attr(not(test), deny(clippy::panic))]
 
+// Construction-time developer diagnostics (warn_once! macro)
+mod diagnostics;
+
 // Animation utilities
 pub mod animation;
 pub use animation::{Animated, AnimationGroup, GroupMode, Interpolate, Spring, Spring2D, Tween};

@@ -253,7 +253,7 @@ pub fn scene(
         &["Apple", "Banana", "Cherry", "Date", "Elderberry", "Fig"],
         selected,
     )
-    .open_signal(open)
+    .bind_open(open)
     .placeholder("Pick a fruit...")
     .theme(&demo)
     .build();

@@ -174,7 +174,7 @@ impl Modal {
     /// unchanged.
     pub fn build(self) -> View {
         let Some(content) = self.content else {
-            tracing::warn!("Modal::build() called without .content() — modal will not appear");
+            crate::diagnostics::warn_once!("Modal::build() called without .content() — modal will not appear");
             return self.trigger.unwrap_or_default();
         };
 
@@ -362,7 +362,7 @@ impl Tooltip {
     /// If no trigger was set, returns an empty `View`.
     pub fn build(self) -> View {
         let Some(trigger) = self.trigger else {
-            tracing::warn!("Tooltip::build() called without .trigger() — tooltip will not appear");
+            crate::diagnostics::warn_once!("Tooltip::build() called without .trigger() — tooltip will not appear");
             return View::new();
         };
 
@@ -514,14 +514,14 @@ impl Dropdown {
     /// If no content was set, returns the trigger unchanged.
     pub fn build(self) -> View {
         let Some(trigger) = self.trigger else {
-            tracing::warn!(
+            crate::diagnostics::warn_once!(
                 "Dropdown::build() called without .trigger() — dropdown will not appear"
             );
             return View::new();
         };
 
         let Some(content) = self.content else {
-            tracing::warn!(
+            crate::diagnostics::warn_once!(
                 "Dropdown::build() called without .content() — dropdown will not appear"
             );
             return trigger;
@@ -586,7 +586,7 @@ impl From<Dropdown> for View {
 ///
 /// let popover = Popover::new(&open)
 ///     .trigger(swatch_view)
-///     .content(move || color_picker(color).signal(hsv.clone()).build())
+///     .content(move || color_picker(color).bind(&hsv).build())
 ///     .build();
 /// ```
 pub struct Popover {
@@ -699,12 +699,12 @@ impl Popover {
     /// If no content was set, returns the trigger unchanged.
     pub fn build(self) -> View {
         let Some(trigger) = self.trigger else {
-            tracing::warn!("Popover::build() called without .trigger() — popover will not appear");
+            crate::diagnostics::warn_once!("Popover::build() called without .trigger() — popover will not appear");
             return View::new();
         };
 
         let Some(content) = self.content else {
-            tracing::warn!("Popover::build() called without .content() — popover will not appear");
+            crate::diagnostics::warn_once!("Popover::build() called without .content() — popover will not appear");
             return trigger;
         };
 
@@ -910,7 +910,7 @@ impl Presented {
     /// misconfigured presentation never panics and never appears.
     pub fn build(self) -> View {
         let Some(content) = self.content else {
-            tracing::warn!(
+            crate::diagnostics::warn_once!(
                 "Presented::build() called without .content() — presentation will not appear"
             );
             return View::new();

@@ -251,7 +251,7 @@ impl ColorSwatch {
             .trigger(well)
             .content(move || {
                 let mut picker = color_picker(hsv_signal.get_untracked().to_color())
-                    .signal(hsv_signal.clone())
+                    .bind(&hsv_signal)
                     .show_alpha(show_alpha)
                     .show_hex(show_hex);
                 if let Some(ref cb) = on_change {
