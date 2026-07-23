@@ -335,7 +335,10 @@ pub use color_swatch::{ColorSwatch, ColorSwatchState, color_swatch};
 pub use dialog::{Dialog, alert_dialog, confirm_dialog, input_dialog};
 pub use drag::{DragPreview, Draggable, DropZone, drag_preview, draggable, drop_zone};
 pub use empty_state::{EmptyState, empty_state};
-pub use error_boundary::{ErrorState, error_state};
+pub use error_boundary::{
+    BoundaryReset, CaughtPanic, ErrorBoundary, ErrorState, error_boundary, error_state,
+    install_panic_capture,
+};
 pub use icon::{EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, icon, icon_button};
 pub use image::{Image, image};
 pub use list::{

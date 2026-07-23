@@ -805,6 +805,10 @@ impl AppBuilder {
         }
         #[cfg(target_arch = "wasm32")]
         console_error_panic_hook::set_once();
+        // After the console hook on web, so the capture hook delegates to it
+        // for uncaught panics. On abort targets boundaries never arm, so this
+        // is pure delegation there.
+        crate::widgets::install_panic_capture();
 
         let event_loop = EventLoop::new()?;
         if self.continuous_redraw {
