@@ -142,6 +142,10 @@ pub use widgets::validation::{
     self, Email, MaxLength, MinLength, Pattern, Required, ValidationResult, ValidationRule,
 };
 pub use widgets::{Badge, BadgeVariant, Chip, badge, chip};
+pub use widgets::{
+    BoundaryReset, CaughtPanic, ErrorBoundary, ErrorState, error_boundary, error_state,
+    install_panic_capture,
+};
 pub use widgets::{Breadcrumb, breadcrumb};
 pub use widgets::{Button, ButtonTextInfo, ButtonVariant, button};
 pub use widgets::{Checkbox, checkbox};
@@ -158,7 +162,6 @@ pub use widgets::{Dialog, alert_dialog, confirm_dialog, input_dialog};
 pub use widgets::{DragPreview, Draggable, DropZone, drag_preview, draggable, drop_zone};
 pub use widgets::{EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, icon, icon_button};
 pub use widgets::{EmptyState, empty_state};
-pub use widgets::{ErrorState, error_state};
 pub use widgets::{Image, image};
 #[cfg(feature = "toast")]
 pub use widgets::{MAX_VISIBLE_TOASTS, ToastHost, ToastId, ToastPosition};
