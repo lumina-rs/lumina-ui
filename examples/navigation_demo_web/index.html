@@ -7,33 +7,6 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <title>Navigation Demo — lumina-ui</title>
-    <!-- Debug harness only: on-device console + raw pointer-event tap, so a
-         phone can report whether gestures reach the page and whether the
-         browser cancels them mid-stream. Remove for any real deployment. -->
-    <script src="https://cdn.jsdelivr.net/npm/eruda"></script>
-    <script>
-      eruda.init();
-      let moves = 0;
-      const log = (e) =>
-        console.log(
-          `${e.type} ${e.pointerType} (${Math.round(e.clientX)},${Math.round(
-            e.clientY
-          )}) defaultPrevented=${e.defaultPrevented}`
-        );
-      addEventListener("pointerdown", log, true);
-      addEventListener(
-        "pointermove",
-        (e) => {
-          moves += 1;
-          if (moves % 10 === 1) log(e);
-        },
-        true
-      );
-      addEventListener("pointerup", log, true);
-      addEventListener("pointercancel", log, true);
-      addEventListener("touchstart", (e) => console.log("touchstart"), true);
-      addEventListener("touchcancel", (e) => console.log("TOUCHCANCEL"), true);
-    </script>
     <style>
       html,
       body {
