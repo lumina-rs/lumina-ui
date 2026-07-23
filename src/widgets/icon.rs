@@ -31,16 +31,14 @@
 //! use lumina_ui::widgets::EmbeddedIconSet;
 //!
 //! // 1. Create the set and register SVGs (at compile time via include_bytes!)
-//! let mut icons = EmbeddedIconSet::new(24); // 24×24 default size
+//! let mut icons = EmbeddedIconSet::new();
 //! icons.register("file",     include_bytes!("icons/lucide/file.svg"));
 //! icons.register("folder",   include_bytes!("icons/lucide/folder.svg"));
 //! icons.register("search",   include_bytes!("icons/lucide/search.svg"));
 //! icons.register("settings", include_bytes!("icons/lucide/settings.svg"));
 //!
-//! // 2. Rasterize to GPU textures (once, after renderer init)
-//! icons.load(&mut renderer);
-//!
-//! // 3. Use in any widget that accepts IconSource
+//! // 2. Use in any widget that accepts IconSource — each icon rasterizes
+//! //    at the size it is displayed at, so any .size() is crisp.
 //! let search_icon = icons.get("search").unwrap();
 //! let view = icon(search_icon).size(20.0).color(Color::WHITE).build();
 //!
@@ -371,127 +369,59 @@ pub trait IconSet {
 // Embedded Icon Set
 // =============================================================================
 
-/// An icon set of SVGs embedded in the binary, rasterized to textures at load time.
+/// An icon set of SVGs embedded in the binary.
+///
+/// Registration is a pure name → bytes mapping: there is no loading step, no
+/// renderer access, and no rasterization size. Each icon rasterizes at the
+/// size it is laid out at (× DPI) via the engine's post-layout resolve pass,
+/// so it is crisp at every display size. Rendering the icons requires the
+/// `svg` feature.
+///
+/// The set holds `&'static` bytes (`include_bytes!`); SVGs produced at
+/// runtime go through [`View::svg_image`](lumina::View::svg_image) directly.
 ///
 /// # Usage
 ///
 /// ```ignore
-/// // 1. Create and register icons
-/// let mut icons = EmbeddedIconSet::new(24);
+/// let mut icons = EmbeddedIconSet::new();
 /// icons.register("save", include_bytes!("icons/save.svg"));
 /// icons.register("edit", include_bytes!("icons/edit.svg"));
 ///
-/// // 2. Load textures once the renderer is available
-/// icons.load(&mut renderer);
-///
-/// // 3. Use in widgets
 /// if let Some(src) = icons.get("save") {
 ///     let view = icon(src).size(20.0).build();
 /// }
 /// ```
+#[derive(Default)]
 pub struct EmbeddedIconSet {
-    default_size: u32,
-    pending: Vec<IconEntry>,
-    loaded: HashMap<&'static str, TextureId>,
-}
-
-// Consumed by the svg rasterization path; inert metadata without it.
-#[cfg_attr(not(feature = "svg"), allow(dead_code))]
-struct IconEntry {
-    name: &'static str,
-    svg_data: &'static [u8],
-    size: u32,
+    icons: HashMap<&'static str, &'static [u8]>,
 }
 
 impl EmbeddedIconSet {
-    /// Creates a new icon set with the given default rasterization size.
-    ///
-    /// Icons are rasterized as square textures at `size × size` logical pixels,
-    /// scaled by the renderer's DPI factor during [`load()`](Self::load).
-    pub fn new(default_size: u32) -> Self {
-        Self {
-            default_size,
-            pending: Vec::new(),
-            loaded: HashMap::new(),
-        }
+    /// Creates an empty icon set.
+    pub fn new() -> Self {
+        Self::default()
     }
 
     /// Registers an SVG icon by name.
-    ///
-    /// The icon is not rasterized until [`load()`](Self::load) is called.
     pub fn register(&mut self, name: &'static str, svg_data: &'static [u8]) -> &mut Self {
-        self.pending.push(IconEntry {
-            name,
-            svg_data,
-            size: self.default_size,
-        });
+        self.icons.insert(name, svg_data);
         self
     }
 
-    /// Registers an SVG icon with a custom rasterization size.
-    pub fn register_sized(
-        &mut self,
-        name: &'static str,
-        svg_data: &'static [u8],
-        size: u32,
-    ) -> &mut Self {
-        self.pending.push(IconEntry {
-            name,
-            svg_data,
-            size,
-        });
-        self
-    }
-
-    /// Rasterizes all registered SVGs to GPU textures.
-    ///
-    /// Call this once after the renderer is initialized. Icons that fail
-    /// to load are skipped with a warning printed to stderr.
-    ///
-    /// Returns the number of successfully loaded icons.
-    #[cfg(feature = "svg")]
-    pub fn load(&mut self, renderer: &mut lumina::Renderer) -> usize {
-        let scale = renderer.scale_factor();
-        let mut count = 0;
-
-        for entry in self.pending.drain(..) {
-            match renderer.load_svg_texture(
-                entry.svg_data,
-                entry.size,
-                entry.size,
-                scale,
-                Some(entry.name),
-            ) {
-                Some(Ok(id)) => {
-                    self.loaded.insert(entry.name, id);
-                    count += 1;
-                }
-                Some(Err(e)) => {
-                    eprintln!("lumina-ui: failed to load icon '{}': {e}", entry.name);
-                }
-                None => {
-                    eprintln!("lumina-ui: renderer not ready for icon '{}'", entry.name);
-                }
-            }
-        }
-
-        count
-    }
-
-    /// Returns the number of loaded icons.
+    /// Returns the number of registered icons.
     pub fn len(&self) -> usize {
-        self.loaded.len()
+        self.icons.len()
     }
 
-    /// Returns true if no icons have been loaded.
+    /// Returns true if no icons have been registered.
     pub fn is_empty(&self) -> bool {
-        self.loaded.is_empty()
+        self.icons.is_empty()
     }
 }
 
 impl IconSet for EmbeddedIconSet {
     fn get(&self, name: &str) -> Option<IconSource> {
-        self.loaded.get(name).copied().map(IconSource::Texture)
+        self.icons.get(name).map(|bytes| IconSource::Svg(bytes))
     }
 }
 
@@ -556,30 +486,28 @@ mod tests {
     // IconSet / EmbeddedIconSet tests
 
     #[test]
-    fn embedded_icon_set_register() {
-        let mut set = EmbeddedIconSet::new(24);
-        set.register("save", b"<svg></svg>");
-        set.register("edit", b"<svg></svg>");
-        assert!(set.is_empty()); // not loaded yet
+    fn embedded_icon_set_get_returns_registered_bytes() {
+        const SAVE: &[u8] = b"<svg>save</svg>";
+        let mut set = EmbeddedIconSet::new();
+        set.register("save", SAVE);
+        set.register("edit", b"<svg>edit</svg>");
+        assert_eq!(set.len(), 2);
+        assert!(matches!(set.get("save"), Some(IconSource::Svg(bytes)) if bytes == SAVE));
     }
 
     #[test]
-    fn embedded_icon_set_get_before_load() {
-        let set = EmbeddedIconSet::new(24);
-        assert!(set.get("save").is_none());
-    }
-
-    #[test]
-    fn embedded_icon_set_register_sized() {
-        let mut set = EmbeddedIconSet::new(24);
-        set.register_sized("large", b"<svg></svg>", 48);
+    fn embedded_icon_set_unknown_name_is_none() {
+        let set = EmbeddedIconSet::new();
         assert!(set.is_empty());
+        assert!(set.get("missing").is_none());
     }
 
     #[test]
     fn icon_set_trait_object() {
-        let set = EmbeddedIconSet::new(24);
+        let mut set = EmbeddedIconSet::new();
+        set.register("save", b"<svg></svg>");
         let dyn_set: &dyn IconSet = &set;
+        assert!(dyn_set.get("save").is_some());
         assert!(dyn_set.get("missing").is_none());
     }
 }
