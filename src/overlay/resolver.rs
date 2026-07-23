@@ -1129,8 +1129,23 @@ impl OverlayResolver for StandardResolver {
                     // build commits the pop (true) or drops the record
                     // (false), then stops emitting the registration.
                     drive.outcome.set(Some(st.is_completed()));
-                    self.last_screen_transition.set(None);
-                    ScreenTransitionResolution::Clear
+                    if st.is_completed() {
+                        // Unlike a discrete transition, the live tree still
+                        // shows the ORIGIN screen here — the pop lands with
+                        // the commit's rebuild a frame later. Keep compositing
+                        // the settled snapshots over it until then; clearing
+                        // now would flash the origin. The finalized
+                        // registration vanishes with that rebuild, and the
+                        // no-registration path clears the slot against the
+                        // new live tree.
+                        ScreenTransitionResolution::Keep
+                    } else {
+                        // Cancelled: the on-top snapshot rests at identity and
+                        // the live tree IS that screen — dropping the
+                        // transition is pixel-seamless.
+                        self.last_screen_transition.set(None);
+                        ScreenTransitionResolution::Clear
+                    }
                 }
                 (Some(drive), Some(_)) => {
                     // In flight: map the pixel-domain drag signals into
@@ -2886,7 +2901,27 @@ mod tests {
                 }
             }
 
-            // Frame 4: settled at complete — outcome reported, slot cleared.
+            // Frame 4: settled at complete — outcome reported, but the slot
+            // is KEPT: the live tree still shows the origin until the
+            // commit's rebuild lands, and clearing now would flash it
+            // through.
+            let mut measurer: &mut dyn TextMeasurer = &mut m;
+            let res = OverlayResolver::resolve_screen_transition(
+                &resolver,
+                &tree,
+                &mut measurer,
+                viewport,
+            );
+            assert!(
+                matches!(res, ScreenTransitionResolution::Keep),
+                "completion must keep compositing until the rebuild lands, got {res:?}"
+            );
+            assert_eq!(drive.outcome.get(), Some(true));
+
+            // Frame 5: the commit's rebuild dropped the registration (the
+            // record was cleared) — now the slot clears against the new live
+            // tree.
+            tree.set_root(View::new()).unwrap();
             let mut measurer: &mut dyn TextMeasurer = &mut m;
             let res = OverlayResolver::resolve_screen_transition(
                 &resolver,
@@ -2895,7 +2930,6 @@ mod tests {
                 viewport,
             );
             assert!(matches!(res, ScreenTransitionResolution::Clear));
-            assert_eq!(drive.outcome.get(), Some(true));
         }
 
         #[test]
