@@ -3,7 +3,9 @@
 
 use lumina::{AlignItems, Color, JustifyContent, Role, Style, StyleOverride, Transition, View};
 
-use super::{Route, SECTIONS, THEME_NAMES, WidgetsDemoState, route_title, section_body};
+use super::{
+    GLASS_THEME_INDEX, Route, SECTIONS, THEME_NAMES, WidgetsDemoState, route_title, section_body,
+};
 use crate::layout::{divider, hstack, label, responsive_grid, spacer, vstack};
 use crate::theme::{ThemeColors, ThemeContext, ThemeRadii, ThemeSpacing};
 use crate::widgets::{
@@ -24,7 +26,7 @@ const CARD_MIN_WIDTH: f32 = 280.0;
 // =============================================================================
 
 /// The index: a hero, then every section as a card.
-pub(super) fn gallery_screen(state: &WidgetsDemoState) -> View {
+pub(super) fn gallery_screen(state: &WidgetsDemoState, theme_index: usize) -> View {
     let sp = spacing();
 
     let cards = responsive_grid((0..SECTIONS.len()).map(|i| index_card(state, i)))
@@ -40,11 +42,12 @@ pub(super) fn gallery_screen(state: &WidgetsDemoState) -> View {
         "Lumina UI",
         body,
         GALLERY_MAX_WIDTH,
+        theme_index,
     )
 }
 
 /// One section: its blurb, its specimens, and a pager to the neighbours.
-pub(super) fn section_screen(state: &WidgetsDemoState, index: usize) -> View {
+pub(super) fn section_screen(state: &WidgetsDemoState, index: usize, theme_index: usize) -> View {
     let sp = spacing();
 
     let Some(meta) = SECTIONS.get(index) else {
@@ -54,6 +57,7 @@ pub(super) fn section_screen(state: &WidgetsDemoState, index: usize) -> View {
             "Not found",
             View::new(),
             SECTION_MAX_WIDTH,
+            theme_index,
         );
     };
 
@@ -78,6 +82,7 @@ pub(super) fn section_screen(state: &WidgetsDemoState, index: usize) -> View {
         meta.title,
         body,
         SECTION_MAX_WIDTH,
+        theme_index,
     )
 }
 
@@ -100,6 +105,7 @@ fn screen(
     title: &str,
     body: View,
     max_width: f32,
+    theme_index: usize,
 ) -> View {
     // The scroll view's content node is a row, so the body has to claim the
     // width itself or it would size to its own content and sit narrower than
@@ -108,20 +114,28 @@ fn screen(
         .fill()
         .controller(&state.scroll)
         .build();
-    // No background here: the root paints one, and under the Glass theme the
-    // wallpaper sits between the two — an opaque screen would hide it and take
-    // the backdrop blur with it.
+    // Each screen paints its own backing rather than borrowing the root's: a
+    // navigation transition composites two of them over each other, and a
+    // screen you can see through double-exposes the one behind it. Under the
+    // Glass theme that backing is the wallpaper itself — the surfaces above it
+    // still have something vibrant to blur, and each screen carries its own
+    // copy across the slide.
+    let mut layers = Vec::with_capacity(3);
+    if theme_index == GLASS_THEME_INDEX {
+        layers.push(glass_wallpaper());
+    }
+    layers.push(nav_bar(state, leading, title));
+    layers.push(page(scrolling).max_width(max_width).build());
+
     View::new()
         .style(
             Style::new()
                 .column()
                 .width_percent(100.0)
-                .height_percent(100.0),
+                .height_percent(100.0)
+                .background(colors().background),
         )
-        .children([
-            nav_bar(state, leading, title),
-            page(scrolling).max_width(max_width).build(),
-        ])
+        .children(layers)
 }
 
 // =============================================================================

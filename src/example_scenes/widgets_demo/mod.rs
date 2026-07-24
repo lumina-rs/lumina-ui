@@ -426,8 +426,8 @@ pub fn scene(
         .destination({
             let state = state.clone();
             move |route, _scope| match route {
-                Route::Gallery => chrome::gallery_screen(&state),
-                Route::Section(index) => chrome::section_screen(&state, *index),
+                Route::Gallery => chrome::gallery_screen(&state, theme_index),
+                Route::Section(index) => chrome::section_screen(&state, *index, theme_index),
             }
         })
         // Drilling in or back out slides; moving sideways between two sections
@@ -455,12 +455,8 @@ pub fn scene(
         })
         .toasts(&state.toasts);
 
-    let mut layers = Vec::with_capacity(2);
-    if theme_index == GLASS_THEME_INDEX {
-        layers.push(chrome::glass_wallpaper());
-    }
-    layers.push(shell);
-
+    // The Glass wallpaper belongs to each screen, not to the root: screens
+    // are opaque so a navigation transition can slide one over the other.
     View::new()
         .style(
             Style::new()
@@ -469,7 +465,7 @@ pub fn scene(
                 .flex_grow(1.0)
                 .background(background),
         )
-        .children(layers)
+        .child(shell)
 }
 
 /// Builds the body of one section screen — the specimen cards, without chrome.
