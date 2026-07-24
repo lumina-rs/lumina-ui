@@ -120,6 +120,13 @@ pub struct StandardResolver {
     /// which way it went. Scoped to released swipes so an overlay re-shown
     /// mid-exit is never mistaken for a swipe dismissal.
     pending_swipe_decisions: RefCell<HashSet<String>>,
+    /// The rest progress each in-flight swipe started from, captured once when
+    /// its drag begins and held until the drag ends. `0.0` opening from a
+    /// closed drawer (no prior overlay), `~1.0` dismissing an open one, or
+    /// wherever a mid-animation grab caught it. Translation maps to progress
+    /// relative to this base, so the same signal drives entry from the closed
+    /// side and exit from the open side without the surface ever jumping.
+    swipe_drag_base: RefCell<HashMap<String, f32>>,
     /// Registrations discovered inside other overlays' trees during
     /// [`resolve`](Self::resolve)'s Phase 2 nested scan, keyed by stable key.
     ///
@@ -141,6 +148,7 @@ impl StandardResolver {
             delay_group_states: RefCell::new(HashMap::new()),
             last_screen_transition: Cell::new(None),
             pending_swipe_decisions: RefCell::new(HashSet::new()),
+            swipe_drag_base: RefCell::new(HashMap::new()),
             nested_registry: RefCell::new(HashMap::new()),
         }
     }
@@ -167,6 +175,7 @@ impl StandardResolver {
     ) -> Option<OverlayLayer> {
         if !reg.visible.get() {
             self.pending_swipe_decisions.borrow_mut().remove(key);
+            self.swipe_drag_base.borrow_mut().remove(key);
             return None;
         }
 
@@ -359,11 +368,16 @@ impl StandardResolver {
                 PanAxis::Vertical => layout_box.1,
             }
             .max(1.0);
-            let progress = |t: f32| (1.0 - (sign * t) / extent).clamp(0.0, 1.0);
+            // `-sign * t / extent` is the signed progress the finger has added
+            // toward open; a dismiss subtracts from a base of ~1, an edge-open
+            // adds to a base of 0. The base makes the two directions one
+            // mapping. Release velocity keeps its own (base-independent) sign.
+            let progress = |base: f32, t: f32| (base + (-sign * t) / extent).clamp(0.0, 1.0);
             match (reg.drag.get(), reg.drag_release.get()) {
                 (drag, Some(velocity)) => {
+                    let base = self.take_swipe_base(key, tree);
                     layer.interactive_dismiss = Some(InteractiveDismiss {
-                        progress: progress(drag.unwrap_or(0.0)),
+                        progress: progress(base, drag.unwrap_or(0.0)),
                         released: Some(-(sign * velocity) / extent),
                     });
                     reg.drag.set(None);
@@ -373,12 +387,15 @@ impl StandardResolver {
                         .insert(key.to_string());
                 }
                 (Some(translation), None) => {
+                    let base = self.swipe_base(key, tree);
                     layer.interactive_dismiss = Some(InteractiveDismiss {
-                        progress: progress(translation),
+                        progress: progress(base, translation),
                         released: None,
                     });
                 }
-                (None, None) => {}
+                (None, None) => {
+                    self.swipe_drag_base.borrow_mut().remove(key);
+                }
             }
         }
 
@@ -394,6 +411,32 @@ impl StandardResolver {
             on_dismiss(UserDismissReason::Swiped);
         }
         tracing::debug!("presentation dismissed by swipe");
+    }
+
+    /// The rest progress this swipe started from, captured once on the first
+    /// drag frame and held for the gesture. Reads the pre-rebuild overlay's
+    /// settled progress: `0.0` when opening from a closed drawer (no overlay
+    /// yet), `~1.0` when dismissing an open one, or a mid-animation grab's
+    /// actual position — so the surface continues from where it was, never
+    /// jumping.
+    fn swipe_base(&self, key: &str, tree: &ViewTree) -> f32 {
+        *self
+            .swipe_drag_base
+            .borrow_mut()
+            .entry(key.to_string())
+            .or_insert_with(|| {
+                tree.overlay(key)
+                    .map(|o| o.animation_progress)
+                    .unwrap_or(0.0)
+            })
+    }
+
+    /// [`swipe_base`](Self::swipe_base), then clears it — the drag is ending
+    /// (its release maps this frame), so the next gesture recaptures fresh.
+    fn take_swipe_base(&self, key: &str, tree: &ViewTree) -> f32 {
+        let base = self.swipe_base(key, tree);
+        self.swipe_drag_base.borrow_mut().remove(key);
+        base
     }
 
     /// Resolves a tooltip registration into an overlay layer.
@@ -2908,6 +2951,183 @@ mod tests {
             ));
             assert!(visible.get());
             assert!(dismissed.borrow().is_empty());
+        }
+    }
+
+    /// Edge-swipe-to-open, driven through the real touch path against a real
+    /// `NavigationStack` + `.drawer()` tree — the shape the collision actually
+    /// takes on a device. The back-swipe and the drawer's open-pan both filter
+    /// the leading edge; which one a swipe means depends on whether a pop
+    /// exists, and that is decided by the engine's ancestor-yield, not by
+    /// anything either widget knows about the other.
+    mod drawer_edge_open {
+        use super::*;
+        use crate::nav::{NavPath, NavigationStack};
+        use crate::overlay::PresentExt;
+        use lumina::Signal;
+        use winit::event::TouchPhase;
+
+        #[derive(Clone, PartialEq)]
+        enum Route {
+            Home,
+            Detail,
+        }
+
+        const DRAWER_SIZE: f32 = 280.0;
+
+        /// `nav.build().drawer(…)` — the placement apps use, which puts the
+        /// drawer's open-pan on an *ancestor* of the screen carrying the
+        /// back-swipe. Both edge strips are 20 px, so a press at x = 10 is
+        /// inside both and the choice is made by Begin, not by geometry.
+        fn nav_with_drawer(nav: &NavPath<Route>, menu: &Signal<bool>) -> ViewTree {
+            let view = NavigationStack::new(nav)
+                .destination(|_, _| View::new().style(Style::new().width(800.0).height(600.0)))
+                .back_swipe_edge_width(20.0)
+                .build()
+                .drawer(DrawerEdge::Leading, menu, || {
+                    View::new().style(Style::new().width(DRAWER_SIZE).height(600.0))
+                });
+            let mut tree = ViewTree::new(view).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            tree
+        }
+
+        fn layout(tree: &mut ViewTree) {
+            let mut m = MockMeasurer;
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+        }
+
+        fn settle(tree: &mut ViewTree) {
+            for _ in 0..600 {
+                layout(tree);
+                if !tree.update_overlay_animations(0.016) {
+                    return;
+                }
+            }
+            panic!("overlay animations must settle");
+        }
+
+        /// The single resolved drawer layer, if the drawer is on screen.
+        fn drawer_progress(tree: &ViewTree) -> Option<f32> {
+            tree.overlays().next().map(|o| o.animation_progress)
+        }
+
+        /// Presses inside the leading edge strip and crosses the touch slop
+        /// rightward in one move — a real phone flick, not a crawl.
+        fn swipe_in_from_edge(tree: &mut ViewTree, state: &mut lumina::InteractionContext) {
+            tree.handle_touch(state, 1, TouchPhase::Started, 10.0, 300.0);
+            layout(tree);
+            tree.handle_touch(state, 1, TouchPhase::Moved, 30.0, 302.0);
+        }
+
+        #[test]
+        fn edge_swipe_opens_the_drawer_at_the_navigation_root() {
+            crate::set_reduce_motion(false);
+            let nav = NavPath::new(Route::Home); // root — nothing to pop
+            let menu = Signal::new(false);
+            let mut tree = nav_with_drawer(&nav, &menu);
+            settle(&mut tree);
+            assert!(drawer_progress(&tree).is_none(), "closed to begin with");
+
+            let mut state = lumina::InteractionContext::new();
+            swipe_in_from_edge(&mut tree, &mut state);
+            assert!(
+                menu.get(),
+                "the back-swipe declines at the root, so the drawer takes the edge drag"
+            );
+            assert!(
+                nav.interactive_pop().is_none(),
+                "nothing was popped — there is nothing to pop"
+            );
+
+            // The drawer starts pinned closed at the finger, not spring-flashed
+            // open: Begin seeds the drag at 0.
+            layout(&mut tree);
+            tree.update_overlay_animations(0.016);
+            assert_eq!(drawer_progress(&tree), Some(0.0), "pinned at the finger");
+
+            // Drag well past halfway, then lift with no fling (events are
+            // microseconds apart, so the velocity window reads zero and
+            // position decides).
+            tree.handle_touch(&mut state, 1, TouchPhase::Moved, 210.0, 305.0);
+            layout(&mut tree);
+            tree.update_overlay_animations(0.016);
+            let pinned = drawer_progress(&tree).expect("drawer on screen");
+            assert!(
+                (pinned - 200.0 / DRAWER_SIZE).abs() < 1e-3,
+                "progress follows the finger from the closed side, got {pinned}"
+            );
+
+            tree.handle_touch(&mut state, 1, TouchPhase::Ended, 210.0, 305.0);
+            layout(&mut tree); // maps the release into the engine
+            tree.update_overlay_animations(0.016); // engine decides: open
+            assert!(
+                !tree.overlays().next().expect("still on screen").is_closing,
+                "released past halfway settles open"
+            );
+
+            settle(&mut tree);
+            assert!(menu.get(), "the drawer stays open");
+            let settled = drawer_progress(&tree).expect("drawer stayed");
+            assert!((settled - 1.0).abs() < 1e-2, "settled open, got {settled}");
+        }
+
+        #[test]
+        fn an_open_drag_released_short_dismisses_instead_of_half_opening() {
+            crate::set_reduce_motion(false);
+            let nav = NavPath::new(Route::Home);
+            let menu = Signal::new(false);
+            let mut tree = nav_with_drawer(&nav, &menu);
+            settle(&mut tree);
+
+            let mut state = lumina::InteractionContext::new();
+            swipe_in_from_edge(&mut tree, &mut state);
+            assert!(menu.get(), "the gesture presented the drawer");
+
+            // Only 50 px in — well under the halfway dismiss threshold.
+            layout(&mut tree);
+            tree.handle_touch(&mut state, 1, TouchPhase::Moved, 60.0, 302.0);
+            layout(&mut tree);
+            tree.update_overlay_animations(0.016);
+            let pinned = drawer_progress(&tree).expect("drawer on screen");
+            assert!(
+                pinned < 0.5,
+                "short drag stays under the threshold, {pinned}"
+            );
+
+            tree.handle_touch(&mut state, 1, TouchPhase::Ended, 60.0, 302.0);
+            layout(&mut tree);
+            tree.update_overlay_animations(0.016); // engine decides: dismiss
+            layout(&mut tree); // resolver observes the verdict
+            assert!(
+                !menu.get(),
+                "a release that falls short closes the drawer — it never half-opens"
+            );
+
+            settle(&mut tree);
+            assert!(drawer_progress(&tree).is_none(), "the layer is gone");
+        }
+
+        #[test]
+        fn edge_swipe_pops_instead_of_opening_when_a_pop_exists() {
+            crate::set_reduce_motion(false);
+            let nav = NavPath::new(Route::Home);
+            nav.push(Route::Detail); // a pop is now possible
+            let menu = Signal::new(false);
+            let mut tree = nav_with_drawer(&nav, &menu);
+            settle(&mut tree);
+
+            let mut state = lumina::InteractionContext::new();
+            swipe_in_from_edge(&mut tree, &mut state);
+
+            assert!(
+                nav.interactive_pop().is_some(),
+                "the nearer back-swipe accepts where a pop exists"
+            );
+            assert!(
+                !menu.get(),
+                "the drawer never sees the drag — the same edge means back here"
+            );
         }
     }
 

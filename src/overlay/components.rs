@@ -36,7 +36,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use lumina::{Signal, Style, View};
+use lumina::{EventResult, PanAxis, PanEdge, PanGesture, PanPhase, Signal, Style, View};
 
 #[cfg(feature = "toast")]
 use super::registration::ToastStackRegistration;
@@ -819,6 +819,107 @@ fn registration_with_defaults(
     }
 }
 
+/// The open-swipe axis and edge for a drawer anchored at `edge`. The logical
+/// [`PanEdge`] mirrors the [`DrawerEdge`] one-to-one so both resolve LTR today
+/// and flip together for RTL later; the axis is the drawer's slide axis.
+fn drawer_open_gesture(edge: DrawerEdge) -> (PanAxis, PanEdge) {
+    match edge {
+        DrawerEdge::Leading => (PanAxis::Horizontal, PanEdge::Leading),
+        DrawerEdge::Trailing => (PanAxis::Horizontal, PanEdge::Trailing),
+        DrawerEdge::Top => (PanAxis::Vertical, PanEdge::Top),
+        DrawerEdge::Bottom => (PanAxis::Vertical, PanEdge::Bottom),
+    }
+}
+
+/// Wraps a drawer's host in an edge-swipe-to-open pan — the mirror of the
+/// dismiss pan, run from the closed side.
+///
+/// Only a swipe-dismissable drawer gets one: the same `dismiss_on_swipe` flag
+/// governs both directions, so a drawer you can swipe closed you can swipe
+/// open, and `.dismiss_on_swipe(false)` opts out of both. Any other
+/// presentation is returned untouched.
+///
+/// A press within the edge strip that crosses the threshold flips `visible` on
+/// and drives the entry progress under the finger. It writes the *same* drag
+/// signals as the dismiss pan; the resolver maps them from a base of 0 (see
+/// [`swipe_base`](StandardResolver::swipe_base)), and a release that falls
+/// short is finalized as a dismiss — so the drawer never half-opens.
+///
+/// The pan goes on a filling **wrapper**, never on the host itself, for two
+/// load-bearing reasons. A view carries one pan config, and the host commonly
+/// already has one — `NavigationStack::build()` returns the screen *with* its
+/// back-swipe attached, so writing the open-pan onto it would silently replace
+/// back-swiping with drawer-opening. And the wrapper's position — an ancestor
+/// of everything the host contains — *is* the precedence: the engine arms the
+/// nearest edge-matching pan first, so a screen's back-swipe is offered the
+/// drag before the drawer, and only its decline (no pop to make, at the
+/// navigation root) yields the gesture out here. Back where a pop exists,
+/// drawer where it doesn't, with no per-app wiring.
+///
+/// The pan is armed only while the drawer is closed: once open, its blocking
+/// backdrop intercepts presses, so the open- and dismiss-pans never contend.
+fn attach_drawer_open_pan(host: View, reg: &PresentationRegistration, key: &str) -> View {
+    let Presentation::Drawer { edge, .. } = reg.presentation else {
+        return host;
+    };
+    if !reg.dismiss_on_swipe {
+        return host;
+    }
+
+    let (axis, pan_edge) = drawer_open_gesture(edge);
+    let along = move |x: f32, y: f32| match axis {
+        PanAxis::Horizontal => x,
+        PanAxis::Vertical => y,
+    };
+    let visible = reg.visible.clone();
+    let drag = reg.drag.clone();
+    let release = reg.drag_release.clone();
+
+    // The wrapper fills its parent so the edge strip sits on the real screen
+    // edge, and carries a stable key so the engine can migrate an in-flight
+    // pan across a rebuild (overlay keys are counter-reset per build cycle, so
+    // this pairs with the carrier's).
+    View::new()
+        .key(format!("{key}__edge-open"))
+        .style(Style::new().width_percent(100.0).height_percent(100.0))
+        .child(host)
+        .on_pan(
+            PanGesture::new(axis).from_edge(pan_edge),
+            move |phase| match phase {
+                PanPhase::Begin { .. } => {
+                    // Present now, and seed the drag at 0 so this same frame's
+                    // resolve pins the drawer closed at the finger rather than
+                    // letting the entry spring flash it open before the first
+                    // Update arrives.
+                    drag.set(Some(0.0));
+                    visible.set(true);
+                    EventResult::Consume
+                }
+                PanPhase::Update {
+                    translation_x,
+                    translation_y,
+                } => {
+                    drag.set(Some(along(translation_x, translation_y)));
+                    EventResult::Consume
+                }
+                PanPhase::End {
+                    translation_x,
+                    translation_y,
+                    velocity_x,
+                    velocity_y,
+                } => {
+                    drag.set(Some(along(translation_x, translation_y)));
+                    release.set(Some(along(velocity_x, velocity_y)));
+                    EventResult::Release
+                }
+                PanPhase::Cancel => {
+                    release.set(Some(0.0));
+                    EventResult::Release
+                }
+            },
+        )
+}
+
 /// Headless builder for a presented view (sheet, drawer, fullscreen, or modal).
 ///
 /// Unlike [`Modal`], `Presented` has no trigger — it is controlled entirely by
@@ -982,7 +1083,8 @@ impl From<Presented> for View {
 ///
 /// Each modifier attaches a zero-size presentation carrier as a child of the
 /// receiver, so it is layout-neutral and **chainable**: a page can carry a
-/// sheet *and* a drawer at once.
+/// sheet *and* a drawer at once. [`drawer`](PresentExt::drawer) additionally
+/// wraps the receiver in a filling edge-swipe surface — see its docs.
 ///
 /// ```ignore
 /// page_content
@@ -1003,7 +1105,20 @@ pub trait PresentExt {
     /// Presents a bottom sheet (medium + large detents, with a grabber).
     fn sheet(self, visible: &Signal<bool>, content: impl Fn() -> View + 'static) -> View;
 
-    /// Presents an edge-anchored drawer of the default width.
+    /// Presents an edge-anchored drawer of the default width, openable by a
+    /// swipe in from that screen edge as well as by the signal.
+    ///
+    /// The edge-open gesture is governed by the same `dismiss_on_swipe` flag as
+    /// swipe-to-close (on by default for drawers): a drawer you can swipe shut
+    /// you can swipe open. Dragging past halfway opens; releasing short closes
+    /// again, so the drawer never rests half-open.
+    ///
+    /// Because it needs a real screen edge to arm against, this modifier wraps
+    /// the receiver in a filling surface rather than only adding a child. Put
+    /// it *outside* a [`NavigationStack`](crate::nav::NavigationStack) — the
+    /// usual `nav.build().drawer(…)` — and the two leading-edge gestures sort
+    /// themselves out: the back-swipe takes the drag wherever a pop exists, and
+    /// yields it to the drawer at the navigation root.
     fn drawer(
         self,
         edge: DrawerEdge,
@@ -1027,8 +1142,14 @@ impl PresentExt for View {
         content: impl Fn() -> View + 'static,
     ) -> View {
         let reg = registration_with_defaults(visible, presentation, Rc::new(content));
-        let carrier = presentation_carrier(generate_overlay_key("presentation"), reg);
-        self.child(carrier)
+        let key = generate_overlay_key("presentation");
+        // A swipe-dismissable drawer also opens by edge swipe. The pan needs a
+        // real edge to filter against, so it cannot ride the zero-size carrier;
+        // it wraps the host instead (see `attach_drawer_open_pan` for why a
+        // wrapper and not the host itself).
+        let host = attach_drawer_open_pan(self, &reg, &key);
+        let carrier = presentation_carrier(key, reg);
+        host.child(carrier)
     }
 
     fn sheet(self, visible: &Signal<bool>, content: impl Fn() -> View + 'static) -> View {
