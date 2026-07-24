@@ -1446,6 +1446,7 @@ fn mock_inspector_data() -> InspectorData {
         path: Some("Root > Button".into()),
         background: Some(Color::hex(0x0066FF)),
         corner_radii: Some([8.0; 4]),
+        border_gradient: false,
         z_index: None,
         opacity: None,
         shape_name: "RoundedRect".into(),
