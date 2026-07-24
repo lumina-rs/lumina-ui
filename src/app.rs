@@ -2368,13 +2368,23 @@ fn wrap_in_scroll_container(
             let content_height = ch.get();
             let viewport_height = vh.get();
 
-            // Don't consume scroll events when content fits or bounds aren't known yet
-            if content_height <= viewport_height {
+            let mut state = scroll_signal.get();
+            state.set_bounds(0.0, 0.0, content_height, viewport_height);
+
+            // This viewport scrolls only vertically, so it must not claim a drag
+            // it cannot apply. A horizontal-dominant event (trackpad swipe,
+            // shift+wheel) belongs to a horizontal scroller or the pan waiting on
+            // this edge; a vertical event pinned at its bound (or with nothing to
+            // scroll) belongs to whatever is behind it. Everything else propagates
+            // — which on the touch path is `ScrollDelivery::Declined`, keeping the
+            // sequence for the waiting recognizer instead of starving it into a
+            // scroll. `can_consume_vertical` is judged on the clamped offset, so a
+            // rubber-band bounce is not mistaken for room.
+            let vertical_intent = event.delta_y.abs() >= event.delta_x.abs();
+            if !vertical_intent || !state.can_consume_vertical(event) {
                 return EventResult::Propagate;
             }
 
-            let mut state = scroll_signal.get();
-            state.set_bounds(0.0, 0.0, content_height, viewport_height);
             state.apply_event_vertical(event);
             scroll_signal.set(state);
             EventResult::Consume
@@ -2490,6 +2500,156 @@ mod root_fill_tests {
             .content_size_by_key("app-scroll-viewport")
             .expect("viewport reports a content size");
         assert_eq!(extent, 600.0, "nothing to scroll");
+    }
+
+    /// Builds a tree through the real scroll wrapper with the content/viewport
+    /// heights the runner would measure post-layout. `content_h > viewport_h`
+    /// puts the wrapper in its "content overflows" state — the state in which
+    /// the pre-fix handler consumed *every* event regardless of axis.
+    fn scrollable_wrapper(
+        content_h: f32,
+        viewport_h: f32,
+    ) -> (ViewTree, Signal<crate::ScrollState>) {
+        let signal = Signal::new(crate::ScrollState::new());
+        let ch = Rc::new(Cell::new(content_h));
+        let vh = Rc::new(Cell::new(viewport_h));
+        let app_root = View::new()
+            .key("app-root")
+            .style(Style::new().column())
+            .child(View::new().style(Style::new().width_percent(100.0).height(content_h)));
+        let wrapped = wrap_in_scroll_container(fill_auto_scroll_root(app_root), &signal, &ch, &vh);
+        let mut tree = ViewTree::new(wrapped).expect("tree");
+        tree.compute_layout(400.0, viewport_h).expect("layout");
+        (tree, signal)
+    }
+
+    /// A horizontal scroll over a vertically-scrollable root is not claimed:
+    /// the wrapper only ever applies vertical motion, so consuming a horizontal
+    /// swipe would silently drop it. A shift+wheel (`delta_x` dominant with a
+    /// residual `delta_y`) must not be misread as vertical either.
+    #[test]
+    fn a_horizontal_scroll_is_not_consumed_by_the_vertical_wrapper() {
+        let (mut tree, signal) = scrollable_wrapper(900.0, 600.0);
+        let mut ctx = lumina::InteractionContext::new();
+        let before = signal.get().offset();
+
+        let pure_horizontal = lumina::ScrollEvent::new(200.0, 300.0, -80.0, 0.0).with_precise(true);
+        assert!(
+            !tree.handle_scroll_event(&mut ctx, pure_horizontal),
+            "a vertical-only viewport must propagate a horizontal scroll, not swallow it"
+        );
+
+        let shift_wheel = lumina::ScrollEvent::new(200.0, 300.0, -80.0, -20.0);
+        assert!(
+            !tree.handle_scroll_event(&mut ctx, shift_wheel),
+            "a horizontal-dominant wheel is not vertical intent"
+        );
+
+        assert_eq!(
+            signal.get().offset(),
+            before,
+            "and neither moves the vertical offset"
+        );
+    }
+
+    /// Vertical scrolling still consumes and still moves the offset.
+    #[test]
+    fn a_vertical_scroll_still_consumes_and_moves_the_offset() {
+        let (mut tree, signal) = scrollable_wrapper(900.0, 600.0);
+        let mut ctx = lumina::InteractionContext::new();
+
+        // A downward wheel: negative `delta_y` scrolls the content down, so the
+        // offset advances from the top where there is room to travel.
+        let event = lumina::ScrollEvent::new(200.0, 300.0, 0.0, -120.0).with_precise(true);
+        assert!(
+            tree.handle_scroll_event(&mut ctx, event),
+            "a vertical scroll with room is consumed"
+        );
+        assert!(
+            signal.get().offset() > 0.0,
+            "and the offset advances, got {}",
+            signal.get().offset()
+        );
+    }
+
+    /// Pinned at the top, a further scroll-up has nowhere to go, so the wrapper
+    /// propagates rather than claim it. This is the deliberate edge behaviour §2
+    /// relies on: the touch tri-state reads it as `Declined` and keeps the
+    /// sequence for a waiting pan / ancestor instead of stranding the drag.
+    #[test]
+    fn a_vertical_scroll_pinned_at_the_edge_propagates() {
+        let (mut tree, signal) = scrollable_wrapper(900.0, 600.0);
+        let mut ctx = lumina::InteractionContext::new();
+
+        // At offset 0, a scroll *up* (positive `delta_y`) pushes past the top.
+        let event = lumina::ScrollEvent::new(200.0, 300.0, 0.0, 120.0).with_precise(true);
+        assert!(
+            !tree.handle_scroll_event(&mut ctx, event),
+            "a scroller pinned at its edge propagates"
+        );
+        assert_eq!(signal.get().offset(), 0.0, "and stays put");
+    }
+
+    /// Content shorter than the window: `max_scroll` is 0, so even a vertical
+    /// wheel has no room. Guards the removed `content <= viewport` early return,
+    /// now folded into `can_consume_vertical`.
+    #[test]
+    fn a_vertical_scroll_with_nothing_to_scroll_propagates() {
+        let (mut tree, signal) = scrollable_wrapper(400.0, 600.0);
+        let mut ctx = lumina::InteractionContext::new();
+
+        let event = lumina::ScrollEvent::new(200.0, 300.0, 0.0, -120.0).with_precise(true);
+        assert!(
+            !tree.handle_scroll_event(&mut ctx, event),
+            "nothing to scroll: propagate"
+        );
+        assert_eq!(signal.get().offset(), 0.0);
+    }
+
+    /// The behaviour the fix protects, at runtime shape: a non-edge horizontal
+    /// pan under the wrapper claims a horizontal touch drag. It is *not*
+    /// edge-filtered, so `13e1ece`'s edge exemption does not cover it — only the
+    /// wrapper declining the horizontal offer keeps it from being starved into a
+    /// vertical scroll. The lumina-side analog is
+    /// `an_edge_pan_outranks_a_hungry_scroller_under_the_finger`, but that drives
+    /// a stub scroller; this drives the real `wrap_in_scroll_container`.
+    #[test]
+    fn a_horizontal_pan_under_the_wrapper_claims_the_touch_drag() {
+        use lumina::{InteractionContext, PanAxis, PanGesture, PanPhase};
+        use std::sync::{Arc, Mutex};
+        use winit::event::TouchPhase;
+
+        let began = Arc::new(Mutex::new(false));
+        let began_in = began.clone();
+
+        let signal = Signal::new(crate::ScrollState::new());
+        let ch = Rc::new(Cell::new(2000.0));
+        let vh = Rc::new(Cell::new(600.0));
+        let app_root = View::new()
+            .key("app-root")
+            .style(Style::new().column().width_percent(100.0).height(2000.0))
+            .on_pan(PanGesture::new(PanAxis::Horizontal), move |phase| {
+                if matches!(phase, PanPhase::Begin { .. }) {
+                    *began_in.lock().unwrap() = true;
+                }
+                EventResult::Consume
+            });
+        let wrapped = wrap_in_scroll_container(fill_auto_scroll_root(app_root), &signal, &ch, &vh);
+        let mut tree = ViewTree::new(wrapped).expect("tree");
+        tree.compute_layout(400.0, 600.0).expect("layout");
+
+        let mut ctx = InteractionContext::new();
+        // A real phone flick: the first move jumps past the 8 px touch slop
+        // horizontally, so arbitration runs on a fully-formed horizontal drag.
+        tree.handle_touch(&mut ctx, 1, TouchPhase::Started, 200.0, 300.0);
+        tree.compute_layout(400.0, 600.0).expect("layout");
+        tree.handle_touch(&mut ctx, 1, TouchPhase::Moved, 240.0, 304.0);
+
+        assert!(
+            *began.lock().unwrap(),
+            "the wrapper is a vertical scroller; a horizontal drag must reach the \
+             pan under it, not be swallowed as a vertical scroll"
+        );
     }
 }
 
