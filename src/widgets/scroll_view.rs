@@ -485,6 +485,23 @@ impl ScrollViewBuilder {
                         viewport_height,
                     );
                 }
+                // Pinned at the bound this event pushes toward, there is
+                // nothing to scroll and claiming the gesture would strand it.
+                // Propagating hands it back to whatever is waiting on this
+                // content edge — a sheet's dismiss pan takes over there, the
+                // way iOS and Android do. Checked before applying, since
+                // applying is what would hide the answer.
+                let has_room = match axis {
+                    ScrollAxis::Vertical => state.can_consume_vertical(event),
+                    ScrollAxis::Horizontal => state.can_consume_horizontal(event),
+                    ScrollAxis::Both => state.can_consume(event),
+                };
+                if !has_room {
+                    // Still commit the bounds refresh above, or the next event
+                    // re-derives them from a stale clone.
+                    scroll_signal.set(state);
+                    return EventResult::Propagate;
+                }
                 // The Scroller reads delta direction, `precise`, `phase`, and the
                 // OS-momentum flag straight off the event. Each axis variant maps
                 // the event the way that axis expects (the horizontal variant also
@@ -1107,6 +1124,62 @@ pub fn scroll_view(content: View) -> ScrollViewBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Builds a real `scroll_view` around `scroll`, drops it into a tree, and
+    /// dispatches one vertical wheel event at its centre. Returns whether a
+    /// scroll container consumed it — the exact bit the touch layer arbitrates
+    /// on to decide between drag-scrolling and handing off to a dismiss pan.
+    fn dispatch_wheel(scroll: &Signal<ScrollState>, delta_y: f32) -> bool {
+        use lumina::api::events::{ScrollEvent, ScrollPhase};
+        use lumina::{InteractionContext, ViewTree};
+
+        let content = View::new().style(Style::new().width(300.0).height(1000.0));
+        let view = scroll_view(content)
+            .scroll(scroll)
+            .viewport_height(300.0)
+            .content_height(1000.0)
+            .build();
+
+        let root = View::new()
+            .style(Style::new().width(300.0).height(300.0))
+            .child(view);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(300.0, 300.0).expect("layout");
+
+        let event = ScrollEvent::new(150.0, 150.0, 0.0, delta_y).with_phase(ScrollPhase::Moved);
+        let mut ctx = InteractionContext::new();
+        tree.handle_scroll_event(&mut ctx, event)
+    }
+
+    /// The contract the sheet↔scroll coordination rests on: at the top edge,
+    /// a scroll pushing further up finds no room and propagates, so an outer
+    /// dismiss pan can take the drag over; the opposite direction still
+    /// consumes. Mid-content both directions consume.
+    #[test]
+    fn scroll_view_propagates_only_when_pinned_against_the_drag() {
+        let scroll = Signal::new(ScrollState::new());
+
+        // At the top: up is pinned, down has room.
+        assert!(
+            !dispatch_wheel(&scroll, 50.0),
+            "pinned at the top, an upward push must propagate so a sheet can \
+             take the drag"
+        );
+        assert!(
+            dispatch_wheel(&scroll, -50.0),
+            "the same edge still scrolls in the direction with content"
+        );
+
+        // Mid-content: both directions consume.
+        {
+            let mut state = scroll.get();
+            state.set_bounds(0.0, 0.0, 1000.0, 300.0);
+            state.set_offset(300.0);
+            scroll.set(state);
+        }
+        assert!(dispatch_wheel(&scroll, 50.0), "mid-content scrolls up");
+        assert!(dispatch_wheel(&scroll, -50.0), "mid-content scrolls down");
+    }
 
     #[test]
     fn scroll_view_builds() {
