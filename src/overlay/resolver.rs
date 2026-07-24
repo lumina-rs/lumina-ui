@@ -3108,6 +3108,160 @@ mod tests {
             assert!(drawer_progress(&tree).is_none(), "the layer is gone");
         }
 
+        /// The navigation demo's own composition, at phone proportions: screens
+        /// that size themselves with `height_percent(100)` inside a scaffold,
+        /// an 80 px back-swipe strip, and a sheet *and* drawer *and* modal
+        /// chained off the stack — the shape `navigation_demo.rs` builds and the
+        /// wasm harness runs. The earlier fixtures pinned an explicit
+        /// destination size and carried one presentation, which is exactly the
+        /// gap a device found.
+        fn demo_shaped_tree(nav: &NavPath<Route>, menu: &Signal<bool>) -> ViewTree {
+            let sheet_open = Signal::new(false);
+            let modal_open = Signal::new(false);
+            let view = NavigationStack::new(nav)
+                .back_swipe_edge_width(80.0)
+                .destination(|_, _| {
+                    // scaffold(): a column that fills its parent, header + body.
+                    View::new()
+                        .style(
+                            Style::new()
+                                .column()
+                                .width_percent(100.0)
+                                .height_percent(100.0),
+                        )
+                        .child(
+                            View::new().style(Style::new().row().width_percent(100.0).height(56.0)),
+                        )
+                        .child(View::new().style(Style::new().width_percent(100.0)))
+                })
+                .build()
+                .sheet(&sheet_open, View::new)
+                .drawer(DrawerEdge::Leading, menu, || {
+                    View::new().style(Style::new().width(DRAWER_SIZE).height_percent(100.0))
+                })
+                .modal(&modal_open, View::new);
+            // The runner fills any Auto axis of the ROOT view.
+            let view = view.with_style(|mut s| {
+                if matches!(s.width, lumina::Dimension::Auto) {
+                    s.width = lumina::Dimension::Percent(100.0);
+                }
+                if matches!(s.height, lumina::Dimension::Auto) {
+                    s.height = lumina::Dimension::Percent(100.0);
+                }
+                s
+            });
+            let mut tree = ViewTree::new(view).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            tree
+        }
+
+        /// Phone viewport (Pixel-class logical pixels), not the 800×600 desktop
+        /// box the other fixtures use.
+        fn layout_phone(tree: &mut ViewTree) {
+            let mut m = MockMeasurer;
+            tree.compute_layout_with_text(412.0, 915.0, &mut m).unwrap();
+        }
+
+        /// The app runner wraps every root in a scroll viewport, which consumes
+        /// once content outgrows the window — true on a narrow phone, false in
+        /// a wide desktop window. Reproduces `app.rs`'s `wrap_in_scroll_container`.
+        fn in_app_scroll_wrapper(content: View) -> View {
+            View::new()
+                .key("app-scroll-viewport")
+                .style(
+                    Style::new()
+                        .column()
+                        .width_percent(100.0)
+                        .height_percent(100.0)
+                        .overflow(lumina::Overflow::Scroll),
+                )
+                // Content taller than the viewport: the runner's handler
+                // consumes, whatever the event's axis.
+                .on_scroll(move |_| lumina::EventResult::Consume)
+                .child(content)
+        }
+
+        #[test]
+        fn edge_swipe_survives_the_app_scroll_wrapper() {
+            crate::set_reduce_motion(false);
+            let nav = NavPath::new(Route::Home);
+            nav.push(Route::Detail);
+            let menu = Signal::new(false);
+
+            let sheet_open = Signal::new(false);
+            let inner = NavigationStack::new(&nav)
+                .back_swipe_edge_width(80.0)
+                .destination(|_, _| {
+                    View::new().style(
+                        Style::new()
+                            .column()
+                            .width_percent(100.0)
+                            .height_percent(100.0),
+                    )
+                })
+                .build()
+                .sheet(&sheet_open, View::new)
+                .drawer(DrawerEdge::Leading, &menu, || {
+                    View::new().style(Style::new().width(DRAWER_SIZE).height_percent(100.0))
+                });
+            let mut tree = ViewTree::new(in_app_scroll_wrapper(inner)).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            layout_phone(&mut tree);
+
+            let mut state = lumina::InteractionContext::new();
+            tree.handle_touch(&mut state, 1, TouchPhase::Started, 30.0, 600.0);
+            layout_phone(&mut tree);
+            tree.handle_touch(&mut state, 1, TouchPhase::Moved, 62.0, 604.0);
+
+            assert!(
+                nav.interactive_pop().is_some(),
+                "a deliberate edge swipe must not be swallowed by the app's \
+                 scroll wrapper — it is a vertical scroller and this is a \
+                 horizontal drag that started inside the edge strip"
+            );
+        }
+
+        #[test]
+        fn demo_shaped_back_swipe_still_pops_on_a_phone_viewport() {
+            crate::set_reduce_motion(false);
+            let nav = NavPath::new(Route::Home);
+            nav.push(Route::Detail);
+            let menu = Signal::new(false);
+            let mut tree = demo_shaped_tree(&nav, &menu);
+            layout_phone(&mut tree);
+
+            let mut state = lumina::InteractionContext::new();
+            // Inside the 80 px back-swipe strip, low on a tall screen.
+            tree.handle_touch(&mut state, 1, TouchPhase::Started, 30.0, 600.0);
+            layout_phone(&mut tree);
+            tree.handle_touch(&mut state, 1, TouchPhase::Moved, 60.0, 604.0);
+
+            assert!(
+                nav.interactive_pop().is_some(),
+                "the back-swipe must still arm in the demo's own composition"
+            );
+            assert!(!menu.get(), "and it is a pop, not a drawer open");
+        }
+
+        #[test]
+        fn demo_shaped_edge_swipe_opens_the_drawer_at_the_root() {
+            crate::set_reduce_motion(false);
+            let nav = NavPath::new(Route::Home);
+            let menu = Signal::new(false);
+            let mut tree = demo_shaped_tree(&nav, &menu);
+            layout_phone(&mut tree);
+
+            let mut state = lumina::InteractionContext::new();
+            tree.handle_touch(&mut state, 1, TouchPhase::Started, 30.0, 600.0);
+            layout_phone(&mut tree);
+            tree.handle_touch(&mut state, 1, TouchPhase::Moved, 60.0, 604.0);
+
+            assert!(
+                menu.get(),
+                "at the root the declined back-swipe yields to the drawer"
+            );
+        }
+
         #[test]
         fn edge_swipe_pops_instead_of_opening_when_a_pop_exists() {
             crate::set_reduce_motion(false);
