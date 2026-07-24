@@ -1446,7 +1446,6 @@ fn mock_inspector_data() -> InspectorData {
         path: Some("Root > Button".into()),
         background: Some(Color::hex(0x0066FF)),
         corner_radii: Some([8.0; 4]),
-        border_gradient: false,
         z_index: None,
         opacity: None,
         shape_name: "RoundedRect".into(),
@@ -1467,6 +1466,7 @@ fn mock_inspector_data() -> InspectorData {
         grid_column: lumina::GridPlacement::Auto,
         grid_row: lumina::GridPlacement::Auto,
         borders: [None; 4],
+        border_gradient: false,
         shadow_softness: None,
         shadow_color: None,
         shadow_offset: None,
@@ -1475,7 +1475,6 @@ fn mock_inspector_data() -> InspectorData {
         translation: None,
         material_id: None,
         gradient_enabled: false,
-        border_gradient: false,
         texture_id: None,
         texture_mix: None,
         text_info: Some(TextInspectorData {
