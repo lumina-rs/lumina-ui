@@ -1,0 +1,596 @@
+//! The gallery's shared chrome: the screen scaffold, the nav bar, the index
+//! grid, the section drawer, and the specimen card every widget sits in.
+
+use lumina::{AlignItems, Color, JustifyContent, Role, Style, StyleOverride, Transition, View};
+
+use super::{Route, SECTIONS, THEME_NAMES, WidgetsDemoState, route_title, section_body};
+use crate::layout::{divider, hstack, label, responsive_grid, spacer, vstack};
+use crate::theme::{ThemeColors, ThemeContext, ThemeRadii, ThemeSpacing};
+use crate::widgets::{
+    Badge, BadgeVariant, ButtonVariant, IconSource, badge, button, icon, icon_button, panel,
+    scroll_view, select,
+};
+use crate::{WidgetIcons, page, safe_area_insets};
+
+/// The gallery index caps wider than a section: it is a grid, not prose.
+const GALLERY_MAX_WIDTH: f32 = 1040.0;
+/// Section bodies cap at a comfortable reading measure for their captions.
+const SECTION_MAX_WIDTH: f32 = 860.0;
+/// Index cards below this width stack into fewer columns.
+const CARD_MIN_WIDTH: f32 = 280.0;
+
+// =============================================================================
+// Screens
+// =============================================================================
+
+/// The index: a hero, then every section as a card.
+pub(super) fn gallery_screen(state: &WidgetsDemoState) -> View {
+    let sp = spacing();
+
+    let cards = responsive_grid((0..SECTIONS.len()).map(|i| index_card(state, i)))
+        .min_column_width(CARD_MIN_WIDTH)
+        .gap(sp.lg)
+        .build();
+
+    let body = vstack([hero(state), cards]).gap(sp.xl).build();
+
+    screen(
+        state,
+        menu_button(state),
+        "Lumina UI",
+        body,
+        GALLERY_MAX_WIDTH,
+    )
+}
+
+/// One section: its blurb, its specimens, and a pager to the neighbours.
+pub(super) fn section_screen(state: &WidgetsDemoState, index: usize) -> View {
+    let sp = spacing();
+
+    let Some(meta) = SECTIONS.get(index) else {
+        return screen(
+            state,
+            back_button(state),
+            "Not found",
+            View::new(),
+            SECTION_MAX_WIDTH,
+        );
+    };
+
+    let intro = vstack([
+        label(meta.blurb).body().wrap(None).build(),
+        label(meta.contents)
+            .caption()
+            .color(colors().text_tertiary)
+            .wrap(None)
+            .build(),
+    ])
+    .gap(sp.sm)
+    .build();
+
+    let body = vstack([intro, section_body(state, index), pager(state, index)])
+        .gap(sp.xl)
+        .build();
+
+    screen(
+        state,
+        back_button(state),
+        meta.title,
+        body,
+        SECTION_MAX_WIDTH,
+    )
+}
+
+/// The screen scaffold every route shares: a pinned nav bar over a scrolling
+/// page body.
+///
+/// The body scrolls rather than the whole screen, so the back affordance and
+/// the theme picker stay reachable on a section taller than the window. The
+/// app runner's own root scroll is switched off for this reason; the example's
+/// `on_tick` / `after_layout` / `after_tick` callbacks drive
+/// [`state.scroll`](WidgetsDemoState::scroll).
+///
+/// The scroll view sits *inside* [`page`], not around it: `page` fills the
+/// space under the nav bar and bounds it, and the scroll view fills `page`.
+/// Wrapping the other way round would leave `page` capped at one viewport with
+/// the overflowing body squeezed into it instead of scrolling.
+fn screen(
+    state: &WidgetsDemoState,
+    leading: View,
+    title: &str,
+    body: View,
+    max_width: f32,
+) -> View {
+    // The scroll view's content node is a row, so the body has to claim the
+    // width itself or it would size to its own content and sit narrower than
+    // the page.
+    let scrolling = scroll_view(body.with_style(|s| s.width_percent(100.0)))
+        .fill()
+        .controller(&state.scroll)
+        .build();
+    // No background here: the root paints one, and under the Glass theme the
+    // wallpaper sits between the two — an opaque screen would hide it and take
+    // the backdrop blur with it.
+    View::new()
+        .style(
+            Style::new()
+                .column()
+                .width_percent(100.0)
+                .height_percent(100.0),
+        )
+        .children([
+            nav_bar(state, leading, title),
+            page(scrolling).max_width(max_width).build(),
+        ])
+}
+
+// =============================================================================
+// Nav bar
+// =============================================================================
+
+/// Leading control, title, and the theme picker, over a hairline.
+fn nav_bar(state: &WidgetsDemoState, leading: View, title: &str) -> View {
+    let colors = colors();
+    let sp = spacing();
+    let safe = safe_area_insets();
+
+    let bar = hstack([
+        leading,
+        label(title).subheading().build(),
+        spacer().build(),
+        theme_picker(state),
+    ])
+    .align(AlignItems::Center)
+    .gap(sp.md)
+    .build()
+    .with_style(move |s| {
+        s.width_percent(100.0)
+            .background(colors.surface)
+            .padding_edges(
+                sp.md + safe.top,
+                sp.lg + safe.right,
+                sp.md,
+                sp.md + safe.left,
+            )
+    });
+
+    vstack([bar, divider().build()])
+        .build()
+        .with_style(|s| s.width_percent(100.0))
+}
+
+/// The theme picker — a `select` over [`THEME_NAMES`], bound to the same
+/// choice ⌘D cycles.
+fn theme_picker(state: &WidgetsDemoState) -> View {
+    select(&THEME_NAMES, &state.theme_choice, &state.theme_open)
+        .build()
+        .with_style(|s| s.width(140.0))
+}
+
+/// Opens the section drawer. Shown at the navigation root, where there is
+/// nothing to go back to.
+fn menu_button(state: &WidgetsDemoState) -> View {
+    icon_button(widget_icon(|i| i.menu, '\u{2630}'), "Sections")
+        .build()
+        .on_click({
+            let open = state.menu_open.clone();
+            move || open.set(true)
+        })
+}
+
+/// Pops one screen. Only built for routes that have somewhere to go back to.
+fn back_button(state: &WidgetsDemoState) -> View {
+    button("Gallery")
+        .variant(ButtonVariant::Ghost)
+        .icon(widget_icon(|i| i.arrow_left, '\u{2039}'))
+        .build()
+        .on_click({
+            let nav = state.nav.clone();
+            move || {
+                nav.back();
+            }
+        })
+}
+
+// =============================================================================
+// Index
+// =============================================================================
+
+/// The index hero: what this is, and how big it is.
+fn hero(state: &WidgetsDemoState) -> View {
+    let sp = spacing();
+
+    let counts = hstack([
+        stat(badge(format!("{} sections", SECTIONS.len()))),
+        stat(badge("30+ widgets").variant(BadgeVariant::Info)),
+        stat(badge(format!("{} themes", THEME_NAMES.len())).variant(BadgeVariant::Success)),
+    ])
+    .gap(sp.md)
+    .build();
+
+    vstack([
+        label("Widget Gallery").title().build(),
+        label(
+            "Every widget in the toolkit, grouped by what it does. Open a section to \
+             try it — everything on screen is live and bound to real state.",
+        )
+        .body()
+        .color(colors().text_secondary)
+        .wrap(None)
+        .build(),
+        counts,
+        theme_hint(state),
+    ])
+    .gap(sp.md)
+    .build()
+}
+
+/// Builds a badge into the hero's stat row.
+fn stat(badge: Badge) -> View {
+    badge.build()
+}
+
+/// The one line of instruction the gallery needs.
+fn theme_hint(state: &WidgetsDemoState) -> View {
+    let name = THEME_NAMES
+        .get(state.theme_index())
+        .copied()
+        .unwrap_or_default();
+    label(format!(
+        "Showing the {name} theme — switch it in the top right, or press ⌘D."
+    ))
+    .caption()
+    .wrap(None)
+    .build()
+}
+
+/// One section as a card: icon tile, title, blurb, and what is inside.
+fn index_card(state: &WidgetsDemoState, index: usize) -> View {
+    let colors = colors();
+    let sp = spacing();
+    let Some(meta) = SECTIONS.get(index) else {
+        return View::new();
+    };
+
+    let tile = View::new()
+        .style(
+            Style::new()
+                .size(40.0, 40.0)
+                .align(AlignItems::Center)
+                .justify(JustifyContent::Center)
+                .background(colors.primary.with_alpha(0.12))
+                .corner_radius(radii().md),
+        )
+        .child(
+            icon(section_icon(index))
+                .size(20.0)
+                .color(colors.primary)
+                .build(),
+        );
+
+    let content = vstack([
+        tile,
+        label(meta.title).heading().build(),
+        label(meta.blurb).caption().wrap(None).build(),
+        spacer().build(),
+        label(meta.contents)
+            .caption()
+            .color(colors.text_tertiary)
+            .wrap(None)
+            .build(),
+    ])
+    .gap(sp.sm)
+    .build();
+
+    // A flat surface tile, not a `panel()`: these nine sit at the base layer,
+    // where depth belongs to the surface tier. (It is also what keeps the
+    // index inside the compositor's backdrop-region budget — on the themes
+    // whose panels blur, nine blurred cards is nine regions.)
+    View::new()
+        .style(
+            Style::new()
+                .column()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .padding(sp.lg)
+                .background(colors.surface)
+                .corner_radius(radii().lg)
+                .border(1.0, colors.border),
+        )
+        .child(content)
+        // A card is a large click target with no chrome of its own; the lift
+        // is what says it is pressable.
+        .hover_style(
+            StyleOverride::new()
+                .background(colors.surface_elevated)
+                .translation(0.0, -2.0),
+        )
+        .transition(Transition::SNAPPY)
+        .role(Role::Button)
+        .label(meta.title)
+        .on_click({
+            let nav = state.nav.clone();
+            move || nav.push(Route::Section(index))
+        })
+}
+
+/// Previous / next section, replacing the top of the stack so paging sideways
+/// never deepens the history.
+fn pager(state: &WidgetsDemoState, index: usize) -> View {
+    let sp = spacing();
+    let last = SECTIONS.len() - 1;
+    let previous = if index == 0 { last } else { index - 1 };
+    let next = if index == last { 0 } else { index + 1 };
+
+    let step = |target: usize, text: String| {
+        button(text)
+            .variant(ButtonVariant::Ghost)
+            .build()
+            .on_click({
+                let nav = state.nav.clone();
+                move || nav.replace_top(Route::Section(target))
+            })
+    };
+
+    hstack([
+        step(
+            previous,
+            format!("‹  {}", route_title(&Route::Section(previous))),
+        ),
+        spacer().build(),
+        step(next, format!("{}  ›", route_title(&Route::Section(next)))),
+    ])
+    .gap(sp.md)
+    .build()
+    .with_style(|s| s.width_percent(100.0))
+}
+
+// =============================================================================
+// Drawer
+// =============================================================================
+
+/// The section list, reachable from the root screen's menu button or by
+/// swiping in from the leading edge.
+pub(super) fn sections_drawer(state: &WidgetsDemoState) -> View {
+    let colors = colors();
+    let sp = spacing();
+    let safe = safe_area_insets();
+
+    let current = match state.nav.top() {
+        Some(Route::Section(i)) => Some(i),
+        _ => None,
+    };
+
+    let rows = (0..SECTIONS.len()).map(|i| drawer_row(state, i, current == Some(i)));
+
+    let mut children = vec![label("Sections").heading().build()];
+    children.extend(rows);
+
+    vstack(children).gap(sp.xs).build().with_style(move |s| {
+        s.width_percent(100.0)
+            .height_percent(100.0)
+            .background(colors.surface)
+            .padding_edges(
+                sp.xxl + safe.top,
+                sp.md,
+                sp.lg + safe.bottom,
+                sp.md + safe.left,
+            )
+    })
+}
+
+/// One drawer row. Selecting a section from here is a lateral move: the stack
+/// is reset to the gallery and the section pushed on top of it.
+fn drawer_row(state: &WidgetsDemoState, index: usize, current: bool) -> View {
+    let colors = colors();
+    let sp = spacing();
+    let Some(meta) = SECTIONS.get(index) else {
+        return View::new();
+    };
+
+    let background = if current {
+        colors.selection
+    } else {
+        Color::TRANSPARENT
+    };
+
+    hstack([
+        icon(section_icon(index))
+            .size(16.0)
+            .color(if current {
+                colors.primary
+            } else {
+                colors.text_secondary
+            })
+            .build(),
+        label(meta.title).body().build(),
+    ])
+    .align(AlignItems::Center)
+    .gap(sp.md)
+    .build()
+    .with_style(move |s| {
+        s.width_percent(100.0)
+            .padding_vh(sp.md, sp.md)
+            .background(background)
+            .corner_radius(radii().md)
+    })
+    .hover_style(StyleOverride::new().background(colors.hover_overlay))
+    .role(Role::Button)
+    .label(meta.title)
+    .on_click({
+        let nav = state.nav.clone();
+        let open = state.menu_open.clone();
+        move || {
+            open.set(false);
+            nav.pop_to_root();
+            nav.push(Route::Section(index));
+        }
+    })
+}
+
+// =============================================================================
+// Specimens
+// =============================================================================
+
+/// One widget on display: a titled card with a caption saying what to look for.
+pub(super) fn specimen(title: &str, caption: &str, content: View) -> View {
+    let sp = spacing();
+
+    let heading = vstack([
+        label(title).subheading().build(),
+        label(caption).caption().wrap(None).build(),
+    ])
+    .gap(sp.xs)
+    .build();
+
+    panel()
+        .padding(sp.lg)
+        .corner_radius(radii().lg)
+        .build(vec![
+            vstack([heading, content])
+                .gap(sp.lg)
+                .build()
+                .with_style(|s| s.width_percent(100.0)),
+        ])
+        .with_style(|s| s.width_percent(100.0))
+}
+
+/// Stacks a section's specimens with the gap that separates cards.
+pub(super) fn specimens(cards: impl IntoIterator<Item = View>) -> View {
+    let sp = spacing();
+    vstack(cards)
+        .gap(sp.lg)
+        .build()
+        .with_style(|s| s.width_percent(100.0))
+}
+
+/// A labelled cell inside a specimen — the caption/control pair that recurs
+/// wherever several variants of one widget sit side by side.
+pub(super) fn cell(caption: &str, content: View) -> View {
+    let sp = spacing();
+    vstack([label(caption).caption().build(), content])
+        .gap(sp.sm)
+        .build()
+}
+
+/// A row of controls, left-aligned and content-sized.
+///
+/// A specimen's content column is full-width so tables and toolbars fill it,
+/// which would otherwise stretch a lone button across the card. The trailing
+/// spacer absorbs the width instead.
+pub(super) fn actions(controls: impl IntoIterator<Item = View>) -> View {
+    let sp = spacing();
+    let mut children: Vec<View> = controls.into_iter().collect();
+    children.push(spacer().build());
+    hstack(children)
+        .align(AlignItems::Center)
+        .gap(sp.md)
+        .build()
+        .with_style(|s| s.width_percent(100.0))
+}
+
+/// A flat content block one surface tier up — for the inner surfaces inside a
+/// specimen, where a second blurred `panel()` would be both visually noisy and
+/// a second backdrop region.
+pub(super) fn tile(content: View) -> View {
+    let colors = colors();
+    let sp = spacing();
+    View::new()
+        .style(
+            Style::new()
+                .column()
+                .width_percent(100.0)
+                .padding(sp.lg)
+                .background(colors.background)
+                .corner_radius(radii().md)
+                .border(1.0, colors.border),
+        )
+        .child(content)
+}
+
+/// A muted line of running commentary under a specimen's controls.
+pub(super) fn note(text: impl Into<String>) -> View {
+    label(text)
+        .caption()
+        .color(colors().text_tertiary)
+        .wrap(None)
+        .build()
+}
+
+// =============================================================================
+// Icons and wallpaper
+// =============================================================================
+
+/// The ambient theme's spacing scale.
+///
+/// Every token accessor here clones the small value struct rather than holding
+/// a borrow of the theme `Rc`, so a builder can read spacing, colors, and radii
+/// in any order without threading one binding through the whole function.
+pub(super) fn spacing() -> ThemeSpacing {
+    ThemeContext::current_theme().spacing().clone()
+}
+
+/// The ambient theme's palette.
+pub(super) fn colors() -> ThemeColors {
+    ThemeContext::current_theme().colors().clone()
+}
+
+/// The ambient theme's corner radii.
+pub(super) fn radii() -> ThemeRadii {
+    ThemeContext::current_theme().radii().clone()
+}
+
+/// Resolves an icon from the ambient set, falling back to a glyph when no icon
+/// set is installed (headless tests, SVG-less builds).
+pub(super) fn widget_icon(pick: impl Fn(&WidgetIcons) -> IconSource, fallback: char) -> IconSource {
+    match WidgetIcons::current() {
+        Some(icons) => pick(&icons),
+        None => IconSource::glyph(fallback),
+    }
+}
+
+/// The glyph each section falls back to when no icon set is installed.
+const SECTION_GLYPHS: [char; 9] = [
+    '\u{25CF}', '\u{2713}', '\u{2261}', '\u{25D0}', '\u{2192}', '\u{2139}', '\u{25A6}', '\u{25A3}',
+    '\u{2751}',
+];
+
+/// The icon that stands for a section, on its card and in the drawer.
+fn section_icon(index: usize) -> IconSource {
+    let fallback = SECTION_GLYPHS.get(index).copied().unwrap_or('\u{25CF}');
+    widget_icon(
+        |i| match index {
+            0 => i.plus,
+            1 => i.checkmark,
+            2 => i.document,
+            3 => i.filter,
+            4 => i.arrow_right,
+            5 => i.info,
+            6 => i.grid_view,
+            7 => i.sidebar,
+            8 => i.external_link,
+            _ => i.document,
+        },
+        fallback,
+    )
+}
+
+/// The gradient wallpaper behind the Glass theme. Backdrop blur needs
+/// something vibrant to sample: over a flat background it collapses into a
+/// flat tint and the effect is invisible.
+///
+/// Absolute and `pointer_events(false)`, so it never intercepts a click.
+pub(super) fn glass_wallpaper() -> View {
+    // Indigo → orange diagonal sweep: dim enough that foreground glass and
+    // white text still read, saturated enough that the blur shows movement.
+    View::new().style(
+        Style::new()
+            .absolute()
+            .top(0.0)
+            .left(0.0)
+            .fill()
+            .gradient(Color::hex(0x1E1B4B), Color::hex(0xC2410C))
+            .gradient_angle_degrees(135.0)
+            .pointer_events(false),
+    )
+}

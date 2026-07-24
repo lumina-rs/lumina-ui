@@ -162,7 +162,7 @@ pub fn tree_demo() -> View {
     tree_demo::scene(false, &nodes, &expanded, &selected, &scroll, None)
 }
 
-/// Widgets demo with Frosted theme, first tab.
+/// Widget gallery at its index screen, Frosted theme.
 pub fn widgets_demo() -> View {
     let state = WidgetsDemoState::new();
     widgets_demo::scene(&state, 1, None)

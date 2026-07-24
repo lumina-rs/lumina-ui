@@ -1,0 +1,514 @@
+//! The four input sections: Buttons & Actions, Selection, Text & Numbers, and
+//! Pickers.
+
+use lumina::{AlignItems, Color, Signal, Style, View};
+
+use super::WidgetsDemoState;
+use super::chrome::{cell, colors, note, radii, spacing, specimen, specimens, widget_icon};
+use crate::Hsv;
+use crate::layout::{hstack, label, spacer, vstack};
+use crate::widgets::{
+    ButtonVariant, IconSource, TextFieldState, ToolbarItem, button, checkbox, color_picker,
+    icon_button, number_input, radio_group, select, select_static, slider, status_bar, text_area,
+    text_input, toggle, toolbar,
+};
+
+// =============================================================================
+// Buttons & Actions
+// =============================================================================
+
+/// Button variants, icon buttons, and the two bars built from them.
+pub(super) fn buttons(state: &WidgetsDemoState) -> View {
+    specimens([
+        variants(state),
+        icon_buttons(state),
+        toolbar_specimen(state),
+        status_bar_specimen(state),
+    ])
+}
+
+fn variants(state: &WidgetsDemoState) -> View {
+    let sp = spacing();
+
+    let variant = |text: &'static str, variant: ButtonVariant| {
+        button(text)
+            .variant(variant)
+            .build()
+            .on_click(record(state, text))
+    };
+
+    let row = hstack([
+        variant("Primary", ButtonVariant::Primary),
+        variant("Secondary", ButtonVariant::Secondary),
+        variant("Ghost", ButtonVariant::Ghost),
+        variant("Danger", ButtonVariant::Danger),
+        button("Disabled").disabled(true).build(),
+    ])
+    .gap(sp.md)
+    .build();
+
+    specimen(
+        "Variants",
+        "One primary action per view; secondary and ghost carry everything else. \
+         Danger is reserved for destructive work.",
+        vstack([row, last_action(state)]).gap(sp.md).build(),
+    )
+}
+
+fn icon_buttons(state: &WidgetsDemoState) -> View {
+    let sp = spacing();
+
+    let action = |source: IconSource, label: &'static str| {
+        icon_button(source, label)
+            .build()
+            .on_click(record(state, label))
+    };
+
+    let row = hstack([
+        action(widget_icon(|i| i.save, '\u{1F4BE}'), "Save"),
+        action(widget_icon(|i| i.copy, '\u{29C9}'), "Copy"),
+        action(widget_icon(|i| i.undo, '\u{21B6}'), "Undo"),
+        action(widget_icon(|i| i.redo, '\u{21B7}'), "Redo"),
+        action(widget_icon(|i| i.trash, '\u{1F5D1}'), "Delete"),
+    ])
+    .gap(sp.sm)
+    .build();
+
+    specimen(
+        "Icon buttons",
+        "Square targets that meet the theme's minimum touch size. The label is \
+         not drawn, but it is what a screen reader announces.",
+        row,
+    )
+}
+
+fn toolbar_specimen(state: &WidgetsDemoState) -> View {
+    let bar = toolbar(vec![
+        ToolbarItem::icon(
+            widget_icon(|i| i.document_new, '\u{1F5CB}'),
+            "New",
+            record(state, "New"),
+        )
+        .with_tooltip("New document"),
+        ToolbarItem::icon(
+            widget_icon(|i| i.folder_open, '\u{1F4C2}'),
+            "Open",
+            record(state, "Open"),
+        )
+        .with_tooltip("Open…"),
+        ToolbarItem::icon(
+            widget_icon(|i| i.save, '\u{1F4BE}'),
+            "Save",
+            record(state, "Save"),
+        )
+        .with_tooltip("Save"),
+        ToolbarItem::icon(widget_icon(|i| i.bold, 'B'), "Bold", record(state, "Bold")),
+        ToolbarItem::icon(
+            widget_icon(|i| i.italic, 'I'),
+            "Italic",
+            record(state, "Italic"),
+        ),
+        ToolbarItem::icon_disabled(widget_icon(|i| i.underline, 'U'), "Underline"),
+        ToolbarItem::custom(spacer().build()),
+        ToolbarItem::text("Share", record(state, "Share")),
+    ])
+    .build();
+
+    specimen(
+        "Toolbar",
+        "Icon items with hover tooltips, a disabled item, and a trailing text \
+         action pushed out by a spacer.",
+        bar,
+    )
+}
+
+fn status_bar_specimen(state: &WidgetsDemoState) -> View {
+    let colors = colors();
+    let last = state.last_action.get();
+    let message = if last.is_empty() {
+        "Ready".to_string()
+    } else {
+        format!("{last} — done")
+    };
+
+    let bar = status_bar()
+        .left(vec![label(message).caption().build()])
+        .right(vec![
+            label("UTF-8").caption().color(colors.text_tertiary).build(),
+            label("Ln 12, Col 4")
+                .caption()
+                .color(colors.text_tertiary)
+                .build(),
+        ])
+        .build();
+
+    specimen(
+        "Status bar",
+        "The quietest surface in the toolkit: persistent, ambient, never \
+         demanding attention.",
+        bar,
+    )
+}
+
+/// The running echo of what was last pressed, under the variants row.
+fn last_action(state: &WidgetsDemoState) -> View {
+    match state.last_action.get().as_str() {
+        "" => note("Press anything above — the action lands here."),
+        action => note(format!("Last action: {action}")),
+    }
+}
+
+/// A click handler that records `action` as the last thing pressed.
+fn record(state: &WidgetsDemoState, action: &'static str) -> impl Fn() + 'static {
+    let last = state.last_action.clone();
+    move || last.set(action.to_string())
+}
+
+// =============================================================================
+// Selection
+// =============================================================================
+
+/// Toggles, checkboxes, radio groups, and the slider.
+pub(super) fn selection(state: &WidgetsDemoState) -> View {
+    specimens([
+        toggles(state),
+        checkboxes(state),
+        radios(state),
+        slider_specimen(state),
+    ])
+}
+
+fn toggles(state: &WidgetsDemoState) -> View {
+    let sp = spacing();
+    let off = Signal::new(false);
+
+    let rows = vstack([
+        toggle(&state.toggle_wifi, "Wi-Fi").build(),
+        toggle(&state.toggle_airdrop, "AirDrop").build(),
+        toggle(&state.toggle_notifications, "Notifications").build(),
+        toggle(&off, "Location Services").disabled(true).build(),
+    ])
+    .gap(sp.md)
+    .build();
+
+    specimen(
+        "Toggle",
+        "Applies immediately, no confirmation. The knob springs with the \
+         theme's motion profile.",
+        rows,
+    )
+}
+
+fn checkboxes(state: &WidgetsDemoState) -> View {
+    let sp = spacing();
+
+    let box_for = |signal: &Signal<bool>, text: &str| {
+        checkbox(signal.get(), text).build().on_click({
+            let signal = signal.clone();
+            move || signal.set(!signal.get())
+        })
+    };
+
+    let rows = vstack([
+        box_for(&state.check_agree, "I accept the terms"),
+        box_for(&state.check_newsletter, "Send me release notes"),
+        box_for(&state.check_remember, "Stay signed in"),
+        checkbox(false, "Unavailable option").disabled(true).build(),
+    ])
+    .gap(sp.md)
+    .build();
+
+    specimen(
+        "Checkbox",
+        "For choices that are staged rather than applied — a form the user \
+         submits, not a setting that takes effect.",
+        rows,
+    )
+}
+
+fn radios(state: &WidgetsDemoState) -> View {
+    let sp = spacing();
+
+    let row = hstack([
+        cell(
+            "Vertical",
+            radio_group(&["Small", "Medium", "Large"], &state.radio_selection).build(),
+        ),
+        cell(
+            "Horizontal",
+            radio_group(
+                &["Option A", "Option B", "Option C"],
+                &state.radio_horizontal,
+            )
+            .horizontal()
+            .build(),
+        ),
+    ])
+    .gap(sp.xxl)
+    .build();
+
+    specimen(
+        "Radio group",
+        "One of a small, fixed set — visible all at once. Past about five \
+         options, reach for a select instead.",
+        row,
+    )
+}
+
+fn slider_specimen(state: &WidgetsDemoState) -> View {
+    let sp = spacing();
+    let value = state.volume.get();
+
+    let track = slider(&state.volume)
+        .range(0.0, 100.0)
+        .step(1.0)
+        .key("gallery-volume")
+        .build();
+
+    specimen(
+        "Slider",
+        "Direct manipulation over a continuous range. Arrow keys step it once \
+         focused.",
+        vstack([track, note(format!("Volume: {value:.0}%"))])
+            .gap(sp.md)
+            .build(),
+    )
+}
+
+// =============================================================================
+// Text & Numbers
+// =============================================================================
+
+/// Single-line fields, the multi-line area, and numeric steppers.
+pub(super) fn text_and_numbers(state: &WidgetsDemoState) -> View {
+    specimens([
+        text_fields(state),
+        text_area_specimen(state),
+        number_inputs(state),
+    ])
+}
+
+fn text_fields(state: &WidgetsDemoState) -> View {
+    let sp = spacing();
+    let read_only = TextFieldState::new("Set by your administrator");
+
+    let fields = vstack([
+        cell(
+            "Name",
+            text_input(&state.name_field)
+                .key("gallery-name")
+                .placeholder("Ada Lovelace")
+                .build(),
+        ),
+        cell(
+            "Search",
+            text_input(&state.search_field)
+                .key("gallery-search")
+                .placeholder("Filter widgets…")
+                .leading_icon(widget_icon(|i| i.search, '\u{1F50D}'))
+                .build(),
+        ),
+        cell(
+            "Managed",
+            text_input(&read_only)
+                .key("gallery-readonly")
+                .disabled(true)
+                .build(),
+        ),
+    ])
+    .gap(sp.lg)
+    .build();
+
+    specimen(
+        "Text input",
+        "Selection, word motion, clipboard, and IME composition — the same \
+         editing model as the platform's own fields.",
+        fields,
+    )
+}
+
+fn text_area_specimen(state: &WidgetsDemoState) -> View {
+    let sp = spacing();
+    let text = state.text_area_state.get();
+    let lines = text.matches('\n').count() + 1;
+
+    let area = text_area(&state.text_area_state)
+        .key("gallery-textarea")
+        .rows(5)
+        .placeholder("Type something…")
+        .build();
+
+    specimen(
+        "Text area",
+        "Multi-line editing with soft wrapping. The row count sets the resting \
+         height, not a maximum.",
+        vstack([
+            area,
+            note(format!("{} characters, {lines} lines", text.len())),
+        ])
+        .gap(sp.md)
+        .build(),
+    )
+}
+
+fn number_inputs(state: &WidgetsDemoState) -> View {
+    let sp = spacing();
+    let disabled = crate::widgets::NumberInputState::new(50.0);
+
+    let row = hstack([
+        cell(
+            "Temperature (°F)",
+            number_input(&state.number_value)
+                .key("gallery-temperature")
+                .range(-40.0, 120.0)
+                .step(0.5)
+                .precision(1)
+                .build(),
+        ),
+        cell(
+            "Quantity",
+            number_input(&state.number_quantity)
+                .key("gallery-quantity")
+                .range(1.0, 99.0)
+                .step(1.0)
+                .precision(0)
+                .build(),
+        ),
+        cell(
+            "Disabled",
+            number_input(&disabled)
+                .key("gallery-number-disabled")
+                .disabled(true)
+                .build(),
+        ),
+    ])
+    .gap(sp.lg)
+    .build();
+
+    specimen(
+        "Number input",
+        "A text field first, steppers second — typing 99 must never mean \
+         clicking a button ninety-eight times.",
+        row,
+    )
+}
+
+// =============================================================================
+// Pickers
+// =============================================================================
+
+/// The dropdown select and the two-dimensional color picker.
+pub(super) fn pickers(state: &WidgetsDemoState) -> View {
+    specimens([selects(state), color_specimen(state)])
+}
+
+fn selects(state: &WidgetsDemoState) -> View {
+    let sp = spacing();
+
+    let row = hstack([
+        cell(
+            "Size",
+            select(
+                &["Small", "Medium", "Large", "Extra Large"],
+                &state.selected_size,
+                &state.size_open,
+            )
+            .build(),
+        ),
+        cell(
+            "Color",
+            select(
+                &["Red", "Green", "Blue", "Yellow"],
+                &state.selected_color,
+                &state.color_open,
+            )
+            .placeholder("Pick a color…")
+            .build(),
+        ),
+        cell(
+            "Disabled",
+            select_static(&["Locked"], Some(0)).disabled(true).build(),
+        ),
+    ])
+    .gap(sp.lg)
+    .build();
+
+    specimen(
+        "Select",
+        "A dropdown over the overlay layer: it flips when it would run off \
+         screen, and closes on Escape or an outside click.",
+        row,
+    )
+}
+
+fn color_specimen(state: &WidgetsDemoState) -> View {
+    let sp = spacing();
+    let hsv = state.picker_hsv.get();
+
+    // The picker fills its container; cap it so the saturation/value field
+    // keeps a usable aspect ratio instead of stretching the card's full width.
+    let picker = color_picker(&state.picker_hsv)
+        .swatch_size(32.0)
+        .on_change({
+            let resolved = state.picker_color.clone();
+            move |color| resolved.set(color)
+        })
+        .build()
+        .with_style(|s| s.max_width(340.0));
+
+    let presets = hstack(
+        PRESETS
+            .iter()
+            .map(|(name, color)| preset(state, name, *color)),
+    )
+    .gap(sp.lg)
+    .build();
+
+    let readout = note(format!(
+        "{}   ·   H {:.0}°   S {:.0}%   V {:.0}%",
+        hsv.to_hex_string(),
+        hsv.h,
+        hsv.s * 100.0,
+        hsv.v * 100.0,
+    ));
+
+    specimen(
+        "Color picker",
+        "Drag the saturation/value field or the hue bar. Both write one HSV \
+         signal, so the swatch and the readout never disagree.",
+        vstack([picker, cell("Presets", presets), readout])
+            .gap(sp.lg)
+            .build(),
+    )
+}
+
+/// The preset swatches under the color picker.
+const PRESETS: [(&str, Color); 5] = [
+    ("Red", Color::hex(0xEF4444)),
+    ("Amber", Color::hex(0xF59E0B)),
+    ("Green", Color::hex(0x22C55E)),
+    ("Blue", Color::hex(0x2563EB)),
+    ("Violet", Color::hex(0x8B5CF6)),
+];
+
+fn preset(state: &WidgetsDemoState, name: &str, color: Color) -> View {
+    let swatch = View::new().style(
+        Style::new()
+            .size(24.0, 24.0)
+            .background(color)
+            .corner_radius(radii().sm),
+    );
+
+    hstack([swatch, label(name).caption().build()])
+        .align(AlignItems::Center)
+        .gap(spacing().sm)
+        .build()
+        .on_click({
+            let hsv = state.picker_hsv.clone();
+            let resolved = state.picker_color.clone();
+            move || {
+                hsv.set(Hsv::from_color(color));
+                resolved.set(color);
+            }
+        })
+}

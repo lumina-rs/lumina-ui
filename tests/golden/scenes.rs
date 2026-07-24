@@ -1474,6 +1474,7 @@ fn mock_inspector_data() -> InspectorData {
         translation: None,
         material_id: None,
         gradient_enabled: false,
+        border_gradient: false,
         texture_id: None,
         texture_mix: None,
         text_info: Some(TextInspectorData {

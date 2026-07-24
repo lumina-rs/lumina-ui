@@ -1,0 +1,569 @@
+//! Scene for `examples/widgets_demo.rs` — the Lumina UI widget gallery.
+//!
+//! A [`NavigationStack`](crate::NavigationStack) over a gallery index and nine
+//! section screens. The index is a responsive grid of section cards; opening
+//! one drills into a [`page`](crate::page) of specimen cards, each pairing a
+//! widget with the one line that says what it is for.
+//!
+//! The chrome is a nav bar (leading control, title, theme picker) shared by
+//! every screen, a leading drawer that jumps between sections, and a
+//! [`ToastHost`] layer at the root.
+
+mod chrome;
+mod controls;
+mod data;
+mod overlays;
+mod structure;
+
+use std::collections::HashSet;
+
+use lumina::{Color, ColorScheme, Signal, Style, View};
+
+use crate::theme::{
+    AquaTheme, DefaultTheme, EmberTheme, FrostedTheme, GlassTheme, ObsidianTheme, SolsticeTheme,
+    Theme, ThemeContext,
+};
+use crate::widgets::{
+    NumberInputState, ScrollController, ScrollState, SelectionState, SortDirection, TextFieldState,
+    TreeNode,
+};
+use crate::{
+    DrawerEdge, Hsv, NavPath, NavTransition, NavigationStack, PresentExt, ToastHost, ToastLayerExt,
+    WidgetIcons,
+};
+
+// =============================================================================
+// Routes and the section catalog
+// =============================================================================
+
+/// A gallery destination.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Route {
+    /// The index — every section as a card.
+    Gallery,
+    /// One section screen, by its index into [`SECTIONS`].
+    Section(usize),
+}
+
+/// One gallery section: the screen title, the line the index card shows, and
+/// the widget functions on display there.
+pub struct Section {
+    /// Screen and index-card title.
+    pub title: &'static str,
+    /// One-line description of what the section is for.
+    pub blurb: &'static str,
+    /// The widget functions the section puts on display.
+    pub contents: &'static str,
+}
+
+/// The gallery's sections, in index order. [`Route::Section`] indexes this.
+pub const SECTIONS: [Section; 9] = [
+    Section {
+        title: "Buttons & Actions",
+        blurb: "Every variant of the thing users press, and the bars they live in.",
+        contents: "button · icon_button · toolbar · status_bar",
+    },
+    Section {
+        title: "Selection",
+        blurb: "Binary and one-of-many state, bound straight to signals.",
+        contents: "toggle · checkbox · radio_group · slider",
+    },
+    Section {
+        title: "Text & Numbers",
+        blurb: "Typed input — single line, multi-line, and bounded numeric.",
+        contents: "text_input · text_area · number_input",
+    },
+    Section {
+        title: "Pickers",
+        blurb: "Choosing from a set, and choosing from a continuum.",
+        contents: "select · color_picker",
+    },
+    Section {
+        title: "Navigation",
+        blurb: "Moving between places: within a screen, and across a hierarchy.",
+        contents: "tabs · breadcrumb · menu_bar · menu · ContextMenu",
+    },
+    Section {
+        title: "Feedback",
+        blurb: "What just happened, what is happening, and what is not there yet.",
+        contents: "toast · progress_bar · spinner · badge · skeleton · empty_state",
+    },
+    Section {
+        title: "Data",
+        blurb: "Rows, hierarchies, and long lists that stay smooth at scale.",
+        contents: "table · tree_view · list_view",
+    },
+    Section {
+        title: "Surfaces",
+        blurb: "The structures content sits in, from one panel to a whole page.",
+        contents: "panel · split_view · divider · form · page",
+    },
+    Section {
+        title: "Overlays",
+        blurb: "Anything that layers over the page and takes focus with it.",
+        contents: "Dialog · Popover · Tooltip · sheet · drawer",
+    },
+];
+
+/// The title shown for a route in the nav bar and announced by a screen reader.
+pub fn route_title(route: &Route) -> String {
+    match route {
+        Route::Gallery => "Widget Gallery".to_string(),
+        Route::Section(index) => SECTIONS
+            .get(*index)
+            .map(|s| s.title.to_string())
+            .unwrap_or_default(),
+    }
+}
+
+// =============================================================================
+// Themes
+// =============================================================================
+
+/// Theme names, in cycle order.
+pub const THEME_NAMES: [&str; 7] = [
+    "Default", "Frosted", "Obsidian", "Ember", "Solstice", "Glass", "Aqua",
+];
+
+/// Number of available themes.
+pub const THEME_COUNT: usize = THEME_NAMES.len();
+
+/// Key prefix for the shared body scroll view. The app runner drives the
+/// controller through `{SCROLL_PREFIX}-scroll-content`.
+pub const SCROLL_PREFIX: &str = "gallery";
+
+/// Index of the Glass theme in [`THEME_NAMES`].
+///
+/// The demo paints a gradient wallpaper for this one: backdrop blur over a
+/// flat background blurs to itself, and the effect is invisible.
+pub const GLASS_THEME_INDEX: usize = 5;
+
+/// Creates the theme for the given index, carrying `widget_icons` when the
+/// caller has an icon set to install.
+pub fn make_theme(theme_index: usize, widget_icons: Option<WidgetIcons>) -> Box<dyn Theme> {
+    macro_rules! theme {
+        ($t:expr) => {
+            match widget_icons {
+                Some(icons) => Box::new($t.with_widget_icons(icons)),
+                None => Box::new($t),
+            }
+        };
+    }
+    match theme_index {
+        0 => theme!(DefaultTheme::new()),
+        1 => theme!(FrostedTheme::new()),
+        2 => theme!(ObsidianTheme::new()),
+        3 => theme!(EmberTheme::new()),
+        4 => theme!(SolsticeTheme::new()),
+        5 => theme!(GlassTheme::new()),
+        6 => theme!(AquaTheme::new()),
+        _ => theme!(FrostedTheme::new()),
+    }
+}
+
+// =============================================================================
+// State
+// =============================================================================
+
+/// Sample tree data for the Data section's tree view.
+pub fn sample_tree() -> Vec<TreeNode<String>> {
+    vec![
+        TreeNode::new(0, "src".to_string()).children(vec![
+            TreeNode::new(1, "widgets".to_string()).children(vec![
+                TreeNode::leaf(2, "button.rs".to_string()),
+                TreeNode::leaf(3, "tabs.rs".to_string()),
+                TreeNode::leaf(4, "select.rs".to_string()),
+                TreeNode::leaf(5, "toast.rs".to_string()),
+                TreeNode::leaf(6, "tree_view.rs".to_string()),
+                TreeNode::leaf(7, "color_picker.rs".to_string()),
+            ]),
+            TreeNode::new(8, "theme".to_string()).children(vec![
+                TreeNode::leaf(9, "frosted.rs".to_string()),
+                TreeNode::leaf(10, "obsidian.rs".to_string()),
+            ]),
+            TreeNode::leaf(11, "lib.rs".to_string()),
+        ]),
+        TreeNode::new(12, "examples".to_string())
+            .children(vec![TreeNode::leaf(13, "widgets_demo.rs".to_string())]),
+    ]
+}
+
+/// Every piece of state the gallery binds to.
+///
+/// All fields are shared handles (signals, field states, the nav path, the
+/// toast host), so cloning the struct clones the handles, not the state —
+/// which is how each screen builder gets an owned `'static` copy.
+#[derive(Clone)]
+pub struct WidgetsDemoState {
+    /// The screen stack, rooted at [`Route::Gallery`].
+    pub nav: NavPath<Route>,
+    /// Selected theme, in the shape the nav bar's `select` holds it.
+    pub theme_choice: Signal<Option<usize>>,
+    /// Whether the nav bar's theme picker is open.
+    pub theme_open: Signal<bool>,
+    /// Whether the section drawer is open.
+    pub menu_open: Signal<bool>,
+    /// The root toast layer the Feedback section posts into.
+    pub toasts: ToastHost,
+    /// Drives the scrolling body every screen shares, so the nav bar can stay
+    /// pinned above it. Reset on every navigation.
+    pub scroll: ScrollController,
+
+    /// Last action taken in the Buttons section, echoed under the specimens.
+    pub last_action: Signal<String>,
+
+    /// Wi-Fi toggle.
+    pub toggle_wifi: Signal<bool>,
+    /// AirDrop toggle.
+    pub toggle_airdrop: Signal<bool>,
+    /// Notifications toggle.
+    pub toggle_notifications: Signal<bool>,
+    /// Checkbox: accept terms.
+    pub check_agree: Signal<bool>,
+    /// Checkbox: newsletter.
+    pub check_newsletter: Signal<bool>,
+    /// Checkbox: stay signed in.
+    pub check_remember: Signal<bool>,
+    /// Vertical radio group selection.
+    pub radio_selection: Signal<usize>,
+    /// Horizontal radio group selection.
+    pub radio_horizontal: Signal<usize>,
+    /// Slider value.
+    pub volume: Signal<f32>,
+
+    /// Single-line text field.
+    pub name_field: TextFieldState,
+    /// Search field with a leading icon.
+    pub search_field: TextFieldState,
+    /// Multi-line text area.
+    pub text_area_state: TextFieldState,
+    /// Number input over a wide range.
+    pub number_value: NumberInputState,
+    /// Number input over a small integer range.
+    pub number_quantity: NumberInputState,
+
+    /// Size `select` selection.
+    pub selected_size: Signal<Option<usize>>,
+    /// Color `select` selection.
+    pub selected_color: Signal<Option<usize>>,
+    /// Size `select` open state.
+    pub size_open: Signal<bool>,
+    /// Color `select` open state.
+    pub color_open: Signal<bool>,
+    /// Color picker hue/saturation/value.
+    pub picker_hsv: Signal<Hsv>,
+    /// Color the picker last resolved to.
+    pub picker_color: Signal<Color>,
+
+    /// Active tab in the Navigation section's tab specimen.
+    pub demo_tab: Signal<usize>,
+    /// Depth the breadcrumb specimen is showing.
+    pub crumb_depth: Signal<usize>,
+
+    /// Progress bar value.
+    pub progress_value: Signal<f32>,
+    /// Selected filter chip in the Feedback section.
+    pub chip_selection: Signal<usize>,
+    /// Whether the Feedback section shows loaded content or its skeleton.
+    pub content_loaded: Signal<bool>,
+
+    /// Tree view expanded node ids.
+    pub tree_expanded: Signal<HashSet<u64>>,
+    /// Tree view selected node id.
+    pub tree_selected: Signal<Option<u64>>,
+    /// Table row selection.
+    pub table_selection: Signal<SelectionState>,
+    /// Table scroll offset.
+    pub table_scroll: Signal<ScrollState>,
+    /// Table sort column.
+    pub table_sort_col: Signal<Option<usize>>,
+    /// Table sort direction.
+    pub table_sort_dir: Signal<Option<SortDirection>>,
+    /// Table column widths.
+    pub table_col_widths: Signal<Vec<f32>>,
+    /// List view selection.
+    pub list_selection: Signal<SelectionState>,
+
+    /// Horizontal split ratio.
+    pub split_ratio: Signal<f32>,
+    /// Vertical split ratio, inside the horizontal split's second pane.
+    pub split_v_ratio: Signal<f32>,
+    /// Form specimen: given name.
+    pub form_first: TextFieldState,
+    /// Form specimen: family name.
+    pub form_last: TextFieldState,
+    /// Form specimen: email.
+    pub form_email: TextFieldState,
+
+    /// Confirm dialog visibility.
+    pub show_confirm: Signal<bool>,
+    /// Destructive dialog visibility.
+    pub show_danger: Signal<bool>,
+    /// Alert dialog visibility.
+    pub show_alert: Signal<bool>,
+    /// Input dialog visibility.
+    pub show_input: Signal<bool>,
+    /// Input dialog's text state.
+    pub dialog_input_state: TextFieldState,
+    /// Popover visibility.
+    pub show_popover: Signal<bool>,
+    /// Bottom sheet visibility.
+    pub show_sheet: Signal<bool>,
+}
+
+impl Default for WidgetsDemoState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl WidgetsDemoState {
+    /// Creates the gallery's state, seeded so every screen has something to show.
+    pub fn new() -> Self {
+        let expanded: HashSet<u64> = [0, 1, 8, 12].into_iter().collect();
+        let dark = ColorScheme::detect().is_dark();
+
+        Self {
+            nav: NavPath::new(Route::Gallery),
+            theme_choice: Signal::new(Some(if dark { 2 } else { 1 })),
+            theme_open: Signal::new(false),
+            menu_open: Signal::new(false),
+            toasts: ToastHost::new(),
+            scroll: ScrollController::new(0.0, 0.0).key_prefix(SCROLL_PREFIX),
+
+            last_action: Signal::new(String::new()),
+
+            toggle_wifi: Signal::new(true),
+            toggle_airdrop: Signal::new(false),
+            toggle_notifications: Signal::new(true),
+            check_agree: Signal::new(false),
+            check_newsletter: Signal::new(true),
+            check_remember: Signal::new(true),
+            radio_selection: Signal::new(0),
+            radio_horizontal: Signal::new(1),
+            volume: Signal::new(70.0),
+
+            name_field: TextFieldState::new(""),
+            search_field: TextFieldState::new(""),
+            text_area_state: TextFieldState::new(
+                "Multi-line editing with selection, word motion, and IME.\n\nType here.",
+            ),
+            number_value: NumberInputState::new(68.0),
+            number_quantity: NumberInputState::new(1.0),
+
+            selected_size: Signal::new(Some(1)),
+            selected_color: Signal::new(None),
+            size_open: Signal::new(false),
+            color_open: Signal::new(false),
+            picker_hsv: Signal::new(Hsv::from_color(Color::srgb(0.0, 0.4, 1.0))),
+            picker_color: Signal::new(Color::srgb(0.0, 0.4, 1.0)),
+
+            demo_tab: Signal::new(1),
+            crumb_depth: Signal::new(3),
+
+            progress_value: Signal::new(0.65),
+            chip_selection: Signal::new(0),
+            content_loaded: Signal::new(false),
+
+            tree_expanded: Signal::new(expanded),
+            tree_selected: Signal::new(None),
+            table_selection: Signal::new(SelectionState::new()),
+            table_scroll: Signal::new(ScrollState::new()),
+            table_sort_col: Signal::new(None),
+            table_sort_dir: Signal::new(None),
+            table_col_widths: Signal::new(vec![160.0, 120.0, 130.0, 100.0]),
+            list_selection: Signal::new(SelectionState::with_selected(2)),
+
+            split_ratio: Signal::new(0.32),
+            split_v_ratio: Signal::new(0.6),
+            form_first: TextFieldState::new(""),
+            form_last: TextFieldState::new(""),
+            form_email: TextFieldState::new(""),
+
+            show_confirm: Signal::new(false),
+            show_danger: Signal::new(false),
+            show_alert: Signal::new(false),
+            show_input: Signal::new(false),
+            dialog_input_state: TextFieldState::new("untitled.rs"),
+            show_popover: Signal::new(false),
+            show_sheet: Signal::new(false),
+        }
+    }
+
+    /// The theme index the picker currently holds.
+    pub fn theme_index(&self) -> usize {
+        self.theme_choice.get().unwrap_or(1).min(THEME_COUNT - 1)
+    }
+
+    /// Advances to the next theme, wrapping — what ⌘D is bound to.
+    pub fn cycle_theme(&self) {
+        let next = (self.theme_index() + 1) % THEME_COUNT;
+        self.theme_choice.set(Some(next));
+    }
+}
+
+// =============================================================================
+// Scene
+// =============================================================================
+
+/// Builds the gallery: the navigation stack, the section drawer wrapped around
+/// it, and the toast layer over both.
+pub fn scene(
+    state: &WidgetsDemoState,
+    theme_index: usize,
+    widget_icons: Option<WidgetIcons>,
+) -> View {
+    ThemeContext::set_current(ThemeContext::from_boxed(
+        make_theme(theme_index, widget_icons),
+        make_theme(theme_index, widget_icons),
+    ));
+    let background = ThemeContext::current_theme().colors().background;
+
+    let stack = NavigationStack::new(&state.nav)
+        // Wider than the 20 px default so the back-swipe clears the OS gesture
+        // zone on a touch screen.
+        .back_swipe_edge_width(48.0)
+        .destination({
+            let state = state.clone();
+            move |route, _scope| match route {
+                Route::Gallery => chrome::gallery_screen(&state),
+                Route::Section(index) => chrome::section_screen(&state, *index),
+            }
+        })
+        // Drilling in or back out slides; moving sideways between two sections
+        // (the pager, the drawer) cross-fades.
+        .transition_for(|from, to| match (from, to) {
+            (Route::Section(_), Route::Section(_)) => NavTransition::Fade,
+            _ => NavTransition::SlidePush,
+        })
+        .screen_label(route_title)
+        // Each screen starts at its top: the body scroll is shared, so without
+        // this a section opened after scrolling another would open mid-page.
+        .on_appear({
+            let scroll = state.scroll.clone();
+            move |_| scroll.clone().set_offset(0.0)
+        })
+        .build();
+
+    // The drawer wraps the stack from outside, so the two leading-edge
+    // gestures sort themselves out: back-swipe wherever a pop exists, drawer
+    // at the navigation root.
+    let shell = stack
+        .drawer(DrawerEdge::Leading, &state.menu_open, {
+            let state = state.clone();
+            move || chrome::sections_drawer(&state)
+        })
+        .toasts(&state.toasts);
+
+    let mut layers = Vec::with_capacity(2);
+    if theme_index == GLASS_THEME_INDEX {
+        layers.push(chrome::glass_wallpaper());
+    }
+    layers.push(shell);
+
+    View::new()
+        .style(
+            Style::new()
+                .column()
+                .width_percent(100.0)
+                .flex_grow(1.0)
+                .background(background),
+        )
+        .children(layers)
+}
+
+/// Builds the body of one section screen — the specimen cards, without chrome.
+pub(crate) fn section_body(state: &WidgetsDemoState, index: usize) -> View {
+    match index {
+        0 => controls::buttons(state),
+        1 => controls::selection(state),
+        2 => controls::text_and_numbers(state),
+        3 => controls::pickers(state),
+        4 => structure::navigation(state),
+        5 => data::feedback(state),
+        6 => data::data(state),
+        7 => structure::surfaces(state),
+        8 => overlays::overlays(state),
+        _ => View::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumina::{TextMeasurer, ViewTree};
+
+    /// Proportional-ish measurement so wrapped captions produce realistic
+    /// heights without pulling a font stack into the test.
+    struct Measurer;
+
+    impl TextMeasurer for Measurer {
+        fn measure_text(
+            &mut self,
+            text: &str,
+            font_size: f32,
+            line_height: f32,
+            max_width: Option<f32>,
+            _weight: Option<u16>,
+            _family: Option<&str>,
+        ) -> (f32, f32) {
+            let width = text.chars().count() as f32 * font_size * 0.55;
+            match max_width {
+                Some(max) if width > max => (max, line_height * (width / max).ceil()),
+                _ => (width, line_height),
+            }
+        }
+    }
+
+    fn lay_out(view: View) {
+        let mut tree = ViewTree::new(view).expect("the scene builds a tree");
+        tree.compute_layout_with_text(1024.0, 720.0, &mut Measurer)
+            .expect("the scene lays out");
+    }
+
+    #[test]
+    fn every_section_builds_and_lays_out() {
+        let state = WidgetsDemoState::new();
+        for index in 0..SECTIONS.len() {
+            state.nav.pop_to_root();
+            state.nav.push(Route::Section(index));
+            lay_out(scene(&state, 1, None));
+        }
+    }
+
+    #[test]
+    fn every_theme_builds_the_index() {
+        let state = WidgetsDemoState::new();
+        for theme_index in 0..THEME_COUNT {
+            lay_out(scene(&state, theme_index, None));
+        }
+    }
+
+    #[test]
+    fn section_routes_cover_the_catalog() {
+        // `section_body` matches on the index, so a section added to SECTIONS
+        // without a body arm would silently render an empty screen.
+        let state = WidgetsDemoState::new();
+        for (index, meta) in SECTIONS.iter().enumerate() {
+            assert!(
+                !section_body(&state, index).child_views().is_empty(),
+                "section {index} ({}) has no body",
+                meta.title
+            );
+        }
+    }
+
+    #[test]
+    fn theme_choice_round_trips_through_the_cycle() {
+        let state = WidgetsDemoState::new();
+        let start = state.theme_index();
+        for _ in 0..THEME_COUNT {
+            state.cycle_theme();
+        }
+        assert_eq!(
+            state.theme_index(),
+            start,
+            "cycling wraps to where it began"
+        );
+    }
+}
