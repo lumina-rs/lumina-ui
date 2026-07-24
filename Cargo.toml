@@ -175,7 +175,7 @@ testing = ["lumina/testing", "inspector", "profiler"]
 
 # Extractable example scenes for headless smoke tests
 # Each scene recreates the initial-frame View of the corresponding example
-example-scenes = ["overlays"]
+example-scenes = ["overlays", "toast"]
 
 [[bench]]
 name = "tree_view_bench"
