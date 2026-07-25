@@ -244,6 +244,7 @@ impl SolsticeTheme {
                 font_size: 13.0,
                 line_height_multiplier: None,
                 stepper_width: 28.0,
+                ..Default::default()
             },
 
             // ─── Checkbox ───────────────────────────────────────────
@@ -259,6 +260,7 @@ impl SolsticeTheme {
                 check_color: Some(Color::WHITE),
                 hover_background: Some(palette::HOVER_OVERLAY),
                 font_size: 13.0,
+                ..Default::default()
             },
 
             // ─── Slider ─────────────────────────────────────────────
@@ -353,6 +355,7 @@ impl SolsticeTheme {
                 selected_text: Some(Color::WHITE),
                 striped: false,
                 stripe_color: None,
+                ..Default::default()
             },
 
             // ─── Menu ───────────────────────────────────────────────
@@ -434,6 +437,7 @@ impl SolsticeTheme {
                 thumb_hover_color: Some(Color::hex(0xC0C8E0).with_alpha(0.30)),
                 auto_hide: true,
                 fade_duration: 0.2,
+                ..Default::default()
             },
 
             // ─── Tabs ───────────────────────────────────────────────
@@ -516,6 +520,7 @@ impl SolsticeTheme {
                 hover_color: Some(palette::HOVER_OVERLAY),
                 corner_radius: Some(2.0),
                 dot_corner_radius: Some(1.0),
+                ..Default::default()
             },
 
             // ─── Progress ───────────────────────────────────────────
@@ -532,6 +537,7 @@ impl SolsticeTheme {
                     sweep: 0.75,
                     gradient: false, // Solid arc — no gradient, matches the precise aesthetic
                 },
+                ..Default::default()
             },
 
             // ─── Split View ─────────────────────────────────────────

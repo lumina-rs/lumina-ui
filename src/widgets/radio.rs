@@ -24,7 +24,7 @@ use lumina::{
 
 use lumina::Role;
 
-use crate::theme::{FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext};
+use crate::theme::{FocusIndicatorStyle, Gloss, InteractionFeedback, Theme, ThemeContext};
 
 // =============================================================================
 // Theme Colors Snapshot
@@ -38,6 +38,7 @@ struct RadioThemeColors {
     checked_border: Color,
     dot_color: Color,
     hover_bg: Color,
+    circle_gloss: Option<Gloss>,
 
     // Label
     text_primary: Color,
@@ -81,6 +82,7 @@ impl RadioThemeColors {
             checked_border: radio.checked_border.unwrap_or(colors.primary),
             dot_color: radio.dot_color.unwrap_or(colors.primary),
             hover_bg: radio.hover_color.unwrap_or(colors.hover_overlay),
+            circle_gloss: radio.circle_gloss.clone(),
             text_primary: colors.text,
             text_disabled: colors.text_secondary,
             circle_size: radio.circle_size,
@@ -316,17 +318,20 @@ fn build_radio_view(
         (tc.unchecked_border, tc.border_width)
     };
 
-    let circle_bg = if disabled {
-        Color::TRANSPARENT.with_alpha(0.0)
-    } else {
-        Color::TRANSPARENT
-    };
+    // The circle is outline-only unless the theme gives it a glossy face.
+    let circle_gloss = tc.circle_gloss.as_ref().map(|g| {
+        let g = g.scaled(density);
+        if disabled { g.with_opacity(0.5) } else { g }
+    });
 
     let mut circle_style = Style::new()
         .size(circle_size, circle_size)
-        .background(circle_bg)
         .corner_radius(circle_radius)
         .border(circle_border_width, circle_border_color);
+    circle_style = match &circle_gloss {
+        Some(gloss) => gloss.apply(circle_style),
+        None => circle_style.background(Color::TRANSPARENT),
+    };
 
     if !disabled {
         circle_style = circle_style.cursor(CursorStyle::Pointer);
@@ -359,7 +364,10 @@ fn build_radio_view(
 
     // Hover/pressed interactive styles on the circle + click handler
     if !disabled {
-        let hover_override = StyleOverride::new().background(tc.hover_bg);
+        let hover_override = match &circle_gloss {
+            Some(_) => StyleOverride::new().brightness(0.06),
+            None => StyleOverride::new().background(tc.hover_bg),
+        };
         let mut pressed_override = StyleOverride::new();
 
         match tc.interaction_feedback {

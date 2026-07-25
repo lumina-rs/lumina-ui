@@ -25,7 +25,9 @@ use lumina::{AlignItems, Color, CursorStyle, Position, Style, StyleOverride, Tra
 
 use lumina::Role;
 
-use crate::theme::{ControlShape, FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext};
+use crate::theme::{
+    ControlShape, FocusIndicatorStyle, Gloss, InteractionFeedback, Theme, ThemeContext,
+};
 
 // =============================================================================
 // Theme Colors Snapshot
@@ -36,6 +38,8 @@ use crate::theme::{ControlShape, FocusIndicatorStyle, InteractionFeedback, Theme
 struct CheckboxThemeColors {
     // Box colors
     unchecked_bg: Color,
+    unchecked_gloss: Option<Gloss>,
+    checked_gloss: Option<Gloss>,
     unchecked_border: Color,
     checked_bg: Color,
     check_color: Color,
@@ -77,6 +81,8 @@ impl CheckboxThemeColors {
 
         Self {
             unchecked_bg: cb.unchecked_background.unwrap_or(colors.background),
+            unchecked_gloss: cb.unchecked_gloss.clone(),
+            checked_gloss: cb.checked_gloss.clone(),
             unchecked_border: cb.unchecked_border.unwrap_or(colors.border),
             checked_bg: cb.checked_background.unwrap_or(colors.primary),
             check_color: cb.check_color.unwrap_or(colors.background),
@@ -192,12 +198,31 @@ impl Checkbox {
             (tc.unchecked_bg, tc.unchecked_border, tc.border_width)
         };
 
+        // A gloss replaces the box's flat fill. Disabled states wash the flat
+        // colors out to half alpha above; the gloss fades to match.
+        let box_gloss = if self.checked {
+            tc.checked_gloss.as_ref()
+        } else {
+            tc.unchecked_gloss.as_ref()
+        }
+        .map(|g| {
+            let g = g.scaled(density);
+            if self.disabled {
+                g.with_opacity(0.5)
+            } else {
+                g
+            }
+        });
+
         let size = tc.size * density;
-        let box_style = Style::new()
+        let mut box_style = Style::new()
             .size(size, size)
-            .background(box_bg)
             .corner_radius(box_radius)
             .border(box_border_width, box_border_color);
+        box_style = match &box_gloss {
+            Some(gloss) => gloss.apply(box_style),
+            None => box_style.background(box_bg),
+        };
 
         let mut box_view = View::new().style(box_style);
 
@@ -237,7 +262,12 @@ impl Checkbox {
                 tc.hover_bg
             };
 
-            let hover_override = StyleOverride::new().background(hover_bg);
+            // A glossy box has no flat background to swap, so hover lightens
+            // the gradient instead — the same delta the gel button applies.
+            let hover_override = match &box_gloss {
+                Some(_) => StyleOverride::new().brightness(0.06),
+                None => StyleOverride::new().background(hover_bg),
+            };
             let mut pressed_override = StyleOverride::new();
 
             match tc.interaction_feedback {

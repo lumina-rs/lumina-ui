@@ -50,7 +50,7 @@ use lumina::{
 
 use lumina::{AccessibilityAttrs, Role};
 
-use crate::theme::{ScrollOverscroll, Theme, ThemeContext};
+use crate::theme::{Gloss, ScrollOverscroll, Theme, ThemeContext};
 
 // =============================================================================
 // Scrollbar State
@@ -161,6 +161,13 @@ pub struct ScrollbarConfig {
     pub thumb_color: Color,
     /// Thumb color when hovered.
     pub thumb_hover_color: Color,
+    /// Glossy track face, replacing [`track_color`](Self::track_color).
+    pub track_gloss: Option<Gloss>,
+    /// Glossy thumb face, replacing [`thumb_color`](Self::thumb_color).
+    pub thumb_gloss: Option<Gloss>,
+    /// Glossy thumb face on hover, replacing
+    /// [`thumb_hover_color`](Self::thumb_hover_color).
+    pub thumb_hover_gloss: Option<Gloss>,
     /// Padding from the edge of the container.
     pub padding: f32,
 }
@@ -174,6 +181,9 @@ impl Default for ScrollbarConfig {
             track_color: Color::BLACK.with_alpha(0.1),
             thumb_color: Color::BLACK.with_alpha(0.3),
             thumb_hover_color: Color::BLACK.with_alpha(0.5),
+            track_gloss: None,
+            thumb_gloss: None,
+            thumb_hover_gloss: None,
             padding: 2.0,
         }
     }
@@ -197,6 +207,12 @@ impl ScrollbarConfig {
             thumb_hover_color: sv
                 .thumb_hover_color
                 .unwrap_or(colors.text_secondary.with_alpha(0.6)),
+            track_gloss: sv.track_gloss.clone(),
+            thumb_gloss: sv.thumb_gloss.clone(),
+            thumb_hover_gloss: sv
+                .thumb_hover_gloss
+                .clone()
+                .or_else(|| sv.thumb_gloss.clone()),
             padding: 2.0,
         }
     }
@@ -210,6 +226,9 @@ impl ScrollbarConfig {
             track_color: Color::WHITE.with_alpha(0.08),
             thumb_color: Color::WHITE.with_alpha(0.25),
             thumb_hover_color: Color::WHITE.with_alpha(0.45),
+            track_gloss: None,
+            thumb_gloss: None,
+            thumb_hover_gloss: None,
             padding: 2.0,
         }
     }
@@ -292,36 +311,49 @@ pub fn scrollbar_view(
             .thumb_color
             .with_alpha(config.thumb_color.a * opacity)
     };
+    let track_gloss = config.track_gloss.as_ref().map(|g| g.with_opacity(opacity));
+    let thumb_gloss = if hovered {
+        config.thumb_hover_gloss.as_ref()
+    } else {
+        config.thumb_gloss.as_ref()
+    }
+    .map(|g| g.with_opacity(opacity));
 
     // === Visual-only children (no handlers, pointer_events disabled) ===
 
     // Track visual - background for the scrollbar
     // pointer_events_none() lets clicks pass through to parent
-    let track_visual = View::new().key("scrollbar-track").style(
-        Style::new()
-            .position(Position::Absolute)
-            .right(config.padding)
-            .top(config.padding)
-            .width(config.width)
-            .height(track_height)
-            .background(track_color)
-            .corner_radius(config.radius)
-            .pointer_events_none(),
-    );
+    let track_base = Style::new()
+        .position(Position::Absolute)
+        .right(config.padding)
+        .top(config.padding)
+        .width(config.width)
+        .height(track_height)
+        .corner_radius(config.radius)
+        .pointer_events_none();
+    let track_visual = View::new()
+        .key("scrollbar-track")
+        .style(match &track_gloss {
+            Some(gloss) => gloss.apply(track_base),
+            None => track_base.background(track_color),
+        });
 
     // Thumb visual - the draggable indicator
     // pointer_events_none() lets clicks pass through to parent
-    let thumb_visual = View::new().key("scrollbar-thumb").style(
-        Style::new()
-            .position(Position::Absolute)
-            .right(config.padding)
-            .top(config.padding + thumb_y)
-            .width(config.width)
-            .height(thumb_height)
-            .background(thumb_color)
-            .corner_radius(config.radius)
-            .pointer_events_none(),
-    );
+    let thumb_base = Style::new()
+        .position(Position::Absolute)
+        .right(config.padding)
+        .top(config.padding + thumb_y)
+        .width(config.width)
+        .height(thumb_height)
+        .corner_radius(config.radius)
+        .pointer_events_none();
+    let thumb_visual = View::new()
+        .key("scrollbar-thumb")
+        .style(match &thumb_gloss {
+            Some(gloss) => gloss.apply(thumb_base),
+            None => thumb_base.background(thumb_color),
+        });
 
     // === Unified Controller ===
     // The scrollbar container handles ALL events and uses math to determine intent.
@@ -1362,6 +1394,7 @@ impl ScrollController {
 struct ListThemeColors {
     hover_background: Color,
     selected_background: Color,
+    selected_gloss: Option<Gloss>,
     item_radius: f32,
     highlight_inset: f32,
     stripe_color: Option<Color>,
@@ -1388,6 +1421,7 @@ impl ListThemeColors {
 
         Self {
             hover_background: list.hover_background.unwrap_or(colors.hover_overlay),
+            selected_gloss: list.selected_gloss.clone(),
             selected_background: list
                 .selected_background
                 .unwrap_or(colors.primary.with_alpha(if is_dark { 0.2 } else { 0.15 })),
@@ -1728,17 +1762,21 @@ where
                 } else {
                     Color::TRANSPARENT
                 };
+                let row_gloss = colors.selected_gloss.as_ref().filter(|_| is_selected);
 
                 let inset = colors.highlight_inset;
-                let item_style = Style::new()
+                let mut item_style = Style::new()
                     .position(Position::Absolute)
                     .top(y_offset)
                     .left(inset)
                     .right(inset)
                     .height(item_height)
-                    .background(bg)
                     .corner_radius(colors.item_radius)
                     .cursor(CursorStyle::Pointer);
+                item_style = match row_gloss {
+                    Some(gloss) => gloss.apply(item_style),
+                    None => item_style.background(bg),
+                };
 
                 let item_id = item.id;
                 let selection_signal = self.selection.clone();
@@ -1751,12 +1789,21 @@ where
                     .key(format!("list-item-{}", item_id))
                     .style(item_style)
                     .child(content)
-                    .hover_style(StyleOverride::new().background(colors.hover_background))
-                    .selected_style(StyleOverride::new().background(colors.selected_background))
                     .transition(Transition::response(
                         colors.spring_response,
                         colors.spring_damping,
                     ));
+                // A glossy selection is a gradient, and `StyleOverride` can
+                // only animate flat colors — the gradient would paint over any
+                // background it set. Selection redraws through the selection
+                // signal instead, so the state override is simply dropped.
+                if colors.selected_gloss.is_none() {
+                    item_view = item_view.selected_style(
+                        StyleOverride::new().background(colors.selected_background),
+                    );
+                }
+                item_view =
+                    item_view.hover_style(StyleOverride::new().background(colors.hover_background));
 
                 // Add click handler for selection
                 if let Some(sel) = selection_signal {

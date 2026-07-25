@@ -36,16 +36,15 @@
 //! ```
 
 use lumina::{
-    AlignItems, Color, CursorStyle, Filter, FontWeight, Gradient, GradientDefinition,
-    JustifyContent, Material, Overflow, Position, Shadow, Style, StyleOverride, TextOverflow,
-    Transition, View,
+    AlignItems, Color, CursorStyle, Filter, FontWeight, JustifyContent, Material, Overflow,
+    Position, Shadow, Style, StyleOverride, TextOverflow, Transition, View,
 };
 
 use lumina::Role;
 
 use crate::theme::{
     ButtonSurface, ControlShape, FocusIndicatorStyle, HighlightAnchor, InteractionFeedback,
-    SurfaceHighlight, Theme, ThemeContext,
+    SurfaceHighlight, Theme, ThemeContext, brighten, vertical_gradient,
 };
 use crate::widgets::icon::{IconSource, icon};
 
@@ -544,9 +543,21 @@ impl Button {
             } else {
                 0.0
             };
+            let static_fill = if self.pressed {
+                surf.pressed_fill.as_deref()
+            } else if self.hovered {
+                surf.hover_fill.as_deref()
+            } else {
+                None
+            }
+            .unwrap_or(&surf.fill);
             style = style
-                .inline_gradient(vertical_gradient(&surf.fill, static_brightness))
-                .box_shadow(stacks.static_stack(self.pressed, self.focused).to_vec());
+                .inline_gradient(vertical_gradient(static_fill, static_brightness))
+                .box_shadow(
+                    stacks
+                        .static_stack(self.hovered, self.pressed, self.focused)
+                        .to_vec(),
+                );
             if !surf.highlights.is_empty() {
                 // Clips the blurred highlights to the button shape —
                 // filter first, ancestor clip second.
@@ -664,9 +675,18 @@ impl Button {
                     if surf.hover_brightness != 0.0 {
                         hover = hover.brightness(surf.hover_brightness);
                     }
+                    if let Some(fill) = &surf.hover_fill {
+                        hover = hover.inline_gradient(vertical_gradient(fill, 0.0));
+                    }
+                    if let Some(stack) = &stacks.hovered {
+                        hover = hover.box_shadow(stack.clone());
+                    }
                     let mut pressed = StyleOverride::new();
                     if surf.pressed_brightness != 0.0 {
                         pressed = pressed.brightness(surf.pressed_brightness);
+                    }
+                    if let Some(fill) = &surf.pressed_fill {
+                        pressed = pressed.inline_gradient(vertical_gradient(fill, 0.0));
                     }
                     if let Some(stack) = &stacks.pressed {
                         pressed = pressed.box_shadow(stack.clone());
@@ -926,6 +946,7 @@ impl Button {
 /// transition midpoint.
 struct SurfaceStacks {
     resting: Vec<Shadow>,
+    hovered: Option<Vec<Shadow>>,
     pressed: Option<Vec<Shadow>>,
     focused: Option<Vec<Shadow>>,
 }
@@ -938,6 +959,7 @@ impl SurfaceStacks {
             stack
         });
         let mut resting = surface.shadows.clone();
+        let mut hovered = surface.hover_shadows.clone();
         let mut pressed = surface.pressed_shadows.clone();
         if let Some(glow) = surface.focus_shadow {
             let hidden = Shadow {
@@ -945,12 +967,13 @@ impl SurfaceStacks {
                 ..glow
             };
             resting.push(hidden);
-            if let Some(stack) = pressed.as_mut() {
+            for stack in [hovered.as_mut(), pressed.as_mut()].into_iter().flatten() {
                 stack.push(hidden);
             }
         }
         Self {
             resting,
+            hovered,
             pressed,
             focused,
         }
@@ -958,42 +981,17 @@ impl SurfaceStacks {
 
     /// The stack for a statically-rendered state (programmatic
     /// `.pressed(true)` / `.focused(true)`, as golden tests use).
-    fn static_stack(&self, pressed: bool, focused: bool) -> &[Shadow] {
+    fn static_stack(&self, hovered: bool, pressed: bool, focused: bool) -> &[Shadow] {
         if pressed {
             self.pressed.as_deref().unwrap_or(&self.resting)
+        } else if hovered {
+            self.hovered.as_deref().unwrap_or(&self.resting)
         } else if focused {
             self.focused.as_deref().unwrap_or(&self.resting)
         } else {
             &self.resting
         }
     }
-}
-
-/// Builds a top→bottom multi-stop gradient from `(color, position)` stops,
-/// with a static brightness adjustment baked in. Live interaction animates
-/// brightness through `StyleOverride` instead; this handles programmatic
-/// hover/pressed rendering.
-fn vertical_gradient(stops: &[(Color, f32)], brightness: f32) -> GradientDefinition {
-    let mut gradient = Gradient::linear(90.0);
-    for &(color, position) in stops {
-        gradient = gradient.stop(brighten(color, brightness), position);
-    }
-    gradient.build()
-}
-
-/// Lightens (`adj > 0`) or darkens (`adj < 0`) a color toward white/black,
-/// preserving alpha — the static twin of `StyleOverride::brightness`.
-fn brighten(color: Color, adj: f32) -> Color {
-    if adj == 0.0 {
-        return color;
-    }
-    let target = if adj > 0.0 { 1.0 } else { 0.0 };
-    let t = adj.abs();
-    let mut color = color;
-    color.r += (target - color.r) * t;
-    color.g += (target - color.g) * t;
-    color.b += (target - color.b) * t;
-    color
 }
 
 /// Applies a gel surface's label ink (outline, blurred shadow, tracking).
@@ -1294,6 +1292,9 @@ mod tests {
                 color: Color::srgba(0.2, 0.4, 0.9, 0.5),
                 inset: false,
             }),
+            hover_fill: None,
+            pressed_fill: None,
+            hover_shadows: None,
             hover_brightness: 0.06,
             pressed_brightness: -0.08,
             pressed_shadows: Some(vec![shadow(2.5, false), shadow(2.5, true)]),
@@ -1337,11 +1338,11 @@ mod tests {
     #[test]
     fn surface_static_stack_prefers_pressed_over_focused() {
         let stacks = SurfaceStacks::new(&gel_surface());
-        let pressed = stacks.static_stack(true, true);
+        let pressed = stacks.static_stack(false, true, true);
         assert_eq!(pressed[0].offset[1], 2.5);
-        let focused = stacks.static_stack(false, true);
+        let focused = stacks.static_stack(false, false, true);
         assert!(focused[2].color.a > 0.0);
-        let resting = stacks.static_stack(false, false);
+        let resting = stacks.static_stack(false, false, false);
         assert_eq!(resting[2].color.a, 0.0);
     }
 

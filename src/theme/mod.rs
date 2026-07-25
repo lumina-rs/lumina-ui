@@ -12,6 +12,8 @@
 //! | [`ObsidianTheme`] | Dark mode with vibrancy and depth |
 //! | [`EmberTheme`] | Warm dark mode with tonal depth |
 //! | [`SolsticeTheme`] | Nocturnal precision with geometric clarity |
+//! | [`AquaTheme`] | Mac OS X gel controls over pinstriped gray |
+//! | [`VistaTheme`] | Windows Aero glass over two-tone glossy controls |
 //! | [`DefaultTheme`] | Clean, accessible baseline theme |
 //!
 //! # Choosing a Theme
@@ -59,6 +61,7 @@ mod glass;
 mod high_contrast;
 mod obsidian;
 mod solstice;
+mod vista;
 
 pub use aqua::{AquaTheme, palette as aqua_palette};
 pub use ember::{EmberTheme, palette as ember_palette};
@@ -67,6 +70,7 @@ pub use glass::{GlassTheme, palette as glass_palette};
 pub use high_contrast::{HighContrastTheme, palette as high_contrast_palette};
 pub use obsidian::{ObsidianTheme, palette as obsidian_palette};
 pub use solstice::{SolsticeTheme, palette as solstice_palette};
+pub use vista::{VistaTheme, palette as vista_palette};
 
 use std::rc::Rc;
 
@@ -596,6 +600,167 @@ impl ThumbVisuals {
 }
 
 // =============================================================================
+// Glossy Control Faces
+// =============================================================================
+
+/// A control face painted as a vertical gradient with a shadow stack, for
+/// themes whose controls are glossy rather than flat.
+///
+/// Every widget that accepts a `Gloss` takes it as `Option<Gloss>` defaulting
+/// to `None`, where the widget paints its solid background exactly as before.
+/// When set, the gloss *replaces* that background: the gradient becomes the
+/// fill and the shadows are painted with it. Outer and inset shadows mix
+/// freely, so one `Gloss` can carry a face gradient, an inner top hairline
+/// (`inset`, zero blur, `[0, 1]` offset), a sunken crease, and a drop shadow.
+///
+/// This is the flat-widget counterpart to [`ButtonSurface`], which adds
+/// blurred highlight layers, label ink, and per-state deltas on top of the
+/// same fill-plus-shadows anatomy.
+///
+/// # Example
+///
+/// ```ignore
+/// use lumina_ui::theme::Gloss;
+/// use lumina::{Color, Shadow};
+///
+/// // A sunken field: pale face, dark crease along the inside top edge.
+/// let field = Gloss::new(vec![
+///     (Color::hex(0xF2F5F8), 0.0),
+///     (Color::WHITE, 0.45),
+/// ])
+/// .shadows(vec![Shadow {
+///     offset: [0.0, 1.0],
+///     blur: 2.0,
+///     spread: 0.0,
+///     color: Color::BLACK.with_alpha(0.16),
+///     inset: true,
+/// }]);
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gloss {
+    /// Vertical gradient stops `(color, position 0..=1)`, top → bottom.
+    /// Two stops at the same position give the hard mid-split of a classic
+    /// two-tone glass control.
+    pub fill: Vec<(Color, f32)>,
+    /// Shadow stack painted with the face, in paint order.
+    pub shadows: Vec<Shadow>,
+}
+
+impl Gloss {
+    /// Creates a gloss from its vertical gradient stops, with no shadows.
+    pub fn new(fill: impl Into<Vec<(Color, f32)>>) -> Self {
+        Self {
+            fill: fill.into(),
+            shadows: Vec::new(),
+        }
+    }
+
+    /// Sets the shadow stack painted with the face.
+    pub fn shadows(mut self, shadows: impl Into<Vec<Shadow>>) -> Self {
+        self.shadows = shadows.into();
+        self
+    }
+
+    /// Builds the face's gradient definition.
+    pub(crate) fn gradient(&self) -> lumina::GradientDefinition {
+        vertical_gradient(&self.fill, 0.0)
+    }
+
+    /// Paints this face onto `style`, replacing whatever flat background it
+    /// carries.
+    ///
+    /// A gloss with fewer than two stops cannot describe a gradient; it is
+    /// dropped rather than rendered as an arbitrary single color.
+    /// `Theme::debug_validate` catches that case at theme construction in
+    /// debug builds.
+    pub fn apply(&self, style: lumina::Style) -> lumina::Style {
+        if self.fill.len() < 2 {
+            return style;
+        }
+        let style = style.inline_gradient(self.gradient());
+        if self.shadows.is_empty() {
+            style
+        } else {
+            style.box_shadow(self.shadows.clone())
+        }
+    }
+
+    /// Returns a copy with every color's alpha multiplied by `opacity`, so a
+    /// glossy face can take part in a fade (an auto-hiding scrollbar) the same
+    /// way a flat color does.
+    pub(crate) fn with_opacity(&self, opacity: f32) -> Self {
+        if opacity >= 1.0 {
+            return self.clone();
+        }
+        Self {
+            fill: self
+                .fill
+                .iter()
+                .map(|&(c, p)| (c.with_alpha(c.a * opacity), p))
+                .collect(),
+            shadows: self
+                .shadows
+                .iter()
+                .map(|s| Shadow {
+                    color: s.color.with_alpha(s.color.a * opacity),
+                    ..*s
+                })
+                .collect(),
+        }
+    }
+
+    /// Returns a copy with every geometric quantity — shadow offsets, blurs,
+    /// spreads — multiplied by `k`, mirroring [`ButtonSurface::scaled`].
+    /// Colors and stop positions are untouched.
+    pub(crate) fn scaled(&self, k: f32) -> Self {
+        if k == 1.0 {
+            return self.clone();
+        }
+        Self {
+            fill: self.fill.clone(),
+            shadows: self
+                .shadows
+                .iter()
+                .map(|s| Shadow {
+                    offset: [s.offset[0] * k, s.offset[1] * k],
+                    blur: s.blur * k,
+                    spread: s.spread * k,
+                    ..*s
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Builds a top→bottom multi-stop gradient from `(color, position)` stops,
+/// with a static brightness adjustment baked in.
+pub(crate) fn vertical_gradient(
+    stops: &[(Color, f32)],
+    brightness: f32,
+) -> lumina::GradientDefinition {
+    let mut gradient = lumina::Gradient::linear(90.0);
+    for &(color, position) in stops {
+        gradient = gradient.stop(brighten(color, brightness), position);
+    }
+    gradient.build()
+}
+
+/// Lightens (`adj > 0`) or darkens (`adj < 0`) a color toward white/black,
+/// preserving alpha — the static twin of `StyleOverride::brightness`.
+pub(crate) fn brighten(color: Color, adj: f32) -> Color {
+    if adj == 0.0 {
+        return color;
+    }
+    let target = if adj > 0.0 { 1.0 } else { 0.0 };
+    let t = adj.abs();
+    let mut color = color;
+    color.r += (target - color.r) * t;
+    color.g += (target - color.g) * t;
+    color.b += (target - color.b) * t;
+    color
+}
+
+// =============================================================================
 // Button Surfaces (gel)
 // =============================================================================
 
@@ -676,10 +841,25 @@ pub struct ButtonSurface {
     /// Glow shadow appended to the stack on keyboard focus. When set, this
     /// halo *is* the focus indicator: the focus ring is not drawn.
     pub focus_shadow: Option<Shadow>,
-    /// Brightness delta on hover (`0.0` = none, positive lightens).
+    /// Fill gradient on hover, replacing [`fill`](Self::fill) rather than
+    /// washing it. Brightness can only move a fill toward white or black; a
+    /// state that changes *hue* — Aero's neutral button flooding blue under
+    /// the pointer — has to restate the stops. Blends stop-wise with `fill`
+    /// when the stop counts match.
+    pub hover_fill: Option<Vec<(Color, f32)>>,
+    /// Fill gradient while pressed. See [`hover_fill`](Self::hover_fill).
+    pub pressed_fill: Option<Vec<(Color, f32)>>,
+    /// Brightness delta on hover (`0.0` = none, positive lightens). Applied on
+    /// top of [`hover_fill`](Self::hover_fill) when both are set.
     pub hover_brightness: f32,
     /// Brightness delta while pressed (typically negative — gel darkens).
     pub pressed_brightness: f32,
+    /// Hover-state shadow stack. Brightness alone can only wash a fill toward
+    /// white or black; a surface whose hover state changes *hue* — Aero's blue
+    /// inner glow blooming inside a neutral button — needs to restate the
+    /// stack. Same length as `shadows` animates element-wise; a different
+    /// length swaps at the transition midpoint.
+    pub hover_shadows: Option<Vec<Shadow>>,
     /// Pressed-state shadow stack (e.g. a deepened inset crease). The same
     /// length as `shadows` animates element-wise; a different length swaps at
     /// the transition midpoint.
@@ -724,8 +904,14 @@ impl ButtonSurface {
                 })
                 .collect(),
             focus_shadow: self.focus_shadow.as_ref().map(scale_shadow),
+            hover_fill: self.hover_fill.clone(),
+            pressed_fill: self.pressed_fill.clone(),
             hover_brightness: self.hover_brightness,
             pressed_brightness: self.pressed_brightness,
+            hover_shadows: self
+                .hover_shadows
+                .as_ref()
+                .map(|v| v.iter().map(scale_shadow).collect()),
             pressed_shadows: self
                 .pressed_shadows
                 .as_ref()
@@ -1428,6 +1614,10 @@ pub struct TextInputTheme {
     pub line_height_multiplier: Option<f32>,
     /// Width of number input stepper buttons.
     pub stepper_width: f32,
+    /// Glossy face for the field, replacing [`background`](Self::background).
+    /// A sunken field is this gloss carrying an inset crease along its top
+    /// inside edge.
+    pub field_gloss: Option<Gloss>,
 }
 
 impl Default for TextInputTheme {
@@ -1450,6 +1640,7 @@ impl Default for TextInputTheme {
             font_size: 14.0,
             line_height_multiplier: None,
             stepper_width: 32.0,
+            field_gloss: None,
         }
     }
 }
@@ -1475,6 +1666,12 @@ pub struct CheckboxTheme {
     pub check_color: Option<Color>,
     /// Hover background color.
     pub hover_background: Option<Color>,
+    /// Glossy face for the unchecked box, replacing
+    /// [`unchecked_background`](Self::unchecked_background).
+    pub unchecked_gloss: Option<Gloss>,
+    /// Glossy face for the checked box, replacing
+    /// [`checked_background`](Self::checked_background).
+    pub checked_gloss: Option<Gloss>,
     /// Label font size.
     pub font_size: f32,
 }
@@ -1491,6 +1688,8 @@ impl Default for CheckboxTheme {
             checked_background: None, // Uses theme.colors.primary
             check_color: None,        // Uses theme.colors.background
             hover_background: None,
+            unchecked_gloss: None,
+            checked_gloss: None,
             font_size: 14.0,
         }
     }
@@ -1600,6 +1799,10 @@ pub struct RadioTheme {
     ///
     /// Typically matches the outer shape language — square outer → square dot.
     pub dot_corner_radius: Option<f32>,
+    /// Glossy face for the outer circle. The radio has no background color
+    /// field to replace — it is transparent by default — so a gloss here
+    /// fills a circle that was previously outline-only.
+    pub circle_gloss: Option<Gloss>,
 }
 
 impl Default for RadioTheme {
@@ -1617,6 +1820,7 @@ impl Default for RadioTheme {
             hover_color: None,
             corner_radius: None, // Fully round by default
             dot_corner_radius: None,
+            circle_gloss: None,
         }
     }
 }
@@ -1667,6 +1871,13 @@ pub struct ProgressTheme {
     pub track_color: Option<Color>,
     /// Fill (progress) color.
     pub fill_color: Option<Color>,
+    /// Glossy face for the track, replacing [`track_color`](Self::track_color).
+    pub track_gloss: Option<Gloss>,
+    /// Glossy face for the filled portion, replacing
+    /// [`fill_color`](Self::fill_color).
+    pub fill_gloss: Option<Gloss>,
+    /// Border drawn around the track. `0.0` width = no border.
+    pub track_border: (f32, Color),
     /// Spinner diameter.
     pub spinner_size: f32,
     /// Spinner stroke width (dot diameter for [`SpinnerStyle::Dots`],
@@ -1685,6 +1896,9 @@ impl Default for ProgressTheme {
             bar_radius: 3.0,
             track_color: None, // Falls back to theme.colors.border
             fill_color: None,  // Falls back to theme.colors.primary
+            track_gloss: None,
+            fill_gloss: None,
+            track_border: (0.0, Color::TRANSPARENT),
             spinner_size: 24.0,
             spinner_stroke_width: 3.0,
             spinner_color: None, // Falls back to theme.colors.primary
@@ -1859,6 +2073,9 @@ pub struct ListTheme {
     pub hover_background: Option<Color>,
     /// Selected item background.
     pub selected_background: Option<Color>,
+    /// Glossy face for the selected item, replacing
+    /// [`selected_background`](Self::selected_background).
+    pub selected_gloss: Option<Gloss>,
     /// Selected item text color.
     pub selected_text: Option<Color>,
     /// Stripe alternate rows.
@@ -1877,6 +2094,7 @@ impl Default for ListTheme {
             highlight_inset: 0.0,
             hover_background: None,
             selected_background: None,
+            selected_gloss: None,
             selected_text: None,
             striped: false,
             stripe_color: None,
@@ -2186,6 +2404,17 @@ pub struct TabsTheme {
     pub border_left: Option<(f32, Color)>,
     /// Corner radius for the indicator.
     pub indicator_radius: f32,
+    /// Glossy face for the active tab, drawn behind its label.
+    ///
+    /// Tabs are bodyless by default — the indicator strip carries the active
+    /// state on its own. A theme that gives the active tab a raised body sets
+    /// this together with [`tab_corner_radii`](Self::tab_corner_radii), and
+    /// usually zeroes [`indicator_height`](Self::indicator_height).
+    pub active_gloss: Option<Gloss>,
+    /// Per-corner radii `[top-left, top-right, bottom-right, bottom-left]` for
+    /// a tab body. Only consulted when [`active_gloss`](Self::active_gloss) is
+    /// set; a folder-tab look rounds the top two and leaves the bottom square.
+    pub tab_corner_radii: [f32; 4],
     /// Font size.
     pub font_size: f32,
 }
@@ -2206,6 +2435,8 @@ impl Default for TabsTheme {
             border_bottom: None,
             border_left: None,
             indicator_radius: 1.0,
+            active_gloss: None,
+            tab_corner_radii: [0.0; 4],
             font_size: 14.0,
         }
     }
@@ -2286,6 +2517,14 @@ pub struct ScrollViewTheme {
     pub thumb_color: Option<Color>,
     /// Thumb color on hover.
     pub thumb_hover_color: Option<Color>,
+    /// Glossy face for the track, replacing [`track_color`](Self::track_color).
+    pub track_gloss: Option<Gloss>,
+    /// Glossy face for the thumb, replacing [`thumb_color`](Self::thumb_color).
+    pub thumb_gloss: Option<Gloss>,
+    /// Glossy face for the thumb on hover, replacing
+    /// [`thumb_hover_color`](Self::thumb_hover_color). Falls back to
+    /// [`thumb_gloss`](Self::thumb_gloss) when unset.
+    pub thumb_hover_gloss: Option<Gloss>,
     /// Auto-hide scrollbar when not scrolling.
     pub auto_hide: bool,
     /// Fade-out duration for auto-hide (seconds).
@@ -2301,6 +2540,9 @@ impl Default for ScrollViewTheme {
             track_color: None,
             thumb_color: None,
             thumb_hover_color: None,
+            track_gloss: None,
+            thumb_gloss: None,
+            thumb_hover_gloss: None,
             auto_hide: true,
             fade_duration: 0.3,
         }
@@ -2854,6 +3096,18 @@ impl ButtonSurface {
             "ButtonSurface.fill needs at least 2 gradient stops, got {}",
             self.fill.len()
         );
+        for (name, fill) in [
+            ("hover_fill", &self.hover_fill),
+            ("pressed_fill", &self.pressed_fill),
+        ] {
+            if let Some(fill) = fill {
+                debug_assert!(
+                    fill.len() >= 2,
+                    "ButtonSurface.{name} needs at least 2 gradient stops, got {}",
+                    fill.len()
+                );
+            }
+        }
         for highlight in &self.highlights {
             assert_positive!(highlight.height);
             assert_non_negative!(highlight.inset_x, highlight.blur);
@@ -2863,6 +3117,34 @@ impl ButtonSurface {
                 highlight.fill.len()
             );
         }
+    }
+}
+
+impl Gloss {
+    /// Checks that the face can actually describe a gradient, and that its
+    /// shadow geometry is finite.
+    pub(crate) fn debug_validate(&self) {
+        debug_assert!(
+            self.fill.len() >= 2,
+            "Gloss.fill needs at least 2 gradient stops, got {}",
+            self.fill.len()
+        );
+        for shadow in &self.shadows {
+            assert_non_negative!(shadow.blur);
+            debug_assert!(
+                shadow.offset[0].is_finite()
+                    && shadow.offset[1].is_finite()
+                    && shadow.spread.is_finite(),
+                "Gloss shadow geometry must be finite"
+            );
+        }
+    }
+}
+
+/// Validates every gloss in an iterator of optional glosses.
+fn validate_glosses<'a>(glosses: impl IntoIterator<Item = &'a Option<Gloss>>) {
+    for gloss in glosses.into_iter().flatten() {
+        gloss.debug_validate();
     }
 }
 
@@ -2879,6 +3161,7 @@ impl TextInputTheme {
         if let Some(lh) = self.line_height_multiplier {
             assert_positive!(lh);
         }
+        validate_glosses([&self.field_gloss]);
     }
 }
 
@@ -2886,6 +3169,7 @@ impl CheckboxTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.size, self.font_size);
         assert_non_negative!(self.corner_radius, self.border_width, self.label_gap);
+        validate_glosses([&self.unchecked_gloss, &self.checked_gloss]);
     }
 }
 
@@ -2923,6 +3207,7 @@ impl RadioTheme {
         if let Some(r) = self.dot_corner_radius {
             assert_non_negative!(r);
         }
+        validate_glosses([&self.circle_gloss]);
     }
 }
 
@@ -2933,7 +3218,8 @@ impl ProgressTheme {
             self.spinner_size,
             self.spinner_stroke_width
         );
-        assert_non_negative!(self.bar_radius);
+        assert_non_negative!(self.bar_radius, self.track_border.0);
+        validate_glosses([&self.track_gloss, &self.fill_gloss]);
     }
 }
 
@@ -2978,6 +3264,7 @@ impl ListTheme {
             self.item_radius,
             self.highlight_inset,
         );
+        validate_glosses([&self.selected_gloss]);
     }
 }
 
@@ -3025,8 +3312,19 @@ impl SelectTheme {
 
 impl TabsTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.height, self.font_size, self.indicator_height);
-        assert_non_negative!(self.padding_horizontal, self.gap, self.indicator_radius,);
+        assert_positive!(self.height, self.font_size);
+        assert_non_negative!(
+            self.padding_horizontal,
+            self.gap,
+            self.indicator_radius,
+            // A theme whose active tab is a raised body carries the active
+            // state in `active_gloss` and zeroes the indicator strip.
+            self.indicator_height,
+        );
+        for radius in self.tab_corner_radii {
+            assert_non_negative!(radius);
+        }
+        validate_glosses([&self.active_gloss]);
         for (width, _) in [
             &self.border_top,
             &self.border_right,
@@ -3062,6 +3360,11 @@ impl ScrollViewTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.scrollbar_width, self.min_thumb_height);
         assert_non_negative!(self.scrollbar_radius, self.fade_duration);
+        validate_glosses([
+            &self.track_gloss,
+            &self.thumb_gloss,
+            &self.thumb_hover_gloss,
+        ]);
     }
 }
 

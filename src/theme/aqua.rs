@@ -196,6 +196,9 @@ fn gel_surface(colors: GelColors) -> ButtonSurface {
         }),
         hover_brightness: 0.05,
         pressed_brightness: -0.10,
+        hover_fill: None,
+        pressed_fill: None,
+        hover_shadows: None,
         pressed_shadows: None,
         label: Some(SurfaceLabel {
             outline: None,

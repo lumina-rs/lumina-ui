@@ -21,7 +21,9 @@ use lumina::{
 
 use lumina::Role;
 
-use crate::theme::{FocusIndicatorStyle, InteractionFeedback, SeparatorStyle, Theme, ThemeContext};
+use crate::theme::{
+    FocusIndicatorStyle, Gloss, InteractionFeedback, SeparatorStyle, Theme, ThemeContext,
+};
 use crate::widgets::icon::{IconSource, icon};
 
 // =============================================================================
@@ -45,6 +47,8 @@ struct TabsThemeColors {
     border_bottom: Option<(f32, Color)>,
     border_left: Option<(f32, Color)>,
     indicator_radius: f32,
+    active_gloss: Option<Gloss>,
+    tab_corner_radii: [f32; 4],
     font_size: f32,
     font_family: String,
 
@@ -87,6 +91,8 @@ impl TabsThemeColors {
             border_bottom: t.border_bottom,
             border_left: t.border_left,
             indicator_radius: t.indicator_radius,
+            active_gloss: t.active_gloss.clone(),
+            tab_corner_radii: t.tab_corner_radii,
             font_size: t.font_size,
             font_family: theme.font_family().to_string(),
 
@@ -213,6 +219,14 @@ impl Tabs {
                 tc.inactive_text
             };
 
+            // A raised active tab: the theme's gloss becomes the tab body,
+            // with its own per-corner radii (a folder tab rounds only the top).
+            let body_gloss = tc
+                .active_gloss
+                .as_ref()
+                .filter(|_| is_active && !self.disabled)
+                .map(|g| g.scaled(density));
+
             // Tab container style with density scaling
             let mut tab_style = Style::new()
                 .height(tc.height * density)
@@ -220,6 +234,12 @@ impl Tabs {
                 .padding_right(tc.padding_horizontal * density)
                 .align(AlignItems::Center)
                 .center();
+
+            if let Some(gloss) = &body_gloss {
+                tab_style = gloss
+                    .apply(tab_style)
+                    .corner_radii(tc.tab_corner_radii.map(|r| r * density));
+            }
 
             if !self.disabled {
                 tab_style = tab_style.cursor(CursorStyle::Pointer);
@@ -261,7 +281,7 @@ impl Tabs {
             let mut tab_view = View::new().style(tab_style).child(content_view);
 
             // Active indicator (bottom bar)
-            if is_active && !self.disabled {
+            if is_active && !self.disabled && tc.indicator_height > 0.0 {
                 let indicator_style = Style::new()
                     .position(Position::Absolute)
                     .bottom(0.0)
@@ -277,7 +297,12 @@ impl Tabs {
 
             // Hover/press styles with interaction feedback
             if !self.disabled {
-                let hover_override = StyleOverride::new().background(tc.hover_bg);
+                // The active tab's gradient body would paint over any
+                // background the hover override sets; lighten it instead.
+                let hover_override = match &body_gloss {
+                    Some(_) => StyleOverride::new().brightness(0.05),
+                    None => StyleOverride::new().background(tc.hover_bg),
+                };
                 let pressed_bg = Color::srgba(
                     tc.hover_bg.r,
                     tc.hover_bg.g,

@@ -36,7 +36,9 @@ use lumina::text::{
     next_word, prev_grapheme, prev_word,
 };
 
-use crate::theme::{ControlShape, FocusIndicatorStyle, TextFieldVariant, Theme, ThemeContext};
+use crate::theme::{
+    ControlShape, FocusIndicatorStyle, Gloss, TextFieldVariant, Theme, ThemeContext,
+};
 use crate::widgets::generate_widget_key;
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::validation::{ValidationResult, ValidationRule};
@@ -245,6 +247,7 @@ struct TextInputThemeData {
     padding_h: f32,
     border_width: f32,
     background: Color,
+    field_gloss: Option<Gloss>,
     border_color: Color,
     focus_border_color: Color,
     text_color: Color,
@@ -284,6 +287,7 @@ impl TextInputThemeData {
             padding_h: ti.padding_horizontal,
             border_width: ti.border_width,
             background: ti.background.unwrap_or(colors.background),
+            field_gloss: ti.field_gloss.clone(),
             border_color: ti.border_color.unwrap_or(colors.disabled),
             focus_border_color: ti.focus_border_color.unwrap_or(colors.primary),
             text_color: ti.text_color.unwrap_or(colors.text),
@@ -593,6 +597,16 @@ impl TextInput {
         } else {
             td.background
         };
+        // Underlined fields are deliberately bodyless — a glossy face would
+        // contradict the variant, so only the boxed variants take one.
+        let field_gloss = td
+            .field_gloss
+            .as_ref()
+            .filter(|_| !matches!(td.text_field_variant, TextFieldVariant::Underlined))
+            .map(|g| {
+                let g = g.scaled(td.density_scale);
+                if disabled { g.with_opacity(0.5) } else { g }
+            });
         let border_col = if disabled {
             border_color.with_alpha(border_color.a * 0.5)
         } else {
@@ -632,9 +646,12 @@ impl TextInput {
         match td.text_field_variant {
             TextFieldVariant::Outlined => {
                 container_style = container_style
-                    .background(bg)
                     .border(td.border_width, border_col)
                     .corner_radius(corner_radius);
+                container_style = match &field_gloss {
+                    Some(gloss) => gloss.apply(container_style),
+                    None => container_style.background(bg),
+                };
             }
             TextFieldVariant::Underlined => {
                 container_style = container_style
@@ -643,8 +660,11 @@ impl TextInput {
                     .corner_radius(0.0);
             }
             TextFieldVariant::Filled => {
-                container_style = container_style.background(bg).corner_radius(corner_radius);
-                // No border for Filled variant
+                container_style = container_style.corner_radius(corner_radius);
+                container_style = match &field_gloss {
+                    Some(gloss) => gloss.apply(container_style),
+                    None => container_style.background(bg),
+                };
             }
         }
 

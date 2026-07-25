@@ -28,7 +28,7 @@ use lumina::{
 
 use lumina::Role;
 
-use crate::theme::{SpinnerStyle, Theme, ThemeContext};
+use crate::theme::{Gloss, SpinnerStyle, Theme, ThemeContext};
 
 // =============================================================================
 // Theme Colors Snapshot
@@ -40,6 +40,9 @@ struct ProgressThemeColors {
     // Bar
     track_color: Color,
     fill_color: Color,
+    track_gloss: Option<Gloss>,
+    fill_gloss: Option<Gloss>,
+    track_border: (f32, Color),
     bar_height: f32,
     bar_radius: f32,
 
@@ -58,17 +61,21 @@ impl ProgressThemeColors {
         theme.progress().debug_validate();
         let colors = theme.colors();
         let p = theme.progress();
+        let density = theme.density().scale;
 
         Self {
             track_color: p.track_color.unwrap_or(colors.border),
             fill_color: p.fill_color.unwrap_or(colors.primary),
+            track_gloss: p.track_gloss.as_ref().map(|g| g.scaled(density)),
+            fill_gloss: p.fill_gloss.as_ref().map(|g| g.scaled(density)),
+            track_border: p.track_border,
             bar_height: p.bar_height,
             bar_radius: p.bar_radius,
             spinner_color: p.spinner_color.unwrap_or(colors.primary),
             spinner_size: p.spinner_size,
             spinner_stroke_width: p.spinner_stroke_width,
             spinner_style: p.spinner_style,
-            density_scale: theme.density().scale,
+            density_scale: density,
         }
     }
 }
@@ -178,38 +185,28 @@ impl ProgressBar {
 
             View::new()
                 .key(key)
-                .style(
-                    Style::new()
-                        .width_percent(0.0)
-                        .height_percent(100.0)
-                        .background(tc.fill_color)
-                        .corner_radius(bar_radius)
-                        .pointer_events(false),
-                )
+                .style(fill_style(tc, 0.0, bar_radius))
                 .value_style(StyleOverride::new().width_percent(100.0))
                 .value_transition(Transition::SMOOTH)
         } else {
-            // Static: direct width
-            View::new().style(
-                Style::new()
-                    .width_percent(value * 100.0)
-                    .height_percent(100.0)
-                    .background(tc.fill_color)
-                    .corner_radius(bar_radius)
-                    .pointer_events(false),
-            )
+            View::new().style(fill_style(tc, value * 100.0, bar_radius))
         };
 
         // Track (container)
-        let track = View::new()
-            .style(
-                Style::new()
-                    .width_percent(100.0)
-                    .height(bar_height)
-                    .background(tc.track_color)
-                    .corner_radius(bar_radius),
-            )
-            .child(fill);
+        let mut track_style = Style::new()
+            .width_percent(100.0)
+            .height(bar_height)
+            .corner_radius(bar_radius);
+        track_style = match &tc.track_gloss {
+            Some(gloss) => gloss.apply(track_style),
+            None => track_style.background(tc.track_color),
+        };
+        let (border_width, border_color) = tc.track_border;
+        if border_width > 0.0 {
+            track_style = track_style.border(border_width * density, border_color);
+        }
+
+        let track = View::new().style(track_style).child(fill);
 
         // Accessibility
         let label_text = self
@@ -223,6 +220,21 @@ impl ProgressBar {
 impl From<ProgressBar> for View {
     fn from(bar: ProgressBar) -> Self {
         bar.build()
+    }
+}
+
+/// The filled portion's style at a given width percentage. The animated and
+/// static paths differ only in that width — the animated one starts at zero
+/// and is driven to 100% of its own box by a value override.
+fn fill_style(tc: &ProgressThemeColors, width_percent: f32, radius: f32) -> Style {
+    let style = Style::new()
+        .width_percent(width_percent)
+        .height_percent(100.0)
+        .corner_radius(radius)
+        .pointer_events(false);
+    match &tc.fill_gloss {
+        Some(gloss) => gloss.apply(style),
+        None => style.background(tc.fill_color),
     }
 }
 

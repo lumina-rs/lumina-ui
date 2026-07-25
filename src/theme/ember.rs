@@ -243,6 +243,7 @@ impl EmberTheme {
                 font_size: 14.0,
                 line_height_multiplier: None,
                 stepper_width: 32.0,
+                ..Default::default()
             },
 
             // ─── Checkbox ───────────────────────────────────────────
@@ -258,6 +259,7 @@ impl EmberTheme {
                 check_color: Some(Color::hex(0x1A1614)), // Dark checkmark
                 hover_background: Some(palette::HOVER_OVERLAY),
                 font_size: 14.0,
+                ..Default::default()
             },
 
             // ─── Slider ─────────────────────────────────────────────
@@ -348,6 +350,7 @@ impl EmberTheme {
                 selected_text: Some(Color::hex(0x1A1614)),
                 striped: false,
                 stripe_color: None,
+                ..Default::default()
             },
 
             // ─── Menu ───────────────────────────────────────────────
@@ -429,6 +432,7 @@ impl EmberTheme {
                 thumb_hover_color: Some(Color::hex(0xF0E0D0).with_alpha(0.35)),
                 auto_hide: true,
                 fade_duration: 0.3,
+                ..Default::default()
             },
 
             // ─── Tabs ───────────────────────────────────────────────
@@ -522,6 +526,7 @@ impl EmberTheme {
                     sweep: 0.75,
                     gradient: true,
                 },
+                ..Default::default()
             },
 
             // ─── Split View ─────────────────────────────────────────

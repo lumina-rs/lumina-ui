@@ -89,12 +89,12 @@ pub use animation::{Animated, AnimationGroup, GroupMode, Interpolate, Spring, Sp
 pub mod theme;
 pub use theme::{
     AquaTheme, ButtonOrder, ButtonSurface, ControlPlacement, ControlShape, Density, DialogTheme,
-    DragTheme, ElevationStyle, EmberTheme, FocusIndicatorStyle, FrostedTheme, GlassTheme,
+    DragTheme, ElevationStyle, EmberTheme, FocusIndicatorStyle, FrostedTheme, GlassTheme, Gloss,
     HighContrastTheme, HighlightAnchor, InteractionFeedback, MotionProfile, ObsidianTheme,
     ScrollOverscroll, SeparatorStyle, ShadowLevel, ShadowPreset, SolsticeTheme, SpinnerStyle,
-    SurfaceHighlight, SurfaceLabel, TextFieldVariant, ThemeContext, TypeScale, aqua_palette,
-    ember_palette, frosted_palette, glass_palette, high_contrast_palette, obsidian_palette,
-    solstice_palette, system_font_family, tonal_surface,
+    SurfaceHighlight, SurfaceLabel, TextFieldVariant, ThemeContext, TypeScale, VistaTheme,
+    aqua_palette, ember_palette, frosted_palette, glass_palette, high_contrast_palette,
+    obsidian_palette, solstice_palette, system_font_family, tonal_surface, vista_palette,
 };
 #[cfg(feature = "overlays")]
 pub use theme::{ContextMenuTheme, PopoverTheme};
