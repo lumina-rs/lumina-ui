@@ -2985,6 +2985,309 @@ pub fn aqua_graphite_buttons() -> View {
 }
 
 // =============================================================================
+// Vista Theme Scenes
+// =============================================================================
+
+/// Aero command buttons across rest / hovered / pressed / focused. The hovered
+/// column is the load-bearing one: Aero's pointer state *recolors* the face
+/// blue rather than lightening it, which is what `ButtonSurface::hover_fill`
+/// exists for.
+pub fn vista_buttons() -> View {
+    use lumina_ui::theme::{VistaTheme, vista_palette};
+    let vista = VistaTheme::new();
+    ThemeContext::set_current(ThemeContext::new(vista.clone(), VistaTheme::graphite()));
+
+    let row = |variant: ButtonVariant| {
+        hstack([
+            button("Save").variant(variant).theme(&vista).build(),
+            button("Save")
+                .variant(variant)
+                .hovered(true)
+                .theme(&vista)
+                .build(),
+            button("Save")
+                .variant(variant)
+                .pressed(true)
+                .theme(&vista)
+                .build(),
+            button("Save")
+                .variant(variant)
+                .focused(true)
+                .theme(&vista)
+                .build(),
+        ])
+        .gap(14.0)
+        .build()
+    };
+
+    center_in_frame(
+        vstack([
+            row(ButtonVariant::Primary),
+            row(ButtonVariant::Secondary),
+            hstack([
+                button("Off")
+                    .variant(ButtonVariant::Primary)
+                    .disabled(true)
+                    .theme(&vista)
+                    .build(),
+                button("Ghost")
+                    .variant(ButtonVariant::Ghost)
+                    .theme(&vista)
+                    .build(),
+                button("Delete")
+                    .variant(ButtonVariant::Danger)
+                    .theme(&vista)
+                    .build(),
+                button("Delete")
+                    .variant(ButtonVariant::Danger)
+                    .hovered(true)
+                    .theme(&vista)
+                    .build(),
+            ])
+            .gap(14.0)
+            .build(),
+        ])
+        .gap(16.0)
+        .build(),
+    )
+    .with_style(|s| {
+        s.width_percent(100.0)
+            .height_percent(100.0)
+            .background(vista_palette::BACKGROUND)
+    })
+}
+
+/// The widget sweep: every control that grew a `Gloss` in this theme, so a
+/// regression in any one of the gloss paths shows up in one image — the
+/// sunken field, the two-tone checkbox and radio, the folder tab, and the
+/// glossy green progress bar in its creased trough.
+pub fn vista_widgets() -> View {
+    use lumina_ui::theme::{VistaTheme, vista_palette};
+    use lumina_ui::widgets::{progress_bar, radio_group, slider, toggle};
+    let vista = VistaTheme::new();
+    ThemeContext::set_current(ThemeContext::new(vista.clone(), VistaTheme::graphite()));
+
+    let text_state = TextFieldState::new("Documents");
+    let slider_val = Signal::new(0.6f32);
+    let on = Signal::new(true);
+    let choice = Signal::new(1usize);
+
+    center_in_frame(
+        vstack([
+            hstack([
+                button("OK").theme(&vista).build(),
+                button("Cancel")
+                    .variant(ButtonVariant::Secondary)
+                    .theme(&vista)
+                    .build(),
+            ])
+            .gap(8.0)
+            .build(),
+            tabs_static(&["General", "Sharing", "Security"], 0)
+                .theme(&vista)
+                .build(),
+            text_input(&text_state)
+                .theme(&vista)
+                .placeholder("Search")
+                .build(),
+            hstack([
+                checkbox(true, "Read-only").theme(&vista).build(),
+                checkbox(false, "Hidden").theme(&vista).build(),
+                toggle(&on, "Sync").theme(&vista).build(),
+            ])
+            .gap(14.0)
+            .build(),
+            radio_group(&["Small", "Medium", "Large"], &choice)
+                .horizontal()
+                .theme(&vista)
+                .build(),
+            slider(&slider_val).theme(&vista).build(),
+            progress_bar(0.65).theme(&vista).build(),
+        ])
+        .gap(12.0)
+        .build(),
+    )
+    .with_style(|s| {
+        s.width_percent(100.0)
+            .height_percent(100.0)
+            .background(vista_palette::BACKGROUND)
+    })
+}
+
+/// Aero glass over the desktop it needs. The panel's material is the whole
+/// point — a blurred, tinted, faintly noisy pane with a bright inner edge —
+/// and it only reads as glass when there is something vibrant underneath.
+pub fn vista_glass() -> View {
+    use lumina_ui::theme::{VistaTheme, vista_palette};
+    let vista = VistaTheme::new();
+    ThemeContext::set_current(ThemeContext::new(vista.clone(), VistaTheme::graphite()));
+
+    let field = View::new().style(
+        Style::new()
+            .absolute()
+            .top(0.0)
+            .left(0.0)
+            .width_percent(100.0)
+            .height_percent(100.0)
+            .inline_gradient(
+                lumina::Gradient::linear(160.0)
+                    .stop(Color::hex(0x061A38), 0.0)
+                    .stop(Color::hex(0x1E7FA8), 0.45)
+                    .stop(Color::hex(0x061428), 1.0)
+                    .build(),
+            ),
+    );
+
+    // Hard-edged shapes under the pane, so the blur has an edge to soften.
+    // A smooth gradient blurs to itself and would prove nothing.
+    let icon = |x: f32, y: f32, color: Color| {
+        View::new().style(
+            Style::new()
+                .absolute()
+                .left(x)
+                .top(y)
+                .size(34.0, 34.0)
+                .corner_radius(5.0)
+                .background(color),
+        )
+    };
+    let desktop = View::new()
+        .style(
+            Style::new()
+                .absolute()
+                .top(0.0)
+                .left(0.0)
+                .width_percent(100.0)
+                .height_percent(100.0),
+        )
+        .children(vec![
+            field,
+            icon(70.0, 96.0, Color::hex(0xFFD166)),
+            icon(150.0, 130.0, Color::hex(0xEF476F)),
+            icon(240.0, 92.0, Color::hex(0x06D6A0)),
+            icon(320.0, 140.0, Color::hex(0xFFFFFF)),
+        ]);
+
+    // Window chrome, not a content panel: the glass is the frame, and the
+    // body inside it is Vista's ordinary opaque window.
+    let pane = View::new()
+        .style(
+            Style::new()
+                .column()
+                .width(300.0)
+                .corner_radii([6.0, 6.0, 3.0, 3.0])
+                .padding(10.0)
+                .gap(10.0)
+                .with_material(vista.glass_material()),
+        )
+        .children(vec![
+            label("Documents").subheading().build(),
+            View::new()
+                .style(
+                    Style::new()
+                        .column()
+                        .padding(12.0)
+                        .gap(8.0)
+                        .corner_radius(3.0)
+                        .background(vista_palette::BACKGROUND),
+                )
+                .child(
+                    hstack([
+                        button("Open").theme(&vista).build(),
+                        button("Cancel")
+                            .variant(ButtonVariant::Secondary)
+                            .theme(&vista)
+                            .build(),
+                    ])
+                    .gap(8.0)
+                    .build(),
+                ),
+        ]);
+
+    View::new()
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(vista_palette::BACKGROUND),
+        )
+        .children(vec![desktop, center_in_frame(pane)])
+}
+
+/// Explorer's row selection: a pale blue gloss inside a slate rim, which is
+/// the one place a list row stops being a flat color.
+pub fn vista_list_selection() -> View {
+    use lumina_ui::theme::VistaTheme;
+    let vista = VistaTheme::new();
+    ThemeContext::set_current(ThemeContext::new(vista.clone(), VistaTheme::graphite()));
+
+    center_in_frame(
+        vstack([
+            list_row(
+                "Program Files",
+                false,
+                &vista as &dyn lumina_ui::theme::Theme,
+            ),
+            list_row("Users", true, &vista),
+            list_row("Windows", false, &vista),
+        ])
+        .gap(2.0)
+        .build(),
+    )
+    .with_style(|s| {
+        s.width_percent(100.0)
+            .height_percent(100.0)
+            .background(Color::WHITE)
+    })
+}
+
+/// One Explorer row, selected or not, painted the way `ListTheme` would.
+fn list_row(name: &str, selected: bool, theme: &dyn lumina_ui::theme::Theme) -> View {
+    let list = theme.list();
+    let mut style = Style::new()
+        .width(240.0)
+        .height(24.0)
+        .padding_left(8.0)
+        .align(lumina::AlignItems::Center)
+        .corner_radius(list.item_radius);
+    if selected {
+        let gloss = list
+            .selected_gloss
+            .as_ref()
+            .expect("vista selects glossily");
+        style = gloss.apply(style);
+    }
+    View::new()
+        .style(style)
+        .text(name)
+        .font_size(12.0)
+        .text_color(theme.colors().text)
+}
+
+/// The Graphite appearance beside the same controls, for the accent contrast —
+/// Vista retinted its glass and hot states, never the window body.
+pub fn vista_graphite_buttons() -> View {
+    use lumina_ui::theme::{VistaTheme, vista_palette};
+    let graphite = VistaTheme::graphite();
+    ThemeContext::set_current(ThemeContext::new(graphite.clone(), VistaTheme::new()));
+
+    center_in_frame(
+        hstack([
+            button("Save").theme(&graphite).build(),
+            button("Save").hovered(true).theme(&graphite).build(),
+            button("Save").pressed(true).theme(&graphite).build(),
+        ])
+        .gap(14.0)
+        .build(),
+    )
+    .with_style(|s| {
+        s.width_percent(100.0)
+            .height_percent(100.0)
+            .background(vista_palette::BACKGROUND)
+    })
+}
+
+// =============================================================================
 // Glass Workshop Scenes
 // =============================================================================
 

@@ -2920,6 +2920,104 @@ fn toast_dismissible_dark() {
 }
 
 // =============================================================================
+// Vista Theme
+// =============================================================================
+
+#[test]
+fn vista_buttons() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(560, 200))
+        .expect("Failed to create test harness");
+
+    let view = scenes::vista_buttons();
+    let result = harness
+        .render_and_compare("vista_buttons", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'vista_buttons': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn vista_widgets() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(460, 420))
+        .expect("Failed to create test harness");
+
+    let view = scenes::vista_widgets();
+    let result = harness
+        .render_and_compare("vista_widgets", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'vista_widgets': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn vista_glass() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(460, 260))
+        .expect("Failed to create test harness");
+
+    let view = scenes::vista_glass();
+    let result = harness
+        .render_and_compare("vista_glass", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'vista_glass': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn vista_list_selection() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(320, 160))
+        .expect("Failed to create test harness");
+
+    let view = scenes::vista_list_selection();
+    let result = harness
+        .render_and_compare("vista_list_selection", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'vista_list_selection': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn vista_graphite_buttons() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(420, 110))
+        .expect("Failed to create test harness");
+
+    let view = scenes::vista_graphite_buttons();
+    let result = harness
+        .render_and_compare("vista_graphite_buttons", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'vista_graphite_buttons': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+// =============================================================================
 // Glass Workshop Tests
 // =============================================================================
 

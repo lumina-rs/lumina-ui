@@ -121,8 +121,8 @@ fn screen(
     // still have something vibrant to blur, and each screen carries its own
     // copy across the slide.
     let mut layers = Vec::with_capacity(3);
-    if theme_index == GLASS_THEME_INDEX {
-        layers.push(glass_wallpaper());
+    if let Some(paper) = wallpaper(theme_index) {
+        layers.push(paper);
     }
     layers.push(nav_bar(state, leading, title));
     layers.push(page(scrolling).max_width(max_width).build());
@@ -589,12 +589,24 @@ fn section_icon(index: usize) -> IconSource {
     )
 }
 
-/// The gradient wallpaper behind the Glass theme. Backdrop blur needs
-/// something vibrant to sample: over a flat background it collapses into a
-/// flat tint and the effect is invisible.
+/// The wallpaper a theme wants behind its screens, if any.
+///
+/// Backdrop blur needs something vibrant to sample: over a flat background it
+/// collapses into a flat tint and the effect is invisible. Only a theme whose
+/// *page* is meant to sit on a desktop asks for one — a theme that merely owns
+/// a glass material does not, since a light window body behind it is exactly
+/// what makes the blur invisible.
+pub(super) fn wallpaper(theme_index: usize) -> Option<View> {
+    match theme_index {
+        GLASS_THEME_INDEX => Some(glass_wallpaper()),
+        _ => None,
+    }
+}
+
+/// The gradient wallpaper behind the Glass theme.
 ///
 /// Absolute and `pointer_events(false)`, so it never intercepts a click.
-pub(super) fn glass_wallpaper() -> View {
+fn glass_wallpaper() -> View {
     // Indigo → orange diagonal sweep: dim enough that foreground glass and
     // white text still read, saturated enough that the blur shows movement.
     View::new().style(

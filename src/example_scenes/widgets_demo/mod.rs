@@ -21,7 +21,7 @@ use lumina::{Color, ColorScheme, Signal, Style, View};
 
 use crate::theme::{
     AquaTheme, DefaultTheme, EmberTheme, FrostedTheme, GlassTheme, ObsidianTheme, SolsticeTheme,
-    Theme, ThemeContext,
+    Theme, ThemeContext, VistaTheme,
 };
 use crate::widgets::{
     NumberInputState, ScrollController, ScrollState, SelectionState, SortDirection, TextFieldState,
@@ -121,8 +121,8 @@ pub fn route_title(route: &Route) -> String {
 // =============================================================================
 
 /// Theme names, in cycle order.
-pub const THEME_NAMES: [&str; 7] = [
-    "Default", "Frosted", "Obsidian", "Ember", "Solstice", "Glass", "Aqua",
+pub const THEME_NAMES: [&str; 8] = [
+    "Default", "Frosted", "Obsidian", "Ember", "Solstice", "Glass", "Aqua", "Vista",
 ];
 
 /// Number of available themes.
@@ -157,6 +157,7 @@ pub fn make_theme(theme_index: usize, widget_icons: Option<WidgetIcons>) -> Box<
         4 => theme!(SolsticeTheme::new()),
         5 => theme!(GlassTheme::new()),
         6 => theme!(AquaTheme::new()),
+        7 => theme!(VistaTheme::new()),
         _ => theme!(FrostedTheme::new()),
     }
 }

@@ -195,6 +195,43 @@ pub enum FocusIndicatorStyle {
 
 ---
 
+## Glossy Control Faces
+
+`Gloss` is the flat-widget counterpart to `ButtonSurface`: a vertical
+multi-stop gradient (`fill`) plus a shadow stack (`shadows`) in which outer and
+inset shadows mix freely. One `Gloss` can therefore carry a face gradient, a
+one-pixel inner top hairline (`inset`, zero blur, `[0, 1]` offset), a sunken
+crease, and a drop shadow.
+
+Every widget that accepts one takes `Option<Gloss>` defaulting to `None`, where
+the widget paints its solid background exactly as before. Set, the gloss
+*replaces* that background. `Gloss::apply(style)` is the single application
+point; the widget density-scales the geometry first.
+
+| Theme struct | Field(s) |
+|---|---|
+| `TextInputTheme` | `field_gloss` |
+| `CheckboxTheme` | `unchecked_gloss`, `checked_gloss` |
+| `RadioTheme` | `circle_gloss` |
+| `ListTheme` | `selected_gloss` |
+| `TabsTheme` | `active_gloss` (+ `tab_corner_radii`) |
+| `ProgressTheme` | `track_gloss`, `fill_gloss` (+ `track_border`) |
+| `ScrollViewTheme` | `track_gloss`, `thumb_gloss`, `thumb_hover_gloss` |
+
+Two constraints follow from `StyleOverride` carrying a gradient but a widget
+still owning only one fill:
+
+- A gloss and an **inline material** are mutually exclusive on the same view —
+  a material suppresses the style-level shadows and gradients a gloss is made
+  of. `ControlShape::Squircle` corner smoothing is therefore skipped wherever a
+  gloss is active, exactly as it is for `ButtonSurface`.
+- A **binary state** rendered by a gloss (list selection, active tab) redraws
+  rather than animating: the widget drops its flat `StyleOverride::background`
+  swap, which the gradient would paint over anyway. Hover on a glossy control
+  lightens via `brightness` instead.
+
+`VistaTheme` is the reference consumer.
+
 ## Widget Themes
 
 All three themes share these structural metrics. Only colors differ per theme.
@@ -221,10 +258,19 @@ Color fields (`Option<Color>`, `None` = auto-derive from `ThemeColors`):
 decorated button — multi-stop gradient fill, stacked box-shadows, blurred
 `SurfaceHighlight` layers (shine/glow) clipped by the button shape, a focus
 halo appended to the shadow stack (replacing the focus ring), hover/pressed
-brightness deltas, and `SurfaceLabel` ink (outline, blurred shadow,
-tracking). Geometry is logical px designed against the theme's button height;
+brightness deltas, per-state fills and shadow stacks, and `SurfaceLabel` ink
+(outline, blurred shadow, tracking). Geometry is logical px designed against the theme's button height;
 the widget density-scales it. `AquaTheme` is the reference consumer — its
 values derive from lumina's gel parity fixture (see `docs/completed/AQUA_THEME_PLAN.md`).
+**Per-state deltas.** `hover_brightness` / `pressed_brightness` wash the
+resting fill toward white or black. A state that changes *hue* — Aero's neutral
+button flooding blue under the pointer — needs `hover_fill` / `pressed_fill`,
+which restate the stops and blend against `fill` stop-wise (via lumina's
+`StyleOverride::inline_gradient`). `hover_shadows` / `pressed_shadows` do the
+same for the shadow stack. Give each state the same stop and shadow *count* as
+the resting one, or the engine cuts between them at the transition midpoint
+instead of blending.
+
 Surfaces are incompatible with `ControlShape::Squircle` (an inline material
 suppresses the style-level shadows and gradients a surface is made of);
 corner smoothing is skipped when a surface is active. Disabled buttons always
@@ -494,6 +540,20 @@ let theme = DefaultTheme {
 - Accent: `#0A84FF` (Apple dark system blue)
 - Glass: `glass_blur: 12.0` on panels
 - `with_accent(color)` propagates to all accent-derived values
+
+### VistaTheme (Windows Aero)
+
+- Accent: `#3C7FB1` — the "hot" rim, focus halo, and selection
+- Every glossy control is one four-stop face split hard at `0.5`; pointer
+  states recolor it rather than lightening it
+- Appearances: `new()` (Aero Blue) and `graphite()`. Vista predates dark modes
+  and its color schemes retinted the glass, not the window body — neither is a
+  dark theme, mirroring `AquaTheme::graphite`
+- `glass_material()` returns the Aero pane for **window chrome** (a titlebar, a
+  frame). It is deliberately not on `PanelTheme`: Vista glazed the frame, and
+  the cards and group boxes inside stayed opaque. A content panel given it has
+  only the window's light background to blur, spending a backdrop pass to
+  arrive at the color it started from
 
 ### `with_accent()` Propagation
 
