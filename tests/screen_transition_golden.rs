@@ -251,6 +251,99 @@ fn screen_transition_translucent_screens() {
     );
 }
 
+/// **The master invariant.** A frame composited from a cached screen is
+/// byte-identical to the same frame that rendered the screen fresh.
+///
+/// Screens are rendered once and reused for the ~250 ms they slide, so every
+/// frame after the first serves from a texture captured at a *different*
+/// progress. This is what says that reuse is invisible.
+///
+/// Two harnesses reach the same progress by different routes. The first renders
+/// at progress(3) — populating its cache — then again at progress(4), which
+/// serves. The second ticks straight to progress(4) and renders, and its
+/// transition carries a different id, so nothing it does can hit a cache. The
+/// screens must come out identical: content does not depend on progress, only
+/// position does.
+#[test]
+fn cached_screen_frame_matches_a_freshly_rendered_one() {
+    let mut cached_harness =
+        pollster::block_on(WidgetTestHarness::new(W, H)).expect("Failed to create test harness");
+    let mut fresh_harness =
+        pollster::block_on(WidgetTestHarness::new(W, H)).expect("Failed to create test harness");
+
+    // Backdrop-blurred screens: the most expensive path, and the one where a
+    // stale or mis-sampled cache would show up first.
+    let build = |harness: &mut WidgetTestHarness, ticks: usize| -> ViewTree {
+        let outgoing = laid_out(
+            harness,
+            blurred_screen(
+                "Index",
+                Color::srgb(0.13, 0.13, 0.16),
+                Color::srgb(0.80, 0.30, 0.24),
+            ),
+        );
+        let incoming = laid_out(
+            harness,
+            blurred_screen(
+                "Section",
+                Color::srgb(0.10, 0.18, 0.15),
+                Color::srgb(0.20, 0.36, 0.78),
+            ),
+        );
+        let mut tree = laid_out(harness, split_field());
+        tree.begin_screen_transition(ScreenTransition::new(
+            outgoing,
+            incoming,
+            ScreenTransitionStyle::slide(),
+            NavDirection::Push,
+            Transition::SMOOTH,
+        ));
+        for _ in 0..ticks {
+            tree.update_screen_transition(DT);
+            tree.update_shared_transition(DT);
+        }
+        tree
+    };
+
+    // Capture at progress(3), then advance one tick and serve from the cache.
+    let mut tree = build(&mut cached_harness, 3);
+    cached_harness
+        .context_mut()
+        .render_clipped_view_tree(&tree, wgpu::Color::BLACK)
+        .expect("capture frame");
+    tree.update_screen_transition(DT);
+    tree.update_shared_transition(DT);
+    let progress_cached = tree.screen_transition().expect("running").progress;
+    let cached = cached_harness
+        .context_mut()
+        .render_clipped_view_tree(&tree, wgpu::Color::BLACK)
+        .expect("cache-served frame");
+
+    let fresh_tree = build(&mut fresh_harness, 4);
+    let progress_fresh = fresh_tree.screen_transition().expect("running").progress;
+    let fresh = fresh_harness
+        .context_mut()
+        .render_clipped_view_tree(&fresh_tree, wgpu::Color::BLACK)
+        .expect("fresh frame");
+
+    assert_eq!(
+        progress_cached, progress_fresh,
+        "the two routes must reach the same progress, or the comparison is \
+         between two different frames"
+    );
+    let differing = cached
+        .chunks_exact(4)
+        .zip(fresh.chunks_exact(4))
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(
+        differing, 0,
+        "{differing} pixels differ between a cache-served frame and the same \
+         frame rendered fresh — reusing a screen's texture is supposed to be \
+         invisible"
+    );
+}
+
 /// A bright two-colour field — something a blur would be unmissable over.
 fn split_field() -> View {
     View::new()
