@@ -1,6 +1,6 @@
 # Typography Ramp Plan
 
-**Status:** Implemented on `typography-ramp` (moves to `docs/completed/` on merge)
+**Status:** Implemented and merged to main
 **Closes:** `docs/analyses/GAP_ANALYSIS.md` Gap 2
 **Branch:** `typography-ramp` (worktree `<workspace>/lumina-ui-typography`)
 
