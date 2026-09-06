@@ -159,7 +159,7 @@ impl TableThemeColors {
         Self {
             header_bg: t.header_background.unwrap_or(colors.surface),
             header_text: t.header_text_color.unwrap_or(colors.text_secondary),
-            header_font_size: t.header_font_size,
+            header_font_size: theme.text_style(t.header_text).size,
             header_height: t.header_height,
             row_height: t.row_height,
             cell_padding_h: t.cell_padding_h,
@@ -179,7 +179,7 @@ impl TableThemeColors {
             selected_text: list.selected_text.unwrap_or(Color::WHITE),
 
             text_color: colors.text,
-            font_size: 14.0,
+            font_size: theme.text_style(t.cell_text).size,
             font_family: theme.font_family().to_string(),
             spring_response: motion.spring_response,
             spring_damping: motion.spring_damping,

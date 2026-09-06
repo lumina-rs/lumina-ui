@@ -253,7 +253,6 @@ impl HighContrastTheme {
             label: LabelTheme {
                 color: Some(palette::TEXT_PRIMARY),
                 secondary_color: Some(palette::TEXT_SECONDARY),
-                ..Default::default()
             },
             panel: PanelTheme {
                 border_width: 2.0,

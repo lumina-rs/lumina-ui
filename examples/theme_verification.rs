@@ -373,14 +373,14 @@ fn density_section() -> View {
     let compact = themed(|t| {
         t.density = Density {
             scale: 0.8,
-            min_target_size: 24.0,
+            ..Density::default()
         }
     });
     let normal = themed(|_| {});
     let spacious = themed(|t| {
         t.density = Density {
             scale: 1.2,
-            min_target_size: 24.0,
+            ..Density::default()
         }
     });
 

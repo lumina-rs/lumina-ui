@@ -1452,7 +1452,7 @@ fn create_tooltip_text_view(text: &str, callout: Option<(Edge, f32)>) -> View {
     View::new()
         .style(style)
         .text(text)
-        .font_size(tt.font_size)
+        .font_size(theme.text_style(tt.text).size)
         .font_family(theme.font_family())
         .text_color(text_color)
 }

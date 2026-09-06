@@ -129,7 +129,7 @@ impl ToggleThemeColors {
             knob_height: tg.knob_height,
             knob_inset: tg.knob_inset,
             label_gap: tg.label_gap,
-            font_size: tg.font_size,
+            font_size: theme.text_style(tg.text).size,
             font_family: theme.font_family().to_string(),
 
             interaction_feedback: theme.interaction_feedback(),

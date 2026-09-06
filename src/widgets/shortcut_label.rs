@@ -43,7 +43,7 @@ impl ShortcutThemeData {
 
         Self {
             text_color: st.text_color.unwrap_or(colors.text_secondary),
-            font_size: st.font_size,
+            font_size: theme.text_style(st.text).size,
             font_family: theme.font_family().to_string(),
         }
     }
@@ -138,8 +138,8 @@ impl ShortcutOverlayThemeData {
             shortcut_color: st.text_color.unwrap_or(colors.text_secondary),
             heading_color: colors.text,
             border_color: colors.border,
-            font_size: st.font_size,
-            heading_size: theme.heading_size(),
+            font_size: theme.text_style(st.text).size,
+            heading_size: 20.0,
             font_family: theme.font_family().to_string(),
             width: st.overlay_width,
             padding: st.overlay_padding,

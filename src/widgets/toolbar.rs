@@ -181,7 +181,7 @@ impl ToolbarThemeData {
             text_disabled: colors.text_secondary,
             hover_bg: colors.hover_overlay,
             icon_size: tb.icon_size,
-            font_size: tb.font_size,
+            font_size: theme.text_style(tb.text).size,
             font_family: theme.font_family().to_string(),
             item_padding: tb.item_padding,
             item_radius: tb.item_radius,

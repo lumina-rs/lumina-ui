@@ -320,7 +320,7 @@ impl NumberInputThemeData {
             focus_border_color: ti.focus_border_color.unwrap_or(colors.primary),
             text_color: ti.text_color.unwrap_or(colors.text),
             placeholder_color: ti.placeholder_color.unwrap_or(colors.text_tertiary),
-            font_size: ti.font_size,
+            font_size: theme.text_style(ti.text).size,
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
             font_family: theme.font_family().to_string(),

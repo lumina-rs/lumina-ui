@@ -74,7 +74,7 @@ pub use vista::{VistaTheme, palette as vista_palette};
 
 use std::rc::Rc;
 
-use lumina::{Color, ColorScheme, Material, Shadow, Signal};
+use lumina::{Color, ColorScheme, FontWeight, Material, Shadow, Signal, View};
 
 // =============================================================================
 // Platform Font Detection
@@ -1200,12 +1200,20 @@ pub enum InteractionFeedback {
 /// iOS requires 44pt touch targets, Android 48dp, macOS is comfortable at 24px,
 /// and Windows has compact/normal/expanded modes. The `scale` multiplier adjusts
 /// padding, gap, and min-height proportionally.
+///
+/// Text has its own axis, [`text`](Self::text), because spacing and type
+/// density are independent decisions: a theme can pack controls tighter
+/// without shrinking type, or shrink control text without changing spacing.
+/// Each [`TextTier`] declares how far it moves per step, so compact takes
+/// body 14 → 13 while a page title stays at 22.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Density {
     /// Multiplier applied to padding, gap, and min-height (1.0 = default).
     pub scale: f32,
     /// Minimum interactive target size in logical pixels.
     pub min_target_size: f32,
+    /// How the type ramp steps.
+    pub text: TextDensity,
 }
 
 impl Default for Density {
@@ -1213,6 +1221,33 @@ impl Default for Density {
         Self {
             scale: 1.0,
             min_target_size: 24.0,
+            text: TextDensity::Standard,
+        }
+    }
+}
+
+/// How far the type ramp steps from its authored sizes.
+///
+/// A tier moves by its [`density_step`](TextTierStyle::density_step) per
+/// step, in the direction named here; pinned tiers do not move at all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum TextDensity {
+    /// One step smaller: dense tables, tool palettes, inspector panels.
+    Compact,
+    /// The sizes as the theme wrote them.
+    #[default]
+    Standard,
+    /// One step larger: reading-heavy or touch-first surfaces.
+    Comfortable,
+}
+
+impl TextDensity {
+    /// The signed step count: −1, 0, or +1.
+    pub fn step(self) -> f32 {
+        match self {
+            TextDensity::Compact => -1.0,
+            TextDensity::Standard => 0.0,
+            TextDensity::Comfortable => 1.0,
         }
     }
 }
@@ -1377,10 +1412,241 @@ pub enum TextFieldVariant {
     Filled,
 }
 
-/// Font weight and sizing conventions that vary by platform.
+/// A role in the type ramp.
+///
+/// Tiers are named for what the text *is*, not how big it is, so a theme can
+/// reshape every size while widgets and labels keep asking for the same
+/// thing. From largest to smallest at the neutral ramp:
+///
+/// | Tier | Role | Neutral size |
+/// |------|------|-------------:|
+/// | `Display` | Hero numbers, splash screens | 28 |
+/// | `Title` | Page title, one per screen | 22 |
+/// | `Subtitle` | Dialog and sheet titles, card leads | 18 |
+/// | `Heading` | Section heading | 16 |
+/// | `Subheading` | Emphasized body: row titles, form group labels | 14 |
+/// | `Body` | Reading text | 14 |
+/// | `Control` | Text inside controls: buttons, fields, tabs | 14 |
+/// | `Callout` | Chrome one step under body: toolbars, table headers, chips | 13 |
+/// | `Caption` | Secondary description, tooltips, status text | 12 |
+/// | `Footnote` | Smallest legible label: badges, menu section headers | 11 |
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TextTier {
+    /// Hero numbers, splash screens.
+    Display,
+    /// Page title, one per screen.
+    Title,
+    /// Dialog and sheet titles, card leads.
+    Subtitle,
+    /// Section heading.
+    Heading,
+    /// Emphasized body: row titles, form group labels.
+    Subheading,
+    /// Reading text.
+    Body,
+    /// Text inside controls: buttons, fields, tabs.
+    Control,
+    /// Chrome one step under body: toolbars, table headers, chips.
+    Callout,
+    /// Secondary description, tooltips, status text.
+    Caption,
+    /// Smallest legible label: badges, menu section headers.
+    Footnote,
+}
+
+impl TextTier {
+    /// Every tier, largest first.
+    pub const ALL: [TextTier; 10] = [
+        TextTier::Display,
+        TextTier::Title,
+        TextTier::Subtitle,
+        TextTier::Heading,
+        TextTier::Subheading,
+        TextTier::Body,
+        TextTier::Control,
+        TextTier::Callout,
+        TextTier::Caption,
+        TextTier::Footnote,
+    ];
+
+    /// The tier's name in lowercase, as used in docs and demos.
+    pub fn name(self) -> &'static str {
+        match self {
+            TextTier::Display => "display",
+            TextTier::Title => "title",
+            TextTier::Subtitle => "subtitle",
+            TextTier::Heading => "heading",
+            TextTier::Subheading => "subheading",
+            TextTier::Body => "body",
+            TextTier::Control => "control",
+            TextTier::Callout => "callout",
+            TextTier::Caption => "caption",
+            TextTier::Footnote => "footnote",
+        }
+    }
+}
+
+/// Which of a theme's three weights a tier uses.
+///
+/// Tiers name a role rather than a number so a theme that only changes
+/// `heading_weight` still gets every heading tier it expects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TextWeightRole {
+    /// [`TypeScale::body_weight`].
+    Body,
+    /// [`TypeScale::heading_weight`].
+    Heading,
+    /// [`TypeScale::label_weight`].
+    Label,
+}
+
+/// One tier of the ramp as a theme writes it, before density is applied.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextTierStyle {
+    /// Font size in logical pixels at standard text density.
+    pub size: f32,
+    /// Which theme weight the tier uses.
+    pub weight: TextWeightRole,
+    /// Line height as a multiple of the font size.
+    pub line_height: f32,
+    /// Letter spacing in logical pixels (negative tightens).
+    pub letter_spacing: f32,
+    /// Pixels the size moves per step of [`TextDensity`]. `0.0` pins the
+    /// tier: large text has no reason to follow control density, and the
+    /// smallest tier is already at the legibility floor.
+    pub density_step: f32,
+}
+
+impl TextTierStyle {
+    /// A tier at `size` with the given weight role, 1.2 line height, no
+    /// tracking, and a 1px density step.
+    pub const fn new(size: f32, weight: TextWeightRole) -> Self {
+        Self {
+            size,
+            weight,
+            line_height: 1.2,
+            letter_spacing: 0.0,
+            density_step: 1.0,
+        }
+    }
+
+    /// Sets the line-height multiplier.
+    pub const fn line_height(mut self, multiplier: f32) -> Self {
+        self.line_height = multiplier;
+        self
+    }
+
+    /// Sets the letter spacing in logical pixels.
+    pub const fn letter_spacing(mut self, px: f32) -> Self {
+        self.letter_spacing = px;
+        self
+    }
+
+    /// Sets the pixels moved per density step; `0.0` pins the tier.
+    pub const fn density_step(mut self, px: f32) -> Self {
+        self.density_step = px;
+        self
+    }
+
+    /// Pins the tier so density leaves it alone.
+    pub const fn fixed(self) -> Self {
+        self.density_step(0.0)
+    }
+}
+
+/// A tier resolved against the theme's weights and density: the values a
+/// widget hands to [`View`](lumina::View).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextStyle {
+    /// Font size in logical pixels.
+    pub size: f32,
+    /// Font weight.
+    pub weight: FontWeight,
+    /// Line height in logical pixels.
+    pub line_height: f32,
+    /// Letter spacing in logical pixels.
+    pub letter_spacing: f32,
+}
+
+impl TextStyle {
+    /// Applies size, line height, weight, and letter spacing to a text view.
+    pub fn apply(&self, view: View) -> View {
+        let view = view
+            .font_size(self.size)
+            .line_height(self.line_height)
+            .text_weight(self.weight);
+        if self.letter_spacing != 0.0 {
+            view.letter_spacing(self.letter_spacing)
+        } else {
+            view
+        }
+    }
+}
+
+/// The ten tiers of a theme's ramp, indexed by [`TextTier`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TypeRamp([TextTierStyle; 10]);
+
+impl TypeRamp {
+    /// The neutral ramp shared by the built-in themes that have no platform
+    /// metrics of their own.
+    pub const fn neutral() -> Self {
+        use TextWeightRole::{Body, Heading, Label};
+        Self([
+            TextTierStyle::new(28.0, Heading).fixed(),
+            TextTierStyle::new(22.0, Heading).fixed(),
+            TextTierStyle::new(18.0, Heading).line_height(1.3).fixed(),
+            TextTierStyle::new(16.0, Heading),
+            TextTierStyle::new(14.0, Label),
+            TextTierStyle::new(14.0, Body),
+            TextTierStyle::new(14.0, Body),
+            TextTierStyle::new(13.0, Body),
+            TextTierStyle::new(12.0, Body),
+            TextTierStyle::new(11.0, Label).fixed(),
+        ])
+    }
+
+    /// Returns the ramp with one tier replaced.
+    pub const fn with(mut self, tier: TextTier, style: TextTierStyle) -> Self {
+        self.0[tier as usize] = style;
+        self
+    }
+
+    /// Returns the ramp with one tier's size replaced, keeping its weight
+    /// role, leading, tracking, and density step.
+    pub const fn with_size(mut self, tier: TextTier, size: f32) -> Self {
+        self.0[tier as usize].size = size;
+        self
+    }
+}
+
+impl Default for TypeRamp {
+    fn default() -> Self {
+        Self::neutral()
+    }
+}
+
+impl std::ops::Index<TextTier> for TypeRamp {
+    type Output = TextTierStyle;
+
+    fn index(&self, tier: TextTier) -> &TextTierStyle {
+        &self.0[tier as usize]
+    }
+}
+
+impl std::ops::IndexMut<TextTier> for TypeRamp {
+    fn index_mut(&mut self, tier: TextTier) -> &mut TextTierStyle {
+        &mut self.0[tier as usize]
+    }
+}
+
+/// Font weights and the size ramp that vary by platform.
 ///
 /// macOS favors medium/semibold weights, Windows uses regular/bold,
-/// and mobile platforms support dynamic type scaling.
+/// and mobile platforms support dynamic type scaling. The ramp carries a
+/// [`TextTierStyle`] per [`TextTier`]; widgets and [`Label`](crate::layout::Label)
+/// presets ask for a tier and receive a [`TextStyle`] resolved against the
+/// theme's [`Density`] via [`TypeScale::resolve`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TypeScale {
     /// Font weight for body text (400 = regular, 500 = medium).
@@ -1389,8 +1655,8 @@ pub struct TypeScale {
     pub heading_weight: u16,
     /// Font weight for labels and captions.
     pub label_weight: u16,
-    /// Line height multiplier for body text.
-    pub line_height: f32,
+    /// Size, leading, tracking, and density response per tier.
+    pub ramp: TypeRamp,
 }
 
 impl Default for TypeScale {
@@ -1399,8 +1665,47 @@ impl Default for TypeScale {
             body_weight: 400,
             heading_weight: 600,
             label_weight: 500,
-            line_height: 1.4,
+            ramp: TypeRamp::neutral(),
         }
+    }
+}
+
+impl TypeScale {
+    /// The numeric weight a role maps to in this scale.
+    pub fn weight(&self, role: TextWeightRole) -> u16 {
+        match role {
+            TextWeightRole::Body => self.body_weight,
+            TextWeightRole::Heading => self.heading_weight,
+            TextWeightRole::Label => self.label_weight,
+        }
+    }
+
+    /// Resolves a tier against `density`: size stepped by the tier's
+    /// `density_step`, line height in pixels, weight as a [`FontWeight`].
+    pub fn resolve(&self, tier: TextTier, density: &Density) -> TextStyle {
+        let t = self.ramp[tier];
+        let size = t.size + t.density_step * density.text.step();
+        TextStyle {
+            size,
+            weight: font_weight_from_u16(self.weight(t.weight)),
+            line_height: size * t.line_height,
+            letter_spacing: t.letter_spacing,
+        }
+    }
+}
+
+/// Converts a numeric font weight (100–900) to the nearest [`FontWeight`].
+pub fn font_weight_from_u16(w: u16) -> FontWeight {
+    match w {
+        0..=150 => FontWeight::Thin,
+        151..=250 => FontWeight::ExtraLight,
+        251..=350 => FontWeight::Light,
+        351..=450 => FontWeight::Normal,
+        451..=550 => FontWeight::Medium,
+        551..=650 => FontWeight::SemiBold,
+        651..=750 => FontWeight::Bold,
+        751..=850 => FontWeight::ExtraBold,
+        _ => FontWeight::Black,
     }
 }
 
@@ -1533,8 +1838,8 @@ pub struct ButtonTheme {
     pub disabled_background: Option<Color>,
     /// Disabled text color.
     pub disabled_text: Option<Color>,
-    /// Font size.
-    pub font_size: f32,
+    /// Ramp tier for the label.
+    pub text: TextTier,
     /// Subtle vertical gradient strength on button backgrounds.
     ///
     /// `0.0` = flat solid color (macOS, Material). Positive values lighten the
@@ -1567,7 +1872,7 @@ impl Default for ButtonTheme {
             ghost_border_color: None,
             disabled_background: None,
             disabled_text: None,
-            font_size: 14.0,
+            text: TextTier::Control,
             gradient_strength: 0.0,
             primary_surface: None,
             secondary_surface: None,
@@ -1607,10 +1912,10 @@ pub struct TextInputTheme {
     pub cursor_width: f32,
     /// Cursor blink interval in milliseconds (0 = no blink). Default: 530ms (macOS).
     pub cursor_blink_ms: u64,
-    /// Font size.
-    pub font_size: f32,
+    /// Ramp tier for the field text.
+    pub text: TextTier,
     /// Line height multiplier for multi-line text areas.
-    /// `None` falls back to `TypeScale::line_height` (default 1.4).
+    /// `None` uses the [`TextTier::Body`] leading.
     pub line_height_multiplier: Option<f32>,
     /// Width of number input stepper buttons.
     pub stepper_width: f32,
@@ -1637,7 +1942,7 @@ impl Default for TextInputTheme {
             cursor_color: None,
             cursor_width: 2.0,
             cursor_blink_ms: 530,
-            font_size: 14.0,
+            text: TextTier::Control,
             line_height_multiplier: None,
             stepper_width: 32.0,
             field_gloss: None,
@@ -1672,8 +1977,8 @@ pub struct CheckboxTheme {
     /// Glossy face for the checked box, replacing
     /// [`checked_background`](Self::checked_background).
     pub checked_gloss: Option<Gloss>,
-    /// Label font size.
-    pub font_size: f32,
+    /// Ramp tier for the label.
+    pub text: TextTier,
 }
 
 impl Default for CheckboxTheme {
@@ -1690,7 +1995,7 @@ impl Default for CheckboxTheme {
             hover_background: None,
             unchecked_gloss: None,
             checked_gloss: None,
-            font_size: 14.0,
+            text: TextTier::Control,
         }
     }
 }
@@ -1710,8 +2015,8 @@ pub struct ToggleTheme {
     pub knob_inset: f32,
     /// Gap between toggle and label text.
     pub label_gap: f32,
-    /// Label font size.
-    pub font_size: f32,
+    /// Ramp tier for the label.
+    pub text: TextTier,
     /// Track color when on.
     pub on_color: Option<Color>,
     /// Track color when off.
@@ -1749,7 +2054,7 @@ impl Default for ToggleTheme {
             knob_height: 14.0,
             knob_inset: 2.0,
             label_gap: 8.0,
-            font_size: 14.0,
+            text: TextTier::Control,
             on_color: None,   // Falls back to theme.colors.primary
             off_color: None,  // Falls back to theme.colors.border
             knob_color: None, // Falls back to Color::WHITE
@@ -1780,8 +2085,8 @@ pub struct RadioTheme {
     pub label_gap: f32,
     /// Gap between radio options in a group.
     pub group_gap: f32,
-    /// Label font size.
-    pub font_size: f32,
+    /// Ramp tier for the label.
+    pub text: TextTier,
     /// Unselected circle border color.
     pub unchecked_border: Option<Color>,
     /// Selected circle border color.
@@ -1813,7 +2118,7 @@ impl Default for RadioTheme {
             border_width: 2.0,
             label_gap: 8.0,
             group_gap: 8.0,
-            font_size: 14.0,
+            text: TextTier::Control,
             unchecked_border: None, // Falls back to theme.colors.border
             checked_border: None,   // Falls back to theme.colors.primary
             dot_color: None,        // Falls back to theme.colors.primary
@@ -1968,36 +2273,15 @@ impl Default for SliderTheme {
 }
 
 /// Label widget theme configuration.
-#[derive(Debug, Clone)]
+///
+/// Sizes come from the theme's [`TypeScale`] ramp; this struct carries only
+/// the colors a theme may pin instead of deriving from [`ThemeColors`].
+#[derive(Debug, Clone, Default)]
 pub struct LabelTheme {
-    /// Default font size.
-    pub font_size: f32,
-    /// Heading font size (h1).
-    pub heading_size: f32,
-    /// Subheading font size (h2).
-    pub subheading_size: f32,
-    /// Small text font size.
-    pub small_size: f32,
     /// Primary text color.
     pub color: Option<Color>,
     /// Secondary/muted text color.
     pub secondary_color: Option<Color>,
-    /// Line height multiplier.
-    pub line_height: f32,
-}
-
-impl Default for LabelTheme {
-    fn default() -> Self {
-        Self {
-            font_size: 14.0,
-            heading_size: 28.0,
-            subheading_size: 20.0,
-            small_size: 12.0,
-            color: None,
-            secondary_color: None,
-            line_height: 1.4,
-        }
-    }
 }
 
 /// Panel/Card widget theme configuration.
@@ -2193,9 +2477,13 @@ pub struct MenuTheme {
     /// Vertical padding above and below separator lines.
     pub separator_padding: f32,
 
+    // Items
+    /// Ramp tier for item labels and shortcuts.
+    pub item_text: TextTier,
+
     // Section header
-    /// Font size for section header text.
-    pub section_font_size: f32,
+    /// Ramp tier for section header text.
+    pub section_text: TextTier,
     /// Section header text color (falls back to `ThemeColors::text_secondary`).
     pub section_color: Option<Color>,
     /// Extra top padding above section headers.
@@ -2240,7 +2528,8 @@ impl Default for MenuTheme {
             separator_inset: 12.0,
             separator_padding: 4.0,
 
-            section_font_size: 11.0,
+            item_text: TextTier::Control,
+            section_text: TextTier::Footnote,
             section_color: None,
             section_padding_top: 8.0,
 
@@ -2297,8 +2586,8 @@ pub struct MenuBarTheme {
     pub border_color: Option<Color>,
     /// Horizontal padding per title.
     pub title_padding_horizontal: f32,
-    /// Font size for title labels.
-    pub title_font_size: f32,
+    /// Ramp tier for title labels.
+    pub title_text: TextTier,
     /// Title text color (falls back to `ThemeColors::text`).
     pub title_color: Option<Color>,
     /// Background color when the title's menu is open.
@@ -2319,7 +2608,7 @@ impl Default for MenuBarTheme {
             border_width: 0.5,
             border_color: None,
             title_padding_horizontal: 12.0,
-            title_font_size: 13.0,
+            title_text: TextTier::Callout,
             title_color: None,
             active_background: None,
             active_text: None,
@@ -2415,8 +2704,8 @@ pub struct TabsTheme {
     /// a tab body. Only consulted when [`active_gloss`](Self::active_gloss) is
     /// set; a folder-tab look rounds the top two and leaves the bottom square.
     pub tab_corner_radii: [f32; 4],
-    /// Font size.
-    pub font_size: f32,
+    /// Ramp tier for tab labels.
+    pub text: TextTier,
 }
 
 impl Default for TabsTheme {
@@ -2437,7 +2726,7 @@ impl Default for TabsTheme {
             indicator_radius: 1.0,
             active_gloss: None,
             tab_corner_radii: [0.0; 4],
-            font_size: 14.0,
+            text: TextTier::Control,
         }
     }
 }
@@ -2461,8 +2750,8 @@ pub struct ToastTheme {
     pub shadow: f32,
     /// Shadow color.
     pub shadow_color: Option<Color>,
-    /// Font size.
-    pub font_size: f32,
+    /// Ramp tier for the message.
+    pub text: TextTier,
     /// Max width (0 = auto).
     pub max_width: f32,
     /// Where to place the dismiss button.
@@ -2490,7 +2779,7 @@ impl Default for ToastTheme {
             text_color: None, // Uses theme.colors.text
             shadow: 12.0,
             shadow_color: None,
-            font_size: 14.0,
+            text: TextTier::Body,
             max_width: 360.0,
             dismiss_placement: ControlPlacement::Inline,
             dismiss_inset: 8.0,
@@ -2615,8 +2904,10 @@ pub struct TableTheme {
     pub header_background: Option<Color>,
     /// Text color for header labels.
     pub header_text_color: Option<Color>,
-    /// Font size for header labels.
-    pub header_font_size: f32,
+    /// Ramp tier for header labels.
+    pub header_text: TextTier,
+    /// Ramp tier for cell text.
+    pub cell_text: TextTier,
     /// Height of the header row.
     pub header_height: f32,
     /// Height of each data row.
@@ -2646,7 +2937,8 @@ impl Default for TableTheme {
         Self {
             header_background: None,
             header_text_color: None,
-            header_font_size: 13.0,
+            header_text: TextTier::Callout,
+            cell_text: TextTier::Body,
             header_height: 36.0,
             row_height: 40.0,
             cell_padding_h: 12.0,
@@ -2710,10 +3002,10 @@ pub struct DialogTheme {
     pub width: f32,
     /// Internal padding.
     pub padding: f32,
-    /// Title font size.
-    pub title_font_size: f32,
-    /// Body text font size.
-    pub body_font_size: f32,
+    /// Ramp tier for the title.
+    pub title_text: TextTier,
+    /// Ramp tier for the body.
+    pub body_text: TextTier,
     /// Corner radius.
     pub corner_radius: f32,
     /// Gap between action buttons.
@@ -2739,8 +3031,8 @@ impl Default for DialogTheme {
         Self {
             width: 420.0,
             padding: 24.0,
-            title_font_size: 18.0,
-            body_font_size: 14.0,
+            title_text: TextTier::Subtitle,
+            body_text: TextTier::Body,
             corner_radius: 12.0,
             button_gap: 8.0,
             section_gap: 16.0,
@@ -2767,8 +3059,8 @@ pub struct BadgeTheme {
     pub padding_horizontal: f32,
     /// Corner radius. `None` = pill shape (`height / 2`).
     pub corner_radius: Option<f32>,
-    /// Font size.
-    pub font_size: f32,
+    /// Ramp tier for badge text.
+    pub text: TextTier,
     /// Border width.
     pub border_width: f32,
 
@@ -2778,8 +3070,8 @@ pub struct BadgeTheme {
     pub chip_padding_horizontal: f32,
     /// Chip corner radius. `None` = pill shape.
     pub chip_corner_radius: Option<f32>,
-    /// Chip font size.
-    pub chip_font_size: f32,
+    /// Ramp tier for chip text.
+    pub chip_text: TextTier,
     /// Chip border width.
     pub chip_border_width: f32,
 }
@@ -2790,13 +3082,13 @@ impl Default for BadgeTheme {
             height: 20.0,
             padding_horizontal: 8.0,
             corner_radius: None,
-            font_size: 11.0,
+            text: TextTier::Footnote,
             border_width: 0.0,
 
             chip_height: 32.0,
             chip_padding_horizontal: 12.0,
             chip_corner_radius: None,
-            chip_font_size: 13.0,
+            chip_text: TextTier::Callout,
             chip_border_width: 1.0,
         }
     }
@@ -2825,8 +3117,8 @@ pub struct ToolbarTheme {
     pub separator_margin: f32,
     /// Icon size for icon buttons.
     pub icon_size: f32,
-    /// Font size for text-only buttons.
-    pub font_size: f32,
+    /// Ramp tier for text-only buttons.
+    pub text: TextTier,
     /// Horizontal padding inside each text button.
     pub item_padding: f32,
     /// Corner radius for button hover highlight.
@@ -2846,7 +3138,7 @@ impl Default for ToolbarTheme {
             separator_width: 1.0,
             separator_margin: 8.0,
             icon_size: 18.0,
-            font_size: 13.0,
+            text: TextTier::Callout,
             item_padding: 8.0,
             item_radius: 4.0,
         }
@@ -2868,8 +3160,8 @@ pub struct StatusBarTheme {
     pub text_color: Option<Color>,
     /// Horizontal padding.
     pub padding_horizontal: f32,
-    /// Font size.
-    pub font_size: f32,
+    /// Ramp tier for status text.
+    pub text: TextTier,
     /// Gap between items in a section.
     pub item_gap: f32,
 }
@@ -2883,7 +3175,7 @@ impl Default for StatusBarTheme {
             border_color: None,
             text_color: None,
             padding_horizontal: 8.0,
-            font_size: 12.0,
+            text: TextTier::Caption,
             item_gap: 12.0,
         }
     }
@@ -2896,8 +3188,8 @@ pub struct TooltipTheme {
     pub background: Option<Color>,
     /// Text color (falls back to `ThemeColors::text`).
     pub text_color: Option<Color>,
-    /// Font size.
-    pub font_size: f32,
+    /// Ramp tier for tooltip text.
+    pub text: TextTier,
     /// Horizontal padding.
     pub padding_horizontal: f32,
     /// Vertical padding.
@@ -2919,7 +3211,7 @@ impl Default for TooltipTheme {
         Self {
             background: None,
             text_color: None,
-            font_size: 12.0,
+            text: TextTier::Caption,
             padding_horizontal: 8.0,
             padding_vertical: 4.0,
             corner_radius: 6.0,
@@ -2977,8 +3269,8 @@ impl Default for PopoverTheme {
 /// Keyboard shortcut display theme configuration.
 #[derive(Debug, Clone)]
 pub struct ShortcutTheme {
-    /// Font size for shortcut labels.
-    pub font_size: f32,
+    /// Ramp tier for shortcut labels.
+    pub text: TextTier,
     /// Text color for shortcut labels (falls back to `ThemeColors::text_secondary`).
     pub text_color: Option<Color>,
     /// Width of the shortcut overlay panel.
@@ -2994,7 +3286,7 @@ pub struct ShortcutTheme {
 impl Default for ShortcutTheme {
     fn default() -> Self {
         Self {
-            font_size: 12.0,
+            text: TextTier::Caption,
             text_color: None,
             overlay_width: 360.0,
             overlay_padding: 24.0,
@@ -3007,8 +3299,8 @@ impl Default for ShortcutTheme {
 /// Breadcrumb navigation theme configuration.
 #[derive(Debug, Clone)]
 pub struct BreadcrumbTheme {
-    /// Font size.
-    pub font_size: f32,
+    /// Ramp tier for segments.
+    pub text: TextTier,
     /// Separator glyph between segments.
     pub separator: String,
     /// Gap between segments and separators.
@@ -3018,7 +3310,7 @@ pub struct BreadcrumbTheme {
 impl Default for BreadcrumbTheme {
     fn default() -> Self {
         Self {
-            font_size: 13.0,
+            text: TextTier::Callout,
             separator: "/".to_string(),
             gap: 2.0,
         }
@@ -3067,7 +3359,7 @@ impl Default for IconButtonMetrics {
 impl ButtonTheme {
     /// Checks all numeric fields for NaN/Infinity/out-of-range in debug builds.
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.height, self.font_size);
+        assert_positive!(self.height);
         assert_non_negative!(
             self.padding_horizontal,
             self.padding_vertical,
@@ -3150,7 +3442,7 @@ fn validate_glosses<'a>(glosses: impl IntoIterator<Item = &'a Option<Gloss>>) {
 
 impl TextInputTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.height, self.font_size, self.stepper_width);
+        assert_positive!(self.height, self.stepper_width);
         assert_non_negative!(
             self.padding_horizontal,
             self.padding_vertical,
@@ -3167,7 +3459,7 @@ impl TextInputTheme {
 
 impl CheckboxTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.size, self.font_size);
+        assert_positive!(self.size);
         assert_non_negative!(self.corner_radius, self.border_width, self.label_gap);
         validate_glosses([&self.unchecked_gloss, &self.checked_gloss]);
     }
@@ -3180,7 +3472,6 @@ impl ToggleTheme {
             self.track_height,
             self.knob_width,
             self.knob_height,
-            self.font_size
         );
         assert_non_negative!(
             self.knob_inset,
@@ -3199,7 +3490,7 @@ impl ToggleTheme {
 
 impl RadioTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.circle_size, self.dot_size, self.font_size);
+        assert_positive!(self.circle_size, self.dot_size);
         assert_non_negative!(self.border_width, self.label_gap, self.group_gap);
         if let Some(r) = self.corner_radius {
             assert_non_negative!(r);
@@ -3227,18 +3518,6 @@ impl SliderTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.track_height, self.thumb.idle.size);
         assert_non_negative!(self.track_radius);
-    }
-}
-
-impl LabelTheme {
-    pub(crate) fn debug_validate(&self) {
-        assert_positive!(
-            self.font_size,
-            self.heading_size,
-            self.subheading_size,
-            self.small_size,
-            self.line_height,
-        );
     }
 }
 
@@ -3271,7 +3550,7 @@ impl ListTheme {
 #[cfg(feature = "overlays")]
 impl MenuTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.item_height, self.min_width, self.section_font_size);
+        assert_positive!(self.item_height, self.min_width);
         assert_non_negative!(
             self.corner_radius,
             self.border_width,
@@ -3292,7 +3571,7 @@ impl MenuTheme {
 #[cfg(feature = "overlays")]
 impl MenuBarTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.height, self.title_font_size);
+        assert_positive!(self.height);
         assert_non_negative!(self.border_width, self.title_padding_horizontal, self.gap,);
     }
 }
@@ -3312,7 +3591,7 @@ impl SelectTheme {
 
 impl TabsTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.height, self.font_size);
+        assert_positive!(self.height);
         assert_non_negative!(
             self.padding_horizontal,
             self.gap,
@@ -3344,7 +3623,7 @@ impl TabsTheme {
 
 impl ToastTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.min_height, self.font_size);
+        assert_positive!(self.min_height);
         assert_non_negative!(
             self.padding_horizontal,
             self.padding_vertical,
@@ -3377,7 +3656,6 @@ impl SplitViewTheme {
 impl TableTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(
-            self.header_font_size,
             self.header_height,
             self.row_height,
             self.resize_handle_width,
@@ -3400,7 +3678,7 @@ impl DragTheme {
 
 impl DialogTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.width, self.title_font_size, self.body_font_size,);
+        assert_positive!(self.width);
         assert_non_negative!(
             self.padding,
             self.corner_radius,
@@ -3414,12 +3692,7 @@ impl DialogTheme {
 
 impl BadgeTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(
-            self.height,
-            self.font_size,
-            self.chip_height,
-            self.chip_font_size,
-        );
+        assert_positive!(self.height, self.chip_height);
         assert_non_negative!(
             self.padding_horizontal,
             self.border_width,
@@ -3438,7 +3711,7 @@ impl BadgeTheme {
 #[cfg(feature = "overlays")]
 impl ToolbarTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.height, self.icon_size, self.font_size);
+        assert_positive!(self.height, self.icon_size);
         assert_non_negative!(
             self.border_width,
             self.item_gap,
@@ -3453,7 +3726,7 @@ impl ToolbarTheme {
 
 impl StatusBarTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.height, self.font_size);
+        assert_positive!(self.height);
         assert_non_negative!(self.border_width, self.padding_horizontal, self.item_gap,);
     }
 }
@@ -3461,7 +3734,6 @@ impl StatusBarTheme {
 #[cfg(feature = "overlays")]
 impl TooltipTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.font_size);
         assert_non_negative!(
             self.padding_horizontal,
             self.padding_vertical,
@@ -3486,14 +3758,13 @@ impl PopoverTheme {
 
 impl ShortcutTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.font_size, self.overlay_width, self.overlay_row_height,);
+        assert_positive!(self.overlay_width, self.overlay_row_height);
         assert_non_negative!(self.overlay_padding, self.overlay_row_gap);
     }
 }
 
 impl BreadcrumbTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.font_size);
         assert_non_negative!(self.gap);
     }
 }
@@ -3809,19 +4080,13 @@ pub trait Theme {
         system_font_family()
     }
 
-    /// Base font size in logical pixels.
-    fn font_size(&self) -> f32 {
-        14.0
-    }
-
-    /// Font size for headings.
-    fn heading_size(&self) -> f32 {
-        20.0
-    }
-
-    /// Font size for small text.
-    fn small_size(&self) -> f32 {
-        12.0
+    /// Resolved text style for a tier at this theme's density.
+    ///
+    /// This is how widgets and [`Label`](crate::layout::Label) presets ask
+    /// for text: the tier names the role, the theme supplies size, weight,
+    /// leading, and tracking.
+    fn text_style(&self, tier: TextTier) -> TextStyle {
+        self.type_scale().resolve(tier, &self.density())
     }
 
     /// Default button height.
@@ -4069,7 +4334,6 @@ impl DefaultTheme {
             label: LabelTheme {
                 color: Some(text),
                 secondary_color: Some(text_secondary),
-                ..Default::default()
             },
             panel: PanelTheme {
                 background: Some(Color::WHITE),
@@ -4873,7 +5137,7 @@ mod tests {
         assert_eq!(d.button().height, f.button().height);
         assert_eq!(f.button().height, o.button().height);
         assert_eq!(d.button().padding_horizontal, f.button().padding_horizontal);
-        assert_eq!(d.button().font_size, f.button().font_size);
+        assert_eq!(d.button().text, f.button().text);
     }
 
     #[test]
@@ -4915,17 +5179,185 @@ mod tests {
     }
 
     #[test]
-    fn all_themes_share_label_metrics() {
+    fn neutral_themes_share_the_ramp() {
         let d = DefaultTheme::new();
         let f = FrostedTheme::new();
         let o = ObsidianTheme::new();
 
-        assert_eq!(d.label().font_size, f.label().font_size);
-        assert_eq!(f.label().font_size, o.label().font_size);
-        assert_eq!(d.label().heading_size, f.label().heading_size);
-        assert_eq!(f.label().heading_size, o.label().heading_size);
-        assert_eq!(d.label().subheading_size, f.label().subheading_size);
-        assert_eq!(d.label().line_height, f.label().line_height);
+        assert_eq!(d.type_scale().ramp, TypeRamp::neutral());
+        assert_eq!(f.type_scale().ramp, TypeRamp::neutral());
+        assert_eq!(o.type_scale().ramp, TypeRamp::neutral());
+    }
+
+    // --- Type Ramp Tests ---
+
+    fn density_with(text: TextDensity) -> Density {
+        Density {
+            text,
+            ..Density::default()
+        }
+    }
+
+    #[test]
+    fn neutral_ramp_descends_largest_first() {
+        let ramp = TypeRamp::neutral();
+        for pair in TextTier::ALL.windows(2) {
+            assert!(
+                ramp[pair[0]].size >= ramp[pair[1]].size,
+                "{:?} ({}) should not be smaller than {:?} ({})",
+                pair[0],
+                ramp[pair[0]].size,
+                pair[1],
+                ramp[pair[1]].size
+            );
+        }
+        assert_eq!(ramp[TextTier::Body].size, 14.0);
+        assert_eq!(ramp[TextTier::Footnote].size, 11.0);
+    }
+
+    #[test]
+    fn resolve_uses_the_theme_weight_for_each_role() {
+        let scale = TypeScale {
+            body_weight: 300,
+            heading_weight: 800,
+            label_weight: 500,
+            ramp: TypeRamp::neutral(),
+        };
+        let d = Density::default();
+        assert_eq!(scale.resolve(TextTier::Body, &d).weight, FontWeight::Light);
+        assert_eq!(
+            scale.resolve(TextTier::Title, &d).weight,
+            FontWeight::ExtraBold
+        );
+        assert_eq!(
+            scale.resolve(TextTier::Subheading, &d).weight,
+            FontWeight::Medium
+        );
+    }
+
+    #[test]
+    fn resolve_turns_the_leading_ratio_into_pixels() {
+        let scale = TypeScale::default();
+        let d = Density::default();
+        for tier in TextTier::ALL {
+            let t = scale.ramp[tier];
+            let r = scale.resolve(tier, &d);
+            assert_eq!(r.size, t.size);
+            assert!(
+                (r.line_height - t.size * t.line_height).abs() < 1e-4,
+                "{tier:?}"
+            );
+            assert_eq!(r.letter_spacing, t.letter_spacing);
+        }
+    }
+
+    #[test]
+    fn compact_steps_only_the_stepped_tiers() {
+        let scale = TypeScale::default();
+        let compact = density_with(TextDensity::Compact);
+        let standard = Density::default();
+        for tier in TextTier::ALL {
+            let step = scale.ramp[tier].density_step;
+            let expected = scale.ramp[tier].size - step;
+            assert_eq!(scale.resolve(tier, &compact).size, expected, "{tier:?}");
+            assert_eq!(
+                scale.resolve(tier, &standard).size,
+                scale.ramp[tier].size,
+                "{tier:?}"
+            );
+        }
+        assert_eq!(scale.resolve(TextTier::Body, &compact).size, 13.0);
+        assert_eq!(scale.resolve(TextTier::Control, &compact).size, 13.0);
+        assert_eq!(scale.resolve(TextTier::Title, &compact).size, 22.0);
+        assert_eq!(scale.resolve(TextTier::Display, &compact).size, 28.0);
+        assert_eq!(scale.resolve(TextTier::Footnote, &compact).size, 11.0);
+    }
+
+    #[test]
+    fn comfortable_mirrors_compact() {
+        let scale = TypeScale::default();
+        let up = density_with(TextDensity::Comfortable);
+        let down = density_with(TextDensity::Compact);
+        for tier in TextTier::ALL {
+            let base = scale.ramp[tier].size;
+            let above = scale.resolve(tier, &up).size - base;
+            let below = base - scale.resolve(tier, &down).size;
+            assert_eq!(above, below, "{tier:?}");
+        }
+    }
+
+    #[test]
+    fn stepped_leading_follows_the_stepped_size() {
+        let scale = TypeScale::default();
+        let compact = density_with(TextDensity::Compact);
+        let r = scale.resolve(TextTier::Body, &compact);
+        let ratio = scale.ramp[TextTier::Body].line_height;
+        assert!((r.line_height - 13.0 * ratio).abs() < 1e-4);
+    }
+
+    #[test]
+    fn with_size_replaces_one_tier_and_keeps_the_rest() {
+        let ramp = TypeRamp::neutral().with_size(TextTier::Control, 12.0);
+        let neutral = TypeRamp::neutral();
+        for tier in TextTier::ALL {
+            if tier == TextTier::Control {
+                assert_eq!(ramp[tier].size, 12.0);
+                assert_eq!(ramp[tier].line_height, neutral[tier].line_height);
+                assert_eq!(ramp[tier].weight, neutral[tier].weight);
+            } else {
+                assert_eq!(ramp[tier], neutral[tier], "{tier:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn with_replaces_the_whole_tier() {
+        let style = TextTierStyle::new(30.0, TextWeightRole::Label)
+            .line_height(1.1)
+            .letter_spacing(-1.0)
+            .fixed();
+        let ramp = TypeRamp::neutral().with(TextTier::Display, style);
+        assert_eq!(ramp[TextTier::Display], style);
+        assert_eq!(ramp[TextTier::Title], TypeRamp::neutral()[TextTier::Title]);
+    }
+
+    #[test]
+    fn theme_text_style_applies_the_theme_density() {
+        let mut theme = DefaultTheme::new();
+        theme.density = density_with(TextDensity::Compact);
+        assert_eq!(theme.text_style(TextTier::Body).size, 13.0);
+        assert_eq!(theme.text_style(TextTier::Title).size, 22.0);
+    }
+
+    #[test]
+    fn platform_ramps_shape_control_text() {
+        assert_eq!(VistaTheme::new().text_style(TextTier::Control).size, 12.0);
+        assert_eq!(VistaTheme::new().text_style(TextTier::Body).size, 14.0);
+        assert_eq!(
+            SolsticeTheme::new().text_style(TextTier::Control).size,
+            13.0
+        );
+        assert_eq!(
+            SolsticeTheme::new().text_style(TextTier::Callout).size,
+            12.0
+        );
+        assert_eq!(
+            SolsticeTheme::new().text_style(TextTier::Footnote).size,
+            10.0
+        );
+    }
+
+    #[test]
+    fn font_weight_from_u16_rounds_to_the_nearest_face() {
+        assert_eq!(font_weight_from_u16(100), FontWeight::Thin);
+        assert_eq!(font_weight_from_u16(350), FontWeight::Light);
+        assert_eq!(font_weight_from_u16(400), FontWeight::Normal);
+        assert_eq!(font_weight_from_u16(450), FontWeight::Normal);
+        assert_eq!(font_weight_from_u16(500), FontWeight::Medium);
+        assert_eq!(font_weight_from_u16(600), FontWeight::SemiBold);
+        assert_eq!(font_weight_from_u16(700), FontWeight::Bold);
+        assert_eq!(font_weight_from_u16(800), FontWeight::ExtraBold);
+        assert_eq!(font_weight_from_u16(900), FontWeight::Black);
     }
 
     #[test]

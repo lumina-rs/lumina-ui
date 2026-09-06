@@ -38,9 +38,9 @@ use super::{
     FocusIndicatorStyle, FocusRingTheme, IconButtonMetrics, InteractionFeedback, InteractionStates,
     LabelTheme, ListTheme, MenuBarTheme, MenuTheme, MotionProfile, PanelTheme, ProgressTheme,
     RadioTheme, ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel,
-    ShadowPreset, SliderTheme, SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme,
-    TextFieldVariant, TextInputTheme, Theme, ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing,
-    ThumbVisuals, ToastTheme, ToggleTheme, TypeScale,
+    ShadowPreset, SliderTheme, SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme, TextDensity,
+    TextFieldVariant, TextInputTheme, TextTier, Theme, ThemeAnimation, ThemeColors, ThemeRadii,
+    ThemeSpacing, ThumbVisuals, ToastTheme, ToggleTheme, TypeRamp, TypeScale,
 };
 
 /// Ember theme color palette.
@@ -215,7 +215,7 @@ impl EmberTheme {
                 ghost_border_color: None,
                 disabled_background: Some(palette::DISABLED_BG),
                 disabled_text: Some(palette::DISABLED_TEXT),
-                font_size: 14.0,
+                text: TextTier::Control,
                 gradient_strength: 0.0,
                 primary_surface: None,
                 secondary_surface: None,
@@ -240,7 +240,6 @@ impl EmberTheme {
                 cursor_color: Some(palette::ACCENT),
                 cursor_width: 2.0,
                 cursor_blink_ms: 530,
-                font_size: 14.0,
                 line_height_multiplier: None,
                 stepper_width: 32.0,
                 ..Default::default()
@@ -258,7 +257,6 @@ impl EmberTheme {
                 checked_background: Some(palette::ACCENT),
                 check_color: Some(Color::hex(0x1A1614)), // Dark checkmark
                 hover_background: Some(palette::HOVER_OVERLAY),
-                font_size: 14.0,
                 ..Default::default()
             },
 
@@ -319,7 +317,6 @@ impl EmberTheme {
             label: LabelTheme {
                 color: Some(palette::TEXT_PRIMARY),
                 secondary_color: Some(palette::TEXT_SECONDARY),
-                ..Default::default()
             },
 
             // ─── Panel ──────────────────────────────────────────────
@@ -387,9 +384,10 @@ impl EmberTheme {
                 separator_inset: 12.0,
                 separator_padding: 4.0,
 
-                section_font_size: 11.0,
                 section_color: Some(palette::TEXT_TERTIARY),
                 section_padding_top: 8.0,
+                item_text: TextTier::Control,
+                section_text: TextTier::Footnote,
 
                 checkmark_glyph: '\u{2713}',
             },
@@ -405,7 +403,7 @@ impl EmberTheme {
                 active_text: Some(palette::ACCENT),
                 hover_background: Some(palette::HOVER_OVERLAY),
                 title_padding_horizontal: 14.0,
-                title_font_size: 13.0,
+                title_text: TextTier::Callout,
                 gap: 0.0,
             },
 
@@ -448,7 +446,6 @@ impl EmberTheme {
                 hover_background: Some(palette::HOVER_OVERLAY),
                 border_bottom: Some((1.0, palette::DIVIDER)),
                 indicator_radius: 1.25,
-                font_size: 14.0,
                 ..Default::default()
             },
 
@@ -462,8 +459,8 @@ impl EmberTheme {
                 text_color: Some(palette::TEXT_PRIMARY),
                 shadow: 8.0,
                 shadow_color: Some(Color::srgba(0.05, 0.02, 0.0, 0.35)),
-                font_size: 14.0,
                 max_width: 360.0,
+                text: TextTier::Body,
                 dismiss_placement: super::ControlPlacement::Inline,
                 dismiss_inset: 8.0,
                 info_background: None,
@@ -481,7 +478,7 @@ impl EmberTheme {
                 knob_height: 18.0,
                 knob_inset: 2.0,
                 label_gap: 8.0,
-                font_size: 14.0,
+                text: TextTier::Control,
                 on_color: Some(palette::ACCENT),
                 off_color: Some(Color::hex(0xF0E0D0).with_alpha(0.08)),
                 knob_color: Some(palette::TEXT_PRIMARY),
@@ -504,7 +501,6 @@ impl EmberTheme {
                 border_width: 1.5,
                 label_gap: 8.0,
                 group_gap: 8.0,
-                font_size: 14.0,
                 unchecked_border: Some(palette::TEXT_TERTIARY),
                 checked_border: Some(palette::ACCENT),
                 dot_color: Some(palette::TEXT_PRIMARY),
@@ -544,7 +540,8 @@ impl EmberTheme {
             table: TableTheme {
                 header_background: Some(palette::SURFACE),
                 header_text_color: Some(palette::TEXT_SECONDARY),
-                header_font_size: 13.0,
+                header_text: TextTier::Callout,
+                cell_text: TextTier::Body,
                 header_height: 36.0,
                 row_height: 40.0,
                 cell_padding_h: 12.0,
@@ -768,6 +765,7 @@ impl Theme for EmberTheme {
         Density {
             scale: 1.0,
             min_target_size: 24.0,
+            text: TextDensity::Standard,
         }
     }
 
@@ -807,7 +805,7 @@ impl Theme for EmberTheme {
             body_weight: 500,
             heading_weight: 700,
             label_weight: 500,
-            line_height: 1.45,
+            ramp: TypeRamp::neutral(),
         }
     }
 

@@ -39,7 +39,7 @@ impl BreadcrumbThemeData {
         let bt = theme.breadcrumb();
 
         Self {
-            font_size: bt.font_size,
+            font_size: theme.text_style(bt.text).size,
             font_family: theme.font_family().to_string(),
             text_color: colors.primary,
             active_color: colors.text,

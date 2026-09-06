@@ -213,7 +213,7 @@ impl ButtonThemeColors {
             padding_h: button.padding_horizontal,
             padding_v: button.padding_vertical,
             border_width: button.border_width,
-            font_size: button.font_size,
+            font_size: theme.text_style(button.text).size,
             gradient_strength: button.gradient_strength,
             primary_surface: button.primary_surface.clone(),
             secondary_surface: button.secondary_surface.clone(),

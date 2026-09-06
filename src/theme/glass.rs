@@ -260,7 +260,6 @@ impl GlassTheme {
             label: LabelTheme {
                 color: Some(palette::TEXT_PRIMARY),
                 secondary_color: Some(palette::TEXT_SECONDARY),
-                ..Default::default()
             },
             // Cards: full Apple-style liquid glass. The PanelTheme.material
             // field hands the panel widget a complete Material — backdrop

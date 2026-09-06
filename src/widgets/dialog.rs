@@ -93,8 +93,8 @@ impl DialogThemeColors {
         Self {
             width: dialog.width,
             padding: dialog.padding,
-            title_font_size: dialog.title_font_size,
-            body_font_size: dialog.body_font_size,
+            title_font_size: theme.text_style(dialog.title_text).size,
+            body_font_size: theme.text_style(dialog.body_text).size,
             corner_radius: dialog.corner_radius,
             button_gap: dialog.button_gap,
             section_gap: dialog.section_gap,

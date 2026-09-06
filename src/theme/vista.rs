@@ -45,8 +45,9 @@ use super::{
     ButtonSurface, ButtonTheme, CheckboxTheme, ControlShape, FocusRingTheme, Gloss,
     IconButtonMetrics, InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme,
     PanelTheme, ProgressTheme, RadioTheme, ScrollViewTheme, SelectTheme, SliderTheme,
-    SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, Theme, ThemeAnimation, ThemeColors,
-    ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme,
+    SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, TextTier, Theme, ThemeAnimation,
+    ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme,
+    TypeRamp, TypeScale,
 };
 
 /// Vista theme color palette.
@@ -538,7 +539,6 @@ impl VistaTheme {
                 padding_horizontal: 16.0,
                 padding_vertical: 3.0,
                 corner_radius: 3.0,
-                font_size: 12.0,
                 border_width: 0.0, // the surface's rim shadow draws the edge
                 primary_text: Some(palette::TEXT_PRIMARY),
                 secondary_text: Some(palette::TEXT_PRIMARY),
@@ -557,7 +557,6 @@ impl VistaTheme {
                 padding_vertical: 3.0,
                 corner_radius: 3.0,
                 border_width: 0.0, // the field gloss's rim draws the edge
-                font_size: 12.0,
                 background: Some(Color::WHITE),
                 border_color: Some(Color::TRANSPARENT),
                 focus_border_color: Some(Color::TRANSPARENT),
@@ -573,7 +572,6 @@ impl VistaTheme {
                 size: 14.0,
                 corner_radius: 2.0,
                 border_width: 0.0, // the gloss's rim draws the edge
-                font_size: 12.0,
                 unchecked_background: Some(Color::WHITE),
                 unchecked_border: Some(Color::TRANSPARENT),
                 checked_background: Some(Color::hex(0xB4DFF8)),
@@ -624,13 +622,8 @@ impl VistaTheme {
                 show_tooltip: true,
             },
             label: LabelTheme {
-                font_size: 12.0,
-                heading_size: 21.0,
-                subheading_size: 16.0,
-                small_size: 11.0,
                 color: Some(palette::TEXT_PRIMARY),
                 secondary_color: Some(palette::TEXT_SECONDARY),
-                ..Default::default()
             },
             // Opaque, per [`VistaTheme::glass_material`]: Aero's group boxes
             // and cards were plain, and only the frame around them was glass.
@@ -700,7 +693,6 @@ impl VistaTheme {
                 height: 28.0,
                 padding_horizontal: 14.0,
                 gap: 2.0,
-                font_size: 12.0,
                 // The raised body carries the active state, so the strip that
                 // would otherwise mark it is switched off.
                 indicator_height: 0.0,
@@ -727,7 +719,6 @@ impl VistaTheme {
                 track_height: 16.0,
                 knob_width: 12.0,
                 knob_height: 12.0,
-                font_size: 12.0,
                 on_color: Some(accent),
                 off_color: Some(Color::hex(0xDDDDDD)),
                 knob_color: Some(Color::WHITE),
@@ -740,7 +731,6 @@ impl VistaTheme {
                 circle_size: 14.0,
                 dot_size: 6.0,
                 border_width: 0.0, // the gloss's rim draws the edge
-                font_size: 12.0,
                 unchecked_border: Some(Color::TRANSPARENT),
                 checked_border: Some(Color::TRANSPARENT),
                 dot_color: Some(Color::hex(0x1E5B8C)),
@@ -901,6 +891,14 @@ impl Theme for VistaTheme {
     /// Aero rounded by three pixels — never a capsule.
     fn control_shape(&self) -> ControlShape {
         ControlShape::Rounded { radius: 3.0 }
+    }
+
+    /// Segoe UI at 9pt: control text sits at 12px.
+    fn type_scale(&self) -> TypeScale {
+        TypeScale {
+            ramp: TypeRamp::neutral().with_size(TextTier::Control, 12.0),
+            ..TypeScale::default()
+        }
     }
 
     fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {

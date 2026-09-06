@@ -38,7 +38,7 @@ use lumina::{
 
 use lumina::Role;
 
-use crate::theme::{Theme, ThemeContext};
+use crate::theme::{TextTier, Theme, ThemeContext};
 
 // =============================================================================
 // sRGB helpers
@@ -408,7 +408,7 @@ impl ColorPickerThemeColors {
             text_secondary: colors.text_secondary,
             border: colors.border,
 
-            font_size: 12.0,
+            font_size: theme.text_style(TextTier::Caption).size,
             font_family: theme.font_family().to_string(),
             corner_radius: theme.radii().md,
             spacing: theme.spacing().md,

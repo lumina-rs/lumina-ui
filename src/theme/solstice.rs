@@ -39,9 +39,9 @@ use super::{
     IconButtonMetrics, InteractionFeedback, InteractionStates, LabelTheme, ListTheme, MenuBarTheme,
     MenuTheme, MotionProfile, PanelTheme, ProgressTheme, RadioTheme, ScrollOverscroll,
     ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel, ShadowPreset, SliderTheme,
-    SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme, TextFieldVariant, TextInputTheme, Theme,
-    ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbVisuals, ToastTheme, ToggleTheme,
-    TypeScale,
+    SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme, TextDensity, TextFieldVariant,
+    TextInputTheme, TextTier, Theme, ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing,
+    ThumbVisuals, ToastTheme, ToggleTheme, TypeRamp, TypeScale,
 };
 
 /// Solstice theme color palette.
@@ -216,7 +216,7 @@ impl SolsticeTheme {
                 ghost_border_color: None,
                 disabled_background: Some(palette::DISABLED_BG),
                 disabled_text: Some(palette::DISABLED_TEXT),
-                font_size: 13.0,
+                text: TextTier::Control,
                 gradient_strength: 0.0,
                 primary_surface: None,
                 secondary_surface: None,
@@ -241,7 +241,6 @@ impl SolsticeTheme {
                 cursor_color: Some(palette::ACCENT),
                 cursor_width: 1.5,
                 cursor_blink_ms: 530,
-                font_size: 13.0,
                 line_height_multiplier: None,
                 stepper_width: 28.0,
                 ..Default::default()
@@ -259,7 +258,6 @@ impl SolsticeTheme {
                 checked_background: Some(palette::ACCENT),
                 check_color: Some(Color::WHITE),
                 hover_background: Some(palette::HOVER_OVERLAY),
-                font_size: 13.0,
                 ..Default::default()
             },
 
@@ -318,13 +316,8 @@ impl SolsticeTheme {
             },
 
             label: LabelTheme {
-                font_size: 13.0,
-                heading_size: 24.0,
-                subheading_size: 18.0,
-                small_size: 11.0,
                 color: Some(palette::TEXT_PRIMARY),
                 secondary_color: Some(palette::TEXT_SECONDARY),
-                line_height: 1.4,
             },
 
             // ─── Panel ──────────────────────────────────────────────
@@ -392,9 +385,10 @@ impl SolsticeTheme {
                 separator_inset: 12.0,
                 separator_padding: 4.0,
 
-                section_font_size: 10.0,
                 section_color: Some(palette::TEXT_TERTIARY),
                 section_padding_top: 8.0,
+                item_text: TextTier::Control,
+                section_text: TextTier::Footnote,
 
                 checkmark_glyph: '\u{2713}',
             },
@@ -410,7 +404,7 @@ impl SolsticeTheme {
                 active_text: Some(palette::ACCENT),
                 hover_background: Some(palette::HOVER_OVERLAY),
                 title_padding_horizontal: 12.0,
-                title_font_size: 12.0,
+                title_text: TextTier::Callout,
                 gap: 0.0,
             },
 
@@ -453,7 +447,6 @@ impl SolsticeTheme {
                 hover_background: Some(palette::HOVER_OVERLAY),
                 border_bottom: Some((1.0, palette::DIVIDER)),
                 indicator_radius: 0.0, // Sharp indicator
-                font_size: 13.0,
                 ..Default::default()
             },
 
@@ -467,8 +460,8 @@ impl SolsticeTheme {
                 text_color: Some(palette::TEXT_PRIMARY),
                 shadow: 5.0,
                 shadow_color: Some(Color::srgba(0.0, 0.0, 0.08, 0.50)),
-                font_size: 13.0,
                 max_width: 360.0,
+                text: TextTier::Body,
                 dismiss_placement: super::ControlPlacement::Inline,
                 dismiss_inset: 8.0,
                 info_background: None,
@@ -488,7 +481,7 @@ impl SolsticeTheme {
                 knob_height: 16.0,
                 knob_inset: 2.0,
                 label_gap: 8.0,
-                font_size: 13.0,
+                text: TextTier::Control,
                 on_color: Some(palette::ACCENT),
                 off_color: Some(palette::BORDER),
                 knob_color: Some(palette::TEXT_PRIMARY),
@@ -513,7 +506,6 @@ impl SolsticeTheme {
                 border_width: 1.5,
                 label_gap: 8.0,
                 group_gap: 8.0,
-                font_size: 13.0,
                 unchecked_border: Some(palette::BORDER),
                 checked_border: Some(palette::ACCENT),
                 dot_color: Some(palette::TEXT_PRIMARY),
@@ -556,7 +548,8 @@ impl SolsticeTheme {
             table: TableTheme {
                 header_background: Some(palette::SURFACE),
                 header_text_color: Some(palette::TEXT_SECONDARY),
-                header_font_size: 12.0,
+                header_text: TextTier::Callout,
+                cell_text: TextTier::Body,
                 header_height: 32.0,
                 row_height: 36.0,
                 cell_padding_h: 12.0,
@@ -776,6 +769,7 @@ impl Theme for SolsticeTheme {
         Density {
             scale: 1.0,
             min_target_size: 24.0,
+            text: TextDensity::Standard,
         }
     }
 
@@ -809,13 +803,18 @@ impl Theme for SolsticeTheme {
         TextFieldVariant::Underlined
     }
 
-    /// Standard type scale — regular body, semibold headings.
+    /// Regular body, semibold headings, one size down from neutral: 13px
+    /// text in controls and copy, 12px chrome — compact precision.
     fn type_scale(&self) -> TypeScale {
         TypeScale {
             body_weight: 400,
             heading_weight: 600,
             label_weight: 500,
-            line_height: 1.4,
+            ramp: TypeRamp::neutral()
+                .with_size(TextTier::Body, 13.0)
+                .with_size(TextTier::Control, 13.0)
+                .with_size(TextTier::Callout, 12.0)
+                .with_size(TextTier::Footnote, 10.0),
         }
     }
 

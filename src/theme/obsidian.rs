@@ -232,7 +232,6 @@ impl ObsidianTheme {
             label: LabelTheme {
                 color: Some(palette::TEXT_PRIMARY),
                 secondary_color: Some(palette::TEXT_SECONDARY),
-                ..Default::default()
             },
             panel: PanelTheme {
                 background: Some(Color::srgba(0.0196, 0.0196, 0.0196, 0.85)),

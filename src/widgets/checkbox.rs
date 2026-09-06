@@ -92,7 +92,7 @@ impl CheckboxThemeColors {
             size: cb.size,
             border_width: cb.border_width,
             label_gap: cb.label_gap,
-            font_size: cb.font_size,
+            font_size: theme.text_style(cb.text).size,
             font_family: theme.font_family().to_string(),
 
             interaction_feedback: theme.interaction_feedback(),

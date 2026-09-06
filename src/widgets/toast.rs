@@ -118,7 +118,7 @@ impl ToastThemeColors {
             padding_horizontal: t.padding_horizontal,
             padding_vertical: t.padding_vertical,
             corner_radius: t.corner_radius,
-            font_size: t.font_size,
+            font_size: theme.text_style(t.text).size,
             font_family: theme.font_family().to_string(),
             max_width: t.max_width,
 

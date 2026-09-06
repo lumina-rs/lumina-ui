@@ -182,7 +182,7 @@ impl SelectTriggerColors {
             corner_radius: ti.corner_radius,
             border_width: ti.border_width,
             padding_horizontal: ti.padding_horizontal,
-            font_size: ti.font_size,
+            font_size: theme.text_style(ti.text).size,
             font_family: theme.font_family().to_string(),
 
             spring_response: motion.spring_response,

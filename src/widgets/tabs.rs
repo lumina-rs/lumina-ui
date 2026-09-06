@@ -93,7 +93,7 @@ impl TabsThemeColors {
             indicator_radius: t.indicator_radius,
             active_gloss: t.active_gloss.clone(),
             tab_corner_radii: t.tab_corner_radii,
-            font_size: t.font_size,
+            font_size: theme.text_style(t.text).size,
             font_family: theme.font_family().to_string(),
 
             interaction_feedback: theme.interaction_feedback(),

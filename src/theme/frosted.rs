@@ -230,7 +230,6 @@ impl FrostedTheme {
             label: LabelTheme {
                 color: Some(palette::TEXT_PRIMARY),
                 secondary_color: Some(palette::TEXT_SECONDARY),
-                ..Default::default()
             },
             panel: PanelTheme {
                 background: Some(Color::srgba(1.0, 1.0, 1.0, 0.72)),

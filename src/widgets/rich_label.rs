@@ -19,7 +19,7 @@
 
 use lumina::{AlignItems, Color, FontWeight, RichText, SpanStyle, Style, TextOverflow, View};
 
-use crate::theme::{Theme, ThemeContext};
+use crate::theme::{TextTier, Theme, ThemeContext};
 
 // =============================================================================
 // Theme data
@@ -35,11 +35,10 @@ struct RichLabelThemeData {
 
 impl RichLabelThemeData {
     fn from_theme(theme: &dyn Theme) -> Self {
-        theme.label().debug_validate();
         let label = theme.label();
         let colors = theme.colors();
         Self {
-            font_size: label.font_size,
+            font_size: theme.text_style(TextTier::Body).size,
             text_color: label.color.unwrap_or(colors.text),
             font_family: theme.font_family().to_string(),
         }

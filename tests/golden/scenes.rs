@@ -2162,7 +2162,7 @@ fn build_tooltip_content(theme: &dyn lumina_ui::theme::Theme, text: &str) -> Vie
     View::new()
         .style(style)
         .text(text)
-        .font_size(tt.font_size)
+        .font_size(theme.text_style(tt.text).size)
         .font_family(theme.font_family())
         .text_color(text_color)
 }
@@ -2203,7 +2203,7 @@ fn build_tooltip_callout(
     View::new()
         .style(style)
         .text(text)
-        .font_size(tt.font_size)
+        .font_size(theme.text_style(tt.text).size)
         .font_family(theme.font_family())
         .text_color(text_color)
 }

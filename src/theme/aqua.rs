@@ -33,9 +33,9 @@ use super::{
     ButtonSurface, ButtonTheme, CheckboxTheme, ControlShape, FocusRingTheme, HighlightAnchor,
     IconButtonMetrics, InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme,
     PanelTheme, ProgressTheme, RadioTheme, ScrollViewTheme, SelectTheme, SliderTheme,
-    SplitViewTheme, SurfaceHighlight, SurfaceLabel, TableTheme, TabsTheme, TextInputTheme, Theme,
-    ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
-    ToggleTheme,
+    SplitViewTheme, SurfaceHighlight, SurfaceLabel, TableTheme, TabsTheme, TextInputTheme,
+    TextTier, Theme, ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial,
+    ThumbVisuals, ToastTheme, ToggleTheme,
 };
 
 /// Aqua theme color palette.
@@ -399,7 +399,7 @@ impl AquaTheme {
             button: ButtonTheme {
                 // Capsule push buttons; the gel geometry above is scaled to
                 // this height.
-                font_size: 13.0,
+                text: TextTier::Callout,
                 height: 32.0,
                 padding_horizontal: 26.0, // the reference's generous 2em
                 padding_vertical: 4.0,
@@ -474,7 +474,6 @@ impl AquaTheme {
             label: LabelTheme {
                 color: Some(palette::TEXT_PRIMARY),
                 secondary_color: Some(palette::TEXT_SECONDARY),
-                ..Default::default()
             },
             panel: PanelTheme {
                 background: Some(Color::WHITE),

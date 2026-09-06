@@ -103,7 +103,7 @@ impl BadgeThemeData {
             height: bt.height,
             padding_h: bt.padding_horizontal,
             corner_radius: bt.corner_radius.unwrap_or(bt.height / 2.0),
-            font_size: bt.font_size,
+            font_size: theme.text_style(bt.text).size,
             font_family: theme.font_family().to_string(),
 
             default_bg,
@@ -136,7 +136,7 @@ impl BadgeThemeData {
             chip_height: bt.chip_height,
             chip_padding_h: bt.chip_padding_horizontal,
             chip_corner_radius: bt.chip_corner_radius.unwrap_or(bt.chip_height / 2.0),
-            chip_font_size: bt.chip_font_size,
+            chip_font_size: theme.text_style(bt.chip_text).size,
             chip_border_width: bt.chip_border_width,
             chip_bg: colors.surface,
             chip_text: colors.text,

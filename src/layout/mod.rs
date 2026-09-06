@@ -27,7 +27,7 @@ use lumina::{
     TextOverflow, TrackBound, View,
 };
 
-use crate::theme::ThemeContext;
+use crate::theme::{TextTier, ThemeContext};
 
 pub mod composition;
 pub use composition::{FormLayout, ListDetail, PageContainer, form, list_detail, page};
@@ -477,9 +477,11 @@ impl From<Divider> for View {
 /// ```
 pub struct Label {
     text: String,
-    font_size: f32,
+    /// `None` takes the theme's [`TextTier::Body`] size at build.
+    font_size: Option<f32>,
     color: Option<Color>,
-    line_height: Option<f32>,
+    line_height: Option<LineHeight>,
+    letter_spacing: Option<f32>,
     centered: bool,
     overflow: TextOverflow,
     font_family: Option<String>,
@@ -487,14 +489,27 @@ pub struct Label {
     scalable: bool,
 }
 
+/// Leading as a label stores it: a tier hands over a ratio so a later
+/// `.font_size()` keeps the tier's rhythm; an explicit `.line_height()` is
+/// absolute.
+#[derive(Debug, Clone, Copy)]
+enum LineHeight {
+    Px(f32),
+    Ratio(f32),
+}
+
 impl Label {
     /// Creates a new label with the given text.
+    ///
+    /// Without a tier or explicit size the label is body text: size, weight,
+    /// leading, and tracking come from the theme's [`TextTier::Body`].
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
-            font_size: 14.0,
+            font_size: None,
             color: None,
             line_height: None,
+            letter_spacing: None,
             centered: false,
             overflow: TextOverflow::Clip,
             font_family: None,
@@ -505,7 +520,7 @@ impl Label {
 
     /// Sets the font size.
     pub fn font_size(mut self, size: f32) -> Self {
-        self.font_size = size;
+        self.font_size = Some(size);
         self
     }
 
@@ -515,9 +530,31 @@ impl Label {
         self
     }
 
-    /// Sets the line height.
+    /// Sets the line height in logical pixels.
     pub fn line_height(mut self, height: f32) -> Self {
-        self.line_height = Some(height);
+        self.line_height = Some(LineHeight::Px(height));
+        self
+    }
+
+    /// Sets the letter spacing in logical pixels (negative tightens).
+    pub fn letter_spacing(mut self, spacing: f32) -> Self {
+        self.letter_spacing = Some(spacing);
+        self
+    }
+
+    /// Styles the label as a tier of the theme's type ramp: size, weight,
+    /// leading, and tracking together.
+    ///
+    /// Later `.font_size()`, `.weight()`, `.line_height()`, and
+    /// `.letter_spacing()` calls still win; a changed size keeps the tier's
+    /// leading ratio.
+    pub fn tier(mut self, tier: TextTier) -> Self {
+        let theme = ThemeContext::current_theme();
+        let style = theme.text_style(tier);
+        self.font_size = Some(style.size);
+        self.weight = Some(style.weight);
+        self.line_height = Some(LineHeight::Ratio(theme.type_scale().ramp[tier].line_height));
+        self.letter_spacing = Some(style.letter_spacing);
         self
     }
 
@@ -589,61 +626,61 @@ impl Label {
         self
     }
 
-    /// Page title style (22px, theme text color, heading weight).
+    /// Page title: the [`TextTier::Title`] tier in the theme's text color.
     pub fn title(self) -> Self {
-        let theme = ThemeContext::current_theme();
-        let ts = theme.type_scale();
-        self.font_size(22.0)
-            .color(theme.colors().text)
-            .weight(weight_from_u16(ts.heading_weight))
+        let color = ThemeContext::current_theme().colors().text;
+        self.tier(TextTier::Title).color(color)
     }
 
-    /// Section heading style (16px, theme text color, heading weight).
+    /// Section heading: the [`TextTier::Heading`] tier in the theme's text
+    /// color.
     pub fn heading(self) -> Self {
-        let theme = ThemeContext::current_theme();
-        let ts = theme.type_scale();
-        self.font_size(16.0)
-            .color(theme.colors().text)
-            .weight(weight_from_u16(ts.heading_weight))
+        let color = ThemeContext::current_theme().colors().text;
+        self.tier(TextTier::Heading).color(color)
     }
 
-    /// Subheading style (14px, theme text color, medium weight).
+    /// Emphasized body: the [`TextTier::Subheading`] tier in the theme's
+    /// text color.
     pub fn subheading(self) -> Self {
-        let theme = ThemeContext::current_theme();
-        let ts = theme.type_scale();
-        self.font_size(14.0)
-            .color(theme.colors().text)
-            .weight(weight_from_u16(ts.label_weight))
+        let color = ThemeContext::current_theme().colors().text;
+        self.tier(TextTier::Subheading).color(color)
     }
 
-    /// Body text style (14px, theme text color, body weight).
+    /// Reading text: the [`TextTier::Body`] tier in the theme's text color.
     pub fn body(self) -> Self {
-        let theme = ThemeContext::current_theme();
-        let ts = theme.type_scale();
-        self.font_size(14.0)
-            .color(theme.colors().text)
-            .weight(weight_from_u16(ts.body_weight))
+        let color = ThemeContext::current_theme().colors().text;
+        self.tier(TextTier::Body).color(color)
     }
 
-    /// Caption/description style (12px, theme secondary text color, body weight).
+    /// Secondary description: the [`TextTier::Caption`] tier in the theme's
+    /// secondary text color.
     pub fn caption(self) -> Self {
-        let theme = ThemeContext::current_theme();
-        let ts = theme.type_scale();
-        self.font_size(12.0)
-            .color(theme.colors().text_secondary)
-            .weight(weight_from_u16(ts.body_weight))
+        let color = ThemeContext::current_theme().colors().text_secondary;
+        self.tier(TextTier::Caption).color(color)
     }
 
     /// Builds the label as a View.
     pub fn build(self) -> View {
-        // Default line height to 1.2x font size for tight layout
-        let line_height = self.line_height.unwrap_or(self.font_size * 1.2);
+        let theme = ThemeContext::current_theme();
+        let body = theme.text_style(TextTier::Body);
+        let font_size = self.font_size.unwrap_or(body.size);
+        let line_height = match self.line_height {
+            Some(LineHeight::Px(px)) => px,
+            Some(LineHeight::Ratio(ratio)) => font_size * ratio,
+            None => font_size * theme.type_scale().ramp[TextTier::Body].line_height,
+        };
+        let letter_spacing = self.letter_spacing.unwrap_or(body.letter_spacing);
 
         let mut view = View::new()
             .text(&self.text)
-            .font_size(self.font_size)
+            .font_size(font_size)
             .line_height(line_height)
+            .text_weight(self.weight.unwrap_or(body.weight))
             .text_overflow(self.overflow);
+
+        if letter_spacing != 0.0 {
+            view = view.letter_spacing(letter_spacing);
+        }
 
         if let Some(family) = &self.font_family {
             view = view.font_family(family);
@@ -652,14 +689,7 @@ impl Label {
         // Default to the theme's primary text color so a plain label is
         // readable on the current theme. Without this the renderer falls back
         // to black (view_tree_text.rs), which is invisible on dark themes.
-        let color = self
-            .color
-            .unwrap_or_else(|| ThemeContext::current_theme().colors().text);
-        view = view.text_color(color);
-
-        if let Some(weight) = self.weight {
-            view = view.text_weight(weight);
-        }
+        view = view.text_color(self.color.unwrap_or(theme.colors().text));
 
         if self.centered {
             view = view.text_centered();
@@ -670,20 +700,6 @@ impl Label {
         }
 
         view
-    }
-}
-
-/// Converts a numeric font weight (100–900) to a [`FontWeight`] variant.
-fn weight_from_u16(w: u16) -> FontWeight {
-    match w {
-        0..=150 => FontWeight::Thin,
-        151..=250 => FontWeight::ExtraLight,
-        251..=350 => FontWeight::Light,
-        351..=450 => FontWeight::Normal,
-        451..=550 => FontWeight::Medium,
-        551..=650 => FontWeight::SemiBold,
-        651..=750 => FontWeight::Bold,
-        _ => FontWeight::Bold,
     }
 }
 
@@ -1166,5 +1182,68 @@ mod tests {
     fn label_without_font_family() {
         let view = label("text").build();
         let _ = view.id();
+    }
+
+    fn text_of(view: &View) -> &lumina::TextContent {
+        view.text_content().expect("label has text")
+    }
+
+    #[test]
+    fn label_presets_take_their_tier_from_the_theme() {
+        let theme = ThemeContext::current_theme();
+        let cases = [
+            (label("t").title(), TextTier::Title),
+            (label("h").heading(), TextTier::Heading),
+            (label("s").subheading(), TextTier::Subheading),
+            (label("b").body(), TextTier::Body),
+            (label("c").caption(), TextTier::Caption),
+        ];
+        for (label, tier) in cases {
+            let style = theme.text_style(tier);
+            let tc = text_of(&label.build()).clone();
+            assert_eq!(tc.font_size, style.size, "{tier:?} size");
+            assert_eq!(tc.line_height, style.line_height, "{tier:?} leading");
+            assert_eq!(tc.weight, Some(style.weight), "{tier:?} weight");
+        }
+    }
+
+    #[test]
+    fn bare_label_is_body_text() {
+        let body = ThemeContext::current_theme().text_style(TextTier::Body);
+        let view = label("plain").build();
+        let tc = text_of(&view);
+        assert_eq!(tc.font_size, body.size);
+        assert_eq!(tc.line_height, body.line_height);
+        assert_eq!(tc.weight, Some(body.weight));
+    }
+
+    #[test]
+    fn font_size_after_a_tier_keeps_the_tier_leading_ratio() {
+        let theme = ThemeContext::current_theme();
+        let ratio = theme.type_scale().ramp[TextTier::Title].line_height;
+        let view = label("big").title().font_size(40.0).build();
+        let tc = text_of(&view);
+        assert_eq!(tc.font_size, 40.0);
+        assert!((tc.line_height - 40.0 * ratio).abs() < 1e-4);
+    }
+
+    #[test]
+    fn explicit_line_height_wins_over_the_tier() {
+        let view = label("tight").body().line_height(15.0).build();
+        assert_eq!(text_of(&view).line_height, 15.0);
+
+        let view = label("tight").line_height(15.0).font_size(30.0).build();
+        assert_eq!(text_of(&view).line_height, 15.0);
+    }
+
+    #[test]
+    fn caption_uses_secondary_text_color() {
+        let theme = ThemeContext::current_theme();
+        let colors = theme.colors();
+        assert_eq!(
+            text_of(&label("c").caption().build()).color,
+            Some(colors.text_secondary)
+        );
+        assert_eq!(text_of(&label("b").body().build()).color, Some(colors.text));
     }
 }

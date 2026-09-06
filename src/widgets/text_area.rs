@@ -92,10 +92,8 @@ impl TextAreaThemeData {
             cursor_width: ti.cursor_width,
             cursor_blink_ms: ti.cursor_blink_ms,
             selection_color: ti.selection_color.unwrap_or(colors.selection),
-            font_size: ti.font_size,
-            line_height: ti.font_size
-                * ti.line_height_multiplier
-                    .unwrap_or(theme.type_scale().line_height),
+            font_size: theme.text_style(ti.text).size,
+            line_height: theme.text_style(ti.text).size * ti.line_height_multiplier.unwrap_or(1.4),
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
             font_family: theme.font_family().to_string(),

@@ -90,7 +90,7 @@ impl RadioThemeColors {
             border_width: radio.border_width,
             label_gap: radio.label_gap,
             group_gap: radio.group_gap,
-            font_size: radio.font_size,
+            font_size: theme.text_style(radio.text).size,
             font_family: theme.font_family().to_string(),
             corner_radius: radio.corner_radius,
             dot_corner_radius: radio.dot_corner_radius,

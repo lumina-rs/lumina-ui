@@ -49,7 +49,7 @@ impl StatusBarThemeData {
             border_width: sb.border_width,
             height: sb.height,
             padding_horizontal: sb.padding_horizontal,
-            font_size: sb.font_size,
+            font_size: theme.text_style(sb.text).size,
             font_family: theme.font_family().to_string(),
             item_gap: sb.item_gap,
         }

@@ -55,7 +55,7 @@ use lumina::{
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
-use crate::theme::{ScrollOverscroll, Theme, ThemeContext};
+use crate::theme::{ScrollOverscroll, TextTier, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::list::{
     ScrollController, ScrollState, ScrollbarConfig, ScrollbarState, scrollbar_view,
@@ -144,7 +144,7 @@ impl TreeThemeColors {
             item_height: list.item_height,
             item_padding: list.item_padding,
             indent_width: 20.0,
-            font_size: 14.0,
+            font_size: theme.text_style(TextTier::Body).size,
             item_radius: list.item_radius,
             highlight_inset: list.highlight_inset,
 

@@ -764,13 +764,13 @@ impl MenuThemeColors {
             separator_inset: menu.separator_inset,
             separator_padding: menu.separator_padding,
 
-            section_font_size: menu.section_font_size,
+            section_font_size: theme.text_style(menu.section_text).size,
             section_color: menu.section_color.unwrap_or(colors.text_secondary),
             section_padding_top: menu.section_padding_top,
 
             checkmark_glyph: menu.checkmark_glyph,
 
-            font_size: theme.font_size(),
+            font_size: theme.text_style(menu.item_text).size,
             font_family: theme.font_family().to_string(),
         }
     }
@@ -1712,7 +1712,7 @@ impl MenuBarThemeColors {
             border_width: bar.border_width,
             border_color: bar.border_color.unwrap_or(colors.border),
             title_padding: bar.title_padding_horizontal,
-            title_font_size: bar.title_font_size,
+            title_font_size: theme.text_style(bar.title_text).size,
             title_color: bar.title_color.unwrap_or(colors.text),
             _active_background: bar.active_background.unwrap_or(colors.primary),
             _active_text: bar.active_text.unwrap_or(Color::WHITE),
