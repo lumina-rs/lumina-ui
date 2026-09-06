@@ -54,9 +54,7 @@ pub trait Theme {
 
     // Convenience (with defaults)
     fn font_family(&self) -> &str;
-    fn font_size(&self) -> f32;          // 14.0
-    fn heading_size(&self) -> f32;       // 20.0
-    fn small_size(&self) -> f32;         // 12.0
+    fn text_style(&self, tier: TextTier) -> TextStyle;  // type_scale().resolve(tier, &density())
     fn button_height(&self) -> f32;      // button().height
     fn input_height(&self) -> f32;       // text_input().height
     fn focus_ring_width(&self) -> f32;   // focus_ring().width
@@ -245,7 +243,7 @@ All three themes share these structural metrics. Only colors differ per theme.
 | `padding_vertical` | 8.0 | |
 | `corner_radius` | 8.0 | |
 | `border_width` | 1.0 | |
-| `font_size` | 14.0 | |
+| `text` | `TextTier::Control` | Ramp tier for the label |
 | `gradient_strength` | 0.0 | KDE Breeze style ~0.03 for gradient |
 
 Color fields (`Option<Color>`, `None` = auto-derive from `ThemeColors`):
@@ -286,7 +284,8 @@ render the flat path.
 | `border_width` | 1.0 | |
 | `cursor_width` | 2.0 | |
 | `cursor_blink_ms` | 530 | macOS default |
-| `font_size` | 14.0 | |
+| `text` | `TextTier::Control` | Ramp tier for the field text |
+| `line_height_multiplier` | `None` | Multi-line leading; `None` = the `Body` tier's ratio |
 
 Color fields: `background`, `border_color`, `focus_border_color`, `text_color`,
 `placeholder_color`, `selection_color`, `cursor_color`
@@ -299,7 +298,7 @@ Color fields: `background`, `border_color`, `focus_border_color`, `text_color`,
 | `corner_radius` | 4.0 |
 | `border_width` | 2.0 |
 | `label_gap` | 8.0 |
-| `font_size` | 14.0 |
+| `text` | `TextTier::Control` |
 
 Color fields: `unchecked_background`, `unchecked_border`, `checked_background`,
 `check_color`, `hover_background`
@@ -324,13 +323,13 @@ thumb: InteractionStates {
 
 ### LabelTheme
 
+Sizes come from the type ramp (see [Type Ramp](#type-ramp)); the struct
+carries only colors a theme may pin instead of deriving from `ThemeColors`.
+
 | Field | Default |
 |-------|---------|
-| `font_size` | 14.0 |
-| `heading_size` | 28.0 |
-| `subheading_size` | 20.0 |
-| `small_size` | 12.0 |
-| `line_height` | 1.4 |
+| `color` | `None` (→ `text`) |
+| `secondary_color` | `None` (→ `text_secondary`) |
 
 ### PanelTheme
 
@@ -368,7 +367,8 @@ thumb: InteractionStates {
 | `separator_height` | 1.0 | |
 | `separator_inset` | 12.0 | |
 | `separator_padding` | 4.0 | |
-| `section_font_size` | 11.0 | |
+| `item_text` | `TextTier::Control` | Item labels; shortcuts one px smaller |
+| `section_text` | `TextTier::Footnote` | Section headers |
 | `checkmark_glyph` | `✓` | |
 
 ### MenuBarTheme
@@ -378,7 +378,7 @@ thumb: InteractionStates {
 | `height` | 24.0 |
 | `border_width` | 0.5 |
 | `title_padding_horizontal` | 12.0 |
-| `title_font_size` | 13.0 |
+| `title_text` | `TextTier::Callout` |
 | `gap` | 0.0 |
 
 ### SelectTheme
@@ -400,7 +400,7 @@ thumb: InteractionStates {
 | `indicator_height` | 2.0 |
 | `indicator_radius` | 1.0 |
 | `border_width` | 1.0 |
-| `font_size` | 14.0 |
+| `text` | `TextTier::Control` |
 
 ### ToastTheme
 
@@ -411,7 +411,7 @@ thumb: InteractionStates {
 | `padding_vertical` | 12.0 | |
 | `corner_radius` | 12.0 | |
 | `shadow` | 12.0 | |
-| `font_size` | 14.0 | |
+| `text` | `TextTier::Body` | |
 | `max_width` | 360.0 | |
 | `dismiss_placement` | `Inline` | |
 
@@ -461,17 +461,87 @@ All have defaults on the `Theme` trait — override per-theme for platform perso
 | Abstraction | Type | Default | Purpose |
 |------------|------|---------|---------|
 | `InteractionFeedback` | Enum: Tint/Scale/Ripple/Reveal/None | Tint | Hover/press visual style |
-| `Density` | Struct: scale + min_target_size | 1.0 / 24px | Spacing multiplier |
+| `Density` | Struct: scale + min_target_size + text | 1.0 / 24px / Standard | Spacing multiplier and text density step |
 | `ControlShape` | Enum: Rounded/Pill/Sharp/Squircle | Rounded(8.0) | Shape language |
 | `ElevationStyle` | Enum: Shadow/Tonal/Blur/Flat | Shadow | Depth expression |
 | `ScrollOverscroll` | Enum: Bounce/Glow/Clamp | Bounce | Edge behavior |
 | `ButtonOrder` | Enum: ConfirmTrailing/ConfirmLeading/Stacked | ConfirmTrailing | Dialog buttons |
 | `SeparatorStyle` | Enum: FullWidth/Inset/None | FullWidth | List dividers |
 | `TextFieldVariant` | Enum: Outlined/Underlined/Filled | Outlined | Input structure |
-| `TypeScale` | Struct: body/heading/label weights + line_height | 400/600/500/1.4 | Font conventions |
+| `TypeScale` | Struct: body/heading/label weights + `TypeRamp` | 400/600/500 / neutral ramp | Weights and the type ramp (below) |
 | `MotionProfile` | Struct: spring_response/damping/continuous/interruptible | 0.3/1.0/false/true | Animation personality |
 
 ---
+
+## Type Ramp
+
+`TypeScale::ramp` is a `TypeRamp`: one `TextTierStyle` per `TextTier`, indexed
+by tier. A tier is a role, not a size — widgets and `Label` presets ask for a
+tier and receive a `TextStyle` (size, `FontWeight`, line height in px, letter
+spacing) resolved against the theme's weights and `Density`.
+
+```rust
+pub enum TextTier { Display, Title, Subtitle, Heading, Subheading, Body, Control, Callout, Caption, Footnote }
+
+pub struct TextTierStyle {
+    pub size: f32,               // logical px at standard text density
+    pub weight: TextWeightRole,  // Body | Heading | Label → the TypeScale weight
+    pub line_height: f32,        // multiplier
+    pub letter_spacing: f32,     // px
+    pub density_step: f32,       // px moved per TextDensity step; 0 pins the tier
+}
+
+pub struct TextStyle { pub size: f32, pub weight: FontWeight, pub line_height: f32 /* px */, pub letter_spacing: f32 }
+
+theme.text_style(TextTier::Control)            // resolved for this theme
+View::new().text("Save").typography(style)     // StyledText applies it whole
+label("Title").tier(TextTier::Title)           // Label; presets are one-liners over this
+```
+
+### Neutral ramp
+
+The ramp shared by Default, Frosted, Obsidian, Glass, and High Contrast.
+
+| Tier | Size | Weight role | Line height | Tracking | Density step | Used by |
+|------|-----:|-------------|------------:|---------:|-------------:|---------|
+| `Display` | 28 | Heading | 1.15 | −0.5 | 0 | hero numbers, splash |
+| `Title` | 22 | Heading | 1.2 | −0.25 | 0 | `Label::title` |
+| `Subtitle` | 18 | Heading | 1.25 | 0 | 0 | dialog titles, shortcut overlay title |
+| `Heading` | 16 | Heading | 1.25 | 0 | 1 | `Label::heading`, `section()` |
+| `Subheading` | 14 | Label | 1.4 | 0 | 1 | `Label::subheading` |
+| `Body` | 14 | Body | 1.4 | 0 | 1 | `Label::body`, bare `label()`, toast, dialog body, table cells, rich label, tree rows |
+| `Control` | 14 | Body | 1.2 | 0 | 1 | button, text input, number input, select, checkbox, toggle, radio, tabs, menu items |
+| `Callout` | 13 | Body | 1.3 | 0 | 1 | toolbar, breadcrumb, table header, chip, menu-bar title |
+| `Caption` | 12 | Body | 1.35 | 0 | 1 | `Label::caption`, tooltip, status bar, shortcut label, field error, color picker |
+| `Footnote` | 11 | Label | 1.3 | +0.3 | 0 | badge, menu section header |
+
+### Density
+
+`Density.text` is a `TextDensity` (`Compact` / `Standard` / `Comfortable`).
+Resolution is `size + density_step × (−1 | 0 | +1)`; line height follows
+because it is a ratio. Compact takes body and control 14 → 13 while display,
+title, subtitle, and footnote hold. Spacing (`Density.scale`) and text density
+are independent axes.
+
+### Per-theme ramps
+
+| Theme | Ramp |
+|-------|------|
+| Aqua | Lucida Grande 13pt: display 26, subtitle 17, heading 15, subheading/body/control 13, callout 12, caption 11, footnote 10 |
+| Vista | Segoe UI 9pt: display 24, title 20, subtitle 16, heading 14, subheading/body/control 12, callout/caption 11, footnote 10 |
+| Solstice | Neutral sizes one step down in the reading band (subheading/body/control 13, callout 12, footnote 10); display tracked −1.0, title −0.5 |
+| Ember | Neutral sizes; body and subheading leading 1.45; display tracked −0.75; weights 500 / 700 / 500 |
+
+A theme overrides one tier without restating the others:
+
+```rust
+fn type_scale(&self) -> TypeScale {
+    TypeScale {
+        ramp: TypeRamp::neutral().with_size(TextTier::Control, 12.0),
+        ..TypeScale::default()
+    }
+}
+```
 
 ## InteractionStates and ThumbVisuals
 

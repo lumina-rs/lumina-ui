@@ -134,6 +134,29 @@ The theme's `motion_profile()` defines how things should move. A springy, interr
 - **Layout transitions can be slower.** A panel sliding open or a tab indicator moving can use `normal` or `slow`.
 - **Don't animate everything.** If a value changes and the user didn't cause it, it usually shouldn't animate. Gratuitous animation is distracting.
 
+### 8. Typography Is a Ramp, Not a Size
+
+The theme's `type_scale()` carries a ramp of ten role tiers. Each tier is a unit of size, weight, leading, and tracking, and each theme shapes its own: Aqua reads at 13px, Vista at 12px, the neutral themes at 14px. Ask for the role and let the theme decide the metrics.
+
+| Tier | Use it for | Not for |
+|------|-----------|---------|
+| `display` | One hero number or headline per screen | Anything that repeats |
+| `title` | The page title | Card titles (use `heading`) |
+| `subtitle` | Dialog and sheet titles, the lead of a card | Section headings in running copy |
+| `heading` | Section headings, `section()` | Body emphasis |
+| `subheading` | Emphasized body: row titles, group labels, the name above a description | A smaller heading |
+| `body` | Reading text; what a bare `label()` is | Text inside a control |
+| `control` | Text inside buttons, fields, tabs, menu items | Copy next to a control |
+| `callout` | Chrome one step under body: toolbars, table headers, chips, breadcrumbs | Descriptions (use `caption`) |
+| `caption` | Secondary description, tooltips, status text, field errors | Anything the user must read to proceed |
+| `footnote` | Badges and menu section headers; the legibility floor | Sentences |
+
+- **Use the presets.** `label(..).title()`, `.heading()`, `.subheading()`, `.body()`, `.caption()` are the tiers a page is written in, with the theme's text colors attached. For any other tier, `label(..).tier(TextTier::Callout)`. In a widget, `theme.text_style(tier)` then `.typography(style)` on the view.
+- **No `font_size` literals in widgets.** A literal is a size with no leading, no weight, and no theme. If a widget needs a size the ramp lacks, that is a tier decision, not a literal.
+- **Change the size, keep the rhythm.** `.font_size()` after a preset rescales the tier's leading with it; `.line_height()` is the only way to set absolute leading, and you rarely want to.
+- **Density steps, it does not scale.** `Density.text = Compact` moves heading through caption down one pixel and leaves display, title, subtitle, and footnote alone. Use it for tool palettes and dense tables; do not shrink text by hand.
+- **Weight comes from the role.** Headings use the theme's `heading_weight`, subheading and footnote use `label_weight`, everything else `body_weight`. Ember makes body medium and headings bold; a widget that sets its own weight fights that.
+
 ---
 
 ## Using the Theme System Correctly

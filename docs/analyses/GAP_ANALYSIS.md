@@ -54,25 +54,20 @@ implementation (SidebarLayout's `open` polarity, ListDetail's back-dispatcher
 approach in place of an ambient nav stack that does not exist) are recorded in
 the retired plan.
 
-## Gap 2: Typography Scale — **Partial**
+## Gap 2: Typography Scale — **Resolved**
 
-Themes carry a `TypeScale`, but today it encodes **weights** only
-(`heading_weight`, `label_weight`, `body_weight`) — the `Label` size presets
-(`title` 22, `heading` 16, `body` 14, `caption` 12) are hardcoded in
-`layout/mod.rs`, not pulled from a per-theme size ramp. So the named tiers exist
-and read from the theme's weights, but their sizes and line-heights are fixed and
-do not scale with density. The remaining work is a real size+leading ramp on
-`TypeScale` that each theme can shape and `Label` reads from — the next
-deliberate pass.
-
-**What's needed** (in lumina-ui):
-
-- **Semantic type scale** with 8-10 named sizes, each carrying size + weight + line-height + letter-spacing. Not just "14px" but "14px / 400 weight / 1.5 line-height" as a unit.
-- **Theme integration** so each theme can define its own ramp (a humanist theme might have larger body text and tighter heading spacing than a geometric theme).
-- **Label integration** so `Label::new("Section").title()` pulls from the ramp rather than a single hardcoded size.
-- **Density scaling** so the type ramp respects `theme.density()` — compact density might reduce body from 14 to 13, not uniformly scale everything.
-
-**Where it lives**: lumina-ui's theme system (`TypeScale` expansion) and `Label` widget.
+`TypeScale` carries a `TypeRamp`: ten role tiers (`TextTier::Display` …
+`Footnote`), each a `TextTierStyle` of size, weight role, line-height ratio,
+tracking, and density step. `Theme::text_style(tier)` resolves a tier against
+the theme's weights and `Density.text` into a `TextStyle`; widgets apply it
+whole through `StyledText::typography`, and `Label` presets are one-liners over
+`Label::tier`. Every widget theme names its tier (`ButtonTheme.text`,
+`DialogTheme.title_text`, …) instead of a size literal, so Aqua and Vista
+express their platform metrics as one ramp override each. Density steps each
+tier by its own pixel amount and pins the largest and smallest, rather than
+scaling uniformly. Design of record: `docs/completed/TYPOGRAPHY_RAMP_PLAN.md`;
+goldens `typography_ramp`, `typography_ramp_compact`, and one per platform
+theme; the Typography section of `widgets_demo`.
 
 ## Gap 3: Motion Choreography — **Resolved**
 
@@ -172,12 +167,11 @@ Status legend: ✅ resolved · ◐ partial · ☐ not started.
 | **Responsive Layout** (`viewport`, `width_class`, `adaptive`) | ✅ | High for cross-platform | — |
 | **Elevation System** (`ShadowLevel` + `shadow_preset`) | ✅ | Medium — depth consistency | — |
 | **Content Patterns** (`empty_state`, `skeleton`, `error_state`) | ✅ | Medium — raises the quality floor | — |
-| **Typography Scale** (`TypeScale`) | ◐ | High — foundational for hierarchy | Size + line-height ramp per theme; `Label` sizes still hardcoded |
+| **Typography Scale** (`TypeScale`, `TextTier`) | ✅ | High — foundational for hierarchy | — |
 | **Motion Choreography** (`animate_children`, `ScreenTransition`, `SharedTransition`) | ✅ | Medium — polish tier | — |
-| **Example Applications** | ☐ | High — references teach more than docs | A complete app end-to-end; wants Typography finished first |
+| **Example Applications** | ☐ | High — references teach more than docs | A complete app end-to-end |
 
-**Next:** a deliberate Typography ramp pass (Gap 2), then a real end-to-end
-example application (Gap 7).
+**Next:** a real end-to-end example application (Gap 7).
 
 ## What Belongs Where
 

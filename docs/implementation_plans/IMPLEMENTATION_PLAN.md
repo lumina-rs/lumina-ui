@@ -668,6 +668,20 @@ lumina-ui integration (`src/shared_transition.rs`):
 - [x] `StandardResolver` updated with delay group state tracking and interactive grace period
 - [ ] Arrow/pointer on tooltip pointing to anchor (deferred — requires triangle shape rendering or SVG arrow asset)
 
+### Phase 5.7: Typography Ramp ✅
+**Goal**: A per-theme type ramp so picking a theme sets typography along with color, shape, depth, and motion. Design of record: `docs/completed/TYPOGRAPHY_RAMP_PLAN.md`.
+**Status**: Complete
+
+- [x] **`TextTier`** — ten role tiers: display, title, subtitle, heading, subheading, body, control, callout, caption, footnote
+- [x] **`TypeRamp` on `TypeScale`** — a `TextTierStyle` (size, weight role, line-height ratio, tracking, density step) per tier; `with` / `with_size` for one-tier overrides
+- [x] **`Theme::text_style(tier)`** → `TextStyle`; `StyledText::typography` applies it to a `View`
+- [x] **`Density.text: TextDensity`** — compact / standard / comfortable, stepped per tier; display, title, subtitle, footnote pinned
+- [x] **Widget themes reference tiers** — `font_size` literals replaced by `TextTier` fields across 13 structs; `Theme::font_size/heading_size/small_size` and `LabelTheme` sizes removed
+- [x] **`Label::tier`** — presets are tiers; bare `label()` is body text; `.font_size()` after a preset keeps the tier's leading ratio
+- [x] **Per-theme ramps** — Aqua (13px), Vista (12px), Solstice (13px, tight tracking), Ember (looser leading)
+- [x] **Goldens** — `typography_ramp`, `typography_ramp_compact`, `typography_{aqua,vista,ember,solstice}`; suite re-curated for the shaped leading
+- [x] **Demo** — Typography section in `widgets_demo`
+
 ## Lumina Compositor Feature Status
 
 ### Recent Infrastructure Additions
