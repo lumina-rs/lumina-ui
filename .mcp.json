@@ -1,8 +1,21 @@
 {
   "mcpServers": {
     "lumina": {
-      "command": "/Users/you/Dev/lumina-devtools/target/release/lumina-mcp",
-      "args": []
+      "command": "cargo",
+      "args": [
+        "run",
+        "--quiet",
+        "--release",
+        "--manifest-path",
+        "${HOME}/Dev/lumina-devtools/Cargo.toml",
+        "--features",
+        "mcp",
+        "--bin",
+        "lumina-mcp"
+      ],
+      "env": {
+        "LUMINA_PROJECT_DIR": "${HOME}/Dev/lumina-ui"
+      }
     }
   }
 }
