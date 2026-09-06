@@ -2747,7 +2747,8 @@ mod toast_host_motion {
             let golden = GoldenTest::new(super::golden::golden_dir())
                 .with_tolerance(2)
                 .with_max_diff_fraction(max_diff_percent / 100.0)
-                .with_create_if_missing(super::golden::should_update_golden());
+                .with_create_if_missing(super::golden::should_update_golden())
+                .with_adapter(context.adapter_info());
 
             let host = ToastHost::new();
             lumina_ui::reset_build_ids();

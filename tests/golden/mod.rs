@@ -146,7 +146,8 @@ impl WidgetTestHarness {
         let golden = GoldenTest::new(golden_dir)
             .with_tolerance(2)
             .with_max_diff_fraction(max_diff_percent / 100.0)
-            .with_create_if_missing(create_if_missing);
+            .with_create_if_missing(create_if_missing)
+            .with_adapter(context.adapter_info());
 
         Ok(Self {
             context,
