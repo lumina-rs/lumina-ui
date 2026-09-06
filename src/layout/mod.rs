@@ -27,7 +27,7 @@ use lumina::{
     TextOverflow, TrackBound, View,
 };
 
-use crate::theme::{TextTier, ThemeContext};
+use crate::theme::{StyledText, TextStyle, TextTier, ThemeContext};
 
 pub mod composition;
 pub use composition::{FormLayout, ListDetail, PageContainer, form, list_detail, page};
@@ -703,6 +703,20 @@ impl Label {
     }
 }
 
+impl StyledText for Label {
+    /// Applies a resolved style: size, weight, absolute leading, tracking.
+    ///
+    /// Prefer [`Label::tier`] when the ambient theme is the right one; this
+    /// is for a style resolved against an explicit theme.
+    fn typography(mut self, style: TextStyle) -> Self {
+        self.font_size = Some(style.size);
+        self.weight = Some(style.weight);
+        self.line_height = Some(LineHeight::Px(style.line_height));
+        self.letter_spacing = Some(style.letter_spacing);
+        self
+    }
+}
+
 impl From<Label> for View {
     fn from(label: Label) -> Self {
         label.build()
@@ -1245,5 +1259,25 @@ mod tests {
             Some(colors.text_secondary)
         );
         assert_eq!(text_of(&label("b").body().build()).color, Some(colors.text));
+    }
+
+    #[test]
+    fn typography_applies_a_resolved_style_whole() {
+        let style = TextStyle {
+            size: 17.0,
+            weight: FontWeight::Bold,
+            line_height: 23.0,
+            letter_spacing: -0.4,
+        };
+        let view = label("styled").typography(style).build();
+        let tc = text_of(&view);
+        assert_eq!(tc.font_size, 17.0);
+        assert_eq!(tc.weight, Some(FontWeight::Bold));
+        assert_eq!(tc.line_height, 23.0);
+        assert_eq!(tc.letter_spacing, -0.4);
+
+        // A later explicit size does not rescale absolute leading.
+        let view = label("styled").typography(style).font_size(34.0).build();
+        assert_eq!(text_of(&view).line_height, 23.0);
     }
 }
