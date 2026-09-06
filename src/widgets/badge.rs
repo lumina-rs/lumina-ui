@@ -19,7 +19,7 @@ use lumina::{AlignItems, Color, CursorStyle, FontWeight, Style, View};
 
 use lumina::Role;
 
-use crate::theme::{Theme, ThemeContext};
+use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
 
 // =============================================================================
 // Badge Variant
@@ -50,7 +50,7 @@ struct BadgeThemeData {
     height: f32,
     padding_h: f32,
     corner_radius: f32,
-    font_size: f32,
+    font: TextStyle,
     font_family: String,
 
     default_bg: Color,
@@ -67,7 +67,7 @@ struct BadgeThemeData {
     chip_height: f32,
     chip_padding_h: f32,
     chip_corner_radius: f32,
-    chip_font_size: f32,
+    chip_font: TextStyle,
     chip_border_width: f32,
     chip_bg: Color,
     chip_text: Color,
@@ -103,7 +103,7 @@ impl BadgeThemeData {
             height: bt.height,
             padding_h: bt.padding_horizontal,
             corner_radius: bt.corner_radius.unwrap_or(bt.height / 2.0),
-            font_size: theme.text_style(bt.text).size,
+            font: theme.text_style(bt.text),
             font_family: theme.font_family().to_string(),
 
             default_bg,
@@ -136,7 +136,7 @@ impl BadgeThemeData {
             chip_height: bt.chip_height,
             chip_padding_h: bt.chip_padding_horizontal,
             chip_corner_radius: bt.chip_corner_radius.unwrap_or(bt.chip_height / 2.0),
-            chip_font_size: theme.text_style(bt.chip_text).size,
+            chip_font: theme.text_style(bt.chip_text),
             chip_border_width: bt.chip_border_width,
             chip_bg: colors.surface,
             chip_text: colors.text,
@@ -230,11 +230,13 @@ impl Badge {
             .corner_radius(tc.corner_radius)
             .center();
 
-        let font_size = self.font_size_override.unwrap_or(tc.font_size);
+        let font = self
+            .font_size_override
+            .map_or(tc.font, |size| tc.font.with_size(size));
         let mut view = View::new()
             .style(style)
             .text(&self.text)
-            .font_size(font_size)
+            .typography(font)
             .font_family(&tc.font_family)
             .text_color(text_color);
 
@@ -353,10 +355,12 @@ impl Chip {
             .corner_radius(tc.chip_corner_radius)
             .cursor(CursorStyle::Pointer);
 
-        let chip_font_size = self.font_size_override.unwrap_or(tc.chip_font_size);
+        let font = self
+            .font_size_override
+            .map_or(tc.chip_font, |size| tc.chip_font.with_size(size));
         let mut label_view = View::new()
             .text(&self.label)
-            .font_size(chip_font_size)
+            .typography(font)
             .font_family(&tc.font_family)
             .text_color(text_color)
             .style(Style::new().pointer_events(false));
@@ -369,7 +373,7 @@ impl Chip {
             children.push(
                 View::new()
                     .text("\u{00D7}") // ×
-                    .font_size(tc.chip_font_size + 2.0)
+                    .font_size(font.size + 2.0)
                     .text_color(text_color.with_alpha(0.6))
                     .style(Style::new().cursor(CursorStyle::Pointer))
                     .on_click(move || {

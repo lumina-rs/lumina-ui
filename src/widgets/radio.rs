@@ -24,7 +24,9 @@ use lumina::{
 
 use lumina::Role;
 
-use crate::theme::{FocusIndicatorStyle, Gloss, InteractionFeedback, Theme, ThemeContext};
+use crate::theme::{
+    FocusIndicatorStyle, Gloss, InteractionFeedback, StyledText, TextStyle, Theme, ThemeContext,
+};
 
 // =============================================================================
 // Theme Colors Snapshot
@@ -50,7 +52,7 @@ struct RadioThemeColors {
     border_width: f32,
     label_gap: f32,
     group_gap: f32,
-    font_size: f32,
+    font: TextStyle,
     font_family: String,
     corner_radius: Option<f32>,
     dot_corner_radius: Option<f32>,
@@ -90,7 +92,7 @@ impl RadioThemeColors {
             border_width: radio.border_width,
             label_gap: radio.label_gap,
             group_gap: radio.group_gap,
-            font_size: theme.text_style(radio.text).size,
+            font: theme.text_style(radio.text),
             font_family: theme.font_family().to_string(),
             corner_radius: radio.corner_radius,
             dot_corner_radius: radio.dot_corner_radius,
@@ -409,8 +411,7 @@ fn build_radio_view(
 
     let label_view = View::new()
         .text(label)
-        .font_size(tc.font_size)
-        .line_height(tc.font_size * 1.4)
+        .typography(tc.font)
         .font_family(&tc.font_family)
         .text_color(label_color);
 

@@ -34,7 +34,7 @@ use lumina::{AlignItems, Color, JustifyContent, Style, View};
 
 use lumina::Role;
 
-use crate::theme::{ButtonOrder, ControlShape, Theme, ThemeContext};
+use crate::theme::{ButtonOrder, ControlShape, StyledText, TextStyle, Theme, ThemeContext};
 use crate::widgets::button::{ButtonVariant, button};
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::text_input::{TextFieldState, text_input};
@@ -63,8 +63,8 @@ enum DialogKind {
 struct DialogThemeColors {
     width: f32,
     padding: f32,
-    title_font_size: f32,
-    body_font_size: f32,
+    title_font: TextStyle,
+    body_font: TextStyle,
     corner_radius: f32,
     button_gap: f32,
     section_gap: f32,
@@ -93,8 +93,8 @@ impl DialogThemeColors {
         Self {
             width: dialog.width,
             padding: dialog.padding,
-            title_font_size: theme.text_style(dialog.title_text).size,
-            body_font_size: theme.text_style(dialog.body_text).size,
+            title_font: theme.text_style(dialog.title_text),
+            body_font: theme.text_style(dialog.body_text),
             corner_radius: dialog.corner_radius,
             button_gap: dialog.button_gap,
             section_gap: dialog.section_gap,
@@ -229,14 +229,13 @@ impl Dialog {
 
         let title_text = View::new()
             .text(&self.title)
-            .font_size(tc.title_font_size)
-            .line_height(tc.title_font_size * 1.3)
+            .typography(tc.title_font)
             .font_family(&tc.font_family)
             .text_color(tc.title_color)
             .with_style(|s| s.pointer_events(false));
 
         let title_view = if let Some(ref source) = self.icon {
-            let icon_size = tc.title_font_size * 1.5;
+            let icon_size = tc.title_font.size * 1.5;
             let icon_view = icon(*source)
                 .size(icon_size)
                 .color(tc.title_color)
@@ -298,8 +297,7 @@ impl Dialog {
     fn build_body(&self, tc: &DialogThemeColors) -> Vec<View> {
         let message_view = View::new()
             .text(&self.message)
-            .font_size(tc.body_font_size)
-            .line_height(tc.body_font_size * 1.5)
+            .typography(tc.body_font)
             .font_family(&tc.font_family)
             .text_color(tc.body_color)
             .text_wrap(None)

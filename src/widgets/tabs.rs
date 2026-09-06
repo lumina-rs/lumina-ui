@@ -22,7 +22,8 @@ use lumina::{
 use lumina::Role;
 
 use crate::theme::{
-    FocusIndicatorStyle, Gloss, InteractionFeedback, SeparatorStyle, Theme, ThemeContext,
+    FocusIndicatorStyle, Gloss, InteractionFeedback, SeparatorStyle, StyledText, TextStyle, Theme,
+    ThemeContext,
 };
 use crate::widgets::icon::{IconSource, icon};
 
@@ -49,7 +50,7 @@ struct TabsThemeColors {
     indicator_radius: f32,
     active_gloss: Option<Gloss>,
     tab_corner_radii: [f32; 4],
-    font_size: f32,
+    font: TextStyle,
     font_family: String,
 
     // Platform abstractions
@@ -93,7 +94,7 @@ impl TabsThemeColors {
             indicator_radius: t.indicator_radius,
             active_gloss: t.active_gloss.clone(),
             tab_corner_radii: t.tab_corner_radii,
-            font_size: theme.text_style(t.text).size,
+            font: theme.text_style(t.text),
             font_family: theme.font_family().to_string(),
 
             interaction_feedback: theme.interaction_feedback(),
@@ -248,8 +249,7 @@ impl Tabs {
             // Tab content: optional icon + text
             let text_view = View::new()
                 .text(label_text)
-                .font_size(tc.font_size)
-                .line_height(tc.font_size * 1.4)
+                .typography(tc.font)
                 .font_family(&tc.font_family)
                 .text_color(text_color)
                 .style(Style::new().pointer_events(false));
@@ -259,7 +259,7 @@ impl Tabs {
             let content_view = if let Some(source) = tab_icon {
                 // Icon + text row
                 let icon_view = icon(*source)
-                    .size(tc.font_size)
+                    .size(tc.font.size)
                     .color(text_color)
                     .build()
                     .with_style(|s| s.pointer_events(false).flex_shrink(0.0));

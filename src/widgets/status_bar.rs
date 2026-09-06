@@ -17,7 +17,7 @@ use lumina::{AlignItems, Color, JustifyContent, Style, View};
 
 use lumina::Role;
 
-use crate::theme::{Theme, ThemeContext};
+use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
 
 // =============================================================================
 // Theme Data
@@ -31,7 +31,7 @@ struct StatusBarThemeData {
     border_width: f32,
     height: f32,
     padding_horizontal: f32,
-    font_size: f32,
+    font: TextStyle,
     font_family: String,
     item_gap: f32,
 }
@@ -49,7 +49,7 @@ impl StatusBarThemeData {
             border_width: sb.border_width,
             height: sb.height,
             padding_horizontal: sb.padding_horizontal,
-            font_size: theme.text_style(sb.text).size,
+            font: theme.text_style(sb.text),
             font_family: theme.font_family().to_string(),
             item_gap: sb.item_gap,
         }
@@ -122,7 +122,7 @@ impl StatusBar {
             views
                 .into_iter()
                 .map(|v| {
-                    v.font_size(tc.font_size)
+                    v.typography(tc.font)
                         .font_family(&tc.font_family)
                         .text_color(tc.text_color)
                 })

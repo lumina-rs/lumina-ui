@@ -35,7 +35,7 @@ use lumina::{
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
-use crate::theme::{Theme, ThemeContext};
+use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::list::{
     ScrollState, ScrollbarConfig, ScrollbarState, SelectionState, scrollbar_view,
@@ -122,7 +122,7 @@ impl TableColumn {
 struct TableThemeColors {
     header_bg: Color,
     header_text: Color,
-    header_font_size: f32,
+    header_font: TextStyle,
     header_height: f32,
     row_height: f32,
     cell_padding_h: f32,
@@ -142,7 +142,7 @@ struct TableThemeColors {
 
     // General
     text_color: Color,
-    font_size: f32,
+    cell_font: TextStyle,
     font_family: String,
     spring_response: f32,
     spring_damping: f32,
@@ -159,7 +159,7 @@ impl TableThemeColors {
         Self {
             header_bg: t.header_background.unwrap_or(colors.surface),
             header_text: t.header_text_color.unwrap_or(colors.text_secondary),
-            header_font_size: theme.text_style(t.header_text).size,
+            header_font: theme.text_style(t.header_text),
             header_height: t.header_height,
             row_height: t.row_height,
             cell_padding_h: t.cell_padding_h,
@@ -179,7 +179,7 @@ impl TableThemeColors {
             selected_text: list.selected_text.unwrap_or(Color::WHITE),
 
             text_color: colors.text,
-            font_size: theme.text_style(t.cell_text).size,
+            cell_font: theme.text_style(t.cell_text),
             font_family: theme.font_family().to_string(),
             spring_response: motion.spring_response,
             spring_damping: motion.spring_damping,
@@ -649,8 +649,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             let mut label_children: Vec<View> = vec![
                 View::new()
                     .text(&col.header)
-                    .font_size(tc.header_font_size)
-                    .line_height(tc.header_font_size * 1.4)
+                    .typography(tc.header_font)
                     .font_family(&tc.font_family)
                     .text_color(tc.header_text)
                     .with_style(|s| s.pointer_events(false)),
@@ -668,7 +667,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                 if let Some(source) = icon_source {
                     label_children.push(
                         icon(source)
-                            .size(tc.header_font_size)
+                            .size(tc.header_font.size)
                             .color(tc.sort_indicator_color)
                             .build()
                             .with_style(|s| s.pointer_events(false)),
@@ -840,7 +839,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                         .overflow(Overflow::Hidden)
                         .pointer_events(false),
                 )
-                .font_size(tc.font_size)
+                .typography(tc.cell_font)
                 .text_color(cell_text_color)
                 .child(cell_content);
 

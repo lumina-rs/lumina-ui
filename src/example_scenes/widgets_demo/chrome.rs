@@ -564,9 +564,9 @@ pub(super) fn widget_icon(pick: impl Fn(&WidgetIcons) -> IconSource, fallback: c
 }
 
 /// The glyph each section falls back to when no icon set is installed.
-const SECTION_GLYPHS: [char; 9] = [
+const SECTION_GLYPHS: [char; 10] = [
     '\u{25CF}', '\u{2713}', '\u{2261}', '\u{25D0}', '\u{2192}', '\u{2139}', '\u{25A6}', '\u{25A3}',
-    '\u{2751}',
+    '\u{2751}', '\u{00C6}',
 ];
 
 /// The icon that stands for a section, on its card and in the drawer.
@@ -583,6 +583,7 @@ fn section_icon(index: usize) -> IconSource {
             6 => i.grid_view,
             7 => i.sidebar,
             8 => i.external_link,
+            9 => i.document,
             _ => i.document,
         },
         fallback,

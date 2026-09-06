@@ -92,9 +92,10 @@ pub use theme::{
     DragTheme, ElevationStyle, EmberTheme, FocusIndicatorStyle, FrostedTheme, GlassTheme, Gloss,
     HighContrastTheme, HighlightAnchor, InteractionFeedback, MotionProfile, ObsidianTheme,
     ScrollOverscroll, SeparatorStyle, ShadowLevel, ShadowPreset, SolsticeTheme, SpinnerStyle,
-    SurfaceHighlight, SurfaceLabel, TextFieldVariant, ThemeContext, TypeScale, VistaTheme,
-    aqua_palette, ember_palette, frosted_palette, glass_palette, high_contrast_palette,
-    obsidian_palette, solstice_palette, system_font_family, tonal_surface, vista_palette,
+    StyledText, SurfaceHighlight, SurfaceLabel, TextDensity, TextFieldVariant, TextStyle, TextTier,
+    TextTierStyle, TextWeightRole, ThemeContext, TypeRamp, TypeScale, VistaTheme, aqua_palette,
+    ember_palette, frosted_palette, glass_palette, high_contrast_palette, obsidian_palette,
+    solstice_palette, system_font_family, tonal_surface, vista_palette,
 };
 #[cfg(feature = "overlays")]
 pub use theme::{ContextMenuTheme, PopoverTheme};

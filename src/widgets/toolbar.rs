@@ -23,7 +23,7 @@ use lumina::{AlignItems, Color, CursorStyle, Style, View};
 use lumina::Role;
 
 use crate::overlay::{Alignment, Tooltip};
-use crate::theme::{Theme, ThemeContext};
+use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
 
 // =============================================================================
@@ -154,7 +154,7 @@ struct ToolbarThemeData {
     text_disabled: Color,
     hover_bg: Color,
     icon_size: f32,
-    font_size: f32,
+    font: TextStyle,
     font_family: String,
     item_padding: f32,
     item_radius: f32,
@@ -181,7 +181,7 @@ impl ToolbarThemeData {
             text_disabled: colors.text_secondary,
             hover_bg: colors.hover_overlay,
             icon_size: tb.icon_size,
-            font_size: theme.text_style(tb.text).size,
+            font: theme.text_style(tb.text),
             font_family: theme.font_family().to_string(),
             item_padding: tb.item_padding,
             item_radius: tb.item_radius,
@@ -325,7 +325,7 @@ impl Toolbar {
                     let mut btn = View::new()
                         .style(btn_style)
                         .text(&label)
-                        .font_size(tc.font_size)
+                        .typography(tc.font)
                         .font_family(&tc.font_family)
                         .text_color(text_color);
 

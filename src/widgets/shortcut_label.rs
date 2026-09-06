@@ -21,8 +21,8 @@ use std::fmt::Display;
 
 use lumina::Role;
 
-use crate::layout::{hstack, label};
-use crate::theme::{Theme, ThemeContext};
+use crate::layout::hstack;
+use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
 
 // =============================================================================
 // Theme Data
@@ -31,7 +31,7 @@ use crate::theme::{Theme, ThemeContext};
 #[derive(Debug, Clone)]
 struct ShortcutThemeData {
     text_color: Color,
-    font_size: f32,
+    font: TextStyle,
     font_family: String,
 }
 
@@ -43,7 +43,7 @@ impl ShortcutThemeData {
 
         Self {
             text_color: st.text_color.unwrap_or(colors.text_secondary),
-            font_size: theme.text_style(st.text).size,
+            font: theme.text_style(st.text),
             font_family: theme.font_family().to_string(),
         }
     }
@@ -88,7 +88,7 @@ impl ShortcutLabel {
 
         View::new()
             .text(&self.display_text)
-            .font_size(tc.font_size)
+            .typography(tc.font)
             .font_family(&tc.font_family)
             .text_color(tc.text_color)
             .style(Style::new().pointer_events(false))
@@ -116,8 +116,8 @@ struct ShortcutOverlayThemeData {
     shortcut_color: Color,
     heading_color: Color,
     border_color: Color,
-    font_size: f32,
-    heading_size: f32,
+    font: TextStyle,
+    heading: TextStyle,
     font_family: String,
     width: f32,
     padding: f32,
@@ -138,8 +138,8 @@ impl ShortcutOverlayThemeData {
             shortcut_color: st.text_color.unwrap_or(colors.text_secondary),
             heading_color: colors.text,
             border_color: colors.border,
-            font_size: theme.text_style(st.text).size,
-            heading_size: 20.0,
+            font: theme.text_style(st.text),
+            heading: theme.text_style(st.overlay_title),
             font_family: theme.font_family().to_string(),
             width: st.overlay_width,
             padding: st.overlay_padding,
@@ -192,10 +192,11 @@ impl ShortcutOverlay {
         let tc = &colors;
 
         // Title
-        let title_view = label(&self.title)
-            .font_size(tc.heading_size)
-            .color(tc.heading_color)
-            .build();
+        let title_view = View::new()
+            .text(&self.title)
+            .typography(tc.heading)
+            .font_family(&tc.font_family)
+            .text_color(tc.heading_color);
 
         // Shortcut rows
         let rows: Vec<View> = self
@@ -204,14 +205,14 @@ impl ShortcutOverlay {
             .map(|(action, shortcut_text)| {
                 let action_label = View::new()
                     .text(action)
-                    .font_size(tc.font_size)
+                    .typography(tc.font)
                     .font_family(&tc.font_family)
                     .text_color(tc.text_color)
                     .style(Style::new().flex_grow(1.0));
 
                 let shortcut_view = View::new()
                     .text(shortcut_text)
-                    .font_size(tc.font_size)
+                    .typography(tc.font)
                     .font_family(&tc.font_family)
                     .text_color(tc.shortcut_color);
 

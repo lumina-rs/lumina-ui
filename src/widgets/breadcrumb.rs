@@ -14,7 +14,7 @@ use lumina::{AlignItems, Color, CursorStyle, Style, View};
 
 use lumina::Role;
 
-use crate::theme::{Theme, ThemeContext};
+use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
 
 // =============================================================================
 // Theme Data
@@ -22,7 +22,7 @@ use crate::theme::{Theme, ThemeContext};
 
 #[derive(Debug, Clone)]
 struct BreadcrumbThemeData {
-    font_size: f32,
+    font: TextStyle,
     font_family: String,
     text_color: Color,
     active_color: Color,
@@ -39,7 +39,7 @@ impl BreadcrumbThemeData {
         let bt = theme.breadcrumb();
 
         Self {
-            font_size: theme.text_style(bt.text).size,
+            font: theme.text_style(bt.text),
             font_family: theme.font_family().to_string(),
             text_color: colors.primary,
             active_color: colors.text,
@@ -126,7 +126,7 @@ impl Breadcrumb {
                 children.push(
                     View::new()
                         .text(&tc.separator)
-                        .font_size(tc.font_size)
+                        .typography(tc.font)
                         .font_family(&tc.font_family)
                         .text_color(tc.separator_color)
                         .style(Style::new().pointer_events(false)),
@@ -154,7 +154,7 @@ impl Breadcrumb {
             let mut segment_view = View::new()
                 .style(segment_style)
                 .text(label)
-                .font_size(tc.font_size)
+                .typography(tc.font)
                 .font_family(&tc.font_family)
                 .text_color(text_color);
 

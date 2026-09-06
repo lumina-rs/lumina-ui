@@ -5,7 +5,7 @@
 
 use lumina::{Color, DragData, Signal, Style, View};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
-use lumina_ui::theme::{Theme, ThemeContext};
+use lumina_ui::theme::{StyledText, Theme, ThemeContext};
 use lumina_ui::widgets::{
     BadgeVariant, ButtonVariant, IconSource, ListItem, MenuBarDirection, SelectionState,
     SortDirection, TableColumn, TextFieldState, ToastVariant, ToolbarItem, TreeNode, alert_dialog,
@@ -2162,7 +2162,7 @@ fn build_tooltip_content(theme: &dyn lumina_ui::theme::Theme, text: &str) -> Vie
     View::new()
         .style(style)
         .text(text)
-        .font_size(theme.text_style(tt.text).size)
+        .typography(theme.text_style(tt.text))
         .font_family(theme.font_family())
         .text_color(text_color)
 }
@@ -2203,7 +2203,7 @@ fn build_tooltip_callout(
     View::new()
         .style(style)
         .text(text)
-        .font_size(theme.text_style(tt.text).size)
+        .typography(theme.text_style(tt.text))
         .font_family(theme.font_family())
         .text_color(text_color)
 }
@@ -3344,4 +3344,55 @@ fn workshop_top_lens(
             _ => None,
         })
         .expect("default scene has a top lens with id 3")
+}
+
+// =============================================================================
+// Typography Scenes
+// =============================================================================
+
+/// Every tier of the ambient theme's ramp, largest first, with its resolved
+/// size, weight, and leading ratio beside a line of sample text.
+pub fn typography_ramp() -> View {
+    use lumina_ui::theme::TextTier;
+    let theme = ThemeContext::current_theme();
+    let colors = theme.colors();
+    let rows = TextTier::ALL.into_iter().map(|tier| {
+        let style = theme.text_style(tier);
+        let spec = format!(
+            "{} {}/{}/{:.2}",
+            tier.name(),
+            style.size,
+            style.weight.to_value(),
+            theme.type_scale().ramp[tier].line_height
+        );
+        hstack([
+            label(spec)
+                .caption()
+                .color(colors.text_tertiary)
+                .build()
+                .with_style(|s| s.width(170.0).flex_shrink(0.0)),
+            label("Sphinx of black quartz, judge my vow")
+                .tier(tier)
+                .build(),
+        ])
+        .gap(12.0)
+        .build()
+    });
+    vstack(rows).gap(6.0).padding(24.0).build()
+}
+
+/// The neutral ramp at compact text density: heading through caption step
+/// down a pixel, the tiers at either end hold.
+pub fn typography_compact() -> View {
+    use lumina_ui::theme::{DefaultTheme, TextDensity};
+    let mut theme = DefaultTheme::new();
+    theme.density.text = TextDensity::Compact;
+    ThemeContext::set_current(ThemeContext::new(theme.clone(), theme));
+    typography_ramp()
+}
+
+/// The ramp under a theme with its own metrics.
+pub fn typography_in(theme: impl Theme + Clone + 'static) -> View {
+    ThemeContext::set_current(ThemeContext::new(theme.clone(), theme));
+    typography_ramp()
 }

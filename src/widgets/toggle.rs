@@ -38,7 +38,9 @@ use lumina::{
 
 use lumina::Role;
 
-use crate::theme::{FocusIndicatorStyle, InteractionFeedback, Theme, ThemeContext};
+use crate::theme::{
+    FocusIndicatorStyle, InteractionFeedback, StyledText, TextStyle, Theme, ThemeContext,
+};
 
 // =============================================================================
 // Theme Colors Snapshot
@@ -77,7 +79,7 @@ struct ToggleThemeColors {
     knob_height: f32,
     knob_inset: f32,
     label_gap: f32,
-    font_size: f32,
+    font: TextStyle,
     font_family: String,
 
     // Platform abstractions
@@ -129,7 +131,7 @@ impl ToggleThemeColors {
             knob_height: tg.knob_height,
             knob_inset: tg.knob_inset,
             label_gap: tg.label_gap,
-            font_size: theme.text_style(tg.text).size,
+            font: theme.text_style(tg.text),
             font_family: theme.font_family().to_string(),
 
             interaction_feedback: theme.interaction_feedback(),
@@ -334,8 +336,7 @@ impl Toggle {
 
         let label_view = View::new()
             .text(&self.label)
-            .font_size(tc.font_size)
-            .line_height(tc.font_size * 1.4)
+            .typography(tc.font)
             .font_family(&tc.font_family)
             .text_color(label_color);
 

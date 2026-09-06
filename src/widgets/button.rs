@@ -44,7 +44,7 @@ use lumina::Role;
 
 use crate::theme::{
     ButtonSurface, ControlShape, FocusIndicatorStyle, HighlightAnchor, InteractionFeedback,
-    SurfaceHighlight, Theme, ThemeContext, brighten, vertical_gradient,
+    StyledText, SurfaceHighlight, TextStyle, Theme, ThemeContext, brighten, vertical_gradient,
 };
 use crate::widgets::icon::{IconSource, icon};
 
@@ -127,7 +127,7 @@ struct ButtonThemeColors {
     padding_h: f32,
     padding_v: f32,
     border_width: f32,
-    font_size: f32,
+    font: TextStyle,
     gradient_strength: f32,
 
     // Decorated (gel) surfaces per variant
@@ -213,7 +213,7 @@ impl ButtonThemeColors {
             padding_h: button.padding_horizontal,
             padding_v: button.padding_vertical,
             border_width: button.border_width,
-            font_size: theme.text_style(button.text).size,
+            font: theme.text_style(button.text),
             gradient_strength: button.gradient_strength,
             primary_surface: button.primary_surface.clone(),
             secondary_surface: button.secondary_surface.clone(),
@@ -452,7 +452,7 @@ impl Button {
         ButtonTextInfo {
             text: self.label.clone(),
             color: text_color,
-            font_size: colors.font_size,
+            font_size: colors.font.size,
             centered: true,
         }
     }
@@ -507,7 +507,10 @@ impl Button {
         let height = colors.height * density;
         let pad_h = colors.padding_h * density;
         let pad_v = colors.padding_v * density;
-        let font_size = self.font_size_override.unwrap_or(colors.font_size);
+        let font = self
+            .font_size_override
+            .map_or(colors.font, |size| colors.font.with_size(size));
+        let font_size = font.size;
         let corner_radius = self.effective_corner_radius(&colors);
 
         // Decorated (gel) surface for this variant, density-scaled. Disabled
@@ -608,8 +611,7 @@ impl Button {
 
             let mut label_view = View::new()
                 .text(&self.label)
-                .font_size(font_size)
-                .line_height(font_size * 1.2)
+                .typography(font)
                 .font_family(&colors.font_family)
                 .text_color(text_color)
                 .text_overflow(self.overflow)
@@ -628,8 +630,7 @@ impl Button {
             let mut v = View::new()
                 .style(style)
                 .text(&self.label)
-                .font_size(font_size)
-                .line_height(font_size * 1.2)
+                .typography(font)
                 .font_family(&colors.font_family)
                 .text_color(text_color)
                 .text_centered()

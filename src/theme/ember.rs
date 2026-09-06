@@ -799,13 +799,24 @@ impl Theme for EmberTheme {
         TextFieldVariant::Filled
     }
 
-    /// Medium body weight, bold headings — slightly heavier than default.
+    /// Medium body weight, bold headings, and a little more air in reading
+    /// text — warm rather than tight.
     fn type_scale(&self) -> TypeScale {
+        let neutral = TypeRamp::neutral();
         TypeScale {
             body_weight: 500,
             heading_weight: 700,
             label_weight: 500,
-            ramp: TypeRamp::neutral(),
+            ramp: neutral
+                .with(
+                    TextTier::Display,
+                    neutral[TextTier::Display].letter_spacing(-0.75),
+                )
+                .with(
+                    TextTier::Subheading,
+                    neutral[TextTier::Subheading].line_height(1.45),
+                )
+                .with(TextTier::Body, neutral[TextTier::Body].line_height(1.45)),
         }
     }
 

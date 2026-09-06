@@ -35,7 +35,7 @@ use super::{
     PanelTheme, ProgressTheme, RadioTheme, ScrollViewTheme, SelectTheme, SliderTheme,
     SplitViewTheme, SurfaceHighlight, SurfaceLabel, TableTheme, TabsTheme, TextInputTheme,
     TextTier, Theme, ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial,
-    ThumbVisuals, ToastTheme, ToggleTheme,
+    ThumbVisuals, ToastTheme, ToggleTheme, TypeRamp, TypeScale,
 };
 
 /// Aqua theme color palette.
@@ -399,7 +399,6 @@ impl AquaTheme {
             button: ButtonTheme {
                 // Capsule push buttons; the gel geometry above is scaled to
                 // this height.
-                text: TextTier::Callout,
                 height: 32.0,
                 padding_horizontal: 26.0, // the reference's generous 2em
                 padding_vertical: 4.0,
@@ -684,6 +683,24 @@ impl Theme for AquaTheme {
     /// Aqua push buttons are capsules — half-height corner radius.
     fn control_shape(&self) -> ControlShape {
         ControlShape::Pill
+    }
+
+    /// Lucida Grande at 13pt: the macOS ramp of the era, one step under
+    /// neutral from body down and a shorter run at the top.
+    fn type_scale(&self) -> TypeScale {
+        TypeScale {
+            ramp: TypeRamp::neutral()
+                .with_size(TextTier::Display, 26.0)
+                .with_size(TextTier::Subtitle, 17.0)
+                .with_size(TextTier::Heading, 15.0)
+                .with_size(TextTier::Subheading, 13.0)
+                .with_size(TextTier::Body, 13.0)
+                .with_size(TextTier::Control, 13.0)
+                .with_size(TextTier::Callout, 12.0)
+                .with_size(TextTier::Caption, 11.0)
+                .with_size(TextTier::Footnote, 10.0),
+            ..TypeScale::default()
+        }
     }
 
     fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {

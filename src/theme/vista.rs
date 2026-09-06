@@ -893,10 +893,21 @@ impl Theme for VistaTheme {
         ControlShape::Rounded { radius: 3.0 }
     }
 
-    /// Segoe UI at 9pt: control text sits at 12px.
+    /// Segoe UI at 9pt: 12px text everywhere below the headings, and a
+    /// ramp two steps shorter than neutral above them.
     fn type_scale(&self) -> TypeScale {
         TypeScale {
-            ramp: TypeRamp::neutral().with_size(TextTier::Control, 12.0),
+            ramp: TypeRamp::neutral()
+                .with_size(TextTier::Display, 24.0)
+                .with_size(TextTier::Title, 20.0)
+                .with_size(TextTier::Subtitle, 16.0)
+                .with_size(TextTier::Heading, 14.0)
+                .with_size(TextTier::Subheading, 12.0)
+                .with_size(TextTier::Body, 12.0)
+                .with_size(TextTier::Control, 12.0)
+                .with_size(TextTier::Callout, 11.0)
+                .with_size(TextTier::Caption, 11.0)
+                .with_size(TextTier::Footnote, 10.0),
             ..TypeScale::default()
         }
     }

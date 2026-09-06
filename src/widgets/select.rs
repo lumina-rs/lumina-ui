@@ -56,7 +56,7 @@ use lumina::Role;
 
 use crate::icons::WidgetIcons;
 use crate::overlay::Dropdown;
-use crate::theme::{FocusIndicatorStyle, Theme, ThemeContext};
+use crate::theme::{FocusIndicatorStyle, StyledText, TextStyle, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
 
 use std::rc::Rc;
@@ -148,7 +148,7 @@ struct SelectTriggerColors {
     corner_radius: f32,
     border_width: f32,
     padding_horizontal: f32,
-    font_size: f32,
+    font: TextStyle,
     font_family: String,
 
     // Platform abstractions
@@ -182,7 +182,7 @@ impl SelectTriggerColors {
             corner_radius: ti.corner_radius,
             border_width: ti.border_width,
             padding_horizontal: ti.padding_horizontal,
-            font_size: theme.text_style(ti.text).size,
+            font: theme.text_style(ti.text),
             font_family: theme.font_family().to_string(),
 
             spring_response: motion.spring_response,
@@ -398,8 +398,7 @@ impl Select {
         // Text label (pointer_events off so trigger container gets hover/cursor)
         let label_view = View::new()
             .text(&display_text)
-            .font_size(tc.font_size)
-            .line_height(tc.font_size * 1.4)
+            .typography(tc.font)
             .font_family(&tc.font_family)
             .text_color(text_color)
             .style(Style::new().flex_grow(1.0).pointer_events(false));
@@ -407,14 +406,14 @@ impl Select {
         // Leading icon (optional) — before text, pointer-events off
         let leading_icon_view = leading_icon.map(|source| {
             icon(source)
-                .size(tc.font_size)
+                .size(tc.font.size)
                 .color(text_color)
                 .build()
                 .with_style(|s| s.pointer_events(false).flex_shrink(0.0))
         });
 
         // Chevron indicator — pass-through for pointer
-        let chevron_size = tc.font_size;
+        let chevron_size = tc.font.size;
         let chevron_source = if let Some(icons) = widget_icons {
             icons.chevron_down
         } else {

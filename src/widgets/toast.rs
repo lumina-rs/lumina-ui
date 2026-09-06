@@ -24,7 +24,9 @@ use lumina::{
 use lumina::{Live, Role};
 
 use crate::icons::WidgetIcons;
-use crate::theme::{ControlPlacement, IconButtonMetrics, Theme, ThemeContext};
+use crate::theme::{
+    ControlPlacement, IconButtonMetrics, StyledText, TextStyle, Theme, ThemeContext,
+};
 use crate::widgets::icon::{IconSource, icon};
 
 // =============================================================================
@@ -74,7 +76,7 @@ struct ToastThemeColors {
     padding_horizontal: f32,
     padding_vertical: f32,
     corner_radius: f32,
-    font_size: f32,
+    font: TextStyle,
     font_family: String,
     max_width: f32,
 
@@ -118,7 +120,7 @@ impl ToastThemeColors {
             padding_horizontal: t.padding_horizontal,
             padding_vertical: t.padding_vertical,
             corner_radius: t.corner_radius,
-            font_size: theme.text_style(t.text).size,
+            font: theme.text_style(t.text),
             font_family: theme.font_family().to_string(),
             max_width: t.max_width,
 
@@ -378,8 +380,7 @@ impl Toast {
         // affordances out past the card edge.
         let message_view = View::new()
             .text(&spec.message)
-            .font_size(tc.font_size)
-            .line_height(tc.font_size * 1.5)
+            .typography(tc.font)
             .font_family(&tc.font_family)
             .text_color(tc.text)
             .text_wrap(None)
@@ -390,7 +391,7 @@ impl Toast {
         // Optional icon (between accent bar and message)
         if let Some(icon_source) = spec.icon {
             let icon_view = icon(icon_source)
-                .size(tc.font_size + 2.0)
+                .size(tc.font.size + 2.0)
                 .color(accent)
                 .build()
                 .with_style(|s| s.pointer_events(false));
@@ -414,7 +415,7 @@ impl Toast {
 
             let mut action_view = View::new()
                 .text(action_label)
-                .font_size(tc.font_size)
+                .typography(tc.font)
                 .font_family(&tc.font_family)
                 .text_color(accent)
                 .style(action_style)
@@ -473,7 +474,7 @@ impl Toast {
             // icon-button glyph size (11px reads lost beside the toast's
             // body text and full-strength action label).
             let dismiss_icon = icon(dismiss_source)
-                .size(tc.font_size)
+                .size(tc.font.size)
                 .color(tc.text.with_alpha(0.55))
                 .build()
                 .with_style(|s| s.pointer_events(false));

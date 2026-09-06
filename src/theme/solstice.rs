@@ -804,13 +804,24 @@ impl Theme for SolsticeTheme {
     }
 
     /// Regular body, semibold headings, one size down from neutral: 13px
-    /// text in controls and copy, 12px chrome — compact precision.
+    /// text in controls and copy, 12px chrome, and the large tiers tracked
+    /// tight — compact precision.
     fn type_scale(&self) -> TypeScale {
+        let neutral = TypeRamp::neutral();
         TypeScale {
             body_weight: 400,
             heading_weight: 600,
             label_weight: 500,
-            ramp: TypeRamp::neutral()
+            ramp: neutral
+                .with(
+                    TextTier::Display,
+                    neutral[TextTier::Display].letter_spacing(-1.0),
+                )
+                .with(
+                    TextTier::Title,
+                    neutral[TextTier::Title].letter_spacing(-0.5),
+                )
+                .with_size(TextTier::Subheading, 13.0)
                 .with_size(TextTier::Body, 13.0)
                 .with_size(TextTier::Control, 13.0)
                 .with_size(TextTier::Callout, 12.0)

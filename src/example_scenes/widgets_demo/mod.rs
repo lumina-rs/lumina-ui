@@ -14,6 +14,7 @@ mod controls;
 mod data;
 mod overlays;
 mod structure;
+mod typography;
 
 use std::collections::HashSet;
 
@@ -57,7 +58,7 @@ pub struct Section {
 }
 
 /// The gallery's sections, in index order. [`Route::Section`] indexes this.
-pub const SECTIONS: [Section; 9] = [
+pub const SECTIONS: [Section; 10] = [
     Section {
         title: "Buttons & Actions",
         blurb: "Every variant of the thing users press, and the bars they live in.",
@@ -102,6 +103,11 @@ pub const SECTIONS: [Section; 9] = [
         title: "Overlays",
         blurb: "Anything that layers over the page and takes focus with it.",
         contents: "Dialog · Popover · Tooltip · sheet · drawer",
+    },
+    Section {
+        title: "Typography",
+        blurb: "The theme's type ramp: every tier, and the presets written in it.",
+        contents: "TextTier · Label::tier · title · heading · body · caption",
     },
 ];
 
@@ -481,6 +487,7 @@ pub(crate) fn section_body(state: &WidgetsDemoState, index: usize) -> View {
         6 => data::data(state),
         7 => structure::surfaces(state),
         8 => overlays::overlays(state),
+        9 => typography::typography(state),
         _ => View::new(),
     }
 }

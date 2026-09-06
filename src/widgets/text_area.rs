@@ -32,7 +32,9 @@ use lumina::text::{
     prev_grapheme, prev_word,
 };
 
-use crate::theme::{ControlShape, FocusIndicatorStyle, TextFieldVariant, Theme, ThemeContext};
+use crate::theme::{
+    ControlShape, FocusIndicatorStyle, TextFieldVariant, TextTier, Theme, ThemeContext,
+};
 use crate::widgets::generate_widget_key;
 use crate::widgets::text_input::TextFieldState;
 
@@ -93,7 +95,9 @@ impl TextAreaThemeData {
             cursor_blink_ms: ti.cursor_blink_ms,
             selection_color: ti.selection_color.unwrap_or(colors.selection),
             font_size: theme.text_style(ti.text).size,
-            line_height: theme.text_style(ti.text).size * ti.line_height_multiplier.unwrap_or(1.4),
+            line_height: theme.text_style(ti.text).size
+                * ti.line_height_multiplier
+                    .unwrap_or(theme.type_scale().ramp[TextTier::Body].line_height),
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
             font_family: theme.font_family().to_string(),

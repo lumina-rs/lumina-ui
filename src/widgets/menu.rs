@@ -32,7 +32,7 @@ use lumina::{
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
-use crate::theme::{Theme, ThemeContext};
+use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
 
 #[cfg(feature = "overlays")]
@@ -686,7 +686,7 @@ pub(crate) struct MenuThemeColors {
     separator_padding: f32,
 
     // Section
-    section_font_size: f32,
+    section_font: TextStyle,
     section_color: Color,
     section_padding_top: f32,
 
@@ -694,7 +694,7 @@ pub(crate) struct MenuThemeColors {
     checkmark_glyph: char,
 
     // Typography
-    font_size: f32,
+    font: TextStyle,
     font_family: String,
 }
 
@@ -764,13 +764,13 @@ impl MenuThemeColors {
             separator_inset: menu.separator_inset,
             separator_padding: menu.separator_padding,
 
-            section_font_size: theme.text_style(menu.section_text).size,
+            section_font: theme.text_style(menu.section_text),
             section_color: menu.section_color.unwrap_or(colors.text_secondary),
             section_padding_top: menu.section_padding_top,
 
             checkmark_glyph: menu.checkmark_glyph,
 
-            font_size: theme.text_style(menu.item_text).size,
+            font: theme.text_style(menu.item_text),
             font_family: theme.font_family().to_string(),
         }
     }
@@ -1160,7 +1160,7 @@ fn build_menu_item(
                 IconSource::glyph(tc.checkmark_glyph) // fallback
             };
             icon(source)
-                .size(tc.font_size)
+                .size(tc.font.size)
                 .color(color)
                 .build()
                 .with_style(|s| s.width(20.0).pointer_events(false))
@@ -1174,7 +1174,7 @@ fn build_menu_item(
     if let Some(ref icon_source) = item.icon {
         let icon_color = item_text.unwrap_or(tc.text);
         let icon_view = icon(*icon_source)
-            .size(tc.font_size)
+            .size(tc.font.size)
             .color(icon_color)
             .build()
             .with_style(|s| {
@@ -1189,7 +1189,7 @@ fn build_menu_item(
     // Label — inherits text_color from container (including hover overrides)
     let mut label_view = View::new()
         .text(&item.label)
-        .font_size(tc.font_size)
+        .typography(tc.font)
         .font_family(&tc.font_family)
         .style(Style::new().flex_grow(1.0).pointer_events(false));
     if let Some(color) = item_text {
@@ -1212,7 +1212,7 @@ fn build_menu_item(
         children.push(
             View::new()
                 .text(shortcut)
-                .font_size(tc.font_size - 1.0)
+                .typography(tc.font.with_size(tc.font.size - 1.0))
                 .font_family(&tc.font_family)
                 .text_color(shortcut_color)
                 .style(Style::new().margin_left(24.0).pointer_events(false)),
@@ -1235,7 +1235,7 @@ fn build_menu_item(
             IconSource::glyph('\u{203A}') // › fallback
         };
         let chevron_view = icon(chevron_source)
-            .size(tc.font_size + 2.0)
+            .size(tc.font.size + 2.0)
             .color(chevron_color)
             .build()
             .with_style(|s| s.margin_left(12.0).pointer_events(false));
@@ -1539,7 +1539,7 @@ fn build_section_header(label: &str, tc: &MenuThemeColors) -> View {
 
     let mut view = View::new()
         .text(label)
-        .font_size(tc.section_font_size)
+        .typography(tc.section_font)
         .font_family(&tc.font_family)
         .text_color(tc.section_color)
         .style(style);
@@ -1686,7 +1686,7 @@ struct MenuBarThemeColors {
     border_width: f32,
     border_color: Color,
     title_padding: f32,
-    title_font_size: f32,
+    title_font: TextStyle,
     title_color: Color,
     _active_background: Color,
     _active_text: Color,
@@ -1712,7 +1712,7 @@ impl MenuBarThemeColors {
             border_width: bar.border_width,
             border_color: bar.border_color.unwrap_or(colors.border),
             title_padding: bar.title_padding_horizontal,
-            title_font_size: theme.text_style(bar.title_text).size,
+            title_font: theme.text_style(bar.title_text),
             title_color: bar.title_color.unwrap_or(colors.text),
             _active_background: bar.active_background.unwrap_or(colors.primary),
             _active_text: bar.active_text.unwrap_or(Color::WHITE),
@@ -1921,7 +1921,7 @@ impl MenuBar {
 
                 View::new()
                     .text(&bar_entry.label)
-                    .font_size(tc.title_font_size)
+                    .typography(tc.title_font)
                     .font_family(&tc.font_family)
                     .text_color(tc.title_color)
                     .style(title_style)

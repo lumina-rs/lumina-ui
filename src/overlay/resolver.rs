@@ -44,7 +44,7 @@ use super::registration::{
 };
 use super::types::{Alignment, Detent, ModalBackdrop, PopoverSurface, Presentation};
 use crate::nav::NavTransitionRegistration;
-use crate::theme::ThemeContext;
+use crate::theme::{StyledText, ThemeContext};
 
 /// State tracked per tooltip for hover delay handling.
 #[derive(Debug, Clone, Default)]
@@ -1452,7 +1452,7 @@ fn create_tooltip_text_view(text: &str, callout: Option<(Edge, f32)>) -> View {
     View::new()
         .style(style)
         .text(text)
-        .font_size(theme.text_style(tt.text).size)
+        .typography(theme.text_style(tt.text))
         .font_family(theme.font_family())
         .text_color(text_color)
 }

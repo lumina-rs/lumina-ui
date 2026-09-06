@@ -35,7 +35,9 @@ use lumina::Role;
 
 use lumina::text::{TextEditAction, match_text_edit_action};
 
-use crate::theme::{ControlShape, FocusIndicatorStyle, TextFieldVariant, Theme, ThemeContext};
+use crate::theme::{
+    ControlShape, FocusIndicatorStyle, StyledText, TextFieldVariant, TextStyle, Theme, ThemeContext,
+};
 use crate::widgets::generate_widget_key;
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::text_input::TextFieldState;
@@ -277,7 +279,7 @@ struct NumberInputThemeData {
     focus_border_color: Color,
     text_color: Color,
     placeholder_color: Color,
-    font_size: f32,
+    font: TextStyle,
     focus_ring_width: f32,
     focus_ring_color: Color,
     font_family: String,
@@ -320,7 +322,7 @@ impl NumberInputThemeData {
             focus_border_color: ti.focus_border_color.unwrap_or(colors.primary),
             text_color: ti.text_color.unwrap_or(colors.text),
             placeholder_color: ti.placeholder_color.unwrap_or(colors.text_tertiary),
-            font_size: theme.text_style(ti.text).size,
+            font: theme.text_style(ti.text),
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
             font_family: theme.font_family().to_string(),
@@ -505,7 +507,7 @@ impl NumberInput {
         let height = td.height * density;
         // Stepper column: holds two stacked chevrons
         let stepper_col_w = (td.stepper_width * 0.75 * density).round();
-        let chevron_size = td.font_size;
+        let chevron_size = td.font.size;
 
         // --- Colors ---
         let bg = if disabled {
@@ -691,7 +693,7 @@ impl NumberInput {
             View::new()
                 .key(format!("{}-text", key))
                 .text(&edit_text)
-                .font_size(td.font_size)
+                .typography(td.font)
                 .font_family(&td.font_family)
                 .text_edit_info(edit_info)
                 .text_centered()
@@ -704,7 +706,7 @@ impl NumberInput {
                 } else {
                     &placeholder
                 })
-                .font_size(td.font_size)
+                .typography(td.font)
                 .font_family(&td.font_family)
                 .text_centered()
                 .style(value_area_style.text_color(td.placeholder_color))
@@ -712,7 +714,7 @@ impl NumberInput {
             // --- Static display ---
             View::new()
                 .text(&display_text)
-                .font_size(td.font_size)
+                .typography(td.font)
                 .font_family(&td.font_family)
                 .text_centered()
                 .style(value_area_style.text_color(text_col))

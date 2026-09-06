@@ -1581,6 +1581,40 @@ impl TextStyle {
             view
         }
     }
+
+    /// The same style at another size, leading scaled to match.
+    ///
+    /// This is what a widget's `.font_size()` override resolves through, so
+    /// an app that asks for a 12px button label keeps the control tier's
+    /// rhythm rather than a bare size.
+    pub fn with_size(self, size: f32) -> Self {
+        let ratio = if self.size > 0.0 {
+            self.line_height / self.size
+        } else {
+            1.2
+        };
+        Self {
+            size,
+            line_height: size * ratio,
+            ..self
+        }
+    }
+}
+
+/// Applies a resolved [`TextStyle`] in a [`View`] builder chain.
+///
+/// ```ignore
+/// View::new().text("Save").typography(theme.text_style(TextTier::Control))
+/// ```
+pub trait StyledText {
+    /// Sets font size, line height, weight, and letter spacing from `style`.
+    fn typography(self, style: TextStyle) -> Self;
+}
+
+impl StyledText for View {
+    fn typography(self, style: TextStyle) -> Self {
+        style.apply(self)
+    }
 }
 
 /// The ten tiers of a theme's ramp, indexed by [`TextTier`].
@@ -1590,19 +1624,34 @@ pub struct TypeRamp([TextTierStyle; 10]);
 impl TypeRamp {
     /// The neutral ramp shared by the built-in themes that have no platform
     /// metrics of their own.
+    ///
+    /// Leading loosens as text gets smaller and denser (display 1.15 →
+    /// body 1.4) except inside controls, which stay at 1.2 so a label never
+    /// pads its button. Large tiers are tracked slightly tight, footnote
+    /// slightly loose, following what the eye reads as even spacing at each
+    /// size.
     pub const fn neutral() -> Self {
         use TextWeightRole::{Body, Heading, Label};
         Self([
-            TextTierStyle::new(28.0, Heading).fixed(),
-            TextTierStyle::new(22.0, Heading).fixed(),
-            TextTierStyle::new(18.0, Heading).line_height(1.3).fixed(),
-            TextTierStyle::new(16.0, Heading),
-            TextTierStyle::new(14.0, Label),
-            TextTierStyle::new(14.0, Body),
-            TextTierStyle::new(14.0, Body),
-            TextTierStyle::new(13.0, Body),
-            TextTierStyle::new(12.0, Body),
-            TextTierStyle::new(11.0, Label).fixed(),
+            TextTierStyle::new(28.0, Heading)
+                .line_height(1.15)
+                .letter_spacing(-0.5)
+                .fixed(),
+            TextTierStyle::new(22.0, Heading)
+                .line_height(1.2)
+                .letter_spacing(-0.25)
+                .fixed(),
+            TextTierStyle::new(18.0, Heading).line_height(1.25).fixed(),
+            TextTierStyle::new(16.0, Heading).line_height(1.25),
+            TextTierStyle::new(14.0, Label).line_height(1.4),
+            TextTierStyle::new(14.0, Body).line_height(1.4),
+            TextTierStyle::new(14.0, Body).line_height(1.2),
+            TextTierStyle::new(13.0, Body).line_height(1.3),
+            TextTierStyle::new(12.0, Body).line_height(1.35),
+            TextTierStyle::new(11.0, Label)
+                .line_height(1.3)
+                .letter_spacing(0.3)
+                .fixed(),
         ])
     }
 
@@ -3271,6 +3320,8 @@ impl Default for PopoverTheme {
 pub struct ShortcutTheme {
     /// Ramp tier for shortcut labels.
     pub text: TextTier,
+    /// Ramp tier for the shortcut overlay's title.
+    pub overlay_title: TextTier,
     /// Text color for shortcut labels (falls back to `ThemeColors::text_secondary`).
     pub text_color: Option<Color>,
     /// Width of the shortcut overlay panel.
@@ -3287,6 +3338,7 @@ impl Default for ShortcutTheme {
     fn default() -> Self {
         Self {
             text: TextTier::Caption,
+            overlay_title: TextTier::Subtitle,
             text_color: None,
             overlay_width: 360.0,
             overlay_padding: 24.0,
@@ -5330,21 +5382,55 @@ mod tests {
     }
 
     #[test]
-    fn platform_ramps_shape_control_text() {
-        assert_eq!(VistaTheme::new().text_style(TextTier::Control).size, 12.0);
-        assert_eq!(VistaTheme::new().text_style(TextTier::Body).size, 14.0);
-        assert_eq!(
-            SolsticeTheme::new().text_style(TextTier::Control).size,
-            13.0
-        );
-        assert_eq!(
-            SolsticeTheme::new().text_style(TextTier::Callout).size,
-            12.0
-        );
-        assert_eq!(
-            SolsticeTheme::new().text_style(TextTier::Footnote).size,
-            10.0
-        );
+    fn platform_ramps_shape_the_whole_run() {
+        let vista = VistaTheme::new();
+        assert_eq!(vista.text_style(TextTier::Control).size, 12.0);
+        assert_eq!(vista.text_style(TextTier::Body).size, 12.0);
+        assert_eq!(vista.text_style(TextTier::Title).size, 20.0);
+
+        let aqua = AquaTheme::new();
+        assert_eq!(aqua.text_style(TextTier::Control).size, 13.0);
+        assert_eq!(aqua.text_style(TextTier::Body).size, 13.0);
+        assert_eq!(aqua.text_style(TextTier::Title).size, 22.0);
+        assert_eq!(aqua.text_style(TextTier::Footnote).size, 10.0);
+
+        let solstice = SolsticeTheme::new();
+        assert_eq!(solstice.text_style(TextTier::Control).size, 13.0);
+        assert_eq!(solstice.text_style(TextTier::Callout).size, 12.0);
+        assert_eq!(solstice.text_style(TextTier::Footnote).size, 10.0);
+        assert_eq!(solstice.text_style(TextTier::Title).letter_spacing, -0.5);
+
+        let ember = EmberTheme::new();
+        assert_eq!(ember.text_style(TextTier::Body).weight, FontWeight::Medium);
+        assert!((ember.text_style(TextTier::Body).line_height - 14.0 * 1.45).abs() < 1e-4);
+    }
+
+    #[test]
+    fn every_theme_ramp_descends_and_stays_legible() {
+        let themes: Vec<(&str, Box<dyn Theme>)> = vec![
+            ("default", Box::new(DefaultTheme::new())),
+            ("frosted", Box::new(FrostedTheme::new())),
+            ("obsidian", Box::new(ObsidianTheme::new())),
+            ("glass", Box::new(GlassTheme::new())),
+            ("high-contrast", Box::new(HighContrastTheme::new())),
+            ("aqua", Box::new(AquaTheme::new())),
+            ("vista", Box::new(VistaTheme::new())),
+            ("ember", Box::new(EmberTheme::new())),
+            ("solstice", Box::new(SolsticeTheme::new())),
+        ];
+        for (name, theme) in &themes {
+            let ramp = theme.type_scale().ramp;
+            for pair in TextTier::ALL.windows(2) {
+                assert!(
+                    ramp[pair[0]].size >= ramp[pair[1]].size,
+                    "{name}: {:?} below {:?}",
+                    pair[0],
+                    pair[1]
+                );
+            }
+            assert!(ramp[TextTier::Footnote].size >= 10.0, "{name}");
+            assert_eq!(ramp[TextTier::Footnote].density_step, 0.0, "{name}");
+        }
     }
 
     #[test]

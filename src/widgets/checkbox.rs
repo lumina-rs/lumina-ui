@@ -26,7 +26,8 @@ use lumina::{AlignItems, Color, CursorStyle, Position, Style, StyleOverride, Tra
 use lumina::Role;
 
 use crate::theme::{
-    ControlShape, FocusIndicatorStyle, Gloss, InteractionFeedback, Theme, ThemeContext,
+    ControlShape, FocusIndicatorStyle, Gloss, InteractionFeedback, StyledText, TextStyle, Theme,
+    ThemeContext,
 };
 
 // =============================================================================
@@ -53,7 +54,7 @@ struct CheckboxThemeColors {
     size: f32,
     border_width: f32,
     label_gap: f32,
-    font_size: f32,
+    font: TextStyle,
     font_family: String,
 
     // Platform abstractions
@@ -92,7 +93,7 @@ impl CheckboxThemeColors {
             size: cb.size,
             border_width: cb.border_width,
             label_gap: cb.label_gap,
-            font_size: theme.text_style(cb.text).size,
+            font: theme.text_style(cb.text),
             font_family: theme.font_family().to_string(),
 
             interaction_feedback: theme.interaction_feedback(),
@@ -301,8 +302,7 @@ impl Checkbox {
 
         let label_view = View::new()
             .text(&self.label)
-            .font_size(tc.font_size)
-            .line_height(tc.font_size * 1.4)
+            .typography(tc.font)
             .font_family(&tc.font_family)
             .text_color(label_color);
 

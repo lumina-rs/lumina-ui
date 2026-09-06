@@ -3100,3 +3100,69 @@ fn glass_workshop_preset_holographic() {
         scenes::glass_workshop_preset(Material::holographic()),
     );
 }
+
+// =============================================================================
+// Typography Tests
+// =============================================================================
+
+const TYPOGRAPHY_WIDTH: u32 = 760;
+const TYPOGRAPHY_HEIGHT: u32 = 320;
+
+fn typography_golden(name: &str, view: lumina::View) {
+    let mut harness =
+        pollster::block_on(WidgetTestHarness::new(TYPOGRAPHY_WIDTH, TYPOGRAPHY_HEIGHT))
+            .expect("Failed to create test harness");
+    let result = harness
+        .render_and_compare(name, view)
+        .expect("Failed to render and compare");
+    assert!(
+        result.matches,
+        "Golden image mismatch for '{}': {:.2}% different ({} pixels, max error: {})",
+        name,
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn typography_ramp() {
+    typography_golden("typography_ramp", scenes::typography_ramp());
+}
+
+#[test]
+fn typography_ramp_compact() {
+    typography_golden("typography_ramp_compact", scenes::typography_compact());
+}
+
+#[test]
+fn typography_aqua() {
+    typography_golden(
+        "typography_aqua",
+        scenes::typography_in(lumina_ui::theme::AquaTheme::new()),
+    );
+}
+
+#[test]
+fn typography_vista() {
+    typography_golden(
+        "typography_vista",
+        scenes::typography_in(lumina_ui::theme::VistaTheme::new()),
+    );
+}
+
+#[test]
+fn typography_ember() {
+    typography_golden(
+        "typography_ember",
+        scenes::typography_in(lumina_ui::theme::EmberTheme::new()),
+    );
+}
+
+#[test]
+fn typography_solstice() {
+    typography_golden(
+        "typography_solstice",
+        scenes::typography_in(lumina_ui::theme::SolsticeTheme::new()),
+    );
+}

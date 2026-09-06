@@ -38,7 +38,7 @@ use lumina::{
 
 use lumina::Role;
 
-use crate::theme::{TextTier, Theme, ThemeContext};
+use crate::theme::{StyledText, TextStyle, TextTier, Theme, ThemeContext};
 
 // =============================================================================
 // sRGB helpers
@@ -393,7 +393,7 @@ struct ColorPickerThemeColors {
     text_secondary: Color,
     border: Color,
 
-    font_size: f32,
+    font: TextStyle,
     font_family: String,
     corner_radius: f32,
     spacing: f32,
@@ -408,7 +408,7 @@ impl ColorPickerThemeColors {
             text_secondary: colors.text_secondary,
             border: colors.border,
 
-            font_size: theme.text_style(TextTier::Caption).size,
+            font: theme.text_style(TextTier::Caption),
             font_family: theme.font_family().to_string(),
             corner_radius: theme.radii().md,
             spacing: theme.spacing().md,
@@ -573,7 +573,7 @@ impl ColorPicker {
             let hex_text = hsv.to_hex_string();
             let hex_view = View::new()
                 .text(&hex_text)
-                .font_size(tc.font_size)
+                .typography(tc.font)
                 .font_family(&tc.font_family)
                 .text_color(tc.text);
             bottom_children.push(hex_view);
@@ -583,7 +583,7 @@ impl ColorPicker {
             let pct = format!("{}%", (hsv.a * 100.0).round() as u32);
             let opacity_view = View::new()
                 .text(&pct)
-                .font_size(tc.font_size)
+                .typography(tc.font)
                 .font_family(&tc.font_family)
                 .text_color(tc.text_secondary);
             bottom_children.push(opacity_view);

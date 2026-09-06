@@ -37,7 +37,8 @@ use lumina::text::{
 };
 
 use crate::theme::{
-    ControlShape, FocusIndicatorStyle, Gloss, TextFieldVariant, TextTier, Theme, ThemeContext,
+    ControlShape, FocusIndicatorStyle, Gloss, StyledText, TextFieldVariant, TextStyle, TextTier,
+    Theme, ThemeContext,
 };
 use crate::widgets::generate_widget_key;
 use crate::widgets::icon::{IconSource, icon};
@@ -256,13 +257,13 @@ struct TextInputThemeData {
     cursor_width: f32,
     cursor_blink_ms: u64,
     selection_color: Color,
-    font_size: f32,
+    font: TextStyle,
     focus_ring_width: f32,
     focus_ring_color: Color,
     font_family: String,
     error_color: Color,
     warning_color: Color,
-    error_message_size: f32,
+    error_font: TextStyle,
 
     // Platform abstractions
     text_field_variant: TextFieldVariant,
@@ -296,13 +297,13 @@ impl TextInputThemeData {
             cursor_width: ti.cursor_width,
             cursor_blink_ms: ti.cursor_blink_ms,
             selection_color: ti.selection_color.unwrap_or(colors.selection),
-            font_size: theme.text_style(ti.text).size,
+            font: theme.text_style(ti.text),
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
             font_family: theme.font_family().to_string(),
             error_color: colors.error,
             warning_color: colors.warning,
-            error_message_size: theme.text_style(TextTier::Caption).size,
+            error_font: theme.text_style(TextTier::Caption),
 
             text_field_variant: theme.text_field_variant(),
             control_shape: theme.control_shape(),
@@ -687,7 +688,7 @@ impl TextInput {
             vec![
                 View::new()
                     .text(&placeholder)
-                    .font_size(td.font_size)
+                    .typography(td.font)
                     .font_family(&td.font_family)
                     .style(Style::new().text_color(ph_color).pointer_events(false)),
             ]
@@ -715,7 +716,7 @@ impl TextInput {
                 View::new()
                     .key(format!("{}-text", key))
                     .text(&placeholder)
-                    .font_size(td.font_size)
+                    .typography(td.font)
                     .font_family(&td.font_family)
                     .text_edit_info(edit_info)
                     .style(Style::new().text_color(ph_color).pointer_events(false)),
@@ -751,7 +752,7 @@ impl TextInput {
                 View::new()
                     .key(format!("{}-text", key))
                     .text(&display_text)
-                    .font_size(td.font_size)
+                    .typography(td.font)
                     .font_family(&td.font_family)
                     .text_edit_info(edit_info)
                     .style(text_style.clone()),
@@ -781,7 +782,7 @@ impl TextInput {
 
         if let Some(source) = self.leading_icon {
             let leading = icon(source)
-                .size(td.font_size)
+                .size(td.font.size)
                 .color(icon_color)
                 .build()
                 .with_style(|s| {
@@ -796,7 +797,7 @@ impl TextInput {
 
         if let Some(source) = self.trailing_icon {
             let icon_view = icon(source)
-                .size(td.font_size)
+                .size(td.font.size)
                 .color(icon_color)
                 .build()
                 .with_style(|s| s.flex_shrink(0.0).margin_left(icon_gap));
@@ -1023,7 +1024,7 @@ impl TextInput {
 
             let message_view = View::new()
                 .text(msg)
-                .font_size(td.error_message_size)
+                .typography(td.error_font)
                 .text_color(msg_color)
                 .font_family(&td.font_family)
                 .style(Style::new().pointer_events(false));

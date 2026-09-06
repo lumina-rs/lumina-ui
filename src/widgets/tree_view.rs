@@ -55,7 +55,7 @@ use lumina::{
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
-use crate::theme::{ScrollOverscroll, TextTier, Theme, ThemeContext};
+use crate::theme::{ScrollOverscroll, TextStyle, TextTier, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::list::{
     ScrollController, ScrollState, ScrollbarConfig, ScrollbarState, scrollbar_view,
@@ -118,7 +118,7 @@ struct TreeThemeColors {
     item_height: f32,
     item_padding: f32,
     indent_width: f32,
-    font_size: f32,
+    font: TextStyle,
     item_radius: f32,
     highlight_inset: f32,
 
@@ -144,7 +144,7 @@ impl TreeThemeColors {
             item_height: list.item_height,
             item_padding: list.item_padding,
             indent_width: 20.0,
-            font_size: theme.text_style(TextTier::Body).size,
+            font: theme.text_style(TextTier::Body),
             item_radius: list.item_radius,
             highlight_inset: list.highlight_inset,
 
@@ -807,7 +807,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                 None => IconSource::glyph('\u{25B8}'),                // ▸ fallback
             };
             icon(source)
-                .size(tc.font_size)
+                .size(tc.font.size)
                 .color(tc.chevron_color)
                 .build()
                 .with_style(|s| s.width(16.0).pointer_events(false))
@@ -838,7 +838,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                 tc.text
             };
             icon(source)
-                .size(tc.font_size)
+                .size(tc.font.size)
                 .color(color)
                 .build()
                 .with_style(|s| s.pointer_events(false))

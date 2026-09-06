@@ -19,7 +19,7 @@
 
 use lumina::{AlignItems, Color, FontWeight, RichText, SpanStyle, Style, TextOverflow, View};
 
-use crate::theme::{TextTier, Theme, ThemeContext};
+use crate::theme::{TextStyle, TextTier, Theme, ThemeContext};
 
 // =============================================================================
 // Theme data
@@ -28,7 +28,7 @@ use crate::theme::{TextTier, Theme, ThemeContext};
 /// Resolved theme defaults for rich text rendering.
 #[derive(Debug, Clone)]
 struct RichLabelThemeData {
-    font_size: f32,
+    font: TextStyle,
     text_color: Color,
     font_family: String,
 }
@@ -38,7 +38,7 @@ impl RichLabelThemeData {
         let label = theme.label();
         let colors = theme.colors();
         Self {
-            font_size: theme.text_style(TextTier::Body).size,
+            font: theme.text_style(TextTier::Body),
             text_color: label.color.unwrap_or(colors.text),
             font_family: theme.font_family().to_string(),
         }
@@ -136,9 +136,11 @@ impl RichLabel {
             .theme_data
             .unwrap_or_else(|| RichLabelThemeData::from_theme(&*ThemeContext::current_theme()));
         let td = &theme_data;
-        let base_size = self.font_size.unwrap_or(td.font_size);
+        let base_size = self.font_size.unwrap_or(td.font.size);
         let base_color = self.color.unwrap_or(td.text_color);
-        let line_height = self.line_height.unwrap_or(base_size * 1.2);
+        let line_height = self
+            .line_height
+            .unwrap_or_else(|| td.font.with_size(base_size).line_height);
 
         let children: Vec<View> = self
             .content
