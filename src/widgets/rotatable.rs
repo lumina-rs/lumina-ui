@@ -553,11 +553,11 @@ fn install_key_handler(
 /// top edge. Clicking it starts a rotation gesture identical to alt-drag,
 /// but without the Alt requirement.
 ///
-/// The handle stays axis-aligned (it's a child of the pre-rotation wrapper
-/// hierarchy in spirit — in practice it inherits the content's rotation
-/// because `.rotate()` applies to the whole subtree). Rotating with the
-/// content means the handle visually marks "up" on the rotated frame, which
-/// matches tools like Keynote and PowerPoint.
+/// The handle stays axis-aligned above the content's *unrotated* top edge:
+/// Lumina's `Style::rotation` turns only the view's own quad and does not
+/// cascade, so as a child of the rotated content the handle paints, and is
+/// hit-tested, at its layout position. It marks screen-up rather than the
+/// rotated frame's up.
 fn build_handle(
     colors: HandleColors,
     angle: Signal<f32>,

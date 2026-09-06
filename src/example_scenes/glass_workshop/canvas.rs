@@ -509,3 +509,34 @@ fn install_move_handlers(
         EventResult::Release
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumina::{InteractionContext, PointerEventKind, ViewTree};
+
+    fn click(tree: &mut ViewTree, cx: &mut InteractionContext, x: f32, y: f32) {
+        tree.handle_pointer_event(cx, PointerEvent::new(x, y), PointerEventKind::Down);
+        tree.handle_pointer_event(cx, PointerEvent::new(x, y), PointerEventKind::Up);
+    }
+
+    /// The default scene's upper panel (240×200 at (60,30), turned 25°)
+    /// must select where it paints, not where it is laid out.
+    #[test]
+    fn clicks_select_the_rotated_panel_where_it_paints() {
+        let state = WorkshopState::default_scene();
+        let mut tree = ViewTree::new(scene_frame(&state)).expect("tree");
+        tree.compute_layout(SCENE_W, SCENE_H).expect("layout");
+        let mut cx = InteractionContext::new();
+
+        // Below the layout rect's bottom edge (y=230), inside the turned
+        // panel's swung-out bottom-right corner.
+        click(&mut tree, &mut cx, 240.0, 250.0);
+        assert_eq!(state.selected.get_untracked(), Some(ElementId(3)));
+
+        // The layout rect's top-left corner is empty once the panel turns;
+        // the lower panel underneath takes the click.
+        click(&mut tree, &mut cx, 62.0, 32.0);
+        assert_eq!(state.selected.get_untracked(), Some(ElementId(1)));
+    }
+}
