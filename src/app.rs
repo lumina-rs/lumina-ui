@@ -1720,6 +1720,33 @@ impl winit::application::ApplicationHandler for RunnerState {
                     f();
                 }
 
+                // Replay input a devtools client (the MCP server) injected,
+                // before this frame's rebuild and layout. Pointer events go
+                // through `window_event` so they take exactly the path a
+                // real mouse does; key events enter at the renderer, since
+                // winit's key events cannot be constructed outside winit.
+                #[cfg(feature = "devtools")]
+                if let Some(window_id) = self.window.as_ref().map(|w| w.id()) {
+                    let injected = match &self.devtools {
+                        Some(dt) => dt.drain_input(self.renderer.as_mut()),
+                        None => Vec::new(),
+                    };
+                    for input in injected {
+                        match input {
+                            lumina_devtools::InjectedInput::Window(event) => {
+                                self.window_event(event_loop, window_id, event);
+                            }
+                            lumina_devtools::InjectedInput::Text(event) => {
+                                if let (Some(renderer), Some(tree)) =
+                                    (&mut self.renderer, &mut self.view_tree)
+                                {
+                                    renderer.dispatch_text_input(tree, event);
+                                }
+                            }
+                        }
+                    }
+                }
+
                 #[cfg(feature = "profiler")]
                 let rebuild_start = Instant::now();
 
