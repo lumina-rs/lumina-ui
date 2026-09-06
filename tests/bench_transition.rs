@@ -36,7 +36,12 @@ const GLASS: usize = widgets_demo::GLASS_THEME_INDEX;
 
 /// Rebuilds the scene root and re-runs layout — the app runner's per-frame
 /// pass, which is what discovers a route change and installs the transition.
-fn relayout(harness: &mut WidgetTestHarness, tree: &mut ViewTree, state: &WidgetsDemoState, theme: usize) {
+fn relayout(
+    harness: &mut WidgetTestHarness,
+    tree: &mut ViewTree,
+    state: &WidgetsDemoState,
+    theme: usize,
+) {
     tree.set_root(widgets_demo::scene(state, theme, None))
         .expect("set_root");
     harness.layout(tree).expect("layout");
@@ -59,7 +64,12 @@ fn settled_tree(harness: &mut WidgetTestHarness, theme: usize) -> (ViewTree, Wid
 }
 
 /// Pushes a section route and ticks the shared spring to mid-slide.
-fn drive_to_midflight(harness: &mut WidgetTestHarness, tree: &mut ViewTree, state: &WidgetsDemoState, theme: usize) {
+fn drive_to_midflight(
+    harness: &mut WidgetTestHarness,
+    tree: &mut ViewTree,
+    state: &WidgetsDemoState,
+    theme: usize,
+) {
     state.nav.push(Route::Section(0));
     relayout(harness, tree, state, theme);
 
@@ -111,7 +121,10 @@ fn case(theme: usize, name: &str) -> (f64, f64) {
     drive_to_midflight(&mut harness, &mut tree, &state, theme);
     let midflight = time_renders(&mut harness, &tree);
 
-    println!("{name:<10} settled {settled:>6.2} ms   mid-flight {midflight:>6.2} ms   ratio {:.2}x", midflight / settled);
+    println!(
+        "{name:<10} settled {settled:>6.2} ms   mid-flight {midflight:>6.2} ms   ratio {:.2}x",
+        midflight / settled
+    );
     (settled, midflight)
 }
 

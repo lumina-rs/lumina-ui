@@ -374,8 +374,7 @@ fn blurred_screen(title: &str, page: Color, stripe: Color) -> View {
         })
         .children([
             // Something screen-local for the bar to blur.
-            View::new()
-                .with_style(move |s| s.width_percent(100.0).height(90.0).background(stripe)),
+            View::new().with_style(move |s| s.width_percent(100.0).height(90.0).background(stripe)),
             View::new()
                 .with_style(|s| {
                     s.width_percent(100.0)
