@@ -241,18 +241,7 @@ An MCP server is available in `lumina-devtools` (`<workspace>/lumina-devtools`) 
 
 ### Setup
 
-Add to your MCP configuration:
-```json
-{
-  "mcpServers": {
-    "lumina": {
-      "command": "cargo",
-      "args": ["run", "--features", "mcp", "--bin", "lumina-mcp"],
-      "cwd": "<workspace>/lumina-devtools"
-    }
-  }
-}
-```
+`.mcp.json` at the repo root registers the server; no manual configuration is needed. It launches `lumina-mcp` via `cargo run` against the sibling checkout at `<workspace>/lumina-devtools` (which must exist) and sets `LUMINA_PROJECT_DIR` to this crate, so `launch` targets lumina-ui examples by default. A change in lumina-devtools rebuilds on the next session start.
 
 ### Workflow for Examples and Widgets
 

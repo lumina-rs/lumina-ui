@@ -74,23 +74,17 @@ deliberate pass.
 
 **Where it lives**: lumina-ui's theme system (`TypeScale` expansion) and `Label` widget.
 
-## Gap 3: Motion Choreography — **Partial**
+## Gap 3: Motion Choreography — **Resolved**
 
-Page-level motion is mostly in place. `View::animate_children(ChildAnimation)`
-wires staggered/coordinated child entrance to composition (lumina), and
-`ScreenTransition` / `ScreenTransitionStyle` drive animated view swaps — used by
-the navigation stack and by `ListDetail`'s Compact drill-down. What remains is
-**shared-element transitions** (an element in view A morphing into its
-counterpart in view B), which need engine-level element identity across view
-trees (IMPLEMENTATION_PLAN.md Phase 5.4).
-
-**What's needed**:
-
-- **Staggered entrance** — a one-liner to make a list of children animate in with cascading delay. `AnimationGroup::Staggered` exists in `animation.rs` but isn't wired to View composition.
-- **View transitions** — when swapping page content, animate the outgoing view out and incoming view in with coordinated timing. Not just "replace children" but "cross-fade" or "slide."
-- **Shared element transitions** — an element in view A morphs into its counterpart in view B (hero animation). This likely requires Lumina-level support for element identity across view trees.
-
-**Where it lives**: Staggered entrance and basic view transitions belong in lumina-ui. Shared element transitions require Lumina engine work first (noted in IMPLEMENTATION_PLAN.md Phase 5.4).
+All three tiers ship. `View::animate_children(ChildAnimation)` wires staggered
+and coordinated child entrance to composition (lumina). `ScreenTransition` /
+`NavTransition` drive animated view swaps, used by the navigation stack and by
+`ListDetail`'s Compact drill-down. Shared-element transitions ship as
+`SharedTransition` / `transition_group` in `src/shared_transition.rs`, riding
+lumina's `transition_id` element identity across rebuilds; `NavigationStack`
+routes match tagged views automatically (IMPLEMENTATION_PLAN.md Phase 5.4,
+`examples/shared_transition_demo.rs`, goldens `shared_transition_midflight` /
+`shared_transition_settled`).
 
 ## Gap 4: Responsive Layout — **Resolved**
 
@@ -179,8 +173,8 @@ Status legend: ✅ resolved · ◐ partial · ☐ not started.
 | **Elevation System** (`ShadowLevel` + `shadow_preset`) | ✅ | Medium — depth consistency | — |
 | **Content Patterns** (`empty_state`, `skeleton`, `error_state`) | ✅ | Medium — raises the quality floor | — |
 | **Typography Scale** (`TypeScale`) | ◐ | High — foundational for hierarchy | Size + line-height ramp per theme; `Label` sizes still hardcoded |
-| **Motion Choreography** (`animate_children`, `ScreenTransition`) | ◐ | Medium — polish tier | Shared-element transitions (needs engine element identity) |
-| **Example Applications** | ☐ | High — references teach more than docs | A complete app end-to-end; wants Typography + Motion finished first |
+| **Motion Choreography** (`animate_children`, `ScreenTransition`, `SharedTransition`) | ✅ | Medium — polish tier | — |
+| **Example Applications** | ☐ | High — references teach more than docs | A complete app end-to-end; wants Typography finished first |
 
 **Next:** a deliberate Typography ramp pass (Gap 2), then a real end-to-end
 example application (Gap 7).

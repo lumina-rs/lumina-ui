@@ -63,7 +63,7 @@ these widgets share a large render path between static and interactive modes, an
 splitting them into separate types to compile-close a rare mistake (a handler on
 an explicitly-static preview) isn't worth the extraction. New widgets, which pay
 no such extraction cost, follow the strict form above. See
-`docs/implementation_plans/WIDGET_ACTIVATION_CONSTRUCTOR_MIGRATION_PLAN.md`.
+`docs/completed/WIDGET_ACTIVATION_CONSTRUCTOR_MIGRATION_PLAN.md`.
 
 ## 3. If a builder method is unavoidable, name it to telegraph activation
 
@@ -142,7 +142,7 @@ Type-state builders (`Widget<Static>` / `Widget<Interactive>`) are deliberately
 not used for single activation gates: a phantom type parameter is disproportionate
 machinery for one boolean, and it breaks runtime-conditional binding
 (`if editable { b = b.bind(&sig) }` stops compiling when the branches have
-different types). See `docs/implementation_plans/INTERACTIVE_WIDGET_ACTIVATION_PLAN.md`
+different types). See `docs/completed/INTERACTIVE_WIDGET_ACTIVATION_PLAN.md`
 for the full reasoning.
 
 ## Activation under AI-authored callers
@@ -170,7 +170,7 @@ Consequences for how you weigh the mechanisms:
   When an existing interactive widget is next touched, prefer migrating its
   activation signal from an optional builder method into a required constructor
   argument. See
-  `docs/implementation_plans/WIDGET_ACTIVATION_CONSTRUCTOR_MIGRATION_PLAN.md`.
+  `docs/completed/WIDGET_ACTIVATION_CONSTRUCTOR_MIGRATION_PLAN.md`.
 - **`warn_once!` (§4) is an out-of-compiler-loop backstop.** Keep it for the
   dual-use case where state genuinely can't be a constructor argument, but treat
   it as the weaker guard it is — it does not participate in the feedback channel
@@ -181,5 +181,5 @@ Consequences for how you weigh the mechanisms:
 - `docs/reference/UX_PATTERNS.md` — interaction models, save semantics, keyboard
   navigation, accessibility.
 - `docs/reference/DESIGN_GUIDE.md` — aesthetic principles and theme usage.
-- `docs/implementation_plans/INTERACTIVE_WIDGET_ACTIVATION_PLAN.md` — the design
+- `docs/completed/INTERACTIVE_WIDGET_ACTIVATION_PLAN.md` — the design
   of record for this contract.

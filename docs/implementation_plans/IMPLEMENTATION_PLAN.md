@@ -540,8 +540,8 @@ lumina-ui integration: **✅ Complete**
 - [x] Animated `SlidePush` / `Fade` / `Custom` screen transitions, composited over the live screen; reduced motion → instant
 - [x] App-runner tick + force-frame after begin; resolver begin→keep→clear completion handshake; clean interruption (fresh id replaces the in-flight transition)
 
-**Deferred** (need shared engine plumbing not yet landed):
-- [ ] Interactive swipe-back gesture; sheet / drawer swipe-to-dismiss — one gesture→spring input primitive (`SCREEN_TRANSITION_PLAN.md` Phase 4)
+**Follow-ups** (landed after the initial slice):
+- [x] Interactive swipe-back gesture; sheet / drawer swipe-to-dismiss — on lumina's gesture→spring primitive (`<workspace>/lumina/docs/completed/INTERACTIVE_GESTURE_TRANSITION_PLAN.md`): `NavigationStack::back_swipe_edge_width`, `Presentation` swipe-to-dismiss, drawer edge-swipe-to-open
 - [x] Exit animations for resolver-driven overlays — engine generalized its `is_closing` exit lifecycle to resolver layers (route 1); reduced motion snaps both ways (`<workspace>/lumina/docs/implementation_plans/OVERLAY_EXIT_ANIMATION_PLAN.md`)
 
 ## Phase 5: Polish & Ecosystem

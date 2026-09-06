@@ -1,6 +1,10 @@
 # Interactive Widget Activation Plan
 
-**Status:** Design — no code yet. Pickup whenever the next ergonomics pass lands.
+**Status:** Shipped. Layer 1 (`warn_once!` at `build()`) landed in `447527b`. Layer 2's
+renames (`.bind` / `.bind_open`) shipped and were then superseded by required constructor
+arguments (`WIDGET_ACTIVATION_CONSTRUCTOR_MIGRATION_PLAN.md`). Layer 3 is the standing
+convention in `docs/reference/WIDGET_AUTHORING.md`. The audit candidates below were
+audited safe during the migration.
 
 **Trigger:** Found during Glass Workshop commit 3 (May 2026). The `color_picker(c).on_change(...).build()` call site compiled, rendered, and accepted the callback, but pointer events did nothing — the picker silently ran in static mode because `.signal(Signal<Hsv>)` wasn't called. A patient consumer would never have spotted it without clicking. Same root cause hit earlier in commit 2 (`select.open_signal` missing) and is latent in `scroll_view` (`controller` / `scroll` missing).
 

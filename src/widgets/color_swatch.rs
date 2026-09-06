@@ -12,7 +12,7 @@
 //!
 //! The swatch takes a [`ColorSwatchState`] by construction, so there is no
 //! inert static mode to fall into (the builder trap documented in
-//! `docs/implementation_plans/INTERACTIVE_WIDGET_ACTIVATION_PLAN.md`). The state must be
+//! `docs/completed/INTERACTIVE_WIDGET_ACTIVATION_PLAN.md`). The state must be
 //! **persistent** — stored on app state, not created inside a build
 //! closure — because it owns the popover's open signal and the picker's
 //! `Signal<Hsv>`, both of which must survive rebuilds. Reseed it via

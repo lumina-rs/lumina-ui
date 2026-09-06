@@ -3,8 +3,8 @@
 **Status:** Plan of record. Proof-of-concept scope.
 **Goal:** Recreate the Ubuntu Unity launcher (the vertical left-edge dock) experience
 in lumina-ui — its structure, decorations, and animations — as a runnable example,
-reusing existing primitives wherever they exist and naming the one engine dependency
-(perspective) where they don't.
+reusing existing primitives throughout — every animation in §4 maps to a shipped
+lumina primitive.
 
 > **Form factor decision.** A **dock is a first-class widget** — `widgets/dock.rs` is a
 > planned deliverable (Phase 6), not a maybe. Docks recur far beyond this one screen:
@@ -126,7 +126,7 @@ Each launcher behavior, the primitive it maps to, and its trigger. Everything ex
 | Reveal slide (auto-hide) | `Animated<f32>` driving bar `translation.x` | pointer at left edge / `revealed` |
 | **Urgent wiggle** | `.animate(ContinuousAnimation::Shake { frequency: ~3.0, amplitude: ~6.0, angle: 0.0, phase: 0.0 })` — now a primitive (added to lumina) | `urgent == true` |
 | Reorder | `draggable()` / `drop_zone()` / `DragPreview` (in `widgets/drag.rs`); neighbors reflow via layout + spring | drag |
-| **Fold overflow** | **perspective — ENGINE DEPENDENCY** (see §6); per-tile `rotate_x` driven by distance from the strip center | overflow + `roll` position |
+| **Fold overflow** | `Style::perspective` on the tile column (see §6); per-tile `rotate_x` driven by distance from the strip center | overflow + `roll` position |
 
 Notes:
 - **Pulse the icon layer, not the whole tile** — otherwise pips/badge/progress pulse too.
@@ -178,13 +178,11 @@ a11y roles/labels/keyboard present, no hex literals, no panics on caller input.
 - **Golden:** `launcher_hidden`, `launcher_revealing` (frozen mid-slide).
 
 ### Phase 4 — Overflow: the fold
-- **Blocked on the perspective primitive** (§6). Until it lands, ship a **fallback** and
-  label it honestly in code/comments as non-final: either (a) a plain scroll region, or
-  (b) an orthographic edge "squash + brightness falloff" that gestures at the fold
-  without faking depth. Do **not** present the fallback as the real fold.
-- When perspective lands: wrap the tile column in a perspective container; drive each
-  edge tile's `rotate_x` by its distance from the strip center; bind the `roll` signal to
-  scroll/drag so the belt rolls. Match Unity's resist-at-ends feel.
+- Wrap the tile column in a container with `Style::perspective`; drive each edge tile's
+  `rotate_x` by its distance from the strip center; bind the `roll` signal to scroll/drag
+  so the belt rolls. Match Unity's resist-at-ends feel. lumina's
+  `examples/effects/perspective_fold.rs` is the reference: a Unity-style fold with the
+  fit constraint solved by bisection, pinned by a golden in lumina's visual suite.
 - **Golden:** `launcher_fold` (frozen at a representative roll position).
 
 ### Phase 5 — Reorder *(stretch)*
@@ -207,12 +205,10 @@ a11y roles/labels/keyboard present, no hex literals, no panics on caller input.
 
 ## 6. Dependencies & risks
 
-- **Perspective (engine).** The fold (Phase 4) depends on a perspective transform that
-  lumina does not yet have. Design handover committed:
-  `<workspace>/lumina/docs/implementation_plans/PERSPECTIVE_TRANSFORM_BRIEF.md` (commit
-  `4a38fe6`). Phases 0–3 and 5 do **not** depend on it — the POC proceeds now;
-  Phase 4 swaps fallback → real fold when the primitive ships. Do not build a
-  workaround fold that fakes perspective and call it done.
+- **Perspective (engine) — shipped.** The fold (Phase 4) rides `Style::perspective` /
+  `perspective_origin` (`<workspace>/lumina/docs/completed/PERSPECTIVE_TRANSFORM_PLAN.md`,
+  with `examples/effects/perspective_fold.rs` as a working fold). No phase has an
+  unmet engine dependency.
 - **Golden determinism for continuous animations (§7).** `ContinuousAnimation::Pulse`,
   springs, and the reveal slide are time-driven. Goldens must render a fixed phase.
   **Open question to resolve in Phase 2:** does the golden harness let us seed/freeze

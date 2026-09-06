@@ -11,7 +11,7 @@ Since the tracing integration landed (2026-03-11), `lumina-devtools` also provid
 - **Frame capture streaming** — `FrameCapture` protocol messages with per-frame quad counts, text region counts, render target counts, and per-phase breakdowns.
 - **Debug overlay modes** — `SetDebugOverlay` command to switch GPU visualization: `none`, `z_index`, `render_layer`, `material_id`, `wireframe`.
 
-Today, no example in either lumina or lumina-ui embeds `DevToolsServer`. Some lumina examples use the local `Inspector` overlay (F12 key) behind `#[cfg(feature = "dev-tools")]`, but that's in-process only — it doesn't expose a WebSocket for the MCP server to connect to. lumina-ui examples have no inspector integration at all.
+lumina-ui's app runner (`src/app.rs`) embeds `DevToolsServer` behind the `devtools` feature, so every `AppBuilder` example gets it without per-example wiring. No lumina example embeds it: lumina cannot depend on lumina-devtools (circular), and its examples use the in-process `Inspector` overlay (F12 key) behind `#[cfg(feature = "devtools")]`, which exposes no WebSocket for the MCP server to connect to.
 
 Both projects' examples follow the identical `App` struct + `ApplicationHandler` pattern from winit, making the DevToolsServer wiring mechanical and uniform.
 
@@ -345,9 +345,10 @@ Agents call `launch` with `features: "devtools-server"` for lumina examples.
    - Feature: `devtools-server = ["dev-tools", "debug-overlay", "dep:lumina-devtools"]`
    - Includes: `DevToolsServer` start, `broadcast_snapshot`, command handling (debug overlay via `compositor_mut()`), `TracingForwarder` layer install, frame capture callback registration
    - Prerequisite: add `DevToolsServer::tracing_sync_sender()` to lumina-devtools (small change)
-5. **lumina-ui: Cargo.toml `devtools` feature** + one example wired up — prove it works
-6. **Remaining examples in both projects** — mechanical
-7. **CLAUDE.md updates in both projects** — document all 13 tools for agents
+   - Status: the feature exists as a pass-through (`devtools-server = ["devtools", "debug-overlay"]`) because lumina cannot depend on lumina-devtools; `tracing_sync_sender` landed. No lumina example is wired, and whether any should be (lumina has no runner to wire once) is an open call.
+5. ~~**lumina-ui: Cargo.toml `devtools` feature** + one example wired up — prove it works~~ **DONE** — wired once in the app runner (`src/app.rs`: `DevToolsServer::new(9229)`, `start_with_tracing()`, per-frame `tick`), so the per-example boilerplate in §2 is superseded
+6. **Remaining examples** — lumina-ui: moot (runner-level). lumina: open, only if step 4 resolves in favor of per-example wiring
+7. **CLAUDE.md updates in both projects** — document all 15 tools for agents. lumina-ui's covers the interaction tools but not `connect`, `get_frame_stats`, `set_debug_overlay`, `get_tracing_snapshot`, or the `features` / `project_dir` launch parameters
 
 Steps 4-5 can be done in parallel. All required lumina APIs already exist — no new renderer methods needed.
 

@@ -1,16 +1,16 @@
 # Testing Audit & Hardening Plan
 
-Audit performed 2026-03-15 against `main` (b816a58). Status updated 2026-03-18.
+Audit performed 2026-03-15 against `main` (b816a58). Status updated 2026-09-06.
 
 ## Current State
 
 | Category | Count | Notes |
 |----------|-------|-------|
-| Unit tests (src/) | 571 | ~450 smoke, ~120 behavioral |
-| Golden image tests | 85 | Static snapshots; light, dark, and high-contrast variants |
-| Integration tests | 0 | — |
+| Unit tests (src/) | 1095 | Behavioral coverage now includes number_input, list selection, text_input editing, color_picker round-trips |
+| Golden image tests | 156 | Static snapshots; 18 dark and 7 high-contrast variants |
+| Integration tests | 1 | `tests/clipboard_shortcuts.rs`: key events through widgets to the clipboard |
 | Property-based / fuzz | 0 | — |
-| Benchmarks | 0 | — |
+| Benchmarks | 2 | criterion: `benches/tree_view_bench.rs`, `benches/component_os_shell.rs` |
 
 Every widget has at least one unit test, but most just verify `view.id()` compiles without panic — they don't assert behavior.
 
@@ -42,7 +42,7 @@ Lower severity than panics but cause confusing behavior.
 | **toast** | `action_label` without `on_action` → clickable dead button | Warn in debug, or don't render button without handler | **Open** |
 | **dialog** | Child widgets read ambient `ThemeContext`, not parent theme | Document this; consider propagating theme context in `build()` | **Open** |
 | **color_picker** | First drag on 0-width layout frame is silently ignored | Expected (no layout yet); document in widget docs | N/A |
-| **scroll_view** | Content size 0 → invalid scrollbar thumb math | Guard against zero division in thumb size calculation | **Partial** — early return guards most paths, but `viewport_width / content_width` is unguarded before that check |
+| **scroll_view** | Content size 0 → invalid scrollbar thumb math | Guard against zero division in thumb size calculation | **Fixed** — both scrollbar builders return before the division when `max_scroll <= 0` |
 | **progress** | `f32::NAN` → clamps to 0.0 silently | Acceptable; document the clamping behavior | N/A |
 
 ---
@@ -124,33 +124,32 @@ Originally 12 widgets. 7 now have coverage:
 
 ### Dark Theme / High-Contrast Parity
 
-18 dark/HC variant tests now exist (up from 8):
+25 dark/HC variant tests now exist (up from 8):
 
-- **Dark variants (11):** color_picker, dialog, drag, icons, list, menu_bar, menu, split, table, tabs, tooltip
+- **Dark variants (18):** checkbox, color_picker, dialog, drag, icons, list, menu_bar, menu, split, table, tabs, toast, toggle, tooltip, and others
 - **High Contrast variants (7):** buttons, dialog, form_controls, inputs, menu, panel, tabs_progress
 
 Still missing dark goldens for:
 - [ ] button
 - [ ] layout
-- [ ] toast
 - [ ] tree_view
 - [ ] select
 
 ### Interactive States
 
-6 interactive state tests now exist (up from 1):
+10 interactive state tests now exist (up from 1):
 
 - [x] `button_states` — default/hovered/pressed
 - [x] `button_focused`, `button_danger_focused`
+- [x] `checkbox_states`, `checkbox_focused`
+- [x] `toggle_states`, `toggle_focused`
 - [x] `chip_states`
 - [x] `tabs_active_middle`
 - [x] `inspector_state_tab`
 
 Still missing:
-- [ ] checkbox hover/pressed
 - [ ] list item hover/selected
 - [ ] slider thumb hover/pressed
-- [ ] toggle hover/pressed
 - [ ] menu item hover/highlighted
 
 ### DefaultTheme Coverage
@@ -166,15 +165,16 @@ DefaultTheme still has zero golden tests.
 ~450 tests still follow the smoke pattern. Priority widgets to upgrade:
 
 - [x] **slider**: `normalize_works()` and `value_from_pointer_works()` with edge cases — done
-- [ ] **number_input**: Assert step rounding, min/max clamping, NaN handling
-- [ ] **color_picker**: Assert HSV↔RGB round-trip accuracy, hue wrapping at 360° (existing round-trip tests are currently failing)
-- [ ] **list**: Assert SelectionState with multi-select, range select, empty list
-- [ ] **text_input**: Assert cursor movement, selection, IME composition state
+- [x] **number_input**: step rounding, min/max clamping, NaN handling — done (`step_never_zero`, `format_value_nan`, `at_min_boundary`, `at_max_boundary`, `commit_clamps_to_range`)
+- [x] **color_picker**: HSV↔RGB↔HSL round-trips — done and passing (`hsv_round_trip`, `hsl_round_trip`, `hsv_hsl_round_trip`)
+- [x] **list**: SelectionState single/toggle/range — done (`selection_state_single`, `selection_state_toggle`, `selection_state_range`)
+- [x] **text_input**: cursor movement, selection, undo/redo, submit — done
+- [ ] **text_input**: IME composition state
 - [ ] **scroll_view**: Assert scroll bounds calculation, overscroll clamping
 
 ### Event Handler Tests
 
-No test verifies that `on_click`/`on_pointer_move`/`on_key_down` callbacks actually fire. Need a test harness that:
+Few tests verify that callbacks fire: `submit_callback` (text_input), `on_activate_is_stored_and_builds` (list), and `tests/clipboard_shortcuts.rs` do; the widgets below still lack one. Need a test harness that:
 
 1. Creates a widget with a Signal-mutating callback
 2. Simulates the event
@@ -189,12 +189,12 @@ Priority:
 
 ### Keyboard Navigation Tests
 
-Only menu and select have keyboard tests. Add for:
+Menu, select, and overlay Escape dismissal have keyboard tests. Add for:
 
 - [ ] Tab navigation between form widgets
 - [ ] Arrow keys in radio groups
 - [ ] Enter/Space activation on buttons, checkboxes, toggles
-- [ ] Escape to close dialogs, menus, selects
+- [x] Escape to close dialogs, menus, selects — overlay resolver tests
 
 ---
 
@@ -239,19 +239,19 @@ No `proptest` or `quickcheck` dependency exists. Candidates:
 7. ~~Defer theme resolution to `build()` in all widgets~~ ✓
 8. Add `debug_assert!` for `min_target_size` in widget `build()` methods (or fix the docs)
 9. ~~Doc-only invariants~~ ✓
-10. Fix silent failures: button empty key, toast dead action button, scroll_view zero-content division
+10. Fix silent failures: button empty key, toast dead action button (~~scroll_view zero-content division~~ ✓)
 
 ### Short-term (test coverage)
 11. Add golden tests for the 5 remaining uncovered widgets
 12. Add dark theme golden parity for button, layout, toast, tree_view, select
-13. Upgrade number_input/color_picker/list smoke tests to behavioral
+13. ~~Upgrade number_input/color_picker/list smoke tests to behavioral~~ ✓
 
 ### Medium-term (infrastructure)
 14. Build event simulation test harness
 15. Add keyboard navigation tests
-16. Add integration test suite for multi-widget flows
+16. Add integration test suite for multi-widget flows (`WidgetTestHarness` in `tests/golden/mod.rs` drives real trees; the form / dialog / menu-bar flows are unwritten)
 
 ### Long-term (quality)
 17. Property-based testing for math-heavy code
 18. DefaultTheme golden coverage
-19. Performance benchmarks for virtualized list/table
+19. Performance benchmarks for virtualized list/table (criterion is wired; `tree_view` and `component_os_shell` benches exist)

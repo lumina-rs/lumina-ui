@@ -22,7 +22,10 @@ Explicitly rejected (do not revisit without new evidence):
 
 ---
 
-## 1. Size classes must be a `Computed<SizeClass>` (Phase 2 design constraint)
+## 1. Size classes must be a `Computed<SizeClass>` (Phase 2 design constraint) — **done**
+
+Shipped: `src/responsive.rs` holds the ambient change-only `Computed<SizeClass>`
+(`docs/completed/RESPONSIVE_DESIGN.md`, Phase 2).
 
 **Problem.** Any build closure that reads `viewport()` raw re-runs the entire app
 build on every resize event — during a live drag that is per-frame, and each rebuild
@@ -41,7 +44,12 @@ expensive; the blessed responsive API is the class signal.
 **Where.** lumina-ui `src/lib.rs:366` (viewport signal), the Phase 2 plan in
 `docs/completed/`-adjacent CSS grid plan (lumina `CSS_GRID_EXPOSURE_PLAN.md`).
 
-## 2. Wrapped-text shaping cache keyed by (text, font, width)
+## 2. Wrapped-text shaping cache keyed by (text, font, width) — **cache exists; verify**
+
+Width-constrained measurement now goes through the LRU buffer cache
+(`BufferCacheKey.max_width_bits`, lumina `src/text/renderer.rs`); the `measure_text`
+doc comment still describes the old discard path. What remains is the profiler
+check under **Verify first**.
 
 **Problem.** `TextRenderer::measure_text` with `max_width` creates a temporary
 buffer, shapes it, and discards it (lumina `src/text/renderer.rs`, ~2402–2446).

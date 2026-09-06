@@ -1,7 +1,7 @@
 # Widget Activation: Constructor Migration Plan
 
-**Status:** Implemented in lumina-ui (branch `widget-constructor-migration`).
-lumina-builder fast-follow (step 4) pending.
+**Status:** Complete. lumina-ui merged in `7a1000d`; lumina-builder's seven callsites
+migrated in its `e73f757` and the builder builds green against current lumina-ui.
 
 **Implementation note — `select_items`:** the plan scoped the `select` change to
 `select(...)`, but `select_items(...)` shares the same interactive Select and the
