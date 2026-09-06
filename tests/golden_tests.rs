@@ -2716,7 +2716,7 @@ mod toast_host_motion {
             let config = HeadlessConfig::new(W, H)
                 .with_text()
                 .format(wgpu::TextureFormat::Rgba8Unorm)
-                .force_software(super::golden::should_force_software());
+                .adapter(super::golden::golden_adapter());
             let context = pollster::block_on(HeadlessContext::new(config)).expect("context");
 
             // Same theme/icon setup as WidgetTestHarness, so the cards render

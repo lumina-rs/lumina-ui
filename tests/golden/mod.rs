@@ -37,7 +37,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 use lumina::View;
-use lumina::backend::headless::{HeadlessConfig, HeadlessContext, HeadlessError};
+use lumina::backend::headless::{HeadlessAdapter, HeadlessConfig, HeadlessContext, HeadlessError};
 use lumina::layout::ViewTree;
 use lumina::testing::{ComparisonResult, GoldenTest, GoldenTestError};
 
@@ -113,7 +113,7 @@ impl WidgetTestHarness {
         let config = HeadlessConfig::new(width, height)
             .with_text()
             .format(wgpu::TextureFormat::Rgba8Unorm)
-            .force_software(should_force_software());
+            .adapter(golden_adapter());
 
         let context = HeadlessContext::new(config).await?;
 
@@ -300,14 +300,21 @@ pub fn should_update_golden() -> bool {
         .unwrap_or(false)
 }
 
-/// Returns true if we should force software rendering (for CI).
+/// The GPU the golden harness renders on.
 ///
-/// Set `LIBGL_ALWAYS_SOFTWARE=1` or `GOLDEN_SOFTWARE=1` for software rendering.
-pub fn should_force_software() -> bool {
-    env::var("LIBGL_ALWAYS_SOFTWARE").is_ok()
+/// `LIBGL_ALWAYS_SOFTWARE=1` or `GOLDEN_SOFTWARE=1` (CI runners without a
+/// GPU) pins a software adapter; otherwise lumina's own pin applies, which
+/// honors `LUMINA_ADAPTER`.
+pub fn golden_adapter() -> HeadlessAdapter {
+    let software = env::var("LIBGL_ALWAYS_SOFTWARE").is_ok()
         || env::var("GOLDEN_SOFTWARE")
             .map(|v| v == "1")
-            .unwrap_or(false)
+            .unwrap_or(false);
+    if software {
+        HeadlessAdapter::Software
+    } else {
+        HeadlessAdapter::from_env()
+    }
 }
 
 /// Macro to generate golden image tests for a scene.
