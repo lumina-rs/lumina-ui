@@ -57,9 +57,8 @@ use lumina::Role;
 use crate::icons::WidgetIcons;
 use crate::theme::{ScrollOverscroll, TextStyle, TextTier, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
-use crate::widgets::list::{
-    ScrollController, ScrollState, ScrollbarConfig, ScrollbarState, scrollbar_view,
-};
+use crate::widgets::scroll_controller::{ScrollController, ScrollState};
+use crate::widgets::scrollbar::{ScrollbarConfig, ScrollbarState, scrollbar_view};
 
 // =============================================================================
 // Tree Data Types

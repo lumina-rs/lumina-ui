@@ -1,0 +1,715 @@
+//! Scrollbar visuals and state shared by every scroll container.
+//!
+//! [`ScrollbarState`] tracks visibility, fade timing, and drag state;
+//! [`ScrollbarConfig`] carries the themed appearance; [`scrollbar_view`] and
+//! [`scrollbar_view_horizontal`] render a scrollbar whose single parent view
+//! handles all pointer input (the "unified controller" pattern).
+
+use lumina::{Color, CursorStyle, EventResult, Position, Signal, Style, View};
+
+use crate::theme::{Gloss, Theme};
+use crate::widgets::scroll_controller::ScrollState;
+
+// =============================================================================
+// Scrollbar State
+// =============================================================================
+
+/// State for scrollbar visibility and animation.
+///
+/// Tracks hover state, visibility timing, and drag state for scrollbars.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ScrollbarState {
+    /// Whether the scrollbar is currently visible (opacity > 0).
+    pub visible: bool,
+    /// Current opacity (0.0 to 1.0) for fade animation.
+    pub opacity: f32,
+    /// Whether the mouse is hovering over the scrollbar.
+    pub hovered: bool,
+    /// Whether the user is dragging the scrollbar thumb.
+    pub dragging: bool,
+    /// Time (in seconds) since last scroll activity.
+    pub time_since_activity: f32,
+    /// Y position where drag started (for vertical scrollbar).
+    pub drag_start_y: f32,
+    /// X position where drag started (for horizontal scrollbar).
+    pub drag_start_x: f32,
+    /// Scroll offset when drag started.
+    pub drag_start_offset: f32,
+}
+
+impl ScrollbarState {
+    /// Creates a new scrollbar state.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Updates scrollbar visibility based on scroll activity.
+    ///
+    /// Call this in your tick loop to handle auto-hide animation.
+    ///
+    /// # Arguments
+    /// * `dt` - Delta time in seconds
+    /// * `is_scrolling` - Whether scroll is currently active (velocity > threshold)
+    /// * `auto_hide` - Whether to auto-hide when inactive
+    /// * `hide_delay` - Seconds to wait before starting fade out
+    /// * `fade_duration` - Duration of fade animation in seconds
+    pub fn tick(
+        &mut self,
+        dt: f32,
+        is_scrolling: bool,
+        auto_hide: bool,
+        hide_delay: f32,
+        fade_duration: f32,
+    ) {
+        if is_scrolling || self.hovered || self.dragging {
+            // Reset activity timer and show scrollbar
+            self.time_since_activity = 0.0;
+            self.visible = true;
+        } else {
+            self.time_since_activity += dt;
+        }
+
+        let target_opacity =
+            if !auto_hide || self.hovered || self.dragging || self.time_since_activity < hide_delay
+            {
+                1.0
+            } else {
+                0.0
+            };
+
+        // Animate opacity
+        if fade_duration > 0.0 {
+            let speed = 1.0 / fade_duration;
+            if self.opacity < target_opacity {
+                self.opacity = (self.opacity + speed * dt).min(target_opacity);
+            } else if self.opacity > target_opacity {
+                self.opacity = (self.opacity - speed * dt).max(target_opacity);
+            }
+        } else {
+            self.opacity = target_opacity;
+        }
+
+        self.visible = self.opacity > 0.001;
+    }
+
+    /// Called when scroll activity occurs (wheel, drag, programmatic).
+    pub fn on_scroll_activity(&mut self) {
+        self.time_since_activity = 0.0;
+        self.visible = true;
+        self.opacity = 1.0;
+    }
+}
+
+// =============================================================================
+// Scrollbar Rendering
+// =============================================================================
+
+/// Configuration for scrollbar rendering.
+#[derive(Debug, Clone)]
+pub struct ScrollbarConfig {
+    /// Width of the scrollbar.
+    pub width: f32,
+    /// Corner radius of the scrollbar.
+    pub radius: f32,
+    /// Minimum height of the thumb.
+    pub min_thumb_height: f32,
+    /// Track color (behind the thumb).
+    pub track_color: Color,
+    /// Thumb color (the draggable part).
+    pub thumb_color: Color,
+    /// Thumb color when hovered.
+    pub thumb_hover_color: Color,
+    /// Glossy track face, replacing [`track_color`](Self::track_color).
+    pub track_gloss: Option<Gloss>,
+    /// Glossy thumb face, replacing [`thumb_color`](Self::thumb_color).
+    pub thumb_gloss: Option<Gloss>,
+    /// Glossy thumb face on hover, replacing
+    /// [`thumb_hover_color`](Self::thumb_hover_color).
+    pub thumb_hover_gloss: Option<Gloss>,
+    /// Padding from the edge of the container.
+    pub padding: f32,
+}
+
+impl Default for ScrollbarConfig {
+    fn default() -> Self {
+        Self {
+            width: 8.0,
+            radius: 4.0,
+            min_thumb_height: 32.0,
+            track_color: Color::BLACK.with_alpha(0.1),
+            thumb_color: Color::BLACK.with_alpha(0.3),
+            thumb_hover_color: Color::BLACK.with_alpha(0.5),
+            track_gloss: None,
+            thumb_gloss: None,
+            thumb_hover_gloss: None,
+            padding: 2.0,
+        }
+    }
+}
+
+impl ScrollbarConfig {
+    /// Creates a config from a theme.
+    pub fn from_theme(theme: &dyn Theme) -> Self {
+        let sv = theme.scroll_view();
+        sv.debug_validate();
+        let colors = theme.colors();
+
+        Self {
+            width: sv.scrollbar_width,
+            radius: sv.scrollbar_radius,
+            min_thumb_height: sv.min_thumb_height,
+            track_color: sv.track_color.unwrap_or(colors.border.with_alpha(0.2)),
+            thumb_color: sv
+                .thumb_color
+                .unwrap_or(colors.text_secondary.with_alpha(0.4)),
+            thumb_hover_color: sv
+                .thumb_hover_color
+                .unwrap_or(colors.text_secondary.with_alpha(0.6)),
+            track_gloss: sv.track_gloss.clone(),
+            thumb_gloss: sv.thumb_gloss.clone(),
+            thumb_hover_gloss: sv
+                .thumb_hover_gloss
+                .clone()
+                .or_else(|| sv.thumb_gloss.clone()),
+            padding: 2.0,
+        }
+    }
+
+    /// Creates a dark theme config.
+    pub fn dark() -> Self {
+        Self {
+            width: 8.0,
+            radius: 4.0,
+            min_thumb_height: 32.0,
+            track_color: Color::WHITE.with_alpha(0.08),
+            thumb_color: Color::WHITE.with_alpha(0.25),
+            thumb_hover_color: Color::WHITE.with_alpha(0.45),
+            track_gloss: None,
+            thumb_gloss: None,
+            thumb_hover_gloss: None,
+            padding: 2.0,
+        }
+    }
+
+    /// Creates a light theme config.
+    pub fn light() -> Self {
+        Self::default()
+    }
+}
+
+/// Creates a vertical scrollbar View with drag support using the unified controller pattern.
+///
+/// # Unified Controller Pattern
+///
+/// Instead of splitting handlers across thumb and track views, a single parent
+/// "controller" view handles all pointer events and uses simple math to determine
+/// intent (drag thumb vs. click track). This eliminates hit-box conflicts where
+/// the thumb accidentally blocks track clicks.
+///
+/// # Arguments
+/// * `scroll_offset` - Current scroll position in pixels
+/// * `content_height` - Total height of scrollable content
+/// * `viewport_height` - Height of the visible viewport
+/// * `opacity` - Opacity for fade animation (0.0 to 1.0)
+/// * `hovered` - Whether the scrollbar is hovered
+/// * `config` - Scrollbar visual configuration
+/// * `scroll_signal` - Optional signal for scroll state (enables dragging)
+/// * `scrollbar_signal` - Optional signal for scrollbar state (enables dragging)
+// Scrollbar geometry, appearance, and the two optional state signals — the
+// natural inputs to render one scrollbar. Kept as positional parameters to
+// mirror `scroll_view::scrollbar_view_horizontal`.
+#[allow(clippy::too_many_arguments)]
+pub fn scrollbar_view(
+    scroll_offset: f32,
+    content_height: f32,
+    viewport_height: f32,
+    opacity: f32,
+    hovered: bool,
+    config: &ScrollbarConfig,
+    scroll_signal: Option<Signal<ScrollState>>,
+    scrollbar_signal: Option<Signal<ScrollbarState>>,
+) -> Option<View> {
+    // Don't render if content fits in viewport
+    let max_scroll = content_height - viewport_height;
+    if max_scroll <= 0.0 {
+        return None;
+    }
+
+    // Don't render if fully transparent
+    if opacity < 0.001 {
+        return None;
+    }
+
+    // Calculate thumb dimensions
+    let visible_ratio = (viewport_height / content_height).min(1.0);
+    let track_height = viewport_height - config.padding * 2.0;
+    let thumb_height = (track_height * visible_ratio).max(config.min_thumb_height);
+
+    // Calculate thumb position
+    let scroll_ratio = (scroll_offset / max_scroll).clamp(0.0, 1.0);
+    let thumb_travel = track_height - thumb_height;
+    let thumb_y = scroll_ratio * thumb_travel;
+
+    // Check if currently dragging (for cursor style)
+    let is_dragging = scrollbar_signal
+        .as_ref()
+        .map(|s| s.get().dragging)
+        .unwrap_or(false);
+
+    // Apply opacity to colors
+    let track_color = config
+        .track_color
+        .with_alpha(config.track_color.a * opacity);
+    let thumb_color = if hovered {
+        config
+            .thumb_hover_color
+            .with_alpha(config.thumb_hover_color.a * opacity)
+    } else {
+        config
+            .thumb_color
+            .with_alpha(config.thumb_color.a * opacity)
+    };
+    let track_gloss = config.track_gloss.as_ref().map(|g| g.with_opacity(opacity));
+    let thumb_gloss = if hovered {
+        config.thumb_hover_gloss.as_ref()
+    } else {
+        config.thumb_gloss.as_ref()
+    }
+    .map(|g| g.with_opacity(opacity));
+
+    // === Visual-only children (no handlers, pointer_events disabled) ===
+
+    // Track visual - background for the scrollbar
+    // pointer_events_none() lets clicks pass through to parent
+    let track_base = Style::new()
+        .position(Position::Absolute)
+        .right(config.padding)
+        .top(config.padding)
+        .width(config.width)
+        .height(track_height)
+        .corner_radius(config.radius)
+        .pointer_events_none();
+    let track_visual = View::new()
+        .key("scrollbar-track")
+        .style(match &track_gloss {
+            Some(gloss) => gloss.apply(track_base),
+            None => track_base.background(track_color),
+        });
+
+    // Thumb visual - the draggable indicator
+    // pointer_events_none() lets clicks pass through to parent
+    let thumb_base = Style::new()
+        .position(Position::Absolute)
+        .right(config.padding)
+        .top(config.padding + thumb_y)
+        .width(config.width)
+        .height(thumb_height)
+        .corner_radius(config.radius)
+        .pointer_events_none();
+    let thumb_visual = View::new()
+        .key("scrollbar-thumb")
+        .style(match &thumb_gloss {
+            Some(gloss) => gloss.apply(thumb_base),
+            None => thumb_base.background(thumb_color),
+        });
+
+    // === Unified Controller ===
+    // The scrollbar container handles ALL events and uses math to determine intent.
+    // Children have pointer_events_none() so events reach this parent controller.
+
+    let cursor = if is_dragging {
+        CursorStyle::Grabbing
+    } else if hovered {
+        CursorStyle::Grab
+    } else {
+        CursorStyle::Pointer
+    };
+
+    // Scrollbar container - handles all events, children are visual-only
+    let mut scrollbar = View::new()
+        .key("scrollbar")
+        .style(
+            Style::new()
+                .position(Position::Absolute)
+                .right(0.0)
+                .top(0.0)
+                .width(config.width + config.padding * 2.0)
+                .height(viewport_height)
+                .z_index(10.0)
+                .cursor(cursor),
+        )
+        .children([track_visual, thumb_visual]);
+
+    // Add unified event handlers if signals are provided
+    if let (Some(scroll_sig), Some(scrollbar_sig)) = (scroll_signal, scrollbar_signal) {
+        // Store dimensions for closures
+        let padding = config.padding;
+
+        // === on_pointer_down: Decide thumb drag vs track click ===
+        let scroll_for_down = scroll_sig.clone();
+        let scrollbar_for_down = scrollbar_sig.clone();
+        scrollbar = scrollbar.on_pointer_down(move |event| {
+            // local_y is relative to the scrollbar container (computed by ViewTree)
+            // Track starts at `padding`, so subtract padding to get Y relative to track top
+            let click_y = event.local_y - padding;
+
+            // Calculate current thumb position (must recalculate from current scroll state)
+            let current_offset = scroll_for_down.get().offset();
+            let current_ratio = (current_offset / max_scroll).clamp(0.0, 1.0);
+            let current_thumb_y = current_ratio * thumb_travel;
+
+            // Check if click is on the thumb
+            let thumb_top = current_thumb_y;
+            let thumb_bottom = current_thumb_y + thumb_height;
+            let on_thumb = click_y >= thumb_top && click_y <= thumb_bottom;
+
+            if on_thumb {
+                // Start dragging the thumb
+                let mut scrollbar_state = scrollbar_for_down.get();
+                scrollbar_state.dragging = true;
+                scrollbar_state.drag_start_y = event.local_y;
+                scrollbar_state.drag_start_offset = current_offset;
+                scrollbar_for_down.set(scrollbar_state);
+                EventResult::ConsumeAndCapture
+            } else {
+                // Click on track - jump to position (center thumb on click point)
+                let desired_thumb_top = click_y - thumb_height / 2.0;
+                let clamped_thumb_top = desired_thumb_top.clamp(0.0, thumb_travel);
+
+                let new_ratio = if thumb_travel > 0.0 {
+                    clamped_thumb_top / thumb_travel
+                } else {
+                    0.0
+                };
+                let target_offset = (new_ratio * max_scroll).clamp(0.0, max_scroll);
+
+                let mut scroll_state = scroll_for_down.get();
+                scroll_state.set_offset(target_offset);
+                scroll_for_down.set(scroll_state);
+
+                EventResult::Consume
+            }
+        });
+
+        // === on_pointer_move: Handle drag and hover ===
+        let scroll_for_move = scroll_sig.clone();
+        let scrollbar_for_move = scrollbar_sig.clone();
+        scrollbar = scrollbar.on_pointer_move(move |event| {
+            let scrollbar_state = scrollbar_for_move.get();
+
+            if scrollbar_state.dragging {
+                // Update scroll position based on drag delta (using local coordinates)
+                let drag_delta = event.local_y - scrollbar_state.drag_start_y;
+                let scroll_delta = if thumb_travel > 0.0 {
+                    drag_delta / thumb_travel * max_scroll
+                } else {
+                    0.0
+                };
+
+                let new_offset =
+                    (scrollbar_state.drag_start_offset + scroll_delta).clamp(0.0, max_scroll);
+                let mut scroll_state = scroll_for_move.get();
+                scroll_state.set_offset(new_offset);
+                scroll_for_move.set(scroll_state);
+
+                return EventResult::Consume;
+            }
+
+            // Update hover state based on whether pointer is over thumb
+            let click_y = event.local_y - padding;
+            let current_offset = scroll_for_move.get().offset();
+            let current_ratio = (current_offset / max_scroll).clamp(0.0, 1.0);
+            let current_thumb_y = current_ratio * thumb_travel;
+            let thumb_top = current_thumb_y;
+            let thumb_bottom = current_thumb_y + thumb_height;
+            let on_thumb = click_y >= thumb_top && click_y <= thumb_bottom;
+
+            let mut new_state = scrollbar_for_move.get();
+            if new_state.hovered != on_thumb {
+                new_state.hovered = on_thumb;
+                scrollbar_for_move.set(new_state);
+            }
+
+            EventResult::Propagate
+        });
+
+        // === on_pointer_up: End drag ===
+        let scrollbar_for_up = scrollbar_sig.clone();
+        scrollbar = scrollbar.on_pointer_up(move |_| {
+            let mut scrollbar_state = scrollbar_for_up.get();
+            if scrollbar_state.dragging {
+                scrollbar_state.dragging = false;
+                scrollbar_for_up.set(scrollbar_state);
+                return EventResult::Release;
+            }
+            EventResult::Propagate
+        });
+
+        // === on_mouse_enter: Show scrollbar as hovered area ===
+        let scrollbar_for_enter = scrollbar_sig.clone();
+        scrollbar = scrollbar.on_mouse_enter(move |_| {
+            let mut scrollbar_state = scrollbar_for_enter.get();
+            scrollbar_state.on_scroll_activity(); // Keep visible while hovering
+            scrollbar_for_enter.set(scrollbar_state);
+            EventResult::Propagate
+        });
+
+        // === on_mouse_leave: Clear hover state (but not while dragging) ===
+        let scrollbar_for_leave = scrollbar_sig;
+        scrollbar = scrollbar.on_mouse_leave(move |_| {
+            let scrollbar_state = scrollbar_for_leave.get();
+            // Don't clear hover while dragging - we need to preserve capture
+            // Hover will be recalculated when drag ends
+            if !scrollbar_state.dragging {
+                let mut state = scrollbar_state;
+                state.hovered = false;
+                scrollbar_for_leave.set(state);
+            }
+            EventResult::Propagate
+        });
+    }
+
+    Some(scrollbar)
+}
+
+/// Creates a horizontal scrollbar view with interactive drag support.
+///
+/// Uses the same unified controller pattern as the vertical scrollbar:
+/// - Click on thumb: start drag with pointer capture
+/// - Click on track: jump to position
+/// - Drag: update scroll position based on drag delta
+// Horizontal counterpart to `scrollbar_view`; same parameter shape.
+#[allow(clippy::too_many_arguments)]
+pub fn scrollbar_view_horizontal(
+    scroll_offset: f32,
+    content_width: f32,
+    viewport_width: f32,
+    opacity: f32,
+    hovered: bool,
+    config: &ScrollbarConfig,
+    scroll_signal: Option<Signal<ScrollState>>,
+    scrollbar_signal: Option<Signal<ScrollbarState>>,
+) -> Option<View> {
+    // Don't show if content fits
+    let max_scroll = content_width - viewport_width;
+    if max_scroll <= 0.0 {
+        return None;
+    }
+
+    // Don't render if fully transparent
+    if opacity < 0.001 {
+        return None;
+    }
+
+    // Calculate thumb size and position
+    let visible_ratio = (viewport_width / content_width).min(1.0);
+    let track_width = viewport_width - config.padding * 2.0;
+    let thumb_width = (track_width * visible_ratio).max(config.min_thumb_height);
+
+    // Calculate thumb position
+    let scroll_ratio = (scroll_offset / max_scroll).clamp(0.0, 1.0);
+    let thumb_travel = track_width - thumb_width;
+    let thumb_left = scroll_ratio * thumb_travel;
+
+    // Check if currently dragging (for cursor style)
+    let is_dragging = scrollbar_signal
+        .as_ref()
+        .map(|s| s.get().dragging)
+        .unwrap_or(false);
+
+    // Apply opacity to colors
+    let track_color = config
+        .track_color
+        .with_alpha(config.track_color.a * opacity);
+    let thumb_color = if hovered {
+        config
+            .thumb_hover_color
+            .with_alpha(config.thumb_hover_color.a * opacity)
+    } else {
+        config
+            .thumb_color
+            .with_alpha(config.thumb_color.a * opacity)
+    };
+
+    // === Visual-only children (pointer_events disabled) ===
+
+    // Track visual
+    let track_visual = View::new().key("scrollbar-h-track").style(
+        Style::new()
+            .position(Position::Absolute)
+            .bottom(config.padding)
+            .left(config.padding)
+            .height(config.width)
+            .width(track_width)
+            .background(track_color)
+            .corner_radius(config.radius)
+            .pointer_events_none(),
+    );
+
+    // Thumb visual
+    let thumb_visual = View::new().key("scrollbar-h-thumb").style(
+        Style::new()
+            .position(Position::Absolute)
+            .left(config.padding + thumb_left)
+            .bottom(config.padding)
+            .width(thumb_width)
+            .height(config.width)
+            .background(thumb_color)
+            .corner_radius(config.radius)
+            .pointer_events_none(),
+    );
+
+    // === Unified Controller ===
+    // Like the vertical scrollbar, a single parent handles ALL events.
+
+    let cursor = if is_dragging {
+        lumina::CursorStyle::Grabbing
+    } else if hovered {
+        lumina::CursorStyle::Grab
+    } else {
+        lumina::CursorStyle::Pointer
+    };
+
+    let mut container = View::new()
+        .key("scrollbar-h")
+        .style(
+            Style::new()
+                .position(Position::Absolute)
+                .left(0.0)
+                .right(0.0)
+                .bottom(0.0)
+                .height(config.width + config.padding * 2.0)
+                .z_index(10.0)
+                .cursor(cursor),
+        )
+        .children([track_visual, thumb_visual]);
+
+    // Add unified event handlers if signals are provided
+    if let (Some(scroll_sig), Some(scrollbar_sig)) = (scroll_signal, scrollbar_signal) {
+        let padding = config.padding;
+
+        // === on_pointer_down: Decide thumb drag vs track click ===
+        let scroll_for_down = scroll_sig.clone();
+        let scrollbar_for_down = scrollbar_sig.clone();
+        container = container.on_pointer_down(move |event| {
+            // local_x is relative to the scrollbar container
+            // Track starts at `padding`, so subtract to get X relative to track left
+            let click_x = event.local_x - padding;
+
+            // Calculate current thumb position from scroll state
+            let current_offset = scroll_for_down.get().offset_x();
+            let current_ratio = (current_offset / max_scroll).clamp(0.0, 1.0);
+            let current_thumb_x = current_ratio * thumb_travel;
+
+            // Check if click is on the thumb
+            let thumb_left_edge = current_thumb_x;
+            let thumb_right_edge = current_thumb_x + thumb_width;
+            let on_thumb = click_x >= thumb_left_edge && click_x <= thumb_right_edge;
+
+            if on_thumb {
+                // Start dragging the thumb
+                let mut scrollbar_state = scrollbar_for_down.get();
+                scrollbar_state.dragging = true;
+                scrollbar_state.drag_start_x = event.local_x;
+                scrollbar_state.drag_start_offset = current_offset;
+                scrollbar_for_down.set(scrollbar_state);
+                EventResult::ConsumeAndCapture
+            } else {
+                // Click on track - jump to position (center thumb on click point)
+                let desired_thumb_left = click_x - thumb_width / 2.0;
+                let clamped_thumb_left = desired_thumb_left.clamp(0.0, thumb_travel);
+
+                let new_ratio = if thumb_travel > 0.0 {
+                    clamped_thumb_left / thumb_travel
+                } else {
+                    0.0
+                };
+                let target_offset = (new_ratio * max_scroll).clamp(0.0, max_scroll);
+
+                let mut scroll_state = scroll_for_down.get();
+                scroll_state.set_offset_x(target_offset);
+                scroll_for_down.set(scroll_state);
+
+                EventResult::Consume
+            }
+        });
+
+        // === on_pointer_move: Handle drag and hover ===
+        let scroll_for_move = scroll_sig.clone();
+        let scrollbar_for_move = scrollbar_sig.clone();
+        container = container.on_pointer_move(move |event| {
+            let scrollbar_state = scrollbar_for_move.get();
+
+            if scrollbar_state.dragging {
+                // Update scroll position based on drag delta
+                let drag_delta = event.local_x - scrollbar_state.drag_start_x;
+                let scroll_delta = if thumb_travel > 0.0 {
+                    drag_delta / thumb_travel * max_scroll
+                } else {
+                    0.0
+                };
+
+                let new_offset =
+                    (scrollbar_state.drag_start_offset + scroll_delta).clamp(0.0, max_scroll);
+                let mut scroll_state = scroll_for_move.get();
+                scroll_state.set_offset_x(new_offset);
+                scroll_for_move.set(scroll_state);
+
+                return EventResult::Consume;
+            }
+
+            // Update hover state based on whether pointer is over thumb
+            let click_x = event.local_x - padding;
+            let current_offset = scroll_for_move.get().offset_x();
+            let current_ratio = (current_offset / max_scroll).clamp(0.0, 1.0);
+            let current_thumb_x = current_ratio * thumb_travel;
+            let thumb_left_edge = current_thumb_x;
+            let thumb_right_edge = current_thumb_x + thumb_width;
+            let on_thumb = click_x >= thumb_left_edge && click_x <= thumb_right_edge;
+
+            let mut new_state = scrollbar_for_move.get();
+            if new_state.hovered != on_thumb {
+                new_state.hovered = on_thumb;
+                scrollbar_for_move.set(new_state);
+            }
+
+            EventResult::Propagate
+        });
+
+        // === on_pointer_up: End drag ===
+        let scrollbar_for_up = scrollbar_sig.clone();
+        container = container.on_pointer_up(move |_| {
+            let mut scrollbar_state = scrollbar_for_up.get();
+            if scrollbar_state.dragging {
+                scrollbar_state.dragging = false;
+                scrollbar_for_up.set(scrollbar_state);
+                return EventResult::Release;
+            }
+            EventResult::Propagate
+        });
+
+        // === on_mouse_enter: Show scrollbar as hovered area ===
+        let scrollbar_for_enter = scrollbar_sig.clone();
+        container = container.on_mouse_enter(move |_| {
+            let mut scrollbar_state = scrollbar_for_enter.get();
+            scrollbar_state.on_scroll_activity(); // Keep visible while hovering
+            scrollbar_for_enter.set(scrollbar_state);
+            EventResult::Propagate
+        });
+
+        // === on_mouse_leave: Clear hover state (but not while dragging) ===
+        let scrollbar_for_leave = scrollbar_sig;
+        container = container.on_mouse_leave(move |_| {
+            let scrollbar_state = scrollbar_for_leave.get();
+            // Don't clear hover while dragging - preserve capture
+            if !scrollbar_state.dragging {
+                let mut state = scrollbar_state;
+                state.hovered = false;
+                scrollbar_for_leave.set(state);
+            }
+            EventResult::Propagate
+        });
+    }
+
+    Some(container)
+}

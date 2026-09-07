@@ -303,7 +303,9 @@ mod progress;
 mod radio;
 mod rich_label;
 pub mod rotatable;
+mod scroll_controller;
 mod scroll_view;
+mod scrollbar;
 #[cfg(feature = "overlays")]
 mod select;
 mod shortcut_label;
@@ -341,12 +343,7 @@ pub use error_boundary::{
 };
 pub use icon::{EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, icon, icon_button};
 pub use image::{Image, image};
-pub use list::{
-    DECELERATION_FAST, DECELERATION_NORMAL, DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY,
-    INPUT_GRACE_PERIOD, ListItem, ListView, MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT,
-    ScrollAxis, ScrollController, ScrollState, ScrollbarConfig, ScrollbarState, Scroller,
-    SelectionState, VELOCITY_THRESHOLD, VELOCITY_WINDOW, list_view, scrollbar_view,
-};
+pub use list::{ListItem, ListView, SelectionState, list_view};
 #[cfg(feature = "overlays")]
 pub use menu::{ContextMenu, MenuBar, MenuBarDirection, menu_bar, menu_bar_item};
 #[cfg(feature = "overlays")]
@@ -359,10 +356,16 @@ pub use progress::{ProgressBar, Spinner, progress_bar, spinner};
 pub use radio::{RadioButton, RadioGroup, radio_button, radio_group};
 pub use rich_label::{RichLabel, rich_label};
 pub use rotatable::{Rotatable, rotatable};
+pub use scroll_controller::{
+    DECELERATION_FAST, DECELERATION_NORMAL, DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY,
+    INPUT_GRACE_PERIOD, MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT, ScrollAxis,
+    ScrollController, ScrollState, Scroller, VELOCITY_THRESHOLD, VELOCITY_WINDOW,
+};
 pub use scroll_view::{
     ScrollViewBuilder, apply_scroll_offset, apply_scroll_offset_2d, apply_scroll_offset_2d_current,
     apply_scroll_offset_current, scroll_view,
 };
+pub use scrollbar::{ScrollbarConfig, ScrollbarState, scrollbar_view, scrollbar_view_horizontal};
 #[cfg(feature = "overlays")]
 pub use select::{Select, SelectOption, select, select_items, select_option, select_static};
 pub use shortcut_label::{ShortcutLabel, ShortcutOverlay, shortcut_label, shortcut_overlay};

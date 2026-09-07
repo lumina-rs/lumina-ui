@@ -37,9 +37,9 @@ use lumina::Role;
 use crate::icons::WidgetIcons;
 use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
-use crate::widgets::list::{
-    ScrollState, ScrollbarConfig, ScrollbarState, SelectionState, scrollbar_view,
-};
+use crate::widgets::list::SelectionState;
+use crate::widgets::scroll_controller::ScrollState;
+use crate::widgets::scrollbar::{ScrollbarConfig, ScrollbarState, scrollbar_view};
 
 // =============================================================================
 // Sort Direction
