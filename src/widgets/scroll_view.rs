@@ -236,11 +236,10 @@ impl ScrollViewBuilder {
     /// height (via fixed size, flex layout, or `min_height`) or the scroll
     /// view will collapse.
     ///
-    /// Implies `external_bounds` — the caller must set scroll bounds after
-    /// layout since viewport and content sizes are unknown at build time.
+    /// The viewport size is measured by the runner after layout; so is the
+    /// content extent unless set explicitly.
     pub fn fill(mut self) -> Self {
         self.fill = true;
-        self.external_bounds = true;
         self
     }
 
@@ -286,6 +285,13 @@ impl ScrollViewBuilder {
     /// Sets whether to show the scrollbar (default: true).
     pub fn show_scrollbar(mut self, show: bool) -> Self {
         self.show_scrollbar = show;
+        self
+    }
+
+    /// Sets the scrollbar appearance directly, for callers that resolved a
+    /// theme earlier than this build.
+    pub fn scrollbar_config(mut self, config: ScrollbarConfig) -> Self {
+        self.scrollbar_config = config;
         self
     }
 
@@ -732,19 +738,17 @@ impl ScrollViewBuilder {
             }
         }
 
-        // Add scrollbar(s) if enabled
+        // Add scrollbar(s) if enabled. The viewport goes first so the bars
+        // paint over it and, since hit-testing walks siblings back to
+        // front, receive the pointer over it too.
         let mut thumbs: Vec<ThumbDrive> = Vec::new();
         if self.show_scrollbar {
-            let mut children: Vec<View> = Vec::new();
+            let mut bars: Vec<View> = Vec::new();
             let key_prefix = self.key_prefix.as_deref();
 
             // Vertical scrollbar (for Vertical and Both)
             if matches!(axis, ScrollAxis::Vertical | ScrollAxis::Both) {
-                let scrollbar_opacity = self
-                    .scrollbar
-                    .as_ref()
-                    .map(|s| s.get().opacity)
-                    .unwrap_or(1.0);
+                let scrollbar_opacity = fade_opacity(self.scrollbar.as_ref());
                 let scrollbar_hovered = self
                     .scrollbar
                     .as_ref()
@@ -761,18 +765,14 @@ impl ScrollViewBuilder {
                     self.scrollbar.clone(),
                     key_prefix,
                 ) {
-                    children.push(scrollbar);
+                    bars.push(scrollbar);
                     thumbs.push(thumb);
                 }
             }
 
             // Horizontal scrollbar (for Horizontal and Both)
             if matches!(axis, ScrollAxis::Horizontal | ScrollAxis::Both) {
-                let scrollbar_h_opacity = self
-                    .scrollbar_h
-                    .as_ref()
-                    .map(|s| s.get().opacity)
-                    .unwrap_or(1.0);
+                let scrollbar_h_opacity = fade_opacity(self.scrollbar_h.as_ref());
                 let scrollbar_h_hovered = self
                     .scrollbar_h
                     .as_ref()
@@ -789,13 +789,14 @@ impl ScrollViewBuilder {
                     self.scrollbar_h.clone(),
                     key_prefix,
                 ) {
-                    children.push(scrollbar_h);
+                    bars.push(scrollbar_h);
                     thumbs.push(thumb);
                 }
             }
 
-            if !children.is_empty() {
-                children.push(outer);
+            if !bars.is_empty() {
+                let mut children = vec![outer];
+                children.extend(bars);
 
                 // Container size based on axis
                 let container_style = match axis {
@@ -871,6 +872,20 @@ impl ScrollViewBuilder {
 
         outer
     }
+}
+
+/// A scrollbar's fade opacity as the build reads it: quantized to 1/16 steps
+/// through a change-only Computed, so a fade costs at most sixteen rebuilds
+/// rather than one per tick. Fully visible without a signal.
+fn fade_opacity(scrollbar: Option<&Signal<ScrollbarState>>) -> f32 {
+    let Some(scrollbar) = scrollbar else {
+        return 1.0;
+    };
+    let quantized = Computed::new({
+        let scrollbar = scrollbar.clone();
+        move || (scrollbar.get().opacity * 16.0).round() as u8
+    });
+    f32::from(quantized.get()) / 16.0
 }
 
 // =============================================================================
@@ -1012,5 +1027,55 @@ mod tests {
         let content = View::new().text("Cached content");
         let view = scroll_view(content).cache_content(true).build();
         let _ = view.id();
+    }
+
+    /// The scrollbar paints over the viewport and must receive the pointer
+    /// over it too: hit-testing walks siblings back to front and ignores
+    /// z-index, so the bar has to come after the viewport. A track click
+    /// lands the offset where the thumb would be centred and ticks leave it
+    /// there.
+    #[test]
+    fn scrollbar_receives_the_pointer_over_the_viewport() {
+        use lumina::api::events::{PointerEvent, PointerEventKind};
+        use lumina::{InteractionContext, ViewTree};
+
+        let controller = ScrollController::new(300.0, 10_000.0);
+        let mut bar = controller.scrollbar_signal().get();
+        bar.opacity = 1.0;
+        controller.scrollbar_signal().set(bar);
+        let content = View::new().style(Style::new().width(300.0).height(10_000.0));
+        let view = scroll_view(content).controller(&controller).build();
+        let root = View::new()
+            .style(Style::new().width(300.0).height(300.0))
+            .child(view);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(300.0, 300.0).expect("layout");
+
+        let bar_id = tree.id_for_key("scrollbar").expect("scrollbar");
+        assert_eq!(tree.interactive_view_at(296.0, 250.0), Some(bar_id));
+
+        let mut ctx = InteractionContext::new();
+        let down = PointerEvent::new(296.0, 250.0);
+        assert!(tree.handle_pointer_event(&mut ctx, down, PointerEventKind::Down));
+        let up = PointerEvent::new(296.0, 250.0);
+        tree.handle_pointer_event(&mut ctx, up, PointerEventKind::Up);
+
+        // Track 296px tall (2px padding), thumb 32px: the click centres the
+        // thumb on y = 248, so it sits 232px into 264px of travel.
+        let expected = 232.0 / 264.0 * 9_700.0;
+        let offset = controller.offset();
+        assert!(
+            (offset - expected).abs() < 1.0,
+            "offset {offset}, expected {expected}"
+        );
+
+        let mut ticking = controller.clone();
+        for _ in 0..30 {
+            ticking.tick(1.0 / 120.0);
+        }
+        assert!(
+            (controller.offset() - offset).abs() < 0.01,
+            "a jump is instant and stays"
+        );
     }
 }

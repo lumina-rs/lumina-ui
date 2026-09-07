@@ -325,6 +325,7 @@ mod toggle;
 mod toolbar;
 mod tree_view;
 pub mod validation;
+mod virtual_list;
 mod xy_pad;
 
 pub use badge::{Badge, BadgeVariant, Chip, badge, chip};
@@ -383,4 +384,5 @@ pub use toggle::{Toggle, toggle, toggle_knob_key};
 #[cfg(feature = "overlays")]
 pub use toolbar::{Toolbar, ToolbarItem, toolbar};
 pub use tree_view::{TreeNode, TreeView, tree_view};
+pub use virtual_list::{RowExtent, RowLayout, VirtualList, VirtualListState, virtual_list};
 pub use xy_pad::{XyPad, xy_pad};

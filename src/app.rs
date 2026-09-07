@@ -1716,21 +1716,6 @@ impl winit::application::ApplicationHandler for RunnerState {
                 #[cfg(feature = "profiler")]
                 let rebuild_start = Instant::now();
 
-                // Partial component updates run before full rebuilds.
-                // A full rebuild (below) supersedes them by replacing
-                // the entire tree via `set_root`, so any work done here
-                // on an about-to-be-discarded subtree is a minor waste
-                // — but the ordering is correct: each component whose
-                // signal fired gets its freshly stashed View patched
-                // into the existing tree, and only the next layout
-                // pass (further down in this handler) picks up layout
-                // changes.
-                if let Some(ref mut tree) = self.view_tree {
-                    crate::component::process_partial_updates(tree, |key, err| {
-                        eprintln!("patch_subtree({}) failed: {}", key, err);
-                    });
-                }
-
                 if self.needs_rebuild.get() {
                     self.needs_rebuild.set(false);
                     self.apply_pending_view();
@@ -1801,9 +1786,20 @@ impl winit::application::ApplicationHandler for RunnerState {
                     // `fire_due_intervals` for the rationale.
                     fire_due_intervals(&mut self.intervals, Instant::now());
 
-                    // After all ticks: registered scroll containers follow
-                    // their Scrollers (current offsets only, for
-                    // interpolation), then the app's own after-tick work.
+                    // Partial component updates are drained after the ticks
+                    // so a subtree whose signal moved during physics — a
+                    // virtual list's window — is patched into this frame,
+                    // not the next. Event-driven updates land here too. A
+                    // full rebuild that fired earlier this frame has already
+                    // replaced the tree, and the parent build recreated its
+                    // components clean, so nothing stale is patched.
+                    crate::component::process_partial_updates(tree, |key, err| {
+                        eprintln!("patch_subtree({}) failed: {}", key, err);
+                    });
+
+                    // Then registered scroll containers follow their
+                    // Scrollers (current offsets only, for interpolation),
+                    // then the app's own after-tick work.
                     crate::scroll_registry::drive_offsets(tree);
                     for f in &mut self.after_tick_fns {
                         f(tree);

@@ -182,6 +182,7 @@ pub use widgets::{Panel, panel};
 pub use widgets::{ProgressBar, Spinner, progress_bar, spinner};
 pub use widgets::{RadioButton, RadioGroup, radio_button, radio_group};
 pub use widgets::{RichLabel, rich_label};
+pub use widgets::{RowExtent, RowLayout, VirtualList, VirtualListState, virtual_list};
 pub use widgets::{ScrollViewBuilder, scroll_view};
 #[cfg(feature = "overlays")]
 pub use widgets::{Select, SelectOption, select, select_items, select_option};
@@ -610,6 +611,7 @@ pub mod prelude {
         RadioGroup,
         Required,
         RichLabel,
+        RowExtent,
         ScrollAxis,
         ScrollController,
         ScrollState,
@@ -646,6 +648,7 @@ pub mod prelude {
         ValidationResult,
         ValidationRule,
         Viewport,
+        VirtualListState,
         WidgetIcons,
         ZStack,
         // Responsive
@@ -706,6 +709,7 @@ pub mod prelude {
         transition_group,
         tree_view,
         viewport,
+        virtual_list,
         // Layout helpers
         vstack,
         width_class,
