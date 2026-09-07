@@ -249,16 +249,16 @@ lumina-ui implementation:
 **Goal**: Efficient list for large datasets with multi-selection.
 **Status**: Complete
 
-- [x] **ListView widget**: `list_view(items, render_fn)` with builder pattern
-- [x] **Virtualization**: Only renders visible items + 2-item buffer
+- [x] **`virtual_list` primitive**: `virtual_list(&state, items, row)` — a block-quantized `Computed` window inside a `component`; a scrolled pixel rebuilds nothing, a window shift rebuilds only the list's subtree. Fixed or per-item row extents.
+- [x] **ListView widget**: `list_view(&state, items, render_fn)` on top of it — selection, keyboard model, activation
 - [x] **Multi-selection**: Click, Cmd+click (toggle), Shift+click (range)
-- [x] **ScrollState**: Momentum scrolling with spring bounce-back
-- [x] **Keyboard navigation**: Arrow keys, Page Up/Down, Home/End, Cmd+A, Escape
+- [x] **Runner-driven scroll containers**: content and scrollbar thumbs translated at render time from a registry
+- [x] **Keyboard navigation**: Arrow keys, Page Up/Down, Home/End, Cmd+A, Escape, Enter
 - [x] **Theme support**: Dark/light mode with selection highlighting
-- [x] **Demo**: `examples/list_demo.rs` with 10,000 items
+- [x] **Demos**: `examples/list_demo.rs` (10,000 rows), `examples/virtual_list_demo.rs` (100,000 rows of mixed heights)
 - [x] **Accessibility**: `Role::List` with item count label, `Role::ListItem` with position labels and `selected` state
-- [x] **Golden image tests**: 4 visual regression tests (basic, selection, striped, dark)
-- [x] **Scroll-to-item API**: `ScrollState::scroll_to_item(index)` and `ScrollController::scroll_to_item(index, item_height)`
+- [x] **Golden image tests**: basic, selection, striped, dark, variable extents
+- [x] **Scroll-to-index API**: `VirtualListState::scroll_to_index(index, animated)` for fixed and variable heights
 
 ### Phase 3.9: Builder-Critical Widgets ✅
 **Goal**: Widgets required for the UI builder application.

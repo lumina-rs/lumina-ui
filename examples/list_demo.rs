@@ -25,12 +25,12 @@
 //! - **S**: Toggle animation (smooth/instant)
 //! - **Q**: Quit
 
-use lumina::{Key, Modifier, Shortcut, Signal};
-use lumina_ui::{ListItem, ScrollController, SelectionState};
+use std::rc::Rc;
 
-const ITEM_COUNT: usize = 10_000;
-const ITEM_HEIGHT: f32 = 44.0;
-const LIST_HEIGHT: f32 = 400.0;
+use lumina::{Key, Modifier, Shortcut, Signal};
+use lumina_ui::{ListItem, ListState};
+
+const ITEM_COUNT: u64 = 10_000;
 
 fn main() {
     let subjects = [
@@ -47,21 +47,21 @@ fn main() {
         "Expense report - March travel receipts",
         "Release notes - v2.14.0 changelog",
     ];
-    let items: Vec<ListItem<String>> = (0..ITEM_COUNT)
+    let items: Rc<[ListItem<String>]> = (0..ITEM_COUNT)
         .map(|i| {
             ListItem::new(
-                i as u64,
-                format!("{:>5}  {}", i, subjects[i % subjects.len()]),
+                i,
+                format!("{:>5}  {}", i, subjects[i as usize % subjects.len()]),
             )
         })
         .collect();
 
-    let content_height = items.len() as f32 * ITEM_HEIGHT;
-
     let dark_mode = Signal::new(true);
-    let selection = Signal::new(SelectionState::new());
-    let scroll = ScrollController::new(LIST_HEIGHT, content_height);
+    let list = ListState::new();
     let animated_scroll = Signal::new(true);
+    let jump = |list: &ListState, animated: &Signal<bool>, index: usize| {
+        list.rows.scroll_to_index(index, animated.get_untracked());
+    };
 
     lumina_ui::app("Lumina UI - Virtualized List Demo")
         .size(600, 700)
@@ -88,55 +88,32 @@ fn main() {
             }
         })
         .shortcut(Shortcut::key_only(Key::T), "Jump to Top", {
-            let mut scroll = scroll.clone();
-            let animated_scroll = animated_scroll.clone();
-            move || {
-                if animated_scroll.get() {
-                    scroll.scroll_to_item_animated(0, ITEM_HEIGHT);
-                } else {
-                    scroll.scroll_to_item(0, ITEM_HEIGHT);
-                }
-            }
+            let (list, animated) = (list.clone(), animated_scroll.clone());
+            move || jump(&list, &animated, 0)
         })
         .shortcut(Shortcut::key_only(Key::B), "Jump to Bottom", {
-            let mut scroll = scroll.clone();
-            let animated_scroll = animated_scroll.clone();
-            move || {
-                if animated_scroll.get() {
-                    scroll.scroll_to_item_animated(ITEM_COUNT - 1, ITEM_HEIGHT);
-                } else {
-                    scroll.scroll_to_item(ITEM_COUNT - 1, ITEM_HEIGHT);
-                }
-            }
+            let (list, animated) = (list.clone(), animated_scroll.clone());
+            move || jump(&list, &animated, ITEM_COUNT as usize - 1)
         })
         .shortcut(Shortcut::key_only(Key::G), "Jump to Item 5000", {
-            let mut scroll = scroll.clone();
-            let animated_scroll = animated_scroll.clone();
-            move || {
-                if animated_scroll.get() {
-                    scroll.scroll_to_item_animated(5000, ITEM_HEIGHT);
-                } else {
-                    scroll.scroll_to_item(5000, ITEM_HEIGHT);
-                }
-            }
+            let (list, animated) = (list.clone(), animated_scroll.clone());
+            move || jump(&list, &animated, 5000)
         })
         .on_tick({
-            let mut scroll = scroll.clone();
-            move |dt| scroll.tick(dt)
+            let mut list = list.clone();
+            move |dt| list.tick(dt)
         })
         .build({
             let dark_mode = dark_mode.clone();
-            let selection = selection.clone();
-            let scroll = scroll.clone();
+            let list = list.clone();
             let animated_scroll = animated_scroll.clone();
             let items = items.clone();
 
             move |_cx| {
                 lumina_ui::example_scenes::list_demo::scene(
                     dark_mode.get(),
-                    &items,
-                    &selection,
-                    &scroll,
+                    items.clone(),
+                    &list,
                     animated_scroll.get(),
                 )
             }

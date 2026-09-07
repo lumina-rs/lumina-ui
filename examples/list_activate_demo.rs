@@ -7,21 +7,25 @@
 //! cargo run --example list_activate_demo
 //! ```
 
+use std::rc::Rc;
+
 use lumina::Signal;
 use lumina_ui::theme::ThemeContext;
-use lumina_ui::widgets::{ScrollState, SelectionState};
-use lumina_ui::{ListItem, label, list_view, vstack};
+use lumina_ui::{ListItem, ListState, label, list_view, vstack};
 
 fn main() {
-    let items: Vec<ListItem<String>> = (0..12)
+    let items: Rc<[ListItem<String>]> = (0..12)
         .map(|i| ListItem::new(i, format!("Row {i}")))
         .collect();
-    let selection = Signal::new(SelectionState::new());
-    let scroll = Signal::new(ScrollState::default());
+    let list = ListState::new();
     let activated = Signal::new(None::<u64>);
 
     lumina_ui::app("List Activate Demo")
         .size(400, 560)
+        .on_tick({
+            let mut list = list.clone();
+            move |dt| list.tick(dt)
+        })
         .build(move |_cx| {
             let text = ThemeContext::current_theme().colors().text;
             let header = label(match activated.get() {
@@ -32,18 +36,16 @@ fn main() {
             .with_style(|s| s.padding(12.0));
 
             let activated = activated.clone();
-            let list = list_view(&items, move |data: &String, _selected| {
+            let rows = list_view(&list, items.clone(), move |data: &String, _selected| {
                 label(data.clone())
                     .color(text)
                     .build()
                     .with_style(|s| s.padding(10.0))
             })
-            .selection(selection.clone())
-            .scroll(scroll.clone())
             .on_activate(move |id| activated.set(Some(id)))
             .build();
 
-            vstack([header, list])
+            vstack([header, rows])
                 .build()
                 .with_style(|s| s.width_percent(100.0).height_percent(100.0))
         })

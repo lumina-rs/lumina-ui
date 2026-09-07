@@ -519,7 +519,7 @@ fn sidebar_icon_source() -> IconSource {
 ///
 /// ```ignore
 /// let selection = Signal::new(None::<u64>);
-/// let list = list_view(&items, render_row).selection(selection_state).build();
+/// let list = list_view(&list_state, items.clone(), render_row).build();
 ///
 /// list_detail(&selection, list, |id| message_detail(id))
 ///     .placeholder(empty_hint("Select a message"))
@@ -686,12 +686,17 @@ mod tests {
         let items: Vec<crate::ListItem<String>> = (0..50)
             .map(|i| crate::ListItem::new(i, format!("row {i}")))
             .collect();
-        let view =
-            page(crate::list_view(&items, |d, _| View::new().text(d.clone())).build()).build();
+        let list = crate::ListState::new();
+        let view = page(
+            crate::list_view(&list, items, |d, _| View::new().text(d.clone()))
+                .key("list")
+                .build(),
+        )
+        .build();
         let mut tree = ViewTree::new(view).unwrap();
         tree.compute_layout_with_text(400.0, 800.0, &mut M).unwrap();
         let height = tree
-            .view_by_key("list-with-scrollbar")
+            .view_by_key("list")
             .map(|(_, r)| r.height)
             .expect("the list is in the tree");
         assert!(

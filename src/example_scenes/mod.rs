@@ -95,18 +95,15 @@ pub fn list_demo() -> View {
         "Expense report - March travel receipts",
         "Release notes - v2.14.0 changelog",
     ];
-    let items: Vec<crate::ListItem<String>> = (0..10_000)
+    let items: std::rc::Rc<[crate::ListItem<String>]> = (0..10_000u64)
         .map(|i| {
             crate::ListItem::new(
-                i as u64,
-                format!("{:>5}  {}", i, subjects[i % subjects.len()]),
+                i,
+                format!("{:>5}  {}", i, subjects[i as usize % subjects.len()]),
             )
         })
         .collect();
-    let selection = Signal::new(crate::SelectionState::new());
-    let content_height = items.len() as f32 * 44.0;
-    let scroll = crate::ScrollController::new(400.0, content_height);
-    list_demo::scene(false, &items, &selection, &scroll, true)
+    list_demo::scene(false, items, &crate::ListState::new(), true)
 }
 
 /// Select demo with light theme defaults.

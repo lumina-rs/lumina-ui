@@ -418,14 +418,13 @@ fn list_specimen(state: &WidgetsDemoState) -> View {
         })
         .collect();
 
-    let list = list_view(&items, move |data: &String, _selected| {
+    let list = list_view(&state.list, items, move |data: &String, _selected| {
         label(data.clone())
             .body()
             .color(colors.text)
             .build()
             .with_style(move |s| s.padding_vh(sp.md, sp.md))
     })
-    .selection(state.list_selection.clone())
     .build();
 
     let framed = View::new()

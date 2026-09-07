@@ -50,7 +50,10 @@ fn main() {
         .scroll(false)
         .on_tick({
             let mut state = state.clone();
-            move |dt| state.scroll.tick(dt)
+            move |dt| {
+                state.scroll.tick(dt);
+                state.list.tick(dt);
+            }
         })
         .global_shortcut(Shortcut::new(Modifier::Primary, Key::Q), "Quit", || {
             std::process::exit(0)

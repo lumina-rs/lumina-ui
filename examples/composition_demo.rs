@@ -21,28 +21,27 @@ use lumina::{Signal, View};
 use lumina_ui::theme::{Theme, ThemeContext};
 use lumina_ui::widgets::{SelectionState, TextFieldState};
 use lumina_ui::{
-    ListItem, SizeClass, form, label, list_detail, list_view, page, panel, section, sidebar_layout,
-    text_input, vstack, width_class,
+    ListItem, ListState, SizeClass, form, label, list_detail, list_view, page, panel, section,
+    sidebar_layout, text_input, vstack, width_class,
 };
 
 const SECTIONS: [&str; 3] = ["Page", "Form", "List & Detail"];
 
-/// The section names as a filling `list_view`, bound to `nav_sel` — its single
-/// selection is which section shows. Fills the sidebar / drawer height.
-fn nav(nav_sel: &Signal<SelectionState>) -> View {
+/// The section names as a filling `list_view` — its single selection is which
+/// section shows. Fills the sidebar / drawer height.
+fn nav(nav_list: &ListState) -> View {
     let items: Vec<ListItem<String>> = SECTIONS
         .iter()
         .enumerate()
         .map(|(i, name)| ListItem::new(i as u64, name.to_string()))
         .collect();
     let text = ThemeContext::current_theme().colors().text;
-    list_view(&items, move |data: &String, _selected| {
+    list_view(nav_list, items, move |data: &String, _selected| {
         label(data.clone())
             .color(text)
             .build()
             .with_style(|s| s.padding(6.0))
     })
-    .selection(nav_sel.clone())
     .build()
 }
 
@@ -187,6 +186,7 @@ fn main() {
     // Persistent across rebuilds: the section selection, the sidebar's
     // width/open state, the form fields, and the list-detail selection.
     let nav_sel = Signal::new(SelectionState::with_selected(0));
+    let nav_list = ListState::with_selection(&nav_sel);
     let sidebar_open = Signal::new(width_class() != SizeClass::Compact);
     let sidebar_width = Signal::new(240.0);
     let fields = std::rc::Rc::new(FormFields {
@@ -210,8 +210,8 @@ fn main() {
                 _ => page_section(&*theme),
             };
 
-            let nav_sel_for_pane = nav_sel.clone();
-            sidebar_layout(move || nav(&nav_sel_for_pane), main)
+            let nav_list = nav_list.clone();
+            sidebar_layout(move || nav(&nav_list), main)
                 .sidebar_width(&sidebar_width)
                 .open(&sidebar_open)
                 .min_width(180.0)

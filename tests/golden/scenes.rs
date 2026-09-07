@@ -7,12 +7,13 @@ use lumina::{Color, DragData, Signal, Style, View};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{StyledText, Theme, ThemeContext};
 use lumina_ui::widgets::{
-    BadgeVariant, ButtonVariant, IconSource, ListItem, MenuBarDirection, SelectionState,
-    SortDirection, TableColumn, TextFieldState, ToastVariant, ToolbarItem, TreeNode, alert_dialog,
-    badge, breadcrumb, button, checkbox, chip, color_picker_static, confirm_dialog, draggable,
-    drop_zone, icon, input_dialog, list_view, menu, menu_bar, menu_bar_item, menu_item,
-    menu_section, menu_separator, select_static, shortcut_label, shortcut_overlay, split_view,
-    status_bar, table, tabs_static, text_input, toast, toggle, toolbar, tree_view,
+    BadgeVariant, ButtonVariant, IconSource, ListItem, ListState, MenuBarDirection, RowExtent,
+    SelectionState, SortDirection, TableColumn, TextFieldState, ToastVariant, ToolbarItem,
+    TreeNode, VirtualListState, alert_dialog, badge, breadcrumb, button, checkbox, chip,
+    color_picker_static, confirm_dialog, draggable, drop_zone, icon, input_dialog, list_view, menu,
+    menu_bar, menu_bar_item, menu_item, menu_section, menu_separator, select_static,
+    shortcut_label, shortcut_overlay, split_view, status_bar, table, tabs_static, text_input,
+    toast, toggle, toolbar, tree_view, virtual_list,
 };
 
 #[cfg(feature = "inspector")]
@@ -561,40 +562,43 @@ pub fn layout_form() -> View {
 // List Scenes
 // =============================================================================
 
-fn make_list_items(count: usize) -> Vec<ListItem<String>> {
+fn make_list_items(count: u64) -> Vec<ListItem<String>> {
     (0..count)
-        .map(|i| ListItem::new(i as u64, format!("Item {}", i)))
+        .map(|i| ListItem::new(i, format!("Item {i}")))
         .collect()
 }
 
 /// Basic list with 8 items, no selection.
 pub fn list_basic() -> View {
-    let items = make_list_items(8);
-    list_view(&items, |data, _selected| label(data).build())
-        .viewport_height(200.0)
-        .item_height(32.0)
-        .build()
+    list_view(&ListState::new(), make_list_items(8), |data, _selected| {
+        label(data).build()
+    })
+    .viewport_height(200.0)
+    .item_height(32.0)
+    .build()
 }
 
 /// List with items 1 and 3 selected.
 pub fn list_with_selection() -> View {
-    let items = make_list_items(8);
     let selection = Signal::new({
         let mut s = SelectionState::new();
         s.select_single(1);
         s.toggle(3);
         s
     });
-    list_view(&items, |data, selected| {
-        label(data)
-            .color(if selected {
-                lumina::Color::WHITE
-            } else {
-                lumina::Color::BLACK
-            })
-            .build()
-    })
-    .selection(selection)
+    list_view(
+        &ListState::with_selection(&selection),
+        make_list_items(8),
+        |data, selected| {
+            label(data)
+                .color(if selected {
+                    lumina::Color::WHITE
+                } else {
+                    lumina::Color::BLACK
+                })
+                .build()
+        },
+    )
     .viewport_height(200.0)
     .item_height(32.0)
     .build()
@@ -602,31 +606,56 @@ pub fn list_with_selection() -> View {
 
 /// List with alternating row stripes.
 pub fn list_striped() -> View {
-    let items = make_list_items(8);
-    list_view(&items, |data, _selected| label(data).build())
-        .striped(true)
-        .viewport_height(200.0)
-        .item_height(32.0)
-        .build()
+    list_view(&ListState::new(), make_list_items(8), |data, _selected| {
+        label(data).build()
+    })
+    .striped(true)
+    .viewport_height(200.0)
+    .item_height(32.0)
+    .build()
 }
 
 /// List in dark theme.
 pub fn list_dark() -> View {
-    let items = make_list_items(8);
+    let dark = ThemeContext::current_dark();
     // Wrap in a dark background
     View::new()
         .style(Style::new().background(lumina::Color::srgba(0.1, 0.1, 0.12, 1.0)))
         .child(
-            list_view(&items, |data, _selected| {
+            list_view(&ListState::new(), make_list_items(8), |data, _selected| {
                 label(data)
                     .color(lumina::Color::srgba(0.9, 0.9, 0.9, 1.0))
                     .build()
             })
-            .dark()
+            .theme(&*dark)
             .viewport_height(200.0)
             .item_height(32.0)
             .build(),
         )
+}
+
+/// A virtual list whose rows declare their own heights: every third row is
+/// twice as tall, and the window ends inside the content so the trail spacer
+/// carries real extent.
+pub fn virtual_list_variable_extents() -> View {
+    let state = VirtualListState::new();
+    let items: Vec<ListItem<String>> = (0..40)
+        .map(|i| ListItem::new(i, format!("Row {i}")))
+        .collect();
+    virtual_list(&state, items, |_, item| {
+        label(&item.data)
+            .build()
+            .with_style(|s| s.padding_vh(4.0, 8.0))
+    })
+    .extent(RowExtent::per_item(|item| {
+        if item.id.is_multiple_of(3) {
+            48.0
+        } else {
+            24.0
+        }
+    }))
+    .viewport_height(200.0)
+    .build()
 }
 
 // =============================================================================

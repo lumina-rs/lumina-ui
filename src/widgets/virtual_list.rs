@@ -407,6 +407,13 @@ where
         self
     }
 
+    /// Scrollbar appearance directly, for callers that resolved a theme
+    /// earlier than this build.
+    pub fn scrollbar_config(mut self, config: ScrollbarConfig) -> Self {
+        self.scrollbar_config = Some(config);
+        self
+    }
+
     /// Builds the list.
     pub fn build(self) -> View {
         let key = self
@@ -478,9 +485,11 @@ where
             for index in range.clone() {
                 let item = &items[index];
                 let height = layout.height(index);
+                // Rows stretch to the column's width; only the height is the
+                // list's to set.
                 let view = row(index, item)
                     .key(format!("{key}-row-{}", item.id))
-                    .with_style(move |s| s.height(height).width_percent(100.0).flex_shrink(0.0));
+                    .with_style(move |s| s.height(height).flex_shrink(0.0));
                 children.push(view);
             }
             children.push(spacer("trail", total - layout.top(range.end)));
@@ -510,10 +519,15 @@ where
             // The component's own key must sit on a node of its own, not on
             // the scroll viewport the registry and the measured-height signal
             // look up by name.
-            let mut outer = Style::new().column().width_percent(100.0);
-            if fixed_height.is_none() {
-                outer = outer.flex_grow(1.0).flex_shrink(1.0).min_height(0.0);
-            }
+            let outer = match fixed_height {
+                Some(px) => Style::new().column().width_percent(100.0).height(px),
+                None => Style::new()
+                    .column()
+                    .width_percent(100.0)
+                    .flex_grow(1.0)
+                    .flex_shrink(1.0)
+                    .min_height(0.0),
+            };
             View::new().style(outer).child(scrolling.build())
         })
     }

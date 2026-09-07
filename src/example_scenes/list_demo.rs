@@ -1,19 +1,16 @@
 //! Scene function for `examples/list_demo.rs`.
 
-use lumina::{Color, ColorScheme, Signal, Style, View};
+use std::rc::Rc;
 
+use lumina::{Color, ColorScheme, Style, View};
+
+use crate::component::component;
 use crate::layout::{label, spacer, vstack};
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
-use crate::widgets::{ListItem, ScrollController, SelectionState, list_view};
+use crate::widgets::{ListItem, ListState, list_view};
 
 /// Builds the list demo view.
-pub fn scene(
-    dark: bool,
-    items: &[ListItem<String>],
-    selection: &Signal<SelectionState>,
-    scroll: &ScrollController,
-    animated: bool,
-) -> View {
+pub fn scene(dark: bool, items: Rc<[ListItem<String>]>, list: &ListState, animated: bool) -> View {
     let item_height = 44.0f32;
     let list_height = 400.0f32;
 
@@ -33,7 +30,8 @@ pub fn scene(
 
     let selected_color = if dark { Color::WHITE } else { colors.primary };
     let unselected_color = colors.text;
-    let list = list_view(items, move |data, selected| {
+    let item_count = items.len();
+    let list_view = list_view(list, items, move |data, selected| {
         let text_color = if selected {
             selected_color
         } else {
@@ -41,31 +39,30 @@ pub fn scene(
         };
         label(data).font_size(14.0).color(text_color).build()
     })
-    .selection(selection.clone())
-    .controller(scroll)
     .theme(&*theme)
     .item_height(item_height)
+    .viewport_height(list_height)
     .build();
-
-    // Stats
-    let selection_state = selection.get();
-    let scroll_offset = scroll.offset();
-    let item_count = items.len();
-    let visible_start = (scroll_offset / item_height).floor() as usize;
-    let visible_end = ((scroll_offset + list_height) / item_height).ceil() as usize;
-    let visible_count = visible_end.saturating_sub(visible_start).min(item_count);
 
     let title = label("Virtualized List Demo").title().build();
 
-    let stats = label(format!(
-        "Items: {:5} | Selected: {:4} | Visible: {:2} | Scroll: {:6.0}px",
-        item_count,
-        selection_state.selected.len(),
-        visible_count,
-        scroll_offset
-    ))
-    .caption()
-    .build();
+    // The stats line tracks the scroll signal, so it re-renders on every
+    // scrolled pixel — inside its own component, so only this label does.
+    let stats = component("list-stats", {
+        let list = list.clone();
+        move || {
+            let selected = list.selection.get().selected.len();
+            let scroll_offset = list.rows.scroll_signal().get().offset().max(0.0);
+            let visible_start = (scroll_offset / item_height).floor() as usize;
+            let visible_end = ((scroll_offset + list_height) / item_height).ceil() as usize;
+            let visible_count = visible_end.saturating_sub(visible_start).min(item_count);
+            label(format!(
+                "Items: {item_count:5} | Selected: {selected:4} | Visible: {visible_count:2} | Scroll: {scroll_offset:6.0}px",
+            ))
+            .caption()
+            .build()
+        }
+    });
 
     let instructions = vstack([
         label("Click: Select | Cmd+Click: Toggle | Shift+Click: Range")
@@ -94,7 +91,7 @@ pub fn scene(
                 .corner_radius(theme.radii().lg)
                 .padding(1.0),
         )
-        .child(list);
+        .child(list_view);
 
     let content = vstack([
         title,

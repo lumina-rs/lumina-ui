@@ -344,7 +344,7 @@ pub use error_boundary::{
 };
 pub use icon::{EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, icon, icon_button};
 pub use image::{Image, image};
-pub use list::{ListItem, ListView, SelectionState, list_view};
+pub use list::{ListItem, ListState, ListView, SelectionState, list_view};
 #[cfg(feature = "overlays")]
 pub use menu::{ContextMenu, MenuBar, MenuBarDirection, menu_bar, menu_bar_item};
 #[cfg(feature = "overlays")]

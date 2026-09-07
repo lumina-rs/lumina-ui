@@ -1,65 +1,64 @@
-//! View-based virtualized list widget.
+//! Selectable list: `virtual_list` plus a selection model and keyboard
+//! navigation.
 //!
-//! Provides a `list_view()` function that returns a `lumina::View` with efficient
-//! rendering of large datasets through virtualization - only visible items are rendered.
+//! [`list_view`] takes a [`ListState`] — the scroll state the visible window
+//! derives from, and the selection signal the rows read and write — a shared
+//! slice of [`ListItem`]s, and a closure that renders one item's content. It
+//! owns the row chrome: selection and hover highlights, stripes, the click
+//! model, activation, and the accessibility roles.
 //!
-//! # Features
+//! # Interaction model
 //!
-//! - **Virtualization**: Only renders items visible in the viewport
-//! - **Multi-selection**: Standard patterns (click, Cmd/Ctrl+click, Shift+click)
-//! - **Momentum scrolling**: Physics-based scroll with friction
-//! - **Keyboard navigation**: Arrow keys, Page Up/Down, Home/End
-//! - **Accessibility**: Screen reader support with proper ARIA roles
+//! - **Click** selects one row; **Cmd/Ctrl+click** toggles a row in the
+//!   selection; **Shift+click** selects the range from the anchor.
+//! - **Arrows**, **Page Up/Down**, **Home/End** move the focused row and
+//!   scroll it into view; **Shift** extends the range. **Cmd/Ctrl+A** selects
+//!   all, **Escape** clears.
+//! - **Double-click** or **Enter** *activates* the focused row — the "open"
+//!   action, reported through [`on_activate`](ListView::on_activate).
+//!
+//! Selection lives in data space: item ids, never row positions or views.
+//! Clicks on controls inside a row reach those controls; the row's own
+//! handler runs only for clicks on its passive content.
 //!
 //! # Example
 //!
 //! ```ignore
+//! use std::rc::Rc;
 //! use lumina_ui::prelude::*;
-//! use lumina::Signal;
 //!
-//! // Create items
-//! let items: Vec<ListItem<String>> = (0..10_000)
-//!     .map(|i| ListItem::new(i as u64, format!("Item {}", i)))
+//! let state = ListState::new();
+//! let items: Rc<[ListItem<String>]> = (0..10_000)
+//!     .map(|i| ListItem::new(i, format!("Item {i}")))
 //!     .collect();
 //!
-//! // Create state signals
-//! let selection = Signal::new(SelectionState::new());
-//! let scroll = Signal::new(ScrollState::new());
-//!
-//! // Build list - widget handles all events internally
-//! let list = list_view(&items, |data, selected| {
-//!     label(data)
-//!         .color(if selected { Color::WHITE } else { Color::BLACK })
-//!         .build()
-//! })
-//! .selection(&selection)
-//! .scroll(&scroll)
-//! .viewport_height(400.0)
-//! .on_activate(|id| println!("Activated item {}", id))
-//! .build();
+//! lumina_ui::app("Items")
+//!     .on_tick({ let mut s = state.clone(); move |dt| s.tick(dt) })
+//!     .build(move |_| {
+//!         list_view(&state, items.clone(), |data, _selected| label(data).build())
+//!             .on_activate(|id| println!("open {id}"))
+//!             .build()
+//!     })
+//!     .run();
 //! ```
 
 use std::collections::HashSet;
-use std::ops::Range;
 use std::rc::Rc;
 
 use lumina::{
-    Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, Position, SharedViewPool, Signal,
+    AccessibilityAttrs, Color, CursorStyle, EventResult, Key, KeyEvent, Position, Role, Signal,
     Style, StyleOverride, Transition, View,
 };
 
-use lumina::{AccessibilityAttrs, Role};
-
-use crate::scroll_registry::ScrollContainer;
 use crate::theme::{Gloss, ScrollOverscroll, Theme, ThemeContext};
-use crate::widgets::scroll_controller::{ScrollController, ScrollState};
-use crate::widgets::scrollbar::{ScrollbarConfig, ScrollbarState, scrollbar_view};
+use crate::widgets::scrollbar::ScrollbarConfig;
+use crate::widgets::virtual_list::{RowExtent, VirtualListState, virtual_list};
 
 // =============================================================================
 // List Item
 // =============================================================================
 
-/// A single item in a virtualized list.
+/// A single item in a list.
 ///
 /// Items have a unique `id` used for:
 /// - Stable View keys (preserving state across rebuilds)
@@ -152,32 +151,98 @@ impl SelectionState {
         let target_idx = item_ids.iter().position(|&id| id == target_id);
 
         match (anchor_idx, target_idx) {
-            (Some(a), Some(t)) => {
-                let (start, end) = if a <= t { (a, t) } else { (t, a) };
-                self.selected.clear();
-                for &id in &item_ids[start..=end] {
-                    self.selected.insert(id);
-                }
-                self.focused = Some(target_id);
-            }
-            _ => {
-                self.select_single(target_id);
-            }
+            (Some(a), Some(t)) => self.select_range_between(a, t, |i| item_ids[i]),
+            _ => self.select_single(target_id),
         }
+    }
+
+    /// Selects every item between two positions, inclusive, keeping the
+    /// anchor and focusing the target. `id_at` maps a position to its id, so
+    /// a long list never materializes an id slice for one Shift+click.
+    pub fn select_range_between(
+        &mut self,
+        anchor_index: usize,
+        target_index: usize,
+        id_at: impl Fn(usize) -> u64,
+    ) {
+        let (start, end) = if anchor_index <= target_index {
+            (anchor_index, target_index)
+        } else {
+            (target_index, anchor_index)
+        };
+        self.selected.clear();
+        self.selected.extend((start..=end).map(&id_at));
+        self.focused = Some(id_at(target_index));
     }
 
     /// Selects all items.
     pub fn select_all(&mut self, item_ids: &[u64]) {
+        self.select_all_by(item_ids.len(), |i| item_ids[i]);
+    }
+
+    /// Selects all `len` items, ids given by position.
+    pub fn select_all_by(&mut self, len: usize, id_at: impl Fn(usize) -> u64) {
         self.selected.clear();
-        for &id in item_ids {
-            self.selected.insert(id);
-        }
+        self.selected.extend((0..len).map(id_at));
     }
 
     /// Clears all selections.
     pub fn clear(&mut self) {
         self.selected.clear();
         self.anchor = None;
+    }
+}
+
+// =============================================================================
+// List State
+// =============================================================================
+
+/// Persistent state of a [`list_view`]: the rows' scroll state and the
+/// selection. Construct once and hold it across rebuilds; clones share the
+/// same signals.
+#[derive(Debug, Clone)]
+pub struct ListState {
+    /// Scroll position, measured viewport, and row layout.
+    pub rows: VirtualListState,
+    /// Selected ids, range anchor, and keyboard focus.
+    pub selection: Signal<SelectionState>,
+}
+
+impl Default for ListState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ListState {
+    /// Fresh state: nothing selected, scrolled to the top.
+    pub fn new() -> Self {
+        Self {
+            rows: VirtualListState::new(),
+            selection: Signal::new(SelectionState::new()),
+        }
+    }
+
+    /// State with one item selected and focused.
+    pub fn with_selected(id: u64) -> Self {
+        Self {
+            rows: VirtualListState::new(),
+            selection: Signal::new(SelectionState::with_selected(id)),
+        }
+    }
+
+    /// State around an existing selection signal, for a list whose selection
+    /// other widgets share.
+    pub fn with_selection(selection: &Signal<SelectionState>) -> Self {
+        Self {
+            rows: VirtualListState::new(),
+            selection: selection.clone(),
+        }
+    }
+
+    /// Advances scroll physics and scrollbar fading by `dt` seconds.
+    pub fn tick(&mut self, dt: f32) {
+        self.rows.tick(dt);
     }
 }
 
@@ -193,11 +258,8 @@ struct ListThemeColors {
     item_radius: f32,
     highlight_inset: f32,
     stripe_color: Option<Color>,
-
-    // Platform abstractions
     spring_response: f32,
     spring_damping: f32,
-
     focus_ring: Color,
     focus_width: f32,
     focus_offset: f32,
@@ -210,9 +272,7 @@ impl ListThemeColors {
         let list = theme.list();
         let motion = theme.motion_profile();
         let focus = theme.focus_ring();
-        let bg = colors.background;
-        let luminance = bg.luminance();
-        let is_dark = luminance < 0.5;
+        let is_dark = colors.background.luminance() < 0.5;
 
         Self {
             hover_background: list.hover_background.unwrap_or(colors.hover_overlay),
@@ -232,90 +292,66 @@ impl ListThemeColors {
     }
 }
 
-// =============================================================================
-// Constants
-// =============================================================================
-
 const DEFAULT_ITEM_HEIGHT: f32 = 44.0;
-const DEFAULT_VIEWPORT_HEIGHT: f32 = 300.0;
-/// Default glow color for Android-style overscroll (semi-transparent gray).
-const DEFAULT_GLOW_COLOR: Color = Color::rgba(153, 153, 153, 179);
-/// Height of the glow gradient overlay as a fraction of the viewport.
-const GLOW_HEIGHT_FRACTION: f32 = 0.2;
 
 // =============================================================================
 // ListView Builder
 // =============================================================================
 
-/// Builder for virtualized list views.
-///
-/// Created via `list_view()`. Configure with builder methods, then call `.build()`.
-pub struct ListView<'a, T, F>
-where
-    F: Fn(&T, bool) -> View + Clone + 'static,
-    T: 'static,
-{
-    items: &'a [ListItem<T>],
-    render_item: F,
-    selection: Option<Signal<SelectionState>>,
-    scroll: Option<Signal<ScrollState>>,
-    scrollbar: Option<Signal<ScrollbarState>>,
-    item_height: f32,
-    viewport_height: f32,
-    fill: bool,
-    colors: Option<ListThemeColors>,
-    scrollbar_config: ScrollbarConfig,
+/// Builder for selectable lists. Created by [`list_view`].
+pub struct ListView<T, F> {
+    state: ListState,
+    items: Rc<[ListItem<T>]>,
+    render: F,
+    key: Option<String>,
+    extent: RowExtent<T>,
+    viewport_height: Option<f32>,
     show_scrollbar: bool,
     striped: bool,
-    on_activate: Option<Rc<dyn Fn(u64) + 'static>>,
-    overscroll_mode: ScrollOverscroll,
-    glow_color: Color,
-    pool: Option<SharedViewPool>,
+    colors: Option<ListThemeColors>,
+    scrollbar_config: Option<ScrollbarConfig>,
+    overscroll: Option<ScrollOverscroll>,
+    on_activate: Option<Rc<dyn Fn(u64)>>,
 }
 
-impl<'a, T, F> ListView<'a, T, F>
+/// Creates a selectable list of `items`.
+///
+/// `render` receives an item's data and whether it is selected, and returns
+/// the row's content; the list wraps it in the row chrome. Items convert from
+/// a `Vec`, a slice (cloned), or an `Rc<[_]>` held outside the build.
+pub fn list_view<T, F>(
+    state: &ListState,
+    items: impl Into<Rc<[ListItem<T>]>>,
+    render: F,
+) -> ListView<T, F>
 where
-    F: Fn(&T, bool) -> View + Clone + 'static,
     T: 'static,
+    F: Fn(&T, bool) -> View + Clone + 'static,
 {
-    fn new(items: &'a [ListItem<T>], render_item: F) -> Self {
-        Self {
-            items,
-            render_item,
-            selection: None,
-            scroll: None,
-            scrollbar: None,
-            item_height: DEFAULT_ITEM_HEIGHT,
-            viewport_height: DEFAULT_VIEWPORT_HEIGHT,
-            fill: true,
-            colors: None,
-            scrollbar_config: ScrollbarConfig::light(),
-            show_scrollbar: true,
-            striped: false,
-            on_activate: None,
-            overscroll_mode: ScrollOverscroll::default(),
-            glow_color: DEFAULT_GLOW_COLOR,
-            pool: None,
-        }
+    ListView {
+        state: state.clone(),
+        items: items.into(),
+        render,
+        key: None,
+        extent: RowExtent::Fixed(DEFAULT_ITEM_HEIGHT),
+        viewport_height: None,
+        show_scrollbar: true,
+        striped: false,
+        colors: None,
+        scrollbar_config: None,
+        overscroll: None,
+        on_activate: None,
     }
+}
 
-    /// Binds selection state to a Signal.
-    ///
-    /// The widget will automatically handle click events to update selection:
-    /// - Click: Select single item
-    /// - Cmd/Ctrl+Click: Toggle item in selection
-    /// - Shift+Click: Range select from anchor
-    pub fn selection(mut self, state: Signal<SelectionState>) -> Self {
-        self.selection = Some(state);
-        self
-    }
-
-    /// Binds scroll state to a Signal.
-    ///
-    /// The widget will automatically handle scroll events.
-    /// You must call `ScrollState::tick()` in your render loop for momentum.
-    pub fn scroll(mut self, state: Signal<ScrollState>) -> Self {
-        self.scroll = Some(state);
+impl<T, F> ListView<T, F>
+where
+    T: 'static,
+    F: Fn(&T, bool) -> View + Clone + 'static,
+{
+    /// Stable key for the list. Defaults to a positional widget key.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
         self
     }
 
@@ -327,108 +363,45 @@ where
         self
     }
 
-    /// Binds scrollbar state to a Signal for animated visibility.
-    ///
-    /// When provided, the scrollbar will animate in/out based on scroll activity.
-    /// You must call `ScrollbarState::tick()` in your render loop for animation.
-    pub fn scrollbar(mut self, state: Signal<ScrollbarState>) -> Self {
-        self.scrollbar = Some(state);
-        self
-    }
-
-    /// Binds to a ScrollController for managed scroll state.
-    ///
-    /// This is the recommended way to use list views. The controller
-    /// handles physics, scrollbar animation, and rebuild detection.
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// let controller = ScrollController::new(400.0, items.len() as f32 * 44.0);
-    ///
-    /// let view = list_view(&items, |data, selected| {
-    ///     label(data).build()
-    /// })
-    /// .controller(&controller)
-    /// .selection(selection)
-    /// .build();
-    /// ```
-    pub fn controller(mut self, controller: &ScrollController) -> Self {
-        self.scroll = Some(controller.scroll_signal().clone());
-        self.scrollbar = Some(controller.scrollbar_signal().clone());
-        self.viewport_height = controller.viewport_height();
-        self
-    }
-
     /// Sets whether to show the scrollbar (default: true).
     pub fn show_scrollbar(mut self, show: bool) -> Self {
         self.show_scrollbar = show;
         self
     }
 
-    /// Sets the theme.
+    /// Colors, scrollbar, and overscroll from a theme. Default: the ambient
+    /// theme at build time.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(ListThemeColors::from_theme(theme));
-        self.scrollbar_config = ScrollbarConfig::from_theme(theme);
-        self.overscroll_mode = theme.scroll_overscroll();
+        self.scrollbar_config = Some(ScrollbarConfig::from_theme(theme));
+        self.overscroll = Some(theme.scroll_overscroll());
         self
     }
 
-    /// Uses dark theme.
-    pub fn dark(mut self) -> Self {
-        let theme = ThemeContext::current_dark();
-        self.colors = Some(ListThemeColors::from_theme(&*theme));
-        self.scrollbar_config = ScrollbarConfig::from_theme(&*theme);
-        self
-    }
-
-    /// Uses light theme.
-    pub fn light(mut self) -> Self {
-        let theme = ThemeContext::current_light();
-        self.colors = Some(ListThemeColors::from_theme(&*theme));
-        self.scrollbar_config = ScrollbarConfig::from_theme(&*theme);
-        self
-    }
-
-    /// Sets the overscroll behavior directly.
+    /// Overscroll behavior, overriding the theme's.
     pub fn overscroll(mut self, mode: ScrollOverscroll) -> Self {
-        self.overscroll_mode = mode;
+        self.overscroll = Some(mode);
         self
     }
 
-    /// Sets the glow color for `ScrollOverscroll::Glow` mode.
-    pub fn glow_color(mut self, color: Color) -> Self {
-        self.glow_color = color;
-        self
-    }
-
-    /// Sets item height.
+    /// Every row the same height. Default 44px.
     pub fn item_height(mut self, height: f32) -> Self {
-        self.item_height = height;
+        self.extent = RowExtent::Fixed(height);
         self
     }
 
-    /// Pins the visible height to a fixed value instead of filling the
-    /// container.
+    /// Row heights, fixed or per item.
+    pub fn row_extent(mut self, extent: RowExtent<T>) -> Self {
+        self.extent = extent;
+        self
+    }
+
+    /// Pins the visible height instead of filling the parent.
     ///
-    /// By default a list **fills its parent** and measures its own height after
-    /// layout (see [`fill`](Self::fill)); this opts into a fixed height — for a
-    /// list that should size to a set number of rows rather than stretch.
+    /// By default a list **fills its parent** and learns its height from
+    /// layout; a fixed height sizes it to a set number of rows.
     pub fn viewport_height(mut self, height: f32) -> Self {
-        self.viewport_height = height;
-        self.fill = false;
-        self
-    }
-
-    /// Sets whether the list fills its parent's height (the default) or uses a
-    /// fixed [`viewport_height`](Self::viewport_height).
-    ///
-    /// A filling list needs no magic height number: it stretches to its flex
-    /// parent and learns its real height from layout, virtualizing to match.
-    /// The first frame is seeded from the ambient viewport height, so it renders
-    /// a screenful immediately rather than flashing empty.
-    pub fn fill(mut self, fill: bool) -> Self {
-        self.fill = fill;
+        self.viewport_height = Some(height);
         self
     }
 
@@ -438,502 +411,226 @@ where
         self
     }
 
-    /// Binds a view pool for recycling item view allocations.
-    ///
-    /// When set, the list acquires item views from the pool instead of
-    /// allocating fresh ones each frame. This eliminates allocation churn
-    /// for virtualized lists — particularly beneficial for large datasets
-    /// where items scroll in and out frequently.
-    ///
-    /// Create the pool once outside the build loop and pass it in each frame:
-    ///
-    /// ```ignore
-    /// let pool = SharedViewPool::new(64);
-    ///
-    /// // In build:
-    /// list_view(&items, render_fn)
-    ///     .pool(pool.clone())
-    ///     .build()
-    /// ```
-    pub fn pool(mut self, pool: SharedViewPool) -> Self {
-        self.pool = Some(pool);
-        self
-    }
-
-    fn visible_range(&self, scroll_offset: f32) -> Range<usize> {
-        if self.items.is_empty() {
-            return 0..0;
-        }
-        let start = (scroll_offset / self.item_height).floor() as usize;
-        let end_y = scroll_offset + self.viewport_height;
-        let end = ((end_y / self.item_height).ceil() as usize).min(self.items.len());
-        start..end
-    }
-
-    fn content_height(&self) -> f32 {
-        self.items.len() as f32 * self.item_height
-    }
-
     /// Builds the list View.
-    pub fn build(mut self) -> View {
+    pub fn build(self) -> View {
         let colors = self
             .colors
-            .take()
             .unwrap_or_else(|| ListThemeColors::from_theme(&*ThemeContext::current_theme()));
+        let key = self
+            .key
+            .unwrap_or_else(|| crate::widgets::generate_widget_key("list"));
 
-        // Ensure the scroll state has the correct overscroll mode
-        if let Some(ref scroll_signal) = self.scroll {
-            let mut state = scroll_signal.get();
-            if state.overscroll_mode() != self.overscroll_mode {
-                state.set_overscroll_mode(self.overscroll_mode);
-                scroll_signal.set(state);
-            }
-        }
+        let state = self.state;
+        let items = self.items;
+        let total_items = items.len();
+        let render = self.render;
+        let striped = self.striped;
+        let on_activate = self.on_activate;
+        let selection = state.selection.clone();
 
-        let scroll_state = self.scroll.as_ref().map(|s| s.get());
-        let scroll_offset = scroll_state.as_ref().map(|s| s.offset()).unwrap_or(0.0);
-        let (glow_top, glow_bottom) = scroll_state
-            .as_ref()
-            .map(|s| s.glow_vertical())
-            .unwrap_or((0.0, 0.0));
-
-        let selection_state = self.selection.as_ref().map(|s| s.get()).unwrap_or_default();
-
-        // Collect item IDs for range selection
-        // In fill mode the visible height comes from layout, one step after this
-        // build. The list keys its viewport and reads the height back through a
-        // registered signal — persisted across rebuilds via the registry so it
-        // never oscillates — seeded from the ambient viewport for the first
-        // frame. A fixed `viewport_height` skips all of this.
-        let viewport_key: Option<String> = if self.fill {
-            let key = crate::widgets::generate_widget_key("list-viewport");
-            let height = crate::measured_viewport_signal(&key).unwrap_or_else(|| {
-                let seed = crate::viewport().get_untracked().height.max(1.0);
-                let signal = Signal::new(seed);
-                crate::register_measured_viewport(&key, &signal);
-                signal
-            });
-            self.viewport_height = height.get().max(1.0);
-            Some(key)
-        } else {
-            None
-        };
-
-        let item_ids: Vec<u64> = self.items.iter().map(|i| i.id).collect();
-        let item_height = self.item_height;
-        let viewport_height = self.viewport_height;
-
-        // Calculate scrollbar space to reserve
-        let scrollbar_space = if self.show_scrollbar {
-            self.scrollbar_config.width + self.scrollbar_config.padding * 2.0
-        } else {
-            0.0
-        };
-
-        // Build visible items
-        let total_items = self.items.len();
-        let on_activate = self.on_activate.clone();
-        let visible = self.visible_range(scroll_offset);
-        let items: Vec<View> = visible
-            .map(|i| {
-                let item = &self.items[i];
-                let is_selected = selection_state.is_selected(item.id);
-                let y_offset = i as f32 * item_height - scroll_offset;
-
-                let content = (self.render_item)(&item.data, is_selected);
+        let row = {
+            let colors = colors.clone();
+            let selection = selection.clone();
+            let items = Rc::clone(&items);
+            let on_activate = on_activate.clone();
+            move |index: usize, item: &ListItem<T>| -> View {
+                let is_selected = selection.get().is_selected(item.id);
+                let content = render(&item.data, is_selected);
 
                 let bg = if is_selected {
                     colors.selected_background
-                } else if self.striped && i % 2 == 1 {
+                } else if striped && index % 2 == 1 {
                     colors.stripe_color.unwrap_or(Color::TRANSPARENT)
                 } else {
                     Color::TRANSPARENT
                 };
-                let row_gloss = colors.selected_gloss.as_ref().filter(|_| is_selected);
-
-                let inset = colors.highlight_inset;
-                let mut item_style = Style::new()
-                    .position(Position::Absolute)
-                    .top(y_offset)
-                    .left(inset)
-                    .right(inset)
-                    .height(item_height)
+                // The row is its own highlight: interactive styles make a
+                // view a hit target, so the handlers and the highlight must
+                // sit on the same view. The theme's inset comes from margins.
+                let row_style = Style::new()
+                    .column()
+                    .margin_left(colors.highlight_inset)
+                    .margin_right(colors.highlight_inset)
                     .corner_radius(colors.item_radius)
                     .cursor(CursorStyle::Pointer);
-                item_style = match row_gloss {
-                    Some(gloss) => gloss.apply(item_style),
-                    None => item_style.background(bg),
+                let row_style = match colors.selected_gloss.as_ref().filter(|_| is_selected) {
+                    Some(gloss) => gloss.apply(row_style),
+                    None => row_style.background(bg),
                 };
-
                 let item_id = item.id;
-                let selection_signal = self.selection.clone();
-
-                let base_view = match self.pool {
-                    Some(ref pool) => pool.acquire(),
-                    None => View::new(),
-                };
-                let mut item_view = base_view
-                    .key(format!("list-item-{}", item_id))
-                    .style(item_style)
+                let mut row = View::new()
+                    .style(row_style)
                     .child(content)
                     .transition(Transition::response(
                         colors.spring_response,
                         colors.spring_damping,
-                    ));
+                    ))
+                    .hover_style(StyleOverride::new().background(colors.hover_background))
+                    .accessibility(
+                        AccessibilityAttrs::new()
+                            .role(Role::ListItem)
+                            .label(format!("item {} of {}", index + 1, total_items))
+                            .selected(is_selected),
+                    );
                 // A glossy selection is a gradient, and `StyleOverride` can
                 // only animate flat colors — the gradient would paint over any
                 // background it set. Selection redraws through the selection
                 // signal instead, so the state override is simply dropped.
                 if colors.selected_gloss.is_none() {
-                    item_view = item_view.selected_style(
+                    row = row.selected_style(
                         StyleOverride::new().background(colors.selected_background),
                     );
                 }
-                item_view =
-                    item_view.hover_style(StyleOverride::new().background(colors.hover_background));
 
-                // Add click handler for selection
-                if let Some(sel) = selection_signal {
-                    item_view = item_view.on_click(move || {
-                        let mut state = sel.get();
-                        state.select_single(item_id);
-                        sel.set(state);
-                    });
-                }
+                row = row.on_click_event({
+                    let selection = selection.clone();
+                    let items = Rc::clone(&items);
+                    move |event| {
+                        let mut sel = selection.get();
+                        if event.modifiers.meta || event.modifiers.ctrl {
+                            sel.toggle(item_id);
+                        } else if event.modifiers.shift {
+                            match sel.anchor.and_then(|id| index_of(&items, id)) {
+                                Some(anchor) => {
+                                    sel.select_range_between(anchor, index, |i| items[i].id)
+                                }
+                                None => sel.select_single(item_id),
+                            }
+                        } else {
+                            sel.select_single(item_id);
+                        }
+                        selection.set(sel);
+                        EventResult::Consume
+                    }
+                });
 
                 // Double-click activates the item — the "open" action, separate
                 // from the single-click selection above.
                 if let Some(activate) = &on_activate {
                     let activate = activate.clone();
-                    item_view = item_view.on_double_click(move |_| {
+                    row = row.on_double_click(move |_| {
                         activate(item_id);
                         EventResult::Consume
                     });
                 }
 
-                {
-                    item_view = item_view.accessibility(
-                        AccessibilityAttrs::new()
-                            .role(Role::ListItem)
-                            .label(format!("item {} of {}", i + 1, total_items))
-                            .selected(is_selected),
-                    );
-                }
-
-                item_view
-            })
-            .collect();
-
-        // Fill mode fills the flex-sized outer; fixed mode takes the set height.
-        let inner_style = if self.fill {
-            Style::new()
-                .position(Position::Relative)
-                .width_percent(100.0)
-                .height_percent(100.0)
-        } else {
-            Style::new()
-                .position(Position::Relative)
-                .left(0.0)
-                .right(0.0)
-                .height(viewport_height)
-        };
-        let inner = View::new().style(inner_style).children(items);
-
-        // Fill mode grows to the parent, keyed so the runner can feed its
-        // measured height back; fixed mode is an absolute box of the set height.
-        let outer_style = if self.fill {
-            Style::new()
-                .position(Position::Relative)
-                .flex_grow(1.0)
-                .flex_shrink(1.0)
-                .width_percent(100.0)
-                .min_height(0.0)
-                .padding_edges(0.0, scrollbar_space, 0.0, 0.0)
-                .overflow(Overflow::Hidden)
-        } else {
-            Style::new()
-                .position(Position::Absolute)
-                .left(0.0)
-                .right(scrollbar_space)
-                .height(viewport_height)
-                .overflow(Overflow::Hidden)
-        };
-
-        let mut outer = View::new().style(outer_style).child(inner);
-        if let Some(ref key) = viewport_key {
-            outer = outer.key(key.clone());
-        }
-
-        // Add scroll handler
-        let content_height = self.content_height();
-        if let Some(scroll_signal) = self.scroll.clone() {
-            outer = outer.on_scroll(move |event| {
-                let mut state = scroll_signal.get();
-                // Set bounds before applying the event (must be set each time as state is cloned)
-                state.set_vertical_bounds(content_height, viewport_height);
-                // The Scroller reads delta direction, `precise`, `phase`, and the
-                // OS-momentum flag straight off the event.
-                state.apply_event_vertical(event);
-                scroll_signal.set(state);
-                EventResult::Consume
-            });
-        }
-
-        // Add keyboard handler
-        let selection_for_keys = self.selection.clone();
-        let scroll_for_keys = self.scroll.clone();
-        let item_ids_for_keys = item_ids.clone();
-        let on_activate_keys = self.on_activate.clone();
-
-        outer = outer.on_key_down(move |event| {
-            // KeyEvent is an enum - extract key and modifiers from Down variant
-            let (key, modifiers) = match event {
-                KeyEvent::Down { key, modifiers } => (key, modifiers),
-                _ => return EventResult::Propagate,
-            };
-
-            let Some(ref sel) = selection_for_keys else {
-                return EventResult::Propagate;
-            };
-
-            let mut selection = sel.get();
-            let current_idx = selection
-                .focused
-                .and_then(|id| item_ids_for_keys.iter().position(|&i| i == id))
-                .unwrap_or(0);
-
-            let new_idx = match key {
-                Key::Down => Some((current_idx + 1).min(item_ids_for_keys.len() - 1)),
-                Key::Up => Some(current_idx.saturating_sub(1)),
-                Key::PageDown => {
-                    let page = (viewport_height / item_height) as usize;
-                    Some((current_idx + page).min(item_ids_for_keys.len() - 1))
-                }
-                Key::PageUp => {
-                    let page = (viewport_height / item_height) as usize;
-                    Some(current_idx.saturating_sub(page))
-                }
-                Key::Home => Some(0),
-                Key::End => Some(item_ids_for_keys.len().saturating_sub(1)),
-                Key::A if modifiers.meta || modifiers.ctrl => {
-                    // Cmd/Ctrl+A: select all
-                    selection.select_all(&item_ids_for_keys);
-                    sel.set(selection);
-                    return EventResult::Consume;
-                }
-                Key::Escape => {
-                    selection.clear();
-                    sel.set(selection);
-                    return EventResult::Consume;
-                }
-                Key::Enter if on_activate_keys.is_some() => {
-                    if let (Some(activate), Some(id)) = (&on_activate_keys, selection.focused) {
-                        activate(id);
-                    }
-                    return EventResult::Consume;
-                }
-                _ => None,
-            };
-
-            if let Some(idx) = new_idx {
-                let id = item_ids_for_keys[idx];
-
-                if modifiers.shift {
-                    selection.select_range(id, &item_ids_for_keys);
-                } else {
-                    selection.select_single(id);
-                }
-                sel.set(selection);
-
-                // Scroll to keep focused item visible
-                if let Some(ref scroll_sig) = scroll_for_keys {
-                    let mut scroll = scroll_sig.get();
-                    scroll.scroll_to_item(idx, item_height, viewport_height);
-                    // Clamp scroll (scroll_to_item already sets the offset)
-                    let max = (content_height - viewport_height).max(0.0);
-                    let clamped = scroll.offset().clamp(0.0, max);
-                    scroll.set_offset(clamped);
-                    scroll_sig.set(scroll);
-                }
-
-                return EventResult::Consume;
+                row
             }
+        };
 
-            EventResult::Propagate
-        });
+        let mut rows = virtual_list(&state.rows, Rc::clone(&items), row)
+            .key(format!("{key}-rows"))
+            .extent(self.extent)
+            .show_scrollbar(self.show_scrollbar);
+        if let Some(config) = self.scrollbar_config {
+            rows = rows.scrollbar_config(config);
+        }
+        if let Some(mode) = self.overscroll {
+            rows = rows.overscroll(mode);
+        }
+        if let Some(px) = self.viewport_height {
+            rows = rows.viewport_height(px);
+        }
+        let rows = rows.build();
 
-        // A list with selection or activation is a keyboard target, so the
-        // arrow-key nav and Enter activation reach its handler; a static display
-        // list stays out of the tab order.
-        if self.selection.is_some() || self.on_activate.is_some() {
-            outer = outer.focusable(true).focused_style(
+        // The focusable wrapper carries the keyboard model. It is an
+        // ancestor of the scroll viewport, so it sees keys first and the
+        // viewport's line/page scrolling never competes with row navigation.
+        let mut outer_style = Style::new()
+            .column()
+            .width_percent(100.0)
+            .position(Position::Relative);
+        outer_style = match self.viewport_height {
+            Some(px) => outer_style.height(px),
+            None => outer_style.flex_grow(1.0).flex_shrink(1.0).min_height(0.0),
+        };
+        let outer = View::new()
+            .key(key)
+            .style(outer_style)
+            .child(rows)
+            .role(Role::List)
+            .label(format!("List, {total_items} items"))
+            .focusable(true)
+            .focused_style(
                 StyleOverride::new()
                     .outline(colors.focus_width, colors.focus_ring)
                     .outline_offset(colors.focus_offset),
             );
-        }
 
-        {
-            outer = outer
-                .role(Role::List)
-                .label(format!("List, {} items", total_items));
-        }
-
-        // Add glow overlays for Glow overscroll mode
-        if self.overscroll_mode == ScrollOverscroll::Glow {
-            let glow_color = self.glow_color;
-            let glow_h = viewport_height * GLOW_HEIGHT_FRACTION;
-
-            if glow_top > 0.0 {
-                outer = outer.child(
-                    View::new().key("glow-top").style(
-                        Style::new()
-                            .position(Position::Absolute)
-                            .top(0.0)
-                            .left(0.0)
-                            .right(0.0)
-                            .height(glow_h)
-                            .gradient(
-                                glow_color.with_alpha(glow_color.a * glow_top),
-                                Color::TRANSPARENT,
-                            )
-                            .gradient_angle_degrees(90.0)
-                            .pointer_events(false),
-                    ),
-                );
-            }
-            if glow_bottom > 0.0 {
-                outer = outer.child(
-                    View::new().key("glow-bottom").style(
-                        Style::new()
-                            .position(Position::Absolute)
-                            .bottom(0.0)
-                            .left(0.0)
-                            .right(0.0)
-                            .height(glow_h)
-                            .gradient(
-                                Color::TRANSPARENT,
-                                glow_color.with_alpha(glow_color.a * glow_bottom),
-                            )
-                            .gradient_angle_degrees(90.0)
-                            .pointer_events(false),
-                    ),
-                );
-            }
-        }
-
-        // Add scrollbar if enabled
-        if self.show_scrollbar {
-            let content_height = self.content_height();
-            let scrollbar_opacity = self
-                .scrollbar
-                .as_ref()
-                .map(|s| s.get().opacity)
-                .unwrap_or(1.0);
-            let scrollbar_hovered = self
-                .scrollbar
-                .as_ref()
-                .map(|s| s.get().hovered)
-                .unwrap_or(false);
-
-            if let Some((scrollbar, thumb)) = scrollbar_view(
-                content_height,
-                viewport_height,
-                scrollbar_opacity,
-                scrollbar_hovered,
-                &self.scrollbar_config,
-                self.scroll.clone(),
-                self.scrollbar.clone(),
-                Some("list"),
-            ) {
-                if let Some(scroll_signal) = &self.scroll {
-                    crate::scroll_registry::register_scroll_container(
-                        ScrollContainer::new(
-                            viewport_key
-                                .clone()
-                                .unwrap_or_else(|| "list-viewport".into()),
-                            scroll_signal,
-                        )
-                        .extent(None)
-                        .thumb(thumb),
-                    );
-                }
-                // Wrap outer and scrollbar in a positioned container. In fill
-                // mode it grows to the parent (the keyed `outer` fills it, so
-                // its measured height is still the viewport height); in fixed
-                // mode it takes the set height.
-                let wrapper_style = if self.fill {
-                    Style::new()
-                        .width_percent(100.0)
-                        .flex_grow(1.0)
-                        .flex_shrink(1.0)
-                        .min_height(0.0)
-                        .position(Position::Relative)
-                } else {
-                    Style::new()
-                        .width_percent(100.0)
-                        .height(viewport_height)
-                        .position(Position::Relative)
+        outer.on_key_down({
+            let rows_state = state.rows.clone();
+            move |event| {
+                let KeyEvent::Down { key, modifiers } = event else {
+                    return EventResult::Propagate;
                 };
-                outer = View::new()
-                    .key("list-with-scrollbar")
-                    .style(wrapper_style)
-                    .children([outer, scrollbar]);
+                if items.is_empty() {
+                    return EventResult::Propagate;
+                }
+
+                let mut sel = selection.get();
+                let current = sel.focused.and_then(|id| index_of(&items, id)).unwrap_or(0);
+                let last = items.len() - 1;
+                let page = page_rows(&rows_state);
+
+                let target = match key {
+                    Key::Down => (current + 1).min(last),
+                    Key::Up => current.saturating_sub(1),
+                    Key::PageDown => (current + page).min(last),
+                    Key::PageUp => current.saturating_sub(page),
+                    Key::Home => 0,
+                    Key::End => last,
+                    Key::A if modifiers.meta || modifiers.ctrl => {
+                        sel.select_all_by(items.len(), |i| items[i].id);
+                        selection.set(sel);
+                        return EventResult::Consume;
+                    }
+                    Key::Escape => {
+                        sel.clear();
+                        selection.set(sel);
+                        return EventResult::Consume;
+                    }
+                    Key::Enter => {
+                        if let (Some(activate), Some(id)) = (&on_activate, sel.focused) {
+                            activate(id);
+                            return EventResult::Consume;
+                        }
+                        return EventResult::Propagate;
+                    }
+                    _ => return EventResult::Propagate,
+                };
+
+                if modifiers.shift {
+                    let anchor = sel
+                        .anchor
+                        .and_then(|id| index_of(&items, id))
+                        .unwrap_or(current);
+                    sel.select_range_between(anchor, target, |i| items[i].id);
+                } else {
+                    sel.select_single(items[target].id);
+                }
+                selection.set(sel);
+                rows_state.scroll_to_index(target, false);
+                EventResult::Consume
             }
-        }
-
-        outer
+        })
     }
 }
 
-impl<'a, T, F> From<ListView<'a, T, F>> for View
-where
-    F: Fn(&T, bool) -> View + Clone + 'static,
-    T: 'static,
-{
-    fn from(list: ListView<'a, T, F>) -> Self {
-        list.build()
-    }
+/// Position of the item with `id`, searched only on user input.
+fn index_of<T>(items: &[ListItem<T>], id: u64) -> Option<usize> {
+    items.iter().position(|item| item.id == id)
 }
 
-// =============================================================================
-// Public API
-// =============================================================================
-
-/// Creates a virtualized list view.
-///
-/// # Arguments
-///
-/// * `items` - Slice of `ListItem<T>` to display
-/// * `render_item` - Closure that renders each item: `(data: &T, selected: bool) -> View`
-///
-/// # Example
-///
-/// ```ignore
-/// use lumina_ui::prelude::*;
-/// use lumina::Signal;
-///
-/// let items: Vec<ListItem<String>> = (0..1000)
-///     .map(|i| ListItem::new(i as u64, format!("Item {}", i)))
-///     .collect();
-///
-/// let selection = Signal::new(SelectionState::new());
-/// let scroll = Signal::new(ScrollState::new());
-///
-/// let list = list_view(&items, |data, selected| {
-///     label(data).build()
-/// })
-/// .selection(selection)
-/// .scroll(scroll)
-/// .viewport_height(400.0)
-/// .build();
-/// ```
-pub fn list_view<'a, T, F>(items: &'a [ListItem<T>], render_item: F) -> ListView<'a, T, F>
-where
-    F: Fn(&T, bool) -> View + Clone + 'static,
-    T: 'static,
-{
-    ListView::new(items, render_item)
+/// Rows in one page: the viewport over the mean row height, at least one.
+fn page_rows(rows: &VirtualListState) -> usize {
+    let viewport = rows.viewport_height().get_untracked();
+    rows.layout()
+        .filter(|layout| !layout.is_empty() && layout.total() > 0.0)
+        .map(|layout| {
+            let mean = layout.total() / layout.len() as f32;
+            ((viewport / mean).floor() as usize).max(1)
+        })
+        .unwrap_or(1)
 }
 
 // =============================================================================
@@ -943,11 +640,22 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lumina::api::events::{PointerEvent, PointerEventKind};
+    use lumina::{InteractionContext, Modifiers, ViewTree};
 
-    fn make_items(count: usize) -> Vec<ListItem<String>> {
+    fn make_items(count: u64) -> Rc<[ListItem<String>]> {
         (0..count)
-            .map(|i| ListItem::new(i as u64, format!("Item {}", i)))
+            .map(|i| ListItem::new(i, format!("Item {i}")))
             .collect()
+    }
+
+    fn laid_out_in(view: View, width: f32, height: f32) -> ViewTree {
+        let root = View::new()
+            .style(Style::new().width(width).height(height))
+            .child(view);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(width, height).expect("layout");
+        tree
     }
 
     #[test]
@@ -979,59 +687,159 @@ mod tests {
         assert!(state.is_selected(3));
         assert!(state.is_selected(4));
         assert!(state.is_selected(5));
+        assert!(!state.is_selected(6));
+        assert_eq!(state.anchor, Some(2), "the anchor survives a range");
+        assert_eq!(state.focused, Some(5));
     }
 
     #[test]
-    fn list_view_builds() {
-        let items = make_items(100);
-        let view = list_view(&items, |data, _| View::new().text(data)).build();
-        let _ = view.id();
-    }
+    fn range_between_runs_either_direction_without_an_id_slice() {
+        let mut state = SelectionState::new();
+        state.select_single(7);
+        state.select_range_between(7, 3, |i| i as u64 * 10);
+        let mut got: Vec<u64> = state.selected.iter().copied().collect();
+        got.sort_unstable();
+        assert_eq!(got, vec![30, 40, 50, 60, 70]);
+        assert_eq!(state.focused, Some(30));
 
-    #[test]
-    fn on_activate_is_stored_and_builds() {
-        // The callback used to be stored but never wired to a handler; guard
-        // that it's retained (it's now invoked on double-click / Enter) and that
-        // a list carrying one still builds.
-        let items = make_items(5);
-        let lv = list_view(&items, |data, _| View::new().text(data)).on_activate(|_| {});
-        assert!(lv.on_activate.is_some());
-        let _ = lv.build().id();
+        state.select_all_by(3, |i| i as u64);
+        assert_eq!(state.selected.len(), 3);
     }
 
     #[test]
     fn list_view_fills_by_default() {
-        // No viewport_height: the list fills its container. It builds without a
-        // magic height, seeding its visible height from the ambient viewport.
-        let items = make_items(100);
-        let lv = list_view(&items, |data, _| View::new().text(data));
-        assert!(lv.fill, "a fresh list fills its container by default");
-        let _ = lv.build().id();
+        let state = ListState::new();
+        let view = list_view(&state, make_items(100), |data, _| {
+            View::new().text(data.clone())
+        })
+        .key("l")
+        .build();
+        let tree = laid_out_in(view, 300.0, 400.0);
+        let (_, outer) = tree.view_by_key("l").expect("list");
+        assert_eq!(outer.height, 400.0, "a fresh list fills its container");
+        assert!(tree.id_for_key("l-rows-row-0").is_some());
     }
 
     #[test]
     fn viewport_height_opts_out_of_fill() {
-        let items = make_items(10);
-        let lv = list_view(&items, |data, _| View::new().text(data)).viewport_height(200.0);
-        assert!(!lv.fill, "a fixed viewport_height turns filling off");
-        assert_eq!(lv.viewport_height, 200.0);
+        let state = ListState::new();
+        let view = list_view(&state, make_items(10), |data, _| {
+            View::new().text(data.clone())
+        })
+        .key("l")
+        .viewport_height(200.0)
+        .build();
+        let tree = laid_out_in(view, 300.0, 400.0);
+        let (_, outer) = tree.view_by_key("l").expect("list");
+        assert_eq!(outer.height, 200.0);
+    }
+
+    /// Five 20px rows in a 200px list: row `i` spans `y = 20i .. 20i + 20`.
+    fn five_rows(
+        state: &ListState,
+        render: impl Fn(&String, bool) -> View + Clone + 'static,
+    ) -> ViewTree {
+        let view = list_view(state, make_items(5), render)
+            .key("l")
+            .item_height(20.0)
+            .viewport_height(200.0)
+            .build();
+        laid_out_in(view, 300.0, 200.0)
+    }
+
+    fn click(tree: &mut ViewTree, x: f32, y: f32, modify: impl Fn(&mut Modifiers)) {
+        let mut ctx = InteractionContext::new();
+        let mut event = PointerEvent::new(x, y);
+        modify(&mut event.modifiers);
+        tree.handle_pointer_event(&mut ctx, event, PointerEventKind::Down);
+        tree.handle_pointer_event(&mut ctx, event, PointerEventKind::Up);
     }
 
     #[test]
-    fn measured_viewport_registry_round_trips() {
-        // The persistence handle a fill-mode list reuses across rebuilds: a
-        // registered signal is found by key (so the measured height is not
-        // re-seeded), and an unregistered key is absent.
-        let signal = Signal::new(0.0);
-        crate::register_measured_viewport("list-viewport-test", &signal);
-        let found = crate::measured_viewport_signal("list-viewport-test");
-        assert!(found.is_some());
-        found.unwrap().set(321.0);
+    fn clicks_select_toggle_and_range() {
+        let state = ListState::new();
+        let mut tree = five_rows(&state, |data, _| View::new().text(data.clone()));
+
+        click(&mut tree, 100.0, 10.0, |_| {});
+        assert_eq!(state.selection.get().selected, HashSet::from([0]));
+
+        click(&mut tree, 100.0, 50.0, |m| m.ctrl = true);
+        assert_eq!(state.selection.get().selected, HashSet::from([0, 2]));
+
+        click(&mut tree, 100.0, 90.0, |m| m.shift = true);
         assert_eq!(
-            signal.get(),
-            321.0,
-            "the registry hands back the same signal"
+            state.selection.get().selected,
+            HashSet::from([2, 3, 4]),
+            "shift extends from the anchor (the last toggled row)"
         );
-        assert!(crate::measured_viewport_signal("list-viewport-absent").is_none());
+
+        click(&mut tree, 100.0, 30.0, |_| {});
+        assert_eq!(state.selection.get().selected, HashSet::from([1]));
+    }
+
+    #[test]
+    fn a_control_inside_a_row_keeps_its_click() {
+        use std::cell::Cell;
+        let pressed = Rc::new(Cell::new(0));
+        let state = ListState::new();
+        let mut tree = five_rows(&state, {
+            let pressed = pressed.clone();
+            move |data, _| {
+                View::new()
+                    .style(Style::new().width(60.0).height(20.0))
+                    .text(data.clone())
+                    .on_click({
+                        let pressed = pressed.clone();
+                        move || pressed.set(pressed.get() + 1)
+                    })
+            }
+        });
+
+        click(&mut tree, 20.0, 10.0, |_| {});
+        assert_eq!(pressed.get(), 1, "the button took the click");
+        assert!(state.selection.get().selected.is_empty(), "the row did not");
+
+        click(&mut tree, 200.0, 10.0, |_| {});
+        assert_eq!(state.selection.get().selected, HashSet::from([0]));
+    }
+
+    #[test]
+    fn keyboard_moves_focus_and_activates() {
+        use std::cell::Cell;
+        let activated = Rc::new(Cell::new(None));
+        let state = ListState::new();
+        let view = list_view(&state, make_items(5), |data, _| {
+            View::new().text(data.clone())
+        })
+        .key("l")
+        .item_height(20.0)
+        .viewport_height(200.0)
+        .on_activate({
+            let activated = activated.clone();
+            move |id| activated.set(Some(id))
+        })
+        .build();
+        let mut tree = laid_out_in(view, 300.0, 200.0);
+        let mut ctx = InteractionContext::new();
+        ctx.set_focused(Some("l"));
+
+        let mut press = |key: Key, shift: bool| {
+            let modifiers = Modifiers {
+                shift,
+                ..Modifiers::default()
+            };
+            tree.handle_key_event(&mut ctx, KeyEvent::Down { key, modifiers })
+        };
+
+        press(Key::Down, false);
+        assert_eq!(state.selection.get().focused, Some(1));
+        press(Key::Down, true);
+        assert_eq!(state.selection.get().selected, HashSet::from([1, 2]));
+        press(Key::End, false);
+        assert_eq!(state.selection.get().focused, Some(4));
+        press(Key::Enter, false);
+        assert_eq!(activated.get(), Some(4));
+        press(Key::Escape, false);
+        assert!(state.selection.get().selected.is_empty());
     }
 }

@@ -25,8 +25,8 @@ use crate::theme::{
     Theme, ThemeContext, VistaTheme,
 };
 use crate::widgets::{
-    NumberInputState, ScrollController, ScrollState, SelectionState, SortDirection, TextFieldState,
-    TreeNode,
+    ListState, NumberInputState, ScrollController, ScrollState, SelectionState, SortDirection,
+    TextFieldState, TreeNode,
 };
 use crate::{
     DrawerEdge, Hsv, NavPath, NavTransition, NavigationStack, PresentExt, ToastHost, ToastLayerExt,
@@ -288,8 +288,8 @@ pub struct WidgetsDemoState {
     pub table_sort_dir: Signal<Option<SortDirection>>,
     /// Table column widths.
     pub table_col_widths: Signal<Vec<f32>>,
-    /// List view selection.
-    pub list_selection: Signal<SelectionState>,
+    /// List view state: scroll and selection.
+    pub list: ListState,
 
     /// Horizontal split ratio.
     pub split_ratio: Signal<f32>,
@@ -379,7 +379,7 @@ impl WidgetsDemoState {
             table_sort_col: Signal::new(None),
             table_sort_dir: Signal::new(None),
             table_col_widths: Signal::new(vec![160.0, 120.0, 130.0, 100.0]),
-            list_selection: Signal::new(SelectionState::with_selected(2)),
+            list: ListState::with_selected(2),
 
             split_ratio: Signal::new(0.32),
             split_v_ratio: Signal::new(0.6),

@@ -793,6 +793,25 @@ fn list_basic() {
 }
 
 #[test]
+fn virtual_list_variable_extents() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(LIST_WIDTH, LIST_HEIGHT))
+        .expect("Failed to create test harness");
+
+    let view = scenes::virtual_list_variable_extents();
+    let result = harness
+        .render_and_compare("virtual_list_variable_extents", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'virtual_list_variable_extents': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
 fn list_with_selection() {
     let mut harness = pollster::block_on(WidgetTestHarness::new(LIST_WIDTH, LIST_HEIGHT))
         .expect("Failed to create test harness");
