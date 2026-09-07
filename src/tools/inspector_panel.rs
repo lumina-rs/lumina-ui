@@ -355,16 +355,15 @@ impl InspectorPanel {
                 self.tree_scroll.set(state);
             }
 
-            // Update property scroll bounds from layout
-            self.property_scroll.update_bounds(overlay_tree);
+            // The panel's scroll views registered themselves during build;
+            // drive them against the overlay tree, which the runner's own
+            // per-frame drive never sees.
+            crate::scroll_registry::drive_bounds(overlay_tree);
 
             let _ = overlay_tree.set_root(overlay_view);
 
             // Apply scroll offsets after set_root so the keyed views exist.
-            let tree_offset = self.tree_scroll.get().offset();
-            overlay_tree.set_scroll_offset_by_key("tree-scroll-content", 0.0, -tree_offset);
-            let prop_offset = self.property_scroll.offset();
-            overlay_tree.set_scroll_offset_by_key("props-scroll-content", 0.0, -prop_offset);
+            crate::scroll_registry::snap_offsets(overlay_tree);
 
             overlay_tree.set_transform(lumina::RenderTransform {
                 offset: (offset_x, 0.0),

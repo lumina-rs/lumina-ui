@@ -7,8 +7,17 @@
 
 use lumina::{Color, CursorStyle, EventResult, Position, Signal, Style, View};
 
+use crate::scroll_registry::ThumbDrive;
 use crate::theme::{Gloss, Theme};
-use crate::widgets::scroll_controller::ScrollState;
+use crate::widgets::scroll_controller::{ScrollAxis, ScrollState};
+
+/// Joins an optional instance prefix onto a scrollbar part's key.
+fn part_key(key_prefix: Option<&str>, part: &str) -> String {
+    match key_prefix {
+        Some(prefix) => format!("{prefix}-{part}"),
+        None => part.to_owned(),
+    }
+}
 
 // =============================================================================
 // Scrollbar State
@@ -199,6 +208,12 @@ impl ScrollbarConfig {
 
 /// Creates a vertical scrollbar View with drag support using the unified controller pattern.
 ///
+/// The thumb is not placed by this function: it sits at the track start
+/// inside a keyed holder, and the returned [`ThumbDrive`] tells the app runner
+/// how far to translate that holder per unit of scroll. Register it on the
+/// container's [`ScrollContainer`](crate::ScrollContainer) so the thumb moves
+/// at render time, without a rebuild.
+///
 /// # Unified Controller Pattern
 ///
 /// Instead of splitting handlers across thumb and track views, a single parent
@@ -207,7 +222,6 @@ impl ScrollbarConfig {
 /// the thumb accidentally blocks track clicks.
 ///
 /// # Arguments
-/// * `scroll_offset` - Current scroll position in pixels
 /// * `content_height` - Total height of scrollable content
 /// * `viewport_height` - Height of the visible viewport
 /// * `opacity` - Opacity for fade animation (0.0 to 1.0)
@@ -215,12 +229,12 @@ impl ScrollbarConfig {
 /// * `config` - Scrollbar visual configuration
 /// * `scroll_signal` - Optional signal for scroll state (enables dragging)
 /// * `scrollbar_signal` - Optional signal for scrollbar state (enables dragging)
-// Scrollbar geometry, appearance, and the two optional state signals — the
-// natural inputs to render one scrollbar. Kept as positional parameters to
-// mirror `scroll_view::scrollbar_view_horizontal`.
+/// * `key_prefix` - Instance prefix for the scrollbar's keys, `None` for the bare names
+// Scrollbar geometry, appearance, the two optional state signals, and the
+// key prefix — the natural inputs to render one scrollbar. Kept as positional
+// parameters to mirror `scrollbar_view_horizontal`.
 #[allow(clippy::too_many_arguments)]
 pub fn scrollbar_view(
-    scroll_offset: f32,
     content_height: f32,
     viewport_height: f32,
     opacity: f32,
@@ -228,7 +242,8 @@ pub fn scrollbar_view(
     config: &ScrollbarConfig,
     scroll_signal: Option<Signal<ScrollState>>,
     scrollbar_signal: Option<Signal<ScrollbarState>>,
-) -> Option<View> {
+    key_prefix: Option<&str>,
+) -> Option<(View, ThumbDrive)> {
     // Don't render if content fits in viewport
     let max_scroll = content_height - viewport_height;
     if max_scroll <= 0.0 {
@@ -244,11 +259,7 @@ pub fn scrollbar_view(
     let visible_ratio = (viewport_height / content_height).min(1.0);
     let track_height = viewport_height - config.padding * 2.0;
     let thumb_height = (track_height * visible_ratio).max(config.min_thumb_height);
-
-    // Calculate thumb position
-    let scroll_ratio = (scroll_offset / max_scroll).clamp(0.0, 1.0);
     let thumb_travel = track_height - thumb_height;
-    let thumb_y = scroll_ratio * thumb_travel;
 
     // Check if currently dragging (for cursor style)
     let is_dragging = scrollbar_signal
@@ -290,28 +301,37 @@ pub fn scrollbar_view(
         .corner_radius(config.radius)
         .pointer_events_none();
     let track_visual = View::new()
-        .key("scrollbar-track")
+        .key(part_key(key_prefix, "scrollbar-track"))
         .style(match &track_gloss {
             Some(gloss) => gloss.apply(track_base),
             None => track_base.background(track_color),
         });
 
-    // Thumb visual - the draggable indicator
-    // pointer_events_none() lets clicks pass through to parent
+    // Thumb visual inside its keyed holder. The holder rests at the track
+    // start; the runner translates it to the scroll position each frame.
+    // pointer_events_none() on both lets clicks pass through to parent.
     let thumb_base = Style::new()
-        .position(Position::Absolute)
-        .right(config.padding)
-        .top(config.padding + thumb_y)
-        .width(config.width)
-        .height(thumb_height)
+        .width_percent(100.0)
+        .height_percent(100.0)
         .corner_radius(config.radius)
         .pointer_events_none();
-    let thumb_visual = View::new()
-        .key("scrollbar-thumb")
-        .style(match &thumb_gloss {
-            Some(gloss) => gloss.apply(thumb_base),
-            None => thumb_base.background(thumb_color),
-        });
+    let thumb_visual = View::new().style(match &thumb_gloss {
+        Some(gloss) => gloss.apply(thumb_base),
+        None => thumb_base.background(thumb_color),
+    });
+    let holder_key = part_key(key_prefix, "scrollbar-thumb");
+    let thumb_holder = View::new()
+        .key(holder_key.clone())
+        .style(
+            Style::new()
+                .position(Position::Absolute)
+                .right(config.padding)
+                .top(config.padding)
+                .width(config.width)
+                .height(thumb_height)
+                .pointer_events_none(),
+        )
+        .child(thumb_visual);
 
     // === Unified Controller ===
     // The scrollbar container handles ALL events and uses math to determine intent.
@@ -327,7 +347,7 @@ pub fn scrollbar_view(
 
     // Scrollbar container - handles all events, children are visual-only
     let mut scrollbar = View::new()
-        .key("scrollbar")
+        .key(part_key(key_prefix, "scrollbar"))
         .style(
             Style::new()
                 .position(Position::Absolute)
@@ -338,7 +358,7 @@ pub fn scrollbar_view(
                 .z_index(10.0)
                 .cursor(cursor),
         )
-        .children([track_visual, thumb_visual]);
+        .children([track_visual, thumb_holder]);
 
     // Add unified event handlers if signals are provided
     if let (Some(scroll_sig), Some(scrollbar_sig)) = (scroll_signal, scrollbar_signal) {
@@ -469,7 +489,14 @@ pub fn scrollbar_view(
         });
     }
 
-    Some(scrollbar)
+    Some((
+        scrollbar,
+        ThumbDrive {
+            holder_key,
+            axis: ScrollAxis::Vertical,
+            travel: thumb_travel,
+        },
+    ))
 }
 
 /// Creates a horizontal scrollbar view with interactive drag support.
@@ -481,7 +508,6 @@ pub fn scrollbar_view(
 // Horizontal counterpart to `scrollbar_view`; same parameter shape.
 #[allow(clippy::too_many_arguments)]
 pub fn scrollbar_view_horizontal(
-    scroll_offset: f32,
     content_width: f32,
     viewport_width: f32,
     opacity: f32,
@@ -489,7 +515,8 @@ pub fn scrollbar_view_horizontal(
     config: &ScrollbarConfig,
     scroll_signal: Option<Signal<ScrollState>>,
     scrollbar_signal: Option<Signal<ScrollbarState>>,
-) -> Option<View> {
+    key_prefix: Option<&str>,
+) -> Option<(View, ThumbDrive)> {
     // Don't show if content fits
     let max_scroll = content_width - viewport_width;
     if max_scroll <= 0.0 {
@@ -505,11 +532,7 @@ pub fn scrollbar_view_horizontal(
     let visible_ratio = (viewport_width / content_width).min(1.0);
     let track_width = viewport_width - config.padding * 2.0;
     let thumb_width = (track_width * visible_ratio).max(config.min_thumb_height);
-
-    // Calculate thumb position
-    let scroll_ratio = (scroll_offset / max_scroll).clamp(0.0, 1.0);
     let thumb_travel = track_width - thumb_width;
-    let thumb_left = scroll_ratio * thumb_travel;
 
     // Check if currently dragging (for cursor style)
     let is_dragging = scrollbar_signal
@@ -534,30 +557,42 @@ pub fn scrollbar_view_horizontal(
     // === Visual-only children (pointer_events disabled) ===
 
     // Track visual
-    let track_visual = View::new().key("scrollbar-h-track").style(
-        Style::new()
-            .position(Position::Absolute)
-            .bottom(config.padding)
-            .left(config.padding)
-            .height(config.width)
-            .width(track_width)
-            .background(track_color)
-            .corner_radius(config.radius)
-            .pointer_events_none(),
-    );
+    let track_visual = View::new()
+        .key(part_key(key_prefix, "scrollbar-h-track"))
+        .style(
+            Style::new()
+                .position(Position::Absolute)
+                .bottom(config.padding)
+                .left(config.padding)
+                .height(config.width)
+                .width(track_width)
+                .background(track_color)
+                .corner_radius(config.radius)
+                .pointer_events_none(),
+        );
 
-    // Thumb visual
-    let thumb_visual = View::new().key("scrollbar-h-thumb").style(
+    // Thumb visual inside its keyed holder, translated by the runner.
+    let thumb_visual = View::new().style(
         Style::new()
-            .position(Position::Absolute)
-            .left(config.padding + thumb_left)
-            .bottom(config.padding)
-            .width(thumb_width)
-            .height(config.width)
+            .width_percent(100.0)
+            .height_percent(100.0)
             .background(thumb_color)
             .corner_radius(config.radius)
             .pointer_events_none(),
     );
+    let holder_key = part_key(key_prefix, "scrollbar-h-thumb");
+    let thumb_holder = View::new()
+        .key(holder_key.clone())
+        .style(
+            Style::new()
+                .position(Position::Absolute)
+                .left(config.padding)
+                .bottom(config.padding)
+                .width(thumb_width)
+                .height(config.width)
+                .pointer_events_none(),
+        )
+        .child(thumb_visual);
 
     // === Unified Controller ===
     // Like the vertical scrollbar, a single parent handles ALL events.
@@ -571,7 +606,7 @@ pub fn scrollbar_view_horizontal(
     };
 
     let mut container = View::new()
-        .key("scrollbar-h")
+        .key(part_key(key_prefix, "scrollbar-h"))
         .style(
             Style::new()
                 .position(Position::Absolute)
@@ -582,7 +617,7 @@ pub fn scrollbar_view_horizontal(
                 .z_index(10.0)
                 .cursor(cursor),
         )
-        .children([track_visual, thumb_visual]);
+        .children([track_visual, thumb_holder]);
 
     // Add unified event handlers if signals are provided
     if let (Some(scroll_sig), Some(scrollbar_sig)) = (scroll_signal, scrollbar_signal) {
@@ -711,5 +746,12 @@ pub fn scrollbar_view_horizontal(
         });
     }
 
-    Some(container)
+    Some((
+        container,
+        ThumbDrive {
+            holder_key,
+            axis: ScrollAxis::Horizontal,
+            travel: thumb_travel,
+        },
+    ))
 }

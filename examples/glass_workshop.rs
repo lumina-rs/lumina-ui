@@ -57,28 +57,17 @@ fn main() {
                 ThemeContext::set_current(ctx);
             }
         })
-        // Drive the inspector scroll controller. Three callbacks, each
-        // taking its own clone of the shared `WorkshopState` (ScrollController
-        // clones share the underlying signal state, so mutating the clone
-        // updates the controller every other clone observes):
-        //   1. `on_tick(dt)` runs the scroll physics each frame so momentum
-        //      and rubber-band animations interpolate smoothly.
-        //   2. `after_layout(tree)` reads the measured viewport + content
-        //      heights via `update_bounds`, which writes back into the
-        //      shared ScrollState so bounds-check and physics use the
-        //      live layout.
-        //   3. `after_tick(tree)` applies the post-physics offset to the
-        //      keyed scroll-content node so the rendered view actually
-        //      shifts. The `inspector-scroll-content` key comes from
-        //      `ScrollController::new(...).key_prefix("inspector")`.
+        // The inspector's scroll view drives itself through the runner;
+        // only its physics tick is wired here. ScrollController clones share
+        // the underlying signal state, so ticking this clone advances the
+        // controller every other clone observes.
         .on_tick({
             let mut state = state.clone();
             move |dt| state.inspector_scroll.tick(dt)
         })
         .after_layout({
-            let mut state = state.clone();
+            let state = state.clone();
             move |tree| {
-                state.inspector_scroll.update_bounds(tree);
                 // Feed the measured canvas-pane size back to the scene so
                 // Zoom::Fit tracks the split ratio and window size.
                 // `Signal::set` dedupes on equality, so steady-state
@@ -89,13 +78,6 @@ fn main() {
                 {
                     state.canvas_pane.set([bounds.width, bounds.height]);
                 }
-            }
-        })
-        .after_tick({
-            let state = state.clone();
-            move |tree| {
-                let offset = state.inspector_scroll.offset();
-                tree.set_scroll_offset_by_key("inspector-scroll-content", 0.0, -offset);
             }
         })
         // Escape now belongs to the scene (clear selection) and the overlay

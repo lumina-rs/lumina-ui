@@ -101,8 +101,7 @@ pub struct ScrollController {
     /// Optional key prefix for multi-instance support.
     ///
     /// When set, the scroll view uses `"{prefix}-scroll-content"` etc. instead
-    /// of the default `"scroll-content"`. The same prefix is used by
-    /// [`update_bounds`](Self::update_bounds) to read the correct viewport.
+    /// of the default `"scroll-content"`.
     key_prefix: Option<String>,
     /// Viewport width in pixels
     viewport_width: f32,
@@ -258,7 +257,7 @@ impl ScrollController {
     ///
     /// When multiple scroll views coexist in the same tree, each needs
     /// unique keys. The prefix is shared with the scroll view builder via
-    /// [`ScrollViewBuilder::controller`] and used by [`update_bounds`](Self::update_bounds).
+    /// [`ScrollViewBuilder::controller`].
     pub fn key_prefix(mut self, prefix: impl Into<String>) -> Self {
         self.key_prefix = Some(prefix.into());
         self
@@ -311,71 +310,6 @@ impl ScrollController {
             self.scroll.set(state);
             self.needs_rebuild = true;
         }
-    }
-
-    /// Updates scroll bounds from measured layout sizes in the view tree.
-    ///
-    /// Call this in an `after_layout` callback to auto-detect content and
-    /// viewport dimensions instead of hardcoding them. Uses the controller's
-    /// key prefix (if set) to find the correct viewport node.
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// let scroll = ScrollController::new(400.0, 0.0); // content_height auto-measured
-    ///
-    /// app.after_layout({
-    ///     let mut scroll = scroll.clone();
-    ///     move |tree| scroll.update_bounds(tree)
-    /// });
-    /// ```
-    pub fn update_bounds(&mut self, tree: &lumina::ViewTree) {
-        let (content_key, viewport_key) = match &self.key_prefix {
-            Some(prefix) => (
-                format!("{prefix}-scroll-content"),
-                format!("{prefix}-scroll-viewport"),
-            ),
-            None => ("scroll-content".to_string(), "scroll-viewport".to_string()),
-        };
-
-        let mut cw = self.content_width;
-        let mut ch = self.content_height;
-        let mut vw = self.viewport_width;
-        let mut vh = self.viewport_height;
-
-        // Read the actual content extent from the inner content node's layout bounds.
-        if let Some((_, bounds)) = tree.view_by_key(&content_key) {
-            match self.axis {
-                ScrollAxis::Vertical => ch = bounds.height,
-                ScrollAxis::Horizontal => cw = bounds.width,
-                ScrollAxis::Both => {
-                    cw = bounds.width;
-                    ch = bounds.height;
-                }
-            }
-        }
-        // Read the actual viewport layout size
-        if let Some((_, bounds)) = tree.view_by_key(&viewport_key) {
-            match self.axis {
-                ScrollAxis::Vertical => vh = bounds.height,
-                ScrollAxis::Horizontal => vw = bounds.width,
-                ScrollAxis::Both => {
-                    vw = bounds.width;
-                    vh = bounds.height;
-                }
-            }
-        }
-
-        // Update local fields
-        self.content_width = cw;
-        self.content_height = ch;
-        self.viewport_width = vw;
-        self.viewport_height = vh;
-
-        // Push to shared ScrollState so other clones (tick, build) see them
-        let mut state = self.scroll.get();
-        state.set_bounds(cw, vw, ch, vh);
-        self.scroll.set(state);
     }
 
     /// Sets the friction coefficient (0.0-1.0, lower = more friction).
@@ -597,7 +531,7 @@ impl ScrollController {
         let old_glow_h = scroll.glow_horizontal();
 
         // Advance physics. The Scroller ticks both axes from its stored bounds
-        // (set by the constructor, update_bounds, or the setters); an axis with no
+        // (set by the constructor, the registry driver, or the setters); an axis with no
         // scrollable range is inert, so this is correct for every ScrollAxis.
         scroll.tick(dt);
 

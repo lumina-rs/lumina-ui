@@ -55,6 +55,7 @@ use lumina::{
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
+use crate::scroll_registry::ScrollContainer;
 use crate::theme::{ScrollOverscroll, TextStyle, TextTier, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::scroll_controller::{ScrollController, ScrollState};
@@ -675,9 +676,9 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             .map(|s| s.get().hovered)
             .unwrap_or(false);
 
+        // Rows are positioned at build, so only the thumb is runner-driven.
         let scrollbar = if self.show_scrollbar && content_height > viewport_height {
             scrollbar_view(
-                scroll_offset,
                 content_height,
                 viewport_height,
                 scrollbar_opacity,
@@ -685,7 +686,18 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                 &self.scrollbar_config,
                 self.scroll.clone(),
                 self.scrollbar.clone(),
+                Some("tree"),
             )
+            .map(|(view, thumb)| {
+                if let Some(scroll_signal) = &self.scroll {
+                    crate::scroll_registry::register_scroll_container(
+                        ScrollContainer::new("tree-scroll-viewport", scroll_signal)
+                            .extent(None)
+                            .thumb(thumb),
+                    );
+                }
+                view
+            })
         } else {
             None
         };

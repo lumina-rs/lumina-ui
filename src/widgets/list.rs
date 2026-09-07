@@ -50,6 +50,7 @@ use lumina::{
 
 use lumina::{AccessibilityAttrs, Role};
 
+use crate::scroll_registry::ScrollContainer;
 use crate::theme::{Gloss, ScrollOverscroll, Theme, ThemeContext};
 use crate::widgets::scroll_controller::{ScrollController, ScrollState};
 use crate::widgets::scrollbar::{ScrollbarConfig, ScrollbarState, scrollbar_view};
@@ -835,8 +836,7 @@ where
                 .map(|s| s.get().hovered)
                 .unwrap_or(false);
 
-            if let Some(scrollbar) = scrollbar_view(
-                scroll_offset,
+            if let Some((scrollbar, thumb)) = scrollbar_view(
                 content_height,
                 viewport_height,
                 scrollbar_opacity,
@@ -844,7 +844,20 @@ where
                 &self.scrollbar_config,
                 self.scroll.clone(),
                 self.scrollbar.clone(),
+                Some("list"),
             ) {
+                if let Some(scroll_signal) = &self.scroll {
+                    crate::scroll_registry::register_scroll_container(
+                        ScrollContainer::new(
+                            viewport_key
+                                .clone()
+                                .unwrap_or_else(|| "list-viewport".into()),
+                            scroll_signal,
+                        )
+                        .extent(None)
+                        .thumb(thumb),
+                    );
+                }
                 // Wrap outer and scrollbar in a positioned container. In fill
                 // mode it grows to the parent (the keyed `outer` fills it, so
                 // its measured height is still the viewport height); in fixed

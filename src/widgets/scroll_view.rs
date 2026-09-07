@@ -34,14 +34,22 @@
 //!     .content_height(1000.0)
 //!     .build();
 //! ```
+//!
+//! Under the app runner the view drives itself: it registers as a
+//! [`ScrollContainer`] and the runner translates its content and scrollbar
+//! thumbs to the scroll position every frame and feeds measured bounds back
+//! after layout. An app needs only `on_tick(|dt| controller.tick(dt))` for
+//! momentum. Outside the runner, call [`crate::scroll_registry::drive_offsets`]
+//! and [`crate::scroll_registry::drive_bounds`] yourself.
 
 use lumina::{
-    AlignItems, Color, Event, EventResult, FilterResult, Key, KeyEvent, Overflow, Position, Signal,
-    Style, View,
+    AlignItems, Color, Computed, Event, EventResult, FilterResult, Key, KeyEvent, Overflow,
+    Position, Signal, Style, View,
 };
 
 use lumina::Role;
 
+use crate::scroll_registry::{ExtentSource, ScrollContainer, ThumbDrive};
 use crate::theme::{ScrollOverscroll, Theme};
 use crate::widgets::scroll_controller::{ScrollAxis, ScrollController, ScrollState};
 use crate::widgets::scrollbar::{
@@ -72,10 +80,12 @@ pub struct ScrollViewBuilder {
     scrollbar: Option<Signal<ScrollbarState>>,
     scrollbar_h: Option<Signal<ScrollbarState>>,
     axis: ScrollAxis,
-    viewport_width: f32,
-    viewport_height: f32,
-    content_width: f32,
-    content_height: f32,
+    /// Explicit sizes. `None` means "whatever the Scroller knows" — seeded by
+    /// a controller, or measured by the runner after layout.
+    viewport_width: Option<f32>,
+    viewport_height: Option<f32>,
+    content_width: Option<f32>,
+    content_height: Option<f32>,
     scrollbar_config: ScrollbarConfig,
     show_scrollbar: bool,
     is_dark: bool,
@@ -108,10 +118,10 @@ impl ScrollViewBuilder {
             scrollbar: None,
             scrollbar_h: None,
             axis: ScrollAxis::Vertical,
-            viewport_width: DEFAULT_VIEWPORT_WIDTH,
-            viewport_height: DEFAULT_VIEWPORT_HEIGHT,
-            content_width: 0.0,
-            content_height: 0.0,
+            viewport_width: None,
+            viewport_height: None,
+            content_width: None,
+            content_height: None,
             scrollbar_config: ScrollbarConfig::light(),
             show_scrollbar: true,
             is_dark: false,
@@ -184,10 +194,6 @@ impl ScrollViewBuilder {
         self.scrollbar_h = Some(controller.scrollbar_h_signal().clone());
         self.axis = controller.axis();
         self.key_prefix = controller.get_key_prefix().map(String::from);
-        self.viewport_width = controller.viewport_width();
-        self.viewport_height = controller.viewport_height();
-        self.content_width = controller.content_width();
-        self.content_height = controller.content_height();
         self
     }
 
@@ -204,10 +210,9 @@ impl ScrollViewBuilder {
 
     /// Marks bounds as externally managed.
     ///
-    /// When set, the scroll view will not call `set_bounds()` on the scroll
-    /// state during build or in the on_scroll handler. The caller must set
-    /// bounds via an `after_layout` callback using `content_size_by_key` on
-    /// the viewport key.
+    /// When set, the scroll view does not seed the Scroller's bounds at build
+    /// and registers a measured extent, so the runner reads both the viewport
+    /// and the content size from layout. Implied by [`fill`](Self::fill).
     pub fn external_bounds(mut self) -> Self {
         self.external_bounds = true;
         self
@@ -256,29 +261,25 @@ impl ScrollViewBuilder {
 
     /// Sets the viewport (visible area) height.
     pub fn viewport_height(mut self, height: f32) -> Self {
-        self.viewport_height = height;
+        self.viewport_height = Some(height);
         self
     }
 
     /// Sets the viewport (visible area) width.
     pub fn viewport_width(mut self, width: f32) -> Self {
-        self.viewport_width = width;
+        self.viewport_width = Some(width);
         self
     }
 
-    /// Sets the total content height.
-    ///
-    /// This is required for vertical scrollbar calculations.
+    /// Sets the total content height explicitly instead of measuring it.
     pub fn content_height(mut self, height: f32) -> Self {
-        self.content_height = height;
+        self.content_height = Some(height);
         self
     }
 
-    /// Sets the total content width.
-    ///
-    /// This is required for horizontal scrollbar calculations.
+    /// Sets the total content width explicitly instead of measuring it.
     pub fn content_width(mut self, width: f32) -> Self {
-        self.content_width = width;
+        self.content_width = Some(width);
         self
     }
 
@@ -325,40 +326,94 @@ impl ScrollViewBuilder {
 
     /// Builds the scroll view.
     ///
-    /// # Scroll Offset Application
+    /// # Scroll offset application
     ///
-    /// The scroll offset is NOT baked into the View's style. Instead, use
-    /// `apply_scroll_offset_2d()` or the axis-specific functions to apply scroll
-    /// positions at render time. This allows efficient scrolling without rebuilding
-    /// the entire ViewTree.
+    /// The scroll offset is never baked into a style. The view registers a
+    /// [`ScrollContainer`] and the app runner translates its content and
+    /// scrollbar thumbs to the Scroller's offset every frame, so scrolling
+    /// rebuilds nothing. The build reads the Scroller only through change-only
+    /// [`Computed`]s — bounds rounded to whole pixels, and edge glow when that
+    /// overscroll mode is on — so it re-runs when the scrollbar's geometry
+    /// actually changes, never per scrolled pixel.
     pub fn build(self) -> View {
-        // Ensure the scroll state has the correct overscroll mode
+        let axis = self.axis;
+        let fill = self.fill;
+        let external_bounds = self.external_bounds;
+
+        // Sync the overscroll mode and seed explicitly configured bounds, so
+        // the Scroller can answer wheel events before the first layout — and
+        // in a headless tree, at all.
         if let Some(ref scroll_signal) = self.scroll {
-            let mut state = scroll_signal.get();
-            if state.overscroll_mode() != self.overscroll_mode {
-                state.set_overscroll_mode(self.overscroll_mode);
-                scroll_signal.set(state);
+            let mut state = scroll_signal.get_untracked();
+            state.set_overscroll_mode(self.overscroll_mode);
+            if !external_bounds {
+                state.set_bounds(
+                    self.content_width.unwrap_or(state.content_width()),
+                    self.viewport_width.unwrap_or(state.viewport_width()),
+                    self.content_height.unwrap_or(state.content_height()),
+                    self.viewport_height.unwrap_or(state.viewport_height()),
+                );
             }
+            scroll_signal.set(state);
         }
 
-        let scroll_state = self.scroll.as_ref().map(|s| s.get());
-        let scroll_offset = scroll_state.as_ref().map(|s| s.offset()).unwrap_or(0.0);
-        let scroll_offset_x = scroll_state.as_ref().map(|s| s.offset_x()).unwrap_or(0.0);
+        // Bounds as this build sees them. The physics tick writes the signal
+        // every frame; reading it through a Computed rounded to whole pixels
+        // means the effect owning this build re-runs only when the rounded
+        // bounds differ.
+        let (content_width, viewport_width, content_height, viewport_height) = match &self.scroll {
+            Some(scroll_signal) => {
+                let bounds = Computed::new({
+                    let scroll = scroll_signal.clone();
+                    move || {
+                        let s = scroll.get();
+                        [
+                            s.content_width().round() as i32,
+                            s.viewport_width().round() as i32,
+                            s.content_height().round() as i32,
+                            s.viewport_height().round() as i32,
+                        ]
+                    }
+                });
+                let [cw, vw, ch, vh] = bounds.get();
+                (cw as f32, vw as f32, ch as f32, vh as f32)
+            }
+            None => (
+                self.content_width.unwrap_or(0.0),
+                self.viewport_width.unwrap_or(DEFAULT_VIEWPORT_WIDTH),
+                self.content_height.unwrap_or(0.0),
+                self.viewport_height.unwrap_or(DEFAULT_VIEWPORT_HEIGHT),
+            ),
+        };
+        // The fixed-size style follows the caller's explicit size, else what
+        // the Scroller was seeded with, else the default.
+        let style_viewport_width = self
+            .viewport_width
+            .or((viewport_width > 0.0).then_some(viewport_width))
+            .unwrap_or(DEFAULT_VIEWPORT_WIDTH);
+        let style_viewport_height = self
+            .viewport_height
+            .or((viewport_height > 0.0).then_some(viewport_height))
+            .unwrap_or(DEFAULT_VIEWPORT_HEIGHT);
 
-        // Read glow intensities for overlay rendering
-        let (glow_top, glow_bottom) = scroll_state
-            .as_ref()
-            .map(|s| s.glow_vertical())
-            .unwrap_or((0.0, 0.0));
-        let (glow_left, glow_right) = scroll_state
-            .as_ref()
-            .map(|s| s.glow_horizontal())
-            .unwrap_or((0.0, 0.0));
-        let viewport_height = self.viewport_height;
-        let viewport_width = self.viewport_width;
-        let content_height = self.content_height;
-        let content_width = self.content_width;
-        let axis = self.axis;
+        // Edge glow reads the Scroller through a Computed quantized to 1/32
+        // steps, so a Glow-mode view rebuilds only while an edge is lit.
+        let [glow_top, glow_bottom, glow_left, glow_right] =
+            match (&self.scroll, self.overscroll_mode) {
+                (Some(scroll_signal), ScrollOverscroll::Glow) => {
+                    let glow = Computed::new({
+                        let scroll = scroll_signal.clone();
+                        move || {
+                            let s = scroll.get();
+                            let (top, bottom) = s.glow_vertical();
+                            let (left, right) = s.glow_horizontal();
+                            [top, bottom, left, right].map(|g| (g * 32.0).round() as u8)
+                        }
+                    });
+                    glow.get().map(|q| f32::from(q) / 32.0)
+                }
+                _ => [0.0; 4],
+            };
 
         // Build key names (optionally prefixed for multi-instance support)
         let content_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
@@ -374,9 +429,8 @@ impl ScrollViewBuilder {
             None => "scroll-with-scrollbar".into(),
         };
 
-        // Inner container that holds the content
-        // Note: Scroll offset is applied via ViewTree::set_scroll_offset_by_key(),
-        // NOT via Style::top()/left(), to enable efficient render-time updates.
+        // Inner container that holds the content. Its position comes from the
+        // tree's scroll-offset map, never from Style::top()/left().
         let inner = View::new()
             .key(content_key.clone())
             .style(
@@ -394,7 +448,6 @@ impl ScrollViewBuilder {
         // auto-measured scroll bounds via content_size_by_key) and the
         // compositor clips children + applies the scroll offset. RTT caching
         // of the viewport is opt-in via `.cache_content(true)`.
-        let fill = self.fill;
         let cache_content = self.cache_content;
         let outer_style = match axis {
             ScrollAxis::Vertical => {
@@ -408,7 +461,7 @@ impl ScrollViewBuilder {
                 if fill {
                     s = s.flex_grow(1.0).flex_shrink(1.0).min_height(0.0);
                 } else {
-                    s = s.height(viewport_height);
+                    s = s.height(style_viewport_height);
                 }
                 s
             }
@@ -423,7 +476,7 @@ impl ScrollViewBuilder {
                 if fill {
                     s = s.flex_grow(1.0).flex_shrink(1.0).min_width(0.0);
                 } else {
-                    s = s.width(viewport_width);
+                    s = s.width(style_viewport_width);
                 }
                 s
             }
@@ -440,52 +493,31 @@ impl ScrollViewBuilder {
                         .min_width(0.0)
                         .min_height(0.0);
                 } else {
-                    s = s.width(viewport_width).height(viewport_height);
+                    s = s.width(style_viewport_width).height(style_viewport_height);
                 }
                 s
             }
         };
 
-        // Register for programmatic reveal (keyboard avoidance, focus
-        // reveal): the runner routes scroll adjustments through the same
-        // signal user gestures drive.
-        if let Some(scroll_signal) = &self.scroll {
-            crate::register_scroll_container(viewport_key.to_string(), scroll_signal);
-        }
-
         let mut outer = View::new()
-            .key(viewport_key)
+            .key(viewport_key.clone())
             .style(outer_style)
             .child(inner);
 
         // Add scroll handler based on axis
-        let external_bounds = self.external_bounds;
         if let Some(scroll_signal) = self.scroll.clone() {
-            // Set initial bounds on scroll state for rubber-band physics
-            // (skipped when caller manages bounds externally via after_layout)
-            if !external_bounds {
-                let mut state = scroll_signal.get();
-                state.set_bounds(
-                    content_width,
-                    viewport_width,
-                    content_height,
-                    viewport_height,
-                );
-                scroll_signal.set(state);
-            }
-
+            let scrollbars: Vec<Signal<ScrollbarState>> = match axis {
+                ScrollAxis::Vertical => self.scrollbar.iter().cloned().collect(),
+                ScrollAxis::Horizontal => self.scrollbar_h.iter().cloned().collect(),
+                ScrollAxis::Both => self
+                    .scrollbar
+                    .iter()
+                    .chain(&self.scrollbar_h)
+                    .cloned()
+                    .collect(),
+            };
             outer = outer.on_scroll(move |event| {
                 let mut state = scroll_signal.get();
-                // Ensure bounds are set before applying delta (Signal cloning may lose them)
-                // (skipped when caller manages bounds externally via after_layout)
-                if !external_bounds {
-                    state.set_bounds(
-                        content_width,
-                        viewport_width,
-                        content_height,
-                        viewport_height,
-                    );
-                }
                 // Pinned at the bound this event pushes toward, there is
                 // nothing to scroll and claiming the gesture would strand it.
                 // Propagating hands it back to whatever is waiting on this
@@ -498,9 +530,6 @@ impl ScrollViewBuilder {
                     ScrollAxis::Both => state.can_consume(event),
                 };
                 if !has_room {
-                    // Still commit the bounds refresh above, or the next event
-                    // re-derives them from a stale clone.
-                    scroll_signal.set(state);
                     return EventResult::Propagate;
                 }
                 // The Scroller reads delta direction, `precise`, `phase`, and the
@@ -513,6 +542,14 @@ impl ScrollViewBuilder {
                     ScrollAxis::Both => state.apply_event(event),
                 }
                 scroll_signal.set(state);
+                // A wheel step moves the content without ever registering
+                // as velocity, so the fade timer would sleep through it;
+                // the input itself is the activity that shows the bar.
+                for scrollbar in &scrollbars {
+                    let mut bar = scrollbar.get();
+                    bar.on_scroll_activity();
+                    scrollbar.set(bar);
+                }
                 EventResult::Consume
             });
         }
@@ -696,8 +733,10 @@ impl ScrollViewBuilder {
         }
 
         // Add scrollbar(s) if enabled
+        let mut thumbs: Vec<ThumbDrive> = Vec::new();
         if self.show_scrollbar {
             let mut children: Vec<View> = Vec::new();
+            let key_prefix = self.key_prefix.as_deref();
 
             // Vertical scrollbar (for Vertical and Both)
             if matches!(axis, ScrollAxis::Vertical | ScrollAxis::Both) {
@@ -712,8 +751,7 @@ impl ScrollViewBuilder {
                     .map(|s| s.get().hovered)
                     .unwrap_or(false);
 
-                if let Some(scrollbar) = scrollbar_view(
-                    scroll_offset,
+                if let Some((scrollbar, thumb)) = scrollbar_view(
                     content_height,
                     viewport_height,
                     scrollbar_opacity,
@@ -721,8 +759,10 @@ impl ScrollViewBuilder {
                     &self.scrollbar_config,
                     self.scroll.clone(),
                     self.scrollbar.clone(),
+                    key_prefix,
                 ) {
                     children.push(scrollbar);
+                    thumbs.push(thumb);
                 }
             }
 
@@ -739,8 +779,7 @@ impl ScrollViewBuilder {
                     .map(|s| s.get().hovered)
                     .unwrap_or(false);
 
-                if let Some(scrollbar_h) = scrollbar_view_horizontal(
-                    scroll_offset_x,
+                if let Some((scrollbar_h, thumb)) = scrollbar_view_horizontal(
                     content_width,
                     viewport_width,
                     scrollbar_h_opacity,
@@ -748,8 +787,10 @@ impl ScrollViewBuilder {
                     &self.scrollbar_config,
                     self.scroll.clone(),
                     self.scrollbar_h.clone(),
+                    key_prefix,
                 ) {
                     children.push(scrollbar_h);
+                    thumbs.push(thumb);
                 }
             }
 
@@ -765,7 +806,7 @@ impl ScrollViewBuilder {
                         if fill {
                             s = s.flex_grow(1.0).flex_shrink(1.0).min_height(0.0);
                         } else {
-                            s = s.height(viewport_height);
+                            s = s.height(style_viewport_height);
                         }
                         s
                     }
@@ -776,7 +817,7 @@ impl ScrollViewBuilder {
                         if fill {
                             s = s.flex_grow(1.0).flex_shrink(1.0).min_width(0.0);
                         } else {
-                            s = s.width(viewport_width);
+                            s = s.width(style_viewport_width);
                         }
                         s
                     }
@@ -789,7 +830,7 @@ impl ScrollViewBuilder {
                                 .min_width(0.0)
                                 .min_height(0.0);
                         } else {
-                            s = s.width(viewport_width).height(viewport_height);
+                            s = s.width(style_viewport_width).height(style_viewport_height);
                         }
                         s
                     }
@@ -802,6 +843,32 @@ impl ScrollViewBuilder {
             }
         }
 
+        // Register for the runner: content and thumb translation each frame,
+        // bounds after layout, and programmatic reveal (keyboard avoidance,
+        // focus reveal) through the same signal user gestures drive. An
+        // explicit content size is authoritative; otherwise the extent is
+        // measured from layout.
+        if let Some(scroll_signal) = &self.scroll {
+            let extent = if external_bounds
+                || (self.content_width.is_none() && self.content_height.is_none())
+            {
+                ExtentSource::Measured
+            } else {
+                ExtentSource::Fixed(
+                    self.content_width.unwrap_or(0.0),
+                    self.content_height.unwrap_or(0.0),
+                )
+            };
+            let mut container = ScrollContainer::new(viewport_key.to_string(), scroll_signal)
+                .axis(axis)
+                .content_key(content_key.to_string())
+                .extent(Some(extent));
+            for thumb in thumbs {
+                container = container.thumb(thumb);
+            }
+            crate::scroll_registry::register_scroll_container(container);
+        }
+
         outer
     }
 }
@@ -809,42 +876,6 @@ impl ScrollViewBuilder {
 // =============================================================================
 // Public API
 // =============================================================================
-
-/// Applies vertical scroll offset to a scroll_view's content.
-///
-/// This updates the content position using the ViewTree's scroll offset system,
-/// enabling smooth interpolated scrolling without rebuilding the UI.
-///
-/// Note: The scrollbar thumb is positioned via Style, updated on rebuild.
-///
-/// # Arguments
-///
-/// * `tree` - The ViewTree containing the scroll_view
-/// * `offset` - Current vertical scroll offset in pixels
-/// * `_content_height` - Unused, kept for API compatibility
-/// * `_viewport_height` - Unused, kept for API compatibility
-pub fn apply_scroll_offset(tree: &mut lumina::ViewTree, offset: f32) {
-    tree.set_scroll_offset_by_key("scroll-content", 0.0, -offset);
-}
-
-/// Same as `apply_scroll_offset` but only updates the "current" value for interpolation.
-///
-/// Use this during physics ticks, after calling `tree.tick_scroll_offsets()` once at frame start.
-pub fn apply_scroll_offset_current(tree: &mut lumina::ViewTree, offset: f32) {
-    tree.set_scroll_offset_current_by_key("scroll-content", 0.0, -offset);
-}
-
-/// Applies both horizontal and vertical scroll offsets to a scroll_view's content.
-///
-/// Use this for scroll views with `ScrollAxis::Horizontal` or `ScrollAxis::Both`.
-pub fn apply_scroll_offset_2d(tree: &mut lumina::ViewTree, offset_x: f32, offset_y: f32) {
-    tree.set_scroll_offset_by_key("scroll-content", -offset_x, -offset_y);
-}
-
-/// Same as `apply_scroll_offset_2d` but only updates the "current" value for interpolation.
-pub fn apply_scroll_offset_2d_current(tree: &mut lumina::ViewTree, offset_x: f32, offset_y: f32) {
-    tree.set_scroll_offset_current_by_key("scroll-content", -offset_x, -offset_y);
-}
 
 /// Creates a scrollable container for any content.
 ///

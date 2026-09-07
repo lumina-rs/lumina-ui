@@ -182,10 +182,7 @@ pub use widgets::{Panel, panel};
 pub use widgets::{ProgressBar, Spinner, progress_bar, spinner};
 pub use widgets::{RadioButton, RadioGroup, radio_button, radio_group};
 pub use widgets::{RichLabel, rich_label};
-pub use widgets::{
-    ScrollViewBuilder, apply_scroll_offset, apply_scroll_offset_2d, apply_scroll_offset_2d_current,
-    apply_scroll_offset_current, scroll_view,
-};
+pub use widgets::{ScrollViewBuilder, scroll_view};
 #[cfg(feature = "overlays")]
 pub use widgets::{Select, SelectOption, select, select_items, select_option};
 pub use widgets::{ShortcutLabel, ShortcutOverlay, shortcut_label, shortcut_overlay};
@@ -399,41 +396,12 @@ pub fn viewport() -> Signal<Viewport> {
     AMBIENT_VIEWPORT.with(|cell| cell.get_or_init(|| Signal::new(Viewport::FALLBACK)).clone())
 }
 
-// ---------------------------------------------------------------------------
-// Scroll-container registry (thread-local ambient)
-// ---------------------------------------------------------------------------
+pub mod scroll_registry;
+pub use scroll_registry::{
+    ExtentSource, ScrollContainer, ThumbDrive, register_scroll_container, scroll_container_signal,
+};
 
 use lumina::Signal;
-
-thread_local! {
-    static SCROLL_CONTAINERS: RefCell<HashMap<String, Signal<ScrollState>>> =
-        RefCell::new(HashMap::new());
-}
-
-/// Registers a scroll container's state signal under its viewport key.
-///
-/// `scroll_view` (and the app runner's root scroll) call this during build so
-/// the runner can route programmatic scroll adjustments — revealing the
-/// focused widget when the on-screen keyboard appears, or when focus moves to
-/// an offscreen field — through the same signal user gestures drive. The
-/// signal stays the single authority over scroll position.
-///
-/// Custom scrollable widgets should register too if they want reveal
-/// behavior; the key must match the view that carries `Overflow::Scroll`.
-/// Re-registering a key replaces the entry. Entries for containers that no
-/// longer exist are inert — lookups only come from live-tree ancestor
-/// queries.
-pub fn register_scroll_container(viewport_key: impl Into<String>, signal: &Signal<ScrollState>) {
-    let key = viewport_key.into();
-    SCROLL_CONTAINERS.with(|cell| {
-        cell.borrow_mut().insert(key, signal.clone());
-    });
-}
-
-/// Looks up a registered scroll container's state signal by viewport key.
-pub fn scroll_container_signal(viewport_key: &str) -> Option<Signal<ScrollState>> {
-    SCROLL_CONTAINERS.with(|cell| cell.borrow().get(viewport_key).cloned())
-}
 
 thread_local! {
     /// Viewport keys whose laid-out height is pushed into a signal after each
@@ -813,43 +781,6 @@ pub mod prelude {
         Renderer,
         SurfaceEffect,
     };
-}
-
-#[cfg(test)]
-mod scroll_registry_tests {
-    use super::*;
-
-    #[test]
-    fn register_and_lookup() {
-        let signal = Signal::new(ScrollState::new());
-        register_scroll_container("test-viewport", &signal);
-
-        let found = scroll_container_signal("test-viewport").expect("registered");
-        // Writes through the looked-up signal reach the original.
-        let mut state = found.get();
-        state.set_bounds(0.0, 0.0, 1000.0, 400.0);
-        state.scroll_to(150.0, false);
-        found.set(state);
-        assert_eq!(signal.get().offset(), 150.0);
-
-        assert!(scroll_container_signal("unknown-viewport").is_none());
-    }
-
-    #[test]
-    fn re_registering_replaces_the_entry() {
-        let first = Signal::new(ScrollState::new());
-        let second = Signal::new(ScrollState::new());
-        register_scroll_container("swap-viewport", &first);
-        register_scroll_container("swap-viewport", &second);
-
-        let found = scroll_container_signal("swap-viewport").expect("registered");
-        let mut state = found.get();
-        state.set_bounds(0.0, 0.0, 500.0, 100.0);
-        state.scroll_to(42.0, false);
-        found.set(state);
-        assert_eq!(second.get().offset(), 42.0);
-        assert_eq!(first.get().offset(), 0.0);
-    }
 }
 
 #[cfg(test)]

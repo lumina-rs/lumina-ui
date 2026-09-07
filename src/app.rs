@@ -711,9 +711,10 @@ impl AppBuilder {
     /// Registers a callback that runs once per frame after all physics ticks,
     /// with mutable access to the [`ViewTree`].
     ///
-    /// Use this to apply scroll offsets every frame for smooth interpolation.
-    /// Use `apply_scroll_offset_current` / `apply_scroll_offset_2d_current`
-    /// here to update only the interpolation target.
+    /// Registered scroll containers have already been translated to their
+    /// Scrollers' offsets by the time it runs (see [`crate::scroll_registry`]);
+    /// use it for per-frame tree updates of your own, such as a custom
+    /// container's `set_scroll_offset_current_by_key`.
     pub fn after_tick(mut self, f: impl FnMut(&mut ViewTree) + 'static) -> Self {
         self.after_tick_fns.push(Box::new(f));
         self
@@ -721,18 +722,16 @@ impl AppBuilder {
 
     /// Registers a callback that runs after each UI rebuild.
     ///
-    /// Use this to apply ViewTree modifications that must happen after `set_root()`.
-    /// For scroll offset updates, prefer [`after_tick`](Self::after_tick).
+    /// Use this to apply ViewTree modifications that must happen after
+    /// `set_root()`. Per-frame updates belong in [`after_tick`](Self::after_tick).
     ///
     /// # Example
     ///
     /// ```ignore
     /// lumina_ui::app("Scroll Demo")
     ///     .after_build({
-    ///         let scroll = scroll.clone();
-    ///         move |tree| {
-    ///             apply_scroll_offset(tree, scroll.offset());
-    ///         }
+    ///         let rebuilds = rebuilds.clone();
+    ///         move |_tree| rebuilds.update(|n| *n += 1)
     ///     })
     ///     .build(move |_cx| { /* ... */ })
     ///     .run();
@@ -837,23 +836,18 @@ impl AppBuilder {
             reg
         });
 
-        // Auto-scroll infrastructure
-        let scroll_content_height = Rc::new(Cell::new(0.0f32));
-        let scroll_viewport_height = Rc::new(Cell::new(self.height as f32));
-
+        // Auto-scroll infrastructure. The root is a registered scroll
+        // container like any other: the runner measures its bounds after
+        // layout, translates its content after the ticks, and routes focus
+        // reveal through its signal. Only the physics tick is its own.
         let scroll_signal = if self.scrollable {
             let signal = Signal::new(crate::ScrollState::new());
 
-            // Scroll physics tick
             self.tick_fns.push(Box::new({
                 let scroll = signal.clone();
-                let ch = scroll_content_height.clone();
-                let vh = scroll_viewport_height.clone();
                 move |dt| {
-                    let c = ch.get();
-                    let v = vh.get();
                     let state = scroll.get_untracked();
-                    let max_scroll = (c - v).max(0.0);
+                    let max_scroll = (state.content_height() - state.viewport_height()).max(0.0);
 
                     // Skip tick only when content fits AND scroll is fully at rest
                     if max_scroll <= 0.0
@@ -864,34 +858,15 @@ impl AppBuilder {
                     }
 
                     let mut state = state;
-                    state.set_bounds(0.0, 0.0, c, v);
                     state.tick(dt);
                     scroll.set(state);
                 }
             }));
 
-            // After layout: read content size
-            self.after_layout_fns.push(Box::new({
-                let ch = scroll_content_height.clone();
-                move |tree: &mut ViewTree| {
-                    if let Some((_, h)) = tree.content_size_by_key("app-scroll-viewport") {
-                        ch.set(h);
-                    }
-                }
-            }));
-
-            // After tick: apply scroll offset (current only, for interpolation)
-            self.after_tick_fns.push(Box::new({
-                let scroll = signal.clone();
-                move |tree: &mut ViewTree| {
-                    let offset = scroll.get_untracked().offset();
-                    tree.set_scroll_offset_current_by_key("app-scroll-content", 0.0, -offset);
-                }
-            }));
-
-            // The root scroll participates in focused-widget reveal like
-            // any other scroll container.
-            crate::register_scroll_container("app-scroll-viewport", &signal);
+            crate::register_scroll_container(
+                crate::ScrollContainer::new("app-scroll-viewport", &signal)
+                    .content_key("app-scroll-content"),
+            );
 
             Some(signal)
         } else {
@@ -944,8 +919,6 @@ impl AppBuilder {
             blend_space: self.blend_space,
             scrollable: self.scrollable,
             scroll_signal,
-            scroll_content_height,
-            scroll_viewport_height,
             pending_resize: None,
             rendering: false,
             #[cfg(not(target_arch = "wasm32"))]
@@ -1081,8 +1054,6 @@ struct RunnerState {
     // Auto-scroll
     scrollable: bool,
     scroll_signal: Option<Signal<crate::ScrollState>>,
-    scroll_content_height: Rc<Cell<f32>>,
-    scroll_viewport_height: Rc<Cell<f32>>,
 
     // Pending resize — stored in Resized, applied in RedrawRequested.
     // surface.configure() panics if a SurfaceTexture is alive, so we can't
@@ -1176,8 +1147,6 @@ impl RunnerState {
         let main_thread_sender = self.main_thread_sender.clone();
         let scrollable = self.scrollable;
         let scroll_signal = self.scroll_signal.clone();
-        let scroll_content_h = self.scroll_content_height.clone();
-        let scroll_viewport_h = self.scroll_viewport_height.clone();
         let blink_tick = self.blink_tick.clone();
 
         self._build_effect = Some(Effect::new(move || {
@@ -1197,12 +1166,9 @@ impl RunnerState {
             // wrapper stretches width and must leave height content-driven,
             // while an unwrapped root fills both axes directly.
             let view = match &scroll_signal {
-                Some(scroll) if scrollable => wrap_in_scroll_container(
-                    fill_auto_scroll_root(view),
-                    scroll,
-                    &scroll_content_h,
-                    &scroll_viewport_h,
-                ),
+                Some(scroll) if scrollable => {
+                    wrap_in_scroll_container(fill_auto_scroll_root(view), scroll)
+                }
                 _ => fill_auto_root_axes(view),
             };
             *pending_view.borrow_mut() = Some(view);
@@ -1835,7 +1801,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                     // `fire_due_intervals` for the rationale.
                     fire_due_intervals(&mut self.intervals, Instant::now());
 
-                    // After all ticks: update scroll offsets (current only for interpolation)
+                    // After all ticks: registered scroll containers follow
+                    // their Scrollers (current offsets only, for
+                    // interpolation), then the app's own after-tick work.
+                    crate::scroll_registry::drive_offsets(tree);
                     for f in &mut self.after_tick_fns {
                         f(tree);
                     }
@@ -1953,8 +1922,9 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // the resolver inside layout_view_tree, so a second drain is needed.
                 crate::run_post_build(renderer.interaction_state_mut());
 
-                // Update auto-scroll viewport height from actual window size
-                self.scroll_viewport_height.set(h);
+                // Registered scroll containers learn their laid-out bounds
+                // before the app's own after-layout callbacks run.
+                crate::scroll_registry::drive_bounds(tree);
 
                 // After-layout callbacks (content size queries, scroll offsets)
                 for f in &mut self.after_layout_fns {
@@ -2364,15 +2334,8 @@ fn fill_auto_scroll_root(view: View) -> View {
     })
 }
 
-fn wrap_in_scroll_container(
-    content: View,
-    scroll: &Signal<crate::ScrollState>,
-    content_h: &Rc<Cell<f32>>,
-    viewport_h: &Rc<Cell<f32>>,
-) -> View {
+fn wrap_in_scroll_container(content: View, scroll: &Signal<crate::ScrollState>) -> View {
     let scroll_signal = scroll.clone();
-    let ch = content_h.clone();
-    let vh = viewport_h.clone();
 
     // The viewport→content chain is column-direction on purpose: heights are
     // then flex MAIN-axis sizes, which taffy derives from content, so a tall
@@ -2392,11 +2355,7 @@ fn wrap_in_scroll_container(
                 .overflow(Overflow::Scroll),
         )
         .on_scroll(move |event| {
-            let content_height = ch.get();
-            let viewport_height = vh.get();
-
             let mut state = scroll_signal.get();
-            state.set_bounds(0.0, 0.0, content_height, viewport_height);
 
             // This viewport scrolls only vertically, so it must not claim a drag
             // it cannot apply. A horizontal-dominant event (trackpad swipe,
@@ -2466,14 +2425,7 @@ mod root_fill_tests {
     /// scrollable mode: root-fill, then the scroll wrapper.
     fn layout_scrollable(app_root: View, w: f32, h: f32) -> ViewTree {
         let signal = Signal::new(crate::ScrollState::new());
-        let content_h = Rc::new(Cell::new(0.0));
-        let viewport_h = Rc::new(Cell::new(0.0));
-        let wrapped = wrap_in_scroll_container(
-            fill_auto_scroll_root(app_root),
-            &signal,
-            &content_h,
-            &viewport_h,
-        );
+        let wrapped = wrap_in_scroll_container(fill_auto_scroll_root(app_root), &signal);
         let mut tree = ViewTree::new(wrapped).expect("tree");
         tree.compute_layout(w, h).expect("layout");
         tree
@@ -2537,14 +2489,15 @@ mod root_fill_tests {
         content_h: f32,
         viewport_h: f32,
     ) -> (ViewTree, Signal<crate::ScrollState>) {
-        let signal = Signal::new(crate::ScrollState::new());
-        let ch = Rc::new(Cell::new(content_h));
-        let vh = Rc::new(Cell::new(viewport_h));
+        // Bounds the registry driver would push after layout.
+        let mut seeded = crate::ScrollState::new();
+        seeded.set_bounds(0.0, 0.0, content_h, viewport_h);
+        let signal = Signal::new(seeded);
         let app_root = View::new()
             .key("app-root")
             .style(Style::new().column())
             .child(View::new().style(Style::new().width_percent(100.0).height(content_h)));
-        let wrapped = wrap_in_scroll_container(fill_auto_scroll_root(app_root), &signal, &ch, &vh);
+        let wrapped = wrap_in_scroll_container(fill_auto_scroll_root(app_root), &signal);
         let mut tree = ViewTree::new(wrapped).expect("tree");
         tree.compute_layout(400.0, viewport_h).expect("layout");
         (tree, signal)
@@ -2649,9 +2602,9 @@ mod root_fill_tests {
         let began = Arc::new(Mutex::new(false));
         let began_in = began.clone();
 
-        let signal = Signal::new(crate::ScrollState::new());
-        let ch = Rc::new(Cell::new(2000.0));
-        let vh = Rc::new(Cell::new(600.0));
+        let mut seeded = crate::ScrollState::new();
+        seeded.set_bounds(0.0, 0.0, 2000.0, 600.0);
+        let signal = Signal::new(seeded);
         let app_root = View::new()
             .key("app-root")
             .style(Style::new().column().width_percent(100.0).height(2000.0))
@@ -2661,7 +2614,7 @@ mod root_fill_tests {
                 }
                 EventResult::Consume
             });
-        let wrapped = wrap_in_scroll_container(fill_auto_scroll_root(app_root), &signal, &ch, &vh);
+        let wrapped = wrap_in_scroll_container(fill_auto_scroll_root(app_root), &signal);
         let mut tree = ViewTree::new(wrapped).expect("tree");
         tree.compute_layout(400.0, 600.0).expect("layout");
 
@@ -2717,7 +2670,7 @@ mod reveal_tests {
             state.set_bounds(0.0, 0.0, 840.0, 600.0);
             signal.set(state);
         }
-        crate::register_scroll_container("reveal-viewport", &signal);
+        crate::register_scroll_container(crate::ScrollContainer::new("reveal-viewport", &signal));
 
         // Keyboard covers the bottom half: only y 0..300 stays visible.
         reveal_in_tree(
@@ -2764,7 +2717,7 @@ mod reveal_tests {
             state.set_bounds(0.0, 0.0, 840.0, 600.0);
             signal.set(state);
         }
-        crate::register_scroll_container("still-viewport", &signal);
+        crate::register_scroll_container(crate::ScrollContainer::new("still-viewport", &signal));
 
         reveal_in_tree(
             &tree,

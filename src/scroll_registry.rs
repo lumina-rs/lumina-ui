@@ -1,0 +1,349 @@
+//! Registry of scroll containers the app runner drives each frame.
+//!
+//! A scroll container registers itself during build with the keys of the
+//! views it wants driven. Every frame the runner then:
+//!
+//! - **after the tick loop**, translates the container's content node and
+//!   scrollbar thumbs to the Scroller's current offsets through the tree's
+//!   scroll-offset map ([`drive_offsets`]) — the render-time path, so a
+//!   scrolled pixel never rebuilds a view;
+//! - **after layout**, pushes the laid-out viewport size and the content
+//!   extent into the Scroller ([`drive_bounds`]), so a container that fills
+//!   its parent learns its own bounds without caller wiring.
+//!
+//! The same entries serve focus reveal: the runner routes programmatic
+//! scroll adjustments through [`scroll_container_signal`], so the signal a
+//! container's gestures drive stays the single authority over its position.
+//!
+//! Entries whose keys are absent from the tree being driven are skipped, so a
+//! registration outliving its view is inert, and a panel that lives in an
+//! overlay tree drives its own containers by calling the two `drive_*`
+//! functions with that tree.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+use lumina::{Signal, ViewTree};
+
+use crate::widgets::{ScrollAxis, ScrollState};
+
+/// Where a container's scrollable extent comes from after layout.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ExtentSource {
+    /// Taffy's content size of the viewport node — content that sizes itself.
+    Measured,
+    /// Known without measuring: an explicit caller value, or a virtualized
+    /// list's analytic total. Width, then height.
+    Fixed(f32, f32),
+}
+
+/// A keyed holder the runner translates so its child, the scrollbar thumb,
+/// tracks the scroll position without a rebuild.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ThumbDrive {
+    /// Key of the holder view; its child is the thumb visual.
+    pub holder_key: String,
+    /// Which offset the thumb reflects.
+    pub axis: ScrollAxis,
+    /// Distance the thumb travels from the track start at full scroll.
+    pub travel: f32,
+}
+
+/// One registered scroll container.
+#[derive(Debug, Clone)]
+pub struct ScrollContainer {
+    /// Key of the view carrying `Overflow::Scroll`; also the registry key.
+    pub viewport_key: String,
+    /// The Scroller the container's gestures drive.
+    pub signal: Signal<ScrollState>,
+    /// Axes the container scrolls on; bounds on the other axis are left alone.
+    pub axis: ScrollAxis,
+    /// Content node translated each frame. `None` when the widget positions
+    /// its content at build time and must not be translated twice.
+    pub content_key: Option<String>,
+    /// Bounds pushed after layout. `None` when the widget owns its bounds.
+    pub extent: Option<ExtentSource>,
+    /// Scrollbar thumbs translated each frame.
+    pub thumbs: Vec<ThumbDrive>,
+}
+
+impl ScrollContainer {
+    /// A vertical container with measured extent and nothing driven but
+    /// bounds and focus reveal. Add the driven parts with the setters.
+    pub fn new(viewport_key: impl Into<String>, signal: &Signal<ScrollState>) -> Self {
+        Self {
+            viewport_key: viewport_key.into(),
+            signal: signal.clone(),
+            axis: ScrollAxis::Vertical,
+            content_key: None,
+            extent: Some(ExtentSource::Measured),
+            thumbs: Vec::new(),
+        }
+    }
+
+    /// Sets the scrolled axes.
+    pub fn axis(mut self, axis: ScrollAxis) -> Self {
+        self.axis = axis;
+        self
+    }
+
+    /// Names the content node the runner translates each frame.
+    pub fn content_key(mut self, key: impl Into<String>) -> Self {
+        self.content_key = Some(key.into());
+        self
+    }
+
+    /// Sets where the extent comes from; `None` leaves bounds to the widget.
+    pub fn extent(mut self, extent: Option<ExtentSource>) -> Self {
+        self.extent = extent;
+        self
+    }
+
+    /// Adds a scrollbar thumb to drive.
+    pub fn thumb(mut self, thumb: ThumbDrive) -> Self {
+        self.thumbs.push(thumb);
+        self
+    }
+}
+
+thread_local! {
+    static CONTAINERS: RefCell<HashMap<String, ScrollContainer>> = RefCell::new(HashMap::new());
+}
+
+/// Registers a scroll container under its viewport key, replacing any
+/// prior entry for that key.
+///
+/// `scroll_view` and the app runner's root scroll call this during build.
+/// Custom scrollable widgets register too if they want the runner to drive
+/// them or to take part in focus reveal; the key must match the view that
+/// carries `Overflow::Scroll`.
+pub fn register_scroll_container(container: ScrollContainer) {
+    CONTAINERS.with(|cell| {
+        cell.borrow_mut()
+            .insert(container.viewport_key.clone(), container);
+    });
+}
+
+/// Looks up a registered scroll container's state signal by viewport key.
+pub fn scroll_container_signal(viewport_key: &str) -> Option<Signal<ScrollState>> {
+    CONTAINERS.with(|cell| cell.borrow().get(viewport_key).map(|c| c.signal.clone()))
+}
+
+/// Snapshot of the registry, taken so a driver never holds the borrow while
+/// touching signals: a `set` runs dependent effects synchronously, which may
+/// build and re-register.
+fn snapshot() -> Vec<ScrollContainer> {
+    CONTAINERS.with(|cell| cell.borrow().values().cloned().collect())
+}
+
+/// Translates every registered container's content node and thumbs in
+/// `tree` to its Scroller's current offsets.
+///
+/// Writes the `current` half of the tree's interpolated offsets, so it
+/// belongs after the physics ticks and after
+/// [`ViewTree::tick_scroll_offsets`] has advanced `prev` for the frame.
+pub fn drive_offsets(tree: &mut ViewTree) {
+    apply_offsets(tree, |tree, key, x, y| {
+        tree.set_scroll_offset_current_by_key(key, x, y);
+    });
+}
+
+fn apply_offsets(tree: &mut ViewTree, mut write: impl FnMut(&mut ViewTree, &str, f32, f32)) {
+    for container in snapshot() {
+        let state = container.signal.get_untracked();
+        if let Some(content_key) = &container.content_key {
+            write(tree, content_key, -state.offset_x(), -state.offset());
+        }
+        for thumb in &container.thumbs {
+            let (offset, max_scroll) = match thumb.axis {
+                ScrollAxis::Horizontal => (
+                    state.offset_x(),
+                    state.content_width() - state.viewport_width(),
+                ),
+                ScrollAxis::Vertical | ScrollAxis::Both => (
+                    state.offset(),
+                    state.content_height() - state.viewport_height(),
+                ),
+            };
+            if max_scroll <= 0.0 {
+                continue;
+            }
+            let along = (offset / max_scroll).clamp(0.0, 1.0) * thumb.travel;
+            let (x, y) = match thumb.axis {
+                ScrollAxis::Horizontal => (along, 0.0),
+                ScrollAxis::Vertical | ScrollAxis::Both => (0.0, along),
+            };
+            write(tree, &thumb.holder_key, x, y);
+        }
+    }
+}
+
+/// Like [`drive_offsets`], but sets both halves of each interpolated offset
+/// so the position lands at once. For trees whose offsets are not advanced
+/// frame to frame — overlay panels that rebuild on demand — where a
+/// current-only write would interpolate from a stale start forever.
+pub fn snap_offsets(tree: &mut ViewTree) {
+    apply_offsets(tree, |tree, key, x, y| {
+        tree.set_scroll_offset_by_key(key, x, y);
+    });
+}
+
+/// Pushes each registered container's laid-out viewport size and content
+/// extent into its Scroller. Containers without an extent source, or whose
+/// viewport is not in `tree`, are left alone.
+///
+/// A change notifies the signal, so a build that depends on the bounds (the
+/// scrollbar's geometry) re-runs; unchanged bounds are not written at all.
+pub fn drive_bounds(tree: &ViewTree) {
+    for container in snapshot() {
+        let Some(extent) = container.extent else {
+            continue;
+        };
+        let Some((_, viewport)) = tree.view_by_key(&container.viewport_key) else {
+            continue;
+        };
+        let (content_w, content_h) = match extent {
+            ExtentSource::Fixed(w, h) => (w, h),
+            ExtentSource::Measured => tree
+                .content_size_by_key(&container.viewport_key)
+                .unwrap_or((0.0, 0.0)),
+        };
+        let before = container.signal.get_untracked();
+        let mut after = before.clone();
+        match container.axis {
+            ScrollAxis::Vertical => after.set_vertical_bounds(content_h, viewport.height),
+            ScrollAxis::Horizontal => after.set_horizontal_bounds(content_w, viewport.width),
+            ScrollAxis::Both => {
+                after.set_bounds(content_w, viewport.width, content_h, viewport.height)
+            }
+        }
+        if after != before {
+            container.signal.set(after);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumina::{Overflow, Style, View};
+
+    #[test]
+    fn register_and_lookup() {
+        let signal = Signal::new(ScrollState::new());
+        register_scroll_container(ScrollContainer::new("test-viewport", &signal));
+
+        let found = scroll_container_signal("test-viewport").expect("registered");
+        // Writes through the looked-up signal reach the original.
+        let mut state = found.get();
+        state.set_bounds(0.0, 0.0, 1000.0, 400.0);
+        state.scroll_to(150.0, false);
+        found.set(state);
+        assert_eq!(signal.get().offset(), 150.0);
+
+        assert!(scroll_container_signal("unknown-viewport").is_none());
+    }
+
+    #[test]
+    fn re_registering_replaces_the_entry() {
+        let first = Signal::new(ScrollState::new());
+        let second = Signal::new(ScrollState::new());
+        register_scroll_container(ScrollContainer::new("swap-viewport", &first));
+        register_scroll_container(ScrollContainer::new("swap-viewport", &second));
+
+        let found = scroll_container_signal("swap-viewport").expect("registered");
+        let mut state = found.get();
+        state.set_bounds(0.0, 0.0, 500.0, 100.0);
+        state.scroll_to(42.0, false);
+        found.set(state);
+        assert_eq!(second.get().offset(), 42.0);
+        assert_eq!(first.get().offset(), 0.0);
+    }
+
+    /// A viewport of 100px over 500px of content, with a thumb holder that
+    /// travels 80px.
+    fn driven_tree() -> (ViewTree, Signal<ScrollState>) {
+        let signal = Signal::new(ScrollState::new());
+        let content = View::new()
+            .key("drv-content")
+            .style(Style::new().width(100.0).height(500.0));
+        let thumb = View::new()
+            .key("drv-thumb")
+            .style(Style::new().width(8.0).height(20.0));
+        let viewport = View::new()
+            .key("drv-viewport")
+            .style(
+                Style::new()
+                    .column()
+                    .width(100.0)
+                    .height(100.0)
+                    .overflow(Overflow::Scroll),
+            )
+            .child(content);
+        let root = View::new()
+            .style(Style::new().width(100.0).height(100.0))
+            .children([viewport, thumb]);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(100.0, 100.0).expect("layout");
+        register_scroll_container(
+            ScrollContainer::new("drv-viewport", &signal)
+                .content_key("drv-content")
+                .thumb(ThumbDrive {
+                    holder_key: "drv-thumb".into(),
+                    axis: ScrollAxis::Vertical,
+                    travel: 80.0,
+                }),
+        );
+        (tree, signal)
+    }
+
+    #[test]
+    fn bounds_come_from_layout_and_notify_once() {
+        let (tree, signal) = driven_tree();
+        drive_bounds(&tree);
+        let state = signal.get();
+        assert_eq!(state.viewport_height(), 100.0);
+        assert_eq!(state.content_height(), 500.0);
+
+        // A second pass with nothing changed writes nothing: the signal's
+        // version is untouched, so no dependent re-runs.
+        let runs = std::rc::Rc::new(std::cell::Cell::new(0));
+        let _effect = lumina::Effect::new({
+            let signal = signal.clone();
+            let runs = runs.clone();
+            move || {
+                let _ = signal.get();
+                runs.set(runs.get() + 1);
+            }
+        });
+        drive_bounds(&tree);
+        assert_eq!(runs.get(), 1, "unchanged bounds must not notify");
+    }
+
+    #[test]
+    fn offsets_translate_content_and_thumb() {
+        let (mut tree, signal) = driven_tree();
+        drive_bounds(&tree);
+        let mut state = signal.get();
+        state.scroll_to(200.0, false); // halfway through 400px of travel
+        signal.set(state);
+
+        drive_offsets(&mut tree);
+        let content = tree.id_for_key("drv-content").expect("content");
+        assert_eq!(tree.scroll_offset(content), Some((0.0, -200.0)));
+        let thumb = tree.id_for_key("drv-thumb").expect("thumb");
+        assert_eq!(tree.scroll_offset(thumb), Some((0.0, 40.0)));
+    }
+
+    #[test]
+    fn missing_keys_are_skipped() {
+        let signal = Signal::new(ScrollState::new());
+        register_scroll_container(
+            ScrollContainer::new("absent-viewport", &signal).content_key("absent-content"),
+        );
+        let mut tree = ViewTree::new(View::new()).expect("tree");
+        drive_offsets(&mut tree);
+        drive_bounds(&tree);
+        assert_eq!(signal.get().viewport_height(), 0.0);
+    }
+}

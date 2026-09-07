@@ -19,9 +19,7 @@
 //! - **Q**: Quit
 
 use lumina::{Key, Modifier, Shortcut, Signal};
-use lumina_ui::{
-    ScrollController, ScrollOverscroll, apply_scroll_offset, apply_scroll_offset_current,
-};
+use lumina_ui::{ScrollController, ScrollOverscroll};
 
 fn cycle_overscroll(mode: ScrollOverscroll) -> ScrollOverscroll {
     match mode {
@@ -62,25 +60,9 @@ fn main() {
             let mut scroll = scroll.clone();
             move |dt| scroll.tick(dt)
         })
-        .after_layout({
-            let mut scroll = scroll.clone();
-            move |tree| scroll.update_bounds(tree)
-        })
-        .after_tick({
-            let scroll = scroll.clone();
-            move |tree| {
-                let offset = scroll.offset();
-                apply_scroll_offset_current(tree, offset);
-            }
-        })
         .after_build({
-            let scroll = scroll.clone();
             let rebuild_count = rebuild_count.clone();
-            move |tree| {
-                let offset = scroll.offset();
-                apply_scroll_offset(tree, offset);
-                rebuild_count.update(|c| *c += 1);
-            }
+            move |_tree| rebuild_count.update(|c| *c += 1)
         })
         .build({
             let scroll = scroll.clone();
@@ -95,7 +77,7 @@ fn main() {
                     dark,
                     &scroll,
                     current_overscroll,
-                    rebuild_count.get(),
+                    rebuild_count.get_untracked(),
                 )
             }
         })

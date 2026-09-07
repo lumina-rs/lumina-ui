@@ -361,10 +361,7 @@ pub use scroll_controller::{
     INPUT_GRACE_PERIOD, MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT, ScrollAxis,
     ScrollController, ScrollState, Scroller, VELOCITY_THRESHOLD, VELOCITY_WINDOW,
 };
-pub use scroll_view::{
-    ScrollViewBuilder, apply_scroll_offset, apply_scroll_offset_2d, apply_scroll_offset_2d_current,
-    apply_scroll_offset_current, scroll_view,
-};
+pub use scroll_view::{ScrollViewBuilder, scroll_view};
 pub use scrollbar::{ScrollbarConfig, ScrollbarState, scrollbar_view, scrollbar_view_horizontal};
 #[cfg(feature = "overlays")]
 pub use select::{Select, SelectOption, select, select_items, select_option, select_static};

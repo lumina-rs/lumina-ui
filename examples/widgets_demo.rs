@@ -45,27 +45,12 @@ fn main() {
         .size(1024, 720)
         .min_size(420, 480)
         // Each screen scrolls its own body under a pinned nav bar, so the
-        // runner's root-level scroll wrapper is off. Three callbacks drive the
-        // shared controller: physics per frame, measured bounds after layout,
-        // and the resolved offset onto the keyed content node.
+        // runner's root-level scroll wrapper is off. The scroll view drives
+        // itself through the runner; only its physics tick is wired here.
         .scroll(false)
         .on_tick({
             let mut state = state.clone();
             move |dt| state.scroll.tick(dt)
-        })
-        .after_layout({
-            let mut state = state.clone();
-            move |tree| state.scroll.update_bounds(tree)
-        })
-        .after_tick({
-            let state = state.clone();
-            move |tree| {
-                tree.set_scroll_offset_by_key(
-                    &format!("{}-scroll-content", widgets_demo::SCROLL_PREFIX),
-                    0.0,
-                    -state.scroll.offset(),
-                );
-            }
         })
         .global_shortcut(Shortcut::new(Modifier::Primary, Key::Q), "Quit", || {
             std::process::exit(0)
