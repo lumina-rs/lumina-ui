@@ -84,7 +84,9 @@ every frame.
 unchanged and no text measurement invalidated; collect borrowed `&str` + hash
 instead of cloning Strings. Turns resize frames into "taffy relayout only".
 
-## 4. `virtual_list` widget; rebase `list_view` onto it
+## 4. `virtual_list` widget; rebase `list_view` onto it — **done**
+
+Shipped 2026-09-07; design and outcome in `docs/completed/VIRTUAL_LIST_PLAN.md`.
 
 **Problem.** The existing `list_view` (lumina-ui `src/widgets/list.rs`,
 `visible_range()` at ~1612) already windows rows but bakes `top = i*h - offset`

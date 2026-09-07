@@ -3,7 +3,8 @@
 Design of record for item 4 of `docs/analyses/FLOEM_FOLLOWUPS.md`: a `virtual_list`
 widget whose rows rebuild only when the visible window crosses a row-block
 boundary, with `list_view` rebased onto it. Written before implementation so the
-direction can be vetted cheaply; the staging section is the work order.
+direction could be vetted cheaply; the staging section was the work order. The
+*Outcome* section at the end records where the built thing differs.
 
 ## Problem
 
@@ -381,3 +382,36 @@ Each step compiles, passes tests, and stands alone.
   positions and track the Scroller at build.
 - **Measured (content-sized) row heights.** Out of scope; extents are
   model-driven by design, as in every production virtual list.
+
+## Outcome
+
+Shipped on the `virtual-list` branch (2026-09-07), in the five staged commits.
+Where the code differs from the design above:
+
+- **Window quantization** is per edge: the window changes when *either* the
+  leading or the trailing visible row crosses a block boundary, so at the
+  default `overscan` of 8 a list rebuilds roughly every four rows scrolled,
+  not every eight. The tests in `virtual_list.rs` state the exact ranges.
+- **Scrollbar fade** is read through a 1/16-step Computed in `scroll_view`;
+  without it a fade re-ran the list's build once per tick. A fade still costs
+  a few subtree patches; a render-time opacity channel would remove them.
+- **Hit-testing ignores `z_index`**, so `scroll_view` had to order its
+  viewport before its scrollbars; the bars painted over the viewport but never
+  received the pointer. The engine gap stands: paint order honors z-index,
+  hit order does not.
+- **A wheel step now marks scrollbar activity.** A discrete wheel never feeds
+  the velocity estimator, so the fade timer slept through mouse-wheel input.
+- **Headless rendering of cached scroll content** was blank, so no scroll view
+  had ever been golden-testable; lumina `77c5faf` (branch
+  `headless-scroll-content`) strips scroll keys on the headless path. The list
+  goldens and the inspector/profiler goldens depend on it.
+- **Rows own their highlight.** Interactive styles make a view a hit target, so
+  the row's handlers and its highlight must be one view; the theme's inset is a
+  margin, not a wrapper.
+- **`ListState::with_selection`** exists for a list whose selection another
+  widget shares (the composition demo's nav).
+- **`external_bounds()`** on `scroll_view` stays as the "measure even though I
+  gave you sizes" switch, because lumina-builder calls it; `fill()` no longer
+  implies it.
+- **lumina-builder** has one `list_view` call (`src/canvas.rs`) to move to the
+  new shape at merge time.
