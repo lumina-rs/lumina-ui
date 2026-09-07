@@ -99,10 +99,6 @@ fn main() {
             let (list, animated) = (list.clone(), animated_scroll.clone());
             move || jump(&list, &animated, 5000)
         })
-        .on_tick({
-            let mut list = list.clone();
-            move |dt| list.tick(dt)
-        })
         .build({
             let dark_mode = dark_mode.clone();
             let list = list.clone();

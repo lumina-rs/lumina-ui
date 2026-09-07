@@ -70,10 +70,6 @@ fn main() {
             let animated = animated.clone();
             move || animated.update(|a| *a = !*a)
         })
-        .on_tick({
-            let mut state = state.clone();
-            move |dt| state.tick(dt)
-        })
         .after_build({
             let rebuilds = rebuilds.clone();
             move |_tree| rebuilds.set(rebuilds.get() + 1)

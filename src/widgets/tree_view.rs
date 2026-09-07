@@ -58,7 +58,7 @@ use crate::icons::WidgetIcons;
 use crate::scroll_registry::ScrollContainer;
 use crate::theme::{ScrollOverscroll, TextStyle, TextTier, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
-use crate::widgets::scroll_controller::{ScrollController, ScrollState};
+use crate::widgets::scroll_controller::{ScrollAxis, ScrollController, ScrollState};
 use crate::widgets::scrollbar::{ScrollbarConfig, ScrollbarState, scrollbar_view};
 
 // =============================================================================
@@ -690,8 +690,14 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             )
             .map(|(view, thumb)| {
                 if let Some(scroll_signal) = &self.scroll {
+                    let controller = ScrollController::from_signals(
+                        scroll_signal,
+                        self.scrollbar.as_ref(),
+                        None,
+                        ScrollAxis::Vertical,
+                    );
                     crate::scroll_registry::register_scroll_container(
-                        ScrollContainer::new("tree-scroll-viewport", scroll_signal)
+                        ScrollContainer::new("tree-scroll-viewport", &controller)
                             .extent(None)
                             .thumb(thumb),
                     );

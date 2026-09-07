@@ -36,11 +36,12 @@
 //! ```
 //!
 //! Under the app runner the view drives itself: it registers as a
-//! [`ScrollContainer`] and the runner translates its content and scrollbar
-//! thumbs to the scroll position every frame and feeds measured bounds back
-//! after layout. An app needs only `on_tick(|dt| controller.tick(dt))` for
-//! momentum. Outside the runner, call [`crate::scroll_registry::drive_offsets`]
-//! and [`crate::scroll_registry::drive_bounds`] yourself.
+//! [`ScrollContainer`] and the runner ticks its physics and fades, translates
+//! its content and scrollbar thumbs to the scroll position every frame, and
+//! feeds measured bounds back after layout. Outside the runner, call
+//! [`crate::scroll_registry::drive_physics`],
+//! [`crate::scroll_registry::drive_offsets`], and
+//! [`crate::scroll_registry::drive_bounds`] yourself.
 
 use lumina::{
     AlignItems, Color, Computed, Event, EventResult, FilterResult, Key, KeyEvent, Overflow,
@@ -76,6 +77,9 @@ const GLOW_HEIGHT_FRACTION: f32 = 0.2;
 /// Created via `scroll_view()`. Configure with builder methods, then call `.build()`.
 pub struct ScrollViewBuilder {
     content: View,
+    /// The controller bound with [`controller`](Self::controller); a view
+    /// bound signal by signal gets one made around them at registration.
+    controller: Option<ScrollController>,
     scroll: Option<Signal<ScrollState>>,
     scrollbar: Option<Signal<ScrollbarState>>,
     scrollbar_h: Option<Signal<ScrollbarState>>,
@@ -114,6 +118,7 @@ impl ScrollViewBuilder {
     fn new(content: View) -> Self {
         Self {
             content,
+            controller: None,
             scroll: None,
             scrollbar: None,
             scrollbar_h: None,
@@ -189,6 +194,7 @@ impl ScrollViewBuilder {
     ///     .build();
     /// ```
     pub fn controller(mut self, controller: &ScrollController) -> Self {
+        self.controller = Some(controller.clone());
         self.scroll = Some(controller.scroll_signal().clone());
         self.scrollbar = Some(controller.scrollbar_signal().clone());
         self.scrollbar_h = Some(controller.scrollbar_h_signal().clone());
@@ -844,12 +850,20 @@ impl ScrollViewBuilder {
             }
         }
 
-        // Register for the runner: content and thumb translation each frame,
-        // bounds after layout, and programmatic reveal (keyboard avoidance,
-        // focus reveal) through the same signal user gestures drive. An
-        // explicit content size is authoritative; otherwise the extent is
-        // measured from layout.
+        // Register for the runner: physics and fades each tick, content and
+        // thumb translation each frame, bounds after layout, and programmatic
+        // reveal (keyboard avoidance, focus reveal) through the same signal
+        // user gestures drive. An explicit content size is authoritative;
+        // otherwise the extent is measured from layout.
         if let Some(scroll_signal) = &self.scroll {
+            let controller = self.controller.clone().unwrap_or_else(|| {
+                ScrollController::from_signals(
+                    scroll_signal,
+                    self.scrollbar.as_ref(),
+                    self.scrollbar_h.as_ref(),
+                    axis,
+                )
+            });
             let extent = if external_bounds
                 || (self.content_width.is_none() && self.content_height.is_none())
             {
@@ -860,8 +874,7 @@ impl ScrollViewBuilder {
                     self.content_height.unwrap_or(0.0),
                 )
             };
-            let mut container = ScrollContainer::new(viewport_key.to_string(), scroll_signal)
-                .axis(axis)
+            let mut container = ScrollContainer::new(viewport_key.to_string(), &controller)
                 .content_key(content_key.to_string())
                 .extent(Some(extent));
             for thumb in thumbs {
@@ -1069,9 +1082,8 @@ mod tests {
             "offset {offset}, expected {expected}"
         );
 
-        let mut ticking = controller.clone();
         for _ in 0..30 {
-            ticking.tick(1.0 / 120.0);
+            controller.tick(1.0 / 120.0);
         }
         assert!(
             (controller.offset() - offset).abs() < 0.01,

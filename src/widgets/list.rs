@@ -33,7 +33,6 @@
 //!     .collect();
 //!
 //! lumina_ui::app("Items")
-//!     .on_tick({ let mut s = state.clone(); move |dt| s.tick(dt) })
 //!     .build(move |_| {
 //!         list_view(&state, items.clone(), |data, _selected| label(data).build())
 //!             .on_activate(|id| println!("open {id}"))
@@ -238,11 +237,6 @@ impl ListState {
             rows: VirtualListState::new(),
             selection: selection.clone(),
         }
-    }
-
-    /// Advances scroll physics and scrollbar fading by `dt` seconds.
-    pub fn tick(&mut self, dt: f32) {
-        self.rows.tick(dt);
     }
 }
 

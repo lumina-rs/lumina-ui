@@ -65,3 +65,16 @@ module docs that show the wiring. lumina-builder: `main.rs`, `workspace.rs`.
 - The full golden and smoke suites; builder's own suite.
 - MCP: momentum after a wheel flick in `scroll_demo` and `virtual_list_demo`
   with no `on_tick` wired; the inspector panel's scroll view now fades its bar.
+
+## Outcome
+
+Shipped on the `registry-physics` branch (2026-09-07). One addition beyond the
+design: a wake-for-work loop needs to know a Scroller still has motion pending.
+After an idle period the runner resets its tick accumulator, so the frame that
+carries a lone input event consumes zero ticks, and nothing then asked for the
+next frame — a bounce back from an edge, an animated `scroll_to`, or a scrollbar
+fade stalled until the next input arrived. Real input masked it (pointer moves
+keep frames coming); injected input exposed it, and it predates this change.
+lumina gains `Scroller::is_at_rest`, the controller `is_animating` (rest, or a
+visible bar due to fade), and the registry `any_animating`, which the runner
+ORs into its animations-active flag after the tick loop.

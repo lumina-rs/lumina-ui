@@ -12,11 +12,6 @@ use crate::widgets::scrollbar::ScrollbarState;
 /// Default scroll sensitivity.
 pub const DEFAULT_SCROLL_SENSITIVITY: f32 = 40.0;
 
-/// Default friction for momentum scrolling.
-/// This is the velocity multiplier applied per SECOND (not per frame).
-/// 0.05 means velocity drops to 5% after 1 second (smooth iOS-like deceleration).
-pub const DEFAULT_FRICTION: f32 = 0.05;
-
 // =============================================================================
 // Scroll Axis
 // =============================================================================
@@ -52,10 +47,13 @@ pub use lumina::{
 // Scroll Controller
 // =============================================================================
 
-/// High-level scroll controller that manages all scroll state and logic.
+/// The physics unit of one scroll container: the Scroller signal, both
+/// scrollbar signals, the axis, and the fade knobs.
 ///
-/// Encapsulates scroll physics, scrollbar visibility, and rebuild detection
-/// so applications don't need to manage these details manually.
+/// Under the app runner a controller needs no wiring: the container that
+/// binds it registers it (see [`crate::scroll_registry`]) and the runner ticks
+/// physics and fades every frame. A headless or custom loop calls
+/// [`tick`](Self::tick) itself.
 ///
 /// # Example
 ///
@@ -63,30 +61,15 @@ pub use lumina::{
 /// use lumina_ui::widgets::ScrollController;
 ///
 /// // Create vertical scroll controller
-/// let mut scroll = ScrollController::new(400.0, 1200.0);
+/// let scroll = ScrollController::new(400.0, 1200.0);
 ///
 /// // Or horizontal scroll controller
-/// let mut hscroll = ScrollController::horizontal(600.0, 2000.0);
+/// let hscroll = ScrollController::horizontal(600.0, 2000.0);
 ///
 /// // Or both axes
-/// let mut scroll2d = ScrollController::both(600.0, 2000.0, 400.0, 1200.0);
+/// let scroll2d = ScrollController::both(600.0, 2000.0, 400.0, 1200.0);
 ///
-/// // In your event loop:
-/// loop {
-///     // 1. Tick physics (call at high rate, e.g., 240Hz)
-///     scroll.tick(dt);
-///
-///     // 2. Check if UI needs rebuild (call at frame rate)
-///     if scroll.needs_rebuild() {
-///         let ui = scroll_view(content)
-///             .controller(&scroll)
-///             .build();
-///         tree.set_root(ui);
-///     }
-///
-///     // 3. Render
-///     renderer.frame(...).view_tree(&tree).present();
-/// }
+/// let ui = scroll_view(content).controller(&scroll).build();
 /// ```
 #[derive(Debug, Clone)]
 pub struct ScrollController {
@@ -111,8 +94,6 @@ pub struct ScrollController {
     content_width: f32,
     /// Content height in pixels
     content_height: f32,
-    /// Friction coefficient (velocity retained after 1 second)
-    friction: f32,
     /// User override for auto-hide. `None` means follow the ambient theme's
     /// `ScrollViewTheme::auto_hide`; `Some(v)` is an explicit caller choice.
     auto_hide_override: Option<bool>,
@@ -121,16 +102,6 @@ pub struct ScrollController {
     /// User override for fade duration. `None` means follow the ambient theme's
     /// `ScrollViewTheme::fade_duration`; `Some(v)` is an explicit caller choice.
     fade_duration_override: Option<f32>,
-    // Change tracking for rebuild detection
-    prev_offset: f32,
-    prev_offset_x: f32,
-    prev_dragging: bool,
-    prev_dragging_h: bool,
-    prev_hovered: bool,
-    prev_hovered_h: bool,
-    prev_scrolling: bool,
-    prev_glow_active: bool,
-    needs_rebuild: bool,
 }
 
 impl ScrollController {
@@ -152,19 +123,9 @@ impl ScrollController {
             viewport_height,
             content_width: 0.0,
             content_height,
-            friction: DEFAULT_FRICTION,
             auto_hide_override: None,
             hide_delay: 1.0,
             fade_duration_override: None,
-            prev_offset: 0.0,
-            prev_offset_x: 0.0,
-            prev_dragging: false,
-            prev_dragging_h: false,
-            prev_hovered: false,
-            prev_hovered_h: false,
-            prev_scrolling: false,
-            prev_glow_active: false,
-            needs_rebuild: true, // Initial build needed
         }
     }
 
@@ -186,19 +147,9 @@ impl ScrollController {
             viewport_height: 0.0,
             content_width,
             content_height: 0.0,
-            friction: DEFAULT_FRICTION,
             auto_hide_override: None,
             hide_delay: 1.0,
             fade_duration_override: None,
-            prev_offset: 0.0,
-            prev_offset_x: 0.0,
-            prev_dragging: false,
-            prev_dragging_h: false,
-            prev_hovered: false,
-            prev_hovered_h: false,
-            prev_scrolling: false,
-            prev_glow_active: false,
-            needs_rebuild: true,
         }
     }
 
@@ -232,19 +183,40 @@ impl ScrollController {
             viewport_height,
             content_width,
             content_height,
-            friction: DEFAULT_FRICTION,
             auto_hide_override: None,
             hide_delay: 1.0,
             fade_duration_override: None,
-            prev_offset: 0.0,
-            prev_offset_x: 0.0,
-            prev_dragging: false,
-            prev_dragging_h: false,
-            prev_hovered: false,
-            prev_hovered_h: false,
-            prev_scrolling: false,
-            prev_glow_active: false,
-            needs_rebuild: true,
+        }
+    }
+
+    /// A controller around signals a widget already holds — a `scroll_view`
+    /// bound with `.scroll(&signal)`, or the runner's root scroll. Scrollbar
+    /// signals not supplied are created fresh; the bounds the signal carries
+    /// are left as they are.
+    pub fn from_signals(
+        scroll: &Signal<ScrollState>,
+        scrollbar: Option<&Signal<ScrollbarState>>,
+        scrollbar_h: Option<&Signal<ScrollbarState>>,
+        axis: ScrollAxis,
+    ) -> Self {
+        let state = scroll.get_untracked();
+        Self {
+            scroll: scroll.clone(),
+            scrollbar: scrollbar
+                .cloned()
+                .unwrap_or_else(|| Signal::new(ScrollbarState::new())),
+            scrollbar_h: scrollbar_h
+                .cloned()
+                .unwrap_or_else(|| Signal::new(ScrollbarState::new())),
+            axis,
+            key_prefix: None,
+            viewport_width: state.viewport_width(),
+            viewport_height: state.viewport_height(),
+            content_width: state.content_width(),
+            content_height: state.content_height(),
+            auto_hide_override: None,
+            hide_delay: 1.0,
+            fade_duration_override: None,
         }
     }
 
@@ -275,7 +247,6 @@ impl ScrollController {
             let mut state = self.scroll.get();
             state.set_vertical_bounds(state.content_height(), height);
             self.scroll.set(state);
-            self.needs_rebuild = true;
         }
     }
 
@@ -286,7 +257,6 @@ impl ScrollController {
             let mut state = self.scroll.get();
             state.set_horizontal_bounds(state.content_width(), width);
             self.scroll.set(state);
-            self.needs_rebuild = true;
         }
     }
 
@@ -297,7 +267,6 @@ impl ScrollController {
             let mut state = self.scroll.get();
             state.set_vertical_bounds(height, state.viewport_height());
             self.scroll.set(state);
-            self.needs_rebuild = true;
         }
     }
 
@@ -308,13 +277,7 @@ impl ScrollController {
             let mut state = self.scroll.get();
             state.set_horizontal_bounds(width, state.viewport_width());
             self.scroll.set(state);
-            self.needs_rebuild = true;
         }
-    }
-
-    /// Sets the friction coefficient (0.0-1.0, lower = more friction).
-    pub fn set_friction(&mut self, friction: f32) {
-        self.friction = friction.clamp(0.0, 1.0);
     }
 
     /// Sets the overscroll behavior on the underlying scroll state.
@@ -447,7 +410,6 @@ impl ScrollController {
         let mut state = self.scroll.get();
         state.scroll_to_item(index, item_height, self.viewport_height);
         self.scroll.set(state);
-        self.needs_rebuild = true;
     }
 
     /// Scrolls to ensure the item at the given index is visible, with smooth animation.
@@ -457,7 +419,6 @@ impl ScrollController {
         let mut state = self.scroll.get();
         state.scroll_to_item_ex(index, item_height, self.viewport_height, true);
         self.scroll.set(state);
-        self.needs_rebuild = true;
     }
 
     /// Sets the horizontal scroll offset directly (stops any momentum).
@@ -478,7 +439,6 @@ impl ScrollController {
         let mut state = self.scroll.get();
         state.scroll_to(y, animated);
         self.scroll.set(state);
-        self.needs_rebuild = true;
     }
 
     /// Scrolls to an arbitrary horizontal offset, optionally with animation.
@@ -489,7 +449,6 @@ impl ScrollController {
         let mut state = self.scroll.get();
         state.scroll_to_x(x, animated);
         self.scroll.set(state);
-        self.needs_rebuild = true;
     }
 
     /// Scrolls to an arbitrary 2D offset, optionally with animation.
@@ -499,7 +458,6 @@ impl ScrollController {
         let mut state = self.scroll.get();
         state.scroll_to_xy(x, y, animated);
         self.scroll.set(state);
-        self.needs_rebuild = true;
     }
 
     /// Returns true if currently scrolling (has velocity on any active axis).
@@ -512,15 +470,40 @@ impl ScrollController {
         }
     }
 
+    /// Whether the next tick has work: the Scroller is not at rest, or a
+    /// scrollbar is visible and due to fade under auto-hide (the fade timer
+    /// only advances when ticked). A loop that wakes only for work keeps
+    /// ticking while this holds.
+    pub fn is_animating(&self) -> bool {
+        if !self.scroll.get_untracked().is_at_rest() {
+            return true;
+        }
+        if !self.auto_hide() {
+            return false;
+        }
+        let fading = |bar: &Signal<ScrollbarState>| {
+            let bar = bar.get_untracked();
+            bar.opacity > 0.0 && !bar.hovered && !bar.dragging
+        };
+        match self.axis {
+            ScrollAxis::Vertical => fading(&self.scrollbar),
+            ScrollAxis::Horizontal => fading(&self.scrollbar_h),
+            ScrollAxis::Both => fading(&self.scrollbar) || fading(&self.scrollbar_h),
+        }
+    }
+
     /// Returns true if either scrollbar is being dragged.
     pub fn is_dragging(&self) -> bool {
         self.scrollbar.get().dragging || self.scrollbar_h.get().dragging
     }
 
-    /// Updates scroll physics and scrollbar animation.
+    /// Advances scroll physics and scrollbar fading by `dt` seconds.
     ///
-    /// Call this at a high rate (e.g., 240Hz) for smooth physics.
-    pub fn tick(&mut self, dt: f32) {
+    /// The app runner calls this for every registered container inside its
+    /// fixed-rate tick loop; an app under the runner must not call it too, or
+    /// the scroll integrates twice per tick. Headless and custom loops call it
+    /// at their physics rate.
+    pub fn tick(&self, dt: f32) {
         let mut scroll = self.scroll.get_untracked();
 
         let old_offset = scroll.offset();
@@ -600,80 +583,6 @@ impl ScrollController {
                 self.scrollbar_h.set_quiet(scrollbar_h);
             }
         }
-
-        self.detect_changes();
-    }
-
-    /// Detects state changes and sets `needs_rebuild` flag.
-    fn detect_changes(&mut self) {
-        let scroll = self.scroll.get_untracked();
-        let scrollbar = self.scrollbar.get_untracked();
-        let scrollbar_h = self.scrollbar_h.get_untracked();
-        let is_scrolling = self.is_scrolling();
-
-        // Vertical scrollbar changes
-        if scrollbar.dragging != self.prev_dragging {
-            self.needs_rebuild = true;
-        }
-        if scrollbar.hovered != self.prev_hovered && !scrollbar.dragging {
-            self.needs_rebuild = true;
-        }
-
-        // Horizontal scrollbar changes
-        if scrollbar_h.dragging != self.prev_dragging_h {
-            self.needs_rebuild = true;
-        }
-        if scrollbar_h.hovered != self.prev_hovered_h && !scrollbar_h.dragging {
-            self.needs_rebuild = true;
-        }
-
-        // Rebuild when scrolling stops
-        if self.prev_scrolling && !is_scrolling {
-            self.needs_rebuild = true;
-        }
-
-        // Rebuild when vertical offset changes significantly (for thumb position)
-        if (scroll.offset() - self.prev_offset).abs() > 0.5 {
-            self.needs_rebuild = true;
-        }
-
-        // Rebuild when horizontal offset changes significantly
-        if (scroll.offset_x() - self.prev_offset_x).abs() > 0.5 {
-            self.needs_rebuild = true;
-        }
-
-        // Rebuild when glow intensities change (for Glow overscroll mode)
-        let (glow_v_start, glow_v_end) = scroll.glow_vertical();
-        let (glow_h_start, glow_h_end) = scroll.glow_horizontal();
-        let glow_active =
-            glow_v_start > 0.01 || glow_v_end > 0.01 || glow_h_start > 0.01 || glow_h_end > 0.01;
-        if glow_active || self.prev_glow_active {
-            self.needs_rebuild = true;
-        }
-
-        // Update previous state
-        self.prev_offset = scroll.offset();
-        self.prev_offset_x = scroll.offset_x();
-        self.prev_dragging = scrollbar.dragging;
-        self.prev_dragging_h = scrollbar_h.dragging;
-        self.prev_hovered = scrollbar.hovered;
-        self.prev_hovered_h = scrollbar_h.hovered;
-        self.prev_scrolling = is_scrolling;
-        self.prev_glow_active = glow_active;
-    }
-
-    /// Returns true if the UI needs to be rebuilt.
-    ///
-    /// Call this at frame rate. Clears the flag after returning true.
-    pub fn needs_rebuild(&mut self) -> bool {
-        let result = self.needs_rebuild;
-        self.needs_rebuild = false;
-        result
-    }
-
-    /// Forces a rebuild on the next `needs_rebuild()` check.
-    pub fn request_rebuild(&mut self) {
-        self.needs_rebuild = true;
     }
 
     /// Returns viewport height (from shared scroll state).
@@ -897,7 +806,7 @@ mod tests {
             HighContrastTheme::new(),
             HighContrastTheme::new(),
         ));
-        let mut controller = ScrollController::new(200.0, 1000.0);
+        let controller = ScrollController::new(200.0, 1000.0);
 
         // Prime the scrollbar to fully visible (as if scrolling just happened).
         let mut sb = controller.scrollbar.get_untracked();

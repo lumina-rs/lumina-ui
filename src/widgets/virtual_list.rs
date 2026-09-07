@@ -35,7 +35,6 @@
 //!     .collect();
 //!
 //! lumina_ui::app("Rows")
-//!     .on_tick({ let mut s = state.clone(); move |dt| s.tick(dt) })
 //!     .build(move |_| {
 //!         virtual_list(&state, items.clone(), |_, item| label(&item.data).build())
 //!             .extent(RowExtent::Fixed(32.0))
@@ -216,9 +215,8 @@ pub fn window(
 /// measured viewport height, and the row layout of the latest build.
 ///
 /// Construct once and hold it across rebuilds; clones share the same signals.
-/// Call [`tick`](Self::tick) from the app's `on_tick` for momentum and
-/// animated [`scroll_to_index`](Self::scroll_to_index); wheel and keyboard
-/// scrolling work without it.
+/// The app runner ticks its physics; a headless loop ticks
+/// [`controller`](Self::controller) itself.
 #[derive(Debug, Clone)]
 pub struct VirtualListState {
     scroll: ScrollController,
@@ -240,11 +238,6 @@ impl VirtualListState {
             viewport_height: Signal::new(0.0),
             layout: Rc::new(RefCell::new(None)),
         }
-    }
-
-    /// Advances scroll physics and scrollbar fading by `dt` seconds.
-    pub fn tick(&mut self, dt: f32) {
-        self.scroll.tick(dt);
     }
 
     /// The scroll controller driving the list.
@@ -731,9 +724,8 @@ mod tests {
             .build();
         assert!(state.scroll_to_index(5_000, true));
         assert_eq!(state.offset(), 0.0, "animated: nothing moves until a tick");
-        let mut ticking = state.clone();
         for _ in 0..120 {
-            ticking.tick(1.0 / 120.0);
+            state.controller().tick(1.0 / 120.0);
         }
         let offset = state.offset();
         assert!(

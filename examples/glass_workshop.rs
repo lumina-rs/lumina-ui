@@ -57,14 +57,6 @@ fn main() {
                 ThemeContext::set_current(ctx);
             }
         })
-        // The inspector's scroll view drives itself through the runner;
-        // only its physics tick is wired here. ScrollController clones share
-        // the underlying signal state, so ticking this clone advances the
-        // controller every other clone observes.
-        .on_tick({
-            let mut state = state.clone();
-            move |dt| state.inspector_scroll.tick(dt)
-        })
         .after_layout({
             let state = state.clone();
             move |tree| {

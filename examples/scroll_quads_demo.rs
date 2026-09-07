@@ -23,10 +23,6 @@ fn main() {
         .size(500, 500)
         .min_size(300, 300)
         .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
-        .on_tick({
-            let mut scroll = scroll.clone();
-            move |dt| scroll.tick(dt)
-        })
         .build({
             let scroll = scroll.clone();
 

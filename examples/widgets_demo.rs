@@ -45,16 +45,9 @@ fn main() {
         .size(1024, 720)
         .min_size(420, 480)
         // Each screen scrolls its own body under a pinned nav bar, so the
-        // runner's root-level scroll wrapper is off. The scroll view drives
-        // itself through the runner; only its physics tick is wired here.
+        // runner's root-level scroll wrapper is off; the scroll views drive
+        // themselves through the runner.
         .scroll(false)
-        .on_tick({
-            let mut state = state.clone();
-            move |dt| {
-                state.scroll.tick(dt);
-                state.list.tick(dt);
-            }
-        })
         .global_shortcut(Shortcut::new(Modifier::Primary, Key::Q), "Quit", || {
             std::process::exit(0)
         })

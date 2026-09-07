@@ -21,10 +21,6 @@ fn main() {
 
     lumina_ui::app("List View Fill Demo")
         .size(400, 600)
-        .on_tick({
-            let mut list = list.clone();
-            move |dt| list.tick(dt)
-        })
         .build(move |_cx| {
             let theme = ThemeContext::current_theme();
             let colors = theme.colors();

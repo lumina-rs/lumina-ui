@@ -22,10 +22,6 @@ fn main() {
 
     lumina_ui::app("List Activate Demo")
         .size(400, 560)
-        .on_tick({
-            let mut list = list.clone();
-            move |dt| list.tick(dt)
-        })
         .build(move |_cx| {
             let text = ThemeContext::current_theme().colors().text;
             let header = label(match activated.get() {

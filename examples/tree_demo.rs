@@ -55,13 +55,12 @@ fn main() {
             let mut scroll = scroll.clone();
             let expanded = expanded.clone();
             let nodes = nodes.clone();
-            move |dt| {
+            move |_dt| {
                 // Update content height when expand/collapse changes the visible count
                 let visible =
                     lumina_ui::example_scenes::tree_demo::count_visible(&nodes, &expanded.get());
                 let new_content_height = visible as f32 * item_height;
                 scroll.set_content_height(new_content_height);
-                scroll.tick(dt);
             }
         })
         .build({

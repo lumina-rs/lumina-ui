@@ -1,8 +1,11 @@
 //! Registry of scroll containers the app runner drives each frame.
 //!
-//! A scroll container registers itself during build with the keys of the
-//! views it wants driven. Every frame the runner then:
+//! A scroll container registers itself during build with its
+//! [`ScrollController`] and the keys of the views it wants driven. Every frame
+//! the runner then:
 //!
+//! - **in the tick loop**, advances the controller's physics and scrollbar
+//!   fades ([`drive_physics`]);
 //! - **after the tick loop**, translates the container's content node and
 //!   scrollbar thumbs to the Scroller's current offsets through the tree's
 //!   scroll-offset map ([`drive_offsets`]) — the render-time path, so a
@@ -25,7 +28,7 @@ use std::collections::HashMap;
 
 use lumina::{Signal, ViewTree};
 
-use crate::widgets::{ScrollAxis, ScrollState};
+use crate::widgets::{ScrollAxis, ScrollController, ScrollState};
 
 /// Where a container's scrollable extent comes from after layout.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -54,10 +57,10 @@ pub struct ThumbDrive {
 pub struct ScrollContainer {
     /// Key of the view carrying `Overflow::Scroll`; also the registry key.
     pub viewport_key: String,
-    /// The Scroller the container's gestures drive.
-    pub signal: Signal<ScrollState>,
-    /// Axes the container scrolls on; bounds on the other axis are left alone.
-    pub axis: ScrollAxis,
+    /// The physics unit the container's gestures drive: Scroller, scrollbar
+    /// signals, axis, fade knobs. Bounds on an axis it does not scroll are
+    /// left alone.
+    pub controller: ScrollController,
     /// Content node translated each frame. `None` when the widget positions
     /// its content at build time and must not be translated twice.
     pub content_key: Option<String>,
@@ -68,23 +71,21 @@ pub struct ScrollContainer {
 }
 
 impl ScrollContainer {
-    /// A vertical container with measured extent and nothing driven but
-    /// bounds and focus reveal. Add the driven parts with the setters.
-    pub fn new(viewport_key: impl Into<String>, signal: &Signal<ScrollState>) -> Self {
+    /// A container with measured extent and nothing driven but physics,
+    /// bounds, and focus reveal. Add the driven parts with the setters.
+    pub fn new(viewport_key: impl Into<String>, controller: &ScrollController) -> Self {
         Self {
             viewport_key: viewport_key.into(),
-            signal: signal.clone(),
-            axis: ScrollAxis::Vertical,
+            controller: controller.clone(),
             content_key: None,
             extent: Some(ExtentSource::Measured),
             thumbs: Vec::new(),
         }
     }
 
-    /// Sets the scrolled axes.
-    pub fn axis(mut self, axis: ScrollAxis) -> Self {
-        self.axis = axis;
-        self
+    /// The Scroller signal, the single authority over the position.
+    pub fn signal(&self) -> &Signal<ScrollState> {
+        self.controller.scroll_signal()
     }
 
     /// Names the content node the runner translates each frame.
@@ -126,7 +127,18 @@ pub fn register_scroll_container(container: ScrollContainer) {
 
 /// Looks up a registered scroll container's state signal by viewport key.
 pub fn scroll_container_signal(viewport_key: &str) -> Option<Signal<ScrollState>> {
-    CONTAINERS.with(|cell| cell.borrow().get(viewport_key).map(|c| c.signal.clone()))
+    CONTAINERS.with(|cell| cell.borrow().get(viewport_key).map(|c| c.signal().clone()))
+}
+
+/// Advances every registered container's physics and scrollbar fades by `dt`.
+///
+/// The runner calls this inside its fixed-rate tick loop, before the app's
+/// own `on_tick` callbacks. A container no longer in the tree ticks an idle
+/// Scroller, which changes nothing.
+pub fn drive_physics(dt: f32) {
+    for container in snapshot() {
+        container.controller.tick(dt);
+    }
 }
 
 /// Snapshot of the registry, taken so a driver never holds the borrow while
@@ -134,6 +146,13 @@ pub fn scroll_container_signal(viewport_key: &str) -> Option<Signal<ScrollState>
 /// build and re-register.
 fn snapshot() -> Vec<ScrollContainer> {
     CONTAINERS.with(|cell| cell.borrow().values().cloned().collect())
+}
+
+/// Whether any registered container still has physics or a fade to run, so
+/// the runner keeps ticking at the physics rate instead of sleeping on the
+/// frame after an input event.
+pub fn any_animating() -> bool {
+    CONTAINERS.with(|cell| cell.borrow().values().any(|c| c.controller.is_animating()))
 }
 
 /// Translates every registered container's content node and thumbs in
@@ -150,7 +169,7 @@ pub fn drive_offsets(tree: &mut ViewTree) {
 
 fn apply_offsets(tree: &mut ViewTree, mut write: impl FnMut(&mut ViewTree, &str, f32, f32)) {
     for container in snapshot() {
-        let state = container.signal.get_untracked();
+        let state = container.signal().get_untracked();
         if let Some(content_key) = &container.content_key {
             write(tree, content_key, -state.offset_x(), -state.offset());
         }
@@ -208,9 +227,9 @@ pub fn drive_bounds(tree: &ViewTree) {
                 .content_size_by_key(&container.viewport_key)
                 .unwrap_or((0.0, 0.0)),
         };
-        let before = container.signal.get_untracked();
+        let before = container.signal().get_untracked();
         let mut after = before.clone();
-        match container.axis {
+        match container.controller.axis() {
             ScrollAxis::Vertical => after.set_vertical_bounds(content_h, viewport.height),
             ScrollAxis::Horizontal => after.set_horizontal_bounds(content_w, viewport.width),
             ScrollAxis::Both => {
@@ -218,7 +237,7 @@ pub fn drive_bounds(tree: &ViewTree) {
             }
         }
         if after != before {
-            container.signal.set(after);
+            container.signal().set(after);
         }
     }
 }
@@ -228,10 +247,14 @@ mod tests {
     use super::*;
     use lumina::{Overflow, Style, View};
 
+    fn vertical(signal: &Signal<ScrollState>) -> ScrollController {
+        ScrollController::from_signals(signal, None, None, ScrollAxis::Vertical)
+    }
+
     #[test]
     fn register_and_lookup() {
         let signal = Signal::new(ScrollState::new());
-        register_scroll_container(ScrollContainer::new("test-viewport", &signal));
+        register_scroll_container(ScrollContainer::new("test-viewport", &vertical(&signal)));
 
         let found = scroll_container_signal("test-viewport").expect("registered");
         // Writes through the looked-up signal reach the original.
@@ -248,8 +271,8 @@ mod tests {
     fn re_registering_replaces_the_entry() {
         let first = Signal::new(ScrollState::new());
         let second = Signal::new(ScrollState::new());
-        register_scroll_container(ScrollContainer::new("swap-viewport", &first));
-        register_scroll_container(ScrollContainer::new("swap-viewport", &second));
+        register_scroll_container(ScrollContainer::new("swap-viewport", &vertical(&first)));
+        register_scroll_container(ScrollContainer::new("swap-viewport", &vertical(&second)));
 
         let found = scroll_container_signal("swap-viewport").expect("registered");
         let mut state = found.get();
@@ -286,7 +309,7 @@ mod tests {
         let mut tree = ViewTree::new(root).expect("tree");
         tree.compute_layout(100.0, 100.0).expect("layout");
         register_scroll_container(
-            ScrollContainer::new("drv-viewport", &signal)
+            ScrollContainer::new("drv-viewport", &vertical(&signal))
                 .content_key("drv-content")
                 .thumb(ThumbDrive {
                     holder_key: "drv-thumb".into(),
@@ -335,11 +358,53 @@ mod tests {
         assert_eq!(tree.scroll_offset(thumb), Some((0.0, 40.0)));
     }
 
+    /// Physics runs from the registry: an animated scroll_to on a registered
+    /// container advances under `drive_physics`, and its scrollbar fades in
+    /// as the bar becomes visible; a controller nobody registered is untouched.
+    #[test]
+    fn physics_and_fades_run_from_the_registry() {
+        let (tree, signal) = driven_tree();
+        drive_bounds(&tree);
+        let registered = vertical(&signal);
+        register_scroll_container(ScrollContainer::new("drv-viewport", &registered));
+        let mut state = signal.get();
+        state.scroll_to(300.0, true);
+        signal.set(state);
+
+        let stray = Signal::new(ScrollState::new());
+        let mut stray_state = stray.get();
+        stray_state.set_bounds(0.0, 0.0, 500.0, 100.0);
+        stray_state.scroll_to(300.0, true);
+        stray.set(stray_state);
+
+        assert!(
+            any_animating(),
+            "a pending target is work for the next tick"
+        );
+        for _ in 0..60 {
+            drive_physics(1.0 / 120.0);
+        }
+        assert!(
+            signal.get().offset() > 100.0,
+            "the registered scroller moved"
+        );
+        assert!(
+            registered.scrollbar_signal().get().opacity > 0.0,
+            "the fade ticked with the physics"
+        );
+        assert_eq!(
+            stray.get().offset(),
+            0.0,
+            "an unregistered scroller is untouched"
+        );
+    }
+
     #[test]
     fn missing_keys_are_skipped() {
         let signal = Signal::new(ScrollState::new());
         register_scroll_container(
-            ScrollContainer::new("absent-viewport", &signal).content_key("absent-content"),
+            ScrollContainer::new("absent-viewport", &vertical(&signal))
+                .content_key("absent-content"),
         );
         let mut tree = ViewTree::new(View::new()).expect("tree");
         drive_offsets(&mut tree);

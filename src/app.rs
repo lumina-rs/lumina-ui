@@ -639,13 +639,16 @@ impl AppBuilder {
     ///
     /// # Example
     ///
-    /// ```ignore
-    /// let scroll = ScrollController::new(400.0, 1500.0);
+    /// Scroll physics needs no callback here: registered scroll containers
+    /// are ticked by the runner before these run.
     ///
-    /// lumina_ui::app("Scroll Demo")
+    /// # Example
+    ///
+    /// ```ignore
+    /// lumina_ui::app("Particles")
     ///     .on_tick({
-    ///         let mut scroll = scroll.clone();
-    ///         move |dt| scroll.tick(dt)
+    ///         let particles = particles.clone();
+    ///         move |dt| particles.update(|p| p.advance(dt))
     ///     })
     ///     .build(move |_cx| { /* ... */ })
     ///     .run();
@@ -792,7 +795,7 @@ impl AppBuilder {
     /// `Ok(())` — or an [`AppRunError`] if the event loop, window, or renderer
     /// failed to start. On web, it sets up the event loop and returns `Ok(())`
     /// immediately; startup errors there surface through the browser console.
-    pub fn run(mut self) -> Result<(), AppRunError> {
+    pub fn run(self) -> Result<(), AppRunError> {
         #[cfg(all(not(feature = "devtools"), not(target_arch = "wasm32")))]
         {
             use tracing_subscriber::EnvFilter;
@@ -837,34 +840,19 @@ impl AppBuilder {
         });
 
         // Auto-scroll infrastructure. The root is a registered scroll
-        // container like any other: the runner measures its bounds after
-        // layout, translates its content after the ticks, and routes focus
-        // reveal through its signal. Only the physics tick is its own.
+        // container like any other: the runner ticks its physics, measures
+        // its bounds after layout, translates its content after the ticks,
+        // and routes focus reveal through its signal.
         let scroll_signal = if self.scrollable {
             let signal = Signal::new(crate::ScrollState::new());
-
-            self.tick_fns.push(Box::new({
-                let scroll = signal.clone();
-                move |dt| {
-                    let state = scroll.get_untracked();
-                    let max_scroll = (state.content_height() - state.viewport_height()).max(0.0);
-
-                    // Skip tick only when content fits AND scroll is fully at rest
-                    if max_scroll <= 0.0
-                        && state.offset().abs() < 0.1
-                        && state.velocity().abs() < 0.1
-                    {
-                        return;
-                    }
-
-                    let mut state = state;
-                    state.tick(dt);
-                    scroll.set(state);
-                }
-            }));
-
+            let controller = crate::ScrollController::from_signals(
+                &signal,
+                None,
+                None,
+                crate::ScrollAxis::Vertical,
+            );
             crate::register_scroll_container(
-                crate::ScrollContainer::new("app-scroll-viewport", &signal)
+                crate::ScrollContainer::new("app-scroll-viewport", &controller)
                     .content_key("app-scroll-content"),
             );
 
@@ -1773,11 +1761,19 @@ impl winit::application::ApplicationHandler for RunnerState {
                         animations_active |= tree.update_screen_transition(dt);
                         animations_active |= tree.update_shared_transition(dt);
                         presence_dt += dt;
+                        // Registered scroll containers integrate first, so an
+                        // app's own tick sees this tick's positions.
+                        crate::scroll_registry::drive_physics(dt);
                         for f in &mut self.tick_fns {
                             f(dt);
                         }
                     }
-                    self.animations_active = animations_active;
+                    // A scroll container mid-motion — momentum, an animated
+                    // target, a bounce back from the edge, a bar due to fade
+                    // — needs the next tick, which a wake-for-work loop would
+                    // otherwise never schedule after a lone input event.
+                    self.animations_active =
+                        animations_active || crate::scroll_registry::any_animating();
                     self.has_continuous_animations = tree.has_continuous_animations();
 
                     // Fire any periodic callbacks whose deadlines have
@@ -2666,7 +2662,15 @@ mod reveal_tests {
             state.set_bounds(0.0, 0.0, 840.0, 600.0);
             signal.set(state);
         }
-        crate::register_scroll_container(crate::ScrollContainer::new("reveal-viewport", &signal));
+        crate::register_scroll_container(crate::ScrollContainer::new(
+            "reveal-viewport",
+            &crate::ScrollController::from_signals(
+                &signal,
+                None,
+                None,
+                crate::ScrollAxis::Vertical,
+            ),
+        ));
 
         // Keyboard covers the bottom half: only y 0..300 stays visible.
         reveal_in_tree(
@@ -2713,7 +2717,15 @@ mod reveal_tests {
             state.set_bounds(0.0, 0.0, 840.0, 600.0);
             signal.set(state);
         }
-        crate::register_scroll_container(crate::ScrollContainer::new("still-viewport", &signal));
+        crate::register_scroll_container(crate::ScrollContainer::new(
+            "still-viewport",
+            &crate::ScrollController::from_signals(
+                &signal,
+                None,
+                None,
+                crate::ScrollAxis::Vertical,
+            ),
+        ));
 
         reveal_in_tree(
             &tree,

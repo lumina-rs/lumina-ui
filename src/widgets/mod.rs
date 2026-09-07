@@ -358,9 +358,9 @@ pub use radio::{RadioButton, RadioGroup, radio_button, radio_group};
 pub use rich_label::{RichLabel, rich_label};
 pub use rotatable::{Rotatable, rotatable};
 pub use scroll_controller::{
-    DECELERATION_FAST, DECELERATION_NORMAL, DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY,
-    INPUT_GRACE_PERIOD, MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT, ScrollAxis,
-    ScrollController, ScrollState, Scroller, VELOCITY_THRESHOLD, VELOCITY_WINDOW,
+    DECELERATION_FAST, DECELERATION_NORMAL, DEFAULT_SCROLL_SENSITIVITY, INPUT_GRACE_PERIOD,
+    MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT, ScrollAxis, ScrollController, ScrollState,
+    Scroller, VELOCITY_THRESHOLD, VELOCITY_WINDOW,
 };
 pub use scroll_view::{ScrollViewBuilder, scroll_view};
 pub use scrollbar::{ScrollbarConfig, ScrollbarState, scrollbar_view, scrollbar_view_horizontal};

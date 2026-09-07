@@ -56,10 +56,6 @@ fn main() {
                 scroll.set_overscroll_mode(overscroll_mode.get());
             }
         })
-        .on_tick({
-            let mut scroll = scroll.clone();
-            move |dt| scroll.tick(dt)
-        })
         .after_build({
             let rebuild_count = rebuild_count.clone();
             move |_tree| rebuild_count.update(|c| *c += 1)

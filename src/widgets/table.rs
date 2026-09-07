@@ -39,7 +39,7 @@ use crate::scroll_registry::ScrollContainer;
 use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::list::SelectionState;
-use crate::widgets::scroll_controller::ScrollState;
+use crate::widgets::scroll_controller::{ScrollAxis, ScrollController, ScrollState};
 use crate::widgets::scrollbar::{ScrollbarConfig, ScrollbarState, scrollbar_view};
 
 // =============================================================================
@@ -596,8 +596,14 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             )
             .map(|(view, thumb)| {
                 if let Some(scroll_signal) = &self.scroll {
+                    let controller = ScrollController::from_signals(
+                        scroll_signal,
+                        self.scrollbar.as_ref(),
+                        None,
+                        ScrollAxis::Vertical,
+                    );
                     crate::scroll_registry::register_scroll_container(
-                        ScrollContainer::new("table-scroll-viewport", scroll_signal)
+                        ScrollContainer::new("table-scroll-viewport", &controller)
                             .extent(None)
                             .thumb(thumb),
                     );

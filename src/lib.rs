@@ -161,11 +161,10 @@ pub use widgets::{ColorPicker, Hsl, Hsv, color_picker};
 #[cfg(feature = "overlays")]
 pub use widgets::{ContextMenu, MenuBar, MenuBarDirection, menu_bar, menu_bar_item};
 pub use widgets::{
-    DECELERATION_FAST, DECELERATION_NORMAL, DEFAULT_FRICTION, DEFAULT_SCROLL_SENSITIVITY,
-    INPUT_GRACE_PERIOD, ListItem, ListState, ListView, MAX_MOMENTUM_VELOCITY,
-    RUBBER_BAND_COEFFICIENT, ScrollAxis, ScrollController, ScrollState, ScrollbarConfig,
-    ScrollbarState, Scroller, SelectionState, VELOCITY_THRESHOLD, VELOCITY_WINDOW, list_view,
-    scrollbar_view,
+    DECELERATION_FAST, DECELERATION_NORMAL, DEFAULT_SCROLL_SENSITIVITY, INPUT_GRACE_PERIOD,
+    ListItem, ListState, ListView, MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT, ScrollAxis,
+    ScrollController, ScrollState, ScrollbarConfig, ScrollbarState, Scroller, SelectionState,
+    VELOCITY_THRESHOLD, VELOCITY_WINDOW, list_view, scrollbar_view,
 };
 pub use widgets::{Dialog, alert_dialog, confirm_dialog, input_dialog};
 pub use widgets::{DragPreview, Draggable, DropZone, drag_preview, draggable, drop_zone};
