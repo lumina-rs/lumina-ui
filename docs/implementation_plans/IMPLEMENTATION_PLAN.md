@@ -267,6 +267,7 @@ lumina-ui implementation:
 - [x] **Select**: `select(options, selected)` - trigger button with dropdown menu, theme support, a11y (Role::Menu)
 - [x] **Tabs**: `tabs(labels, active)` - horizontal tab bar with active indicator, keyboard focus, a11y (Role::Tab)
 - [x] **Tree View**: `tree_view(nodes, render_fn)` - hierarchical collapsible list with expand/collapse, selection, indentation, a11y (Role::Tree/TreeItem)
+- [x] **Disclosure Group**: `disclosure_group(title, &expanded, body)` - header that shows/hides a section, lazy body, keyboard toggle, a11y (Role::DisclosureTriangle + expanded)
 - [x] **Color Picker**: `color_picker(color)` - HSL color space with hue/saturation/lightness bars, preview swatch, hex display, a11y (Role::Slider per channel)
 - [x] **Toast**: `toast(message)` - notification bar with Info/Success/Warning/Error variants, accent bar, optional action button, a11y (Role::Alert)
 - [x] **Theme Support**: `TabsTheme` and `ToastTheme` added to Theme trait, DefaultTheme, FrostedTheme, ObsidianTheme

@@ -289,6 +289,7 @@ mod color_picker;
 #[cfg(feature = "overlays")]
 mod color_swatch;
 mod dialog;
+mod disclosure_group;
 pub mod drag;
 mod empty_state;
 mod error_boundary;
@@ -336,6 +337,7 @@ pub use color_picker::{ColorPicker, Hsl, Hsv, color_picker, color_picker_static}
 #[cfg(feature = "overlays")]
 pub use color_swatch::{ColorSwatch, ColorSwatchState, color_swatch};
 pub use dialog::{Dialog, alert_dialog, confirm_dialog, input_dialog};
+pub use disclosure_group::{DisclosureGroup, disclosure_group, disclosure_group_static};
 pub use drag::{DragPreview, Draggable, DropZone, drag_preview, draggable, drop_zone};
 pub use empty_state::{EmptyState, empty_state};
 pub use error_boundary::{

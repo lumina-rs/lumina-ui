@@ -97,7 +97,7 @@ pub const SECTIONS: [Section; 10] = [
     Section {
         title: "Surfaces",
         blurb: "The structures content sits in, from one panel to a whole page.",
-        contents: "panel · split_view · divider · form · page",
+        contents: "panel · split_view · divider · disclosure_group · form · page",
     },
     Section {
         title: "Overlays",
@@ -297,6 +297,10 @@ pub struct WidgetsDemoState {
     pub split_ratio: Signal<f32>,
     /// Vertical split ratio, inside the horizontal split's second pane.
     pub split_v_ratio: Signal<f32>,
+    /// Disclosure specimen: the group that starts open.
+    pub disclosure_details: Signal<bool>,
+    /// Disclosure specimen: the group that starts closed.
+    pub disclosure_advanced: Signal<bool>,
     /// Form specimen: given name.
     pub form_first: TextFieldState,
     /// Form specimen: family name.
@@ -386,6 +390,8 @@ impl WidgetsDemoState {
 
             split_ratio: Signal::new(0.32),
             split_v_ratio: Signal::new(0.6),
+            disclosure_details: Signal::new(true),
+            disclosure_advanced: Signal::new(false),
             form_first: TextFieldState::new(""),
             form_last: TextFieldState::new(""),
             form_email: TextFieldState::new(""),

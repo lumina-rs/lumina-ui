@@ -10,10 +10,10 @@ use lumina_ui::widgets::{
     BadgeVariant, ButtonVariant, IconSource, ListItem, ListState, MenuBarDirection, RowExtent,
     SelectionState, SortDirection, TableColumn, TextFieldState, ToastVariant, ToolbarItem,
     TreeNode, VirtualListState, alert_dialog, badge, breadcrumb, button, checkbox, chip,
-    color_picker_static, confirm_dialog, draggable, drop_zone, icon, input_dialog, list_view, menu,
-    menu_bar, menu_bar_item, menu_item, menu_section, menu_separator, select_static,
-    shortcut_label, shortcut_overlay, split_view, status_bar, table, tabs_static, text_area,
-    text_input, toast, toggle, toolbar, tree_view, virtual_list,
+    color_picker_static, confirm_dialog, disclosure_group_static, draggable, drop_zone, icon,
+    input_dialog, list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
+    menu_separator, select_static, shortcut_label, shortcut_overlay, split_view, status_bar, table,
+    tabs_static, text_area, text_input, toast, toggle, toolbar, tree_view, virtual_list,
 };
 
 #[cfg(feature = "inspector")]
@@ -665,6 +665,38 @@ pub fn virtual_list_variable_extents() -> View {
 /// Tab bar with three tabs, first active.
 pub fn tabs_basic() -> View {
     center_in_frame(tabs_static(&["General", "Appearance", "Advanced"], 0).build())
+}
+
+// =============================================================================
+// Disclosure Group Scenes
+// =============================================================================
+
+fn disclosure_body() -> View {
+    vstack([
+        label("Blend mode: Normal").body().build(),
+        label("Opacity: 100%").body().build(),
+    ])
+    .gap(4.0)
+    .build()
+}
+
+/// A collapsed disclosure group: header only.
+pub fn disclosure_collapsed() -> View {
+    center_in_frame(disclosure_group_static("Shape Styling", false, disclosure_body).build())
+}
+
+/// An expanded disclosure group with its body beneath the header.
+pub fn disclosure_expanded() -> View {
+    center_in_frame(disclosure_group_static("Shape Styling", true, disclosure_body).build())
+}
+
+/// A collapsed group with the focus indicator drawn.
+pub fn disclosure_focused() -> View {
+    center_in_frame(
+        disclosure_group_static("Shape Styling", false, disclosure_body)
+            .focused(true)
+            .build(),
+    )
 }
 
 /// Tab bar with middle tab active.
