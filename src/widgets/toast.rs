@@ -383,7 +383,7 @@ impl Toast {
             .typography(tc.font)
             .font_family(&tc.font_family)
             .text_color(tc.text)
-            .text_wrap(None)
+            .wrap()
             .style(Style::new().flex_grow(1.0).pointer_events(false));
 
         let mut children = vec![accent_bar];
