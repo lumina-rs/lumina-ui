@@ -69,20 +69,26 @@ store constrained results. Floem's analog: the 100 ms glyph-cache TTL
 the ranking before building. Floem's own perf thread is the cautionary tale: their
 first fix underwhelmed; the change they almost skipped was the 2× win.
 
-## 3. Gate the per-frame layout-tree diff on tree generation
+## 3. Gate the per-frame layout-tree diff on tree generation — **done**
 
-**Problem.** `rebuild_layout_tree_with_text` (lumina `view_tree.rs:1600`) runs on
-every `RedrawRequested`: clears and rebuilds `view_to_node`/`key_to_id`, computes
-`layout_hash` per node, and does two orphan scans — O(tree) per frame even at steady
-state with one animation running. On pure-resize/animation frames (no
-`set_root`/`patch_subtree`), the taffy tree is structurally identical and only the
-relayout is needed. Related: `collect_text_info_with_keys_recursive`
-(`tree_helpers.rs:292`) clones every text node's `String` and `format!`s a path key
-every frame.
+Shipped in lumina (`layout-diff-gate`): `ViewTree::layout_synced_at` records the
+`rebuild_counter` the taffy tree's text-measured styles reflect. A text layout
+whose counter matches skips the sizing pre-pass and the keyed diff and runs only
+the taffy relayout; `set_root`/`patch_subtree` bump the counter and release the
+gate, and the shared-element scratch reflow (which edits the root style in place)
+clears it explicitly. The pre-pass and the wrapped-text refresh walk the tree
+borrowing `&str` — no per-run `String` clones, no path-key `format!`, and the
+cache prunes by moving live entries between maps instead of a cloned key set.
+Wrapped-width results live in their own map so a relayout judges wrapping
+against the intrinsic width, not the previous frame's wrapped one.
 
-**Action.** Skip the structural diff when `rebuild_counter` (already exists) is
-unchanged and no text measurement invalidated; collect borrowed `&str` + hash
-instead of cloning Strings. Turns resize frames into "taffy relayout only".
+**Problem.** `rebuild_layout_tree_with_text` ran on every `RedrawRequested`:
+cleared and rebuilt `view_to_node`/`key_to_id`, computed `layout_hash` per node,
+and did two orphan scans — O(tree) per frame even at steady state with one
+animation running. On pure-resize/animation frames (no `set_root`/`patch_subtree`)
+the taffy tree is structurally identical and only the relayout is needed. The text
+collector also cloned every text node's `String` and `format!`ed a path key every
+frame.
 
 ## 4. `virtual_list` widget; rebase `list_view` onto it — **done**
 
