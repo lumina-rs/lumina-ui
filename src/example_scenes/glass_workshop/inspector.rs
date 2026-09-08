@@ -1469,23 +1469,11 @@ fn advanced_group(lens: &LensSpec, state: &WorkshopState) -> View {
 // Material read / write helpers (top-level fields)
 // =============================================================================
 
-/// Reads the built [`QuadMaterial`] out of a `Signal<Material>` for the
-/// top-level lighting fields that `BackdropConfig` doesn't carry.
-///
-/// Box-shadows are stripped before `build()` — `Material::build` returns
-/// `Err(ShadowsRequireCache)` on a non-empty shadow list (shadows intern
-/// through `MaterialCache`, not the bare quad), and the shipped presets
-/// `glass_regular` / `liquid_glass_lens` do carry one. Stripping first
-/// makes the `Ok` branch total. Shadows are read separately via
-/// [`Material::shadows`].
+/// Reads the [`QuadMaterial`] out of a `Signal<Material>` for the top-level
+/// lighting fields that `BackdropConfig` doesn't carry. Shadows are read
+/// separately via [`Material::shadows`].
 fn read_quad(sig: &Signal<Material>) -> lumina::QuadMaterial {
-    // Shadows stripped on the line above, so `build()`'s only error path
-    // (`ShadowsRequireCache`) is unreachable.
-    #[allow(clippy::expect_used)]
-    sig.get()
-        .box_shadow(Vec::new())
-        .build()
-        .expect("shadows stripped above")
+    *sig.get().quad()
 }
 
 /// Rewrites a `Signal<Material>` through one of `Material`'s own builder
@@ -1500,27 +1488,12 @@ fn update_material(sig: &Signal<Material>, f: impl FnOnce(Material) -> Material)
 // BackdropConfig read / write helpers
 // =============================================================================
 
-/// Reads the current `BackdropConfig` out of a `Signal<Material>`. Material
-/// has no direct field accessors, so we clone, build down to the GPU-side
-/// `QuadMaterial`, and reconstruct the config via
-/// [`BackdropConfig::from_material`] — which round-trips every field the
-/// workshop edits (algorithm and downsample come along thanks to lumina's
-/// extension at `c15589d`, not dropped to defaults anymore).
-///
-/// Box-shadows are stripped first for the same reason as [`read_quad`] —
-/// `build()` returns `Err(ShadowsRequireCache)` on a non-empty shadow list,
-/// and shadowed presets (`glass_regular`, `liquid_glass_lens`) would trip
-/// it. Only this read copy is stripped; the material in the signal keeps
-/// its shadows.
+/// Reads the current `BackdropConfig` out of a `Signal<Material>` by
+/// reconstructing it from the material's quad via
+/// [`BackdropConfig::from_material`], which round-trips every field the
+/// workshop edits.
 fn read_backdrop(sig: &Signal<Material>) -> BackdropConfig {
-    // Shadows stripped here make `build()`'s `ShadowsRequireCache` unreachable.
-    #[allow(clippy::expect_used)]
-    let quad = sig
-        .get()
-        .box_shadow(Vec::new())
-        .build()
-        .expect("shadows stripped above");
-    BackdropConfig::from_material(&quad)
+    BackdropConfig::from_material(sig.get().quad())
 }
 
 /// Mutates one field of the `BackdropConfig` inside a `Signal<Material>`.
@@ -1531,17 +1504,7 @@ fn read_backdrop(sig: &Signal<Material>) -> BackdropConfig {
 /// `QuadMaterial`.
 fn update_backdrop<F: FnOnce(&mut BackdropConfig)>(sig: &Signal<Material>, f: F) {
     let current = sig.get();
-    // Shadows stripped before `build()` for the same reason as
-    // [`read_backdrop`] — shadowed presets (`glass_regular`,
-    // `liquid_glass_lens`) make build() return Err(ShadowsRequireCache).
-    // Only the read copy is stripped; `current` keeps its shadows.
-    #[allow(clippy::expect_used)]
-    let stripped = current
-        .clone()
-        .box_shadow(Vec::new())
-        .build()
-        .expect("shadows stripped above");
-    let mut cfg = BackdropConfig::from_material(&stripped);
+    let mut cfg = BackdropConfig::from_material(current.quad());
     f(&mut cfg);
     // `Material` doesn't implement `PartialEq`, so `Signal::set` can't
     // dedupe the write. `set_unchecked` skips the equality gate and
