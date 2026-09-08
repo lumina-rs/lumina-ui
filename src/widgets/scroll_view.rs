@@ -44,8 +44,8 @@
 //! [`crate::scroll_registry::drive_bounds`] yourself.
 
 use lumina::{
-    AlignItems, Color, Computed, Event, EventResult, FilterResult, Key, KeyEvent, Overflow,
-    Position, Signal, Style, View,
+    AlignItems, Color, Computed, Event, EventResult, FilterResult, FlexDirection, Key, KeyEvent,
+    Overflow, Position, Signal, Style, View,
 };
 
 use lumina::Role;
@@ -442,12 +442,20 @@ impl ScrollViewBuilder {
         };
 
         // Inner container that holds the content. Its position comes from the
-        // tree's scroll-offset map, never from Style::top()/left().
+        // tree's scroll-offset map, never from Style::top()/left(). A vertical
+        // scroller lays its content out as a column so the child stretches to
+        // the viewport width by default; a horizontal or two-axis scroller keeps
+        // a row so the child stays content-sized on the axis that must overflow.
+        let content_direction = match axis {
+            ScrollAxis::Vertical => FlexDirection::Column,
+            ScrollAxis::Horizontal | ScrollAxis::Both => FlexDirection::Row,
+        };
         let inner = View::new()
             .key(content_key.clone())
             .style(
                 Style::new()
                     .position(Position::Relative)
+                    .flex_direction(content_direction)
                     .width_percent(100.0)
                     .min_width(0.0) // Allow shrinking below content width
                     .flex_shrink(0.0), // Content must overflow, not shrink to viewport
@@ -997,6 +1005,38 @@ mod tests {
         }
         assert!(dispatch_wheel(&scroll, 50.0), "mid-content scrolls up");
         assert!(dispatch_wheel(&scroll, -50.0), "mid-content scrolls down");
+    }
+
+    /// Lays a scroll view out in a 400×300 window and returns the child's
+    /// laid-out width.
+    fn child_width(axis: ScrollAxis, child: View) -> f32 {
+        use lumina::ViewTree;
+        let child_id = child.id();
+        let view = scroll_view(child).axis(axis).fill().build();
+        let root = View::new()
+            .style(Style::new().column().width(400.0).height(300.0))
+            .child(view);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+        tree.get_bounds(child_id).expect("child laid out").width
+    }
+
+    /// A child that sets no width fills the viewport of a vertical scroller:
+    /// a lone caption or tab bar must not collapse the pane narrower than its
+    /// panel.
+    #[test]
+    fn vertical_scroll_content_stretches_its_child() {
+        let caption = View::new().style(Style::new().height(20.0));
+        assert_eq!(child_width(ScrollAxis::Vertical, caption), 400.0);
+    }
+
+    /// A horizontal scroller keeps its child content-sized so a strip wider
+    /// than the viewport overflows it instead of being squeezed into it.
+    #[test]
+    fn horizontal_scroll_content_still_overflows() {
+        let chips = (0..5).map(|_| View::new().style(Style::new().width(200.0).height(20.0)));
+        let strip = View::new().style(Style::new().row()).children(chips);
+        assert_eq!(child_width(ScrollAxis::Horizontal, strip), 1000.0);
     }
 
     #[test]
