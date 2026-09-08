@@ -115,6 +115,14 @@ impl WidgetTestHarness {
             .format(wgpu::TextureFormat::Rgba8Unorm)
             .adapter(golden_adapter());
 
+        // Engine diagnostics (the debug-build layout lint among them) reach
+        // the terminal under `RUST_LOG`; the first harness in a test binary
+        // installs the subscriber, later ones find it taken.
+        let _ = tracing_subscriber::fmt()
+            .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+            .with_test_writer()
+            .try_init();
+
         let context = HeadlessContext::new(config).await?;
 
         // Wire icons into the ambient theme so theme-channel widgets
