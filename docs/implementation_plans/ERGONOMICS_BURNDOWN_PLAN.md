@@ -1,6 +1,6 @@
 # Ergonomics Burndown Plan
 
-**Status:** Proposed 2026-09-08; all three decisions (1.4, 3.1, 3.2) approved by fenwyk the same day. Every item but 3.1 and 2.5 landed 2026-09-08 (lumina `78fd062`…`5d0640f`, lumina-ui branch `ergonomics-burndown`). 3.1 waits on fenwyk's go; 2.5 is its own plan.
+**Status:** Proposed 2026-09-08; all three decisions (1.4, 3.1, 3.2) approved by fenwyk the same day. Every item but 2.5 landed 2026-09-08 (lumina `78fd062`…`2c64bcc`, lumina-ui branch `ergonomics-burndown`). 2.5 is its own plan.
 **Scope:** lumina-ui, with engine items in lumina where the failure originates.
 
 ## Why this plan exists
@@ -261,7 +261,7 @@ fix; it needs its own design.
 
 ## Shape 3: Defaults tuned for one use
 
-### 3.1 Label wrapping: one primitive, wrap by default, truncate on request — M
+### 3.1 Label wrapping: one primitive, wrap by default, truncate on request — M — DONE (lumina `97b2fcd`, `b8bfd9d`, `2c64bcc`; lumina-ui `feat(label)`)
 
 **Failure.** `Label`'s overflow defaults to `TextOverflow::Clip` (`src/layout/mod.rs:514`): a
 single line that silently drops whatever does not fit. Any sentence inside a bounded pane runs
@@ -324,6 +324,54 @@ scene that changes is either an overflow bug this exposes (fix the scene) or a c
 that needs `.truncate()` (fix the widget). No scene may change for any other reason.
 
 **Retires.** "Paragraph text in a bounded pane needs `.text_wrap(None)`".
+
+**As landed.** `label()` and `rich_label()` wrap by default; `.truncate()` is one line with
+an ellipsis, `.max_lines(n)` caps a wrapped label and ellipsizes the last line (cosmic-text's
+`Ellipsize::End(Lines(n))`, and the measured height stops at `n` lines — before, `max_lines`
+was stored and ignored). The engine builders are `wrap()`, `max_lines(n)`, `truncate()`;
+`text_wrap` is gone. `TextOverflow` no longer defaults to `Clip` anywhere: the engine's raw
+text default is `Ellipsis` (one truncated line — the middle of the order of merit, chosen
+over `Wrap` for raw views because every raw text view would otherwise go through the lazy
+measure path), and lumina-ui's `label()` is `Wrap`. The editors (`text_input`, `text_area`,
+`number_input`) ask for `Clip` explicitly: they scroll their own text. `button` defaults to
+`Ellipsis`. Chrome widgets build raw text views, so the engine default already truncates
+them; no widget needed an internal `.truncate()`.
+
+Wrapping more text surfaced four engine defects, all fixed with tests:
+- cosmic-text's default wrap breaks words at glyphs, so a shrinkable run's min-content was
+  one glyph wide ("Submi/t" in the inspector tree). Runs wrap at words only.
+- The measure closure ignored a width taffy had already settled on: a wrapped run flexed
+  inside a row got one line of height and painted two (the typography ramp).
+- The render walk shaped runs at the *measured* text width, not the box: a re-measured
+  wrapped run reported its widest line and re-wrapping at that width cascaded into extra
+  lines ("No / messages" over its caption); ellipsizing a run at exactly its own width tripped
+  cosmic-text's fit check ("A" drew as "…", and the shared-element goldens had carried a
+  notdef box where "Detail" should be — a "…" the test font lacks). Shaping and the wrapped
+  re-measurement now share one fit decision, within the pixel layout rounding takes off a box.
+- A wrapped run's height and min-content came from the measure closure alone, so every
+  wrapped label cost taffy's full probe set. A run that fits answers from the pre-pass
+  intrinsic size and memoizes its min-content.
+
+**Performance check.** Text-measure calls per layout, counting measurer invocations on the
+example scenes at 1200×800 then a relayout at 1000×800:
+
+| scene | before (first / relayout) | flip only | with the fast path |
+|---|---|---|---|
+| widgets_demo | 1249 / 234 | 1866 / 353 | 559 / 178 |
+| form_demo | 43 / 0 | 779 / 254 | 81 / 2 |
+| glass_workshop | 7 / 0 | 97 / 20 | 11 / 0 |
+| list_demo | 30 / 0 | 774 / 0 | 60 / 0 |
+
+Not flat without the fast path (a wrapped leaf answers every taffy probe), flat-to-better
+with it: the extra call on a hugging label is its one min-content probe.
+
+**Golden sweep.** lumina-ui: nine scenes changed. `content_empty_state` /
+`content_error_state` (a title that wrapped by rounding now sits on one line, centred);
+the six `typography_*` scenes (a few dozen sub-pixel edge changes on the longest rows);
+`virtual_list_variable_extents` (the scene's rows declared a 24 px extent but carried 28 px
+of content, which the old min-size floor let win — the scene now fits its extent). lumina:
+the shared-element goldens (the notdef box and an early-wrapped paragraph with a ghost
+word). No chrome widget changed.
 
 ### 3.2 `page()` and content taller than the viewport — decision, then S — DONE (lumina-ui `feat(page)`)
 
