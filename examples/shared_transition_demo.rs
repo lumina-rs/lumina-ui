@@ -114,7 +114,6 @@ fn detail(theme: &dyn Theme, selected: &Signal<Option<usize>>, index: usize) -> 
              contents cross-fade.",
         )
         .caption()
-        .wrap(None)
         .build(),
         button("Back").build().on_click(move || {
             let selected = selected.clone();

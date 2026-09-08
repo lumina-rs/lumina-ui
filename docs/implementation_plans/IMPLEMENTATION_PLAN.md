@@ -33,7 +33,7 @@ These features bridge the gap between basic rendering and a usable UI toolkit.
 
 Lumina now provides:
 - [x] `TextOverflow` enum: `Clip`, `Ellipsis`, `MiddleEllipsis`, `Wrap { max_lines }`
-- [x] View API: `.text_overflow()`, `.text_wrap()`
+- [x] View API: `.text_overflow()`, `.wrap()`, `.max_lines()`, `.truncate()`
 
 lumina-ui integration:
 - [x] **Label Widget**: `.truncate()`, `.truncate_middle()`, `.wrap(max_lines)`, `.overflow(TextOverflow)`

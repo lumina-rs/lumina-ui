@@ -118,7 +118,6 @@ fn popover_specimen(state: &WidgetsDemoState) -> View {
                      It flips when it would overflow the window.",
                 )
                 .caption()
-                .wrap(None)
                 .build(),
             ])
             .gap(spacing().sm)
@@ -226,7 +225,6 @@ fn sheet_content(show: &Signal<bool>) -> View {
         )
         .body()
         .color(colors.text_secondary)
-        .wrap(None)
         .build(),
         done,
     ])

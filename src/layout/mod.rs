@@ -472,7 +472,7 @@ impl From<Divider> for View {
 ///
 /// // Wrapped label with max lines
 /// let wrapped = label("Multi-line text that wraps")
-///     .wrap(Some(3))
+///     .max_lines(3)
 ///     .build();
 /// ```
 pub struct Label {
@@ -511,7 +511,7 @@ impl Label {
             line_height: None,
             letter_spacing: None,
             centered: false,
-            overflow: TextOverflow::Clip,
+            overflow: TextOverflow::Wrap { max_lines: None },
             font_family: None,
             weight: None,
             scalable: false,
@@ -572,7 +572,9 @@ impl Label {
         self
     }
 
-    /// Truncates text with ellipsis ("...") when it overflows.
+    /// Keeps the label on one line, truncated with an ellipsis ("…") where
+    /// it overflows: the mode for chrome that lives in a constrained row — a
+    /// tab, a table cell, a menu item.
     ///
     /// Shorthand for `.overflow(TextOverflow::Ellipsis)`.
     pub fn truncate(self) -> Self {
@@ -587,13 +589,19 @@ impl Label {
         self.overflow(TextOverflow::MiddleEllipsis)
     }
 
-    /// Enables text wrapping with an optional line limit.
-    ///
-    /// # Arguments
-    ///
-    /// * `max_lines` - Maximum number of lines, or `None` for unlimited.
-    pub fn wrap(mut self, max_lines: Option<u32>) -> Self {
-        self.overflow = TextOverflow::Wrap { max_lines };
+    /// Wraps onto as many lines as the width needs — the default, restated
+    /// after a [`truncate`](Self::truncate).
+    pub fn wrap(mut self) -> Self {
+        self.overflow = TextOverflow::Wrap { max_lines: None };
+        self
+    }
+
+    /// Wraps onto at most `lines` lines, truncating the last with an
+    /// ellipsis.
+    pub fn max_lines(mut self, lines: u32) -> Self {
+        self.overflow = TextOverflow::Wrap {
+            max_lines: Some(lines),
+        };
         self
     }
 
@@ -1170,14 +1178,89 @@ mod tests {
 
     #[test]
     fn label_wrap() {
-        let view = label("Wrapped text").wrap(Some(3)).build();
+        let view = label("Wrapped text").max_lines(3).build();
         let _ = view.id();
     }
 
     #[test]
     fn label_wrap_unlimited() {
-        let view = label("Wrapped text").wrap(None).build();
+        let view = label("Wrapped text").wrap().build();
         let _ = view.id();
+    }
+
+    /// A label wraps by default inside a bounded width, truncates to one
+    /// ellipsized line on request, and stays one line where nothing bounds it.
+    #[test]
+    fn label_wraps_by_default_and_truncates_on_request() {
+        use lumina::{TextMeasurer, ViewTree};
+        struct Wrapping;
+        impl TextMeasurer for Wrapping {
+            fn measure_text(
+                &mut self,
+                text: &str,
+                font_size: f32,
+                line_height: f32,
+                max_width: Option<f32>,
+                _: Option<u16>,
+                _: Option<&str>,
+            ) -> (f32, f32) {
+                let natural = text.len() as f32 * font_size * 0.6;
+                match max_width {
+                    Some(w) if natural > w => (w, (natural / w).ceil() * line_height),
+                    _ => (natural, line_height),
+                }
+            }
+        }
+        // 40 chars at 16 px measure 384 px: two lines in a 200 px column.
+        let sentence = "a sentence that is wider than its column";
+        let height = |view: View, container: Style| {
+            let id = view.id();
+            let root = View::new().style(container).child(view);
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.compute_layout_with_text(800.0, 600.0, &mut Wrapping)
+                .expect("layout");
+            tree.get_bounds(id).expect("bounds").height
+        };
+        let column = || Style::new().column().width(200.0).height(600.0);
+        let line = |view: View| {
+            height(
+                view,
+                Style::new()
+                    .row()
+                    .width(800.0)
+                    .height(600.0)
+                    .align(AlignItems::Start),
+            )
+        };
+
+        let wrapped = height(
+            label(sentence).font_size(16.0).line_height(20.0).build(),
+            column(),
+        );
+        assert_eq!(wrapped, 40.0, "two lines by default");
+
+        let truncated = height(
+            label(sentence)
+                .font_size(16.0)
+                .line_height(20.0)
+                .truncate()
+                .build(),
+            column(),
+        );
+        assert_eq!(truncated, 20.0, "one line when truncated");
+
+        let capped = height(
+            label(sentence)
+                .font_size(16.0)
+                .line_height(20.0)
+                .max_lines(1)
+                .build(),
+            column(),
+        );
+        assert_eq!(capped, 20.0, "one line when capped");
+
+        let hugging = line(label(sentence).font_size(16.0).line_height(20.0).build());
+        assert_eq!(hugging, 20.0, "one line with no bound");
     }
 
     #[test]

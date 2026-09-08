@@ -71,11 +71,9 @@ fn presets_specimen() -> View {
              dip.",
         )
         .body()
-        .wrap(None)
         .build(),
         label("Figures are unaudited and exclude deferred revenue.")
             .caption()
-            .wrap(None)
             .build(),
     ])
     .gap(sp.sm)

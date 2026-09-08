@@ -28,7 +28,7 @@ use std::rc::Rc;
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeContentKind, ImeContentType, ImeEvent,
     JustifyContent, KeyEvent, PointerEvent, ScrollEvent, ScrollPhase, Signal, Style, StyleOverride,
-    Transition, View,
+    TextOverflow, Transition, View,
 };
 
 use lumina::Role;
@@ -693,6 +693,7 @@ impl NumberInput {
             View::new()
                 .key(format!("{}-text", key))
                 .text(&edit_text)
+                .text_overflow(TextOverflow::Clip)
                 .typography(td.font)
                 .font_family(&td.font_family)
                 .text_edit_info(edit_info)
@@ -706,6 +707,7 @@ impl NumberInput {
                 } else {
                     &placeholder
                 })
+                .text_overflow(TextOverflow::Clip)
                 .typography(td.font)
                 .font_family(&td.font_family)
                 .text_centered()
@@ -714,6 +716,7 @@ impl NumberInput {
             // --- Static display ---
             View::new()
                 .text(&display_text)
+                .text_overflow(TextOverflow::Clip)
                 .typography(td.font)
                 .font_family(&td.font_family)
                 .text_centered()

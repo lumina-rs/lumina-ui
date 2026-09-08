@@ -636,10 +636,12 @@ pub fn virtual_list_variable_extents() -> View {
     let items: Vec<ListItem<String>> = (0..40)
         .map(|i| ListItem::new(i, format!("Row {i}")))
         .collect();
+    // A 20 px line plus this padding is exactly the 24 px extent below; a
+    // row's content must fit the extent it declares.
     virtual_list(&state, items, |_, item| {
         label(&item.data)
             .build()
-            .with_style(|s| s.padding_vh(4.0, 8.0))
+            .with_style(|s| s.padding_vh(2.0, 8.0))
     })
     .extent(RowExtent::per_item(|item| {
         if item.id.is_multiple_of(3) {

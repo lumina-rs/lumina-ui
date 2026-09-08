@@ -201,7 +201,7 @@ fn build_scroll_content() -> View {
         .map(|(title, body)| {
             vstack([
                 label(*title).heading().build(),
-                label(*body).body().wrap(None).build(),
+                label(*body).body().build(),
                 spacer().min(16.0).into(),
             ])
             .gap(4.0)

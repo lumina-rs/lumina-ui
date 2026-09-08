@@ -31,7 +31,6 @@ fn main() {
                          window is wider. Below the cap it fills. Line length stays \
                          comfortable instead of stretching across an ultrawide.",
                     )
-                    .wrap(None)
                     .build(),
                 ])
                 .gap(spacing.sm)

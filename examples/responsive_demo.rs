@@ -47,7 +47,7 @@ fn content(theme: &dyn Theme, note: &str) -> View {
     panel()
         .theme(theme)
         .build(vec![
-            vstack([section("Content").build(), label(note).wrap(None).build()])
+            vstack([section("Content").build(), label(note).build()])
                 .gap(gap)
                 .build(),
         ])

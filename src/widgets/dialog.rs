@@ -300,7 +300,7 @@ impl Dialog {
             .typography(tc.body_font)
             .font_family(&tc.font_family)
             .text_color(tc.body_color)
-            .text_wrap(None)
+            .wrap()
             .with_style(|s| s.pointer_events(false));
 
         match self.kind {

@@ -262,7 +262,7 @@ fn tiers_specimen() -> View {
     let tier = |title: &str, caption: &str, background: lumina::Color| {
         vstack([
             label(title).subheading().build(),
-            label(caption).caption().wrap(None).build(),
+            label(caption).caption().build(),
         ])
         .gap(sp.xs)
         .build()

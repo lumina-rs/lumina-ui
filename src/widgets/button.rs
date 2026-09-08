@@ -302,7 +302,7 @@ impl Button {
             pressed: false,
             focused: false,
             colors: None,
-            overflow: TextOverflow::Clip,
+            overflow: TextOverflow::Ellipsis,
             key: None,
             icon: None,
             font_size_override: None,

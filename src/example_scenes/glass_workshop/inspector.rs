@@ -238,15 +238,11 @@ pub(super) fn minified_pill(state: &WorkshopState) -> View {
 
 fn decorations_no_glass(tab_name: &str) -> View {
     let theme = ThemeContext::current_theme();
-    // `.wrap(None)` so the sentence wraps at the pane edge instead of
-    // bleeding horizontally. Lumina labels are single-line by default; any
-    // body-style text inside a constrained pane needs this explicitly.
     label(format!(
         "{tab_name} applies to lens elements only. Decorations render as solid or gradient fills."
     ))
     .font_size(13.0)
     .color(theme.colors().text_secondary)
-    .wrap(None)
     .build()
 }
 
@@ -548,8 +544,6 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         |c, v| c.corner_smoothing = v,
     );
 
-    // `.wrap(None)` on all body paragraphs in this file — see the note on
-    // `decorations_no_glass` above.
     let shape_specific = if shape_labels::displacement_visible(shape) {
         let strength = backdrop_f32_field(
             shape_labels::strength_label(shape),
@@ -593,7 +587,6 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         label("No displacement — pick a shape above to enable refraction.")
             .font_size(13.0)
             .color(theme.colors().text_secondary)
-            .wrap(None)
             .build()
     };
 
@@ -636,7 +629,6 @@ fn disabled_note(title: &str, body: &str) -> View {
         label(body)
             .font_size(12.0)
             .color(colors.text_tertiary)
-            .wrap(None)
             .build(),
     ])
     .gap(spacing.xs)
@@ -863,7 +855,6 @@ fn light_position_field(quad: &lumina::QuadMaterial, sig: &Signal<Material>) -> 
         label("Drives specular and fresnel. Y below 0 places the light above the panel.")
             .font_size(12.0)
             .color(colors.text_tertiary)
-            .wrap(None)
             .build(),
         hstack([pad, vstack([x_field, y_field]).gap(spacing.sm).build()])
             .gap(spacing.md)
@@ -1148,7 +1139,6 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
             )
             .font_size(12.0)
             .color(colors.text_tertiary)
-            .wrap(None)
             .build();
 
             let shadow_softness =
@@ -1454,7 +1444,6 @@ fn advanced_group(lens: &LensSpec, state: &WorkshopState) -> View {
                 label("Replaces the blur when reduced transparency is on.")
                     .font_size(12.0)
                     .color(colors.text_tertiary)
-                    .wrap(None)
                     .build(),
             ])
             .gap(spacing.xs)
@@ -1594,7 +1583,6 @@ fn backdrop_color_field(
         label(helper)
             .font_size(12.0)
             .color(colors.text_tertiary)
-            .wrap(None)
             .build(),
     ])
     .gap(spacing.xs)
