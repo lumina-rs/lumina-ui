@@ -372,7 +372,7 @@ fn text_rows(text: &TextInspectorData, colors: &PropertyColors) -> Vec<View> {
             &text.content[..text.content.floor_char_boundary(40)]
         )
     } else {
-        format!("\"{}\"", &text.content)
+        format!("\"{}\"", text.content)
     };
 
     let mut rows = vec![
