@@ -289,6 +289,7 @@ fn fire_due_intervals(intervals: &mut [IntervalCallback], now: Instant) {
 /// Used by `about_to_wait` to compute the deadline for
 /// `ControlFlow::WaitUntil` so the event loop sleeps exactly long
 /// enough for the next interval rather than busy-polling.
+#[cfg(not(target_arch = "wasm32"))]
 fn next_interval_wake(intervals: &[IntervalCallback]) -> Option<Instant> {
     intervals.iter().map(|i| i.next_wake).min()
 }
@@ -309,6 +310,7 @@ fn next_interval_wake(intervals: &[IntervalCallback]) -> Option<Instant> {
 ///
 /// Extracted as a free function so it can be exercised by unit
 /// tests without constructing a real [`RunnerState`].
+#[cfg(not(target_arch = "wasm32"))]
 fn earliest_wake(deadlines: &[Option<Instant>]) -> Option<Instant> {
     deadlines.iter().filter_map(|d| *d).min()
 }
@@ -1352,6 +1354,9 @@ impl RunnerState {
 }
 
 impl winit::application::ApplicationHandler for RunnerState {
+    // On wasm the canvas is sized by the page, so the window attributes
+    // built here are only consumed by the native path.
+    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() {
             return;
@@ -1465,6 +1470,8 @@ impl winit::application::ApplicationHandler for RunnerState {
         }
     }
 
+    // The browser owns the lifecycle, so nothing here exits the loop on wasm.
+    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
     fn window_event(
         &mut self,
         event_loop: &ActiveEventLoop,
