@@ -44,30 +44,53 @@ expensive; the blessed responsive API is the class signal.
 **Where.** lumina-ui `src/lib.rs:366` (viewport signal), the Phase 2 plan in
 `docs/completed/`-adjacent CSS grid plan (lumina `CSS_GRID_EXPOSURE_PLAN.md`).
 
-## 2. Wrapped-text shaping cache keyed by (text, font, width) — **cache exists; verify**
+## 2. Wrapped-text shaping cache keyed by (text, font, width) — **verified; primitive named**
 
-Width-constrained measurement now goes through the LRU buffer cache
-(`BufferCacheKey.max_width_bits`, lumina `src/text/renderer.rs`); the `measure_text`
-doc comment still describes the old discard path. What remains is the profiler
-check under **Verify first**.
+**Measured 2026-09-08** (headless, lumina main after item 3, release build, real
+`TextRenderer`; 40 cards, each a title plus a ~200-character wrapped body,
+`compute_layout_with_text` at 800 px then a 60-frame drag 800→1390 in 10 px steps):
 
-**Problem.** `TextRenderer::measure_text` with `max_width` creates a temporary
-buffer, shapes it, and discards it (lumina `src/text/renderer.rs`, ~2402–2446).
-During a drag-resize every wrapping run is shaped twice per frame: once in taffy's
-measure closure, once in `refresh_wrapped_text_measurements`
-(`view_tree.rs:1562`). The unconstrained pre-pass is cached
-(`text_measurement_cache`); nothing width-constrained is. This is the largest raw
-per-resize-frame CPU item found in the audit.
+| Frame | Layout | Of which shaping | Buffer-cache misses |
+|---|---|---|---|
+| Steady (same width) | 0.10 ms | 0.09 ms | 0 |
+| Drag (new width) | 3.4 ms mean | 98 % | 40 — one per wrapped run |
+| Rebuild storm, fixed width (`set_root` per frame) | 0.6 ms | 0.5 ms | 0 |
 
-**Action.** Small LRU in `TextRenderer` keyed by
-`(text hash, font params, width.to_bits())` — or extend `CachedTextMeasurement` to
-store constrained results. Floem's analog: the 100 ms glyph-cache TTL
+A width change costs six times a full rebuild, and the cost is entirely shaping.
+The ranking in the original audit holds: after item 3, this is the dominant
+per-resize-frame CPU item.
+
+**Finding.** The LRU in `TextRenderer` (`BufferCacheKey`, 512 entries) does cover
+width-constrained measurement, but its key includes `max_width_bits`, so during a
+drag every frame is a miss for every wrapped run and each miss builds a fresh
+`Buffer` — re-shaping glyphs whose shaping does not depend on width. The one-off
+width entries also churn the LRU (a 25 % eviction every couple of frames), which
+is why returning to an earlier width still misses. Taffy asks each wrapped run for
+its size ~5 times per layout and the refresh asks once more; those repeats hit the
+cache, but every hit deep-clones the `Buffer` (~2 µs per run), about 14 % of a
+drag frame.
+
+**Missing primitive.** cosmic-text shapes once and lays out per width:
+`Buffer::set_size` only sets `RELAYOUT` and `reset_layout()` clears `layout_opt`,
+never `shape_opt`. The cache should key on (text, font params, scale) and hold one
+shaped buffer that is re-laid-out at the requested width — line breaking over
+already-shaped glyphs — instead of keying on width and shaping from scratch. That
+serves the render path too, which fetches buffers through the same cache at the
+same widths and pays the same per-frame shaping during a drag. Expected: drag
+frames fall from ~3.4 ms toward the rebuild-storm figure, and the LRU stops
+churning on transient widths. Secondary: measure from the cached entry in place
+rather than cloning the buffer for a size query.
+
+Repro fixture: `View` column of `card-{i}` panels, each with a 16 px title and a
+14 px / 20 px-line-height `.text_wrap(None)` body; wrap `TextRenderer::new()` in a
+counting `TextMeasurer` and read `buffer_cache_stats()` around each
+`compute_layout_with_text` call.
+
+**Original problem.** `TextRenderer::measure_text` with `max_width` created a
+temporary buffer, shaped it, and discarded it; during a drag-resize every wrapping
+run was shaped twice per frame (taffy's measure closure and
+`refresh_wrapped_text_measurements`). Floem's analog: the 100 ms glyph-cache TTL
 (`79a6166e`) — don't discard shaping work mid-storm.
-
-**Verify first.** Use the existing profiler phases (`app:rebuild`/`app:layout`) and
-`ViewTree::last_diff_stats` on a drag-resize of a wrapped-text-heavy demo to confirm
-the ranking before building. Floem's own perf thread is the cautionary tale: their
-first fix underwhelmed; the change they almost skipped was the 2× win.
 
 ## 3. Gate the per-frame layout-tree diff on tree generation — **done**
 
