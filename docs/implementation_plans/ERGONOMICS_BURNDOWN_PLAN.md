@@ -1,6 +1,6 @@
 # Ergonomics Burndown Plan
 
-**Status:** Proposed 2026-09-08; all three decisions (1.4, 3.1, 3.2) approved by fenwyk the same day. Nothing implemented.
+**Status:** Proposed 2026-09-08; all three decisions (1.4, 3.1, 3.2) approved by fenwyk the same day. Every item but 3.1 and 2.5 landed 2026-09-08 (lumina `78fd062`…`5d0640f`, lumina-ui branch `ergonomics-burndown`). 3.1 waits on fenwyk's go; 2.5 is its own plan.
 **Scope:** lumina-ui, with engine items in lumina where the failure originates.
 
 ## Why this plan exists
@@ -36,7 +36,7 @@ Sizes: **S** under ~40 lines, **M** a file's worth, **L** a design in its own ri
 
 ## Shape 1: Silent collapse → make it loud, then make it unnecessary
 
-### 1.1 Layout-collapse lint (engine) — M
+### 1.1 Layout-collapse lint (engine) — M — DONE (lumina `78fd062`, `5d0640f`)
 
 **Failure.** A filling child (`flex_grow`, percent height, `list_view`, `scroll_view.fill()`,
 `empty_state`) inside a content-sized parent lays out to zero or minimum height. A CSS-Grid
@@ -59,9 +59,22 @@ without width, `list_view` in a bare vstack, `scroll_view.fill()` unbounded) and
 warning fires exactly once each; a fifth asserting silence for the bounded versions.
 
 **Retires.** "Filling children need a height-bounded parent"; "Grid forms must own their
-width" (the lint half; see 3.4 for the default half).
+width" (the lint half; see 3.3 for the default half).
 
-### 1.2 Scroll content stretches its child (default) — S
+**As landed.** `lumina/src/layout/layout_lint.rs`, run after every layout in debug builds,
+once per node path per tree. Two of the four shapes differ from the description above:
+grid `Fr` columns collapse only when the grid is content-sized on width (inside a row, or
+under `align_items: Start`); under a stretching column they resolve fine. A filling
+scroll container in a bare column does not collapse to zero: it grows to its whole content
+and never scrolls, so that shape is a third finding (`Unfilled`) keyed on
+`Overflow::Scroll`. Empty leaves that paint nothing (spacers) are exempt; painted leaves
+(a divider) are not. A `min_*(0)` item compressed below its content with overflow visible
+is the 3.2 lint. The lumina-ui golden harness installs a `RUST_LOG` subscriber so the
+warnings reach the terminal; a sweep of all 148 scenes found one real hit, the
+`navigation_screen` divider, which is 0 px wide because the scene's root is content-sized
+(the runner fills roots; the harness does not) — left as is.
+
+### 1.2 Scroll content stretches its child (default) — S — DONE (lumina-ui `fix(scroll_view)`)
 
 **Failure.** `scroll_view`'s inner content node (`src/widgets/scroll_view.rs` ~446) sets
 `width_percent(100.0)` on itself but leaves the default flex direction, which is row. In a row
@@ -80,7 +93,7 @@ any scene that changes was relying on the collapse.
 
 **Retires.** "`scroll_view`'s `-scroll-content` node is a row".
 
-### 1.3 Text colour never falls to black (default + lint) — S
+### 1.3 Text colour never falls to black (default + lint) — S — DONE (lumina `78fd062`; lumina-ui `fix(app)`)
 
 **Failure.** `View::new().text(..)` with no ancestor `text_color` renders `Color::BLACK`
 (`lumina/src/layout/view_tree_text.rs:48`, mirrored at `view_tree_scene.rs:1099`), invisible
@@ -100,7 +113,7 @@ resolved colour equals `theme.colors().text`. lumina: unit test that the fallbac
 
 **Retires.** "Raw text falls to black".
 
-### 1.4 Backdrop budget: expose it, and stop spending it on base surfaces — S + decision
+### 1.4 Backdrop budget: expose it, and stop spending it on base surfaces — S + decision — DONE (lumina-ui `feat(panel)`)
 
 **Failure.** Eight blur regions per frame by default. `panel()` registers one on any theme
 whose `panel().glass_blur > 0` (Frosted and Obsidian both set 12.0), so a grid of nine panels
@@ -119,7 +132,11 @@ separate `glass_panel()`.)
 
 **Retires.** "Backdrop budget" (the lumina-ui half).
 
-### 1.5 Icon channels unify (default) — S
+**As landed.** `Panel::elevation(ShadowLevel)`, default `Sm` (a base-layer card, flat);
+`Md` and above take the theme's `glass_blur` or the `ElevationStyle::Blur` vibrancy; an
+explicit `.glass(..)` applies at any tier. No golden changed: no scene had a glass panel.
+
+### 1.5 Icon channels unify (default) — S — DONE (lumina-ui `fix(theme)`)
 
 **Failure.** `theme.widget_icons()` and `WidgetIcons::current()` are two channels. Widgets on
 the theme channel (select, number_input, tree_view) get `None` unless `with_widget_icons` is
@@ -134,7 +151,7 @@ resolves.
 
 **Retires.** "Two icon channels".
 
-### 1.6 Slider thumb in static renders — investigate, then S or M
+### 1.6 Slider thumb in static renders — investigate, then S or M — DONE, no widget defect (lumina-ui `test(slider)`)
 
 **Failure.** In a static golden a slider's thumb sits at 0 regardless of the signal value;
 position resolves during interaction or layout, not at build (`src/widgets/slider.rs`, the
@@ -148,11 +165,16 @@ solves it) or only after layout (needs the post-layout hook the runner already h
 
 **Retires.** "Sliders in static golden renders show thumb at 0".
 
+**Finding.** The thumb sits at the value from the build alone (a layout test pins it at
+0.75). The three scenes that appeared to show it at zero passed `0.6` to a slider on its
+default `0..100` range, so it *was* at 0.6%. The scenes now pass `60`; their baselines
+show the thumb at 60%.
+
 ---
 
 ## Shape 2: Two paths that should agree
 
-### 2.1 Hit order follows paint order (engine) — S, verify first
+### 2.1 Hit order follows paint order (engine) — S, verify first — VERIFIED TRUE, FIXED (lumina `8020a2a`)
 
 **Claim (memory, "verified 2026-09-07").** `node_at_recursive`
 (`lumina/src/layout/view_tree_hit_test.rs:69`) walks siblings back-to-front and ignores
@@ -171,7 +193,7 @@ resolves to the earlier.
 
 **Retires.** "`node_at_recursive` walks siblings back-to-front and ignores `z_index`".
 
-### 2.2 Shadow stacks interpolate across count changes (engine) — S
+### 2.2 Shadow stacks interpolate across count changes (engine) — S — DONE (lumina `bf0ca71`)
 
 **Failure.** `lerp_shadows` (`lumina/src/api/style/style.rs:3156`) snaps at `t = 0.5` when the
 two stacks differ in length, so a focus halo added on selection pops in rather than fading.
@@ -186,7 +208,7 @@ alpha; `t = 0` and `t = 1` reproduce the inputs exactly.
 
 **Retires.** "`StyleOverride::box_shadows` lerps element-wise only when the counts match".
 
-### 2.3 Material readback round-trips (engine) — verify first
+### 2.3 Material readback round-trips (engine) — verify first — CLAIM FALSE AS SPELLED; accessor added (lumina `6d7479d`)
 
 **Claim (memory).** `Material::build()` debug-asserts that the shadow list is empty because
 the `MaterialCache` path interns shadows and `build()` drops them; `read_quad`,
@@ -199,7 +221,13 @@ way the cache does, not assert them away.
 
 **Retires.** "`Material::build()` `debug_assert!`s that the shadow list is empty".
 
-### 2.4 Clears and blits under gamma blending (engine) — verify, then S
+**Finding.** There is no `debug_assert`: `build()` returns
+`Err(MaterialError::ShadowsRequireCache)` for a shadowed material, deliberately (a test
+guards against dropping shadows silently). What the readers needed was to *read* a
+material's quad fields, not to build it: `Material::quad()` now returns the accumulated
+`QuadMaterial` in place, and the glass-workshop inspector no longer strips shadows.
+
+### 2.4 Clears and blits under gamma blending (engine) — verify, then S — AUDITED, ONE PATH FIXED (lumina `199065e`)
 
 **Failure.** With `BlendSpace::Srgb` (lumina-ui's runner default), anything that bypasses the
 shader must gamma-encode explicitly via `BlendSpace::clear_color()`
@@ -211,6 +239,14 @@ value came from `clear_color()`. If an audit shows all sites already do, this is
 not a fix.
 
 **Retires.** "Blend space" (the clear/blit half).
+
+**Finding.** `render_to_view` and `render_clipped_quads` already encoded; the
+request/planner path (`render_with_instances`, behind `Compositor::render` and
+`render_with_auto_backdrop`) did not — a linear 0.005 clear stored as byte 1 instead of 16
+under `Rgba8Unorm`. Encoded once at the planner entry. Blits copy same-format textures and
+need no encoding; `TRANSPARENT` clears encode to themselves. A readback test in
+`tests/visual/blend_space.rs` pins both paths in both blend spaces; a newtype assertion at
+the clear sites was not added — the test is the guard.
 
 ### 2.5 Selection outline primitive (engine) — L, already named
 
@@ -289,7 +325,7 @@ that needs `.truncate()` (fix the widget). No scene may change for any other rea
 
 **Retires.** "Paragraph text in a bounded pane needs `.text_wrap(None)`".
 
-### 3.2 `page()` and content taller than the viewport — decision, then S
+### 3.2 `page()` and content taller than the viewport — decision, then S — DONE (lumina-ui `feat(page)`)
 
 **Failure.** `page()`'s inner is `flex_grow(1.0) + min_height(0.0)`
 (`src/layout/composition.rs` ~80), so a body taller than the page is *compressed*, text line
@@ -305,7 +341,7 @@ that compresses text is never what anyone wanted.)
 
 **Retires.** "`page()` caps at one viewport".
 
-### 3.3 Grid forms own their width (default) — S
+### 3.3 Grid forms own their width (default) — S — ALREADY IN PLACE; test pinned (lumina-ui `feat(page)`)
 
 Complement to 1.1. The form helpers that build `[Auto, Fr]` grids set `width_percent(100.0)`
 on the grid container themselves, so a bare form (outside `page()`) lays out the same as one
@@ -313,7 +349,7 @@ inside it.
 
 **Retires.** "Grid forms must own their width" (the default half).
 
-### 3.4 Golden harness: viewport guard — S
+### 3.4 Golden harness: viewport guard — S — DONE (lumina-ui `test(golden)`)
 
 `viewport()` / `width_class()` are thread-local and golden tests share OS threads; a scene that
 forces a size class and forgets to restore `Viewport::FALLBACK` pollutes its siblings. Add a
