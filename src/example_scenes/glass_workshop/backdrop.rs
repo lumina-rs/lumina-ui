@@ -65,7 +65,7 @@ fn text_block_view(font_size: f32, w: f32, h: f32) -> View {
 
     let text = View::new()
         .text(LOREM)
-        .text_wrap(None)
+        .wrap()
         .font_size(font_size)
         .line_height(font_size * 1.5)
         .text_color(Color::rgba(40, 40, 46, 255));

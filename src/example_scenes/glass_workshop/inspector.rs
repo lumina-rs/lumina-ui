@@ -6,7 +6,7 @@
 //! / Adaptive Vibrancy / Advanced groups), Displacement (UV refraction),
 //! and Lighting (specular/fresnel/light position/bevel, plus the Surface
 //! Effect group). The five late-plan categories ship as
-//! collapsed-by-default [`collapsible_group`]s inside these tabs rather
+//! collapsed-by-default [`disclosure_group`]s inside these tabs rather
 //! than as five more tabs — the tab bar is full at four labels, and the
 //! plan's own rule is "collapsed groups keep the default inspector short
 //! while leaving every knob one click away."
@@ -40,8 +40,8 @@ use lumina::{
 use crate::layout::{hstack, label, section, spacer, vstack};
 use crate::theme::ThemeContext;
 use crate::widgets::{
-    ColorSwatchState, IconSource, NumberInputState, color_swatch, icon_button, number_input,
-    scroll_view, select, tabs,
+    ColorSwatchState, IconSource, NumberInputState, color_swatch, disclosure_group, icon_button,
+    number_input, scroll_view, select, tabs,
 };
 
 use super::shape_labels;
@@ -998,7 +998,7 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
     let mat = lens.material.clone();
     let open = state.inspector_surface_effect_mode_open.clone();
 
-    collapsible_group(
+    disclosure_group(
         "Surface Effect",
         &state.inspector_surface_effect_expanded,
         move || {
@@ -1071,6 +1071,7 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
                 .build()
         },
     )
+    .build()
 }
 
 fn surface_effect_from_u32(effect: u32) -> SurfaceEffect {
@@ -1102,7 +1103,7 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
     let border_swatch = state.inspector_border_color.clone();
     let shadow_swatch = state.inspector_shadow_color.clone();
 
-    collapsible_group(
+    disclosure_group(
         "Shape Styling",
         &state.inspector_shape_styling_expanded,
         move || {
@@ -1208,6 +1209,7 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
             .build()
         },
     )
+    .build()
 }
 
 /// The material's first box-shadow, or a zeroed transparent one when none
@@ -1240,7 +1242,7 @@ fn noise_group(lens: &LensSpec, state: &WorkshopState) -> View {
     let cfg = read_backdrop(&lens.material);
     let mat = lens.material.clone();
 
-    collapsible_group("Noise", &state.inspector_noise_expanded, move || {
+    disclosure_group("Noise", &state.inspector_noise_expanded, move || {
         let theme = ThemeContext::current_theme();
         let spacing = theme.spacing();
 
@@ -1266,6 +1268,7 @@ fn noise_group(lens: &LensSpec, state: &WorkshopState) -> View {
 
         vstack([intensity, stable, blue]).gap(spacing.md).build()
     })
+    .build()
 }
 
 /// Multi-scale + temporal vibrancy. A single enable checkbox drives the
@@ -1275,7 +1278,7 @@ fn adaptive_vibrancy_group(lens: &LensSpec, state: &WorkshopState) -> View {
     let mat = lens.material.clone();
     let blend_open = state.inspector_blend_mode_open.clone();
 
-    collapsible_group(
+    disclosure_group(
         "Adaptive Vibrancy",
         &state.inspector_adaptive_expanded,
         move || {
@@ -1393,6 +1396,7 @@ fn adaptive_vibrancy_group(lens: &LensSpec, state: &WorkshopState) -> View {
             .build()
         },
     )
+    .build()
 }
 
 fn blend_mode_index(mode: VibrancyBlendMode) -> usize {
@@ -1422,7 +1426,7 @@ fn advanced_group(lens: &LensSpec, state: &WorkshopState) -> View {
     let mat = lens.material.clone();
     let fallback_swatch = state.inspector_fallback_color.clone();
 
-    collapsible_group("Advanced", &state.inspector_advanced_expanded, move || {
+    disclosure_group("Advanced", &state.inspector_advanced_expanded, move || {
         let theme = ThemeContext::current_theme();
         let colors = theme.colors();
         let spacing = theme.spacing();
@@ -1466,6 +1470,7 @@ fn advanced_group(lens: &LensSpec, state: &WorkshopState) -> View {
 
         vstack([layer, reduced, fallback]).gap(spacing.md).build()
     })
+    .build()
 }
 
 // =============================================================================
@@ -1648,45 +1653,6 @@ fn backdrop_color_field(
 
 fn caption(text: &str) -> View {
     label(text).caption().build()
-}
-
-/// Collapsed-by-default group: a clickable header row (chevron + title)
-/// that toggles a persistent expanded signal; the body builds only while
-/// expanded. This is what keeps the default inspector short while leaving
-/// every knob one click away (the plan's collapsed-groups rule) — and why
-/// each group's expanded state lives on [`WorkshopState`], not in a
-/// build-local signal that would slam shut on every rebuild.
-fn collapsible_group(title: &str, expanded: &Signal<bool>, body: impl FnOnce() -> View) -> View {
-    let theme = ThemeContext::current_theme();
-    let colors = theme.colors();
-    let spacing = theme.spacing();
-
-    let is_open = expanded.get();
-    let chevron = if is_open { "\u{25BE}" } else { "\u{25B8}" }; // ▾ / ▸
-
-    let header = hstack([
-        label(chevron)
-            .font_size(11.0)
-            .color(colors.text_secondary)
-            .build(),
-        label(title)
-            .font_size(13.0)
-            .color(colors.text_secondary)
-            .build(),
-    ])
-    .gap(spacing.xs)
-    .build()
-    .with_style(|s| s.cursor(lumina::CursorStyle::Pointer))
-    .on_click({
-        let expanded = expanded.clone();
-        move || expanded.set(!expanded.get())
-    });
-
-    if is_open {
-        vstack([header, body()]).gap(spacing.md).build()
-    } else {
-        header
-    }
 }
 
 /// Checkbox row bound to a material read/write: displays `checked`, and

@@ -8,8 +8,9 @@ use super::chrome::{actions, cell, colors, note, radii, spacing, specimen, speci
 use crate::form;
 use crate::layout::{divider, hstack, label, vstack};
 use crate::widgets::{
-    ButtonVariant, ContextMenu, breadcrumb, button, menu, menu_bar, menu_bar_item, menu_item,
-    menu_section, menu_separator, split_view, tabs, text_input,
+    ButtonVariant, ContextMenu, breadcrumb, button, disclosure_group, disclosure_group_static,
+    menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator, split_view, tabs,
+    text_input,
 };
 
 // =============================================================================
@@ -251,6 +252,7 @@ pub(super) fn surfaces(state: &WidgetsDemoState) -> View {
     specimens([
         tiers_specimen(),
         split_specimen(state),
+        disclosure_specimen(state),
         form_specimen(state),
     ])
 }
@@ -392,6 +394,54 @@ fn form_specimen(state: &WidgetsDemoState) -> View {
             note("page() wraps every screen in this gallery — it is what keeps this text a readable measure."),
         ])
         .gap(sp.lg)
+        .build(),
+    )
+}
+
+fn disclosure_specimen(state: &WidgetsDemoState) -> View {
+    let sp = spacing();
+
+    let details = disclosure_group("Details", &state.disclosure_details, move || {
+        vstack([
+            label("Created: 2 hours ago").body().build(),
+            label("Modified: just now").body().build(),
+            label("Size: 4.2 MB").body().build(),
+        ])
+        .gap(sp.xs)
+        .build()
+    })
+    .build();
+
+    let advanced = disclosure_group("Advanced", &state.disclosure_advanced, move || {
+        vstack([
+            label("Rendering intent: Perceptual").body().build(),
+            label("Color profile: Display P3").body().build(),
+        ])
+        .gap(sp.xs)
+        .build()
+    })
+    .build();
+
+    let locked = disclosure_group_static("Locked", false, View::new)
+        .disabled(true)
+        .build();
+
+    specimen(
+        "Disclosure groups",
+        "A header that shows or hides a section. Click it, or press Enter or \
+         Space with it focused. Each group binds to its own Signal<bool>, so \
+         the state survives rebuilds and an inspector can open with only its \
+         common groups expanded.",
+        vstack([
+            details,
+            advanced,
+            locked,
+            note(
+                "A collapsed group never builds its body, so a long inspector \
+                  costs only what is open.",
+            ),
+        ])
+        .gap(sp.md)
         .build(),
     )
 }

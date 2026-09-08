@@ -264,6 +264,67 @@ fn button_danger_focused() {
 }
 
 // =============================================================================
+// Disclosure Group Tests
+// =============================================================================
+
+#[test]
+fn disclosure_collapsed() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
+
+    let view = scenes::disclosure_collapsed();
+    let result = harness
+        .render_and_compare("disclosure_collapsed", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'disclosure_collapsed': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn disclosure_expanded() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
+
+    let view = scenes::disclosure_expanded();
+    let result = harness
+        .render_and_compare("disclosure_expanded", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'disclosure_expanded': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn disclosure_focused() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
+
+    let view = scenes::disclosure_focused();
+    let result = harness
+        .render_and_compare("disclosure_focused", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'disclosure_focused': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+// =============================================================================
 // Checkbox Tests
 // =============================================================================
 
