@@ -2881,11 +2881,14 @@ fn navigation_scene() -> View {
             .gap(spacing.md)
             .build();
 
+            // The screen fills its frame the way the runner fills an app
+            // root; without a width the divider's 100% has nothing to
+            // resolve against.
             vstack([header, lumina_ui::divider().build(), body])
                 .gap(spacing.md)
                 .padding(spacing.lg)
                 .build()
-                .with_style(move |s| s.background(colors.background))
+                .with_style(move |s| s.background(colors.background).width_percent(100.0))
         })
         .screen_label(|route| format!("Item {route}"))
         .build()
