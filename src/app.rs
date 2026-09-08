@@ -250,6 +250,7 @@ pub struct AppBuilder {
     glyph_atlas_max_size: Option<u32>,
     continuous_redraw: bool,
     blend_space: lumina::BlendSpace,
+    max_backdrop_regions: Option<usize>,
 }
 
 /// A recurring callback scheduled by [`AppBuilder::on_interval`].
@@ -346,6 +347,7 @@ impl AppBuilder {
             glyph_atlas_max_size: None,
             continuous_redraw: false,
             blend_space: lumina::BlendSpace::Srgb,
+            max_backdrop_regions: None,
         }
     }
 
@@ -407,6 +409,17 @@ impl AppBuilder {
     /// game-adjacent apps that composite widgets over linear-light scenes.
     pub fn blend_space(mut self, space: lumina::BlendSpace) -> Self {
         self.blend_space = space;
+        self
+    }
+
+    /// Sets how many backdrop-blur regions a frame may render.
+    ///
+    /// Every glass surface on screen (a raised [`panel()`](crate::widgets::panel)
+    /// on a frosted theme, a blurred overlay) costs one region. Past the
+    /// limit the engine warns once and renders the excess regions unblurred.
+    /// The default is 8; the engine clamps to at most 16.
+    pub fn max_backdrop_regions(mut self, regions: usize) -> Self {
+        self.max_backdrop_regions = Some(regions);
         self
     }
 
@@ -907,6 +920,7 @@ impl AppBuilder {
             glyph_atlas_size: self.glyph_atlas_size,
             glyph_atlas_max_size: self.glyph_atlas_max_size,
             blend_space: self.blend_space,
+            max_backdrop_regions: self.max_backdrop_regions,
             scrollable: self.scrollable,
             scroll_signal,
             pending_resize: None,
@@ -1023,6 +1037,7 @@ struct RunnerState {
 
     // Compositing color space (see AppBuilder::blend_space)
     blend_space: lumina::BlendSpace,
+    max_backdrop_regions: Option<usize>,
 
     // Occlusion-aware idle frame suppression
     pacer: FramePacer,
@@ -1378,6 +1393,9 @@ impl winit::application::ApplicationHandler for RunnerState {
             blend_space: self.blend_space,
             ..Default::default()
         };
+        if let Some(regions) = self.max_backdrop_regions {
+            renderer_config = renderer_config.with_max_backdrop_regions(regions);
+        }
         if let Some(size) = self.glyph_atlas_size {
             renderer_config.glyph_atlas_size = Some(size);
         }

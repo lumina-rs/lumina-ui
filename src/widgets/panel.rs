@@ -34,7 +34,7 @@
 
 use lumina::{BackdropConfig, Color, Material, Style, View};
 
-use crate::theme::{ControlShape, ElevationStyle, Theme, ThemeContext, tonal_surface};
+use crate::theme::{ControlShape, ElevationStyle, ShadowLevel, Theme, ThemeContext, tonal_surface};
 
 // =============================================================================
 // Panel Builder
@@ -55,6 +55,7 @@ pub struct Panel {
     padding: Option<f32>,
     glass_blur: Option<f32>,
     gap: Option<f32>,
+    elevation: ShadowLevel,
     colors: Option<PanelThemeColors>,
 }
 
@@ -119,8 +120,31 @@ impl Panel {
             padding: None,
             glass_blur: None,
             gap: None,
+            elevation: ShadowLevel::Sm,
             colors: None,
         }
+    }
+
+    /// Sets how far the panel sits above its surroundings.
+    ///
+    /// A panel is a base-layer card by default ([`ShadowLevel::Sm`]) and
+    /// costs no backdrop-blur region even on a frosted theme, so a grid of
+    /// them stays within the frame's blur budget. Raise it to
+    /// [`ShadowLevel::Md`] or above for a surface that floats over content —
+    /// a sidebar, an inspector, a popover body — and the theme's glass
+    /// treatment applies.
+    pub fn elevation(mut self, level: ShadowLevel) -> Self {
+        self.elevation = level;
+        self
+    }
+
+    /// Whether this panel floats over other content rather than sitting on
+    /// the base layer.
+    fn is_raised(&self) -> bool {
+        matches!(
+            self.elevation,
+            ShadowLevel::Md | ShadowLevel::Lg | ShadowLevel::Xl
+        )
     }
 
     /// Sets the theme for this panel.
@@ -236,15 +260,17 @@ impl Panel {
 
         // Path B — synthesize from style fields (default themes). Here the
         // theme's `glass_blur` and the `ElevationStyle::Blur` fallback still
-        // matter: there's no material to own the treatment.
-        let effective_blur = self.glass_blur.unwrap_or(tc.glass_blur);
-        let blur = if effective_blur > 0.0 {
-            effective_blur
-        } else if matches!(tc.elevation_style, ElevationStyle::Blur) {
+        // matter: there's no material to own the treatment. Both are glass
+        // for a *raised* surface; a base-layer card takes neither, so it
+        // spends none of the frame's backdrop budget. An explicit
+        // `.glass(..)` is honoured at any elevation.
+        let raised = self.is_raised();
+        let blur = match self.glass_blur {
+            Some(explicit) => explicit,
+            None if raised && tc.glass_blur > 0.0 => tc.glass_blur,
             // Backdrop blur for vibrancy (macOS / Windows acrylic).
-            20.0
-        } else {
-            0.0
+            None if raised && matches!(tc.elevation_style, ElevationStyle::Blur) => 20.0,
+            None => 0.0,
         };
 
         // Resolve background based on ElevationStyle
@@ -414,5 +440,49 @@ mod tests {
     #[test]
     fn panel_converts_to_view() {
         let _view: View = panel().into();
+    }
+
+    /// The panel's own quad after layout: what the renderer would draw.
+    fn panel_quad(view: View) -> lumina::Quad {
+        use lumina::ViewTree;
+        let mut tree = ViewTree::new(view).expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+        tree.generate_quads()
+            .into_iter()
+            .next()
+            .expect("the panel draws a quad")
+    }
+
+    /// A base-layer panel on a glass theme costs no backdrop region: nine
+    /// cards in a grid must not exhaust the frame's blur budget.
+    #[test]
+    fn base_panel_on_a_glass_theme_registers_no_backdrop() {
+        let frosted = crate::theme::FrostedTheme::new();
+        assert!(frosted.panel().glass_blur > 0.0, "the theme is glass");
+        let quad = panel_quad(panel().theme(&frosted).build(vec![]));
+        assert!(!quad.style.backdrop, "base tier draws flat");
+    }
+
+    /// A raised panel takes the theme's glass.
+    #[test]
+    fn raised_panel_on_a_glass_theme_blurs() {
+        let frosted = crate::theme::FrostedTheme::new();
+        let quad = panel_quad(
+            panel()
+                .theme(&frosted)
+                .elevation(ShadowLevel::Md)
+                .build(vec![]),
+        );
+        assert!(quad.style.backdrop, "raised tier is glass");
+        assert_eq!(quad.style.backdrop_blur, frosted.panel().glass_blur);
+    }
+
+    /// An explicit `.glass(..)` applies at any elevation.
+    #[test]
+    fn explicit_glass_applies_on_the_base_tier() {
+        let frosted = crate::theme::FrostedTheme::new();
+        let quad = panel_quad(panel().theme(&frosted).glass(20.0).build(vec![]));
+        assert!(quad.style.backdrop);
+        assert_eq!(quad.style.backdrop_blur, 20.0);
     }
 }
