@@ -12,8 +12,8 @@ use lumina_ui::widgets::{
     TreeNode, VirtualListState, alert_dialog, badge, breadcrumb, button, checkbox, chip,
     color_picker_static, confirm_dialog, draggable, drop_zone, icon, input_dialog, list_view, menu,
     menu_bar, menu_bar_item, menu_item, menu_section, menu_separator, select_static,
-    shortcut_label, shortcut_overlay, split_view, status_bar, table, tabs_static, text_input,
-    toast, toggle, toolbar, tree_view, virtual_list,
+    shortcut_label, shortcut_overlay, split_view, status_bar, table, tabs_static, text_area,
+    text_input, toast, toggle, toolbar, tree_view, virtual_list,
 };
 
 #[cfg(feature = "inspector")]
@@ -1923,6 +1923,45 @@ pub fn text_input_with_icons() -> View {
             .leading_icon(icons.search)
             .trailing_icon(icons.close)
             .placeholder("Type to search...")
+            .build(),
+    ])
+    .gap(6.0)
+    .padding(20.0)
+    .build()
+    .with_style(|s| s.width(350.0))
+}
+
+/// Text areas: fixed rows, resizable at rest (grip in the corner), resizable
+/// after a drag (height comes from the signal, not the rows), and disabled
+/// (no grip).
+pub fn text_area_resizable() -> View {
+    let fixed = TextFieldState::new("Fixed at three rows.\nNo grip.");
+    let at_rest = TextFieldState::new("Resizable, still at its resting height.");
+    let dragged =
+        TextFieldState::new("Dragged taller than its rows.\nThe grip follows the bottom edge.");
+    let disabled = TextFieldState::new("Disabled fields hide the grip.");
+
+    vstack([
+        label("rows(3)").font_size(11.0).build(),
+        text_area(&fixed).key("fixed").rows(3).build(),
+        label("resizable, at rest").font_size(11.0).build(),
+        text_area(&at_rest)
+            .key("at-rest")
+            .rows(2)
+            .resizable(&Signal::new(None))
+            .build(),
+        label("resizable, dragged to 110px").font_size(11.0).build(),
+        text_area(&dragged)
+            .key("dragged")
+            .rows(2)
+            .resizable(&Signal::new(Some(110.0)))
+            .build(),
+        label("resizable, disabled").font_size(11.0).build(),
+        text_area(&disabled)
+            .key("disabled")
+            .rows(2)
+            .disabled(true)
+            .resizable(&Signal::new(None))
             .build(),
     ])
     .gap(6.0)

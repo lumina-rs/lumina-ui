@@ -410,6 +410,7 @@ The existing `Dropdown` and `select()` cover single-level menus. A full menu sys
 **Multi-line Text Area:**
 - [x] `text_area(state)` — multi-line text input reusing `TextFieldState`, per-line rendering
 - [x] Builder: `.rows(usize)` visible rows, `.max_rows(usize)`, `.placeholder()`, `.disabled()`
+- [x] `.resizable(&Signal<Option<f32>>)` — corner grip drags the height; the signal persists the user's choice
 - [x] Vertical scrolling when content exceeds visible area (cursor-following scroll)
 - [x] Logical line cursor movement (Up/Down arrows between `\n`-separated lines)
 - [x] Enter inserts newline, Tab inserts 4 spaces

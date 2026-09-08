@@ -335,13 +335,14 @@ fn text_area_specimen(state: &WidgetsDemoState) -> View {
     let area = text_area(&state.text_area_state)
         .key("gallery-textarea")
         .rows(5)
+        .resizable(&state.text_area_height)
         .placeholder("Type something…")
         .build();
 
     specimen(
         "Text area",
         "Multi-line editing with soft wrapping. The row count sets the resting \
-         height, not a maximum.",
+         height, not a maximum; drag the corner grip to change it.",
         vstack([
             area,
             note(format!("{} characters, {lines} lines", text.len())),

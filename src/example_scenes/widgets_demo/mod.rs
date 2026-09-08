@@ -244,6 +244,8 @@ pub struct WidgetsDemoState {
     pub search_field: TextFieldState,
     /// Multi-line text area.
     pub text_area_state: TextFieldState,
+    /// Height the user dragged the text area to; `None` until they do.
+    pub text_area_height: Signal<Option<f32>>,
     /// Number input over a wide range.
     pub number_value: NumberInputState,
     /// Number input over a small integer range.
@@ -355,6 +357,7 @@ impl WidgetsDemoState {
             text_area_state: TextFieldState::new(
                 "Multi-line editing with selection, word motion, and IME.\n\nType here.",
             ),
+            text_area_height: Signal::new(None),
             number_value: NumberInputState::new(68.0),
             number_quantity: NumberInputState::new(1.0),
 

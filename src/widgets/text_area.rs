@@ -22,7 +22,8 @@ use std::rc::Rc;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeContentKind, ImeContentType, ImeEvent,
-    JustifyContent, KeyEvent, PointerEvent, Style, StyleOverride, Transition, View,
+    JustifyContent, KeyEvent, PointerEvent, Position, Signal, Style, StyleOverride, Transition,
+    View,
 };
 
 use lumina::Role;
@@ -57,6 +58,7 @@ struct TextAreaThemeData {
     cursor_width: f32,
     cursor_blink_ms: u64,
     selection_color: Color,
+    grip_color: Color,
     font_size: f32,
     line_height: f32,
     focus_ring_width: f32,
@@ -94,6 +96,7 @@ impl TextAreaThemeData {
             cursor_width: ti.cursor_width,
             cursor_blink_ms: ti.cursor_blink_ms,
             selection_color: ti.selection_color.unwrap_or(colors.selection),
+            grip_color: colors.text_tertiary,
             font_size: theme.text_style(ti.text).size,
             line_height: theme.text_style(ti.text).size
                 * ti.line_height_multiplier
@@ -154,6 +157,89 @@ fn cursor_down_logical(text: &str, cursor: usize) -> usize {
 }
 
 // =============================================================================
+// Height helpers
+// =============================================================================
+
+/// Container height that shows exactly `rows` lines.
+fn rows_height(rows: usize, line_h: f32, pad_v: f32) -> f32 {
+    rows as f32 * line_h + pad_v * 2.0
+}
+
+/// Whole lines that fit inside a container of `height`; never fewer than one.
+fn rows_that_fit(height: f32, line_h: f32, pad_v: f32) -> usize {
+    (((height - pad_v * 2.0) / line_h).floor() as usize).max(1)
+}
+
+// =============================================================================
+// Resize grip
+// =============================================================================
+
+/// Side of the square drag target in the bottom-right corner, in logical
+/// pixels before density scaling. Matches the grip browsers draw on textareas.
+const GRIP_SIZE: f32 = 12.0;
+
+/// Builds the corner grip: two diagonal hairlines that drag the height in
+/// `height`. Rendered at the container's bottom-right inside the border,
+/// hidden from assistive technology (the value is the text, not the size).
+fn resize_grip(
+    key: &str,
+    height: Signal<Option<f32>>,
+    natural_height: f32,
+    min_height: f32,
+    density: f32,
+    color: Color,
+) -> View {
+    let size = GRIP_SIZE * density;
+    let thickness = 1.0 * density;
+
+    // A hairline centred at `(c, c)`, rotated to run bottom-left → top-right.
+    let line = |center: f32, length: f32| {
+        View::new()
+            .style(
+                Style::new()
+                    .position(Position::Absolute)
+                    .left(center - length / 2.0)
+                    .top(center - thickness / 2.0)
+                    .size(length, thickness)
+                    .background(color)
+                    .rotate_degrees(-45.0)
+                    .pointer_events(false),
+            )
+            .a11y_hidden(true)
+    };
+
+    View::new()
+        .key(format!("{}-grip", key))
+        .style(
+            Style::new()
+                .position(Position::Absolute)
+                .right(0.0)
+                .bottom(0.0)
+                .size(size, size)
+                .cursor(CursorStyle::NsResize),
+        )
+        .children(vec![
+            line(size * 0.5, size * 0.8),
+            line(size * 0.72, size * 0.4),
+        ])
+        .a11y_hidden(true)
+        .on_pointer_down(|_: &PointerEvent| EventResult::ConsumeAndCapture)
+        // Re-centres the grip under the pointer each move. The height signal
+        // rebuilds the view between events, so the offset from centre is the
+        // pointer's travel since the last layout.
+        .on_pointer_move(move |e: &PointerEvent| {
+            if e.buttons_down & 1 != 0 {
+                let travel = e.local_y - e.view_height / 2.0;
+                height.update(|h| {
+                    *h = Some((h.unwrap_or(natural_height) + travel).max(min_height));
+                });
+            }
+            EventResult::Consume
+        })
+        .on_pointer_up(|_: &PointerEvent| EventResult::Release)
+}
+
+// =============================================================================
 // TextArea builder
 // =============================================================================
 
@@ -168,6 +254,7 @@ pub struct TextArea {
     focused: bool,
     rows: usize,
     max_rows: Option<usize>,
+    user_height: Option<Signal<Option<f32>>>,
     on_change: Option<Box<dyn Fn(&str) + 'static>>,
     theme_data: Option<TextAreaThemeData>,
     key: String,
@@ -182,6 +269,7 @@ impl TextArea {
             focused: false,
             rows: 4,
             max_rows: None,
+            user_height: None,
             on_change: None,
             theme_data: None,
             key: generate_widget_key("text-area"),
@@ -213,6 +301,11 @@ impl TextArea {
     }
 
     /// Sets the visible number of rows (default: 4).
+    ///
+    /// This is the resting height. With [`.max_rows()`](Self::max_rows) the
+    /// area grows past it as content arrives; with
+    /// [`.resizable()`](Self::resizable) the user can drag it taller or
+    /// shorter.
     pub fn rows(mut self, rows: usize) -> Self {
         self.rows = rows.max(1);
         self
@@ -224,6 +317,22 @@ impl TextArea {
     /// If set, the area grows with content up to `max_rows`, then scrolls.
     pub fn max_rows(mut self, max: usize) -> Self {
         self.max_rows = Some(max.max(1));
+        self
+    }
+
+    /// Lets the user drag a grip in the bottom-right corner to set the height.
+    ///
+    /// `height` holds the chosen height in logical pixels and persists it
+    /// across rebuilds. `None` means the area follows `rows`/`max_rows`; once
+    /// the user drags, the chosen height takes over until the signal is set
+    /// back to `None`. The area cannot be dragged shorter than one row.
+    ///
+    /// ```ignore
+    /// let notes_height = Signal::new(None);
+    /// text_area(&notes).key("notes").rows(4).resizable(&notes_height)
+    /// ```
+    pub fn resizable(mut self, height: &Signal<Option<f32>>) -> Self {
+        self.user_height = Some(height.clone());
         self
     }
 
@@ -256,6 +365,7 @@ impl TextArea {
         let placeholder = self.placeholder;
         let rows = self.rows;
         let max_rows = self.max_rows;
+        let user_height = self.user_height;
 
         // Track focus and edit revision so all state changes trigger rebuilds.
         let focused = self.focused || state.focused_signal().get();
@@ -280,19 +390,23 @@ impl TextArea {
         let pad_v = td.padding_v * density;
         let pad_h = td.padding_h * density;
 
-        // Compute height: fixed rows, or auto-grow up to max_rows
+        // Height: the user's dragged height wins; otherwise fixed rows, or
+        // auto-grow up to max_rows.
         let content_lines = display_text.matches('\n').count() + 1;
-        let visible_rows = if let Some(max) = max_rows {
+        let natural_rows = if let Some(max) = max_rows {
             content_lines.max(rows).min(max)
         } else {
             rows
         };
-        let container_height = (visible_rows as f32 * line_h) + (pad_v * 2.0);
+        let natural_height = rows_height(natural_rows, line_h, pad_v);
+        let min_height = rows_height(1, line_h, pad_v);
+        let dragged_height = user_height.as_ref().and_then(|h| h.get());
+        let container_height = dragged_height.map_or(natural_height, |h| h.max(min_height));
 
         // Scroll offset: ensure cursor line is visible
         let (cursor_line, _cursor_col) =
             cursor_line_col(&display_text, cursor_pos.min(display_text.len()));
-        let viewport_lines = visible_rows;
+        let viewport_lines = rows_that_fit(container_height, line_h, pad_v);
         // Simple scroll: track which line offset shows at top
         // We compute scroll_top_line so cursor_line is in view
         let scroll_top_line = {
@@ -338,6 +452,7 @@ impl TextArea {
             .width_percent(100.0)
             .height(container_height)
             .padding_edges(pad_v, pad_h, pad_v, pad_h)
+            .position(Position::Relative)
             .column()
             .align(AlignItems::Stretch)
             .justify(JustifyContent::Start)
@@ -371,7 +486,7 @@ impl TextArea {
         // Scroll offset in pixels: translate the text view up so the cursor line is visible
         let scroll_offset_y = scroll_top_line as f32 * line_h;
 
-        let children = if show_placeholder && !focused {
+        let mut children = if show_placeholder && !focused {
             let ph_color = if disabled {
                 td.placeholder_color
                     .with_alpha(td.placeholder_color.a * 0.5)
@@ -464,6 +579,17 @@ impl TextArea {
                     ),
             ]
         };
+
+        if let Some(height) = user_height.filter(|_| !disabled) {
+            children.push(resize_grip(
+                &key,
+                height,
+                natural_height,
+                min_height,
+                density,
+                td.grip_color,
+            ));
+        }
 
         // --- Focus indicator ---
         let mut final_style = container_style;
@@ -1008,6 +1134,37 @@ mod tests {
         let state = TextFieldState::new("");
         let ta = text_area(&state).max_rows(20);
         assert_eq!(ta.max_rows, Some(20));
+    }
+
+    #[test]
+    fn resizable_binds_height_signal() {
+        let state = TextFieldState::new("");
+        let height = Signal::new(Some(160.0));
+        let ta = text_area(&state).resizable(&height);
+        assert_eq!(ta.user_height.as_ref().map(|h| h.get()), Some(Some(160.0)));
+    }
+
+    #[test]
+    fn resizable_builds_with_and_without_dragged_height() {
+        let state = TextFieldState::new("a\nb\nc");
+        for initial in [None, Some(200.0), Some(1.0)] {
+            let height = Signal::new(initial);
+            let _ = text_area(&state).key("t").resizable(&height).build().id();
+        }
+    }
+
+    #[test]
+    fn rows_that_fit_floors_partial_rows_and_keeps_one() {
+        assert_eq!(rows_that_fit(rows_height(3, 20.0, 8.0), 20.0, 8.0), 3);
+        assert_eq!(
+            rows_that_fit(rows_height(3, 20.0, 8.0) + 19.0, 20.0, 8.0),
+            3
+        );
+        assert_eq!(
+            rows_that_fit(rows_height(3, 20.0, 8.0) + 20.0, 20.0, 8.0),
+            4
+        );
+        assert_eq!(rows_that_fit(0.0, 20.0, 8.0), 1);
     }
 
     #[test]
