@@ -1150,7 +1150,7 @@ impl RunnerState {
                 #[cfg(not(target_arch = "wasm32"))]
                 main_thread_sender: main_thread_sender.clone(),
             };
-            let view = (build_fn.borrow_mut())(&cx);
+            let view = seed_root_text_color((build_fn.borrow_mut())(&cx));
             // Root-fill default: an app root fills the window unless it sizes
             // itself. Which axes need help differs by mode — the scrollable
             // wrapper stretches width and must leave height content-driven,
@@ -2316,6 +2316,19 @@ fn fill_auto_root_axes(view: View) -> View {
     })
 }
 
+/// Gives the app root the theme's text colour unless it sets its own, so a
+/// bare `View::new().text(..)` anywhere in the app inherits a themed colour
+/// instead of the engine's black fallback.
+fn seed_root_text_color(view: View) -> View {
+    let text = ThemeContext::current_theme().colors().text;
+    view.with_style(|mut s| {
+        if s.text_color.is_none() {
+            s.text_color = Some(text);
+        }
+        s
+    })
+}
+
 /// Prepares the app root for the scrollable wrapper.
 ///
 /// Inside the column-direction wrapper an `Auto` width already stretches to
@@ -2406,6 +2419,57 @@ mod root_fill_tests {
         let bounds = bounds_of(&tree, "root");
         assert_eq!(bounds.width, 800.0, "auto width fills the window");
         assert_eq!(bounds.height, 600.0, "auto height fills the window");
+    }
+
+    /// A raw text view with no colour of its own inherits the theme's text
+    /// colour through the seeded root rather than the engine's black fallback.
+    #[test]
+    fn raw_text_under_the_root_inherits_the_theme_colour() {
+        ThemeContext::ensure_current();
+        let expected = ThemeContext::current_theme().colors().text;
+        let caption = View::new().text("hello");
+        let caption_id = caption.id();
+        let root =
+            fill_auto_root_axes(seed_root_text_color(View::new().key("root").child(caption)));
+
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(800.0, 600.0).expect("layout");
+        let text = tree.generate_positioned_text(None);
+        let caption = text
+            .iter()
+            .find(|t| t.view_id == caption_id)
+            .expect("caption is positioned");
+        assert_eq!(
+            caption.color,
+            [expected.r, expected.g, expected.b, expected.a],
+            "raw text takes the theme text colour"
+        );
+    }
+
+    /// A root that sets its own text colour keeps it.
+    #[test]
+    fn root_text_colour_is_left_alone() {
+        ThemeContext::ensure_current();
+        let caption = View::new().text("hello");
+        let caption_id = caption.id();
+        let root = seed_root_text_color(
+            View::new()
+                .style(Style::new().text_color(lumina::Color::RED))
+                .child(caption),
+        );
+
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(800.0, 600.0).expect("layout");
+        let text = tree.generate_positioned_text(None);
+        let caption = text
+            .iter()
+            .find(|t| t.view_id == caption_id)
+            .expect("caption is positioned");
+        assert_eq!(
+            caption.color,
+            [1.0, 0.0, 0.0, 1.0],
+            "the root's own colour wins"
+        );
     }
 
     #[test]
