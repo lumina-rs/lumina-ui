@@ -3,6 +3,7 @@
 //! Each scene creates a View that can be rendered and compared against
 //! a golden reference image.
 
+use super::ViewportGuard;
 use lumina::{Color, DragData, Key, Modifier, Shortcut, Signal, Style, View};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{StyledText, Theme, ThemeContext};
@@ -398,17 +399,13 @@ fn sidebar_main() -> View {
         })
 }
 
-/// Builds a sidebar scene at a fixed viewport width, then restores the ambient
-/// viewport so the size class this scene forces doesn't leak into sibling
-/// goldens sharing the test thread. The class is read during `build`, so the
-/// returned tree is already frozen by the time the viewport resets.
+/// Builds a sidebar scene at a fixed viewport width; the guard restores the
+/// ambient viewport once the tree is built.
 fn sidebar_scene(width: f32, height: f32, open: bool) -> View {
-    lumina_ui::viewport().set(lumina_ui::Viewport { width, height });
-    let view = lumina_ui::sidebar_layout(sidebar_nav, sidebar_main())
+    let _viewport = ViewportGuard::set(width, height);
+    lumina_ui::sidebar_layout(sidebar_nav, sidebar_main())
         .initial_open(open)
-        .build();
-    lumina_ui::viewport().set(lumina_ui::Viewport::FALLBACK);
-    view
+        .build()
 }
 
 /// SidebarLayout docked at Regular: a fixed-width sidebar left of the main
@@ -430,22 +427,19 @@ pub fn layout_sidebar_compact() -> View {
     sidebar_scene(420.0, 640.0, false)
 }
 
-/// Builds a list-detail scene at a fixed viewport width and selection, then
-/// restores the ambient viewport (same thread-local hygiene as
-/// [`sidebar_scene`]).
+/// Builds a list-detail scene at a fixed viewport width and selection; the
+/// guard restores the ambient viewport once the tree is built.
 fn list_detail_scene(width: f32, height: f32, selected: Option<u64>) -> View {
-    lumina_ui::viewport().set(lumina_ui::Viewport { width, height });
+    let _viewport = ViewportGuard::set(width, height);
     let selection = Signal::new(selected);
     let placeholder = View::new().with_style(|s| {
         s.width_percent(100.0)
             .height_percent(100.0)
             .background(Color::srgb(0.10, 0.10, 0.12))
     });
-    let view = lumina_ui::list_detail(&selection, sidebar_nav(), |_| sidebar_main())
+    lumina_ui::list_detail(&selection, sidebar_nav(), |_| sidebar_main())
         .placeholder(placeholder)
-        .build();
-    lumina_ui::viewport().set(lumina_ui::Viewport::FALLBACK);
-    view
+        .build()
 }
 
 /// ListDetail wide (Regular): the list pane beside the selected item's detail.
