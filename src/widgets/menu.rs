@@ -7,16 +7,17 @@
 //! # Example
 //!
 //! ```ignore
+//! use lumina::{Key, Modifier, Shortcut};
 //! use lumina_ui::widgets::{menu, menu_item, menu_separator, menu_section};
 //!
 //! let view = menu(vec![
-//!     menu_item("Cut").shortcut("⌘X").into(),
-//!     menu_item("Copy").shortcut("⌘C").into(),
-//!     menu_item("Paste").shortcut("⌘V").into(),
+//!     menu_item("Cut").shortcut(Shortcut::cut()).into(),
+//!     menu_item("Copy").shortcut(Shortcut::copy()).into(),
+//!     menu_item("Paste").shortcut(Shortcut::paste()).into(),
 //!     menu_separator(),
 //!     menu_section("Format"),
-//!     menu_item("Bold").shortcut("⌘B").checked(true).into(),
-//!     menu_item("Italic").shortcut("⌘I").into(),
+//!     menu_item("Bold").shortcut(Shortcut::new(Modifier::Primary, Key::B)).checked(true).into(),
+//!     menu_item("Italic").shortcut(Shortcut::new(Modifier::Primary, Key::I)).into(),
 //! ])
 //! .build();
 //! ```
@@ -25,8 +26,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, PointerEvent, Signal,
-    Style, StyleOverride, TimerHandle, Transition, View,
+    AlignItems, Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, PointerEvent, Shortcut,
+    Signal, Style, StyleOverride, TimerHandle, Transition, View,
 };
 
 use lumina::Role;
@@ -546,7 +547,7 @@ pub enum MenuEntry {
 #[derive(Clone)]
 pub struct MenuItem {
     pub(crate) label: String,
-    pub(crate) shortcut: Option<String>,
+    pub(crate) shortcut: Option<Shortcut>,
     pub(crate) checked: Option<bool>,
     pub(crate) disabled: bool,
     pub(crate) submenu: Option<Vec<MenuEntry>>,
@@ -579,9 +580,13 @@ pub(crate) struct SubmenuState {
 }
 
 impl MenuItem {
-    /// Sets the right-aligned accelerator/shortcut text (e.g., "⌘V").
-    pub fn shortcut(mut self, shortcut: impl Into<String>) -> Self {
-        self.shortcut = Some(shortcut.into());
+    /// Sets the accelerator shown right-aligned in the item.
+    ///
+    /// The label is rendered with the platform's conventions (`⌘V` on macOS,
+    /// `Ctrl+V` elsewhere), so pass the same `Shortcut` the action is
+    /// registered under rather than a pre-formatted string.
+    pub fn shortcut(mut self, shortcut: Shortcut) -> Self {
+        self.shortcut = Some(shortcut);
         self
     }
 
@@ -1211,7 +1216,7 @@ fn build_menu_item(
         };
         children.push(
             View::new()
-                .text(shortcut)
+                .text(shortcut.display())
                 .typography(tc.font.with_size(tc.font.size - 1.0))
                 .font_family(&tc.font_family)
                 .text_color(shortcut_color)
@@ -1562,13 +1567,14 @@ fn build_section_header(label: &str, tc: &MenuThemeColors) -> View {
 /// # Example
 ///
 /// ```ignore
+/// use lumina::Shortcut;
 /// use lumina_ui::widgets::{menu, menu_item, menu_separator};
 ///
 /// let view = menu(vec![
-///     menu_item("Cut").shortcut("⌘X").into(),
-///     menu_item("Copy").shortcut("⌘C").into(),
+///     menu_item("Cut").shortcut(Shortcut::cut()).into(),
+///     menu_item("Copy").shortcut(Shortcut::copy()).into(),
 ///     menu_separator(),
-///     menu_item("Paste").shortcut("⌘V").into(),
+///     menu_item("Paste").shortcut(Shortcut::paste()).into(),
 /// ])
 /// .build();
 /// ```
@@ -1583,10 +1589,11 @@ pub fn menu(items: Vec<MenuEntry>) -> Menu {
 /// # Example
 ///
 /// ```ignore
+/// use lumina::{Key, Modifier, Shortcut};
 /// use lumina_ui::widgets::menu_item;
 ///
 /// let item = menu_item("Bold")
-///     .shortcut("⌘B")
+///     .shortcut(Shortcut::new(Modifier::Primary, Key::B))
 ///     .checked(true);
 /// ```
 pub fn menu_item(label: impl Into<String>) -> MenuItem {
@@ -1635,13 +1642,14 @@ pub struct MenuBarItem {
 /// # Example
 ///
 /// ```ignore
+/// use lumina::Shortcut;
 /// use lumina_ui::widgets::{menu_bar_item, menu_item, menu_separator};
 ///
 /// let file_menu = menu_bar_item("File", vec![
-///     menu_item("New").shortcut("⌘N").into(),
-///     menu_item("Open").shortcut("⌘O").into(),
+///     menu_item("New").shortcut(Shortcut::new_file()).into(),
+///     menu_item("Open").shortcut(Shortcut::open()).into(),
 ///     menu_separator(),
-///     menu_item("Save").shortcut("⌘S").into(),
+///     menu_item("Save").shortcut(Shortcut::save()).into(),
 /// ]);
 /// ```
 pub fn menu_bar_item(label: impl Into<String>, entries: Vec<MenuEntry>) -> MenuBarItem {
@@ -1747,18 +1755,19 @@ pub enum MenuBarDirection {
 /// # Example
 ///
 /// ```ignore
+/// use lumina::Shortcut;
 /// use lumina_ui::widgets::{menu_bar, menu_bar_item, menu_item, menu_separator};
 ///
 /// let bar = menu_bar(vec![
 ///     menu_bar_item("File", vec![
-///         menu_item("New").shortcut("⌘N").into(),
-///         menu_item("Open").shortcut("⌘O").into(),
+///         menu_item("New").shortcut(Shortcut::new_file()).into(),
+///         menu_item("Open").shortcut(Shortcut::open()).into(),
 ///         menu_separator(),
-///         menu_item("Save").shortcut("⌘S").into(),
+///         menu_item("Save").shortcut(Shortcut::save()).into(),
 ///     ]),
 ///     menu_bar_item("Edit", vec![
-///         menu_item("Undo").shortcut("⌘Z").into(),
-///         menu_item("Redo").shortcut("⇧⌘Z").into(),
+///         menu_item("Undo").shortcut(Shortcut::undo()).into(),
+///         menu_item("Redo").shortcut(Shortcut::redo()).into(),
 ///     ]),
 /// ])
 /// .build();
@@ -2117,15 +2126,16 @@ impl From<MenuBar> for View {
 /// # Example
 ///
 /// ```ignore
+/// use lumina::Shortcut;
 /// use lumina_ui::widgets::{menu_bar, menu_bar_item, menu_item, menu_separator};
 ///
 /// let bar = menu_bar(vec![
 ///     menu_bar_item("File", vec![
-///         menu_item("New").shortcut("⌘N").into(),
-///         menu_item("Save").shortcut("⌘S").into(),
+///         menu_item("New").shortcut(Shortcut::new_file()).into(),
+///         menu_item("Save").shortcut(Shortcut::save()).into(),
 ///     ]),
 ///     menu_bar_item("Edit", vec![
-///         menu_item("Undo").shortcut("⌘Z").into(),
+///         menu_item("Undo").shortcut(Shortcut::undo()).into(),
 ///     ]),
 /// ])
 /// .build();
@@ -2153,11 +2163,11 @@ pub fn menu_bar(items: Vec<MenuBarItem>) -> MenuBar {
 /// let view = ContextMenu::new()
 ///     .trigger(View::new().text("Right-click me"))
 ///     .items(vec![
-///         menu_item("Cut").shortcut("⌘X").into(),
-///         menu_item("Copy").shortcut("⌘C").into(),
-///         menu_item("Paste").shortcut("⌘V").into(),
+///         menu_item("Cut").shortcut(Shortcut::cut()).into(),
+///         menu_item("Copy").shortcut(Shortcut::copy()).into(),
+///         menu_item("Paste").shortcut(Shortcut::paste()).into(),
 ///         menu_separator(),
-///         menu_item("Select All").shortcut("⌘A").into(),
+///         menu_item("Select All").shortcut(Shortcut::select_all()).into(),
 ///     ])
 ///     .theme(&my_theme)
 ///     .build();
@@ -2420,6 +2430,7 @@ impl From<ContextMenu> for View {
 mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
+    use lumina::Modifier;
 
     #[test]
     fn menu_creates_view() {
@@ -2435,9 +2446,9 @@ mod tests {
     #[test]
     fn menu_with_shortcuts() {
         let view = menu(vec![
-            menu_item("Cut").shortcut("⌘X").into(),
-            menu_item("Copy").shortcut("⌘C").into(),
-            menu_item("Paste").shortcut("⌘V").into(),
+            menu_item("Cut").shortcut(Shortcut::cut()).into(),
+            menu_item("Copy").shortcut(Shortcut::copy()).into(),
+            menu_item("Paste").shortcut(Shortcut::paste()).into(),
         ])
         .build();
         let _ = view.id();
@@ -2559,11 +2570,11 @@ mod tests {
     #[test]
     fn menu_item_builder_chain() {
         let item = menu_item("Format")
-            .shortcut("⌘F")
+            .shortcut(Shortcut::find())
             .checked(true)
             .disabled(false);
         assert_eq!(item.label, "Format");
-        assert_eq!(item.shortcut.as_deref(), Some("⌘F"));
+        assert_eq!(item.shortcut, Some(Shortcut::find()));
         assert_eq!(item.checked, Some(true));
         assert!(!item.disabled);
     }
@@ -2584,13 +2595,16 @@ mod tests {
     fn menu_mixed_all_features() {
         let view = menu(vec![
             menu_section("File"),
-            menu_item("New").shortcut("⌘N").into(),
-            menu_item("Open").shortcut("⌘O").into(),
+            menu_item("New").shortcut(Shortcut::new_file()).into(),
+            menu_item("Open").shortcut(Shortcut::open()).into(),
             menu_separator(),
             menu_section("Edit"),
-            menu_item("Cut").shortcut("⌘X").into(),
-            menu_item("Copy").shortcut("⌘C").into(),
-            menu_item("Paste").shortcut("⌘V").disabled(true).into(),
+            menu_item("Cut").shortcut(Shortcut::cut()).into(),
+            menu_item("Copy").shortcut(Shortcut::copy()).into(),
+            menu_item("Paste")
+                .shortcut(Shortcut::paste())
+                .disabled(true)
+                .into(),
             menu_separator(),
             menu_item("Auto-Save").checked(true).into(),
             menu_item("Line Numbers").checked(false).into(),
@@ -2768,23 +2782,31 @@ mod tests {
             menu_bar_item(
                 "File",
                 vec![
-                    menu_item("New").shortcut("⌘N").into(),
-                    menu_item("Open").shortcut("⌘O").into(),
+                    menu_item("New").shortcut(Shortcut::new_file()).into(),
+                    menu_item("Open").shortcut(Shortcut::open()).into(),
                     menu_separator(),
-                    menu_item("Save").shortcut("⌘S").into(),
-                    menu_item("Save As...").shortcut("⇧⌘S").into(),
+                    menu_item("Save").shortcut(Shortcut::save()).into(),
+                    menu_item("Save As...")
+                        .shortcut(Shortcut::with_modifiers(
+                            [Modifier::Primary, Modifier::Shift],
+                            Key::S,
+                        ))
+                        .into(),
                 ],
             ),
             menu_bar_item(
                 "Edit",
                 vec![
-                    menu_item("Undo").shortcut("⌘Z").into(),
-                    menu_item("Redo").shortcut("⇧⌘Z").disabled(true).into(),
+                    menu_item("Undo").shortcut(Shortcut::undo()).into(),
+                    menu_item("Redo")
+                        .shortcut(Shortcut::redo())
+                        .disabled(true)
+                        .into(),
                     menu_separator(),
                     menu_section("Clipboard"),
-                    menu_item("Cut").shortcut("⌘X").into(),
-                    menu_item("Copy").shortcut("⌘C").into(),
-                    menu_item("Paste").shortcut("⌘V").into(),
+                    menu_item("Cut").shortcut(Shortcut::cut()).into(),
+                    menu_item("Copy").shortcut(Shortcut::copy()).into(),
+                    menu_item("Paste").shortcut(Shortcut::paste()).into(),
                 ],
             ),
             menu_bar_item(

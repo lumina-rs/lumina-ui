@@ -3,7 +3,7 @@
 //! Each scene creates a View that can be rendered and compared against
 //! a golden reference image.
 
-use lumina::{Color, DragData, Signal, Style, View};
+use lumina::{Color, DragData, Key, Modifier, Shortcut, Signal, Style, View};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{StyledText, Theme, ThemeContext};
 use lumina_ui::widgets::{
@@ -896,9 +896,9 @@ pub fn color_picker_alpha_dark() -> View {
 /// Basic menu with items and shortcuts.
 pub fn menu_basic() -> View {
     menu(vec![
-        menu_item("Cut").shortcut("⌘X").into(),
-        menu_item("Copy").shortcut("⌘C").into(),
-        menu_item("Paste").shortcut("⌘V").into(),
+        menu_item("Cut").shortcut(Shortcut::cut()).into(),
+        menu_item("Copy").shortcut(Shortcut::copy()).into(),
+        menu_item("Paste").shortcut(Shortcut::paste()).into(),
     ])
     .build()
 }
@@ -907,12 +907,21 @@ pub fn menu_basic() -> View {
 pub fn menu_full() -> View {
     menu(vec![
         menu_section("Edit"),
-        menu_item("Undo").shortcut("⌘Z").into(),
-        menu_item("Redo").shortcut("⇧⌘Z").disabled(true).into(),
+        menu_item("Undo").shortcut(Shortcut::undo()).into(),
+        menu_item("Redo")
+            .shortcut(Shortcut::redo())
+            .disabled(true)
+            .into(),
         menu_separator(),
         menu_section("Format"),
-        menu_item("Bold").shortcut("⌘B").checked(true).into(),
-        menu_item("Italic").shortcut("⌘I").checked(false).into(),
+        menu_item("Bold")
+            .shortcut(Shortcut::new(Modifier::Primary, Key::B))
+            .checked(true)
+            .into(),
+        menu_item("Italic")
+            .shortcut(Shortcut::new(Modifier::Primary, Key::I))
+            .checked(false)
+            .into(),
     ])
     .build()
 }
@@ -920,7 +929,7 @@ pub fn menu_full() -> View {
 /// Menu with submenu items showing chevron indicators.
 pub fn menu_with_submenus() -> View {
     menu(vec![
-        menu_item("New").shortcut("⌘N").into(),
+        menu_item("New").shortcut(Shortcut::new_file()).into(),
         menu_item("Open Recent")
             .submenu(vec![
                 menu_item("File 1.rs").into(),
@@ -931,7 +940,7 @@ pub fn menu_with_submenus() -> View {
         menu_item("Format")
             .submenu(vec![menu_item("Bold").into(), menu_item("Italic").into()])
             .into(),
-        menu_item("Save").shortcut("⌘S").into(),
+        menu_item("Save").shortcut(Shortcut::save()).into(),
     ])
     .build()
 }
@@ -942,11 +951,16 @@ pub fn menu_dark() -> View {
         .style(Style::new().background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
         .child(center_in_frame(
             menu(vec![
-                menu_item("New File").shortcut("⌘N").into(),
-                menu_item("Open...").shortcut("⌘O").into(),
+                menu_item("New File").shortcut(Shortcut::new_file()).into(),
+                menu_item("Open...").shortcut(Shortcut::open()).into(),
                 menu_separator(),
-                menu_item("Save").shortcut("⌘S").into(),
-                menu_item("Save As...").shortcut("⇧⌘S").into(),
+                menu_item("Save").shortcut(Shortcut::save()).into(),
+                menu_item("Save As...")
+                    .shortcut(Shortcut::with_modifiers(
+                        [Modifier::Primary, Modifier::Shift],
+                        Key::S,
+                    ))
+                    .into(),
             ])
             .selected(Some(2))
             .dark()
@@ -972,11 +986,16 @@ pub fn menu_aqua() -> View {
         )
         .child(center_in_frame(
             menu(vec![
-                menu_item("New File").shortcut("⌘N").into(),
-                menu_item("Open...").shortcut("⌘O").into(),
+                menu_item("New File").shortcut(Shortcut::new_file()).into(),
+                menu_item("Open...").shortcut(Shortcut::open()).into(),
                 menu_separator(),
-                menu_item("Save").shortcut("⌘S").into(),
-                menu_item("Save As...").shortcut("⇧⌘S").into(),
+                menu_item("Save").shortcut(Shortcut::save()).into(),
+                menu_item("Save As...")
+                    .shortcut(Shortcut::with_modifiers(
+                        [Modifier::Primary, Modifier::Shift],
+                        Key::S,
+                    ))
+                    .into(),
             ])
             .selected(Some(3))
             .theme(&aqua)
@@ -994,17 +1013,17 @@ pub fn menu_bar_basic() -> View {
         menu_bar_item(
             "File",
             vec![
-                menu_item("New").shortcut("⌘N").into(),
-                menu_item("Open").shortcut("⌘O").into(),
+                menu_item("New").shortcut(Shortcut::new_file()).into(),
+                menu_item("Open").shortcut(Shortcut::open()).into(),
                 menu_separator(),
-                menu_item("Save").shortcut("⌘S").into(),
+                menu_item("Save").shortcut(Shortcut::save()).into(),
             ],
         ),
         menu_bar_item(
             "Edit",
             vec![
-                menu_item("Undo").shortcut("⌘Z").into(),
-                menu_item("Redo").shortcut("⇧⌘Z").into(),
+                menu_item("Undo").shortcut(Shortcut::undo()).into(),
+                menu_item("Redo").shortcut(Shortcut::redo()).into(),
             ],
         ),
         menu_bar_item(
@@ -1028,11 +1047,14 @@ pub fn menu_bar_dark() -> View {
                 menu_bar_item(
                     "File",
                     vec![
-                        menu_item("New").shortcut("⌘N").into(),
-                        menu_item("Open").shortcut("⌘O").into(),
+                        menu_item("New").shortcut(Shortcut::new_file()).into(),
+                        menu_item("Open").shortcut(Shortcut::open()).into(),
                     ],
                 ),
-                menu_bar_item("Edit", vec![menu_item("Undo").shortcut("⌘Z").into()]),
+                menu_bar_item(
+                    "Edit",
+                    vec![menu_item("Undo").shortcut(Shortcut::undo()).into()],
+                ),
                 menu_bar_item("Help", vec![menu_item("About").into()]),
             ])
             .dark()
@@ -1051,7 +1073,7 @@ pub fn menu_bar_vertical_icons() -> View {
             menu_bar_item(
                 "Explorer",
                 vec![
-                    menu_item("Open File").shortcut("⌘O").into(),
+                    menu_item("Open File").shortcut(Shortcut::open()).into(),
                     menu_item("Open Folder").into(),
                     menu_separator(),
                     menu_item("Recent Files").into(),
@@ -1061,8 +1083,18 @@ pub fn menu_bar_vertical_icons() -> View {
             menu_bar_item(
                 "Search",
                 vec![
-                    menu_item("Find in Files").shortcut("⇧⌘F").into(),
-                    menu_item("Replace in Files").shortcut("⇧⌘H").into(),
+                    menu_item("Find in Files")
+                        .shortcut(Shortcut::with_modifiers(
+                            [Modifier::Primary, Modifier::Shift],
+                            Key::F,
+                        ))
+                        .into(),
+                    menu_item("Replace in Files")
+                        .shortcut(Shortcut::with_modifiers(
+                            [Modifier::Primary, Modifier::Shift],
+                            Key::H,
+                        ))
+                        .into(),
                 ],
             )
             .icon(icons.search),
@@ -2626,8 +2658,8 @@ pub fn hc_menu() -> View {
     ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
     center_in_frame(
         menu(vec![
-            menu_item("New File").shortcut("⌘N").into(),
-            menu_item("Open...").shortcut("⌘O").into(),
+            menu_item("New File").shortcut(Shortcut::new_file()).into(),
+            menu_item("Open...").shortcut(Shortcut::open()).into(),
             menu_separator(),
             menu_section("Recent"),
             menu_item("Document.txt").into(),

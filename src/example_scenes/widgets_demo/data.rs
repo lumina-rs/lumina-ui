@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use lumina::{AlignItems, Color, Overflow, Style, View};
+use lumina::{AlignItems, Color, Modifier, Overflow, Style, View};
 
 use super::chrome::{actions, cell, colors, note, radii, spacing, specimen, specimens};
 use super::{WidgetsDemoState, sample_tree};
@@ -331,8 +331,9 @@ fn table_specimen(state: &WidgetsDemoState) -> View {
     let count = state.table_selection.get().selected.len();
     let hint = if count > 0 {
         format!(
-            "{count} row{} selected — Shift-click extends, ⌘-click toggles.",
-            if count == 1 { "" } else { "s" }
+            "{count} row{} selected — Shift-click extends, {}-click toggles.",
+            if count == 1 { "" } else { "s" },
+            Modifier::Primary.display()
         )
     } else {
         "Click a row to select. Sortable headers sort; drag a header edge to resize.".to_string()

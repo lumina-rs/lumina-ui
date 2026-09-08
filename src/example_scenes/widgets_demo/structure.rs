@@ -1,7 +1,7 @@
 //! The Navigation and Surfaces sections — moving between places, and the
 //! structures content sits in.
 
-use lumina::{Overflow, Style, View};
+use lumina::{Key, Modifier, Overflow, Shortcut, Style, View};
 
 use super::WidgetsDemoState;
 use super::chrome::{actions, cell, colors, note, radii, spacing, specimen, specimens, tile};
@@ -88,8 +88,8 @@ fn menu_bar_specimen() -> View {
         menu_bar_item(
             "File",
             vec![
-                menu_item("New").shortcut("⌘N").into(),
-                menu_item("Open…").shortcut("⌘O").into(),
+                menu_item("New").shortcut(Shortcut::new_file()).into(),
+                menu_item("Open…").shortcut(Shortcut::open()).into(),
                 menu_item("Open Recent")
                     .submenu(vec![
                         menu_item("project.rs").into(),
@@ -98,19 +98,27 @@ fn menu_bar_specimen() -> View {
                     ])
                     .into(),
                 menu_separator(),
-                menu_item("Save").shortcut("⌘S").into(),
-                menu_item("Save As…").shortcut("⇧⌘S").into(),
+                menu_item("Save").shortcut(Shortcut::save()).into(),
+                menu_item("Save As…")
+                    .shortcut(Shortcut::with_modifiers(
+                        [Modifier::Primary, Modifier::Shift],
+                        Key::S,
+                    ))
+                    .into(),
             ],
         ),
         menu_bar_item(
             "Edit",
             vec![
-                menu_item("Undo").shortcut("⌘Z").into(),
-                menu_item("Redo").shortcut("⇧⌘Z").disabled(true).into(),
+                menu_item("Undo").shortcut(Shortcut::undo()).into(),
+                menu_item("Redo")
+                    .shortcut(Shortcut::redo())
+                    .disabled(true)
+                    .into(),
                 menu_separator(),
-                menu_item("Cut").shortcut("⌘X").into(),
-                menu_item("Copy").shortcut("⌘C").into(),
-                menu_item("Paste").shortcut("⌘V").into(),
+                menu_item("Cut").shortcut(Shortcut::cut()).into(),
+                menu_item("Copy").shortcut(Shortcut::copy()).into(),
+                menu_item("Paste").shortcut(Shortcut::paste()).into(),
             ],
         ),
         menu_bar_item(
@@ -120,8 +128,12 @@ fn menu_bar_specimen() -> View {
                 menu_item("Toolbar").checked(true).into(),
                 menu_item("Status Bar").checked(false).into(),
                 menu_separator(),
-                menu_item("Zoom In").shortcut("⌘+").into(),
-                menu_item("Zoom Out").shortcut("⌘-").into(),
+                menu_item("Zoom In")
+                    .shortcut(Shortcut::new(Modifier::Primary, Key::Plus))
+                    .into(),
+                menu_item("Zoom Out")
+                    .shortcut(Shortcut::new(Modifier::Primary, Key::Minus))
+                    .into(),
             ],
         ),
         menu_bar_item(
@@ -150,13 +162,25 @@ fn menus_specimen() -> View {
 
     let standalone = menu(vec![
         menu_section("Edit"),
-        menu_item("Undo").shortcut("⌘Z").into(),
-        menu_item("Redo").shortcut("⇧⌘Z").disabled(true).into(),
+        menu_item("Undo").shortcut(Shortcut::undo()).into(),
+        menu_item("Redo")
+            .shortcut(Shortcut::redo())
+            .disabled(true)
+            .into(),
         menu_separator(),
         menu_section("Format"),
-        menu_item("Bold").shortcut("⌘B").checked(true).into(),
-        menu_item("Italic").shortcut("⌘I").checked(false).into(),
-        menu_item("Underline").shortcut("⌘U").checked(false).into(),
+        menu_item("Bold")
+            .shortcut(Shortcut::new(Modifier::Primary, Key::B))
+            .checked(true)
+            .into(),
+        menu_item("Italic")
+            .shortcut(Shortcut::new(Modifier::Primary, Key::I))
+            .checked(false)
+            .into(),
+        menu_item("Underline")
+            .shortcut(Shortcut::new(Modifier::Primary, Key::U))
+            .checked(false)
+            .into(),
     ])
     .selected(Some(3))
     .build();
@@ -180,15 +204,21 @@ fn menus_specimen() -> View {
                 ),
         )
         .items(vec![
-            menu_item("Cut").shortcut("⌘X").into(),
-            menu_item("Copy").shortcut("⌘C").into(),
-            menu_item("Paste").shortcut("⌘V").into(),
+            menu_item("Cut").shortcut(Shortcut::cut()).into(),
+            menu_item("Copy").shortcut(Shortcut::copy()).into(),
+            menu_item("Paste").shortcut(Shortcut::paste()).into(),
             menu_separator(),
-            menu_item("Select All").shortcut("⌘A").into(),
+            menu_item("Select All")
+                .shortcut(Shortcut::select_all())
+                .into(),
             menu_separator(),
             menu_section("Format"),
-            menu_item("Bold").shortcut("⌘B").into(),
-            menu_item("Italic").shortcut("⌘I").into(),
+            menu_item("Bold")
+                .shortcut(Shortcut::new(Modifier::Primary, Key::B))
+                .into(),
+            menu_item("Italic")
+                .shortcut(Shortcut::new(Modifier::Primary, Key::I))
+                .into(),
         ])
         .build();
 

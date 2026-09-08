@@ -402,7 +402,7 @@ impl WidgetsDemoState {
         self.theme_choice.get().unwrap_or(1).min(THEME_COUNT - 1)
     }
 
-    /// Advances to the next theme, wrapping — what ⌘D is bound to.
+    /// Advances to the next theme, wrapping — what ⌘/Ctrl-D is bound to.
     pub fn cycle_theme(&self) {
         let next = (self.theme_index() + 1) % THEME_COUNT;
         self.theme_choice.set(Some(next));

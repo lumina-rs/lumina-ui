@@ -1,7 +1,7 @@
 //! The Overlays section — everything that layers over the page and takes
 //! focus with it.
 
-use lumina::{Signal, View};
+use lumina::{Key, Modifier, Shortcut, Signal, View};
 
 use super::WidgetsDemoState;
 use super::chrome::{actions, cell, colors, note, spacing, specimen, specimens};
@@ -150,7 +150,13 @@ fn tooltip_specimen() -> View {
     let rich = Tooltip::rich(|| {
         vstack([
             label("Keyboard shortcut").subheading().build(),
-            label("⌘S — save · ⇧⌘S — save as").caption().build(),
+            label(format!(
+                "{} — save · {} — save as",
+                Shortcut::save().display(),
+                Shortcut::with_modifiers([Modifier::Primary, Modifier::Shift], Key::S).display()
+            ))
+            .caption()
+            .build(),
         ])
         .gap(spacing().xs)
         .build()

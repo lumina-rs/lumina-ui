@@ -1,6 +1,6 @@
 //! Scene function for `examples/menu_demo.rs`.
 
-use lumina::{ColorScheme, Style, View};
+use lumina::{ColorScheme, Key, Modifier, Shortcut, Style, View};
 
 use crate::layout::{label, vstack};
 use crate::theme::ThemeContext;
@@ -21,29 +21,37 @@ pub fn scene(dark: bool) -> View {
         menu_bar_item(
             "File",
             vec![
-                menu_item("New").shortcut("⌘N").into(),
-                menu_item("Open…").shortcut("⌘O").into(),
+                menu_item("New").shortcut(Shortcut::new_file()).into(),
+                menu_item("Open…").shortcut(Shortcut::open()).into(),
                 menu_item("Open Recent")
                     .submenu(vec![
                         menu_item("project.rs").into(),
-                        menu_item("main.rs").shortcut("⌘Z").into(),
-                        menu_item("lib.rs").shortcut("⇧⌘Z").into(),
+                        menu_item("main.rs").shortcut(Shortcut::undo()).into(),
+                        menu_item("lib.rs").shortcut(Shortcut::redo()).into(),
                     ])
                     .into(),
                 menu_separator(),
-                menu_item("Save").shortcut("⌘S").into(),
-                menu_item("Save As…").shortcut("⇧⌘S").into(),
+                menu_item("Save").shortcut(Shortcut::save()).into(),
+                menu_item("Save As…")
+                    .shortcut(Shortcut::with_modifiers(
+                        [Modifier::Primary, Modifier::Shift],
+                        Key::S,
+                    ))
+                    .into(),
             ],
         ),
         menu_bar_item(
             "Edit",
             vec![
-                menu_item("Undo").shortcut("⌘Z").into(),
-                menu_item("Redo").shortcut("⇧⌘Z").disabled(true).into(),
+                menu_item("Undo").shortcut(Shortcut::undo()).into(),
+                menu_item("Redo")
+                    .shortcut(Shortcut::redo())
+                    .disabled(true)
+                    .into(),
                 menu_separator(),
-                menu_item("Cut").shortcut("⌘X").into(),
-                menu_item("Copy").shortcut("⌘C").into(),
-                menu_item("Paste").shortcut("⌘V").into(),
+                menu_item("Cut").shortcut(Shortcut::cut()).into(),
+                menu_item("Copy").shortcut(Shortcut::copy()).into(),
+                menu_item("Paste").shortcut(Shortcut::paste()).into(),
             ],
         ),
         menu_bar_item(
@@ -53,8 +61,12 @@ pub fn scene(dark: bool) -> View {
                 menu_item("Toolbar").checked(true).into(),
                 menu_item("Status Bar").checked(false).into(),
                 menu_separator(),
-                menu_item("Zoom In").shortcut("⌘+").into(),
-                menu_item("Zoom Out").shortcut("⌘-").into(),
+                menu_item("Zoom In")
+                    .shortcut(Shortcut::new(Modifier::Primary, Key::Plus))
+                    .into(),
+                menu_item("Zoom Out")
+                    .shortcut(Shortcut::new(Modifier::Primary, Key::Minus))
+                    .into(),
             ],
         ),
         menu_bar_item(

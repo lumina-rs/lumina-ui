@@ -1,7 +1,10 @@
 //! The gallery's shared chrome: the screen scaffold, the nav bar, the index
 //! grid, the section drawer, and the specimen card every widget sits in.
 
-use lumina::{AlignItems, Color, JustifyContent, Role, Style, StyleOverride, Transition, View};
+use lumina::{
+    AlignItems, Color, JustifyContent, Key, Modifier, Role, Shortcut, Style, StyleOverride,
+    Transition, View,
+};
 
 use super::{
     GLASS_THEME_INDEX, Route, SECTIONS, THEME_NAMES, WidgetsDemoState, route_title, section_body,
@@ -174,7 +177,7 @@ fn nav_bar(state: &WidgetsDemoState, leading: View, title: &str) -> View {
 }
 
 /// The theme picker — a `select` over [`THEME_NAMES`], bound to the same
-/// choice ⌘D cycles.
+/// choice ⌘/Ctrl-D cycles.
 fn theme_picker(state: &WidgetsDemoState) -> View {
     select(&THEME_NAMES, &state.theme_choice, &state.theme_open)
         .build()
@@ -250,8 +253,9 @@ fn theme_hint(state: &WidgetsDemoState) -> View {
         .get(state.theme_index())
         .copied()
         .unwrap_or_default();
+    let cycle = Shortcut::new(Modifier::Primary, Key::D).display();
     label(format!(
-        "Showing the {name} theme — switch it in the top right, or press ⌘D."
+        "Showing the {name} theme — switch it in the top right, or press {cycle}."
     ))
     .caption()
     .wrap(None)
