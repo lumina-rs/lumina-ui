@@ -2600,7 +2600,7 @@ pub fn hc_inputs() -> View {
     let hc = HighContrastTheme::new();
     ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
     let text_state = TextFieldState::new("Hello, world!");
-    let slider_val = Signal::new(0.6f32);
+    let slider_val = Signal::new(60.0f32);
     center_in_frame(
         vstack([
             text_input(&text_state)
@@ -2972,7 +2972,7 @@ pub fn aqua_widgets() -> View {
     ThemeContext::set_current(ThemeContext::new(aqua.clone(), AquaTheme::graphite()));
 
     let text_state = TextFieldState::new("Aqua");
-    let slider_val = Signal::new(0.6f32);
+    let slider_val = Signal::new(60.0f32);
     let on = Signal::new(true);
 
     center_in_frame(
@@ -3123,7 +3123,7 @@ pub fn vista_widgets() -> View {
     ThemeContext::set_current(ThemeContext::new(vista.clone(), VistaTheme::graphite()));
 
     let text_state = TextFieldState::new("Documents");
-    let slider_val = Signal::new(0.6f32);
+    let slider_val = Signal::new(60.0f32);
     let on = Signal::new(true);
     let choice = Signal::new(1usize);
 
