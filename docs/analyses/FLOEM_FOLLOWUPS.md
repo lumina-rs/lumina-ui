@@ -44,7 +44,9 @@ expensive; the blessed responsive API is the class signal.
 **Where.** lumina-ui `src/lib.rs:366` (viewport signal), the Phase 2 plan in
 `docs/completed/`-adjacent CSS grid plan (lumina `CSS_GRID_EXPOSURE_PLAN.md`).
 
-## 2. Wrapped-text shaping cache keyed by (text, font, width) — **verified; primitive named**
+## 2. Wrapped-text shaping cache keyed by (text, font, width) — **verified; plan written**
+
+Design of record: lumina `docs/implementation_plans/SHAPE_ONCE_RELAYOUT_PER_WIDTH_PLAN.md`.
 
 **Measured 2026-09-08** (headless, lumina main after item 3, release build, real
 `TextRenderer`; 40 cards, each a title plus a ~200-character wrapped body,
