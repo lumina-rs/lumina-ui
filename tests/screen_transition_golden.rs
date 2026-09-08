@@ -332,8 +332,10 @@ fn cached_screen_frame_matches_a_freshly_rendered_one() {
          between two different frames"
     );
     let differing = cached
-        .chunks_exact(4)
-        .zip(fresh.chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(fresh.as_chunks::<4>().0)
         .filter(|(a, b)| a != b)
         .count();
     assert_eq!(
