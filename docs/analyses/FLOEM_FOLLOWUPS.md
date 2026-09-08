@@ -44,9 +44,15 @@ expensive; the blessed responsive API is the class signal.
 **Where.** lumina-ui `src/lib.rs:366` (viewport signal), the Phase 2 plan in
 `docs/completed/`-adjacent CSS grid plan (lumina `CSS_GRID_EXPOSURE_PLAN.md`).
 
-## 2. Wrapped-text shaping cache keyed by (text, font, width) — **verified; plan written**
+## 2. Wrapped-text shaping cache keyed by (text, font, width) — **done**
 
-Design of record: lumina `docs/implementation_plans/SHAPE_ONCE_RELAYOUT_PER_WIDTH_PLAN.md`.
+Shipped in lumina 2026-09-08 (`3047857`); design and outcome in lumina
+`docs/completed/SHAPE_ONCE_RELAYOUT_PER_WIDTH_PLAN.md`. The cache now keys
+on the run without width and holds one shaped buffer that is re-laid-out
+per width; measurement reads it in place through a small width → size memo.
+On the fixture below a drag frame went from 3.0 ms to 0.17 ms, cold misses
+from 120 to one per run, and LRU churn during a drag to zero, with every
+lumina-ui golden unchanged.
 
 **Measured 2026-09-08** (headless, lumina main after item 3, release build, real
 `TextRenderer`; 40 cards, each a title plus a ~200-character wrapped body,
