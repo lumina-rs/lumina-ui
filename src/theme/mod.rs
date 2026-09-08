@@ -3999,10 +3999,13 @@ pub trait Theme {
     /// Returns `None` when no icon set has been installed on the theme —
     /// widgets fall back to Unicode glyphs in that case.
     ///
-    /// Set via [`with_widget_icons()`](DefaultTheme::with_widget_icons),
-    /// typically with [`WidgetIcons::builtin()`](crate::WidgetIcons::builtin).
+    /// A theme's own set, installed via
+    /// [`with_widget_icons()`](DefaultTheme::with_widget_icons), wins; a
+    /// theme without one hands back the ambient set from
+    /// [`WidgetIcons::current()`](crate::WidgetIcons::current), so every
+    /// widget reads one channel.
     fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
-        None
+        crate::icons::WidgetIcons::current()
     }
 
     /// Sets widget icons on this theme. Override in theme implementations
@@ -4652,6 +4655,7 @@ impl Theme for DefaultTheme {
 
     fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
         self.widget_icons
+            .or_else(crate::icons::WidgetIcons::current)
     }
 
     fn set_widget_icons(&mut self, icons: crate::icons::WidgetIcons) {
@@ -5717,21 +5721,13 @@ mod tests {
     // widget_icons() trait method tests
     // =========================================================================
 
+    /// A theme with no icons of its own reads the ambient set, so the theme
+    /// channel and `WidgetIcons::current()` are one channel.
     #[test]
-    fn widget_icons_default_is_none() {
-        let theme = DefaultTheme::new();
-        assert!(theme.widget_icons().is_none());
-    }
-
-    #[test]
-    fn frosted_widget_icons_default_is_none() {
-        let theme = FrostedTheme::new();
-        assert!(theme.widget_icons().is_none());
-    }
-
-    #[test]
-    fn obsidian_widget_icons_default_is_none() {
-        let theme = ObsidianTheme::new();
-        assert!(theme.widget_icons().is_none());
+    fn themes_without_icons_fall_back_to_the_ambient_set() {
+        let ambient = crate::icons::WidgetIcons::current();
+        assert_eq!(DefaultTheme::new().widget_icons(), ambient);
+        assert_eq!(FrostedTheme::new().widget_icons(), ambient);
+        assert_eq!(ObsidianTheme::new().widget_icons(), ambient);
     }
 }

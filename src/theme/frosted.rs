@@ -487,6 +487,7 @@ impl Theme for FrostedTheme {
 
     fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
         self.widget_icons
+            .or_else(crate::icons::WidgetIcons::current)
     }
 
     fn set_widget_icons(&mut self, icons: crate::icons::WidgetIcons) {

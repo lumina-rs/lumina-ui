@@ -62,7 +62,7 @@ use crate::theme::{Theme, ThemeContext};
 // =============================================================================
 
 /// Source for an icon's visual content.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum IconSource {
     /// A Unicode glyph character (e.g., '✕', '⚙', '★').
     ///
