@@ -387,7 +387,8 @@ goldens (an early-wrapped paragraph with a ghost word; a scattering of frames un
 raw-text flip). One pre-existing artefact stays: at the first frame of a shared-element
 push, the incoming hero's text draws as a single notdef box where "Detail" should read.
 It predates this plan (the original baselines carry it) and is the morph's scaled-fragment
-text, not an overflow mode — it wants its own look.
+text, not an overflow mode. Handover: lumina
+`docs/investigations/SHARED_ELEMENT_PUSH_TEXT.md`.
 
 ### 3.2 `page()` and content taller than the viewport — decision, then S — DONE (lumina-ui `feat(page)`)
 
