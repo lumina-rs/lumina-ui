@@ -1256,6 +1256,15 @@ impl RunnerState {
             .clone()
             .expect("window must be set before finish_init");
 
+        // Before user setup, so an app can override the bundled font's
+        // disambiguation defaults from `on_setup`.
+        if let Err(e) = renderer.set_family_default_features(
+            crate::theme::system_font_family(),
+            crate::theme::system_font_features(),
+        ) {
+            eprintln!("Failed to set default font features: {e}");
+        }
+
         // Run user setup (icon loading, theme configuration, etc.)
         if let Some(setup) = self.setup_fn.take() {
             let mut ctx = SetupContext {

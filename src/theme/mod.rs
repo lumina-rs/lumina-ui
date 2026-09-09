@@ -96,6 +96,18 @@ pub fn system_font_family() -> &'static str {
     "Inter"
 }
 
+/// The OpenType features text in [`system_font_family`] is shaped with
+/// unless a run sets the tag itself: a slashed zero and a tailed
+/// lowercase l, so `0`/`O` and `l`/`I`/`1` never read as the same glyph.
+///
+/// `cv05` is Inter's tag for the tailed l — character-variant tags are
+/// font-specific, which is why this rides alongside the family name and
+/// the runner registers the pair together. A run opts out per tag with
+/// `FontFeatures::new().disable(b"zero")`.
+pub fn system_font_features() -> lumina::FontFeatures {
+    lumina::FontFeatures::new().slashed_zero().set(b"cv05", 1)
+}
+
 // =============================================================================
 // Theme Context (Runtime Switching)
 // =============================================================================

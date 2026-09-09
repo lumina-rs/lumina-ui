@@ -156,6 +156,7 @@ The theme's `type_scale()` carries a ramp of ten role tiers. Each tier is a unit
 - **Change the size, keep the rhythm.** `.font_size()` after a preset rescales the tier's leading with it; `.line_height()` is the only way to set absolute leading, and you rarely want to.
 - **Density steps, it does not scale.** `Density.text = Compact` moves heading through caption down one pixel and leaves display, title, subtitle, and footnote alone. Use it for tool palettes and dense tables; do not shrink text by hand.
 - **Weight comes from the role.** Headings use the theme's `heading_weight`, subheading and footnote use `label_weight`, everything else `body_weight`. Ember makes body medium and headings bold; a widget that sets its own weight fights that.
+- **Glyphs are disambiguated by default.** The runner registers `system_font_features()` for the bundled font: a slashed zero and a tailed l, so `0`/`O` and `l`/`I`/`1` never read alike in an ID, a code, or a table. A run that must show the plain form opts out per tag with `.font_features(FontFeatures::new().disable(b"zero"))`; nothing needs to opt in.
 
 ---
 

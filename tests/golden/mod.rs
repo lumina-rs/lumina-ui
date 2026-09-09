@@ -146,7 +146,8 @@ impl WidgetTestHarness {
             .with_test_writer()
             .try_init();
 
-        let context = HeadlessContext::new(config).await?;
+        let mut context = HeadlessContext::new(config).await?;
+        install_font_defaults(&mut context);
 
         // Wire icons into the ambient theme so theme-channel widgets
         // (select, number_input, tree_view) get them automatically.
@@ -357,6 +358,18 @@ pub fn golden_adapter() -> HeadlessAdapter {
     } else {
         HeadlessAdapter::from_env()
     }
+}
+
+/// Registers the bundled font's default features on a headless context,
+/// so goldens shape text exactly as the app runner does.
+pub fn install_font_defaults(context: &mut HeadlessContext) {
+    context
+        .compositor_mut()
+        .set_family_default_features(
+            lumina_ui::theme::system_font_family(),
+            lumina_ui::theme::system_font_features(),
+        )
+        .expect("headless context is built with text");
 }
 
 /// Macro to generate golden image tests for a scene.

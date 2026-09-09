@@ -2816,7 +2816,8 @@ mod toast_host_motion {
                 .with_text()
                 .format(wgpu::TextureFormat::Rgba8Unorm)
                 .adapter(super::golden::golden_adapter());
-            let context = pollster::block_on(HeadlessContext::new(config)).expect("context");
+            let mut context = pollster::block_on(HeadlessContext::new(config)).expect("context");
+            super::golden::install_font_defaults(&mut context);
 
             // Same theme/icon setup as WidgetTestHarness, so the cards render
             // with the real close icon and Frosted palette.
