@@ -249,6 +249,7 @@ impl Tabs {
             // Tab content: optional icon + text
             let text_view = View::new()
                 .text(label_text)
+                .truncate()
                 .typography(tc.font)
                 .font_family(&tc.font_family)
                 .text_color(text_color)

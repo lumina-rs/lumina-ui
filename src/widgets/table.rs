@@ -667,6 +667,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             let mut label_children: Vec<View> = vec![
                 View::new()
                     .text(&col.header)
+                    .truncate()
                     .typography(tc.header_font)
                     .font_family(&tc.font_family)
                     .text_color(tc.header_text)
@@ -1011,7 +1012,7 @@ mod tests {
     // `T = Vec<String>`, so the parameter type must be exactly `&Vec<String>`.
     #[allow(clippy::ptr_arg)]
     fn render_cell(row: &Vec<String>, col: usize, _selected: bool) -> View {
-        View::new().text(&row[col])
+        View::new().text(&row[col]).truncate()
     }
 
     #[test]

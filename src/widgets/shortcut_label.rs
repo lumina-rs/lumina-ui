@@ -88,6 +88,7 @@ impl ShortcutLabel {
 
         View::new()
             .text(&self.display_text)
+            .truncate()
             .typography(tc.font)
             .font_family(&tc.font_family)
             .text_color(tc.text_color)
@@ -194,6 +195,7 @@ impl ShortcutOverlay {
         // Title
         let title_view = View::new()
             .text(&self.title)
+            .truncate()
             .typography(tc.heading)
             .font_family(&tc.font_family)
             .text_color(tc.heading_color);
@@ -205,6 +207,7 @@ impl ShortcutOverlay {
             .map(|(action, shortcut_text)| {
                 let action_label = View::new()
                     .text(action)
+                    .truncate()
                     .typography(tc.font)
                     .font_family(&tc.font_family)
                     .text_color(tc.text_color)
@@ -212,6 +215,7 @@ impl ShortcutOverlay {
 
                 let shortcut_view = View::new()
                     .text(shortcut_text)
+                    .truncate()
                     .typography(tc.font)
                     .font_family(&tc.font_family)
                     .text_color(tc.shortcut_color);

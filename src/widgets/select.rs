@@ -398,6 +398,7 @@ impl Select {
         // Text label (pointer_events off so trigger container gets hover/cursor)
         let label_view = View::new()
             .text(&display_text)
+            .truncate()
             .typography(tc.font)
             .font_family(&tc.font_family)
             .text_color(text_color)

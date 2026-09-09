@@ -236,6 +236,7 @@ impl Badge {
         let mut view = View::new()
             .style(style)
             .text(&self.text)
+            .truncate()
             .typography(font)
             .font_family(&tc.font_family)
             .text_color(text_color);
@@ -360,6 +361,7 @@ impl Chip {
             .map_or(tc.chip_font, |size| tc.chip_font.with_size(size));
         let mut label_view = View::new()
             .text(&self.label)
+            .truncate()
             .typography(font)
             .font_family(&tc.font_family)
             .text_color(text_color)
