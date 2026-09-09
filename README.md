@@ -183,21 +183,76 @@ Minimal allocations. Retained mode with precise invalidation.
 
 ## Widget Library
 
-| Widget | Description | Status |
-|--------|-------------|--------|
-| `Button` | Primary, secondary, ghost, danger variants | Ready |
-| `TextInput` | Full IME, selection, password masking | Ready |
-| `Label` | Text display with styling | Ready |
-| `Slider` | Value selection with spring physics | Ready |
-| `Checkbox` | Toggle with animation | Ready |
-| `Panel` | Container with glass effects, shadows | Ready |
-| `ScrollView` | Momentum scrolling, auto-hide scrollbar | Ready |
-| `List` | Virtualized for large datasets | Ready |
-| `Tooltip` | Hover hints with delay and positioning | Planned |
-| `Dropdown` | Selection from options | Planned |
-| `Tabs` | Tab navigation | Planned |
-| `Modal` | Dialog overlay | Planned |
-| `Toast` | Notifications | Planned |
+Every widget is a function returning `lumina::View`, takes its state as `Signal<T>`, and ships with an AccessKit role, keyboard activation, focus ring, and a golden image test.
+
+**Controls**
+
+| Widget | Description |
+|--------|-------------|
+| `button` | Primary, secondary, ghost, danger variants |
+| `icon_button` | Icon-only button with an accessible label |
+| `toggle` | Pill switch with animated knob |
+| `checkbox` | Boolean value with hover, press, and disabled states |
+| `radio_button` / `radio_group` | Mutually exclusive selection |
+| `slider` | Numeric value with drag, keyboard, and spring physics |
+| `xy_pad` | Two values by direct 2D manipulation |
+| `number_input` | Text-first numeric entry with stepper assist and scroll-to-step |
+| `select` | Dropdown choice from a list of options |
+| `color_picker` / `color_swatch` | HSV picker, inline or in a popover |
+| `rotatable` | Alt-drag and keyboard rotation gesture wrapper |
+| `draggable` / `drop_zone` / `drag_preview` | Drag-and-drop builders over Lumina's drag primitives |
+
+**Text**
+
+| Widget | Description |
+|--------|-------------|
+| `text_input` | Single-line editing with IME, selection, clipboard, undo/redo, password masking |
+| `text_area` | Multi-line editing with the same IME and clipboard support |
+| `label` | Text with theme typography; `.scalable()` takes the SDF path |
+| `rich_label` | Mixed-style runs via Lumina's `RichText` |
+| `shortcut_label` / `shortcut_overlay` | Platform-aware keyboard shortcut glyphs |
+| `validation` | `ValidationRule` trait and built-in rules for form fields |
+
+**Containers and navigation**
+
+| Widget | Description |
+|--------|-------------|
+| `panel` | Grouping container with glass, border, and shadow from the theme |
+| `scroll_view` | Momentum scrolling, rubber-band overscroll, auto-hiding scrollbar |
+| `split_view` | Two panes with a draggable divider |
+| `tabs` | Horizontal tab bar with active indicator |
+| `disclosure_group` | Collapsible section behind a header |
+| `breadcrumb` | Clickable path trail |
+| `toolbar` | Icon buttons, separators, and spacers |
+| `menu_bar` / `menu` | Application menu bar and nested menus with sections and separators |
+| `status_bar` | Bottom bar with left, center, and right sections |
+
+**Data display**
+
+| Widget | Description |
+|--------|-------------|
+| `virtual_list` | Only the visible window of rows is built |
+| `list_view` | Virtual list plus selection model and keyboard navigation |
+| `table` | Virtualized, sortable multi-column grid |
+| `tree_view` | Collapsible hierarchy |
+| `badge` / `chip` | Inline count and status labels, interactive tags |
+| `icon` | Vector glyphs from embedded sets, SVG, or textures |
+| `image` | Textures with fit modes and alt text |
+| `progress_bar` / `spinner` | Determinate and indeterminate loading |
+
+**Feedback**
+
+| Widget | Description |
+|--------|-------------|
+| `toast` / `ToastHost` | Queued notifications with auto-dismiss and stacking |
+| `alert_dialog` / `confirm_dialog` / `input_dialog` | Standard dialogs with title, body, and actions |
+| `empty_state` | Icon, title, description, and optional action for empty content |
+| `skeleton` | Animated loading placeholders |
+| `error_boundary` / `error_state` | Panic containment and error presentation |
+
+**Overlays** (`overlays` feature)
+
+`Tooltip`, `Popover`, `Dropdown`, and `Modal` are presented through one overlay layer with anchored positioning and outside-dismiss. `Presentation` covers modal, sheet with detents, edge drawer, and fullscreen. Layout compositions (`vstack`, `hstack`, `zstack`, `responsive_grid`, `form`, `page`, `sidebar_layout`, `list_detail`) live in the `layout` module.
 
 ## Theming
 
