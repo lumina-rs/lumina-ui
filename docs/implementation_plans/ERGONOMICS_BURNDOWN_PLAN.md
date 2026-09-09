@@ -329,13 +329,20 @@ that needs `.truncate()` (fix the widget). No scene may change for any other rea
 an ellipsis, `.max_lines(n)` caps a wrapped label and ellipsizes the last line (cosmic-text's
 `Ellipsize::End(Lines(n))`, and the measured height stops at `n` lines — before, `max_lines`
 was stored and ignored). The engine builders are `wrap()`, `max_lines(n)`, `truncate()`;
-`text_wrap` is gone. `TextOverflow` no longer defaults to `Clip` anywhere: the engine's raw
-text default is `Ellipsis` (one truncated line — the middle of the order of merit, chosen
-over `Wrap` for raw views because every raw text view would otherwise go through the lazy
-measure path), and lumina-ui's `label()` is `Wrap`. The editors (`text_input`, `text_area`,
-`number_input`) ask for `Clip` explicitly: they scroll their own text. `button` defaults to
-`Ellipsis`. Chrome widgets build raw text views, so the engine default already truncates
-them; no widget needed an internal `.truncate()`.
+`text_wrap` is gone. `TextOverflow::default()` is `Wrap` at the engine too (fenwyk,
+2026-09-09: the primitive wraps in CSS, Flutter, Compose, SwiftUI, egui, and iced; only
+`UILabel` truncates by default, and Apple reversed that in SwiftUI), so a raw
+`View::new().text()` and a `label()` are one primitive with one default. The editors
+(`text_input`, `text_area`, `number_input`) ask for `Clip` explicitly: they scroll their own
+text. `button` defaults to `Ellipsis`. The chrome widgets that build raw text in a
+constrained row — tab, table header and cell, menu item and shortcut, menu-bar entry, badge,
+breadcrumb, select trigger, toolbar label, shortcut label, toast action, dialog title, colour
+picker readouts — call `.truncate()` internally, as this section foresaw. A wrapping run's
+longest word is measured in the pre-pass alongside its intrinsic size and cached by key, so
+taffy's min-content probes never reach the measurer on a rebuild; a changed wrapping run
+therefore measures twice. One behaviour the old single-line path had is gone on purpose: a
+text view with an explicit smaller size no longer grows to its text height (the CSS rule —
+an explicit height wins; content overflows).
 
 Wrapping more text surfaced four engine defects, all fixed with tests:
 - cosmic-text's default wrap breaks words at glyphs, so a shrinkable run's min-content was
@@ -362,16 +369,25 @@ example scenes at 1200×800 then a relayout at 1000×800:
 | glass_workshop | 7 / 0 | 97 / 20 | 11 / 0 |
 | list_demo | 30 / 0 | 774 / 0 | 60 / 0 |
 
+With the engine default flipped to `Wrap` as well (raw text included, min-content measured
+in the pre-pass): widgets_demo 563 / 178, form_demo 81 / 0, glass_workshop 14 / 0,
+list_demo 60 / 0.
+
 Not flat without the fast path (a wrapped leaf answers every taffy probe), flat-to-better
-with it: the extra call on a hugging label is its one min-content probe.
+with it: the extra call on a hugging label is its one min-content measure.
 
 **Golden sweep.** lumina-ui: nine scenes changed. `content_empty_state` /
 `content_error_state` (a title that wrapped by rounding now sits on one line, centred);
 the six `typography_*` scenes (a few dozen sub-pixel edge changes on the longest rows);
 `virtual_list_variable_extents` (the scene's rows declared a 24 px extent but carried 28 px
-of content, which the old min-size floor let win — the scene now fits its extent). lumina:
-the shared-element goldens (the notdef box and an early-wrapped paragraph with a ghost
-word). No chrome widget changed.
+of content, which the old min-size floor let win — the scene now fits its extent); after the
+engine flip, eleven more scenes by a handful of sub-pixel edges, and the empty state sits
+five pixels higher (its glyph icon keeps its declared 48 px box). lumina: the shared-element
+goldens (an early-wrapped paragraph with a ghost word; a scattering of frames under the
+raw-text flip). One pre-existing artefact stays: at the first frame of a shared-element
+push, the incoming hero's text draws as a single notdef box where "Detail" should read.
+It predates this plan (the original baselines carry it) and is the morph's scaled-fragment
+text, not an overflow mode — it wants its own look.
 
 ### 3.2 `page()` and content taller than the viewport — decision, then S — DONE (lumina-ui `feat(page)`)
 
