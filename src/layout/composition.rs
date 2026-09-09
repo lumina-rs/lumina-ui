@@ -122,19 +122,21 @@ impl PageContainer {
             return outer(inner);
         }
 
-        // Scrolling page: the inner rides in a scroll viewport. Its centering
-        // column is at least one viewport tall, so short content still hands
-        // a fill child a bounded height while tall content grows past the
-        // window and scrolls. The scroll state lives in the scroll registry
-        // under the viewport's key, so a rebuild finds the offset it left.
+        // Scrolling page: the inner rides in a scroll viewport whose content
+        // is at least one viewport tall. The centering column grows into
+        // that, so short content still hands a fill child a bounded height
+        // while tall content grows past the window and scrolls. The scroll
+        // state lives in the scroll registry under the viewport's key, so a
+        // rebuild finds the offset it left.
         let prefix = crate::widgets::generate_widget_key("page");
         let scroll = crate::scroll_container_signal(&format!("{prefix}-scroll-viewport"))
             .unwrap_or_else(|| Signal::new(crate::ScrollState::new()));
-        let mut centered_style = Style::new()
+        let centered_style = Style::new()
             .flex_direction(FlexDirection::Column)
             .width_percent(100.0)
+            .flex_grow(1.0)
+            .min_height(0.0)
             .align(AlignItems::Center);
-        centered_style.min_height = lumina::Dimension::Percent(100.0);
         let centered = View::new().style(centered_style).children(vec![inner]);
         let viewport = crate::widgets::scroll_view(centered)
             .scroll(&scroll)

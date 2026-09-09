@@ -192,14 +192,14 @@ impl ScrollController {
     /// A controller around signals a widget already holds — a `scroll_view`
     /// bound with `.scroll(&signal)`, or the runner's root scroll. Scrollbar
     /// signals not supplied are created fresh; the bounds the signal carries
-    /// are left as they are.
+    /// are left as they are, and no viewport or content size counts as
+    /// configured — the runner measures them.
     pub fn from_signals(
         scroll: &Signal<ScrollState>,
         scrollbar: Option<&Signal<ScrollbarState>>,
         scrollbar_h: Option<&Signal<ScrollbarState>>,
         axis: ScrollAxis,
     ) -> Self {
-        let state = scroll.get_untracked();
         Self {
             scroll: scroll.clone(),
             scrollbar: scrollbar
@@ -210,10 +210,10 @@ impl ScrollController {
                 .unwrap_or_else(|| Signal::new(ScrollbarState::new())),
             axis,
             key_prefix: None,
-            viewport_width: state.viewport_width(),
-            viewport_height: state.viewport_height(),
-            content_width: state.content_width(),
-            content_height: state.content_height(),
+            viewport_width: 0.0,
+            viewport_height: 0.0,
+            content_width: 0.0,
+            content_height: 0.0,
             auto_hide_override: None,
             hide_delay: 1.0,
             fade_duration_override: None,
@@ -588,6 +588,19 @@ impl ScrollController {
     /// Returns viewport height (from shared scroll state).
     pub fn viewport_height(&self) -> f32 {
         self.scroll.get().viewport_height()
+    }
+
+    /// The viewport height the controller was built or configured with, or
+    /// zero when the runner measures it. Unlike [`viewport_height`](Self::viewport_height)
+    /// this never reflects a measurement, so a `scroll_view` can size itself
+    /// from it without feeding layout back into layout.
+    pub fn configured_viewport_height(&self) -> f32 {
+        self.viewport_height
+    }
+
+    /// The configured viewport width; see [`configured_viewport_height`](Self::configured_viewport_height).
+    pub fn configured_viewport_width(&self) -> f32 {
+        self.viewport_width
     }
 
     /// Returns viewport width (from shared scroll state).

@@ -150,8 +150,10 @@ impl ScrollViewBuilder {
 
     /// Binds scroll state to a Signal.
     ///
-    /// The widget will automatically handle scroll events.
-    /// You must call `ScrollState::tick()` in your render loop for momentum.
+    /// The view synthesizes a [`ScrollController`] around it, kept across
+    /// rebuilds under the view's key, so the scrollbars drag and fade just as
+    /// they do with [`controller`](Self::controller). Prefer a controller when
+    /// the app also drives the scroll position.
     pub fn scroll(mut self, state: &Signal<ScrollState>) -> Self {
         self.scroll = Some(state.clone());
         self
@@ -200,6 +202,13 @@ impl ScrollViewBuilder {
         self.scrollbar_h = Some(controller.scrollbar_h_signal().clone());
         self.axis = controller.axis();
         self.key_prefix = controller.get_key_prefix().map(String::from);
+        let configured = |px: f32| (px > 0.0).then_some(px);
+        self.viewport_width = self
+            .viewport_width
+            .or(configured(controller.configured_viewport_width()));
+        self.viewport_height = self
+            .viewport_height
+            .or(configured(controller.configured_viewport_height()));
         self
     }
 
@@ -242,8 +251,10 @@ impl ScrollViewBuilder {
     /// height (via fixed size, flex layout, or `min_height`) or the scroll
     /// view will collapse.
     ///
-    /// The viewport size is measured by the runner after layout; so is the
-    /// content extent unless set explicitly.
+    /// Like CSS `flex: 1`, the flex basis is zero: siblings that fill split
+    /// the free space by their grow factors, so a long list never squeezes a
+    /// short one to its floor. The viewport size is measured by the runner
+    /// after layout; so is the content extent unless set explicitly.
     pub fn fill(mut self) -> Self {
         self.fill = true;
         self
@@ -347,10 +358,38 @@ impl ScrollViewBuilder {
     /// [`Computed`]s — bounds rounded to whole pixels, and edge glow when that
     /// overscroll mode is on — so it re-runs when the scrollbar's geometry
     /// actually changes, never per scrolled pixel.
-    pub fn build(self) -> View {
+    pub fn build(mut self) -> View {
         let axis = self.axis;
         let fill = self.fill;
         let external_bounds = self.external_bounds;
+        let viewport_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
+            Some(prefix) => format!("{prefix}-scroll-viewport").into(),
+            None => "scroll-viewport".into(),
+        };
+
+        // A bare scroll signal gets a controller too, so its scrollbars carry
+        // the state that makes them draggable and lets them fade. The one
+        // registered under this key last build is reused while it wraps the
+        // same signal, so that state survives rebuilds.
+        if let (Some(scroll), None) = (&self.scroll, &self.controller) {
+            let reused = (self.scrollbar.is_none() && self.scrollbar_h.is_none())
+                .then(|| crate::scroll_registry::scroll_container_controller(&viewport_key))
+                .flatten()
+                .filter(|c| c.scroll_signal().id() == scroll.id() && c.axis() == axis);
+            let controller = reused.unwrap_or_else(|| {
+                ScrollController::from_signals(
+                    scroll,
+                    self.scrollbar.as_ref(),
+                    self.scrollbar_h.as_ref(),
+                    axis,
+                )
+            });
+            self.scrollbar
+                .get_or_insert_with(|| controller.scrollbar_signal().clone());
+            self.scrollbar_h
+                .get_or_insert_with(|| controller.scrollbar_h_signal().clone());
+            self.controller = Some(controller);
+        }
 
         // Sync the overscroll mode and seed explicitly configured bounds, so
         // the Scroller can answer wheel events before the first layout — and
@@ -399,14 +438,12 @@ impl ScrollViewBuilder {
         };
         // The fixed-size style follows the caller's explicit size, else what
         // the Scroller was seeded with, else the default.
-        let style_viewport_width = self
-            .viewport_width
-            .or((viewport_width > 0.0).then_some(viewport_width))
-            .unwrap_or(DEFAULT_VIEWPORT_WIDTH);
-        let style_viewport_height = self
-            .viewport_height
-            .or((viewport_height > 0.0).then_some(viewport_height))
-            .unwrap_or(DEFAULT_VIEWPORT_HEIGHT);
+        // A fixed viewport size comes only from the builder or the controller
+        // it was configured with. A measured size is never baked back into
+        // the style: it would become the next build's flex basis, and the
+        // runner's measurement would then chase itself frame after frame.
+        let style_viewport_width = self.viewport_width.unwrap_or(DEFAULT_VIEWPORT_WIDTH);
+        let style_viewport_height = self.viewport_height.unwrap_or(DEFAULT_VIEWPORT_HEIGHT);
 
         // Edge glow reads the Scroller through a Computed quantized to 1/32
         // steps, so a Glow-mode view rebuilds only while an edge is lit.
@@ -432,10 +469,6 @@ impl ScrollViewBuilder {
             Some(prefix) => format!("{prefix}-scroll-content").into(),
             None => "scroll-content".into(),
         };
-        let viewport_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
-            Some(prefix) => format!("{prefix}-scroll-viewport").into(),
-            None => "scroll-viewport".into(),
-        };
         let wrapper_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
             Some(prefix) => format!("{prefix}-scroll-with-scrollbar").into(),
             None => "scroll-with-scrollbar".into(),
@@ -444,22 +477,27 @@ impl ScrollViewBuilder {
         // Inner container that holds the content. Its position comes from the
         // tree's scroll-offset map, never from Style::top()/left(). A vertical
         // scroller lays its content out as a column so the child stretches to
-        // the viewport width by default; a horizontal or two-axis scroller keeps
-        // a row so the child stays content-sized on the axis that must overflow.
+        // the viewport width by default, and at least one viewport tall so a
+        // child that grows (a page's centering column, a nested fill list)
+        // finds a bounded height while taller content still overflows; a
+        // horizontal or two-axis scroller keeps a row so the child stays
+        // content-sized on the axis that must overflow.
         let content_direction = match axis {
             ScrollAxis::Vertical => FlexDirection::Column,
             ScrollAxis::Horizontal | ScrollAxis::Both => FlexDirection::Row,
         };
+        let mut content_style = Style::new()
+            .position(Position::Relative)
+            .flex_direction(content_direction)
+            .width_percent(100.0)
+            .min_width(0.0) // Allow shrinking below content width
+            .flex_shrink(0.0); // Content must overflow, not shrink to viewport
+        if axis == ScrollAxis::Vertical {
+            content_style.min_height = lumina::Dimension::Percent(100.0);
+        }
         let inner = View::new()
             .key(content_key.clone())
-            .style(
-                Style::new()
-                    .position(Position::Relative)
-                    .flex_direction(content_direction)
-                    .width_percent(100.0)
-                    .min_width(0.0) // Allow shrinking below content width
-                    .flex_shrink(0.0), // Content must overflow, not shrink to viewport
-            )
+            .style(content_style)
             .child(self.content);
 
         // Clipping container - size based on axis.
@@ -479,7 +517,7 @@ impl ScrollViewBuilder {
                     .position(Position::Relative)
                     .align(AlignItems::Start);
                 if fill {
-                    s = s.flex_grow(1.0).flex_shrink(1.0).min_height(0.0);
+                    s = s.flex_grow(1.0).flex_shrink(1.0).flex_basis(0.0).min_height(0.0);
                 } else {
                     s = s.height(style_viewport_height);
                 }
@@ -494,7 +532,7 @@ impl ScrollViewBuilder {
                     .position(Position::Relative)
                     .align(AlignItems::Start);
                 if fill {
-                    s = s.flex_grow(1.0).flex_shrink(1.0).min_width(0.0);
+                    s = s.flex_grow(1.0).flex_shrink(1.0).flex_basis(0.0).min_width(0.0);
                 } else {
                     s = s.width(style_viewport_width);
                 }
@@ -510,6 +548,7 @@ impl ScrollViewBuilder {
                     s = s
                         .flex_grow(1.0)
                         .flex_shrink(1.0)
+                        .flex_basis(0.0)
                         .min_width(0.0)
                         .min_height(0.0);
                 } else {
@@ -819,7 +858,7 @@ impl ScrollViewBuilder {
                             .width_percent(100.0)
                             .position(Position::Relative);
                         if fill {
-                            s = s.flex_grow(1.0).flex_shrink(1.0).min_height(0.0);
+                            s = s.flex_grow(1.0).flex_shrink(1.0).flex_basis(0.0).min_height(0.0);
                         } else {
                             s = s.height(style_viewport_height);
                         }
@@ -830,7 +869,7 @@ impl ScrollViewBuilder {
                             .height_percent(100.0)
                             .position(Position::Relative);
                         if fill {
-                            s = s.flex_grow(1.0).flex_shrink(1.0).min_width(0.0);
+                            s = s.flex_grow(1.0).flex_shrink(1.0).flex_basis(0.0).min_width(0.0);
                         } else {
                             s = s.width(style_viewport_width);
                         }
@@ -842,6 +881,7 @@ impl ScrollViewBuilder {
                             s = s
                                 .flex_grow(1.0)
                                 .flex_shrink(1.0)
+                                .flex_basis(0.0)
                                 .min_width(0.0)
                                 .min_height(0.0);
                         } else {
@@ -863,15 +903,7 @@ impl ScrollViewBuilder {
         // reveal (keyboard avoidance, focus reveal) through the same signal
         // user gestures drive. An explicit content size is authoritative;
         // otherwise the extent is measured from layout.
-        if let Some(scroll_signal) = &self.scroll {
-            let controller = self.controller.clone().unwrap_or_else(|| {
-                ScrollController::from_signals(
-                    scroll_signal,
-                    self.scrollbar.as_ref(),
-                    self.scrollbar_h.as_ref(),
-                    axis,
-                )
-            });
+        if let Some(controller) = self.controller.clone() {
             let extent = if external_bounds
                 || (self.content_width.is_none() && self.content_height.is_none())
             {
@@ -1129,5 +1161,141 @@ mod tests {
             (controller.offset() - offset).abs() < 0.01,
             "a jump is instant and stays"
         );
+    }
+
+    fn find_by_key<'a>(view: &'a View, key: &str) -> Option<&'a View> {
+        if view.get_key() == Some(key) {
+            return Some(view);
+        }
+        view.child_views().iter().find_map(|c| find_by_key(c, key))
+    }
+
+    fn column_of(children: Vec<View>) -> lumina::ViewTree {
+        use lumina::ViewTree;
+        let root = View::new()
+            .style(Style::new().column().width(300.0).height(1000.0))
+            .children(children);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(300.0, 1000.0).expect("layout");
+        tree
+    }
+
+    fn height_of(tree: &lumina::ViewTree, key: &str) -> f32 {
+        tree.view_by_key(key).expect(key).1.height
+    }
+
+    #[test]
+    fn filled_siblings_split_free_space_regardless_of_content() {
+        let short = Signal::new(ScrollState::new());
+        let long = Signal::new(ScrollState::new());
+        let scroller = |sig: &Signal<ScrollState>, prefix: &str, content: f32| {
+            scroll_view(View::new().style(Style::new().height(content)))
+                .scroll(sig)
+                .key_prefix(prefix)
+                .fill()
+                .build()
+        };
+        let tree = column_of(vec![
+            scroller(&short, "fill-short", 200.0),
+            scroller(&long, "fill-long", 5000.0),
+        ]);
+        let short_h = height_of(&tree, "fill-short-scroll-viewport");
+        let long_h = height_of(&tree, "fill-long-scroll-viewport");
+        assert!(
+            (short_h - 500.0).abs() < 1.0 && (long_h - 500.0).abs() < 1.0,
+            "fill is CSS `flex: 1`, basis zero: got {short_h} and {long_h}"
+        );
+    }
+
+    #[test]
+    fn a_measured_viewport_is_never_baked_into_the_style() {
+        let scroll = Signal::new(ScrollState::new());
+        let mut measured = scroll.get_untracked();
+        measured.set_vertical_bounds(2000.0, 184.0);
+        scroll.set(measured);
+
+        let build = |explicit: Option<f32>| {
+            let mut b = scroll_view(View::new().style(Style::new().height(2000.0)))
+                .scroll(&scroll)
+                .key_prefix("baked")
+                .external_bounds();
+            if let Some(px) = explicit {
+                b = b.viewport_height(px);
+            }
+            column_of(vec![b.build()])
+        };
+        let key = "baked-scroll-viewport";
+        let from_measurement = height_of(&build(None), key);
+        assert!(
+            (from_measurement - DEFAULT_VIEWPORT_HEIGHT).abs() < 1.0,
+            "the runner's 184 px measurement must not become the style, got {from_measurement}"
+        );
+        let from_builder = height_of(&build(Some(184.0)), key);
+        assert!((from_builder - 184.0).abs() < 1.0, "got {from_builder}");
+    }
+
+    #[test]
+    fn a_scroll_signal_alone_gets_draggable_scrollbars_that_persist() {
+        let scroll = Signal::new(ScrollState::new());
+        let build = || {
+            scroll_view(View::new().style(Style::new().height(2000.0)))
+                .scroll(&scroll)
+                .key_prefix("bare")
+                .viewport_height(300.0)
+                .content_height(2000.0)
+                .build()
+        };
+
+        let _view = build();
+        let first = crate::scroll_registry::scroll_container_controller("bare-scroll-viewport")
+            .expect("registered");
+        // The synthesized bar starts hidden, as a controller's does, and shows
+        // on scroll activity; a rebuild then renders it.
+        first.scrollbar_signal().update(|s| s.on_scroll_activity());
+
+        let view = build();
+        let bar = find_by_key(&view, "bare-scrollbar").expect("scrollbar rendered");
+        let handlers = bar.handlers().expect("scrollbar has handlers");
+        assert!(
+            handlers.on_pointer_down.is_some() && handlers.on_pointer_move.is_some(),
+            "a bar with only a scroll signal must still drag"
+        );
+        let second = crate::scroll_registry::scroll_container_controller("bare-scroll-viewport")
+            .expect("registered");
+        assert_eq!(
+            first.scrollbar_signal().id(),
+            second.scrollbar_signal().id(),
+            "scrollbar fade and drag state survive a rebuild"
+        );
+
+        let other = Signal::new(ScrollState::new());
+        let _view = scroll_view(View::new())
+            .scroll(&other)
+            .key_prefix("bare")
+            .build();
+        let third = crate::scroll_registry::scroll_container_controller("bare-scroll-viewport")
+            .expect("registered");
+        assert_ne!(
+            first.scrollbar_signal().id(),
+            third.scrollbar_signal().id(),
+            "a different signal under the same key starts fresh"
+        );
+    }
+
+    #[test]
+    fn a_growing_child_of_scroll_content_is_bounded_by_the_viewport() {
+        let scroll = Signal::new(ScrollState::new());
+        let growing = View::new()
+            .key("grows")
+            .style(Style::new().flex_grow(1.0).min_height(0.0));
+        let tree = column_of(vec![
+            scroll_view(growing)
+                .scroll(&scroll)
+                .key_prefix("bounded")
+                .viewport_height(300.0)
+                .build(),
+        ]);
+        let h = height_of(&tree, "grows");
+        assert!((h - 300.0).abs() < 1.0, "content is at least one viewport tall, got {h}");
     }
 }
