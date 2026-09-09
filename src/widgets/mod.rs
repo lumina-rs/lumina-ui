@@ -46,74 +46,90 @@
 //! ```
 
 // =============================================================================
-// Unique widget key generation
+// Generated keys
 // =============================================================================
 //
-// Widget keys identify stateful widgets (sliders, text inputs, etc.) across
-// rebuilds so hover, focus, animation, and cursor state can be transferred.
-// Most widgets use Lumina's path-based auto-keys; the counter here is for
-// widgets that need a deterministic key *before* the layout tree is built.
+// Widgets, overlays, and menus generate string keys positionally so that
+// hover, focus, animation, cursor, and pointer state — all looked up by key
+// in one shared `InteractionContext` — survive rebuilds. Most views use
+// Lumina's path-based auto-keys; the counters here are for views that need a
+// deterministic key *before* the layout tree is built. Each key family
+// (`slider-0`, `dropdown-0`, `menu-0`) counts independently so a new widget
+// never renumbers an overlay.
 //
 // Keys are generated positionally within a scope:
 //
-// - Outside any component, keys are counted by `ROOT_WIDGET_COUNTER` and
-//   look like `slider-0`, `slider-1`, ... — exactly as before.
+// - Outside any scope, keys look like `slider-0`, `dropdown-0`, ...
 //
-// - Inside a `component(key, ...)` build, keys are counted by that
-//   component's own scope counter and prefixed with the component's key,
-//   so two sliders in component `"form"` become `form::slider-0` and
-//   `form::slider-1`.
+// - Inside a `component(key, ...)` build, or while the overlay resolver
+//   builds an overlay's content, keys carry the scope's key as a prefix, so
+//   two sliders in component `"form"` become `form::slider-0` and
+//   `form::slider-1`, and a dropdown inside `modal-0` becomes
+//   `modal-0::dropdown-0`. Without that prefix the main tree's `dropdown-0`
+//   and the modal's `dropdown-0` are one key to the interaction state, and
+//   hovering one highlights the other.
 //
-// Scoping ensures that a component's widget keys are identical whether
-// the parent built the component synchronously or the component rebuilt
-// itself partially via its own Effect — a prerequisite for `patch_subtree`
-// to transfer interaction state correctly during granular rebuilds.
+// Scoping also ensures that a component's keys are identical whether the
+// parent built the component synchronously or the component rebuilt itself
+// partially via its own Effect — a prerequisite for `patch_subtree` to
+// transfer interaction state correctly during granular rebuilds.
 //
-// Nested components use only their *innermost* scope key, not the full
-// stack. This keeps full-rebuild and partial-rebuild paths consistent:
-// when the outer component is rebuilt synchronously the stack holds
-// `[outer, inner]`, but when `inner` rebuilds on its own the stack holds
-// only `[inner]`. Using the top of the stack produces `inner::slider-0`
-// in both cases. Component keys are globally unique by contract, so the
-// innermost key is sufficient scope.
+// Nested scopes use only the *innermost* key, not the full stack. This keeps
+// full-rebuild and partial-rebuild paths consistent: when the outer component
+// is rebuilt synchronously the stack holds `[outer, inner]`, but when `inner`
+// rebuilds on its own the stack holds only `[inner]`. Using the top of the
+// stack produces `inner::slider-0` in both cases. Component and overlay keys
+// are globally unique by contract, so the innermost key is sufficient scope.
 
 use std::borrow::Cow;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
+
+/// A family of generated keys with its own counter.
+#[derive(Clone, Copy)]
+pub(crate) enum KeySpace {
+    /// Stateful widgets: `slider-0`, `text-input-1`.
+    Widget,
+    /// Overlay anchors and layers: `dropdown-0`, `modal-1`.
+    Overlay,
+    /// Menus and submenus: `menu-0`, `submenu-1`.
+    Menu,
+}
+
+const KEY_SPACES: usize = 3;
 
 thread_local! {
-    /// Counter for widgets at the root (outside any component scope).
-    static ROOT_WIDGET_COUNTER: Cell<u64> = const { Cell::new(0) };
+    /// Counters for keys generated at the root (outside any scope).
+    static ROOT_COUNTERS: RefCell<[u64; KEY_SPACES]> = const { RefCell::new([0; KEY_SPACES]) };
 
-    /// Active component scope stack. Each entry owns its own counter so
-    /// nested components don't leak counts into their parent scope.
-    static COMPONENT_SCOPES: RefCell<Vec<ComponentScope>> =
-        const { RefCell::new(Vec::new()) };
+    /// Active scope stack. Each entry owns its own counters so nested
+    /// scopes don't leak counts into their parent.
+    static SCOPES: RefCell<Vec<KeyScope>> = const { RefCell::new(Vec::new()) };
 }
 
-struct ComponentScope {
+struct KeyScope {
     key: Cow<'static, str>,
-    counter: u64,
+    counters: [u64; KEY_SPACES],
 }
 
-/// Generates a unique default key for a widget within the current build
-/// scope. Each widget type passes its own prefix (e.g. `"slider"`,
-/// `"text-input"`).
+/// Generates the next key in `space` for the current scope.
 ///
-/// If called inside a [`crate::component`] build, the returned key is
-/// prefixed with the component's key: `counter::slider-0`. Outside any
-/// component, keys match the historical format: `slider-0`, `slider-1`.
-pub(crate) fn generate_widget_key(prefix: &str) -> String {
-    COMPONENT_SCOPES.with(|scopes| {
+/// Inside a scope the key is prefixed with the scope's key
+/// (`form::slider-0`, `modal-0::dropdown-0`); at the root it is bare
+/// (`slider-0`, `dropdown-0`).
+pub(crate) fn generate_scoped_key(space: KeySpace, prefix: &str) -> String {
+    let space = space as usize;
+    SCOPES.with(|scopes| {
         let mut scopes = scopes.borrow_mut();
         if let Some(scope) = scopes.last_mut() {
-            let id = scope.counter;
-            scope.counter += 1;
+            let id = scope.counters[space];
+            scope.counters[space] += 1;
             format!("{}::{prefix}-{id}", scope.key)
         } else {
             drop(scopes);
-            let id = ROOT_WIDGET_COUNTER.with(|c| {
-                let v = c.get();
-                c.set(v + 1);
+            let id = ROOT_COUNTERS.with(|c| {
+                let mut counters = c.borrow_mut();
+                let v = counters[space];
+                counters[space] = v + 1;
                 v
             });
             format!("{prefix}-{id}")
@@ -121,50 +137,61 @@ pub(crate) fn generate_widget_key(prefix: &str) -> String {
     })
 }
 
-/// Resets all widget key counters for a new full build cycle.
+/// Generates a unique default key for a widget within the current scope.
+/// Each widget type passes its own prefix (e.g. `"slider"`, `"text-input"`).
+pub(crate) fn generate_widget_key(prefix: &str) -> String {
+    generate_scoped_key(KeySpace::Widget, prefix)
+}
+
+/// Resets the root counter of one key family for a new build cycle.
+pub(crate) fn reset_scoped_keys(space: KeySpace) {
+    ROOT_COUNTERS.with(|c| c.borrow_mut()[space as usize] = 0);
+}
+
+/// Resets every root counter for a new full build cycle.
 ///
 /// Called at the start of each parent rebuild from `reset_build_ids`.
-/// Also clears the component scope stack defensively — in normal
-/// operation the [`ComponentScopeGuard`] ensures the stack is empty
-/// at build boundaries, but clearing here provides a hard reset in
-/// case any prior build panicked before guards dropped.
+/// Also clears the scope stack defensively — in normal operation the
+/// [`KeyScopeGuard`] ensures the stack is empty at build boundaries, but
+/// clearing here provides a hard reset in case a prior build panicked
+/// before guards dropped.
 pub(crate) fn reset_widget_keys() {
-    ROOT_WIDGET_COUNTER.with(|c| c.set(0));
-    COMPONENT_SCOPES.with(|s| s.borrow_mut().clear());
+    ROOT_COUNTERS.with(|c| *c.borrow_mut() = [0; KEY_SPACES]);
+    SCOPES.with(|s| s.borrow_mut().clear());
 }
 
-/// Enters a widget-key scope for a component build.
+/// Enters a key scope for a component build or an overlay's content build.
 ///
-/// Pushes `scope_key` onto the stack with a fresh counter starting at 0.
-/// Widgets created while the returned guard is alive get keys prefixed
-/// with `scope_key`. Drop the guard (explicitly or on scope exit) to
-/// pop the scope and resume the parent scope's counter where it left off.
+/// Pushes `scope_key` onto the stack with fresh counters starting at 0.
+/// Keys generated while the returned guard is alive are prefixed with
+/// `scope_key`. Drop the guard (explicitly or on scope exit) to pop the
+/// scope and resume the parent scope's counters where they left off.
 ///
-/// The guard is panic-safe: even if the component's build closure
-/// panics, `Drop` pops the scope, preventing the stack from leaking
-/// entries into subsequent builds.
-pub(crate) fn enter_component_scope(scope_key: Cow<'static, str>) -> ComponentScopeGuard {
-    COMPONENT_SCOPES.with(|scopes| {
-        scopes.borrow_mut().push(ComponentScope {
+/// The guard is panic-safe: even if the build closure panics, `Drop`
+/// pops the scope, preventing the stack from leaking entries into
+/// subsequent builds.
+pub(crate) fn enter_component_scope(scope_key: Cow<'static, str>) -> KeyScopeGuard {
+    SCOPES.with(|scopes| {
+        scopes.borrow_mut().push(KeyScope {
             key: scope_key,
-            counter: 0,
+            counters: [0; KEY_SPACES],
         });
     });
-    ComponentScopeGuard { _priv: () }
+    KeyScopeGuard { _priv: () }
 }
 
-/// RAII guard that pops the innermost component scope on drop.
+/// RAII guard that pops the innermost key scope on drop.
 ///
 /// Returned by [`enter_component_scope`]. The guard is intentionally
 /// opaque: callers cannot construct one directly, ensuring every push
 /// is paired with a pop.
-pub(crate) struct ComponentScopeGuard {
+pub(crate) struct KeyScopeGuard {
     _priv: (),
 }
 
-impl Drop for ComponentScopeGuard {
+impl Drop for KeyScopeGuard {
     fn drop(&mut self) {
-        COMPONENT_SCOPES.with(|scopes| {
+        SCOPES.with(|scopes| {
             scopes.borrow_mut().pop();
         });
     }
@@ -262,13 +289,41 @@ mod widget_key_scope_tests {
     }
 
     #[test]
+    fn key_families_count_independently_and_share_the_scope() {
+        reset();
+        assert_eq!(generate_scoped_key(KeySpace::Widget, "slider"), "slider-0");
+        assert_eq!(generate_scoped_key(KeySpace::Overlay, "dropdown"), "dropdown-0");
+        assert_eq!(generate_scoped_key(KeySpace::Overlay, "modal"), "modal-1");
+        assert_eq!(generate_scoped_key(KeySpace::Menu, "menu"), "menu-0");
+        assert_eq!(generate_scoped_key(KeySpace::Widget, "slider"), "slider-1");
+
+        let _overlay = enter_component_scope(Cow::Borrowed("modal-1"));
+        assert_eq!(
+            generate_scoped_key(KeySpace::Overlay, "dropdown"),
+            "modal-1::dropdown-0",
+            "content built for an overlay cannot alias the main tree's dropdown-0"
+        );
+        assert_eq!(generate_scoped_key(KeySpace::Menu, "menu"), "modal-1::menu-0");
+    }
+
+    #[test]
+    fn resetting_one_family_leaves_the_others() {
+        reset();
+        generate_scoped_key(KeySpace::Widget, "slider");
+        generate_scoped_key(KeySpace::Overlay, "dropdown");
+        reset_scoped_keys(KeySpace::Overlay);
+        assert_eq!(generate_scoped_key(KeySpace::Overlay, "dropdown"), "dropdown-0");
+        assert_eq!(generate_scoped_key(KeySpace::Widget, "slider"), "slider-1");
+    }
+
+    #[test]
     fn reset_clears_root_and_scopes() {
         reset();
         // Leak a scope on purpose (no guard drop).
-        COMPONENT_SCOPES.with(|s| {
-            s.borrow_mut().push(ComponentScope {
+        SCOPES.with(|s| {
+            s.borrow_mut().push(KeyScope {
                 key: Cow::Borrowed("leaked"),
-                counter: 5,
+                counters: [5; KEY_SPACES],
             });
         });
         // reset_widget_keys clears defensively.

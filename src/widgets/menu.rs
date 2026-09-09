@@ -42,7 +42,6 @@ use crate::overlay::{Alignment, Dropdown};
 #[cfg(feature = "overlays")]
 
 thread_local! {
-    static MENU_ID_COUNTER: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 
     /// Per-frame cache of submenu state, keyed by `(menu_id, item_index)`.
     ///
@@ -105,19 +104,15 @@ fn cached_submenu_state(menu_id: &str, item_index: usize) -> SubmenuState {
 
 /// Generates a deterministic ID for menu-related keys.
 ///
-/// Counter resets each build cycle via [`reset_menu_ids`].
+/// Counted per build cycle (reset via [`reset_menu_ids`]) and prefixed with
+/// the enclosing component or overlay scope, like every generated key.
 pub(crate) fn generate_menu_id(prefix: &str) -> String {
-    let id = MENU_ID_COUNTER.with(|c| {
-        let v = c.get();
-        c.set(v + 1);
-        v
-    });
-    format!("{}-{}", prefix, id)
+    super::generate_scoped_key(super::KeySpace::Menu, prefix)
 }
 
 /// Resets the menu ID counter for a new build cycle.
 pub(crate) fn reset_menu_ids() {
-    MENU_ID_COUNTER.with(|c| c.set(0));
+    super::reset_scoped_keys(super::KeySpace::Menu);
     gc_submenu_cache();
 }
 

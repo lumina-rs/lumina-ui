@@ -21,6 +21,7 @@
 //! // - frame.view_tree() renders overlays automatically
 //! ```
 
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -139,6 +140,18 @@ pub struct StandardResolver {
     nested_registry: RefCell<HashMap<String, OverlayRegistration>>,
 }
 
+/// Builds an overlay's content inside a key scope named after the overlay.
+///
+/// Generated keys inside the content (`modal-0::dropdown-0`) then never
+/// alias a view in the main tree or in another overlay. Hover, press, and
+/// focus state are looked up by key string in the one `InteractionContext`
+/// every tree shares, so an unscoped `dropdown-0` in a modal would light up
+/// the main tree's `dropdown-0` under the pointer.
+fn build_in_scope<T>(overlay_key: &str, build: impl FnOnce() -> T) -> T {
+    let _scope = crate::widgets::enter_component_scope(Cow::Owned(overlay_key.to_owned()));
+    build()
+}
+
 impl StandardResolver {
     /// Creates a new standard resolver.
     pub fn new() -> Self {
@@ -213,7 +226,7 @@ impl StandardResolver {
         };
 
         let (vw, vh) = viewport;
-        let content = (reg.content)();
+        let content = build_in_scope(key, || (reg.content)());
 
         // Per-style: build the content tree at its layout box, then compute the
         // screen offset and the slide/fade the layer animates in with. SMOOTH
@@ -602,7 +615,7 @@ impl StandardResolver {
             // Single-pass: custom content or no arrow
             let content = match &reg.content {
                 TooltipContent::Text(s) => create_tooltip_text_view(s, None),
-                TooltipContent::Custom(f) => f(),
+                TooltipContent::Custom(f) => build_in_scope(key, || f()),
             };
             let mut tree = ViewTree::new(content).ok()?;
             tree.compute_layout_with_text(viewport.0, viewport.1, measurer)
@@ -649,7 +662,7 @@ impl StandardResolver {
 
         let (click_x, click_y) = reg.position.get();
 
-        let content = (reg.content)();
+        let content = build_in_scope(key, || (reg.content)());
         let mut overlay_tree = ViewTree::new(content).ok()?;
         overlay_tree
             .compute_layout_with_text(viewport.0, viewport.1, measurer)
@@ -692,7 +705,7 @@ impl StandardResolver {
             return None;
         }
 
-        let content = (reg.content)();
+        let content = build_in_scope(key, || (reg.content)());
         let mut overlay_tree = ViewTree::new(content).ok()?;
         overlay_tree
             .compute_layout_with_text(viewport.0, viewport.1, measurer)
@@ -760,7 +773,7 @@ impl StandardResolver {
             return None;
         }
 
-        let content = (reg.content)();
+        let content = build_in_scope(key, || (reg.content)());
         let mut overlay_tree = ViewTree::new(content).ok()?;
         overlay_tree
             .compute_layout_with_text(viewport.0, viewport.1, measurer)
@@ -805,7 +818,7 @@ impl StandardResolver {
             return None;
         }
 
-        let content = (reg.content)();
+        let content = build_in_scope(key, || (reg.content)());
         let content = match reg.surface {
             PopoverSurface::Themed => super::popover_panel(content),
             PopoverSurface::Bare => content,
@@ -1798,6 +1811,46 @@ mod tests {
             .tree
             .cached_bounds()
             .unwrap()
+    }
+
+    #[test]
+    fn overlay_content_keys_carry_the_overlay_prefix() {
+        // Hover, press, and focus are looked up by key in the one interaction
+        // context every tree shares, so a dropdown built inside an overlay
+        // must not reuse the main tree's `dropdown-0`.
+        use crate::overlay::Dropdown;
+        use lumina::Signal;
+
+        crate::reset_build_ids();
+        let outer_open = Signal::new(true);
+        let inner_open = Signal::new(false);
+        let outer = Dropdown::new(&outer_open)
+            .trigger(View::new().style(Style::new().size(80.0, 24.0)))
+            .content(move || {
+                Dropdown::new(&inner_open)
+                    .trigger(View::new().style(Style::new().size(80.0, 24.0)))
+                    .content(View::new)
+                    .build()
+            })
+            .build();
+        let root = View::new()
+            .style(Style::new().size(800.0, 600.0))
+            .child(outer);
+        let mut tree = ViewTree::new(root).unwrap();
+        tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+        let mut m = MockMeasurer;
+        tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+
+        assert!(tree.find_view_by_key("dropdown-0").is_some(), "main-tree trigger");
+        let layer = tree.overlays().next().expect("open dropdown layer");
+        assert!(
+            layer.tree.find_view_by_key("dropdown-0::dropdown-0").is_some(),
+            "the inner trigger is scoped by the overlay that built it"
+        );
+        assert!(
+            layer.tree.find_view_by_key("dropdown-0").is_none(),
+            "the inner trigger must not alias the main tree's key"
+        );
     }
 
     #[test]

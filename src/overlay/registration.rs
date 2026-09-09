@@ -10,30 +10,23 @@ use lumina::{Signal, View};
 
 use super::types::{Alignment, ModalBackdrop, PopoverSurface, Presentation};
 
-use std::cell::Cell;
-
-thread_local! {
-    static OVERLAY_KEY_COUNTER: Cell<u64> = const { Cell::new(0) };
-}
+use crate::widgets::{KeySpace, generate_scoped_key, reset_scoped_keys};
 
 /// Generates a deterministic key for overlay registrations.
 ///
-/// Keys are derived from a per-build counter that resets each build cycle
-/// (via [`reset_overlay_keys`]). This ensures the same `build()` call
-/// sequence produces the same keys, so overlays survive `set_root()`.
+/// Keys are counted per build cycle (reset via [`reset_overlay_keys`]) so
+/// the same `build()` call sequence produces the same keys and overlays
+/// survive `set_root()`. Inside a component build or an overlay's content
+/// build the key carries that scope's prefix (`modal-0::dropdown-0`), so
+/// an overlay's content never shares a key with the main tree.
 pub fn generate_overlay_key(prefix: &str) -> String {
-    let id = OVERLAY_KEY_COUNTER.with(|c| {
-        let v = c.get();
-        c.set(v + 1);
-        v
-    });
-    format!("{}-{}", prefix, id)
+    generate_scoped_key(KeySpace::Overlay, prefix)
 }
 
 /// Resets the overlay key counter. Call at the start of each build cycle
 /// so that `generate_overlay_key` produces deterministic keys.
 pub fn reset_overlay_keys() {
-    OVERLAY_KEY_COUNTER.with(|c| c.set(0));
+    reset_scoped_keys(KeySpace::Overlay);
 }
 
 /// Reason an overlay was dismissed by user interaction.
