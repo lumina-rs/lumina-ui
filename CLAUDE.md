@@ -234,6 +234,7 @@ cargo run --example visual_preview      # Generate preview images
 | `docs/reference/DESIGN_GUIDE.md` | Aesthetic principles and theme usage |
 | `docs/reference/UX_PATTERNS.md` | Interaction models, save semantics, keyboard navigation, accessibility |
 | `docs/reference/LAYOUT_PATTERNS.md` | Non-obvious layout patterns and the seams between conventions (e.g. canvas-style absolute layouts inside flex parents) |
+| `docs/reference/APP_RUNNER.md` | The app runner: frame order and why it is ordered that way, the sleep model, event dispatch order. Read before touching `src/app.rs`; update it in the same commit |
 
 ## Visual Verification with MCP Server
 

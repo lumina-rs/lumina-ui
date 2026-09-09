@@ -1,0 +1,185 @@
+# App Runner
+
+How `lumina_ui::app("Title").build(|cx| ...).run()` drives a window: the order of a frame, why each hook fires where it does, when the loop sleeps, and how an event is claimed. Per-hook semantics (arguments, defaults, examples) live in the rustdoc on `src/app.rs`; this document covers what no single hook's doc can — the ordering between them and the reasons for it.
+
+**Keep this in step with `src/app.rs`.** When the frame order, the pacer inputs, or the dispatch order change, this document changes in the same commit.
+
+---
+
+## Mental model
+
+Three objects, one loop.
+
+- **`AppBuilder`** is a bag of configuration and boxed closures. Builder methods push onto it; nothing runs until `run()`.
+- **`RunnerState`** owns the window, renderer, `Engine`, `ViewTree`, `FramePacer`, and every callback. `run()` moves the builder into it and hands it to winit as the `ApplicationHandler`.
+- **The build Effect** wraps the build closure in a lumina `Effect`. Signals read during the build are its dependencies; when one changes the Effect re-runs, stages a new root in `pending_view`, and sets `needs_rebuild`. Signals created during the build but never read (a menu's open state, a hover highlight) are not dependencies — the overlay resolver consumes them each frame. This is what keeps a hover from rebuilding the app.
+
+```
+Startup (once)
+  run() ──▶ resumed() ──▶ finish_init()
+  EventLoop   window +      on_setup · build Effect · first ViewTree
+              Renderer            │
+                                  ▼
+Event loop (forever)
+  window_event(e) ──▶ RedrawRequested ──▶ about_to_wait()
+  input, resize,       rebuild · tick ·     FramePacer decides
+  close, drops         layout · render          │
+       ▲                    ▲                   │
+       │                    └── Pace::Render ───┤  window.request_redraw()
+       └──────────── Pace::Sleep / WakeAt ──────┘  block until input or deadline
+```
+
+The runner never spins. After every batch of events the pacer either requests a redraw, sets a wall-clock deadline, or blocks until the OS delivers something. Springs, scroll momentum, cursor blink, and periodic intervals are all *reasons handed to the pacer*, not timers of their own.
+
+---
+
+## Startup
+
+`run()` does, in order: install the `tracing` subscriber (desktop, non-devtools builds; `RUST_LOG`, default `warn`) or the console panic hook (web); install the widget panic-capture hook; create the `EventLoop` in `ControlFlow::Wait` (or `Poll` under `continuous_redraw()`); create the `MainThreadSender` channel and proxy (desktop); build the display-only `ShortcutRegistry`; register the root scroll container (keys `app-scroll-viewport` / `app-scroll-content`) when auto-scroll is on; anchor `start_time` and every `on_interval` first-fire to one `Instant::now()`; move everything into `RunnerState` (`AppRunError::NotBuilt` if there is no build closure). Desktop then blocks in `run_app`; web hands ownership to the browser with `spawn_app` and returns.
+
+winit callbacks return `()`, so a renderer failure inside `resumed()` cannot propagate. It is stashed in `startup_error`, the loop exits, and `run()` returns it once the loop unwinds.
+
+`resumed()` runs once. Desktop blocks on `Renderer::create_window_with_config` and goes straight to `finish_init`. Web reads the browser viewport, creates the canvas at that size styled to `100vw × 100vh`, and spawns async GPU init whose result the next `RedrawRequested` adopts.
+
+`finish_init()` runs the `on_setup` closure, sets the renderer's scale factor and window handle (without these HiDPI renders at half size and cursor changes never reach the OS), publishes the real inner size to the ambient `viewport()` signal (the builder's size is not authoritative — maximized windows and window-manager clamping both differ), installs the interaction timer as the ambient hover-delay timer, resets `start_time`, lets `ThemeContext::ensure_current()` pick a system theme if setup did not, starts the devtools server (feature `devtools`, port 9229, with a wake hook so inbound MCP commands wake an idle loop), then creates the build Effect and installs its first view.
+
+---
+
+## Anatomy of a frame
+
+Everything `RedrawRequested` does, in order. The ordering constraints marked **why** are load-bearing; the rest is convention.
+
+### Ingest
+
+1. **Web only: adopt the async renderer.** If GPU init finished, run `finish_init` and resize to the canvas; otherwise request another frame and return.
+2. **Drain the main-thread channel.** Closures posted through `MainThreadSender` run here. *Why before the rebuild check:* their signal writes must land in this frame, not the next.
+3. **Replay devtools-injected input.** Pointer events re-enter through `window_event` so they take exactly the path a real mouse does; text goes straight to the renderer.
+
+### Rebuild
+
+4. **If `needs_rebuild`, install the pending view** (`apply_pending_view`): sync the reduced-motion preference into the tree (*why first:* presence exits are captured inside `set_root`); arm any pending shared-element transition (*why before the swap:* the engine snapshots the old side during `set_root`); `set_root`, or create the `ViewTree` and install the `StandardResolver` the first time; sync the component registry so components whose keys vanished drop their subscriptions; run **`after_build`** callbacks; drain post-build animation sync. Inspector and profiler panels update right after.
+
+### Tick
+
+5. **Reset engine timing after idle or reveal.** *Why:* a long sleep would otherwise replay as a burst of catch-up ticks.
+6. **Snapshot scroll offsets as "previous".** Rendering interpolates between previous and current offsets.
+7. **Fixed-timestep loop at 240 Hz.** Per tick: engine springs and timers, overlay animations, screen transition, shared-element transition, then registered scroll-container physics, then **`on_tick`** closures. *Why scroll before `on_tick`:* an app's tick sees this tick's scroll positions. The simulated time consumed here is remembered as `presence_dt`.
+8. **Fire due intervals** (**`on_interval`**). Each fired entry reschedules from *now*; missed fires are dropped, not replayed (`setInterval` semantics, no catch-up burst after suspend).
+9. **Process partial component updates.** *Why after physics:* a subtree whose signal moved during a tick — a virtual list's window — is patched into this frame, not the next.
+10. **Drive scroll offsets into the tree**, then **`after_tick`** callbacks with `&mut ViewTree`.
+11. **`on_frame`** observers: read-only tree access, once per frame rather than per tick.
+
+### Layout
+
+12. **Re-entrancy guard.** macOS can fire a nested `RedrawRequested` mid-render; if a surface texture is alive, stop here.
+13. **Apply a pending resize.** Publish the new logical size to `viewport()`. A build that reads it re-runs synchronously and is installed now, so *this* frame lays out the adapted tree. *Why the surface was configured back in `Resized` but the signal is published here:* `surface.configure()` panics while a surface texture is alive, and a render may be in flight when `Resized` arrives.
+14. **Set the theme's motion profile as the renderer's default transition, then `layout_view_tree`.** Layout also resolves overlays and measures text. SVG images rasterise right after, at their laid-out size.
+15. **Tick presence animations by `presence_dt`.** *Why after layout:* enter springs, exit ghosts, and FLIP moves reconcile against final bounds.
+16. **Wake checks for things the resolver just inserted.** A context menu opened this frame, a screen transition at progress 0, or an armed shared morph would render invisible without forcing the next frame, so each sets `animations_active`.
+17. **Post-layout bookkeeping:** drain post-build sync for overlay content (built inside layout, so it needs a second drain); push laid-out bounds into registered scroll containers; **`after_layout`** callbacks; push measured heights into fill-mode virtual lists.
+
+### Render
+
+18. **Clear colour:** static `background()`, reactive `background_signal()`, or the theme's `background`.
+19. **`renderer.frame(clear, time)` → `animated_clipped_view_tree(tree, alpha)` → `present()`.** `time` comes from the pacer and is frozen while the window is hidden, so continuous animations resume in place. `alpha` is the engine's interpolation fraction between the last two ticks.
+
+### After present
+
+20. **Publish text hit-test caches and safe-area insets** for the next build.
+21. **Reveal the focused widget.** Edge-triggered on inset or focus change, never continuous, so a user can scroll a field back under the keyboard. Nearest scroll ancestor first, clamp-aware, remainder bubbling outward through the containers' registered signals.
+22. **Cursor blink.** If a text field accepts IME, compare the 500 ms phase with the last; on a change, bump `blink_tick`, which the build Effect reads — so the blink is a full rebuild.
+23. **Transient surface errors are swallowed.** Occluded, lost, outdated, and timeout recover next frame; only real failures are logged.
+
+---
+
+## Staying asleep
+
+After every batch of events winit calls `about_to_wait`. The runner gathers three inputs and hands them to lumina's `FramePacer`:
+
+| Input | True when |
+|---|---|
+| `animations_active` | Any spring, overlay, transition, presence ghost, or registered scroll container is still moving (including a scrollbar fading). |
+| `has_continuous` | The tree declares time-driven animations (rotate, pulse, breathe), or `continuous_redraw()` was requested. Continuous redraw is deliberately expressed this way so a hidden window still stops rendering. |
+| `external_deadline` | The earliest of the cursor-blink boundary, the tooltip hover delay, and the next `on_interval` wake. A deadline already in the past passes through unfiltered so the pacer renders immediately. |
+
+Inside the pacer, `needs_frame` also consumes three latched flags: input arrived, a signal was dirtied, or something called `request_frame()`. The runner latches a frame request whenever `needs_rebuild` is set, so a signal write always produces a frame.
+
+| Outcome | Meaning |
+|---|---|
+| `Pace::Render` | Something needs a frame, or a deadline elapsed. `window.request_redraw()`. |
+| `Pace::WakeAt(t)` | Nothing to draw, but a deadline is pending. `ControlFlow::WaitUntil(t)`. |
+| `Pace::Sleep` | Nothing pending. `ControlFlow::Wait`; only an OS event wakes the loop. |
+
+Visibility gates all of it. An explicit `Occluded` event pauses the animation clock and drops to deadline-only waking. On platforms that never send one, a surface acquire that reports occlusion or times out infers "hidden", and the pacer probes once a second to notice a reveal. Input or focus counts as reveal evidence, and the reveal frame always renders because the last presented image may be stale.
+
+Wall-clock sources are merged into a single deadline (`earliest_wake`) so the most urgent one wins regardless of which subsystem registered it — a 200 ms blink must not preempt a 50 ms interval. Web never schedules `WaitUntil`: the loop is `requestAnimationFrame`-driven, so blink, tooltips, and intervals fire inside the next frame.
+
+> **`on_tick` does not keep the loop alive.** If a tick closure is the only source of activity and touches no signals or animations, the loop idles within a few frames and the closure stops firing. Wall-clock cadence belongs in `on_interval`.
+
+---
+
+## Event dispatch
+
+The order `window_event` handles one OS event:
+
+1. **The pacer observes it** — marks input for interactive events, tracks occlusion, requests a frame on resize, scale, or theme changes. A focus change also requests a frame so focus rings and tooltips update.
+2. **`on_window_event`** sees the raw `&WindowEvent`. Observe only; it cannot consume.
+3. **`renderer.dispatch_event(tree, &event)`** routes pointer, keyboard, touch, IME, and scroll into the tree. Its return records whether the tree consumed the event. On cursor move, the overlay resolver's hover target is updated for tooltips.
+4. **`on_key_event`** closures fire for every press and release with the current modifiers, regardless of focus.
+5. **Built-in handling by kind:**
+   - *CloseRequested*: ask `on_close`; exit unless it returns `false`.
+   - *Key press*: F12 toggles the inspector and F9 the profiler (feature-gated). If the key is **Escape and the tree already consumed it** (a sheet closed, a drag cancelled), stop — closing a modal must not also trigger an app-level Escape. Then **global shortcuts**. Then, if the focused widget wants IME, stop — typing never triggers app shortcuts. Then **normal shortcuts**. Finally an unclaimed Escape pops the innermost back scope through `dispatch_back`. The runner never quits on Escape by itself; an app registers a shortcut for that.
+   - *Mouse back button*: full system-back dispatch, topmost overlay first, then the innermost back scope.
+   - *Resized*: `renderer.resize` immediately, stash `pending_resize`, request a redraw. The viewport signal is published during the frame (step 13), not here.
+   - *ModifiersChanged*: cached for shortcut matching.
+   - *HoveredFile / DroppedFile / HoveredFileCancelled*: forwarded to `on_file_drop`, one event per file.
+
+The Escape guard is Escape-scoped on purpose. For every other key, global shortcuts still fire even when a widget handled the key.
+
+---
+
+## Where each hook runs
+
+| Hook | Frame step | Access |
+|---|---|---|
+| `on_setup` | Once in `finish_init`, before the first build | `&mut Renderer`, window |
+| `build` | Immediately, then on any dependency change (installed at step 4 or 13) | `&AppContext` |
+| `after_build` | Step 4, after each root swap, before layout | `&mut ViewTree` |
+| `on_tick` | Step 7, per 240 Hz tick, after scroll physics | `dt` |
+| `on_interval` | Step 8, wall-clock, self-waking | — |
+| `after_tick` | Step 10, once per frame after scroll offsets | `&mut ViewTree` |
+| `on_frame` | Step 11, once per frame before layout | `&ViewTree` |
+| `after_layout` | Step 17, after layout and scroll bounds | `&mut ViewTree` |
+| `on_window_event`, `on_key_event`, `shortcut`, `global_shortcut`, `on_close`, `on_file_drop` | Event dispatch, above | — |
+
+---
+
+## Other threads
+
+Signals are main-thread only. `cx.main_thread_sender()` returns a cloneable `Send` handle wrapping an `mpsc` sender and a winit event-loop proxy. `send(closure)` queues the closure and posts a user event; the runner's `user_event` handler requests a frame, and step 2 of the next frame drains the queue on the main thread, where signal writes trigger rebuilds normally. Component effects use the same idea: the runner installs a redraw requester so an effect firing outside the build cycle can wake the loop.
+
+---
+
+## Desktop vs web
+
+| Concern | Desktop | wasm32 |
+|---|---|---|
+| Running the loop | `run_app` blocks; `run()` returns on exit | `spawn_app` takes ownership; the browser drives it |
+| Renderer creation | Synchronous in `resumed` | `spawn_local`; adopted at frame step 1 |
+| Initial size | Builder size, then the real inner size is published | Browser viewport; canvas styled to fill it |
+| Idle | `Wait` / `WaitUntil` | Never schedules `WaitUntil`; deadlines fire in the next rAF frame |
+| Startup errors | Returned from `run()` as `AppRunError` | Logged to the browser console |
+| `on_close`, `on_file_drop`, `MainThreadSender` | Available | Not compiled |
+| Time | `web_time::Instant` everywhere — `std::time::Instant` compiles on wasm and panics at runtime | |
+
+---
+
+## Invariants worth knowing before you edit the loop
+
+- **Resize is two-phase** (surface in `Resized`, viewport signal in the frame) because `surface.configure()` panics while a surface texture is alive.
+- **Presence ticks after layout, by the tick loop's simulated time.** Moving it earlier breaks enter and exit springs.
+- **Scroll physics runs before `on_tick`; partial updates run after the tick loop; scroll bounds are pushed before `after_layout`.** Widgets built on the scroll registry depend on all three.
+- **The root scroller has fixed keys**, `app-scroll-viewport` and `app-scroll-content`, and is registered like any other container, so reveal and bounds flow through it without special cases. The wrapper is a column chain because in a column heights are main-axis sizes derived from content, which is what lets a tall root produce a scrollable extent; it claims only vertical intent with room to move, so horizontal swipes and edge-pinned scrolls propagate to a pan or outer scroller underneath.
+- **Root fill is per axis and touches only `Auto`.** See [Root sizing](LAYOUT_PATTERNS.md#root-sizing-the-app-runner-fills-for-you).
+- **Intervals have no cancellation** and clamp `Duration::ZERO` to 1 ms. Check a flag inside the callback to no-op.
+- **Shortcuts are gated on IME focus, not any focus.** A focused button does not swallow Ctrl+S; a focused text field does, unless the shortcut is global.
