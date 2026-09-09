@@ -26,7 +26,8 @@ use web_time::Instant;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeAction, ImeContentType, ImeEvent,
-    JustifyContent, KeyEvent, PointerEvent, Signal, Style, StyleOverride, Transition, View,
+    JustifyContent, KeyEvent, PointerEvent, Signal, Style, StyleOverride, TextOverflow, Transition,
+    View,
 };
 
 use lumina::Role;
@@ -688,6 +689,7 @@ impl TextInput {
             vec![
                 View::new()
                     .text(&placeholder)
+                    .text_overflow(TextOverflow::Clip)
                     .typography(td.font)
                     .font_family(&td.font_family)
                     .style(Style::new().text_color(ph_color).pointer_events(false)),
@@ -716,6 +718,7 @@ impl TextInput {
                 View::new()
                     .key(format!("{}-text", key))
                     .text(&placeholder)
+                    .text_overflow(TextOverflow::Clip)
                     .typography(td.font)
                     .font_family(&td.font_family)
                     .text_edit_info(edit_info)
@@ -752,6 +755,7 @@ impl TextInput {
                 View::new()
                     .key(format!("{}-text", key))
                     .text(&display_text)
+                    .text_overflow(TextOverflow::Clip)
                     .typography(td.font)
                     .font_family(&td.font_family)
                     .text_edit_info(edit_info)

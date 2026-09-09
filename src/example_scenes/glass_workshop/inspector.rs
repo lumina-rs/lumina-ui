@@ -238,15 +238,11 @@ pub(super) fn minified_pill(state: &WorkshopState) -> View {
 
 fn decorations_no_glass(tab_name: &str) -> View {
     let theme = ThemeContext::current_theme();
-    // `.wrap(None)` so the sentence wraps at the pane edge instead of
-    // bleeding horizontally. Lumina labels are single-line by default; any
-    // body-style text inside a constrained pane needs this explicitly.
     label(format!(
         "{tab_name} applies to lens elements only. Decorations render as solid or gradient fills."
     ))
     .font_size(13.0)
     .color(theme.colors().text_secondary)
-    .wrap(None)
     .build()
 }
 
@@ -550,8 +546,6 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         |c, v| c.corner_smoothing = v,
     );
 
-    // `.wrap(None)` on all body paragraphs in this file — see the note on
-    // `decorations_no_glass` above.
     let shape_specific = if shape_labels::displacement_visible(shape) {
         let strength = backdrop_f32_field(
             shape_labels::strength_label(shape),
@@ -595,7 +589,6 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         label("No displacement — pick a shape above to enable refraction.")
             .font_size(13.0)
             .color(theme.colors().text_secondary)
-            .wrap(None)
             .build()
     };
 
@@ -638,7 +631,6 @@ fn disabled_note(title: &str, body: &str) -> View {
         label(body)
             .font_size(12.0)
             .color(colors.text_tertiary)
-            .wrap(None)
             .build(),
     ])
     .gap(spacing.xs)
@@ -865,7 +857,6 @@ fn light_position_field(quad: &lumina::QuadMaterial, sig: &Signal<Material>) -> 
         label("Drives specular and fresnel. Y below 0 places the light above the panel.")
             .font_size(12.0)
             .color(colors.text_tertiary)
-            .wrap(None)
             .build(),
         hstack([pad, vstack([x_field, y_field]).gap(spacing.sm).build()])
             .gap(spacing.md)
@@ -1152,7 +1143,6 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
             )
             .font_size(12.0)
             .color(colors.text_tertiary)
-            .wrap(None)
             .build();
 
             let shadow_softness =
@@ -1461,7 +1451,6 @@ fn advanced_group(lens: &LensSpec, state: &WorkshopState) -> View {
                 label("Replaces the blur when reduced transparency is on.")
                     .font_size(12.0)
                     .color(colors.text_tertiary)
-                    .wrap(None)
                     .build(),
             ])
             .gap(spacing.xs)
@@ -1477,23 +1466,11 @@ fn advanced_group(lens: &LensSpec, state: &WorkshopState) -> View {
 // Material read / write helpers (top-level fields)
 // =============================================================================
 
-/// Reads the built [`QuadMaterial`] out of a `Signal<Material>` for the
-/// top-level lighting fields that `BackdropConfig` doesn't carry.
-///
-/// Box-shadows are stripped before `build()` — `Material::build` returns
-/// `Err(ShadowsRequireCache)` on a non-empty shadow list (shadows intern
-/// through `MaterialCache`, not the bare quad), and the shipped presets
-/// `glass_regular` / `liquid_glass_lens` do carry one. Stripping first
-/// makes the `Ok` branch total. Shadows are read separately via
-/// [`Material::shadows`].
+/// Reads the [`QuadMaterial`] out of a `Signal<Material>` for the top-level
+/// lighting fields that `BackdropConfig` doesn't carry. Shadows are read
+/// separately via [`Material::shadows`].
 fn read_quad(sig: &Signal<Material>) -> lumina::QuadMaterial {
-    // Shadows stripped on the line above, so `build()`'s only error path
-    // (`ShadowsRequireCache`) is unreachable.
-    #[allow(clippy::expect_used)]
-    sig.get()
-        .box_shadow(Vec::new())
-        .build()
-        .expect("shadows stripped above")
+    *sig.get().quad()
 }
 
 /// Rewrites a `Signal<Material>` through one of `Material`'s own builder
@@ -1508,27 +1485,12 @@ fn update_material(sig: &Signal<Material>, f: impl FnOnce(Material) -> Material)
 // BackdropConfig read / write helpers
 // =============================================================================
 
-/// Reads the current `BackdropConfig` out of a `Signal<Material>`. Material
-/// has no direct field accessors, so we clone, build down to the GPU-side
-/// `QuadMaterial`, and reconstruct the config via
-/// [`BackdropConfig::from_material`] — which round-trips every field the
-/// workshop edits (algorithm and downsample come along thanks to lumina's
-/// extension at `c15589d`, not dropped to defaults anymore).
-///
-/// Box-shadows are stripped first for the same reason as [`read_quad`] —
-/// `build()` returns `Err(ShadowsRequireCache)` on a non-empty shadow list,
-/// and shadowed presets (`glass_regular`, `liquid_glass_lens`) would trip
-/// it. Only this read copy is stripped; the material in the signal keeps
-/// its shadows.
+/// Reads the current `BackdropConfig` out of a `Signal<Material>` by
+/// reconstructing it from the material's quad via
+/// [`BackdropConfig::from_material`], which round-trips every field the
+/// workshop edits.
 fn read_backdrop(sig: &Signal<Material>) -> BackdropConfig {
-    // Shadows stripped here make `build()`'s `ShadowsRequireCache` unreachable.
-    #[allow(clippy::expect_used)]
-    let quad = sig
-        .get()
-        .box_shadow(Vec::new())
-        .build()
-        .expect("shadows stripped above");
-    BackdropConfig::from_material(&quad)
+    BackdropConfig::from_material(sig.get().quad())
 }
 
 /// Mutates one field of the `BackdropConfig` inside a `Signal<Material>`.
@@ -1539,17 +1501,7 @@ fn read_backdrop(sig: &Signal<Material>) -> BackdropConfig {
 /// `QuadMaterial`.
 fn update_backdrop<F: FnOnce(&mut BackdropConfig)>(sig: &Signal<Material>, f: F) {
     let current = sig.get();
-    // Shadows stripped before `build()` for the same reason as
-    // [`read_backdrop`] — shadowed presets (`glass_regular`,
-    // `liquid_glass_lens`) make build() return Err(ShadowsRequireCache).
-    // Only the read copy is stripped; `current` keeps its shadows.
-    #[allow(clippy::expect_used)]
-    let stripped = current
-        .clone()
-        .box_shadow(Vec::new())
-        .build()
-        .expect("shadows stripped above");
-    let mut cfg = BackdropConfig::from_material(&stripped);
+    let mut cfg = BackdropConfig::from_material(current.quad());
     f(&mut cfg);
     // `Material` doesn't implement `PartialEq`, so `Signal::set` can't
     // dedupe the write. `set_unchecked` skips the equality gate and
@@ -1640,7 +1592,6 @@ fn backdrop_color_field(
         label(helper)
             .font_size(12.0)
             .color(colors.text_tertiary)
-            .wrap(None)
             .build(),
     ])
     .gap(spacing.xs)

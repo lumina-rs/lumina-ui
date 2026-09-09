@@ -22,8 +22,8 @@ use std::rc::Rc;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeContentKind, ImeContentType, ImeEvent,
-    JustifyContent, KeyEvent, PointerEvent, Position, Signal, Style, StyleOverride, Transition,
-    View,
+    JustifyContent, KeyEvent, PointerEvent, Position, Signal, Style, StyleOverride, TextOverflow,
+    Transition, View,
 };
 
 use lumina::Role;
@@ -496,6 +496,7 @@ impl TextArea {
             vec![
                 View::new()
                     .text(&placeholder)
+                    .text_overflow(TextOverflow::Clip)
                     .font_size(td.font_size)
                     .font_family(&td.font_family)
                     .style(
@@ -529,6 +530,7 @@ impl TextArea {
                 View::new()
                     .key(format!("{}-text", key))
                     .text(&placeholder)
+                    .text_overflow(TextOverflow::Clip)
                     .font_size(td.font_size)
                     .font_family(&td.font_family)
                     .text_edit_info(edit_info)
@@ -567,6 +569,7 @@ impl TextArea {
                 View::new()
                     .key(format!("{}-text", key))
                     .text(&display_text)
+                    .text_overflow(TextOverflow::Clip)
                     .font_size(td.font_size)
                     .font_family(&td.font_family)
                     .line_height(td.line_height)

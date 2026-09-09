@@ -292,7 +292,7 @@ pub const PIN_SVG: &[u8] = include_bytes!("pin.svg");
 ///
 /// Icons are organized into logical groups. See the [module docs](self) for
 /// the full list.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WidgetIcons {
     // -- Widget chrome --
     /// Chevron pointing down (select triggers, collapsible headers).

@@ -154,6 +154,7 @@ impl Breadcrumb {
             let mut segment_view = View::new()
                 .style(segment_style)
                 .text(label)
+                .truncate()
                 .typography(tc.font)
                 .font_family(&tc.font_family)
                 .text_color(text_color);

@@ -51,12 +51,9 @@ fn card(theme: &dyn Theme, title: &str, body: &str) -> View {
     panel()
         .theme(theme)
         .build(vec![
-            vstack([
-                section(title).build(),
-                label(body).body().wrap(None).build(),
-            ])
-            .gap(sp.sm)
-            .build(),
+            vstack([section(title).build(), label(body).body().build()])
+                .gap(sp.sm)
+                .build(),
         ])
         .with_style(|s| s.width_percent(100.0))
 }
@@ -72,7 +69,6 @@ fn page_section(theme: &dyn Theme) -> View {
                  the body stays put and the side margins grow instead of the text.",
             )
             .body()
-            .wrap(None)
             .build(),
             card(
                 theme,
@@ -165,7 +161,6 @@ fn detail_view(gap: f32, id: u64) -> View {
                      gesture returns to the list.",
                 ))
                 .body()
-                .wrap(None)
                 .build(),
             ])
             .gap(gap)

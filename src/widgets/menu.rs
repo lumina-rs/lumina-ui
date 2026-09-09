@@ -1194,6 +1194,7 @@ fn build_menu_item(
     // Label — inherits text_color from container (including hover overrides)
     let mut label_view = View::new()
         .text(&item.label)
+        .truncate()
         .typography(tc.font)
         .font_family(&tc.font_family)
         .style(Style::new().flex_grow(1.0).pointer_events(false));
@@ -1217,6 +1218,7 @@ fn build_menu_item(
         children.push(
             View::new()
                 .text(shortcut.display())
+                .truncate()
                 .typography(tc.font.with_size(tc.font.size - 1.0))
                 .font_family(&tc.font_family)
                 .text_color(shortcut_color)
@@ -1544,6 +1546,7 @@ fn build_section_header(label: &str, tc: &MenuThemeColors) -> View {
 
     let mut view = View::new()
         .text(label)
+        .truncate()
         .typography(tc.section_font)
         .font_family(&tc.font_family)
         .text_color(tc.section_color)
@@ -1930,6 +1933,7 @@ impl MenuBar {
 
                 View::new()
                     .text(&bar_entry.label)
+                    .truncate()
                     .typography(tc.title_font)
                     .font_family(&tc.font_family)
                     .text_color(tc.title_color)

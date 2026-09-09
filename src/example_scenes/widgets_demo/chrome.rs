@@ -65,11 +65,10 @@ pub(super) fn section_screen(state: &WidgetsDemoState, index: usize, theme_index
     };
 
     let intro = vstack([
-        label(meta.blurb).body().wrap(None).build(),
+        label(meta.blurb).body().build(),
         label(meta.contents)
             .caption()
             .color(colors().text_tertiary)
-            .wrap(None)
             .build(),
     ])
     .gap(sp.sm)
@@ -233,7 +232,6 @@ fn hero(state: &WidgetsDemoState) -> View {
         )
         .body()
         .color(colors().text_secondary)
-        .wrap(None)
         .build(),
         counts,
         theme_hint(state),
@@ -258,7 +256,6 @@ fn theme_hint(state: &WidgetsDemoState) -> View {
         "Showing the {name} theme — switch it in the top right, or press {cycle}."
     ))
     .caption()
-    .wrap(None)
     .build()
 }
 
@@ -289,12 +286,11 @@ fn index_card(state: &WidgetsDemoState, index: usize) -> View {
     let content = vstack([
         tile,
         label(meta.title).heading().build(),
-        label(meta.blurb).caption().wrap(None).build(),
+        label(meta.blurb).caption().build(),
         spacer().build(),
         label(meta.contents)
             .caption()
             .color(colors.text_tertiary)
-            .wrap(None)
             .build(),
     ])
     .gap(sp.sm)
@@ -456,7 +452,7 @@ pub(super) fn specimen(title: &str, caption: &str, content: View) -> View {
 
     let heading = vstack([
         label(title).subheading().build(),
-        label(caption).caption().wrap(None).build(),
+        label(caption).caption().build(),
     ])
     .gap(sp.xs)
     .build();
@@ -528,11 +524,7 @@ pub(super) fn tile(content: View) -> View {
 
 /// A muted line of running commentary under a specimen's controls.
 pub(super) fn note(text: impl Into<String>) -> View {
-    label(text)
-        .caption()
-        .color(colors().text_tertiary)
-        .wrap(None)
-        .build()
+    label(text).caption().color(colors().text_tertiary).build()
 }
 
 // =============================================================================

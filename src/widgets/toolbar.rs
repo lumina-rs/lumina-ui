@@ -325,6 +325,7 @@ impl Toolbar {
                     let mut btn = View::new()
                         .style(btn_style)
                         .text(&label)
+                        .truncate()
                         .typography(tc.font)
                         .font_family(&tc.font_family)
                         .text_color(text_color);

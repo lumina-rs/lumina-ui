@@ -250,6 +250,7 @@ pub struct AppBuilder {
     glyph_atlas_max_size: Option<u32>,
     continuous_redraw: bool,
     blend_space: lumina::BlendSpace,
+    max_backdrop_regions: Option<usize>,
 }
 
 /// A recurring callback scheduled by [`AppBuilder::on_interval`].
@@ -346,6 +347,7 @@ impl AppBuilder {
             glyph_atlas_max_size: None,
             continuous_redraw: false,
             blend_space: lumina::BlendSpace::Srgb,
+            max_backdrop_regions: None,
         }
     }
 
@@ -407,6 +409,17 @@ impl AppBuilder {
     /// game-adjacent apps that composite widgets over linear-light scenes.
     pub fn blend_space(mut self, space: lumina::BlendSpace) -> Self {
         self.blend_space = space;
+        self
+    }
+
+    /// Sets how many backdrop-blur regions a frame may render.
+    ///
+    /// Every glass surface on screen (a raised [`panel()`](crate::widgets::panel)
+    /// on a frosted theme, a blurred overlay) costs one region. Past the
+    /// limit the engine warns once and renders the excess regions unblurred.
+    /// The default is 8; the engine clamps to at most 16.
+    pub fn max_backdrop_regions(mut self, regions: usize) -> Self {
+        self.max_backdrop_regions = Some(regions);
         self
     }
 
@@ -907,6 +920,7 @@ impl AppBuilder {
             glyph_atlas_size: self.glyph_atlas_size,
             glyph_atlas_max_size: self.glyph_atlas_max_size,
             blend_space: self.blend_space,
+            max_backdrop_regions: self.max_backdrop_regions,
             scrollable: self.scrollable,
             scroll_signal,
             pending_resize: None,
@@ -1023,6 +1037,7 @@ struct RunnerState {
 
     // Compositing color space (see AppBuilder::blend_space)
     blend_space: lumina::BlendSpace,
+    max_backdrop_regions: Option<usize>,
 
     // Occlusion-aware idle frame suppression
     pacer: FramePacer,
@@ -1150,7 +1165,7 @@ impl RunnerState {
                 #[cfg(not(target_arch = "wasm32"))]
                 main_thread_sender: main_thread_sender.clone(),
             };
-            let view = (build_fn.borrow_mut())(&cx);
+            let view = seed_root_text_color((build_fn.borrow_mut())(&cx));
             // Root-fill default: an app root fills the window unless it sizes
             // itself. Which axes need help differs by mode — the scrollable
             // wrapper stretches width and must leave height content-driven,
@@ -1378,6 +1393,9 @@ impl winit::application::ApplicationHandler for RunnerState {
             blend_space: self.blend_space,
             ..Default::default()
         };
+        if let Some(regions) = self.max_backdrop_regions {
+            renderer_config = renderer_config.with_max_backdrop_regions(regions);
+        }
         if let Some(size) = self.glyph_atlas_size {
             renderer_config.glyph_atlas_size = Some(size);
         }
@@ -2316,6 +2334,19 @@ fn fill_auto_root_axes(view: View) -> View {
     })
 }
 
+/// Gives the app root the theme's text colour unless it sets its own, so a
+/// bare `View::new().text(..)` anywhere in the app inherits a themed colour
+/// instead of the engine's black fallback.
+fn seed_root_text_color(view: View) -> View {
+    let text = ThemeContext::current_theme().colors().text;
+    view.with_style(|mut s| {
+        if s.text_color.is_none() {
+            s.text_color = Some(text);
+        }
+        s
+    })
+}
+
 /// Prepares the app root for the scrollable wrapper.
 ///
 /// Inside the column-direction wrapper an `Auto` width already stretches to
@@ -2406,6 +2437,57 @@ mod root_fill_tests {
         let bounds = bounds_of(&tree, "root");
         assert_eq!(bounds.width, 800.0, "auto width fills the window");
         assert_eq!(bounds.height, 600.0, "auto height fills the window");
+    }
+
+    /// A raw text view with no colour of its own inherits the theme's text
+    /// colour through the seeded root rather than the engine's black fallback.
+    #[test]
+    fn raw_text_under_the_root_inherits_the_theme_colour() {
+        ThemeContext::ensure_current();
+        let expected = ThemeContext::current_theme().colors().text;
+        let caption = View::new().text("hello");
+        let caption_id = caption.id();
+        let root =
+            fill_auto_root_axes(seed_root_text_color(View::new().key("root").child(caption)));
+
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(800.0, 600.0).expect("layout");
+        let text = tree.generate_positioned_text(None);
+        let caption = text
+            .iter()
+            .find(|t| t.view_id == caption_id)
+            .expect("caption is positioned");
+        assert_eq!(
+            caption.color,
+            [expected.r, expected.g, expected.b, expected.a],
+            "raw text takes the theme text colour"
+        );
+    }
+
+    /// A root that sets its own text colour keeps it.
+    #[test]
+    fn root_text_colour_is_left_alone() {
+        ThemeContext::ensure_current();
+        let caption = View::new().text("hello");
+        let caption_id = caption.id();
+        let root = seed_root_text_color(
+            View::new()
+                .style(Style::new().text_color(lumina::Color::RED))
+                .child(caption),
+        );
+
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(800.0, 600.0).expect("layout");
+        let text = tree.generate_positioned_text(None);
+        let caption = text
+            .iter()
+            .find(|t| t.view_id == caption_id)
+            .expect("caption is positioned");
+        assert_eq!(
+            caption.color,
+            [1.0, 0.0, 0.0, 1.0],
+            "the root's own colour wins"
+        );
     }
 
     #[test]

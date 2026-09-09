@@ -217,7 +217,6 @@ fn item_screen(app: &App, id: u32, scope: &EntryScope) -> View {
         card(vstack(vec![
             label(format!("Viewing item {id}")).build(),
             secondary("Tap below, then open another item and come back — the count is kept. It's dropped when this screen is popped.")
-                .wrap(None)
                 .build(),
             tap_button,
         ])
@@ -260,7 +259,6 @@ fn settings_screen(app: &App) -> View {
         card(
             vstack(vec![
                 secondary("Reset clears the whole navigation stack back to a single root screen.")
-                    .wrap(None)
                     .build(),
                 reset,
             ])

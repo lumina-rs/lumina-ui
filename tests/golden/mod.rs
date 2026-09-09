@@ -42,6 +42,29 @@ use lumina::layout::ViewTree;
 use lumina::testing::{ComparisonResult, GoldenTest, GoldenTestError};
 
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
+use lumina_ui::{Viewport, viewport};
+
+/// Pins the ambient viewport for the guard's lifetime and restores
+/// [`Viewport::FALLBACK`] on drop.
+///
+/// `viewport()` / `width_class()` are thread-local and golden tests share OS
+/// threads, so a scene that forces a size class must not leave it behind for
+/// its siblings. Build the scene while the guard lives: `build` reads the
+/// class and freezes the structure, so the tree is finished before the reset.
+pub struct ViewportGuard(());
+
+impl ViewportGuard {
+    pub fn set(width: f32, height: f32) -> Self {
+        viewport().set(Viewport { width, height });
+        Self(())
+    }
+}
+
+impl Drop for ViewportGuard {
+    fn drop(&mut self) {
+        viewport().set(Viewport::FALLBACK);
+    }
+}
 
 /// Combined error type for widget test operations.
 #[derive(Debug)]
@@ -114,6 +137,14 @@ impl WidgetTestHarness {
             .with_text()
             .format(wgpu::TextureFormat::Rgba8Unorm)
             .adapter(golden_adapter());
+
+        // Engine diagnostics (the debug-build layout lint among them) reach
+        // the terminal under `RUST_LOG`; the first harness in a test binary
+        // installs the subscriber, later ones find it taken.
+        let _ = tracing_subscriber::fmt()
+            .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+            .with_test_writer()
+            .try_init();
 
         let context = HeadlessContext::new(config).await?;
 

@@ -156,7 +156,6 @@ pub(crate) fn centered_message(
             label(desc)
                 .caption()
                 .centered()
-                .wrap(None)
                 .build()
                 .with_style(|s| s.max_width(MESSAGE_TEXT_MEASURE)),
         );

@@ -573,6 +573,7 @@ impl ColorPicker {
             let hex_text = hsv.to_hex_string();
             let hex_view = View::new()
                 .text(&hex_text)
+                .truncate()
                 .typography(tc.font)
                 .font_family(&tc.font_family)
                 .text_color(tc.text);
@@ -583,6 +584,7 @@ impl ColorPicker {
             let pct = format!("{}%", (hsv.a * 100.0).round() as u32);
             let opacity_view = View::new()
                 .text(&pct)
+                .truncate()
                 .typography(tc.font)
                 .font_family(&tc.font_family)
                 .text_color(tc.text_secondary);

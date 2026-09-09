@@ -229,6 +229,7 @@ impl Dialog {
 
         let title_text = View::new()
             .text(&self.title)
+            .truncate()
             .typography(tc.title_font)
             .font_family(&tc.font_family)
             .text_color(tc.title_color)

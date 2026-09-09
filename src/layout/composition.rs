@@ -42,6 +42,7 @@ const DEFAULT_MAX_WIDTH: f32 = 960.0;
 pub struct PageContainer {
     content: View,
     max_width: f32,
+    scrolls: bool,
 }
 
 /// Wraps `content` in a [`PageContainer`] with the default content cap.
@@ -49,6 +50,7 @@ pub fn page(content: impl Into<View>) -> PageContainer {
     PageContainer {
         content: content.into(),
         max_width: DEFAULT_MAX_WIDTH,
+        scrolls: true,
     }
 }
 
@@ -57,6 +59,18 @@ impl PageContainer {
     /// growing side margins; below it the content fills. Default: 960.
     pub fn max_width(mut self, px: f32) -> Self {
         self.max_width = px;
+        self
+    }
+
+    /// Keeps the page at exactly one viewport instead of scrolling content
+    /// taller than the window.
+    ///
+    /// For layouts that manage their own scrolling — a [`ListDetail`] whose
+    /// panes scroll independently, a canvas. Content taller than a fixed
+    /// page is compressed rather than scrolled; the engine's layout lint
+    /// reports that in debug builds.
+    pub fn fixed(mut self) -> Self {
+        self.scrolls = false;
         self
     }
 
@@ -70,7 +84,8 @@ impl PageContainer {
 
         // Inner column: caps at `max_width`, fills below it, padded off the
         // edges. Wraps the content rather than restyling it, so the content
-        // keeps its own layout.
+        // keeps its own layout. It grows to the height it is given so a fill
+        // child (a list, a scroll view) finds a bounded height.
         let inner = View::new()
             .style(
                 Style::new()
@@ -88,18 +103,45 @@ impl PageContainer {
             )
             .children(vec![self.content]);
 
-        // Outer column fills the window and centers the inner on the cross
-        // axis — once `max_width` caps the inner, the leftover space becomes
-        // the side margins.
-        View::new()
-            .style(
-                Style::new()
-                    .flex_direction(FlexDirection::Column)
-                    .width_percent(100.0)
-                    .height_percent(100.0)
-                    .align(AlignItems::Center),
-            )
-            .children(vec![inner])
+        // Outer column fills the window and centers on the cross axis — once
+        // `max_width` caps the inner, the leftover space becomes the side
+        // margins.
+        let outer = |child: View| {
+            View::new()
+                .style(
+                    Style::new()
+                        .flex_direction(FlexDirection::Column)
+                        .width_percent(100.0)
+                        .height_percent(100.0)
+                        .align(AlignItems::Center),
+                )
+                .children(vec![child])
+        };
+
+        if !self.scrolls {
+            return outer(inner);
+        }
+
+        // Scrolling page: the inner rides in a scroll viewport. Its centering
+        // column is at least one viewport tall, so short content still hands
+        // a fill child a bounded height while tall content grows past the
+        // window and scrolls. The scroll state lives in the scroll registry
+        // under the viewport's key, so a rebuild finds the offset it left.
+        let prefix = crate::widgets::generate_widget_key("page");
+        let scroll = crate::scroll_container_signal(&format!("{prefix}-scroll-viewport"))
+            .unwrap_or_else(|| Signal::new(crate::ScrollState::new()));
+        let mut centered_style = Style::new()
+            .flex_direction(FlexDirection::Column)
+            .width_percent(100.0)
+            .align(AlignItems::Center);
+        centered_style.min_height = lumina::Dimension::Percent(100.0);
+        let centered = View::new().style(centered_style).children(vec![inner]);
+        let viewport = crate::widgets::scroll_view(centered)
+            .scroll(&scroll)
+            .key_prefix(prefix)
+            .fill()
+            .build();
+        outer(viewport)
     }
 }
 
@@ -702,6 +744,96 @@ mod tests {
         assert!(
             height > 600.0,
             "a fill list in page() should fill the bounded height, got {height}"
+        );
+    }
+
+    /// Content taller than the window keeps its height and scrolls; the
+    /// viewport reports the full extent for the scroll physics to run on.
+    #[test]
+    fn page_scrolls_content_taller_than_the_window() {
+        use lumina::ViewTree;
+        let body = View::new()
+            .key("body")
+            .style(Style::new().height(2000.0).flex_shrink(0.0));
+        let view = page(body).build();
+        let mut tree = ViewTree::new(view).unwrap();
+        tree.compute_layout(400.0, 800.0).unwrap();
+        let (_, body) = tree.view_by_key("body").expect("body is in the tree");
+        assert_eq!(body.height, 2000.0, "the body is not compressed");
+        let (_, extent) = tree
+            .content_size_by_key(&page_viewport_key(&tree))
+            .expect("the viewport reports a content size");
+        assert!(
+            extent >= 2000.0,
+            "scroll extent covers the body, got {extent}"
+        );
+    }
+
+    /// A fixed page keeps one viewport: the content column is compressed to
+    /// the window (the engine's layout lint reports it in debug builds).
+    #[test]
+    fn fixed_page_keeps_one_viewport() {
+        use lumina::ViewTree;
+        let body = View::new()
+            .key("body")
+            .style(Style::new().height(2000.0).flex_shrink(0.0));
+        let view = page(body).fixed().build();
+        let mut tree = ViewTree::new(view).unwrap();
+        tree.compute_layout(400.0, 800.0).unwrap();
+        let inner = tree
+            .get_bounds(tree.root().child_views()[0].id())
+            .expect("inner bounds");
+        assert_eq!(inner.height, 800.0, "the inner is held to the window");
+    }
+
+    /// The key of the page's scroll viewport in a laid-out tree.
+    fn page_viewport_key(tree: &lumina::ViewTree) -> String {
+        fn walk(view: &View, out: &mut Option<String>) {
+            if let Some(key) = view.get_key()
+                && key.ends_with("-scroll-viewport")
+            {
+                *out = Some(key.to_string());
+                return;
+            }
+            for child in view.child_views() {
+                walk(child, out);
+            }
+        }
+        let mut found = None;
+        walk(tree.root(), &mut found);
+        found.expect("a page has one scroll viewport")
+    }
+
+    /// A bare form owns its width: even under a parent that does not stretch
+    /// its children, the `Fr` field column resolves against the form's full
+    /// width instead of collapsing to zero.
+    #[test]
+    fn bare_form_owns_its_width() {
+        use crate::{Viewport, viewport};
+        use lumina::ViewTree;
+        viewport().set(Viewport {
+            width: 1200.0,
+            height: 800.0,
+        });
+        let field = View::new().key("field").style(Style::new().height(20.0));
+        let form = form().field("Name", field).build();
+        viewport().set(Viewport::FALLBACK);
+        let root = View::new()
+            .style(
+                Style::new()
+                    .column()
+                    .align(AlignItems::Start)
+                    .width(800.0)
+                    .height(600.0),
+            )
+            .child(form);
+        let mut tree = ViewTree::new(root).unwrap();
+        tree.compute_layout(800.0, 600.0).unwrap();
+        let (_, field) = tree.view_by_key("field").expect("field is in the tree");
+        assert!(
+            field.width > 500.0,
+            "the fr column took the free space, got {}",
+            field.width
         );
     }
 

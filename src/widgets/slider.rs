@@ -558,6 +558,30 @@ mod tests {
     use super::*;
     use crate::theme::{FrostedTheme, ObsidianTheme};
 
+    /// A first frame is correct: the thumb sits at the signal's value from
+    /// the build alone, with no interaction or animation tick.
+    #[test]
+    fn thumb_sits_at_the_value_on_first_layout() {
+        use lumina::ViewTree;
+        let value = Signal::new(0.75);
+        let view = slider(&value).range(0.0, 1.0).key("s").build();
+        let root = View::new()
+            .style(Style::new().column().width(400.0).height(100.0))
+            .child(view);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(400.0, 100.0).expect("layout");
+        let (_, thumb) = tree.view_by_key("s__thumb").expect("thumb is keyed");
+        let radius = thumb.width / 2.0;
+        // The track runs from one thumb radius in to one radius short of the
+        // far edge, so the thumb's centre is 75% of the way along it.
+        let expected = radius + 0.75 * (400.0 - 2.0 * radius);
+        let centre = thumb.x + radius;
+        assert!(
+            (centre - expected).abs() < 0.5,
+            "thumb centre {centre}, expected {expected}"
+        );
+    }
+
     #[test]
     fn slider_creates_view() {
         let v = Signal::new(50.0);

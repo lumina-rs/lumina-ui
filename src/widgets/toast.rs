@@ -415,6 +415,7 @@ impl Toast {
 
             let mut action_view = View::new()
                 .text(action_label)
+                .truncate()
                 .typography(tc.font)
                 .font_family(&tc.font_family)
                 .text_color(accent)

@@ -3,6 +3,7 @@
 //! Each scene creates a View that can be rendered and compared against
 //! a golden reference image.
 
+use super::ViewportGuard;
 use lumina::{Color, DragData, Key, Modifier, Shortcut, Signal, Style, View};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{StyledText, Theme, ThemeContext};
@@ -398,17 +399,13 @@ fn sidebar_main() -> View {
         })
 }
 
-/// Builds a sidebar scene at a fixed viewport width, then restores the ambient
-/// viewport so the size class this scene forces doesn't leak into sibling
-/// goldens sharing the test thread. The class is read during `build`, so the
-/// returned tree is already frozen by the time the viewport resets.
+/// Builds a sidebar scene at a fixed viewport width; the guard restores the
+/// ambient viewport once the tree is built.
 fn sidebar_scene(width: f32, height: f32, open: bool) -> View {
-    lumina_ui::viewport().set(lumina_ui::Viewport { width, height });
-    let view = lumina_ui::sidebar_layout(sidebar_nav, sidebar_main())
+    let _viewport = ViewportGuard::set(width, height);
+    lumina_ui::sidebar_layout(sidebar_nav, sidebar_main())
         .initial_open(open)
-        .build();
-    lumina_ui::viewport().set(lumina_ui::Viewport::FALLBACK);
-    view
+        .build()
 }
 
 /// SidebarLayout docked at Regular: a fixed-width sidebar left of the main
@@ -430,22 +427,19 @@ pub fn layout_sidebar_compact() -> View {
     sidebar_scene(420.0, 640.0, false)
 }
 
-/// Builds a list-detail scene at a fixed viewport width and selection, then
-/// restores the ambient viewport (same thread-local hygiene as
-/// [`sidebar_scene`]).
+/// Builds a list-detail scene at a fixed viewport width and selection; the
+/// guard restores the ambient viewport once the tree is built.
 fn list_detail_scene(width: f32, height: f32, selected: Option<u64>) -> View {
-    lumina_ui::viewport().set(lumina_ui::Viewport { width, height });
+    let _viewport = ViewportGuard::set(width, height);
     let selection = Signal::new(selected);
     let placeholder = View::new().with_style(|s| {
         s.width_percent(100.0)
             .height_percent(100.0)
             .background(Color::srgb(0.10, 0.10, 0.12))
     });
-    let view = lumina_ui::list_detail(&selection, sidebar_nav(), |_| sidebar_main())
+    lumina_ui::list_detail(&selection, sidebar_nav(), |_| sidebar_main())
         .placeholder(placeholder)
-        .build();
-    lumina_ui::viewport().set(lumina_ui::Viewport::FALLBACK);
-    view
+        .build()
 }
 
 /// ListDetail wide (Regular): the list pane beside the selected item's detail.
@@ -642,10 +636,12 @@ pub fn virtual_list_variable_extents() -> View {
     let items: Vec<ListItem<String>> = (0..40)
         .map(|i| ListItem::new(i, format!("Row {i}")))
         .collect();
+    // A 20 px line plus this padding is exactly the 24 px extent below; a
+    // row's content must fit the extent it declares.
     virtual_list(&state, items, |_, item| {
         label(&item.data)
             .build()
-            .with_style(|s| s.padding_vh(4.0, 8.0))
+            .with_style(|s| s.padding_vh(2.0, 8.0))
     })
     .extent(RowExtent::per_item(|item| {
         if item.id.is_multiple_of(3) {
@@ -2677,7 +2673,7 @@ pub fn hc_inputs() -> View {
     let hc = HighContrastTheme::new();
     ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
     let text_state = TextFieldState::new("Hello, world!");
-    let slider_val = Signal::new(0.6f32);
+    let slider_val = Signal::new(60.0f32);
     center_in_frame(
         vstack([
             text_input(&text_state)
@@ -2958,11 +2954,14 @@ fn navigation_scene() -> View {
             .gap(spacing.md)
             .build();
 
+            // The screen fills its frame the way the runner fills an app
+            // root; without a width the divider's 100% has nothing to
+            // resolve against.
             vstack([header, lumina_ui::divider().build(), body])
                 .gap(spacing.md)
                 .padding(spacing.lg)
                 .build()
-                .with_style(move |s| s.background(colors.background))
+                .with_style(move |s| s.background(colors.background).width_percent(100.0))
         })
         .screen_label(|route| format!("Item {route}"))
         .build()
@@ -3049,7 +3048,7 @@ pub fn aqua_widgets() -> View {
     ThemeContext::set_current(ThemeContext::new(aqua.clone(), AquaTheme::graphite()));
 
     let text_state = TextFieldState::new("Aqua");
-    let slider_val = Signal::new(0.6f32);
+    let slider_val = Signal::new(60.0f32);
     let on = Signal::new(true);
 
     center_in_frame(
@@ -3200,7 +3199,7 @@ pub fn vista_widgets() -> View {
     ThemeContext::set_current(ThemeContext::new(vista.clone(), VistaTheme::graphite()));
 
     let text_state = TextFieldState::new("Documents");
-    let slider_val = Signal::new(0.6f32);
+    let slider_val = Signal::new(60.0f32);
     let on = Signal::new(true);
     let choice = Signal::new(1usize);
 

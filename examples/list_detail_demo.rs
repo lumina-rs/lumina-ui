@@ -25,7 +25,6 @@ fn detail_view(theme: &dyn Theme, id: u64) -> View {
                     "Body of message {id}. On a narrow window this drilled in — \
                      press Escape or use the platform back gesture to return to the list."
                 ))
-                .wrap(None)
                 .build(),
             ])
             .gap(gap)

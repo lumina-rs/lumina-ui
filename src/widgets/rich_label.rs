@@ -70,7 +70,7 @@ impl RichLabel {
             font_size: None,
             color: None,
             line_height: None,
-            overflow: TextOverflow::Clip,
+            overflow: TextOverflow::Wrap { max_lines: None },
             selectable: false,
             theme_data: None,
         }
@@ -105,9 +105,18 @@ impl RichLabel {
         self.overflow(TextOverflow::Ellipsis)
     }
 
-    /// Enables text wrapping with optional line limit.
-    pub fn wrap(self, max_lines: Option<u32>) -> Self {
-        self.overflow(TextOverflow::Wrap { max_lines })
+    /// Wraps onto as many lines as the width needs — the default, restated
+    /// after a [`truncate`](Self::truncate).
+    pub fn wrap(self) -> Self {
+        self.overflow(TextOverflow::Wrap { max_lines: None })
+    }
+
+    /// Wraps onto at most `lines` lines, truncating the last with an
+    /// ellipsis.
+    pub fn max_lines(self, lines: u32) -> Self {
+        self.overflow(TextOverflow::Wrap {
+            max_lines: Some(lines),
+        })
     }
 
     /// Makes the text selectable (pointer events enabled).
@@ -357,7 +366,7 @@ mod tests {
     #[test]
     fn wrap_text() {
         let view = rich_label(RichText::new().text("Wrapping"))
-            .wrap(Some(3))
+            .max_lines(3)
             .build();
         let _ = view.id();
     }
