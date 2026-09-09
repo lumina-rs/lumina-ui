@@ -1860,6 +1860,60 @@ mod tests {
     }
 
     #[test]
+    fn hover_reaches_a_widget_built_inside_an_overlay() {
+        use crate::overlay::Modal;
+        use crate::widgets::button;
+        use lumina::{InteractionContext, PointerEvent, PointerEventKind, Signal};
+
+        crate::reset_build_ids();
+        let open = Signal::new(true);
+        let modal = Modal::new(&open)
+            .content(|| {
+                View::new()
+                    .style(Style::new().size(200.0, 120.0))
+                    .child(button("Hi").build())
+            })
+            .build();
+        let root = View::new()
+            .style(Style::new().size(800.0, 600.0))
+            .child(modal);
+        let mut tree = ViewTree::new(root).unwrap();
+        tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+        let mut m = MockMeasurer;
+        tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+
+        let layer = tree.overlays().next().expect("modal layer");
+        let key = "hi";
+        let mut keys = Vec::new();
+        layer.tree.for_each_view(|v| {
+            if let Some(k) = v.get_key() {
+                keys.push(k.to_owned());
+            }
+        });
+        let (_, local) = layer
+            .tree
+            .view_by_key(key)
+            .unwrap_or_else(|| panic!("button in the overlay tree; keys: {keys:?}"));
+        let (ox, oy) = layer
+            .tree
+            .transform()
+            .map(|t| t.offset)
+            .unwrap_or((0.0, 0.0));
+        let (x, y) = (
+            ox + local.x + local.width / 2.0,
+            oy + local.y + local.height / 2.0,
+        );
+
+        let mut state = InteractionContext::new();
+        tree.handle_pointer_event(&mut state, PointerEvent::new(x, y), PointerEventKind::Move);
+        assert_eq!(
+            state.hovered(),
+            Some(key),
+            "pointer at ({x}, {y}) over button bounds {local:?} with overlay offset ({ox}, {oy})"
+        );
+    }
+
+    #[test]
     fn presentation_overlays_size_to_their_box_not_the_window() {
         // width/height-percent content must fill the presentation's anchored box,
         // not stretch to the whole window on relayout — the bug that made a drawer
