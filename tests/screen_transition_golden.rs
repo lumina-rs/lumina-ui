@@ -127,7 +127,7 @@ fn begin_push(harness: &mut WidgetTestHarness, heroes: bool) -> ViewTree {
         "three 60Hz ticks should land mid-slide, got {progress}"
     );
 
-    harness.context_mut().resolve_svg_images(&mut tree, 1.0);
+    harness.context_mut().resolve_images(&mut tree, 1.0);
     tree
 }
 

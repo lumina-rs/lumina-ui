@@ -276,10 +276,9 @@ impl WidgetTestHarness {
             .expect("HeadlessConfig must enable .with_text() for widget testing");
         tree.compute_layout_with_text(self.width as f32, self.height as f32, text_measurer)
             .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
-        // Same post-layout pass the app runner performs: rasterize SVG
-        // sources at their laid-out size so goldens match the live app.
-        #[cfg(feature = "svg")]
-        self.context.resolve_svg_images(&mut tree, 1.0);
+        // Same post-layout pass the app runner performs: image sources
+        // become textures so goldens match the live app.
+        self.context.resolve_images(&mut tree, 1.0);
         // The runner's post-build pass: widgets sync selection and value
         // state (toggle knob, check mark, progress fill), and with no frames
         // to animate through the springs settle at once.

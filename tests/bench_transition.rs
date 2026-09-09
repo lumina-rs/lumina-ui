@@ -45,8 +45,7 @@ fn relayout(
     tree.set_root(widgets_demo::scene(state, theme, None))
         .expect("set_root");
     harness.layout(tree).expect("layout");
-    #[cfg(feature = "svg")]
-    harness.context_mut().resolve_svg_images(tree, 1.0);
+    harness.context_mut().resolve_images(tree, 1.0);
 }
 
 /// A laid-out demo tree with the overlay resolver installed, sitting at the
@@ -58,8 +57,7 @@ fn settled_tree(harness: &mut WidgetTestHarness, theme: usize) -> (ViewTree, Wid
     let mut tree = ViewTree::new(widgets_demo::scene(&state, theme, None)).expect("tree");
     tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
     harness.layout(&mut tree).expect("layout");
-    #[cfg(feature = "svg")]
-    harness.context_mut().resolve_svg_images(&mut tree, 1.0);
+    harness.context_mut().resolve_images(&mut tree, 1.0);
     (tree, state)
 }
 

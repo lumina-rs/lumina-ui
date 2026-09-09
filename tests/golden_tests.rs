@@ -2886,8 +2886,7 @@ mod toast_host_motion {
                 .expect("layout");
             // Same post-layout pass as the app runner: the toast close icon
             // is an SVG source that resolves at its laid-out size.
-            #[cfg(feature = "svg")]
-            self.context.resolve_svg_images(&mut self.tree, 1.0);
+            self.context.resolve_images(&mut self.tree, 1.0);
         }
 
         /// Ticks presence by `dt` and re-warms the overlay trees' scene
