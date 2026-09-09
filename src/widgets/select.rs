@@ -535,9 +535,12 @@ impl Select {
             let menu_open_signal = open_sig.clone();
             let menu_on_change = on_change;
             let menu_mc = menu_colors;
-            let menu_highlighted = Signal::new(None);
-            // Stable menu ID so item keys persist across overlay rebuilds
+            // Stable menu ID so item keys persist across overlay rebuilds,
+            // and a highlight that persists with them: a select hosted in an
+            // overlay is rebuilt every resolve, and a fresh signal each time
+            // would drop the hovered row before it rendered.
             let stable_menu_id = super::menu::generate_menu_id("menu");
+            let menu_highlighted = super::menu::cached_highlight(&stable_menu_id);
 
             // Build NavState so the trigger can drive menu keyboard nav
             // (overlay content can't receive focus directly).

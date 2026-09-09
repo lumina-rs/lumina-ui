@@ -51,8 +51,14 @@ thread_local! {
     ///
     /// The cache preserves `SubmenuState` across rebuilds so the same
     /// signals are reused. Entries are evicted when not looked up for one
-    /// full build cycle (see [`gc_submenu_cache`]).
+    /// full frame (see [`gc_menu_caches`]).
     static SUBMENU_CACHE: RefCell<HashMap<(String, usize), CachedSubmenuEntry>> =
+        RefCell::new(HashMap::new());
+
+    /// Root-menu highlight signals by stable menu id, so a menu whose host
+    /// is rebuilt every resolve (a select inside a modal) keeps the row the
+    /// pointer is on instead of starting from `None` each frame.
+    static HIGHLIGHT_CACHE: RefCell<HashMap<String, CachedHighlight>> =
         RefCell::new(HashMap::new());
 }
 
@@ -62,16 +68,48 @@ use std::collections::HashMap;
 struct CachedSubmenuEntry {
     state: SubmenuState,
     /// Set to `true` each time the entry is accessed. Cleared by
-    /// [`gc_submenu_cache`]. Entries that are still `false` after a
-    /// full build cycle are evicted.
+    /// [`gc_menu_caches`]. Entries that are still `false` after a full
+    /// frame are evicted.
     touched: bool,
 }
 
-/// Evicts untouched submenu cache entries and resets touch flags.
+struct CachedHighlight {
+    highlighted: Signal<Option<usize>>,
+    touched: bool,
+}
+
+/// The highlight signal for the menu with this stable id, created on first
+/// use and kept while some build touches it each frame.
+pub(crate) fn cached_highlight(menu_id: &str) -> Signal<Option<usize>> {
+    HIGHLIGHT_CACHE.with(|cache| {
+        let mut c = cache.borrow_mut();
+        let entry = c
+            .entry(menu_id.to_owned())
+            .or_insert_with(|| CachedHighlight {
+                highlighted: Signal::new(None),
+                touched: true,
+            });
+        entry.touched = true;
+        entry.highlighted.clone()
+    })
+}
+
+/// Evicts cache entries no build touched since the last collection and
+/// clears the touch flags.
 ///
-/// Called from [`reset_menu_ids`] at the start of each build/resolve cycle.
-fn gc_submenu_cache() {
+/// Runs once per frame, from [`crate::reset_build_ids`]. A frame builds in
+/// phases — the main tree, then each overlay's content in turn — and an
+/// entry only one phase touches must survive the others, so the overlay
+/// resolver's per-content counter reset never collects.
+pub(crate) fn gc_menu_caches() {
     SUBMENU_CACHE.with(|cache| {
+        let mut c = cache.borrow_mut();
+        c.retain(|_, entry| entry.touched);
+        for entry in c.values_mut() {
+            entry.touched = false;
+        }
+    });
+    HIGHLIGHT_CACHE.with(|cache| {
         let mut c = cache.borrow_mut();
         c.retain(|_, entry| entry.touched);
         for entry in c.values_mut() {
@@ -113,7 +151,6 @@ pub(crate) fn generate_menu_id(prefix: &str) -> String {
 /// Resets the menu ID counter for a new build cycle.
 pub(crate) fn reset_menu_ids() {
     super::reset_scoped_keys(super::KeySpace::Menu);
-    gc_submenu_cache();
 }
 
 // =============================================================================
@@ -3218,5 +3255,26 @@ mod tests {
             ])
             .timer(timer)
             .build();
+    }
+
+    #[test]
+    fn cached_highlight_lives_across_a_frame_and_dies_untouched() {
+        crate::reset_build_ids();
+        let first = cached_highlight("hl-test");
+        first.set(Some(2));
+
+        // The resolver's per-content counter reset must not collect.
+        crate::reset_build_counters();
+        assert_eq!(cached_highlight("hl-test").id(), first.id());
+        assert_eq!(first.get_untracked(), Some(2));
+
+        // A frame that touches the entry keeps it.
+        crate::reset_build_ids();
+        assert_eq!(cached_highlight("hl-test").id(), first.id());
+
+        // A frame nobody touches it in, then the next collection, evicts it.
+        crate::reset_build_ids();
+        crate::reset_build_ids();
+        assert_ne!(cached_highlight("hl-test").id(), first.id());
     }
 }

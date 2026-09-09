@@ -957,14 +957,13 @@ impl OverlayResolver for StandardResolver {
         // and we have impl TextMeasurer for &mut dyn TextMeasurer
         let mut measurer = text_measurer;
 
-        // Reset build ID counters so that overlay content builds produce
-        // deterministic keys across frames. Without this, auto-generated
-        // keys (from generate_overlay_key, generate_menu_id, etc.) drift
-        // each frame because the counters were only reset during the main
-        // build Effect. Unstable keys break set_overlay's pointer-state
-        // transfer (which matches views by key), causing clicks inside
-        // overlay content to silently fail.
-        crate::reset_build_ids();
+        // Reset the key counters so overlay content builds produce
+        // deterministic keys across frames; unstable keys break set_overlay's
+        // pointer-state transfer, which matches views by key. Counters only:
+        // the per-frame cache collection belongs to the main build, or the
+        // caches a modal's content touched would be gone by the time its
+        // dropdown resolves.
+        crate::reset_build_counters();
 
         // Rebuild the nested-overlay registry from this resolve's Phase 2 scan
         // (populated below). Clearing here keeps it in lockstep with the live
@@ -1910,6 +1909,89 @@ mod tests {
             state.hovered(),
             Some(key),
             "pointer at ({x}, {y}) over button bounds {local:?} with overlay offset ({ox}, {oy})"
+        );
+    }
+
+    /// A select inside a modal: hovering a row of its open dropdown must
+    /// still be highlighted after the next frame rebuilds both overlays.
+    #[test]
+    fn a_menu_row_hovered_inside_a_modal_stays_highlighted_across_frames() {
+        use crate::overlay::Modal;
+        use crate::widgets::select;
+        use lumina::{InteractionContext, PointerEvent, PointerEventKind, Signal};
+
+        crate::reset_build_ids();
+        let modal_open = Signal::new(true);
+        let selected = Signal::new(None);
+        let dropdown_open = Signal::new(true);
+        let content = {
+            let (selected, dropdown_open) = (selected.clone(), dropdown_open.clone());
+            move || {
+                View::new()
+                    .style(Style::new().size(300.0, 200.0))
+                    .child(select(&["A", "B", "C"], &selected, &dropdown_open).build())
+            }
+        };
+        let root = View::new()
+            .style(Style::new().size(800.0, 600.0))
+            .child(Modal::new(&modal_open).content(content).build());
+        let mut tree = ViewTree::new(root).unwrap();
+        tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+        let mut m = MockMeasurer;
+        let mut frame = |tree: &mut ViewTree| {
+            crate::reset_build_ids();
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+        };
+        frame(&mut tree);
+
+        // Row "B" of the dropdown opened from inside the modal. Nested
+        // overlays are hoisted into the main tree's layer list, positioned
+        // in window coordinates.
+        let row = |tree: &ViewTree| {
+            let dropdown = tree
+                .overlays()
+                .find(|o| o.key.contains("dropdown"))
+                .expect("dropdown layer");
+            let mut key = None;
+            dropdown.tree.for_each_view(|v| {
+                if let Some(k) = v.get_key()
+                    && k.ends_with("/1")
+                {
+                    key = Some(k.to_owned());
+                }
+            });
+            let key = key.expect("row 1 in the dropdown");
+            let (_, local) = dropdown.tree.view_by_key(&key).expect("row bounds");
+            let (dx, dy) = dropdown
+                .tree
+                .transform()
+                .map(|t| t.offset)
+                .unwrap_or((0.0, 0.0));
+            (
+                key,
+                dx + local.x + local.width / 2.0,
+                dy + local.y + local.height / 2.0,
+            )
+        };
+        let (key, x, y) = row(&tree);
+        let menu_id = key.rsplit_once('/').expect("menu id prefix").0.to_owned();
+
+        let mut state = InteractionContext::new();
+        tree.handle_pointer_event(&mut state, PointerEvent::new(x, y), PointerEventKind::Move);
+        assert_eq!(state.hovered(), Some(key.as_str()));
+        assert_eq!(
+            crate::widgets::menu::cached_highlight(&menu_id).get_untracked(),
+            Some(1),
+            "the row's mouse-enter highlights it"
+        );
+
+        frame(&mut tree);
+        let (rebuilt_key, _, _) = row(&tree);
+        assert_eq!(rebuilt_key, key, "row keys are stable across frames");
+        assert_eq!(
+            crate::widgets::menu::cached_highlight(&menu_id).get_untracked(),
+            Some(1),
+            "the highlight survives the frame that rebuilds the modal and its dropdown"
         );
     }
 

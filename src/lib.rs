@@ -517,11 +517,22 @@ pub fn register_post_build(f: impl Fn(&mut lumina::InteractionContext) + 'static
     });
 }
 
-/// Resets all per-build ID counters (overlay keys, menu IDs).
+/// Starts a frame's build: resets every generated-key counter and collects
+/// the per-menu caches no build touched during the previous frame.
 ///
-/// Called by the app runner at the start of each rebuild so that
-/// widget keys are deterministic and stable across rebuilds.
+/// The app runner calls this once, before the main tree builds. The
+/// overlay resolver, which builds each overlay's content later in the same
+/// frame, calls [`reset_build_counters`] instead so those caches keep what
+/// the main build and earlier overlays touched.
 pub fn reset_build_ids() {
+    reset_build_counters();
+    #[cfg(feature = "overlays")]
+    widgets::menu::gc_menu_caches();
+}
+
+/// Resets the generated-key counters (widget keys, overlay keys, menu ids)
+/// so a build produces deterministic keys, without touching any cache.
+pub fn reset_build_counters() {
     #[cfg(feature = "overlays")]
     {
         overlay::registration::reset_overlay_keys();
