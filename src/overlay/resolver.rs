@@ -128,16 +128,6 @@ pub struct StandardResolver {
     /// relative to this base, so the same signal drives entry from the closed
     /// side and exit from the open side without the surface ever jumping.
     swipe_drag_base: RefCell<HashMap<String, f32>>,
-    /// Registrations discovered inside other overlays' trees during
-    /// [`resolve`](Self::resolve)'s Phase 2 nested scan, keyed by stable key.
-    ///
-    /// The dismiss handlers scan the main tree, but an overlay built inside
-    /// another overlay's content — e.g. a [`select`](crate::select) dropdown
-    /// placed in a [`Modal`](super::Modal) — registers in that overlay's tree,
-    /// where the handlers can't see it. This map is their fallback. It is
-    /// rebuilt from scratch each `resolve()`, so it always reflects the
-    /// currently live nested overlays.
-    nested_registry: RefCell<HashMap<String, OverlayRegistration>>,
 }
 
 /// Builds an overlay's content inside a key scope named after the overlay.
@@ -162,7 +152,6 @@ impl StandardResolver {
             last_screen_transition: Cell::new(None),
             pending_swipe_decisions: RefCell::new(HashSet::new()),
             swipe_drag_base: RefCell::new(HashMap::new()),
-            nested_registry: RefCell::new(HashMap::new()),
         }
     }
 
@@ -858,25 +847,21 @@ impl StandardResolver {
     /// [`handle_escape`](Self::handle_escape).
     ///
     /// An overlay usually registers on a view in the main `tree`, but one built
-    /// inside another overlay's content — e.g. a [`select`](crate::select)
-    /// dropdown in a [`Modal`](super::Modal) — registers in that overlay's tree
-    /// instead. The main-tree scan stays primary (so the handlers still work
-    /// before any `resolve()`, as the unit tests exercise them); the
-    /// [`nested_registry`](Self::nested_registry) populated during `resolve()`
-    /// is the fallback that reaches those nested overlays.
+    /// inside another overlay's content — a [`select`](crate::select) dropdown
+    /// in a [`Modal`](super::Modal) — registers in that overlay's tree. The
+    /// main tree is scanned first (the handlers work before any `resolve()`,
+    /// as the unit tests exercise them), then the live layers' trees.
     fn dismiss(&self, tree: &ViewTree, overlay_key: &str, reason: UserDismissReason) -> bool {
-        // Primary path — a registration on a view in the main tree.
-        for (_, key, registration, _) in tree.query_user_data::<OverlayRegistration>() {
+        let main = tree.query_user_data::<OverlayRegistration>();
+        let nested = tree
+            .overlays()
+            .flat_map(|layer| layer.tree.query_user_data::<OverlayRegistration>());
+        for (_, key, registration, _) in main.chain(nested) {
             if key == Some(overlay_key) {
                 return Self::dismiss_registration(overlay_key, registration, reason);
             }
         }
-
-        // Fallback — a registration nested in another overlay's tree. Clone it
-        // out first so the `RefCell` borrow doesn't span the `on_dismiss`
-        // callback (which could otherwise re-enter the resolver).
-        let nested = self.nested_registry.borrow().get(overlay_key).cloned();
-        nested.is_some_and(|reg| Self::dismiss_registration(overlay_key, &reg, reason))
+        false
     }
 
     /// Applies `reason` to a single registration: clears its visibility signal
@@ -964,11 +949,6 @@ impl OverlayResolver for StandardResolver {
         // caches a modal's content touched would be gone by the time its
         // dropdown resolves.
         crate::reset_build_counters();
-
-        // Rebuild the nested-overlay registry from this resolve's Phase 2 scan
-        // (populated below). Clearing here keeps it in lockstep with the live
-        // overlays so the dismiss handlers never act on a stale nested entry.
-        self.nested_registry.borrow_mut().clear();
 
         // Build the ancestor chain of the hovered view (for tooltip hit testing).
         // A tooltip triggers when ANY ancestor of the hovered view is the anchor,
@@ -1091,15 +1071,11 @@ impl OverlayResolver for StandardResolver {
                 };
 
                 if let Some(layer) = layer {
-                    // This registration lives in `parent_layer.tree`, not the
-                    // main tree the dismiss handlers scan — record it so they can
-                    // find and close it. Cloning is cheap: the Signals/Rcs inside
-                    // are refcounted handles to shared state, so `visible.set(false)`
-                    // on the clone closes the real overlay.
-                    self.nested_registry
-                        .borrow_mut()
-                        .insert(key.to_string(), registration.clone());
-                    nested_layers.push(layer);
+                    // The layer keeps the link to the one it was opened
+                    // from: it sits directly above it, closes with it, and
+                    // rides its transform. The dismiss handlers find its
+                    // registration through that parent's tree.
+                    nested_layers.push(layer.parent(parent_layer.key.clone()));
                 }
             }
         }
@@ -1952,6 +1928,11 @@ mod tests {
                 .overlays()
                 .find(|o| o.key.contains("dropdown"))
                 .expect("dropdown layer");
+            assert_eq!(
+                dropdown.parent.as_deref(),
+                Some("modal-0"),
+                "a hoisted layer keeps the link to the layer it was opened from"
+            );
             let mut key = None;
             dropdown.tree.for_each_view(|v| {
                 if let Some(k) = v.get_key()
@@ -2073,7 +2054,6 @@ mod tests {
         let resolver = StandardResolver::new();
         assert!(resolver.tooltip_states.borrow().is_empty());
         assert!(resolver.hovered_view.borrow().is_none());
-        assert!(resolver.nested_registry.borrow().is_empty());
     }
 
     /// A 160×100 content popover registration.
@@ -2611,7 +2591,7 @@ mod tests {
         /// Builds a main tree whose root presents a modal whose content carries a
         /// single keyed dropdown (`"dd"`). Returns the tree, the dropdown's shared
         /// visibility signal, and a resolver that has already `resolve()`d once —
-        /// so its nested registry is populated, mirroring a live frame.
+        /// so the tree holds both layers, as it does in a live frame.
         fn modal_with_nested_dropdown(
             dismiss_on_outside: bool,
         ) -> (ViewTree, Signal<bool>, StandardResolver) {
@@ -2643,18 +2623,18 @@ mod tests {
             let root = View::new()
                 .key("modal")
                 .user_data(OverlayRegistration::Presentation(modal));
-            let tree = ViewTree::new(root).expect("tree");
-
-            let resolver = StandardResolver::new();
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
             let mut m = MockMeasurer;
-            resolver.resolve(&tree, &mut m, (800.0, 600.0));
-            (tree, dropdown_visible, resolver)
+            tree.compute_layout_with_text(800.0, 600.0, &mut m)
+                .expect("layout");
+            (tree, dropdown_visible, StandardResolver::new())
         }
 
         #[test]
         fn backdrop_click_closes_dropdown_nested_in_modal() {
             // The registration lives in the modal's overlay tree, so the
-            // main-tree scan misses it and the nested-registry fallback must
+            // main-tree scan misses it and the scan of the live layers must
             // catch it. Pre-fix this returned false and the dropdown stuck open.
             let (tree, visible, resolver) = modal_with_nested_dropdown(true);
             assert!(
@@ -2699,7 +2679,6 @@ mod tests {
             let tree = ViewTree::new(root).expect("tree");
 
             let resolver = StandardResolver::new();
-            assert!(resolver.nested_registry.borrow().is_empty());
             assert!(
                 resolver.handle_backdrop_click(&tree, "dd"),
                 "top-level dropdown dismisses via the main-tree scan"
