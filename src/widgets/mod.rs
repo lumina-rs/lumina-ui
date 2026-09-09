@@ -86,6 +86,7 @@ use std::cell::RefCell;
 
 /// A family of generated keys with its own counter.
 #[derive(Clone, Copy)]
+#[cfg_attr(not(feature = "overlays"), allow(dead_code))]
 pub(crate) enum KeySpace {
     /// Stateful widgets: `slider-0`, `text-input-1`.
     Widget,
@@ -144,6 +145,7 @@ pub(crate) fn generate_widget_key(prefix: &str) -> String {
 }
 
 /// Resets the root counter of one key family for a new build cycle.
+#[cfg_attr(not(feature = "overlays"), allow(dead_code))]
 pub(crate) fn reset_scoped_keys(space: KeySpace) {
     ROOT_COUNTERS.with(|c| c.borrow_mut()[space as usize] = 0);
 }
