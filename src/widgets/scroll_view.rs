@@ -517,7 +517,11 @@ impl ScrollViewBuilder {
                     .position(Position::Relative)
                     .align(AlignItems::Start);
                 if fill {
-                    s = s.flex_grow(1.0).flex_shrink(1.0).flex_basis(0.0).min_height(0.0);
+                    s = s
+                        .flex_grow(1.0)
+                        .flex_shrink(1.0)
+                        .flex_basis(0.0)
+                        .min_height(0.0);
                 } else {
                     s = s.height(style_viewport_height);
                 }
@@ -532,7 +536,11 @@ impl ScrollViewBuilder {
                     .position(Position::Relative)
                     .align(AlignItems::Start);
                 if fill {
-                    s = s.flex_grow(1.0).flex_shrink(1.0).flex_basis(0.0).min_width(0.0);
+                    s = s
+                        .flex_grow(1.0)
+                        .flex_shrink(1.0)
+                        .flex_basis(0.0)
+                        .min_width(0.0);
                 } else {
                     s = s.width(style_viewport_width);
                 }
@@ -858,7 +866,11 @@ impl ScrollViewBuilder {
                             .width_percent(100.0)
                             .position(Position::Relative);
                         if fill {
-                            s = s.flex_grow(1.0).flex_shrink(1.0).flex_basis(0.0).min_height(0.0);
+                            s = s
+                                .flex_grow(1.0)
+                                .flex_shrink(1.0)
+                                .flex_basis(0.0)
+                                .min_height(0.0);
                         } else {
                             s = s.height(style_viewport_height);
                         }
@@ -869,7 +881,11 @@ impl ScrollViewBuilder {
                             .height_percent(100.0)
                             .position(Position::Relative);
                         if fill {
-                            s = s.flex_grow(1.0).flex_shrink(1.0).flex_basis(0.0).min_width(0.0);
+                            s = s
+                                .flex_grow(1.0)
+                                .flex_shrink(1.0)
+                                .flex_basis(0.0)
+                                .min_width(0.0);
                         } else {
                             s = s.width(style_viewport_width);
                         }
@@ -1296,6 +1312,9 @@ mod tests {
                 .build(),
         ]);
         let h = height_of(&tree, "grows");
-        assert!((h - 300.0).abs() < 1.0, "content is at least one viewport tall, got {h}");
+        assert!(
+            (h - 300.0).abs() < 1.0,
+            "content is at least one viewport tall, got {h}"
+        );
     }
 }

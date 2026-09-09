@@ -294,7 +294,10 @@ mod widget_key_scope_tests {
     fn key_families_count_independently_and_share_the_scope() {
         reset();
         assert_eq!(generate_scoped_key(KeySpace::Widget, "slider"), "slider-0");
-        assert_eq!(generate_scoped_key(KeySpace::Overlay, "dropdown"), "dropdown-0");
+        assert_eq!(
+            generate_scoped_key(KeySpace::Overlay, "dropdown"),
+            "dropdown-0"
+        );
         assert_eq!(generate_scoped_key(KeySpace::Overlay, "modal"), "modal-1");
         assert_eq!(generate_scoped_key(KeySpace::Menu, "menu"), "menu-0");
         assert_eq!(generate_scoped_key(KeySpace::Widget, "slider"), "slider-1");
@@ -305,7 +308,10 @@ mod widget_key_scope_tests {
             "modal-1::dropdown-0",
             "content built for an overlay cannot alias the main tree's dropdown-0"
         );
-        assert_eq!(generate_scoped_key(KeySpace::Menu, "menu"), "modal-1::menu-0");
+        assert_eq!(
+            generate_scoped_key(KeySpace::Menu, "menu"),
+            "modal-1::menu-0"
+        );
     }
 
     #[test]
@@ -314,7 +320,10 @@ mod widget_key_scope_tests {
         generate_scoped_key(KeySpace::Widget, "slider");
         generate_scoped_key(KeySpace::Overlay, "dropdown");
         reset_scoped_keys(KeySpace::Overlay);
-        assert_eq!(generate_scoped_key(KeySpace::Overlay, "dropdown"), "dropdown-0");
+        assert_eq!(
+            generate_scoped_key(KeySpace::Overlay, "dropdown"),
+            "dropdown-0"
+        );
         assert_eq!(generate_scoped_key(KeySpace::Widget, "slider"), "slider-1");
     }
 

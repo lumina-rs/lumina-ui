@@ -494,7 +494,11 @@ mod tests {
         let checked = checkbox(true, "Terms").build();
         for view in [&unchecked, &checked] {
             let box_view = &view.child_views()[0];
-            assert_eq!(box_view.child_views().len(), 1, "the mark springs, it is not rebuilt");
+            assert_eq!(
+                box_view.child_views().len(),
+                1,
+                "the mark springs, it is not rebuilt"
+            );
         }
 
         crate::run_post_build(&mut state);

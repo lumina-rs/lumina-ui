@@ -1841,10 +1841,16 @@ mod tests {
         let mut m = MockMeasurer;
         tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
 
-        assert!(tree.find_view_by_key("dropdown-0").is_some(), "main-tree trigger");
+        assert!(
+            tree.find_view_by_key("dropdown-0").is_some(),
+            "main-tree trigger"
+        );
         let layer = tree.overlays().next().expect("open dropdown layer");
         assert!(
-            layer.tree.find_view_by_key("dropdown-0::dropdown-0").is_some(),
+            layer
+                .tree
+                .find_view_by_key("dropdown-0::dropdown-0")
+                .is_some(),
             "the inner trigger is scoped by the overlay that built it"
         );
         assert!(
