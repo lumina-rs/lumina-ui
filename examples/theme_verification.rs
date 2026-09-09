@@ -13,15 +13,15 @@
 //! Press ⌘D to cycle themes (Default → Frosted → Obsidian).
 //! Press Q/Escape to quit.
 
-use lumina::{AlignItems, FlexDirection, Key, Modifier, Shortcut, Signal, Style, View};
+use lumina::{AlignItems, FlexDirection, Key, Modifier, Shortcut, Signal, Style, Transition, View};
 
 use lumina_ui::layout::{divider, hstack, label, section, vstack};
 use lumina_ui::theme::DefaultTheme;
 use lumina_ui::{
     ButtonOrder, ButtonVariant, ControlShape, Density, ElevationStyle, FocusIndicatorStyle,
-    FrostedTheme, InteractionFeedback, MotionProfile, ObsidianTheme, ScrollOverscroll,
-    SeparatorStyle, TextFieldState, TextFieldVariant, ThemeContext, button, confirm_dialog, panel,
-    scroll_view, text_input,
+    FrostedTheme, InteractionFeedback, ObsidianTheme, ScrollOverscroll, SeparatorStyle,
+    TextFieldState, TextFieldVariant, ThemeContext, button, confirm_dialog, panel, scroll_view,
+    text_input,
 };
 
 /// Persistent state for widgets that need it across rebuilds.
@@ -562,37 +562,29 @@ fn type_scale_section() -> View {
 // =============================================================================
 
 fn motion_profile_section() -> View {
-    let snappy = themed(|t| {
-        t.motion_profile = MotionProfile {
-            spring_response: 0.15,
-            spring_damping: 1.0,
-            continuous_press: false,
-            interruptible: true,
-        }
-    });
-    let gentle = themed(|t| {
-        t.motion_profile = MotionProfile {
-            spring_response: 0.5,
-            spring_damping: 0.7,
-            continuous_press: false,
-            interruptible: true,
-        }
-    });
-
+    // Motion is ambient: the app runner installs the current theme's
+    // `motion_profile().transition()` as the renderer default, so a widget's
+    // `.theme()` carries colors, shape and type but not motion. A view that
+    // must move differently says so itself with `.transition()`.
     vstack([
         section("MotionProfile").build(),
-        label("Hover to compare transition speeds.")
+        label("Hover to compare: the first two override the ambient spring, the third follows the theme.")
             .caption()
             .build(),
         hstack([
             labeled_widget(
                 "Snappy (0.15s, 1.0)",
-                button("Snappy").theme(&snappy).build(),
+                button("Snappy")
+                    .build()
+                    .transition(Transition::response(0.15, 1.0)),
             ),
             labeled_widget(
                 "Gentle (0.5s, 0.7)",
-                button("Gentle").theme(&gentle).build(),
+                button("Gentle")
+                    .build()
+                    .transition(Transition::response(0.5, 0.7)),
             ),
+            labeled_widget("Theme default", button("Ambient").build()),
         ])
         .gap(16.0)
         .build(),

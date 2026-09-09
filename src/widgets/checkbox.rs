@@ -21,7 +21,7 @@
 //!     });
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Position, Style, StyleOverride, Transition, View};
+use lumina::{AlignItems, Color, CursorStyle, Position, Style, StyleOverride, View};
 
 use lumina::Role;
 
@@ -61,8 +61,6 @@ struct CheckboxThemeColors {
     interaction_feedback: InteractionFeedback,
     density_scale: f32,
     control_shape: ControlShape,
-    spring_response: f32,
-    spring_damping: f32,
 
     // Focus
     focus_style: FocusIndicatorStyle,
@@ -77,7 +75,6 @@ impl CheckboxThemeColors {
         let colors = theme.colors();
         let cb = theme.checkbox();
         let focus = theme.focus_ring();
-        let motion = theme.motion_profile();
         let density = theme.density();
 
         Self {
@@ -99,8 +96,6 @@ impl CheckboxThemeColors {
             interaction_feedback: theme.interaction_feedback(),
             density_scale: density.scale,
             control_shape: theme.control_shape(),
-            spring_response: motion.spring_response,
-            spring_damping: motion.spring_damping,
 
             focus_style: focus.style,
             focus_width: focus.width,
@@ -289,8 +284,7 @@ impl Checkbox {
 
             box_view = box_view
                 .hover_style(hover_override)
-                .pressed_style(pressed_override)
-                .transition(Transition::response(tc.spring_response, tc.spring_damping));
+                .pressed_style(pressed_override);
         }
 
         // Label text

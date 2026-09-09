@@ -145,8 +145,6 @@ struct TableThemeColors {
     text_color: Color,
     cell_font: TextStyle,
     font_family: String,
-    spring_response: f32,
-    spring_damping: f32,
 }
 
 impl TableThemeColors {
@@ -155,7 +153,6 @@ impl TableThemeColors {
         let colors = theme.colors();
         let t = theme.table();
         let list = theme.list();
-        let motion = theme.motion_profile();
 
         Self {
             header_bg: t.header_background.unwrap_or(colors.surface),
@@ -182,8 +179,6 @@ impl TableThemeColors {
             text_color: colors.text,
             cell_font: theme.text_style(t.cell_text),
             font_family: theme.font_family().to_string(),
-            spring_response: motion.spring_response,
-            spring_damping: motion.spring_damping,
         }
     }
 }
@@ -710,9 +705,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             let mut cell = View::new().style(cell_style).children(label_children);
 
             // Hover feedback on all headers
-            cell = cell
-                .hover_style(StyleOverride::new().background(tc.hover_bg))
-                .transition(Transition::response(tc.spring_response, tc.spring_damping));
+            cell = cell.hover_style(StyleOverride::new().background(tc.hover_bg));
 
             // Sort click handler
             if col.sortable
@@ -898,9 +891,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
 
         // Hover style (not for selected rows)
         if !is_selected {
-            row = row
-                .hover_style(StyleOverride::new().background(tc.hover_bg))
-                .transition(Transition::response(tc.spring_response, tc.spring_damping));
+            row = row.hover_style(StyleOverride::new().background(tc.hover_bg));
         }
 
         // Click handler for selection

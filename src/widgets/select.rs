@@ -49,7 +49,7 @@
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, JustifyContent, Key, KeyEvent, Position, Signal,
-    Style, StyleOverride, Transition, View,
+    Style, StyleOverride, View,
 };
 
 use lumina::Role;
@@ -152,8 +152,6 @@ struct SelectTriggerColors {
     font_family: String,
 
     // Platform abstractions
-    spring_response: f32,
-    spring_damping: f32,
     focus_style: FocusIndicatorStyle,
     focus_width: f32,
     focus_offset: f32,
@@ -166,7 +164,6 @@ impl SelectTriggerColors {
         let colors = theme.colors();
         let ti = theme.text_input();
         let focus = theme.focus_ring();
-        let motion = theme.motion_profile();
 
         Self {
             background: ti.background.unwrap_or(colors.background),
@@ -185,8 +182,6 @@ impl SelectTriggerColors {
             font: theme.text_style(ti.text),
             font_family: theme.font_family().to_string(),
 
-            spring_response: motion.spring_response,
-            spring_damping: motion.spring_damping,
             focus_style: focus.style,
             focus_width: focus.width,
             focus_offset: focus.offset,
@@ -473,9 +468,7 @@ impl Select {
 
         // Interactive styles
         if !disabled {
-            trigger = trigger
-                .hover_style(StyleOverride::new().background(tc.hover_bg))
-                .transition(Transition::response(tc.spring_response, tc.spring_damping));
+            trigger = trigger.hover_style(StyleOverride::new().background(tc.hover_bg));
         }
 
         // Focusable

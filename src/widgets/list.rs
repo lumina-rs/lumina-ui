@@ -46,7 +46,7 @@ use std::rc::Rc;
 
 use lumina::{
     AccessibilityAttrs, Color, CursorStyle, EventResult, Key, KeyEvent, Position, Role, Signal,
-    Style, StyleOverride, Transition, View,
+    Style, StyleOverride, View,
 };
 
 use crate::theme::{Gloss, ScrollOverscroll, Theme, ThemeContext};
@@ -252,8 +252,6 @@ struct ListThemeColors {
     item_radius: f32,
     highlight_inset: f32,
     stripe_color: Option<Color>,
-    spring_response: f32,
-    spring_damping: f32,
     focus_ring: Color,
     focus_width: f32,
     focus_offset: f32,
@@ -264,7 +262,6 @@ impl ListThemeColors {
         theme.list().debug_validate();
         let colors = theme.colors();
         let list = theme.list();
-        let motion = theme.motion_profile();
         let focus = theme.focus_ring();
         let is_dark = colors.background.luminance() < 0.5;
 
@@ -277,8 +274,6 @@ impl ListThemeColors {
             item_radius: list.item_radius,
             highlight_inset: list.highlight_inset,
             stripe_color: list.stripe_color,
-            spring_response: motion.spring_response,
-            spring_damping: motion.spring_damping,
             focus_ring: colors.focus_ring,
             focus_width: focus.width,
             focus_offset: focus.offset,
@@ -455,10 +450,6 @@ where
                 let mut row = View::new()
                     .style(row_style)
                     .child(content)
-                    .transition(Transition::response(
-                        colors.spring_response,
-                        colors.spring_damping,
-                    ))
                     .hover_style(StyleOverride::new().background(colors.hover_background))
                     .accessibility(
                         AccessibilityAttrs::new()

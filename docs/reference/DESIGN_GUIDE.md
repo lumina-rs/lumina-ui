@@ -129,8 +129,8 @@ Every element should be aligned to something. Ragged left edges, inconsistent in
 
 The theme's `motion_profile()` defines how things should move. A springy, interruptible animation feels playful and responsive. A smooth ease-in-out feels calm and deliberate.
 
+- **Motion is ambient.** The app runner installs `motion_profile().transition()` as the renderer's default spring, so every hover, press, focus, selection and value animation follows the theme without any per-widget wiring. Don't call `.transition()` on a widget to restate the theme; call it only where a view deliberately departs (a drag handle that must track the pointer, say).
 - **Use the theme's animation timings.** `ThemeAnimation` provides `fast` (0.1s), `normal` (0.2s), and `slow` (0.3s). Don't invent your own durations.
-- **Hover/press transitions should be fast.** The user needs immediate feedback. Use `fast` or Lumina's `Transition::SNAPPY`.
 - **Layout transitions can be slower.** A panel sliding open or a tab indicator moving can use `normal` or `slow`.
 - **Don't animate everything.** If a value changes and the user didn't cause it, it usually shouldn't animate. Gratuitous animation is distracting.
 

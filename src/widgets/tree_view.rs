@@ -49,7 +49,7 @@ use std::ops::Range;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, Overflow, PointerEvent, Position, SharedViewPool,
-    Signal, Style, StyleOverride, Transition, View,
+    Signal, Style, StyleOverride, View,
 };
 
 use lumina::Role;
@@ -121,10 +121,7 @@ struct TreeThemeColors {
     font: TextStyle,
     item_radius: f32,
     highlight_inset: f32,
-
     // Platform abstractions
-    spring_response: f32,
-    spring_damping: f32,
 }
 
 impl TreeThemeColors {
@@ -132,7 +129,6 @@ impl TreeThemeColors {
         theme.list().debug_validate();
         let colors = theme.colors();
         let list = theme.list();
-        let motion = theme.motion_profile();
 
         Self {
             text: colors.text,
@@ -147,9 +143,6 @@ impl TreeThemeColors {
             font: theme.text_style(TextTier::Body),
             item_radius: list.item_radius,
             highlight_inset: list.highlight_inset,
-
-            spring_response: motion.spring_response,
-            spring_damping: motion.spring_damping,
         }
     }
 }
@@ -920,9 +913,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
 
         // Hover/press (only if not selected — highlighted rows already show hover_bg)
         if !is_selected && !is_highlighted {
-            row = row
-                .hover_style(StyleOverride::new().background(tc.hover_bg))
-                .transition(Transition::response(tc.spring_response, tc.spring_damping));
+            row = row.hover_style(StyleOverride::new().background(tc.hover_bg));
         }
 
         // Click handler: toggle expand and/or select

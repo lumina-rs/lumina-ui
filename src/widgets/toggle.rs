@@ -32,9 +32,7 @@
 //! );
 //! ```
 
-use lumina::{
-    AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, Transition, View,
-};
+use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, View};
 
 use lumina::Role;
 
@@ -85,8 +83,6 @@ struct ToggleThemeColors {
     // Platform abstractions
     interaction_feedback: InteractionFeedback,
     density_scale: f32,
-    spring_response: f32,
-    spring_damping: f32,
 
     // Focus
     focus_style: FocusIndicatorStyle,
@@ -101,7 +97,6 @@ impl ToggleThemeColors {
         let colors = theme.colors();
         let tg = theme.toggle();
         let focus = theme.focus_ring();
-        let motion = theme.motion_profile();
         let density = theme.density();
 
         let on_color = tg.on_color.unwrap_or(colors.primary);
@@ -136,8 +131,6 @@ impl ToggleThemeColors {
 
             interaction_feedback: theme.interaction_feedback(),
             density_scale: density.scale,
-            spring_response: motion.spring_response,
-            spring_damping: motion.spring_damping,
 
             focus_style: focus.style,
             focus_width: focus.width,
@@ -265,7 +258,6 @@ impl Toggle {
             .key(knob_key_str.clone())
             .style(knob_style)
             .selected_style(StyleOverride::new().translation(delta_x, 0.0))
-            .selected_transition(Transition::response(tc.spring_response, tc.spring_damping))
             .a11y_hidden(true);
 
         // Build track
@@ -318,7 +310,6 @@ impl Toggle {
             track = track
                 .hover_style(hover_override)
                 .pressed_style(pressed_override)
-                .transition(Transition::response(tc.spring_response, tc.spring_damping))
                 .on_click({
                     let sig = self.enabled.clone();
                     move || {

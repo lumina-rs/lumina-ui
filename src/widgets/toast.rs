@@ -17,8 +17,7 @@
 use std::rc::Rc;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, JustifyContent, Position, Style, StyleOverride, Transition,
-    View,
+    AlignItems, Color, CursorStyle, JustifyContent, Position, Style, StyleOverride, View,
 };
 
 use lumina::{Live, Role};
@@ -86,10 +85,7 @@ struct ToastThemeColors {
     // Dismiss placement
     dismiss_placement: ControlPlacement,
     dismiss_inset: f32,
-
     // Platform abstractions
-    spring_response: f32,
-    spring_damping: f32,
 }
 
 impl ToastThemeColors {
@@ -97,7 +93,6 @@ impl ToastThemeColors {
         theme.toast().debug_validate();
         let colors = theme.colors();
         let t = theme.toast();
-        let motion = theme.motion_profile();
 
         Self {
             background: t.background.unwrap_or(colors.surface_elevated),
@@ -128,9 +123,6 @@ impl ToastThemeColors {
 
             dismiss_placement: t.dismiss_placement,
             dismiss_inset: t.dismiss_inset,
-
-            spring_response: motion.spring_response,
-            spring_damping: motion.spring_damping,
         }
     }
 }
@@ -421,7 +413,6 @@ impl Toast {
                 .text_color(accent)
                 .style(action_style)
                 .hover_style(StyleOverride::new().background(hover_bg))
-                .transition(Transition::response(tc.spring_response, tc.spring_damping))
                 .focusable(true)
                 .tab_index(0);
 
@@ -488,7 +479,6 @@ impl Toast {
                 .child(dismiss_icon)
                 .style(dismiss_style)
                 .hover_style(StyleOverride::new().background(dismiss_hover))
-                .transition(Transition::response(tc.spring_response, tc.spring_damping))
                 .focusable(true)
                 .tab_index(0);
 

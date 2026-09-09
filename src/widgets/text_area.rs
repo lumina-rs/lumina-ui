@@ -23,7 +23,7 @@ use std::rc::Rc;
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeContentKind, ImeContentType, ImeEvent,
     JustifyContent, KeyEvent, PointerEvent, Position, Signal, Style, StyleOverride, TextOverflow,
-    Transition, View,
+    View,
 };
 
 use lumina::Role;
@@ -69,8 +69,6 @@ struct TextAreaThemeData {
     text_field_variant: TextFieldVariant,
     control_shape: ControlShape,
     density_scale: f32,
-    spring_response: f32,
-    spring_damping: f32,
     focus_style: FocusIndicatorStyle,
 }
 
@@ -80,7 +78,6 @@ impl TextAreaThemeData {
         let ti = theme.text_input();
         let colors = theme.colors();
         let fr = theme.focus_ring();
-        let motion = theme.motion_profile();
         let density = theme.density();
 
         Self {
@@ -108,8 +105,6 @@ impl TextAreaThemeData {
             text_field_variant: theme.text_field_variant(),
             control_shape: theme.control_shape(),
             density_scale: density.scale,
-            spring_response: motion.spring_response,
-            spring_damping: motion.spring_damping,
             focus_style: fr.style,
         }
     }
@@ -613,7 +608,6 @@ impl TextArea {
             .key(key.clone())
             .focusable(!disabled)
             .focused_style(StyleOverride::new())
-            .transition(Transition::response(td.spring_response, td.spring_damping))
             .children(children);
 
         // --- Event handlers ---

@@ -20,9 +20,7 @@
 //!     .build();
 //! ```
 
-use lumina::{
-    AlignItems, Color, CursorStyle, Position, Role, Signal, Style, StyleOverride, Transition, View,
-};
+use lumina::{AlignItems, Color, CursorStyle, Position, Role, Signal, Style, StyleOverride, View};
 
 use crate::icons::WidgetIcons;
 use crate::theme::{
@@ -53,8 +51,6 @@ struct DisclosureThemeColors {
 
     interaction_feedback: InteractionFeedback,
     density_scale: f32,
-    spring_response: f32,
-    spring_damping: f32,
 
     focus_style: FocusIndicatorStyle,
     focus_width: f32,
@@ -67,7 +63,6 @@ impl DisclosureThemeColors {
         let colors = theme.colors();
         let spacing = theme.spacing();
         let focus = theme.focus_ring();
-        let motion = theme.motion_profile();
 
         Self {
             text: colors.text,
@@ -85,8 +80,6 @@ impl DisclosureThemeColors {
 
             interaction_feedback: theme.interaction_feedback(),
             density_scale: theme.density().scale,
-            spring_response: motion.spring_response,
-            spring_damping: motion.spring_damping,
 
             focus_style: focus.style,
             focus_width: focus.width,
@@ -243,8 +236,7 @@ impl DisclosureGroup {
                 .focusable(true)
                 .hover_style(StyleOverride::new().background(tc.hover_bg))
                 .pressed_style(pressed_override)
-                .focused_style(focused_override)
-                .transition(Transition::response(tc.spring_response, tc.spring_damping));
+                .focused_style(focused_override);
 
             if let Some(signal) = self.expanded_signal.take() {
                 header = header.on_click(move || signal.set(!signal.get_untracked()));

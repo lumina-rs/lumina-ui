@@ -26,8 +26,7 @@ use web_time::Instant;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeAction, ImeContentType, ImeEvent,
-    JustifyContent, KeyEvent, PointerEvent, Signal, Style, StyleOverride, TextOverflow, Transition,
-    View,
+    JustifyContent, KeyEvent, PointerEvent, Signal, Style, StyleOverride, TextOverflow, View,
 };
 
 use lumina::Role;
@@ -270,8 +269,6 @@ struct TextInputThemeData {
     text_field_variant: TextFieldVariant,
     control_shape: ControlShape,
     density_scale: f32,
-    spring_response: f32,
-    spring_damping: f32,
     focus_style: FocusIndicatorStyle,
 }
 
@@ -281,7 +278,6 @@ impl TextInputThemeData {
         let ti = theme.text_input();
         let colors = theme.colors();
         let fr = theme.focus_ring();
-        let motion = theme.motion_profile();
         let density = theme.density();
 
         Self {
@@ -309,8 +305,6 @@ impl TextInputThemeData {
             text_field_variant: theme.text_field_variant(),
             control_shape: theme.control_shape(),
             density_scale: density.scale,
-            spring_response: motion.spring_response,
-            spring_damping: motion.spring_damping,
             focus_style: fr.style,
         }
     }
@@ -846,7 +840,6 @@ impl TextInput {
             .key(key.clone())
             .focusable(!disabled)
             .focused_style(StyleOverride::new())
-            .transition(Transition::response(td.spring_response, td.spring_damping))
             .children(row_children);
 
         // --- Event handlers ---

@@ -37,7 +37,7 @@
 
 use lumina::{
     AlignItems, Color, CursorStyle, Filter, FontWeight, JustifyContent, Material, Overflow,
-    Position, Shadow, Style, StyleOverride, TextOverflow, Transition, View,
+    Position, Shadow, Style, StyleOverride, TextOverflow, View,
 };
 
 use lumina::Role;
@@ -140,10 +140,6 @@ struct ButtonThemeColors {
     density_scale: f32,
     control_shape: ControlShape,
 
-    // Motion
-    spring_response: f32,
-    spring_damping: f32,
-
     // Focus
     focus_style: FocusIndicatorStyle,
     focus_width: f32,
@@ -159,7 +155,6 @@ impl ButtonThemeColors {
         let colors = theme.colors();
         let button = theme.button();
         let focus = theme.focus_ring();
-        let motion = theme.motion_profile();
         let density = theme.density();
 
         // Determine if dark theme by checking background luminance
@@ -223,10 +218,6 @@ impl ButtonThemeColors {
             interaction_feedback: theme.interaction_feedback(),
             density_scale: density.scale,
             control_shape: theme.control_shape(),
-
-            // Motion
-            spring_response: motion.spring_response,
-            spring_damping: motion.spring_damping,
 
             // Focus
             focus_style: focus.style,
@@ -746,11 +737,7 @@ impl Button {
                 .focusable(true)
                 .hover_style(hover_override)
                 .pressed_style(pressed_override)
-                .focused_style(focused_override)
-                .transition(Transition::response(
-                    colors.spring_response,
-                    colors.spring_damping,
-                ));
+                .focused_style(focused_override);
 
             // Ripple and Reveal are View-level effects
             match colors.interaction_feedback {
@@ -1111,6 +1098,33 @@ mod tests {
         let _ = button("Hovered").hovered(true).build();
         let _ = button("Pressed").pressed(true).build();
         let _ = button("Focused").focused(true).build();
+    }
+
+    /// Widgets don't restate the theme's motion; the renderer's ambient
+    /// default reaches their springs through the engine's init path.
+    #[test]
+    fn button_animates_with_the_ambient_theme_motion() {
+        use crate::theme::{EmberTheme, Theme};
+        use lumina::{InteractionContext, ViewTree};
+
+        let theme = EmberTheme::new();
+        let view = button("Save").theme(&theme).key("save").build();
+        assert!(
+            view.interactive_styles()
+                .expect("buttons have interactive styles")
+                .transition
+                .is_none(),
+            "the button must not carry a transition of its own"
+        );
+
+        let tree = ViewTree::new(view).expect("tree");
+        let mut ctx = InteractionContext::new();
+        ctx.init_animations_from_tree(&tree, theme.motion_profile().transition());
+
+        let expected = theme.motion_profile().transition();
+        let anim = ctx.get_animation("save").expect("animation");
+        assert_eq!(anim.hover.stiffness, expected.stiffness);
+        assert_eq!(anim.pressed.damping, expected.damping);
     }
 
     #[test]

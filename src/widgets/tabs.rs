@@ -15,9 +15,7 @@
 //!     .build();
 //! ```
 
-use lumina::{
-    AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, Transition, View,
-};
+use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, View};
 
 use lumina::Role;
 
@@ -57,8 +55,6 @@ struct TabsThemeColors {
     interaction_feedback: InteractionFeedback,
     separator_style: SeparatorStyle,
     density_scale: f32,
-    spring_response: f32,
-    spring_damping: f32,
 
     // Focus
     focus_style: FocusIndicatorStyle,
@@ -73,7 +69,6 @@ impl TabsThemeColors {
         let colors = theme.colors();
         let t = theme.tabs();
         let focus = theme.focus_ring();
-        let motion = theme.motion_profile();
         let density = theme.density();
 
         Self {
@@ -100,8 +95,6 @@ impl TabsThemeColors {
             interaction_feedback: theme.interaction_feedback(),
             separator_style: theme.separator_style(),
             density_scale: density.scale,
-            spring_response: motion.spring_response,
-            spring_damping: motion.spring_damping,
 
             focus_style: focus.style,
             focus_width: focus.width,
@@ -327,8 +320,7 @@ impl Tabs {
 
                 tab_view = tab_view
                     .hover_style(hover_override)
-                    .pressed_style(pressed_override)
-                    .transition(Transition::response(tc.spring_response, tc.spring_damping));
+                    .pressed_style(pressed_override);
             }
 
             // Click handler

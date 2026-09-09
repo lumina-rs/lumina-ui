@@ -74,7 +74,7 @@ pub use vista::{VistaTheme, palette as vista_palette};
 
 use std::rc::Rc;
 
-use lumina::{Color, ColorScheme, FontWeight, Material, Shadow, Signal, View};
+use lumina::{Color, ColorScheme, FontWeight, Material, Shadow, Signal, Transition, View};
 
 // =============================================================================
 // Platform Font Detection
@@ -1782,6 +1782,17 @@ impl Default for MotionProfile {
             continuous_press: false,
             interruptible: true,
         }
+    }
+}
+
+impl MotionProfile {
+    /// The spring every interactive view animates with unless it sets its own.
+    ///
+    /// The app runner installs this as the renderer's default transition, so
+    /// widgets never thread motion by hand; a view calls `.transition()` only
+    /// to depart from the design language.
+    pub fn transition(&self) -> Transition {
+        Transition::response(self.spring_response, self.spring_damping)
     }
 }
 
@@ -4706,6 +4717,18 @@ impl Theme for DefaultTheme {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn motion_profile_transition_is_the_profile_spring() {
+        assert_eq!(
+            EmberTheme::new().motion_profile().transition(),
+            Transition::response(0.35, 0.85)
+        );
+        assert_eq!(
+            MotionProfile::default().transition(),
+            Transition::response(0.3, 1.0)
+        );
+    }
 
     #[test]
     fn default_theme_colors_are_accessible() {

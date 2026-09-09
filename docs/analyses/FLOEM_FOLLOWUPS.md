@@ -178,16 +178,31 @@ restructuring. Velocity-preserving interruption comes free from the integrators.
 Smaller sibling: generalize the single `value` spring to named value channels —
 several widgets already strain against having exactly one.
 
-## 6. `MotionProfile` as the ambient spring default
+## 6. `MotionProfile` as the ambient spring default — **done**
 
-**Problem.** Every widget hand-threads theme motion into each
+Shipped 2026-09-09. `Renderer::set_default_transition` is the ambient spring;
+the app runner feeds it `motion_profile().transition()` before each layout, and
+`init_animations_from_tree` resolves every view through
+`InteractiveStyles::state_transitions` (per-state override → the view's own
+`.transition()` → ambient) and retunes already-tracked springs in place, so a
+theme switch changes motion without restarting anything mid-flight. The
+twenty hand-threaded `.transition(Transition::response(tc.spring_response,
+tc.spring_damping))` calls and the `spring_response`/`spring_damping` fields on
+every widget theme struct are gone.
+
+**Finding.** Those calls never worked. `View::transition` wrote the bare
+`InteractiveStyles::transition` field, and the renderer's init path only read
+the per-state `Option`s, falling back to a hardcoded `Transition::SMOOTH` —
+so every theme animated at 250 ms critically damped, including Ember's
+underdamped 0.35/0.85 and Solstice's 0.20. The field is now
+`Option<Transition>` so "unset" and "explicitly SMOOTH" are distinct, and the
+explicit `Transition::SNAPPY` on the split-view divider and XY pad, also
+silently ignored before, now applies.
+
+**Problem.** Every widget hand-threaded theme motion into each
 `.transition(Transition::response(tc.spring_response, tc.spring_damping))` call.
-
-**Action.** Let the theme's `MotionProfile` flow into
-`InteractionContext::init_animations_from_tree(tree, default_transition)`
-(lumina `interaction_state.rs:~600`) as the default, with per-view `.transition()`
-as the override. Floem got this right structurally: motion should be settable
-centrally by the design language, not repeated at every callsite.
+Floem got this right structurally: motion should be settable centrally by the
+design language, not repeated at every callsite.
 
 ## 7. Delete the unused explicit-animation exports
 

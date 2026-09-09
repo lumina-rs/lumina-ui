@@ -18,9 +18,7 @@
 //!     .build();
 //! ```
 
-use lumina::{
-    AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, Transition, View,
-};
+use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, View};
 
 use lumina::Role;
 
@@ -60,8 +58,6 @@ struct RadioThemeColors {
     // Platform abstractions
     interaction_feedback: InteractionFeedback,
     density_scale: f32,
-    spring_response: f32,
-    spring_damping: f32,
 
     // Focus
     focus_style: FocusIndicatorStyle,
@@ -76,7 +72,6 @@ impl RadioThemeColors {
         let colors = theme.colors();
         let radio = theme.radio();
         let focus = theme.focus_ring();
-        let motion = theme.motion_profile();
         let density = theme.density();
 
         Self {
@@ -99,8 +94,6 @@ impl RadioThemeColors {
 
             interaction_feedback: theme.interaction_feedback(),
             density_scale: density.scale,
-            spring_response: motion.spring_response,
-            spring_damping: motion.spring_damping,
 
             focus_style: focus.style,
             focus_width: focus.width,
@@ -390,8 +383,7 @@ fn build_radio_view(
 
         circle_view = circle_view
             .hover_style(hover_override)
-            .pressed_style(pressed_override)
-            .transition(Transition::response(tc.spring_response, tc.spring_damping));
+            .pressed_style(pressed_override);
 
         // Circle click handler (consumes clicks on circle area)
         if let Some(ref handler) = on_click {
