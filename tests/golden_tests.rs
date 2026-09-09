@@ -3157,6 +3157,11 @@ fn glass_workshop_rotated() {
 }
 
 #[test]
+fn glass_workshop_selected() {
+    glass_workshop_golden("glass_workshop_selected", scenes::glass_workshop_selected());
+}
+
+#[test]
 fn glass_workshop_preset_glass_clear() {
     use lumina::backend::materials::Material;
     glass_workshop_golden(

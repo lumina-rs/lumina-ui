@@ -272,25 +272,8 @@ fn lens_view(
 ) -> View {
     let is_selected = selected_id == Some(spec.id);
     let z = spec.z.get();
-
-    // For lenses, the focus border has to ride on the material rather than
-    // `Style::border` — once `with_material(...)` is set, the renderer skips
-    // synthesizing border/shadow/gradient from the Style. Setting it via
-    // `Material::border` writes the focus ring directly into QuadMaterial,
-    // replacing the lens's own thin glass border for the duration of
-    // selection. When deselected we read the material fresh from the
-    // signal, restoring the original border.
-    let material = if is_selected {
-        let ring = ThemeContext::current_theme().colors().focus_ring;
-        spec.material.get().border(2.0, solid(ring))
-    } else {
-        spec.material.get()
-    };
-
-    // `shape_style` passes `is_selected=false` because the lens border is
-    // owned by the material above. Without this, both paths would try to
-    // draw a border and the Style one would silently lose to the material.
-    let base = View::new().style(shape_style(&spec.transform, z, false).with_material(material));
+    let style = shape_style(&spec.transform, z, is_selected).with_material(spec.material.get());
+    let base = View::new().style(style);
     wrap_interactive(base, spec.id, &spec.transform, state, zoom)
 }
 
@@ -318,8 +301,10 @@ fn deco_view(
 /// Absolutely-positioned shape sized and radius'd to spec. Shape choice maps
 /// `LensShape::Ellipse` to `Style::ellipse()`; `Rect` relies on the caller's
 /// `corner_radius` for rounded-rect vs. sharp-rect. When `selected`, the
-/// style gains a 2px focus-ring border — theme-colored so the indicator
-/// reads under any palette.
+/// style gains a 2px focus-ring outline — theme-colored so the indicator
+/// reads under any palette. The outline is a band on the element's own
+/// SDF, so it follows the rotation, the ellipse and the material's corner
+/// smoothing, and leaves a lens's own border untouched.
 fn shape_style(transform: &Transform, z: f32, selected: bool) -> Style {
     let s = Style::new()
         .absolute()
@@ -334,13 +319,13 @@ fn shape_style(transform: &Transform, z: f32, selected: bool) -> Style {
     };
     if selected {
         let ring = ThemeContext::current_theme().colors().focus_ring;
-        s.border(2.0, solid(ring))
+        s.outline(2.0, solid(ring))
     } else {
         s
     }
 }
 
-/// Strips the focus-ring color's alpha so the 2px border reads cleanly on
+/// Strips the focus-ring color's alpha so the 2px outline reads cleanly on
 /// any background. The themed `focus_ring` color is often pre-alpha'd for
 /// ring-glow styling (e.g. the default `0x0066FF` with 50% alpha); as a
 /// crisp outline we want full opacity.

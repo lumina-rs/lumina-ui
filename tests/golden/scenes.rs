@@ -3433,6 +3433,17 @@ pub fn glass_workshop_default() -> View {
     glass_workshop::scene_frame(&glass_workshop::WorkshopState::default_scene())
 }
 
+/// Default scene with the top lens selected: the focus ring is a band on the
+/// lens's own SDF, so it follows the 25° rotation and the material's corner
+/// smoothing and the lens keeps its own thin glass border underneath.
+pub fn glass_workshop_selected() -> View {
+    use lumina_ui::example_scenes::glass_workshop;
+    let state = glass_workshop::WorkshopState::default_scene();
+    let top = workshop_top_lens(&state);
+    state.selected.set(Some(top.id));
+    glass_workshop::scene_frame(&state)
+}
+
 /// Default scene with the top lens rotated to 45° (from the default 25°),
 /// locking the full gesture-reachable rotation range: SDF mask, refraction
 /// gradients, and displacement must all counter-rotate together.

@@ -1080,13 +1080,6 @@ fn surface_effect_from_u32(effect: u32) -> SurfaceEffect {
 
 /// Mask smoothing, border, and drop shadow — the `Material` chrome outside
 /// both the backdrop composite and the lighting model.
-///
-/// Note on the border: while an element is selected, the canvas replaces
-/// the material border with the 2px focus ring (`Material::border` is the
-/// only border channel a material-carrying view has). Border edits apply
-/// immediately but read back visually after deselecting — the helper text
-/// says so. A selection outline that composes with materials is engine
-/// work, tracked in the plan doc.
 fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
     let quad = read_quad(&lens.material);
     let shadow = first_shadow(&lens.material);
@@ -1099,7 +1092,6 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
         &state.inspector_shape_styling_expanded,
         move || {
             let theme = ThemeContext::current_theme();
-            let colors = theme.colors();
             let spacing = theme.spacing();
 
             let smoothing = lighting_f32_field(
@@ -1138,13 +1130,6 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
                     .align(lumina::AlignItems::Center)
                     .build()
             };
-            let border_note = label(
-                "The selection focus ring covers the border while selected — deselect to see it.",
-            )
-            .font_size(12.0)
-            .color(colors.text_tertiary)
-            .build();
-
             let shadow_softness =
                 lighting_f32_field("Shadow softness", shadow.blur, 0.0, 40.0, 1.0, 0, {
                     let sig = mat.clone();
@@ -1189,7 +1174,6 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
                 smoothing,
                 border_width,
                 border_color,
-                border_note,
                 shadow_softness,
                 shadow_x,
                 shadow_y,

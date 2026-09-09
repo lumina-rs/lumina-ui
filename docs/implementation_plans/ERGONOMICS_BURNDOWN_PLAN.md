@@ -248,14 +248,19 @@ need no encoding; `TRANSPARENT` clears encode to themselves. A readback test in
 `tests/visual/blend_space.rs` pins both paths in both blend spaces; a newtype assertion at
 the clear sites was not added — the test is the guard.
 
-### 2.5 Selection outline primitive (engine) — L, already named
+### 2.5 Selection outline follows the element's shape (engine) — M — DONE 2026-09-09 (lumina `docs/implementation_plans/SELECTION_OUTLINE_PLAN.md`; lumina-ui `selection-outline`)
 
-The focus ring rides `Material::border`, hiding the user's own border while selected. The
-proper fix is an engine outline drawn outside the border without replacing it, already named
-as missing in `docs/completed/GLASS_WORKSHOP_PLAN.md`. This plan only records that it is the
-fix; it needs its own design.
+The focus ring rode `Material::border`, hiding the user's own border while selected. The
+engine outline (`Style::outline`) existed and is what every other lumina-ui focus ring uses,
+but its quad was an upright rounded rectangle that ignored the element's shape, rotation and
+corner smoothing, so the glass workshop's rotated, elliptical, squircle-smoothed lens could not
+use it. The outline is now a band on the element's own SDF: a clone of the element's quad
+with an outline-only flag, so every shape and transform is followed by construction. The API
+did not change; the workshop canvas, the inspector's helper note and `Button::build_focus_ring`'s
+ring child became plain `Style::outline` calls. `glass_workshop_selected` pins the ring over
+glass.
 
-**Retires.** "Focus ring rides `Material::border`".
+**Retired.** "Focus ring rides `Material::border`".
 
 ---
 
