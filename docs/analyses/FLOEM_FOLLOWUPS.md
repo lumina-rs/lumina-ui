@@ -214,10 +214,8 @@ consumer needs. Dead exports are API surface someone will build on by accident.
 
 ---
 
-## Record correction
+## Reactive core
 
-The glitch-free reactive core is **not** on lumina main — it lives unmerged on the
-`reactive-core` branch (worktree `<workspace>/lumina-reactive-core`, at `4f3cbfc`:
-push-pull mark-and-sweep, lazy `Computed`, randomized-DAG proptest). Main carries
-only the change-only `Computed` half (`adb3e2a`/`c8b44aa`). Items 1 and 4 depend
-only on change-only `Computed`, which is merged; neither blocks on the branch.
+The glitch-free reactive core (push-pull mark-and-sweep, lazy `Computed`,
+randomized-DAG proptest) is on lumina main; its plan is in lumina
+`docs/completed/GLITCH_FREE_REACTIVE_CORE_PLAN.md`. Items 1 and 4 rely on its change-only `Computed`.
