@@ -130,6 +130,18 @@ pub fn scroll_container_signal(viewport_key: &str) -> Option<Signal<ScrollState>
     CONTAINERS.with(|cell| cell.borrow().get(viewport_key).map(|c| c.signal().clone()))
 }
 
+/// Looks up the controller registered under `viewport_key`.
+///
+/// A `scroll_view` bound to a bare scroll signal reuses it across rebuilds so
+/// the scrollbar state it synthesized (fade timing, drag) persists.
+pub fn scroll_container_controller(viewport_key: &str) -> Option<ScrollController> {
+    CONTAINERS.with(|cell| {
+        cell.borrow()
+            .get(viewport_key)
+            .map(|c| c.controller.clone())
+    })
+}
+
 /// Advances every registered container's physics and scrollbar fades by `dt`.
 ///
 /// The runner calls this inside its fixed-rate tick loop, before the app's
