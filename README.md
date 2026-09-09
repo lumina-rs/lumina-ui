@@ -514,7 +514,7 @@ Lumina UI is built on the work of many:
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide, including:
+Bug reports and feature requests are welcome without a patch — open an [issue](https://github.com/lumina-rs/lumina-ui/issues). See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide, including:
 
 - **Feature gating discipline** — new widgets and dependencies must be behind feature flags to protect binary size for embedded and minimal builds
 - **AI contributions** — welcome, with clear standards for documentation, code clarity, and golden image tests
