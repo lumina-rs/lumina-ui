@@ -230,6 +230,7 @@ fn white_filled(svg: &[u8]) -> Vec<u8> {
 pub struct IconButton {
     icon: Icon,
     label: String,
+    tooltip: Option<String>,
     theme_colors: Option<IconButtonThemeColors>,
 }
 
@@ -259,7 +260,8 @@ impl IconButtonThemeColors {
 /// Creates an icon button widget builder.
 ///
 /// An icon button is an icon with hover/press visual feedback and an
-/// accessibility label for screen readers.
+/// accessibility label for screen readers. The label is also shown as a
+/// tooltip on hover, since an icon alone rarely says what it does.
 ///
 /// # Example
 ///
@@ -273,11 +275,19 @@ pub fn icon_button(source: IconSource, label: impl Into<String>) -> IconButton {
     IconButton {
         icon: icon(source),
         label: label.into(),
+        tooltip: None,
         theme_colors: None,
     }
 }
 
 impl IconButton {
+    /// Sets tooltip text that differs from the accessibility label, e.g. to
+    /// add the shortcut: `"Save (⌘S)"`.
+    pub fn tooltip(mut self, text: impl Into<String>) -> Self {
+        self.tooltip = Some(text.into());
+        self
+    }
+
     /// Sets the icon size.
     pub fn size(mut self, size: f32) -> Self {
         self.icon = self.icon.size(size);
@@ -327,11 +337,13 @@ impl IconButton {
             )
             .transition(lumina::Transition::SNAPPY);
 
-        {
-            view = view.role(lumina::Role::Button).label(&self.label);
-        }
+        view = view.role(lumina::Role::Button).label(&self.label);
 
-        let _ = &self.label; // suppress unused warning when a11y is disabled
+        #[cfg(feature = "overlays")]
+        {
+            let text = self.tooltip.as_deref().unwrap_or(&self.label);
+            view = crate::overlay::Tooltip::new(text).trigger(view).build();
+        }
 
         view
     }
@@ -509,5 +521,27 @@ mod tests {
         let dyn_set: &dyn IconSet = &set;
         assert!(dyn_set.get("save").is_some());
         assert!(dyn_set.get("missing").is_none());
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn icon_button_shows_its_label_as_a_tooltip() {
+        use crate::overlay::{OverlayRegistration, TooltipContent};
+
+        let tooltip_text = |view: &View| match view.get_user_data::<OverlayRegistration>() {
+            Some(OverlayRegistration::Tooltip(t)) => match &t.content {
+                TooltipContent::Text(s) => s.clone(),
+                TooltipContent::Custom(_) => panic!("text tooltip expected"),
+            },
+            _ => panic!("icon buttons register a tooltip"),
+        };
+
+        let plain = icon_button(IconSource::glyph('\u{2715}'), "Close").build();
+        assert_eq!(tooltip_text(&plain), "Close");
+
+        let custom = icon_button(IconSource::glyph('\u{2715}'), "Close")
+            .tooltip("Close (Esc)")
+            .build();
+        assert_eq!(tooltip_text(&custom), "Close (Esc)");
     }
 }

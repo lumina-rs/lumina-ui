@@ -19,9 +19,10 @@
 //!
 //! # Animation
 //!
-//! The knob animates between on/off positions using Lumina's `selected_style`
-//! system. To enable animation, sync the toggle's selected state in your
-//! render loop:
+//! The knob is a keyed child whose `selected_style` is the "on" position, so
+//! it springs between the two with the theme's motion profile. `build()`
+//! registers the selection sync and the app runner applies it after every
+//! rebuild. A host that drives a renderer by hand syncs it itself:
 //!
 //! ```ignore
 //! use lumina_ui::widgets::toggle_knob_key;

@@ -279,6 +279,16 @@ impl WidgetTestHarness {
         // sources at their laid-out size so goldens match the live app.
         #[cfg(feature = "svg")]
         self.context.resolve_svg_images(&mut tree, 1.0);
+        // The runner's post-build pass: widgets sync selection and value
+        // state (toggle knob, check mark, progress fill), and with no frames
+        // to animate through the springs settle at once.
+        let state = self.context.interaction_state_mut();
+        lumina_ui::run_post_build(state);
+        state.init_animations_from_tree(
+            &tree,
+            ThemeContext::current_theme().motion_profile().transition(),
+        );
+        state.settle_animations();
         Ok(tree)
     }
 

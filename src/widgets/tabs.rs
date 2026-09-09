@@ -15,7 +15,10 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, View};
+use lumina::{
+    AlignItems, Color, CursorStyle, EventResult, Key, KeyEvent, Position, Signal, Style,
+    StyleOverride, View,
+};
 
 use lumina::Role;
 
@@ -198,6 +201,8 @@ impl Tabs {
         let on_change: Option<std::rc::Rc<dyn Fn(usize)>> =
             self.on_tab_change.map(std::rc::Rc::from);
         let tab_count = self.labels.len();
+        let bar_key = super::generate_widget_key("tabs");
+        let tab_keys: Vec<String> = (0..tab_count).map(|i| format!("{bar_key}-{i}")).collect();
 
         let mut tab_views: Vec<View> = Vec::with_capacity(tab_count);
 
@@ -272,7 +277,10 @@ impl Tabs {
                 text_view
             };
 
-            let mut tab_view = View::new().style(tab_style).child(content_view);
+            let mut tab_view = View::new()
+                .key(tab_keys[i].clone())
+                .style(tab_style)
+                .child(content_view);
 
             // Active indicator (bottom bar)
             if is_active && !self.disabled && tc.indicator_height > 0.0 {
@@ -376,13 +384,42 @@ impl Tabs {
                 tab_view = tab_view.child(focus_view);
             }
 
-            // Keyboard: focusable
+            // Roving focus: Tab enters the bar at the active tab and the
+            // arrow keys move between tabs from there, selecting as they go.
             if !self.disabled {
-                tab_view = tab_view.focusable(true);
-                if i == 0 {
-                    tab_view = tab_view.tab_index(0);
-                } else {
-                    tab_view = tab_view.tab_index(-1);
+                tab_view = tab_view
+                    .focusable(true)
+                    .tab_index(if is_active { 0 } else { -1 });
+                if let FocusIndicatorStyle::Ring = tc.focus_style {
+                    tab_view = tab_view.focused_style(
+                        StyleOverride::new()
+                            .outline(tc.focus_width, tc.focus_color)
+                            .outline_offset(tc.focus_offset),
+                    );
+                }
+                if let Some(sig) = &self.active_signal {
+                    let sig = sig.clone();
+                    let cb = on_change.clone();
+                    tab_view = tab_view.on_key_down(move |event: &KeyEvent| {
+                        let KeyEvent::Down { key, .. } = event else {
+                            return EventResult::Propagate;
+                        };
+                        let current = sig.get_untracked();
+                        let target = match key {
+                            Key::Left => (current + tab_count - 1) % tab_count,
+                            Key::Right => (current + 1) % tab_count,
+                            Key::Home => 0,
+                            Key::End => tab_count - 1,
+                            _ => return EventResult::Propagate,
+                        };
+                        if target != current {
+                            sig.set(target);
+                            if let Some(f) = &cb {
+                                f(target);
+                            }
+                        }
+                        EventResult::Consume
+                    });
                 }
             }
 
@@ -395,6 +432,22 @@ impl Tabs {
             }
 
             tab_views.push(tab_view);
+        }
+
+        // Focus inside the bar rides the active tab, so an arrow key or a
+        // click leaves focus on the tab it selected.
+        if let Some(sig) = &self.active_signal {
+            let sig = sig.clone();
+            let keys = tab_keys;
+            crate::register_post_build(move |ctx| {
+                let Some(active) = keys.get(sig.get_untracked()) else {
+                    return;
+                };
+                let inside = ctx.focused().is_some_and(|f| keys.iter().any(|k| k == f));
+                if inside && ctx.focused() != Some(active.as_str()) {
+                    ctx.set_focused(Some(active.clone()));
+                }
+            });
         }
 
         // Tab bar container — per-edge borders let themes choose between a
@@ -607,5 +660,63 @@ mod tests {
             ])
             .build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn arrow_keys_select_the_neighbouring_tab_and_wrap() {
+        use lumina::{InteractionContext, Key, KeyEvent, Modifiers, ViewTree};
+
+        let active = Signal::new(1usize);
+        let root = View::new()
+            .style(Style::new().width(400.0).height(100.0))
+            .child(tabs(&["A", "B", "C"], &active).build());
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(400.0, 100.0).expect("layout");
+        let mut state = InteractionContext::new();
+        fn press(tree: &mut ViewTree, state: &mut InteractionContext, key: Key) {
+            tree.handle_key_event(state, KeyEvent::down(key, Modifiers::default()));
+        }
+
+        press(&mut tree, &mut state, Key::Tab);
+        assert!(
+            state.focused().is_some_and(|k| k.ends_with("-1")),
+            "Tab enters the bar at the active tab, got {:?}",
+            state.focused()
+        );
+
+        let expected = [
+            (Key::Right, 2, "Right selects the next tab"),
+            (Key::Right, 0, "Right wraps to the first tab"),
+            (Key::Left, 2, "Left wraps to the last tab"),
+            (Key::Home, 0, "Home selects the first tab"),
+            (Key::End, 2, "End selects the last tab"),
+        ];
+        for (key, index, why) in expected {
+            press(&mut tree, &mut state, key);
+            assert_eq!(active.get_untracked(), index, "{why}");
+        }
+    }
+
+    #[test]
+    fn focus_inside_the_bar_follows_the_active_tab() {
+        use lumina::InteractionContext;
+
+        let mut state = InteractionContext::new();
+        // Builds elsewhere on this thread may have left callbacks queued.
+        crate::run_post_build(&mut state);
+        super::super::reset_widget_keys();
+
+        let active = Signal::new(0usize);
+        let _bar = tabs(&["A", "B"], &active).build();
+        state.set_focused(Some("tabs-0-0"));
+        active.set(1);
+        crate::run_post_build(&mut state);
+        assert_eq!(state.focused(), Some("tabs-0-1"));
+
+        // Focus outside the bar is left alone.
+        let _bar = tabs(&["A", "B"], &active).build();
+        state.set_focused(Some("elsewhere"));
+        crate::run_post_build(&mut state);
+        assert_eq!(state.focused(), Some("elsewhere"));
     }
 }

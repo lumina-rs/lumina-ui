@@ -190,9 +190,9 @@ Every widget is a function returning `lumina::View`, takes its state as `Signal<
 | Widget | Description |
 |--------|-------------|
 | `button` | Primary, secondary, ghost, danger variants |
-| `icon_button` | Icon-only button with an accessible label |
-| `toggle` | Pill switch with animated knob |
-| `checkbox` | Boolean value with hover, press, and disabled states |
+| `icon_button` | Icon-only button that shows its label as a tooltip |
+| `toggle` | Pill switch with a spring-animated knob |
+| `checkbox` | Boolean value with a check mark that springs in |
 | `radio_button` / `radio_group` | Mutually exclusive selection |
 | `slider` | Numeric value with drag, keyboard, and spring physics |
 | `xy_pad` | Two values by direct 2D manipulation |
@@ -220,7 +220,7 @@ Every widget is a function returning `lumina::View`, takes its state as `Signal<
 | `panel` | Grouping container with glass, border, and shadow from the theme |
 | `scroll_view` | Momentum scrolling, rubber-band overscroll, auto-hiding scrollbar |
 | `split_view` | Two panes with a draggable divider |
-| `tabs` | Horizontal tab bar with active indicator |
+| `tabs` | Horizontal tab bar with arrow-key navigation and active indicator |
 | `disclosure_group` | Collapsible section behind a header |
 | `breadcrumb` | Clickable path trail |
 | `toolbar` | Icon buttons, separators, and spacers |

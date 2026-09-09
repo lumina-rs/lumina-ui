@@ -222,29 +222,38 @@ impl Checkbox {
 
         let mut box_view = View::new().style(box_style);
 
-        // Checkmark indicator when checked
-        if self.checked {
-            let check_color = if self.disabled {
-                tc.check_color.with_alpha(0.5)
-            } else {
-                tc.check_color
-            };
+        // The check mark is always in the tree so it can spring in and out:
+        // the base style is its hidden state, `selected_style` the shown one,
+        // and selection is synced after the build like the toggle knob.
+        let check_color = if self.disabled {
+            tc.check_color.with_alpha(0.5)
+        } else {
+            tc.check_color
+        };
+        let check_key = check_mark_key(&self.label);
+        let check_view = View::new()
+            .key(check_key.clone())
+            .text("\u{2713}")
+            .font_size(size * 0.7)
+            .text_centered()
+            .style(
+                Style::new()
+                    .position(Position::Absolute)
+                    .size(size, size)
+                    .left(0.0)
+                    .top(0.0)
+                    .text_color(check_color.with_alpha(0.0))
+                    .scale_uniform(0.4)
+                    .pointer_events(false),
+            )
+            .selected_style(StyleOverride::new().text_color(check_color).scale(1.0))
+            .a11y_hidden(true);
+        box_view = box_view.child(check_view);
 
-            let check_view = View::new()
-                .text("\u{2713}")
-                .font_size(size * 0.7)
-                .text_color(check_color)
-                .text_centered()
-                .style(
-                    Style::new()
-                        .position(Position::Absolute)
-                        .size(size, size)
-                        .left(0.0)
-                        .top(0.0),
-                );
-
-            box_view = box_view.child(check_view);
-        }
+        let checked = self.checked;
+        crate::register_post_build(move |ctx| {
+            ctx.set_selected(check_key.clone(), checked);
+        });
 
         // Hover/pressed interactive styles on the box (only if not disabled)
         if !self.disabled {
@@ -358,6 +367,12 @@ impl From<Checkbox> for View {
 // Public API
 // =============================================================================
 
+/// Stable key for a checkbox's check mark, whose selection state drives the
+/// spring between hidden and shown.
+fn check_mark_key(label: &str) -> String {
+    format!("checkbox-mark-{label}")
+}
+
 /// Creates a checkbox with the given checked state and label.
 ///
 /// Returns a `Checkbox` builder that can be configured and converted to a `View`.
@@ -465,5 +480,25 @@ mod tests {
         let obsidian = ObsidianTheme::new();
         let view = checkbox(false, "Obsidian").theme(&obsidian).build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn check_mark_is_always_present_and_selected_when_checked() {
+        use lumina::InteractionContext;
+
+        let mut state = InteractionContext::new();
+        // Builds elsewhere on this thread may have left callbacks queued.
+        crate::run_post_build(&mut state);
+
+        let unchecked = checkbox(false, "Marketing").build();
+        let checked = checkbox(true, "Terms").build();
+        for view in [&unchecked, &checked] {
+            let box_view = &view.child_views()[0];
+            assert_eq!(box_view.child_views().len(), 1, "the mark springs, it is not rebuilt");
+        }
+
+        crate::run_post_build(&mut state);
+        assert!(state.is_selected(&check_mark_key("Terms")));
+        assert!(!state.is_selected(&check_mark_key("Marketing")));
     }
 }
