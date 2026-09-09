@@ -1899,10 +1899,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                     eprintln!("Layout error: {e}");
                 }
 
-                // SVG sources rasterize at their laid-out size, so this must
-                // run after layout and before quads are generated.
-                #[cfg(feature = "svg")]
-                renderer.resolve_svg_images(tree);
+                // Image sources (raster bytes, SVGs at their laid-out size)
+                // become textures here, so this must run after layout and
+                // before quads are generated.
+                renderer.resolve_images(tree);
 
                 // Per-view presence (enter springs, exit ghosts, FLIP) ticks
                 // AFTER layout: reconciliation reads final bounds, and ghosts
