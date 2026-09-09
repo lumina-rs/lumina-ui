@@ -1,6 +1,6 @@
 # Ergonomics Burndown Plan
 
-**Status:** Proposed 2026-09-08; all three decisions (1.4, 3.1, 3.2) approved by fenwyk the same day. Every item but 2.5 landed 2026-09-08 (lumina `78fd062`…`2c64bcc`, lumina-ui branch `ergonomics-burndown`). 2.5 is its own plan.
+**Status:** Proposed 2026-09-08; all three decisions (1.4, 3.1, 3.2) approved by fenwyk the same day. Every item but 2.5 landed 2026-09-08 (lumina `78fd062`…`2c64bcc`, lumina-ui branch `ergonomics-burndown`); 2.5 landed 2026-09-09 under its own plan (lumina `docs/completed/SELECTION_OUTLINE_PLAN.md`). Complete.
 **Scope:** lumina-ui, with engine items in lumina where the failure originates.
 
 ## Why this plan exists
