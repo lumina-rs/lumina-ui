@@ -201,15 +201,11 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
     // The dot navigation is the page's progress indicator. Scrollbars are off
     // because their fade runs through a signal and would rebuild the tree
     // while scrolling, hiding the zero-rebuild story in the build counter.
-    // Content caching is off because a cached container's texture is blitted
-    // over the scene after the main pass, covering the fixed chrome that
-    // overlaps it whatever its z-index.
     let page = scroll_view(content)
         .controller(page)
         .key_prefix(PAGE_KEY_PREFIX)
         .theme(&*theme)
         .show_scrollbar(false)
-        .cache_content(false)
         .fill()
         .build();
 
@@ -235,7 +231,7 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
         })
         .collect();
     // Chrome sits above the page: absolute siblings share the page's depth
-    // unless lifted, and scrolled content would paint over them.
+    // unless lifted, and the page's cached content would paint over them.
     let dot_nav = vstack(dots).gap(spacing.sm).build().with_style(|s| {
         s.position(Position::Absolute)
             .right(spacing.lg)
