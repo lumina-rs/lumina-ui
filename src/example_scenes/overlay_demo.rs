@@ -37,7 +37,7 @@ fn build_modal_content(dark_mode: bool, show_modal: Signal<bool>) -> View {
         label("Confirm Action").title().build(),
         spacer().min(12.0).into(),
         label("Are you sure you want to proceed?\nThis action cannot be undone.")
-            .font_size(14.0)
+            .body()
             .color(text_secondary)
             .build(),
         spacer().min(24.0).into(),
@@ -126,7 +126,7 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
     vstack([
         label("High-Level Overlay Demo").title().build(),
         label("Zero overlay-specific code in the event loop!")
-            .font_size(14.0)
+            .body()
             .color(text_secondary)
             .build(),
         spacer().min(24.0).into(),

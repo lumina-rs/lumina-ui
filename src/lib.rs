@@ -12,10 +12,7 @@
 //!
 //! // Build UI with widget functions
 //! let ui = vstack([
-//!     label("Welcome!")
-//!         .font_size(24.0)
-//!         .color(frosted_palette::TEXT_PRIMARY)
-//!         .build(),
+//!     label("Welcome!").title().build(),
 //!
 //!     button("Click me")
 //!         .variant(ButtonVariant::Primary)

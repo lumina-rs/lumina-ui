@@ -7,7 +7,7 @@ use super::WidgetsDemoState;
 use super::chrome::{actions, cell, colors, note, radii, spacing, specimen, specimens, tile};
 use crate::form;
 use crate::layout::{divider, hstack, label, vstack};
-use crate::theme::Space;
+use crate::theme::{Space, StyledText, TextTier};
 use crate::widgets::{
     ButtonVariant, ContextMenu, breadcrumb, button, disclosure_group, disclosure_group_static,
     menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator, split_view, tabs,
@@ -188,7 +188,7 @@ fn menus_specimen() -> View {
         .trigger(
             View::new()
                 .text("Right-click here")
-                .font_size(13.0)
+                .text_tier(TextTier::Body)
                 .text_color(colors.text_secondary)
                 .text_centered()
                 .style(

@@ -77,9 +77,50 @@ impl RichLabel {
     }
 
     /// Sets the base font size. Spans without a font_size override use this.
+    ///
+    /// Prefer [`tier`](Self::tier) or one of its presets: a bare size carries
+    /// no weight and no leading, and it does not move when the theme does.
     pub fn font_size(mut self, size: f32) -> Self {
         self.font_size = Some(size);
         self
+    }
+
+    /// Styles the label as a tier of the theme's type ramp — size, weight and
+    /// leading together — which spans then override individually.
+    ///
+    /// A later [`font_size`](Self::font_size) still wins and keeps the tier's
+    /// leading ratio.
+    pub fn tier(mut self, tier: TextTier) -> Self {
+        let style = ThemeContext::current_theme().text_style(tier);
+        self.font_size = Some(style.size);
+        self.line_height = Some(style.line_height);
+        self
+    }
+
+    /// Page title: the [`TextTier::Title`] tier in the theme's text color.
+    pub fn title(self) -> Self {
+        let color = ThemeContext::current_theme().colors().text;
+        self.tier(TextTier::Title).color(color)
+    }
+
+    /// Section heading: the [`TextTier::Heading`] tier in the theme's text
+    /// color.
+    pub fn heading(self) -> Self {
+        let color = ThemeContext::current_theme().colors().text;
+        self.tier(TextTier::Heading).color(color)
+    }
+
+    /// Reading text: the [`TextTier::Body`] tier in the theme's text color.
+    pub fn body(self) -> Self {
+        let color = ThemeContext::current_theme().colors().text;
+        self.tier(TextTier::Body).color(color)
+    }
+
+    /// Secondary description: the [`TextTier::Caption`] tier in the theme's
+    /// secondary text color.
+    pub fn caption(self) -> Self {
+        let color = ThemeContext::current_theme().colors().text_secondary;
+        self.tier(TextTier::Caption).color(color)
     }
 
     /// Sets the base text color. Spans without a color override use this.

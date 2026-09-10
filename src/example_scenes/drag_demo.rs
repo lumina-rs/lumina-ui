@@ -3,7 +3,7 @@
 use lumina::{Color, ColorScheme, CursorStyle, DragData, EventResult, Signal, Style, View};
 
 use crate::layout::{hstack, label, section, vstack};
-use crate::theme::{FrostedTheme, ObsidianTheme, Space, ThemeContext};
+use crate::theme::{FrostedTheme, ObsidianTheme, Space, StyledText, TextTier, ThemeContext};
 use crate::widgets::{drag_preview, draggable, drop_zone};
 
 // =============================================================================
@@ -38,7 +38,7 @@ fn make_card(name: &'static str, color: Color, last_source: &Signal<Option<CardP
 
     let content = View::new()
         .text(name)
-        .font_size(14.0)
+        .text_tier(TextTier::Body)
         .text_color(Color::WHITE)
         .text_centered()
         .style(
@@ -82,7 +82,7 @@ fn make_slot(index: usize, filled: &Signal<Vec<Option<CardPayload>>>, is_dark: b
 
     let content = View::new()
         .text(slot_text)
-        .font_size(13.0)
+        .text_tier(TextTier::Body)
         .text_color(text_color)
         .text_centered()
         .style(
@@ -132,7 +132,7 @@ fn make_preview(
 
     let preview_content = View::new()
         .text(preview_name)
-        .font_size(13.0)
+        .text_tier(TextTier::Body)
         .text_color(Color::WHITE)
         .text_centered()
         .style(

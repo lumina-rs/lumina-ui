@@ -37,7 +37,7 @@ pub fn scene(dark: bool, items: Rc<[ListItem<String>]>, list: &ListState, animat
         } else {
             unselected_color
         };
-        label(data).font_size(14.0).color(text_color).build()
+        label(data).body().color(text_color).build()
     })
     .theme(&*theme)
     .item_height(item_height)

@@ -761,10 +761,7 @@ impl From<Label> for View {
 /// # Example
 ///
 /// ```ignore
-/// let title = label("Hello World")
-///     .font_size(24.0)
-///     .color(palette::TEXT_PRIMARY)
-///     .build();
+/// let title = label("Hello World").title().build();
 /// ```
 pub fn label(text: impl Into<String>) -> Label {
     Label::new(text)

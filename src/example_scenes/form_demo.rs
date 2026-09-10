@@ -54,7 +54,7 @@ pub fn scene(
             .text("Form ")
             .push(TextSpan::new("Demo").style(SpanStyle::new().color(colors.primary).bold())),
     )
-    .font_size(22.0)
+    .title()
     .color(colors.text)
     .theme(&*theme)
     .build();
@@ -65,8 +65,7 @@ pub fn scene(
             .bold("declarative validation")
             .text(" for text inputs."),
     )
-    .font_size(12.0)
-    .color(colors.text_secondary)
+    .caption()
     .theme(&*theme)
     .build();
 
@@ -81,7 +80,7 @@ pub fn scene(
             .text("Status: ")
             .colored("Online", colors.success),
     )
-    .font_size(14.0)
+    .body()
     .color(colors.text)
     .theme(&*theme)
     .build();
@@ -94,8 +93,7 @@ pub fn scene(
             .push(TextSpan::new("Esc").style(SpanStyle::new().bold().color(colors.primary)))
             .text(" to quit."),
     )
-    .font_size(12.0)
-    .color(colors.text_secondary)
+    .caption()
     .theme(&*theme)
     .build();
 
@@ -104,7 +102,7 @@ pub fn scene(
             .push(TextSpan::new("Error: ").style(SpanStyle::new().bold().color(colors.error)))
             .colored("Connection timed out after 30s", colors.error),
     )
-    .font_size(12.0)
+    .caption()
     .color(colors.text)
     .theme(&*theme)
     .build();
@@ -228,7 +226,7 @@ pub fn scene(
                 hstack([
                     label("Name: ").caption().build(),
                     rich_label(name_display)
-                        .font_size(12.0)
+                        .caption()
                         .color(colors.text)
                         .theme(&*theme)
                         .build(),
@@ -237,7 +235,7 @@ pub fn scene(
                 hstack([
                     label("Email: ").caption().build(),
                     rich_label(email_display)
-                        .font_size(12.0)
+                        .caption()
                         .color(colors.text)
                         .theme(&*theme)
                         .build(),
@@ -246,7 +244,7 @@ pub fn scene(
                 hstack([
                     label("Bio: ").caption().build(),
                     rich_label(bio_display)
-                        .font_size(12.0)
+                        .caption()
                         .color(colors.text)
                         .theme(&*theme)
                         .build(),
@@ -269,15 +267,11 @@ pub fn scene(
                 .bold("Enter")
                 .text(" in the email field to submit"),
         )
-        .font_size(12.0)
-        .color(colors.text_secondary)
+        .caption()
         .theme(&*theme)
         .build()
     } else {
-        label(&submit_msg)
-            .font_size(14.0)
-            .color(colors.primary)
-            .build()
+        label(&submit_msg).body().color(colors.primary).build()
     };
 
     // =============================================================
@@ -306,8 +300,7 @@ pub fn scene(
             .push(TextSpan::new("Esc").style(SpanStyle::new().bold()))
             .text(": Quit"),
     )
-    .font_size(12.0)
-    .color(colors.text_secondary)
+    .caption()
     .theme(&*theme)
     .build();
 

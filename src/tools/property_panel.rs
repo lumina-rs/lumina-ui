@@ -11,9 +11,10 @@ use std::collections::HashSet;
 use lumina::tools::{A11yInspectorData, InspectorData, TextInspectorData};
 use lumina::{AlignItems, Color, Signal, Style, StyleOverride, Transition, View};
 
+use super::ToolText;
 use crate::icons::WidgetIcons;
 use crate::layout::{hstack, label, spacer, vstack};
-use crate::theme::{Space, Theme};
+use crate::theme::{Space, TextTier, Theme};
 use crate::widgets::{IconSource, ScrollController, icon, scroll_view, tabs};
 
 // =============================================================================
@@ -403,6 +404,12 @@ fn text_rows(text: &TextInspectorData, colors: &PropertyColors) -> Vec<View> {
 // =============================================================================
 // Box model diagram
 // =============================================================================
+//
+// The only type in these panels that names a pixel. The numbers here are
+// geometry, not prose: they sit inside nested rings a few pixels tall, the way
+// tick labels sit on a chart axis, and they fall below the ramp's legibility
+// floor because the diagram is read as a picture rather than as text. A tier
+// would size them for reading and burst the rings.
 
 /// Renders a Chrome-style nested box model diagram showing margin, padding,
 /// and content dimensions.
@@ -549,7 +556,7 @@ fn collapsible_section(
             .children([
                 disclosure_icon_view(is_expanded, colors.section_text),
                 label(title)
-                    .font_size(11.0)
+                    .tool_tier(TextTier::Footnote)
                     .color(colors.section_text)
                     .build(),
             ])
@@ -598,12 +605,12 @@ fn prop_row(name: &str, value: &str, colors: &PropertyColors) -> View {
         )
         .children([
             label(name)
-                .font_size(12.0)
+                .tool_tier(TextTier::Callout)
                 .color(colors.text_secondary)
                 .build(),
             spacer().build(),
             label(value)
-                .font_size(12.0)
+                .tool_tier(TextTier::Callout)
                 .color(colors.text_value)
                 .build(),
         ])
@@ -655,7 +662,7 @@ fn color_row(name: &str, color: Color, colors: &PropertyColors) -> View {
         )
         .children([
             label(name)
-                .font_size(12.0)
+                .tool_tier(TextTier::Callout)
                 .color(colors.text_secondary)
                 .build(),
             spacer().build(),
@@ -672,7 +679,7 @@ fn color_row(name: &str, color: Color, colors: &PropertyColors) -> View {
                     .border_bottom(1.0, colors.swatch_border),
             ),
             label(format!("{}{}", hex, alpha_suffix))
-                .font_size(12.0)
+                .tool_tier(TextTier::Callout)
                 .color(colors.text_value)
                 .build(),
         ])
@@ -698,7 +705,7 @@ fn border_row(side: &str, width: f32, color: Color, colors: &PropertyColors) -> 
         )
         .children([
             label(side)
-                .font_size(12.0)
+                .tool_tier(TextTier::Callout)
                 .color(colors.text_secondary)
                 .build(),
             spacer().build(),
@@ -714,7 +721,7 @@ fn border_row(side: &str, width: f32, color: Color, colors: &PropertyColors) -> 
                     .border_bottom(1.0, colors.swatch_border),
             ),
             label(format!("{} \u{00B7} {}", fmt_px(width), hex))
-                .font_size(12.0)
+                .tool_tier(TextTier::Callout)
                 .color(colors.text_value)
                 .build(),
         ])
@@ -725,7 +732,7 @@ fn empty_section_label(text: &str, colors: &PropertyColors) -> View {
     View::new()
         .style(Style::new().padding_edges(4.0, 8.0, 4.0, 0.0))
         .children([label(text)
-            .font_size(11.0)
+            .tool_tier(TextTier::Caption)
             .color(colors.text_secondary)
             .build()])
 }

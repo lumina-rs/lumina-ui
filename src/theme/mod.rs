@@ -1677,9 +1677,22 @@ impl TextStyle {
 /// ```ignore
 /// View::new().text("Save").typography(theme.text_style(TextTier::Control))
 /// ```
-pub trait StyledText {
+pub trait StyledText: Sized {
     /// Sets font size, line height, weight, and letter spacing from `style`.
     fn typography(self, style: TextStyle) -> Self;
+
+    /// Sets the typography of a tier of the ambient theme's ramp.
+    ///
+    /// The short form of `typography(theme.text_style(tier))`, and the reason
+    /// a bare `font_size` is never the convenient choice.
+    ///
+    /// ```ignore
+    /// View::new().text("Save").text_tier(TextTier::Control)
+    /// ```
+    fn text_tier(self, tier: TextTier) -> Self {
+        let style = ThemeContext::current_theme().text_style(tier);
+        self.typography(style)
+    }
 }
 
 impl StyledText for View {

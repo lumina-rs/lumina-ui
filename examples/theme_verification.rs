@@ -16,7 +16,7 @@
 use lumina::{AlignItems, FlexDirection, Key, Modifier, Shortcut, Signal, Style, Transition, View};
 
 use lumina_ui::layout::{divider, hstack, label, section, vstack};
-use lumina_ui::theme::{DefaultTheme, Space};
+use lumina_ui::theme::{DefaultTheme, Space, StyledText, TextTier};
 use lumina_ui::{
     ButtonOrder, ButtonVariant, ControlShape, Density, ElevationStyle, FocusIndicatorStyle,
     FrostedTheme, InteractionFeedback, ObsidianTheme, ScrollOverscroll, SeparatorStyle,
@@ -100,7 +100,7 @@ fn themed(f: impl FnOnce(&mut DefaultTheme)) -> DefaultTheme {
 fn labeled_widget(caption: &str, widget: View) -> View {
     vstack([
         label(caption)
-            .font_size(11.0)
+            .tier(TextTier::Footnote)
             .color(ThemeContext::current_theme().colors().text_tertiary)
             .build(),
         widget,
@@ -224,7 +224,7 @@ fn elevation_style_section() -> View {
         vec![
             View::new()
                 .text(text)
-                .font_size(13.0)
+                .text_tier(TextTier::Body)
                 .text_color(text_color),
         ]
     };
@@ -492,7 +492,7 @@ fn separator_style_section() -> View {
             rows.push(
                 View::new()
                     .text(*item)
-                    .font_size(13.0)
+                    .text_tier(TextTier::Body)
                     .text_color(colors.text)
                     .style(Style::new().padding(8.0)),
             );
@@ -606,7 +606,7 @@ fn scroll_overscroll_section() -> View {
             items.push(
                 View::new()
                     .text(format!("Item {}", i + 1))
-                    .font_size(13.0)
+                    .text_tier(TextTier::Body)
                     .text_color(colors.text)
                     .style(Style::new().padding(8.0).padding_left(12.0)),
             );
@@ -693,7 +693,7 @@ fn highlight_inset_section() -> View {
             rows.push(
                 View::new()
                     .text(*item)
-                    .font_size(13.0)
+                    .text_tier(TextTier::Body)
                     .text_color(colors.text)
                     .style(row_style),
             );

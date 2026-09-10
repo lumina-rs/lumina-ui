@@ -8,7 +8,7 @@ use lumina::{AlignItems, Color, Modifier, Overflow, Style, View};
 use super::chrome::{actions, cell, colors, note, radii, spacing, specimen, specimens};
 use super::{WidgetsDemoState, sample_tree};
 use crate::layout::{hstack, label, spacer, vstack};
-use crate::theme::Space;
+use crate::theme::{Space, StyledText, TextTier};
 use crate::widgets::{
     BadgeVariant, ButtonVariant, ListItem, SortDirection, TableColumn, ToastVariant, badge, button,
     chip, empty_state, list_view, progress_bar, skeleton, skeleton_circle, skeleton_line, spinner,
@@ -293,7 +293,7 @@ fn table_specimen(state: &WidgetsDemoState) -> View {
     let mut builder = table(&columns, &rows, move |row: &Vec<String>, col, selected| {
         View::new()
             .text(&row[col])
-            .font_size(13.0)
+            .text_tier(TextTier::Body)
             .text_color(if selected { Color::WHITE } else { text })
     })
     .selection(&state.table_selection)
@@ -358,7 +358,7 @@ fn tree_specimen(state: &WidgetsDemoState) -> View {
             };
             View::new()
                 .text(format!("{glyph} {data}"))
-                .font_size(13.0)
+                .text_tier(TextTier::Body)
                 .text_color(text)
         }
     })

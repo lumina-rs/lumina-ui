@@ -35,12 +35,13 @@ use lumina::{
 
 use crate::icons::WidgetIcons;
 use crate::layout::{label, spacer, vstack};
-use crate::theme::{Space, Theme, ThemeContext};
+use crate::theme::{Space, TextTier, Theme, ThemeContext};
 use crate::widgets::{
     IconSource, ScrollController, ScrollState, TextFieldState, icon, scroll_view, split_view,
     text_input, tree_view,
 };
 
+use super::ToolText;
 use super::element_tree::{filter_nodes, render_element_node, snapshot_to_nodes};
 use super::property_panel::{PropertyColors, default_expanded_sections, property_tabs};
 
@@ -782,7 +783,7 @@ impl InspectorPanel {
             .children([
                 View::new()
                     .text("INSPECTOR")
-                    .font_size(10.0)
+                    .tool_tier(TextTier::Footnote)
                     .text_color(colors.badge_text)
                     .style(
                         Style::new()
@@ -795,6 +796,8 @@ impl InspectorPanel {
                 // Pick element button (cursor icon)
                 View::new()
                     .text("\u{25CE}") // ◎
+                    // Glyph geometry, not typography: this is an icon drawn
+                    // from the font, so it sizes with the button, not the ramp.
                     .font_size(14.0)
                     .text_color(if is_picking {
                         colors.badge_bg
@@ -873,7 +876,7 @@ impl InspectorPanel {
                 } else {
                     "No matching elements"
                 })
-                .font_size(12.0)
+                .tool_tier(TextTier::Caption)
                 .color(colors.empty_color)
                 .build()]);
         }
@@ -936,11 +939,11 @@ impl InspectorPanel {
                 .style(Style::new().flex_grow(1.0).center().padding(24.0))
                 .children([vstack([
                     label("No element selected")
-                        .font_size(13.0)
+                        .tool_tier(TextTier::Body)
                         .color(colors.empty_color)
                         .build(),
                     label("Click an element in the tree above")
-                        .font_size(11.0)
+                        .tool_tier(TextTier::Caption)
                         .color(colors.placeholder_color)
                         .build(),
                 ])

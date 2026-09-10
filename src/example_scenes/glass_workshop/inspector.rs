@@ -38,7 +38,7 @@ use lumina::{
 };
 
 use crate::layout::{hstack, label, section, spacer, vstack};
-use crate::theme::{Space, ThemeContext};
+use crate::theme::{Space, TextTier, ThemeContext};
 use crate::widgets::{
     ColorSwatchState, IconSource, NumberInputState, color_swatch, disclosure_group, icon_button,
     number_input, scroll_view, select, tabs,
@@ -107,15 +107,11 @@ fn empty_inspector(state: &WorkshopState) -> View {
     let colors = theme.colors();
     vstack([
         header_row(
-            label("Inspector")
-                .font_size(16.0)
-                .color(colors.text)
-                .build(),
+            label("Inspector").heading().color(colors.text).build(),
             state,
         ),
         label("Select an element to edit its properties.")
-            .font_size(13.0)
-            .color(colors.text_secondary)
+            .caption()
             .build(),
     ])
     .gap(Space::Sm)
@@ -138,7 +134,7 @@ fn element_inspector(element: &Element, state: &WorkshopState) -> View {
 
     let mut header_block = vec![header_row(
         label(element_header(element))
-            .font_size(16.0)
+            .heading()
             .color(theme.colors().text)
             .build(),
         state,
@@ -230,17 +226,20 @@ pub(super) fn minified_pill(state: &WorkshopState) -> View {
                 .corner_radius(theme.radii().md)
                 .padding(spacing.sm),
         )
-        .child(label(name).font_size(13.0).color(colors.text).build())
+        .child(
+            label(name)
+                .tier(TextTier::Callout)
+                .color(colors.text)
+                .build(),
+        )
         .child(expand)
 }
 
 fn decorations_no_glass(tab_name: &str) -> View {
-    let theme = ThemeContext::current_theme();
     label(format!(
         "{tab_name} applies to lens elements only. Decorations render as solid or gradient fills."
     ))
-    .font_size(13.0)
-    .color(theme.colors().text_secondary)
+    .caption()
     .build()
 }
 
@@ -513,8 +512,6 @@ fn algorithm_select(cfg: &BackdropConfig, sig: &Signal<Material>, open: &Signal<
 /// displacement math the shader runs; strength / edge / ior take on
 /// shape-dependent meanings per the table in `shape_labels.rs`.
 fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
-    let theme = ThemeContext::current_theme();
-
     let cfg = read_backdrop(&lens.material);
     let mat = &lens.material;
     let shape = shape_labels::from_index(cfg.displacement_shape as usize);
@@ -579,8 +576,7 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         vstack([strength, ior, edge]).gap(Space::Md).build()
     } else {
         label("No displacement — pick a shape above to enable refraction.")
-            .font_size(13.0)
-            .color(theme.colors().text_secondary)
+            .caption()
             .build()
     };
 
@@ -620,7 +616,7 @@ fn disabled_note(title: &str, body: &str) -> View {
     vstack([
         caption(title),
         label(body)
-            .font_size(12.0)
+            .tier(TextTier::Caption)
             .color(colors.text_tertiary)
             .build(),
     ])
@@ -842,7 +838,7 @@ fn light_position_field(quad: &lumina::QuadMaterial, sig: &Signal<Material>) -> 
     vstack([
         caption("Light position"),
         label("Drives specular and fresnel. Y below 0 places the light above the panel.")
-            .font_size(12.0)
+            .tier(TextTier::Caption)
             .color(colors.text_tertiary)
             .build(),
         hstack([pad, vstack([x_field, y_field]).gap(Space::Sm).build()])
@@ -934,6 +930,8 @@ fn preset_rows(lens: &LensSpec, state: &WorkshopState) -> View {
         let seeded = state.inspector_seeded_for.clone();
         crate::widgets::button(label_text)
             .variant(crate::widgets::ButtonVariant::Secondary)
+            // A deliberate size override, not a tier: the button resolves it
+            // through the control tier so the label keeps that tier's rhythm.
             .font_size(12.0)
             .build()
             .on_click(move || {
@@ -1397,7 +1395,7 @@ fn advanced_group(lens: &LensSpec, state: &WorkshopState) -> View {
                     .align(lumina::AlignItems::Center)
                     .build(),
                 label("Replaces the blur when reduced transparency is on.")
-                    .font_size(12.0)
+                    .tier(TextTier::Caption)
                     .color(colors.text_tertiary)
                     .build(),
             ])
@@ -1534,7 +1532,7 @@ fn backdrop_color_field(
             .align(lumina::AlignItems::Center)
             .build(),
         label(helper)
-            .font_size(12.0)
+            .tier(TextTier::Caption)
             .color(colors.text_tertiary)
             .build(),
     ])

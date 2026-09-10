@@ -160,8 +160,16 @@ The theme's `type_scale()` carries a ramp of ten role tiers. Each tier is a unit
 | `caption` | Secondary description, tooltips, status text, field errors | Anything the user must read to proceed |
 | `footnote` | Badges and menu section headers; the legibility floor | Sentences |
 
-- **Use the presets.** `label(..).title()`, `.heading()`, `.subheading()`, `.body()`, `.caption()` are the tiers a page is written in, with the theme's text colors attached. For any other tier, `label(..).tier(TextTier::Callout)`. In a widget, `theme.text_style(tier)` then `.typography(style)` on the view.
-- **No `font_size` literals in widgets.** A literal is a size with no leading, no weight, and no theme. If a widget needs a size the ramp lacks, that is a tier decision, not a literal.
+- **Use the presets.** `label(..).title()`, `.heading()`, `.subheading()`, `.body()`, `.caption()` are the tiers a page is written in, with the theme's text colors attached. For any other tier, `label(..).tier(TextTier::Callout)`. `rich_label` carries the same vocabulary. On a bare view, `.text_tier(TextTier::Control)` — the short form of `.typography(theme.text_style(tier))`, and the reason a bare `font_size` is never the convenient choice.
+- **No `font_size` literals in widgets.** A literal is a size with no leading, no weight, and no theme. If a widget needs a size the ramp lacks, that is usually a tier decision, not a literal.
+
+There are exactly three things a pixel size may still mean, and each should say which in a comment:
+
+1. **A deliberate override of a tier you have already chosen.** `button(..).font_size(12.0)` resolves through the control tier, so the label keeps that tier's rhythm at a smaller size. This is the sanctioned use.
+2. **Glyph geometry.** An icon drawn from the font sizes with the control around it, not with the ramp.
+3. **Labels inside a diagram.** Numbers in the inspector's box model sit in rings a few pixels tall, the way tick labels sit on a chart axis. They read as picture, not prose, and a tier would size them for reading and burst the rings.
+
+**A dense panel is a density, not a smaller size.** When a whole surface needs to read tighter — a tool palette, a data table — do not hand-pick sizes below the ramp. Resolve the same tiers at `TextDensity::Compact`, which moves heading through caption down one pixel and pins the rest. The devtools do this in `src/tools/ramp.rs`: role still chooses the tier, density chooses how tight it reads. Hand-picking is how those panels had drifted to four sizes no theme could move.
 - **Change the size, keep the rhythm.** `.font_size()` after a preset rescales the tier's leading with it; `.line_height()` is the only way to set absolute leading, and you rarely want to.
 - **Density steps, it does not scale.** `Density.text = Compact` moves heading through caption down one pixel and leaves display, title, subtitle, and footnote alone. Use it for tool palettes and dense tables; do not shrink text by hand.
 - **Weight comes from the role.** Headings use the theme's `heading_weight`, subheading and footnote use `label_weight`, everything else `body_weight`. Ember makes body medium and headings bold; a widget that sets its own weight fights that.
