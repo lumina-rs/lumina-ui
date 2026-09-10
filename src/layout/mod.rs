@@ -113,15 +113,15 @@ impl VStack {
     /// Builds the stack as a View.
     pub fn build(self) -> View {
         let theme = ThemeContext::current_theme();
-        let spacing = theme.spacing();
+        let theme = &*theme;
         let style = Style::new()
             .flex_direction(FlexDirection::Column)
-            .gap(self.gap.unwrap_or(Space::Md).resolve(spacing))
+            .gap(self.gap.unwrap_or(Space::Md).resolve(theme))
             .padding_edges(
-                self.padding[0].resolve(spacing),
-                self.padding[1].resolve(spacing),
-                self.padding[2].resolve(spacing),
-                self.padding[3].resolve(spacing),
+                self.padding[0].resolve(theme),
+                self.padding[1].resolve(theme),
+                self.padding[2].resolve(theme),
+                self.padding[3].resolve(theme),
             )
             .align(self.align)
             .justify(self.justify);
@@ -208,15 +208,15 @@ impl HStack {
     /// Builds the stack as a View.
     pub fn build(self) -> View {
         let theme = ThemeContext::current_theme();
-        let spacing = theme.spacing();
+        let theme = &*theme;
         let style = Style::new()
             .flex_direction(FlexDirection::Row)
-            .gap(self.gap.unwrap_or(Space::Md).resolve(spacing))
+            .gap(self.gap.unwrap_or(Space::Md).resolve(theme))
             .padding_edges(
-                self.padding[0].resolve(spacing),
-                self.padding[1].resolve(spacing),
-                self.padding[2].resolve(spacing),
-                self.padding[3].resolve(spacing),
+                self.padding[0].resolve(theme),
+                self.padding[1].resolve(theme),
+                self.padding[2].resolve(theme),
+                self.padding[3].resolve(theme),
             )
             .align(self.align)
             .justify(self.justify);
@@ -365,7 +365,7 @@ impl ResponsiveGrid {
     /// Builds the grid as a View.
     pub fn build(self) -> View {
         let theme = ThemeContext::current_theme();
-        let spacing = theme.spacing();
+        let theme = &*theme;
         let style = Style::new()
             .grid_columns([GridTrack::repeat(
                 RepeatCount::AutoFill,
@@ -374,12 +374,12 @@ impl ResponsiveGrid {
                     TrackBound::Fr(1.0),
                 )],
             )])
-            .gap(self.gap.unwrap_or(Space::Md).resolve(spacing))
+            .gap(self.gap.unwrap_or(Space::Md).resolve(theme))
             .padding_edges(
-                self.padding[0].resolve(spacing),
-                self.padding[1].resolve(spacing),
-                self.padding[2].resolve(spacing),
-                self.padding[3].resolve(spacing),
+                self.padding[0].resolve(theme),
+                self.padding[1].resolve(theme),
+                self.padding[2].resolve(theme),
+                self.padding[3].resolve(theme),
             );
 
         View::new().style(style).children(self.items)

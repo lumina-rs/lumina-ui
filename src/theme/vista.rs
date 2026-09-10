@@ -514,7 +514,18 @@ impl VistaTheme {
                 hover_overlay: palette::HOVER_OVERLAY,
                 press_overlay: palette::PRESS_OVERLAY,
             },
-            spacing: ThemeSpacing::default(),
+            // Aero's layout spec, in the "relative pixels" column of the
+            // Windows UX Guide's spacing table. Every step is a relationship
+            // that table names, which is why the odd numbers: they are dialog
+            // units resolved for 9pt Segoe UI at 96 dpi.
+            spacing: ThemeSpacing {
+                xs: 3.0,   // smallest space beside a non-interactive control
+                sm: 5.0,   // a label and the control it labels
+                md: 7.0,   // between related controls, and between buttons
+                lg: 11.0,  // dialog margins, and between unrelated controls
+                xl: 16.0,  // the first control down from a group box's top
+                xxl: 22.0, // twice the dialog margin
+            },
             // Aero rounded by three pixels and no more — enough to soften a
             // corner, never enough to read as a pill.
             radii: ThemeRadii {

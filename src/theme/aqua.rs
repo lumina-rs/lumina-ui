@@ -383,7 +383,16 @@ impl AquaTheme {
                 hover_overlay: palette::HOVER_OVERLAY,
                 press_overlay: palette::PRESS_OVERLAY,
             },
-            spacing: ThemeSpacing::default(),
+            // The Aqua HIG's layout chapter, regular control size. Each step
+            // is a relationship that chapter names.
+            spacing: ThemeSpacing {
+                xs: 4.0,   // inside a control
+                sm: 8.0,   // a section label and its first control
+                md: 12.0,  // between buttons, between groups, around a separator
+                lg: 16.0,  // a group box inset within a tab pane
+                xl: 20.0,  // window side and bottom margin
+                xxl: 24.0, // an alert's side margin
+            },
             radii: ThemeRadii::default(),
             animation: ThemeAnimation::default(),
             // The wide translucent ring approximates the gel halo for widgets

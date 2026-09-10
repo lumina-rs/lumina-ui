@@ -1075,9 +1075,19 @@ pub enum Space {
 }
 
 impl Space {
-    /// Resolves the step against a spacing scale.
-    pub fn resolve(self, spacing: &ThemeSpacing) -> f32 {
-        match self {
+    /// Resolves the step against a theme: its spacing scale, scaled by its
+    /// [`Density`].
+    ///
+    /// A named step is theme identity times the running density, so asking an
+    /// app for a compact layout tightens the space between controls by the
+    /// same factor it tightens the controls. [`Space::Px`] is exempt: it means
+    /// exactly that many pixels, which is the whole point of the escape hatch.
+    pub fn resolve(self, theme: &dyn Theme) -> f32 {
+        if let Space::Px(px) = self {
+            return px;
+        }
+        let spacing = theme.spacing();
+        let step = match self {
             Space::Xs => spacing.xs,
             Space::Sm => spacing.sm,
             Space::Md => spacing.md,
@@ -1085,14 +1095,15 @@ impl Space {
             Space::Xl => spacing.xl,
             Space::Xxl => spacing.xxl,
             Space::Px(px) => px,
-        }
+        };
+        step * theme.density().scale
     }
 
-    /// Resolves the step against the ambient theme's spacing scale.
+    /// Resolves the step against the ambient theme.
     pub fn resolve_current(self) -> f32 {
         match self {
             Space::Px(px) => px,
-            step => step.resolve(ThemeContext::current_theme().spacing()),
+            step => step.resolve(&*ThemeContext::current_theme()),
         }
     }
 }
@@ -4801,6 +4812,45 @@ impl Theme for DefaultTheme {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn space_steps_scale_with_theme_density() {
+        let mut theme = DefaultTheme::new();
+        let base = theme.spacing().md;
+
+        assert_eq!(Space::Md.resolve(&theme), base, "density 1.0 is identity");
+
+        theme.density = Density {
+            scale: 0.5,
+            ..theme.density
+        };
+        assert_eq!(
+            Space::Md.resolve(&theme),
+            base * 0.5,
+            "a compact app tightens the space between controls, not only the controls"
+        );
+
+        // The escape hatch means exactly what it says at any density.
+        assert_eq!(Space::Px(6.0).resolve(&theme), 6.0);
+    }
+
+    #[test]
+    fn themes_that_declare_a_scale_differ_from_the_neutral_one() {
+        // Each of these is traced to a published layout spec; if one silently
+        // reverts to the shared default, its design language has been lost.
+        let neutral = DefaultTheme::new();
+        for themed in [
+            Box::new(VistaTheme::new()) as Box<dyn Theme>,
+            Box::new(AquaTheme::new()),
+            Box::new(HighContrastTheme::new()),
+        ] {
+            assert_ne!(
+                Space::Md.resolve(&*themed),
+                Space::Md.resolve(&neutral),
+                "theme kept the neutral spacing scale"
+            );
+        }
+    }
 
     #[test]
     fn motion_profile_transition_is_the_profile_spring() {

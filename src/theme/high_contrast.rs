@@ -153,7 +153,19 @@ impl HighContrastTheme {
                 hover_overlay: palette::HOVER_OVERLAY,
                 press_overlay: palette::PRESS_OVERLAY,
             },
-            spacing: ThemeSpacing::default(),
+            // Half again the neutral scale. This theme already thickens every
+            // line it draws — borders, focus ring, slider track — because low
+            // vision needs edges it cannot miss. Separation carries grouping
+            // the same way contrast carries legibility, so widening the space
+            // is the other half of the same idea.
+            spacing: ThemeSpacing {
+                xs: 3.0,
+                sm: 6.0,
+                md: 12.0,
+                lg: 24.0,
+                xl: 36.0,
+                xxl: 48.0,
+            },
             radii: ThemeRadii::default(),
             animation: ThemeAnimation::default(),
             focus_ring: FocusRingTheme {
