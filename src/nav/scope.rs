@@ -43,13 +43,14 @@ pub(crate) type EntryStore = Rc<RefCell<HashMap<u64, EntryState>>>;
 /// state that outlives its rebuilds but is bounded to its time on the stack.
 ///
 /// ```ignore
-/// .destination(|route, scope| match route {
-///     Route::Compose => {
-///         let draft = scope.state("draft", String::new); // survives back; gone on pop
-///         compose_view(&draft)
-///     }
-///     // …
-/// })
+/// NavigationStack::new(&nav)
+///     .destination(|route, scope| match route {
+///         Route::Compose => {
+///             let draft = scope.state("draft", String::new); // survives back; gone on pop
+///             compose_view(&draft)
+///         }
+///         // …
+///     })
 /// ```
 #[derive(Clone)]
 pub struct EntryScope {
