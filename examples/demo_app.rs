@@ -14,7 +14,7 @@
 
 use lumina::{ColorScheme, Key, Modifier, Shortcut, Signal};
 use lumina_ui::layout::{hstack, label, section, spacer, vstack};
-use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
+use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Space, Theme, ThemeContext};
 use lumina_ui::widgets::{ButtonVariant, button, slider};
 
 fn main() {
@@ -115,7 +115,7 @@ fn main() {
                     spacer().into(),
                     theme_btn,
                 ])
-                .gap(12.0)
+                .gap(Space::Lg)
                 .build();
 
                 // Sliders section
@@ -130,7 +130,7 @@ fn main() {
                         .theme(&*theme)
                         .build(),
                 ])
-                .gap(12.0)
+                .gap(Space::Lg)
                 .build();
 
                 let disabled_row = hstack([
@@ -142,7 +142,7 @@ fn main() {
                         .disabled(true)
                         .build(),
                 ])
-                .gap(12.0)
+                .gap(Space::Lg)
                 .build();
 
                 let focused_row = hstack([
@@ -154,12 +154,12 @@ fn main() {
                         .focused(true)
                         .build(),
                 ])
-                .gap(12.0)
+                .gap(Space::Lg)
                 .build();
 
                 let sliders_section =
                     vstack([slider_heading, slider_row, disabled_row, focused_row])
-                        .gap(8.0)
+                        .gap(Space::Md)
                         .build();
 
                 // Click counter
@@ -182,8 +182,8 @@ fn main() {
                     spacer().into(),
                     instructions,
                 ])
-                .gap(8.0)
-                .padding(32.0)
+                .gap(Space::Md)
+                .padding(Space::Xxl)
                 .build()
                 .with_style(|s| s.background(colors.background))
             }

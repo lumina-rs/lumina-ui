@@ -77,7 +77,16 @@ Arbitrary spacing values (`13.0`, `7.0`, `19.0`) create visual noise even when y
 xs: 2    sm: 4    md: 8    lg: 16    xl: 24    xxl: 32
 ```
 
-Use these values. Gaps, padding, and margins should come from this scale. When elements are spaced at `md` internally, their container should use `lg` or `xl` — not `13.0`.
+**The layout builders take a `Space` step, not a number.** `vstack`, `hstack`, and `responsive_grid` accept `Space::Xs` through `Space::Xxl`, each of which resolves against the active theme when the view is built. There is deliberately no conversion from `f32`: a genuinely measured value is spelled `Space::Px(3.0)`, which is longer than the step it declines to use and greps as an exception rather than hiding as ordinary arithmetic.
+
+```rust
+vstack(rows).gap(Space::Lg).build()   // 16px under the default scale
+vstack(rows).build()                  // md — the gap you almost always want
+```
+
+**A stack that says nothing about its gap gets `md`.** Zero is a design decision, and it is almost always the wrong one, so it is not the fallback. Write the gap only where the layout departs from the ordinary: a step up (`Space::Xl`) to separate the regions of a card, or `Space::Px(0.0)` where elements must sit flush — chrome against the content it labels, an activity bar against its pane.
+
+Padding has no theme default, and the asymmetry is deliberate. A gap describes the relationship between siblings, which exists at every depth, so a default composes. Padding is a container's inset, and defaulting it would compound at every level of a nested layout.
 
 The ratio between nested spacing levels is what creates rhythm. A card with `lg` (16) padding containing items with `md` (8) gaps feels proportioned. A card with `15` padding and `9` gaps feels arbitrary.
 
@@ -261,6 +270,14 @@ Examples are the first thing people see. They should demonstrate not just functi
 3. **Show the theme's strengths.** If using FrostedTheme, include a surface with glass blur. If using ObsidianTheme, let the deep surfaces and bright accents do their work. A theme demo that doesn't exercise the theme's personality is a missed opportunity.
 
 4. **Match density to purpose.** A settings panel is naturally denser than a welcome screen. A data table is denser than a form. Don't force uniform density across screens with different purposes.
+
+---
+
+## The Test That Falsifies All of This
+
+Write the shortest program that puts a screen up, and look at it. Not what a careful author can achieve with the full vocabulary — what the laziest possible call produces. `examples/starter.rs` is that program kept honest: a complete screen with no measured values anywhere in it, covered by a golden test so a change to a default that would leave it looking wrong fails instead of shipping.
+
+A guide binds only the people already paying attention. A default is a decision that gets made for everyone. Where the two disagree, the default wins — so when you find a rule here that the API makes inconvenient to follow, the API is the bug.
 
 ---
 

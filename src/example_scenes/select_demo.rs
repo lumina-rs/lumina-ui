@@ -5,7 +5,7 @@ use lumina::{ColorScheme, Signal, Style, View};
 use crate::icons::WidgetIcons;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::{
-    FrostedTheme, ListTheme, ObsidianTheme, SelectTheme, Theme, ThemeAnimation, ThemeColors,
+    FrostedTheme, ListTheme, ObsidianTheme, SelectTheme, Space, Theme, ThemeAnimation, ThemeColors,
     ThemeContext, ThemeRadii, ThemeSpacing,
 };
 use crate::widgets::{ButtonVariant, button, select, slider};
@@ -154,7 +154,7 @@ fn build_slider_row(
         .build()
         .with_style(|s| s.width(60.0));
 
-    hstack([lbl, s, val]).gap(12.0).build()
+    hstack([lbl, s, val]).gap(Space::Lg).build()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -259,7 +259,7 @@ pub fn scene(
     .build();
 
     let select_section = vstack([label("Dropdown").body().into(), select_widget])
-        .gap(8.0)
+        .gap(Space::Md)
         .build();
 
     // Slider controls
@@ -345,7 +345,7 @@ pub fn scene(
                 highlight_inset,
             ),
         ])
-        .gap(8.0)
+        .gap(Space::Md)
         .build(),
         label(format!(
             "menu_corner_radius: {:.1}  menu_border_width: {:.1}  item_radius: {:.1}  highlight_inset: {:.1}",
@@ -354,11 +354,13 @@ pub fn scene(
         .caption()
         .into(),
     ])
-    .gap(12.0)
+    .gap(Space::Lg)
     .build();
 
     // Main layout
-    let content = vstack([header, select_section, controls]).gap(24.0).build();
+    let content = vstack([header, select_section, controls])
+        .gap(Space::Xl)
+        .build();
 
     View::new()
         .style(

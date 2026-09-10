@@ -4,7 +4,7 @@ use lumina::{Color, ColorScheme, Signal, Style, View};
 
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::overlay::{Modal, Tooltip};
-use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
+use crate::theme::{FrostedTheme, ObsidianTheme, Space, Theme, ThemeContext};
 use crate::widgets::{ButtonVariant, button};
 use crate::{Alignment, ModalBackdrop};
 
@@ -50,10 +50,10 @@ fn build_modal_content(dark_mode: bool, show_modal: Signal<bool>) -> View {
                 show_modal_delete.set(false);
             }),
         ])
-        .gap(12.0)
+        .gap(Space::Lg)
         .build(),
     ])
-    .gap(4.0)
+    .gap(Space::Sm)
     .build()
     .with_style(|s| {
         s.background(card_bg)
@@ -130,7 +130,9 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
             .color(text_secondary)
             .build(),
         spacer().min(24.0).into(),
-        hstack([modal, save_button, help_button]).gap(12.0).build(),
+        hstack([modal, save_button, help_button])
+            .gap(Space::Lg)
+            .build(),
         spacer().min(24.0).into(),
         View::new()
             .style(
@@ -156,11 +158,11 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
             label("  Escape: Close modal (or quit)").caption().build(),
             label("  Q: Quit").caption().build(),
         ])
-        .gap(4.0)
+        .gap(Space::Sm)
         .build(),
     ])
-    .gap(8.0)
-    .padding(32.0)
+    .gap(Space::Md)
+    .padding(Space::Xxl)
     .build()
     .with_style(|s| {
         s.width_percent(100.0)

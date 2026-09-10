@@ -6,6 +6,7 @@ use lumina::{Key, Modifier, Shortcut, Signal, View};
 use super::WidgetsDemoState;
 use super::chrome::{actions, cell, colors, note, spacing, specimen, specimens};
 use crate::layout::{hstack, label, vstack};
+use crate::theme::Space;
 use crate::widgets::{ButtonVariant, alert_dialog, button, confirm_dialog, input_dialog};
 use crate::{Alignment, Modal, Popover, PresentExt, Tooltip};
 
@@ -20,8 +21,6 @@ pub(super) fn overlays(state: &WidgetsDemoState) -> View {
 }
 
 fn dialogs(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
-
     let confirm = Modal::new(&state.show_confirm)
         .trigger(trigger("Confirm", ButtonVariant::Secondary))
         .content({
@@ -88,17 +87,17 @@ fn dialogs(state: &WidgetsDemoState) -> View {
         "Modal by definition: the backdrop blocks the page, focus is trapped, \
          and Escape cancels. Reserve them for decisions that cannot wait.",
         vstack([
-            hstack([confirm, danger, alert, input]).gap(sp.md).build(),
+            hstack([confirm, danger, alert, input])
+                .gap(Space::Md)
+                .build(),
             note("The destructive one puts the danger on the confirm button, never on cancel."),
         ])
-        .gap(sp.md)
+        .gap(Space::Md)
         .build(),
     )
 }
 
 fn popover_specimen(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
-
     let popover = Popover::new(&state.show_popover)
         .trigger(
             button("Show details")
@@ -120,7 +119,7 @@ fn popover_specimen(state: &WidgetsDemoState) -> View {
                 .caption()
                 .build(),
             ])
-            .gap(spacing().sm)
+            .gap(Space::Sm)
             .build()
             .with_style(|s| s.max_width(260.0))
         })
@@ -134,14 +133,12 @@ fn popover_specimen(state: &WidgetsDemoState) -> View {
             actions([popover]),
             note("The theme owns the panel chrome: background, radius, shadow."),
         ])
-        .gap(sp.md)
+        .gap(Space::Md)
         .build(),
     )
 }
 
 fn tooltip_specimen() -> View {
-    let sp = spacing();
-
     let plain = Tooltip::new("Saves without closing the document")
         .trigger(button("Hover me").variant(ButtonVariant::Secondary).build())
         .build();
@@ -157,7 +154,7 @@ fn tooltip_specimen() -> View {
             .caption()
             .build(),
         ])
-        .gap(spacing().xs)
+        .gap(Space::Xs)
         .build()
     })
     .trigger(button("Rich content").variant(ButtonVariant::Ghost).build())
@@ -169,14 +166,12 @@ fn tooltip_specimen() -> View {
         "Hover-delayed, pointer-only help. It names a control — it never \
          carries information the user needs to complete a task.",
         hstack([cell("Text", plain), cell("Custom view", rich)])
-            .gap(sp.xl)
+            .gap(Space::Xl)
             .build(),
     )
 }
 
 fn sheet_specimen(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
-
     let open = button("Open sheet")
         .variant(ButtonVariant::Secondary)
         .build()
@@ -192,7 +187,7 @@ fn sheet_specimen(state: &WidgetsDemoState) -> View {
              index, or swipe in from the leading edge.",
         ),
     ])
-    .gap(sp.md)
+    .gap(Space::Md)
     .build();
 
     specimen(
@@ -228,7 +223,7 @@ fn sheet_content(show: &Signal<bool>) -> View {
         .build(),
         done,
     ])
-    .gap(sp.lg)
+    .gap(Space::Lg)
     .build()
     .with_style(move |s| {
         s.width_percent(100.0)

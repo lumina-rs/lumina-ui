@@ -35,7 +35,7 @@ use lumina::{
 
 use crate::icons::WidgetIcons;
 use crate::layout::{label, spacer, vstack};
-use crate::theme::{Theme, ThemeContext};
+use crate::theme::{Space, Theme, ThemeContext};
 use crate::widgets::{
     IconSource, ScrollController, ScrollState, TextFieldState, icon, scroll_view, split_view,
     text_input, tree_view,
@@ -944,7 +944,7 @@ impl InspectorPanel {
                         .color(colors.placeholder_color)
                         .build(),
                 ])
-                .gap(6.0)
+                .gap(Space::Md)
                 .align(AlignItems::Center)
                 .build()]),
         }

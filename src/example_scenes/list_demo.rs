@@ -6,7 +6,7 @@ use lumina::{Color, ColorScheme, Style, View};
 
 use crate::component::component;
 use crate::layout::{label, spacer, vstack};
-use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
+use crate::theme::{FrostedTheme, ObsidianTheme, Space, Theme, ThemeContext};
 use crate::widgets::{ListItem, ListState, list_view};
 
 /// Builds the list demo view.
@@ -81,7 +81,7 @@ pub fn scene(dark: bool, items: Rc<[ListItem<String>]>, list: &ListState, animat
         .caption()
         .build(),
     ])
-    .gap(2.0)
+    .gap(Space::Xs)
     .build();
 
     let list_container = View::new()
@@ -101,8 +101,8 @@ pub fn scene(dark: bool, items: Rc<[ListItem<String>]>, list: &ListState, animat
         spacer().min(8.0).into(),
         instructions,
     ])
-    .gap(8.0)
-    .padding(32.0)
+    .gap(Space::Md)
+    .padding(Space::Xxl)
     .build();
 
     View::new()

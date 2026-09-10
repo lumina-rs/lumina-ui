@@ -28,7 +28,7 @@
 use lumina::{AlignItems, Role, View};
 
 use crate::layout::{label, vstack};
-use crate::theme::ThemeContext;
+use crate::theme::{Space, ThemeContext};
 use crate::widgets::{ButtonVariant, IconSource, button, icon};
 
 /// The hero icon size for a centered message state. Shared with
@@ -161,7 +161,7 @@ pub(crate) fn centered_message(
         );
     }
     let text_group = vstack(text_group)
-        .gap(sp.md)
+        .gap(Space::Md)
         .align(AlignItems::Center)
         .build();
 
@@ -180,7 +180,7 @@ pub(crate) fn centered_message(
     }
 
     vstack(children)
-        .gap(sp.lg)
+        .gap(Space::Lg)
         .center()
         .build()
         .with_style(move |s| s.width_percent(100.0).height_percent(100.0).padding(sp.xl))

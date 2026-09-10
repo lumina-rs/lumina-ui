@@ -13,7 +13,7 @@ use lumina::{
 #[cfg(feature = "overlays")]
 use super::hstack;
 use super::{label, section, vstack};
-use crate::theme::ThemeContext;
+use crate::theme::{Space, ThemeContext};
 use crate::widgets::empty_state;
 use crate::{BackHandlerRegistration, SizeClass, safe_area_insets, split_view, width_class};
 #[cfg(feature = "overlays")]
@@ -240,7 +240,7 @@ impl FormLayout {
                     label: text,
                     content,
                 } => vstack([label(text).caption().build(), *content])
-                    .gap(sp.xs)
+                    .gap(Space::Sm)
                     .build(),
                 FormRow::Section(title) => section(title).build(),
             });
@@ -248,7 +248,7 @@ impl FormLayout {
             // content — a form owns its width instead of relying on a
             // stretching parent.
             vstack(children)
-                .gap(sp.md)
+                .gap(Space::Md)
                 .build()
                 .with_style(|s| s.width_percent(100.0))
         } else {
@@ -490,11 +490,16 @@ impl SidebarLayout {
         // Main fills the height beneath the bar.
         let main = fill(self.main).with_style(|s| s.flex_grow(1.0).min_height(0.0));
 
-        let body = vstack([bar, main]).build().with_style(|s| {
-            s.width_percent(100.0)
-                .height_percent(100.0)
-                .background(colors.background)
-        });
+        // Zero gap: the bar is chrome, and chrome sits flush against the
+        // content it labels rather than floating a step above it.
+        let body = vstack([bar, main])
+            .gap(Space::Px(0.0))
+            .build()
+            .with_style(|s| {
+                s.width_percent(100.0)
+                    .height_percent(100.0)
+                    .background(colors.background)
+            });
 
         // The drawer rebuilds the sidebar on each open; bind it to `open`.
         let sidebar = self.sidebar.clone();

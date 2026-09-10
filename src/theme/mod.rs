@@ -1038,6 +1038,65 @@ impl Default for ThemeSpacing {
     }
 }
 
+/// A step on the theme's spacing scale, named rather than measured.
+///
+/// Every variant but [`Space::Px`] resolves through the active theme's
+/// [`ThemeSpacing`] when the view is built, so a layout written in steps
+/// re-scales with the theme instead of pinning itself to one theme's pixels.
+/// `f32` converts into [`Space::Px`], so a measured value still compiles
+/// anywhere a step is accepted.
+///
+/// There is deliberately no `From<f32>`: a measured value is spelled
+/// `Space::Px(3.0)`, so it is longer than the step it declines to use and it
+/// greps as an exception rather than hiding as ordinary arithmetic.
+///
+/// ```ignore
+/// vstack(rows).gap(Space::Lg).build();     // 16px under the default scale
+/// vstack(rows).gap(Space::Px(3.0)).build(); // exactly 3px, whatever the theme
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Space {
+    /// The `xs` step: separation inside a single control.
+    Xs,
+    /// The `sm` step: a label and the thing it labels.
+    Sm,
+    /// The `md` step: siblings in a group. The default gap for a stack.
+    Md,
+    /// The `lg` step: a container's inset, or the gap between groups.
+    Lg,
+    /// The `xl` step: separation between the regions of a page.
+    Xl,
+    /// The `xxl` step: the widest separation on the scale.
+    Xxl,
+    /// An exact measure in logical pixels, for the value the scale has no
+    /// step for. Use it where the number is doing something the scale cannot,
+    /// such as aligning to a fixed asset.
+    Px(f32),
+}
+
+impl Space {
+    /// Resolves the step against a spacing scale.
+    pub fn resolve(self, spacing: &ThemeSpacing) -> f32 {
+        match self {
+            Space::Xs => spacing.xs,
+            Space::Sm => spacing.sm,
+            Space::Md => spacing.md,
+            Space::Lg => spacing.lg,
+            Space::Xl => spacing.xl,
+            Space::Xxl => spacing.xxl,
+            Space::Px(px) => px,
+        }
+    }
+
+    /// Resolves the step against the ambient theme's spacing scale.
+    pub fn resolve_current(self) -> f32 {
+        match self {
+            Space::Px(px) => px,
+            step => step.resolve(ThemeContext::current_theme().spacing()),
+        }
+    }
+}
+
 /// Theme border radii (in logical pixels).
 #[derive(Debug, Clone)]
 pub struct ThemeRadii {

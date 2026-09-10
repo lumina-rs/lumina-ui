@@ -30,7 +30,7 @@ use lumina::{AlignItems, Color, ColorScheme, Overflow, Position, Signal, Style, 
 
 use crate::component;
 use crate::layout::{hstack, label, spacer, vstack};
-use crate::theme::{Theme, ThemeContext};
+use crate::theme::{Space, Theme, ThemeContext};
 
 /// Per-window reactive state. Each `Signal` is read by exactly one
 /// component (the matching `component("window.{i}", ...)` callsite),
@@ -198,13 +198,13 @@ pub fn scene(state: &OsShellState, dark: bool) -> View {
     vstack([
         taskbar,
         hstack([window_area, sidebar])
-            .gap(8.0)
+            .gap(Space::Md)
             .align(AlignItems::Stretch)
             .build()
             .with_style(|s| s.flex_grow(1.0)),
     ])
-    .gap(8.0)
-    .padding(12.0)
+    .gap(Space::Md)
+    .padding(Space::Lg)
     .build()
     .with_style(|s| {
         s.background(colors.background)
@@ -247,7 +247,7 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
                     )
                 })
                 .collect();
-            hstack(pips).gap(6.0).build().with_style(|s| {
+            hstack(pips).gap(Space::Md).build().with_style(|s| {
                 s.padding_edges(8.0, 12.0, 8.0, 12.0)
                     .background(colors.surface)
                     .corner_radius(6.0)
@@ -268,7 +268,7 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
                 tray_indicator(if bt_on { "BT" } else { "—" }, bt_on, colors),
                 tray_indicator(&format!("{}%", bat), bat > 20, colors),
             ])
-            .gap(6.0)
+            .gap(Space::Md)
             .build()
         }
     });
@@ -299,7 +299,7 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
         system_tray,
         clock,
     ])
-    .gap(8.0)
+    .gap(Space::Md)
     .align(AlignItems::Center)
     .build()
     .with_style(|s| {
@@ -410,7 +410,7 @@ fn build_window_component(i: usize, w: &WindowSignals, colors: ShellColors) -> V
             // Right-side spacer for symmetry with the dot cluster
             spacer().build(),
         ])
-        .gap(6.0)
+        .gap(Space::Md)
         .align(AlignItems::Center)
         .build()
         .with_style(|s| {
@@ -432,8 +432,8 @@ fn build_window_component(i: usize, w: &WindowSignals, colors: ShellColors) -> V
             content_rows.push(window_content_row(row, colors));
         }
         let content = vstack(content_rows)
-            .gap(4.0)
-            .padding(8.0)
+            .gap(Space::Sm)
+            .padding(Space::Md)
             .build()
             .with_style(|s| s.flex_grow(1.0));
 
@@ -493,7 +493,7 @@ fn window_content_row(i: usize, colors: ShellColors) -> View {
         label("·").caption().color(colors.text_secondary).build(),
         spacer().build(),
     ])
-    .gap(6.0)
+    .gap(Space::Md)
     .align(AlignItems::Center)
     .build()
 }
@@ -554,7 +554,7 @@ fn build_sidebar(state: &OsShellState, colors: ShellColors) -> View {
     });
 
     vstack([notification_center, control_center, lock_screen])
-        .gap(8.0)
+        .gap(Space::Md)
         .build()
         .with_style(|s| s.width(180.0))
 }
@@ -575,8 +575,8 @@ fn sidebar_panel(title: &str, subtitle: &str, body_rows: usize, colors: ShellCol
         children.push(sidebar_row(i, colors));
     }
     vstack(children)
-        .gap(4.0)
-        .padding(10.0)
+        .gap(Space::Sm)
+        .padding(Space::Md)
         .build()
         .with_style(|s| s.background(colors.surface_elevated).corner_radius(6.0))
 }
@@ -596,7 +596,7 @@ fn sidebar_row(i: usize, colors: ShellColors) -> View {
             .build(),
         spacer().build(),
     ])
-    .gap(6.0)
+    .gap(Space::Md)
     .align(AlignItems::Center)
     .build()
 }

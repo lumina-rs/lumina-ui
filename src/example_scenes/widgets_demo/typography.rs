@@ -3,9 +3,9 @@
 use lumina::{Style, View};
 
 use super::WidgetsDemoState;
-use super::chrome::{colors, note, spacing, specimen, specimens};
+use super::chrome::{colors, note, specimen, specimens};
 use crate::layout::{hstack, label, vstack};
-use crate::theme::{TextTier, ThemeContext};
+use crate::theme::{Space, TextTier, ThemeContext};
 
 pub(super) fn typography(_state: &WidgetsDemoState) -> View {
     specimens([ramp_specimen(), presets_specimen()])
@@ -14,7 +14,6 @@ pub(super) fn typography(_state: &WidgetsDemoState) -> View {
 /// Every tier in the ambient theme's ramp, largest first, with the resolved
 /// size, weight, and leading beside a line of sample text.
 fn ramp_specimen() -> View {
-    let sp = spacing();
     let colors = colors();
     let theme = ThemeContext::current_theme();
 
@@ -40,7 +39,7 @@ fn ramp_specimen() -> View {
                 .build()
                 .with_style(|s| s.flex_grow(1.0).min_width(0.0)),
         ])
-        .gap(sp.md)
+        .gap(Space::Md)
         .build()
         .with_style(|s| s.width_percent(100.0))
     });
@@ -51,7 +50,7 @@ fn ramp_specimen() -> View {
          Widgets and Label presets ask for a tier; the theme decides what it \
          looks like.",
         vstack(rows)
-            .gap(sp.sm)
+            .gap(Space::Sm)
             .build()
             .with_style(|s| s.width_percent(100.0)),
     )
@@ -59,8 +58,6 @@ fn ramp_specimen() -> View {
 
 /// The Label presets as they read in running copy.
 fn presets_specimen() -> View {
-    let sp = spacing();
-
     let copy = vstack([
         label("Quarterly review").title().build(),
         label("Revenue by region").heading().build(),
@@ -76,7 +73,7 @@ fn presets_specimen() -> View {
             .caption()
             .build(),
     ])
-    .gap(sp.sm)
+    .gap(Space::Sm)
     .build()
     .with_style(|s| s.width_percent(100.0));
 
@@ -88,7 +85,7 @@ fn presets_specimen() -> View {
             copy,
             note("Density steps heading through caption by a pixel; display, title, subtitle, and footnote hold."),
         ])
-        .gap(sp.lg)
+        .gap(Space::Lg)
         .build()
         .with_style(|s: Style| s.width_percent(100.0)),
     )

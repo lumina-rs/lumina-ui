@@ -8,7 +8,7 @@
 
 use lumina::{AlignItems, ColorScheme, Key, Modifier, Shortcut, Signal};
 use lumina_ui::layout::{hstack, label, vstack};
-use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
+use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Space, Theme, ThemeContext};
 use lumina_ui::{NumberInputState, WidgetIcons, number_input};
 
 fn main() {
@@ -70,7 +70,7 @@ fn main() {
                     .theme(&*theme)
                     .build();
                 let temp_row = hstack([temp_label, temp_input])
-                    .gap(12.0)
+                    .gap(Space::Lg)
                     .align(AlignItems::Center)
                     .build();
 
@@ -85,7 +85,7 @@ fn main() {
                     .theme(&*theme)
                     .build();
                 let qty_row = hstack([qty_label, qty_input])
-                    .gap(12.0)
+                    .gap(Space::Lg)
                     .align(AlignItems::Center)
                     .build();
 
@@ -100,7 +100,7 @@ fn main() {
                     .theme(&*theme)
                     .build();
                 let pct_row = hstack([pct_label, pct_input])
-                    .gap(12.0)
+                    .gap(Space::Lg)
                     .align(AlignItems::Center)
                     .build();
 
@@ -112,7 +112,7 @@ fn main() {
                     .theme(&*theme)
                     .build();
                 let dis_row = hstack([dis_label, dis_input])
-                    .gap(12.0)
+                    .gap(Space::Lg)
                     .align(AlignItems::Center)
                     .build();
 
@@ -127,8 +127,8 @@ fn main() {
                 .build();
 
                 vstack([title, hint, temp_row, qty_row, pct_row, dis_row, readout])
-                    .gap(16.0)
-                    .padding(32.0)
+                    .gap(Space::Lg)
+                    .padding(Space::Xxl)
                     .build()
                     .with_style(|s| s.background(colors.background))
             }

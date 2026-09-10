@@ -4,7 +4,7 @@ use lumina::{Color, ColorScheme, FlexDirection, Style, View};
 
 use crate::ScrollOverscroll;
 use crate::layout::{label, spacer, vstack};
-use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
+use crate::theme::{FrostedTheme, ObsidianTheme, Space, Theme, ThemeContext};
 use crate::widgets::{ScrollController, scroll_view};
 
 // =============================================================================
@@ -204,12 +204,12 @@ fn build_scroll_content() -> View {
                 label(*body).body().build(),
                 spacer().min(16.0).into(),
             ])
-            .gap(4.0)
+            .gap(Space::Sm)
             .build()
         })
         .collect();
 
-    vstack(items).gap(8.0).padding(16.0).build()
+    vstack(items).gap(Space::Md).padding(Space::Lg).build()
 }
 
 fn overscroll_label(mode: ScrollOverscroll) -> &'static str {
@@ -292,7 +292,7 @@ pub fn scroll_scene(
         .caption()
         .build(),
     ])
-    .gap(2.0)
+    .gap(Space::Xs)
     .build();
 
     let scroll_container = View::new()
@@ -315,8 +315,8 @@ pub fn scroll_scene(
         scroll_container,
         instructions,
     ])
-    .gap(8.0)
-    .padding(32.0)
+    .gap(Space::Md)
+    .padding(Space::Xxl)
     .build()
     .with_style(|s| {
         s.width_percent(100.0)

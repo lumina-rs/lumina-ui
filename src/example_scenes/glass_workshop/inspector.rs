@@ -38,7 +38,7 @@ use lumina::{
 };
 
 use crate::layout::{hstack, label, section, spacer, vstack};
-use crate::theme::ThemeContext;
+use crate::theme::{Space, ThemeContext};
 use crate::widgets::{
     ColorSwatchState, IconSource, NumberInputState, color_swatch, disclosure_group, icon_button,
     number_input, scroll_view, select, tabs,
@@ -105,7 +105,6 @@ pub fn inspector(state: &WorkshopState) -> View {
 fn empty_inspector(state: &WorkshopState) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
-    let spacing = theme.spacing();
     vstack([
         header_row(
             label("Inspector")
@@ -119,7 +118,7 @@ fn empty_inspector(state: &WorkshopState) -> View {
             .color(colors.text_secondary)
             .build(),
     ])
-    .gap(spacing.sm)
+    .gap(Space::Sm)
     .build()
 }
 
@@ -136,7 +135,6 @@ fn header_row(title: View, state: &WorkshopState) -> View {
 
 fn element_inspector(element: &Element, state: &WorkshopState) -> View {
     let theme = ThemeContext::current_theme();
-    let spacing = theme.spacing();
 
     let mut header_block = vec![header_row(
         label(element_header(element))
@@ -148,7 +146,7 @@ fn element_inspector(element: &Element, state: &WorkshopState) -> View {
     if let Element::Lens(lens) = element {
         header_block.push(preset_rows(lens, state));
     }
-    let header = vstack(header_block).gap(spacing.md).build();
+    let header = vstack(header_block).gap(Space::Md).build();
 
     let tab_bar = tabs(
         &["Transform", "Composite", "Displacement", "Lighting"],
@@ -176,7 +174,7 @@ fn element_inspector(element: &Element, state: &WorkshopState) -> View {
                 transform_tab(element.transform(), &state.inspector_shape_open),
                 shape_styling_group(lens, state),
             ])
-            .gap(spacing.lg)
+            .gap(Space::Lg)
             .build(),
             Element::Decoration(_) => {
                 transform_tab(element.transform(), &state.inspector_shape_open)
@@ -184,7 +182,7 @@ fn element_inspector(element: &Element, state: &WorkshopState) -> View {
         },
     };
 
-    vstack([header, tab_bar, body]).gap(spacing.lg).build()
+    vstack([header, tab_bar, body]).gap(Space::Lg).build()
 }
 
 fn element_header(element: &Element) -> String {
@@ -253,22 +251,19 @@ fn decorations_no_glass(tab_name: &str) -> View {
 /// Transform section: position, size, corner radius, rotation (in degrees),
 /// and shape.
 fn transform_tab(transform: &Transform, shape_open: &Signal<bool>) -> View {
-    let theme = ThemeContext::current_theme();
-    let spacing = theme.spacing();
-
     let position_row = number_row("Position", [("X", &transform.x), ("Y", &transform.y)]);
     let size_row = number_row("Size", [("W", &transform.w), ("H", &transform.h)]);
     let radius_row = vstack([
         caption("Corner radius"),
         scalar_number_input(&transform.corner_radius, "corner-radius", 0.0, 500.0, 1),
     ])
-    .gap(spacing.xs)
+    .gap(Space::Xs)
     .build();
     let rotation_row = vstack([caption("Rotation (deg)"), rotation_input(&transform.angle)])
-        .gap(spacing.xs)
+        .gap(Space::Xs)
         .build();
     let shape_row = vstack([caption("Shape"), shape_select(&transform.shape, shape_open)])
-        .gap(spacing.xs)
+        .gap(Space::Xs)
         .build();
 
     vstack([
@@ -279,35 +274,32 @@ fn transform_tab(transform: &Transform, shape_open: &Signal<bool>) -> View {
         rotation_row,
         shape_row,
     ])
-    .gap(spacing.md)
+    .gap(Space::Md)
     .build()
 }
 
 /// Two number inputs side by side, each with its own caption — the standard
 /// shape for (x, y) / (w, h) pairs.
 fn number_row(section_label: &str, fields: [(&str, &NumberInputState); 2]) -> View {
-    let theme = ThemeContext::current_theme();
-    let spacing = theme.spacing();
-
     let [(a_label, a_state), (b_label, b_state)] = fields;
     let a = vstack([
         caption(a_label),
         scalar_number_input(a_state, a_label, f32::NEG_INFINITY, f32::INFINITY, 1),
     ])
-    .gap(spacing.xs)
+    .gap(Space::Xs)
     .build();
     let b = vstack([
         caption(b_label),
         scalar_number_input(b_state, b_label, f32::NEG_INFINITY, f32::INFINITY, 1),
     ])
-    .gap(spacing.xs)
+    .gap(Space::Xs)
     .build();
 
     vstack([
         caption(section_label),
-        hstack([a, b]).gap(spacing.sm).build(),
+        hstack([a, b]).gap(Space::Sm).build(),
     ])
-    .gap(spacing.xs)
+    .gap(Space::Xs)
     .build()
 }
 
@@ -384,9 +376,6 @@ fn shape_select(shape: &Signal<LensShape>, open: &Signal<bool>) -> View {
 /// shared `Signal<Material>` via [`update_backdrop`], which round-trips
 /// the BackdropConfig through `from_material` + `backdrop_blur`.
 fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
-    let theme = ThemeContext::current_theme();
-    let spacing = theme.spacing();
-
     let cfg = read_backdrop(&lens.material);
     let mat = &lens.material;
 
@@ -420,7 +409,7 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         caption("Blur algorithm"),
         algorithm_select(&cfg, mat, &state.inspector_algorithm_open),
     ])
-    .gap(spacing.xs)
+    .gap(Space::Xs)
     .build();
     let vibrancy = backdrop_f32_field(
         "Vibrancy",
@@ -487,7 +476,7 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         adaptive_vibrancy_group(lens, state),
         advanced_group(lens, state),
     ])
-    .gap(spacing.md)
+    .gap(Space::Md)
     .build()
 }
 
@@ -525,7 +514,6 @@ fn algorithm_select(cfg: &BackdropConfig, sig: &Signal<Material>, open: &Signal<
 /// shape-dependent meanings per the table in `shape_labels.rs`.
 fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
     let theme = ThemeContext::current_theme();
-    let spacing = theme.spacing();
 
     let cfg = read_backdrop(&lens.material);
     let mat = &lens.material;
@@ -535,7 +523,7 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         caption("Shape"),
         displacement_shape_select(shape, mat, &state.inspector_displacement_shape_open),
     ])
-    .gap(spacing.xs)
+    .gap(Space::Xs)
     .build();
 
     let corner_smoothing_row = backdrop_f32_field(
@@ -588,7 +576,7 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         } else {
             disabled_note("Edge refraction", "Only applies to lens shapes.")
         };
-        vstack([strength, ior, edge]).gap(spacing.md).build()
+        vstack([strength, ior, edge]).gap(Space::Md).build()
     } else {
         label("No displacement — pick a shape above to enable refraction.")
             .font_size(13.0)
@@ -602,7 +590,7 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         corner_smoothing_row,
         shape_specific,
     ])
-    .gap(spacing.md)
+    .gap(Space::Md)
     .build()
 }
 
@@ -629,7 +617,6 @@ fn displacement_shape_select(
 fn disabled_note(title: &str, body: &str) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
-    let spacing = theme.spacing();
     vstack([
         caption(title),
         label(body)
@@ -637,7 +624,7 @@ fn disabled_note(title: &str, body: &str) -> View {
             .color(colors.text_tertiary)
             .build(),
     ])
-    .gap(spacing.xs)
+    .gap(Space::Xs)
     .build()
 }
 
@@ -705,9 +692,6 @@ fn ior_step(shape: DisplacementShape) -> f32 {
 /// reads come from the built [`QuadMaterial`] and writes go through
 /// `Material`'s own builder methods (see [`update_material`]).
 fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
-    let theme = ThemeContext::current_theme();
-    let spacing = theme.spacing();
-
     let quad = read_quad(&lens.material);
     let mat = &lens.material;
 
@@ -745,7 +729,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         caption("Lighting mode"),
         lighting_mode_select(quad.lighting_mode, mat, &state.inspector_lighting_mode_open),
     ])
-    .gap(spacing.xs)
+    .gap(Space::Xs)
     .build();
 
     let strength = if quad.lighting_mode == 0 {
@@ -810,7 +794,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         bevel_spread,
         surface_effect_group(lens, state),
     ])
-    .gap(spacing.md)
+    .gap(Space::Md)
     .build()
 }
 
@@ -825,7 +809,6 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
 fn light_position_field(quad: &lumina::QuadMaterial, sig: &Signal<Material>) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
-    let spacing = theme.spacing();
 
     let x = Signal::new(quad.light_position_x);
     let y = Signal::new(quad.light_position_y);
@@ -862,11 +845,11 @@ fn light_position_field(quad: &lumina::QuadMaterial, sig: &Signal<Material>) -> 
             .font_size(12.0)
             .color(colors.text_tertiary)
             .build(),
-        hstack([pad, vstack([x_field, y_field]).gap(spacing.sm).build()])
-            .gap(spacing.md)
+        hstack([pad, vstack([x_field, y_field]).gap(Space::Sm).build()])
+            .gap(Space::Md)
             .build(),
     ])
-    .gap(spacing.xs)
+    .gap(Space::Xs)
     .build()
 }
 
@@ -909,9 +892,6 @@ fn lighting_f32_field(
     precision: usize,
     write: impl Fn(f32) + 'static,
 ) -> View {
-    let theme = ThemeContext::current_theme();
-    let spacing = theme.spacing();
-
     let state = NumberInputState::new(current);
     let input = number_input(&state)
         .key(format!("lit-{}-{:p}", label_text, &state))
@@ -923,7 +903,7 @@ fn lighting_f32_field(
         .on_change(write)
         .build();
 
-    vstack([caption(label_text), input]).gap(spacing.xs).build()
+    vstack([caption(label_text), input]).gap(Space::Xs).build()
 }
 
 // =============================================================================
@@ -949,9 +929,6 @@ const PRESETS: &[(&str, fn() -> Material)] = &[
 /// logic it's a button that does nothing — the moment any field is
 /// edited, the material simply *is* custom.
 fn preset_rows(lens: &LensSpec, state: &WorkshopState) -> View {
-    let theme = ThemeContext::current_theme();
-    let spacing = theme.spacing();
-
     let make_button = |label_text: &str, ctor: fn() -> Material| {
         let sig = lens.material.clone();
         let seeded = state.inspector_seeded_for.clone();
@@ -975,10 +952,10 @@ fn preset_rows(lens: &LensSpec, state: &WorkshopState) -> View {
 
     vstack([
         caption("Material preset"),
-        hstack(first_row).gap(spacing.sm).build(),
-        hstack(second_row).gap(spacing.sm).build(),
+        hstack(first_row).gap(Space::Sm).build(),
+        hstack(second_row).gap(Space::Sm).build(),
     ])
-    .gap(spacing.sm)
+    .gap(Space::Sm)
     .build()
 }
 
@@ -997,9 +974,6 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
         "Surface Effect",
         &state.inspector_surface_effect_expanded,
         move || {
-            let theme = ThemeContext::current_theme();
-            let spacing = theme.spacing();
-
             const LABELS: &[&str] = &["Static (off)", "Shimmer", "Pulse", "Ripple"];
             let current = (quad.surface_effect as usize).min(LABELS.len() - 1);
             let selected_idx = Signal::new(Some(current));
@@ -1014,7 +988,7 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
                     .build()
             };
             let effect_row = vstack([caption("Effect"), effect_select])
-                .gap(spacing.xs)
+                .gap(Space::Xs)
                 .build();
 
             let is_static = quad.surface_effect == 0;
@@ -1056,14 +1030,10 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
                         let sig = mat.clone();
                         move |v| update_material(&sig, |m| m.surface_effect_speed(v))
                     });
-                vstack([intensity, chromatic, speed])
-                    .gap(spacing.md)
-                    .build()
+                vstack([intensity, chromatic, speed]).gap(Space::Md).build()
             };
 
-            vstack([effect_row, animated_fields])
-                .gap(spacing.md)
-                .build()
+            vstack([effect_row, animated_fields]).gap(Space::Md).build()
         },
     )
     .build()
@@ -1095,9 +1065,6 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
         "Shape Styling",
         &state.inspector_shape_styling_expanded,
         move || {
-            let theme = ThemeContext::current_theme();
-            let spacing = theme.spacing();
-
             let smoothing = lighting_f32_field(
                 "Corner smoothing (mask)",
                 quad.corner_smoothing,
@@ -1130,7 +1097,7 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
                     })
                     .build();
                 hstack([swatch_view, caption("Border color")])
-                    .gap(spacing.sm)
+                    .gap(Space::Sm)
                     .align(lumina::AlignItems::Center)
                     .build()
             };
@@ -1169,7 +1136,7 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
                     })
                     .build();
                 hstack([swatch_view, caption("Shadow color")])
-                    .gap(spacing.sm)
+                    .gap(Space::Sm)
                     .align(lumina::AlignItems::Center)
                     .build()
             };
@@ -1183,7 +1150,7 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
                 shadow_y,
                 shadow_color,
             ])
-            .gap(spacing.md)
+            .gap(Space::Md)
             .build()
         },
     )
@@ -1221,9 +1188,6 @@ fn noise_group(lens: &LensSpec, state: &WorkshopState) -> View {
     let mat = lens.material.clone();
 
     disclosure_group("Noise", &state.inspector_noise_expanded, move || {
-        let theme = ThemeContext::current_theme();
-        let spacing = theme.spacing();
-
         let intensity = backdrop_f32_field(
             "Noise intensity",
             &cfg,
@@ -1244,7 +1208,7 @@ fn noise_group(lens: &LensSpec, state: &WorkshopState) -> View {
             move || update_backdrop(&sig, |c| c.blue_noise = !c.blue_noise)
         });
 
-        vstack([intensity, stable, blue]).gap(spacing.md).build()
+        vstack([intensity, stable, blue]).gap(Space::Md).build()
     })
     .build()
 }
@@ -1260,9 +1224,6 @@ fn adaptive_vibrancy_group(lens: &LensSpec, state: &WorkshopState) -> View {
         "Adaptive Vibrancy",
         &state.inspector_adaptive_expanded,
         move || {
-            let theme = ThemeContext::current_theme();
-            let spacing = theme.spacing();
-
             let enabled = cfg.adaptive.is_some();
             let enable = checkbox_row("Enable adaptive vibrancy", enabled, {
                 let sig = mat.clone();
@@ -1278,7 +1239,7 @@ fn adaptive_vibrancy_group(lens: &LensSpec, state: &WorkshopState) -> View {
             });
 
             let Some(adaptive) = cfg.adaptive.as_ref() else {
-                return vstack([enable]).gap(spacing.md).build();
+                return vstack([enable]).gap(Space::Md).build();
             };
 
             let sample_radius = backdrop_f32_field(
@@ -1359,7 +1320,7 @@ fn adaptive_vibrancy_group(lens: &LensSpec, state: &WorkshopState) -> View {
                     .build()
             };
             let blend_row = vstack([caption("Blend mode"), blend_select])
-                .gap(spacing.xs)
+                .gap(Space::Xs)
                 .build();
 
             vstack([
@@ -1370,7 +1331,7 @@ fn adaptive_vibrancy_group(lens: &LensSpec, state: &WorkshopState) -> View {
                 temporal,
                 blend_row,
             ])
-            .gap(spacing.md)
+            .gap(Space::Md)
             .build()
         },
     )
@@ -1407,7 +1368,6 @@ fn advanced_group(lens: &LensSpec, state: &WorkshopState) -> View {
     disclosure_group("Advanced", &state.inspector_advanced_expanded, move || {
         let theme = ThemeContext::current_theme();
         let colors = theme.colors();
-        let spacing = theme.spacing();
 
         let layer = backdrop_f32_field(
             "Backdrop layer",
@@ -1433,7 +1393,7 @@ fn advanced_group(lens: &LensSpec, state: &WorkshopState) -> View {
                 .build();
             vstack([
                 hstack([swatch_view, caption("Fallback color")])
-                    .gap(spacing.sm)
+                    .gap(Space::Sm)
                     .align(lumina::AlignItems::Center)
                     .build(),
                 label("Replaces the blur when reduced transparency is on.")
@@ -1441,11 +1401,11 @@ fn advanced_group(lens: &LensSpec, state: &WorkshopState) -> View {
                     .color(colors.text_tertiary)
                     .build(),
             ])
-            .gap(spacing.xs)
+            .gap(Space::Xs)
             .build()
         };
 
-        vstack([layer, reduced, fallback]).gap(spacing.md).build()
+        vstack([layer, reduced, fallback]).gap(Space::Md).build()
     })
     .build()
 }
@@ -1523,9 +1483,6 @@ fn backdrop_f32_field(
     get: fn(&BackdropConfig) -> f32,
     set: fn(&mut BackdropConfig, f32),
 ) -> View {
-    let theme = ThemeContext::current_theme();
-    let spacing = theme.spacing();
-
     let state = NumberInputState::new(get(cfg));
     let sig = sig.clone();
     let input = number_input(&state)
@@ -1538,7 +1495,7 @@ fn backdrop_f32_field(
         .on_change(move |v| update_backdrop(&sig, move |c| set(c, v)))
         .build();
 
-    vstack([caption(label_text), input]).gap(spacing.xs).build()
+    vstack([caption(label_text), input]).gap(Space::Xs).build()
 }
 
 /// Compact color field bound to a BackdropConfig color setter: swatch +
@@ -1563,7 +1520,6 @@ fn backdrop_color_field(
 ) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
-    let spacing = theme.spacing();
 
     let sig = sig.clone();
     let swatch_view = color_swatch(swatch)
@@ -1574,7 +1530,7 @@ fn backdrop_color_field(
 
     vstack([
         hstack([swatch_view, caption(title)])
-            .gap(spacing.sm)
+            .gap(Space::Sm)
             .align(lumina::AlignItems::Center)
             .build(),
         label(helper)
@@ -1582,7 +1538,7 @@ fn backdrop_color_field(
             .color(colors.text_tertiary)
             .build(),
     ])
-    .gap(spacing.xs)
+    .gap(Space::Xs)
     .build()
 }
 

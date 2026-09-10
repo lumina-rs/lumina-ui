@@ -12,7 +12,7 @@
 //! ```
 
 use lumina::{Color, Signal, View};
-use lumina_ui::theme::{Theme, ThemeContext};
+use lumina_ui::theme::{Space, Theme, ThemeContext};
 use lumina_ui::{button, label, shared_transition, transition_group, vstack};
 
 /// One gallery entry: a stable hero id plus the card's face.
@@ -81,8 +81,8 @@ fn gallery(theme: &dyn Theme, selected: &Signal<Option<usize>>) -> View {
     });
 
     vstack([label("Gallery").title().build()].into_iter().chain(cards))
-        .gap(sp.md)
-        .padding(sp.lg)
+        .gap(Space::Md)
+        .padding(Space::Lg)
         .build()
 }
 
@@ -122,8 +122,8 @@ fn detail(theme: &dyn Theme, selected: &Signal<Option<usize>>, index: usize) -> 
             });
         }),
     ])
-    .gap(sp.md)
-    .padding(sp.lg)
+    .gap(Space::Md)
+    .padding(Space::Lg)
     .build();
 
     vstack([header, body]).build().with_style(|s| s.gap(0.0))

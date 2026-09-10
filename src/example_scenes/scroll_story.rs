@@ -10,7 +10,7 @@ use lumina::{
 };
 
 use crate::layout::{label, vstack};
-use crate::theme::ThemeContext;
+use crate::theme::{Space, ThemeContext};
 use crate::widgets::{ScrollController, scroll_view};
 
 /// Key prefix of the page scroller.
@@ -194,8 +194,8 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
     let tail = View::new().style(Style::new().height(HERO_HEIGHT).flex_shrink(0.0));
 
     let content = vstack([hero, title, arrive, nearest, carousel, progress, tail])
-        .gap(spacing.xxl)
-        .padding(spacing.lg)
+        .gap(Space::Xxl)
+        .padding(Space::Lg)
         .build();
 
     // The dot navigation is the page's progress indicator. Scrollbars are off
@@ -236,7 +236,7 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
         .collect();
     // Chrome sits above the page: absolute siblings share the page's depth
     // unless lifted, and scrolled content would paint over them.
-    let dot_nav = vstack(dots).gap(spacing.sm).build().with_style(|s| {
+    let dot_nav = vstack(dots).gap(Space::Sm).build().with_style(|s| {
         s.position(Position::Absolute)
             .right(spacing.lg)
             .top(spacing.xxl)

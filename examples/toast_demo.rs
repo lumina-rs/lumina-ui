@@ -130,13 +130,13 @@ fn scene(dark: bool, toasts: &ToastHost, deleted_count: &Signal<u32>) -> View {
         ))
         .caption()
         .into(),
-        hstack([save, delete, fail]).gap(12.0).build(),
-        hstack([burst, clear, flip_position]).gap(12.0).build(),
+        hstack([save, delete, fail]).gap(Space::Lg).build(),
+        hstack([burst, clear, flip_position]).gap(Space::Lg).build(),
         View::new().style(Style::new().flex_grow(1.0)),
         label("⌘D: toggle theme  |  Q: quit").caption().into(),
     ])
-    .gap(16.0)
-    .padding(24.0)
+    .gap(Space::Lg)
+    .padding(Space::Xl)
     .build()
     .with_style(|s| {
         let bg = ThemeContext::current_theme().colors().background;

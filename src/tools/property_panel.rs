@@ -13,7 +13,7 @@ use lumina::{AlignItems, Color, Signal, Style, StyleOverride, Transition, View};
 
 use crate::icons::WidgetIcons;
 use crate::layout::{hstack, label, spacer, vstack};
-use crate::theme::Theme;
+use crate::theme::{Space, Theme};
 use crate::widgets::{IconSource, ScrollController, icon, scroll_view, tabs};
 
 // =============================================================================
@@ -174,7 +174,7 @@ fn layout_tab(
         ]
     }));
 
-    vstack(sections).gap(4.0).build()
+    vstack(sections).gap(Space::Sm).build()
 }
 
 // =============================================================================
@@ -275,7 +275,7 @@ fn style_tab(
         rows
     }));
 
-    vstack(sections).gap(4.0).build()
+    vstack(sections).gap(Space::Sm).build()
 }
 
 // =============================================================================
@@ -330,7 +330,7 @@ fn state_tab(
         rows
     }));
 
-    vstack(sections).gap(4.0).build()
+    vstack(sections).gap(Space::Sm).build()
 }
 
 // =============================================================================
@@ -482,7 +482,7 @@ fn box_level(
                     .color(colors.box_model_value)
                     .build(),
             ])
-            .gap(4.0)
+            .gap(Space::Sm)
             .build(),
             // Middle row: left value | inner | right value
             hstack([
@@ -498,7 +498,7 @@ fn box_level(
                     .color(colors.box_model_value)
                     .build(),
             ])
-            .gap(4.0)
+            .gap(Space::Sm)
             .align(AlignItems::Center)
             .build(),
             // Bottom row: bottom value (centered)

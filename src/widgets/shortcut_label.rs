@@ -22,7 +22,7 @@ use std::fmt::Display;
 use lumina::Role;
 
 use crate::layout::hstack;
-use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
+use crate::theme::{Space, StyledText, TextStyle, Theme, ThemeContext};
 
 // =============================================================================
 // Theme Data
@@ -221,7 +221,7 @@ impl ShortcutOverlay {
                     .text_color(tc.shortcut_color);
 
                 hstack([action_label, shortcut_view])
-                    .gap(16.0)
+                    .gap(Space::Lg)
                     .build()
                     .with_style(|s| s.height(tc.row_height).center())
             })

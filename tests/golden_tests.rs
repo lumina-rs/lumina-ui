@@ -3279,3 +3279,40 @@ fn typography_solstice() {
         scenes::typography_in(lumina_ui::theme::SolsticeTheme::new()),
     );
 }
+
+// =============================================================================
+// Starter Example
+// =============================================================================
+
+/// The starter example is the crate's front door: the file a newcomer copies.
+/// It is included here so that a change to a default which would leave that
+/// screen looking wrong fails a test instead of shipping.
+#[allow(dead_code)]
+#[path = "../examples/starter.rs"]
+mod starter;
+
+#[test]
+fn starter_screen() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(900, 620))
+        .expect("Failed to create test harness");
+
+    let name = lumina_ui::TextFieldState::new("Nightly archive");
+    let destination = lumina_ui::TextFieldState::new("/srv/backups");
+    let schedule = lumina_ui::TextFieldState::new("Daily at 02:00");
+    let verify = lumina::Signal::new(true);
+
+    let result = harness
+        .render_and_compare(
+            "starter_screen",
+            starter::screen(&name, &destination, &schedule, &verify),
+        )
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'starter_screen': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}

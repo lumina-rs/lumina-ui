@@ -3,7 +3,7 @@
 use lumina::{ColorScheme, Key, Modifier, Shortcut, Style, View};
 
 use crate::layout::{label, vstack};
-use crate::theme::ThemeContext;
+use crate::theme::{Space, ThemeContext};
 use crate::widgets::{menu_bar, menu_bar_item, menu_item, menu_separator};
 
 /// Builds the menu demo view.
@@ -92,8 +92,8 @@ pub fn scene(dark: bool) -> View {
             .caption()
             .into(),
     ])
-    .gap(8.0)
-    .padding(24.0)
+    .gap(Space::Md)
+    .padding(Space::Xl)
     .build()
     .with_style(|s| {
         let bg = ThemeContext::current_theme().colors().background;

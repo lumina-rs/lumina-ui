@@ -3,7 +3,7 @@
 use lumina::{Color, ColorScheme, CursorStyle, DragData, EventResult, Signal, Style, View};
 
 use crate::layout::{hstack, label, section, vstack};
-use crate::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
+use crate::theme::{FrostedTheme, ObsidianTheme, Space, ThemeContext};
 use crate::widgets::{drag_preview, draggable, drop_zone};
 
 // =============================================================================
@@ -199,14 +199,14 @@ pub fn scene(
                 .build(),
                 View::new().style(Style::new().height(20.0)),
                 section("Source Cards").build(),
-                hstack(cards).gap(12.0).center().build(),
+                hstack(cards).gap(Space::Lg).center().build(),
                 View::new().style(Style::new().height(24.0)),
                 section("Drop Slots").build(),
-                hstack(slot_views).gap(12.0).center().build(),
+                hstack(slot_views).gap(Space::Lg).center().build(),
             ])
-            .gap(6.0)
+            .gap(Space::Md)
             .center()
-            .padding(32.0)
+            .padding(Space::Xxl)
             .build(),
             preview,
         ])

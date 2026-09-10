@@ -3,7 +3,7 @@
 use lumina::{ColorScheme, RichText, Signal, SpanStyle, Style, TextSpan, View};
 
 use crate::layout::{hstack, label, spacer, vstack};
-use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
+use crate::theme::{FrostedTheme, ObsidianTheme, Space, Theme, ThemeContext};
 use crate::widgets::validation::{Email, MaxLength, MinLength, Required};
 use crate::widgets::{ButtonVariant, TextFieldState, button, rich_label, text_input};
 
@@ -13,7 +13,7 @@ use crate::widgets::{ButtonVariant, TextFieldState, button, rich_label, text_inp
 
 fn field_row(lbl: &str, input: View) -> View {
     vstack([label(lbl).caption().build(), input])
-        .gap(4.0)
+        .gap(Space::Sm)
         .build()
 }
 
@@ -123,7 +123,7 @@ pub fn scene(
             rich_example_2,
             rich_example_3,
         ])
-        .gap(10.0)
+        .gap(Space::Md)
         .build()]);
 
     // =============================================================
@@ -182,7 +182,7 @@ pub fn scene(
             field_row("Bio (max 80 chars)", bio_input),
             field_row("Disabled", disabled_input),
         ])
-        .gap(12.0)
+        .gap(Space::Lg)
         .build()]);
 
     // =============================================================
@@ -253,7 +253,7 @@ pub fn scene(
                 ])
                 .build(),
             ])
-            .gap(6.0)
+            .gap(Space::Md)
             .build()])
     };
 
@@ -331,8 +331,8 @@ pub fn scene(
         spacer().into(),
         instructions,
     ])
-    .gap(4.0)
-    .padding(32.0)
+    .gap(Space::Sm)
+    .padding(Space::Xxl)
     .build()
     .with_style(|s| {
         s.width_percent(100.0)

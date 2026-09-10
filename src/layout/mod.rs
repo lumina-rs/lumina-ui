@@ -27,7 +27,7 @@ use lumina::{
     TextOverflow, TrackBound, View,
 };
 
-use crate::theme::{StyledText, TextStyle, TextTier, ThemeContext};
+use crate::theme::{Space, StyledText, TextStyle, TextTier, ThemeContext};
 
 pub mod composition;
 pub use composition::{FormLayout, ListDetail, PageContainer, form, list_detail, page};
@@ -44,8 +44,12 @@ pub use composition::{SidebarLayout, sidebar_layout};
 /// then use as a `View` via `Into<View>`.
 pub struct VStack {
     children: Vec<View>,
-    gap: f32,
-    padding: f32,
+    /// `None` means the theme's [`Space::Md`] — a gap separates siblings at
+    /// every depth, so a scale step is the right default and it composes.
+    gap: Option<Space>,
+    /// Padding has no theme default: it is a container's inset, and defaulting
+    /// it would compound at every level of a nested layout.
+    padding: Space,
     align: AlignItems,
     justify: JustifyContent,
 }
@@ -55,21 +59,24 @@ impl VStack {
     pub fn new(children: impl IntoIterator<Item = View>) -> Self {
         Self {
             children: children.into_iter().collect(),
-            gap: 0.0,
-            padding: 0.0,
+            gap: None,
+            padding: Space::Px(0.0),
             align: AlignItems::Stretch,
             justify: JustifyContent::Start,
         }
     }
 
-    /// Sets the gap between children.
-    pub fn gap(mut self, gap: f32) -> Self {
-        self.gap = gap;
+    /// Sets the gap between children, as a [`Space`] step.
+    ///
+    /// Left unset, the gap is the theme's [`Space::Md`]. Pass `Space::Px(0.0)`
+    /// for none.
+    pub fn gap(mut self, gap: Space) -> Self {
+        self.gap = Some(gap);
         self
     }
 
-    /// Sets uniform padding on all sides.
-    pub fn padding(mut self, padding: f32) -> Self {
+    /// Sets uniform padding on all sides, as a [`Space`] step.
+    pub fn padding(mut self, padding: Space) -> Self {
         self.padding = padding;
         self
     }
@@ -95,10 +102,12 @@ impl VStack {
 
     /// Builds the stack as a View.
     pub fn build(self) -> View {
+        let theme = ThemeContext::current_theme();
+        let spacing = theme.spacing();
         let style = Style::new()
             .flex_direction(FlexDirection::Column)
-            .gap(self.gap)
-            .padding(self.padding)
+            .gap(self.gap.unwrap_or(Space::Md).resolve(spacing))
+            .padding(self.padding.resolve(spacing))
             .align(self.align)
             .justify(self.justify);
 
@@ -118,8 +127,10 @@ impl From<VStack> for View {
 /// then use as a `View` via `Into<View>`.
 pub struct HStack {
     children: Vec<View>,
-    gap: f32,
-    padding: f32,
+    /// `None` means the theme's [`Space::Md`]; see [`VStack::gap`].
+    gap: Option<Space>,
+    /// No theme default; see [`VStack::padding`].
+    padding: Space,
     align: AlignItems,
     justify: JustifyContent,
 }
@@ -129,21 +140,24 @@ impl HStack {
     pub fn new(children: impl IntoIterator<Item = View>) -> Self {
         Self {
             children: children.into_iter().collect(),
-            gap: 0.0,
-            padding: 0.0,
+            gap: None,
+            padding: Space::Px(0.0),
             align: AlignItems::Center, // Default to vertical centering for hstack
             justify: JustifyContent::Start,
         }
     }
 
-    /// Sets the gap between children.
-    pub fn gap(mut self, gap: f32) -> Self {
-        self.gap = gap;
+    /// Sets the gap between children, as a [`Space`] step.
+    ///
+    /// Left unset, the gap is the theme's [`Space::Md`]. Pass `Space::Px(0.0)`
+    /// for none.
+    pub fn gap(mut self, gap: Space) -> Self {
+        self.gap = Some(gap);
         self
     }
 
-    /// Sets uniform padding on all sides.
-    pub fn padding(mut self, padding: f32) -> Self {
+    /// Sets uniform padding on all sides, as a [`Space`] step.
+    pub fn padding(mut self, padding: Space) -> Self {
         self.padding = padding;
         self
     }
@@ -169,10 +183,12 @@ impl HStack {
 
     /// Builds the stack as a View.
     pub fn build(self) -> View {
+        let theme = ThemeContext::current_theme();
+        let spacing = theme.spacing();
         let style = Style::new()
             .flex_direction(FlexDirection::Row)
-            .gap(self.gap)
-            .padding(self.padding)
+            .gap(self.gap.unwrap_or(Space::Md).resolve(spacing))
+            .padding(self.padding.resolve(spacing))
             .align(self.align)
             .justify(self.justify);
 
@@ -269,8 +285,10 @@ impl From<ZStack> for View {
 pub struct ResponsiveGrid {
     items: Vec<View>,
     min_column_width: f32,
-    gap: f32,
-    padding: f32,
+    /// `None` means the theme's [`Space::Md`]; see [`VStack::gap`].
+    gap: Option<Space>,
+    /// No theme default; see [`VStack::padding`].
+    padding: Space,
 }
 
 impl ResponsiveGrid {
@@ -279,8 +297,8 @@ impl ResponsiveGrid {
         Self {
             items: items.into_iter().collect(),
             min_column_width: 280.0,
-            gap: 0.0,
-            padding: 0.0,
+            gap: None,
+            padding: Space::Px(0.0),
         }
     }
 
@@ -293,20 +311,23 @@ impl ResponsiveGrid {
         self
     }
 
-    /// Sets the gap between columns and rows.
-    pub fn gap(mut self, gap: f32) -> Self {
-        self.gap = gap;
+    /// Sets the gap between columns and rows, as a [`Space`] step or an exact
+    /// `f32`. Left unset, the gap is the theme's [`Space::Md`].
+    pub fn gap(mut self, gap: Space) -> Self {
+        self.gap = Some(gap);
         self
     }
 
-    /// Sets uniform padding on all sides.
-    pub fn padding(mut self, padding: f32) -> Self {
+    /// Sets uniform padding on all sides, as a [`Space`] step.
+    pub fn padding(mut self, padding: Space) -> Self {
         self.padding = padding;
         self
     }
 
     /// Builds the grid as a View.
     pub fn build(self) -> View {
+        let theme = ThemeContext::current_theme();
+        let spacing = theme.spacing();
         let style = Style::new()
             .grid_columns([GridTrack::repeat(
                 RepeatCount::AutoFill,
@@ -315,8 +336,8 @@ impl ResponsiveGrid {
                     TrackBound::Fr(1.0),
                 )],
             )])
-            .gap(self.gap)
-            .padding(self.padding);
+            .gap(self.gap.unwrap_or(Space::Md).resolve(spacing))
+            .padding(self.padding.resolve(spacing));
 
         View::new().style(style).children(self.items)
     }
@@ -765,7 +786,7 @@ pub fn section(title: impl Into<String>) -> Label {
 /// ```
 pub fn field(label_text: impl Into<String>, content: impl Into<View>) -> View {
     vstack([label(label_text).caption().into(), content.into()])
-        .gap(4.0)
+        .gap(Space::Sm)
         .build()
 }
 
@@ -777,7 +798,7 @@ pub fn field(label_text: impl Into<String>, content: impl Into<View>) -> View {
 /// let ui = vstack([
 ///     label("Title"),
 ///     button("Click me").build(),
-/// ]).gap(8.0).padding(16.0);
+/// ]).padding(Space::Lg);
 /// ```
 pub fn vstack(children: impl IntoIterator<Item = View>) -> VStack {
     VStack::new(children)
@@ -792,7 +813,7 @@ pub fn vstack(children: impl IntoIterator<Item = View>) -> VStack {
 ///     button("Cancel").build(),
 ///     spacer(),
 ///     button("Save").build(),
-/// ]).gap(8.0);
+/// ]);
 /// ```
 pub fn hstack(children: impl IntoIterator<Item = View>) -> HStack {
     HStack::new(children)
@@ -823,7 +844,7 @@ pub fn zstack(children: impl IntoIterator<Item = View>) -> ZStack {
 /// ```ignore
 /// let ui = responsive_grid(cards)
 ///     .min_column_width(280.0)
-///     .gap(16.0)
+///     .gap(Space::Lg)
 ///     .build();
 /// ```
 pub fn responsive_grid(items: impl IntoIterator<Item = View>) -> ResponsiveGrid {
@@ -854,7 +875,7 @@ pub fn spacer() -> Spacer {
 ///     label("Section 1"),
 ///     divider(),
 ///     label("Section 2"),
-/// ]).gap(8.0);
+/// ]);
 /// ```
 pub fn divider() -> Divider {
     Divider::new()
@@ -911,13 +932,13 @@ mod tests {
 
     #[test]
     fn vstack_creates_view() {
-        let view = vstack([View::new(), View::new()]).gap(8.0).build();
+        let view = vstack([View::new(), View::new()]).gap(Space::Md).build();
         let _ = view.id();
     }
 
     #[test]
     fn hstack_creates_view() {
-        let view = hstack([View::new(), View::new()]).gap(8.0).build();
+        let view = hstack([View::new(), View::new()]).gap(Space::Md).build();
         let _ = view.id();
     }
 
@@ -1000,8 +1021,8 @@ mod tests {
             divider().into(),
             hstack([View::new()]).into(),
         ])
-        .gap(8.0)
-        .padding(16.0)
+        .gap(Space::Md)
+        .padding(Space::Lg)
         .build();
 
         let _ = view.id();
@@ -1050,7 +1071,7 @@ mod tests {
     #[test]
     fn responsive_grid_children_are_flat() {
         let items = (0..5).map(|i| View::new().key(format!("item-{i}")));
-        let view = responsive_grid(items).gap(16.0).build();
+        let view = responsive_grid(items).gap(Space::Lg).build();
 
         // No row wrappers, no phantom cells: the items are the direct
         // children of a single grid container.
@@ -1066,7 +1087,7 @@ mod tests {
         // 888px of content fits 3 columns (3*280 + 2*16 = 872), each
         // stretched to (888 - 2*16) / 3 = 285.33px.
         let tree = layout_grid(920.0, 5, |g| {
-            g.min_column_width(280.0).gap(16.0).padding(16.0)
+            g.min_column_width(280.0).gap(Space::Lg).padding(Space::Lg)
         });
         let column = (888.0 - 2.0 * 16.0) / 3.0;
 
@@ -1097,7 +1118,7 @@ mod tests {
     fn responsive_grid_collapses_to_one_column_when_narrow() {
         // 300px container can't fit two 280px columns, so everything stacks
         // full-width.
-        let tree = layout_grid(300.0, 3, |g| g.min_column_width(280.0).gap(12.0));
+        let tree = layout_grid(300.0, 3, |g| g.min_column_width(280.0).gap(Space::Px(12.0)));
 
         for i in 0..3 {
             let bounds = cell_bounds(&tree, i);

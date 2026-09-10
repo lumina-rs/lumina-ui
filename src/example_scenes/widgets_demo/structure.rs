@@ -7,6 +7,7 @@ use super::WidgetsDemoState;
 use super::chrome::{actions, cell, colors, note, radii, spacing, specimen, specimens, tile};
 use crate::form;
 use crate::layout::{divider, hstack, label, vstack};
+use crate::theme::Space;
 use crate::widgets::{
     ButtonVariant, ContextMenu, breadcrumb, button, disclosure_group, disclosure_group_static,
     menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator, split_view, tabs,
@@ -31,7 +32,6 @@ pub(super) fn navigation(state: &WidgetsDemoState) -> View {
 const TAB_LABELS: [&str; 4] = ["General", "Appearance", "Advanced", "About"];
 
 fn tabs_specimen(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
     let active = state.demo_tab.get();
 
     let bar = tabs(&TAB_LABELS, &state.demo_tab).build();
@@ -49,7 +49,7 @@ fn tabs_specimen(state: &WidgetsDemoState) -> View {
         "Tabs",
         "Lateral movement inside one screen — peers, not a hierarchy. The \
          indicator animates between them.",
-        vstack([bar, body]).gap(sp.md).build(),
+        vstack([bar, body]).gap(Space::Md).build(),
     )
 }
 
@@ -57,7 +57,6 @@ fn tabs_specimen(state: &WidgetsDemoState) -> View {
 const CRUMB_PATH: [&str; 5] = ["Home", "Documents", "Projects", "lumina-ui", "src"];
 
 fn breadcrumb_specimen(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
     let depth = state.crumb_depth.get().clamp(1, CRUMB_PATH.len());
     let segments = &CRUMB_PATH[..depth];
 
@@ -80,7 +79,7 @@ fn breadcrumb_specimen(state: &WidgetsDemoState) -> View {
         "Breadcrumb",
         "Where you are in a hierarchy, and one click back to any ancestor. \
          Click a segment to truncate the trail.",
-        vstack([trail, actions([deeper])]).gap(sp.lg).build(),
+        vstack([trail, actions([deeper])]).gap(Space::Lg).build(),
     )
 }
 
@@ -159,7 +158,6 @@ fn menu_bar_specimen() -> View {
 
 fn menus_specimen() -> View {
     let colors = colors();
-    let sp = spacing();
 
     let standalone = menu(vec![
         menu_section("Edit"),
@@ -228,11 +226,11 @@ fn menus_specimen() -> View {
         cell(
             "Context menu",
             vstack([target, note("Ctrl-click counts as a right-click on macOS.")])
-                .gap(sp.sm)
+                .gap(Space::Sm)
                 .build(),
         ),
     ])
-    .gap(sp.xl)
+    .gap(Space::Xl)
     .build();
 
     specimen(
@@ -266,7 +264,7 @@ fn tiers_specimen() -> View {
             label(title).subheading().build(),
             label(caption).caption().build(),
         ])
-        .gap(sp.xs)
+        .gap(Space::Xs)
         .build()
         .with_style(move |s| {
             s.flex_grow(1.0)
@@ -287,7 +285,7 @@ fn tiers_specimen() -> View {
             colors.surface_elevated,
         ),
     ])
-    .gap(sp.md)
+    .gap(Space::Md)
     .build()
     .with_style(|s| s.width_percent(100.0));
 
@@ -300,22 +298,21 @@ fn tiers_specimen() -> View {
             divider().build(),
             note("divider() draws the theme's hairline — the separator above is one."),
         ])
-        .gap(sp.lg)
+        .gap(Space::Lg)
         .build(),
     )
 }
 
 fn split_specimen(state: &WidgetsDemoState) -> View {
     let colors = colors();
-    let sp = spacing();
 
     let pane = |title: &str, caption: &str, background: lumina::Color| {
         vstack([
             label(title).subheading().build(),
             label(caption).caption().build(),
         ])
-        .gap(sp.xs)
-        .padding(sp.lg)
+        .gap(Space::Xs)
+        .padding(Space::Lg)
         .build()
         .with_style(move |s| {
             s.width_percent(100.0)
@@ -359,8 +356,6 @@ fn split_specimen(state: &WidgetsDemoState) -> View {
 }
 
 fn form_specimen(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
-
     let fields = form()
         .field(
             "First name",
@@ -393,21 +388,19 @@ fn form_specimen(state: &WidgetsDemoState) -> View {
             fields,
             note("page() wraps every screen in this gallery — it is what keeps this text a readable measure."),
         ])
-        .gap(sp.lg)
+        .gap(Space::Lg)
         .build(),
     )
 }
 
 fn disclosure_specimen(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
-
     let details = disclosure_group("Details", &state.disclosure_details, move || {
         vstack([
             label("Created: 2 hours ago").body().build(),
             label("Modified: just now").body().build(),
             label("Size: 4.2 MB").body().build(),
         ])
-        .gap(sp.xs)
+        .gap(Space::Xs)
         .build()
     })
     .build();
@@ -417,7 +410,7 @@ fn disclosure_specimen(state: &WidgetsDemoState) -> View {
             label("Rendering intent: Perceptual").body().build(),
             label("Color profile: Display P3").body().build(),
         ])
-        .gap(sp.xs)
+        .gap(Space::Xs)
         .build()
     })
     .build();
@@ -441,7 +434,7 @@ fn disclosure_specimen(state: &WidgetsDemoState) -> View {
                   costs only what is open.",
             ),
         ])
-        .gap(sp.md)
+        .gap(Space::Md)
         .build(),
     )
 }

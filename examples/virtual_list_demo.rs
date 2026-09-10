@@ -16,7 +16,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use lumina::{Key, Shortcut, Signal};
-use lumina_ui::theme::ThemeContext;
+use lumina_ui::theme::{Space, ThemeContext};
 use lumina_ui::{ListItem, RowExtent, VirtualListState, component, label, virtual_list, vstack};
 
 const ROWS: u64 = 100_000;
@@ -83,9 +83,9 @@ fn main() {
         .build(move |_cx| {
             let theme = ThemeContext::current_theme();
             let colors = theme.colors();
-            let (xs, sm, md) = {
+            let (sm, md) = {
                 let sp = theme.spacing();
-                (sp.xs, sp.sm, sp.md)
+                (sp.sm, sp.md)
             };
 
             let header = label(format!(
@@ -158,7 +158,7 @@ fn main() {
                 stats.with_style(move |s| s.padding_vh(0.0, md)),
                 list,
             ])
-            .gap(xs)
+            .gap(Space::Xs)
             .build()
             .with_style(move |s| {
                 s.width_percent(100.0)
