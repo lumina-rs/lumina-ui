@@ -3206,6 +3206,14 @@ fn glass_workshop_preset_holographic() {
     );
 }
 
+#[test]
+fn glass_workshop_backdrop_image() {
+    glass_workshop_golden(
+        "glass_workshop_backdrop_image",
+        scenes::glass_workshop_backdrop_image(),
+    );
+}
+
 // =============================================================================
 // Typography Tests
 // =============================================================================

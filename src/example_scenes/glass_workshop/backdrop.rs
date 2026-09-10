@@ -4,9 +4,9 @@
 //! sample it through their blur + displacement pipelines, so a patterned
 //! backdrop is what makes material knobs visible at a glance.
 
-use lumina::{Color, Gradient, Overflow, Style, View};
+use lumina::{Color, Gradient, ImageFit, Overflow, Role, Style, View};
 
-use super::state::BackdropPattern;
+use super::state::{BackdropImage, BackdropPattern};
 
 /// Builds the backdrop view sized to the scene frame. Absolutely positioned
 /// at `(0, 0)` inside its parent so the scene frame can layer it under the
@@ -24,7 +24,23 @@ pub fn backdrop_view(pattern: BackdropPattern, scene_w: f32, scene_h: f32) -> Vi
             radial_gradient_view(center, edge, scene_w, scene_h)
         }
         BackdropPattern::TextBlock { font_size } => text_block_view(font_size, scene_w, scene_h),
+        BackdropPattern::Image(image) => image_view(&image, scene_w, scene_h),
     }
+}
+
+/// A user's image, cover-fit: the scene frame is a fixed 4:3 box the
+/// backdrop must fill, and letterboxing would hand the glass panels the
+/// frame's empty black to sample at the edges. The mid-gray behind it is
+/// the Solid option's neutral, and is what shows if the bytes fail to
+/// decode. Colors are not themed: the image is scene content, like the
+/// checkerboard and the text page.
+fn image_view(image: &BackdropImage, w: f32, h: f32) -> View {
+    View::new()
+        .style(scene_rect_style(w, h).background(Color::rgba(128, 128, 128, 255)))
+        .raster_image(image.data.clone())
+        .image_fit(ImageFit::Cover)
+        .role(Role::Image)
+        .label("Backdrop image")
 }
 
 fn solid_view(color: Color, w: f32, h: f32) -> View {

@@ -25,9 +25,12 @@
 //! - **Shift+D**: duplicate the focused element. **Delete / Backspace**: delete it.
 //! - **[ / ]**: move the focused element down / up in z-order.
 //! - **Escape**: clear selection (closes any open popover first).
+//! - **Image… button** or **drop an image file on the window**: use it as
+//!   the backdrop.
 //! - **Cmd/Ctrl+Q**: quit.
 
-use lumina::{ColorScheme, Key, Modifier, Shortcut};
+use lumina::{ColorScheme, FileDialog, Key, Modifier, Shortcut};
+use lumina_ui::FileDropEvent;
 use lumina_ui::example_scenes::glass_workshop::{WorkshopState, scene};
 #[cfg(feature = "svg")]
 use lumina_ui::{FrostedTheme, ObsidianTheme, WidgetIcons, theme::ThemeContext};
@@ -69,6 +72,21 @@ fn main() {
                     .and_then(|id| tree.get_bounds(id))
                 {
                     state.canvas_pane.set([bounds.width, bounds.height]);
+                }
+            }
+        })
+        // The whole window is the drop target, so a hover highlight has
+        // nothing to communicate; only the drop itself matters.
+        .on_file_drop({
+            let state = state.clone();
+            move |event| {
+                if let FileDropEvent::Dropped { path } = event
+                    && let Err(e) = state.set_backdrop_image(&path)
+                {
+                    FileDialog::error(
+                        "Cannot use file as backdrop",
+                        &format!("{}: {e}", path.display()),
+                    );
                 }
             }
         })

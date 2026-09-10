@@ -9,7 +9,10 @@
 //! (see the rationale in `docs/completed/GLASS_WORKSHOP_PLAN.md`).
 
 use std::cell::Cell;
+use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::{fmt, io};
 
 use lumina::backend::materials::Material;
 use lumina::{Color, Signal};
@@ -55,8 +58,57 @@ pub enum Fill {
     },
 }
 
+/// File extensions the workshop accepts as a backdrop image: the decoders
+/// lumina enables. One list feeds both the file-dialog filter and the
+/// extension gate in [`WorkshopState::set_backdrop_image`], so the dialog
+/// never offers a file the engine cannot decode.
+pub const IMAGE_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "ico", "tga", "qoi", "pnm", "pbm",
+    "pgm", "ppm", "dds", "ff",
+];
+
+/// Encoded image bytes for an image backdrop. Compared by content hash so
+/// `Signal::set` dedupes a reload of the same file without touching the
+/// bytes; the engine decodes them in its image resolve pass.
+#[derive(Clone)]
+pub struct BackdropImage {
+    /// The encoded file contents.
+    pub data: Arc<[u8]>,
+    /// Content hash of `data`, the identity `PartialEq` compares.
+    pub hash: u64,
+}
+
+impl BackdropImage {
+    /// Wraps encoded image bytes, hashing them once.
+    pub fn new(data: impl Into<Arc<[u8]>>) -> Self {
+        use std::hash::{Hash, Hasher};
+        let data: Arc<[u8]> = data.into();
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        data.hash(&mut hasher);
+        Self {
+            hash: hasher.finish(),
+            data,
+        }
+    }
+}
+
+impl PartialEq for BackdropImage {
+    fn eq(&self, other: &Self) -> bool {
+        self.hash == other.hash
+    }
+}
+
+impl fmt::Debug for BackdropImage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BackdropImage")
+            .field("hash", &self.hash)
+            .field("len", &self.data.len())
+            .finish()
+    }
+}
+
 /// Backdrop pattern rendered behind all canvas elements.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum BackdropPattern {
     /// White base with black cells on `(row + col) % 2 == 0`, matching the
     /// golden's fixture backdrop. `cell` is the cell side length in px.
@@ -91,6 +143,11 @@ pub enum BackdropPattern {
         /// Body font size in px.
         font_size: f32,
     },
+    /// A user-supplied image, cover-fit to the scene frame. The everyday
+    /// backdrop glass floats over in real applications, and the one that
+    /// shows how blur, vibrancy, and displacement treat natural color and
+    /// detail.
+    Image(BackdropImage),
 }
 
 /// Canvas zoom level. `Fit` (the default) scales the scene frame to fill
@@ -575,11 +632,95 @@ impl WorkshopState {
         // `Element::z()` (a subscribing `.get()`), so the swap re-sorts
         // and re-renders on its own.
     }
+
+    /// Makes the image file at `path` the backdrop. The file dialog and the
+    /// window drop both come through here, so the two routes cannot drift.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidData` naming the extension when it is not one of
+    /// [`IMAGE_EXTENSIONS`], or the read error. Neither touches the signal.
+    /// A listed extension whose bytes fail to decode is the engine's warning;
+    /// the image view's neutral background is what shows then.
+    pub fn set_backdrop_image(&self, path: &Path) -> io::Result<()> {
+        let extension = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase)
+            .unwrap_or_default();
+        if !IMAGE_EXTENSIONS.contains(&extension.as_str()) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("not an image file extension: {extension:?}"),
+            ));
+        }
+        let bytes = std::fs::read(path)?;
+        self.backdrop
+            .set(BackdropPattern::Image(BackdropImage::new(bytes)));
+        Ok(())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn set_backdrop_image_rejects_unlisted_extension_without_touching_signal() {
+        let state = WorkshopState::default_scene();
+        let before = state.backdrop.get_untracked();
+
+        let err = state
+            .set_backdrop_image(Path::new("notes.txt"))
+            .expect_err("a .txt is not an image");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(
+            err.to_string().contains("txt"),
+            "names the extension: {err}"
+        );
+        assert_eq!(state.backdrop.get_untracked(), before);
+
+        let err = state
+            .set_backdrop_image(Path::new("no-extension"))
+            .expect_err("no extension is not an image");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn set_backdrop_image_dedupes_identical_bytes_by_hash() {
+        let dir = std::env::temp_dir().join(format!(
+            "lumina-ui-workshop-backdrop-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let a = dir.join("a.PNG");
+        let b = dir.join("b.png");
+        std::fs::write(&a, b"same bytes").expect("write a");
+        std::fs::write(&b, b"same bytes").expect("write b");
+
+        let state = WorkshopState::default_scene();
+        state
+            .set_backdrop_image(&a)
+            .expect("uppercase extension is accepted");
+        let first = state.backdrop.get_untracked();
+        assert!(matches!(first, BackdropPattern::Image(_)));
+        state.set_backdrop_image(&b).expect("second load");
+        assert_eq!(
+            state.backdrop.get_untracked(),
+            first,
+            "identical bytes compare equal, so the signal stays put"
+        );
+
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+    }
+
+    #[test]
+    fn backdrop_image_debug_shows_length_not_bytes() {
+        let image = BackdropImage::new(b"secret pixels".as_slice());
+        let debug = format!("{image:?}");
+        assert!(debug.contains("len: 13"), "{debug}");
+        assert!(!debug.contains("secret"), "{debug}");
+    }
 
     #[test]
     fn duplicate_creates_independent_copy_and_selects_it() {

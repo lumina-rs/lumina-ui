@@ -202,13 +202,16 @@ fn canvas_chrome(state: &WorkshopState) -> View {
         .position(|(_, p)| std::mem::discriminant(p) == std::mem::discriminant(&current_backdrop));
     let backdrop_labels: Vec<&str> = BACKDROP_OPTIONS.iter().map(|(l, _)| *l).collect();
     let backdrop = state.backdrop.clone();
+    // An image backdrop has no option entry (there is no default image),
+    // so the discriminant lookup finds none; the placeholder names it.
     let backdrop_select = select(
         &backdrop_labels,
         &Signal::new(backdrop_idx),
         &state.backdrop_select_open,
     )
+    .placeholder("Image")
     .on_change(move |idx, _label| {
-        let pattern = BACKDROP_OPTIONS[idx].1;
+        let pattern = BACKDROP_OPTIONS[idx].1.clone();
         if backdrop.get_untracked() != pattern {
             backdrop.set(pattern);
         }
@@ -238,7 +241,7 @@ fn canvas_chrome(state: &WorkshopState) -> View {
             .child(control)
     };
 
-    View::new()
+    let row = View::new()
         .style(
             Style::new()
                 .absolute()
@@ -249,7 +252,41 @@ fn canvas_chrome(state: &WorkshopState) -> View {
                 .gap(spacing.lg),
         )
         .child(pair("Backdrop", backdrop_select))
-        .child(pair("Zoom", zoom_select))
+        .child(pair("Zoom", zoom_select));
+    #[cfg(all(feature = "desktop", not(target_arch = "wasm32")))]
+    let row = row.child(image_button(state));
+    row
+}
+
+/// The **Image…** button: a tool action (secondary surface), not a sixth
+/// select entry — an entry would flip the visible label before the dialog
+/// opens, and a cancelled dialog leaves nothing to rebuild it back. The
+/// dialog blocks the main thread; the window does not paint while it is
+/// open, and nothing in the workshop depends on continuous frames.
+#[cfg(all(feature = "desktop", not(target_arch = "wasm32")))]
+fn image_button(state: &WorkshopState) -> View {
+    use lumina::{FileDialog, FileDialogConfig, FileFilter};
+
+    use super::state::IMAGE_EXTENSIONS;
+
+    let state = state.clone();
+    crate::widgets::button("Image…")
+        .variant(crate::widgets::ButtonVariant::Secondary)
+        .build()
+        .on_click(move || {
+            let config = FileDialogConfig::new()
+                .title("Choose backdrop image")
+                .filter(FileFilter::new("Images", IMAGE_EXTENSIONS));
+            let Some(path) = FileDialog::open_file(config) else {
+                return;
+            };
+            if let Err(e) = state.set_backdrop_image(&path) {
+                FileDialog::error(
+                    "Cannot use file as backdrop",
+                    &format!("{}: {e}", path.display()),
+                );
+            }
+        })
 }
 
 fn element_view(

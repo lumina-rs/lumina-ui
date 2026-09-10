@@ -3470,6 +3470,22 @@ pub fn glass_workshop_preset(material: lumina::backend::materials::Material) -> 
     glass_workshop::scene_frame(&state)
 }
 
+/// Default scene over a user image: the 240×150 synthetic fixture (a
+/// gradient with a white disc, a red block, and a dark band) cover-fit to
+/// the 4:3 frame, so `Cover` visibly crops and the glass panels sample
+/// natural-looking edges. Set through the same `BackdropImage` constructor
+/// the file loader uses, so the golden proves the render path the app
+/// takes, on lumina's explicit decoder list alone.
+pub fn glass_workshop_backdrop_image() -> View {
+    use lumina_ui::example_scenes::glass_workshop::{self, BackdropImage, BackdropPattern};
+    const FIXTURE: &[u8] = include_bytes!("fixtures/backdrop.png");
+    let state = glass_workshop::WorkshopState::default_scene();
+    state
+        .backdrop
+        .set(BackdropPattern::Image(BackdropImage::new(FIXTURE)));
+    glass_workshop::scene_frame(&state)
+}
+
 /// The default scene's top lens (id 3, the 25°-rotated glass panel).
 /// The returned `LensSpec` is a clone, but clones share signals — writes
 /// through it edit the scene, which is the point.
