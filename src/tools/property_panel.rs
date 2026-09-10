@@ -103,15 +103,11 @@ pub(crate) fn property_tabs(
     }
     let tab_bar = tab_builder.build();
 
-    let content = View::new()
-        .style(
-            Style::new()
-                .column()
-                .width_percent(100.0)
-                .padding_edges(4.0, 8.0, 8.0, 8.0)
-                .gap(2.0),
-        )
-        .children([tab_content]);
+    let content = vstack([tab_content])
+        .gap(Space::Xs)
+        .padding_edges(Space::Sm, Space::Md, Space::Md, Space::Md)
+        .build()
+        .with_style(|s| s.width_percent(100.0));
 
     let mut sv = scroll_view(content).fill().controller(scroll);
     if dark_mode {
@@ -594,26 +590,21 @@ fn collapsible_section(
 
 /// A single property row: `name: value` with consistent alignment.
 fn prop_row(name: &str, value: &str, colors: &PropertyColors) -> View {
-    View::new()
-        .style(
-            Style::new()
-                .row()
-                .align(AlignItems::Center)
-                .gap(8.0)
-                .padding_edges(2.0, 8.0, 2.0, 0.0)
-                .min_height(22.0),
-        )
-        .children([
-            label(name)
-                .tool_tier(TextTier::Callout)
-                .color(colors.text_secondary)
-                .build(),
-            spacer().build(),
-            label(value)
-                .tool_tier(TextTier::Callout)
-                .color(colors.text_value)
-                .build(),
-        ])
+    hstack([
+        label(name)
+            .tool_tier(TextTier::Callout)
+            .color(colors.text_secondary)
+            .build(),
+        spacer().build(),
+        label(value)
+            .tool_tier(TextTier::Callout)
+            .color(colors.text_value)
+            .build(),
+    ])
+    .gap(Space::Md)
+    .padding_edges(Space::Xs, Space::Md, Space::Xs, Space::Px(0.0))
+    .build()
+    .with_style(|s| s.min_height(22.0))
 }
 
 /// Builds a disclosure icon (▶ or ▼) for collapsible sections.

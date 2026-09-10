@@ -66,6 +66,8 @@ pub fn scroll_quads_scene(scroll: &ScrollController) -> View {
                 .width_percent(100.0)
                 .background(colors.surface)
                 .corner_radius(radii.lg)
+                // A hairline inset, not a spacing step: it keeps the child's square
+                // corners from bleeding past this surface's radius.
                 .padding(1.0),
         )
         .child(scrollable);
@@ -132,6 +134,8 @@ pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
                 .height(HORIZ_VIEWPORT_HEIGHT)
                 .background(colors.surface)
                 .corner_radius(radii.lg)
+                // A hairline inset, not a spacing step: it keeps the child's square
+                // corners from bleeding past this surface's radius.
                 .padding(1.0),
         )
         .child(scrollable);
@@ -302,6 +306,8 @@ pub fn scroll_scene(
                 .flex_grow(1.0)
                 .background(colors.surface)
                 .corner_radius(radii.lg)
+                // A hairline inset, not a spacing step: it keeps the child's square
+                // corners from bleeding past this surface's radius.
                 .padding(1.0)
                 .overflow(lumina::Overflow::Hidden),
         )

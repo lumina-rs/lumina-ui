@@ -48,8 +48,9 @@ pub struct VStack {
     /// every depth, so a scale step is the right default and it composes.
     gap: Option<Space>,
     /// Padding has no theme default: it is a container's inset, and defaulting
-    /// it would compound at every level of a nested layout.
-    padding: Space,
+    /// it would compound at every level of a nested layout. Four steps, in the
+    /// CSS order: top, right, bottom, left.
+    padding: [Space; 4],
     align: AlignItems,
     justify: JustifyContent,
 }
@@ -60,7 +61,7 @@ impl VStack {
         Self {
             children: children.into_iter().collect(),
             gap: None,
-            padding: Space::Px(0.0),
+            padding: [Space::Px(0.0); 4],
             align: AlignItems::Stretch,
             justify: JustifyContent::Start,
         }
@@ -77,7 +78,16 @@ impl VStack {
 
     /// Sets uniform padding on all sides, as a [`Space`] step.
     pub fn padding(mut self, padding: Space) -> Self {
-        self.padding = padding;
+        self.padding = [padding; 4];
+        self
+    }
+
+    /// Sets padding per edge, in the CSS order: top, right, bottom, left.
+    ///
+    /// The shape chrome wants — a row that breathes more at the sides than at
+    /// the ends — without dropping to raw pixels to express it.
+    pub fn padding_edges(mut self, top: Space, right: Space, bottom: Space, left: Space) -> Self {
+        self.padding = [top, right, bottom, left];
         self
     }
 
@@ -107,7 +117,12 @@ impl VStack {
         let style = Style::new()
             .flex_direction(FlexDirection::Column)
             .gap(self.gap.unwrap_or(Space::Md).resolve(spacing))
-            .padding(self.padding.resolve(spacing))
+            .padding_edges(
+                self.padding[0].resolve(spacing),
+                self.padding[1].resolve(spacing),
+                self.padding[2].resolve(spacing),
+                self.padding[3].resolve(spacing),
+            )
             .align(self.align)
             .justify(self.justify);
 
@@ -130,7 +145,7 @@ pub struct HStack {
     /// `None` means the theme's [`Space::Md`]; see [`VStack::gap`].
     gap: Option<Space>,
     /// No theme default; see [`VStack::padding`].
-    padding: Space,
+    padding: [Space; 4],
     align: AlignItems,
     justify: JustifyContent,
 }
@@ -141,7 +156,7 @@ impl HStack {
         Self {
             children: children.into_iter().collect(),
             gap: None,
-            padding: Space::Px(0.0),
+            padding: [Space::Px(0.0); 4],
             align: AlignItems::Center, // Default to vertical centering for hstack
             justify: JustifyContent::Start,
         }
@@ -158,7 +173,16 @@ impl HStack {
 
     /// Sets uniform padding on all sides, as a [`Space`] step.
     pub fn padding(mut self, padding: Space) -> Self {
-        self.padding = padding;
+        self.padding = [padding; 4];
+        self
+    }
+
+    /// Sets padding per edge, in the CSS order: top, right, bottom, left.
+    ///
+    /// The shape chrome wants — a row that breathes more at the sides than at
+    /// the ends — without dropping to raw pixels to express it.
+    pub fn padding_edges(mut self, top: Space, right: Space, bottom: Space, left: Space) -> Self {
+        self.padding = [top, right, bottom, left];
         self
     }
 
@@ -188,7 +212,12 @@ impl HStack {
         let style = Style::new()
             .flex_direction(FlexDirection::Row)
             .gap(self.gap.unwrap_or(Space::Md).resolve(spacing))
-            .padding(self.padding.resolve(spacing))
+            .padding_edges(
+                self.padding[0].resolve(spacing),
+                self.padding[1].resolve(spacing),
+                self.padding[2].resolve(spacing),
+                self.padding[3].resolve(spacing),
+            )
             .align(self.align)
             .justify(self.justify);
 
@@ -288,7 +317,7 @@ pub struct ResponsiveGrid {
     /// `None` means the theme's [`Space::Md`]; see [`VStack::gap`].
     gap: Option<Space>,
     /// No theme default; see [`VStack::padding`].
-    padding: Space,
+    padding: [Space; 4],
 }
 
 impl ResponsiveGrid {
@@ -298,7 +327,7 @@ impl ResponsiveGrid {
             items: items.into_iter().collect(),
             min_column_width: 280.0,
             gap: None,
-            padding: Space::Px(0.0),
+            padding: [Space::Px(0.0); 4],
         }
     }
 
@@ -320,7 +349,16 @@ impl ResponsiveGrid {
 
     /// Sets uniform padding on all sides, as a [`Space`] step.
     pub fn padding(mut self, padding: Space) -> Self {
-        self.padding = padding;
+        self.padding = [padding; 4];
+        self
+    }
+
+    /// Sets padding per edge, in the CSS order: top, right, bottom, left.
+    ///
+    /// The shape chrome wants — a row that breathes more at the sides than at
+    /// the ends — without dropping to raw pixels to express it.
+    pub fn padding_edges(mut self, top: Space, right: Space, bottom: Space, left: Space) -> Self {
+        self.padding = [top, right, bottom, left];
         self
     }
 
@@ -337,7 +375,12 @@ impl ResponsiveGrid {
                 )],
             )])
             .gap(self.gap.unwrap_or(Space::Md).resolve(spacing))
-            .padding(self.padding.resolve(spacing));
+            .padding_edges(
+                self.padding[0].resolve(spacing),
+                self.padding[1].resolve(spacing),
+                self.padding[2].resolve(spacing),
+                self.padding[3].resolve(spacing),
+            );
 
         View::new().style(style).children(self.items)
     }

@@ -10,13 +10,13 @@ use lumina::{
     Transition, View,
 };
 
-use crate::layout::{hstack, label, spacer};
+use crate::layout::{hstack, label, spacer, vstack};
 
 use super::ToolText;
 use super::profiler_panel::{
     FrameDetail, ProfilerColors, TimelineBar, disclosure_icon, format_time,
 };
-use crate::theme::TextTier;
+use crate::theme::{Space, TextTier};
 use lumina::compositor::ProfileSummary;
 
 // =============================================================================
@@ -41,63 +41,63 @@ pub(super) fn build_summary(
         colors.bar_red
     };
 
-    View::new()
-        .style(
-            Style::new()
-                .row()
-                .gap(4.0) // sm
-                .padding_edges(8.0, 8.0, 8.0, 8.0), // md uniform
-        )
-        .children([
-            // Left column: FPS + Frame Time
-            View::new()
-                .style(Style::new().column().gap(4.0).width_percent(50.0))
-                .children([
-                    metric_cell(
-                        "FPS",
-                        &format!("{:.0}", summary.fps),
-                        colors.text_value,
-                        colors,
-                    ),
-                    metric_cell("Frame", &format_time(avg_us), colors.text_value, colors),
-                ]),
-            // Right column: Budget + Frame count
-            View::new()
-                .style(Style::new().column().gap(4.0).width_percent(50.0))
-                .children([
-                    budget_cell(budget_pct, budget_color, colors),
-                    metric_cell(
-                        "Frames",
-                        &format!("{}", summary.frame_count),
-                        colors.text_secondary,
-                        colors,
-                    ),
-                ]),
-        ])
+    let half = |cells: [View; 2]| {
+        vstack(cells)
+            .gap(Space::Sm)
+            .build()
+            .with_style(|s| s.width_percent(50.0))
+    };
+
+    hstack([
+        half([
+            metric_cell(
+                "FPS",
+                &format!("{:.0}", summary.fps),
+                colors.text_value,
+                colors,
+            ),
+            metric_cell("Frame", &format_time(avg_us), colors.text_value, colors),
+        ]),
+        half([
+            budget_cell(budget_pct, budget_color, colors),
+            metric_cell(
+                "Frames",
+                &format!("{}", summary.frame_count),
+                colors.text_secondary,
+                colors,
+            ),
+        ]),
+    ])
+    .gap(Space::Sm)
+    .padding(Space::Md)
+    // The columns are equal halves, so they stretch to the taller one rather
+    // than centering on it.
+    .align(AlignItems::Stretch)
+    .build()
 }
 
 /// A single metric: small label on top, value below.
 fn metric_cell(name: &str, value: &str, value_color: Color, colors: &ProfilerColors) -> View {
-    View::new()
-        .style(
-            Style::new()
-                .column()
-                .gap(2.0) // xs
-                .flex_grow(1.0)
-                .padding_edges(4.0, 8.0, 6.0, 8.0) // sm top, md sides, 6 bottom
-                .background(colors.timeline_bg)
-                .corner_radius(4.0),
-        )
-        .children([
-            label(name)
-                .tool_tier(TextTier::Footnote)
-                .color(colors.text_secondary)
-                .build(),
-            label(value)
-                .tool_tier(TextTier::Subheading)
-                .color(value_color)
-                .build(),
-        ])
+    vstack([
+        label(name)
+            .tool_tier(TextTier::Footnote)
+            .color(colors.text_secondary)
+            .build(),
+        label(value)
+            .tool_tier(TextTier::Subheading)
+            .color(value_color)
+            .build(),
+    ])
+    .gap(Space::Xs)
+    // A 6px bottom: the cell's value sits optically high without it, and the
+    // scale has no step between sm and md.
+    .padding_edges(Space::Sm, Space::Md, Space::Px(6.0), Space::Md)
+    .build()
+    .with_style(|s| {
+        s.flex_grow(1.0)
+            .background(colors.timeline_bg)
+            .corner_radius(4.0)
+    })
 }
 
 /// Budget usage cell: label on top, percentage value, thin bar beneath.
@@ -105,41 +105,39 @@ fn metric_cell(name: &str, value: &str, value_color: Color, colors: &ProfilerCol
 fn budget_cell(pct: f64, bar_color: Color, colors: &ProfilerColors) -> View {
     let bar_width_pct = (pct * 100.0).min(100.0) as f32;
 
-    View::new()
-        .style(
-            Style::new()
-                .column()
-                .gap(2.0) // xs
-                .flex_grow(1.0)
-                .padding_edges(4.0, 8.0, 6.0, 8.0) // match metric_cell
-                .background(colors.timeline_bg)
-                .corner_radius(4.0),
-        )
-        .children([
-            label("Budget")
-                .tool_tier(TextTier::Footnote)
-                .color(colors.text_secondary)
-                .build(),
-            label(format!("{:.0}%", pct * 100.0))
-                .tool_tier(TextTier::Subheading)
-                .color(bar_color)
-                .build(),
-            // Thin bar
-            View::new()
-                .style(
-                    Style::new()
-                        .height(3.0)
-                        .background(colors.gauge_bg)
-                        .corner_radius(1.5),
-                )
-                .children([View::new().style(
-                    Style::new()
-                        .height(3.0)
-                        .width_percent(bar_width_pct)
-                        .background(bar_color)
-                        .corner_radius(1.5),
-                )]),
-        ])
+    vstack([
+        label("Budget")
+            .tool_tier(TextTier::Footnote)
+            .color(colors.text_secondary)
+            .build(),
+        label(format!("{:.0}%", pct * 100.0))
+            .tool_tier(TextTier::Subheading)
+            .color(bar_color)
+            .build(),
+        // Thin bar
+        View::new()
+            .style(
+                Style::new()
+                    .height(3.0)
+                    .background(colors.gauge_bg)
+                    .corner_radius(1.5),
+            )
+            .children([View::new().style(
+                Style::new()
+                    .height(3.0)
+                    .width_percent(bar_width_pct)
+                    .background(bar_color)
+                    .corner_radius(1.5),
+            )]),
+    ])
+    .gap(Space::Xs)
+    .padding_edges(Space::Sm, Space::Md, Space::Px(6.0), Space::Md)
+    .build()
+    .with_style(|s| {
+        s.flex_grow(1.0)
+            .background(colors.timeline_bg)
+            .corner_radius(4.0)
+    })
 }
 
 // =============================================================================
@@ -529,26 +527,21 @@ fn gauge_row(
 
 /// A simple property row: `name: value`.
 fn prop_row(name: &str, value: &str, colors: &ProfilerColors) -> View {
-    View::new()
-        .style(
-            Style::new()
-                .row()
-                .align(AlignItems::Center)
-                .gap(8.0) // md
-                .padding_edges(2.0, 0.0, 2.0, 0.0)
-                .min_height(20.0),
-        )
-        .children([
-            label(name)
-                .tool_tier(TextTier::Caption)
-                .color(colors.text_secondary)
-                .build(),
-            spacer().build(),
-            label(value)
-                .tool_tier(TextTier::Caption)
-                .color(colors.text_value)
-                .build(),
-        ])
+    hstack([
+        label(name)
+            .tool_tier(TextTier::Caption)
+            .color(colors.text_secondary)
+            .build(),
+        spacer().build(),
+        label(value)
+            .tool_tier(TextTier::Caption)
+            .color(colors.text_value)
+            .build(),
+    ])
+    .gap(Space::Md)
+    .padding_edges(Space::Xs, Space::Px(0.0), Space::Xs, Space::Px(0.0))
+    .build()
+    .with_style(|s| s.min_height(20.0))
 }
 
 // =============================================================================
@@ -566,58 +559,54 @@ fn collapsible_section(
 
     let mut items: Vec<View> = vec![
         // Section header (clickable)
-        View::new()
-            .style(
-                Style::new()
-                    .row()
-                    .align(AlignItems::Center)
-                    .gap(8.0) // md
-                    .padding_edges(4.0, 8.0, 4.0, 8.0) // sm vertical, md horizontal
-                    .background(colors.section_header_bg)
-                    .corner_radius(4.0)
-                    .min_height(28.0)
-                    .cursor(CursorStyle::Pointer),
-            )
-            .hover_style(
-                StyleOverride::new().background(
-                    colors
-                        .section_header_bg
-                        .with_alpha((colors.section_header_bg.a + 0.04).min(1.0)),
-                ),
-            )
-            .transition(Transition::SNAPPY)
-            .role(Role::Button)
-            .label(format!("Toggle {title} section"))
-            .children([
-                disclosure_icon(is_expanded, colors.section_text),
-                label(title)
-                    .tool_tier(TextTier::Footnote)
-                    .color(colors.section_text)
-                    .build(),
-            ])
-            .on_click({
-                let signal = expanded_set.clone();
-                move || {
-                    let mut set = signal.get();
-                    if set.contains(title) {
-                        set.remove(title);
-                    } else {
-                        set.insert(title);
-                    }
-                    signal.set(set);
+        hstack([
+            disclosure_icon(is_expanded, colors.section_text),
+            label(title)
+                .tool_tier(TextTier::Footnote)
+                .color(colors.section_text)
+                .build(),
+        ])
+        .gap(Space::Md)
+        .padding_edges(Space::Sm, Space::Md, Space::Sm, Space::Md)
+        .build()
+        .with_style(|s| {
+            s.background(colors.section_header_bg)
+                .corner_radius(4.0)
+                .min_height(28.0)
+                .cursor(CursorStyle::Pointer)
+        })
+        .hover_style(
+            StyleOverride::new().background(
+                colors
+                    .section_header_bg
+                    .with_alpha((colors.section_header_bg.a + 0.04).min(1.0)),
+            ),
+        )
+        .transition(Transition::SNAPPY)
+        .role(Role::Button)
+        .label(format!("Toggle {title} section"))
+        .on_click({
+            let signal = expanded_set.clone();
+            move || {
+                let mut set = signal.get();
+                if set.contains(title) {
+                    set.remove(title);
+                } else {
+                    set.insert(title);
                 }
-            }),
+                signal.set(set);
+            }
+        }),
     ];
 
     if is_expanded {
         items.push(
-            View::new()
-                .style(Style::new().column().gap(4.0).padding_left(16.0)) // lg indent
-                .children(children),
+            vstack(children)
+                .gap(Space::Sm)
+                .build()
+                .with_style(|s| s.padding_left(Space::Lg.resolve_current())),
         );
     }
 
-    View::new()
-        .style(Style::new().column().gap(4.0)) // sm between header and content
-        .children(items)
+    vstack(items).gap(Space::Sm).build()
 }

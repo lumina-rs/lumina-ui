@@ -24,13 +24,13 @@ use lumina::compositor::{
     CpuSpan, DeltaUploadStats, FrameProfile, GpuFrameTiming, ProfileSummary, Profiler,
 };
 use lumina::{
-    AlignItems, Color, CursorStyle, Overflow, OverlayLayer, Position, Signal, Style, StyleOverride,
-    Transition, View, ViewTree,
+    Color, CursorStyle, Overflow, OverlayLayer, Position, Signal, Style, StyleOverride, Transition,
+    View, ViewTree,
 };
 
 use crate::icons::WidgetIcons;
-use crate::layout::{hstack, label, spacer};
-use crate::theme::{TextTier, Theme, ThemeContext};
+use crate::layout::{hstack, label, spacer, vstack};
+use crate::theme::{Space, TextTier, Theme, ThemeContext};
 use crate::widgets::{IconSource, ScrollController, icon};
 
 use super::ToolText;
@@ -446,58 +446,55 @@ impl ProfilerPanel {
             colors.bar_red
         };
 
-        View::new()
-            .style(
-                Style::new()
-                    .row()
-                    .align(AlignItems::Center)
-                    .gap(8.0) // md
-                    .padding_edges(8.0, 8.0, 8.0, 8.0) // md uniform
-                    .background(colors.header_bg)
-                    .min_height(36.0)
-                    .pointer_events(false),
-            )
-            .children([
-                // "PROFILER" badge
-                View::new()
-                    .text("PROFILER")
-                    .tool_tier(TextTier::Footnote)
-                    .text_color(colors.badge_text)
-                    .style(
-                        Style::new()
-                            .background(colors.badge_bg)
-                            .corner_radius(4.0)
-                            .padding_edges(2.0, 8.0, 2.0, 8.0) // md horizontal
-                            .pointer_events(false),
-                    ),
-                // FPS indicator
-                View::new()
-                    .text(format!("{:.0} fps", fps))
-                    .tool_tier(TextTier::Caption)
-                    .text_color(fps_color)
-                    .style(Style::new().pointer_events(false)),
-                spacer().build(),
-                // Close button
-                View::new()
-                    .style(
-                        Style::new()
-                            .width(24.0)
-                            .height(24.0)
-                            .center()
-                            .corner_radius(4.0)
-                            .cursor(CursorStyle::Pointer)
-                            .pointer_events(true),
-                    )
-                    .hover_style(StyleOverride::new().background(Color::rgba(255, 60, 60, 30)))
-                    .pressed_style(StyleOverride::new().background(Color::rgba(255, 60, 60, 50)))
-                    .transition(Transition::SNAPPY)
-                    .role(lumina::Role::Button)
-                    .label("Close profiler")
-                    .children([close_icon(colors.close_color)])
-                    .on_click(move || {
-                        visible.set(false);
-                    }),
-            ])
+        hstack([
+            // "PROFILER" badge
+            View::new()
+                .text("PROFILER")
+                .tool_tier(TextTier::Footnote)
+                .text_color(colors.badge_text)
+                .style(
+                    Style::new()
+                        .background(colors.badge_bg)
+                        .corner_radius(4.0)
+                        .padding_edges(2.0, 8.0, 2.0, 8.0) // md horizontal
+                        .pointer_events(false),
+                ),
+            // FPS indicator
+            View::new()
+                .text(format!("{:.0} fps", fps))
+                .tool_tier(TextTier::Caption)
+                .text_color(fps_color)
+                .style(Style::new().pointer_events(false)),
+            spacer().build(),
+            // Close button
+            View::new()
+                .style(
+                    Style::new()
+                        .width(24.0)
+                        .height(24.0)
+                        .center()
+                        .corner_radius(4.0)
+                        .cursor(CursorStyle::Pointer)
+                        .pointer_events(true),
+                )
+                .hover_style(StyleOverride::new().background(Color::rgba(255, 60, 60, 30)))
+                .pressed_style(StyleOverride::new().background(Color::rgba(255, 60, 60, 50)))
+                .transition(Transition::SNAPPY)
+                .role(lumina::Role::Button)
+                .label("Close profiler")
+                .children([close_icon(colors.close_color)])
+                .on_click(move || {
+                    visible.set(false);
+                }),
+        ])
+        .gap(Space::Md)
+        .padding(Space::Md)
+        .build()
+        .with_style(|s| {
+            s.background(colors.header_bg)
+                .min_height(36.0)
+                .pointer_events(false)
+        })
     }
 
     fn build_detail_content(&self, snapshot: &ProfileSnapshot, colors: &ProfilerColors) -> View {
@@ -549,15 +546,11 @@ impl ProfilerPanel {
             );
         }
 
-        View::new()
-            .style(
-                Style::new()
-                    .column()
-                    .width_percent(100.0)
-                    .padding_edges(8.0, 8.0, 16.0, 8.0) // md sides, lg bottom
-                    .gap(8.0), // md between sections
-            )
-            .children(sections)
+        vstack(sections)
+            .gap(Space::Md)
+            .padding_edges(Space::Md, Space::Md, Space::Lg, Space::Md)
+            .build()
+            .with_style(|s| s.width_percent(100.0))
     }
 
     fn build_resize_handle(&self, colors: &ProfilerColors) -> View {

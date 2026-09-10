@@ -12,8 +12,8 @@ use lumina::tools::WidgetSnapshot;
 use lumina::{Color, Style, View};
 
 use super::ToolText;
-use crate::layout::label;
-use crate::theme::TextTier;
+use crate::layout::{hstack, label};
+use crate::theme::{Space, TextTier};
 use crate::widgets::TreeNode;
 
 // =============================================================================
@@ -157,15 +157,12 @@ pub fn render_element_node(info: &ElementInfo, _depth: usize, _selected: bool) -
         );
     }
 
-    View::new()
-        .style(
-            Style::new()
-                .row()
-                .align(lumina::AlignItems::Center)
-                .gap(6.0)
-                .overflow(lumina::Overflow::Hidden),
-        )
-        .children(children)
+    hstack(children)
+        // Between sm and md: the badge needs to read as attached to its label
+        // without touching it, and the scale has no step there.
+        .gap(Space::Px(6.0))
+        .build()
+        .with_style(|s| s.overflow(lumina::Overflow::Hidden))
 }
 
 /// Shortens type names for compact badge display.

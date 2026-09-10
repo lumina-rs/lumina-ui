@@ -194,6 +194,8 @@ pub fn scene(
             Style::new()
                 .background(colors.surface)
                 .corner_radius(theme.radii().lg)
+                // A hairline inset, not a spacing step: it keeps the child's square
+                // corners from bleeding past this surface's radius.
                 .padding(1.0),
         )
         .child(tree_view);

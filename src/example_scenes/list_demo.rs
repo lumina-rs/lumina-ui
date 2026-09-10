@@ -89,6 +89,8 @@ pub fn scene(dark: bool, items: Rc<[ListItem<String>]>, list: &ListState, animat
             Style::new()
                 .background(bg_surface)
                 .corner_radius(theme.radii().lg)
+                // A hairline inset, not a spacing step: it keeps the child's square
+                // corners from bleeding past this surface's radius.
                 .padding(1.0),
         )
         .child(list_view);
