@@ -19,6 +19,11 @@ mod profiler_panel;
 #[cfg(feature = "profiler")]
 mod profiler_sections;
 
+#[cfg(any(feature = "inspector", feature = "profiler"))]
+mod ramp;
+#[cfg(any(feature = "inspector", feature = "profiler"))]
+pub(crate) use ramp::ToolText;
+
 #[cfg(feature = "inspector")]
 pub use element_tree::ElementInfo;
 #[cfg(feature = "inspector")]

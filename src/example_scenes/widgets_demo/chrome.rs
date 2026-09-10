@@ -10,7 +10,7 @@ use super::{
     GLASS_THEME_INDEX, Route, SECTIONS, THEME_NAMES, WidgetsDemoState, route_title, section_body,
 };
 use crate::layout::{divider, hstack, label, responsive_grid, spacer, vstack};
-use crate::theme::{ThemeColors, ThemeContext, ThemeRadii, ThemeSpacing};
+use crate::theme::{Space, ThemeColors, ThemeContext, ThemeRadii, ThemeSpacing};
 use crate::widgets::{
     Badge, BadgeVariant, ButtonVariant, IconSource, badge, button, icon, icon_button, panel,
     scroll_view, select,
@@ -30,14 +30,12 @@ const CARD_MIN_WIDTH: f32 = 280.0;
 
 /// The index: a hero, then every section as a card.
 pub(super) fn gallery_screen(state: &WidgetsDemoState, theme_index: usize) -> View {
-    let sp = spacing();
-
     let cards = responsive_grid((0..SECTIONS.len()).map(|i| index_card(state, i)))
         .min_column_width(CARD_MIN_WIDTH)
-        .gap(sp.lg)
+        .gap(Space::Lg)
         .build();
 
-    let body = vstack([hero(state), cards]).gap(sp.xl).build();
+    let body = vstack([hero(state), cards]).gap(Space::Xl).build();
 
     screen(
         state,
@@ -51,8 +49,6 @@ pub(super) fn gallery_screen(state: &WidgetsDemoState, theme_index: usize) -> Vi
 
 /// One section: its blurb, its specimens, and a pager to the neighbours.
 pub(super) fn section_screen(state: &WidgetsDemoState, index: usize, theme_index: usize) -> View {
-    let sp = spacing();
-
     let Some(meta) = SECTIONS.get(index) else {
         return screen(
             state,
@@ -71,11 +67,11 @@ pub(super) fn section_screen(state: &WidgetsDemoState, index: usize, theme_index
             .color(colors().text_tertiary)
             .build(),
     ])
-    .gap(sp.sm)
+    .gap(Space::Sm)
     .build();
 
     let body = vstack([intro, section_body(state, index), pager(state, index)])
-        .gap(sp.xl)
+        .gap(Space::Xl)
         .build();
 
     screen(
@@ -157,7 +153,7 @@ fn nav_bar(state: &WidgetsDemoState, leading: View, title: &str) -> View {
         theme_picker(state),
     ])
     .align(AlignItems::Center)
-    .gap(sp.md)
+    .gap(Space::Md)
     .build()
     .with_style(move |s| {
         s.width_percent(100.0)
@@ -214,14 +210,12 @@ fn back_button(state: &WidgetsDemoState) -> View {
 
 /// The index hero: what this is, and how big it is.
 fn hero(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
-
     let counts = hstack([
         stat(badge(format!("{} sections", SECTIONS.len()))),
         stat(badge("30+ widgets").variant(BadgeVariant::Info)),
         stat(badge(format!("{} themes", THEME_NAMES.len())).variant(BadgeVariant::Success)),
     ])
-    .gap(sp.md)
+    .gap(Space::Md)
     .build();
 
     vstack([
@@ -236,7 +230,7 @@ fn hero(state: &WidgetsDemoState) -> View {
         counts,
         theme_hint(state),
     ])
-    .gap(sp.md)
+    .gap(Space::Md)
     .build()
 }
 
@@ -293,7 +287,7 @@ fn index_card(state: &WidgetsDemoState, index: usize) -> View {
             .color(colors.text_tertiary)
             .build(),
     ])
-    .gap(sp.sm)
+    .gap(Space::Sm)
     .build();
 
     // A flat surface tile, not a `panel()`: these nine sit at the base layer,
@@ -331,7 +325,6 @@ fn index_card(state: &WidgetsDemoState, index: usize) -> View {
 /// Previous / next section, replacing the top of the stack so paging sideways
 /// never deepens the history.
 fn pager(state: &WidgetsDemoState, index: usize) -> View {
-    let sp = spacing();
     let last = SECTIONS.len() - 1;
     let previous = if index == 0 { last } else { index - 1 };
     let next = if index == last { 0 } else { index + 1 };
@@ -354,7 +347,7 @@ fn pager(state: &WidgetsDemoState, index: usize) -> View {
         spacer().build(),
         step(next, format!("{}  ›", route_title(&Route::Section(next)))),
     ])
-    .gap(sp.md)
+    .gap(Space::Md)
     .build()
     .with_style(|s| s.width_percent(100.0))
 }
@@ -380,17 +373,20 @@ pub(super) fn sections_drawer(state: &WidgetsDemoState) -> View {
     let mut children = vec![label("Sections").heading().build()];
     children.extend(rows);
 
-    vstack(children).gap(sp.xs).build().with_style(move |s| {
-        s.width_percent(100.0)
-            .height_percent(100.0)
-            .background(colors.surface)
-            .padding_edges(
-                sp.xxl + safe.top,
-                sp.md,
-                sp.lg + safe.bottom,
-                sp.md + safe.left,
-            )
-    })
+    vstack(children)
+        .gap(Space::Xs)
+        .build()
+        .with_style(move |s| {
+            s.width_percent(100.0)
+                .height_percent(100.0)
+                .background(colors.surface)
+                .padding_edges(
+                    sp.xxl + safe.top,
+                    sp.md,
+                    sp.lg + safe.bottom,
+                    sp.md + safe.left,
+                )
+        })
 }
 
 /// One drawer row. Selecting a section from here is a lateral move: the stack
@@ -420,7 +416,7 @@ fn drawer_row(state: &WidgetsDemoState, index: usize, current: bool) -> View {
         label(meta.title).body().build(),
     ])
     .align(AlignItems::Center)
-    .gap(sp.md)
+    .gap(Space::Md)
     .build()
     .with_style(move |s| {
         s.width_percent(100.0)
@@ -454,7 +450,7 @@ pub(super) fn specimen(title: &str, caption: &str, content: View) -> View {
         label(title).subheading().build(),
         label(caption).caption().build(),
     ])
-    .gap(sp.xs)
+    .gap(Space::Xs)
     .build();
 
     panel()
@@ -462,7 +458,7 @@ pub(super) fn specimen(title: &str, caption: &str, content: View) -> View {
         .corner_radius(radii().lg)
         .build(vec![
             vstack([heading, content])
-                .gap(sp.lg)
+                .gap(Space::Lg)
                 .build()
                 .with_style(|s| s.width_percent(100.0)),
         ])
@@ -471,9 +467,8 @@ pub(super) fn specimen(title: &str, caption: &str, content: View) -> View {
 
 /// Stacks a section's specimens with the gap that separates cards.
 pub(super) fn specimens(cards: impl IntoIterator<Item = View>) -> View {
-    let sp = spacing();
     vstack(cards)
-        .gap(sp.lg)
+        .gap(Space::Lg)
         .build()
         .with_style(|s| s.width_percent(100.0))
 }
@@ -481,9 +476,8 @@ pub(super) fn specimens(cards: impl IntoIterator<Item = View>) -> View {
 /// A labelled cell inside a specimen — the caption/control pair that recurs
 /// wherever several variants of one widget sit side by side.
 pub(super) fn cell(caption: &str, content: View) -> View {
-    let sp = spacing();
     vstack([label(caption).caption().build(), content])
-        .gap(sp.sm)
+        .gap(Space::Sm)
         .build()
 }
 
@@ -493,12 +487,11 @@ pub(super) fn cell(caption: &str, content: View) -> View {
 /// which would otherwise stretch a lone button across the card. The trailing
 /// spacer absorbs the width instead.
 pub(super) fn actions(controls: impl IntoIterator<Item = View>) -> View {
-    let sp = spacing();
     let mut children: Vec<View> = controls.into_iter().collect();
     children.push(spacer().build());
     hstack(children)
         .align(AlignItems::Center)
-        .gap(sp.md)
+        .gap(Space::Md)
         .build()
         .with_style(|s| s.width_percent(100.0))
 }

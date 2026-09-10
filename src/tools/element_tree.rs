@@ -11,7 +11,9 @@
 use lumina::tools::WidgetSnapshot;
 use lumina::{Color, Style, View};
 
+use super::ToolText;
 use crate::layout::label;
+use crate::theme::TextTier;
 use crate::widgets::TreeNode;
 
 // =============================================================================
@@ -128,7 +130,7 @@ pub fn render_element_node(info: &ElementInfo, _depth: usize, _selected: bool) -
     let mut children: Vec<View> = vec![
         View::new()
             .text(&info.type_badge)
-            .font_size(10.0)
+            .tool_tier(TextTier::Footnote)
             .text_color(TYPE_COLOR)
             .style(
                 Style::new()
@@ -140,14 +142,19 @@ pub fn render_element_node(info: &ElementInfo, _depth: usize, _selected: bool) -
 
     children.push(
         label(&info.display_label)
-            .font_size(12.0)
+            .tool_tier(TextTier::Callout)
             .color(LABEL_COLOR)
             .build(),
     );
 
     // Text content hint (e.g. "Submit") — shown in green for visual distinction
     if let Some(hint) = &info.text_hint {
-        children.push(label(hint).font_size(11.0).color(TEXT_HINT_COLOR).build());
+        children.push(
+            label(hint)
+                .tool_tier(TextTier::Caption)
+                .color(TEXT_HINT_COLOR)
+                .build(),
+        );
     }
 
     View::new()

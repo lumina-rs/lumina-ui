@@ -30,9 +30,10 @@ use lumina::{
 
 use crate::icons::WidgetIcons;
 use crate::layout::{hstack, label, spacer};
-use crate::theme::{Theme, ThemeContext};
+use crate::theme::{TextTier, Theme, ThemeContext};
 use crate::widgets::{IconSource, ScrollController, icon};
 
+use super::ToolText;
 use super::profiler_sections;
 
 // =============================================================================
@@ -460,7 +461,7 @@ impl ProfilerPanel {
                 // "PROFILER" badge
                 View::new()
                     .text("PROFILER")
-                    .font_size(10.0)
+                    .tool_tier(TextTier::Footnote)
                     .text_color(colors.badge_text)
                     .style(
                         Style::new()
@@ -472,7 +473,7 @@ impl ProfilerPanel {
                 // FPS indicator
                 View::new()
                     .text(format!("{:.0} fps", fps))
-                    .font_size(11.0)
+                    .tool_tier(TextTier::Caption)
                     .text_color(fps_color)
                     .style(Style::new().pointer_events(false)),
                 spacer().build(),
@@ -507,12 +508,12 @@ impl ProfilerPanel {
             sections.push(
                 hstack([
                     label(format!("Frame #{}", detail.frame_number))
-                        .font_size(11.0)
+                        .tool_tier(TextTier::Caption)
                         .color(colors.text_secondary)
                         .build(),
                     spacer().build(),
                     label(format_time(detail.wall_time_us))
-                        .font_size(11.0)
+                        .tool_tier(TextTier::Caption)
                         .color(colors.text_value)
                         .build(),
                 ])
@@ -542,7 +543,7 @@ impl ProfilerPanel {
         } else {
             sections.push(
                 label("No profiling data")
-                    .font_size(12.0)
+                    .tool_tier(TextTier::Caption)
                     .color(colors.text_secondary)
                     .build(),
             );

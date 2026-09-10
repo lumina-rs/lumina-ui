@@ -295,7 +295,7 @@ impl Tooltip {
     ///     vstack([
     ///         label("User Profile").title().build(),
     ///         label("Click to view details").build(),
-    ///     ]).padding(8.0).build()
+    ///     ]).padding(Space::Md).build()
     /// })
     /// .trigger(avatar_view)
     /// .interactive(true)

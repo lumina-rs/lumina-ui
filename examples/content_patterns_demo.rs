@@ -15,7 +15,7 @@
 //! ```
 
 use lumina::{Signal, View};
-use lumina_ui::theme::{Theme, ThemeContext};
+use lumina_ui::theme::{Space, Theme, ThemeContext};
 use lumina_ui::{
     ButtonVariant, IconSource, WidgetIcons, button, empty_state, error_state, hstack, label,
     skeleton_circle, skeleton_line, vstack,
@@ -53,10 +53,10 @@ fn skeleton_row() -> View {
             skeleton_line().width(220.0).build(),
             skeleton_line().width(140.0).build(),
         ])
-        .gap(8.0)
+        .gap(Space::Md)
         .build(),
     ])
-    .gap(16.0)
+    .gap(Space::Lg)
     .build()
 }
 
@@ -74,20 +74,19 @@ fn result_row(theme: &dyn Theme, title: &str, subtitle: &str) -> View {
             label(title).body().build(),
             label(subtitle).caption().build(),
         ])
-        .gap(4.0)
+        .gap(Space::Sm)
         .build(),
     ])
-    .gap(16.0)
+    .gap(Space::Lg)
     .build()
 }
 
 /// The content region for a given state, filling the bounded area below.
 fn content(theme: &dyn Theme, state: &Signal<State>) -> View {
-    let sp = theme.spacing();
     match state.get() {
         State::Loading => vstack([skeleton_row(), skeleton_row(), skeleton_row()])
-            .gap(sp.lg)
-            .padding(sp.xl)
+            .gap(Space::Lg)
+            .padding(Space::Xl)
             .build()
             .with_style(|s| s.width_percent(100.0).height_percent(100.0)),
         State::Loaded => vstack([
@@ -95,8 +94,8 @@ fn content(theme: &dyn Theme, state: &Signal<State>) -> View {
             result_row(theme, "Q3 roadmap draft", "Updated yesterday"),
             result_row(theme, "Onboarding checklist", "Updated last week"),
         ])
-        .gap(sp.lg)
-        .padding(sp.xl)
+        .gap(Space::Lg)
+        .padding(Space::Xl)
         .build()
         .with_style(|s| s.width_percent(100.0).height_percent(100.0)),
         State::Empty => {
@@ -132,7 +131,7 @@ fn state_bar(state: &Signal<State>) -> View {
             .build()
             .on_click(move || state.set(s))
     });
-    hstack(buttons).gap(8.0).build()
+    hstack(buttons).gap(Space::Md).build()
 }
 
 fn main() {
@@ -143,7 +142,6 @@ fn main() {
         .min_size(360, 420)
         .build(move |_cx| {
             let theme = ThemeContext::current_theme();
-            let sp = theme.spacing();
             let colors = theme.colors();
 
             let region = View::new()
@@ -159,8 +157,8 @@ fn main() {
                 .child(content(&*theme, &state));
 
             vstack([state_bar(&state), region])
-                .gap(sp.lg)
-                .padding(sp.xl)
+                .gap(Space::Lg)
+                .padding(Space::Xl)
                 .build()
                 .with_style(move |s| {
                     s.width_percent(100.0)

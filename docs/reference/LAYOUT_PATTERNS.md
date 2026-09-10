@@ -124,7 +124,7 @@ The old workaround was `width(0.0).flex_grow(1.0)` — zero basis smuggled in th
 ```rust
 let sidebar = panel().build(children).with_style(|s| s.width(220.0));
 let content = panel().build(children).with_style(|s| s.flex(1.0));
-hstack([sidebar, content]).gap(16.0).build()
+hstack([sidebar, content]).gap(Space::Lg).build()
 ```
 
 For a bare basis without the shorthand, `Style::flex_basis(px)` / `flex_basis_percent(p)` map straight to taffy's `flex_basis`.

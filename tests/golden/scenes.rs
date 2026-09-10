@@ -6,7 +6,7 @@
 use super::ViewportGuard;
 use lumina::{Color, DragData, Key, Modifier, Shortcut, Signal, Style, View};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
-use lumina_ui::theme::{StyledText, Theme, ThemeContext};
+use lumina_ui::theme::{Space, StyledText, Theme, ThemeContext};
 use lumina_ui::widgets::{
     BadgeVariant, ButtonVariant, IconSource, ListItem, ListState, MenuBarDirection, RowExtent,
     SelectionState, SortDirection, TableColumn, TextFieldState, ToastVariant, ToolbarItem,
@@ -63,7 +63,7 @@ pub fn button_variants() -> View {
             button("Ghost").variant(ButtonVariant::Ghost).build(),
             button("Danger").variant(ButtonVariant::Danger).build(),
         ])
-        .gap(8.0)
+        .gap(Space::Md)
         .build(),
     )
 }
@@ -76,9 +76,9 @@ pub fn button_states() -> View {
             button("Hovered").hovered(true).build(),
             button("Pressed").pressed(true).build(),
         ])
-        .gap(8.0)
+        .gap(Space::Md)
         .build()])
-        .gap(12.0)
+        .gap(Space::Px(12.0))
         .build(),
     )
 }
@@ -101,7 +101,7 @@ pub fn button_disabled() -> View {
                 .disabled(true)
                 .build(),
         ])
-        .gap(8.0)
+        .gap(Space::Md)
         .build(),
     )
 }
@@ -139,7 +139,7 @@ pub fn checkbox_states() -> View {
             checkbox(true, "Checked Disabled").disabled(true).build(),
             checkbox(false, "Unchecked Disabled").disabled(true).build(),
         ])
-        .gap(8.0)
+        .gap(Space::Md)
         .build(),
     )
 }
@@ -172,8 +172,8 @@ pub fn checkbox_dark() -> View {
                     .disabled(true)
                     .build(),
             ])
-            .gap(8.0)
-            .padding(32.0)
+            .gap(Space::Md)
+            .padding(Space::Xxl)
             .build(),
         )
 }
@@ -205,7 +205,7 @@ pub fn toggle_states() -> View {
             toggle(&on, "On Disabled").disabled(true).build(),
             toggle(&off, "Off Disabled").disabled(true).build(),
         ])
-        .gap(8.0)
+        .gap(Space::Md)
         .build(),
     )
 }
@@ -238,8 +238,8 @@ pub fn toggle_dark() -> View {
                 toggle(&off, "Off").theme(&dark).build(),
                 toggle(&on, "Disabled").theme(&dark).disabled(true).build(),
             ])
-            .gap(8.0)
-            .padding(32.0)
+            .gap(Space::Md)
+            .padding(Space::Xxl)
             .build(),
         )
 }
@@ -256,7 +256,7 @@ pub fn layout_vstack() -> View {
             button("Middle").build(),
             button("Bottom").build(),
         ])
-        .gap(8.0)
+        .gap(Space::Md)
         .build(),
     )
 }
@@ -268,8 +268,8 @@ pub fn layout_hstack_spacer() -> View {
         spacer().into(),
         button("Right").build(),
     ])
-    .gap(0.0)
-    .padding(16.0)
+    .gap(Space::Px(0.0))
+    .padding(Space::Lg)
     .build()])
     .build()
 }
@@ -302,14 +302,14 @@ pub fn layout_responsive_grid() -> View {
     fn pane(width: f32, cards: usize) -> View {
         lumina_ui::layout::responsive_grid((0..cards).map(card))
             .min_column_width(200.0)
-            .gap(12.0)
+            .gap(Space::Px(12.0))
             .build()
             .with_style(move |s| s.width(width))
     }
 
     vstack([pane(656.0, 5), pane(240.0, 2)])
-        .gap(16.0)
-        .padding(16.0)
+        .gap(Space::Lg)
+        .padding(Space::Lg)
         .build()
 }
 
@@ -375,11 +375,15 @@ fn sidebar_nav() -> View {
                 .corner_radius(6.0)
         })
     });
-    vstack(rows).gap(8.0).padding(12.0).build().with_style(|s| {
-        s.width_percent(100.0)
-            .height_percent(100.0)
-            .background(Color::srgb(0.16, 0.16, 0.19))
-    })
+    vstack(rows)
+        .gap(Space::Md)
+        .padding(Space::Px(12.0))
+        .build()
+        .with_style(|s| {
+            s.width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::srgb(0.16, 0.16, 0.19))
+        })
 }
 
 /// A static main-content placeholder for the sidebar goldens.
@@ -502,10 +506,10 @@ pub fn content_skeleton() -> View {
             skeleton_line().width(160.0).build(),
             skeleton_line().width(100.0).build(),
         ])
-        .gap(10.0)
+        .gap(Space::Px(10.0))
         .build(),
     ])
-    .gap(16.0)
+    .gap(Space::Lg)
     .build();
 
     content_frame(
@@ -514,8 +518,8 @@ pub fn content_skeleton() -> View {
             skeleton_block(340.0, 120.0),
             skeleton().lines(3).build(),
         ])
-        .gap(20.0)
-        .padding(24.0)
+        .gap(Space::Px(20.0))
+        .padding(Space::Xl)
         .build(),
         392.0,
         360.0,
@@ -544,11 +548,11 @@ pub fn layout_form() -> View {
             spacer().into(),
             button("Save").variant(ButtonVariant::Primary).build(),
         ])
-        .padding(0.0)
+        .padding(Space::Px(0.0))
         .build(),
     ])
-    .padding(16.0)
-    .gap(16.0)
+    .padding(Space::Lg)
+    .gap(Space::Lg)
     .build()
 }
 
@@ -672,7 +676,7 @@ fn disclosure_body() -> View {
         label("Blend mode: Normal").body().build(),
         label("Opacity: 100%").body().build(),
     ])
-    .gap(4.0)
+    .gap(Space::Sm)
     .build()
 }
 
@@ -752,8 +756,8 @@ pub fn toast_variants() -> View {
             .build(),
         toast("Upload failed").variant(ToastVariant::Error).build(),
     ])
-    .gap(8.0)
-    .padding(16.0)
+    .gap(Space::Md)
+    .padding(Space::Lg)
     .build()
 }
 
@@ -783,8 +787,8 @@ pub fn toast_dismissible(dark: bool) -> View {
         undo = undo.dark();
     }
     vstack([error.build(), undo.build()])
-        .gap(12.0)
-        .padding(16.0)
+        .gap(Space::Px(12.0))
+        .padding(Space::Lg)
         .build()
 }
 
@@ -1148,6 +1152,8 @@ pub fn menu_bar_vertical_icons() -> View {
             .text_color(Color::hex(0x64748B))
             .with_style(|s| s.flex_grow(1.0).center()),
     ])
+    // Zero gap: an activity bar is flush against the pane it sits beside.
+    .gap(Space::Px(0.0))
     .build()
 }
 
@@ -1180,6 +1186,8 @@ pub fn menu_bar_vertical_icons_dark() -> View {
                     .text_color(Color::hex(0x94A3B8))
                     .with_style(|s| s.flex_grow(1.0).center()),
             ])
+            // Zero gap: an activity bar is flush against the pane it sits beside.
+            .gap(Space::Px(0.0))
             .build(),
         )
 }
@@ -1671,7 +1679,7 @@ fn icon_cell(source: IconSource, name: &str, color: Color) -> View {
             .text_centered(),
     ])
     .center()
-    .gap(6.0)
+    .gap(Space::Px(6.0))
     .build()
     .with_style(|s| s.width(100.0).height(56.0))
 }
@@ -1692,13 +1700,17 @@ fn icon_grid(cells: Vec<View>, cols: usize) -> View {
     for cell in cells {
         current_row.push(cell);
         if current_row.len() == cols {
-            rows.push(hstack(std::mem::take(&mut current_row)).gap(8.0).build());
+            rows.push(
+                hstack(std::mem::take(&mut current_row))
+                    .gap(Space::Md)
+                    .build(),
+            );
         }
     }
     if !current_row.is_empty() {
-        rows.push(hstack(current_row).gap(8.0).build());
+        rows.push(hstack(current_row).gap(Space::Md).build());
     }
-    vstack(rows).gap(8.0).build()
+    vstack(rows).gap(Space::Md).build()
 }
 
 /// All icons — widget chrome and actions (light theme).
@@ -1740,8 +1752,8 @@ pub fn icons_chrome_and_actions() -> View {
         section_header("Actions", c),
         icon_grid(actions, 6),
     ])
-    .gap(2.0)
-    .padding(20.0)
+    .gap(Space::Xs)
+    .padding(Space::Px(20.0))
     .build()
 }
 
@@ -1790,8 +1802,8 @@ pub fn icons_nav_status_view() -> View {
         section_header("View", c),
         icon_grid(view_icons, 6),
     ])
-    .gap(2.0)
-    .padding(20.0)
+    .gap(Space::Xs)
+    .padding(Space::Px(20.0))
     .build()
 }
 
@@ -1836,8 +1848,8 @@ pub fn icons_file_media_text() -> View {
         section_header("Text Formatting", c),
         icon_grid(text, 6),
     ])
-    .gap(2.0)
-    .padding(20.0)
+    .gap(Space::Xs)
+    .padding(Space::Px(20.0))
     .build()
 }
 
@@ -1864,8 +1876,8 @@ pub fn icons_misc() -> View {
     ];
 
     vstack([section_header("Miscellaneous", c), icon_grid(misc, 6)])
-        .gap(2.0)
-        .padding(20.0)
+        .gap(Space::Xs)
+        .padding(Space::Px(20.0))
         .build()
 }
 
@@ -1911,8 +1923,8 @@ pub fn icons_dark() -> View {
     ];
 
     vstack([section_header("Icons (Dark)", c), icon_grid(sample, 6)])
-        .gap(2.0)
-        .padding(20.0)
+        .gap(Space::Xs)
+        .padding(Space::Px(20.0))
         .build()
         .with_style(|s| s.background(bg))
 }
@@ -1953,8 +1965,8 @@ pub fn text_input_with_icons() -> View {
             .placeholder("Type to search...")
             .build(),
     ])
-    .gap(6.0)
-    .padding(20.0)
+    .gap(Space::Px(6.0))
+    .padding(Space::Px(20.0))
     .build()
     .with_style(|s| s.width(350.0))
 }
@@ -1992,8 +2004,8 @@ pub fn text_area_resizable() -> View {
             .resizable(&Signal::new(None))
             .build(),
     ])
-    .gap(6.0)
-    .padding(20.0)
+    .gap(Space::Px(6.0))
+    .padding(Space::Px(20.0))
     .build()
     .with_style(|s| s.width(350.0))
 }
@@ -2019,8 +2031,8 @@ pub fn dialog_with_icons() -> View {
         .icon(icons.info)
         .build(),
     ])
-    .gap(16.0)
-    .padding(20.0)
+    .gap(Space::Lg)
+    .padding(Space::Px(20.0))
     .build()
 }
 
@@ -2054,9 +2066,9 @@ pub fn select_with_icon() -> View {
             .placeholder("Filter by type")
             .build(),
     ])
-    .gap(12.0)
+    .gap(Space::Px(12.0))
     .center()
-    .padding(20.0)
+    .padding(Space::Px(20.0))
     .build()
 }
 
@@ -2090,7 +2102,11 @@ pub fn drag_sources() -> View {
     })
     .collect();
 
-    hstack(cards).gap(12.0).center().padding(24.0).build()
+    hstack(cards)
+        .gap(Space::Px(12.0))
+        .center()
+        .padding(Space::Xl)
+        .build()
 }
 
 /// Drop zones — three empty slots with themed highlight styling.
@@ -2114,7 +2130,11 @@ pub fn drop_zones() -> View {
         })
         .collect();
 
-    hstack(slots).gap(12.0).center().padding(24.0).build()
+    hstack(slots)
+        .gap(Space::Px(12.0))
+        .center()
+        .padding(Space::Xl)
+        .build()
 }
 
 /// Combined drag sources and drop zones in a vertical layout.
@@ -2162,14 +2182,14 @@ pub fn drag_and_drop_full() -> View {
 
     vstack([
         label("Sources").font_size(12.0).build(),
-        hstack(sources).gap(8.0).center().build(),
+        hstack(sources).gap(Space::Md).center().build(),
         View::new().style(Style::new().height(12.0)),
         label("Targets").font_size(12.0).build(),
-        hstack(targets).gap(8.0).center().build(),
+        hstack(targets).gap(Space::Md).center().build(),
     ])
-    .gap(4.0)
+    .gap(Space::Sm)
     .center()
-    .padding(20.0)
+    .padding(Space::Px(20.0))
     .build()
 }
 
@@ -2215,9 +2235,9 @@ pub fn drag_dark() -> View {
         )
         .child(
             hstack([source, target])
-                .gap(24.0)
+                .gap(Space::Xl)
                 .center()
-                .padding(32.0)
+                .padding(Space::Xxl)
                 .build(),
         )
 }
@@ -2240,7 +2260,7 @@ pub fn shortcut_labels() -> View {
             .build(),
             shortcut_label(&Shortcut::key_only(Key::F5)).build(),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     )
 }
@@ -2435,7 +2455,7 @@ pub fn popover_panel_themed() -> View {
                 .background(colors.primary.with_alpha(0.25)),
         ),
     ])
-    .gap(8.0)
+    .gap(Space::Md)
     .build();
 
     tooltip_on_gray(lumina_ui::popover_panel(content))
@@ -2459,7 +2479,7 @@ pub fn color_swatch_row() -> View {
                 .disabled(true)
                 .build(),
         ])
-        .gap(12.0)
+        .gap(Space::Px(12.0))
         .build(),
     )
 }
@@ -2493,7 +2513,7 @@ pub fn xy_pad_positions() -> View {
             make(0.5, 0.5, "pad-center"),
             make(1.0, 1.0, "pad-max"),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     )
 }
@@ -2571,7 +2591,7 @@ pub fn badge_variants() -> View {
             badge("!").variant(BadgeVariant::Warning).build(),
             badge("Error").variant(BadgeVariant::Error).build(),
         ])
-        .gap(8.0)
+        .gap(Space::Md)
         .build(),
     )
 }
@@ -2584,7 +2604,7 @@ pub fn chip_states() -> View {
             chip("Go").selected(true).build(),
             chip("Python").removable(|| {}).build(),
         ])
-        .gap(8.0)
+        .gap(Space::Md)
         .build(),
     )
 }
@@ -2618,17 +2638,17 @@ pub fn hc_buttons() -> View {
                     .theme(&hc)
                     .build(),
             ])
-            .gap(8.0)
+            .gap(Space::Md)
             .build(),
             hstack([button("Disabled")
                 .variant(ButtonVariant::Primary)
                 .disabled(true)
                 .theme(&hc)
                 .build()])
-            .gap(8.0)
+            .gap(Space::Md)
             .build(),
         ])
-        .gap(12.0)
+        .gap(Space::Px(12.0))
         .build(),
     )
 }
@@ -2648,20 +2668,20 @@ pub fn hc_form_controls() -> View {
                 checkbox(true, "Checked").theme(&hc).build(),
                 checkbox(false, "Unchecked").theme(&hc).build(),
             ])
-            .gap(16.0)
+            .gap(Space::Lg)
             .build(),
             hstack([
                 toggle(&on, "On").theme(&hc).build(),
                 toggle(&off, "Off").theme(&hc).build(),
             ])
-            .gap(16.0)
+            .gap(Space::Lg)
             .build(),
             radio_group(&["Option A", "Option B", "Option C"], &selected)
                 .theme(&hc)
                 .horizontal()
                 .build(),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     )
 }
@@ -2682,7 +2702,7 @@ pub fn hc_inputs() -> View {
                 .build(),
             slider(&slider_val).theme(&hc).build(),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     )
 }
@@ -2701,7 +2721,7 @@ pub fn hc_tabs_progress() -> View {
             progress_bar(0.65).theme(&hc).build(),
             spinner().theme(&hc).build(),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     )
 }
@@ -2938,28 +2958,27 @@ fn navigation_scene() -> View {
         .destination(|route, _scope| {
             let theme = ThemeContext::current_theme();
             let colors = theme.colors();
-            let spacing = theme.spacing();
 
             let header = hstack([
                 button("‹ Back").variant(ButtonVariant::Ghost).build(),
                 label(format!("Item {route}")).title().build(),
             ])
-            .gap(spacing.sm)
+            .gap(Space::Sm)
             .build();
 
             let body = vstack([
                 label("Detail content for this screen.").build(),
                 button("Filters").variant(ButtonVariant::Secondary).build(),
             ])
-            .gap(spacing.md)
+            .gap(Space::Md)
             .build();
 
             // The screen fills its frame the way the runner fills an app
             // root; without a width the divider's 100% has nothing to
             // resolve against.
             vstack([header, lumina_ui::divider().build(), body])
-                .gap(spacing.md)
-                .padding(spacing.lg)
+                .gap(Space::Md)
+                .padding(Space::Lg)
                 .build()
                 .with_style(move |s| s.background(colors.background).width_percent(100.0))
         })
@@ -2971,7 +2990,7 @@ fn navigation_scene() -> View {
 ///
 /// This provides consistent positioning for single-widget tests.
 fn center_in_frame(view: View) -> View {
-    vstack([view]).center().padding(32.0).build()
+    vstack([view]).center().padding(Space::Xxl).build()
 }
 
 // =============================================================================
@@ -3005,7 +3024,7 @@ pub fn aqua_buttons() -> View {
                 .theme(&aqua)
                 .build(),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build()
     };
 
@@ -3028,10 +3047,10 @@ pub fn aqua_buttons() -> View {
                     .theme(&aqua)
                     .build(),
             ])
-            .gap(16.0)
+            .gap(Space::Lg)
             .build(),
         ])
-        .gap(20.0)
+        .gap(Space::Px(20.0))
         .build(),
     )
     .with_style(|s| s.background(aqua_palette::BACKGROUND))
@@ -3060,7 +3079,7 @@ pub fn aqua_widgets() -> View {
                     .theme(&aqua)
                     .build(),
             ])
-            .gap(16.0)
+            .gap(Space::Lg)
             .build(),
             tabs_static(&["General", "Appearance", "Advanced"], 0)
                 .theme(&aqua)
@@ -3073,12 +3092,12 @@ pub fn aqua_widgets() -> View {
                 checkbox(true, "Checked").theme(&aqua).build(),
                 toggle(&on, "On").theme(&aqua).build(),
             ])
-            .gap(16.0)
+            .gap(Space::Lg)
             .build(),
             slider(&slider_val).theme(&aqua).build(),
             progress_bar(0.65).theme(&aqua).build(),
         ])
-        .gap(14.0)
+        .gap(Space::Px(14.0))
         .build(),
     )
     .with_style(move |s| {
@@ -3109,7 +3128,7 @@ pub fn aqua_graphite_buttons() -> View {
             button("Save").pressed(true).theme(&graphite).build(),
             button("Save").focused(true).theme(&graphite).build(),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     )
     .with_style(|s| s.background(aqua_palette::BACKGROUND))
@@ -3147,7 +3166,7 @@ pub fn vista_buttons() -> View {
                 .theme(&vista)
                 .build(),
         ])
-        .gap(14.0)
+        .gap(Space::Px(14.0))
         .build()
     };
 
@@ -3175,10 +3194,10 @@ pub fn vista_buttons() -> View {
                     .theme(&vista)
                     .build(),
             ])
-            .gap(14.0)
+            .gap(Space::Px(14.0))
             .build(),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     )
     .with_style(|s| {
@@ -3212,7 +3231,7 @@ pub fn vista_widgets() -> View {
                     .theme(&vista)
                     .build(),
             ])
-            .gap(8.0)
+            .gap(Space::Md)
             .build(),
             tabs_static(&["General", "Sharing", "Security"], 0)
                 .theme(&vista)
@@ -3226,7 +3245,7 @@ pub fn vista_widgets() -> View {
                 checkbox(false, "Hidden").theme(&vista).build(),
                 toggle(&on, "Sync").theme(&vista).build(),
             ])
-            .gap(14.0)
+            .gap(Space::Px(14.0))
             .build(),
             radio_group(&["Small", "Medium", "Large"], &choice)
                 .horizontal()
@@ -3235,7 +3254,7 @@ pub fn vista_widgets() -> View {
             slider(&slider_val).theme(&vista).build(),
             progress_bar(0.65).theme(&vista).build(),
         ])
-        .gap(12.0)
+        .gap(Space::Px(12.0))
         .build(),
     )
     .with_style(|s| {
@@ -3330,7 +3349,7 @@ pub fn vista_glass() -> View {
                             .theme(&vista)
                             .build(),
                     ])
-                    .gap(8.0)
+                    .gap(Space::Md)
                     .build(),
                 ),
         ]);
@@ -3362,7 +3381,7 @@ pub fn vista_list_selection() -> View {
             list_row("Users", true, &vista),
             list_row("Windows", false, &vista),
         ])
-        .gap(2.0)
+        .gap(Space::Xs)
         .build(),
     )
     .with_style(|s| {
@@ -3408,7 +3427,7 @@ pub fn vista_graphite_buttons() -> View {
             button("Save").hovered(true).theme(&graphite).build(),
             button("Save").pressed(true).theme(&graphite).build(),
         ])
-        .gap(14.0)
+        .gap(Space::Px(14.0))
         .build(),
     )
     .with_style(|s| {
@@ -3533,10 +3552,10 @@ pub fn typography_ramp() -> View {
                 .tier(tier)
                 .build(),
         ])
-        .gap(12.0)
+        .gap(Space::Px(12.0))
         .build()
     });
-    vstack(rows).gap(6.0).padding(24.0).build()
+    vstack(rows).gap(Space::Px(6.0)).padding(Space::Xl).build()
 }
 
 /// The neutral ramp at compact text density: heading through caption step

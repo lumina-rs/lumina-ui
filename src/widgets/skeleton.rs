@@ -40,7 +40,7 @@
 
 use lumina::{ContinuousAnimation, Style, View};
 
-use crate::theme::{Theme, ThemeContext};
+use crate::theme::{Space, Theme, ThemeContext};
 
 /// Default height of a single text-line placeholder, in logical pixels.
 const LINE_HEIGHT: f32 = 14.0;
@@ -210,9 +210,6 @@ impl Skeleton {
 
     /// Builds the paragraph into a [`View`].
     pub fn build(self) -> View {
-        let theme = ThemeContext::current_theme();
-        let gap = theme.spacing().md;
-
         let rows = (0..self.lines).map(|i| {
             let last = i + 1 == self.lines;
             if last {
@@ -222,7 +219,7 @@ impl Skeleton {
             }
         });
 
-        crate::layout::vstack(rows).gap(gap).build()
+        crate::layout::vstack(rows).gap(Space::Md).build()
     }
 }
 

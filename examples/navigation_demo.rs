@@ -180,7 +180,7 @@ fn library_screen(app: &App) -> View {
     scaffold(
         Some(menu_button),
         "Library",
-        vstack(items).gap(spacing().sm).build(),
+        vstack(items).gap(Space::Sm).build(),
     )
 }
 
@@ -220,14 +220,14 @@ fn item_screen(app: &App, id: u32, scope: &EntryScope) -> View {
                 .build(),
             tap_button,
         ])
-        .gap(spacing().sm)
+        .gap(Space::Sm)
         .build()),
         hstack(vec![filters_button, settings_button])
-            .gap(spacing().sm)
+            .gap(Space::Sm)
             .build(),
         toggle(&app.unsaved, "Unsaved changes (blocks back)").build(),
     ])
-    .gap(spacing().md)
+    .gap(Space::Md)
     .build();
 
     scaffold(back_button(app), &route_title(&Route::Item(id)), body)
@@ -253,7 +253,7 @@ fn settings_screen(app: &App) -> View {
                 toggle(&app.dark, "Dark mode").build(),
                 toggle(&app.reduce_motion, "Reduce motion (instant transitions)").build(),
             ])
-            .gap(spacing().sm)
+            .gap(Space::Sm)
             .build(),
         ),
         card(
@@ -262,11 +262,11 @@ fn settings_screen(app: &App) -> View {
                     .build(),
                 reset,
             ])
-            .gap(spacing().sm)
+            .gap(Space::Sm)
             .build(),
         ),
     ])
-    .gap(spacing().md)
+    .gap(Space::Md)
     .build();
 
     scaffold(back_button(app), "Settings", body)
@@ -371,9 +371,9 @@ fn discard_modal(app: &App) -> View {
         vstack(vec![
             label("Discard changes?").title().build(),
             secondary("You have unsaved changes on this screen.").build(),
-            hstack(vec![keep, discard]).gap(spacing().sm).build(),
+            hstack(vec![keep, discard]).gap(Space::Sm).build(),
         ])
-        .gap(spacing().md)
+        .gap(Space::Md)
         .build(),
     )
     .with_style(|s| s.width(360.0))

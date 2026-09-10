@@ -10,12 +10,11 @@
 //! ```
 
 use lumina::{Signal, View};
-use lumina_ui::theme::{Theme, ThemeContext};
+use lumina_ui::theme::{Space, Theme, ThemeContext};
 use lumina_ui::{label, list_detail, panel, section, vstack};
 
 /// The detail pane for one item.
 fn detail_view(theme: &dyn Theme, id: u64) -> View {
-    let gap = theme.spacing().md;
     panel()
         .theme(theme)
         .build(vec![
@@ -27,7 +26,7 @@ fn detail_view(theme: &dyn Theme, id: u64) -> View {
                 ))
                 .build(),
             ])
-            .gap(gap)
+            .gap(Space::Md)
             .build(),
         ])
         .with_style(|s| s.width_percent(100.0).height_percent(100.0))
@@ -57,8 +56,8 @@ fn message_list(theme: &dyn Theme, selection: &Signal<Option<u64>>) -> View {
             .on_click(move || selection.set(Some(id)))
     });
     vstack(rows)
-        .gap(sp.sm)
-        .padding(sp.md)
+        .gap(Space::Sm)
+        .padding(Space::Md)
         .build()
         .with_style(|s| s.width_percent(100.0).height_percent(100.0))
 }

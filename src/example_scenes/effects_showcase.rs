@@ -3,6 +3,7 @@
 use lumina::{Color, Material, Shape, Style, TriangleDirection, View};
 
 use crate::layout::{hstack, label, spacer, vstack};
+use crate::theme::Space;
 
 // =============================================================================
 // Effect Definitions
@@ -195,7 +196,7 @@ fn build_shape_grid(entry: &EffectEntry, dark: bool) -> View {
         mat,
     );
     let row1 = hstack([circle, wide_pill, hexagon])
-        .gap(20.0)
+        .gap(Space::Xl)
         .center()
         .build();
 
@@ -233,7 +234,7 @@ fn build_shape_grid(entry: &EffectEntry, dark: bool) -> View {
     let small_circle =
         shape_with_material(Style::new().size(72.0, 72.0).ellipse().background(bg), mat);
     let row2 = hstack([star, rounded_rect, tall_pill, triangle, small_circle])
-        .gap(16.0)
+        .gap(Space::Lg)
         .center()
         .build();
 
@@ -277,11 +278,11 @@ fn build_shape_grid(entry: &EffectEntry, dark: bool) -> View {
         mat,
     );
     let row3 = hstack([squircle, diamond, wide_bar, star_small, sharp_rect])
-        .gap(16.0)
+        .gap(Space::Lg)
         .center()
         .build();
 
-    vstack([row1, row2, row3]).gap(20.0).center().build()
+    vstack([row1, row2, row3]).gap(Space::Xl).center().build()
 }
 
 // =============================================================================
@@ -311,8 +312,8 @@ pub fn scene(dark: bool, page: usize) -> View {
         .caption()
         .into(),
     ])
-    .gap(0.0)
-    .padding(28.0)
+    .gap(Space::Px(0.0))
+    .padding(Space::Xxl)
     .center()
     .build();
 

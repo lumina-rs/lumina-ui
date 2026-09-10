@@ -17,12 +17,11 @@
 
 use lumina::View;
 use lumina_ui::layout::{hstack, label, section, vstack};
-use lumina_ui::theme::{Theme, ThemeContext};
+use lumina_ui::theme::{Space, Theme, ThemeContext};
 use lumina_ui::{SizeClass, adaptive, panel, viewport, width_class};
 
 /// Navigation rail — a fixed-width column of destinations.
 fn navigation(theme: &dyn Theme) -> View {
-    let gap = theme.spacing().sm;
     panel()
         .theme(theme)
         .build(vec![
@@ -32,7 +31,7 @@ fn navigation(theme: &dyn Theme) -> View {
                 label("Widgets").build(),
                 label("Themes").build(),
             ])
-            .gap(gap)
+            .gap(Space::Sm)
             .build(),
         ])
         .with_style(|s| s.width(220.0))
@@ -40,7 +39,6 @@ fn navigation(theme: &dyn Theme) -> View {
 
 /// Primary content — flexes to fill the space the fixed panels leave.
 fn content(theme: &dyn Theme, note: &str) -> View {
-    let gap = theme.spacing().sm;
     // flex(1) fills whatever width the fixed panels leave, including space a
     // capped sibling frees up — its zero basis is what makes the split exact
     // regardless of content.
@@ -48,7 +46,7 @@ fn content(theme: &dyn Theme, note: &str) -> View {
         .theme(theme)
         .build(vec![
             vstack([section("Content").build(), label(note).build()])
-                .gap(gap)
+                .gap(Space::Sm)
                 .build(),
         ])
         .with_style(|s| s.flex(1.0))
@@ -56,7 +54,6 @@ fn content(theme: &dyn Theme, note: &str) -> View {
 
 /// Secondary details — only shown when there is room to spare (Expanded).
 fn details(theme: &dyn Theme) -> View {
-    let gap = theme.spacing().sm;
     panel()
         .theme(theme)
         .build(vec![
@@ -65,7 +62,7 @@ fn details(theme: &dyn Theme) -> View {
                 label("Modified today").build(),
                 label("3 collaborators").build(),
             ])
-            .gap(gap)
+            .gap(Space::Sm)
             .build(),
         ])
         .with_style(|s| s.width(240.0))
@@ -77,7 +74,6 @@ fn main() {
         .min_size(360, 400)
         .build(|_cx| {
             let theme = ThemeContext::current_theme();
-            let spacing = theme.spacing();
 
             // Reading the viewport and the size class both subscribe this
             // build: the header updates every resize, the body only when a
@@ -99,7 +95,6 @@ fn main() {
             // Each arm captures its own theme clone — only the winning arm
             // runs, so the other clones are never made. The helpers already
             // return `View`, so no `.into()` is needed.
-            let md = spacing.md;
             let body = adaptive()
                 .compact({
                     let theme = theme.clone();
@@ -117,7 +112,7 @@ fn main() {
                             navigation(&*theme),
                             content(&*theme, "Regular: navigation rail beside the content."),
                         ])
-                        .gap(md)
+                        .gap(Space::Md)
                         .build()
                     }
                 })
@@ -132,7 +127,7 @@ fn main() {
                             ),
                             details(&*theme),
                         ])
-                        .gap(md)
+                        .gap(Space::Md)
                         .build()
                     }
                 })
@@ -140,8 +135,8 @@ fn main() {
 
             let background = theme.colors().background;
             vstack([header, body])
-                .gap(spacing.md)
-                .padding(spacing.lg)
+                .gap(Space::Md)
+                .padding(Space::Lg)
                 .build()
                 .with_style(move |s| s.background(background))
         })

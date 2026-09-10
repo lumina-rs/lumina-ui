@@ -4,9 +4,10 @@
 use lumina::{AlignItems, Color, Signal, Style, View};
 
 use super::WidgetsDemoState;
-use super::chrome::{cell, colors, note, radii, spacing, specimen, specimens, widget_icon};
+use super::chrome::{cell, colors, note, radii, specimen, specimens, widget_icon};
 use crate::Hsv;
 use crate::layout::{hstack, label, spacer, vstack};
+use crate::theme::Space;
 use crate::widgets::{
     ButtonVariant, IconSource, TextFieldState, ToolbarItem, button, checkbox, color_picker,
     icon_button, number_input, radio_group, select, select_static, slider, status_bar, text_area,
@@ -28,8 +29,6 @@ pub(super) fn buttons(state: &WidgetsDemoState) -> View {
 }
 
 fn variants(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
-
     let variant = |text: &'static str, variant: ButtonVariant| {
         button(text)
             .variant(variant)
@@ -44,20 +43,18 @@ fn variants(state: &WidgetsDemoState) -> View {
         variant("Danger", ButtonVariant::Danger),
         button("Disabled").disabled(true).build(),
     ])
-    .gap(sp.md)
+    .gap(Space::Md)
     .build();
 
     specimen(
         "Variants",
         "One primary action per view; secondary and ghost carry everything else. \
          Danger is reserved for destructive work.",
-        vstack([row, last_action(state)]).gap(sp.md).build(),
+        vstack([row, last_action(state)]).gap(Space::Md).build(),
     )
 }
 
 fn icon_buttons(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
-
     let action = |source: IconSource, label: &'static str| {
         icon_button(source, label)
             .build()
@@ -71,7 +68,7 @@ fn icon_buttons(state: &WidgetsDemoState) -> View {
         action(widget_icon(|i| i.redo, '\u{21B7}'), "Redo"),
         action(widget_icon(|i| i.trash, '\u{1F5D1}'), "Delete"),
     ])
-    .gap(sp.sm)
+    .gap(Space::Sm)
     .build();
 
     specimen(
@@ -179,7 +176,6 @@ pub(super) fn selection(state: &WidgetsDemoState) -> View {
 }
 
 fn toggles(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
     let off = Signal::new(false);
 
     let rows = vstack([
@@ -188,7 +184,7 @@ fn toggles(state: &WidgetsDemoState) -> View {
         toggle(&state.toggle_notifications, "Notifications").build(),
         toggle(&off, "Location Services").disabled(true).build(),
     ])
-    .gap(sp.md)
+    .gap(Space::Md)
     .build();
 
     specimen(
@@ -200,8 +196,6 @@ fn toggles(state: &WidgetsDemoState) -> View {
 }
 
 fn checkboxes(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
-
     let box_for = |signal: &Signal<bool>, text: &str| {
         checkbox(signal.get(), text).build().on_click({
             let signal = signal.clone();
@@ -215,7 +209,7 @@ fn checkboxes(state: &WidgetsDemoState) -> View {
         box_for(&state.check_remember, "Stay signed in"),
         checkbox(false, "Unavailable option").disabled(true).build(),
     ])
-    .gap(sp.md)
+    .gap(Space::Md)
     .build();
 
     specimen(
@@ -227,8 +221,6 @@ fn checkboxes(state: &WidgetsDemoState) -> View {
 }
 
 fn radios(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
-
     let row = hstack([
         cell(
             "Vertical",
@@ -244,7 +236,7 @@ fn radios(state: &WidgetsDemoState) -> View {
             .build(),
         ),
     ])
-    .gap(sp.xxl)
+    .gap(Space::Xxl)
     .build();
 
     specimen(
@@ -256,7 +248,6 @@ fn radios(state: &WidgetsDemoState) -> View {
 }
 
 fn slider_specimen(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
     let value = state.volume.get();
 
     let track = slider(&state.volume)
@@ -270,7 +261,7 @@ fn slider_specimen(state: &WidgetsDemoState) -> View {
         "Direct manipulation over a continuous range. Arrow keys step it once \
          focused.",
         vstack([track, note(format!("Volume: {value:.0}%"))])
-            .gap(sp.md)
+            .gap(Space::Md)
             .build(),
     )
 }
@@ -289,7 +280,6 @@ pub(super) fn text_and_numbers(state: &WidgetsDemoState) -> View {
 }
 
 fn text_fields(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
     let read_only = TextFieldState::new("Set by your administrator");
 
     let fields = vstack([
@@ -316,7 +306,7 @@ fn text_fields(state: &WidgetsDemoState) -> View {
                 .build(),
         ),
     ])
-    .gap(sp.lg)
+    .gap(Space::Lg)
     .build();
 
     specimen(
@@ -328,7 +318,6 @@ fn text_fields(state: &WidgetsDemoState) -> View {
 }
 
 fn text_area_specimen(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
     let text = state.text_area_state.get();
     let lines = text.matches('\n').count() + 1;
 
@@ -347,13 +336,12 @@ fn text_area_specimen(state: &WidgetsDemoState) -> View {
             area,
             note(format!("{} characters, {lines} lines", text.len())),
         ])
-        .gap(sp.md)
+        .gap(Space::Md)
         .build(),
     )
 }
 
 fn number_inputs(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
     let disabled = crate::widgets::NumberInputState::new(50.0);
 
     let row = hstack([
@@ -383,7 +371,7 @@ fn number_inputs(state: &WidgetsDemoState) -> View {
                 .build(),
         ),
     ])
-    .gap(sp.lg)
+    .gap(Space::Lg)
     .build();
 
     specimen(
@@ -404,8 +392,6 @@ pub(super) fn pickers(state: &WidgetsDemoState) -> View {
 }
 
 fn selects(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
-
     let row = hstack([
         cell(
             "Size",
@@ -431,7 +417,7 @@ fn selects(state: &WidgetsDemoState) -> View {
             select_static(&["Locked"], Some(0)).disabled(true).build(),
         ),
     ])
-    .gap(sp.lg)
+    .gap(Space::Lg)
     .build();
 
     specimen(
@@ -443,7 +429,6 @@ fn selects(state: &WidgetsDemoState) -> View {
 }
 
 fn color_specimen(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
     let hsv = state.picker_hsv.get();
 
     // The picker fills its container; cap it so the saturation/value field
@@ -462,7 +447,7 @@ fn color_specimen(state: &WidgetsDemoState) -> View {
             .iter()
             .map(|(name, color)| preset(state, name, *color)),
     )
-    .gap(sp.lg)
+    .gap(Space::Lg)
     .build();
 
     let readout = note(format!(
@@ -478,7 +463,7 @@ fn color_specimen(state: &WidgetsDemoState) -> View {
         "Drag the saturation/value field or the hue bar. Both write one HSV \
          signal, so the swatch and the readout never disagree.",
         vstack([picker, cell("Presets", presets), readout])
-            .gap(sp.lg)
+            .gap(Space::Lg)
             .build(),
     )
 }
@@ -502,7 +487,7 @@ fn preset(state: &WidgetsDemoState, name: &str, color: Color) -> View {
 
     hstack([swatch, label(name).caption().build()])
         .align(AlignItems::Center)
-        .gap(spacing().sm)
+        .gap(Space::Sm)
         .build()
         .on_click({
             let hsv = state.picker_hsv.clone();

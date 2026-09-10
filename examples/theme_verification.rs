@@ -16,7 +16,7 @@
 use lumina::{AlignItems, FlexDirection, Key, Modifier, Shortcut, Signal, Style, Transition, View};
 
 use lumina_ui::layout::{divider, hstack, label, section, vstack};
-use lumina_ui::theme::DefaultTheme;
+use lumina_ui::theme::{DefaultTheme, Space, StyledText, TextTier};
 use lumina_ui::{
     ButtonOrder, ButtonVariant, ControlShape, Density, ElevationStyle, FocusIndicatorStyle,
     FrostedTheme, InteractionFeedback, ObsidianTheme, ScrollOverscroll, SeparatorStyle,
@@ -100,12 +100,12 @@ fn themed(f: impl FnOnce(&mut DefaultTheme)) -> DefaultTheme {
 fn labeled_widget(caption: &str, widget: View) -> View {
     vstack([
         label(caption)
-            .font_size(11.0)
+            .tier(TextTier::Footnote)
             .color(ThemeContext::current_theme().colors().text_tertiary)
             .build(),
         widget,
     ])
-    .gap(4.0)
+    .gap(Space::Sm)
     .build()
 }
 
@@ -149,8 +149,8 @@ fn scene(state: &DemoState) -> View {
         // Bottom padding
         View::new().style(Style::new().height(40.0)),
     ])
-    .gap(16.0)
-    .padding(32.0)
+    .gap(Space::Lg)
+    .padding(Space::Xxl)
     .build()
 }
 
@@ -177,10 +177,10 @@ fn interaction_feedback_section() -> View {
             labeled_widget("Reveal", button("Reveal").theme(&reveal).build()),
             labeled_widget("None", button("None").theme(&none).build()),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     ])
-    .gap(8.0)
+    .gap(Space::Md)
     .build()
 }
 
@@ -202,10 +202,10 @@ fn control_shape_section() -> View {
             labeled_widget("Sharp", button("Sharp").theme(&sharp).build()),
             labeled_widget("Squircle", button("Squircle").theme(&squircle).build()),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     ])
-    .gap(8.0)
+    .gap(Space::Md)
     .build()
 }
 
@@ -224,7 +224,7 @@ fn elevation_style_section() -> View {
         vec![
             View::new()
                 .text(text)
-                .font_size(13.0)
+                .text_tier(TextTier::Body)
                 .text_color(text_color),
         ]
     };
@@ -243,10 +243,10 @@ fn elevation_style_section() -> View {
             labeled_widget("Blur", panel().theme(&blur).build(panel_content("Blur"))),
             labeled_widget("Flat", panel().theme(&flat).build(panel_content("Flat"))),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     ])
-    .gap(8.0)
+    .gap(Space::Md)
     .build()
 }
 
@@ -284,10 +284,10 @@ fn text_field_variant_section(state: &DemoState) -> View {
                     .build(),
             ),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     ])
-    .gap(8.0)
+    .gap(Space::Md)
     .build()
 }
 
@@ -320,10 +320,10 @@ fn focus_indicator_section() -> View {
                     .build(),
             ),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     ])
-    .gap(8.0)
+    .gap(Space::Md)
     .build()
 }
 
@@ -358,10 +358,10 @@ fn gradient_strength_section() -> View {
                     .build(),
             ),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     ])
-    .gap(8.0)
+    .gap(Space::Md)
     .build()
 }
 
@@ -397,10 +397,10 @@ fn density_section() -> View {
                 button("Spacious").theme(&spacious).build(),
             ),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     ])
-    .gap(8.0)
+    .gap(Space::Md)
     .build()
 }
 
@@ -444,11 +444,11 @@ fn button_order_section() -> View {
                     .build(),
             ),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .align(AlignItems::Start)
         .build(),
     ])
-    .gap(8.0)
+    .gap(Space::Md)
     .build()
 }
 
@@ -492,7 +492,7 @@ fn separator_style_section() -> View {
             rows.push(
                 View::new()
                     .text(*item)
-                    .font_size(13.0)
+                    .text_tier(TextTier::Body)
                     .text_color(colors.text)
                     .style(Style::new().padding(8.0)),
             );
@@ -519,10 +519,10 @@ fn separator_style_section() -> View {
             make_list(SeparatorStyle::Inset { leading: 16.0 }, "Inset (16px)"),
             make_list(SeparatorStyle::None, "None"),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     ])
-    .gap(8.0)
+    .gap(Space::Md)
     .build()
 }
 
@@ -550,10 +550,10 @@ fn type_scale_section() -> View {
                 label("The quick brown fox").body().build(),
             ),
         ])
-        .gap(24.0)
+        .gap(Space::Xl)
         .build(),
     ])
-    .gap(8.0)
+    .gap(Space::Md)
     .build()
 }
 
@@ -586,10 +586,10 @@ fn motion_profile_section() -> View {
             ),
             labeled_widget("Theme default", button("Ambient").build()),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     ])
-    .gap(8.0)
+    .gap(Space::Md)
     .build()
 }
 
@@ -606,7 +606,7 @@ fn scroll_overscroll_section() -> View {
             items.push(
                 View::new()
                     .text(format!("Item {}", i + 1))
-                    .font_size(13.0)
+                    .text_tier(TextTier::Body)
                     .text_color(colors.text)
                     .style(Style::new().padding(8.0).padding_left(12.0)),
             );
@@ -657,11 +657,11 @@ fn scroll_overscroll_section() -> View {
                     .style(scroll_box_style),
             ),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .align(AlignItems::Start)
         .build(),
     ])
-    .gap(8.0)
+    .gap(Space::Md)
     .build()
 }
 
@@ -693,7 +693,7 @@ fn highlight_inset_section() -> View {
             rows.push(
                 View::new()
                     .text(*item)
-                    .font_size(13.0)
+                    .text_tier(TextTier::Body)
                     .text_color(colors.text)
                     .style(row_style),
             );
@@ -724,9 +724,9 @@ fn highlight_inset_section() -> View {
             make_list(0.0, 0.0, "Full-bleed (0px)"),
             make_list(4.0, 6.0, "Inset pill (4px, r=6)"),
         ])
-        .gap(16.0)
+        .gap(Space::Lg)
         .build(),
     ])
-    .gap(8.0)
+    .gap(Space::Md)
     .build()
 }

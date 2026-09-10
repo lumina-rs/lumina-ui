@@ -456,18 +456,34 @@ lumina-ui = "0.1"
 ```
 
 ```rust
-use lumina::{App, Window};
 use lumina_ui::prelude::*;
 
 fn main() {
-    App::new()
-        .window(Window::new("My App", 800, 600))
-        .root(|| {
-            Button::primary("Hello, Lumina!")
-                .on_click(|| println!("Clicked!"))
+    lumina_ui::app("My App")
+        .size(800, 600)
+        .build(|_cx| {
+            vstack([
+                label("Hello, Lumina!").title().build(),
+                button("Save").variant(ButtonVariant::Primary).build(),
+            ])
+            .gap(Space::Lg)
+            .build()
         })
-        .run();
+        .run()
+        .expect("failed to run app");
 }
+```
+
+Note what the snippet does not contain: no pixel sizes, no colours, no font
+sizes. `.title()` asks the theme's type ramp for a title, `Space::Lg` asks its
+spacing scale for a large step, and a stack that says nothing about its gap
+gets the ordinary one. Change the theme and every one of those re-resolves.
+
+For a complete screen to copy from — a form, a toggle, and an action row, still
+with no measured values — run:
+
+```bash
+cargo run --example starter
 ```
 
 ## Why Not Just Use Swift/SwiftUI?

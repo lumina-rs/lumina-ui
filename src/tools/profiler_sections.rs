@@ -12,9 +12,11 @@ use lumina::{
 
 use crate::layout::{hstack, label, spacer};
 
+use super::ToolText;
 use super::profiler_panel::{
     FrameDetail, ProfilerColors, TimelineBar, disclosure_icon, format_time,
 };
+use crate::theme::TextTier;
 use lumina::compositor::ProfileSummary;
 
 // =============================================================================
@@ -88,10 +90,13 @@ fn metric_cell(name: &str, value: &str, value_color: Color, colors: &ProfilerCol
         )
         .children([
             label(name)
-                .font_size(9.0)
+                .tool_tier(TextTier::Footnote)
                 .color(colors.text_secondary)
                 .build(),
-            label(value).font_size(14.0).color(value_color).build(),
+            label(value)
+                .tool_tier(TextTier::Subheading)
+                .color(value_color)
+                .build(),
         ])
 }
 
@@ -112,11 +117,11 @@ fn budget_cell(pct: f64, bar_color: Color, colors: &ProfilerColors) -> View {
         )
         .children([
             label("Budget")
-                .font_size(9.0)
+                .tool_tier(TextTier::Footnote)
                 .color(colors.text_secondary)
                 .build(),
             label(format!("{:.0}%", pct * 100.0))
-                .font_size(14.0)
+                .tool_tier(TextTier::Subheading)
                 .color(bar_color)
                 .build(),
             // Thin bar
@@ -171,7 +176,7 @@ pub(super) fn build_timeline(
                     .corner_radius(4.0),
             )
             .children([label("Waiting for frames...")
-                .font_size(11.0)
+                .tool_tier(TextTier::Caption)
                 .color(colors.text_secondary)
                 .build()]);
     }
@@ -288,7 +293,7 @@ pub(super) fn build_cpu_breakdown(
             colors,
             vec![
                 label("No CPU spans recorded")
-                    .font_size(11.0)
+                    .tool_tier(TextTier::Caption)
                     .color(colors.text_secondary)
                     .build(),
             ],
@@ -336,12 +341,12 @@ pub(super) fn build_gpu_breakdown(
     children.push(
         hstack([
             label("Total")
-                .font_size(11.0)
+                .tool_tier(TextTier::Caption)
                 .color(colors.text_primary)
                 .build(),
             spacer().build(),
             label(format_time(timing.gpu_total_us))
-                .font_size(11.0)
+                .tool_tier(TextTier::Caption)
                 .color(colors.text_value)
                 .build(),
         ])
@@ -368,12 +373,12 @@ fn phase_bar(name: &str, duration_us: f64, max_us: f64, colors: &ProfilerColors)
         // Label row: name + time
         hstack([
             label(name)
-                .font_size(11.0)
+                .tool_tier(TextTier::Caption)
                 .color(colors.text_secondary)
                 .build(),
             spacer().build(),
             label(format_time(duration_us))
-                .font_size(11.0)
+                .tool_tier(TextTier::Caption)
                 .color(colors.text_value)
                 .build(),
         ])
@@ -494,12 +499,12 @@ fn gauge_row(
     View::new().style(Style::new().column().gap(2.0)).children([
         hstack([
             label(name)
-                .font_size(11.0)
+                .tool_tier(TextTier::Caption)
                 .color(colors.text_secondary)
                 .build(),
             spacer().build(),
             label(value_text)
-                .font_size(11.0)
+                .tool_tier(TextTier::Caption)
                 .color(colors.text_value)
                 .build(),
         ])
@@ -535,12 +540,12 @@ fn prop_row(name: &str, value: &str, colors: &ProfilerColors) -> View {
         )
         .children([
             label(name)
-                .font_size(11.0)
+                .tool_tier(TextTier::Caption)
                 .color(colors.text_secondary)
                 .build(),
             spacer().build(),
             label(value)
-                .font_size(11.0)
+                .tool_tier(TextTier::Caption)
                 .color(colors.text_value)
                 .build(),
         ])
@@ -586,7 +591,7 @@ fn collapsible_section(
             .children([
                 disclosure_icon(is_expanded, colors.section_text),
                 label(title)
-                    .font_size(11.0)
+                    .tool_tier(TextTier::Footnote)
                     .color(colors.section_text)
                     .build(),
             ])

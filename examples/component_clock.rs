@@ -45,7 +45,7 @@ use std::time::Duration;
 use lumina::{ColorScheme, Key, Shortcut, Signal};
 use lumina_ui::component;
 use lumina_ui::layout::{hstack, label, spacer, vstack};
-use lumina_ui::theme::{ThemeContext, frosted_palette};
+use lumina_ui::theme::{Space, ThemeContext, frosted_palette};
 
 fn main() {
     // Ambient theme. Set once before the app runs — the parent build
@@ -112,8 +112,8 @@ fn main() {
                     .caption()
                     .build(),
                 ])
-                .gap(12.0)
-                .padding(24.0)
+                .gap(Space::Lg)
+                .padding(Space::Xl)
                 .build()
                 .with_style(|s| {
                     s.width(320.0)
@@ -146,8 +146,8 @@ fn main() {
                                 .caption()
                                 .build(),
                         ])
-                        .gap(8.0)
-                        .padding(24.0)
+                        .gap(Space::Md)
+                        .padding(Space::Xl)
                         .build()
                         .with_style(|s| {
                             s.flex_grow(1.0)
@@ -158,8 +158,8 @@ fn main() {
                 });
 
                 hstack([left, clock_panel])
-                    .gap(16.0)
-                    .padding(24.0)
+                    .gap(Space::Lg)
+                    .padding(Space::Xl)
                     .build()
                     .with_style(|s| s.background(frosted_palette::BACKGROUND))
             }

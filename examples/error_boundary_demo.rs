@@ -25,7 +25,7 @@
 use std::time::Duration;
 
 use lumina::{ColorScheme, Key, Shortcut, Signal};
-use lumina_ui::theme::{ThemeContext, frosted_palette};
+use lumina_ui::theme::{Space, ThemeContext, frosted_palette};
 use lumina_ui::{
     ButtonVariant, button, component, error_boundary, error_state, hstack, label, vstack,
 };
@@ -81,8 +81,8 @@ fn main() {
                         }
                     }),
                 ])
-                .gap(12.0)
-                .padding(24.0)
+                .gap(Space::Lg)
+                .padding(Space::Xl)
                 .build()
                 .with_style(|s| {
                     s.width(360.0)
@@ -105,8 +105,8 @@ fn main() {
                                 move || clicks.update(|c| *c += 1)
                             }),
                         ])
-                        .gap(12.0)
-                        .padding(24.0)
+                        .gap(Space::Lg)
+                        .padding(Space::Xl)
                         .build()
                     }
                 })
@@ -136,8 +136,8 @@ fn main() {
                                     reset.reset();
                                 }),
                         ])
-                        .gap(8.0)
-                        .padding(12.0)
+                        .gap(Space::Md)
+                        .padding(Space::Lg)
                         .build()
                     }
                 })
@@ -154,8 +154,8 @@ fn main() {
                 });
 
                 hstack([left, panel])
-                    .gap(16.0)
-                    .padding(24.0)
+                    .gap(Space::Lg)
+                    .padding(Space::Xl)
                     .build()
                     .with_style(|s| s.background(frosted_palette::BACKGROUND))
             }

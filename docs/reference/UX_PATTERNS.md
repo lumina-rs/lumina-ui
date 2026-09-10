@@ -317,7 +317,6 @@ fn pref_row(label_text: &str, control: View, ...) -> View {
             .with_style(|s| s.min_width(120.0).flex_shrink(0.0)),
         control.with_style(|s| s.flex_grow(1.0)),
     ])
-    .gap(8.0)
     .build()
     .with_style(|s| s.width_percent(100.0).align(AlignItems::Center))
 }

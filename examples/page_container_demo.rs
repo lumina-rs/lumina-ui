@@ -10,7 +10,7 @@
 //! ```
 
 use lumina_ui::layout::{label, section, vstack};
-use lumina_ui::theme::ThemeContext;
+use lumina_ui::theme::{Space, ThemeContext};
 use lumina_ui::{page, panel};
 
 fn main() {
@@ -19,7 +19,6 @@ fn main() {
         .min_size(360, 400)
         .build(|_cx| {
             let theme = ThemeContext::current_theme();
-            let spacing = theme.spacing();
 
             // A visible surface so the content's capped, centered bounds are
             // obvious against the window background.
@@ -33,7 +32,7 @@ fn main() {
                     )
                     .build(),
                 ])
-                .gap(spacing.sm)
+                .gap(Space::Sm)
                 .build(),
             ]);
 

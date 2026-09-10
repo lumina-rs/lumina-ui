@@ -8,6 +8,7 @@ use lumina::{AlignItems, Color, Modifier, Overflow, Style, View};
 use super::chrome::{actions, cell, colors, note, radii, spacing, specimen, specimens};
 use super::{WidgetsDemoState, sample_tree};
 use crate::layout::{hstack, label, spacer, vstack};
+use crate::theme::{Space, StyledText, TextTier};
 use crate::widgets::{
     BadgeVariant, ButtonVariant, ListItem, SortDirection, TableColumn, ToastVariant, badge, button,
     chip, empty_state, list_view, progress_bar, skeleton, skeleton_circle, skeleton_line, spinner,
@@ -45,13 +46,11 @@ const TOAST_SAMPLES: [(ToastVariant, &str, &str); 4] = [
 ];
 
 fn toasts(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
-
     let cards =
         vstack(TOAST_SAMPLES.iter().map(|(variant, _, message)| {
             toast(*message).variant(*variant).dismissible(true).build()
         }))
-        .gap(sp.md)
+        .gap(Space::Md)
         .build();
 
     let triggers = hstack(TOAST_SAMPLES.iter().map(|(variant, name, message)| {
@@ -74,7 +73,7 @@ fn toasts(state: &WidgetsDemoState) -> View {
                 }
             })
     }))
-    .gap(sp.md)
+    .gap(Space::Md)
     .build();
 
     specimen(
@@ -82,13 +81,12 @@ fn toasts(state: &WidgetsDemoState) -> View {
         "Transient, non-blocking, self-dismissing. The buttons post into the \
          app's toast host — it stacks them and expires them for you.",
         vstack([cards, cell("Post a real one", triggers)])
-            .gap(sp.lg)
+            .gap(Space::Lg)
             .build(),
     )
 }
 
 fn progress(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
     let value = state.progress_value.get();
 
     let step = |text: &'static str, delta: f32| {
@@ -112,11 +110,11 @@ fn progress(state: &WidgetsDemoState) -> View {
             cell("Complete", progress_bar(1.0).label("Complete").build())
                 .with_style(|s| s.flex_grow(1.0).flex_basis_percent(0.0)),
         ])
-        .gap(sp.lg)
+        .gap(Space::Lg)
         .build()
         .with_style(|s| s.width_percent(100.0)),
     ])
-    .gap(sp.md)
+    .gap(Space::Md)
     .build();
 
     let controls = hstack([
@@ -127,14 +125,14 @@ fn progress(state: &WidgetsDemoState) -> View {
         step("+10%", 0.1),
     ])
     .align(AlignItems::Center)
-    .gap(sp.md)
+    .gap(Space::Md)
     .build();
 
     specimen(
         "Progress",
         "A bar when the work has a known end, a spinner when it does not. \
          Never both for the same task.",
-        vstack([bars, controls]).gap(sp.lg).build(),
+        vstack([bars, controls]).gap(Space::Lg).build(),
     )
 }
 
@@ -147,7 +145,6 @@ const CHIP_FILTERS: [(&str, usize); 4] = [
 ];
 
 fn badges(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
     let selected = state.chip_selection.get();
 
     let status = hstack([
@@ -157,7 +154,7 @@ fn badges(state: &WidgetsDemoState) -> View {
         badge("Deprecated").variant(BadgeVariant::Warning).build(),
         badge("Failing").variant(BadgeVariant::Error).build(),
     ])
-    .gap(sp.md)
+    .gap(Space::Md)
     .build();
 
     let filters = hstack(
@@ -174,7 +171,7 @@ fn badges(state: &WidgetsDemoState) -> View {
                     .build()
             }),
     )
-    .gap(sp.md)
+    .gap(Space::Md)
     .build();
 
     specimen(
@@ -182,13 +179,12 @@ fn badges(state: &WidgetsDemoState) -> View {
         "A badge states a fact; a chip is a control. Semantic color is \
          reserved for meaning — most badges stay neutral.",
         vstack([cell("Status", status), cell("Filters", filters)])
-            .gap(sp.lg)
+            .gap(Space::Lg)
             .build(),
     )
 }
 
 fn placeholders(state: &WidgetsDemoState) -> View {
-    let sp = spacing();
     let loaded = state.content_loaded.get();
 
     let body = if loaded {
@@ -203,12 +199,12 @@ fn placeholders(state: &WidgetsDemoState) -> View {
         vstack([
             hstack([skeleton_circle(40.0), skeleton().lines(2).build()])
                 .align(AlignItems::Center)
-                .gap(sp.lg)
+                .gap(Space::Lg)
                 .build(),
             skeleton_line().width_percent(90.0).build(),
             skeleton_line().width_percent(60.0).build(),
         ])
-        .gap(sp.md)
+        .gap(Space::Md)
         .build()
         .with_style(|s| s.width_percent(100.0))
     };
@@ -229,7 +225,7 @@ fn placeholders(state: &WidgetsDemoState) -> View {
         "Loading & empty",
         "A skeleton holds the shape of content that is coming; an empty state \
          explains content that is not, and offers the way out.",
-        vstack([body, actions([swap])]).gap(sp.lg).build(),
+        vstack([body, actions([swap])]).gap(Space::Lg).build(),
     )
 }
 
@@ -262,7 +258,6 @@ const PEOPLE: [[&str; 4]; 10] = [
 
 fn table_specimen(state: &WidgetsDemoState) -> View {
     let colors = colors();
-    let sp = spacing();
 
     let columns = vec![
         TableColumn::new("Name", 160.0)
@@ -298,7 +293,7 @@ fn table_specimen(state: &WidgetsDemoState) -> View {
     let mut builder = table(&columns, &rows, move |row: &Vec<String>, col, selected| {
         View::new()
             .text(&row[col])
-            .font_size(13.0)
+            .text_tier(TextTier::Body)
             .text_color(if selected { Color::WHITE } else { text })
     })
     .selection(&state.table_selection)
@@ -343,13 +338,12 @@ fn table_specimen(state: &WidgetsDemoState) -> View {
         "Table",
         "Sorting, multi-select, resizable columns, and striped rows — all \
          driven by signals the app owns.",
-        vstack([framed, note(hint)]).gap(sp.md).build(),
+        vstack([framed, note(hint)]).gap(Space::Md).build(),
     )
 }
 
 fn tree_specimen(state: &WidgetsDemoState) -> View {
     let colors = colors();
-    let sp = spacing();
 
     let nodes = sample_tree();
     let selected = state.tree_selected.get();
@@ -364,7 +358,7 @@ fn tree_specimen(state: &WidgetsDemoState) -> View {
             };
             View::new()
                 .text(format!("{glyph} {data}"))
-                .font_size(13.0)
+                .text_tier(TextTier::Body)
                 .text_color(text)
         }
     })
@@ -388,7 +382,7 @@ fn tree_specimen(state: &WidgetsDemoState) -> View {
         "Tree view",
         "Hierarchy with independent expansion and selection — the expanded set \
          is a signal, so an app can restore it.",
-        vstack([builder.build(), note(hint)]).gap(sp.md).build(),
+        vstack([builder.build(), note(hint)]).gap(Space::Md).build(),
     )
 }
 

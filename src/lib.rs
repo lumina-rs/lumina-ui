@@ -12,10 +12,7 @@
 //!
 //! // Build UI with widget functions
 //! let ui = vstack([
-//!     label("Welcome!")
-//!         .font_size(24.0)
-//!         .color(frosted_palette::TEXT_PRIMARY)
-//!         .build(),
+//!     label("Welcome!").title().build(),
 //!
 //!     button("Click me")
 //!         .variant(ButtonVariant::Primary)
@@ -91,11 +88,11 @@ pub use theme::{
     AquaTheme, ButtonOrder, ButtonSurface, ControlPlacement, ControlShape, Density, DialogTheme,
     DragTheme, ElevationStyle, EmberTheme, FocusIndicatorStyle, FrostedTheme, GlassTheme, Gloss,
     HighContrastTheme, HighlightAnchor, InteractionFeedback, MotionProfile, ObsidianTheme,
-    ScrollOverscroll, SeparatorStyle, ShadowLevel, ShadowPreset, SolsticeTheme, SpinnerStyle,
-    StyledText, SurfaceHighlight, SurfaceLabel, TextDensity, TextFieldVariant, TextStyle, TextTier,
-    TextTierStyle, TextWeightRole, ThemeContext, TypeRamp, TypeScale, VistaTheme, aqua_palette,
-    ember_palette, frosted_palette, glass_palette, high_contrast_palette, obsidian_palette,
-    solstice_palette, system_font_family, tonal_surface, vista_palette,
+    ScrollOverscroll, SeparatorStyle, ShadowLevel, ShadowPreset, SolsticeTheme, Space,
+    SpinnerStyle, StyledText, SurfaceHighlight, SurfaceLabel, TextDensity, TextFieldVariant,
+    TextStyle, TextTier, TextTierStyle, TextWeightRole, ThemeContext, TypeRamp, TypeScale,
+    VistaTheme, aqua_palette, ember_palette, frosted_palette, glass_palette, high_contrast_palette,
+    obsidian_palette, solstice_palette, system_font_family, tonal_surface, vista_palette,
 };
 #[cfg(feature = "overlays")]
 pub use theme::{ContextMenuTheme, PopoverTheme};
@@ -636,6 +633,7 @@ pub mod prelude {
         ShortcutOverlay,
         Slider,
         SortDirection,
+        Space,
         Spacer,
         Spinner,
         SplitDirection,

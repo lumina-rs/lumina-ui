@@ -7,7 +7,7 @@ use lumina::{ColorScheme, Signal, Style, View};
 use crate::ScrollController;
 use crate::icons::WidgetIcons;
 use crate::layout::{hstack, label, spacer, vstack};
-use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
+use crate::theme::{FrostedTheme, ObsidianTheme, Space, Theme, ThemeContext};
 use crate::widgets::{TreeNode, tree_view};
 
 /// Generates a synthetic file system tree with the given depth and branching factor.
@@ -186,7 +186,7 @@ pub fn scene(
         .caption()
         .build(),
     ])
-    .gap(16.0)
+    .gap(Space::Lg)
     .build();
 
     let tree_container = View::new()
@@ -215,8 +215,8 @@ pub fn scene(
         spacer().min(4.0).into(),
         instructions,
     ])
-    .gap(8.0)
-    .padding(32.0)
+    .gap(Space::Md)
+    .padding(Space::Xxl)
     .build();
 
     View::new()

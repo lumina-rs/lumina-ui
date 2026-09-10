@@ -18,7 +18,7 @@
 //! ```
 
 use lumina::{Signal, View};
-use lumina_ui::theme::{Theme, ThemeContext};
+use lumina_ui::theme::{Space, Theme, ThemeContext};
 use lumina_ui::widgets::{SelectionState, TextFieldState};
 use lumina_ui::{
     ListItem, ListState, SizeClass, form, label, list_detail, list_view, page, panel, section,
@@ -47,12 +47,11 @@ fn nav(nav_list: &ListState) -> View {
 
 /// A titled content card.
 fn card(theme: &dyn Theme, title: &str, body: &str) -> View {
-    let sp = theme.spacing();
     panel()
         .theme(theme)
         .build(vec![
             vstack([section(title).build(), label(body).body().build()])
-                .gap(sp.sm)
+                .gap(Space::Sm)
                 .build(),
         ])
         .with_style(|s| s.width_percent(100.0))
@@ -60,7 +59,6 @@ fn card(theme: &dyn Theme, title: &str, body: &str) -> View {
 
 /// Page section: a readable-measure body that caps and centers on a wide window.
 fn page_section(theme: &dyn Theme) -> View {
-    let sp = theme.spacing();
     page(
         vstack([
             label("Page Container").heading().build(),
@@ -81,7 +79,7 @@ fn page_section(theme: &dyn Theme) -> View {
                 "Padding clears the notch and on-screen keyboard on mobile.",
             ),
         ])
-        .gap(sp.md)
+        .gap(Space::Md)
         .build(),
     )
     .max_width(640.0)
@@ -107,12 +105,11 @@ fn form_section(fields: &FormFields) -> View {
 /// List & Detail section: a message list bound to a detail by a selection.
 fn list_detail_section(theme: &dyn Theme, selection: &Signal<Option<u64>>) -> View {
     let list = message_list(theme, selection);
-    let detail_md = theme.spacing().md;
     let placeholder = label("Select a message")
         .caption()
         .build()
         .with_style(|s| s.padding(24.0));
-    list_detail(selection, list, move |id| detail_view(detail_md, id))
+    list_detail(selection, list, detail_view)
         .placeholder(placeholder)
         .build()
 }
@@ -141,14 +138,14 @@ fn message_list(theme: &dyn Theme, selection: &Signal<Option<u64>>) -> View {
             .on_click(move || selection.set(Some(id)))
     });
     vstack(rows)
-        .gap(sp.xs)
-        .padding(sp.sm)
+        .gap(Space::Xs)
+        .padding(Space::Sm)
         .build()
         .with_style(|s| s.width_percent(100.0).height_percent(100.0))
 }
 
 /// The detail pane for one message.
-fn detail_view(gap: f32, id: u64) -> View {
+fn detail_view(id: u64) -> View {
     let theme = ThemeContext::current_theme();
     panel()
         .theme(&*theme)
@@ -163,7 +160,6 @@ fn detail_view(gap: f32, id: u64) -> View {
                 .body()
                 .build(),
             ])
-            .gap(gap)
             .build(),
         ])
         .with_style(|s| s.width_percent(100.0).height_percent(100.0))
