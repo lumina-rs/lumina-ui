@@ -1,6 +1,6 @@
 # Workshop Image Backdrop Plan
 
-**Status:** Ready. lumina's `docs/completed/RASTER_IMAGE_SOURCE_PLAN.md` (the `View::raster_image` primitive, the explicit decoder list, and working `image_fit`) has landed.
+**Status:** Complete (2026-09-09), on lumina's `docs/completed/RASTER_IMAGE_SOURCE_PLAN.md`. Landed as written; the `image` dev-dependency removal had already shipped with the `resolve_images` adoption. The Image… button and its dialog live in library scene code, so they are gated on the `desktop` feature rather than only on the target.
 
 **Goal:** the Glass Workshop accepts any image file as the canvas backdrop, by file dialog or by dropping a file on the window. The five built-in patterns (checkerboard, solid, gradients, text) stay; an image is a sixth kind of backdrop, not a mode. A photo is the backdrop glass most often floats over in real applications, and it exposes what the synthetic patterns cannot: how blur, vibrancy, and displacement treat natural color and detail.
 
