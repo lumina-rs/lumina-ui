@@ -215,6 +215,29 @@ let panel = scroll_view(vstack(items).build())
     .build();
 ```
 
+### Scroll-linked visuals: state on the signal, style on the timeline
+
+A caption that fades in as its section enters, a hero that recedes as the page scrolls past it, a dot navigation that fills with page progress — any visual tied to scroll position is a **scroll timeline**, evaluated by the engine after layout, not a signal read in `build`. Reading the scroll signal in a build closure rebuilds the whole tree on every moving tick and styles the frame with the previous frame's offset.
+
+```rust
+// Wrong: rebuilds at 240 Hz during a fling, one frame behind the content
+let t = (scroll.offset() / 300.0).clamp(0.0, 1.0);
+let caption = label("Two screens.").build()
+    .with_style(|s| s.subtree_opacity(t));
+
+// Right: declared once, evaluated at paint time, exact for the painted offset
+let caption = label("Two screens.").build()
+    .scroll_timeline(ScrollTimeline::view(ViewRange::Entry).range(0.0, 0.6))
+    .scroll_keyframes([
+        (0.0, StyleOverride::new().subtree_opacity(0.0).translation(0.0, 32.0)),
+        (1.0, StyleOverride::new()),
+    ]);
+```
+
+`ScrollTimeline::scroll()` measures the container's own progress (`ScrollSource::Root` for the page); `ScrollTimeline::view(range)` measures the element's passage through the viewport (`Entry`, `Exit`, `Cover`, `Contain`), with `.inset()` for a bar that hides part of the viewport and `.range()` to remap a slice of the passage to 0..1. Fade with `subtree_opacity`, which reaches text and descendants; `opacity` dims only the background.
+
+The scroll signal remains right for logic that changes *what is built* as the user scrolls — loading the next page, swapping a section's content. That is state; the timeline is style.
+
 ---
 
 ## 7. Keyboard Navigation

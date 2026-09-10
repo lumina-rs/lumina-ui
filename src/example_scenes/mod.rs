@@ -32,6 +32,7 @@ pub mod list_demo;
 pub mod menu_demo;
 pub mod overlay_demo;
 pub mod scroll_demos;
+pub mod scroll_story;
 pub mod select_demo;
 pub mod tree_demo;
 pub mod widgets_demo;
@@ -71,6 +72,13 @@ pub fn horizontal_scroll_demo() -> View {
 pub fn scroll_demo() -> View {
     let scroll = crate::ScrollController::new(400.0, 1500.0);
     scroll_demos::scroll_scene(false, &scroll, crate::ScrollOverscroll::Bounce, 0)
+}
+
+/// Scroll story with fresh controllers, before any scrolling.
+pub fn scroll_story() -> View {
+    let page = crate::ScrollController::new(720.0, 0.0);
+    let cards = crate::ScrollController::horizontal(scroll_story::CAROUSEL_WIDTH, 0.0);
+    scroll_story::scene(&page, &cards, 0)
 }
 
 /// Overlay demo with light theme defaults.

@@ -50,6 +50,7 @@ smoke_test!(menu_demo, 700, 500);
 smoke_test!(horizontal_scroll_demo, 600, 350);
 smoke_test!(scroll_quads_demo, 500, 500);
 smoke_test!(scroll_demo, 600, 600);
+smoke_test!(scroll_story, 480, 720);
 smoke_test!(select_demo, 700, 500);
 smoke_test!(overlay_demo, 800, 600);
 smoke_test!(list_demo, 600, 700);

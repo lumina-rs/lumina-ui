@@ -1958,6 +1958,12 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // before the app's own after-layout callbacks run.
                 crate::scroll_registry::drive_bounds(tree);
 
+                // Scroll timelines read this frame's offsets (step 10) against
+                // this frame's bounds (step 14): both are current only here.
+                renderer
+                    .interaction_state_mut()
+                    .drive_scroll_timelines(tree);
+
                 // After-layout callbacks (content size queries, scroll offsets)
                 for f in &mut self.after_layout_fns {
                     f(tree);

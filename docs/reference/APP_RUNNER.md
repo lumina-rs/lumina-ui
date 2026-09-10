@@ -76,7 +76,7 @@ Everything `RedrawRequested` does, in order. The ordering constraints marked **w
 14. **Set the theme's motion profile as the renderer's default transition, then `layout_view_tree`.** Layout also resolves overlays and measures text. SVG images rasterise right after, at their laid-out size.
 15. **Tick presence animations by `presence_dt`.** *Why after layout:* enter springs, exit ghosts, and FLIP moves reconcile against final bounds.
 16. **Wake checks for things the resolver just inserted.** A context menu opened this frame, a screen transition at progress 0, or an armed shared morph would render invisible without forcing the next frame, so each sets `animations_active`.
-17. **Post-layout bookkeeping:** drain post-build sync for overlay content (built inside layout, so it needs a second drain); push laid-out bounds into registered scroll containers; **`after_layout`** callbacks; push measured heights into fill-mode virtual lists.
+17. **Post-layout bookkeeping:** drain post-build sync for overlay content (built inside layout, so it needs a second drain); push laid-out bounds into registered scroll containers; **drive scroll timelines** (`InteractionContext::drive_scroll_timelines`) — *why here:* a timeline maps this frame's scroll offset (step 10) through this frame's bounds (step 14) to a style, and both are current only after layout and before render, so the painted style is exact for the painted offset; **`after_layout`** callbacks; push measured heights into fill-mode virtual lists.
 
 ### Render
 
@@ -179,6 +179,7 @@ Signals are main-thread only. `cx.main_thread_sender()` returns a cloneable `Sen
 - **Resize is two-phase** (surface in `Resized`, viewport signal in the frame) because `surface.configure()` panics while a surface texture is alive.
 - **Presence ticks after layout, by the tick loop's simulated time.** Moving it earlier breaks enter and exit springs.
 - **Scroll physics runs before `on_tick`; partial updates run after the tick loop; scroll bounds are pushed before `after_layout`.** Widgets built on the scroll registry depend on all three.
+- **Scroll timelines are driven after layout, never in a build.** A view styled from a scroll `Signal` inside `build` rebuilds every moving tick and paints with the previous frame's offset (the rebuild at step 4 precedes this frame's physics at step 7). `View::scroll_timeline` + `scroll_keyframes` is the engine path: no rebuild, exact offset.
 - **The root scroller has fixed keys**, `app-scroll-viewport` and `app-scroll-content`, and is registered like any other container, so reveal and bounds flow through it without special cases. The wrapper is a column chain because in a column heights are main-axis sizes derived from content, which is what lets a tall root produce a scrollable extent; it claims only vertical intent with room to move, so horizontal swipes and edge-pinned scrolls propagate to a pan or outer scroller underneath.
 - **Root fill is per axis and touches only `Auto`.** See [Root sizing](LAYOUT_PATTERNS.md#root-sizing-the-app-runner-fills-for-you).
 - **Intervals have no cancellation** and clamp `Duration::ZERO` to 1 ms. Check a flag inside the callback to no-op.

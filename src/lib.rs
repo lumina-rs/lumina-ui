@@ -772,15 +772,20 @@ pub mod prelude {
         Modifier,
         PointerEvent,
         Quad,
+        ScrollKeyframes,
+        ScrollSource,
+        ScrollTimeline, // Scroll-driven styles
         Shadow,
         Shortcut,
         ShortcutRegistry, // Keyboard shortcuts
         Signal,
         Style,
         StyleOverride, // Drag-and-drop
+        TimelineAxis,
         TimerHandle,
         Transition, // Animation timing presets
         View,
+        ViewRange,
         ViewTree,
     };
 
