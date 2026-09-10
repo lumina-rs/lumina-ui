@@ -60,6 +60,8 @@ struct CheckboxThemeColors {
     // Platform abstractions
     interaction_feedback: InteractionFeedback,
     density_scale: f32,
+    /// WCAG 2.5.8 floor for the whole control, label included.
+    min_target: f32,
     control_shape: ControlShape,
 
     // Focus
@@ -95,6 +97,7 @@ impl CheckboxThemeColors {
 
             interaction_feedback: theme.interaction_feedback(),
             density_scale: density.scale,
+            min_target: density.min_target_size,
             control_shape: theme.control_shape(),
 
             focus_style: focus.style,
@@ -310,10 +313,15 @@ impl Checkbox {
             .text_color(label_color);
 
         // Container row
+        // The box itself is smaller than a finger. The row is the target, so
+        // the floor goes here rather than on the box, which keeps the drawn
+        // control the size the theme asked for.
         let mut row_style = Style::new()
             .row()
             .align(AlignItems::Center)
-            .gap(tc.label_gap * density);
+            .gap(tc.label_gap * density)
+            .min_width(tc.min_target)
+            .min_height(tc.min_target);
 
         if !self.disabled {
             row_style = row_style.cursor(CursorStyle::Pointer);

@@ -58,6 +58,8 @@ struct RadioThemeColors {
     // Platform abstractions
     interaction_feedback: InteractionFeedback,
     density_scale: f32,
+    /// WCAG 2.5.8 floor for the whole control, label included.
+    min_target: f32,
 
     // Focus
     focus_style: FocusIndicatorStyle,
@@ -94,6 +96,7 @@ impl RadioThemeColors {
 
             interaction_feedback: theme.interaction_feedback(),
             density_scale: density.scale,
+            min_target: density.min_target_size,
 
             focus_style: focus.style,
             focus_width: focus.width,
@@ -408,10 +411,15 @@ fn build_radio_view(
         .text_color(label_color);
 
     // Container row
+    // The circle is smaller than a finger. The row is the target, so the
+    // floor goes here rather than on the circle, which keeps the drawn
+    // control the size the theme asked for.
     let mut row_style = Style::new()
         .row()
         .align(AlignItems::Center)
-        .gap(tc.label_gap * density);
+        .gap(tc.label_gap * density)
+        .min_width(tc.min_target)
+        .min_height(tc.min_target);
 
     if !disabled {
         row_style = row_style.cursor(CursorStyle::Pointer);

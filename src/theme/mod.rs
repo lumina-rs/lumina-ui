@@ -1275,9 +1275,14 @@ pub enum InteractionFeedback {
 /// - **`scale`** is advisory: widgets apply it selectively to padding, gap,
 ///   and min-height. Not all dimensions should scale uniformly — compact
 ///   menus differ from dialog buttons.
-/// - **`min_target_size`** is an accessibility requirement (WCAG 2.5.8).
-///   Interactive widgets must ensure their root view meets this minimum in
-///   both dimensions. Widget `build()` methods assert this in debug builds.
+/// - **`min_target_size`** is an accessibility requirement (WCAG 2.5.8 Target
+///   Size (Minimum)). Interactive widgets floor their root view at this size
+///   in both dimensions with `min_width`/`min_height`, which guarantees it
+///   rather than checking for it: a control's laid-out size is not known
+///   until after `build()` returns. The floor goes on the row that carries
+///   the click, not on the drawn control, so a 18px checkbox still draws at
+///   18px inside a 24px target. `tests/target_size.rs` lays each interactive
+///   widget out and proves the floor holds.
 ///
 /// iOS requires 44pt touch targets, Android 48dp, macOS is comfortable at 24px,
 /// and Windows has compact/normal/expanded modes. The `scale` multiplier adjusts

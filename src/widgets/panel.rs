@@ -65,6 +65,10 @@ struct PanelThemeColors {
     surface: Color,
     primary: Color,
     border: Color,
+    /// The theme's own border width. A panel that does not call
+    /// [`Panel::border`] draws this, so a theme whose language is borders
+    /// rather than shadows gets them without every call site asking.
+    border_width: f32,
     shadow_color: Color,
     corner_radius: f32,
     padding: f32,
@@ -89,6 +93,7 @@ impl PanelThemeColors {
             surface: panel.background.unwrap_or(colors.surface),
             primary: colors.primary,
             border: panel.border_color.unwrap_or(colors.border),
+            border_width: panel.border_width,
             shadow_color: panel
                 .shadow_color
                 .unwrap_or(Color::srgba(0.0, 0.0, 0.0, 0.15)),
@@ -226,7 +231,7 @@ impl Panel {
         });
 
         let pad = self.padding.unwrap_or(tc.padding) * density;
-        let border_w = self.border_width.unwrap_or(0.0);
+        let border_w = self.border_width.unwrap_or(tc.border_width);
         let border_c = self.border_color.unwrap_or(tc.border);
         let shadow_s = self.shadow_softness.unwrap_or(tc.shadow_softness);
         let shadow_c = self.shadow_color.unwrap_or(tc.shadow_color);
