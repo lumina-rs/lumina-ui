@@ -477,7 +477,6 @@ impl AquaTheme {
                     disabled: None,
                     focused: None,
                 },
-                show_tooltip: true,
             },
             label: LabelTheme {
                 color: Some(palette::TEXT_PRIMARY),
@@ -520,8 +519,6 @@ impl AquaTheme {
                 ..Default::default()
             },
             select: SelectTheme {
-                menu_background: Some(palette::SURFACE_ELEVATED),
-                menu_border_color: Some(palette::BORDER),
                 ..Default::default()
             },
             scroll_view: ScrollViewTheme {

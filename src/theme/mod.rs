@@ -1195,10 +1195,6 @@ pub struct FocusRingTheme {
     pub offset: f32,
     /// Color of the focus indicator.
     pub color: Color,
-    /// Additional corner radius added to the element's radius.
-    /// The focus ring's corner radius = element radius + this offset.
-    /// Only used for `Ring`.
-    pub corner_radius_offset: f32,
     /// Color for destructive/danger elements (e.g., delete buttons).
     pub danger_color: Color,
     /// Whether focus indicator should only show on keyboard navigation.
@@ -1213,7 +1209,6 @@ impl Default for FocusRingTheme {
             width: 3.0,
             offset: 1.0,
             color: Color::hex(0x007AFF).with_alpha(0.5),
-            corner_radius_offset: 2.0,
             danger_color: Color::hex(0xFF3B30).with_alpha(0.4),
             keyboard_only: true,
         }
@@ -2415,8 +2410,6 @@ pub struct SliderTheme {
     pub track_fill: Option<Color>,
     /// Thumb visuals for each interaction state.
     pub thumb: InteractionStates<ThumbVisuals>,
-    /// Show value tooltip while dragging.
-    pub show_tooltip: bool,
 }
 
 impl Default for SliderTheme {
@@ -2427,7 +2420,6 @@ impl Default for SliderTheme {
             track_background: None,
             track_fill: None, // Uses theme.colors.primary
             thumb: InteractionStates::uniform(ThumbVisuals::solid(16.0, Color::WHITE)),
-            show_tooltip: true,
         }
     }
 }
@@ -2784,35 +2776,14 @@ impl Default for MenuBarTheme {
 /// [`TextInputTheme`] and menu items inherit from [`ListTheme`].
 #[derive(Debug, Clone)]
 pub struct SelectTheme {
-    /// Corner radius of the dropdown menu container.
-    pub menu_corner_radius: f32,
-    /// Border width of the dropdown menu container.
-    pub menu_border_width: f32,
-    /// Vertical padding inside the dropdown menu.
-    pub menu_padding: f32,
     /// Minimum width of the dropdown menu.
     pub menu_min_width: f32,
-    /// Shadow softness for the dropdown menu.
-    pub menu_shadow: f32,
-    /// Shadow color for the dropdown menu.
-    pub menu_shadow_color: Color,
-    /// Menu background color (falls back to `ThemeColors::surface`).
-    pub menu_background: Option<Color>,
-    /// Menu border color (falls back to `ThemeColors::border`).
-    pub menu_border_color: Option<Color>,
 }
 
 impl Default for SelectTheme {
     fn default() -> Self {
         Self {
-            menu_corner_radius: 8.0,
-            menu_border_width: 0.5,
-            menu_padding: 4.0,
             menu_min_width: 180.0,
-            menu_shadow: 12.0,
-            menu_shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.2),
-            menu_background: None,
-            menu_border_color: None,
         }
     }
 }
@@ -3494,8 +3465,6 @@ pub struct IconButtonMetrics {
     pub visual_size: f32,
     /// Corner radius (half of `visual_size` for circular).
     pub corner_radius: f32,
-    /// Glyph/icon font size.
-    pub glyph_size: f32,
     /// Hover background opacity (applied to theme text color).
     pub hover_opacity: f32,
 }
@@ -3505,7 +3474,6 @@ impl Default for IconButtonMetrics {
         Self {
             visual_size: 24.0,
             corner_radius: 12.0,
-            glyph_size: 11.0,
             hover_opacity: 0.08,
         }
     }
@@ -3743,12 +3711,6 @@ impl MenuBarTheme {
 impl SelectTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.menu_min_width);
-        assert_non_negative!(
-            self.menu_corner_radius,
-            self.menu_border_width,
-            self.menu_padding,
-            self.menu_shadow,
-        );
     }
 }
 
@@ -3935,7 +3897,7 @@ impl BreadcrumbTheme {
 impl IconButtonMetrics {
     #[allow(dead_code)] // accessed piecemeal, no centralized from_theme yet
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.visual_size, self.glyph_size);
+        assert_positive!(self.visual_size);
         assert_non_negative!(self.corner_radius);
         assert_unit!(self.hover_opacity);
     }
@@ -3959,7 +3921,7 @@ impl FocusRingTheme {
     #[allow(dead_code)] // validated by widgets that snapshot focus_ring in from_theme
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.width);
-        assert_non_negative!(self.offset, self.corner_radius_offset);
+        assert_non_negative!(self.offset);
     }
 }
 
@@ -4495,7 +4457,6 @@ impl DefaultTheme {
                     }),
                     focused: None,
                 },
-                show_tooltip: true,
             },
             label: LabelTheme {
                 color: Some(text),
@@ -4539,8 +4500,6 @@ impl DefaultTheme {
                 ..Default::default()
             },
             select: SelectTheme {
-                menu_background: Some(Color::WHITE),
-                menu_border_color: Some(border),
                 ..Default::default()
             },
             scroll_view: ScrollViewTheme {

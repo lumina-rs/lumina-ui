@@ -191,7 +191,6 @@ impl EmberTheme {
                 danger_color: palette::ERROR.with_alpha(0.50),
                 width: 2.5,
                 offset: 2.0,
-                corner_radius_offset: 2.0,
                 keyboard_only: true,
             },
 
@@ -311,7 +310,6 @@ impl EmberTheme {
                     }),
                     focused: None,
                 },
-                show_tooltip: true,
             },
 
             label: LabelTheme {
@@ -409,14 +407,7 @@ impl EmberTheme {
 
             // ─── Select ─────────────────────────────────────────────
             select: SelectTheme {
-                menu_corner_radius: 10.0,
-                menu_border_width: 1.0,
-                menu_padding: 4.0,
                 menu_min_width: 200.0,
-                menu_shadow: 10.0,
-                menu_shadow_color: Color::srgba(0.05, 0.02, 0.0, 0.40),
-                menu_background: Some(palette::SURFACE_ELEVATED),
-                menu_border_color: Some(palette::BORDER),
             },
 
             // ─── Scroll View ────────────────────────────────────────
@@ -558,7 +549,6 @@ impl EmberTheme {
             icon_button: IconButtonMetrics {
                 visual_size: 24.0,
                 corner_radius: 12.0,
-                glyph_size: 11.0,
                 hover_opacity: 0.10,
             },
 

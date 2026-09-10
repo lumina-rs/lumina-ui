@@ -225,7 +225,6 @@ impl FrostedTheme {
                     }),
                     focused: None, // Same as idle
                 },
-                show_tooltip: true,
             },
             label: LabelTheme {
                 color: Some(palette::TEXT_PRIMARY),
@@ -267,8 +266,6 @@ impl FrostedTheme {
                 ..Default::default()
             },
             select: SelectTheme {
-                menu_background: Some(palette::SURFACE),
-                menu_border_color: Some(palette::BORDER),
                 ..Default::default()
             },
             scroll_view: ScrollViewTheme {

@@ -255,7 +255,6 @@ impl GlassTheme {
                     }),
                     focused: None,
                 },
-                show_tooltip: true,
             },
             label: LabelTheme {
                 color: Some(palette::TEXT_PRIMARY),
@@ -332,13 +331,6 @@ impl GlassTheme {
             // Select dropdowns reuse MenuThemeColors so they get the menu blur for free,
             // but Select also exposes its own background; mirror it for consistency.
             select: SelectTheme {
-                menu_corner_radius: radii.lg,
-                menu_border_width: 1.0,
-                menu_padding: 6.0,
-                menu_shadow: 28.0,
-                menu_shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.50),
-                menu_background: Some(palette::SURFACE_ELEVATED),
-                menu_border_color: Some(palette::BORDER),
                 ..Default::default()
             },
             scroll_view: ScrollViewTheme {

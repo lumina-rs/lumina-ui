@@ -227,7 +227,6 @@ impl ObsidianTheme {
                     }),
                     focused: None,
                 },
-                show_tooltip: true,
             },
             label: LabelTheme {
                 color: Some(palette::TEXT_PRIMARY),
@@ -271,9 +270,6 @@ impl ObsidianTheme {
                 ..Default::default()
             },
             select: SelectTheme {
-                menu_shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.35),
-                menu_background: Some(palette::SURFACE),
-                menu_border_color: Some(palette::BORDER),
                 ..Default::default()
             },
             scroll_view: ScrollViewTheme {

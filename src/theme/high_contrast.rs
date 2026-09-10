@@ -173,7 +173,6 @@ impl HighContrastTheme {
                 width: 3.0,  // Bold focus ring
                 offset: 2.0, // Wider offset for visibility
                 color: palette::FOCUS_RING,
-                corner_radius_offset: 2.0,
                 danger_color: palette::ERROR,
                 keyboard_only: false, // Always show focus — critical for accessibility
             },
@@ -260,7 +259,6 @@ impl HighContrastTheme {
                     }),
                     focused: None,
                 },
-                show_tooltip: true,
             },
             label: LabelTheme {
                 color: Some(palette::TEXT_PRIMARY),
@@ -309,11 +307,6 @@ impl HighContrastTheme {
                 ..Default::default()
             },
             select: SelectTheme {
-                menu_border_width: 2.0,
-                menu_shadow: 0.0,
-                menu_shadow_color: Color::TRANSPARENT,
-                menu_background: Some(Color::WHITE),
-                menu_border_color: Some(palette::BORDER),
                 ..Default::default()
             },
             scroll_view: ScrollViewTheme {

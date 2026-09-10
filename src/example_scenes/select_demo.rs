@@ -14,10 +14,13 @@ use crate::widgets::{ButtonVariant, button, select, slider};
 // Theme wrapper
 // =============================================================================
 
-/// Theme wrapper that overrides select/list fields from signal values.
+/// Theme wrapper that overrides menu/list fields from signal values.
+///
+/// The dropdown's own appearance lives on [`MenuTheme`], because that is what
+/// `select` passes to the `Menu` it opens.
 pub struct DemoTheme {
     inner: Box<dyn Theme>,
-    select_override: SelectTheme,
+    menu_override: crate::theme::MenuTheme,
     list_override: ListTheme,
 }
 
@@ -30,14 +33,14 @@ impl DemoTheme {
         item_radius: f32,
         highlight_inset: f32,
     ) -> Self {
-        let base_select = inner.select().clone();
+        let base_menu = inner.menu().clone();
         let base_list = inner.list().clone();
 
         Self {
-            select_override: SelectTheme {
-                menu_corner_radius: menu_radius,
-                menu_border_width: menu_border,
-                ..base_select
+            menu_override: crate::theme::MenuTheme {
+                corner_radius: menu_radius,
+                border_width: menu_border,
+                ..base_menu
             },
             list_override: ListTheme {
                 item_radius,
@@ -90,13 +93,13 @@ impl Theme for DemoTheme {
         &self.list_override
     }
     fn menu(&self) -> &crate::theme::MenuTheme {
-        self.inner.menu()
+        &self.menu_override
     }
     fn menu_bar(&self) -> &crate::theme::MenuBarTheme {
         self.inner.menu_bar()
     }
     fn select(&self) -> &SelectTheme {
-        &self.select_override
+        self.inner.select()
     }
     fn scroll_view(&self) -> &crate::theme::ScrollViewTheme {
         self.inner.scroll_view()

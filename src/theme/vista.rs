@@ -631,7 +631,6 @@ impl VistaTheme {
                     disabled: None,
                     focused: None,
                 },
-                show_tooltip: true,
             },
             label: LabelTheme {
                 color: Some(palette::TEXT_PRIMARY),
@@ -678,9 +677,6 @@ impl VistaTheme {
                 ..Default::default()
             },
             select: SelectTheme {
-                menu_corner_radius: 3.0,
-                menu_background: Some(Color::WHITE),
-                menu_border_color: Some(palette::FIELD_RIM),
                 ..Default::default()
             },
             // Aero's scrollbars were always on the screen, never fading in on

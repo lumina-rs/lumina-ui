@@ -191,7 +191,6 @@ impl SolsticeTheme {
                 danger_color: palette::ERROR.with_alpha(0.45),
                 width: 2.0,
                 offset: 1.0,
-                corner_radius_offset: 1.0,
                 keyboard_only: true,
                 ..Default::default()
             },
@@ -312,7 +311,6 @@ impl SolsticeTheme {
                     }),
                     focused: None,
                 },
-                show_tooltip: true,
             },
 
             label: LabelTheme {
@@ -410,14 +408,7 @@ impl SolsticeTheme {
 
             // ─── Select ─────────────────────────────────────────────
             select: SelectTheme {
-                menu_corner_radius: 2.0,
-                menu_border_width: 1.0,
-                menu_padding: 4.0,
                 menu_min_width: 200.0,
-                menu_shadow: 6.0,
-                menu_shadow_color: Color::srgba(0.0, 0.0, 0.08, 0.55),
-                menu_background: Some(palette::SURFACE_ELEVATED),
-                menu_border_color: Some(palette::BORDER),
             },
 
             // ─── Scroll View ────────────────────────────────────────
@@ -566,7 +557,6 @@ impl SolsticeTheme {
             icon_button: IconButtonMetrics {
                 visual_size: 22.0,
                 corner_radius: 2.0,
-                glyph_size: 11.0,
                 hover_opacity: 0.08,
             },
 

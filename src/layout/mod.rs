@@ -727,7 +727,13 @@ impl Label {
     /// Secondary description: the [`TextTier::Caption`] tier in the theme's
     /// secondary text color.
     pub fn caption(self) -> Self {
-        let color = ThemeContext::current_theme().colors().text_secondary;
+        let theme = ThemeContext::current_theme();
+        // A theme may give labels their own muted tone; most reuse the global
+        // token, which is why the fallback exists rather than a bare unwrap.
+        let color = theme
+            .label()
+            .secondary_color
+            .unwrap_or(theme.colors().text_secondary);
         self.tier(TextTier::Caption).color(color)
     }
 
@@ -969,6 +975,7 @@ impl Viewport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::{DefaultTheme, FrostedTheme, ObsidianTheme};
 
     #[test]
     fn vstack_creates_view() {
@@ -1395,14 +1402,36 @@ mod tests {
     }
 
     #[test]
-    fn caption_uses_secondary_text_color() {
+    fn caption_uses_the_label_themes_secondary_color() {
         let theme = ThemeContext::current_theme();
-        let colors = theme.colors();
+        let expected = theme
+            .label()
+            .secondary_color
+            .unwrap_or(theme.colors().text_secondary);
+        assert_eq!(text_of(&label("c").caption().build()).color, Some(expected));
         assert_eq!(
-            text_of(&label("c").caption().build()).color,
-            Some(colors.text_secondary)
+            text_of(&label("b").body().build()).color,
+            Some(theme.colors().text)
         );
-        assert_eq!(text_of(&label("b").body().build()).color, Some(colors.text));
+    }
+
+    #[test]
+    fn a_label_theme_secondary_color_overrides_the_global_token() {
+        // The field is load-bearing: a theme that mutes labels differently
+        // from the rest of its secondary text gets that, and this fails if
+        // `caption()` goes back to reading the global token directly.
+        let mut theme = DefaultTheme::new();
+        let distinct = lumina::Color::hex(0xAB12CD);
+        assert_ne!(distinct, theme.colors.text_secondary);
+        theme.label.secondary_color = Some(distinct);
+
+        ThemeContext::set_current(ThemeContext::new(theme, ObsidianTheme::new()));
+        let captioned = text_of(&label("c").caption().build()).color;
+        // The ambient theme is thread-local and a thread runs several tests,
+        // so put back what an unset context resolves to.
+        ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()));
+
+        assert_eq!(captioned, Some(distinct));
     }
 
     #[test]
