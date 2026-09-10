@@ -1,6 +1,6 @@
 # Lumina-UI Material Presets
 
-**Status:** Design Document
+**Status:** Design Document. Field names follow lumina's `BackdropConfig` as of 2026-09-10 (`docs/reference/BACKDROP.md` there): `tint` is a colour laid over the finished blur, `effect_strength` is the processing scalar, `capture_scale` replaces `downsample_factor`; the `config.tint = …` lines below are overlays.
 **Purpose:** Showcase the full range of visual effects possible with Lumina's orthogonal material system
 
 This document defines preset materials that ship with lumina-ui. Each preset demonstrates combinations that traditional UI frameworks cannot achieve without multiple nested layers, custom shaders, or complex workarounds.

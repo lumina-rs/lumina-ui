@@ -396,9 +396,10 @@ fn tab_gloss() -> Gloss {
 
 /// The Aero glass pane.
 ///
-/// `glass_fill_color` is the pane's own milky body; `tint` only modulates what
-/// comes through the blur behind it — a cool fill under a neutral tint, not
-/// the reverse. Vista's glass refracted nothing, so no displacement shape is
+/// `glass_fill_color` is the pane's own milky body, and the vibrancy and
+/// brightness under it run at 85% so the scene behind reads a little more
+/// like itself than the processed blur would. Vista's glass refracted
+/// nothing, so no displacement shape is
 /// set: it was a straight blur. The grain is Aero's own, and it doubles as
 /// dithering that keeps a 26px blur from banding across a gradient desktop.
 fn aero_glass_material(fill: Color) -> Material {
@@ -408,7 +409,7 @@ fn aero_glass_material(fill: Color) -> Material {
             vibrancy: 1.20,
             brightness: 0.04,
             glass_fill_color: fill,
-            tint: Color::WHITE.with_alpha(0.85),
+            effect_strength: 0.85,
             noise_intensity: 0.035,
             blue_noise: true,
             ..Default::default()

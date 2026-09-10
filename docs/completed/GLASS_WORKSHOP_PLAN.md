@@ -203,14 +203,14 @@ Every knob the inspector must expose, grouped by where it lives in Lumina's type
 
 | Field | Range | Notes |
 | --- | --- | --- |
-| `blur_radius` | 0..50 | Blur amount; interpretation depends on `algorithm`. |
-| `downsample_factor` | 0.125..1.0 | Blur resolution scaling. Perf vs. quality. |
+| `blur_radius` | 0..50 | Gaussian-equivalent σ in logical px; every algorithm lands on it. |
+| `capture_scale` | 0.125..1.0 | Slot texels per logical pixel for the region's capture. Perf vs. quality. |
 | `algorithm` | Gaussian \| Kawase \| DualFilter | Blur algorithm. |
 | `vibrancy` | 0..2 | Selective saturation; `1.0` = neutral. |
 | `brightness` | -1..1 | Multiplicative (`color *= 1 + brightness`). |
-| `tint` | Color | Effect-intensity tint applied *during* composite. |
+| `effect_strength` | 0..1 | How much of the vibrancy/brightness/noise processing reaches the output. |
 | `glass_fill_color` | Color | Semi-opaque base blended *before* processing. |
-| `glass_tint_color` | Color | User-facing tint overlaid *after* all processing. This is distinct from `tint` — Apple's `.tint(.blue)` maps here. |
+| `tint` | Color | Colour overlaid *after* all processing; alpha is its opacity — Apple's `.tint(.blue)` maps here. |
 | `noise_intensity` | 0..0.15 | Anti-banding dither. |
 | `noise_stable` | bool | Temporally stable (non-flickering) noise. |
 | `blue_noise` | bool | Blue-noise vs. white-noise distribution. |
@@ -331,7 +331,7 @@ split_view(
 Tabbed by category for compactness, always scrollable. Group labels match Lumina's own field groupings so a reader moves smoothly between the inspector UI and the engine source:
 
 - **Transform** — position (`number_input × 2`), size (`number_input × 2`), rotation (`slider` in degrees), shape (`select`).
-- **Composite** (nested `BackdropConfig`, color + blur subset) — `blur_radius`, `algorithm`, `downsample_factor`, `vibrancy`, `brightness`, `tint`, `glass_fill_color`, `glass_tint_color`. Two distinct color swatches for tint vs. glass_tint with tooltips explaining the pipeline stage each one acts on.
+- **Composite** (nested `BackdropConfig`, color + blur subset) — `blur_radius`, `algorithm`, `capture_scale`, `vibrancy`, `brightness`, `effect_strength`, `glass_fill_color`, `tint`. Two color swatches, fill (under the processing) and tint (over the finished blur), with tooltips naming the pipeline stage each one acts on.
 - **Displacement** (nested `BackdropConfig`, refraction subset) — `displacement_shape` (`select`), `displacement_strength`, `displacement_edge_strength`, `displacement_ior`, `corner_smoothing` (the backdrop SDF one). Labels and enabled-state follow the shape-dependent table above.
 - **Lighting** (top-level `Material`) — `specular_intensity`, `specular_power`, `fresnel`, `light_position` (`xy_pad` widget ideal; fall back to two sliders), `lighting_mode` (`select`), `dynamic_lighting_strength`, `inset_intensity`, `inset_spread`.
 - **Surface Effect** (top-level `Material`) — `surface_effect` (`select`), `surface_effect_intensity`, `surface_effect_chromatic`, `surface_effect_speed`. Collapsed by default when `surface_effect == Static`.

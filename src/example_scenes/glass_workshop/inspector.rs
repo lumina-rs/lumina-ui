@@ -391,8 +391,9 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
     let mat = &lens.material;
 
     // Each field's `step` sized to cover its range in ~20–50 stepper clicks.
-    // A default step of 1.0 clamps normalized fields (downsample, vibrancy,
-    // brightness) to an endpoint on a single button press.
+    // A default step of 1.0 clamps normalized fields (capture scale,
+    // vibrancy, brightness, effect strength) to an endpoint on a single
+    // button press.
     let blur = backdrop_f32_field(
         "Blur radius",
         &cfg,
@@ -404,16 +405,16 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         |c| c.blur_radius,
         |c, v| c.blur_radius = v,
     );
-    let downsample = backdrop_f32_field(
-        "Downsample",
+    let capture_scale = backdrop_f32_field(
+        "Capture scale",
         &cfg,
         mat,
         0.125,
         1.0,
-        0.05,
+        0.125,
         3,
-        |c| c.downsample_factor,
-        |c, v| c.downsample_factor = v,
+        |c| c.capture_scale,
+        |c, v| c.capture_scale = v,
     );
     let algorithm_row = vstack([
         caption("Blur algorithm"),
@@ -444,13 +445,16 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         |c, v| c.brightness = v,
     );
 
-    let tint = backdrop_color_field(
-        "Tint (effect-intensity)",
-        "Applied during compositing. Drives blur-vibrancy strength.",
-        "composite-tint-swatch",
+    let effect_strength = backdrop_f32_field(
+        "Effect strength",
+        &cfg,
         mat,
-        &state.inspector_tint,
-        |c, v| c.tint = v,
+        0.0,
+        1.0,
+        0.05,
+        2,
+        |c| c.effect_strength,
+        |c, v| c.effect_strength = v,
     );
     let glass_fill = backdrop_color_field(
         "Glass fill",
@@ -460,25 +464,25 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         &state.inspector_glass_fill,
         |c, v| c.glass_fill_color = v,
     );
-    let glass_tint = backdrop_color_field(
-        "Glass tint (overlay)",
-        "User-facing tint overlaid after all processing — like Apple's .tint(.blue).",
-        "composite-glass-tint-swatch",
+    let tint = backdrop_color_field(
+        "Tint (overlay)",
+        "Colour laid over the finished blur — like Apple's .tint(.blue). Its alpha is the overlay's opacity.",
+        "composite-tint-swatch",
         mat,
-        &state.inspector_glass_tint,
-        |c, v| c.glass_tint_color = v,
+        &state.inspector_tint,
+        |c, v| c.tint = v,
     );
 
     vstack([
         section("Composite").build(),
         blur,
-        downsample,
+        capture_scale,
         algorithm_row,
         vibrancy,
         brightness,
-        tint,
+        effect_strength,
         glass_fill,
-        glass_tint,
+        tint,
         noise_group(lens, state),
         adaptive_vibrancy_group(lens, state),
         advanced_group(lens, state),
@@ -1541,8 +1545,8 @@ fn backdrop_f32_field(
 /// caption on one row, helper text below. The swatch opens the full color
 /// picker in a popover, so the three color fields cost one row each
 /// instead of a stacked tower of pickers. The helper text explains the
-/// pipeline stage — tint vs glass_tint vs glass_fill are close in name
-/// but operate at distinct points in the composite.
+/// pipeline stage — glass fill sits under the processing, tint lies over
+/// the finished blur.
 ///
 /// `swatch` is a persistent [`ColorSwatchState`] on `WorkshopState` — it
 /// owns the popover's open signal and the picker's `Signal<Hsv>`, both of
@@ -1624,7 +1628,6 @@ fn reseed_color_pickers_if_changed(state: &WorkshopState, element: &Element) {
         let quad = read_quad(&lens.material);
         state.inspector_tint.seed(cfg.tint);
         state.inspector_glass_fill.seed(cfg.glass_fill_color);
-        state.inspector_glass_tint.seed(cfg.glass_tint_color);
         state
             .inspector_border_color
             .seed(color_from_array(quad.border_color));
@@ -1637,7 +1640,6 @@ fn reseed_color_pickers_if_changed(state: &WorkshopState, element: &Element) {
         for swatch in [
             &state.inspector_tint,
             &state.inspector_glass_fill,
-            &state.inspector_glass_tint,
             &state.inspector_border_color,
             &state.inspector_shadow_color,
             &state.inspector_fallback_color,

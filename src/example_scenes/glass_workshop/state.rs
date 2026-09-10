@@ -431,8 +431,6 @@ pub struct WorkshopState {
     pub inspector_tint: ColorSwatchState,
     /// Swatch state for the glass-fill color. See [`Self::inspector_tint`].
     pub inspector_glass_fill: ColorSwatchState,
-    /// Swatch state for the glass-tint overlay color.
-    pub inspector_glass_tint: ColorSwatchState,
     /// Swatch state for the Shape Styling border color.
     pub inspector_border_color: ColorSwatchState,
     /// Swatch state for the Shape Styling shadow color.
@@ -543,7 +541,6 @@ impl WorkshopState {
             // sets real values on first selection.
             inspector_tint: ColorSwatchState::new(Color::BLACK),
             inspector_glass_fill: ColorSwatchState::new(Color::BLACK),
-            inspector_glass_tint: ColorSwatchState::new(Color::BLACK),
             inspector_border_color: ColorSwatchState::new(Color::BLACK),
             inspector_shadow_color: ColorSwatchState::new(Color::BLACK),
             inspector_fallback_color: ColorSwatchState::new(Color::BLACK),
