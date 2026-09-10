@@ -505,7 +505,7 @@ impl ScrollViewBuilder {
         // Uses Overflow::Scroll so Taffy tracks content_size (enabling
         // auto-measured scroll bounds via content_size_by_key) and the
         // compositor clips children + applies the scroll offset. RTT caching
-        // of the viewport is opt-in via `.cache_content(true)`.
+        // of the viewport is on by default; `.cache_content(false)` opts out.
         let cache_content = self.cache_content;
         let outer_style = match axis {
             ScrollAxis::Vertical => {
