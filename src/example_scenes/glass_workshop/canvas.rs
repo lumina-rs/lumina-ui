@@ -253,7 +253,7 @@ fn canvas_chrome(state: &WorkshopState) -> View {
         )
         .child(pair("Backdrop", backdrop_select))
         .child(pair("Zoom", zoom_select));
-    #[cfg(all(feature = "desktop", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "file-dialogs", not(target_arch = "wasm32")))]
     let row = row.child(image_button(state));
     row
 }
@@ -263,7 +263,7 @@ fn canvas_chrome(state: &WorkshopState) -> View {
 /// opens, and a cancelled dialog leaves nothing to rebuild it back. The
 /// dialog blocks the main thread; the window does not paint while it is
 /// open, and nothing in the workshop depends on continuous frames.
-#[cfg(all(feature = "desktop", not(target_arch = "wasm32")))]
+#[cfg(all(feature = "file-dialogs", not(target_arch = "wasm32")))]
 fn image_button(state: &WorkshopState) -> View {
     use lumina::{FileDialog, FileDialogConfig, FileFilter};
 

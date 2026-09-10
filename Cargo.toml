@@ -72,7 +72,7 @@ default = [
   "example-scenes",
   "clipboard",
   "default-fonts",
-  "lumina/desktop",
+  "file-dialogs",
 ]
 
 # Resolution-independent MTSDF text — enables label(...).scalable() to
@@ -111,6 +111,11 @@ a11y = ["lumina/a11y"]
 # bundle. Without it the edit chords decline, same as on the web.
 clipboard = ["lumina/clipboard"]
 
+# Native file dialogs for scenes that open or save files (the workshop's
+# backdrop image). Forwards lumina's desktop bundle, which is where its
+# dialogs live: the engine has no finer switch for them.
+file-dialogs = ["lumina/desktop"]
+
 # Bundled Inter fonts — a guaranteed default face on every platform
 default-fonts = ["lumina/default-fonts"]
 
@@ -138,7 +143,7 @@ desktop = [
   "app-runner",
   "clipboard",
   "default-fonts",
-  "lumina/desktop",
+  "file-dialogs",
 ]
 
 # Embedded: the engine's embedded footprint (DRM/KMS + text) — no overlays,
