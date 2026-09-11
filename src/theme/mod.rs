@@ -1044,8 +1044,6 @@ impl Default for ThemeSpacing {
 /// Every variant but [`Space::Px`] resolves through the active theme's
 /// [`ThemeSpacing`] when the view is built, so a layout written in steps
 /// re-scales with the theme instead of pinning itself to one theme's pixels.
-/// `f32` converts into [`Space::Px`], so a measured value still compiles
-/// anywhere a step is accepted.
 ///
 /// There is deliberately no `From<f32>`: a measured value is spelled
 /// `Space::Px(3.0)`, so it is longer than the step it declines to use and it
