@@ -92,6 +92,47 @@ const MENU_BAR_VERTICAL_HEIGHT: u32 = 200;
 // Button Tests
 // =============================================================================
 
+/// A photograph the engine decodes, sized and cropped to a rounded tile —
+/// the gallery-card case `image_bytes` exists for.
+#[test]
+fn image_bytes_card() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
+
+    let view = scenes::image_bytes_card();
+    let result = harness
+        .render_and_compare("image_bytes_card", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'image_bytes_card': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+/// The same source letterboxed rather than cropped.
+#[test]
+fn image_bytes_contain() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))
+        .expect("Failed to create test harness");
+
+    let view = scenes::image_bytes_contain();
+    let result = harness
+        .render_and_compare("image_bytes_contain", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'image_bytes_contain': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
 #[test]
 fn button_primary() {
     let mut harness = pollster::block_on(WidgetTestHarness::new(WIDGET_WIDTH, WIDGET_HEIGHT))

@@ -12,7 +12,7 @@ use lumina_ui::widgets::{
     SelectionState, SortDirection, TableColumn, TextFieldState, ToastVariant, ToolbarItem,
     TreeNode, VirtualListState, alert_dialog, badge, breadcrumb, button, checkbox, chip,
     color_picker_static, confirm_dialog, disclosure_group_static, draggable, drop_zone, icon,
-    input_dialog, list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
+    image_bytes, input_dialog, list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
     menu_separator, select_static, shortcut_label, shortcut_overlay, split_view, status_bar, table,
     tabs_static, text_area, text_input, toast, toggle, toolbar, tree_view, virtual_list,
 };
@@ -2989,6 +2989,78 @@ fn navigation_scene() -> View {
 /// Centers a view in a frame with some padding.
 ///
 /// This provides consistent positioning for single-widget tests.
+/// An uncompressed 24-bit BMP with a deterministic pattern: a diagonal
+/// gradient crossed by darker bands, so a downscale and a corner radius both
+/// have something to show.
+///
+/// Hand-built rather than encoded, which keeps a fixture for one scene from
+/// costing the test suite an image-encoding dependency.
+fn gradient_bmp(width: u32, height: u32) -> Vec<u8> {
+    // Each row is padded to a 4-byte boundary, bottom-up, and BGR-ordered.
+    let row_stride = (width as usize * 3).div_ceil(4) * 4;
+    let pixel_bytes = row_stride * height as usize;
+    let header_bytes = 14 + 40;
+
+    let mut bmp = Vec::with_capacity(header_bytes + pixel_bytes);
+    bmp.extend_from_slice(b"BM");
+    bmp.extend_from_slice(&((header_bytes + pixel_bytes) as u32).to_le_bytes());
+    bmp.extend_from_slice(&0u32.to_le_bytes()); // reserved
+    bmp.extend_from_slice(&(header_bytes as u32).to_le_bytes()); // pixel offset
+    bmp.extend_from_slice(&40u32.to_le_bytes()); // DIB header size
+    bmp.extend_from_slice(&(width as i32).to_le_bytes());
+    bmp.extend_from_slice(&(height as i32).to_le_bytes());
+    bmp.extend_from_slice(&1u16.to_le_bytes()); // planes
+    bmp.extend_from_slice(&24u16.to_le_bytes()); // bits per pixel
+    bmp.extend_from_slice(&0u32.to_le_bytes()); // BI_RGB, no compression
+    bmp.extend_from_slice(&(pixel_bytes as u32).to_le_bytes());
+    bmp.extend_from_slice(&[0u8; 16]); // resolution, palette counts
+
+    for row in 0..height {
+        let y = height - 1 - row; // bottom-up
+        let mut written = 0;
+        for x in 0..width {
+            let u = x as f32 / width as f32;
+            let v = y as f32 / height as f32;
+            let banded = (x / 8 + y / 8).is_multiple_of(5);
+            let shade = if banded { 0.45 } else { 1.0 };
+            let r = (40.0 + 200.0 * u) * shade;
+            let g = (60.0 + 150.0 * v) * shade;
+            let b = (200.0 - 120.0 * (u + v) * 0.5) * shade;
+            bmp.extend_from_slice(&[b as u8, g as u8, r as u8]);
+            written += 3;
+        }
+        bmp.resize(bmp.len() + (row_stride - written), 0);
+    }
+    bmp
+}
+
+/// A gallery card: a photograph decoded by the engine, cropped to fill a
+/// rounded tile far smaller than itself and of a different aspect.
+pub fn image_bytes_card() -> View {
+    center_in_frame(
+        image_bytes(gradient_bmp(320, 160))
+            .alt("A gradient test pattern")
+            .fit(lumina::ImageFit::Cover)
+            .width(160.0)
+            .height(120.0)
+            .corner_radius(12.0)
+            .build(),
+    )
+}
+
+/// The same wide source letterboxed instead of cropped, which is the other
+/// half of what `fit` decides.
+pub fn image_bytes_contain() -> View {
+    center_in_frame(
+        image_bytes(gradient_bmp(320, 160))
+            .alt("A gradient test pattern, letterboxed")
+            .fit(lumina::ImageFit::Contain)
+            .width(160.0)
+            .height(120.0)
+            .build(),
+    )
+}
+
 fn center_in_frame(view: View) -> View {
     vstack([view]).center().padding(Space::Xxl).build()
 }

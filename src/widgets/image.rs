@@ -1,21 +1,30 @@
-//! Image widget for displaying textures with fit modes and accessibility.
+//! Image widget for displaying pictures with fit modes and accessibility.
 //!
-//! Wraps a texture in a [`View`] with proper sizing, aspect ratio handling,
-//! and accessibility attributes.
+//! Wraps an image in a [`View`] with proper sizing, aspect ratio handling,
+//! and accessibility attributes. Two sources: [`image_bytes()`] for an
+//! encoded file, which the engine decodes and sizes to the box it lands in,
+//! and [`image()`] for a texture you minted yourself.
+//!
+//! Reach for `image_bytes` unless you already hold a [`TextureId`] — it needs
+//! no renderer, so it composes anywhere a view is built, and a photograph
+//! costs the memory of the box it is drawn in rather than of the file.
 //!
 //! # Example
 //!
 //! ```ignore
-//! use lumina_ui::widgets::image;
+//! use lumina_ui::widgets::{image, image_bytes};
 //! use lumina::ImageFit;
 //!
-//! // Simple image display
-//! let photo = image(photo_texture)
-//!     .alt("Mountain landscape")
-//!     .fit(ImageFit::Contain)
+//! // A gallery card from a file on disk
+//! let card = image_bytes(std::fs::read("sunset.jpg")?)
+//!     .alt("Sunset over the bay")
+//!     .fit(ImageFit::Cover)
+//!     .width(160.0)
+//!     .height(120.0)
+//!     .corner_radius(8.0)
 //!     .build();
 //!
-//! // Avatar with cover fit
+//! // An avatar from a texture the app already holds
 //! let avatar = image(user_avatar)
 //!     .alt("User profile picture")
 //!     .fit(ImageFit::Cover)
@@ -25,7 +34,9 @@
 //!     .build();
 //! ```
 
-use lumina::{Color, ImageFit, Style, TextureError, TextureId, View};
+use std::sync::Arc;
+
+use lumina::{Color, ImageFit, Style, TextureId, View};
 
 // Theme integration reserved for future tint/opacity theme defaults.
 
@@ -33,12 +44,21 @@ use lumina::{Color, ImageFit, Style, TextureError, TextureId, View};
 // Image Widget Builder
 // =============================================================================
 
+/// Where an image widget's pixels come from.
+enum Source {
+    /// A texture the caller minted, which the widget blends itself.
+    Texture(TextureId),
+    /// Encoded bytes the engine decodes, sizes, and owns.
+    Bytes(Arc<[u8]>),
+}
+
 /// Builder for image widgets.
 ///
-/// Created via [`image()`]. Configure with `.fit()`, `.alt()`, `.width()`,
+/// Created via [`image()`] for a texture you minted or [`image_bytes()`] for
+/// an encoded file. Configure with `.fit()`, `.alt()`, `.width()`,
 /// `.height()`, then call `.build()` to produce a [`View`].
 pub struct Image {
-    texture: TextureId,
+    source: Source,
     fit: ImageFit,
     alt: Option<String>,
     width: Option<f32>,
@@ -62,53 +82,51 @@ pub struct Image {
 ///     .build();
 /// ```
 pub fn image(texture: TextureId) -> Image {
-    Image {
-        texture,
-        fit: ImageFit::Cover,
-        alt: None,
-        width: None,
-        height: None,
-        corner_radius: 0.0,
-        tint: None,
-    }
+    Image::with_source(Source::Texture(texture))
+}
+
+/// Creates an image widget builder from encoded image bytes.
+///
+/// PNG, JPEG, WebP, GIF, BMP, TIFF and more: the engine decodes the bytes,
+/// owns the texture, and sizes the decode to the box the widget lands in, so
+/// a photograph in a thumbnail grid costs a thumbnail's memory. Rebuilding
+/// with the same bytes never decodes again, and EXIF orientation is applied,
+/// so a photo shot in portrait renders upright.
+///
+/// The bytes are held behind an [`Arc`], so cloning them into a rebuilt view
+/// is free. Decoding happens off the main thread where the host can be woken
+/// for the frame that shows the result; until then the widget renders as its
+/// background.
+///
+/// # Arguments
+///
+/// * `data` - Encoded image file contents
+///
+/// # Example
+///
+/// ```ignore
+/// let photo: Arc<[u8]> = std::fs::read("sunset.jpg")?.into();
+/// let card = image_bytes(photo)
+///     .alt("Sunset over the bay")
+///     .fit(ImageFit::Cover)
+///     .corner_radius(8.0)
+///     .build();
+/// ```
+pub fn image_bytes(data: impl Into<Arc<[u8]>>) -> Image {
+    Image::with_source(Source::Bytes(data.into()))
 }
 
 impl Image {
-    /// Creates an image widget from encoded image bytes (PNG, JPEG, BMP, etc.).
-    ///
-    /// Loads the image into the renderer's texture manager and returns an
-    /// `Image` builder configured with the resulting texture. Supports any
-    /// format the [`image`] crate can decode.
-    ///
-    /// # Arguments
-    ///
-    /// * `renderer` - The renderer to load the texture into
-    /// * `bytes` - Encoded image data
-    /// * `label` - Optional debug label for the texture
-    ///
-    /// # Errors
-    ///
-    /// Returns [`TextureError::Decode`] if the image data is invalid.
-    /// Returns [`TextureError::UnsupportedFormat`] if the compositor is not initialized.
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// let photo = Image::from_bytes(
-    ///     &mut renderer,
-    ///     include_bytes!("assets/photo.jpg"),
-    ///     Some("Photo"),
-    /// )?.alt("A mountain landscape").build();
-    /// ```
-    pub fn from_bytes(
-        renderer: &mut lumina::Renderer,
-        bytes: &[u8],
-        label: Option<&str>,
-    ) -> Result<Self, TextureError> {
-        let texture = renderer
-            .load_image(bytes, label)
-            .ok_or(TextureError::UnsupportedFormat)??;
-        Ok(image(texture))
+    fn with_source(source: Source) -> Self {
+        Self {
+            source,
+            fit: ImageFit::Cover,
+            alt: None,
+            width: None,
+            height: None,
+            corner_radius: 0.0,
+            tint: None,
+        }
     }
 
     /// Sets how the image maps to the view's layout box.
@@ -152,10 +170,14 @@ impl Image {
         self
     }
 
-    /// Sets a tint color to overlay on the image.
+    /// Sets a tint color to blend with the image.
     ///
-    /// The tint is blended with the image texture. Useful for
-    /// creating themed icon variants from a single source image.
+    /// Useful for creating themed icon variants from a single source image.
+    ///
+    /// Applies to [`image()`] only. A byte-backed image is blended by the
+    /// engine, which resolves it at full strength — reach for
+    /// [`Style::filter`](lumina::Style::filter) with a colour matrix to
+    /// recolour one of those.
     pub fn tint(mut self, color: Color) -> Self {
         self.tint = Some(color);
         self
@@ -164,7 +186,6 @@ impl Image {
     /// Builds the image into a [`View`].
     pub fn build(self) -> View {
         let mut style = Style::new()
-            .texture(self.texture, 1.0)
             .image_fit(self.fit)
             .corner_radius(self.corner_radius);
 
@@ -174,25 +195,25 @@ impl Image {
         if let Some(h) = self.height {
             style = style.height(h);
         }
-        if let Some(tint) = self.tint {
-            style = style.background(tint);
-            // Reduce texture mix to allow tint to show through
-            style.texture_mix = 0.85;
-        }
 
-        let mut view = View::new().style(style);
-
-        {
-            if let Some(ref alt) = self.alt {
-                view = view.role(lumina::Role::Image).label(alt);
-            } else {
-                // Decorative image — hide from accessibility tree
-                view = view.role(lumina::Role::Image);
+        if let Source::Texture(texture) = self.source {
+            style = style.texture(texture, 1.0);
+            if let Some(tint) = self.tint {
+                style = style.background(tint);
+                // Leaving room in the mix is what lets the tint show through.
+                style.texture_mix = 0.85;
             }
         }
 
-        let _ = &self.alt; // suppress unused warning when a11y is disabled
+        let mut view = View::new().style(style);
+        if let Source::Bytes(data) = self.source {
+            view = view.raster_image(data);
+        }
 
+        view = view.role(lumina::Role::Image);
+        if let Some(alt) = self.alt {
+            view = view.label(alt);
+        }
         view
     }
 }
@@ -206,6 +227,18 @@ impl From<Image> for View {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The smallest valid PNG: one opaque pixel.
+    const PIXEL_PNG: &[u8] = &[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, // signature
+        0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, // IHDR length + type
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, // 1x1
+        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, // RGBA8, CRC
+        0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, // IDAT length + type
+        0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, //
+        0x0D, 0x0A, 0x2D, 0xB4, // CRC
+        0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82, // IEND
+    ];
 
     #[test]
     fn image_default_fit() {
@@ -264,30 +297,66 @@ mod tests {
     }
 
     #[test]
-    fn from_bytes_returns_builder_with_defaults() {
-        // from_bytes returns an Image builder — verify via the public image() path
-        // since from_bytes requires a renderer (GPU), we test the builder it produces
-        // would have correct defaults by constructing one identically
-        let img = image(TextureId(42));
+    fn image_bytes_defaults_match_image() {
+        let img = image_bytes(PIXEL_PNG);
         assert_eq!(img.fit, ImageFit::Cover);
         assert!(img.alt.is_none());
         assert!(img.width.is_none());
         assert!(img.height.is_none());
         assert_eq!(img.corner_radius, 0.0);
-        assert!(img.tint.is_none());
+        assert!(matches!(img.source, Source::Bytes(_)));
     }
 
     #[test]
-    fn from_bytes_chaining_works() {
-        // Verify that the builder returned by from_bytes supports the full chain
-        // (simulated via image() since from_bytes returns the same type)
-        let view = image(TextureId(42))
-            .alt("Test photo")
+    fn image_bytes_takes_the_whole_builder() {
+        let img = image_bytes(PIXEL_PNG)
             .fit(ImageFit::Contain)
-            .width(300.0)
-            .height(200.0)
-            .corner_radius(4.0)
-            .build();
-        assert!(view.child_views().is_empty());
+            .alt("Sunset over the bay")
+            .width(240.0)
+            .height(180.0)
+            .corner_radius(8.0);
+
+        assert_eq!(img.fit, ImageFit::Contain);
+        assert_eq!(img.alt.as_deref(), Some("Sunset over the bay"));
+        assert_eq!(img.width, Some(240.0));
+        assert_eq!(img.height, Some(180.0));
+        assert_eq!(img.corner_radius, 8.0);
+    }
+
+    /// The point of the widget over a bare `View`: a gallery card is labelled
+    /// and typed for a screen reader without the caller remembering to.
+    #[test]
+    fn image_bytes_builds_an_accessible_leaf() {
+        let view = image_bytes(PIXEL_PNG).alt("Sunset over the bay").build();
+
+        assert_eq!(view.a11y().role, lumina::Role::Image);
+        assert_eq!(view.a11y().label.as_deref(), Some("Sunset over the bay"));
+        assert!(view.child_views().is_empty(), "an image is a leaf");
+    }
+
+    /// A decorative image still carries the role, so it is announced as an
+    /// image rather than as an unlabelled group.
+    #[test]
+    fn an_unlabelled_image_still_carries_its_role() {
+        let view = image_bytes(PIXEL_PNG).build();
+        assert_eq!(view.a11y().role, lumina::Role::Image);
+        assert!(view.a11y().label.is_none());
+
+        let view = image(TextureId(1)).build();
+        assert_eq!(view.a11y().role, lumina::Role::Image);
+    }
+
+    /// A cloned `Arc` is what a rebuilt view carries, so rebuilding costs a
+    /// refcount rather than a copy of the file.
+    #[test]
+    fn image_bytes_shares_its_data() {
+        let data: Arc<[u8]> = PIXEL_PNG.into();
+        let _first = image_bytes(Arc::clone(&data));
+        let _second = image_bytes(Arc::clone(&data));
+        assert_eq!(
+            Arc::strong_count(&data),
+            3,
+            "the source is shared, not copied"
+        );
     }
 }
