@@ -130,8 +130,6 @@ fn cached_submenu_state(menu_id: &str, item_index: usize) -> SubmenuState {
                 menu_id: generate_menu_id("menu"),
                 visible: Signal::new(false),
                 highlighted: Signal::new(None),
-                parent_hovered: Signal::new(false),
-                child_hovered: Signal::new(false),
             },
             touched: true,
         });
@@ -607,8 +605,53 @@ pub(crate) struct SubmenuState {
     menu_id: String,
     visible: Signal<bool>,
     highlighted: Signal<Option<usize>>,
-    parent_hovered: Signal<bool>,
-    child_hovered: Signal<bool>,
+}
+
+/// What keeps a submenu open while the pointer is anywhere in it.
+///
+/// The parent row and every row of the submenu share one pending-close timer:
+/// entering either end cancels it, leaving either end schedules it. The pointer
+/// travelling between them cancels, in the same batch, the close the crossing
+/// just scheduled — so the pair stays open without anyone tracking *where* the
+/// pointer is, and closes on its own once neither end is entered again within
+/// the delay.
+#[derive(Clone)]
+pub(crate) struct HoverHold {
+    /// Timer key of the pending close for this submenu.
+    close_key: String,
+    visible: Signal<bool>,
+    delay: Duration,
+}
+
+impl HoverHold {
+    fn for_submenu(state: &SubmenuState, delay: Duration) -> Self {
+        Self {
+            close_key: format!("close-submenu-{}", state.key),
+            visible: state.visible.clone(),
+            delay,
+        }
+    }
+
+    /// The pointer is on one end of the pair: whatever close is pending is off.
+    fn hold(&self, timer: &Option<TimerHandle>) {
+        if let Some(t) = timer {
+            t.cancel(self.close_key.clone());
+        }
+    }
+
+    /// The pointer left one end. Without a timer there is no grace period, so
+    /// the diagonal trip into the submenu cannot be made and it shuts at once.
+    fn release(&self, timer: &Option<TimerHandle>) {
+        match timer {
+            Some(t) => {
+                let visible = self.visible.clone();
+                t.schedule(self.close_key.clone(), self.delay, move || {
+                    visible.set(false)
+                });
+            }
+            None => self.visible.set(false),
+        }
+    }
 }
 
 impl MenuItem {
@@ -662,8 +705,6 @@ impl MenuItem {
             menu_id: generate_menu_id("menu"),
             visible: Signal::new(false),
             highlighted: Signal::new(None),
-            parent_hovered: Signal::new(false),
-            child_hovered: Signal::new(false),
         });
         self
     }
@@ -846,6 +887,8 @@ pub struct Menu {
     pub(crate) highlighted: Option<Signal<Option<usize>>>,
     colors: Option<MenuThemeColors>,
     widget_icons: Option<WidgetIcons>,
+    /// Set when this menu is a submenu's content: its rows hold the pair open.
+    pub(crate) hold: Option<HoverHold>,
     /// Optional timer handle for hover-to-open/close delays on submenus.
     /// When `Some`, submenus open after ~200ms hover and close after ~300ms leave.
     /// When `None`, submenus open/close instantly (backward-compatible default).
@@ -862,6 +905,7 @@ impl Menu {
             on_select: None,
             close_signal: None,
             highlighted: None,
+            hold: None,
             colors: None,
             widget_icons: None,
             timer: None,
@@ -878,6 +922,7 @@ impl Menu {
             on_select: None,
             close_signal: None,
             highlighted: None,
+            hold: None,
             colors: Some(colors),
             widget_icons: None,
             timer: None,
@@ -987,6 +1032,7 @@ impl Menu {
             colors,
             widget_icons,
             timer,
+            hold,
         } = self;
 
         let tc = colors.unwrap_or_else(|| MenuThemeColors::from_theme(&*default_theme));
@@ -1049,6 +1095,7 @@ impl Menu {
                         &nav,
                         widget_icons,
                         &timer,
+                        hold.as_ref(),
                     );
                     views.push(view);
                 }
@@ -1147,6 +1194,7 @@ fn build_menu_item(
     nav: &NavState,
     widget_icons: Option<WidgetIcons>,
     timer: &Option<TimerHandle>,
+    hold: Option<&HoverHold>,
 ) -> View {
     let is_selected = selected == Some(index);
     let is_disabled = item.disabled;
@@ -1315,18 +1363,70 @@ fn build_menu_item(
         .style(item_style)
         .children(children);
 
-    // Mouse hover → set highlighted signal so the next rebuild picks up
-    // correct colors for label, shortcut, and chevron.
-    if !is_selected && !is_disabled {
-        let hl = nav.highlighted.clone();
+    // Every hover responsibility of this row — the highlight, holding an
+    // enclosing submenu open, opening and closing its own — is attached as one
+    // enter and one leave, because a later `on_mouse_enter` replaces an earlier
+    // one rather than adding to it.
+    if !is_disabled {
+        let own_submenu = item
+            .submenu
+            .is_some()
+            .then(|| cached_submenu_state(menu_id, index));
+        let own_hold = own_submenu
+            .as_ref()
+            .map(|state| HoverHold::for_submenu(state, close_delay));
+        let open_key = own_submenu
+            .as_ref()
+            .map(|state| format!("open-submenu-{}", state.key));
+
+        let hl_enter = nav.highlighted.clone();
+        let hold_enter = hold.cloned();
+        let own_enter = own_hold.clone();
+        let visible_enter = own_submenu.as_ref().map(|s| s.visible.clone());
+        let open_enter = open_key.clone();
+        let timer_enter = timer.clone();
+
         view = view.on_mouse_enter(move |_: &PointerEvent| {
-            hl.set(Some(index));
+            hl_enter.set(Some(index));
+            // Hold the submenu this row sits in, and the one it owns: a
+            // pointer resting on a parent must not let its own child lapse.
+            if let Some(ref h) = hold_enter {
+                h.hold(&timer_enter);
+            }
+            if let Some(ref h) = own_enter {
+                h.hold(&timer_enter);
+            }
+            if let (Some(visible), Some(key)) = (&visible_enter, &open_enter) {
+                match timer_enter {
+                    Some(ref t) => {
+                        let visible = visible.clone();
+                        t.schedule(key.clone(), open_delay, move || visible.set(true));
+                    }
+                    None => visible.set(true),
+                }
+            }
             EventResult::Propagate
         });
-        let hl = nav.highlighted.clone();
+
+        let hl_leave = nav.highlighted.clone();
+        let hold_leave = hold.cloned();
+        let own_leave = own_hold;
+        let open_leave = open_key;
+        let timer_leave = timer.clone();
+
         view = view.on_mouse_leave(move |_: &PointerEvent| {
-            if hl.get() == Some(index) {
-                hl.set(None);
+            if hl_leave.get() == Some(index) {
+                hl_leave.set(None);
+            }
+            if let Some(ref h) = hold_leave {
+                h.release(&timer_leave);
+            }
+            if let Some(ref h) = own_leave {
+                // A pending open is moot: the pointer is already gone.
+                if let (Some(t), Some(key)) = (&timer_leave, &open_leave) {
+                    t.cancel(key.clone());
+                }
+                h.release(&timer_leave);
             }
             EventResult::Propagate
         });
@@ -1354,13 +1454,6 @@ fn build_menu_item(
                 cs.set(false);
             }
             hl_click.set(None);
-        });
-
-        // Mouse enter syncs keyboard highlight to hovered item
-        let hl_mouse = nav.highlighted.clone();
-        view = view.on_mouse_enter(move |_: &PointerEvent| {
-            hl_mouse.set(Some(index));
-            EventResult::Propagate
         });
     }
 
@@ -1395,102 +1488,21 @@ fn build_menu_item(
         // rebuilds. Falls back to the MenuItem's own state (from
         // .submenu()) if present.
         let state = cached_submenu_state(menu_id, index);
-        let submenu_visible = state.visible;
+        let submenu_visible = state.visible.clone();
         let submenu_entries = submenu_items.clone();
         let submenu_tc = tc.clone();
 
-        let parent_hovered = state.parent_hovered;
-        let child_hovered = state.child_hovered;
+        // The same hold the row's handlers took above: the submenu's own rows
+        // and container write this end of it.
+        let child_hold = HoverHold::for_submenu(&state, close_delay);
 
-        // Timer keys for this submenu (unique per item index + submenu key).
-        // Stored as String so they can be cloned into Fn closures for
-        // TimerHandle::cancel/schedule (which needs Into<Cow<'static, str>>).
-        let open_key = format!("open-submenu-{}", state.key);
-        let close_key = format!("close-submenu-{}", state.key);
-
-        // Parent item: open on hover, close when leaving (if child not hovered).
-        // IMPORTANT: This on_mouse_enter REPLACES the one set earlier (line ~1010),
-        // so we must also sync the highlighted signal here.
-        //
-        // Open and close are deliberately asymmetric — closing waits longer so
-        // the diagonal trip into the submenu does not dismiss it. Without a
-        // TimerHandle there is no delay either way.
-        let sv_enter = submenu_visible.clone();
-        let ph_enter = parent_hovered.clone();
-        let hl_enter = nav.highlighted.clone();
-        let sv_leave = submenu_visible.clone();
-        let ph_leave = parent_hovered.clone();
-        let ch_leave = child_hovered.clone();
-        // The plain row's leave handler is replaced below, so its highlight
-        // clear has to be carried here too: while the submenu is open the row
-        // stays lit through `submenu_open`, and once it closes it goes dark.
-        let hl_leave = nav.highlighted.clone();
-        let hl_leave_instant = nav.highlighted.clone();
-
-        if let Some(t) = timer.as_ref() {
-            let t_enter = t.clone();
-            let ok_enter = open_key.clone();
-            let ck_enter = close_key.clone();
-            let t_leave = t.clone();
-            let ok_leave = open_key.clone();
-            let ck_leave = close_key.clone();
-
-            view = view
-                .on_mouse_enter(move |_: &PointerEvent| {
-                    hl_enter.set(Some(index));
-                    ph_enter.set(true);
-                    // Cancel any pending close, schedule delayed open
-                    t_enter.cancel(ck_enter.clone());
-                    let sv = sv_enter.clone();
-                    t_enter.schedule(ok_enter.clone(), open_delay, move || sv.set(true));
-                    EventResult::Propagate
-                })
-                .on_mouse_leave(move |_: &PointerEvent| {
-                    ph_leave.set(false);
-                    if hl_leave.get() == Some(index) {
-                        hl_leave.set(None);
-                    }
-                    // Cancel any pending open, schedule delayed close
-                    t_leave.cancel(ok_leave.clone());
-                    let sv = sv_leave.clone();
-                    let ch = ch_leave.clone();
-                    t_leave.schedule(ck_leave.clone(), close_delay, move || {
-                        if !ch.get() {
-                            sv.set(false);
-                        }
-                    });
-                    EventResult::Propagate
-                });
-        } else {
-            view = view
-                .on_mouse_enter(move |_: &PointerEvent| {
-                    hl_enter.set(Some(index));
-                    ph_enter.set(true);
-                    sv_enter.set(true);
-                    EventResult::Propagate
-                })
-                .on_mouse_leave(move |_: &PointerEvent| {
-                    ph_leave.set(false);
-                    if hl_leave_instant.get() == Some(index) {
-                        hl_leave_instant.set(None);
-                    }
-                    if !ch_leave.get() {
-                        sv_leave.set(false);
-                    }
-                    EventResult::Propagate
-                });
-        }
-
-        // Build submenu content with hover coordination
-        let ch_content = child_hovered.clone();
-        let ph_content = parent_hovered.clone();
+        // Build submenu content: its rows take the same hold from the other end.
         let sv_content = submenu_visible.clone();
         let submenu_menu_id = state.menu_id.clone();
         let submenu_hl = state.highlighted.clone();
         let submenu_timer = timer.clone();
-        let child_open_key = open_key.clone();
-        let child_close_key = close_key;
-        let child_timer = timer.clone();
+        let content_hold = child_hold.clone();
+        let container_timer = timer.clone();
 
         view = Dropdown::new(&submenu_visible)
             .key(state.key)
@@ -1501,63 +1513,30 @@ fn build_menu_item(
             .dismiss_on_select(true)
             .blocks_pointer(false)
             .content(move || {
-                let ch_enter = ch_content.clone();
-                let sv_enter2 = sv_content.clone();
-                let ch_leave2 = ch_content.clone();
-                let ph_leave2 = ph_content.clone();
-                let sv_leave2 = sv_content.clone();
-
                 let mut submenu = Menu::with_colors(submenu_entries.clone(), submenu_tc.clone());
                 submenu.id = submenu_menu_id.clone();
                 submenu.highlighted = Some(submenu_hl.clone());
                 submenu.close_signal = Some(sv_content.clone());
                 submenu.timer = submenu_timer.clone();
+                submenu.hold = Some(content_hold.clone());
 
-                let content_view = submenu.build();
-
-                if let Some(t) = child_timer.as_ref() {
-                    let t_enter = t.clone();
-                    let ck_enter = child_close_key.clone();
-                    let t_leave = t.clone();
-                    let ok_leave = child_open_key.clone();
-                    let ck_leave = child_close_key.clone();
-
-                    content_view
-                        .on_mouse_enter(move |_: &PointerEvent| {
-                            ch_enter.set(true);
-                            // Cancel any pending close — mouse is inside submenu
-                            t_enter.cancel(ck_enter.clone());
-                            sv_enter2.set(true);
-                            EventResult::Propagate
-                        })
-                        .on_mouse_leave(move |_: &PointerEvent| {
-                            ch_leave2.set(false);
-                            // Cancel open, schedule delayed close
-                            t_leave.cancel(ok_leave.clone());
-                            let sv = sv_leave2.clone();
-                            let ph = ph_leave2.clone();
-                            t_leave.schedule(ck_leave.clone(), close_delay, move || {
-                                if !ph.get() {
-                                    sv.set(false);
-                                }
-                            });
-                            EventResult::Propagate
-                        })
-                } else {
-                    content_view
-                        .on_mouse_enter(move |_: &PointerEvent| {
-                            ch_enter.set(true);
-                            sv_enter2.set(true);
-                            EventResult::Propagate
-                        })
-                        .on_mouse_leave(move |_: &PointerEvent| {
-                            ch_leave2.set(false);
-                            if !ph_leave2.get() {
-                                sv_leave2.set(false);
-                            }
-                            EventResult::Propagate
-                        })
-                }
+                // The container catches what the rows cannot: padding, a
+                // separator, a disabled row. Hover targets the innermost
+                // interactive view, so a row always wins when there is one.
+                let enter_hold = content_hold.clone();
+                let enter_timer = container_timer.clone();
+                let leave_hold = content_hold.clone();
+                let leave_timer = container_timer.clone();
+                submenu
+                    .build()
+                    .on_mouse_enter(move |_: &PointerEvent| {
+                        enter_hold.hold(&enter_timer);
+                        EventResult::Propagate
+                    })
+                    .on_mouse_leave(move |_: &PointerEvent| {
+                        leave_hold.release(&leave_timer);
+                        EventResult::Propagate
+                    })
             })
             .build();
     }
@@ -3558,6 +3537,176 @@ mod tests {
                 cached_highlight(&app.menu_id).get_untracked(),
                 None,
                 "leaving the parent must clear the highlight it set"
+            );
+        }
+
+        /// Drives a resolved inline menu whose row 1 owns a submenu, with a
+        /// real timer so the open and close delays are exercised.
+        struct SubmenuHarness {
+            tree: ViewTree,
+            ctx: InteractionContext,
+            state: SubmenuState,
+            menu_id: String,
+        }
+
+        impl SubmenuHarness {
+            fn open() -> Self {
+                let ctx = InteractionContext::new();
+                crate::set_timer(ctx.timer_handle());
+
+                let app = InlineMenu::with_submenu();
+                let view = app.pending.borrow_mut().take().expect("built");
+                let mut tree = ViewTree::new(view).expect("tree");
+                tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+
+                let mut harness = Self {
+                    tree,
+                    ctx,
+                    state: cached_submenu_state(&app.menu_id, 1),
+                    menu_id: app.menu_id,
+                };
+                harness.resolve();
+                let parent = harness.state.key.clone();
+                harness.hover(&parent);
+                harness.settle();
+                assert!(
+                    harness.state.visible.get_untracked(),
+                    "the parent's hover opens the submenu"
+                );
+                harness
+            }
+
+            fn resolve(&mut self) {
+                self.tree
+                    .compute_layout_with_text(400.0, 600.0, &mut Measurer)
+                    .expect("layout");
+            }
+
+            /// Runs past both hover delays, as frames would.
+            fn settle(&mut self) {
+                for _ in 0..40 {
+                    self.ctx.tick_timers(0.016);
+                }
+                self.resolve();
+            }
+
+            fn hover(&mut self, key: &str) {
+                hover_key(&mut self.tree, &mut self.ctx, key);
+            }
+
+            fn hover_row(&mut self, index: usize) {
+                let key = format!("{}/{index}", self.menu_id);
+                self.hover(&key);
+            }
+
+            /// Hovers the first row of the open submenu, in its own tree.
+            fn hover_submenu_row(&mut self) {
+                let layer = self.tree.overlays().next().expect("the submenu layer");
+                let bounds = layer.tree.cached_bounds().unwrap_or_default();
+                let (ox, oy) = layer
+                    .tree
+                    .transform()
+                    .map(|t| t.offset)
+                    .unwrap_or((0.0, 0.0));
+                let (x, y) = (ox + bounds.width / 2.0, oy + 12.0);
+                self.tree.handle_pointer_event(
+                    &mut self.ctx,
+                    PointerEvent::new(x, y),
+                    PointerEventKind::Move,
+                );
+            }
+
+            fn hover_nothing(&mut self) {
+                self.tree.handle_pointer_event(
+                    &mut self.ctx,
+                    PointerEvent::new(380.0, 580.0),
+                    PointerEventKind::Move,
+                );
+            }
+        }
+
+        #[test]
+        fn a_submenu_stays_open_while_the_pointer_is_inside_it() {
+            // Crossing from the parent into the submenu schedules a close and
+            // then cancels it in the same batch. Nothing tracks where the
+            // pointer is; the hold is what survives the crossing.
+            let mut h = SubmenuHarness::open();
+
+            h.hover_submenu_row();
+            h.settle();
+
+            assert!(
+                h.state.visible.get_untracked(),
+                "the submenu must not close under the pointer"
+            );
+        }
+
+        #[test]
+        fn a_submenu_closes_when_the_pointer_goes_to_a_sibling_row() {
+            // The close the parent's leave scheduled has nothing to cancel it:
+            // a sibling is not part of the pair.
+            let mut h = SubmenuHarness::open();
+
+            h.hover_row(0);
+            h.settle();
+
+            assert!(
+                !h.state.visible.get_untracked(),
+                "a sibling row is not part of the pair and must let it close"
+            );
+        }
+
+        #[test]
+        fn a_submenu_closes_after_the_pointer_leaves_it() {
+            // Leaving from the child end schedules the same close.
+            let mut h = SubmenuHarness::open();
+            h.hover_submenu_row();
+            h.settle();
+
+            h.hover_nothing();
+            h.settle();
+
+            assert!(
+                !h.state.visible.get_untracked(),
+                "leaving the submenu itself must close it"
+            );
+        }
+
+        #[test]
+        fn a_submenu_closes_after_a_trip_through_it_to_a_sibling() {
+            // The reported path: into the submenu, back out over the parent,
+            // on to one of its siblings. Every crossing schedules a close and
+            // only the pair's own ends cancel it, so the sibling lets it go.
+            let mut h = SubmenuHarness::open();
+            h.hover_submenu_row();
+            h.settle();
+            let parent = h.state.key.clone();
+            h.hover(&parent);
+            h.settle();
+
+            h.hover_row(0);
+            h.settle();
+
+            assert!(
+                !h.state.visible.get_untracked(),
+                "a submenu the pointer has left for a sibling must close"
+            );
+        }
+
+        #[test]
+        fn a_submenu_survives_the_trip_back_to_its_parent() {
+            // Child end to parent end: the leave schedules, the enter cancels.
+            let mut h = SubmenuHarness::open();
+            h.hover_submenu_row();
+            h.settle();
+
+            let parent = h.state.key.clone();
+            h.hover(&parent);
+            h.settle();
+
+            assert!(
+                h.state.visible.get_untracked(),
+                "returning to the parent holds its own submenu open"
             );
         }
 
