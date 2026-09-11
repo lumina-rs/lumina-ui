@@ -21,7 +21,7 @@ pub trait Theme {
     fn colors(&self) -> &ThemeColors;
     fn spacing(&self) -> &ThemeSpacing;
     fn radii(&self) -> &ThemeRadii;
-    fn animation(&self) -> &ThemeAnimation;
+    fn timing(&self) -> &ThemeTiming;
     fn focus_ring(&self) -> &FocusRingTheme;
 
     // Widget-Specific
@@ -158,17 +158,23 @@ pub struct ThemeRadii {
 }
 ```
 
-### ThemeAnimation
+### ThemeTiming
+
+How long the interface waits before something happens — not how it moves once
+it starts, which is `MotionProfile`.
 
 ```rust
-pub struct ThemeAnimation {
-    pub fast: f32,            // 0.1s
-    pub normal: f32,          // 0.2s
-    pub slow: f32,            // 0.3s
-    pub spring_stiffness: f32, // 300.0
-    pub spring_damping: f32,   // 20.0
+pub struct ThemeTiming {
+    pub fast: Duration,          // 100ms
+    pub normal: Duration,        // 200ms — submenu hover-to-open
+    pub slow: Duration,          // 300ms — submenu hover-to-close
+    pub tooltip_delay: Duration, // 500ms
 }
 ```
+
+`tooltip_delay` sits off the fast/normal/slow scale deliberately: a tooltip
+waits far longer than any other delay, so that a pointer passing over a trigger
+does not summon it.
 
 ---
 
@@ -469,7 +475,7 @@ All have defaults on the `Theme` trait — override per-theme for platform perso
 | `SeparatorStyle` | Enum: FullWidth/Inset/None | FullWidth | List dividers |
 | `TextFieldVariant` | Enum: Outlined/Underlined/Filled | Outlined | Input structure |
 | `TypeScale` | Struct: body/heading/label weights + `TypeRamp` | 400/600/500 / neutral ramp | Weights and the type ramp (below) |
-| `MotionProfile` | Struct: spring_response/damping/continuous/interruptible | 0.3/1.0/false/true | Animation personality; `transition()` is the ambient spring the app runner installs as the renderer default, so every interactive view follows it unless it sets its own `.transition()` |
+| `MotionProfile` | Struct: spring_response/spring_damping | 0.3/1.0 | Animation personality; `transition()` is the ambient spring the app runner installs as the renderer default, so every interactive view follows it unless it sets its own `.transition()` |
 
 ---
 

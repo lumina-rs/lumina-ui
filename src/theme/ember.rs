@@ -13,7 +13,8 @@
 //! | Depth | Tonal elevation with warm shadows |
 //! | Shape | Rounded (10px controls, generous but not pill) |
 //! | Feedback | Scale on press (0.97× — subtle tactile compression) |
-//! | Motion | Underdamped springs (gentle bounce, interruptible) |
+//! | Motion | Underdamped springs (gentle bounce) |
+//! | Timing | Patient (250ms submenu, 600ms tooltip) |
 //! | Text fields | Filled variant (tonal background, no visible border) |
 //! | Separators | Inset from leading edge |
 //! | Typography | Medium body (500), bold headings (700) |
@@ -31,6 +32,8 @@
 //! | Background | #1A1614 | Deep warm brown |
 //! | Surface | #252220 | Warm charcoal |
 
+use std::time::Duration;
+
 use lumina::Color;
 
 use super::{
@@ -39,8 +42,8 @@ use super::{
     LabelTheme, ListTheme, MenuBarTheme, MenuTheme, MotionProfile, PanelTheme, ProgressTheme,
     RadioTheme, ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel,
     ShadowPreset, SliderTheme, SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme, TextDensity,
-    TextFieldVariant, TextInputTheme, TextTier, Theme, ThemeAnimation, ThemeColors, ThemeRadii,
-    ThemeSpacing, ThumbVisuals, ToastTheme, ToggleTheme, TypeRamp, TypeScale,
+    TextFieldVariant, TextInputTheme, TextTier, Theme, ThemeColors, ThemeRadii, ThemeSpacing,
+    ThemeTiming, ThumbVisuals, ToastTheme, ToggleTheme, TypeRamp, TypeScale,
 };
 
 /// Ember theme color palette.
@@ -108,7 +111,7 @@ pub struct EmberTheme {
     colors: ThemeColors,
     spacing: ThemeSpacing,
     radii: ThemeRadii,
-    animation: ThemeAnimation,
+    timing: ThemeTiming,
     focus_ring: FocusRingTheme,
     button: ButtonTheme,
     text_input: TextInputTheme,
@@ -176,13 +179,12 @@ impl EmberTheme {
                 full: 9999.0,
             },
 
-            // Slightly relaxed animation — warmth extends to motion
-            animation: ThemeAnimation {
-                fast: 0.12,
-                normal: 0.25,
-                slow: 0.35,
-                spring_stiffness: 250.0,
-                spring_damping: 18.0,
+            // Patient — warmth extends to how long the interface waits
+            timing: ThemeTiming {
+                fast: Duration::from_millis(120),
+                normal: Duration::from_millis(250),
+                slow: Duration::from_millis(350),
+                tooltip_delay: Duration::from_millis(600),
             },
 
             focus_ring: FocusRingTheme {
@@ -649,8 +651,8 @@ impl Theme for EmberTheme {
         &self.radii
     }
 
-    fn animation(&self) -> &ThemeAnimation {
-        &self.animation
+    fn timing(&self) -> &ThemeTiming {
+        &self.timing
     }
 
     fn focus_ring(&self) -> &FocusRingTheme {
@@ -811,13 +813,11 @@ impl Theme for EmberTheme {
         }
     }
 
-    /// Underdamped springs — gentle bounce, always interruptible.
+    /// Underdamped springs — gentle bounce.
     fn motion_profile(&self) -> MotionProfile {
         MotionProfile {
             spring_response: 0.35,
             spring_damping: 0.85, // Underdamped — subtle bounce
-            continuous_press: false,
-            interruptible: true,
         }
     }
 

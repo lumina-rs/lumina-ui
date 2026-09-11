@@ -730,6 +730,10 @@ pub(crate) struct MenuThemeColors {
     // Checkmark
     checkmark_glyph: char,
 
+    // Submenu hover timing
+    submenu_open_delay: Duration,
+    submenu_close_delay: Duration,
+
     // Typography
     font: TextStyle,
     font_family: String,
@@ -806,6 +810,9 @@ impl MenuThemeColors {
             section_padding_top: menu.section_padding_top,
 
             checkmark_glyph: menu.checkmark_glyph,
+
+            submenu_open_delay: theme.timing().normal,
+            submenu_close_delay: theme.timing().slow,
 
             font: theme.text_style(menu.item_text),
             font_family: theme.font_family().to_string(),
@@ -984,7 +991,12 @@ impl Menu {
         let timer = timer.or_else(crate::current_timer);
 
         if timer.is_some() {
-            tracing::trace!(menu_id = %menu_id, "menu built with hover delay timers (200ms open, 300ms close)");
+            tracing::trace!(
+                menu_id = %menu_id,
+                open_ms = tc.submenu_open_delay.as_millis(),
+                close_ms = tc.submenu_close_delay.as_millis(),
+                "menu built with hover delay timers"
+            );
         }
 
         let on_select: Option<Rc<dyn Fn(usize, &str)>> = on_select.map(|f| Rc::from(f));
@@ -1135,6 +1147,9 @@ fn build_menu_item(
 
     // Check if this item's submenu is currently open
     let submenu_open = item.submenu_state.as_ref().is_some_and(|s| s.visible.get());
+
+    let open_delay = tc.submenu_open_delay;
+    let close_delay = tc.submenu_close_delay;
 
     // Determine colors — submenu-open and highlighted (keyboard or mouse) items
     // get the hover highlight. `item_text` is Some only when we need to override
@@ -1383,8 +1398,9 @@ fn build_menu_item(
         // IMPORTANT: This on_mouse_enter REPLACES the one set earlier (line ~1010),
         // so we must also sync the highlighted signal here.
         //
-        // With a TimerHandle: 200ms open delay, 300ms close delay.
-        // Without: instant open/close (backward-compatible).
+        // Open and close are deliberately asymmetric — closing waits longer so
+        // the diagonal trip into the submenu does not dismiss it. Without a
+        // TimerHandle there is no delay either way.
         let sv_enter = submenu_visible.clone();
         let ph_enter = parent_hovered.clone();
         let hl_enter = nav.highlighted.clone();
@@ -1407,9 +1423,7 @@ fn build_menu_item(
                     // Cancel any pending close, schedule delayed open
                     t_enter.cancel(ck_enter.clone());
                     let sv = sv_enter.clone();
-                    t_enter.schedule(ok_enter.clone(), Duration::from_millis(200), move || {
-                        sv.set(true)
-                    });
+                    t_enter.schedule(ok_enter.clone(), open_delay, move || sv.set(true));
                     EventResult::Propagate
                 })
                 .on_mouse_leave(move |_: &PointerEvent| {
@@ -1418,7 +1432,7 @@ fn build_menu_item(
                     t_leave.cancel(ok_leave.clone());
                     let sv = sv_leave.clone();
                     let ch = ch_leave.clone();
-                    t_leave.schedule(ck_leave.clone(), Duration::from_millis(300), move || {
+                    t_leave.schedule(ck_leave.clone(), close_delay, move || {
                         if !ch.get() {
                             sv.set(false);
                         }
@@ -1497,15 +1511,11 @@ fn build_menu_item(
                             t_leave.cancel(ok_leave.clone());
                             let sv = sv_leave2.clone();
                             let ph = ph_leave2.clone();
-                            t_leave.schedule(
-                                ck_leave.clone(),
-                                Duration::from_millis(300),
-                                move || {
-                                    if !ph.get() {
-                                        sv.set(false);
-                                    }
-                                },
-                            );
+                            t_leave.schedule(ck_leave.clone(), close_delay, move || {
+                                if !ph.get() {
+                                    sv.set(false);
+                                }
+                            });
                             EventResult::Propagate
                         })
                 } else {
@@ -2467,6 +2477,20 @@ mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
     use lumina::Modifier;
+
+    #[test]
+    fn submenu_delays_come_from_the_theme() {
+        // The snapshot is the only path a theme's timing has into the schedule
+        // sites; this fails if either goes back to a literal.
+        let mut theme = crate::theme::DefaultTheme::new();
+        theme.timing.normal = Duration::from_millis(137);
+        theme.timing.slow = Duration::from_millis(421);
+
+        let tc = MenuThemeColors::from_theme(&theme);
+
+        assert_eq!(tc.submenu_open_delay, Duration::from_millis(137));
+        assert_eq!(tc.submenu_close_delay, Duration::from_millis(421));
+    }
 
     #[test]
     fn menu_creates_view() {

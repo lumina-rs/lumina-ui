@@ -22,7 +22,7 @@ use super::{
     ButtonTheme, CheckboxTheme, FocusRingTheme, IconButtonMetrics, InteractionStates, LabelTheme,
     ListTheme, MenuBarTheme, MenuTheme, PanelTheme, ProgressTheme, RadioTheme, ScrollViewTheme,
     SelectTheme, SliderTheme, SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, Theme,
-    ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme,
+    ThemeColors, ThemeRadii, ThemeSpacing, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme,
     ToggleTheme,
 };
 
@@ -91,7 +91,7 @@ pub struct FrostedTheme {
     colors: ThemeColors,
     spacing: ThemeSpacing,
     radii: ThemeRadii,
-    animation: ThemeAnimation,
+    timing: ThemeTiming,
     focus_ring: FocusRingTheme,
     button: ButtonTheme,
     text_input: TextInputTheme,
@@ -147,7 +147,7 @@ impl FrostedTheme {
             },
             spacing: ThemeSpacing::default(),
             radii: ThemeRadii::default(),
-            animation: ThemeAnimation::default(),
+            timing: ThemeTiming::default(),
             focus_ring: FocusRingTheme {
                 color: palette::FOCUS_RING,
                 danger_color: palette::ERROR.with_alpha(0.4),
@@ -398,8 +398,8 @@ impl Theme for FrostedTheme {
         &self.radii
     }
 
-    fn animation(&self) -> &ThemeAnimation {
-        &self.animation
+    fn timing(&self) -> &ThemeTiming {
+        &self.timing
     }
 
     fn focus_ring(&self) -> &FocusRingTheme {

@@ -149,6 +149,10 @@ pub struct TooltipRegistration {
     pub placement: Alignment,
 
     /// Delay before showing tooltip.
+    ///
+    /// [`Tooltip`](crate::Tooltip) fills this from the theme's
+    /// `tooltip_delay`; the `Default` below is the neutral fallback for a
+    /// registration built without one.
     pub delay: Duration,
 
     /// Gap between trigger and tooltip edge.

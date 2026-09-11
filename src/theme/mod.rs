@@ -73,6 +73,7 @@ pub use solstice::{SolsticeTheme, palette as solstice_palette};
 pub use vista::{VistaTheme, palette as vista_palette};
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use lumina::{Color, ColorScheme, FontWeight, Material, Shadow, Signal, Transition, View};
 
@@ -1138,29 +1139,36 @@ impl Default for ThemeRadii {
     }
 }
 
-/// Animation timing values (in seconds).
-#[derive(Debug, Clone)]
-pub struct ThemeAnimation {
-    /// Fast animation (0.1s).
-    pub fast: f32,
-    /// Normal animation (0.2s).
-    pub normal: f32,
-    /// Slow animation (0.3s).
-    pub slow: f32,
-    /// Spring stiffness for physics animations.
-    pub spring_stiffness: f32,
-    /// Spring damping for physics animations.
-    pub spring_damping: f32,
+/// How long the interface waits before something happens.
+///
+/// Timing is not motion. [`MotionProfile`] governs how a value travels once it
+/// starts moving; this governs the pause before it starts at all — a submenu
+/// that opens on hover, a tooltip that appears when the pointer settles. The
+/// three steps are a scale a theme tunes as one personality: a patient theme
+/// stretches all three, a decisive one tightens them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ThemeTiming {
+    /// Barely a pause — a hint that the interface waited at all.
+    pub fast: Duration,
+    /// The default hesitation before a hover commits, as a submenu opens.
+    pub normal: Duration,
+    /// A forgiving pause, long enough to cross a gap without losing what you left.
+    pub slow: Duration,
+    /// How long the pointer must rest on a trigger before its tooltip appears.
+    ///
+    /// Off the fast/normal/slow scale on purpose: a tooltip waits far longer
+    /// than any other delay, because it must not fire on a pointer passing
+    /// through.
+    pub tooltip_delay: Duration,
 }
 
-impl Default for ThemeAnimation {
+impl Default for ThemeTiming {
     fn default() -> Self {
         Self {
-            fast: 0.1,
-            normal: 0.2,
-            slow: 0.3,
-            spring_stiffness: 300.0,
-            spring_damping: 20.0,
+            fast: Duration::from_millis(100),
+            normal: Duration::from_millis(200),
+            slow: Duration::from_millis(300),
+            tooltip_delay: Duration::from_millis(500),
         }
     }
 }
@@ -1863,10 +1871,6 @@ pub struct MotionProfile {
     pub spring_response: f32,
     /// Spring damping ratio (0–1, where 1.0 = critically damped).
     pub spring_damping: f32,
-    /// Whether press-and-hold triggers continuous feedback.
-    pub continuous_press: bool,
-    /// Whether animations are interruptible by new gestures.
-    pub interruptible: bool,
 }
 
 impl Default for MotionProfile {
@@ -1874,8 +1878,6 @@ impl Default for MotionProfile {
         Self {
             spring_response: 0.3,
             spring_damping: 1.0,
-            continuous_press: false,
-            interruptible: true,
         }
     }
 }
@@ -3949,8 +3951,8 @@ pub trait Theme {
     /// Get theme border radii.
     fn radii(&self) -> &ThemeRadii;
 
-    /// Get animation timing.
-    fn animation(&self) -> &ThemeAnimation;
+    /// Get the delays before hover-driven affordances appear.
+    fn timing(&self) -> &ThemeTiming;
 
     /// Get focus ring configuration.
     fn focus_ring(&self) -> &FocusRingTheme;
@@ -4266,8 +4268,8 @@ pub struct DefaultTheme {
     pub spacing: ThemeSpacing,
     /// Border radii.
     pub radii: ThemeRadii,
-    /// Animation timing.
-    pub animation: ThemeAnimation,
+    /// Delays before hover-driven affordances appear.
+    pub timing: ThemeTiming,
     /// Focus ring configuration.
     pub focus_ring: FocusRingTheme,
     /// Button widget configuration.
@@ -4382,7 +4384,7 @@ impl DefaultTheme {
             },
             spacing: ThemeSpacing::default(),
             radii: ThemeRadii::default(),
-            animation: ThemeAnimation::default(),
+            timing: ThemeTiming::default(),
             focus_ring: FocusRingTheme {
                 color: accent.with_alpha(0.5),
                 danger_color: Color::hex(0xDC2626).with_alpha(0.4),
@@ -4639,8 +4641,8 @@ impl Theme for DefaultTheme {
         &self.radii
     }
 
-    fn animation(&self) -> &ThemeAnimation {
-        &self.animation
+    fn timing(&self) -> &ThemeTiming {
+        &self.timing
     }
 
     fn focus_ring(&self) -> &FocusRingTheme {

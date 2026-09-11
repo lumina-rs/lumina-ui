@@ -15,6 +15,7 @@
 //! | Shape | Sharp (2px controls — geometric, crystalline) |
 //! | Feedback | Tint (standard overlay darken/lighten) |
 //! | Motion | Critically damped, fast — decisive, no bounce |
+//! | Timing | Decisive (150ms submenu, 400ms tooltip) |
 //! | Text fields | Underlined (bottom border only) |
 //! | Separators | Full width — structural, unambiguous |
 //! | Typography | Regular body (400), semibold headings (600) |
@@ -32,6 +33,8 @@
 //! | Background | #0C0E1A | Deep indigo |
 //! | Surface | #151825 | Navy |
 
+use std::time::Duration;
+
 use lumina::Color;
 
 use super::{
@@ -40,7 +43,7 @@ use super::{
     MenuTheme, MotionProfile, PanelTheme, ProgressTheme, RadioTheme, ScrollOverscroll,
     ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel, ShadowPreset, SliderTheme,
     SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme, TextDensity, TextFieldVariant,
-    TextInputTheme, TextTier, Theme, ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing,
+    TextInputTheme, TextTier, Theme, ThemeColors, ThemeRadii, ThemeSpacing, ThemeTiming,
     ThumbVisuals, ToastTheme, ToggleTheme, TypeRamp, TypeScale,
 };
 
@@ -110,7 +113,7 @@ pub struct SolsticeTheme {
     colors: ThemeColors,
     spacing: ThemeSpacing,
     radii: ThemeRadii,
-    animation: ThemeAnimation,
+    timing: ThemeTiming,
     focus_ring: FocusRingTheme,
     button: ButtonTheme,
     text_input: TextInputTheme,
@@ -177,13 +180,12 @@ impl SolsticeTheme {
                 full: 9999.0,
             },
 
-            // Fast, decisive animation — no lingering
-            animation: ThemeAnimation {
-                fast: 0.08,
-                normal: 0.15,
-                slow: 0.25,
-                spring_stiffness: 400.0,
-                spring_damping: 28.0,
+            // Decisive — nothing lingers before it happens
+            timing: ThemeTiming {
+                fast: Duration::from_millis(80),
+                normal: Duration::from_millis(150),
+                slow: Duration::from_millis(250),
+                tooltip_delay: Duration::from_millis(400),
             },
 
             focus_ring: FocusRingTheme {
@@ -653,8 +655,8 @@ impl Theme for SolsticeTheme {
         &self.radii
     }
 
-    fn animation(&self) -> &ThemeAnimation {
-        &self.animation
+    fn timing(&self) -> &ThemeTiming {
+        &self.timing
     }
 
     fn focus_ring(&self) -> &FocusRingTheme {
@@ -825,8 +827,6 @@ impl Theme for SolsticeTheme {
         MotionProfile {
             spring_response: 0.20,
             spring_damping: 1.0, // Critically damped
-            continuous_press: false,
-            interruptible: true,
         }
     }
 
@@ -948,8 +948,8 @@ mod tests {
         assert_eq!(theme.radii().md, 2.0);
         assert_eq!(theme.radii().lg, 3.0);
 
-        // Fast animation
-        assert!(theme.animation().fast < 0.1);
+        // Decisive timing
+        assert!(theme.timing().fast < Duration::from_millis(100));
     }
 
     #[test]

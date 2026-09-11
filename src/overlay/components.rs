@@ -45,6 +45,7 @@ use super::registration::{
     TooltipContent, TooltipRegistration, UserDismissReason, generate_overlay_key,
 };
 use super::types::{Alignment, DrawerEdge, ModalBackdrop, PopoverSurface, Presentation};
+use crate::theme::ThemeContext;
 #[cfg(feature = "toast")]
 use crate::widgets::ToastHost;
 
@@ -254,13 +255,15 @@ pub struct Tooltip {
 
 impl Tooltip {
     /// Creates a text tooltip.
+    ///
+    /// The show delay comes from the ambient theme; `.delay()` overrides it.
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             key: None,
             trigger: None,
             content: TooltipContent::Text(text.into()),
             placement: Alignment::Top,
-            delay: Duration::from_millis(500),
+            delay: ThemeContext::current_theme().timing().tooltip_delay,
             offset: 4.0,
             flip: true,
             interactive: false,
@@ -269,13 +272,15 @@ impl Tooltip {
     }
 
     /// Creates a tooltip with custom content.
+    ///
+    /// The show delay comes from the ambient theme; `.delay()` overrides it.
     pub fn custom<F: Fn() -> View + 'static>(content: F) -> Self {
         Self {
             key: None,
             trigger: None,
             content: TooltipContent::Custom(Rc::new(content)),
             placement: Alignment::Top,
-            delay: Duration::from_millis(500),
+            delay: ThemeContext::current_theme().timing().tooltip_delay,
             offset: 4.0,
             flip: true,
             interactive: false,
@@ -325,7 +330,7 @@ impl Tooltip {
         self
     }
 
-    /// Sets the delay before showing (default: 500ms).
+    /// Sets the delay before showing, overriding the theme's.
     pub fn delay(mut self, delay: Duration) -> Self {
         self.delay = delay;
         self
@@ -1242,6 +1247,28 @@ mod tests {
         assert_eq!(tooltip.delay, Duration::from_millis(500));
         assert_eq!(tooltip.offset, 4.0);
         assert!(tooltip.flip);
+    }
+
+    #[test]
+    fn tooltip_delay_comes_from_the_theme() {
+        // A theme that wants tooltips sooner — for a low-vision user, say —
+        // says so here; this fails if the constructors go back to a literal.
+        let mut theme = crate::theme::DefaultTheme::new();
+        theme.timing.tooltip_delay = Duration::from_millis(90);
+        ThemeContext::set_current(ThemeContext::new(theme, crate::theme::ObsidianTheme::new()));
+
+        let text = Tooltip::new("Help text").delay;
+        let custom = Tooltip::custom(View::new).delay;
+
+        // The ambient theme is thread-local and a thread runs several tests,
+        // so put back what an unset context resolves to.
+        ThemeContext::set_current(ThemeContext::new(
+            crate::theme::FrostedTheme::new(),
+            crate::theme::ObsidianTheme::new(),
+        ));
+
+        assert_eq!(text, Duration::from_millis(90));
+        assert_eq!(custom, Duration::from_millis(90));
     }
 
     #[test]

@@ -34,7 +34,7 @@ use super::{
     IconButtonMetrics, InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme,
     PanelTheme, ProgressTheme, RadioTheme, ScrollViewTheme, SelectTheme, SliderTheme,
     SplitViewTheme, SurfaceHighlight, SurfaceLabel, TableTheme, TabsTheme, TextInputTheme,
-    TextTier, Theme, ThemeAnimation, ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial,
+    TextTier, Theme, ThemeColors, ThemeRadii, ThemeSpacing, ThemeTiming, ThumbMaterial,
     ThumbVisuals, ToastTheme, ToggleTheme, TypeRamp, TypeScale,
 };
 
@@ -314,7 +314,7 @@ pub struct AquaTheme {
     colors: ThemeColors,
     spacing: ThemeSpacing,
     radii: ThemeRadii,
-    animation: ThemeAnimation,
+    timing: ThemeTiming,
     focus_ring: FocusRingTheme,
     button: ButtonTheme,
     text_input: TextInputTheme,
@@ -394,7 +394,7 @@ impl AquaTheme {
                 xxl: 24.0, // an alert's side margin
             },
             radii: ThemeRadii::default(),
-            animation: ThemeAnimation::default(),
+            timing: ThemeTiming::default(),
             // The wide translucent ring approximates the gel halo for widgets
             // without a surface (fields, checkboxes); gel buttons carry their
             // halo in the shadow stack instead.
@@ -602,8 +602,8 @@ impl Theme for AquaTheme {
         &self.radii
     }
 
-    fn animation(&self) -> &ThemeAnimation {
-        &self.animation
+    fn timing(&self) -> &ThemeTiming {
+        &self.timing
     }
 
     fn focus_ring(&self) -> &FocusRingTheme {

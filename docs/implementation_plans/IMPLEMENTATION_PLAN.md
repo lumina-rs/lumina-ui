@@ -686,13 +686,13 @@ lumina-ui integration (`src/shared_transition.rs`):
 
 ### Phase 5.8: Theme Timing
 **Goal**: A theme controls its delays, and describes motion in one place instead of two. Design of record: `docs/implementation_plans/THEME_TIMING_PLAN.md`; findings in `docs/analyses/ANIMATION_TIMING_AUDIT.md`.
-**Status**: Planned
+**Status**: Complete
 
-- [ ] **Split `ThemeAnimation`** — durations become a timing type; `spring_stiffness`/`spring_damping` go, since `MotionProfile` already describes that spring in the parameterisation the runner uses
-- [ ] **Submenu delays from the theme** — `normal` for hover-to-open, `slow` for hover-to-close, snapshotted in `MenuThemeColors::from_theme`
-- [ ] **Tooltip delay from the theme** — taken in the `Tooltip` constructors, since a `Default` impl cannot read the ambient theme without surprising callers
-- [ ] **Settle `MotionProfile::continuous_press` / `interruptible`** — unread; wire or delete on the `keyboard_only` test (is the engine's unconditional behaviour already what every theme asks for?)
-- [ ] **Guide** — `DESIGN_GUIDE.md` motion section describes the profile; a timing section describes the delays
+- [x] **Split `ThemeAnimation`** — `ThemeTiming` carries `fast`/`normal`/`slow` plus `tooltip_delay`, all `Duration`; `spring_stiffness`/`spring_damping` go, since `MotionProfile` already describes that spring in the parameterisation the runner uses
+- [x] **Submenu delays from the theme** — `normal` for hover-to-open, `slow` for hover-to-close, snapshotted in `MenuThemeColors::from_theme`
+- [x] **Tooltip delay from the theme** — taken in the `Tooltip` constructors, since a `Default` impl cannot read the ambient theme without surprising callers
+- [x] **Settle `MotionProfile::continuous_press` / `interruptible`** — both deleted: lumina's springs retarget in flight, so `interruptible: true` is unconditional, and nothing in the toolkit repeats on press-and-hold, which is a widget decision rather than a theme personality
+- [x] **Guide** — `DESIGN_GUIDE.md` motion section describes the profile; a timing section describes the delays
 
 ## Lumina Compositor Feature Status
 

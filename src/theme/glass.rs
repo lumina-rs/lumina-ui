@@ -36,8 +36,8 @@ use super::{
     ButtonTheme, CheckboxTheme, ControlShape, ElevationStyle, FocusRingTheme, IconButtonMetrics,
     InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme, PanelTheme, ProgressTheme,
     RadioTheme, ScrollViewTheme, SelectTheme, ShadowLevel, ShadowPreset, SliderTheme,
-    SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, Theme, ThemeAnimation, ThemeColors,
-    ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme,
+    SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, Theme, ThemeColors, ThemeRadii,
+    ThemeSpacing, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme,
 };
 
 /// Glass theme color palette.
@@ -104,7 +104,7 @@ pub struct GlassTheme {
     colors: ThemeColors,
     spacing: ThemeSpacing,
     radii: ThemeRadii,
-    animation: ThemeAnimation,
+    timing: ThemeTiming,
     focus_ring: FocusRingTheme,
     button: ButtonTheme,
     text_input: TextInputTheme,
@@ -169,7 +169,7 @@ impl GlassTheme {
             },
             spacing: ThemeSpacing::default(),
             radii: radii.clone(),
-            animation: ThemeAnimation::default(),
+            timing: ThemeTiming::default(),
             focus_ring: FocusRingTheme {
                 color: palette::FOCUS_RING,
                 danger_color: palette::ERROR.with_alpha(0.55),
@@ -419,8 +419,8 @@ impl Theme for GlassTheme {
         &self.radii
     }
 
-    fn animation(&self) -> &ThemeAnimation {
-        &self.animation
+    fn timing(&self) -> &ThemeTiming {
+        &self.timing
     }
 
     fn focus_ring(&self) -> &FocusRingTheme {

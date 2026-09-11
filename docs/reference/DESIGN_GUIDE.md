@@ -136,14 +136,27 @@ Every element should be aligned to something. Ragged left edges, inconsistent in
 
 ### 7. Motion Has Personality
 
-The theme's `motion_profile()` defines how things should move. A springy, interruptible animation feels playful and responsive. A smooth ease-in-out feels calm and deliberate.
+The theme's `motion_profile()` defines how things move. A loose spring that overshoots feels playful; a critically damped one that arrives and stops feels calm and deliberate. Motion is a spring, described as a response time and a damping ratio — never a duration, because a spring interrupted mid-flight retargets from where it is rather than restarting a clock.
 
 - **Motion is ambient.** The app runner installs `motion_profile().transition()` as the renderer's default spring, so every hover, press, focus, selection and value animation follows the theme without any per-widget wiring. Don't call `.transition()` on a widget to restate the theme; call it only where a view deliberately departs (a drag handle that must track the pointer, say).
-- **Use the theme's animation timings.** `ThemeAnimation` provides `fast` (0.1s), `normal` (0.2s), and `slow` (0.3s). Don't invent your own durations.
-- **Layout transitions can be slower.** A panel sliding open or a tab indicator moving can use `normal` or `slow`.
 - **Don't animate everything.** If a value changes and the user didn't cause it, it usually shouldn't animate. Gratuitous animation is distracting.
 
-### 8. Typography Is a Ramp, Not a Size
+### 8. Timing Is Not Motion
+
+`timing()` governs the pause *before* something happens, which is a separate decision from how it moves once it does. A theme sets both, and they usually agree: Ember is patient on each axis, Solstice decisive on each.
+
+| Step | Default | What it is for |
+|------|---------|----------------|
+| `fast` | 100ms | Barely a pause — a hint that the interface waited at all |
+| `normal` | 200ms | The default hesitation before a hover commits; submenu open |
+| `slow` | 300ms | A forgiving pause, long enough to cross a gap; submenu close |
+| `tooltip_delay` | 500ms | How long the pointer must rest before a tooltip appears |
+
+- **Delay only what a passing pointer could trigger by accident.** A click is deliberate and needs no delay. A hover is not, which is why every value above is a hover delay.
+- **Asymmetry is the point.** Opening uses `normal` and closing uses `slow`, so a submenu forgives the diagonal trip to reach it. Never give a hover affordance the same open and close delay.
+- **`tooltip_delay` is its own token, not a fourth step.** Don't reach for it as "extra slow."
+
+### 9. Typography Is a Ramp, Not a Size
 
 The theme's `type_scale()` carries a ramp of ten role tiers. Each tier is a unit of size, weight, leading, and tracking, and each theme shapes its own: Aqua reads at 13px, Vista at 12px, the neutral themes at 14px. Ask for the role and let the theme decide the metrics.
 

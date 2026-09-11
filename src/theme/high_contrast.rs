@@ -23,8 +23,8 @@ use super::{
     ButtonTheme, CheckboxTheme, ControlShape, ElevationStyle, FocusIndicatorStyle, FocusRingTheme,
     IconButtonMetrics, InteractionFeedback, InteractionStates, LabelTheme, ListTheme, MenuBarTheme,
     MenuTheme, PanelTheme, ProgressTheme, RadioTheme, ScrollViewTheme, SelectTheme, SliderTheme,
-    SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, Theme, ThemeAnimation,
-    ThemeColors, ThemeRadii, ThemeSpacing, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme,
+    SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, Theme, ThemeColors,
+    ThemeRadii, ThemeSpacing, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme,
 };
 
 /// High contrast color palette — WCAG AAA compliant.
@@ -99,7 +99,7 @@ pub struct HighContrastTheme {
     colors: ThemeColors,
     spacing: ThemeSpacing,
     radii: ThemeRadii,
-    animation: ThemeAnimation,
+    timing: ThemeTiming,
     focus_ring: FocusRingTheme,
     button: ButtonTheme,
     text_input: TextInputTheme,
@@ -167,7 +167,7 @@ impl HighContrastTheme {
                 xxl: 48.0,
             },
             radii: ThemeRadii::default(),
-            animation: ThemeAnimation::default(),
+            timing: ThemeTiming::default(),
             focus_ring: FocusRingTheme {
                 style: FocusIndicatorStyle::Ring,
                 width: 3.0,  // Bold focus ring
@@ -409,8 +409,8 @@ impl Theme for HighContrastTheme {
         &self.radii
     }
 
-    fn animation(&self) -> &ThemeAnimation {
-        &self.animation
+    fn timing(&self) -> &ThemeTiming {
+        &self.timing
     }
 
     fn focus_ring(&self) -> &FocusRingTheme {
