@@ -100,7 +100,7 @@ After every batch of events winit calls `about_to_wait`. The runner gathers thre
 |---|---|
 | `animations_active` | Any spring, overlay, transition, presence ghost, or registered scroll container is still moving (including a scrollbar fading). |
 | `has_continuous` | The tree declares time-driven animations (rotate, pulse, breathe), or `continuous_redraw()` was requested. Continuous redraw is deliberately expressed this way so a hidden window still stops rendering. |
-| `external_deadline` | The earliest of the cursor-blink boundary, the tooltip hover delay, and the next `on_interval` wake. A deadline already in the past passes through unfiltered so the pacer renders immediately. |
+| `external_deadline` | The earliest of the cursor-blink boundary, the tooltip hover delay, the soonest pending widget timer (`InteractionContext::next_timer_deadline`), and the next `on_interval` wake. A deadline already in the past passes through unfiltered so the pacer renders immediately. |
 
 Inside the pacer, `needs_frame` also consumes three latched flags: input arrived, a signal was dirtied, or something called `request_frame()`. The runner latches a frame request whenever `needs_rebuild` is set, so a signal write always produces a frame.
 
@@ -113,6 +113,8 @@ Inside the pacer, `needs_frame` also consumes three latched flags: input arrived
 Visibility gates all of it. An explicit `Occluded` event pauses the animation clock and drops to deadline-only waking. On platforms that never send one, a surface acquire that reports occlusion or times out infers "hidden", and the pacer probes once a second to notice a reveal. Input or focus counts as reveal evidence, and the reveal frame always renders because the last presented image may be stale.
 
 Wall-clock sources are merged into a single deadline (`earliest_wake`) so the most urgent one wins regardless of which subsystem registered it — a 200 ms blink must not preempt a 50 ms interval. Web never schedules `WaitUntil`: the loop is `requestAnimationFrame`-driven, so blink, tooltips, and intervals fire inside the next frame.
+
+> **Widget timers run on wall-clock time, not the tick loop.** A timer scheduled through `TimerHandle` is a deadline, not simulation, so the runner advances it once per frame by real elapsed time (`last_timer_tick`) and `Engine::tick_animations` deliberately leaves it alone. Sharing the fixed-timestep clock would strand it: that clock is reset after an idle period so springs do not replay a burst of catch-up ticks, and a timer would lose exactly the seconds it was waiting on — the loop wakes at the deadline, resets, advances nothing, and sleeps again. Both halves are load-bearing; with only the wake the timer never advances, and with only the clock nothing wakes to advance it. The symptom is a hover-delayed submenu that opens only while the pointer keeps moving.
 
 > **`on_tick` does not keep the loop alive.** If a tick closure is the only source of activity and touches no signals or animations, the loop idles within a few frames and the closure stops firing. Wall-clock cadence belongs in `on_interval`.
 

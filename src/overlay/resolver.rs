@@ -1888,6 +1888,144 @@ mod tests {
         );
     }
 
+    #[test]
+    fn hovering_a_submenu_item_in_an_open_menu_opens_the_submenu() {
+        // The menu_demo failure, headless: open the File menu, rest the
+        // pointer on its submenu item, let the open delay elapse, and the
+        // submenu must resolve as a second layer.
+        use crate::widgets::{menu_bar, menu_bar_item, menu_item};
+        use lumina::{InteractionContext, PointerEvent, PointerEventKind};
+
+        crate::reset_build_ids();
+        let mut ctx = InteractionContext::new();
+        let timer = ctx.timer_handle();
+
+        let bar = menu_bar(vec![menu_bar_item(
+            "File",
+            vec![
+                menu_item("New").into(),
+                menu_item("Open Recent")
+                    .submenu(vec![menu_item("project.rs").into()])
+                    .into(),
+            ],
+        )])
+        .timer(timer)
+        .build();
+        let root = View::new()
+            .style(Style::new().size(800.0, 600.0))
+            .child(bar);
+        let mut tree = ViewTree::new(root).unwrap();
+        tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+        let mut m = MockMeasurer;
+        tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+
+        // Click the title to open the File menu.
+        let (_, title) = tree
+            .view_by_key("menu_bar-0")
+            .expect("menu bar title carries the dropdown key");
+        let (tx, ty) = (title.x + title.width / 2.0, title.y + title.height / 2.0);
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(tx, ty), PointerEventKind::Down);
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(tx, ty), PointerEventKind::Up);
+        tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+        assert_eq!(tree.overlays().count(), 1, "the File menu is open");
+
+        // Rest the pointer on the submenu item.
+        let layer = tree.overlays().next().unwrap();
+        let (_, item) = layer
+            .tree
+            .view_by_key("menu_bar-0::submenu-1")
+            .expect("submenu trigger in the menu layer");
+        let (ox, oy) = layer
+            .tree
+            .transform()
+            .map(|t| t.offset)
+            .unwrap_or((0.0, 0.0));
+        let (ix, iy) = (
+            ox + item.x + item.width / 2.0,
+            oy + item.y + item.height / 2.0,
+        );
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(ix, iy), PointerEventKind::Move);
+
+        // Let the theme's open delay elapse.
+        ctx.tick_timers(1.0);
+        tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+
+        assert_eq!(
+            tree.overlays().count(),
+            2,
+            "the submenu resolves as a second layer once the open delay elapses"
+        );
+    }
+
+    #[test]
+    fn mouse_enter_fires_for_a_widget_built_inside_an_overlay() {
+        // Hover *state* reaching an overlay is not the same as the view's own
+        // on_mouse_enter running. A submenu opens from that handler, so if the
+        // handler is skipped the submenu can never appear no matter how
+        // correct its timing is.
+        use crate::overlay::Modal;
+        use lumina::{InteractionContext, PointerEvent, PointerEventKind, Signal};
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        crate::reset_build_ids();
+        let entered = Rc::new(Cell::new(0u32));
+        let open = Signal::new(true);
+        let modal = Modal::new(&open)
+            .content({
+                let entered = entered.clone();
+                move || {
+                    let entered = entered.clone();
+                    View::new().style(Style::new().size(200.0, 120.0)).child(
+                        View::new()
+                            .key("inner-target")
+                            .style(Style::new().size(80.0, 24.0))
+                            .on_mouse_enter(move |_| {
+                                entered.set(entered.get() + 1);
+                                lumina::EventResult::Propagate
+                            }),
+                    )
+                }
+            })
+            .build();
+        let root = View::new()
+            .style(Style::new().size(800.0, 600.0))
+            .child(modal);
+        let mut tree = ViewTree::new(root).unwrap();
+        tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+        let mut m = MockMeasurer;
+        tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+
+        let layer = tree.overlays().next().expect("modal layer");
+        let (_, local) = layer
+            .tree
+            .view_by_key("inner-target")
+            .expect("target in the overlay tree");
+        let (ox, oy) = layer
+            .tree
+            .transform()
+            .map(|t| t.offset)
+            .unwrap_or((0.0, 0.0));
+        let (x, y) = (
+            ox + local.x + local.width / 2.0,
+            oy + local.y + local.height / 2.0,
+        );
+
+        let mut state = InteractionContext::new();
+        tree.handle_pointer_event(&mut state, PointerEvent::new(x, y), PointerEventKind::Move);
+
+        assert_eq!(
+            state.hovered(),
+            Some("inner-target"),
+            "hover state reaches the overlay view"
+        );
+        assert_eq!(
+            entered.get(),
+            1,
+            "on_mouse_enter must fire for a view inside overlay content"
+        );
+    }
+
     /// A select inside a modal: hovering a row of its open dropdown must
     /// still be highlighted after the next frame rebuilds both overlays.
     #[test]

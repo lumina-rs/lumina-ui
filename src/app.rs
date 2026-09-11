@@ -936,6 +936,7 @@ impl AppBuilder {
             pending_view: Rc::new(RefCell::new(None)),
             needs_rebuild: Rc::new(Cell::new(false)),
             pacer: FramePacer::new(now),
+            last_timer_tick: None,
             animations_active: false,
             has_continuous_animations: false,
             ime_active: false,
@@ -1041,6 +1042,9 @@ struct RunnerState {
 
     // Occlusion-aware idle frame suppression
     pacer: FramePacer,
+    /// When widget timers were last advanced. `None` until the first frame,
+    /// which then falls back to one tick rather than inventing an interval.
+    last_timer_tick: Option<Instant>,
     animations_active: bool,
     has_continuous_animations: bool,
     ime_active: bool,
@@ -1374,6 +1378,20 @@ impl RunnerState {
         }
         #[cfg(not(feature = "overlays"))]
         None
+    }
+
+    /// When the soonest widget timer scheduled through [`crate::current_timer`]
+    /// comes due.
+    ///
+    /// Timers only advance on a frame, so an idle loop has to be woken for
+    /// them: a submenu whose open delay elapses while the pointer rests still
+    /// has no other reason to render.
+    fn widget_timer_next_wake(&self, now: Instant) -> Option<Instant> {
+        self.renderer
+            .as_ref()?
+            .interaction_state()
+            .next_timer_deadline()
+            .map(|remaining| now + remaining)
     }
 }
 
@@ -1782,6 +1800,25 @@ impl winit::application::ApplicationHandler for RunnerState {
                 if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
                     self.engine.update_timing();
                     let dt = self.engine.tick_rate().as_secs_f32();
+
+                    // Widget timers run on real elapsed time, outside the
+                    // fixed-timestep loop below. That loop's clock is reset
+                    // after an idle period so springs do not replay a burst of
+                    // catch-up ticks, and a timer sharing it would lose the
+                    // very seconds it was waiting on: the loop would wake at
+                    // the deadline, reset, advance nothing, and sleep again.
+                    // A hover-delayed submenu would then open only while the
+                    // pointer kept moving.
+                    let timer_now = Instant::now();
+                    let timer_dt = self
+                        .last_timer_tick
+                        .replace(timer_now)
+                        .map_or(dt, |prev| (timer_now - prev).as_secs_f32());
+                    // The return (timers still pending) deliberately does not
+                    // feed `animations_active`: a pending timer is a deadline
+                    // the pacer already wakes for, not a reason to render every
+                    // frame until it fires.
+                    renderer.interaction_state_mut().tick_timers(timer_dt);
 
                     // Snapshot scroll offsets as "prev" for interpolation
                     tree.tick_scroll_offsets();
@@ -2193,8 +2230,9 @@ impl winit::application::ApplicationHandler for RunnerState {
 
 impl RunnerState {
     /// The earliest wall-clock instant a timing subsystem needs the loop to
-    /// wake at — cursor blink, tooltip delay, or a periodic interval —
-    /// regardless of input or animation. `None` when nothing is scheduled.
+    /// wake at — cursor blink, tooltip delay, a widget timer, or a periodic
+    /// interval — regardless of input or animation. `None` when nothing is
+    /// scheduled.
     ///
     /// Native only: on wasm the loop is `requestAnimationFrame`-driven, so
     /// these subsystems fire inside the next frame without a scheduled wake.
@@ -2203,6 +2241,7 @@ impl RunnerState {
         let deadlines = [
             self.cursor_blink_next_wake(now),
             self.tooltip_next_wake(),
+            self.widget_timer_next_wake(now),
             next_interval_wake(&self.intervals),
         ];
         earliest_wake(&deadlines)
