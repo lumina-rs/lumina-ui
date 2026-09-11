@@ -12,7 +12,7 @@ Three objects, one loop.
 
 - **`AppBuilder`** is a bag of configuration and boxed closures. Builder methods push onto it; nothing runs until `run()`.
 - **`RunnerState`** owns the window, renderer, `Engine`, `ViewTree`, `FramePacer`, and every callback. `run()` moves the builder into it and hands it to winit as the `ApplicationHandler`.
-- **The build Effect** wraps the build closure in a lumina `Effect`. Signals read during the build are its dependencies; when one changes the Effect re-runs, stages a new root in `pending_view`, and sets `needs_rebuild`. Signals created during the build but never read (a menu's open state, a hover highlight) are not dependencies — the overlay resolver consumes them each frame. This is what keeps a hover from rebuilding the app.
+- **The build Effect** wraps the build closure in a lumina `Effect`. Signals read during the build are its dependencies; when one changes the Effect re-runs, stages a new root in `pending_view`, and sets `needs_rebuild`. Overlay content is not built here: the resolver builds it during layout, outside any tracking scope, so a read there registers no dependency and the content rebuilt every resolve carries the new value. That is what keeps hovering a row of an open dropdown from rebuilding the app. A widget built inline in the main tree is inside the Effect, so the state it reads — a standalone menu's highlight — is a dependency and does rebuild.
 
 ```
 Startup (once)

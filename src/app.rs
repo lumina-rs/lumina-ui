@@ -1093,11 +1093,12 @@ struct RunnerState {
     // Build tracking — Effect-based dependency tracking.
     //
     // The build function runs inside an Effect, which tracks which signals
-    // were read (via Signal::get()). Only those signals trigger rebuilds.
-    // Widget-internal signals (menu open state, hover highlights, etc.) are
-    // created during build but NOT read, so they don't trigger rebuilds.
-    // This matches the old per-example pattern where only user-facing signals
-    // (e.g. dark_mode) triggered set_root().
+    // it reads (via Signal::get()). Only those signals trigger rebuilds.
+    // Overlay content is built later in the frame by the resolver, outside
+    // the Effect: a read there registers nothing, and the content rebuilt
+    // every resolve carries the new value instead. A widget built into the
+    // main tree reads its state here, so moving that state — a menu's
+    // highlight, a submenu's visibility — does rebuild.
     pending_view: Rc<RefCell<Option<View>>>,
     needs_rebuild: Rc<Cell<bool>>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -1127,10 +1128,12 @@ impl RunnerState {
     /// and tracks which signals were read. When those signals change later, the
     /// Effect re-runs automatically, producing a new pending View.
     ///
-    /// This is the key mechanism for selective rebuilds: only signals read during
-    /// the build function trigger rebuilds. Widget-internal signals (menu open/close,
-    /// submenu visibility, hover highlights) are NOT read during build and thus
-    /// don't trigger rebuilds — they're consumed by the overlay resolver each frame.
+    /// This is the key mechanism for selective rebuilds: only signals read
+    /// during the build function trigger rebuilds. Widget state that only
+    /// overlay content reads — an open dropdown's rows — is invisible here,
+    /// because the resolver builds that content during layout, outside this
+    /// Effect. Such a write still wakes the loop through the activity latch,
+    /// and the resolve it wakes rebuilds the content.
     fn create_build_effect(&mut self) {
         // Drop old effect first (cleans up signal subscriptions)
         self._build_effect = None;

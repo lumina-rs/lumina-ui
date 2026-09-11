@@ -1305,6 +1305,25 @@ fn menu_basic() {
 }
 
 #[test]
+fn menu_highlighted() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(MENU_WIDTH, MENU_HEIGHT))
+        .expect("Failed to create test harness");
+
+    let view = scenes::menu_highlighted();
+    let result = harness
+        .render_and_compare("menu_highlighted", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'menu_highlighted': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
 fn menu_full() {
     let mut harness = pollster::block_on(WidgetTestHarness::new(MENU_WIDTH, MENU_FULL_HEIGHT))
         .expect("Failed to create test harness");

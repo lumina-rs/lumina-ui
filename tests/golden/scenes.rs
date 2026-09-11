@@ -935,6 +935,17 @@ pub fn menu_basic() -> View {
     .build()
 }
 
+/// Menu with one row highlighted, as hover or keyboard navigation paints it.
+pub fn menu_highlighted() -> View {
+    menu(vec![
+        menu_item("Cut").shortcut(Shortcut::cut()).into(),
+        menu_item("Copy").shortcut(Shortcut::copy()).into(),
+        menu_item("Paste").shortcut(Shortcut::paste()).into(),
+    ])
+    .stable_highlighted(Signal::new(Some(1)))
+    .build()
+}
+
 /// Menu with sections, separators, checked items, and a disabled item.
 pub fn menu_full() -> View {
     menu(vec![
