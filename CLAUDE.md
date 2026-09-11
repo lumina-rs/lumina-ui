@@ -305,6 +305,18 @@ cargo build --target wasm32-unknown-unknown   # raw wasm build (no HTML wrapper)
 
 **Worktrees must be created in `<workspace>/` as siblings to the real project directories.** The lumina projects (`lumina`, `lumina-ui`, `lumina-devtools`, `lumina-bevy`, `lumina-builder`, `lumina-orbital`, etc.) depend on each other via relative `path = "../lumina"` style paths in their `Cargo.toml` files. If a worktree is created in a nested or unrelated directory, these relative paths will break and the project won't compile.
 
+### Every checkout builds into its own `./target`
+
+`<workspace>/.cargo/config.toml` sets `rustc-wrapper = "sccache"` and deliberately sets **no** `target-dir`. Do not add one.
+
+A shared target dir is not safe here, and the failure is silent. Cargo's unit metadata hash ignores a path package's checkout location, so two checkouts of lumina-ui write the same fingerprint directory and the same binary; freshness is then mtime-only (`CheckDepInfo`, `"checksum": false`). Switching checkouts resolves the recorded package-root-relative paths against the new root, finds your files older than the other tree's last build, prints `Finished`, and runs **its** binary. A suite goes green on sources that were never compiled.
+
+sccache recovers what the shared dir was for. Cargo uses incremental compilation only for path packages, so sccache caches the registry dependencies and forwards the incremental lumina/lumina-ui units straight to rustc. Measured on a second checkout: **60% of cacheable compilations hit**; proc-macros, dylibs, and all path-package units always recompile.
+
+Budget: a full debug target dir for this project is **~40 GB**. `git worktree remove` takes it with the worktree; `cargo clean` a checkout you are keeping but not using.
+
+**If a test run looks wrong, check the counts before believing it.** A stale binary once reported 1139 unit / 157 golden where the tree should have produced 1138 / 155. Confirm with `cargo test --lib -- --list | grep <a test you just added>` — if it is absent, the binary is not yours.
+
 ---
 
 When in doubt, choose quality. Widgets are what users touch every day.
