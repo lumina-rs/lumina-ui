@@ -588,7 +588,7 @@ impl Select {
                     let entries = Self::build_entries(&menu_options);
                     let mut m = Menu::with_colors(entries, menu_mc.clone());
                     m.id = stable_menu_id.clone();
-                    m.highlighted = menu_highlighted.clone();
+                    m.highlighted = Some(menu_highlighted.clone());
                     if let Some(ref sig) = menu_selected_signal {
                         m = m.selected_signal(sig);
                     } else {

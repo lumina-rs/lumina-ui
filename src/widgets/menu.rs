@@ -836,9 +836,14 @@ pub struct Menu {
     on_select: Option<Box<dyn Fn(usize, &str) + 'static>>,
     /// Signal set to `false` to close this menu (e.g. Escape or Left arrow in a submenu).
     close_signal: Option<Signal<bool>>,
-    /// Keyboard-navigation highlight index. Persists across dropdown content rebuilds
-    /// when provided externally (e.g. from MenuBar or Select).
-    pub(crate) highlighted: Signal<Option<usize>>,
+    /// Keyboard-navigation and hover highlight index.
+    ///
+    /// `None` means this menu owns its highlight: [`Menu::build`] takes the
+    /// signal cached under the menu's id, so the value survives the rebuild
+    /// that painting a new highlight requires. A host that rebuilds the menu
+    /// from its own content closure (MenuBar, Select, context menu, submenu)
+    /// supplies the signal it keeps alive instead.
+    pub(crate) highlighted: Option<Signal<Option<usize>>>,
     colors: Option<MenuThemeColors>,
     widget_icons: Option<WidgetIcons>,
     /// Optional timer handle for hover-to-open/close delays on submenus.
@@ -856,7 +861,7 @@ impl Menu {
             selected_signal: None,
             on_select: None,
             close_signal: None,
-            highlighted: Signal::new(None),
+            highlighted: None,
             colors: None,
             widget_icons: None,
             timer: None,
@@ -872,7 +877,7 @@ impl Menu {
             selected_signal: None,
             on_select: None,
             close_signal: None,
-            highlighted: Signal::new(None),
+            highlighted: None,
             colors: Some(colors),
             widget_icons: None,
             timer: None,
@@ -913,7 +918,7 @@ impl Menu {
     /// Used alongside `stable_id` so keyboard navigation state survives
     /// overlay content rebuilds.
     pub fn stable_highlighted(mut self, signal: Signal<Option<usize>>) -> Self {
-        self.highlighted = signal;
+        self.highlighted = Some(signal);
         self
     }
 
@@ -1000,6 +1005,10 @@ impl Menu {
         }
 
         let on_select: Option<Rc<dyn Fn(usize, &str)>> = on_select.map(|f| Rc::from(f));
+
+        // An inline menu's own highlight must outlive the rebuild that repaints
+        // it, so it comes from the cache under the same id the item keys use.
+        let highlighted = highlighted.unwrap_or_else(|| cached_highlight(&menu_id));
 
         let nav = NavState::from_entries(
             &items,
@@ -1143,7 +1152,12 @@ fn build_menu_item(
     let is_disabled = item.disabled;
     let is_checked = item.checked.unwrap_or(false);
     let has_check_column = item.checked.is_some();
-    let is_highlighted = nav.highlighted.get_untracked() == Some(index);
+    // Tracked, like `submenu_open` below: a menu built inline in an app's
+    // build closure repaints only when that closure re-runs, and this
+    // dependency is the only thing that re-runs it. Overlay content builds
+    // outside any tracking scope, where the read registers nothing and the
+    // rebuild every resolve carries the new value instead.
+    let is_highlighted = nav.highlighted.get() == Some(index);
 
     // Check if this item's submenu is currently open
     let submenu_open = item.submenu_state.as_ref().is_some_and(|s| s.visible.get());
@@ -1407,6 +1421,11 @@ fn build_menu_item(
         let sv_leave = submenu_visible.clone();
         let ph_leave = parent_hovered.clone();
         let ch_leave = child_hovered.clone();
+        // The plain row's leave handler is replaced below, so its highlight
+        // clear has to be carried here too: while the submenu is open the row
+        // stays lit through `submenu_open`, and once it closes it goes dark.
+        let hl_leave = nav.highlighted.clone();
+        let hl_leave_instant = nav.highlighted.clone();
 
         if let Some(t) = timer.as_ref() {
             let t_enter = t.clone();
@@ -1428,6 +1447,9 @@ fn build_menu_item(
                 })
                 .on_mouse_leave(move |_: &PointerEvent| {
                     ph_leave.set(false);
+                    if hl_leave.get() == Some(index) {
+                        hl_leave.set(None);
+                    }
                     // Cancel any pending open, schedule delayed close
                     t_leave.cancel(ok_leave.clone());
                     let sv = sv_leave.clone();
@@ -1449,6 +1471,9 @@ fn build_menu_item(
                 })
                 .on_mouse_leave(move |_: &PointerEvent| {
                     ph_leave.set(false);
+                    if hl_leave_instant.get() == Some(index) {
+                        hl_leave_instant.set(None);
+                    }
                     if !ch_leave.get() {
                         sv_leave.set(false);
                     }
@@ -1484,7 +1509,7 @@ fn build_menu_item(
 
                 let mut submenu = Menu::with_colors(submenu_entries.clone(), submenu_tc.clone());
                 submenu.id = submenu_menu_id.clone();
-                submenu.highlighted = submenu_hl.clone();
+                submenu.highlighted = Some(submenu_hl.clone());
                 submenu.close_signal = Some(sv_content.clone());
                 submenu.timer = submenu_timer.clone();
 
@@ -2099,7 +2124,7 @@ impl MenuBar {
             let content_fn: Rc<dyn Fn() -> View> = Rc::new(move || {
                 let mut m = Menu::with_colors(entries.clone(), menu_colors.clone());
                 m.id = stable_menu_id.clone();
-                m.highlighted = menu_highlighted.clone();
+                m.highlighted = Some(menu_highlighted.clone());
                 m.close_signal = Some(close_visible.clone());
                 m.timer = menu_timer.clone();
                 m.build()
@@ -2412,7 +2437,7 @@ impl ContextMenu {
                         None => menu(items.clone()),
                     };
                     m.id = stable_id.clone();
-                    m.highlighted = stable_highlighted.clone();
+                    m.highlighted = Some(stable_highlighted.clone());
                     m.timer = menu_timer.clone();
                     if let Some(ref cb) = on_select {
                         let cb = cb.clone();
@@ -2477,6 +2502,24 @@ mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
     use lumina::Modifier;
+    use lumina::ViewTree;
+    use std::cell::Cell;
+
+    /// Lays a built view out so rows can be looked up by key.
+    fn laid_out(view: View) -> ViewTree {
+        let mut tree = ViewTree::new(view).expect("tree");
+        tree.compute_layout(400.0, 600.0).expect("layout");
+        tree
+    }
+
+    /// The background a menu row is painted with — the highlight, as rendered.
+    fn row_background(tree: &ViewTree, menu_id: &str, index: usize) -> Color {
+        let key = format!("{menu_id}/{index}");
+        let id = tree
+            .find_view_by_key(&key)
+            .unwrap_or_else(|| panic!("no menu row keyed {key}"));
+        tree.get_style(id).expect("row style").background
+    }
 
     #[test]
     fn submenu_delays_come_from_the_theme() {
@@ -3078,17 +3121,20 @@ mod tests {
     }
 
     #[test]
-    fn menu_highlighted_builds() {
-        // Verify that a menu with a pre-set highlighted index builds correctly
-        let hl = Signal::new(Some(1usize));
+    fn menu_highlighted_paints_the_highlighted_row() {
+        let tc = MenuThemeColors::from_theme(&*ThemeContext::current_theme());
         let mut m = menu(vec![
             menu_item("First").into(),
             menu_item("Second").into(),
             menu_item("Third").into(),
         ]);
-        m.highlighted = hl;
-        let view = m.build();
-        let _ = view.id();
+        m.highlighted = Some(Signal::new(Some(1usize)));
+        let menu_id = m.id.clone();
+        let tree = laid_out(m.build());
+
+        assert_eq!(row_background(&tree, &menu_id, 0), Color::TRANSPARENT);
+        assert_eq!(row_background(&tree, &menu_id, 1), tc.item_hover);
+        assert_eq!(row_background(&tree, &menu_id, 2), Color::TRANSPARENT);
     }
 
     #[test]
@@ -3300,5 +3346,280 @@ mod tests {
         crate::reset_build_ids();
         crate::reset_build_ids();
         assert_ne!(cached_highlight("hl-test").id(), first.id());
+    }
+
+    /// The highlight a menu row paints is state written by a pointer or key
+    /// handler *after* the row was built, so something must carry the new value
+    /// back onto the screen. The two menu contexts carry it differently, and
+    /// both halves are load-bearing.
+    mod highlight_repaint {
+        use super::*;
+        use crate::StandardResolver;
+        use crate::overlay::registration::{DropdownRegistration, OverlayRegistration};
+        use lumina::layout::TextMeasurer;
+        use lumina::{ActivityState, Effect, InteractionContext, PointerEvent, PointerEventKind};
+        use std::cell::RefCell;
+
+        /// Deterministic measurer so layout is GPU-free.
+        struct Measurer;
+        impl TextMeasurer for Measurer {
+            fn measure_text(
+                &mut self,
+                text: &str,
+                font_size: f32,
+                line_height: f32,
+                _max_width: Option<f32>,
+                _font_weight: Option<u16>,
+                _font_family: Option<&str>,
+            ) -> (f32, f32) {
+                (text.len() as f32 * font_size * 0.6, line_height)
+            }
+        }
+
+        /// Drives an inline menu the way the app runner does: a build closure
+        /// inside an `Effect`, whose output is installed after the effect runs.
+        struct InlineMenu {
+            builds: Rc<Cell<usize>>,
+            menu_id: String,
+            pending: Rc<RefCell<Option<View>>>,
+            _effect: Effect,
+        }
+
+        impl InlineMenu {
+            fn new() -> Self {
+                Self::build_with(|| {
+                    menu(vec![
+                        menu_item("Undo").into(),
+                        menu_item("Redo").into(),
+                        menu_item("Paste").into(),
+                    ])
+                })
+            }
+
+            /// The same menu with a submenu on row 1, laid out with empty
+            /// space around it so the pointer can leave every row.
+            fn with_submenu() -> Self {
+                Self::build_with(|| {
+                    menu(vec![
+                        menu_item("Undo").into(),
+                        menu_item("Open Recent")
+                            .submenu(vec![menu_item("One").into(), menu_item("Two").into()])
+                            .into(),
+                        menu_item("Paste").into(),
+                    ])
+                })
+            }
+
+            fn build_with(make: impl Fn() -> Menu + 'static) -> Self {
+                let builds = Rc::new(Cell::new(0usize));
+                let pending: Rc<RefCell<Option<View>>> = Rc::new(RefCell::new(None));
+                let menu_id = Rc::new(RefCell::new(String::new()));
+
+                let effect = Effect::new({
+                    let builds = builds.clone();
+                    let pending = pending.clone();
+                    let menu_id = menu_id.clone();
+                    move || {
+                        builds.set(builds.get() + 1);
+                        crate::reset_build_ids();
+                        let m = make();
+                        menu_id.replace(m.id.clone());
+                        pending.replace(Some(
+                            View::new()
+                                .style(Style::new().width(400.0).height(600.0))
+                                .child(m.build()),
+                        ));
+                    }
+                });
+
+                let id = menu_id.borrow().clone();
+                Self {
+                    builds,
+                    menu_id: id,
+                    pending,
+                    _effect: effect,
+                }
+            }
+
+            /// The tree the runner would install from the latest build.
+            fn install(&self) -> ViewTree {
+                laid_out(self.pending.borrow_mut().take().expect("a pending build"))
+            }
+        }
+
+        /// Hovers the centre of a menu row, the way the runner dispatches a
+        /// pointer move into the live tree.
+        fn hover_row(
+            tree: &mut ViewTree,
+            state: &mut InteractionContext,
+            menu_id: &str,
+            index: usize,
+        ) {
+            hover_key(tree, state, &format!("{menu_id}/{index}"));
+        }
+
+        /// Hovers the centre of a keyed view. A submenu parent is keyed by its
+        /// dropdown, not by `{menu_id}/{index}`: `Dropdown::build` takes the
+        /// trigger's key.
+        fn hover_key(tree: &mut ViewTree, state: &mut InteractionContext, key: &str) {
+            let (_, bounds) = tree
+                .view_by_key(key)
+                .unwrap_or_else(|| panic!("no view keyed {key}"));
+            let (x, y) = (
+                bounds.x + bounds.width / 2.0,
+                bounds.y + bounds.height / 2.0,
+            );
+            tree.handle_pointer_event(state, PointerEvent::new(x, y), PointerEventKind::Move);
+        }
+
+        #[test]
+        fn hovering_an_inline_menu_row_repaints_it() {
+            // An inline menu is part of the main tree: a frame re-lays it out
+            // but never re-runs the closure that chose its colors. Only the
+            // build's own dependency on the highlight repaints the row, which
+            // is why the read must be tracked.
+            let tc = MenuThemeColors::from_theme(&*ThemeContext::current_theme());
+            let app = InlineMenu::new();
+            let mut tree = app.install();
+            let mut state = InteractionContext::new();
+            assert_eq!(app.builds.get(), 1);
+            assert_eq!(row_background(&tree, &app.menu_id, 1), Color::TRANSPARENT);
+
+            hover_row(&mut tree, &mut state, &app.menu_id, 1);
+
+            assert_eq!(
+                app.builds.get(),
+                2,
+                "hovering a row must re-run the build that paints it"
+            );
+            let tree = app.install();
+            assert_eq!(row_background(&tree, &app.menu_id, 1), tc.item_hover);
+            assert_eq!(row_background(&tree, &app.menu_id, 0), Color::TRANSPARENT);
+        }
+
+        #[test]
+        fn a_settled_hover_on_an_inline_menu_rebuilds_once() {
+            // The repaint re-enters `Menu::build` under the pointer. A menu
+            // that minted a fresh highlight signal there would rebuild to
+            // `None`, and hover re-firing on the rebuilt row would drive that
+            // in a loop. Stable row keys and the id-keyed signal close it: the
+            // hovered key does not change, so no second build is asked for.
+            let tc = MenuThemeColors::from_theme(&*ThemeContext::current_theme());
+            let app = InlineMenu::new();
+            let mut tree = app.install();
+            let mut state = InteractionContext::new();
+
+            hover_row(&mut tree, &mut state, &app.menu_id, 1);
+            let mut tree = app.install();
+            let after_first = app.builds.get();
+
+            // The pointer has not moved; the runner keeps dispatching frames.
+            hover_row(&mut tree, &mut state, &app.menu_id, 1);
+
+            assert_eq!(
+                app.builds.get(),
+                after_first,
+                "a hover that has not moved must not rebuild again"
+            );
+            assert_eq!(
+                row_background(&tree, &app.menu_id, 1),
+                tc.item_hover,
+                "and the row it settled on stays highlighted"
+            );
+        }
+
+        #[test]
+        fn leaving_a_submenu_parent_clears_its_highlight() {
+            // A submenu parent replaces the plain row's enter/leave pair, so it
+            // has to clear the highlight on the way out as the plain row does.
+            // While the submenu is open the row stays lit through
+            // `submenu_open`; once it closes the row must go dark.
+            let app = InlineMenu::with_submenu();
+            let mut tree = app.install();
+            let mut state = InteractionContext::new();
+
+            let parent = cached_submenu_state(&app.menu_id, 1);
+            hover_key(&mut tree, &mut state, &parent.key);
+            assert_eq!(
+                cached_highlight(&app.menu_id).get_untracked(),
+                Some(1),
+                "hovering the parent highlights it"
+            );
+            assert!(parent.visible.get_untracked(), "and opens its submenu");
+
+            // Off the menu entirely.
+            tree.handle_pointer_event(
+                &mut state,
+                PointerEvent::new(360.0, 560.0),
+                PointerEventKind::Move,
+            );
+
+            assert_eq!(
+                cached_highlight(&app.menu_id).get_untracked(),
+                None,
+                "leaving the parent must clear the highlight it set"
+            );
+        }
+
+        #[test]
+        fn an_overlay_menu_repaints_on_the_next_resolve() {
+            // Overlay content is built by the resolver during layout, outside
+            // any tracking scope: the read registers no dependency there. The
+            // repaint rides two other guarantees instead — a signal write asks
+            // for a frame, and every resolve rebuilds the content.
+            let tc = MenuThemeColors::from_theme(&*ThemeContext::current_theme());
+            crate::reset_build_ids();
+            let stable_id = generate_menu_id("menu");
+            let highlighted = cached_highlight(&stable_id);
+
+            let builds = Rc::new(Cell::new(0usize));
+            let root = View::new()
+                .key("trigger")
+                .user_data(OverlayRegistration::Dropdown(DropdownRegistration {
+                    visible: Signal::new(true),
+                    content: Rc::new({
+                        let builds = builds.clone();
+                        let id = stable_id.clone();
+                        let hl = highlighted.clone();
+                        move || {
+                            builds.set(builds.get() + 1);
+                            let mut m =
+                                menu(vec![menu_item("Undo").into(), menu_item("Redo").into()]);
+                            m.id = id.clone();
+                            m.highlighted = Some(hl.clone());
+                            m.build()
+                        }
+                    }),
+                    ..DropdownRegistration::default()
+                }));
+
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let resolve = |tree: &mut ViewTree| {
+                tree.compute_layout_with_text(800.0, 600.0, &mut Measurer)
+                    .expect("layout");
+            };
+
+            resolve(&mut tree);
+            let row = |tree: &ViewTree| {
+                let layer = tree.overlays().next().expect("the dropdown layer");
+                row_background(&layer.tree, &stable_id, 1)
+            };
+            assert_eq!(row(&tree), Color::TRANSPARENT);
+            assert_eq!(builds.get(), 1);
+
+            // What `on_mouse_enter` on row 1 does, with the frame it asks for.
+            let activity = ActivityState::new();
+            let _ = activity.needs_frame(false, false);
+            highlighted.set(Some(1));
+            assert!(
+                activity.needs_frame(false, false),
+                "the write must wake the runner; nothing else here would"
+            );
+
+            resolve(&mut tree);
+            assert_eq!(builds.get(), 2, "every resolve rebuilds overlay content");
+            assert_eq!(row(&tree), tc.item_hover);
+        }
     }
 }
