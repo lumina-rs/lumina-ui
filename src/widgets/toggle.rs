@@ -36,6 +36,7 @@
 use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, View};
 
 use lumina::Role;
+use std::rc::Rc;
 
 use crate::theme::{
     FocusIndicatorStyle, InteractionFeedback, StyledText, TextStyle, Theme, ThemeContext,
@@ -158,6 +159,7 @@ pub struct Toggle {
     disabled: bool,
     focused: bool,
     colors: Option<ToggleThemeColors>,
+    on_change: Option<Rc<dyn Fn(bool)>>,
 }
 
 impl Toggle {
@@ -168,6 +170,7 @@ impl Toggle {
             disabled: false,
             focused: false,
             colors: None,
+            on_change: None,
         }
     }
 
@@ -192,6 +195,16 @@ impl Toggle {
     /// Sets the focused state (for focus ring visibility).
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = focused;
+        self
+    }
+
+    /// Runs `f` with the new state whenever the user flips the toggle.
+    ///
+    /// The bound signal is already updated when `f` runs. Programmatic writes
+    /// to the signal do not call it — this reports user intent, not every
+    /// value change.
+    pub fn on_change<F: Fn(bool) + 'static>(mut self, f: F) -> Self {
+        self.on_change = Some(Rc::new(f));
         self
     }
 
@@ -282,6 +295,20 @@ impl Toggle {
 
         let mut track = View::new().style(track_style).child(knob);
 
+        // One flip closure shared by the track and the label row, so both
+        // targets write the signal and notify `on_change` identically.
+        let flip: Rc<dyn Fn()> = {
+            let sig = self.enabled.clone();
+            let on_change = self.on_change.clone();
+            Rc::new(move || {
+                let next = !sig.get_untracked();
+                sig.set(next);
+                if let Some(cb) = &on_change {
+                    cb(next);
+                }
+            })
+        };
+
         // Hover/pressed interactive styles + click on track (only if not disabled)
         if !self.disabled {
             let hover_bg = if enabled {
@@ -315,10 +342,8 @@ impl Toggle {
                 .hover_style(hover_override)
                 .pressed_style(pressed_override)
                 .on_click({
-                    let sig = self.enabled.clone();
-                    move || {
-                        sig.update(|v| *v = !*v);
-                    }
+                    let flip = flip.clone();
+                    move || flip()
                 });
         }
 
@@ -361,10 +386,8 @@ impl Toggle {
         // Track clicks are consumed by the track's handler and won't reach here.
         if !self.disabled {
             container = container.on_click({
-                let sig = self.enabled.clone();
-                move || {
-                    sig.update(|v| *v = !*v);
-                }
+                let flip = flip.clone();
+                move || flip()
             });
         }
 
@@ -521,6 +544,64 @@ mod tests {
         let sig = Signal::new(false);
         let view = toggle(&sig, "Dark").dark().build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn toggle_on_change_reports_the_new_state_after_the_signal_is_written() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        let sig = Signal::new(false);
+        let seen: Rc<RefCell<Vec<bool>>> = Rc::new(RefCell::new(Vec::new()));
+
+        let view = toggle(&sig, "Wi-Fi")
+            .on_change({
+                let seen = seen.clone();
+                let sig = sig.clone();
+                // Reading the signal here proves the write lands first.
+                move |v| seen.borrow_mut().push(v && sig.get_untracked())
+            })
+            .build();
+
+        let id = view.id();
+        let mut tree = lumina::ViewTree::new(view).expect("tree builds");
+        tree.dispatch_click(id);
+
+        assert!(sig.get_untracked(), "the click flips the bound signal");
+        assert_eq!(*seen.borrow(), vec![true]);
+    }
+
+    #[test]
+    fn toggle_without_on_change_still_flips() {
+        let sig = Signal::new(true);
+        let view = toggle(&sig, "Wi-Fi").build();
+        let id = view.id();
+        let mut tree = lumina::ViewTree::new(view).expect("tree builds");
+        tree.dispatch_click(id);
+        assert!(!sig.get_untracked());
+    }
+
+    #[test]
+    fn toggle_disabled_reports_nothing() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        let sig = Signal::new(false);
+        let calls = Rc::new(Cell::new(0));
+        let view = toggle(&sig, "Wi-Fi")
+            .disabled(true)
+            .on_change({
+                let calls = calls.clone();
+                move |_| calls.set(calls.get() + 1)
+            })
+            .build();
+
+        let id = view.id();
+        let mut tree = lumina::ViewTree::new(view).expect("tree builds");
+        tree.dispatch_click(id);
+
+        assert!(!sig.get_untracked());
+        assert_eq!(calls.get(), 0);
     }
 
     #[test]

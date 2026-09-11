@@ -21,6 +21,7 @@
 use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, View};
 
 use lumina::Role;
+use std::rc::Rc;
 
 use crate::theme::{
     FocusIndicatorStyle, Gloss, InteractionFeedback, StyledText, TextStyle, Theme, ThemeContext,
@@ -194,6 +195,7 @@ pub struct RadioGroup {
     disabled: bool,
     horizontal: bool,
     colors: Option<RadioThemeColors>,
+    on_change: Option<Rc<dyn Fn(usize)>>,
 }
 
 impl RadioGroup {
@@ -204,6 +206,7 @@ impl RadioGroup {
             disabled: false,
             horizontal: false,
             colors: None,
+            on_change: None,
         }
     }
 
@@ -231,6 +234,17 @@ impl RadioGroup {
         self
     }
 
+    /// Runs `f` with the chosen index whenever the user picks an option.
+    ///
+    /// The bound signal is already updated when `f` runs. Programmatic writes
+    /// to the signal do not call it — this reports user intent, not every
+    /// value change. Clicking the option that is already selected still
+    /// reports, matching the underlying click.
+    pub fn on_change<F: Fn(usize) + 'static>(mut self, f: F) -> Self {
+        self.on_change = Some(Rc::new(f));
+        self
+    }
+
     /// Builds the radio group `View`.
     pub fn build(mut self) -> View {
         let colors = self
@@ -248,9 +262,13 @@ impl RadioGroup {
             .map(|(i, label)| {
                 let on_click = if !self.disabled {
                     let sig = self.selected.clone();
-                    Some(std::rc::Rc::new(move || {
+                    let on_change = self.on_change.clone();
+                    Some(Rc::new(move || {
                         sig.set(i);
-                    }) as std::rc::Rc<dyn Fn()>)
+                        if let Some(cb) = &on_change {
+                            cb(i);
+                        }
+                    }) as Rc<dyn Fn()>)
                 } else {
                     None
                 };
@@ -581,6 +599,54 @@ mod tests {
         let sel = Signal::new(0usize);
         let view = radio_group(&["X", "Y", "Z"], &sel).horizontal().build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn radio_group_on_change_reports_the_index_after_the_signal_is_written() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        let sel = Signal::new(0usize);
+        let seen: Rc<RefCell<Vec<usize>>> = Rc::new(RefCell::new(Vec::new()));
+
+        let view = radio_group(&["A", "B", "C"], &sel)
+            .on_change({
+                let seen = seen.clone();
+                let sel = sel.clone();
+                // Reading the signal here proves the write lands first.
+                move |i| seen.borrow_mut().push(i + sel.get_untracked())
+            })
+            .build();
+
+        let second = view.child_views()[1].id();
+        let mut tree = lumina::ViewTree::new(view).expect("tree builds");
+        tree.dispatch_click(second);
+
+        assert_eq!(sel.get_untracked(), 1);
+        assert_eq!(*seen.borrow(), vec![2]);
+    }
+
+    #[test]
+    fn radio_group_disabled_reports_nothing() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        let sel = Signal::new(0usize);
+        let calls = Rc::new(Cell::new(0));
+        let view = radio_group(&["A", "B"], &sel)
+            .disabled(true)
+            .on_change({
+                let calls = calls.clone();
+                move |_| calls.set(calls.get() + 1)
+            })
+            .build();
+
+        let second = view.child_views()[1].id();
+        let mut tree = lumina::ViewTree::new(view).expect("tree builds");
+        tree.dispatch_click(second);
+
+        assert_eq!(sel.get_untracked(), 0);
+        assert_eq!(calls.get(), 0);
     }
 
     #[test]
