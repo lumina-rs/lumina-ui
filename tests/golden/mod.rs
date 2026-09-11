@@ -335,11 +335,10 @@ fn clear_color() -> wgpu::Color {
 
 /// Returns true if golden images should be updated instead of compared.
 ///
-/// Set `GOLDEN_UPDATE=1` environment variable to update golden images.
+/// Set `UPDATE_GOLDEN=1` to update golden images. The predicate lives in lumina
+/// so both repos answer the question identically.
 pub fn should_update_golden() -> bool {
-    env::var("GOLDEN_UPDATE")
-        .map(|v| v == "1" || v.to_lowercase() == "true")
-        .unwrap_or(false)
+    lumina::testing::update_golden_requested()
 }
 
 /// The GPU the golden harness renders on.

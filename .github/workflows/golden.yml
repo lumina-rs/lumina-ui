@@ -166,7 +166,7 @@ jobs:
       - name: Update golden images
         run: cargo test --features testing --test golden_tests
         env:
-          GOLDEN_UPDATE: 1
+          UPDATE_GOLDEN: 1
           LIBGL_ALWAYS_SOFTWARE: 1
           GALLIUM_DRIVER: llvmpipe
 

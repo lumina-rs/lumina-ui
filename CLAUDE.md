@@ -207,7 +207,7 @@ A widget is **not complete** until:
 ```bash
 cargo test                              # Unit tests
 cargo test --features testing      # Golden image tests
-GOLDEN_UPDATE=1 cargo test --features testing  # Update baselines
+UPDATE_GOLDEN=1 cargo test --features testing  # Update baselines
 cargo test --features "testing,example-scenes" --test example_smoke_tests  # Example smoke tests
 cargo run --example visual_preview      # Generate preview images
 ```

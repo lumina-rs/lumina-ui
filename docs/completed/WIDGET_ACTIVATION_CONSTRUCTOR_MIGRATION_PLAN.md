@@ -174,7 +174,7 @@ to the same callsites; sequence it as an immediate fast-follow, same as last tim
 ## Goldens
 
 Rendering is unchanged — the static widgets draw identically; only the
-constructor names change. Regenerate with `GOLDEN_UPDATE=1 cargo test --features
+constructor names change. Regenerate with `UPDATE_GOLDEN=1 cargo test --features
 testing` and confirm the diffs are empty (byte-identical) before committing. Any
 non-empty diff means a static callsite was accidentally repointed to the
 interactive form and should be fixed, not baked. Curate surgically with `--exact`

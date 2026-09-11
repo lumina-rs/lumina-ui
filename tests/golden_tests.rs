@@ -12,7 +12,7 @@
 //! cargo test --features testing --test golden_tests button_primary
 //!
 //! # Update golden images (after visual review)
-//! GOLDEN_UPDATE=1 cargo test --features testing --test golden_tests
+//! UPDATE_GOLDEN=1 cargo test --features testing --test golden_tests
 //! ```
 //!
 //! # CI Configuration
