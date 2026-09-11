@@ -182,29 +182,103 @@ fn abbreviate_type(type_name: &str) -> String {
 // Search filtering
 // =============================================================================
 
+/// A search query in the forms the per-node test needs, prepared once so the
+/// walk over the tree allocates only for the nodes it keeps.
+struct SearchQuery {
+    /// Lowercased, to compare against lazily-lowered text fields.
+    lowered: String,
+    /// The query read as a view id, when it is one.
+    id: Option<u64>,
+}
+
+impl SearchQuery {
+    fn new(query: &str) -> Self {
+        Self {
+            lowered: query.chars().flat_map(fold).collect(),
+            // A `u64` prints without a sign or a leading zero, so a query not
+            // already in that form matches no id however it parses.
+            id: query
+                .parse()
+                .ok()
+                .filter(|id: &u64| id.to_string() == query),
+        }
+    }
+
+    fn matches(&self, info: &ElementInfo) -> bool {
+        let text = |s: &str| contains_ignore_case(s, &self.lowered);
+        text(&info.display_label)
+            || text(&info.type_badge)
+            || info.text_hint.as_deref().is_some_and(&text)
+            || info.role.as_deref().is_some_and(&text)
+            || self.id == Some(info.id)
+    }
+}
+
+/// Lowercases one `char` for comparison, folding the two lowercase sigmas
+/// together.
+///
+/// `str::to_lowercase` applies the final-sigma rule — a word-final `Σ` becomes
+/// `ς`, not `σ` — and `char::to_lowercase`, seeing one char with no context,
+/// cannot. Folding `ς` onto `σ` sidesteps the difference, and lets a search
+/// for either sigma find the other.
+fn fold(c: char) -> impl Iterator<Item = char> {
+    c.to_lowercase().map(|c| if c == 'ς' { 'σ' } else { c })
+}
+
+/// Whether `haystack` contains `needle` ignoring case, without allocating.
+///
+/// `needle` must already be [`fold`]ed. The haystack is folded lazily, one
+/// `char` at a time, which agrees with lowercasing it up front over the
+/// mappings that lengthen (`İ` → `i` + U+0307) as well as the ones that don't.
+/// The single divergence is a needle starting partway inside such an
+/// expansion: it has no char boundary in the haystack to anchor on.
+///
+/// Element labels, type badges and roles are overwhelmingly ASCII, and the
+/// char-wise walk is several times slower than lowercasing into a scratch
+/// `String` and searching that — measured, not assumed. So ASCII, where a
+/// case mapping is one byte for one byte, takes a byte-wise path instead;
+/// that one is the faster of the three.
+fn contains_ignore_case(haystack: &str, needle: &str) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    if haystack.is_ascii() && needle.is_ascii() {
+        return contains_ignore_ascii_case(haystack.as_bytes(), needle.as_bytes());
+    }
+    haystack
+        .char_indices()
+        .any(|(offset, _)| starts_with_ignore_case(&haystack[offset..], needle))
+}
+
+/// Whether `haystack` contains the already-lowercased, non-empty `needle`,
+/// both known to be ASCII.
+fn contains_ignore_ascii_case(haystack: &[u8], needle: &[u8]) -> bool {
+    let lower = needle[0];
+    let upper = lower.to_ascii_uppercase();
+    // Windowing yields nothing when the needle is the longer of the two, and
+    // rejecting on the first byte keeps most windows from being compared.
+    haystack.windows(needle.len()).any(|window| {
+        (window[0] == lower || window[0] == upper) && window.eq_ignore_ascii_case(needle)
+    })
+}
+
+/// Whether `haystack` folded begins with the already-folded `needle`.
+fn starts_with_ignore_case(haystack: &str, needle: &str) -> bool {
+    let mut folded = haystack.chars().flat_map(fold);
+    needle.chars().all(|wanted| folded.next() == Some(wanted))
+}
+
 /// Filters tree nodes by a search query, preserving ancestor paths.
 pub fn filter_nodes(nodes: &[TreeNode<ElementInfo>], query: &str) -> Vec<TreeNode<ElementInfo>> {
-    let query_lower = query.to_lowercase();
+    let query = SearchQuery::new(query);
     nodes
         .iter()
-        .filter_map(|node| filter_node(node, &query_lower))
+        .filter_map(|node| filter_node(node, &query))
         .collect()
 }
 
-fn filter_node(node: &TreeNode<ElementInfo>, query: &str) -> Option<TreeNode<ElementInfo>> {
+fn filter_node(node: &TreeNode<ElementInfo>, query: &SearchQuery) -> Option<TreeNode<ElementInfo>> {
     let info = &node.data;
-
-    let self_matches = info.display_label.to_lowercase().contains(query)
-        || info.type_badge.to_lowercase().contains(query)
-        || info
-            .text_hint
-            .as_ref()
-            .is_some_and(|t| t.to_lowercase().contains(query))
-        || info
-            .role
-            .as_ref()
-            .is_some_and(|r| r.to_lowercase().contains(query))
-        || info.id.to_string() == query;
 
     let filtered_children: Vec<TreeNode<ElementInfo>> = node
         .children
@@ -212,7 +286,7 @@ fn filter_node(node: &TreeNode<ElementInfo>, query: &str) -> Option<TreeNode<Ele
         .filter_map(|child| filter_node(child, query))
         .collect();
 
-    if self_matches || !filtered_children.is_empty() {
+    if query.matches(info) || !filtered_children.is_empty() {
         Some(TreeNode::new(node.id, info.clone()).children(filtered_children))
     } else {
         None
@@ -324,5 +398,83 @@ mod tests {
         let nodes = snapshot_to_nodes(&snap);
         let filtered = filter_nodes(&nodes, "nonexistent");
         assert!(filtered.is_empty());
+    }
+
+    #[test]
+    fn filter_ignores_case_of_query_and_label() {
+        let snap = sample_snapshot();
+        let nodes = snapshot_to_nodes(&snap);
+        let filtered = filter_nodes(&nodes, "SUBmit");
+        assert_eq!(filtered[0].children.len(), 1);
+        assert_eq!(filtered[0].children[0].data.display_label, "Submit");
+    }
+
+    #[test]
+    fn filter_by_id_takes_the_whole_query() {
+        let snap = sample_snapshot();
+        let nodes = snapshot_to_nodes(&snap);
+
+        let by_id = filter_nodes(&nodes, "1");
+        assert_eq!(by_id[0].children.len(), 1);
+        assert_eq!(by_id[0].children[0].id, 1);
+
+        // An id match is equality, not a prefix, and "01" is not how 1 prints.
+        assert!(filter_nodes(&nodes, "01").is_empty());
+        assert!(filter_nodes(&nodes, "11").is_empty());
+    }
+
+    /// The fast path has to answer what lowercasing the haystack would answer,
+    /// including where a lowercase mapping changes length.
+    #[test]
+    fn contains_ignore_case_agrees_with_lowercasing() {
+        let cases = [
+            ("Submit", "sub"),
+            ("Submit", "MIT"),
+            ("Submit", "submitted"),
+            ("Submit", ""),
+            ("", "x"),
+            ("", ""),
+            ("View(2) > child[0]", "child["),
+            // Either side non-ASCII takes the char-wise path; both ASCII the
+            // byte-wise one. The table has to cross that line in both
+            // directions.
+            ("Submit", "sü"),
+            ("Grüße", "gru"),
+            ("STRASSE", "strasse"),
+            ("Grüße", "GRÜSSE"),
+            ("ÅNGSTRÖM", "ngstr"),
+            ("İstanbul", "istanbul"),
+            ("İstanbul", "İST"),
+            ("ΟΔΌΣ", "οδόσ"),
+            ("ΟΔΌΣ", "οδός"),
+            ("τέλος", "ΤΈΛΟΣ"),
+        ];
+
+        for (haystack, needle) in cases {
+            let folded: String = needle.chars().flat_map(fold).collect();
+            let expected = haystack
+                .chars()
+                .flat_map(fold)
+                .collect::<String>()
+                .contains(&folded);
+            assert_eq!(
+                contains_ignore_case(haystack, &folded),
+                expected,
+                "{haystack:?} contains {needle:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn folding_erases_the_final_sigma_distinction() {
+        // `str::to_lowercase` would end this one in `ς`; a search for either
+        // sigma has to find the word.
+        let snap = WidgetSnapshot {
+            text: Some("ΟΔΌΣ".into()),
+            ..sample_snapshot()
+        };
+        let nodes = snapshot_to_nodes(&snap);
+        assert_eq!(filter_nodes(&nodes, "οδός").len(), 1);
+        assert_eq!(filter_nodes(&nodes, "οδόσ").len(), 1);
     }
 }
