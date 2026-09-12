@@ -451,7 +451,7 @@ Lumina handles the hard parts—GPU rendering, text shaping, accessibility tree,
 
 ```toml
 [dependencies]
-lumina = "0.1"
+lumina-engine = "0.1"   # the library is still `use lumina::…`
 lumina-ui = "0.1"
 ```
 
