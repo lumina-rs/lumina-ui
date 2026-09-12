@@ -11,7 +11,7 @@ Most desktop software ships an entire web browser just to render its interface. 
 
 That tradeoff costs real resources. Hundreds of megabytes of RAM for a chat app. A full JavaScript runtime for a settings panel. GPU context switches between your actual work and the browser's compositor. Users feel it in battery life, startup time, and the sluggishness of apps that are doing almost nothing.
 
-Lumina UI is the native alternative that should have existed — a GPU-accelerated widget toolkit that works on every platform, looks and feels right everywhere, and doesn't require shipping Chromium. Built on [Lumina](https://github.com/example/lumina)'s rendering infrastructure, it extends Rust's safety guarantees all the way to the pixel.
+Lumina UI is the native alternative that should have existed — a GPU-accelerated widget toolkit that works on every platform, looks and feels right everywhere, and doesn't require shipping Chromium. Built on [Lumina](https://github.com/lumina-rs/lumina)'s rendering infrastructure, it extends Rust's safety guarantees all the way to the pixel.
 
 Our bet is that when native UI becomes free infrastructure — small binaries, one codebase, accessible by default — categories of software that don't exist today become viable. Tools for communities, for science, for education, for places where shipping a browser was never an option. When every CLI can have an optional GUI, every config file can have a settings panel, and a $50 single-board computer can run a beautiful interface at 60fps, the question stops being "can we afford a UI?" and becomes "what should we build?"
 
@@ -42,7 +42,7 @@ Lumina UI builds on these lessons, focusing on the areas where we believe we can
 
 ## How it works
 
-Lumina UI is built on [Lumina](https://github.com/example/lumina), a GPU-accelerated compositor designed from the ground up for these properties:
+Lumina UI is built on [Lumina](https://github.com/lumina-rs/lumina), a GPU-accelerated compositor designed from the ground up for these properties:
 
 | Problem | How Others Fail | Lumina UI |
 |---------|-----------------|----------------|
@@ -55,7 +55,7 @@ Lumina UI is built on [Lumina](https://github.com/example/lumina), a GPU-acceler
 
 ### Completing the Visual Effects Story
 
-[Lumina's README](https://github.com/example/lumina#consistent-visual-effects-everywhere) explains why macOS has beautiful materials while Windows and Linux have been stuck with inconsistent effects: Apple's vertical integration lets them mandate GPU capabilities and control the entire stack. Windows APIs keep changing. Linux compositors each do their own thing.
+[Lumina's README](https://github.com/lumina-rs/lumina#consistent-visual-effects-everywhere) explains why macOS has beautiful materials while Windows and Linux have been stuck with inconsistent effects: Apple's vertical integration lets them mandate GPU capabilities and control the entire stack. Windows APIs keep changing. Linux compositors each do their own thing.
 
 Lumina solves this at the compositor level—blur, backdrop effects, shadows, and materials work identically whether you're on KWin, Mutter, Sway, Windows, or macOS.
 
@@ -602,12 +602,20 @@ Bug reports and feature requests are welcome without a patch — open an [issue]
 
 ## License
 
-Licensed under either of:
+Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
-- MIT license ([LICENSE-MIT](LICENSE-MIT))
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or
+  <http://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or
+  <http://opensource.org/licenses/MIT>)
 
 at your option.
+
+### Contribution
+
+Unless you explicitly state otherwise, any contribution intentionally submitted
+for inclusion in the work by you, as defined in the Apache-2.0 license, shall be
+dual licensed as above, without any additional terms or conditions.
 
 ---
 

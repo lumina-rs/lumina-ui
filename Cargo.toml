@@ -2,10 +2,9 @@
 name = "lumina-ui"
 version = "0.1.0"
 edition = "2024"
-authors = ["Lumina Contributors"]
 description = "Declarative UI framework built on Lumina compositor"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/example/lumina-ui"
+repository = "https://github.com/lumina-rs/lumina-ui"
 keywords = ["ui", "gui", "lumina", "rust", "declarative"]
 categories = ["gui", "graphics"]
 rust-version = "1.94"

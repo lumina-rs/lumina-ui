@@ -1,6 +1,6 @@
 //! # Lumina UI
 //!
-//! Production-ready UI widgets built on the [Lumina](https://github.com/example/lumina) compositor.
+//! Production-ready UI widgets built on the [Lumina](https://github.com/lumina-rs/lumina) compositor.
 //!
 //! While Lumina provides the rendering foundation (SDF shapes, text, layout, effects),
 //! this crate provides widget functions and layout helpers for building UIs.
