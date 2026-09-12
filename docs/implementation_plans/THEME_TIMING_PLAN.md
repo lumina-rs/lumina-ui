@@ -112,7 +112,7 @@ step each belongs to.
   later refactor can quietly go back to the literal, which is exactly how the
   panel border was lost.
 
-## Open for fenwyk
+## Open questions
 
 Whether the tooltip delay is a fourth step on the scale or its own named token.
 The plan assumes its own token, because 500ms does not belong on a fast/normal/
