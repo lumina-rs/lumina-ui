@@ -251,7 +251,8 @@ fn tile_view(
                 .width(size)
                 .height(size)
                 .corner_radius(radius)
-                .build(),
+                .build()
+                .key(format!("photo-{}-image", item.id)),
         )
         // A photograph is not a surface, so the theme's hover tint has
         // nothing to tint — the image covers the background it would change.

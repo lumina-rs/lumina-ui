@@ -110,6 +110,7 @@ pub fn info_panel(photo: Option<&Photo>) -> View {
                 .background(colors.surface)
                 .border_left(1.0, colors.divider)
         })
+        .key("info-panel")
         .role(Role::Group)
         .label("Photograph information")
 }
