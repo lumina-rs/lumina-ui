@@ -21,7 +21,7 @@ mod state;
 
 pub use canvas::scene_frame;
 pub use state::{
-    BackdropImage, BackdropPattern, DecoSpec, Element, ElementId, Fill, IMAGE_EXTENSIONS,
+    BackdropImage, BackdropPattern, DecoSpec, Element, ElementId, Fill,
     LensShape, LensSpec, SCENE_H, SCENE_W, WorkshopState, Zoom,
 };
 

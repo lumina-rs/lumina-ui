@@ -38,6 +38,17 @@ use std::sync::Arc;
 
 use lumina::{Color, ImageFit, Style, TextureId, View};
 
+/// File extensions [`image_bytes`] can decode: the decoders the engine
+/// enables.
+///
+/// One list for every application that opens image files, so a file dialog's
+/// filter and the check behind it cannot drift from each other or from what
+/// the engine actually supports.
+pub const IMAGE_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "ico", "tga", "qoi", "pnm", "pbm",
+    "pgm", "ppm", "dds", "ff",
+];
+
 // Theme integration reserved for future tint/opacity theme defaults.
 
 // =============================================================================

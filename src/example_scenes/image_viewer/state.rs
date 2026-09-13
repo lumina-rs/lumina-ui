@@ -2,6 +2,8 @@
 
 use std::cell::Cell;
 use std::fmt;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -12,6 +14,28 @@ use crate::widgets::{ListItem, VirtualListState};
 
 use super::samples;
 use super::{detail, library};
+
+/// Orders `photos` in place.
+///
+/// Name compares case-insensitively, because a library holding `IMG_0001.jpg`
+/// beside `sunset.jpg` should not put every capital letter first.
+fn sort_photos(photos: &mut [ListItem<Photo>], sort: Sort) {
+    match sort {
+        Sort::Name => photos.sort_by(|a, b| {
+            a.data
+                .name
+                .to_lowercase()
+                .cmp(&b.data.name.to_lowercase())
+                .then_with(|| a.id.cmp(&b.id))
+        }),
+        Sort::Size => photos.sort_by(|a, b| {
+            let pixels = |p: &Photo| p.size.0 as u64 * p.size.1 as u64;
+            pixels(&b.data)
+                .cmp(&pixels(&a.data))
+                .then_with(|| a.id.cmp(&b.id))
+        }),
+    }
+}
 
 /// Hands the keyboard to the pane that is about to be built.
 ///
@@ -54,6 +78,62 @@ pub struct Photo {
     pub bytes: Arc<[u8]>,
     /// Pixel size as the file describes it, EXIF orientation applied.
     pub size: (u32, u32),
+    /// Where it came from, for the info panel. `None` for a generated plate.
+    pub path: Option<PathBuf>,
+}
+
+/// An immutable snapshot of the library.
+///
+/// A newtype only so a `Signal` holding it can tell one snapshot from another
+/// in constant time: two snapshots are the same when they are the same
+/// allocation, which is exactly true for a slice that is replaced wholesale
+/// and never mutated in place. Comparing element by element would walk every
+/// photograph's name on every write, and asking `Photo` for a `PartialEq`
+/// would raise the question of what it means for two photographs to be equal,
+/// which nothing here needs an answer to.
+#[derive(Clone, Debug)]
+pub struct Library(Arc<[ListItem<Photo>]>);
+
+impl PartialEq for Library {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl std::ops::Deref for Library {
+    type Target = [ListItem<Photo>];
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl FromIterator<ListItem<Photo>> for Library {
+    fn from_iter<I: IntoIterator<Item = ListItem<Photo>>>(iter: I) -> Self {
+        Library(iter.into_iter().collect())
+    }
+}
+
+/// How the library is ordered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sort {
+    /// Alphabetical by name.
+    Name,
+    /// Largest photograph first, by pixel count.
+    Size,
+}
+
+impl Sort {
+    /// Every order the viewer offers, in the order the control lists them.
+    pub const ALL: [Sort; 2] = [Sort::Name, Sort::Size];
+
+    /// What the control calls it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Sort::Name => "Name",
+            Sort::Size => "Size",
+        }
+    }
 }
 
 impl fmt::Debug for Photo {
@@ -64,6 +144,7 @@ impl fmt::Debug for Photo {
             .field("name", &self.name)
             .field("size", &self.size)
             .field("bytes", &format_args!("{} B", self.bytes.len()))
+            .field("path", &self.path)
             .finish()
     }
 }
@@ -72,7 +153,14 @@ impl fmt::Debug for Photo {
 /// headless test drive the same scene.
 #[derive(Debug, Clone)]
 pub struct ViewerState {
-    photos: Arc<[ListItem<Photo>]>,
+    photos: Signal<Library>,
+    /// Ids are identity, not position: sorting reorders the slice and a new
+    /// file takes the next number, so a selection survives both.
+    next_id: Rc<Cell<u64>>,
+    sort: Signal<Sort>,
+    info_open: Signal<bool>,
+    /// Whether a file is being dragged over the window.
+    drop_target: Signal<bool>,
     selected: Signal<Option<u64>>,
     grid: VirtualListState,
     pane: Signal<Viewport>,
@@ -95,7 +183,7 @@ impl ViewerState {
     /// guessed size — the same thing that has to happen to the file in a
     /// folder that is named `.jpg` and is not one.
     pub fn with_samples() -> Self {
-        let photos: Vec<ListItem<Photo>> = samples::library()
+        let mut photos: Vec<ListItem<Photo>> = samples::library()
             .into_iter()
             .filter_map(|(name, bytes)| {
                 let size = lumina::image_dimensions(&bytes).ok()?;
@@ -103,14 +191,26 @@ impl ViewerState {
                     name: name.to_string(),
                     bytes,
                     size,
+                    path: None,
                 })
             })
             .enumerate()
             .map(|(index, photo)| ListItem::new(index as u64, photo))
             .collect();
 
+        let next_id = photos.len() as u64;
+        // Ids are assigned in the order the plates are drawn; the library is
+        // then ordered the way the control says it is, which it would not be
+        // if the initial sort were left implicit.
+        let sort = Sort::Name;
+        sort_photos(&mut photos, sort);
+
         Self {
-            photos: photos.into(),
+            photos: Signal::new(photos.into_iter().collect()),
+            next_id: Rc::new(Cell::new(next_id)),
+            sort: Signal::new(sort),
+            info_open: Signal::new(false),
+            drop_target: Signal::new(false),
             selected: Signal::new(None),
             grid: VirtualListState::new(),
             pane: Signal::new(Viewport {
@@ -128,9 +228,85 @@ impl ViewerState {
         }
     }
 
-    /// Every photograph, in library order.
-    pub fn photos(&self) -> &Arc<[ListItem<Photo>]> {
-        &self.photos
+    /// Every photograph, in library order. Tracked: a build that reads this
+    /// re-runs when a file is added or the order changes.
+    pub fn photos(&self) -> Library {
+        self.photos.get()
+    }
+
+    /// The same, without tracking — for event handlers, which must not
+    /// subscribe the build they happen to run inside.
+    pub fn photos_untracked(&self) -> Library {
+        self.photos.get_untracked()
+    }
+
+    /// How the library is ordered.
+    pub fn sort(&self) -> &Signal<Sort> {
+        &self.sort
+    }
+
+    /// Whether the info panel is showing.
+    pub fn info_open(&self) -> &Signal<bool> {
+        &self.info_open
+    }
+
+    /// Whether a file is being dragged over the window.
+    pub fn drop_target(&self) -> &Signal<bool> {
+        &self.drop_target
+    }
+
+    /// Reorders the library and keeps it there.
+    pub fn set_sort(&self, sort: Sort) {
+        if self.sort.get_untracked() == sort {
+            return;
+        }
+        self.sort.set_quiet(sort);
+        let mut photos: Vec<ListItem<Photo>> = self.photos.get_untracked().to_vec();
+        sort_photos(&mut photos, sort);
+        self.photos.set(photos.into_iter().collect());
+    }
+
+    /// Reads an image file and adds it to the library, selected.
+    ///
+    /// The extension is checked against what the engine can decode before the
+    /// file is read, and the header is probed before it is kept: a file that
+    /// is named like an image and is not one is rejected here rather than
+    /// becoming a tile that never draws.
+    pub fn add_file(&self, path: &Path) -> io::Result<u64> {
+        let extension = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if !crate::widgets::IMAGE_EXTENSIONS.contains(&extension.as_str()) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("{extension:?} is not an image format this can decode"),
+            ));
+        }
+        let bytes: Arc<[u8]> = std::fs::read(path)?.into();
+        let size = lumina::image_dimensions(&bytes)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+
+        let id = self.next_id.get();
+        self.next_id.set(id + 1);
+        let photo = Photo {
+            name: path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("Untitled")
+                .to_string(),
+            bytes,
+            size,
+            path: Some(path.to_path_buf()),
+        };
+
+        let mut photos: Vec<ListItem<Photo>> = self.photos.get_untracked().to_vec();
+        photos.push(ListItem::new(id, photo));
+        sort_photos(&mut photos, self.sort.get_untracked());
+        self.selected.set_quiet(Some(id));
+        self.photos.set(photos.into_iter().collect());
+        Ok(id)
     }
 
     /// The selected photograph's id, or none.
@@ -178,7 +354,8 @@ impl ViewerState {
 
     /// Opens the photograph at `index`, fitted and centred.
     pub fn open_index(&self, index: usize) {
-        let Some(item) = self.photos.get(index) else {
+        let photos = self.photos.get_untracked();
+        let Some(item) = photos.get(index) else {
             return;
         };
         self.selected.set(Some(item.id));
@@ -202,11 +379,27 @@ impl ViewerState {
         let Some(index) = self.open.get_untracked().and_then(|id| self.index_of(id)) else {
             return;
         };
-        let last = self.photos.len().saturating_sub(1);
+        let last = self.photos.get_untracked().len().saturating_sub(1);
         let next = (index as isize + delta).clamp(0, last as isize) as usize;
         if next != index {
             self.open_index(next);
         }
+    }
+
+    /// Shows or hides the info panel.
+    pub fn toggle_info(&self) {
+        let open = !self.info_open.get_untracked();
+        self.info_open.set(open);
+    }
+
+    /// Takes a dropped file into the library, selected.
+    ///
+    /// Returns the reason a file was refused, for the caller to show; a drop
+    /// is a deliberate act, so a file that cannot be opened deserves to be
+    /// told about rather than silently ignored.
+    pub fn drop_file(&self, path: &Path) -> io::Result<()> {
+        self.drop_target.set(false);
+        self.add_file(path).map(|_| ())
     }
 
     /// Returns to the library.
@@ -237,12 +430,16 @@ impl ViewerState {
 
     /// Where the photograph with `id` sits in library order.
     pub fn index_of(&self, id: u64) -> Option<usize> {
-        self.photos.iter().position(|item| item.id == id)
+        self.photos
+            .get_untracked()
+            .iter()
+            .position(|item| item.id == id)
     }
 
     /// Selects the photograph at `index` and brings its row into view.
     pub fn select_index(&self, index: usize, columns: usize) {
-        let Some(item) = self.photos.get(index) else {
+        let photos = self.photos.get_untracked();
+        let Some(item) = photos.get(index) else {
             return;
         };
         self.selected.set(Some(item.id));
@@ -273,6 +470,114 @@ mod tests {
         assert_eq!(ctx.focused(), Some(library::PANE_KEY));
     }
 
+    /// The order the control names is the order the library is in, from the
+    /// first frame — not just after someone changes it.
+    #[test]
+    fn the_library_opens_in_the_order_the_control_says() {
+        let state = ViewerState::with_samples();
+        assert_eq!(state.sort().get_untracked(), Sort::Name);
+
+        let names: Vec<String> = state
+            .photos_untracked()
+            .iter()
+            .map(|item| item.data.name.clone())
+            .collect();
+        let mut sorted = names.clone();
+        sorted.sort_by_key(|n| n.to_lowercase());
+        assert_eq!(names, sorted);
+    }
+
+    #[test]
+    fn sorting_by_size_puts_the_largest_first() {
+        let state = ViewerState::with_samples();
+        state.set_sort(Sort::Size);
+
+        let pixels: Vec<u64> = state
+            .photos_untracked()
+            .iter()
+            .map(|item| item.data.size.0 as u64 * item.data.size.1 as u64)
+            .collect();
+        assert!(
+            pixels.windows(2).all(|w| w[0] >= w[1]),
+            "not descending: {pixels:?}"
+        );
+    }
+
+    /// Sorting reorders positions; it must not renumber identities, or the
+    /// selection would jump to whatever photograph took its place.
+    #[test]
+    fn sorting_moves_photographs_not_identities() {
+        let state = ViewerState::with_samples();
+        let id = state.photos_untracked()[3].id;
+        state.selected().set(Some(id));
+        let name = state.photos_untracked()[3].data.name.clone();
+
+        state.set_sort(Sort::Size);
+
+        let index = state.index_of(id).expect("the selection is still there");
+        assert_eq!(state.photos_untracked()[index].data.name, name);
+        assert_eq!(state.selected().get_untracked(), Some(id));
+    }
+
+    // ==================== Opening files ====================
+
+    #[test]
+    fn a_file_that_is_not_an_image_format_is_refused_unread() {
+        let state = ViewerState::with_samples();
+        let before = state.photos_untracked().len();
+
+        let error = state
+            .add_file(Path::new("/nonexistent/notes.txt"))
+            .expect_err("txt is not an image");
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(state.photos_untracked().len(), before);
+    }
+
+    /// Named like an image and not one: caught by the header probe rather
+    /// than becoming a tile that never draws.
+    #[test]
+    fn a_file_that_only_looks_like_an_image_is_refused() {
+        let dir = std::env::temp_dir().join("lumina-image-viewer-tests");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("liar.png");
+        std::fs::write(&path, b"this is not a picture").expect("write");
+
+        let state = ViewerState::with_samples();
+        let before = state.photos_untracked().len();
+        let error = state.add_file(&path).expect_err("not decodable");
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(state.photos_untracked().len(), before);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn an_added_file_joins_the_library_selected_and_in_order() {
+        let dir = std::env::temp_dir().join("lumina-image-viewer-tests");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("aaa-first.bmp");
+        let (_, bytes) = samples::library().remove(0);
+        std::fs::write(&path, &bytes[..]).expect("write");
+
+        let state = ViewerState::with_samples();
+        let before = state.photos_untracked().len();
+        let id = state.add_file(&path).expect("a real image");
+
+        assert_eq!(state.photos_untracked().len(), before + 1);
+        assert_eq!(state.selected().get_untracked(), Some(id));
+        assert_eq!(
+            state.index_of(id),
+            Some(0),
+            "sorted into place by name, not appended"
+        );
+        assert_eq!(
+            state.photos_untracked()[0].data.path.as_deref(),
+            Some(path.as_path())
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
     /// Stepping between photographs stays in the detail pane, so the
     /// keyboard must not move anywhere else either.
     #[test]
@@ -285,7 +590,9 @@ mod tests {
         state.step_open(1);
         crate::run_post_build(&mut ctx);
 
-        assert_eq!(state.open().get_untracked(), Some(1));
+        // By position, not by id: ids are identity and the library is sorted.
+        let second = state.photos_untracked()[1].id;
+        assert_eq!(state.open().get_untracked(), Some(second));
         assert_eq!(ctx.focused(), Some(detail::PANE_KEY));
     }
 }

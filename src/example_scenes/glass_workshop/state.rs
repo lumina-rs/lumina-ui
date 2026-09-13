@@ -17,7 +17,7 @@ use std::{fmt, io};
 use lumina::backend::materials::Material;
 use lumina::{Color, Signal};
 
-use crate::widgets::{ColorSwatchState, NumberInputState, ScrollController};
+use crate::widgets::{ColorSwatchState, IMAGE_EXTENSIONS, NumberInputState, ScrollController};
 
 /// Scene frame width. Matches the `clipped_backdrop_nested_two_panels`
 /// golden so the workshop opens to the regression canary exactly.
@@ -57,15 +57,6 @@ pub enum Fill {
         angle_rad: f32,
     },
 }
-
-/// File extensions the workshop accepts as a backdrop image: the decoders
-/// lumina enables. One list feeds both the file-dialog filter and the
-/// extension gate in [`WorkshopState::set_backdrop_image`], so the dialog
-/// never offers a file the engine cannot decode.
-pub const IMAGE_EXTENSIONS: &[&str] = &[
-    "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "ico", "tga", "qoi", "pnm", "pbm",
-    "pgm", "ppm", "dds", "ff",
-];
 
 /// Encoded image bytes for an image backdrop. Compared by content hash so
 /// `Signal::set` dedupes a reload of the same file without touching the

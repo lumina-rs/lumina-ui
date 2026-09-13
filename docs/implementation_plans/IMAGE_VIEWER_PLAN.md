@@ -87,7 +87,7 @@ The part to know before touching it: a build **seeds** that signal and does not 
 └──────────────────────────────────────────────────────────┘
 ```
 
-`sidebar_layout` (`src/layout/composition.rs:382`) holds the album sidebar; the main pane swaps between library and detail. The info panel is a second, collapsible sidebar on the trailing edge — `sidebar_layout` nested, not a new primitive.
+A toolbar across the top, the main pane below it, and the info panel as a fixed column on the trailing edge. There is no album sidebar: the only honest thing to put in one is the folders opened this session, which is thinner than the width it would cost, and a sidebar of invented albums is exactly the failure this app exists to avoid. `sidebar_layout` is leading-edge only, so the info panel is a plain column rather than a nested one — and there is nothing left for `sidebar_layout` to hold.
 
 Files:
 
@@ -141,7 +141,7 @@ A virtual list of row hstacks, not a CSS grid. The grid track form is one line a
 
 **Why square crops and not aspect-fit tiles:** a uniform grid is what a photo library is for — scanning many images at a glance, where a ragged edge costs more than it gains. Masonry is the Pinterest idiom and belongs to a different task; it is a follow-up below, not a variant here.
 
-Empty library → `empty_state` with "Open a folder" as its action.
+There is no empty state: the samples are compiled in, so the library is never empty, and a branch that cannot be reached is a stub rather than a feature. `content_patterns_demo` already demonstrates `empty_state`. It becomes real the day the viewer can remove photographs or filter to one folder.
 
 ### Detail pane
 
@@ -167,7 +167,9 @@ Opening a photo runs the swap inside `transition_group(shared_transition(), ..)`
 
 ### Chrome
 
-- **Toolbar** (`Role::Toolbar`): Open…, Folder…, a sort `select`, a grid-density toggle, and an info toggle. The two open actions are gated on `file-dialogs` and `#[cfg(not(target_arch = "wasm32"))]`, exactly as the workshop gates its Image… button; on web the toolbar carries the samples and the drop target instead.
+- **Toolbar** (`Role::Toolbar`): Open…, Folder…, a sort `select`, the count, and an info toggle. The two open actions are gated on `file-dialogs` and `#[cfg(not(target_arch = "wasm32"))]`, exactly as the workshop gates its Image… button. Absent rather than disabled where they cannot work: a disabled control says "not now", and these can never become enabled on the web.
+- **Sort** is by name or by pixel count, both of which the viewer can answer for every photograph it holds. Not by date: a generated plate has none, and a sort that is empty for most of the library is a control that lies.
+- `IMAGE_EXTENSIONS` lives in `lumina_ui::widgets` beside `image_bytes`, which is what decodes those bytes. It answers "what can this open?" for every application that opens image files, which is not something an example scene should own.
 - **Drop**: `on_file_drop` accepts any path whose extension is in `IMAGE_EXTENSIONS`, appends it, and selects it. Hovered sets a drop-target affordance on the library pane; Cancelled clears it.
 - **Info panel**: name, dimensions, byte size, and path, as a definition list on the typography ramp's secondary tier. Dimensions come from the probe, which is why it is a primitive and not a nicety.
 
@@ -231,6 +233,8 @@ Each stage compiles, runs, and is worth looking at.
 - One dark-theme pass over the library, since the tiles sit on a surface tier that changes.
 
 **Smoke** — `image_viewer` joins `tests/example_smoke_tests.rs`.
+
+**Goldens of this app need two passes.** A pane learns its width from the layout after the build that wanted it, so a single-pass render captures the seed — the whole window — and lays the grid out at a column count that ignores the info panel beside it. Build, lay out, `apply_measured_sizes`, then build and render again: that is the app's second frame, and it is the one worth comparing.
 
 **By hand, through the MCP server** — launch, `list_elements` to confirm the tree, one screenshot of the library, one of a zoomed photo. The pan/zoom path cannot be golden-tested end to end because it runs in `after_tick` against a live tree.
 

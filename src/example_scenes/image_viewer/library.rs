@@ -99,7 +99,7 @@ pub fn library(state: &ViewerState) -> View {
     let cols = columns(content_width, min_tile(&*theme), gap);
     let tile = tile_width(content_width, cols, gap);
 
-    let photos = Arc::clone(state.photos());
+    let photos = state.photos();
     let rows: Vec<ListItem<Row>> = (0..photos.len().div_ceil(cols))
         .map(|row| {
             let start = row * cols;
@@ -116,7 +116,7 @@ pub fn library(state: &ViewerState) -> View {
     let selected = state.selected().get();
     let total = photos.len();
     let grid = virtual_list(state.grid(), rows, {
-        let photos = Arc::clone(&photos);
+        let photos = photos.clone();
         let state = state.clone();
         move |_, row| {
             let cells = photos[row.data.start..row.data.end]
@@ -187,6 +187,10 @@ pub fn library(state: &ViewerState) -> View {
                         }
                         Key::Escape => {
                             state.selected().set(None);
+                            EventResult::Consume
+                        }
+                        Key::I => {
+                            state.toggle_info();
                             EventResult::Consume
                         }
                         _ => EventResult::Propagate,

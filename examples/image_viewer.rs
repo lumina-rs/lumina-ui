@@ -29,18 +29,49 @@
 //! - **Arrow keys**: pan while there is somewhere to pan to, and otherwise
 //!   step through the library. **Home / End**: first and last.
 //! - **Escape**: back to the library.
+//!
+//! Anywhere:
+//!
+//! - **`i`**: show or hide the info panel.
+//! - **Open… / Folder…**: add image files to the library. **Drop** files on
+//!   the window for the same thing.
+//! - **Sort**: by name, or largest first.
 
 use lumina_ui::example_scenes::image_viewer::{ViewerState, scene, transform_driver};
 
 fn main() {
     let state = ViewerState::with_samples();
 
-    lumina_ui::app("Photos")
+    let mut app = lumina_ui::app("Photos")
         .size(1100, 760)
         .min_size(420, 320)
         // The pan reaches the screen from here rather than from a rebuild.
-        .after_tick(transform_driver(&state))
-        .build(move |_| scene(&state))
+        .after_tick(transform_driver(&state));
+
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let dropped = state.clone();
+        app = app.on_file_drop(move |event| {
+            use lumina_ui::FileDropEvent;
+            match event {
+                FileDropEvent::Hovered { .. } => dropped.drop_target().set(true),
+                FileDropEvent::Cancelled => dropped.drop_target().set(false),
+                FileDropEvent::Dropped { path } => {
+                    if let Err(e) = dropped.drop_file(&path) {
+                        #[cfg(feature = "file-dialogs")]
+                        lumina::FileDialog::error(
+                            "Cannot open that file",
+                            &format!("{}: {e}", path.display()),
+                        );
+                        #[cfg(not(feature = "file-dialogs"))]
+                        let _ = e;
+                    }
+                }
+            }
+        });
+    }
+
+    app.build(move |_| scene(&state))
         .run()
         .expect("run the viewer");
 }

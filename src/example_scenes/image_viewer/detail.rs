@@ -328,6 +328,7 @@ pub fn detail(state: &ViewerState, photo: &Photo) -> View {
                 };
                 match key {
                     Key::Escape => state.close(),
+                    Key::I => state.toggle_info(),
                     // Arrows pan a photograph that has somewhere to pan to,
                     // and otherwise walk the library — the same keys reading
                     // as "move within this" or "move between these"

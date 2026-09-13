@@ -14,6 +14,7 @@
 //! It opens on twelve plates it draws itself — see [`samples`] for why it
 //! ships no photographs.
 
+mod chrome;
 mod detail;
 mod library;
 mod samples;
@@ -22,7 +23,9 @@ mod state;
 pub use detail::transform_driver;
 pub use state::{Drag, Photo, ViewerState};
 
-use lumina::View;
+use lumina::{AlignItems, Style, View};
+
+use crate::layout::hstack;
 
 /// Builds the viewer. The caller owns the [`ViewerState`] so the interactive
 /// binary and a headless test drive the same scene.
@@ -32,13 +35,36 @@ use lumina::View;
 /// a library left built underneath would keep a screen of decoded thumbnails
 /// resident for nothing.
 pub fn scene(state: &ViewerState) -> View {
-    match state
-        .open()
-        .get()
-        .and_then(|id| state.index_of(id))
-        .and_then(|index| state.photos().get(index))
-    {
-        Some(item) => detail::detail(state, &item.data),
+    let photos = state.photos();
+    let shown = |id: Option<u64>| {
+        id.and_then(|id| photos.iter().find(|item| item.id == id))
+            .map(|item| item.data.clone())
+    };
+
+    let open = shown(state.open().get());
+    let content: View = match &open {
+        Some(photo) => detail::detail(state, photo),
         None => library::library(state),
+    };
+
+    // The info panel describes whatever the viewer is looking at: the open
+    // photograph, or the selected one back in the library.
+    let described = open.or_else(|| shown(state.selected().get()));
+    let mut row = vec![content.with_style(|s| s.flex_grow(1.0).flex_shrink(1.0).min_width(0.0))];
+    if state.info_open().get() {
+        row.push(chrome::info_panel(described.as_ref()));
     }
+
+    View::new()
+        .style(Style::new().column().fill())
+        .child(chrome::toolbar_view(state))
+        .child(
+            // Stretch, or the panes collapse to their content height and an
+            // absolutely-positioned photograph renders in the middle of
+            // nowhere. See docs/reference/LAYOUT_PATTERNS.md.
+            hstack(row)
+                .align(AlignItems::Stretch)
+                .build()
+                .with_style(|s| s.flex_grow(1.0).min_height(0.0)),
+        )
 }
