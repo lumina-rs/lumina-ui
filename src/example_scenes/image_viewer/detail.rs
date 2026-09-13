@@ -34,8 +34,9 @@ use super::state::{Drag, Photo, ViewerState};
 
 /// The photograph's key, which the per-frame hook writes its pan to.
 const IMAGE_KEY: &str = "detail-image";
-/// The pane's key, which the measured-size registry reports on.
-const PANE_KEY: &str = "detail";
+/// The pane's key: what the measured-size registry reports on, and what
+/// takes the keyboard when a photograph opens.
+pub(super) const PANE_KEY: &str = "detail";
 
 /// How far past fitting the photograph will go. Eight times is past the point
 /// where any file has detail left; it is a floor under the user's patience,

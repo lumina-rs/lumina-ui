@@ -12,9 +12,9 @@ use crate::widgets::{ListItem, RowExtent, image_bytes, virtual_list};
 
 use super::state::{Photo, ViewerState};
 
-/// The pane's key, which is both what the measured-size registry reports on
-/// and what carries the focus ring.
-const PANE_KEY: &str = "library";
+/// The pane's key: what the measured-size registry reports on, what carries
+/// the focus ring, and what takes the keyboard back when a photograph closes.
+pub(super) const PANE_KEY: &str = "library";
 
 /// A tile is never narrower than this before the grid drops a column. Tuned
 /// as a multiple of the theme's largest spacing step so a dense theme packs

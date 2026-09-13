@@ -10,8 +10,19 @@ use lumina::Signal;
 use crate::Viewport;
 use crate::widgets::{ListItem, VirtualListState};
 
-use super::detail;
 use super::samples;
+use super::{detail, library};
+
+/// Hands the keyboard to the pane that is about to be built.
+///
+/// Swapping the library for a photograph replaces the focused view with one
+/// that has never been focused, and focus does not follow: the arrow keys go
+/// nowhere until something is clicked, which reads as a pane that ignores the
+/// keyboard. The callback runs after the rebuild that this swap triggers, so
+/// the key it names exists by the time focus resolves it.
+fn focus(key: &'static str) {
+    crate::register_post_build(move |ctx| ctx.set_focused(Some(key)));
+}
 
 /// A drag in progress: where it started, and the pan it started from.
 ///
@@ -174,6 +185,7 @@ impl ViewerState {
         self.pan.set_quiet((0.0, 0.0));
         self.zoom.set_quiet(1.0);
         self.open.set(Some(item.id));
+        focus(detail::PANE_KEY);
     }
 
     /// Opens the selected photograph, if one is selected.
@@ -200,6 +212,7 @@ impl ViewerState {
     /// Returns to the library.
     pub fn close(&self) {
         self.open.set(None);
+        focus(library::PANE_KEY);
     }
 
     /// Zooms to `zoom`, keeping the point of the photograph under `cursor`
@@ -234,5 +247,45 @@ impl ViewerState {
         };
         self.selected.set(Some(item.id));
         self.grid.scroll_to_index(index / columns.max(1), false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumina::InteractionContext;
+
+    /// Opening and closing hand the keyboard to the pane that replaces the
+    /// one being left. Without this the arrow keys do nothing until
+    /// something is clicked, because focus stays on a view that is no longer
+    /// in the tree.
+    #[test]
+    fn the_keyboard_follows_the_pane() {
+        let state = ViewerState::with_samples();
+        let mut ctx = InteractionContext::new();
+
+        state.open_index(0);
+        crate::run_post_build(&mut ctx);
+        assert_eq!(ctx.focused(), Some(detail::PANE_KEY));
+
+        state.close();
+        crate::run_post_build(&mut ctx);
+        assert_eq!(ctx.focused(), Some(library::PANE_KEY));
+    }
+
+    /// Stepping between photographs stays in the detail pane, so the
+    /// keyboard must not move anywhere else either.
+    #[test]
+    fn stepping_between_photographs_keeps_the_keyboard() {
+        let state = ViewerState::with_samples();
+        let mut ctx = InteractionContext::new();
+        state.open_index(0);
+        crate::run_post_build(&mut ctx);
+
+        state.step_open(1);
+        crate::run_post_build(&mut ctx);
+
+        assert_eq!(state.open().get_untracked(), Some(1));
+        assert_eq!(ctx.focused(), Some(detail::PANE_KEY));
     }
 }
