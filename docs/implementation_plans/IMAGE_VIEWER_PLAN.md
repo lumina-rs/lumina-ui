@@ -147,12 +147,19 @@ Empty library → `empty_state` with "Open a folder" as its action.
 
 One photo, `ImageFit::Contain`, filling the main pane over the theme's deepest surface.
 
-Pan and zoom drive `Signal<PanZoom>` and are applied by `after_tick` through `set_node_transform_by_key` on the photo's key. **No rebuild runs during a gesture.** The alternative — `Style::left/top` + `subtree_scale` read in the build, as `glass_workshop`'s canvas does — rebuilds the subtree every pointer move, and `View::raster_image` re-hashes its bytes on every rebuild (0.15 ms for a 1.2 MB JPEG, more for a large one). That is affordable for a workshop canvas at rest and not for continuous panning of an 8 MB photograph. This is also the case `NODE_TRANSFORM_PLAN` was written for, so the example earns a second keep: it shows the primitive in the app it was designed for.
+**Pan and zoom are driven by two different mechanisms, deliberately.**
 
-- Pinch (`on_magnify`) and Ctrl+wheel (`on_scroll`) zoom about the pointer.
-- Drag (`on_pan`) pans, clamped so the photo cannot be thrown off-screen: at fit scale it is pinned centred; above it, the pan range is the overflow.
-- Double-click toggles Fit ↔ 100%, the two zoom levels anyone actually wants.
-- `‹` / `›` and Left/Right move through the library in its current sort order; the transform resets to Fit on every change.
+*Zoom rebuilds.* It changes the size of the box the photograph is laid out in, and the box is what the engine sizes the decode to, so a zoomed photograph is resampled while the file has pixels left to give. A zoom that scaled the drawn quad instead would go soft the moment it passed the size it was decoded at.
+
+*Pan does not.* It writes a signal no build reads, and an `after_tick` hook pushes it into a `NodeTransform` on the photograph's key. Dragging is the gesture that runs continuously for seconds, and rebuilding for it would re-hash the file's bytes on every pointer move (0.15 ms for a 1.2 MB JPEG, more for a large one). lumina-builder's canvas takes the other road — `.left(pan_x).top(pan_y).subtree_scale(zoom)` read from tracked signals — and pays a full tree rebuild per move; this is the case `NODE_TRANSFORM_PLAN` was written for.
+
+The hook compares against what the tree holds rather than remembering what it last wrote: `set_node_transform_by_key` invalidates the key's cached scene fragment, so re-writing an unchanged transform every frame would quietly cost the subtree its cache, and reading back also survives the rebuild that drops it.
+
+- Pinch (`on_magnify`) and Ctrl+wheel (`on_scroll`) zoom about the pointer; plain wheel pans.
+- Drag pans, through `on_pointer_down`/`move`/`up` with capture. Not `on_pan`: `PanAxis` is `Horizontal` or `Vertical` and the recognizer *rejects* a gesture whose cross-axis motion crosses the threshold first, so it cannot express a free 2-D drag — and a recognizer threshold would make the photograph lag the cursor at the start of every drag. (`PanAxis::Free` would be a small, general addition to the engine: the arming test becomes distance from the press point, with no cross axis to lose the race to. Nothing here needs it.)
+- The pan is clamped to the overflow, halved because it is measured from centred. An axis the photograph does not overflow has a limit of zero, which pins it — the same rule at fit as at four times it, with no special case. A design canvas wants the opposite: lumina-builder lets the artboard edge reach the viewport centre, because there has to be somewhere to put a widget.
+- Fit enlarges a photograph smaller than the pane rather than stranding it as a stamp in a dark field — this is a library's full-bleed detail view, not a document window. So 100% is a zoom *out* for a small photograph and a zoom *in* for a large one; both are the same request, and the zoom floor is whichever of the two shows more.
+- Double-click toggles Fit ↔ 100%. `‹` / `›` and Left/Right move through the library; zoom and pan reset on every change.
 
 ### Motion
 
@@ -198,10 +205,9 @@ Everything but the file dialogs works on wasm32. The samples are compiled in, de
 
 Each stage compiles, runs, and is worth looking at.
 
-1. **Detail pane.** The swap, the node-transform pan/zoom, prev/next, the zoom keys.
-2. **Chrome.** Toolbar, dialogs, drop, info panel, sort, empty state.
-3. **Motion.** The shared transition between tile and detail.
-4. **Goldens and docs.** The library at two widths and the detail pane at two zooms, `GAP_ANALYSIS.md` updated, and a `LAYOUT_PATTERNS.md` note if the grid arithmetic turns out to be reusable.
+1. **Chrome.** Toolbar, dialogs, drop, info panel, sort, empty state.
+2. **Motion.** The shared transition between tile and detail.
+3. **Goldens and docs.** The library at two widths and the detail pane at two zooms, `GAP_ANALYSIS.md` updated, and a `LAYOUT_PATTERNS.md` note if the grid arithmetic turns out to be reusable.
 
 ---
 

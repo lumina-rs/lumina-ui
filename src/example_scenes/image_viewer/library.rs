@@ -117,13 +117,14 @@ pub fn library(state: &ViewerState) -> View {
     let total = photos.len();
     let grid = virtual_list(state.grid(), rows, {
         let photos = Arc::clone(&photos);
-        let selected_signal = state.selected().clone();
+        let state = state.clone();
         move |_, row| {
             let cells = photos[row.data.start..row.data.end]
                 .iter()
                 .enumerate()
                 .map(|(offset, item)| {
                     tile_view(
+                        &state,
                         item,
                         row.data.start + offset,
                         total,
@@ -131,7 +132,6 @@ pub fn library(state: &ViewerState) -> View {
                         radius,
                         selected == Some(item.id),
                         &*ThemeContext::current_theme(),
-                        &selected_signal,
                     )
                 })
                 .collect::<Vec<_>>();
@@ -181,6 +181,10 @@ pub fn library(state: &ViewerState) -> View {
                     .and_then(|id| state.index_of(id));
                 let Some(target) = moved(current.unwrap_or(0), key, cols, photos.len()) else {
                     return match key {
+                        Key::Enter | Key::Space => {
+                            state.open_selected();
+                            EventResult::Consume
+                        }
                         Key::Escape => {
                             state.selected().set(None);
                             EventResult::Consume
@@ -207,6 +211,7 @@ struct Row {
 /// One photograph as a square tile.
 #[allow(clippy::too_many_arguments)]
 fn tile_view(
+    state: &ViewerState,
     item: &ListItem<Photo>,
     index: usize,
     total: usize,
@@ -214,7 +219,6 @@ fn tile_view(
     radius: f32,
     selected: bool,
     theme: &dyn Theme,
-    selection: &lumina::Signal<Option<u64>>,
 ) -> View {
     let colors = theme.colors();
     let photo = &item.data;
@@ -263,9 +267,18 @@ fn tile_view(
                 .selected(selected),
         )
         .on_click({
-            let selection = selection.clone();
+            let selection = state.selected().clone();
             let id = item.id;
             move || selection.set(Some(id))
+        })
+        .on_double_click({
+            let state = state.clone();
+            let id = item.id;
+            move |_| {
+                state.selected().set(Some(id));
+                state.open_selected();
+                EventResult::Consume
+            }
         })
 }
 

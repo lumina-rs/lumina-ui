@@ -228,6 +228,14 @@ const SPECS: &[Spec] = &[
     Spec { name: "Current", plate: Plate::Drift, warm: true, width: 600, height: 800 },
     Spec { name: "Strata", plate: Plate::Strata, warm: true, width: 720, height: 720 },
     Spec { name: "Seam", plate: Plate::Strata, warm: false, width: 840, height: 560 },
+    // One plate larger than any window it will be shown in. Without it every
+    // sample fits inside the detail pane, so the pane only ever enlarges
+    // them, "100%" is never a zoom *in*, and the decode ladder never climbs a
+    // rung between fitting and zooming — the behaviour that makes the detail
+    // pane rebuild on zoom would ship undemonstrated. It costs eleven
+    // megabytes of the seventeen the rest come to, which is the price of an
+    // uncompressed format and the reason there is one of it.
+    Spec { name: "Meridian", plate: Plate::Ridge, warm: false, width: 2400, height: 1600 },
 ];
 
 /// Draws every plate. Called once when the viewer starts; the bytes then
