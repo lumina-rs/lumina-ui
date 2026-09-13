@@ -194,6 +194,10 @@ pub fn detail(state: &ViewerState, photo: &Photo) -> View {
         .build()
         .key(IMAGE_KEY)
         .with_style(move |s| {
+            // The same placeholder tone the tiles use, for the one case the
+            // engine cannot stand in on: a photograph opened before anything
+            // has ever decoded it, which is what opening a file from disk is.
+            let s = s.background(colors.text.with_alpha(0.08));
             // Absolutely positioned at centred, so a photograph larger than
             // the pane overflows it symmetrically and clips instead of
             // pushing the pane around. The pan rides on top as a node
