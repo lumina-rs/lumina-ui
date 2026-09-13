@@ -608,7 +608,7 @@ fn index_of<T>(items: &[ListItem<T>], id: u64) -> Option<usize> {
 
 /// Rows in one page: the viewport over the mean row height, at least one.
 fn page_rows(rows: &VirtualListState) -> usize {
-    let viewport = rows.viewport_height().get_untracked();
+    let viewport = rows.viewport_size().get_untracked().height;
     rows.layout()
         .filter(|layout| !layout.is_empty() && layout.total() > 0.0)
         .map(|layout| {

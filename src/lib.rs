@@ -402,52 +402,56 @@ pub use scroll_registry::{
 use lumina::Signal;
 
 thread_local! {
-    /// Viewport keys whose laid-out height is pushed into a signal after each
-    /// layout pass — the backing of a fill-to-container virtualized list, which
-    /// needs its measured height to decide which rows to render.
-    static MEASURED_VIEWPORTS: RefCell<HashMap<String, Signal<f32>>> =
+    /// View keys whose laid-out size is pushed into a signal after each layout
+    /// pass — the backing of any widget that has to size itself from the box it
+    /// landed in rather than from its own content.
+    static MEASURED_SIZES: RefCell<HashMap<String, Signal<Viewport>>> =
         RefCell::new(HashMap::new());
 }
 
-/// Registers `signal` to receive the laid-out height of the view keyed
-/// `viewport_key`, refreshed by [`apply_measured_viewports`] after every layout.
+/// Registers `signal` to receive the laid-out size of the view keyed `view_key`,
+/// refreshed by [`apply_measured_sizes`] after every layout.
 ///
-/// A widget that fills its container can't know its own height at build time —
-/// layout resolves it one step later. It keys its viewport, registers a height
-/// signal here, and reads that signal back to size itself; the value settles on
-/// the next frame. Look the signal up with [`measured_viewport_signal`] before
-/// creating a new one so the measured height survives rebuilds (a fresh signal
-/// each build would oscillate between the seed and the measurement).
-pub fn register_measured_viewport(viewport_key: impl Into<String>, signal: &Signal<f32>) {
-    MEASURED_VIEWPORTS.with(|cell| {
-        cell.borrow_mut()
-            .insert(viewport_key.into(), signal.clone());
+/// A widget that fills its container can't know its own size at build time —
+/// layout resolves it one step later. It keys the view, registers a size signal
+/// here, and reads that signal back to size itself; the value settles on the
+/// next frame. A virtualized list learns its height this way to decide which
+/// rows to build; a grid learns its width to decide how many columns fit.
+///
+/// The signal has to outlive the build that registers it, so hold it in the
+/// widget's state object: a fresh signal each build would oscillate between the
+/// seed and the measurement forever.
+pub fn register_measured_size(view_key: impl Into<String>, signal: &Signal<Viewport>) {
+    MEASURED_SIZES.with(|cell| {
+        cell.borrow_mut().insert(view_key.into(), signal.clone());
     });
 }
 
-/// Looks up the height signal registered for `viewport_key` — the persistence
-/// handle a fill-mode widget reuses across rebuilds rather than re-seeding.
-pub fn measured_viewport_signal(viewport_key: &str) -> Option<Signal<f32>> {
-    MEASURED_VIEWPORTS.with(|cell| cell.borrow().get(viewport_key).cloned())
-}
-
-/// Pushes each registered viewport's laid-out height into its signal. The app
-/// runner calls this once per frame, after layout. Keys absent from the tree
-/// are skipped, so a stale registration is inert. Entries are cloned out before
+/// Pushes each registered view's laid-out size into its signal. The app runner
+/// calls this once per frame, after layout. Keys absent from the tree are
+/// skipped, so a stale registration is inert. Entries are cloned out before
 /// updating: a `set` runs dependent effects synchronously, which may rebuild
 /// and re-register — that must not run while the registry is borrowed.
-pub fn apply_measured_viewports(tree: &lumina::ViewTree) {
-    let entries: Vec<(String, Signal<f32>)> = MEASURED_VIEWPORTS.with(|cell| {
+pub fn apply_measured_sizes(tree: &lumina::ViewTree) {
+    let entries: Vec<(String, Signal<Viewport>)> = MEASURED_SIZES.with(|cell| {
         cell.borrow()
             .iter()
             .map(|(key, signal)| (key.clone(), signal.clone()))
             .collect()
     });
     for (key, signal) in entries {
-        if let Some((_, rect)) = tree.view_by_key(&key)
-            && (signal.get_untracked() - rect.height).abs() > 0.5
-        {
-            signal.set(rect.height);
+        if let Some((_, rect)) = tree.view_by_key(&key) {
+            let current = signal.get_untracked();
+            // Half a pixel: layout jitters below that and a set would rebuild
+            // every frame for a size nobody can see change.
+            if (current.width - rect.width).abs() > 0.5
+                || (current.height - rect.height).abs() > 0.5
+            {
+                signal.set(Viewport {
+                    width: rect.width,
+                    height: rect.height,
+                });
+            }
         }
     }
 }
@@ -850,5 +854,80 @@ mod viewport_tests {
             height: 800.0,
         });
         assert_eq!(runs.get(), 2);
+    }
+}
+
+#[cfg(test)]
+mod measured_size_tests {
+    use super::*;
+    use lumina::{Style, View, ViewTree};
+
+    /// A tree holding one keyed box of the given size, laid out.
+    fn laid_out(key: &str, width: f32, height: f32) -> ViewTree {
+        let view = View::new()
+            .key(key.to_string())
+            .style(Style::new().width(width).height(height));
+        let mut tree = ViewTree::new(view).expect("tree");
+        tree.compute_layout(1000.0, 1000.0).expect("layout");
+        tree
+    }
+
+    #[test]
+    fn measures_both_axes() {
+        let size = Signal::new(Viewport {
+            width: 0.0,
+            height: 0.0,
+        });
+        register_measured_size("pane", &size);
+
+        apply_measured_sizes(&laid_out("pane", 320.0, 200.0));
+
+        assert_eq!(size.get_untracked().width, 320.0);
+        assert_eq!(size.get_untracked().height, 200.0);
+    }
+
+    #[test]
+    fn a_key_absent_from_the_tree_is_inert() {
+        let size = Signal::new(Viewport {
+            width: 42.0,
+            height: 42.0,
+        });
+        register_measured_size("gone", &size);
+
+        apply_measured_sizes(&laid_out("still-here", 320.0, 200.0));
+
+        assert_eq!(size.get_untracked(), Viewport {
+            width: 42.0,
+            height: 42.0,
+        });
+    }
+
+    /// Layout jitters below half a pixel, and a `set` there would rebuild
+    /// every frame for a change nobody can see.
+    #[test]
+    fn a_sub_pixel_drift_does_not_write() {
+        let size = Signal::new(Viewport {
+            width: 320.3,
+            height: 200.2,
+        });
+        register_measured_size("pane", &size);
+
+        apply_measured_sizes(&laid_out("pane", 320.0, 200.0));
+
+        assert_eq!(size.get_untracked().width, 320.3);
+    }
+
+    /// One axis moving is enough — a pane that only gets wider still reports.
+    #[test]
+    fn a_width_change_alone_writes() {
+        let size = Signal::new(Viewport {
+            width: 320.0,
+            height: 200.0,
+        });
+        register_measured_size("pane", &size);
+
+        apply_measured_sizes(&laid_out("pane", 640.0, 200.0));
+
+        assert_eq!(size.get_untracked().width, 640.0);
     }
 }
