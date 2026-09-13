@@ -133,10 +133,11 @@ pub struct ViewerState {
 
 A virtual list of row hstacks, not a CSS grid. The grid track form is one line and builds every tile; this app must survive a real photo folder, and fifteen extra lines buy that. The decision is worth writing down at the call site, because the one-liner is otherwise the obvious choice.
 
-- Column count = `floor((measured_width + gap) / (min_tile + gap))`, clamped to at least one, from the new measured-size signal. `min_tile` comes from the theme's spacing scale and the target-size floor, not a literal.
-- Tile width = `(measured_width - gap * (cols - 1)) / cols`; tile height = tile width (square crop, `ImageFit::Cover`). Row extent is `RowExtent::Fixed(tile_height + gap)`.
-- Each tile is `image_bytes(photo.bytes.clone())` with `corner_radius` from `theme.radii()`, the theme's selected-state ring on the selection, and hover feedback through `interaction_feedback()`.
-- Undecoded tiles show the tile-shaped `skeleton_block`, not an empty rectangle.
+- Column count = `floor((content_width + gap) / (min_tile + gap))`, clamped to at least one. `min_tile` comes from the theme's spacing scale, floored at the target size because a tile is a click target.
+- Tile width = `(content_width - gap * (cols - 1)) / cols`; tile height = tile width (square crop, `ImageFit::Cover`). Row extent is `RowExtent::Fixed(tile_height + gap)`.
+- **The pane registers its own key with the measured-size registry** and seeds from the window. Reading the list's viewport signal instead looks equivalent and is not: the list seeds that signal inside its own build, which runs after the column count has already been decided, so the first build lays out one column of one-pixel tiles and only a second frame corrects it. A single-pass headless render never gets that second frame.
+- Each tile is `image_bytes(photo.bytes.clone())` with `corner_radius` from `theme.radii()` and the theme's accent ring on the selection. Hover lifts the tile with a small `subtree_scale`: the theme's `interaction_feedback` tints a surface, and a photograph covers the surface it would tint.
+- Undecoded tiles show a placeholder tone, not a pulsing `skeleton_block`. The wait is a frame or two of a worker thread, and a pulse that starts and stops that fast reads as a flicker.
 
 **Why square crops and not aspect-fit tiles:** a uniform grid is what a photo library is for — scanning many images at a glance, where a ragged edge costs more than it gains. Masonry is the Pinterest idiom and belongs to a different task; it is a follow-up below, not a variant here.
 
@@ -197,11 +198,10 @@ Everything but the file dialogs works on wasm32. The samples are compiled in, de
 
 Each stage compiles, runs, and is worth looking at.
 
-1. **Samples + state + library pane.** The grid, its column maths, selection, keyboard, a11y. Runs with the built-in plates only.
-2. **Detail pane.** The swap, the node-transform pan/zoom, prev/next, the zoom keys.
-3. **Chrome.** Toolbar, dialogs, drop, info panel, sort, empty state.
-4. **Motion.** The shared transition between tile and detail.
-5. **Tests and docs.** Goldens, the smoke test, `visual_preview` registration, `GAP_ANALYSIS.md` updated, a `LAYOUT_PATTERNS.md` note if the grid maths turns out to be reusable.
+1. **Detail pane.** The swap, the node-transform pan/zoom, prev/next, the zoom keys.
+2. **Chrome.** Toolbar, dialogs, drop, info panel, sort, empty state.
+3. **Motion.** The shared transition between tile and detail.
+4. **Goldens and docs.** The library at two widths and the detail pane at two zooms, `GAP_ANALYSIS.md` updated, and a `LAYOUT_PATTERNS.md` note if the grid arithmetic turns out to be reusable.
 
 ---
 
