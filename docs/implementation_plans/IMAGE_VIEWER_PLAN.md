@@ -30,9 +30,9 @@ Read before designing around any of these; each was checked in the tree rather t
 
 **Grid tracks exist but do not virtualize.** `Style::grid_columns` with `GridTrack::repeat(RepeatCount::AutoFit, ..)` (lumina `src/api/style/grid.rs`) lays out a wrapping gallery in one line and builds every child. That is the right call for a fixed set of tiles and the wrong one for a folder of ten thousand.
 
-**Measured layout gives back height only.** `register_measured_viewport` (`src/lib.rs:421`) pushes a keyed view's laid-out *height* into a `Signal<f32>` after each layout pass. The ambient `viewport()` (`src/lib.rs:393`) is the whole window. Neither tells a pane flanked by a sidebar how wide it is, which is exactly what a column count needs. See *Missing primitives*.
+**Measured layout hands back a size.** `register_measured_size` (`src/lib.rs`) pushes a keyed view's laid-out `Viewport` into a signal after each layout pass, and the ambient `viewport()` (`src/lib.rs:393`) is the whole window. A pane flanked by a sidebar has to use the former; see *The primitives it rests on*.
 
-**No public intrinsic size.** `TextureManager` keeps `raster_intrinsics` (lumina `src/backend/textures.rs:232`) and exposes only `dimensions(TextureId)` (`:1187`), which reports the decoded ladder step, not the file's own pixels, and needs a `TextureId` a byte-backed image never surfaces. lumina-ui has no `image` dependency. See *Missing primitives*.
+**Intrinsic size comes from a probe, not a decode.** `TextureManager` keeps `raster_intrinsics` privately and exposes only `dimensions(TextureId)`, which reports the decoded ladder step rather than the file's own pixels. `lumina::image_dimensions` reads the header instead; lumina-ui has no `image` dependency and needs none.
 
 **Transforms without rebuilds.** `NodeTransform` (lumina `src/layout/types.rs:681`) carries offset, scale, and opacity; `ViewTree::set_node_transform_by_key` (lumina `src/layout/view_tree.rs:2109`) applies one to a keyed node with no rebuild. `AppBuilder::after_tick(&mut ViewTree)` (`src/app.rs:736`) is the sanctioned per-frame hook, and `scroll_registry::drive_offsets` is the precedent. lumina's `docs/completed/NODE_TRANSFORM_PLAN.md` names image viewers as the motivating case.
 
@@ -46,27 +46,23 @@ Read before designing around any of these; each was checked in the tree rather t
 
 ---
 
-## Missing primitives
+## The primitives it rests on
 
-Two things this app needs do not exist. Both are small, both are general, and neither should be worked around in example code.
+Two things this app reaches for are general primitives rather than anything an example should improvise: the size of an image before it is decoded, and the size layout granted a pane. Both live in the engine and the toolkit, not here.
 
-### 1. `lumina::image_dimensions(bytes) -> Result<(u32, u32), TextureError>`
+### `lumina::image_dimensions(bytes) -> Result<(u32, u32), TextureError>`
 
-The size of an image before it is decoded, with EXIF orientation applied — so a portrait photo reports portrait.
+The size of an image before it is decoded, with EXIF orientation applied — so a portrait photo reports portrait. It reads the header alone: microseconds where the decode costs milliseconds, which is what makes it usable on every file in a folder before the first tile is placed (lumina `src/backend/raster_decode.rs`).
 
-Needed by the info panel ("4032 × 3024"), by any aspect-aware tile, and by masonry. The app cannot get it: the engine keeps intrinsics privately and only after a decode, and reaching for the `image` crate in example code would re-implement the orientation swap that `decode_rgba` already gets right, in a place where nobody would maintain it.
+The info panel needs it ("4032 × 3024"), so does any aspect-aware tile, and so does masonry. It returns the decode error rather than an `Option`: a directory scan meets files that are not images, and *why* is worth more than *no*.
 
-It is roughly twenty lines beside `decode_rgba` (lumina `src/backend/raster_decode.rs:42`) — the same `ImageReader` → `into_decoder()` path, reading `decoder.dimensions()` and `decoder.orientation()` from the header without decoding pixels, transposing the pair when the orientation transposes. It returns the decode error rather than an `Option`: a directory scan meets files that are not images, and *why* is worth more than *no*. Three tests: a JPEG with orientation 6 reports the transposed size and agrees with what `decode_rgba` produces, a file with no EXIF chunk reports its own, bytes that are not an image report a decode failure. The existing `jpeg_with_orientation_6` fixture in that file's tests covers the first.
+**Scope note:** the probe is per-file and synchronous, so enumerating a large folder happens off the main thread and returns through `AppContext::main_thread_sender` (`src/app.rs:203`).
 
-**Scope note:** a header probe is microseconds but it is per-file and synchronous, so enumerating a large folder must happen off the main thread and return through `AppContext::main_thread_sender` (`src/app.rs:203`).
+### A measured size, not a measured height
 
-### 2. A measured size, not a measured height
+`register_measured_size` / `apply_measured_sizes` (`src/lib.rs`) push a keyed view's laid-out `Viewport` into a signal after every layout pass. A virtualized list learns its height that way to decide which rows to build; the library grid learns its width to decide how many columns fit, which the ambient `viewport()` cannot answer for a pane with a sidebar beside it.
 
-`MEASURED_VIEWPORTS` maps a view key to a `Signal<f32>` of its laid-out height. A grid pane needs its width by the same mechanism and for the same reason: the column count is a function of a width that layout resolves one step after the build that wants it.
-
-The honest fix is to widen the registry rather than add a parallel one — one `HashMap<String, Signal<Viewport>>`, `register_measured_size` and `apply_measured_sizes`, with `Viewport` (`src/layout/mod.rs`) as the payload since it already means "width and height in logical pixels" and the ambient `viewport()` already carries it. Pre-1.0 there is no reason to keep a height-only shim beside it, and `measured_viewport_signal` goes with it: nothing in or downstream of the tree ever called it, because the one consumer holds its signal in a state object, which is what the registry's documentation should tell the next one to do.
-
-The blast radius is smaller than it looks: `virtual_list` is the only registrant, `list::page_rows` the only other reader, and the runner the only applier. The subtlety is not the rename — it is that a build must *seed* the signal rather than re-pin it. If a build forced its pinned height back every time, a parent that granted less than the pin would have the measurement and the rebuild overwrite each other once a frame, forever.
+The part to know before touching it: a build **seeds** that signal and does not re-pin it. `virtual_list` seeds from its pinned height only while nothing has been measured, and the measurement owns both axes from then on. A build that forced its pin back every time would set the measurement and the rebuild against each other once a frame, forever, whenever a parent granted less than the pin — `a_measured_height_survives_the_next_build` is the test that holds this.
 
 ---
 
@@ -201,13 +197,11 @@ Everything but the file dialogs works on wasm32. The samples are compiled in, de
 
 Each stage compiles, runs, and is worth looking at.
 
-1. **`image_dimensions` in lumina.** Twenty lines plus three tests, on lumina's `main`. Nothing else can start honestly without it.
-2. **Measured size registry.** Widen `MEASURED_VIEWPORTS` to `Signal<Viewport>`, update the four call sites, keep the existing virtual-list tests green.
-3. **Samples + state + library pane.** The grid, its column maths, selection, keyboard, a11y. Runs with the built-in plates only.
-4. **Detail pane.** The swap, the node-transform pan/zoom, prev/next, the zoom keys.
-5. **Chrome.** Toolbar, dialogs, drop, info panel, sort, empty state.
-6. **Motion.** The shared transition between tile and detail.
-7. **Tests and docs.** Goldens, the smoke test, `visual_preview` registration, `GAP_ANALYSIS.md` updated, a `LAYOUT_PATTERNS.md` note if the grid maths turns out to be reusable.
+1. **Samples + state + library pane.** The grid, its column maths, selection, keyboard, a11y. Runs with the built-in plates only.
+2. **Detail pane.** The swap, the node-transform pan/zoom, prev/next, the zoom keys.
+3. **Chrome.** Toolbar, dialogs, drop, info panel, sort, empty state.
+4. **Motion.** The shared transition between tile and detail.
+5. **Tests and docs.** Goldens, the smoke test, `visual_preview` registration, `GAP_ANALYSIS.md` updated, a `LAYOUT_PATTERNS.md` note if the grid maths turns out to be reusable.
 
 ---
 
