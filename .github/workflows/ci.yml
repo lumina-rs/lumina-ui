@@ -105,7 +105,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: lumina-ui
-      - run: cargo install cargo-hack --locked
+      # Prebuilt binary. `cargo install` builds it from source whenever the
+      # rust-cache misses — a lockfile or toolchain change, or an eviction —
+      # and the tool then rides along in every cache entry it hits.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-hack
       # Each feature on its own, plus --no-default-features. `embedded` is
       # excluded because it pulls lumina's Linux DRM stack, which is unported
       # (same exclusion lumina's own matrix makes); its dependency-graph
