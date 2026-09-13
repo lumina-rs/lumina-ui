@@ -26,7 +26,7 @@ fn part_key(key_prefix: Option<&str>, part: &str) -> String {
 /// State for scrollbar visibility and animation.
 ///
 /// Tracks hover state, visibility timing, and drag state for scrollbars.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ScrollbarState {
     /// Whether the scrollbar is currently visible (opacity > 0).
     pub visible: bool,
@@ -44,6 +44,31 @@ pub struct ScrollbarState {
     pub drag_start_x: f32,
     /// Scroll offset when drag started.
     pub drag_start_offset: f32,
+}
+
+impl Default for ScrollbarState {
+    /// A scrollbar nobody has scrolled yet, hidden.
+    ///
+    /// `time_since_activity` starts at infinity rather than zero, which is
+    /// the difference between "has not been used" and "was just used". At
+    /// zero every scrollbar in the window is inside its hide delay the
+    /// moment it exists, so it fades itself in at launch, holds for a
+    /// second, and fades out — announcing a control the user never touched,
+    /// and holding the frame loop open at full rate for the ~1.7 seconds it
+    /// takes. That is paid even by the scroll container the app runner
+    /// registers for the window root, which draws no scrollbar at all.
+    fn default() -> Self {
+        Self {
+            visible: false,
+            opacity: 0.0,
+            hovered: false,
+            dragging: false,
+            time_since_activity: f32::INFINITY,
+            drag_start_y: 0.0,
+            drag_start_x: 0.0,
+            drag_start_offset: 0.0,
+        }
+    }
 }
 
 impl ScrollbarState {
