@@ -1,5 +1,8 @@
 # Build artifacts
-/target
+# Nested example workspaces have their own target dirs, so this cannot be
+# root-anchored (matching lumina, which already uses this form).
+**/target/
+**/target-*/
 
 # Library crate — consumers use their own lock file
 Cargo.lock
