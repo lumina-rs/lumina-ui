@@ -49,6 +49,8 @@ use std::rc::Rc;
 
 use lumina::{Computed, Signal, Style, View};
 
+use crate::layout::Viewport;
+
 use crate::component::component;
 use crate::theme::{ScrollOverscroll, Theme, ThemeContext};
 use crate::widgets::list::ListItem;
@@ -220,7 +222,7 @@ pub fn window(
 #[derive(Debug, Clone)]
 pub struct VirtualListState {
     scroll: ScrollController,
-    viewport_height: Signal<f32>,
+    viewport_size: Signal<Viewport>,
     layout: Rc<RefCell<Option<Rc<RowLayout>>>>,
 }
 
@@ -235,7 +237,10 @@ impl VirtualListState {
     pub fn new() -> Self {
         Self {
             scroll: ScrollController::new(0.0, 0.0),
-            viewport_height: Signal::new(0.0),
+            viewport_size: Signal::new(Viewport {
+                width: 0.0,
+                height: 0.0,
+            }),
             layout: Rc::new(RefCell::new(None)),
         }
     }
@@ -255,11 +260,13 @@ impl VirtualListState {
         self.scroll.scroll_signal().get_untracked().offset()
     }
 
-    /// The viewport height as last measured by layout (or seeded before the
-    /// first frame). Tracking: reading it inside a build re-runs that build
-    /// on resize.
-    pub fn viewport_height(&self) -> &Signal<f32> {
-        &self.viewport_height
+    /// The viewport as last measured by layout (or seeded before the first
+    /// frame). The list windows on its height; its width is here because
+    /// layout measures a box, and a row that wants to know how wide it may
+    /// draw has nowhere else to ask. Tracking: reading it inside a build
+    /// re-runs that build on resize.
+    pub fn viewport_size(&self) -> &Signal<Viewport> {
+        &self.viewport_size
     }
 
     /// Row positions from the latest build, if the list has been built.
@@ -414,20 +421,24 @@ where
             .unwrap_or_else(|| crate::widgets::generate_widget_key("virtual-list"));
         let viewport_key = format!("{key}-scroll-viewport");
 
-        // The viewport height signal persists in the state. Fixed mode pins
-        // it; fill mode seeds it from the ambient viewport until layout
-        // measures the real height (one frame later).
-        let viewport_height = self.state.viewport_height.clone();
-        match self.viewport_height {
-            Some(px) => viewport_height.set(px),
-            None => {
-                if viewport_height.get_untracked() <= 0.0 {
-                    let seed = crate::viewport().get_untracked().height.max(1.0);
-                    viewport_height.set_quiet(seed);
-                }
-                crate::register_measured_viewport(viewport_key.clone(), &viewport_height);
-            }
+        // The size signal persists in the state. Layout resolves the real size
+        // a frame after the build that needs it, so a build with nothing
+        // measured yet seeds — from the pinned height if there is one and from
+        // the window otherwise — and the measurement owns both axes from then
+        // on. Seeding rather than re-pinning every build is what keeps the two
+        // from fighting: a pinned height the parent refuses to grant would be
+        // rewritten by the measurement and re-forced by the rebuild that
+        // followed it, once per frame, forever. Quietly, because this runs
+        // inside the build that is about to read it.
+        let viewport_size = self.state.viewport_size.clone();
+        if viewport_size.get_untracked().height <= 0.0 {
+            let ambient = crate::viewport().get_untracked();
+            viewport_size.set_quiet(Viewport {
+                width: ambient.width,
+                height: self.viewport_height.unwrap_or(ambient.height).max(1.0),
+            });
         }
+        crate::register_measured_size(viewport_key.clone(), &viewport_size);
 
         // Positions are resolved once per build of the list's parent — O(1)
         // for a fixed extent, one pass over the items otherwise — and handed
@@ -454,11 +465,11 @@ where
             // and, while the range holds, the effect skips this closure.
             let window = Computed::new({
                 let scroll = state.scroll.scroll_signal().clone();
-                let viewport_height = viewport_height.clone();
+                let viewport_size = viewport_size.clone();
                 let layout = Rc::clone(&layout);
                 move || {
                     let offset = scroll.get().offset();
-                    let vh = viewport_height.get();
+                    let vh = viewport_size.get().height;
                     window(&layout, offset, vh, overscan)
                 }
             });
@@ -653,6 +664,36 @@ mod tests {
         state.scroll_to(80.0, false);
         scroll.set(state);
         assert_eq!(runs.get(), 2, "crossing a block boundary re-runs once");
+    }
+
+    /// The pinned height is a seed, not a pin the build re-forces. If it
+    /// were, a parent that granted less than the pin would have the
+    /// measurement and the rebuild overwrite each other once a frame forever.
+    #[test]
+    fn a_measured_height_survives_the_next_build() {
+        let state = VirtualListState::new();
+        let build = || {
+            virtual_list(&state, items(100), |_, item| {
+                View::new().text(item.data.clone())
+            })
+            .key("vl")
+            .extent(RowExtent::Fixed(10.0))
+            .viewport_height(300.0)
+            .build()
+        };
+
+        let mut tree = ViewTree::new(build()).expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+        assert_eq!(state.viewport_size().get_untracked().height, 300.0);
+
+        // What layout actually granted, which need not be what was asked for.
+        state.viewport_size().set(Viewport {
+            width: 400.0,
+            height: 120.0,
+        });
+        let _ = build();
+
+        assert_eq!(state.viewport_size().get_untracked().height, 120.0);
     }
 
     #[test]

@@ -50,13 +50,13 @@ Read before designing around any of these; each was checked in the tree rather t
 
 Two things this app needs do not exist. Both are small, both are general, and neither should be worked around in example code.
 
-### 1. `lumina::image_dimensions(bytes) -> Option<(u32, u32)>`
+### 1. `lumina::image_dimensions(bytes) -> Result<(u32, u32), TextureError>`
 
 The size of an image before it is decoded, with EXIF orientation applied — so a portrait photo reports portrait.
 
 Needed by the info panel ("4032 × 3024"), by any aspect-aware tile, and by masonry. The app cannot get it: the engine keeps intrinsics privately and only after a decode, and reaching for the `image` crate in example code would re-implement the orientation swap that `decode_rgba` already gets right, in a place where nobody would maintain it.
 
-It is roughly twenty lines beside `decode_rgba` (lumina `src/backend/raster_decode.rs:42`) — the same `ImageReader` → `into_decoder()` path, reading `decoder.dimensions()` and `decoder.orientation()` from the header without decoding pixels, transposing the pair when the orientation transposes. Three tests: a JPEG with orientation 6 reports the transposed size, a file with no EXIF chunk reports its own, malformed bytes return `None`. The existing `jpeg_with_orientation_6` fixture in that file's tests covers the first.
+It is roughly twenty lines beside `decode_rgba` (lumina `src/backend/raster_decode.rs:42`) — the same `ImageReader` → `into_decoder()` path, reading `decoder.dimensions()` and `decoder.orientation()` from the header without decoding pixels, transposing the pair when the orientation transposes. It returns the decode error rather than an `Option`: a directory scan meets files that are not images, and *why* is worth more than *no*. Three tests: a JPEG with orientation 6 reports the transposed size and agrees with what `decode_rgba` produces, a file with no EXIF chunk reports its own, bytes that are not an image report a decode failure. The existing `jpeg_with_orientation_6` fixture in that file's tests covers the first.
 
 **Scope note:** a header probe is microseconds but it is per-file and synchronous, so enumerating a large folder must happen off the main thread and return through `AppContext::main_thread_sender` (`src/app.rs:203`).
 
@@ -64,7 +64,9 @@ It is roughly twenty lines beside `decode_rgba` (lumina `src/backend/raster_deco
 
 `MEASURED_VIEWPORTS` maps a view key to a `Signal<f32>` of its laid-out height. A grid pane needs its width by the same mechanism and for the same reason: the column count is a function of a width that layout resolves one step after the build that wants it.
 
-The honest fix is to widen the registry rather than add a parallel one — one `HashMap<String, Signal<Viewport>>`, `register_measured_size` / `measured_size_signal` / `apply_measured_sizes`, with `Viewport` (`src/layout/mod.rs`) as the payload since it already means "width and height in logical pixels" and the ambient `viewport()` already carries it. Pre-1.0 there is no reason to keep a height-only shim beside it. Call sites reading the old signal are in `virtual_list`, `list`, `tree_view`, and `scroll_view`; each changes one `.get()` into `.get().height`. Perhaps eighty lines touched, no new concept.
+The honest fix is to widen the registry rather than add a parallel one — one `HashMap<String, Signal<Viewport>>`, `register_measured_size` and `apply_measured_sizes`, with `Viewport` (`src/layout/mod.rs`) as the payload since it already means "width and height in logical pixels" and the ambient `viewport()` already carries it. Pre-1.0 there is no reason to keep a height-only shim beside it, and `measured_viewport_signal` goes with it: nothing in or downstream of the tree ever called it, because the one consumer holds its signal in a state object, which is what the registry's documentation should tell the next one to do.
+
+The blast radius is smaller than it looks: `virtual_list` is the only registrant, `list::page_rows` the only other reader, and the runner the only applier. The subtlety is not the rename — it is that a build must *seed* the signal rather than re-pin it. If a build forced its pinned height back every time, a parent that granted less than the pin would have the measurement and the rebuild overwrite each other once a frame, forever.
 
 ---
 
