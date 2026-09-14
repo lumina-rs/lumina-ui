@@ -896,10 +896,13 @@ mod measured_size_tests {
 
         apply_measured_sizes(&laid_out("still-here", 320.0, 200.0));
 
-        assert_eq!(size.get_untracked(), Viewport {
-            width: 42.0,
-            height: 42.0,
-        });
+        assert_eq!(
+            size.get_untracked(),
+            Viewport {
+                width: 42.0,
+                height: 42.0,
+            }
+        );
     }
 
     /// Layout jitters below half a pixel, and a `set` there would rebuild
