@@ -93,8 +93,8 @@ pub fn library(state: &ViewerState) -> View {
     }
     crate::register_measured_size(PANE_KEY, measured);
 
-    // The key is on the padded wrapper, so the measurement is the border box
-    // and the tiles get what is left inside the padding.
+    // The key is on the pane itself, so the measurement is the whole pane;
+    // the grid pads inside it, and the tiles get what is left.
     let content_width = (measured.get().width - 2.0 * pad).max(0.0);
     let cols = columns(content_width, min_tile(&*theme), gap);
     let tile = tile_width(content_width, cols, gap);
@@ -145,6 +145,12 @@ pub fn library(state: &ViewerState) -> View {
     })
     .key("library-grid")
     .extent(RowExtent::Fixed(tile + gap))
+    // The pane's padding belongs to the grid's content, not to the wrapper
+    // around it: the viewport clips along its own edge, and a wrapper's
+    // padding would leave that edge lying on the tiles — cutting the
+    // selection ring and the hover lift off the first row and the end
+    // columns.
+    .content_padding(pad)
     .build();
 
     // The focusable wrapper sits above the scroll viewport, so arrow keys
@@ -155,7 +161,6 @@ pub fn library(state: &ViewerState) -> View {
             Style::new()
                 .column()
                 .fill()
-                .padding(pad)
                 .background(colors.background)
                 .position(Position::Relative),
         )
