@@ -7,14 +7,14 @@
         "--quiet",
         "--release",
         "--manifest-path",
-        "${HOME}/Dev/lumina-devtools/Cargo.toml",
+        "<workspace>/lumina-devtools/Cargo.toml",
         "--features",
         "mcp",
         "--bin",
         "lumina-mcp"
       ],
       "env": {
-        "LUMINA_PROJECT_DIR": "${HOME}/Dev/lumina-ui"
+        "LUMINA_PROJECT_DIR": "<workspace>/lumina-ui"
       }
     }
   }
