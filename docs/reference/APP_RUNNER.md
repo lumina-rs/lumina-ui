@@ -66,7 +66,7 @@ Everything `RedrawRequested` does, in order. The ordering constraints marked **w
 7. **Fixed-timestep loop at 240 Hz.** Per tick: engine springs and timers, overlay animations, screen transition, shared-element transition, then registered scroll-container physics, then **`on_tick`** closures. *Why scroll before `on_tick`:* an app's tick sees this tick's scroll positions. The simulated time consumed here is remembered as `presence_dt`.
 8. **Fire due intervals** (**`on_interval`**). Each fired entry reschedules from *now*; missed fires are dropped, not replayed (`setInterval` semantics, no catch-up burst after suspend).
 9. **Process partial component updates.** *Why after physics:* a subtree whose signal moved during a tick — a virtual list's window — is patched into this frame, not the next.
-10. **Drive scroll offsets into the tree**, then **`after_tick`** callbacks with `&mut ViewTree`.
+10. **Drive scroll offsets into the tree**, then **`after_tick`** callbacks with `&mut ViewTree`. *Why before layout (step 14):* a shared element's destination resolves at the tail of `compute_layout` from bounds that fold in each ancestor's scroll offset, so a grid that rebuilt from nothing — a scroll container the outgoing tree did not have, which `set_root` therefore cannot restore an offset for — is already true by the time the morph matches. Lay out first and every hero inside a scrolled container flies to where an unscrolled one would have put it, with no diagnostic.
 11. **`on_frame`** observers: read-only tree access, once per frame rather than per tick.
 
 ### Layout
