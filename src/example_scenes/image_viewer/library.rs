@@ -98,6 +98,7 @@ pub fn library(state: &ViewerState) -> View {
     let content_width = (measured.get().width - 2.0 * pad).max(0.0);
     let cols = columns(content_width, min_tile(&*theme), gap);
     let tile = tile_width(content_width, cols, gap);
+    state.set_columns(cols);
 
     let photos = state.photos();
     let rows: Vec<ListItem<Row>> = (0..photos.len().div_ceil(cols))
@@ -210,6 +211,12 @@ pub fn library(state: &ViewerState) -> View {
         })
 }
 
+/// The shared-element id a photograph flies under, tying its tile here to
+/// the image in the detail pane.
+pub(super) fn hero_id(id: u64) -> String {
+    format!("photo-{id}")
+}
+
 /// One row of the grid: the half-open range of photographs it holds.
 #[derive(Debug, Clone)]
 struct Row {
@@ -248,6 +255,10 @@ fn tile_view(
 
     View::new()
         .key(format!("photo-{}", item.id))
+        // What the detail pane's photograph morphs from and back into. The
+        // tile rather than the image inside it, so the corner radius and the
+        // placeholder behind an undecoded photograph fly too.
+        .transition_id(hero_id(item.id))
         .style(style)
         .child(
             image_bytes(Arc::clone(&photo.bytes))

@@ -38,12 +38,12 @@ pub fn scene(state: &ViewerState) -> View {
     let photos = state.photos();
     let shown = |id: Option<u64>| {
         id.and_then(|id| photos.iter().find(|item| item.id == id))
-            .map(|item| item.data.clone())
+            .map(|item| (item.id, item.data.clone()))
     };
 
     let open = shown(state.open().get());
     let content: View = match &open {
-        Some(photo) => detail::detail(state, photo),
+        Some((id, photo)) => detail::detail(state, *id, photo),
         None => library::library(state),
     };
 
@@ -52,7 +52,9 @@ pub fn scene(state: &ViewerState) -> View {
     let described = open.or_else(|| shown(state.selected().get()));
     let mut row = vec![content.with_style(|s| s.flex_grow(1.0).flex_shrink(1.0).min_width(0.0))];
     if state.info_open().get() {
-        row.push(chrome::info_panel(described.as_ref()));
+        row.push(chrome::info_panel(
+            described.as_ref().map(|(_, photo)| photo),
+        ));
     }
 
     View::new()

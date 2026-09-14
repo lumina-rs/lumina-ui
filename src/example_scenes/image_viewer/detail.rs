@@ -161,7 +161,7 @@ pub fn transform_driver(state: &ViewerState) -> impl FnMut(&mut ViewTree) + use<
 // =============================================================================
 
 /// Builds the detail pane for `photo`.
-pub fn detail(state: &ViewerState, photo: &Photo) -> View {
+pub fn detail(state: &ViewerState, id: u64, photo: &Photo) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
 
@@ -194,6 +194,7 @@ pub fn detail(state: &ViewerState, photo: &Photo) -> View {
         .height(drawn.1)
         .build()
         .key(IMAGE_KEY)
+        .transition_id(super::library::hero_id(id))
         .with_style(move |s| {
             // The same placeholder tone the tiles use, for the one case the
             // engine cannot stand in on: a photograph opened before anything
@@ -480,8 +481,9 @@ mod tests {
         state.open_index(0);
         state.zoom().set_quiet(zoom);
         state.pan().set_quiet(pan);
-        let photo = state.photos()[0].data.clone();
-        let mut tree = ViewTree::new(detail(&state, &photo)).expect("tree");
+        let item = state.photos()[0].clone();
+        let photo = item.data.clone();
+        let mut tree = ViewTree::new(detail(&state, item.id, &photo)).expect("tree");
         tree.compute_layout(800.0, 600.0).expect("layout");
         (state, tree)
     }
@@ -510,8 +512,9 @@ mod tests {
         let mut drive = transform_driver(&state);
         drive(&mut tree);
 
-        let photo = state.photos()[0].data.clone();
-        let mut rebuilt = ViewTree::new(detail(&state, &photo)).expect("tree");
+        let item = state.photos()[0].clone();
+        let photo = item.data.clone();
+        let mut rebuilt = ViewTree::new(detail(&state, item.id, &photo)).expect("tree");
         rebuilt.compute_layout(800.0, 600.0).expect("layout");
         drive(&mut rebuilt);
 

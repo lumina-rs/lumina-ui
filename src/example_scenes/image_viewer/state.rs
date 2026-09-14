@@ -9,11 +9,21 @@ use std::sync::Arc;
 
 use lumina::Signal;
 
-use crate::Viewport;
+use crate::theme::ThemeContext;
 use crate::widgets::{ListItem, VirtualListState};
+use crate::{SharedTransition, Viewport, shared_transition, transition_group};
 
 use super::samples;
 use super::{detail, library};
+
+/// The morph a photograph makes between its tile in the library and the
+/// detail pane, and the only motion this app arranges for itself.
+///
+/// On the theme's own spring rather than a duration of its own: a theme that
+/// moves differently should move this too.
+fn hero() -> SharedTransition {
+    shared_transition().curve(ThemeContext::current_theme().motion_profile().transition())
+}
 
 /// Orders `photos` in place.
 ///
@@ -164,6 +174,10 @@ pub struct ViewerState {
     selected: Signal<Option<u64>>,
     grid: VirtualListState,
     pane: Signal<Viewport>,
+    /// The column count the last library build resolved. Closing a
+    /// photograph needs it to work out which row to bring back into view,
+    /// and by then the pane that knows it is not in the tree.
+    columns: Rc<Cell<usize>>,
     open: Signal<Option<u64>>,
     detail_pane: Signal<Viewport>,
     /// Multiplier on the scale at which the photograph fits. Read by the
@@ -217,6 +231,7 @@ impl ViewerState {
                 width: 0.0,
                 height: 0.0,
             }),
+            columns: Rc::new(Cell::new(1)),
             open: Signal::new(None),
             detail_pane: Signal::new(Viewport {
                 width: 0.0,
@@ -352,8 +367,16 @@ impl ViewerState {
         &self.drag
     }
 
-    /// Opens the photograph at `index`, fitted and centred.
+    /// Opens the photograph at `index` from the library: its tile flies out
+    /// of the grid and grows into the detail pane.
     pub fn open_index(&self, index: usize) {
+        transition_group(hero(), || self.show(index));
+    }
+
+    /// Shows the photograph at `index`, fitted and centred, with no motion
+    /// of its own — what opening and stepping both do, once whichever motion
+    /// belongs to them has been arranged.
+    fn show(&self, index: usize) {
         let photos = self.photos.get_untracked();
         let Some(item) = photos.get(index) else {
             return;
@@ -386,7 +409,10 @@ impl ViewerState {
         let last = self.photos.get_untracked().len().saturating_sub(1);
         let next = (index as isize + delta).clamp(0, last as isize) as usize;
         if next != index {
-            self.open_index(next);
+            // No morph: the tile the outgoing photograph would fly back to
+            // is not in this tree, and the one the incoming photograph would
+            // fly out of is not either.
+            self.show(next);
         }
     }
 
@@ -406,9 +432,22 @@ impl ViewerState {
         self.add_file(path).map(|_| ())
     }
 
-    /// Returns to the library.
+    /// Returns to the library, the photograph shrinking back into its tile.
     pub fn close(&self) {
-        self.open.set(None);
+        let row = self
+            .open
+            .get_untracked()
+            .and_then(|id| self.index_of(id))
+            .map(|index| index / self.columns.get().max(1));
+        transition_group(hero(), || {
+            // The tile is what the photograph shrinks into, and a row
+            // outside the window is not built — stepping through the library
+            // from the detail pane can leave the grid scrolled anywhere.
+            if let Some(row) = row {
+                self.grid.scroll_to_index(row, false);
+            }
+            self.open.set(None);
+        });
         focus(library::PANE_KEY);
     }
 
@@ -438,6 +477,12 @@ impl ViewerState {
             .get_untracked()
             .iter()
             .position(|item| item.id == id)
+    }
+
+    /// Records the column count of the library build that just ran. See
+    /// [`close`](Self::close), which is the reader.
+    pub(super) fn set_columns(&self, columns: usize) {
+        self.columns.set(columns.max(1));
     }
 
     /// Selects the photograph at `index` and brings its row into view.
@@ -472,6 +517,35 @@ mod tests {
         state.close();
         crate::run_post_build(&mut ctx);
         assert_eq!(ctx.focused(), Some(library::PANE_KEY));
+    }
+
+    /// Closing brings the photograph's own tile back into view. Stepping
+    /// through the library from the detail pane can leave the grid scrolled
+    /// anywhere, and the tile is both where the eye expects to land and what
+    /// the photograph shrinks into.
+    #[test]
+    fn closing_brings_the_photograph_back_into_view() {
+        let state = ViewerState::with_samples();
+        // Building the library is what gives the grid its row layout and
+        // tells the state how many columns it resolved.
+        let mut tree = lumina::ViewTree::new(library::library(&state)).expect("tree");
+        tree.compute_layout(720.0, 380.0).expect("layout");
+
+        // The bounds a live viewport would have measured: without them the
+        // scroll has no idea what "into view" means.
+        let layout = state.grid().layout().expect("a built grid");
+        let viewport = 380.0;
+        let mut scroll = state.grid().scroll_signal().get_untracked();
+        scroll.set_bounds(0.0, 0.0, layout.total(), viewport);
+        state.grid().scroll_signal().set(scroll);
+
+        let last = state.photos_untracked().len() - 1;
+        state.open_index(last);
+        state.close();
+
+        // The last photograph is in the last row, which reveals the grid's
+        // bottom padding with it.
+        assert_eq!(state.grid().offset(), layout.total() - viewport);
     }
 
     /// The order the control names is the order the library is in, from the
