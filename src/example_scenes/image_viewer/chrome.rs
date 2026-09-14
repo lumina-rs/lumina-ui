@@ -82,7 +82,10 @@ pub fn info_panel(photo: Option<&Photo>) -> View {
         Some(photo) => vstack([
             label(&photo.name).tier(TextTier::Subtitle).build(),
             Divider::new().build(),
-            field("Dimensions", &format!("{} × {}", photo.size.0, photo.size.1)),
+            field(
+                "Dimensions",
+                &format!("{} × {}", photo.size.0, photo.size.1),
+            ),
             field("Pixels", &megapixels(photo.size)),
             field("Size on disk", &bytes(photo.bytes.len())),
             field(
@@ -164,10 +167,7 @@ fn open_files_item(state: &ViewerState) -> ToolbarItem {
     ToolbarItem::text("Open…", move || {
         let config = FileDialogConfig::new()
             .title("Open photographs")
-            .filter(FileFilter::new(
-                "Images",
-                crate::widgets::IMAGE_EXTENSIONS,
-            ));
+            .filter(FileFilter::new("Images", crate::widgets::IMAGE_EXTENSIONS));
         let paths = FileDialog::open_files(config);
         add_all(&state, &paths);
     })
@@ -212,11 +212,15 @@ fn add_all(state: &ViewerState, paths: &[std::path::PathBuf]) {
     for path in paths {
         match state.add_file(path) {
             Ok(_) => added += 1,
-            Err(e) if first_error.is_none() => first_error = Some(format!("{}: {e}", path.display())),
+            Err(e) if first_error.is_none() => {
+                first_error = Some(format!("{}: {e}", path.display()))
+            }
             Err(_) => {}
         }
     }
-    if added == 0 && let Some(error) = first_error {
+    if added == 0
+        && let Some(error) = first_error
+    {
         FileDialog::error("Nothing to open", &error);
     }
 }

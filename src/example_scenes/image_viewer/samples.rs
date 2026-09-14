@@ -150,11 +150,7 @@ impl Plate {
                 // and mixing toward a violet deep turns a warm sky to mud.
                 let reflected = p.ramp(1.0 - depth * 0.75);
                 let lost = 0.74 - 0.30 * depth;
-                let mut water = Rgb(
-                    reflected.0 * lost,
-                    reflected.1 * lost,
-                    reflected.2 * lost,
-                );
+                let mut water = Rgb(reflected.0 * lost, reflected.1 * lost, reflected.2 * lost);
                 // The glitter path. Phase advances with the square root of
                 // depth, so the bands crowd together at the horizon and open
                 // out toward the viewer, which is what perspective does to
@@ -216,18 +212,90 @@ struct Spec {
 /// Twelve plates across six compositions and two palettes, at aspect ratios
 /// a camera produces — 3:2 and 2:3, 16:9, 4:3 and 3:4, 4:5, and square.
 const SPECS: &[Spec] = &[
-    Spec { name: "Ember", plate: Plate::Dusk, warm: true, width: 840, height: 560 },
-    Spec { name: "Frost", plate: Plate::Dusk, warm: false, width: 560, height: 840 },
-    Spec { name: "Ridgeline", plate: Plate::Ridge, warm: true, width: 880, height: 550 },
-    Spec { name: "Escarpment", plate: Plate::Ridge, warm: false, width: 680, height: 680 },
-    Spec { name: "Tideline", plate: Plate::Tide, warm: false, width: 896, height: 504 },
-    Spec { name: "Shoal", plate: Plate::Tide, warm: true, width: 600, height: 750 },
-    Spec { name: "Bloom", plate: Plate::Bloom, warm: true, width: 700, height: 700 },
-    Spec { name: "Halo", plate: Plate::Bloom, warm: false, width: 800, height: 600 },
-    Spec { name: "Drift", plate: Plate::Drift, warm: false, width: 896, height: 504 },
-    Spec { name: "Current", plate: Plate::Drift, warm: true, width: 600, height: 800 },
-    Spec { name: "Strata", plate: Plate::Strata, warm: true, width: 720, height: 720 },
-    Spec { name: "Seam", plate: Plate::Strata, warm: false, width: 840, height: 560 },
+    Spec {
+        name: "Ember",
+        plate: Plate::Dusk,
+        warm: true,
+        width: 840,
+        height: 560,
+    },
+    Spec {
+        name: "Frost",
+        plate: Plate::Dusk,
+        warm: false,
+        width: 560,
+        height: 840,
+    },
+    Spec {
+        name: "Ridgeline",
+        plate: Plate::Ridge,
+        warm: true,
+        width: 880,
+        height: 550,
+    },
+    Spec {
+        name: "Escarpment",
+        plate: Plate::Ridge,
+        warm: false,
+        width: 680,
+        height: 680,
+    },
+    Spec {
+        name: "Tideline",
+        plate: Plate::Tide,
+        warm: false,
+        width: 896,
+        height: 504,
+    },
+    Spec {
+        name: "Shoal",
+        plate: Plate::Tide,
+        warm: true,
+        width: 600,
+        height: 750,
+    },
+    Spec {
+        name: "Bloom",
+        plate: Plate::Bloom,
+        warm: true,
+        width: 700,
+        height: 700,
+    },
+    Spec {
+        name: "Halo",
+        plate: Plate::Bloom,
+        warm: false,
+        width: 800,
+        height: 600,
+    },
+    Spec {
+        name: "Drift",
+        plate: Plate::Drift,
+        warm: false,
+        width: 896,
+        height: 504,
+    },
+    Spec {
+        name: "Current",
+        plate: Plate::Drift,
+        warm: true,
+        width: 600,
+        height: 800,
+    },
+    Spec {
+        name: "Strata",
+        plate: Plate::Strata,
+        warm: true,
+        width: 720,
+        height: 720,
+    },
+    Spec {
+        name: "Seam",
+        plate: Plate::Strata,
+        warm: false,
+        width: 840,
+        height: 560,
+    },
     // One plate larger than any window it will be shown in. Without it every
     // sample fits inside the detail pane, so the pane only ever enlarges
     // them, "100%" is never a zoom *in*, and the decode ladder never climbs a
@@ -235,7 +303,13 @@ const SPECS: &[Spec] = &[
     // pane rebuild on zoom would ship undemonstrated. It costs eleven
     // megabytes of the seventeen the rest come to, which is the price of an
     // uncompressed format and the reason there is one of it.
-    Spec { name: "Meridian", plate: Plate::Ridge, warm: false, width: 2400, height: 1600 },
+    Spec {
+        name: "Meridian",
+        plate: Plate::Ridge,
+        warm: false,
+        width: 2400,
+        height: 1600,
+    },
 ];
 
 /// Draws every plate. Called once when the viewer starts; the bytes then
@@ -304,11 +378,7 @@ fn bmp(width: u32, height: u32, shade: impl Fn(f32, f32) -> Rgb) -> Vec<u8> {
             let u = (x as f32 + 0.5) / fw;
             let c = shade(u, v);
             let d = (bias[(x % 4) as usize] + 0.5) / 16.0 - 0.5;
-            out.extend_from_slice(&[
-                quantize(c.2 + d),
-                quantize(c.1 + d),
-                quantize(c.0 + d),
-            ]);
+            out.extend_from_slice(&[quantize(c.2 + d), quantize(c.1 + d), quantize(c.0 + d)]);
             written += 3;
         }
         out.resize(out.len() + (row_stride - written), 0);

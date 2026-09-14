@@ -320,7 +320,10 @@ mod tests {
         let cols = columns(1000.0, 160.0, 12.0);
         let tile = tile_width(1000.0, cols, 12.0);
         let used = tile * cols as f32 + 12.0 * (cols - 1) as f32;
-        assert!((used - 1000.0).abs() < 0.01, "{cols} tiles of {tile} = {used}");
+        assert!(
+            (used - 1000.0).abs() < 0.01,
+            "{cols} tiles of {tile} = {used}"
+        );
     }
 
     #[test]

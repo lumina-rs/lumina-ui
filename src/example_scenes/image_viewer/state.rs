@@ -367,7 +367,11 @@ impl ViewerState {
 
     /// Opens the selected photograph, if one is selected.
     pub fn open_selected(&self) {
-        if let Some(index) = self.selected.get_untracked().and_then(|id| self.index_of(id)) {
+        if let Some(index) = self
+            .selected
+            .get_untracked()
+            .and_then(|id| self.index_of(id))
+        {
             self.open_index(index);
         }
     }

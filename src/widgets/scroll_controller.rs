@@ -644,7 +644,9 @@ mod tests {
     #[test]
     fn scroll_activity_shows_the_scrollbar_then_hides_it() {
         let controller = ScrollController::new(2000.0, 400.0);
-        controller.scrollbar_signal().update(|bar| bar.on_scroll_activity());
+        controller
+            .scrollbar_signal()
+            .update(|bar| bar.on_scroll_activity());
         assert!(controller.is_animating());
 
         // Past the hide delay and the fade that follows it.

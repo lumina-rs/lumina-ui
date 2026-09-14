@@ -322,9 +322,7 @@ pub fn detail(state: &ViewerState, photo: &Photo) -> View {
                 let zoomed = limit.0 > 0.0 || limit.1 > 0.0;
                 let step = |dx: f32, dy: f32| {
                     let pan = state.pan().get_untracked();
-                    state
-                        .pan()
-                        .set(clamp_pan((pan.0 + dx, pan.1 + dy), limit));
+                    state.pan().set(clamp_pan((pan.0 + dx, pan.1 + dy), limit));
                 };
                 match key {
                     Key::Escape => state.close(),
@@ -393,7 +391,11 @@ mod tests {
     /// the photograph, so neither is ever unreachable.
     #[test]
     fn zooming_out_stops_at_fitting_or_at_native() {
-        assert_eq!(zoom_bounds(PHOTO, PANE).0, 1.0, "a large photo stops at fit");
+        assert_eq!(
+            zoom_bounds(PHOTO, PANE).0,
+            1.0,
+            "a large photo stops at fit"
+        );
         assert_eq!(
             zoom_bounds((200, 100), PANE).0,
             0.5,
