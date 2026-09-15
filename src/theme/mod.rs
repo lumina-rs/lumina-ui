@@ -2772,18 +2772,24 @@ impl Default for MenuBarTheme {
 
 /// Select (dropdown) widget theme configuration.
 ///
-/// Controls the dropdown menu container. The trigger button inherits from
-/// [`TextInputTheme`] and menu items inherit from [`ListTheme`].
+/// The trigger button takes its field chrome (height, border, padding) from
+/// [`TextInputTheme`] and the menu items theirs from [`ListTheme`]; this
+/// holds what is the select's own.
 #[derive(Debug, Clone)]
 pub struct SelectTheme {
     /// Minimum width of the dropdown menu.
     pub menu_min_width: f32,
+    /// Minimum width of the trigger in its field form, so a short value
+    /// still reads as a field beside the inputs around it. A trigger built
+    /// for a toolbar ignores this and sizes to its value.
+    pub trigger_min_width: f32,
 }
 
 impl Default for SelectTheme {
     fn default() -> Self {
         Self {
             menu_min_width: 180.0,
+            trigger_min_width: 180.0,
         }
     }
 }
@@ -3720,6 +3726,7 @@ impl MenuBarTheme {
 impl SelectTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.menu_min_width);
+        assert_positive!(self.trigger_min_width);
     }
 }
 

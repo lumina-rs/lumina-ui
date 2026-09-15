@@ -7,6 +7,8 @@ use crate::layout::{Divider, label, vstack};
 use crate::theme::{Space, TextTier, ThemeContext};
 use crate::widgets::{IconSource, ToolbarItem, select, toolbar};
 
+use super::library;
+
 use super::detail;
 use super::state::{Photo, Sort, ViewerState};
 
@@ -27,7 +29,11 @@ pub fn toolbar_view(state: &ViewerState, open: Option<&Photo>) -> View {
         Some(photo) => detail_items(state, photo),
         None => library_items(state),
     };
-    toolbar(items).build()
+    // The bar's first word sits on the grid's first column, not a few pixels
+    // before it; the detail bar keeps the same inset so the way back does
+    // not jump when the pane changes.
+    let inset = library::PANE_PADDING.resolve(&*ThemeContext::current_theme());
+    toolbar(items).content_inset(inset).build()
 }
 
 /// The bar over the library: what to open, how to order it, how much there
@@ -46,10 +52,15 @@ fn library_items(state: &ViewerState) -> Vec<ToolbarItem> {
         items.push(ToolbarItem::Separator);
     }
 
-    items.push(ToolbarItem::Custom(sort_label()));
+    // The axis is named in words: a select's trigger shows its current
+    // *value*, so a bare trigger reading "Name" says nothing about what
+    // changing it does, and the icon set's sort glyphs are column-header
+    // direction arrows, which beside the trigger's own chevron read as two
+    // controls.
+    items.push(ToolbarItem::label("Sort"));
     items.push(ToolbarItem::Custom(sort_control(state)));
     items.push(ToolbarItem::Spacer);
-    items.push(ToolbarItem::Custom(count_label(state)));
+    items.push(ToolbarItem::label(count_text(state)));
     items.push(info_item(state));
 
     items
@@ -231,29 +242,16 @@ fn zoom_readout(percent: f32) -> View {
         .with_style(|s| s.width(ZOOM_READOUT_WIDTH).flex_shrink(0.0))
 }
 
-/// How many photographs there are, as the toolbar's quiet right-hand end.
-fn count_label(state: &ViewerState) -> View {
-    let count = state.photos().len();
-    label(match count {
+/// How many photographs there are, for the toolbar's quiet right-hand end.
+fn count_text(state: &ViewerState) -> String {
+    match state.photos().len() {
         1 => "1 photograph".to_string(),
         n => format!("{n} photographs"),
-    })
-    .tier(TextTier::Caption)
-    .build()
+    }
 }
 
-/// Names the axis the control beside it is on.
-///
-/// A select's trigger shows the current *value*, so on its own it is a box
-/// in a toolbar reading "Name", which says nothing about what changing it
-/// would do. The icon set has no sort glyph — `sort_asc`/`sort_desc` are
-/// column-header direction arrows, and a chevron next to the trigger's own
-/// chevron reads as two controls — so the axis is named in words.
-fn sort_label() -> View {
-    label("Sort").caption().build()
-}
-
-/// The sort control.
+/// The sort control, as one more button in the bar rather than a form
+/// field standing in it.
 fn sort_control(state: &ViewerState) -> View {
     let labels: Vec<&str> = Sort::ALL.iter().map(|s| s.label()).collect();
     let current = Sort::ALL
@@ -266,6 +264,7 @@ fn sort_control(state: &ViewerState) -> View {
     let open = lumina::Signal::new(false);
 
     select(&labels, &selected, &open)
+        .in_toolbar()
         .on_change({
             let state = state.clone();
             move |index, _| {

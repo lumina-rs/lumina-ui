@@ -410,6 +410,19 @@ The related trap is the **bare trigger**. A `select` shows its current *value*, 
 
 And **make the option labels unambiguous against the rest of the app**. "Size" is wrong here because the info panel distinguishes a photograph's pixel count from its size on disk; the option is "Pixels".
 
+### A control in chrome wears the chrome's grammar
+
+A toolbar has one rhythm: every item the same height, on the same line, with the same distance between neighbours, and nothing louder than the action it performs. A widget dropped into a bar in its *form* dress breaks all four at once. The image viewer's sort control was a `select` in its field form between text buttons: 36px tall and bordered beside 32px quiet buttons, held open to the menu's minimum width for a one-word value, with a `label("Sort")` view beside it that carried no button padding and a different text tier, so it sat 2px from the trigger while the buttons sat 16px from each other, on a baseline of its own.
+
+Nothing in the design guide was violated line by line. The tiers were right, the tokens were semantic, the spacing came from the scale. What was wrong was the *grammar*: a form field in a toolbar, a paragraph label in a row of buttons. So, in a bar:
+
+- **Words are `ToolbarItem::label`**, not a `Custom(label(..))`. The item carries the bar's padding and text tier, so it keeps a button's distance and a button's baseline.
+- **A select is `select(..).in_toolbar()`**, which dresses the trigger as one more button: the bar's height, padding, radius and hover, no border or fill, as wide as its value.
+- **The first word sits on the content column.** `toolbar(..).content_inset(pad)` aligns the *text* with content padded by `pad`, not the highlight pill.
+- **If the bar needs a widget that has no toolbar form, that is the missing primitive.** Building it from `Custom` and a `Style` is how the four breaks above happen; add the form to the widget, so the next bar gets it for free.
+
+The test that catches this is the one the guide already names: put the bar on screen and look at it — and keep a golden of it (`toolbar_text_and_select`), because a bar of icons will never show the rhythm a bar of words breaks.
+
 ### Global commands belong to the app, not to a pane
 
 A key handler on a view runs only while that view holds the keyboard. Any chrome the user clicks can take the keyboard away from it — a tooltip keys its trigger, and lumina focuses the keyed view it hits — and lumina does not bubble key events to ancestors. So a command that is supposed to work *anywhere* must be registered with [`AppBuilder::shortcut`](APP_RUNNER.md), not bound to whichever pane happened to own it when it was written.

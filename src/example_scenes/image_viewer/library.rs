@@ -21,6 +21,10 @@ pub(super) const PANE_KEY: &str = "library";
 /// as a multiple of the theme's largest spacing step so a dense theme packs
 /// more of them in, and floored at the theme's minimum target size because a
 /// tile is a click target.
+/// The grid's inset from the pane's edges. The toolbar lines its text up on
+/// it, so the bar and the first column share a left edge.
+pub(super) const PANE_PADDING: Space = Space::Lg;
+
 fn min_tile(theme: &dyn Theme) -> f32 {
     (theme.spacing().xxl * 5.0).max(theme.density().min_target_size)
 }
@@ -81,7 +85,7 @@ pub fn library(state: &ViewerState) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
     let gap = Space::Md.resolve(&*theme);
-    let pad = Space::Lg.resolve(&*theme);
+    let pad = PANE_PADDING.resolve(&*theme);
     let radius = theme.radii().lg;
     // A cell is the plate plus the name under it, and the row has to be told
     // that height: a virtualized list windows on an extent it is given, not

@@ -148,6 +148,11 @@ struct SelectTriggerColors {
     corner_radius: f32,
     border_width: f32,
     padding_horizontal: f32,
+    /// Space between the value and the chevron. A field trigger spreads the
+    /// two across its minimum width, so this is only what keeps them apart
+    /// when the value is long; a toolbar trigger is content-sized and this
+    /// is the whole distance.
+    label_gap: f32,
     font: TextStyle,
     font_family: String,
 
@@ -175,10 +180,11 @@ impl SelectTriggerColors {
             focus_border: ti.focus_border_color.unwrap_or(colors.primary),
 
             height: ti.height,
-            min_width: theme.select().menu_min_width,
+            min_width: theme.select().trigger_min_width,
             corner_radius: ti.corner_radius,
             border_width: ti.border_width,
             padding_horizontal: ti.padding_horizontal,
+            label_gap: FIELD_LABEL_GAP,
             font: theme.text_style(ti.text),
             font_family: theme.font_family().to_string(),
 
@@ -188,7 +194,54 @@ impl SelectTriggerColors {
             focus_color: focus.color,
         }
     }
+
+    /// The trigger dressed as a toolbar item: the toolbar's button height,
+    /// padding, radius, and text tier, no border or fill, the toolbar's
+    /// hover highlight, and no minimum width — it is as wide as its value.
+    ///
+    /// A select's field form is a form field, and a form field in a toolbar
+    /// is the loudest thing in it: taller than the buttons beside it, boxed
+    /// when they are not, and held open to a width its one-word value never
+    /// fills. Here the trigger is a button that happens to open a menu, so
+    /// it sits in the bar's rhythm like one.
+    fn for_toolbar(theme: &dyn Theme) -> Self {
+        let colors = theme.colors();
+        let tb = theme.toolbar();
+        let focus = theme.focus_ring();
+
+        Self {
+            background: Color::TRANSPARENT,
+            border: Color::TRANSPARENT,
+            text: colors.text,
+            placeholder: colors.text_tertiary,
+            hover_bg: colors.hover_overlay,
+
+            focus_border: Color::TRANSPARENT,
+
+            height: tb.height - super::toolbar::ITEM_INSET * 2.0,
+            min_width: 0.0,
+            corner_radius: tb.item_radius,
+            border_width: 0.0,
+            padding_horizontal: tb.item_padding,
+            label_gap: TOOLBAR_LABEL_GAP,
+            font: theme.text_style(tb.text),
+            font_family: theme.font_family().to_string(),
+
+            focus_style: focus.style,
+            focus_width: focus.width,
+            focus_offset: focus.offset,
+            focus_color: focus.color,
+        }
+    }
 }
+
+/// Value-to-chevron gap in a field trigger. Only felt when the value fills
+/// the field, since `SpaceBetween` spreads the two otherwise.
+const FIELD_LABEL_GAP: f32 = 6.0;
+
+/// Value-to-chevron gap in a toolbar trigger: close enough that the chevron
+/// reads as part of the word, not as a second control after it.
+const TOOLBAR_LABEL_GAP: f32 = 4.0;
 
 // =============================================================================
 // Select Builder
@@ -212,10 +265,33 @@ pub struct Select {
     disabled: bool,
     focused: bool,
     open: bool,
-    trigger_colors: Option<SelectTriggerColors>,
+    /// Trigger colours from an explicit theme, in both dresses — which one
+    /// is worn is decided at build, so `theme()` and `in_toolbar()` compose
+    /// in either order.
+    trigger_colors: Option<TriggerDresses>,
     menu_colors: Option<MenuThemeColors>,
     widget_icons: Option<WidgetIcons>,
     leading_icon: Option<IconSource>,
+    in_toolbar: bool,
+}
+
+/// The two ways a trigger can be dressed, resolved from one theme.
+struct TriggerDresses {
+    field: SelectTriggerColors,
+    toolbar: SelectTriggerColors,
+}
+
+impl TriggerDresses {
+    fn from_theme(theme: &dyn Theme) -> Self {
+        Self {
+            field: SelectTriggerColors::from_theme(theme),
+            toolbar: SelectTriggerColors::for_toolbar(theme),
+        }
+    }
+
+    fn wear(self, in_toolbar: bool) -> SelectTriggerColors {
+        if in_toolbar { self.toolbar } else { self.field }
+    }
 }
 
 impl Select {
@@ -235,7 +311,27 @@ impl Select {
             menu_colors: None,
             widget_icons: default_theme.widget_icons(),
             leading_icon: None,
+            in_toolbar: false,
         }
+    }
+
+    /// Dresses the trigger as a toolbar item instead of a form field.
+    ///
+    /// It takes the toolbar's button height, padding, radius, text tier and
+    /// hover highlight, drops the field's border, fill and minimum width,
+    /// and sizes to its value — so beside `ToolbarItem::text` buttons it is
+    /// one more button in the bar's rhythm, not a form field standing in it.
+    /// The menu it opens is unchanged.
+    ///
+    /// ```ignore
+    /// toolbar(vec![
+    ///     ToolbarItem::label("Sort"),
+    ///     ToolbarItem::custom(select(&["Name", "Pixels"], &sel, &open).in_toolbar().build()),
+    /// ])
+    /// ```
+    pub fn in_toolbar(mut self) -> Self {
+        self.in_toolbar = true;
+        self
     }
 
     /// Sets the SVG icon set for widget chrome.
@@ -256,7 +352,7 @@ impl Select {
 
     /// Sets the theme for this select.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.trigger_colors = Some(SelectTriggerColors::from_theme(theme));
+        self.trigger_colors = Some(TriggerDresses::from_theme(theme));
         self.menu_colors = Some(MenuThemeColors::from_theme(theme));
         self.widget_icons = theme.widget_icons();
         self
@@ -265,7 +361,7 @@ impl Select {
     /// Uses the dark (Obsidian) theme.
     pub fn dark(mut self) -> Self {
         let dark = ThemeContext::current_dark();
-        self.trigger_colors = Some(SelectTriggerColors::from_theme(&*dark));
+        self.trigger_colors = Some(TriggerDresses::from_theme(&*dark));
         self.menu_colors = Some(MenuThemeColors::from_theme(&*dark));
         self
     }
@@ -334,7 +430,8 @@ impl Select {
         let trigger_colors = self
             .trigger_colors
             .take()
-            .unwrap_or_else(|| SelectTriggerColors::from_theme(&*ThemeContext::current_theme()));
+            .unwrap_or_else(|| TriggerDresses::from_theme(&*ThemeContext::current_theme()))
+            .wear(self.in_toolbar);
         let menu_colors = self
             .menu_colors
             .take()
@@ -353,6 +450,7 @@ impl Select {
             menu_colors: _,
             widget_icons,
             leading_icon,
+            in_toolbar: _,
         } = self;
         let tc = trigger_colors;
 
@@ -434,24 +532,18 @@ impl Select {
             tc.background
         };
 
-        let has_leading_icon = leading_icon_view.is_some();
-
         let mut trigger_style = Style::new()
             .height(tc.height)
             .min_width(tc.min_width)
             .row()
             .align(AlignItems::Center)
             .justify(JustifyContent::SpaceBetween)
+            .gap(tc.label_gap)
             .padding_left(tc.padding_horizontal)
             .padding_right(tc.padding_horizontal)
             .background(bg)
             .border(tc.border_width, border_color)
             .corner_radius(tc.corner_radius);
-
-        // Add gap between icon and text when a leading icon is present
-        if has_leading_icon {
-            trigger_style = trigger_style.gap(6.0);
-        }
 
         if !disabled {
             trigger_style = trigger_style.cursor(CursorStyle::Pointer);

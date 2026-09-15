@@ -2455,6 +2455,25 @@ fn toolbar_basic() {
     );
 }
 
+#[test]
+fn toolbar_text_and_select() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TOOLBAR_WIDTH, TOOLBAR_HEIGHT))
+        .expect("Failed to create test harness");
+
+    let view = scenes::toolbar_text_and_select();
+    let result = harness
+        .render_and_compare("toolbar_text_and_select", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'toolbar_text_and_select': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
 // =============================================================================
 // Status Bar Tests
 // =============================================================================

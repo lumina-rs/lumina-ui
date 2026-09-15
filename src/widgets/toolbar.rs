@@ -67,6 +67,10 @@ pub enum ToolbarItem {
         /// button. See [`ToolbarItem::toggled`].
         toggled: Option<bool>,
     },
+    /// Static text in the bar's own rhythm: the name of an axis before the
+    /// control that sets it ("Sort"), or a readout at the quiet end ("13
+    /// photographs"). Not a button — it has no hover, no cursor, and no role.
+    Label(String),
     /// A custom view placed in the toolbar.
     Custom(View),
     /// A thin vertical separator line.
@@ -126,6 +130,16 @@ impl ToolbarItem {
         }
     }
 
+    /// Creates a label: text that names or reports, and does nothing.
+    ///
+    /// It carries the same inner padding as a text button, so a label and
+    /// the button after it keep the same distance as two buttons, and the
+    /// toolbar's text tier, so their baselines meet. A `label(..)` view put
+    /// in as `Custom` does neither, and the bar reads as two rhythms.
+    pub fn label(text: impl Into<String>) -> Self {
+        Self::Label(text.into())
+    }
+
     /// Creates a custom view item.
     pub fn custom(view: View) -> Self {
         Self::Custom(view)
@@ -143,7 +157,7 @@ impl ToolbarItem {
             Self::Icon { toggled, .. } | Self::Text { toggled, .. } => {
                 *toggled = Some(on);
             }
-            Self::Custom(_) | Self::Separator | Self::Spacer => {}
+            Self::Label(_) | Self::Custom(_) | Self::Separator | Self::Spacer => {}
         }
         self
     }
@@ -155,11 +169,17 @@ impl ToolbarItem {
             Self::Icon { tooltip, .. } | Self::Text { tooltip, .. } => {
                 *tooltip = Some(text);
             }
-            Self::Custom(_) | Self::Separator | Self::Spacer => {}
+            Self::Label(_) | Self::Custom(_) | Self::Separator | Self::Spacer => {}
         }
         self
     }
 }
+
+/// How far a button sits inside the bar's height, top and bottom, so its
+/// hover highlight is a pill within the bar rather than a band across it.
+/// Shared with [`Select::in_toolbar`](super::select::Select::in_toolbar),
+/// which has to land on the same height.
+pub(crate) const ITEM_INSET: f32 = 4.0;
 
 // =============================================================================
 // Theme Data
@@ -179,6 +199,7 @@ struct ToolbarThemeData {
 
     text_color: Color,
     text_disabled: Color,
+    label_color: Color,
     hover_bg: Color,
     icon_size: f32,
     font: TextStyle,
@@ -208,6 +229,7 @@ impl ToolbarThemeData {
 
             text_color: colors.text,
             text_disabled: colors.text_secondary,
+            label_color: colors.text_secondary,
             hover_bg: colors.hover_overlay,
             icon_size: tb.icon_size,
             font: theme.text_style(tb.text),
@@ -241,6 +263,7 @@ fn wrap_tooltip(btn: View, tooltip: Option<String>, label: &str) -> View {
 pub struct Toolbar {
     items: Vec<ToolbarItem>,
     colors: Option<ToolbarThemeData>,
+    content_inset: Option<f32>,
 }
 
 impl Toolbar {
@@ -248,7 +271,22 @@ impl Toolbar {
         Self {
             items,
             colors: None,
+            content_inset: None,
         }
+    }
+
+    /// Lines the first item's text up with content that starts `inset`
+    /// from the window's edge, and the last item's with content ending
+    /// there.
+    ///
+    /// The bar's own padding puts the first *highlight* at the theme's
+    /// inset and the text one button-padding further in. Over a grid or a
+    /// page padded by more than that, the text starts a few pixels before
+    /// the column below it, and the bar reads as slightly off. This is the
+    /// number to align: the text, since that is what the eye lines up.
+    pub fn content_inset(mut self, inset: f32) -> Self {
+        self.content_inset = Some(inset);
+        self
     }
 
     /// Uses a specific theme.
@@ -270,12 +308,15 @@ impl Toolbar {
             .unwrap_or_else(|| ToolbarThemeData::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
 
+        let padding_horizontal = self.content_inset.map_or(tc.padding_horizontal, |inset| {
+            (inset - tc.item_padding).max(0.0)
+        });
         let bar_style = Style::new()
             .row()
             .align(AlignItems::Center)
             .height(tc.height)
-            .padding_left(tc.padding_horizontal)
-            .padding_right(tc.padding_horizontal)
+            .padding_left(padding_horizontal)
+            .padding_right(padding_horizontal)
             .gap(tc.item_gap)
             .background(tc.background)
             .border_bottom(tc.border_width, tc.border_color);
@@ -301,8 +342,8 @@ impl Toolbar {
                     let icon_view = icon(source).size(tc.icon_size).color(color).build();
 
                     let mut btn_style = Style::new()
-                        .width(tc.height - 8.0)
-                        .height(tc.height - 8.0)
+                        .width(tc.height - ITEM_INSET * 2.0)
+                        .height(tc.height - ITEM_INSET * 2.0)
                         .center()
                         .corner_radius(tc.item_radius);
                     if toggled == Some(true) {
@@ -349,7 +390,7 @@ impl Toolbar {
                     let mut btn_style = Style::new()
                         .padding_left(tc.item_padding)
                         .padding_right(tc.item_padding)
-                        .height(tc.height - 8.0)
+                        .height(tc.height - ITEM_INSET * 2.0)
                         .center()
                         .corner_radius(tc.item_radius);
                     if toggled == Some(true) {
@@ -385,6 +426,23 @@ impl Toolbar {
                     }
 
                     children.push(wrap_tooltip(btn, tooltip, &label));
+                }
+                ToolbarItem::Label(text) => {
+                    let label = View::new()
+                        .style(
+                            Style::new()
+                                .padding_left(tc.item_padding)
+                                .padding_right(tc.item_padding)
+                                .height(tc.height - ITEM_INSET * 2.0)
+                                .center(),
+                        )
+                        .text(&text)
+                        .truncate()
+                        .typography(tc.font)
+                        .font_family(&tc.font_family)
+                        .text_color(tc.label_color)
+                        .key(format!("tb-label-{text}"));
+                    children.push(label);
                 }
                 ToolbarItem::Custom(view) => {
                     children.push(view);
@@ -512,6 +570,94 @@ mod tests {
         let id = tree.id_for_key("tb-Open").expect("keyed by its tooltip");
 
         assert_eq!(tree.get_a11y(id).expect("a11y attrs").checked, None);
+    }
+
+    /// The bar has one rhythm. A label and a select dressed for the bar
+    /// land on the height of the text button beside them, so the three read
+    /// as one row — the failure this pins was a 36px bordered field between
+    /// 32px quiet buttons, held open to the menu's minimum width.
+    #[test]
+    fn a_label_and_a_toolbar_select_share_the_text_buttons_height() {
+        use crate::widgets::select;
+        use lumina::{Signal, Style, ViewTree};
+
+        let selected = Signal::new(Some(0));
+        let open = Signal::new(false);
+        let root = View::new()
+            .style(Style::new().width(600.0).height(60.0))
+            .child(
+                toolbar(vec![
+                    ToolbarItem::text("Open", || {}).with_tooltip("Open"),
+                    ToolbarItem::label("Sort"),
+                    ToolbarItem::custom(
+                        select(&["Name", "Pixels"], &selected, &open)
+                            .in_toolbar()
+                            .build()
+                            .key("sort"),
+                    ),
+                ])
+                .build(),
+            );
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(600.0, 60.0).expect("layout");
+
+        let bounds = |key: &str| {
+            let id = tree
+                .id_for_key(key)
+                .unwrap_or_else(|| panic!("{key} is keyed"));
+            tree.get_bounds(id).expect("laid out")
+        };
+        let button = bounds("tb-Open");
+        let label = bounds("tb-label-Sort");
+        let trigger = bounds("sort");
+
+        assert_eq!(label.height, button.height, "label matches the button");
+        assert_eq!(trigger.height, button.height, "trigger matches the button");
+        assert_eq!(label.y, button.y, "and sits on the same line");
+        assert_eq!(trigger.y, button.y);
+        assert!(
+            trigger.width < 120.0,
+            "a toolbar trigger is as wide as its value, not the menu ({})",
+            trigger.width
+        );
+    }
+
+    /// A label is text, not a button: no role, so a screen reader reads it
+    /// as the word it is rather than announcing a control that does nothing.
+    #[test]
+    fn a_label_is_not_announced_as_a_control() {
+        let view = toolbar(vec![ToolbarItem::label("Sort")]).build();
+        let tree = lumina::ViewTree::new(view).expect("tree");
+        let id = tree.id_for_key("tb-label-Sort").expect("keyed");
+        assert!(
+            tree.get_a11y(id)
+                .is_none_or(|a| a.role == Role::GenericContainer)
+        );
+    }
+
+    /// The inset aligns the *text*, so the bar's padding is the inset less
+    /// the button's own padding — and never negative when a theme's button
+    /// padding is wider than the inset asked for.
+    #[test]
+    fn content_inset_lands_the_first_label_on_the_column() {
+        use lumina::{Style, ViewTree};
+
+        let root = View::new()
+            .style(Style::new().width(600.0).height(60.0))
+            .child(
+                toolbar(vec![ToolbarItem::text("Open", || {}).with_tooltip("Open")])
+                    .content_inset(24.0)
+                    .build(),
+            );
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(600.0, 60.0).expect("layout");
+        let id = tree.id_for_key("tb-Open").expect("keyed");
+        let button = tree.get_bounds(id).expect("laid out");
+        let padding = ToolbarThemeData::from_theme(&*ThemeContext::current_theme()).item_padding;
+        assert_eq!(button.x + padding, 24.0);
+
+        let tight = toolbar(vec![]).content_inset(0.0).build();
+        let _ = ViewTree::new(tight).expect("a zero inset clamps rather than fails");
     }
 
     #[test]
