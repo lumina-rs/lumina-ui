@@ -134,7 +134,8 @@ pub struct ViewerState {
 A virtual list of row hstacks, not a CSS grid. The grid track form is one line and builds every tile; this app must survive a real photo folder, and fifteen extra lines buy that. The decision is worth writing down at the call site, because the one-liner is otherwise the obvious choice.
 
 - Column count = `floor((content_width + gap) / (min_tile + gap))`, clamped to at least one. `min_tile` comes from the theme's spacing scale, floored at the target size because a tile is a click target.
-- Tile width = `(content_width - gap * (cols - 1)) / cols`; tile height = tile width (square crop, `ImageFit::Cover`). Row extent is `RowExtent::Fixed(tile_height + gap)`.
+- Tile width = `(content_width - gap * (cols - 1)) / cols`; tile height = tile width (square crop, `ImageFit::Cover`). Row extent is `RowExtent::Fixed(tile_height + caption + gap)`, where `caption` is the caption tier's line height plus a step of space.
+- **Each cell is a plate with the photograph's name under it.** The name is not decoration: the library sorts by it, and a grid of untitled square crops gives the reader no way to see what that control did — it is also how someone finds the photograph they came for without opening three of them. The caption truncates rather than wrapping, because every cell in the grid has to be the same height. The key and the `transition_id` sit on the plate, not on the cell: the plate is what flies into the detail pane, and the detail pane has no caption for a name to land on.
 - **The pane registers its own key with the measured-size registry** and seeds from the window. Reading the list's viewport signal instead looks equivalent and is not: the list seeds that signal inside its own build, which runs after the column count has already been decided, so the first build lays out one column of one-pixel tiles and only a second frame corrects it. A single-pass headless render never gets that second frame.
 - Each tile is `image_bytes(photo.bytes.clone())` with `corner_radius` from `theme.radii()` and the theme's accent ring on the selection. Hover lifts the tile with a small `subtree_scale`: the theme's `interaction_feedback` tints a surface, and a photograph covers the surface it would tint.
 - Undecoded tiles show a placeholder tone, not a pulsing `skeleton_block`. The wait is a frame or two of a worker thread, and a pulse that starts and stops that fast reads as a flicker.
@@ -167,8 +168,33 @@ Opening a photo runs the swap inside `transition_group(shared_transition(), ..)`
 
 ### Chrome
 
-- **Toolbar** (`Role::Toolbar`): Open…, Folder…, a sort `select`, the count, and an info toggle. The two open actions are gated on `file-dialogs` and `#[cfg(not(target_arch = "wasm32"))]`, exactly as the workshop gates its Image… button. Absent rather than disabled where they cannot work: a disabled control says "not now", and these can never become enabled on the web.
-- **Sort** is by name or by pixel count, both of which the viewer can answer for every photograph it holds. Not by date: a generated plate has none, and a sort that is empty for most of the library is a control that lies.
+- **Toolbar** (`Role::Toolbar`): one bar per state, not one bar for the app. A library count and a sort order describe nothing the reader of a single photograph can act on, and a sort control left standing over an open photograph is the loudest thing on screen in service of a pane that is not there — while the one fact that matters, which photograph this is, appears nowhere.
+
+  | | leading | centre | trailing |
+  |---|---|---|---|
+  | **library** | Open…, Folder…, sort `select` | — | count, Info |
+  | **detail** | back, photograph's name | — | prev, next, zoom out, percentage, zoom in, Fit, Info |
+
+  The two open actions are gated on `file-dialogs` and `#[cfg(not(target_arch = "wasm32"))]`, exactly as the workshop gates its Image… button. Absent rather than disabled where they cannot work: a disabled control says "not now", and these can never become enabled on the web. The detail bar's controls *are* disabled at their limits — first and last photograph, the ends of the zoom range, a photograph already fitted — because each of those can become enabled again.
+
+  Back is `arrow_left` and the steppers are `chevron_left`/`chevron_right`: a back control and a step control must not share a glyph family. The zoom pair is bare `minus`/`plus` rather than the two magnifier icons, which are the same shape at 18px next to a readout that already says the percentage. The percentage is the photograph's share of its own pixels (`detail::zoom_percent`), not `zoom`, which is the multiplier on fitting.
+
+- **Reach.** Every capability the viewer has is reachable with the pointer alone and with the keyboard alone:
+
+  | capability | pointer | keyboard |
+  |---|---|---|
+  | open a photograph | double-click a tile | Enter / Space |
+  | leave a photograph | back button | Escape |
+  | previous / next | chevrons | Left / Right, Home / End |
+  | zoom | −, +, Fit, double-click, Ctrl+wheel, pinch | `+` `-` `0` `1` |
+  | pan | drag, wheel | arrows while zoomed |
+  | info panel | Info toggle | `i` |
+  | order the library | sort `select` | — (reachable by Tab) |
+
+- **`Escape` and `i` are app shortcuts, not pane keys.** A pane's key handler runs only while that pane holds the keyboard, and clicking a toolbar button moves the keyboard to it — a tooltip keys its trigger, and lumina focuses the keyed view it hits. Bound to a pane, the one key that leaves a photograph died the moment anyone used the chrome. The runner suppresses an app-level `Escape` the tree already consumed, so the library keeps its own meaning for it.
+- **Sort** is by name or by pixel count, both of which the viewer can answer for every photograph it holds, and both of which the grid shows — a control that orders the library by something the library does not display is a control nobody can read the result of. Not by date: a generated plate has none, and a sort that is empty for most of the library is a control that lies.
+
+  The options are "Name" and "Pixels". Not "Size": the info panel distinguishes a photograph's pixel count from its size on disk, and this orders by the first. The select is preceded by the word **Sort**, because a trigger shows the current *value* — on its own it is a box in a toolbar reading "Name", which says nothing about what changing it would do. The icon set has no sort glyph (`sort_asc`/`sort_desc` are column-header direction arrows, and a chevron beside the trigger's own chevron reads as two controls), so the axis is named in words.
 - `IMAGE_EXTENSIONS` lives in `lumina_ui::widgets` beside `image_bytes`, which is what decodes those bytes. It answers "what can this open?" for every application that opens image files, which is not something an example scene should own.
 - **Drop**: `on_file_drop` accepts any path whose extension is in `IMAGE_EXTENSIONS`, appends it, and selects it. Hovered sets a drop-target affordance on the library pane; Cancelled clears it.
 - **Info panel**: name, dimensions, byte size, and path, as a definition list on the typography ramp's secondary tier. Dimensions come from the probe, which is why it is a primitive and not a nicety.
@@ -185,15 +211,15 @@ No bundled photographs: licensing, repository weight, and the rule against perso
 
 ### Keyboard
 
-| Key | Library | Detail |
-|---|---|---|
-| Arrows | move selection by 1 / by column count | pan when zoomed, else prev/next |
-| Enter / Space | open | — |
-| Escape | clear selection | back to library |
-| `+` `-` `0` | — | zoom in / out / fit |
-| `1` | — | 100% |
-| Home / End | first / last | first / last |
-| `i` | toggle info | toggle info |
+| Key | Library | Detail | Bound on |
+|---|---|---|---|
+| Arrows | move selection by 1 / by column count | pan when zoomed, else prev/next | pane |
+| Enter / Space | open | — | pane |
+| Escape | clear selection | back to library | pane, then the app |
+| `+` `-` `0` | — | zoom in / out / fit | pane |
+| `1` | — | 100% | pane |
+| Home / End | first / last | first / last | pane |
+| `i` | toggle info | toggle info | app |
 
 Arrow movement in the library is index arithmetic against the live column count, and it scrolls the selection into view through `VirtualListState::scroll_to_index`.
 
