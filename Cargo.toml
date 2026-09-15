@@ -68,7 +68,6 @@ default = [
   "a11y",
   "svg",
   "app-runner",
-  "example-scenes",
   "clipboard",
   "default-fonts",
   "file-dialogs",
@@ -174,11 +173,84 @@ profiler = ["lumina/profiler"]
 
 # Golden image visual regression tests
 # Enables lumina's testing module for headless rendering and golden comparison
-testing = ["lumina/testing", "inspector", "profiler"]
+testing = ["lumina/testing", "inspector", "profiler", "example-scenes"]
 
 # Extractable example scenes for headless smoke tests
-# Each scene recreates the initial-frame View of the corresponding example
+# Each scene recreates the initial-frame View of the corresponding example.
+#
+# Deliberately NOT in `default`. The module is twelve thousand lines that no
+# application built on this crate will ever call, and a default feature is
+# compiled by every consumer whether they reach it or not — the linker strips
+# the code, not the compile. `testing` pulls it in because the golden suite
+# builds some of its baselines out of these scenes, and the examples that use
+# one ask for it through `required-features` below.
 example-scenes = ["overlays", "toast"]
+
+# The examples that build on `example_scenes`. The rest are discovered and
+# need no entry; these are here only to carry the feature they read.
+[[example]]
+name = "component_os_shell"
+required-features = ["example-scenes"]
+
+[[example]]
+name = "drag_demo"
+required-features = ["example-scenes"]
+
+[[example]]
+name = "effects_showcase"
+required-features = ["example-scenes"]
+
+[[example]]
+name = "form_demo"
+required-features = ["example-scenes"]
+
+[[example]]
+name = "glass_workshop"
+required-features = ["example-scenes"]
+
+[[example]]
+name = "horizontal_scroll_demo"
+required-features = ["example-scenes"]
+
+[[example]]
+name = "image_viewer"
+required-features = ["example-scenes"]
+
+[[example]]
+name = "list_demo"
+required-features = ["example-scenes"]
+
+[[example]]
+name = "menu_demo"
+required-features = ["example-scenes"]
+
+[[example]]
+name = "overlay_demo"
+required-features = ["example-scenes"]
+
+[[example]]
+name = "scroll_demo"
+required-features = ["example-scenes"]
+
+[[example]]
+name = "scroll_quads_demo"
+required-features = ["example-scenes"]
+
+[[example]]
+name = "scroll_story"
+required-features = ["example-scenes"]
+
+[[example]]
+name = "select_demo"
+required-features = ["example-scenes"]
+
+[[example]]
+name = "tree_demo"
+required-features = ["example-scenes"]
+
+[[example]]
+name = "widgets_demo"
+required-features = ["example-scenes"]
 
 [[bench]]
 name = "tree_view_bench"

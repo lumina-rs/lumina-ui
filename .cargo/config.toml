@@ -1,0 +1,15 @@
+# Cargo merges config files up the directory tree, so this adds to
+# <workspace>/.cargo/config.toml rather than replacing it — the sccache
+# rustc-wrapper and the deliberate absence of a shared target-dir both still
+# apply. See that file for why a shared target dir is unsafe here.
+
+[alias]
+# Sixteen of the examples build their scene out of `example_scenes`, which is
+# not a default feature — it is twelve thousand lines no downstream consumer
+# should compile. Rather than having to know which sixteen, run every example
+# through this: enabling the feature for one that does not read it costs
+# nothing.
+#
+#   cargo ex image_viewer
+#   cargo ex image_viewer --features devtools    (repeated --features unions)
+ex = "run --features example-scenes --example"

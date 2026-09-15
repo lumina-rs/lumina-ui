@@ -71,7 +71,7 @@ Lumina (`<workspace>/lumina`) is under active development. A file showing `1799 
 3. **Accessibility is Required** - Screen reader support is not optional. Widgets without proper `Role`, `label`, and keyboard support are incomplete
 4. **IME Support is Required** - 1.5 billion people use CJK input methods
 5. **No Unsafe Code** - `#![deny(unsafe_code)]`
-6. **Visual Verification** - After visual changes, run `cargo run --example visual_preview` and inspect the PNGs
+6. **Visual Verification** - After visual changes, run `cargo ex visual_preview` and inspect the PNGs
 
 **Pre-1.0 Status:** Breaking changes are free. Fix wrong APIs, don't add compatibility shims.
 
@@ -208,8 +208,34 @@ A widget is **not complete** until:
 cargo test                              # Unit tests
 cargo test --features testing      # Golden image tests
 UPDATE_GOLDEN=1 cargo test --features testing  # Update baselines
-cargo test --features "testing,example-scenes" --test example_smoke_tests  # Example smoke tests
-cargo run --example visual_preview      # Generate preview images
+cargo test --features testing --test example_smoke_tests  # Example smoke tests
+cargo ex visual_preview                 # Generate preview images
+```
+
+`cargo test` on default features runs the library's own tests. `testing` pulls
+in `example-scenes`, because the golden suite builds some baselines out of
+those scenes — so every golden, smoke and hero command is `--features testing`
+and needs nothing further.
+
+### Running an example
+
+**Run examples with `cargo ex <name>`, not `cargo run --example <name>`.**
+`example_scenes` is twelve thousand lines that no application built on this
+crate will ever call, so it is not a default feature; sixteen of the examples
+read it and declare `required-features = ["example-scenes"]`, and
+`cargo run --example` on one of those stops with an error naming the feature.
+The `ex` alias in `.cargo/config.toml` supplies it. Use it for all of them
+rather than remembering which sixteen: enabling the feature for an example
+that does not read it is harmless, because cargo's fingerprint includes the
+feature set — the two variants of the library coexist in `target/`, each is
+built once, and alternating between `cargo test` and `cargo ex` rebuilds
+nothing.
+
+Extra features append, because repeated `--features` union:
+
+```bash
+cargo ex image_viewer
+cargo ex image_viewer --features devtools
 ```
 
 **Always visually inspect generated PNGs after visual changes.**
