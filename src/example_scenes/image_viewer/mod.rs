@@ -47,6 +47,9 @@ pub fn scene(state: &ViewerState) -> View {
         Some((id, photo)) => detail::detail(state, *id, photo),
         None => library::library(state),
     };
+    // After the pane, which is what registers the measured size the detail
+    // bar reads its zoom percentage against.
+    let toolbar = chrome::toolbar_view(state, open.as_ref().map(|(_, photo)| photo));
 
     // The info panel describes whatever the viewer is looking at: the open
     // photograph, or the selected one back in the library.
@@ -77,7 +80,7 @@ pub fn scene(state: &ViewerState) -> View {
 
     View::new()
         .style(Style::new().column().fill())
-        .child(chrome::toolbar_view(state))
+        .child(toolbar)
         .child(
             // Stretch, or the panes collapse to their content height and an
             // absolutely-positioned photograph renders in the middle of
@@ -163,6 +166,89 @@ mod tests {
         // fragment, and a tree that has never rendered has none, so the
         // engine's documented graceful path snaps it instead. That half needs
         // the GPU harness.
+    }
+
+    /// Every toolbar button is keyed `tb-<its accessible label>` by the
+    /// tooltip it carries, which is how these tests reach into the bar.
+    fn toolbar_button(tree: &ViewTree, label: &str) -> bool {
+        tree.id_for_key(&format!("tb-{label}")).is_some()
+    }
+
+    /// The detail pane is somewhere the viewer *goes*, so there has to be a
+    /// way back that does not require knowing about Escape. Someone browsing
+    /// a photo library with one hand on the mouse never finds a key they
+    /// were not told about.
+    #[test]
+    fn an_open_photograph_can_be_left_with_the_pointer() {
+        let state = ViewerState::with_samples();
+        let (_, mut tree) = settled(&state);
+        assert!(
+            !toolbar_button(&tree, "Back to the library"),
+            "nothing to go back from while the library is showing"
+        );
+
+        state.open_index(4);
+        rebuild(&state, &mut tree);
+
+        assert!(toolbar_button(&tree, "Back to the library"));
+        assert!(toolbar_button(&tree, "Previous photograph"));
+        assert!(toolbar_button(&tree, "Next photograph"));
+        assert!(toolbar_button(&tree, "Zoom in"));
+        assert!(toolbar_button(&tree, "Zoom out"));
+    }
+
+    /// The bar describes the pane that is showing. Sorting a library nobody
+    /// can see, from a control sitting over a photograph, reorders what the
+    /// chevrons step through underneath the reader.
+    #[test]
+    fn the_librarys_own_controls_go_when_a_photograph_opens() {
+        let state = ViewerState::with_samples();
+        let (_, mut tree) = settled(&state);
+        let sort = tree.id_for_key("select-trigger").is_some()
+            || tree.id_for_key("library-grid").is_some();
+        assert!(sort, "the library is showing (precondition)");
+
+        state.open_index(4);
+        rebuild(&state, &mut tree);
+
+        assert!(
+            tree.id_for_key("library-grid").is_none(),
+            "the grid is gone, and so is the bar that describes it"
+        );
+    }
+
+    /// The window's minimum is 420 wide. The bar has to keep every control
+    /// on it there — the name is the part that gives way, because a filename
+    /// is as long as someone's filename is and the way out is not
+    /// negotiable.
+    #[test]
+    fn the_name_gives_way_before_the_controls_do() {
+        const NARROW: f32 = 420.0;
+        let state = ViewerState::with_samples();
+        let (_, mut tree) = settled(&state);
+        state.open_index(4);
+        rebuild(&state, &mut tree);
+        tree.compute_layout(NARROW, 320.0).expect("layout");
+
+        for label in [
+            "Back to the library",
+            "Previous photograph",
+            "Next photograph",
+            "Zoom out",
+            "Zoom in",
+            "Fit",
+            "Info",
+        ] {
+            let id = tree
+                .id_for_key(&format!("tb-{label}"))
+                .unwrap_or_else(|| panic!("{label} is on the bar"));
+            let bounds = tree.get_rendered_bounds(id).expect("laid out");
+            assert!(
+                bounds.x >= 0.0 && bounds.x + bounds.width <= NARROW + 0.5,
+                "{label} is off the bar at {NARROW}px: {bounds:?}"
+            );
+            assert!(bounds.width > 0.0, "{label} collapsed: {bounds:?}");
+        }
     }
 
     /// Opening a photograph swaps what the pane holds, not the pane. The row

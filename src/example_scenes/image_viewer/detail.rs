@@ -43,8 +43,9 @@ pub(super) const PANE_KEY: &str = "detail";
 /// not a claim about resolution.
 const MAX_ZOOM: f32 = 8.0;
 
-/// What a step of the keyboard or a notch of the wheel multiplies zoom by.
-const ZOOM_STEP: f32 = 1.25;
+/// What a step of the keyboard, a notch of the wheel, or a click of the
+/// toolbar's zoom controls multiplies zoom by.
+pub(super) const ZOOM_STEP: f32 = 1.25;
 
 /// How far an arrow key pans, in logical pixels.
 const PAN_STEP: f32 = 64.0;
@@ -79,6 +80,16 @@ pub fn native_zoom(photo: (u32, u32), pane: (f32, f32)) -> f32 {
 /// its own pixels and the pane, never further in than [`MAX_ZOOM`].
 pub fn zoom_bounds(photo: (u32, u32), pane: (f32, f32)) -> (f32, f32) {
     (native_zoom(photo, pane).min(1.0), MAX_ZOOM)
+}
+
+/// What share of its own pixels the photograph is drawn at, as a percentage.
+///
+/// This is what a viewer's zoom readout has always meant, and it is not
+/// [`ViewerState::zoom`](super::ViewerState::zoom), which is the multiplier
+/// on *fitting*. A 2400px plate fitted into an 1100px pane is at 45%, and
+/// its zoom is 1.0.
+pub fn zoom_percent(photo: (u32, u32), pane: (f32, f32), zoom: f32) -> f32 {
+    fit_scale(photo, pane) * zoom * 100.0
 }
 
 /// The size the photograph is drawn at.
@@ -327,7 +338,6 @@ pub fn detail(state: &ViewerState, id: u64, photo: &Photo) -> View {
                 };
                 match key {
                     Key::Escape => state.close(),
-                    Key::I => state.toggle_info(),
                     // Arrows pan a photograph that has somewhere to pan to,
                     // and otherwise walk the library — the same keys reading
                     // as "move within this" or "move between these"
@@ -380,6 +390,15 @@ mod tests {
     fn a_small_photograph_is_enlarged_to_fit() {
         assert_eq!(fit_scale((200, 100), PANE), 2.0);
         assert_eq!(drawn_size((200, 100), PANE, 1.0), (400.0, 200.0));
+    }
+
+    /// Fitting a photograph larger than the pane is a zoom *out*, and the
+    /// readout says so; at native zoom it reads 100% whatever the pane is.
+    #[test]
+    fn the_readout_is_the_share_of_the_photographs_own_pixels() {
+        assert_eq!(zoom_percent(PHOTO, PANE, 1.0), 50.0);
+        assert_eq!(zoom_percent(PHOTO, PANE, native_zoom(PHOTO, PANE)), 100.0);
+        assert_eq!(zoom_percent((200, 100), PANE, 1.0), 200.0);
     }
 
     #[test]

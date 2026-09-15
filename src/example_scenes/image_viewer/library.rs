@@ -7,7 +7,8 @@ use lumina::{
     StyleOverride, View,
 };
 
-use crate::theme::{Space, Theme, ThemeContext};
+use crate::layout::label;
+use crate::theme::{Space, TextTier, Theme, ThemeContext};
 use crate::widgets::{ListItem, RowExtent, image_bytes, virtual_list};
 
 use super::state::{Photo, ViewerState};
@@ -82,6 +83,10 @@ pub fn library(state: &ViewerState) -> View {
     let gap = Space::Md.resolve(&*theme);
     let pad = Space::Lg.resolve(&*theme);
     let radius = theme.radii().lg;
+    // A cell is the plate plus the name under it, and the row has to be told
+    // that height: a virtualized list windows on an extent it is given, not
+    // one it measures.
+    let caption = caption_height(&*theme);
 
     // Layout measures the pane one frame after the build that needs its
     // width, so the first build seeds from the window — which is what the
@@ -145,7 +150,7 @@ pub fn library(state: &ViewerState) -> View {
         }
     })
     .key("library-grid")
-    .extent(RowExtent::Fixed(tile + gap))
+    .extent(RowExtent::Fixed(tile + caption + gap))
     // The pane's padding belongs to the grid's content, not to the wrapper
     // around it: the viewport clips along its own edge, and a wrapper's
     // padding would leave that edge lying on the tiles — cutting the
@@ -195,10 +200,6 @@ pub fn library(state: &ViewerState) -> View {
                             state.selected().set(None);
                             EventResult::Consume
                         }
-                        Key::I => {
-                            state.toggle_info();
-                            EventResult::Consume
-                        }
                         _ => EventResult::Propagate,
                     };
                 };
@@ -209,6 +210,12 @@ pub fn library(state: &ViewerState) -> View {
                 EventResult::Consume
             }
         })
+}
+
+/// How much taller a cell is than its plate: the name under it, and the step
+/// of space between the two.
+fn caption_height(theme: &dyn Theme) -> f32 {
+    theme.text_style(TextTier::Caption).line_height + Space::Xs.resolve(theme)
 }
 
 /// The shared-element id a photograph flies under, tying its tile here to
@@ -224,7 +231,12 @@ struct Row {
     end: usize,
 }
 
-/// One photograph as a square tile.
+/// One photograph as a square plate with its name under it.
+///
+/// The name is not decoration: the library sorts by it, and a grid of
+/// untitled crops gives the reader no way to see what that control did. It
+/// is also how someone finds the photograph they came for without opening
+/// three of them.
 #[allow(clippy::too_many_arguments)]
 fn tile_view(
     state: &ViewerState,
@@ -239,7 +251,7 @@ fn tile_view(
     let colors = theme.colors();
     let photo = &item.data;
 
-    let mut style = Style::new()
+    let mut plate_style = Style::new()
         .size(size, size)
         .corner_radius(radius)
         // What shows while the decode is in flight. Not a pulsing skeleton:
@@ -250,16 +262,16 @@ fn tile_view(
         .background(colors.text.with_alpha(0.08))
         .flex_shrink(0.0);
     if selected {
-        style = style.outline(2.0, colors.primary).outline_offset(2.0);
+        plate_style = plate_style.outline(2.0, colors.primary).outline_offset(2.0);
     }
 
-    View::new()
+    // The plate alone carries the key and the shared-element id: it is what
+    // flies into the detail pane, and the detail pane has no caption for the
+    // name to land on.
+    let plate = View::new()
         .key(format!("photo-{}", item.id))
-        // What the detail pane's photograph morphs from and back into. The
-        // tile rather than the image inside it, so the corner radius and the
-        // placeholder behind an undecoded photograph fly too.
         .transition_id(hero_id(item.id))
-        .style(style)
+        .style(plate_style)
         .child(
             image_bytes(Arc::clone(&photo.bytes))
                 .alt(photo.name.clone())
@@ -269,10 +281,30 @@ fn tile_view(
                 .corner_radius(radius)
                 .build()
                 .key(format!("photo-{}-image", item.id)),
+        );
+
+    // Truncated, not wrapped: a second line would push the row off the
+    // extent the list was given, and every cell in the grid has to be the
+    // same height.
+    let caption = label(&photo.name)
+        .caption()
+        .truncate()
+        .centered()
+        .build()
+        .with_style(move |s| s.width(size).flex_shrink(0.0));
+
+    View::new()
+        .style(
+            Style::new()
+                .column()
+                .width(size)
+                .gap(Space::Xs.resolve(theme))
+                .flex_shrink(0.0),
         )
+        .children(vec![plate, caption])
         // A photograph is not a surface, so the theme's hover tint has
         // nothing to tint — the image covers the background it would change.
-        // The tile lifts instead, which reads on any picture.
+        // The cell lifts instead, which reads on any picture.
         .hover_style(StyleOverride::new().subtree_scale(1.03))
         .accessibility(
             AccessibilityAttrs::new()

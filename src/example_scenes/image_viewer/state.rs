@@ -38,7 +38,7 @@ fn sort_photos(photos: &mut [ListItem<Photo>], sort: Sort) {
                 .cmp(&b.data.name.to_lowercase())
                 .then_with(|| a.id.cmp(&b.id))
         }),
-        Sort::Size => photos.sort_by(|a, b| {
+        Sort::Pixels => photos.sort_by(|a, b| {
             let pixels = |p: &Photo| p.size.0 as u64 * p.size.1 as u64;
             pixels(&b.data)
                 .cmp(&pixels(&a.data))
@@ -130,18 +130,20 @@ pub enum Sort {
     /// Alphabetical by name.
     Name,
     /// Largest photograph first, by pixel count.
-    Size,
+    Pixels,
 }
 
 impl Sort {
     /// Every order the viewer offers, in the order the control lists them.
-    pub const ALL: [Sort; 2] = [Sort::Name, Sort::Size];
+    pub const ALL: [Sort; 2] = [Sort::Name, Sort::Pixels];
 
     /// What the control calls it.
     pub fn label(self) -> &'static str {
         match self {
             Sort::Name => "Name",
-            Sort::Size => "Size",
+            // Not "Size": the info panel distinguishes a photograph's pixels
+            // from its size on disk, and this orders by the first.
+            Sort::Pixels => "Pixels",
         }
     }
 }
@@ -434,18 +436,23 @@ impl ViewerState {
 
     /// Returns to the library, the photograph shrinking back into its tile.
     pub fn close(&self) {
-        let row = self
+        let Some(row) = self
             .open
             .get_untracked()
             .and_then(|id| self.index_of(id))
-            .map(|index| index / self.columns.get().max(1));
+            .map(|index| index / self.columns.get().max(1))
+        else {
+            // Nothing open. The app-level Escape reaches here whenever the
+            // library's own handler did not claim the key, and closing what
+            // is not open would hand the library focus it may not have asked
+            // for.
+            return;
+        };
         transition_group(hero(), || {
             // The tile is what the photograph shrinks into, and a row
             // outside the window is not built — stepping through the library
             // from the detail pane can leave the grid scrolled anywhere.
-            if let Some(row) = row {
-                self.grid.scroll_to_index(row, false);
-            }
+            self.grid.scroll_to_index(row, false);
             self.open.set(None);
         });
         focus(library::PANE_KEY);
@@ -519,6 +526,31 @@ mod tests {
         assert_eq!(ctx.focused(), Some(library::PANE_KEY));
     }
 
+    /// The app-level Escape reaches `close` whenever the focused view did
+    /// not claim the key, which in the library is most of the time. It has
+    /// to be inert there rather than scrolling the grid and taking the
+    /// keyboard off whatever the reader was using.
+    #[test]
+    fn closing_what_is_not_open_does_nothing() {
+        let state = ViewerState::with_samples();
+        let mut tree = lumina::ViewTree::new(library::library(&state)).expect("tree");
+        tree.compute_layout(720.0, 380.0).expect("layout");
+        state.select_index(6, 4);
+        let before = state.grid().scroll_signal().get_untracked().offset();
+
+        state.close();
+
+        assert_eq!(state.open().get_untracked(), None);
+        assert_eq!(
+            state.selected().get_untracked(),
+            state.photos_untracked().get(6).map(|p| p.id)
+        );
+        assert_eq!(
+            state.grid().scroll_signal().get_untracked().offset(),
+            before
+        );
+    }
+
     /// Closing brings the photograph's own tile back into view. Stepping
     /// through the library from the detail pane can leave the grid scrolled
     /// anywhere, and the tile is both where the eye expects to land and what
@@ -568,7 +600,7 @@ mod tests {
     #[test]
     fn sorting_by_size_puts_the_largest_first() {
         let state = ViewerState::with_samples();
-        state.set_sort(Sort::Size);
+        state.set_sort(Sort::Pixels);
 
         let pixels: Vec<u64> = state
             .photos_untracked()
@@ -590,7 +622,7 @@ mod tests {
         state.selected().set(Some(id));
         let name = state.photos_untracked()[3].data.name.clone();
 
-        state.set_sort(Sort::Size);
+        state.set_sort(Sort::Pixels);
 
         let index = state.index_of(id).expect("the selection is still there");
         assert_eq!(state.photos_untracked()[index].data.name, name);

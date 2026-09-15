@@ -2,18 +2,41 @@
 
 use lumina::{AlignItems, Role, View};
 
+use crate::WidgetIcons;
 use crate::layout::{Divider, label, vstack};
 use crate::theme::{Space, TextTier, ThemeContext};
-use crate::widgets::{ToolbarItem, select, toolbar};
+use crate::widgets::{IconSource, ToolbarItem, select, toolbar};
 
+use super::detail;
 use super::state::{Photo, Sort, ViewerState};
 
-/// Builds the toolbar.
+/// How wide the zoom readout is held, in logical pixels. Enough for "800%",
+/// so the percentage changing width does not shuffle the controls beside it.
+const ZOOM_READOUT_WIDTH: f32 = 48.0;
+
+/// Builds the toolbar for whichever pane is showing.
+///
+/// The two panes get different bars rather than one bar with the other
+/// pane's controls left standing. A sort order and a library count describe
+/// nothing the reader of a single photograph can act on, and leaving the
+/// sort control up while a photograph fills the window puts the loudest
+/// thing on screen in service of a pane that is not there — while the one
+/// fact that matters, which photograph this is, appears nowhere.
+pub fn toolbar_view(state: &ViewerState, open: Option<&Photo>) -> View {
+    let items = match open {
+        Some(photo) => detail_items(state, photo),
+        None => library_items(state),
+    };
+    toolbar(items).build()
+}
+
+/// The bar over the library: what to open, how to order it, how much there
+/// is.
 ///
 /// The two file actions are absent rather than disabled where they cannot
 /// work. A disabled control says "not now"; these can never become enabled on
 /// the web, and a permanent "not now" is a lie about the platform.
-pub fn toolbar_view(state: &ViewerState) -> View {
+fn library_items(state: &ViewerState) -> Vec<ToolbarItem> {
     let mut items = Vec::new();
 
     #[cfg(all(feature = "file-dialogs", not(target_arch = "wasm32")))]
@@ -23,18 +46,189 @@ pub fn toolbar_view(state: &ViewerState) -> View {
         items.push(ToolbarItem::Separator);
     }
 
+    items.push(ToolbarItem::Custom(sort_label()));
     items.push(ToolbarItem::Custom(sort_control(state)));
     items.push(ToolbarItem::Spacer);
     items.push(ToolbarItem::Custom(count_label(state)));
-    items.push(ToolbarItem::text("Info", {
-        let state = state.clone();
-        move || {
-            let open = state.info_open();
-            open.set(!open.get_untracked());
-        }
-    }));
+    items.push(info_item(state));
 
-    toolbar(items).build()
+    items
+}
+
+/// The bar over one photograph: the way out, which photograph this is, the
+/// way to its neighbours, and the zoom.
+///
+/// Every one of these has a key as well, and its tooltip names the key. The
+/// pointer path is the one that has to exist: a detail view is somewhere the
+/// viewer goes, and plenty of people browse a photo library with one hand on
+/// the mouse and never learn a key they were not shown.
+fn detail_items(state: &ViewerState, photo: &Photo) -> Vec<ToolbarItem> {
+    let index = state.open().get().and_then(|id| state.index_of(id));
+    let last = state.photos().len().saturating_sub(1);
+
+    let size = state.detail_pane().get();
+    let pane = (size.width, size.height);
+    let zoom = state.zoom().get();
+    let (min_zoom, max_zoom) = detail::zoom_bounds(photo.size, pane);
+
+    let percent = detail::zoom_percent(photo.size, pane, zoom);
+
+    // The theme's set if it installed one, so a theme that restyles widget
+    // chrome restyles these too. The zoom pair is `minus`/`plus` and not the
+    // two magnifier icons: at 18px a magnifier-with-minus and a
+    // magnifier-with-plus are the same shape, and the readout between them
+    // already says which axis this is. Their labels still say "Zoom".
+    let art = ThemeContext::current_theme()
+        .widget_icons()
+        .unwrap_or_else(WidgetIcons::builtin);
+
+    let step = |factor: f32| {
+        let state = state.clone();
+        let photo_size = photo.size;
+        move || {
+            let zoom = state.zoom().get_untracked() * factor;
+            state.set_zoom(zoom, (0.0, 0.0), photo_size, pane);
+        }
+    };
+
+    vec![
+        ToolbarItem::icon(art.arrow_left, "Back to the library", {
+            let state = state.clone();
+            move || state.close()
+        })
+        .with_tooltip("Back to the library (Esc)"),
+        ToolbarItem::Custom(title_label(&photo.name)),
+        stepper(
+            art.chevron_left,
+            "Previous photograph",
+            "Previous photograph (Left)",
+            index.is_some_and(|i| i > 0),
+            state,
+            -1,
+        ),
+        stepper(
+            art.chevron_right,
+            "Next photograph",
+            "Next photograph (Right)",
+            index.is_some_and(|i| i < last),
+            state,
+            1,
+        ),
+        ToolbarItem::Separator,
+        zoom_item(
+            art.minus,
+            "Zoom out",
+            "Zoom out (-)",
+            zoom > min_zoom,
+            step(1.0 / ZOOM_STEP),
+        ),
+        ToolbarItem::Custom(zoom_readout(percent)),
+        zoom_item(
+            art.plus,
+            "Zoom in",
+            "Zoom in (+)",
+            zoom < max_zoom,
+            step(ZOOM_STEP),
+        ),
+        fit_item(state, photo, pane, zoom),
+        ToolbarItem::Separator,
+        info_item(state),
+    ]
+}
+
+/// What a click of the zoom controls multiplies by — the step the keyboard
+/// takes, so the two agree.
+const ZOOM_STEP: f32 = detail::ZOOM_STEP;
+
+/// One of the photograph-stepping chevrons, disabled at the end it runs into
+/// rather than sitting there doing nothing when clicked.
+fn stepper(
+    art: IconSource,
+    label: &str,
+    tooltip: &str,
+    enabled: bool,
+    state: &ViewerState,
+    delta: isize,
+) -> ToolbarItem {
+    let item = if enabled {
+        let state = state.clone();
+        ToolbarItem::icon(art, label, move || state.step_open(delta))
+    } else {
+        ToolbarItem::icon_disabled(art, label)
+    };
+    item.with_tooltip(tooltip)
+}
+
+/// One of the zoom steppers, disabled at the end of its range.
+fn zoom_item(
+    art: IconSource,
+    label: &str,
+    tooltip: &str,
+    enabled: bool,
+    on_click: impl Fn() + 'static,
+) -> ToolbarItem {
+    let item = if enabled {
+        ToolbarItem::icon(art, label, on_click)
+    } else {
+        ToolbarItem::icon_disabled(art, label)
+    };
+    item.with_tooltip(tooltip)
+}
+
+/// The control that puts a zoomed photograph back in the window.
+///
+/// Stepping out with `−` does not always arrive here: the floor is whichever
+/// of fitting and the photograph's own pixels shows more, so a photograph
+/// smaller than the pane bottoms out below fitting rather than at it.
+fn fit_item(state: &ViewerState, photo: &Photo, pane: (f32, f32), zoom: f32) -> ToolbarItem {
+    let fitted = (zoom - 1.0).abs() < 1e-4;
+    let item = if fitted {
+        ToolbarItem::text_disabled("Fit")
+    } else {
+        let state = state.clone();
+        let photo_size = photo.size;
+        ToolbarItem::text("Fit", move || {
+            state.set_zoom(1.0, (0.0, 0.0), photo_size, pane)
+        })
+    };
+    item.with_tooltip("Fit to the window (0)")
+}
+
+/// The info toggle, which both panes carry: it describes the open
+/// photograph, or the selected one back in the library.
+fn info_item(state: &ViewerState) -> ToolbarItem {
+    let open = state.info_open().get();
+    ToolbarItem::text("Info", {
+        let state = state.clone();
+        move || state.toggle_info()
+    })
+    .toggled(open)
+    .with_tooltip("Photograph information (I)")
+}
+
+/// Which photograph this is, beside the way back to the others.
+///
+/// It is the bar's flexible space as well as its title, so it takes the gap
+/// between the back button and the controls instead of sitting next to a
+/// `Spacer` that would win the whole gap and leave the name at zero width —
+/// an ellipsized label's min-content size is nothing, so it loses that race.
+/// A filename is as long as someone's filename is, and the zoom controls are
+/// not negotiable: past the width it has, the name truncates.
+fn title_label(name: &str) -> View {
+    label(name)
+        .tier(TextTier::Callout)
+        .truncate()
+        .build()
+        .with_style(|s| s.flex_grow(1.0).flex_shrink(1.0).min_width(0.0))
+}
+
+/// The zoom, as a share of the photograph's own pixels.
+fn zoom_readout(percent: f32) -> View {
+    label(format!("{}%", percent.round() as i32))
+        .tier(TextTier::Caption)
+        .centered()
+        .build()
+        .with_style(|s| s.width(ZOOM_READOUT_WIDTH).flex_shrink(0.0))
 }
 
 /// How many photographs there are, as the toolbar's quiet right-hand end.
@@ -46,6 +240,17 @@ fn count_label(state: &ViewerState) -> View {
     })
     .tier(TextTier::Caption)
     .build()
+}
+
+/// Names the axis the control beside it is on.
+///
+/// A select's trigger shows the current *value*, so on its own it is a box
+/// in a toolbar reading "Name", which says nothing about what changing it
+/// would do. The icon set has no sort glyph — `sort_asc`/`sort_desc` are
+/// column-header direction arrows, and a chevron next to the trigger's own
+/// chevron reads as two controls — so the axis is named in words.
+fn sort_label() -> View {
+    label("Sort").caption().build()
 }
 
 /// The sort control.
