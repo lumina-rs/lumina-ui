@@ -18,7 +18,7 @@ use std::collections::HashSet;
 
 use golden::WidgetTestHarness;
 use lumina::layout::ViewTree;
-use lumina_ui::example_scenes::image_viewer::{ViewerState, scene};
+use lumina_ui::example_scenes::image_viewer::{ViewerState, scene, transform_driver};
 
 const W: u32 = 720;
 const H: u32 = 420;
@@ -189,5 +189,83 @@ fn the_photograph_flies_back_into_the_tile_it_came_from() {
         morph.to.bounds, tile,
         "and ends where the tile is on screen, not where an unscrolled grid \
          would have put it"
+    );
+}
+
+/// The runner's frame with the app's own per-frame hook in its place: after
+/// the scroll containers are followed and before layout, which is where
+/// `AppBuilder::after_tick` runs the pan driver. Images resolve after layout
+/// as `Renderer::layout_view_tree` does, so the photograph is really there.
+fn runner_frame(
+    harness: &mut WidgetTestHarness,
+    tree: &mut ViewTree,
+    state: &ViewerState,
+    driver: &mut impl FnMut(&mut ViewTree),
+) {
+    tree.set_root(scene(state)).expect("set_root");
+    tree.tick_scroll_offsets();
+    lumina_ui::scroll_registry::drive_offsets(tree);
+    driver(tree);
+    harness.layout(tree).expect("layout");
+    harness.context_mut().resolve_images(tree, 1.0);
+    draw(harness, tree);
+}
+
+/// The pan driver rewrites the open photograph's `NodeTransform` on every
+/// frame it disagrees with — and it disagrees with the morph's opacity-0
+/// hide on the flight's second frame. That write used to replace the hide,
+/// and the full-size photograph painted solid under the flying hero for the
+/// rest of the flight. The hide composes over the app's transform now, so
+/// the destination stays empty until the hero lands on it.
+#[test]
+fn the_pan_driver_cannot_reveal_the_destination_mid_flight() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(W, H)).expect("harness");
+    let state = ViewerState::with_samples();
+    let (mut tree, index, _) = scrolled_library(&mut harness, &state);
+    let mut driver = transform_driver(&state);
+
+    tree.begin_shared_transition(lumina_ui::shared_transition().transition());
+    state.open_index(index);
+    runner_frame(&mut harness, &mut tree, &state, &mut driver);
+    // The second frame is the one that used to un-hide: the driver now
+    // finds a transform it did not write and overwrites it.
+    assert!(tree.update_shared_transition(1.0 / 60.0), "still flying");
+    runner_frame(&mut harness, &mut tree, &state, &mut driver);
+
+    let image_id = tree.id_for_key("detail-image").expect("the open image");
+    let driven = tree
+        .get_node_transform(image_id)
+        .expect("the driver wrote the pan");
+    assert_eq!(
+        driven.opacity, 1.0,
+        "the app's transform is as the app wrote it"
+    );
+    let (_, image) = tree.view_by_key("detail-image").expect("its rect");
+    let centre = (
+        (image.x + image.width / 2.0) as u32,
+        (image.y + image.height / 2.0) as u32,
+    );
+    let px = |pixels: &[u8]| {
+        let idx = ((centre.1 * W + centre.0) * 4) as usize;
+        [pixels[idx], pixels[idx + 1], pixels[idx + 2]]
+    };
+
+    let mid_flight = harness
+        .context_mut()
+        .render_clipped_view_tree(&tree, wgpu::Color::BLACK)
+        .expect("render");
+
+    land(&mut harness, &mut tree, &state);
+    runner_frame(&mut harness, &mut tree, &state, &mut driver);
+    let landed = harness
+        .context_mut()
+        .render_clipped_view_tree(&tree, wgpu::Color::BLACK)
+        .expect("render");
+
+    assert_ne!(
+        px(&mid_flight),
+        px(&landed),
+        "mid-flight the destination shows the pane, not the photograph it \
+         reveals once the hero lands"
     );
 }
