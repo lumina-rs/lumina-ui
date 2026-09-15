@@ -20,7 +20,7 @@
 
 use lumina::{AlignItems, Color, CursorStyle, Style, View};
 
-use lumina::Role;
+use lumina::{AccessibilityAttrs, Role};
 
 use crate::overlay::{Alignment, Tooltip};
 use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
@@ -49,6 +49,9 @@ pub enum ToolbarItem {
         disabled: bool,
         /// Optional tooltip text shown on hover.
         tooltip: Option<String>,
+        /// Two-state control: `Some` engaged or not, `None` for a plain
+        /// button. See [`ToolbarItem::toggled`].
+        toggled: Option<bool>,
     },
     /// A text-only button (for toolbars without icons).
     Text {
@@ -60,6 +63,9 @@ pub enum ToolbarItem {
         disabled: bool,
         /// Optional tooltip text shown on hover.
         tooltip: Option<String>,
+        /// Two-state control: `Some` engaged or not, `None` for a plain
+        /// button. See [`ToolbarItem::toggled`].
+        toggled: Option<bool>,
     },
     /// A custom view placed in the toolbar.
     Custom(View),
@@ -82,6 +88,7 @@ impl ToolbarItem {
             on_click: Box::new(on_click),
             disabled: false,
             tooltip: None,
+            toggled: None,
         }
     }
 
@@ -93,6 +100,7 @@ impl ToolbarItem {
             on_click: Box::new(|| {}),
             disabled: true,
             tooltip: None,
+            toggled: None,
         }
     }
 
@@ -103,6 +111,7 @@ impl ToolbarItem {
             on_click: Box::new(on_click),
             disabled: false,
             tooltip: None,
+            toggled: None,
         }
     }
 
@@ -113,12 +122,30 @@ impl ToolbarItem {
             on_click: Box::new(|| {}),
             disabled: true,
             tooltip: None,
+            toggled: None,
         }
     }
 
     /// Creates a custom view item.
     pub fn custom(view: View) -> Self {
         Self::Custom(view)
+    }
+
+    /// Makes this a two-state control that shows whether it is engaged.
+    ///
+    /// A plain button is not a toggle that happens to be off, so this is
+    /// what separates the two: a button left alone announces itself as a
+    /// button, and one marked here announces its state as well — screen
+    /// readers say "pressed", and the engaged look is the theme's
+    /// `active_background`.
+    pub fn toggled(mut self, on: bool) -> Self {
+        match &mut self {
+            Self::Icon { toggled, .. } | Self::Text { toggled, .. } => {
+                *toggled = Some(on);
+            }
+            Self::Custom(_) | Self::Separator | Self::Spacer => {}
+        }
+        self
     }
 
     /// Sets a tooltip shown on hover.
@@ -158,6 +185,8 @@ struct ToolbarThemeData {
     font_family: String,
     item_padding: f32,
     item_radius: f32,
+    active_bg: Color,
+    active_text: Color,
 }
 
 impl ToolbarThemeData {
@@ -185,6 +214,8 @@ impl ToolbarThemeData {
             font_family: theme.font_family().to_string(),
             item_padding: tb.item_padding,
             item_radius: tb.item_radius,
+            active_bg: tb.active_background.unwrap_or(colors.selection),
+            active_text: tb.active_text.unwrap_or(colors.text),
         }
     }
 }
@@ -259,20 +290,24 @@ impl Toolbar {
                     on_click,
                     disabled,
                     tooltip,
+                    toggled,
                 } => {
-                    let color = if disabled {
-                        tc.text_disabled
-                    } else {
-                        tc.text_color
+                    let color = match (disabled, toggled) {
+                        (true, _) => tc.text_disabled,
+                        (false, Some(true)) => tc.active_text,
+                        (false, _) => tc.text_color,
                     };
 
                     let icon_view = icon(source).size(tc.icon_size).color(color).build();
 
-                    let btn_style = Style::new()
+                    let mut btn_style = Style::new()
                         .width(tc.height - 8.0)
                         .height(tc.height - 8.0)
                         .center()
                         .corner_radius(tc.item_radius);
+                    if toggled == Some(true) {
+                        btn_style = btn_style.background(tc.active_bg);
+                    }
 
                     let btn_style = if disabled {
                         btn_style
@@ -289,10 +324,11 @@ impl Toolbar {
                     }
 
                     {
-                        btn = btn.role(Role::Button).label(&label);
-                        if disabled {
-                            btn = btn.a11y_disabled(true);
+                        let mut attrs = AccessibilityAttrs::new().role(Role::Button).label(&label);
+                        if let Some(on) = toggled {
+                            attrs = attrs.checked(on);
                         }
+                        btn = btn.accessibility(attrs.disabled(disabled));
                     }
 
                     children.push(wrap_tooltip(btn, tooltip, &label));
@@ -302,19 +338,23 @@ impl Toolbar {
                     on_click,
                     disabled,
                     tooltip,
+                    toggled,
                 } => {
-                    let text_color = if disabled {
-                        tc.text_disabled
-                    } else {
-                        tc.text_color
+                    let text_color = match (disabled, toggled) {
+                        (true, _) => tc.text_disabled,
+                        (false, Some(true)) => tc.active_text,
+                        (false, _) => tc.text_color,
                     };
 
-                    let btn_style = Style::new()
+                    let mut btn_style = Style::new()
                         .padding_left(tc.item_padding)
                         .padding_right(tc.item_padding)
                         .height(tc.height - 8.0)
                         .center()
                         .corner_radius(tc.item_radius);
+                    if toggled == Some(true) {
+                        btn_style = btn_style.background(tc.active_bg);
+                    }
 
                     let btn_style = if disabled {
                         btn_style
@@ -337,10 +377,11 @@ impl Toolbar {
                     }
 
                     {
-                        btn = btn.role(Role::Button).label(&label);
-                        if disabled {
-                            btn = btn.a11y_disabled(true);
+                        let mut attrs = AccessibilityAttrs::new().role(Role::Button).label(&label);
+                        if let Some(on) = toggled {
+                            attrs = attrs.checked(on);
                         }
+                        btn = btn.accessibility(attrs.disabled(disabled));
                     }
 
                     children.push(wrap_tooltip(btn, tooltip, &label));
@@ -433,6 +474,44 @@ mod tests {
             ToolbarItem::icon(IconSource::Glyph('B'), "Settings", || {}),
         ])
         .build();
+    }
+
+    /// A toggle has to *report* its state, not just carry it: an Info button
+    /// that looks identical open and closed tells a sighted user nothing, and
+    /// a plain `Role::Button` tells a screen reader nothing.
+    #[test]
+    fn a_toggle_announces_whether_it_is_engaged() {
+        let checked = |on: bool| {
+            let view = toolbar(vec![
+                ToolbarItem::text("Info", || {})
+                    .toggled(on)
+                    .with_tooltip("Photograph information"),
+            ])
+            .build();
+            let tree = lumina::ViewTree::new(view).expect("tree");
+            let id = tree
+                .id_for_key("tb-Info")
+                .expect("the tooltip keys its trigger");
+            tree.get_a11y(id).expect("a11y attrs").checked
+        };
+
+        assert_eq!(checked(true), Some(true));
+        assert_eq!(checked(false), Some(false));
+    }
+
+    /// A plain button is not a toggle that happens to be off. Reporting
+    /// `Toggled::False` on Open… would announce a two-state control that
+    /// does not exist.
+    #[test]
+    fn a_plain_button_reports_no_toggle_state() {
+        let view = toolbar(vec![
+            ToolbarItem::text("Open", || {}).with_tooltip("Open a file"),
+        ])
+        .build();
+        let tree = lumina::ViewTree::new(view).expect("tree");
+        let id = tree.id_for_key("tb-Open").expect("keyed by its tooltip");
+
+        assert_eq!(tree.get_a11y(id).expect("a11y attrs").checked, None);
     }
 
     #[test]

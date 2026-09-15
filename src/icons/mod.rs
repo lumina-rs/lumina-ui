@@ -57,6 +57,9 @@ pub const CHEVRON_UP_SVG: &[u8] = include_bytes!("chevron_up.svg");
 /// Chevron pointing right — used for tree view collapsed nodes.
 pub const CHEVRON_RIGHT_SVG: &[u8] = include_bytes!("chevron_right.svg");
 
+/// Chevron pointing left.
+pub const CHEVRON_LEFT_SVG: &[u8] = include_bytes!("chevron_left.svg");
+
 /// Close/dismiss X — used for toast dismiss, dialog close, tag removal.
 pub const CLOSE_SVG: &[u8] = include_bytes!("close.svg");
 
@@ -301,6 +304,8 @@ pub struct WidgetIcons {
     pub chevron_up: IconSource,
     /// Chevron pointing right (collapsed tree nodes).
     pub chevron_right: IconSource,
+    /// Chevron pointing left (stepping back through a sequence).
+    pub chevron_left: IconSource,
     /// Close X (toast dismiss, dialog close).
     pub close: IconSource,
     /// Checkmark (menu checked state).
@@ -466,6 +471,7 @@ impl WidgetIcons {
             chevron_down: IconSource::Svg(CHEVRON_DOWN_SVG),
             chevron_up: IconSource::Svg(CHEVRON_UP_SVG),
             chevron_right: IconSource::Svg(CHEVRON_RIGHT_SVG),
+            chevron_left: IconSource::Svg(CHEVRON_LEFT_SVG),
             close: IconSource::Svg(CLOSE_SVG),
             checkmark: IconSource::Svg(CHECKMARK_SVG),
             disclosure_right: IconSource::Svg(DISCLOSURE_RIGHT_SVG),
@@ -543,6 +549,7 @@ const ALL_SVGS: &[(&str, &[u8])] = &[
     ("chevron_down", CHEVRON_DOWN_SVG),
     ("chevron_up", CHEVRON_UP_SVG),
     ("chevron_right", CHEVRON_RIGHT_SVG),
+    ("chevron_left", CHEVRON_LEFT_SVG),
     ("close", CLOSE_SVG),
     ("checkmark", CHECKMARK_SVG),
     ("disclosure_right", DISCLOSURE_RIGHT_SVG),
@@ -685,6 +692,6 @@ mod tests {
 
     #[test]
     fn all_svgs_count() {
-        assert_eq!(ALL_SVGS.len(), 69);
+        assert_eq!(ALL_SVGS.len(), 70);
     }
 }
