@@ -396,7 +396,8 @@ pub fn viewport() -> Signal<Viewport> {
 
 pub mod scroll_registry;
 pub use scroll_registry::{
-    ExtentSource, ScrollContainer, ThumbDrive, register_scroll_container, scroll_container_signal,
+    BarFade, ExtentSource, ScrollContainer, ThumbDrive, register_scroll_container,
+    scroll_container_signal,
 };
 
 use lumina::Signal;

@@ -1869,8 +1869,10 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                     // Then registered scroll containers follow their
                     // Scrollers (current offsets only, for interpolation),
-                    // then the app's own after-tick work.
+                    // their scrollbars follow the fade, then the app's own
+                    // after-tick work.
                     crate::scroll_registry::drive_offsets(tree);
+                    crate::scroll_registry::drive_fades(tree);
                     for f in &mut self.after_tick_fns {
                         f(tree);
                     }

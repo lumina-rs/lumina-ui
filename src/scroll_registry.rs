@@ -9,7 +9,8 @@
 //! - **after the tick loop**, translates the container's content node and
 //!   scrollbar thumbs to the Scroller's current offsets through the tree's
 //!   scroll-offset map ([`drive_offsets`]) — the render-time path, so a
-//!   scrolled pixel never rebuilds a view;
+//!   scrolled pixel never rebuilds a view, and fades its scrollbars to their
+//!   current opacity ([`drive_fades`]), so an auto-hide never does either;
 //! - **after layout**, pushes the laid-out viewport size and the content
 //!   extent into the Scroller ([`drive_bounds`]), so a container that fills
 //!   its parent learns its own bounds without caller wiring.
@@ -26,7 +27,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use lumina::{Signal, ViewTree};
+use lumina::{NodeTransform, Signal, ViewTree};
 
 use crate::widgets::{ScrollAxis, ScrollController, ScrollState};
 
@@ -52,6 +53,22 @@ pub struct ThumbDrive {
     pub travel: f32,
 }
 
+/// A keyed scrollbar the runner fades at render time, so the auto-hide
+/// animation never rebuilds the view tree.
+///
+/// The opacity lands on the bar's container view as a
+/// [`NodeTransform`](lumina::NodeTransform) and cascades to the track and
+/// thumb beneath it. Only the *fade* travels this channel: whether the bar
+/// exists at all stays a build-time decision, because an invisible bar must
+/// not keep hit-testing or claim the cursor.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BarFade {
+    /// Key of the scrollbar's container view.
+    pub bar_key: String,
+    /// Which scrollbar's fade drives it.
+    pub axis: ScrollAxis,
+}
+
 /// One registered scroll container.
 #[derive(Debug, Clone)]
 pub struct ScrollContainer {
@@ -68,6 +85,8 @@ pub struct ScrollContainer {
     pub extent: Option<ExtentSource>,
     /// Scrollbar thumbs translated each frame.
     pub thumbs: Vec<ThumbDrive>,
+    /// Scrollbars faded each frame.
+    pub fades: Vec<BarFade>,
 }
 
 impl ScrollContainer {
@@ -80,6 +99,7 @@ impl ScrollContainer {
             content_key: None,
             extent: Some(ExtentSource::Measured),
             thumbs: Vec::new(),
+            fades: Vec::new(),
         }
     }
 
@@ -103,6 +123,12 @@ impl ScrollContainer {
     /// Adds a scrollbar thumb to drive.
     pub fn thumb(mut self, thumb: ThumbDrive) -> Self {
         self.thumbs.push(thumb);
+        self
+    }
+
+    /// Adds a scrollbar whose fade the runner drives.
+    pub fn fade(mut self, fade: BarFade) -> Self {
+        self.fades.push(fade);
         self
     }
 }
@@ -177,6 +203,42 @@ pub fn drive_offsets(tree: &mut ViewTree) {
     apply_offsets(tree, |tree, key, x, y| {
         tree.set_scroll_offset_current_by_key(key, x, y);
     });
+}
+
+/// Fades every registered container's scrollbars to their current opacity.
+///
+/// The opacity rides a [`NodeTransform`] on the bar's container view, so the
+/// auto-hide animation costs no rebuild: the build decides only whether the
+/// bar exists, and this decides how visible it is.
+///
+/// A write is skipped when the opacity already matches, because setting a
+/// node transform marks content changed for the frame, which bypasses every
+/// content-layer cache. A resting bar must therefore not be written at all.
+pub fn drive_fades(tree: &mut ViewTree) {
+    for container in snapshot() {
+        for fade in &container.fades {
+            let bar = match fade.axis {
+                ScrollAxis::Horizontal => container.controller.scrollbar_h_signal(),
+                ScrollAxis::Vertical | ScrollAxis::Both => container.controller.scrollbar_signal(),
+            };
+            let opacity = bar.get_untracked().opacity;
+            let Some(id) = tree.id_for_key(&fade.bar_key) else {
+                continue;
+            };
+            // Absent transform means the node renders as built: fully opaque.
+            let rendered = tree.get_node_transform(id).map_or(1.0, |t| t.opacity);
+            if rendered == opacity {
+                continue;
+            }
+            tree.set_node_transform_by_key(
+                &fade.bar_key,
+                NodeTransform {
+                    opacity,
+                    ..NodeTransform::default()
+                },
+            );
+        }
+    }
 }
 
 fn apply_offsets(tree: &mut ViewTree, mut write: impl FnMut(&mut ViewTree, &str, f32, f32)) {
@@ -422,5 +484,63 @@ mod tests {
         drive_offsets(&mut tree);
         drive_bounds(&tree);
         assert_eq!(signal.get().viewport_height(), 0.0);
+    }
+
+    /// The fade reaches the screen as a node transform, and — because setting
+    /// one marks content changed for the frame, which bypasses *every*
+    /// content-layer cache — a bar already at the right opacity must not be
+    /// written at all. A resting scroll view has to stay cacheable.
+    #[test]
+    fn a_fade_writes_the_bar_but_only_when_it_moved() {
+        use lumina::InteractionContext;
+
+        let signal = Signal::new(ScrollState::new());
+        let controller = vertical(&signal);
+        let bar = View::new()
+            .key("fade-bar")
+            .style(Style::new().width(8.0).height(100.0));
+        let root = View::new()
+            .style(Style::new().width(100.0).height(100.0))
+            .child(bar);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(100.0, 100.0).expect("layout");
+        register_scroll_container(ScrollContainer::new("fade-viewport", &controller).fade(
+            BarFade {
+                bar_key: "fade-bar".into(),
+                axis: ScrollAxis::Vertical,
+            },
+        ));
+
+        let ctx = InteractionContext::new();
+        let bar_id = tree.id_for_key("fade-bar").expect("bar");
+
+        // The build only ever puts a bar in the tree at full opacity, which is
+        // how it already renders: nothing to write.
+        let mut state = controller.scrollbar_signal().get();
+        state.on_scroll_activity();
+        controller.scrollbar_signal().set(state);
+        drive_fades(&mut tree);
+        assert!(
+            tree.get_node_transform(bar_id).is_none(),
+            "an opaque bar needs no transform"
+        );
+        assert!(
+            !tree.should_bypass_content_caches(&ctx),
+            "a resting fade must leave content caches alone"
+        );
+
+        // Mid-fade, the opacity lands on the bar.
+        let mut state = controller.scrollbar_signal().get();
+        state.opacity = 0.5;
+        controller.scrollbar_signal().set(state);
+        drive_fades(&mut tree);
+        assert_eq!(
+            tree.get_node_transform(bar_id).map(|t| t.opacity),
+            Some(0.5)
+        );
+        assert!(
+            tree.should_bypass_content_caches(&ctx),
+            "a moving fade does change what is rendered"
+        );
     }
 }

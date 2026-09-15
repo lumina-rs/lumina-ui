@@ -37,10 +37,12 @@
 //!
 //! Under the app runner the view drives itself: it registers as a
 //! [`ScrollContainer`] and the runner ticks its physics and fades, translates
-//! its content and scrollbar thumbs to the scroll position every frame, and
-//! feeds measured bounds back after layout. Outside the runner, call
+//! its content and scrollbar thumbs to the scroll position and fades the bars
+//! to their current opacity every frame, and feeds measured bounds back after
+//! layout. Outside the runner, call
 //! [`crate::scroll_registry::drive_physics`],
-//! [`crate::scroll_registry::drive_offsets`], and
+//! [`crate::scroll_registry::drive_offsets`],
+//! [`crate::scroll_registry::drive_fades`], and
 //! [`crate::scroll_registry::drive_bounds`] yourself.
 
 use lumina::{
@@ -50,11 +52,11 @@ use lumina::{
 
 use lumina::Role;
 
-use crate::scroll_registry::{ExtentSource, ScrollContainer, ThumbDrive};
+use crate::scroll_registry::{BarFade, ExtentSource, ScrollContainer, ThumbDrive};
 use crate::theme::{ScrollOverscroll, Theme};
 use crate::widgets::scroll_controller::{ScrollAxis, ScrollController, ScrollState};
 use crate::widgets::scrollbar::{
-    ScrollbarConfig, ScrollbarState, scrollbar_view, scrollbar_view_horizontal,
+    ScrollbarConfig, ScrollbarState, bar_build_state, scrollbar_view, scrollbar_view_horizontal,
 };
 
 // =============================================================================
@@ -353,11 +355,13 @@ impl ScrollViewBuilder {
     ///
     /// The scroll offset is never baked into a style. The view registers a
     /// [`ScrollContainer`] and the app runner translates its content and
-    /// scrollbar thumbs to the Scroller's offset every frame, so scrolling
-    /// rebuilds nothing. The build reads the Scroller only through change-only
-    /// [`Computed`]s — bounds rounded to whole pixels, and edge glow when that
-    /// overscroll mode is on — so it re-runs when the scrollbar's geometry
-    /// actually changes, never per scrolled pixel.
+    /// scrollbar thumbs to the Scroller's offset every frame and fades the
+    /// bars to their current opacity, so neither scrolling nor auto-hide
+    /// rebuilds anything. The build reads the Scroller and the scrollbars only
+    /// through change-only [`Computed`]s — bounds rounded to whole pixels,
+    /// edge glow when that overscroll mode is on, and the three scrollbar
+    /// flags that change what is built — so it re-runs when the scrollbar's
+    /// geometry actually changes, never per scrolled pixel or faded frame.
     pub fn build(mut self) -> View {
         let axis = self.axis;
         let fill = self.fill;
@@ -803,67 +807,78 @@ impl ScrollViewBuilder {
         // paint over it and, since hit-testing walks siblings back to
         // front, receive the pointer over it too.
         let mut thumbs: Vec<ThumbDrive> = Vec::new();
+        let mut fades: Vec<BarFade> = Vec::new();
         if self.show_scrollbar {
             let mut bars: Vec<View> = Vec::new();
             let key_prefix = self.key_prefix.as_deref();
 
+            // Whether either axis has something to scroll. The wrapper hangs
+            // off this rather than off whether a bar is *drawn*: it is what
+            // `scroll_view` returns, so tying it to the fade would change the
+            // returned view's identity — and the viewport's parent — twice per
+            // auto-hide cycle. Overflow changes are real layout events.
+            let mut scrollable = false;
+
             // Vertical scrollbar (for Vertical and Both)
             if matches!(axis, ScrollAxis::Vertical | ScrollAxis::Both) {
-                let scrollbar_opacity = fade_opacity(self.scrollbar.as_ref());
-                let scrollbar_hovered = self
-                    .scrollbar
-                    .as_ref()
-                    .map(|s| s.get().hovered)
-                    .unwrap_or(false);
-
-                if let Some((scrollbar, thumb)) = scrollbar_view(
+                let bar = bar_build_state(self.scrollbar.as_ref());
+                if let Some(parts) = scrollbar_view(
                     content_height,
                     viewport_height,
-                    scrollbar_opacity,
-                    scrollbar_hovered,
+                    bar.hovered,
+                    bar.dragging,
                     &self.scrollbar_config,
                     self.scroll.clone(),
                     self.scrollbar.clone(),
                     key_prefix,
                 ) {
-                    bars.push(scrollbar);
-                    thumbs.push(thumb);
+                    scrollable = true;
+                    thumbs.push(parts.thumb);
+                    fades.push(parts.fade);
+                    if bar.visible {
+                        bars.push(parts.view);
+                    }
                 }
             }
 
             // Horizontal scrollbar (for Horizontal and Both)
             if matches!(axis, ScrollAxis::Horizontal | ScrollAxis::Both) {
-                let scrollbar_h_opacity = fade_opacity(self.scrollbar_h.as_ref());
-                let scrollbar_h_hovered = self
-                    .scrollbar_h
-                    .as_ref()
-                    .map(|s| s.get().hovered)
-                    .unwrap_or(false);
-
-                if let Some((scrollbar_h, thumb)) = scrollbar_view_horizontal(
+                let bar = bar_build_state(self.scrollbar_h.as_ref());
+                if let Some(parts) = scrollbar_view_horizontal(
                     content_width,
                     viewport_width,
-                    scrollbar_h_opacity,
-                    scrollbar_h_hovered,
+                    bar.hovered,
+                    bar.dragging,
                     &self.scrollbar_config,
                     self.scroll.clone(),
                     self.scrollbar_h.clone(),
                     key_prefix,
                 ) {
-                    bars.push(scrollbar_h);
-                    thumbs.push(thumb);
+                    scrollable = true;
+                    thumbs.push(parts.thumb);
+                    fades.push(parts.fade);
+                    if bar.visible {
+                        bars.push(parts.view);
+                    }
                 }
             }
 
-            if !bars.is_empty() {
+            if scrollable {
                 let mut children = vec![outer];
                 children.extend(bars);
 
-                // Container size based on axis
+                // `Overflow::Hidden` is load-bearing, not cosmetic. A scroll
+                // container zeroes its content's size contribution only along
+                // its own main axis, so a plain wrapper re-exposes the other
+                // one: a vertical scroller's 10_000px of content would reach
+                // the parent as the wrapper's cross-axis measurement and
+                // squeeze every sibling. Containing the wrapper stops that on
+                // both axes. It clips nothing the viewport doesn't already.
                 let container_style = match axis {
                     ScrollAxis::Vertical => {
                         let mut s = Style::new()
                             .width_percent(100.0)
+                            .overflow(Overflow::Hidden)
                             .position(Position::Relative);
                         if fill {
                             s = s
@@ -879,6 +894,7 @@ impl ScrollViewBuilder {
                     ScrollAxis::Horizontal => {
                         let mut s = Style::new()
                             .height_percent(100.0)
+                            .overflow(Overflow::Hidden)
                             .position(Position::Relative);
                         if fill {
                             s = s
@@ -892,7 +908,9 @@ impl ScrollViewBuilder {
                         s
                     }
                     ScrollAxis::Both => {
-                        let mut s = Style::new().position(Position::Relative);
+                        let mut s = Style::new()
+                            .overflow(Overflow::Hidden)
+                            .position(Position::Relative);
                         if fill {
                             s = s
                                 .flex_grow(1.0)
@@ -936,25 +954,14 @@ impl ScrollViewBuilder {
             for thumb in thumbs {
                 container = container.thumb(thumb);
             }
+            for fade in fades {
+                container = container.fade(fade);
+            }
             crate::scroll_registry::register_scroll_container(container);
         }
 
         outer
     }
-}
-
-/// A scrollbar's fade opacity as the build reads it: quantized to 1/16 steps
-/// through a change-only Computed, so a fade costs at most sixteen rebuilds
-/// rather than one per tick. Fully visible without a signal.
-fn fade_opacity(scrollbar: Option<&Signal<ScrollbarState>>) -> f32 {
-    let Some(scrollbar) = scrollbar else {
-        return 1.0;
-    };
-    let quantized = Computed::new({
-        let scrollbar = scrollbar.clone();
-        move || (scrollbar.get().opacity * 16.0).round() as u8
-    });
-    f32::from(quantized.get()) / 16.0
 }
 
 // =============================================================================
@@ -1316,5 +1323,174 @@ mod tests {
             (h - 300.0).abs() < 1.0,
             "content is at least one viewport tall, got {h}"
         );
+    }
+
+    /// The invariant this widget exists to keep: the auto-hide fade is a
+    /// render-time channel, so the ~36 ticks it takes to fade a bar out cost
+    /// no rebuilds at all. Only the two edges — the bar appearing on scroll
+    /// activity and leaving when it reaches zero — touch the tree.
+    ///
+    /// Before the fade moved to `drive_fades`, this cost 36: opacity was
+    /// quantized to 1/16 steps for the build, and two raw reads of the same
+    /// signal (`hovered`, `dragging`) then defeated the quantization.
+    #[test]
+    fn a_fade_costs_two_rebuilds_not_thirty_six() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        let controller = ScrollController::new(300.0, 10_000.0);
+        let runs = Rc::new(Cell::new(0u32));
+        let _effect = lumina::Effect::new({
+            let controller = controller.clone();
+            let runs = runs.clone();
+            move || {
+                runs.set(runs.get() + 1);
+                let content = View::new().style(Style::new().width(300.0).height(10_000.0));
+                let _ = scroll_view(content).controller(&controller).build();
+            }
+        });
+
+        // A wheel step's worth of activity brings the bar in.
+        let mut bar = controller.scrollbar_signal().get();
+        bar.on_scroll_activity();
+        controller.scrollbar_signal().set(bar);
+        let appeared = runs.get();
+
+        for _ in 0..600 {
+            controller.tick(1.0 / 120.0);
+            if !controller.is_animating() {
+                break;
+            }
+        }
+        assert_eq!(
+            controller.scrollbar_signal().get().opacity,
+            0.0,
+            "the bar faded all the way out"
+        );
+        assert_eq!(
+            runs.get() - appeared,
+            1,
+            "only the tick the bar leaves the tree may rebuild"
+        );
+    }
+
+    /// A bar fading out must not change what `scroll_view` *is*. It used to:
+    /// the `scroll-with-scrollbar` wrapper was built only when a bar was
+    /// drawn, so the returned view's key — and the viewport's parent —
+    /// flipped every time the bar finished fading.
+    #[test]
+    fn the_root_key_survives_the_bar_leaving() {
+        let keys: Vec<_> = [1.0f32, 0.0]
+            .iter()
+            .map(|&opacity| {
+                let controller = ScrollController::new(300.0, 10_000.0);
+                let mut bar = controller.scrollbar_signal().get();
+                bar.opacity = opacity;
+                controller.scrollbar_signal().set(bar);
+                let content = View::new().style(Style::new().width(300.0).height(10_000.0));
+                let view = scroll_view(content).controller(&controller).build();
+                (
+                    view.get_key().map(str::to_owned),
+                    find_by_key(&view, "scrollbar").is_some(),
+                )
+            })
+            .collect();
+
+        assert_eq!(keys[0].0.as_deref(), Some("scroll-with-scrollbar"));
+        assert_eq!(keys[0].0, keys[1].0, "the root key is the same either way");
+        assert!(keys[0].1, "a visible bar is built");
+        assert!(!keys[1].1, "a faded-out bar is not, so it can't be clicked");
+    }
+
+    /// The bar is built at full strength; the fade is applied on top of it at
+    /// render time. A build that baked opacity into the colors would make
+    /// `drive_fades` multiply it twice.
+    #[test]
+    fn the_built_bar_is_fully_opaque_whatever_the_fade_says() {
+        let controller = ScrollController::new(300.0, 10_000.0);
+        let mut bar = controller.scrollbar_signal().get();
+        bar.opacity = 0.25;
+        controller.scrollbar_signal().set(bar);
+        let content = View::new().style(Style::new().width(300.0).height(10_000.0));
+        let view = scroll_view(content).controller(&controller).build();
+        let tree = lumina::ViewTree::new(
+            View::new()
+                .style(Style::new().width(300.0).height(300.0))
+                .child(view),
+        )
+        .expect("tree");
+
+        let track_id = tree.id_for_key("scrollbar-track").expect("track");
+        let alpha = tree.get_style(track_id).map(|s| s.background.a);
+        assert_eq!(
+            alpha,
+            Some(ScrollbarConfig::light().track_color.a),
+            "the track carries its themed alpha, not a faded one"
+        );
+    }
+
+    /// A scroll view's box must not change when a scrollbar joins it. The
+    /// wrapper that hosts the bar sits between the viewport and the parent,
+    /// and a scroll container zeroes its content's size contribution only
+    /// along its own main axis — so an uncontained wrapper re-exposes the
+    /// other axis and the content's full extent reaches the parent's flex
+    /// solver, squeezing every sibling. A vertical scroller over 800px of
+    /// content used to shrink a fixed 40px header beside it to 29px.
+    #[test]
+    fn the_scrollbar_wrapper_does_not_resize_its_siblings() {
+        use lumina::{AlignItems, Overflow, ViewTree};
+
+        for axis in [
+            ScrollAxis::Vertical,
+            ScrollAxis::Horizontal,
+            ScrollAxis::Both,
+        ] {
+            let mut measured = Vec::new();
+            for with_scrollbar in [false, true] {
+                let controller =
+                    ScrollController::both(280.0, 900.0, 300.0, 800.0).key_prefix("probe");
+                let content = View::new().style(Style::new().width(900.0).height(800.0));
+                let sv = scroll_view(content)
+                    .fill()
+                    .axis(axis)
+                    .controller(&controller)
+                    .show_scrollbar(with_scrollbar)
+                    .build();
+                let root = View::new()
+                    .style(
+                        Style::new()
+                            .column()
+                            .width(280.0)
+                            .height(600.0)
+                            .align(AlignItems::Stretch),
+                    )
+                    .children([
+                        View::new().key("hdr").style(Style::new().height(40.0)),
+                        View::new()
+                            .key("pane")
+                            .style(
+                                Style::new()
+                                    .column()
+                                    .flex_grow(1.0)
+                                    .min_height(0.0)
+                                    .overflow(Overflow::Hidden),
+                            )
+                            .child(sv),
+                    ]);
+                let mut tree = ViewTree::new(root).expect("tree");
+                tree.compute_layout(280.0, 600.0).expect("layout");
+                let rect = |k: &str| tree.view_by_key(k).map(|(_, l)| (l.y, l.height));
+                measured.push((rect("hdr"), rect("pane"), rect("probe-scroll-viewport")));
+            }
+            assert_eq!(
+                measured[0], measured[1],
+                "{axis:?}: adding the scrollbar wrapper moved the layout"
+            );
+            assert_eq!(
+                measured[0].0,
+                Some((0.0, 40.0)),
+                "{axis:?}: the fixed header keeps its height"
+            );
+        }
     }
 }

@@ -40,7 +40,7 @@ use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::list::SelectionState;
 use crate::widgets::scroll_controller::{ScrollAxis, ScrollController, ScrollState};
-use crate::widgets::scrollbar::{ScrollbarConfig, ScrollbarState, scrollbar_view};
+use crate::widgets::scrollbar::{ScrollbarConfig, ScrollbarState, bar_build_state, scrollbar_view};
 
 // =============================================================================
 // Sort Direction
@@ -566,30 +566,21 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         }
 
         // Scrollbar
-        let scrollbar_opacity = self
-            .scrollbar
-            .as_ref()
-            .map(|s| s.get().opacity)
-            .unwrap_or(1.0);
-        let scrollbar_hovered = self
-            .scrollbar
-            .as_ref()
-            .map(|s| s.get().hovered)
-            .unwrap_or(false);
+        let bar = bar_build_state(self.scrollbar.as_ref());
 
         // Rows are positioned at build, so only the thumb is runner-driven.
-        let scrollbar = if content_height > viewport_height {
+        let scrollbar = if bar.visible && content_height > viewport_height {
             scrollbar_view(
                 content_height,
                 viewport_height,
-                scrollbar_opacity,
-                scrollbar_hovered,
+                bar.hovered,
+                bar.dragging,
                 &self.scrollbar_config,
                 self.scroll.clone(),
                 self.scrollbar.clone(),
                 Some("table"),
             )
-            .map(|(view, thumb)| {
+            .map(|parts| {
                 if let Some(scroll_signal) = &self.scroll {
                     let controller = ScrollController::from_signals(
                         scroll_signal,
@@ -600,10 +591,11 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                     crate::scroll_registry::register_scroll_container(
                         ScrollContainer::new("table-scroll-viewport", &controller)
                             .extent(None)
-                            .thumb(thumb),
+                            .thumb(parts.thumb)
+                            .fade(parts.fade),
                     );
                 }
-                view
+                parts.view
             })
         } else {
             None

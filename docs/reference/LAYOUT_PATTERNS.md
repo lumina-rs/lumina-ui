@@ -153,6 +153,26 @@ The same requirement governs the [content patterns](GAP_ANALYSIS.md#gap-6-conten
 
 ---
 
+## Scroll containment is per-axis, so a wrapper leaks the other one
+
+> **Pattern:** anything that wraps an `Overflow::Scroll` view in another view — the way `scroll_view` puts the viewport and its absolutely-positioned scrollbars inside a shared positioning context.
+
+### The non-obvious requirement
+
+A scroll container stops its content's size from reaching its parent, but **only along the axis it scrolls**. That is CSS's `min-height: auto` rule for scroll containers, inherited through taffy, and it is per-axis by design: the cross axis is still measured from content, because a vertical scroller genuinely does need to be as wide as its rows.
+
+Which axis is "main" depends on the *parent's* flex direction, not the scroller's. So a plain wrapper — `Style::new()`, which is `FlexDirection::Row` — turns a vertical scroller's height into a cross-axis measurement, and the content's full extent flows out to the grandparent as though nothing scrolled.
+
+### The signal you've hit it
+
+A sibling with a fixed size gets smaller when the scroll view's content grows. A 40px header beside a scroller over 800px of content lays out at 29px: the parent's flex solver saw a demand of 40 + 800 against 600 of space and shrank both in proportion. Nothing reports an error — the numbers are simply wrong, and they change as content does.
+
+### The fix
+
+Give the wrapper `Overflow::Hidden`. That contains both axes at once and does not depend on getting the direction right, which matters for `ScrollAxis::Both` where no single direction protects both. `min_height(0.0)` does *not* fix it: the leak is the content-size contribution that feeds `flex_basis: auto`, not a minimum-size clamp.
+
+`scroll_view` does this on the wrapper it builds around the viewport. A custom scrollable widget that wraps its own viewport needs the same.
+
 ## How lumina-ui compares to other UI engines
 
 Three clusters of UI engines on this question:
