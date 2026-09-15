@@ -283,6 +283,7 @@ impl ProfilerPanel {
             crate::scroll_registry::drive_bounds(overlay_tree);
             let _ = overlay_tree.set_root(overlay_view);
             crate::scroll_registry::snap_offsets(overlay_tree);
+            crate::scroll_registry::drive_fades(overlay_tree);
             overlay_tree.set_transform(lumina::RenderTransform {
                 offset: (offset_x, 0.0),
                 scale: 1.0,

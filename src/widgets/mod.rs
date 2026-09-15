@@ -431,7 +431,10 @@ pub use scroll_controller::{
     Scroller, VELOCITY_THRESHOLD, VELOCITY_WINDOW,
 };
 pub use scroll_view::{ScrollViewBuilder, scroll_view};
-pub use scrollbar::{ScrollbarConfig, ScrollbarState, scrollbar_view, scrollbar_view_horizontal};
+pub use scrollbar::{
+    BarBuildState, ScrollbarConfig, ScrollbarParts, ScrollbarState, bar_build_state,
+    scrollbar_view, scrollbar_view_horizontal,
+};
 #[cfg(feature = "overlays")]
 pub use select::{Select, SelectOption, select, select_items, select_option, select_static};
 pub use shortcut_label::{ShortcutLabel, ShortcutOverlay, shortcut_label, shortcut_overlay};

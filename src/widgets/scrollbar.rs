@@ -5,9 +5,9 @@
 //! [`scrollbar_view_horizontal`] render a scrollbar whose single parent view
 //! handles all pointer input (the "unified controller" pattern).
 
-use lumina::{Color, CursorStyle, EventResult, Position, Signal, Style, View};
+use lumina::{Color, Computed, CursorStyle, EventResult, Position, Signal, Style, View};
 
-use crate::scroll_registry::ThumbDrive;
+use crate::scroll_registry::{BarFade, ThumbDrive};
 use crate::theme::{Gloss, Theme};
 use crate::widgets::scroll_controller::{ScrollAxis, ScrollState};
 
@@ -109,6 +109,49 @@ impl ScrollbarState {
     }
 }
 
+/// Everything a build needs from a scrollbar's state.
+///
+/// Deliberately excludes `opacity`, which the fade moves every tick: the
+/// opacity reaches the screen through
+/// [`drive_fades`](crate::scroll_registry::drive_fades) instead. `visible` is
+/// the one thing the fade does decide here, because a bar that has faded out
+/// must leave the tree rather than keep hit-testing and claiming the cursor.
+#[derive(Clone, Copy, PartialEq)]
+pub struct BarBuildState {
+    /// Whether the bar should be in the tree at all.
+    pub visible: bool,
+    /// Whether the pointer is over the thumb.
+    pub hovered: bool,
+    /// Whether the thumb is being dragged.
+    pub dragging: bool,
+}
+
+/// A scrollbar's state as the build reads it, through a change-only
+/// [`Computed`](lumina::Computed): a fade re-runs the build only on the tick
+/// the bar appears or disappears, not on each of the ~36 ticks in between.
+/// Fully visible and idle without a signal.
+pub fn bar_build_state(scrollbar: Option<&Signal<ScrollbarState>>) -> BarBuildState {
+    let Some(scrollbar) = scrollbar else {
+        return BarBuildState {
+            visible: true,
+            hovered: false,
+            dragging: false,
+        };
+    };
+    Computed::new({
+        let scrollbar = scrollbar.clone();
+        move || {
+            let bar = scrollbar.get();
+            BarBuildState {
+                visible: bar.opacity > 0.001,
+                hovered: bar.hovered,
+                dragging: bar.dragging,
+            }
+        }
+    })
+    .get()
+}
+
 // =============================================================================
 // Scrollbar Rendering
 // =============================================================================
@@ -206,6 +249,17 @@ impl ScrollbarConfig {
     }
 }
 
+/// One built scrollbar: the view, plus the two handles that let the app
+/// runner move and fade it without a rebuild.
+pub struct ScrollbarParts {
+    /// The scrollbar's container view, built fully opaque.
+    pub view: View,
+    /// How far to translate the thumb holder per unit of scroll.
+    pub thumb: ThumbDrive,
+    /// Which bar to fade, and on which axis.
+    pub fade: BarFade,
+}
+
 /// Creates a vertical scrollbar View with drag support using the unified controller pattern.
 ///
 /// The thumb is not placed by this function: it sits at the track start
@@ -213,6 +267,11 @@ impl ScrollbarConfig {
 /// how far to translate that holder per unit of scroll. Register it on the
 /// container's [`ScrollContainer`](crate::ScrollContainer) so the thumb moves
 /// at render time, without a rebuild.
+///
+/// The bar is built fully opaque. Its fade is a render-time channel too —
+/// the returned [`BarFade`], driven by
+/// [`drive_fades`](crate::scroll_registry::drive_fades) — so auto-hide costs
+/// no rebuild. `None` here means only that there is nothing to scroll.
 ///
 /// # Unified Controller Pattern
 ///
@@ -224,8 +283,8 @@ impl ScrollbarConfig {
 /// # Arguments
 /// * `content_height` - Total height of scrollable content
 /// * `viewport_height` - Height of the visible viewport
-/// * `opacity` - Opacity for fade animation (0.0 to 1.0)
-/// * `hovered` - Whether the scrollbar is hovered
+/// * `hovered` - Whether the pointer is over the thumb
+/// * `dragging` - Whether the thumb is being dragged (sets the cursor)
 /// * `config` - Scrollbar visual configuration
 /// * `scroll_signal` - Optional signal for scroll state (enables dragging)
 /// * `scrollbar_signal` - Optional signal for scrollbar state (enables dragging)
@@ -237,21 +296,16 @@ impl ScrollbarConfig {
 pub fn scrollbar_view(
     content_height: f32,
     viewport_height: f32,
-    opacity: f32,
     hovered: bool,
+    dragging: bool,
     config: &ScrollbarConfig,
     scroll_signal: Option<Signal<ScrollState>>,
     scrollbar_signal: Option<Signal<ScrollbarState>>,
     key_prefix: Option<&str>,
-) -> Option<(View, ThumbDrive)> {
+) -> Option<ScrollbarParts> {
     // Don't render if content fits in viewport
     let max_scroll = content_height - viewport_height;
     if max_scroll <= 0.0 {
-        return None;
-    }
-
-    // Don't render if fully transparent
-    if opacity < 0.001 {
         return None;
     }
 
@@ -261,32 +315,18 @@ pub fn scrollbar_view(
     let thumb_height = (track_height * visible_ratio).max(config.min_thumb_height);
     let thumb_travel = track_height - thumb_height;
 
-    // Check if currently dragging (for cursor style)
-    let is_dragging = scrollbar_signal
-        .as_ref()
-        .map(|s| s.get().dragging)
-        .unwrap_or(false);
-
-    // Apply opacity to colors
-    let track_color = config
-        .track_color
-        .with_alpha(config.track_color.a * opacity);
+    let track_color = config.track_color;
     let thumb_color = if hovered {
-        config
-            .thumb_hover_color
-            .with_alpha(config.thumb_hover_color.a * opacity)
+        config.thumb_hover_color
     } else {
-        config
-            .thumb_color
-            .with_alpha(config.thumb_color.a * opacity)
+        config.thumb_color
     };
-    let track_gloss = config.track_gloss.as_ref().map(|g| g.with_opacity(opacity));
+    let track_gloss = config.track_gloss.clone();
     let thumb_gloss = if hovered {
-        config.thumb_hover_gloss.as_ref()
+        config.thumb_hover_gloss.clone()
     } else {
-        config.thumb_gloss.as_ref()
-    }
-    .map(|g| g.with_opacity(opacity));
+        config.thumb_gloss.clone()
+    };
 
     // === Visual-only children (no handlers, pointer_events disabled) ===
 
@@ -337,7 +377,7 @@ pub fn scrollbar_view(
     // The scrollbar container handles ALL events and uses math to determine intent.
     // Children have pointer_events_none() so events reach this parent controller.
 
-    let cursor = if is_dragging {
+    let cursor = if dragging {
         CursorStyle::Grabbing
     } else if hovered {
         CursorStyle::Grab
@@ -489,14 +529,18 @@ pub fn scrollbar_view(
         });
     }
 
-    Some((
-        scrollbar,
-        ThumbDrive {
+    Some(ScrollbarParts {
+        view: scrollbar,
+        thumb: ThumbDrive {
             holder_key,
             axis: ScrollAxis::Vertical,
             travel: thumb_travel,
         },
-    ))
+        fade: BarFade {
+            bar_key: part_key(key_prefix, "scrollbar"),
+            axis: ScrollAxis::Vertical,
+        },
+    })
 }
 
 /// Creates a horizontal scrollbar view with interactive drag support.
@@ -505,26 +549,24 @@ pub fn scrollbar_view(
 /// - Click on thumb: start drag with pointer capture
 /// - Click on track: jump to position
 /// - Drag: update scroll position based on drag delta
+///
+/// Built fully opaque, and faded at render time through the returned
+/// [`BarFade`], exactly as [`scrollbar_view`] is.
 // Horizontal counterpart to `scrollbar_view`; same parameter shape.
 #[allow(clippy::too_many_arguments)]
 pub fn scrollbar_view_horizontal(
     content_width: f32,
     viewport_width: f32,
-    opacity: f32,
     hovered: bool,
+    dragging: bool,
     config: &ScrollbarConfig,
     scroll_signal: Option<Signal<ScrollState>>,
     scrollbar_signal: Option<Signal<ScrollbarState>>,
     key_prefix: Option<&str>,
-) -> Option<(View, ThumbDrive)> {
+) -> Option<ScrollbarParts> {
     // Don't show if content fits
     let max_scroll = content_width - viewport_width;
     if max_scroll <= 0.0 {
-        return None;
-    }
-
-    // Don't render if fully transparent
-    if opacity < 0.001 {
         return None;
     }
 
@@ -534,24 +576,11 @@ pub fn scrollbar_view_horizontal(
     let thumb_width = (track_width * visible_ratio).max(config.min_thumb_height);
     let thumb_travel = track_width - thumb_width;
 
-    // Check if currently dragging (for cursor style)
-    let is_dragging = scrollbar_signal
-        .as_ref()
-        .map(|s| s.get().dragging)
-        .unwrap_or(false);
-
-    // Apply opacity to colors
-    let track_color = config
-        .track_color
-        .with_alpha(config.track_color.a * opacity);
+    let track_color = config.track_color;
     let thumb_color = if hovered {
-        config
-            .thumb_hover_color
-            .with_alpha(config.thumb_hover_color.a * opacity)
+        config.thumb_hover_color
     } else {
-        config
-            .thumb_color
-            .with_alpha(config.thumb_color.a * opacity)
+        config.thumb_color
     };
 
     // === Visual-only children (pointer_events disabled) ===
@@ -597,7 +626,7 @@ pub fn scrollbar_view_horizontal(
     // === Unified Controller ===
     // Like the vertical scrollbar, a single parent handles ALL events.
 
-    let cursor = if is_dragging {
+    let cursor = if dragging {
         lumina::CursorStyle::Grabbing
     } else if hovered {
         lumina::CursorStyle::Grab
@@ -746,12 +775,16 @@ pub fn scrollbar_view_horizontal(
         });
     }
 
-    Some((
-        container,
-        ThumbDrive {
+    Some(ScrollbarParts {
+        view: container,
+        thumb: ThumbDrive {
             holder_key,
             axis: ScrollAxis::Horizontal,
             travel: thumb_travel,
         },
-    ))
+        fade: BarFade {
+            bar_key: part_key(key_prefix, "scrollbar-h"),
+            axis: ScrollAxis::Horizontal,
+        },
+    })
 }
