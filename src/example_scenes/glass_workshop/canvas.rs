@@ -267,7 +267,7 @@ fn canvas_chrome(state: &WorkshopState) -> View {
 fn image_button(state: &WorkshopState) -> View {
     use lumina::{FileDialog, FileDialogConfig, FileFilter};
 
-    use super::state::IMAGE_EXTENSIONS;
+    use crate::widgets::IMAGE_EXTENSIONS;
 
     let state = state.clone();
     crate::widgets::button("Image…")

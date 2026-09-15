@@ -176,6 +176,8 @@ Every input control must support the most direct way a user would want to set a 
 
 For any numeric or value-selection control, ask: "How does a user go from the minimum to a specific value near the maximum?" If the answer involves more than a few interactions, the control needs direct text entry.
 
+The same question asked of a whole screen rather than one control is section 11.
+
 ### Number inputs are text fields with stepper affordance
 
 The correct layout for a number input is: an editable text field with a compact trailing stepper (stacked chevrons). Not flanking +/- buttons with a read-only label between them.
@@ -362,7 +364,61 @@ Never duplicate this mapping in `new()`, `to_settings()`, and `apply_settings()`
 
 ---
 
-## 11. Checklist
+## 11. Screens, Not Just Controls
+
+Sections 1–10 are about controls. A screen can be built entirely from correct controls and still trap the person using it, because the thing that went missing belongs to no control: the way out, the title, the chrome for the state you are *in* rather than the state you started in.
+
+### The exit test
+
+**For every state the app can enter, name the pointer-only way out before building the way in.**
+
+A detail view, a full-screen editor, a wizard step, a zoomed canvas — anything the app *goes to* rather than *opens over* — needs an exit a person can click. `Escape` is not an exit: it is a shortcut for one. Plenty of people drive an application with the mouse alone and never learn a key they were not shown.
+
+This is the 1-to-99 test asked of a screen: not "can I reach this value" but "can I reach this state, and get back out of it".
+
+### Plan chrome per state, not per app
+
+Write chrome as a table with one row per state, not a section per region. Rows are the states the app can be in; columns are the regions of chrome. **Empty cells are the bug.**
+
+| | leading | centre | trailing |
+|---|---|---|---|
+| **library** | Open…, Folder…, sort | — | count, Info |
+| **detail** | back, name of the photograph | — | prev, next, zoom, Fit, Info |
+
+A section called "Chrome" gets written once, describing the chrome you can picture — which is the one on the first screen. The chrome of every later state then belongs to no section, so nobody writes it, and the first screen's controls stay on screen describing a pane that is no longer there.
+
+### Give every capability a reach row
+
+For each thing the app can do, fill in every input a user might have. A blank cell is either a bug or a decision that has to be written down.
+
+| capability | pointer | keyboard | touch |
+|---|---|---|---|
+| zoom | −, +, Fit, double-click, Ctrl+wheel | `+` `-` `0` `1` | pinch |
+| leave the detail view | back button | Escape | back gesture |
+
+Capabilities tend to get documented where they were *architecturally interesting* rather than where they were *reachable*. A plan with an exhaustive keyboard table and no pointer table will ship an app whose mouse support is whatever happened to be fun to build.
+
+### A control must act on something the reader can see
+
+A control that orders, filters, or groups by an attribute the view does not display is unreadable: the user clicks it, the content rearranges, and nothing on screen explains why. They cannot tell a working control from a broken one.
+
+Before shipping any sort, filter, or group control, name the pixels that change when it changes. If the answer is "the order, and nothing else", either show the attribute or drop the control.
+
+The image viewer had this exactly backwards: a sort-by-name dropdown over a grid of untitled square crops. The fix was the captions, not the dropdown — the plan had specified them and they were never built.
+
+The related trap is the **bare trigger**. A `select` shows its current *value*, so a toolbar dropdown reading "Name" names neither the axis nor the action. Precede it with the axis ("Sort"), or give it a leading icon that means the axis — but check what the icon actually draws first: `sort_asc`/`sort_desc` in this crate are column-header direction arrows, and a chevron next to a select's own chevron reads as two controls, not one.
+
+And **make the option labels unambiguous against the rest of the app**. "Size" is wrong here because the info panel distinguishes a photograph's pixel count from its size on disk; the option is "Pixels".
+
+### Global commands belong to the app, not to a pane
+
+A key handler on a view runs only while that view holds the keyboard. Any chrome the user clicks can take the keyboard away from it — a tooltip keys its trigger, and lumina focuses the keyed view it hits — and lumina does not bubble key events to ancestors. So a command that is supposed to work *anywhere* must be registered with [`AppBuilder::shortcut`](APP_RUNNER.md), not bound to whichever pane happened to own it when it was written.
+
+The runner suppresses an app-level `Escape` that the tree already consumed, so a view with its own meaning for `Escape` still wins; every other key fires both. Register a key on the app **or** on a pane, not both.
+
+---
+
+## 12. Checklist
 
 Before considering a feature complete, verify:
 
@@ -375,3 +431,9 @@ Before considering a feature complete, verify:
 - [ ] All custom interactive views have `role()` and `label()`
 - [ ] No non-functional UI is rendered (search bars that don't search, etc.)
 - [ ] Enum-index mappings have a single source of truth
+- [ ] Every state the app can enter has a pointer-only way out
+- [ ] Chrome describes the state that is showing, not the one the app started in
+- [ ] Every capability has a pointer path and a keyboard path, or a written reason it does not
+- [ ] Commands documented as working "anywhere" are app shortcuts, not pane key handlers
+- [ ] Every sort/filter/group control acts on an attribute the view actually displays
+- [ ] Dropdown triggers name their axis, not just their current value

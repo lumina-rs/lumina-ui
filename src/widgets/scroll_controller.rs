@@ -621,6 +621,42 @@ impl ScrollController {
 
 #[cfg(test)]
 mod tests {
+    /// A scroll container nobody has touched must not report itself as
+    /// animating. `is_animating` is ORed into the runner's animations-active
+    /// input, so a controller that never settles holds the frame loop open at
+    /// full rate — including the one the app runner registers for the window
+    /// root, which draws no scrollbar at all and used to cost every app about
+    /// 1800 frames at launch.
+    #[test]
+    fn a_controller_nobody_has_scrolled_is_not_animating() {
+        let controller = ScrollController::new(0.0, 0.0);
+        assert!(!controller.is_animating());
+
+        // And stays that way however long the loop ticks it.
+        for _ in 0..600 {
+            controller.tick(1.0 / 120.0);
+        }
+        assert!(!controller.is_animating());
+        assert_eq!(controller.scrollbar_signal().get_untracked().opacity, 0.0);
+    }
+
+    /// Scrolling still brings the scrollbar up and lets it fade back out.
+    #[test]
+    fn scroll_activity_shows_the_scrollbar_then_hides_it() {
+        let controller = ScrollController::new(2000.0, 400.0);
+        controller
+            .scrollbar_signal()
+            .update(|bar| bar.on_scroll_activity());
+        assert!(controller.is_animating());
+
+        // Past the hide delay and the fade that follows it.
+        for _ in 0..600 {
+            controller.tick(1.0 / 120.0);
+        }
+        assert_eq!(controller.scrollbar_signal().get_untracked().opacity, 0.0);
+        assert!(!controller.is_animating());
+    }
+
     use super::*;
 
     #[test]

@@ -28,6 +28,7 @@ pub mod drag_demo;
 pub mod effects_showcase;
 pub mod form_demo;
 pub mod glass_workshop;
+pub mod image_viewer;
 pub mod list_demo;
 pub mod menu_demo;
 pub mod overlay_demo;
@@ -187,6 +188,12 @@ pub fn glass_workshop() -> View {
     glass_workshop::scene(&state)
 }
 
+/// The image viewer's library pane over the generated sample plates.
+pub fn image_viewer() -> View {
+    let state = image_viewer::ViewerState::with_samples();
+    image_viewer::scene(&state)
+}
+
 /// Returns all available scene functions with names and recommended dimensions.
 pub fn all_scenes() -> Vec<(&'static str, fn() -> View, u32, u32)> {
     vec![
@@ -209,5 +216,6 @@ pub fn all_scenes() -> Vec<(&'static str, fn() -> View, u32, u32)> {
         ("tree_demo", tree_demo, 700, 750),
         ("component_os_shell", component_os_shell, 1100, 720),
         ("glass_workshop", glass_workshop, 1100, 720),
+        ("image_viewer", image_viewer, 1100, 760),
     ]
 }

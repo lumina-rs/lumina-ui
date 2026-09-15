@@ -3254,6 +3254,13 @@ pub struct ToolbarTheme {
     pub item_padding: f32,
     /// Corner radius for button hover highlight.
     pub item_radius: f32,
+    /// Background behind an engaged toggle item (falls back to
+    /// `ThemeColors::selection`).
+    pub active_background: Option<Color>,
+    /// Label color of an engaged toggle item (falls back to
+    /// `ThemeColors::text`, which suits the low-alpha default fill; a theme
+    /// filling with a solid accent wants its own contrasting color here).
+    pub active_text: Option<Color>,
 }
 
 impl Default for ToolbarTheme {
@@ -3272,6 +3279,8 @@ impl Default for ToolbarTheme {
             text: TextTier::Callout,
             item_padding: 8.0,
             item_radius: 4.0,
+            active_background: None,
+            active_text: None,
         }
     }
 }

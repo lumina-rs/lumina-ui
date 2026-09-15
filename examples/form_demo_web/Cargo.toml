@@ -10,7 +10,9 @@ publish = false
 [workspace]
 
 [dependencies]
-lumina-ui = { path = "../.." }
+# The demo builds its scene out of lumina-ui's example_scenes module, which
+# is not a default feature.
+lumina-ui = { path = "../..", features = ["example-scenes"] }
 # lumina-ui already depends on lumina; this direct dependency exists only to
 # switch on the WebGPU backend (feature unification). WebGL's glow backend
 # overflows slotmap's 32-bit capacity on wasm32 — use WebGPU.

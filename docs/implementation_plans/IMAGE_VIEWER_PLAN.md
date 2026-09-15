@@ -87,7 +87,7 @@ The part to know before touching it: a build **seeds** that signal and does not 
 └──────────────────────────────────────────────────────────┘
 ```
 
-`sidebar_layout` (`src/layout/composition.rs:382`) holds the album sidebar; the main pane swaps between library and detail. The info panel is a second, collapsible sidebar on the trailing edge — `sidebar_layout` nested, not a new primitive.
+A toolbar across the top, the main pane below it, and the info panel as a fixed column on the trailing edge. There is no album sidebar: the only honest thing to put in one is the folders opened this session, which is thinner than the width it would cost, and a sidebar of invented albums is exactly the failure this app exists to avoid. `sidebar_layout` is leading-edge only, so the info panel is a plain column rather than a nested one — and there is nothing left for `sidebar_layout` to hold.
 
 Files:
 
@@ -133,25 +133,34 @@ pub struct ViewerState {
 
 A virtual list of row hstacks, not a CSS grid. The grid track form is one line and builds every tile; this app must survive a real photo folder, and fifteen extra lines buy that. The decision is worth writing down at the call site, because the one-liner is otherwise the obvious choice.
 
-- Column count = `floor((measured_width + gap) / (min_tile + gap))`, clamped to at least one, from the new measured-size signal. `min_tile` comes from the theme's spacing scale and the target-size floor, not a literal.
-- Tile width = `(measured_width - gap * (cols - 1)) / cols`; tile height = tile width (square crop, `ImageFit::Cover`). Row extent is `RowExtent::Fixed(tile_height + gap)`.
-- Each tile is `image_bytes(photo.bytes.clone())` with `corner_radius` from `theme.radii()`, the theme's selected-state ring on the selection, and hover feedback through `interaction_feedback()`.
-- Undecoded tiles show the tile-shaped `skeleton_block`, not an empty rectangle.
+- Column count = `floor((content_width + gap) / (min_tile + gap))`, clamped to at least one. `min_tile` comes from the theme's spacing scale, floored at the target size because a tile is a click target.
+- Tile width = `(content_width - gap * (cols - 1)) / cols`; tile height = tile width (square crop, `ImageFit::Cover`). Row extent is `RowExtent::Fixed(tile_height + caption + gap)`, where `caption` is the caption tier's line height plus a step of space.
+- **Each cell is a plate with the photograph's name under it.** The name is not decoration: the library sorts by it, and a grid of untitled square crops gives the reader no way to see what that control did — it is also how someone finds the photograph they came for without opening three of them. The caption truncates rather than wrapping, because every cell in the grid has to be the same height. The key and the `transition_id` sit on the plate, not on the cell: the plate is what flies into the detail pane, and the detail pane has no caption for a name to land on.
+- **The pane registers its own key with the measured-size registry** and seeds from the window. Reading the list's viewport signal instead looks equivalent and is not: the list seeds that signal inside its own build, which runs after the column count has already been decided, so the first build lays out one column of one-pixel tiles and only a second frame corrects it. A single-pass headless render never gets that second frame.
+- Each tile is `image_bytes(photo.bytes.clone())` with `corner_radius` from `theme.radii()` and the theme's accent ring on the selection. Hover lifts the tile with a small `subtree_scale`: the theme's `interaction_feedback` tints a surface, and a photograph covers the surface it would tint.
+- Undecoded tiles show a placeholder tone, not a pulsing `skeleton_block`. The wait is a frame or two of a worker thread, and a pulse that starts and stops that fast reads as a flicker.
 
 **Why square crops and not aspect-fit tiles:** a uniform grid is what a photo library is for — scanning many images at a glance, where a ragged edge costs more than it gains. Masonry is the Pinterest idiom and belongs to a different task; it is a follow-up below, not a variant here.
 
-Empty library → `empty_state` with "Open a folder" as its action.
+There is no empty state: the samples are compiled in, so the library is never empty, and a branch that cannot be reached is a stub rather than a feature. `content_patterns_demo` already demonstrates `empty_state`. It becomes real the day the viewer can remove photographs or filter to one folder.
 
 ### Detail pane
 
 One photo, `ImageFit::Contain`, filling the main pane over the theme's deepest surface.
 
-Pan and zoom drive `Signal<PanZoom>` and are applied by `after_tick` through `set_node_transform_by_key` on the photo's key. **No rebuild runs during a gesture.** The alternative — `Style::left/top` + `subtree_scale` read in the build, as `glass_workshop`'s canvas does — rebuilds the subtree every pointer move, and `View::raster_image` re-hashes its bytes on every rebuild (0.15 ms for a 1.2 MB JPEG, more for a large one). That is affordable for a workshop canvas at rest and not for continuous panning of an 8 MB photograph. This is also the case `NODE_TRANSFORM_PLAN` was written for, so the example earns a second keep: it shows the primitive in the app it was designed for.
+**Pan and zoom are driven by two different mechanisms, deliberately.**
 
-- Pinch (`on_magnify`) and Ctrl+wheel (`on_scroll`) zoom about the pointer.
-- Drag (`on_pan`) pans, clamped so the photo cannot be thrown off-screen: at fit scale it is pinned centred; above it, the pan range is the overflow.
-- Double-click toggles Fit ↔ 100%, the two zoom levels anyone actually wants.
-- `‹` / `›` and Left/Right move through the library in its current sort order; the transform resets to Fit on every change.
+*Zoom rebuilds.* It changes the size of the box the photograph is laid out in, and the box is what the engine sizes the decode to, so a zoomed photograph is resampled while the file has pixels left to give. A zoom that scaled the drawn quad instead would go soft the moment it passed the size it was decoded at.
+
+*Pan does not.* It writes a signal no build reads, and an `after_tick` hook pushes it into a `NodeTransform` on the photograph's key. Dragging is the gesture that runs continuously for seconds, and rebuilding for it would re-hash the file's bytes on every pointer move (0.15 ms for a 1.2 MB JPEG, more for a large one). lumina-builder's canvas takes the other road — `.left(pan_x).top(pan_y).subtree_scale(zoom)` read from tracked signals — and pays a full tree rebuild per move; this is the case `NODE_TRANSFORM_PLAN` was written for.
+
+The hook compares against what the tree holds rather than remembering what it last wrote: `set_node_transform_by_key` invalidates the key's cached scene fragment, so re-writing an unchanged transform every frame would quietly cost the subtree its cache, and reading back also survives the rebuild that drops it.
+
+- Pinch (`on_magnify`) and Ctrl+wheel (`on_scroll`) zoom about the pointer; plain wheel pans.
+- Drag pans, through `on_pointer_down`/`move`/`up` with capture. Not `on_pan`: `PanAxis` is `Horizontal` or `Vertical` and the recognizer *rejects* a gesture whose cross-axis motion crosses the threshold first, so it cannot express a free 2-D drag — and a recognizer threshold would make the photograph lag the cursor at the start of every drag. (`PanAxis::Free` would be a small, general addition to the engine: the arming test becomes distance from the press point, with no cross axis to lose the race to. Nothing here needs it.)
+- The pan is clamped to the overflow, halved because it is measured from centred. An axis the photograph does not overflow has a limit of zero, which pins it — the same rule at fit as at four times it, with no special case. A design canvas wants the opposite: lumina-builder lets the artboard edge reach the viewport centre, because there has to be somewhere to put a widget.
+- Fit enlarges a photograph smaller than the pane rather than stranding it as a stamp in a dark field — this is a library's full-bleed detail view, not a document window. So 100% is a zoom *out* for a small photograph and a zoom *in* for a large one; both are the same request, and the zoom floor is whichever of the two shows more.
+- Double-click toggles Fit ↔ 100%. `‹` / `›` and Left/Right move through the library; zoom and pan reset on every change.
 
 ### Motion
 
@@ -159,7 +168,34 @@ Opening a photo runs the swap inside `transition_group(shared_transition(), ..)`
 
 ### Chrome
 
-- **Toolbar** (`Role::Toolbar`): Open…, Folder…, a sort `select`, a grid-density toggle, and an info toggle. The two open actions are gated on `file-dialogs` and `#[cfg(not(target_arch = "wasm32"))]`, exactly as the workshop gates its Image… button; on web the toolbar carries the samples and the drop target instead.
+- **Toolbar** (`Role::Toolbar`): one bar per state, not one bar for the app. A library count and a sort order describe nothing the reader of a single photograph can act on, and a sort control left standing over an open photograph is the loudest thing on screen in service of a pane that is not there — while the one fact that matters, which photograph this is, appears nowhere.
+
+  | | leading | centre | trailing |
+  |---|---|---|---|
+  | **library** | Open…, Folder…, sort `select` | — | count, Info |
+  | **detail** | back, photograph's name | — | prev, next, zoom out, percentage, zoom in, Fit, Info |
+
+  The two open actions are gated on `file-dialogs` and `#[cfg(not(target_arch = "wasm32"))]`, exactly as the workshop gates its Image… button. Absent rather than disabled where they cannot work: a disabled control says "not now", and these can never become enabled on the web. The detail bar's controls *are* disabled at their limits — first and last photograph, the ends of the zoom range, a photograph already fitted — because each of those can become enabled again.
+
+  Back is `arrow_left` and the steppers are `chevron_left`/`chevron_right`: a back control and a step control must not share a glyph family. The zoom pair is bare `minus`/`plus` rather than the two magnifier icons, which are the same shape at 18px next to a readout that already says the percentage. The percentage is the photograph's share of its own pixels (`detail::zoom_percent`), not `zoom`, which is the multiplier on fitting.
+
+- **Reach.** Every capability the viewer has is reachable with the pointer alone and with the keyboard alone:
+
+  | capability | pointer | keyboard |
+  |---|---|---|
+  | open a photograph | double-click a tile | Enter / Space |
+  | leave a photograph | back button | Escape |
+  | previous / next | chevrons | Left / Right, Home / End |
+  | zoom | −, +, Fit, double-click, Ctrl+wheel, pinch | `+` `-` `0` `1` |
+  | pan | drag, wheel | arrows while zoomed |
+  | info panel | Info toggle | `i` |
+  | order the library | sort `select` | — (reachable by Tab) |
+
+- **`Escape` and `i` are app shortcuts, not pane keys.** A pane's key handler runs only while that pane holds the keyboard, and clicking a toolbar button moves the keyboard to it — a tooltip keys its trigger, and lumina focuses the keyed view it hits. Bound to a pane, the one key that leaves a photograph died the moment anyone used the chrome. The runner suppresses an app-level `Escape` the tree already consumed, so the library keeps its own meaning for it.
+- **Sort** is by name or by pixel count, both of which the viewer can answer for every photograph it holds, and both of which the grid shows — a control that orders the library by something the library does not display is a control nobody can read the result of. Not by date: a generated plate has none, and a sort that is empty for most of the library is a control that lies.
+
+  The options are "Name" and "Pixels". Not "Size": the info panel distinguishes a photograph's pixel count from its size on disk, and this orders by the first. The select is preceded by the word **Sort**, because a trigger shows the current *value* — on its own it is a box in a toolbar reading "Name", which says nothing about what changing it would do. The icon set has no sort glyph (`sort_asc`/`sort_desc` are column-header direction arrows, and a chevron beside the trigger's own chevron reads as two controls), so the axis is named in words.
+- `IMAGE_EXTENSIONS` lives in `lumina_ui::widgets` beside `image_bytes`, which is what decodes those bytes. It answers "what can this open?" for every application that opens image files, which is not something an example scene should own.
 - **Drop**: `on_file_drop` accepts any path whose extension is in `IMAGE_EXTENSIONS`, appends it, and selects it. Hovered sets a drop-target affordance on the library pane; Cancelled clears it.
 - **Info panel**: name, dimensions, byte size, and path, as a definition list on the typography ramp's secondary tier. Dimensions come from the probe, which is why it is a primitive and not a nicety.
 
@@ -175,15 +211,15 @@ No bundled photographs: licensing, repository weight, and the rule against perso
 
 ### Keyboard
 
-| Key | Library | Detail |
-|---|---|---|
-| Arrows | move selection by 1 / by column count | pan when zoomed, else prev/next |
-| Enter / Space | open | — |
-| Escape | clear selection | back to library |
-| `+` `-` `0` | — | zoom in / out / fit |
-| `1` | — | 100% |
-| Home / End | first / last | first / last |
-| `i` | toggle info | toggle info |
+| Key | Library | Detail | Bound on |
+|---|---|---|---|
+| Arrows | move selection by 1 / by column count | pan when zoomed, else prev/next | pane |
+| Enter / Space | open | — | pane |
+| Escape | clear selection | back to library | pane, then the app |
+| `+` `-` `0` | — | zoom in / out / fit | pane |
+| `1` | — | 100% | pane |
+| Home / End | first / last | first / last | pane |
+| `i` | toggle info | toggle info | app |
 
 Arrow movement in the library is index arithmetic against the live column count, and it scrolls the selection into view through `VirtualListState::scroll_to_index`.
 
@@ -197,11 +233,9 @@ Everything but the file dialogs works on wasm32. The samples are compiled in, de
 
 Each stage compiles, runs, and is worth looking at.
 
-1. **Samples + state + library pane.** The grid, its column maths, selection, keyboard, a11y. Runs with the built-in plates only.
-2. **Detail pane.** The swap, the node-transform pan/zoom, prev/next, the zoom keys.
-3. **Chrome.** Toolbar, dialogs, drop, info panel, sort, empty state.
-4. **Motion.** The shared transition between tile and detail.
-5. **Tests and docs.** Goldens, the smoke test, `visual_preview` registration, `GAP_ANALYSIS.md` updated, a `LAYOUT_PATTERNS.md` note if the grid maths turns out to be reusable.
+1. **Chrome.** Toolbar, dialogs, drop, info panel, sort, empty state.
+2. **Motion.** The shared transition between tile and detail.
+3. **Goldens and docs.** The library at two widths and the detail pane at two zooms, `GAP_ANALYSIS.md` updated, and a `LAYOUT_PATTERNS.md` note if the grid arithmetic turns out to be reusable.
 
 ---
 
@@ -225,6 +259,8 @@ Each stage compiles, runs, and is worth looking at.
 - One dark-theme pass over the library, since the tiles sit on a surface tier that changes.
 
 **Smoke** — `image_viewer` joins `tests/example_smoke_tests.rs`.
+
+**Goldens of this app need two passes.** A pane learns its width from the layout after the build that wanted it, so a single-pass render captures the seed — the whole window — and lays the grid out at a column count that ignores the info panel beside it. Build, lay out, `apply_measured_sizes`, then build and render again: that is the app's second frame, and it is the one worth comparing.
 
 **By hand, through the MCP server** — launch, `list_elements` to confirm the tree, one screenshot of the library, one of a zoomed photo. The pan/zoom path cannot be golden-tested end to end because it runs in `after_tick` against a live tree.
 

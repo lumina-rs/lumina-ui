@@ -411,7 +411,7 @@ pub use error_boundary::{
     install_panic_capture,
 };
 pub use icon::{EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, icon, icon_button};
-pub use image::{Image, image, image_bytes};
+pub use image::{IMAGE_EXTENSIONS, Image, image, image_bytes};
 pub use list::{ListItem, ListState, ListView, SelectionState, list_view};
 #[cfg(feature = "overlays")]
 pub use menu::{ContextMenu, MenuBar, MenuBarDirection, menu_bar, menu_bar_item};

@@ -110,6 +110,9 @@ pub struct RowLayout {
     fixed: Option<f32>,
     /// `len + 1` prefix sums when extents vary; empty when fixed.
     tops: Vec<f64>,
+    /// Empty content above the first row and below the last. See
+    /// [`with_inset`](Self::with_inset).
+    inset: f32,
 }
 
 impl RowLayout {
@@ -119,6 +122,7 @@ impl RowLayout {
             len,
             fixed: Some(height.max(0.0)),
             tops: Vec::new(),
+            inset: 0.0,
         }
     }
 
@@ -133,7 +137,20 @@ impl RowLayout {
             len: tops.len() - 1,
             fixed: None,
             tops,
+            inset: 0.0,
         }
+    }
+
+    /// The same rows with `inset` pixels of empty content above the first and
+    /// below the last.
+    ///
+    /// The inset is content, not viewport: it scrolls with the rows, and
+    /// [`total`](Self::total), [`top`](Self::top) and [`row_at`](Self::row_at)
+    /// all speak the one padded coordinate space, so a caller that knows
+    /// nothing about the inset stays correct.
+    pub fn with_inset(mut self, inset: f32) -> Self {
+        self.inset = inset.max(0.0);
+        self
     }
 
     /// Number of rows.
@@ -146,18 +163,19 @@ impl RowLayout {
         self.len == 0
     }
 
-    /// Height of all rows together.
+    /// Height of all rows together, plus the inset above and below them.
     pub fn total(&self) -> f32 {
-        self.top(self.len)
+        self.top(self.len) + self.inset
     }
 
     /// Top edge of row `index`; `index == len` is the bottom of the last row.
     pub fn top(&self, index: usize) -> f32 {
         let index = index.min(self.len);
-        match self.fixed {
+        let top = match self.fixed {
             Some(h) => (index as f64 * f64::from(h)) as f32,
             None => self.tops[index] as f32,
-        }
+        };
+        top + self.inset
     }
 
     /// Height of row `index`.
@@ -175,7 +193,7 @@ impl RowLayout {
         if self.len == 0 {
             return 0;
         }
-        let y = f64::from(y.max(0.0));
+        let y = f64::from((y - self.inset).max(0.0));
         let row = match self.fixed {
             Some(h) if h > 0.0 => (y / f64::from(h)) as usize,
             Some(_) => 0,
@@ -288,8 +306,15 @@ impl VirtualListState {
         let signal = self.scroll.scroll_signal();
         let mut state = signal.get_untracked();
         let viewport = state.viewport_height();
-        let top = layout.top(index);
-        let bottom = top + layout.height(index);
+        // An edge row reveals the inset beside it: stopping flush against
+        // the viewport would drop the gutter every other edge of the content
+        // still has.
+        let top = if index == 0 { 0.0 } else { layout.top(index) };
+        let bottom = if index + 1 == layout.len() {
+            layout.total()
+        } else {
+            layout.top(index) + layout.height(index)
+        };
         let target = if top < state.offset() {
             Some(top)
         } else if bottom > state.offset() + viewport {
@@ -321,6 +346,7 @@ pub struct VirtualList<T, F> {
     show_scrollbar: bool,
     scrollbar_config: Option<ScrollbarConfig>,
     overscroll: Option<ScrollOverscroll>,
+    content_padding: f32,
 }
 
 /// Creates a virtualized list of `items`, one row per item built by `row`.
@@ -350,6 +376,7 @@ where
         show_scrollbar: true,
         scrollbar_config: None,
         overscroll: None,
+        content_padding: 0.0,
     }
 }
 
@@ -384,6 +411,20 @@ where
     /// layout; a fixed height sizes it to a set number of rows.
     pub fn viewport_height(mut self, height: f32) -> Self {
         self.viewport_height = Some(height.max(1.0));
+        self
+    }
+
+    /// Insets the rows from the viewport's edges by `padding` on all four
+    /// sides. Default 0.
+    ///
+    /// The inset belongs to the content, which is what padding the list's
+    /// parent cannot give: the viewport clips on its own edge, so a parent's
+    /// padding leaves the clip lying exactly along the rows and cuts whatever
+    /// a row draws outside its box — a selection ring, a focus outline, a
+    /// hover lift. Inset content keeps that room inside the clip, and the top
+    /// and bottom insets scroll away with the rows they belong to.
+    pub fn content_padding(mut self, padding: f32) -> Self {
+        self.content_padding = padding.max(0.0);
         self
     }
 
@@ -443,10 +484,17 @@ where
         // Positions are resolved once per build of the list's parent — O(1)
         // for a fixed extent, one pass over the items otherwise — and handed
         // to the state for `scroll_to_index`.
-        let layout = Rc::new(match &self.extent {
-            RowExtent::Fixed(h) => RowLayout::fixed(self.items.len(), *h),
-            RowExtent::PerItem(f) => RowLayout::variable(self.items.iter().map(|item| f(item))),
-        });
+        // The vertical inset rides in the layout, so the lead and trail
+        // spacers hold it and every position the list and its callers trade
+        // in — window, bounds, reveal — is already in content space.
+        let padding = self.content_padding;
+        let layout = Rc::new(
+            match &self.extent {
+                RowExtent::Fixed(h) => RowLayout::fixed(self.items.len(), *h),
+                RowExtent::PerItem(f) => RowLayout::variable(self.items.iter().map(|item| f(item))),
+            }
+            .with_inset(padding),
+        );
         *self.state.layout.borrow_mut() = Some(Rc::clone(&layout));
 
         let state = self.state;
@@ -500,7 +548,12 @@ where
 
             let rows = View::new()
                 .key(format!("{key}-rows"))
-                .style(Style::new().column().width_percent(100.0))
+                .style(
+                    Style::new()
+                        .column()
+                        .width_percent(100.0)
+                        .padding_vh(0.0, padding),
+                )
                 .children(children);
 
             let theme = ThemeContext::current_theme();
@@ -579,6 +632,30 @@ mod tests {
         assert_eq!(layout.row_at(39.9), 1);
         assert_eq!(layout.row_at(40.0), 2);
         assert_eq!(layout.row_at(999.0), 2);
+    }
+
+    #[test]
+    fn an_inset_layout_is_one_padded_coordinate_space() {
+        let layout = RowLayout::fixed(10, 20.0).with_inset(8.0);
+        assert_eq!(layout.top(0), 8.0, "the first row starts below the inset");
+        assert_eq!(layout.top(3), 68.0);
+        assert_eq!(layout.top(10), 208.0, "the bottom of the last row");
+        assert_eq!(layout.total(), 216.0, "both insets are content");
+        assert_eq!(layout.height(3), 20.0, "rows are unchanged");
+        assert_eq!(layout.row_at(0.0), 0, "the top inset belongs to row 0");
+        assert_eq!(layout.row_at(27.9), 0);
+        assert_eq!(layout.row_at(28.0), 1);
+        assert_eq!(layout.row_at(1_000.0), 9, "the bottom inset to the last");
+    }
+
+    #[test]
+    fn an_inset_variable_layout_shifts_the_same_way() {
+        let layout = RowLayout::variable([10.0, 30.0, 20.0]).with_inset(5.0);
+        assert_eq!(layout.top(0), 5.0);
+        assert_eq!(layout.top(2), 45.0);
+        assert_eq!(layout.total(), 70.0);
+        assert_eq!(layout.row_at(14.9), 0);
+        assert_eq!(layout.row_at(15.0), 1);
     }
 
     #[test]
@@ -754,6 +831,52 @@ mod tests {
             !VirtualListState::new().scroll_to_index(0, false),
             "unbuilt list has no layout"
         );
+    }
+
+    /// The padding is content: the spacers hold it, the scroll bounds count
+    /// it, and the rows sit inside it on every side.
+    #[test]
+    fn content_padding_insets_the_rows_inside_the_viewport() {
+        let state = VirtualListState::new();
+        let view = virtual_list(&state, items(1000), |_, item| {
+            View::new().text(item.data.clone())
+        })
+        .key("vl")
+        .extent(RowExtent::Fixed(10.0))
+        .viewport_height(300.0)
+        .content_padding(12.0)
+        .build();
+        let mut tree = ViewTree::new(view).expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+
+        let (_, lead) = tree.view_by_key("vl-lead").expect("lead spacer");
+        assert_eq!(lead.height, 12.0, "the top padding is the lead spacer");
+        let (_, rows) = tree.view_by_key("vl-rows").expect("rows");
+        assert_eq!(rows.height, 10_024.0, "the extent plus both paddings");
+        let (_, row) = tree.view_by_key("vl-row-0").expect("first row");
+        assert_eq!(row.width, 376.0, "rows are inset horizontally too");
+        assert_eq!(row.x, 12.0);
+        assert_eq!(row.y, 12.0);
+
+        assert_eq!(state.scroll_signal().get().content_height(), 10_024.0);
+    }
+
+    /// Revealing an edge row brings its padding with it, rather than parking
+    /// the row flush against an edge every other side of the content pads.
+    #[test]
+    fn scroll_to_index_reveals_the_edge_padding() {
+        let state = VirtualListState::new();
+        let _ = virtual_list(&state, items(100), |_, _| View::new())
+            .extent(RowExtent::Fixed(10.0))
+            .viewport_height(100.0)
+            .content_padding(12.0)
+            .build();
+
+        assert!(state.scroll_to_index(99, false));
+        assert_eq!(state.offset(), 924.0, "1024 of content, 100 of viewport");
+
+        assert!(state.scroll_to_index(0, false));
+        assert_eq!(state.offset(), 0.0);
     }
 
     #[test]
