@@ -3547,6 +3547,240 @@ pub fn vista_graphite_buttons() -> View {
 }
 
 // =============================================================================
+// Breeze Theme Scenes
+// =============================================================================
+
+/// Breeze command buttons across rest / hovered / pressed / focused. The
+/// load-bearing column is the hover one: Breeze's pointer state is a
+/// *different solid color* — the scheme's "alternate background" row — not a
+/// brightened face, so the light blue has to read as a different fill.
+pub fn breeze_buttons() -> View {
+    use lumina_ui::theme::{BreezeTheme, breeze_palette};
+    let breeze = BreezeTheme::new();
+    ThemeContext::set_current(ThemeContext::new(breeze.clone(), BreezeTheme::dark()));
+
+    let row = |variant: ButtonVariant| {
+        hstack([
+            button("Save").variant(variant).theme(&breeze).build(),
+            button("Save")
+                .variant(variant)
+                .hovered(true)
+                .theme(&breeze)
+                .build(),
+            button("Save")
+                .variant(variant)
+                .pressed(true)
+                .theme(&breeze)
+                .build(),
+            button("Save")
+                .variant(variant)
+                .focused(true)
+                .theme(&breeze)
+                .build(),
+        ])
+        .gap(Space::Px(14.0))
+        .build()
+    };
+
+    center_in_frame(
+        vstack([
+            row(ButtonVariant::Primary),
+            row(ButtonVariant::Secondary),
+            hstack([
+                button("Off")
+                    .variant(ButtonVariant::Primary)
+                    .disabled(true)
+                    .theme(&breeze)
+                    .build(),
+                button("Ghost").variant(ButtonVariant::Ghost).theme(&breeze).build(),
+                button("Delete").variant(ButtonVariant::Danger).theme(&breeze).build(),
+                button("Delete")
+                    .variant(ButtonVariant::Danger)
+                    .hovered(true)
+                    .theme(&breeze)
+                    .build(),
+            ])
+            .gap(Space::Px(14.0))
+            .build(),
+        ])
+        .gap(Space::Lg)
+        .build(),
+    )
+    .with_style(|s| {
+        s.width_percent(100.0)
+            .height_percent(100.0)
+            .background(breeze_palette::LIGHT_BACKGROUND)
+    })
+}
+
+/// The widget sweep: every control Breeze keeps flat — no gloss slot is set
+/// anywhere — and the signature contrast with its neighbors, that every
+/// pointer state is a solid fill: the light-blue hover, the solid-accent
+/// selection, and the pill progress bar in its gray trough, none of them a
+/// gradient or a shadow.
+pub fn breeze_widgets() -> View {
+    use lumina_ui::theme::{BreezeTheme, breeze_palette};
+    use lumina_ui::widgets::{progress_bar, radio_group, slider, toggle};
+    let breeze = BreezeTheme::new();
+    ThemeContext::set_current(ThemeContext::new(breeze.clone(), BreezeTheme::dark()));
+
+    let text_state = TextFieldState::new("Documents");
+    let slider_val = Signal::new(60.0f32);
+    let on = Signal::new(true);
+    let choice = Signal::new(1usize);
+
+    center_in_frame(
+        vstack([
+            hstack([
+                button("OK").theme(&breeze).build(),
+                button("Cancel")
+                    .variant(ButtonVariant::Secondary)
+                    .theme(&breeze)
+                    .build(),
+            ])
+            .gap(Space::Md)
+            .build(),
+            tabs_static(&["General", "Sharing", "Security"], 0)
+                .theme(&breeze)
+                .build(),
+            text_input(&text_state)
+                .theme(&breeze)
+                .placeholder("Search")
+                .build(),
+            hstack([
+                checkbox(true, "Read-only").theme(&breeze).build(),
+                checkbox(false, "Hidden").theme(&breeze).build(),
+                toggle(&on, "Sync").theme(&breeze).build(),
+            ])
+            .gap(Space::Px(14.0))
+            .build(),
+            radio_group(&["Small", "Medium", "Large"], &choice)
+                .horizontal()
+                .theme(&breeze)
+                .build(),
+            slider(&slider_val).theme(&breeze).build(),
+            progress_bar(0.65).theme(&breeze).build(),
+        ])
+        .gap(Space::Px(12.0))
+        .build(),
+    )
+    .with_style(|s| {
+        s.width_percent(100.0)
+            .height_percent(100.0)
+            .background(breeze_palette::LIGHT_BACKGROUND)
+    })
+}
+
+/// The same widget sweep in Breeze Dark. Dark is a first-class mode of this
+/// theme, not an accent re-tint, so it gets its own golden: the dark scheme's
+/// palette rows — window #202326, view #141618, hover #1E5774 — pinned
+/// against the light sweep above.
+pub fn breeze_dark_widgets() -> View {
+    use lumina_ui::theme::{BreezeTheme, breeze_palette};
+    use lumina_ui::widgets::{progress_bar, radio_group, slider, toggle};
+    let dark = BreezeTheme::dark();
+    ThemeContext::set_current(ThemeContext::new(BreezeTheme::new(), dark.clone()));
+
+    let text_state = TextFieldState::new("Documents");
+    let slider_val = Signal::new(60.0f32);
+    let on = Signal::new(true);
+    let choice = Signal::new(1usize);
+
+    center_in_frame(
+        vstack([
+            hstack([
+                button("OK").theme(&dark).build(),
+                button("Cancel")
+                    .variant(ButtonVariant::Secondary)
+                    .theme(&dark)
+                    .build(),
+            ])
+            .gap(Space::Md)
+            .build(),
+            tabs_static(&["General", "Sharing", "Security"], 0)
+                .theme(&dark)
+                .build(),
+            text_input(&text_state)
+                .theme(&dark)
+                .placeholder("Search")
+                .build(),
+            hstack([
+                checkbox(true, "Read-only").theme(&dark).build(),
+                checkbox(false, "Hidden").theme(&dark).build(),
+                toggle(&on, "Sync").theme(&dark).build(),
+            ])
+            .gap(Space::Px(14.0))
+            .build(),
+            radio_group(&["Small", "Medium", "Large"], &choice)
+                .horizontal()
+                .theme(&dark)
+                .build(),
+            slider(&slider_val).theme(&dark).build(),
+            progress_bar(0.65).theme(&dark).build(),
+        ])
+        .gap(Space::Px(12.0))
+        .build(),
+    )
+    .with_style(|s| {
+        s.width_percent(100.0)
+            .height_percent(100.0)
+            .background(breeze_palette::DARK_BACKGROUND)
+    })
+}
+
+/// Breeze's list selection: full-bleed solid accent, no rim, no gloss — the
+/// one place a row stops being a flat color, and the one place it does not
+/// look like its Vista neighbor's pale-blue-in-a-rim row.
+pub fn breeze_list_selection() -> View {
+    use lumina_ui::theme::{BreezeTheme, breeze_palette};
+    let breeze = BreezeTheme::new();
+    ThemeContext::set_current(ThemeContext::new(breeze.clone(), BreezeTheme::dark()));
+
+    center_in_frame(
+        vstack([
+            breeze_row("Program Files", false, &breeze),
+            breeze_row("Users", true, &breeze),
+            breeze_row("Windows", false, &breeze),
+        ])
+        .gap(Space::Xs)
+        .build(),
+    )
+    .with_style(|s| {
+        s.width_percent(100.0)
+            .height_percent(100.0)
+            .background(breeze_palette::LIGHT_SURFACE)
+    })
+}
+
+/// One Breeze list row, selected or not: full-bleed solid paint, no inset
+/// pill, no rim.
+fn breeze_row(name: &str, selected: bool, theme: &lumina_ui::theme::BreezeTheme) -> View {
+    let list = theme.list();
+    let background = if selected {
+        list.selected_background.unwrap_or(theme.colors().primary)
+    } else {
+        theme.colors().surface
+    };
+    let foreground = if selected {
+        list.selected_text.unwrap_or(theme.colors().background)
+    } else {
+        theme.colors().text
+    };
+    View::new()
+        .style(
+            Style::new()
+                .width(240.0)
+                .height(24.0)
+                .padding_left(8.0)
+                .align(lumina::AlignItems::Center)
+                .background(background),
+        )
+        .text(name)
+        .font_size(12.0)
+        .text_color(foreground)
+}
+
+// =============================================================================
 // Glass Workshop Scenes
 // =============================================================================
 

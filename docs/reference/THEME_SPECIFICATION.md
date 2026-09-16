@@ -254,8 +254,16 @@ All three themes share these structural metrics. Only colors differ per theme.
 
 Color fields (`Option<Color>`, `None` = auto-derive from `ThemeColors`):
 `primary_background`, `primary_hover`, `primary_pressed`, `primary_text`,
-`secondary_background`, `secondary_text`, `ghost_hover_background`,
-`disabled_background`, `disabled_text`
+`secondary_background`, `secondary_text`, `secondary_hover`, `secondary_pressed`,
+`danger_background`, `danger_hover`, `danger_pressed`, `danger_text`,
+`ghost_hover_background`, `disabled_background`, `disabled_text`
+
+Per-variant borders (`Option<(f32, Color)>` = `(width, color)`, `None` = the
+legacy look): `primary_border` (default: no border — solid fill),
+`secondary_border` (default: accent border at `border_width`),
+`danger_border` (default: no border). This is what lets a theme express the
+"accent-rimmed face" default-button idiom — `BreezeTheme` is the reference
+consumer.
 
 **Gel surfaces** (`Option<ButtonSurface>`, `None` = flat colors):
 `primary_surface`, `secondary_surface`. A `ButtonSurface` is a complete
@@ -630,6 +638,33 @@ let theme = DefaultTheme {
   the cards and group boxes inside stayed opaque. A content panel given it has
   only the window's light background to blur, spending a backdrop pass to
   arrive at the color it started from
+
+### BreezeTheme (KDE Plasma)
+
+- Accent: `#3DAEE9` — selection, focus ring, and the hover paint; unchanged in
+  both color modes
+- Flat: solid faces, one-pixel borders, four-pixel radii. No gloss or gradient
+  slots are set anywhere — Breeze's pointer states are *different solid
+  colors* (the scheme's "alternate background" row), not lightened copies of
+  the rest face
+- Buttons: Breeze's default button is the **accent-rimmed face** — the button
+  face tinted with a light share of the accent, a darkened-accent rim, the
+  active-foreground label — not a solid fill. Regular buttons keep the plain
+  face under a neutral rim; danger keeps the plain face under the error rim.
+  This is the idiom the per-variant border fields on `ButtonTheme` exist for
+- Appearances: `new()` (Breeze Light) and `dark()` (Breeze Dark). Unlike
+  Aqua and Vista, Breeze is natively a light/dark pair — the two slots are
+  the same design language in both modes, which is the OS-replication theme
+  that pairs directly into `ThemeContext::new(light, dark)`
+- Every palette value is sourced from the scheme files KDE ships
+  (`color-schemes/BreezeLight.colors` / `BreezeDark.colors`); the values Breeze
+  keeps in its compiled style instead (borders `#bcbebf`/`#535659`, grooves,
+  scrollbars) are the style's constants
+- KDE-specific behavior: confirm button leading in dialog rows, full-width row
+  separators, clamped scrolling (no rubber band), solid accent focus rings that
+  persist after click, 13px control text (10pt)
+- No `with_accent()` — KDE rebrands its accent through the color scheme, and
+  the scheme's hover/pressed rows are what this theme pins, not derivations
 
 ### `with_accent()` Propagation
 

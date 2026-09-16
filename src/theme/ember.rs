@@ -221,6 +221,7 @@ impl EmberTheme {
                 primary_surface: None,
                 secondary_surface: None,
                 danger_surface: None,
+                ..Default::default()
             },
 
             // ─── Text Input ─────────────────────────────────────────

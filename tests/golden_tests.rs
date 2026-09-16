@@ -3196,6 +3196,87 @@ fn vista_graphite_buttons() {
         result.max_error
     );
 }
+
+// =============================================================================
+// Breeze Theme
+// =============================================================================
+
+#[test]
+fn breeze_buttons() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(560, 200))
+        .expect("Failed to create test harness");
+
+    let view = scenes::breeze_buttons();
+    let result = harness
+        .render_and_compare("breeze_buttons", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'breeze_buttons': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn breeze_widgets() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(460, 420))
+        .expect("Failed to create test harness");
+
+    let view = scenes::breeze_widgets();
+    let result = harness
+        .render_and_compare("breeze_widgets", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'breeze_widgets': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn breeze_dark_widgets() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(460, 420))
+        .expect("Failed to create test harness");
+
+    let view = scenes::breeze_dark_widgets();
+    let result = harness
+        .render_and_compare("breeze_dark_widgets", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'breeze_dark_widgets': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn breeze_list_selection() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(320, 160))
+        .expect("Failed to create test harness");
+
+    let view = scenes::breeze_list_selection();
+    let result = harness
+        .render_and_compare("breeze_list_selection", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'breeze_list_selection': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
 // =============================================================================
 // Glass Workshop Tests
 // =============================================================================
@@ -3356,6 +3437,22 @@ fn typography_solstice() {
     typography_golden(
         "typography_solstice",
         scenes::typography_in(lumina_ui::theme::SolsticeTheme::new()),
+    );
+}
+
+#[test]
+fn typography_breeze() {
+    typography_golden(
+        "typography_breeze",
+        scenes::typography_in(lumina_ui::theme::BreezeTheme::new()),
+    );
+}
+
+#[test]
+fn typography_breeze_dark() {
+    typography_golden(
+        "typography_breeze_dark",
+        scenes::typography_in(lumina_ui::theme::BreezeTheme::dark()),
     );
 }
 

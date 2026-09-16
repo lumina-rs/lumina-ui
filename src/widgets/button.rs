@@ -96,12 +96,21 @@ struct ButtonThemeColors {
     text_on_accent: Color,
     text_on_error: Color,
 
-    // Semantic
-    error: Color,
+    // Per-variant borders (None = legacy behavior)
+    primary_border: Option<(f32, Color)>,
+    secondary_border: Option<(f32, Color)>,
+    danger_border: Option<(f32, Color)>,
 
     // Secondary variant (None = derived from accent)
     secondary_bg: Option<Color>,
     secondary_text: Option<Color>,
+    secondary_hover: Option<Color>,
+    secondary_pressed: Option<Color>,
+
+    // Danger variant (defaults precomputed from the fill)
+    danger_bg: Color,
+    danger_hover: Color,
+    danger_pressed: Color,
 
     // Ghost variant
     ghost_text: Color,
@@ -181,16 +190,41 @@ impl ButtonThemeColors {
             .primary_pressed
             .unwrap_or_else(|| Color::srgb(accent.r * 0.75, accent.g * 0.75, accent.b * 0.75));
 
+        let danger_bg = button.danger_background.unwrap_or(colors.error);
+        let danger_hover = button.danger_hover.unwrap_or_else(|| {
+            if is_dark {
+                Color::srgb(
+                    (danger_bg.r * 1.1).min(1.0),
+                    (danger_bg.g * 1.1).min(1.0),
+                    (danger_bg.b * 1.1).min(1.0),
+                )
+            } else {
+                Color::srgb(danger_bg.r * 0.9, danger_bg.g * 0.9, danger_bg.b * 0.9)
+            }
+        });
+        let danger_pressed = button
+            .danger_pressed
+            .unwrap_or_else(|| Color::srgb(danger_bg.r * 0.8, danger_bg.g * 0.8, danger_bg.b * 0.8));
+
         Self {
             accent,
             accent_hover,
             accent_pressed,
             text_primary: colors.text,
             text_on_accent: button.primary_text.unwrap_or_else(|| contrast_text(accent)),
-            text_on_error: contrast_text(colors.error),
-            error: colors.error,
+            text_on_error: button
+                .danger_text
+                .unwrap_or_else(|| contrast_text(danger_bg)),
+            primary_border: button.primary_border,
+            secondary_border: button.secondary_border,
+            danger_border: button.danger_border,
             secondary_bg: button.secondary_background,
             secondary_text: button.secondary_text,
+            secondary_hover: button.secondary_hover,
+            secondary_pressed: button.secondary_pressed,
+            danger_bg,
+            danger_hover,
+            danger_pressed,
             ghost_text: button.ghost_text_color.unwrap_or(colors.text),
             ghost_hover_bg: button
                 .ghost_hover_background
@@ -799,7 +833,11 @@ impl Button {
                 } else {
                     colors.accent
                 };
-                (bg, colors.text_on_accent, Color::TRANSPARENT, 0.0)
+                let (border_color, border_width) = colors
+                    .primary_border
+                    .map(|(w, c)| (c, w))
+                    .unwrap_or((Color::TRANSPARENT, 0.0));
+                (bg, colors.text_on_accent, border_color, border_width)
             }
             ButtonVariant::Secondary => {
                 let text = colors.secondary_text.unwrap_or(colors.accent);
@@ -825,7 +863,11 @@ impl Button {
                         rest_bg
                     }
                 };
-                (bg, text, colors.accent, colors.border_width)
+                let (border_color, border_width) = colors
+                    .secondary_border
+                    .map(|(w, c)| (c, w))
+                    .unwrap_or((colors.accent, colors.border_width));
+                (bg, text, border_color, border_width)
             }
             ButtonVariant::Ghost => {
                 let bg = if self.pressed {
@@ -843,33 +885,18 @@ impl Button {
                 (bg, colors.ghost_text, colors.ghost_border_color, bw)
             }
             ButtonVariant::Danger => {
-                // Danger button uses error color, adjusted for hover/press
                 let bg = if self.pressed {
-                    // Darken the error color
-                    Color::srgb(
-                        colors.error.r * 0.8,
-                        colors.error.g * 0.8,
-                        colors.error.b * 0.8,
-                    )
+                    colors.danger_pressed
                 } else if self.hovered {
-                    // Slightly darken/lighten based on theme
-                    if colors.is_dark {
-                        Color::srgb(
-                            (colors.error.r * 1.1).min(1.0),
-                            (colors.error.g * 1.1).min(1.0),
-                            (colors.error.b * 1.1).min(1.0),
-                        )
-                    } else {
-                        Color::srgb(
-                            colors.error.r * 0.9,
-                            colors.error.g * 0.9,
-                            colors.error.b * 0.9,
-                        )
-                    }
+                    colors.danger_hover
                 } else {
-                    colors.error
+                    colors.danger_bg
                 };
-                (bg, colors.text_on_error, Color::TRANSPARENT, 0.0)
+                let (border_color, border_width) = colors
+                    .danger_border
+                    .map(|(w, c)| (c, w))
+                    .unwrap_or((Color::TRANSPARENT, 0.0));
+                (bg, colors.text_on_error, border_color, border_width)
             }
         }
     }
@@ -881,7 +908,14 @@ impl Button {
             ButtonVariant::Secondary => {
                 let rest_bg = colors.secondary_bg.unwrap_or(Color::TRANSPARENT);
                 if rest_bg.a > 0.5 {
-                    (brighten(rest_bg, -0.06), brighten(rest_bg, -0.12))
+                    (
+                        colors
+                            .secondary_hover
+                            .unwrap_or_else(|| brighten(rest_bg, -0.06)),
+                        colors
+                            .secondary_pressed
+                            .unwrap_or_else(|| brighten(rest_bg, -0.12)),
+                    )
                 } else {
                     let alpha_hovered = if colors.is_dark { 0.12 } else { 0.08 };
                     let alpha_pressed = if colors.is_dark { 0.2 } else { 0.15 };
@@ -892,27 +926,7 @@ impl Button {
                 }
             }
             ButtonVariant::Ghost => (colors.ghost_hover_bg, colors.press_overlay),
-            ButtonVariant::Danger => {
-                let hover = if colors.is_dark {
-                    Color::srgb(
-                        (colors.error.r * 1.1).min(1.0),
-                        (colors.error.g * 1.1).min(1.0),
-                        (colors.error.b * 1.1).min(1.0),
-                    )
-                } else {
-                    Color::srgb(
-                        colors.error.r * 0.9,
-                        colors.error.g * 0.9,
-                        colors.error.b * 0.9,
-                    )
-                };
-                let pressed = Color::srgb(
-                    colors.error.r * 0.8,
-                    colors.error.g * 0.8,
-                    colors.error.b * 0.8,
-                );
-                (hover, pressed)
-            }
+            ButtonVariant::Danger => (colors.danger_hover, colors.danger_pressed),
         }
     }
 }
@@ -1457,5 +1471,59 @@ mod tests {
                 .build();
             let _ = view.id();
         }
+    }
+
+    /// A theme that rims its variants (Breeze's default-button idiom) gets
+    /// its borders and faces through to the render layer; a theme that leaves
+    /// the fields unset keeps the legacy look, unchanged.
+    #[test]
+    fn per_variant_borders_flow_into_render_colors() {
+        use crate::theme::{BreezeTheme, FrostedTheme, Theme};
+
+        let breeze = BreezeTheme::new();
+        let snapshot = ButtonThemeColors::from_theme(&breeze);
+        let (pw, pc) = snapshot.primary_border.expect("breeze rims its primary");
+        let (sw, sc) = snapshot.secondary_border.expect("breeze rims its secondary");
+        let (dw, dc) = snapshot.danger_border.expect("breeze rims its danger");
+        assert_ne!(
+            snapshot.danger_bg,
+            breeze.colors().error,
+            "breeze's danger face is the plain button face, not the fill"
+        );
+
+        for variant in [
+            ButtonVariant::Primary,
+            ButtonVariant::Secondary,
+            ButtonVariant::Danger,
+        ] {
+            let widget = button("Save").variant(variant);
+            let (_, _, border, width) = widget.compute_colors(&snapshot);
+            let expected = match variant {
+                ButtonVariant::Primary => (pc, pw),
+                ButtonVariant::Secondary => (sc, sw),
+                _ => (dc, dw),
+            };
+            assert_eq!((border, width), expected, "{variant:?}");
+        }
+
+        let frosted = FrostedTheme::new();
+        let legacy = ButtonThemeColors::from_theme(&frosted);
+        assert!(legacy.primary_border.is_none());
+        assert!(legacy.secondary_border.is_none());
+        assert!(legacy.danger_border.is_none());
+        assert_eq!(
+            legacy.danger_bg,
+            frosted.colors().error,
+            "unset danger face stays the solid error fill"
+        );
+        for variant in [ButtonVariant::Primary, ButtonVariant::Danger] {
+            let widget = button("Save").variant(variant);
+            let (_, _, border, width) = widget.compute_colors(&legacy);
+            assert_eq!((border, width), (Color::TRANSPARENT, 0.0), "{variant:?}");
+        }
+        let widget = button("Save").variant(ButtonVariant::Secondary);
+        let (_, _, border, width) = widget.compute_colors(&legacy);
+        assert_eq!(width, legacy.border_width, "unset secondary keeps the accent border");
+        assert_eq!(border, legacy.accent);
     }
 }

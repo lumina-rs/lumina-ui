@@ -14,6 +14,7 @@
 //! | [`SolsticeTheme`] | Nocturnal precision with geometric clarity |
 //! | [`AquaTheme`] | Mac OS X gel controls over pinstriped gray |
 //! | [`VistaTheme`] | Windows Aero glass over two-tone glossy controls |
+//! | [`BreezeTheme`] | KDE Plasma flat controls — Breeze Light and Dark |
 //! | [`DefaultTheme`] | Clean, accessible baseline theme |
 //!
 //! # Choosing a Theme
@@ -55,6 +56,7 @@
 //! ```
 
 mod aqua;
+mod breeze;
 mod ember;
 mod frosted;
 mod glass;
@@ -64,6 +66,7 @@ mod solstice;
 mod vista;
 
 pub use aqua::{AquaTheme, palette as aqua_palette};
+pub use breeze::{BreezeTheme, palette as breeze_palette};
 pub use ember::{EmberTheme, palette as ember_palette};
 pub use frosted::{FrostedTheme, palette as frosted_palette};
 pub use glass::{GlassTheme, palette as glass_palette};
@@ -1979,10 +1982,36 @@ pub struct ButtonTheme {
     pub primary_pressed: Option<Color>,
     /// Primary variant text color.
     pub primary_text: Option<Color>,
+    /// Primary variant border: `(width, color)`. `None` = no border (solid
+    /// fill, the default idiom). For the "accent-rimmed face" idiom — the
+    /// default-button style KDE Breeze uses — see `BreezeTheme`.
+    pub primary_border: Option<(f32, Color)>,
     /// Secondary variant background color.
     pub secondary_background: Option<Color>,
     /// Secondary variant text color.
     pub secondary_text: Option<Color>,
+    /// Secondary variant hover background. `None` = the rest face darkened
+    /// 6% (default).
+    pub secondary_hover: Option<Color>,
+    /// Secondary variant pressed background. `None` = the rest face darkened
+    /// 12% (default).
+    pub secondary_pressed: Option<Color>,
+    /// Secondary variant border. `None` = accent border at `border_width`
+    /// (default).
+    pub secondary_border: Option<(f32, Color)>,
+    /// Danger variant background. `None` = solid error fill (default).
+    pub danger_background: Option<Color>,
+    /// Danger variant hover background. `None` = the rest face adjusted
+    /// 10% toward the light/dark side (default).
+    pub danger_hover: Option<Color>,
+    /// Danger variant pressed background. `None` = the rest face darkened
+    /// 20% (default).
+    pub danger_pressed: Option<Color>,
+    /// Danger variant text color. `None` = contrast text on the background
+    /// (default).
+    pub danger_text: Option<Color>,
+    /// Danger variant border. `None` = no border (default).
+    pub danger_border: Option<(f32, Color)>,
     /// Ghost variant text color (defaults to theme text color).
     pub ghost_text_color: Option<Color>,
     /// Ghost variant hover background.
@@ -2020,8 +2049,17 @@ impl Default for ButtonTheme {
             primary_hover: None,      // Auto-derived from primary
             primary_pressed: None,    // Auto-derived from primary
             primary_text: None,       // Uses theme.colors.background
+            primary_border: None,     // No border (solid fill)
             secondary_background: None,
             secondary_text: None,
+            secondary_hover: None,    // Auto-derived (face darkened 6%)
+            secondary_pressed: None,  // Auto-derived (face darkened 12%)
+            secondary_border: None,   // Accent border at border_width
+            danger_background: None,  // Solid error fill
+            danger_hover: None,       // Auto-derived from the fill
+            danger_pressed: None,     // Auto-derived from the fill
+            danger_text: None,        // Contrast text on the fill
+            danger_border: None,      // No border
             ghost_text_color: None,
             ghost_hover_background: None,
             ghost_border_color: None,
@@ -3513,6 +3551,16 @@ impl ButtonTheme {
             self.border_width,
             self.gradient_strength,
         );
+        for border in [
+            &self.primary_border,
+            &self.secondary_border,
+            &self.danger_border,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            assert_non_negative!(border.0);
+        }
         for surface in [
             &self.primary_surface,
             &self.secondary_surface,
@@ -5230,6 +5278,8 @@ mod tests {
             ("Obsidian", Box::new(ObsidianTheme::new())),
             ("Ember", Box::new(EmberTheme::new())),
             ("Solstice", Box::new(SolsticeTheme::new())),
+            ("Breeze", Box::new(BreezeTheme::new())),
+            ("Breeze-Dark", Box::new(BreezeTheme::dark())),
         ]
     }
 
@@ -5544,6 +5594,11 @@ mod tests {
         let ember = EmberTheme::new();
         assert_eq!(ember.text_style(TextTier::Body).weight, FontWeight::Medium);
         assert!((ember.text_style(TextTier::Body).line_height - 14.0 * 1.45).abs() < 1e-4);
+
+        let breeze = BreezeTheme::new();
+        assert_eq!(breeze.text_style(TextTier::Control).size, 13.0);
+        assert_eq!(breeze.text_style(TextTier::Body).size, 13.0);
+        assert_eq!(breeze.text_style(TextTier::Title).size, 21.0);
     }
 
     #[test]
@@ -5556,6 +5611,8 @@ mod tests {
             ("high-contrast", Box::new(HighContrastTheme::new())),
             ("aqua", Box::new(AquaTheme::new())),
             ("vista", Box::new(VistaTheme::new())),
+            ("breeze", Box::new(BreezeTheme::new())),
+            ("breeze-dark", Box::new(BreezeTheme::dark())),
             ("ember", Box::new(EmberTheme::new())),
             ("solstice", Box::new(SolsticeTheme::new())),
         ];

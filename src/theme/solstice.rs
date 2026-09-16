@@ -222,6 +222,7 @@ impl SolsticeTheme {
                 primary_surface: None,
                 secondary_surface: None,
                 danger_surface: None,
+                ..Default::default()
             },
 
             // ─── Text Input ─────────────────────────────────────────
