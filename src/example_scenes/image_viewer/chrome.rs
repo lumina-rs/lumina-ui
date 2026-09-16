@@ -84,14 +84,16 @@ fn detail_items(state: &ViewerState, photo: &Photo) -> Vec<ToolbarItem> {
 
     let percent = detail::zoom_percent(photo.size, pane, zoom);
 
-    // The theme's set if it installed one, so a theme that restyles widget
-    // chrome restyles these too. The zoom pair is `minus`/`plus` and not the
-    // two magnifier icons: at 18px a magnifier-with-minus and a
-    // magnifier-with-plus are the same shape, and the readout between them
-    // already says which axis this is. Their labels still say "Zoom".
-    let art = ThemeContext::current_theme()
-        .widget_icons()
-        .unwrap_or_else(WidgetIcons::builtin);
+    // The theme's set, so a theme that restyles widget chrome restyles these
+    // too; a build without `svg` has no set, and glyphs stand in. The zoom
+    // pair is `minus`/`plus` and not the two magnifier icons: at 18px a
+    // magnifier-with-minus and a magnifier-with-plus are the same shape, and
+    // the readout between them already says which axis this is. Their labels
+    // still say "Zoom".
+    let icons = ThemeContext::current_theme().widget_icons();
+    let art = |pick: fn(&WidgetIcons) -> IconSource, glyph: char| {
+        icons.map_or_else(|| IconSource::glyph(glyph), |icons| pick(&icons))
+    };
 
     let step = |factor: f32| {
         let state = state.clone();
@@ -103,14 +105,14 @@ fn detail_items(state: &ViewerState, photo: &Photo) -> Vec<ToolbarItem> {
     };
 
     vec![
-        ToolbarItem::icon(art.arrow_left, "Back to the library", {
+        ToolbarItem::icon(art(|i| i.arrow_left, '\u{2190}'), "Back to the library", {
             let state = state.clone();
             move || state.close()
         })
         .with_tooltip("Back to the library (Esc)"),
         ToolbarItem::Custom(title_label(&photo.name)),
         stepper(
-            art.chevron_left,
+            art(|i| i.chevron_left, '\u{2039}'),
             "Previous photograph",
             "Previous photograph (Left)",
             index.is_some_and(|i| i > 0),
@@ -118,7 +120,7 @@ fn detail_items(state: &ViewerState, photo: &Photo) -> Vec<ToolbarItem> {
             -1,
         ),
         stepper(
-            art.chevron_right,
+            art(|i| i.chevron_right, '\u{203A}'),
             "Next photograph",
             "Next photograph (Right)",
             index.is_some_and(|i| i < last),
@@ -127,7 +129,7 @@ fn detail_items(state: &ViewerState, photo: &Photo) -> Vec<ToolbarItem> {
         ),
         ToolbarItem::Separator,
         zoom_item(
-            art.minus,
+            art(|i| i.minus, '\u{2212}'),
             "Zoom out",
             "Zoom out (-)",
             zoom > min_zoom,
@@ -135,7 +137,7 @@ fn detail_items(state: &ViewerState, photo: &Photo) -> Vec<ToolbarItem> {
         ),
         ToolbarItem::Custom(zoom_readout(percent)),
         zoom_item(
-            art.plus,
+            art(|i| i.plus, '+'),
             "Zoom in",
             "Zoom in (+)",
             zoom < max_zoom,
