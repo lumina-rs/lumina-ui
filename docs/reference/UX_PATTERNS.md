@@ -425,9 +425,16 @@ The test that catches this is the one the guide already names: put the bar on sc
 
 ### Global commands belong to the app, not to a pane
 
-A key handler on a view runs only while that view holds the keyboard. Any chrome the user clicks can take the keyboard away from it — a tooltip keys its trigger, and lumina focuses the keyed view it hits — and lumina does not bubble key events to ancestors. So a command that is supposed to work *anywhere* must be registered with [`AppBuilder::shortcut`](APP_RUNNER.md), not bound to whichever pane happened to own it when it was written.
+A key handler on a view runs while focus is on that view or anywhere inside it: keys bubble from the focused view through its ancestors until one consumes them. So a pane's arrows and Enter keep working after the user clicks a tile in it. They stop the moment focus leaves the pane — the user clicks the toolbar, a sidebar, a field in another panel. A command that is supposed to work *anywhere* must therefore be registered with [`AppBuilder::shortcut`](APP_RUNNER.md), not bound to whichever pane happened to own it when it was written.
 
-The runner suppresses an app-level `Escape` that the tree already consumed, so a view with its own meaning for `Escape` still wins; every other key fires both. Register a key on the app **or** on a pane, not both.
+The runner suppresses an app-level `Escape` that the tree already consumed, and "the tree" includes every ancestor the key bubbled through, so a view with its own meaning for `Escape` still wins; every other key fires both. Register a key on the app **or** on a pane, not both.
+
+Because a key reaches ancestors, a handler owes them two things:
+
+- **Consume only what you acted on.** A list whose Escape clears a selection propagates Escape when nothing is selected, so the app's back still runs; a pane whose Enter opens a selection propagates Enter without one, so a focused child's Space and Enter still activate it. Space and Enter that nothing consumed activate the focused view afterwards, so an ancestor that claims them pre-empts the control the user is on.
+- **Own what you give meaning to.** A text field consumes the key that typed a character even though the character arrives separately, so typing "d" never fires a pane's `d` shortcut. A list or grid that navigates by arrows turns its scroll viewport's keyboard scrolling off (`keyboard_scroll(false)`), or a focused row's arrows scroll the viewport on their way up.
+
+The same holds for the pointer. A click, a press and a drop reach the nearest ancestor that handles them, so a label, a tooltip trigger or a hover-styled box inside a clickable row never takes the row's click; there is no need to wrap children in `pointer_events(false)` or to put the same `on_click` on a control and its row.
 
 ---
 

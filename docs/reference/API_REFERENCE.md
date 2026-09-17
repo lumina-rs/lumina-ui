@@ -149,11 +149,25 @@ Style::new()
 ## EventResult
 
 ```rust
-EventResult::Propagate        // Continue bubbling
-EventResult::Consume          // Stop propagation
-EventResult::ConsumeAndCapture // Stop + capture pointer (for drag)
-EventResult::Release          // Release pointer capture
+EventResult::Propagate        // Not handled: the event continues to the parent
+EventResult::Consume          // Handled: stop here
+EventResult::ConsumeAndCapture // Handled + every later move and release comes here alone (drag)
+EventResult::Release          // Handled + release pointer capture
 ```
+
+Events walk from the view they land on toward the root until a handler returns anything but
+`Propagate`:
+
+- **Pointer**: a press is owned by the first view on the pointer's path whose `on_pointer_down`
+  handles it, or that has a click handler or is a drag source; labels and hover-styled children
+  are transparent. The owner gets the release, the click (which then bubbles, unless the owner
+  consumed the press) and the drag. Hover covers every interactive view the pointer is inside.
+- **Scroll**: the scrollers under the pointer in turn; a gesture stays with the scroller that took
+  it. `Style::contain_scroll()` stops the walk.
+- **Keys**: the focused view, then its ancestors; an unconsumed Space or Enter then clicks the
+  focused view.
+
+Lumina's `docs/reference/EVENT_DISPATCH.md` has the full rules.
 
 ---
 
