@@ -1,6 +1,6 @@
 # Toolbar Menus and Overflow
 
-> **Status:** ACCEPTED (decisions settled 2026-09-16; not started)
+> **Status:** COMPLETE 2026-09-17. L1 and L2 landed in lumina; steps 1–6 in lumina-ui.
 > **Goal:** a toolbar holds any number of controls at any window width. An icon can open a menu,
 > a picker takes one icon's width, and what does not fit folds into a trailing ⋯ menu instead of
 > overlapping.
@@ -254,3 +254,31 @@ All settled 2026-09-16, each asked separately.
    enum, not a bool: `accesskit::HasPopup` (0.24.1) is `Menu | Listbox | Tree | Grid | Dialog`,
    and ARIA's `aria-haspopup` takes the same values. Both triggers set `Menu`, because both open a
    `Menu`. Without it a screen reader announces a menu button as a plain button.
+
+## Deltas from the shipped implementation
+
+Four things the build decided that the plan did not.
+
+- **The ⋯ appears only when something folded *into it*.** The plan said "the ⋯ button appears
+  only when something folds", and a `Label` folds to nothing — so the viewer's narrow bar grew a
+  ⋯ that opened on an empty menu. The fit counts what has a menu form (`Slot::in_menu`), which
+  also means the ⋯'s own width is not charged against a bar that is only dropping readouts.
+- **`ToolbarItem::select` carries an `on_change` beside its signal**, like `Select` itself. An
+  app's axis is usually its own type — the viewer's is a `Sort` — and a picker that could only
+  write an index would have made every app keep a second source of truth for the same choice.
+- **The ⋯ and the palette come from the crate's own icons**, not from the theme's set, falling
+  back to `MORE_HORIZONTAL_SVG` / `PALETTE_SVG` rather than to a glyph. A glyph fallback drew a
+  notdef box in a theme with no icons installed, which is how the first ⋯ golden came out.
+- **A bar's measurement key comes from a process-wide counter**, not from the build-key counter:
+  the key has to be stable for as long as the app's state lives, and build counters restart every
+  frame.
+
+## What this did not do
+
+- `ToolbarOverflow` measures one bar. Two bars share nothing, by construction — the viewer holds
+  one for each, since the same slot index means different items in each.
+- A folded `Custom` is still impossible, as decided. The detail bar's title and zoom readout are
+  `Custom`, so they never fold; the title gives way by truncating, which is its own mechanism.
+- Nothing measures a bar in the golden harness by itself: a golden of a folded bar renders a
+  settled tree (build, feed the sizes back, rebuild, resolve images), which is what
+  `tests/toolbar_overflow.rs` and `tests/image_viewer_bar.rs` do.
