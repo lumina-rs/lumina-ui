@@ -141,6 +141,10 @@ impl Draggable {
     }
 
     /// Callback fired when the drag starts (after crossing the threshold).
+    ///
+    /// Return `EventResult::Consume` to let the drag start, or
+    /// `EventResult::Propagate` to decline it: nothing is dragged and the
+    /// press carries on as an ordinary press, so it still clicks on release.
     pub fn on_start(mut self, f: impl Fn(&DragData) -> EventResult + 'static) -> Self {
         self.on_start = Some(Box::new(f));
         self
