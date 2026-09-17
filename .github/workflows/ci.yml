@@ -111,12 +111,8 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-hack
-      # Each feature on its own, plus --no-default-features. `embedded` is
-      # excluded because it pulls lumina's Linux DRM stack, which is unported
-      # (same exclusion lumina's own matrix makes); its dependency-graph
-      # promise is guarded below without compiling it. --all-features is
-      # excluded for the same transitive reason.
-      - run: cargo hack check --each-feature --no-dev-deps --exclude-features embedded --exclude-all-features
+      # Each feature on its own, plus --no-default-features and --all-features.
+      - run: cargo hack check --each-feature --no-dev-deps
       # Lean canaries build warning-free: dead-code warnings in a lean config
       # are the early signal that something drifted behind the wrong gate.
       - run: cargo check --no-default-features
@@ -127,9 +123,11 @@ jobs:
         env: { RUSTFLAGS: "-D warnings" }
       - run: cargo check --features testing
         env: { RUSTFLAGS: "-D warnings" }
-      # The embedded profile's whole point: no desktop dependencies. cargo
-      # tree resolves without compiling, so this holds even while the DRM
-      # stack itself is unported.
+      - run: cargo check --no-default-features --features embedded
+        env: { RUSTFLAGS: "-D warnings" }
+      # The embedded profile's whole point: no desktop dependencies. A build
+      # cannot see a dependency that compiles but should not be there; the
+      # resolved graph can.
       - name: Embedded profile excludes desktop deps
         run: |
           for dep in arboard rfd tray-icon muda accesskit resvg notify wgpu-profiler; do
