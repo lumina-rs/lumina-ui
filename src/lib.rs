@@ -201,6 +201,8 @@ pub use widgets::{Toast, ToastVariant, toast};
 pub use widgets::{Toggle, toggle, toggle_knob_key};
 #[cfg(feature = "overlays")]
 pub use widgets::{Toolbar, ToolbarItem, toolbar};
+#[cfg(feature = "overlays")]
+pub use widgets::{ToolbarOverflow, ToolbarPriority};
 pub use widgets::{TreeNode, TreeView, tree_view};
 
 // Overlay system (tooltips, dropdowns, modals)

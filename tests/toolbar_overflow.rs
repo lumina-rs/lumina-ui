@@ -1,0 +1,237 @@
+//! A toolbar that runs out of room gives way instead of drawing over itself.
+//!
+//! Widths only exist after layout, and only with a text measurer — a bar's
+//! labels are text — so these run on the widget harness and settle the way the
+//! app does: build, feed the measured sizes back, rebuild. What they assert is
+//! what a user can reach, which is what the accessibility tree holds: a folded
+//! item is inside a box that hides it from assistive technology and from the
+//! pointer alike.
+
+#![cfg(all(feature = "testing", feature = "example-scenes"))]
+
+mod golden;
+
+use golden::WidgetTestHarness;
+use lumina::layout::ViewTree;
+use lumina::{Style, View};
+use lumina_ui::{ToolbarItem, ToolbarOverflow, ToolbarPriority, toolbar};
+
+const H: u32 = 80;
+/// Wide enough for the widest case below, so one GPU context serves them all.
+const MAX_W: u32 = 1300;
+
+/// A bar with a readout that should go first, three buttons, and a separator.
+fn items() -> Vec<ToolbarItem> {
+    vec![
+        ToolbarItem::text("Open…", || {}),
+        ToolbarItem::Separator,
+        ToolbarItem::text("Rotate", || {}).priority(ToolbarPriority::Normal),
+        ToolbarItem::label("13 photographs").priority(ToolbarPriority::Low),
+        ToolbarItem::text("Info", || {}).priority(ToolbarPriority::High),
+    ]
+}
+
+/// Lays the bar out at `width`, feeds the measured sizes back and rebuilds —
+/// the app's second frame, the first one the fit is right in.
+fn settle(
+    harness: &mut WidgetTestHarness,
+    overflow: &ToolbarOverflow,
+    width: f32,
+    items: fn() -> Vec<ToolbarItem>,
+) -> ViewTree {
+    let bar = |items: Vec<ToolbarItem>| {
+        View::new()
+            .style(Style::new().width(width).column())
+            .child(toolbar(items).overflow(overflow).build())
+    };
+    let mut tree = harness.view_to_tree(bar(items())).expect("tree");
+    lumina_ui::apply_measured_sizes(&tree);
+    tree.set_root(bar(items())).expect("set_root");
+    harness.layout(&mut tree).expect("layout");
+    // The rebuild replaced every view, so the post-layout pass that turns an
+    // icon's SVG into a texture has to run again — as it does every frame in
+    // the runner. Without it the ⋯ draws as an unresolved box.
+    harness.context_mut().resolve_images(&mut tree, 1.0);
+    lumina_ui::apply_measured_sizes(&tree);
+    tree
+}
+
+/// The text a user can reach: everything not inside a subtree hidden from
+/// assistive technology, which is where folded items are put.
+fn reachable_text(tree: &ViewTree) -> Vec<String> {
+    fn walk(view: &View, out: &mut Vec<String>) {
+        if view.a11y().hidden {
+            return;
+        }
+        if let Some(content) = view.text_content()
+            && !content.text.is_empty()
+        {
+            out.push(content.text.clone());
+        }
+        for child in view.child_views() {
+            walk(child, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(tree.root(), &mut out);
+    out
+}
+
+/// Whether the ⋯ button is in the bar.
+fn has_more(tree: &ViewTree) -> bool {
+    let mut found = false;
+    tree.for_each_view(|view| {
+        if view.a11y().label.as_deref() == Some("More") {
+            found = true;
+        }
+    });
+    found
+}
+
+#[test]
+fn a_bar_with_room_folds_nothing() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(MAX_W, H)).expect("harness");
+    let overflow = ToolbarOverflow::new();
+    let tree = settle(&mut harness, &overflow, 1200.0, items);
+
+    let text = reachable_text(&tree);
+    for expected in ["Open…", "Rotate", "13 photographs", "Info"] {
+        assert!(text.iter().any(|t| t == expected), "{expected} in {text:?}");
+    }
+    assert!(!has_more(&tree), "nothing folded, so no ⋯");
+}
+
+/// The readout is what a reader can do without, so it goes first however far
+/// from the trailing end it sits.
+#[test]
+fn the_lowest_priority_item_folds_first() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(MAX_W, H)).expect("harness");
+    let overflow = ToolbarOverflow::new();
+    let tree = settle(&mut harness, &overflow, 260.0, items);
+
+    let text = reachable_text(&tree);
+    assert!(
+        !text.iter().any(|t| t == "13 photographs"),
+        "the readout folded: {text:?}"
+    );
+    assert!(
+        text.iter().any(|t| t == "Info"),
+        "the control the bar is for stayed: {text:?}"
+    );
+    assert!(has_more(&tree), "and the ⋯ appeared");
+}
+
+/// A label folds away rather than into the menu, so folding it alone leaves
+/// nothing to put in the ⋯ — but the button that folds next does appear there.
+#[test]
+fn what_folds_is_offered_in_the_menu() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(MAX_W, H)).expect("harness");
+    let overflow = ToolbarOverflow::new();
+    let tree = settle(&mut harness, &overflow, 170.0, items);
+
+    let text = reachable_text(&tree);
+    assert!(has_more(&tree));
+    assert!(
+        !text.iter().any(|t| t == "Rotate"),
+        "a second item folded at this width: {text:?}"
+    );
+}
+
+/// Widening brings folded items back without another seed frame: their widths
+/// were measured all along, in the fold row.
+#[test]
+fn widening_brings_folded_items_back_in_one_frame() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(MAX_W, H)).expect("harness");
+    let overflow = ToolbarOverflow::new();
+    let narrow = settle(&mut harness, &overflow, 260.0, items);
+    assert!(has_more(&narrow));
+
+    let wide = settle(&mut harness, &overflow, 1200.0, items);
+    let text = reachable_text(&wide);
+    assert!(
+        text.iter().any(|t| t == "13 photographs"),
+        "back in the bar: {text:?}"
+    );
+    assert!(!has_more(&wide), "and the ⋯ went away");
+}
+
+/// The property that matters at every width: whatever the bar decides, it
+/// never lays an item out past its own trailing edge.
+#[test]
+fn no_item_is_ever_past_the_bars_edge() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(MAX_W, H)).expect("harness");
+
+    let mut width = 200.0_f32;
+    while width <= 1200.0 {
+        // One bar's measurements per width: a bar that has been through
+        // another width is a different test.
+        let overflow = ToolbarOverflow::new();
+        let tree = settle(&mut harness, &overflow, width, items);
+
+        let mut bar = None;
+        tree.for_each_view(|view| {
+            if bar.is_none() && view.a11y().role == lumina::a11y::Role::Toolbar {
+                bar = Some(view.id());
+            }
+        });
+        let bar = bar.expect("the bar is published as a toolbar");
+        let bounds = tree.get_bounds(bar).expect("bar bounds");
+        let right = bounds.x + bounds.width;
+
+        let mut overhang: Vec<(f32, String)> = Vec::new();
+        let mut collect = |view: &View| {
+            if view.a11y().hidden {
+                return;
+            }
+            if let Some(rect) = tree.get_bounds(view.id())
+                && rect.width > 0.0
+                && rect.x + rect.width > right + 0.5
+            {
+                let what = view
+                    .text_content()
+                    .map(|c| c.text.clone())
+                    .or_else(|| view.a11y().label.clone())
+                    .unwrap_or_default();
+                overhang.push((rect.x + rect.width, what));
+            }
+        };
+        fn walk(view: &View, f: &mut impl FnMut(&View)) {
+            if view.a11y().hidden {
+                return;
+            }
+            f(view);
+            for child in view.child_views() {
+                walk(child, f);
+            }
+        }
+        walk(tree.root(), &mut collect);
+        assert!(
+            overhang.is_empty(),
+            "at {width}px the bar ends at {right} but something reaches past it: {overhang:?}"
+        );
+
+        width += 20.0;
+    }
+}
+
+/// What a folded bar looks like: the items that fit, and the ⋯ at the trailing
+/// end holding the rest. Rendered from a settled tree, because a bar that has
+/// not been measured has not folded yet.
+#[test]
+fn toolbar_overflow_folded() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(260, 60)).expect("harness");
+    let overflow = ToolbarOverflow::new();
+    let tree = settle(&mut harness, &overflow, 260.0, items);
+    assert!(has_more(&tree), "the scene is the folded one");
+
+    let result = harness
+        .compare_tree("toolbar_overflow_folded", &tree)
+        .expect("render and compare");
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'toolbar_overflow_folded': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}

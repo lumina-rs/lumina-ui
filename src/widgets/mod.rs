@@ -407,6 +407,8 @@ pub(crate) mod toast_host;
 mod toggle;
 #[cfg(feature = "overlays")]
 mod toolbar;
+#[cfg(feature = "overlays")]
+mod toolbar_overflow;
 mod tree_view;
 pub mod validation;
 mod virtual_list;
@@ -473,6 +475,8 @@ pub use toast_host::{MAX_VISIBLE_TOASTS, ToastHost, ToastId, ToastPosition};
 pub use toggle::{Toggle, toggle, toggle_knob_key};
 #[cfg(feature = "overlays")]
 pub use toolbar::{Toolbar, ToolbarItem, toolbar};
+#[cfg(feature = "overlays")]
+pub use toolbar_overflow::{ToolbarOverflow, ToolbarPriority};
 pub use tree_view::{TreeNode, TreeView, tree_view};
 pub use virtual_list::{RowExtent, RowLayout, VirtualList, VirtualListState, virtual_list};
 pub use xy_pad::{XyPad, xy_pad};

@@ -18,14 +18,16 @@
 //! ]).build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Signal, Style, View};
+use lumina::{AlignItems, Color, CursorStyle, Overflow, Position, Signal, Style, View};
+use std::rc::Rc;
 
 use lumina::{AccessibilityAttrs, Role};
 
 use crate::overlay::{Alignment, Tooltip};
 use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
-use crate::widgets::menu::MenuEntry;
+use crate::widgets::menu::{MenuEntry, menu_item};
+use crate::widgets::toolbar_overflow::{Slot, ToolbarOverflow, ToolbarPriority, fit};
 
 // =============================================================================
 // Toolbar Item
@@ -44,8 +46,8 @@ pub enum ToolbarItem {
         source: IconSource,
         /// Accessibility label.
         label: String,
-        /// Click handler.
-        on_click: Box<dyn Fn() + 'static>,
+        /// Click handler, shared with the item's form in an overflow menu.
+        on_click: Rc<dyn Fn()>,
         /// Whether this button is disabled.
         disabled: bool,
         /// Optional tooltip text shown on hover.
@@ -53,13 +55,15 @@ pub enum ToolbarItem {
         /// Two-state control: `Some` engaged or not, `None` for a plain
         /// button. See [`ToolbarItem::toggled`].
         toggled: Option<bool>,
+        /// What gives way first. See [`ToolbarItem::priority`].
+        priority: ToolbarPriority,
     },
     /// A text-only button (for toolbars without icons).
     Text {
         /// Button label.
         label: String,
-        /// Click handler.
-        on_click: Box<dyn Fn() + 'static>,
+        /// Click handler, shared with the item's form in an overflow menu.
+        on_click: Rc<dyn Fn()>,
         /// Whether this button is disabled.
         disabled: bool,
         /// Optional tooltip text shown on hover.
@@ -67,10 +71,15 @@ pub enum ToolbarItem {
         /// Two-state control: `Some` engaged or not, `None` for a plain
         /// button. See [`ToolbarItem::toggled`].
         toggled: Option<bool>,
+        /// What gives way first. See [`ToolbarItem::priority`].
+        priority: ToolbarPriority,
     },
     /// Static text in the bar's own rhythm: the name of an axis before the
     /// control that sets it ("Sort"), or a readout at the quiet end ("13
     /// photographs"). Not a button — it has no hover, no cursor, and no role.
+    ///
+    /// A label folds away rather than into the ⋯ menu, so give a readout
+    /// [`ToolbarPriority::Low`] and it is the first thing a narrow bar drops.
     Label(String),
     /// An icon that opens a menu — a picker in one icon's width.
     ///
@@ -88,6 +97,8 @@ pub enum ToolbarItem {
         tooltip: Option<String>,
         /// Whether the button is disabled.
         disabled: bool,
+        /// What gives way first. See [`ToolbarItem::priority`].
+        priority: ToolbarPriority,
     },
     /// A picker with the axis it sets: the name ("Sort") and the trigger
     /// showing the current value, as one item.
@@ -103,6 +114,8 @@ pub enum ToolbarItem {
         options: Vec<String>,
         /// Which option is current. Set by the menu, and read by the app.
         selected: Signal<Option<usize>>,
+        /// What gives way first. See [`ToolbarItem::priority`].
+        priority: ToolbarPriority,
     },
     /// A custom view placed in the toolbar.
     Custom(View),
@@ -122,10 +135,11 @@ impl ToolbarItem {
         Self::Icon {
             source,
             label: label.into(),
-            on_click: Box::new(on_click),
+            on_click: Rc::new(on_click),
             disabled: false,
             tooltip: None,
             toggled: None,
+            priority: ToolbarPriority::Normal,
         }
     }
 
@@ -147,6 +161,7 @@ impl ToolbarItem {
             entries,
             tooltip: None,
             disabled: false,
+            priority: ToolbarPriority::Normal,
         }
     }
 
@@ -167,6 +182,7 @@ impl ToolbarItem {
             axis: axis.into(),
             options: options.into_iter().map(Into::into).collect(),
             selected: selected.clone(),
+            priority: ToolbarPriority::Normal,
         }
     }
 
@@ -175,10 +191,11 @@ impl ToolbarItem {
         Self::Icon {
             source,
             label: label.into(),
-            on_click: Box::new(|| {}),
+            on_click: Rc::new(|| {}),
             disabled: true,
             tooltip: None,
             toggled: None,
+            priority: ToolbarPriority::Normal,
         }
     }
 
@@ -186,10 +203,11 @@ impl ToolbarItem {
     pub fn text(label: impl Into<String>, on_click: impl Fn() + 'static) -> Self {
         Self::Text {
             label: label.into(),
-            on_click: Box::new(on_click),
+            on_click: Rc::new(on_click),
             disabled: false,
             tooltip: None,
             toggled: None,
+            priority: ToolbarPriority::Normal,
         }
     }
 
@@ -197,10 +215,11 @@ impl ToolbarItem {
     pub fn text_disabled(label: impl Into<String>) -> Self {
         Self::Text {
             label: label.into(),
-            on_click: Box::new(|| {}),
+            on_click: Rc::new(|| {}),
             disabled: true,
             tooltip: None,
             toggled: None,
+            priority: ToolbarPriority::Normal,
         }
     }
 
@@ -239,6 +258,49 @@ impl ToolbarItem {
             | Self::Spacer => {}
         }
         self
+    }
+
+    /// Sets what gives way first when the bar runs out of room.
+    ///
+    /// Only meaningful on a bar with an [`overflow`](Toolbar::overflow); on a
+    /// separator, a spacer or a custom view it does nothing, since none of
+    /// those fold.
+    pub fn priority(mut self, priority: ToolbarPriority) -> Self {
+        match &mut self {
+            Self::Icon { priority: p, .. }
+            | Self::Text { priority: p, .. }
+            | Self::Menu { priority: p, .. }
+            | Self::Select { priority: p, .. } => *p = priority,
+            Self::Label(_) | Self::Custom(_) | Self::Separator | Self::Spacer => {}
+        }
+        self
+    }
+
+    /// What gives way first. A label has no priority of its own: it folds
+    /// away rather than into the menu, so a bar that wants a readout dropped
+    /// first says so with the items around it.
+    fn item_priority(&self) -> ToolbarPriority {
+        match self {
+            Self::Icon { priority, .. }
+            | Self::Text { priority, .. }
+            | Self::Menu { priority, .. }
+            | Self::Select { priority, .. } => *priority,
+            Self::Label(_) => ToolbarPriority::Low,
+            Self::Custom(_) | Self::Separator | Self::Spacer => ToolbarPriority::High,
+        }
+    }
+
+    /// Whether this item can leave the bar. A custom view cannot: the bar
+    /// knows nothing about it, so there is no form for it to fold into.
+    fn folds(&self) -> bool {
+        match self {
+            Self::Icon { .. }
+            | Self::Text { .. }
+            | Self::Menu { .. }
+            | Self::Select { .. }
+            | Self::Label(_) => true,
+            Self::Custom(_) | Self::Separator | Self::Spacer => false,
+        }
     }
 
     /// Sets a tooltip shown on hover.
@@ -344,6 +406,373 @@ fn wrap_tooltip(btn: View, tooltip: Option<String>, label: &str) -> View {
     }
 }
 
+/// The bar's children: every item in its place, and — when the bar measures
+/// itself — the ⋯ that holds what did not fit, with the folded items laid out
+/// where nothing can see or reach them.
+fn build_children(
+    items: Vec<ToolbarItem>,
+    overflow: Option<&ToolbarOverflow>,
+    padding_horizontal: f32,
+    tc: &ToolbarThemeData,
+) -> Vec<View> {
+    let Some(overflow) = overflow else {
+        return items.into_iter().map(|item| build_item(item, tc)).collect();
+    };
+
+    let slots = overflow.slots(items.len());
+    let metrics: Vec<Slot> = items
+        .iter()
+        .zip(&slots)
+        .map(|(item, (_, width))| Slot {
+            width: *width,
+            priority: item.item_priority(),
+            foldable: item.folds(),
+            separator: matches!(item, ToolbarItem::Separator),
+        })
+        .collect();
+
+    // The ⋯ is an icon item, so its width is the theme's, not a measurement:
+    // it is not in the tree until the fit says it should be, and a bar cannot
+    // wait a frame to learn the width of the thing that makes room.
+    let more_width = tc.height - ITEM_INSET * 2.0;
+    let available = (overflow.measured_width() - padding_horizontal * 2.0).max(0.0);
+    let fit = fit(&metrics, available, tc.item_gap, more_width);
+
+    let mut bar = Vec::new();
+    let mut hidden = Vec::new();
+    let mut entries: Vec<MenuEntry> = Vec::new();
+    for (index, item) in items.into_iter().enumerate() {
+        let folded = fit.folded[index];
+        let collapsed = fit.collapsed[index];
+        if folded && !collapsed {
+            entries.extend(menu_form(&item));
+        }
+        if collapsed {
+            entries.push(MenuEntry::Separator);
+        }
+        let spacer = matches!(item, ToolbarItem::Spacer);
+        let view = build_item(item, tc);
+        // A spacer is the bar's free space, so it is never wrapped in a slot
+        // that holds its own width.
+        let view = if spacer {
+            view
+        } else {
+            View::new()
+                .key(slots[index].0.clone())
+                .style(
+                    Style::new()
+                        .row()
+                        .align(AlignItems::Center)
+                        .flex_shrink(0.0)
+                        .gap(tc.item_gap),
+                )
+                .child(view)
+        };
+        if folded || collapsed {
+            hidden.push(view);
+        } else {
+            bar.push(view);
+        }
+    }
+
+    if fit.show_more {
+        // The ⋯ is the bar's own chrome, so it is drawn from the crate's icon
+        // rather than from the app's set: a theme that installs no icons
+        // still has to be able to show what it folded away.
+        let source = ThemeContext::current_theme()
+            .widget_icons()
+            .map_or(IconSource::Svg(crate::icons::MORE_HORIZONTAL_SVG), |set| {
+                set.more_horizontal
+            });
+        bar.push(build_item(
+            ToolbarItem::menu(source, "More", collapse_menu_separators(entries)),
+            tc,
+        ));
+    }
+
+    if !hidden.is_empty() {
+        bar.push(fold_row(hidden, tc));
+    }
+    bar
+}
+
+/// The folded items, laid out so their widths stay exact, inside a box with no
+/// size that clips them away.
+///
+/// They are measured every frame in the theme, font and scale they would be
+/// shown in, so no width can go stale — the cost of that is views in the tree
+/// that must reach nobody: the box hides them from assistive technology and
+/// from the pointer, and clips them from view.
+fn fold_row(items: Vec<View>, tc: &ToolbarThemeData) -> View {
+    View::new()
+        .style(
+            Style::new()
+                .position(Position::Absolute)
+                .width(0.0)
+                .height(0.0)
+                .overflow(Overflow::Hidden),
+        )
+        .a11y_hidden(true)
+        .child(
+            View::new()
+                .style(
+                    Style::new()
+                        .position(Position::Absolute)
+                        .left(0.0)
+                        .top(0.0)
+                        .row()
+                        .align(AlignItems::Center)
+                        .gap(tc.item_gap)
+                        .pointer_events(false),
+                )
+                .children(items),
+        )
+}
+
+/// What a folded item becomes in the ⋯ menu, if anything.
+///
+/// A readout becomes nothing: a count in a menu is a row that does not act,
+/// which reads as a command that is broken.
+fn menu_form(item: &ToolbarItem) -> Option<MenuEntry> {
+    match item {
+        ToolbarItem::Icon {
+            label,
+            on_click,
+            disabled,
+            toggled,
+            ..
+        }
+        | ToolbarItem::Text {
+            label,
+            on_click,
+            disabled,
+            toggled,
+            ..
+        } => {
+            let click = on_click.clone();
+            let mut row = menu_item(label.clone())
+                .disabled(*disabled)
+                .action(move || click());
+            if let Some(on) = toggled {
+                row = row.checked(*on);
+            }
+            Some(row.into())
+        }
+        ToolbarItem::Menu {
+            label,
+            entries,
+            disabled,
+            ..
+        } => Some(
+            menu_item(label.clone())
+                .disabled(*disabled)
+                .submenu(entries.clone())
+                .into(),
+        ),
+        ToolbarItem::Select {
+            axis,
+            options,
+            selected,
+            ..
+        } => {
+            let current = selected.get();
+            let rows: Vec<MenuEntry> = options
+                .iter()
+                .enumerate()
+                .map(|(index, option)| {
+                    let selected = selected.clone();
+                    menu_item(option.clone())
+                        .checked(current == Some(index))
+                        .action(move || selected.set(Some(index)))
+                        .into()
+                })
+                .collect();
+            Some(menu_item(axis.clone()).submenu(rows).into())
+        }
+        ToolbarItem::Separator => Some(MenuEntry::Separator),
+        ToolbarItem::Label(_) | ToolbarItem::Custom(_) | ToolbarItem::Spacer => None,
+    }
+}
+
+/// Drops the menu separators with nothing to separate — at either end, or
+/// beside another — the way the bar drops its own.
+fn collapse_menu_separators(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
+    let mut kept: Vec<MenuEntry> = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let separator = matches!(entry, MenuEntry::Separator);
+        if separator && matches!(kept.last(), None | Some(MenuEntry::Separator)) {
+            continue;
+        }
+        kept.push(entry);
+    }
+    if matches!(kept.last(), Some(MenuEntry::Separator)) {
+        kept.pop();
+    }
+    kept
+}
+
+/// One item's view. Every item is exactly one view, so a bar can address it by
+/// position — to measure it, and to move it between the bar and the fold row.
+fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
+    match item {
+        ToolbarItem::Icon {
+            source,
+            label,
+            on_click,
+            disabled,
+            tooltip,
+            toggled,
+            ..
+        } => {
+            let color = match (disabled, toggled) {
+                (true, _) => tc.text_disabled,
+                (false, Some(true)) => tc.active_text,
+                (false, _) => tc.text_color,
+            };
+
+            let icon_view = icon(source).size(tc.icon_size).color(color).build();
+
+            let mut btn_style = Style::new()
+                .width(tc.height - ITEM_INSET * 2.0)
+                .height(tc.height - ITEM_INSET * 2.0)
+                .center()
+                .corner_radius(tc.item_radius);
+            if toggled == Some(true) {
+                btn_style = btn_style.background(tc.active_bg);
+            }
+
+            let btn_style = if disabled {
+                btn_style
+            } else {
+                btn_style.cursor(CursorStyle::Pointer)
+            };
+
+            let mut btn = View::new().style(btn_style).child(icon_view);
+
+            if !disabled {
+                btn = btn
+                    .hover_style(lumina::StyleOverride::new().background(tc.hover_bg))
+                    .on_click(move || on_click());
+            }
+
+            {
+                let mut attrs = AccessibilityAttrs::new().role(Role::Button).label(&label);
+                if let Some(on) = toggled {
+                    attrs = attrs.checked(on);
+                }
+                btn = btn.accessibility(attrs.disabled(disabled));
+            }
+
+            wrap_tooltip(btn, tooltip, &label)
+        }
+        ToolbarItem::Text {
+            label,
+            on_click,
+            disabled,
+            tooltip,
+            toggled,
+            ..
+        } => {
+            let text_color = match (disabled, toggled) {
+                (true, _) => tc.text_disabled,
+                (false, Some(true)) => tc.active_text,
+                (false, _) => tc.text_color,
+            };
+
+            let mut btn_style = Style::new()
+                .padding_left(tc.item_padding)
+                .padding_right(tc.item_padding)
+                .height(tc.height - ITEM_INSET * 2.0)
+                .center()
+                .corner_radius(tc.item_radius);
+            if toggled == Some(true) {
+                btn_style = btn_style.background(tc.active_bg);
+            }
+
+            let btn_style = if disabled {
+                btn_style
+            } else {
+                btn_style.cursor(CursorStyle::Pointer)
+            };
+
+            let mut btn = View::new()
+                .style(btn_style)
+                .text(&label)
+                .truncate()
+                .typography(tc.font)
+                .font_family(&tc.font_family)
+                .text_color(text_color);
+
+            if !disabled {
+                btn = btn
+                    .hover_style(lumina::StyleOverride::new().background(tc.hover_bg))
+                    .on_click(move || on_click());
+            }
+
+            {
+                let mut attrs = AccessibilityAttrs::new().role(Role::Button).label(&label);
+                if let Some(on) = toggled {
+                    attrs = attrs.checked(on);
+                }
+                btn = btn.accessibility(attrs.disabled(disabled));
+            }
+
+            wrap_tooltip(btn, tooltip, &label)
+        }
+        ToolbarItem::Label(text) => bar_label(&text, tc),
+        ToolbarItem::Menu {
+            source,
+            label,
+            entries,
+            tooltip,
+            disabled,
+            ..
+        } => {
+            let mut button = crate::menu_button(source, label)
+                .entries(entries)
+                .disabled(disabled)
+                .in_toolbar();
+            if let Some(text) = tooltip {
+                button = button.tooltip(text);
+            }
+            button.build()
+        }
+        ToolbarItem::Select {
+            axis,
+            options,
+            selected,
+            ..
+        } => {
+            let axis_label = bar_label(&axis, tc);
+            let open = crate::widgets::menu::cached_open(&crate::widgets::menu::generate_menu_id(
+                "toolbar-select",
+            ));
+            let options: Vec<&str> = options.iter().map(String::as_str).collect();
+            View::new()
+                .style(
+                    Style::new()
+                        .row()
+                        .align(AlignItems::Center)
+                        .gap(tc.item_gap),
+                )
+                .child(axis_label)
+                .child(
+                    crate::widgets::select(&options, &selected, &open)
+                        .in_toolbar()
+                        .build(),
+                )
+        }
+        ToolbarItem::Custom(view) => view,
+        ToolbarItem::Separator => View::new().style(
+            Style::new()
+                .width(tc.separator_width)
+                .height(tc.height - tc.separator_margin * 2.0)
+                .background(tc.separator_color),
+        ),
+        ToolbarItem::Spacer => View::new().style(Style::new().flex_grow(1.0)),
+    }
+}
+
 /// Static text in the bar's rhythm: a readout, or the axis before the control
 /// that sets it. Shared so a labelled picker and a bare label cannot drift
 /// apart.
@@ -369,6 +798,7 @@ pub struct Toolbar {
     items: Vec<ToolbarItem>,
     colors: Option<ToolbarThemeData>,
     content_inset: Option<f32>,
+    overflow: Option<ToolbarOverflow>,
 }
 
 impl Toolbar {
@@ -377,7 +807,22 @@ impl Toolbar {
             items,
             colors: None,
             content_inset: None,
+            overflow: None,
         }
+    }
+
+    /// Lets the bar give way when it runs out of room: what does not fit
+    /// folds into a trailing ⋯ menu instead of drawing over its neighbours.
+    ///
+    /// The measurements live in `state`, held by the app, because they come
+    /// back from layout a frame later — so the first frame shows everything
+    /// and the one after is right. A bar without this keeps its items
+    /// whatever the width, which is what every bar did before.
+    ///
+    /// Order what gives way with [`ToolbarItem::priority`].
+    pub fn overflow(mut self, state: &ToolbarOverflow) -> Self {
+        self.overflow = Some(state.clone());
+        self
     }
 
     /// Lines the first item's text up with content that starts `inset`
@@ -426,166 +871,12 @@ impl Toolbar {
             .background(tc.background)
             .border_bottom(tc.border_width, tc.border_color);
 
-        let mut children = Vec::new();
-
-        for item in self.items {
-            match item {
-                ToolbarItem::Icon {
-                    source,
-                    label,
-                    on_click,
-                    disabled,
-                    tooltip,
-                    toggled,
-                } => {
-                    let color = match (disabled, toggled) {
-                        (true, _) => tc.text_disabled,
-                        (false, Some(true)) => tc.active_text,
-                        (false, _) => tc.text_color,
-                    };
-
-                    let icon_view = icon(source).size(tc.icon_size).color(color).build();
-
-                    let mut btn_style = Style::new()
-                        .width(tc.height - ITEM_INSET * 2.0)
-                        .height(tc.height - ITEM_INSET * 2.0)
-                        .center()
-                        .corner_radius(tc.item_radius);
-                    if toggled == Some(true) {
-                        btn_style = btn_style.background(tc.active_bg);
-                    }
-
-                    let btn_style = if disabled {
-                        btn_style
-                    } else {
-                        btn_style.cursor(CursorStyle::Pointer)
-                    };
-
-                    let mut btn = View::new().style(btn_style).child(icon_view);
-
-                    if !disabled {
-                        btn = btn
-                            .hover_style(lumina::StyleOverride::new().background(tc.hover_bg))
-                            .on_click(on_click);
-                    }
-
-                    {
-                        let mut attrs = AccessibilityAttrs::new().role(Role::Button).label(&label);
-                        if let Some(on) = toggled {
-                            attrs = attrs.checked(on);
-                        }
-                        btn = btn.accessibility(attrs.disabled(disabled));
-                    }
-
-                    children.push(wrap_tooltip(btn, tooltip, &label));
-                }
-                ToolbarItem::Text {
-                    label,
-                    on_click,
-                    disabled,
-                    tooltip,
-                    toggled,
-                } => {
-                    let text_color = match (disabled, toggled) {
-                        (true, _) => tc.text_disabled,
-                        (false, Some(true)) => tc.active_text,
-                        (false, _) => tc.text_color,
-                    };
-
-                    let mut btn_style = Style::new()
-                        .padding_left(tc.item_padding)
-                        .padding_right(tc.item_padding)
-                        .height(tc.height - ITEM_INSET * 2.0)
-                        .center()
-                        .corner_radius(tc.item_radius);
-                    if toggled == Some(true) {
-                        btn_style = btn_style.background(tc.active_bg);
-                    }
-
-                    let btn_style = if disabled {
-                        btn_style
-                    } else {
-                        btn_style.cursor(CursorStyle::Pointer)
-                    };
-
-                    let mut btn = View::new()
-                        .style(btn_style)
-                        .text(&label)
-                        .truncate()
-                        .typography(tc.font)
-                        .font_family(&tc.font_family)
-                        .text_color(text_color);
-
-                    if !disabled {
-                        btn = btn
-                            .hover_style(lumina::StyleOverride::new().background(tc.hover_bg))
-                            .on_click(on_click);
-                    }
-
-                    {
-                        let mut attrs = AccessibilityAttrs::new().role(Role::Button).label(&label);
-                        if let Some(on) = toggled {
-                            attrs = attrs.checked(on);
-                        }
-                        btn = btn.accessibility(attrs.disabled(disabled));
-                    }
-
-                    children.push(wrap_tooltip(btn, tooltip, &label));
-                }
-                ToolbarItem::Label(text) => {
-                    children.push(bar_label(&text, tc));
-                }
-                ToolbarItem::Menu {
-                    source,
-                    label,
-                    entries,
-                    tooltip,
-                    disabled,
-                } => {
-                    let mut button = crate::menu_button(source, label)
-                        .entries(entries)
-                        .disabled(disabled)
-                        .in_toolbar();
-                    if let Some(text) = tooltip {
-                        button = button.tooltip(text);
-                    }
-                    children.push(button.build());
-                }
-                ToolbarItem::Select {
-                    axis,
-                    options,
-                    selected,
-                } => {
-                    children.push(bar_label(&axis, tc));
-                    let open = crate::widgets::menu::cached_open(
-                        &crate::widgets::menu::generate_menu_id("toolbar-select"),
-                    );
-                    let options: Vec<&str> = options.iter().map(String::as_str).collect();
-                    children.push(
-                        crate::widgets::select(&options, &selected, &open)
-                            .in_toolbar()
-                            .build(),
-                    );
-                }
-                ToolbarItem::Custom(view) => {
-                    children.push(view);
-                }
-                ToolbarItem::Separator => {
-                    let sep = View::new().style(
-                        Style::new()
-                            .width(tc.separator_width)
-                            .height(tc.height - tc.separator_margin * 2.0)
-                            .background(tc.separator_color),
-                    );
-                    children.push(sep);
-                }
-                ToolbarItem::Spacer => {
-                    children.push(View::new().style(Style::new().flex_grow(1.0)));
-                }
-            }
-        }
+        let children = build_children(self.items, self.overflow.as_ref(), padding_horizontal, tc);
 
         let mut toolbar_view = View::new().style(bar_style).children(children);
+        if let Some(overflow) = &self.overflow {
+            toolbar_view = toolbar_view.key(overflow.key().to_owned());
+        }
 
         {
             toolbar_view = toolbar_view.role(Role::Toolbar).label("Toolbar");
