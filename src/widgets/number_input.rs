@@ -598,14 +598,16 @@ impl NumberInput {
             .build()
             .with_style(|s| s.pointer_events(false));
 
-        let mut up_btn =
-            View::new()
-                .child(up_icon)
-                .style(btn_style.clone().cursor(if can_increment {
-                    CursorStyle::Pointer
-                } else {
-                    CursorStyle::Default
-                }));
+        let mut up_btn = View::new()
+            .child(up_icon)
+            .style(btn_style.clone().cursor(if can_increment {
+                CursorStyle::Pointer
+            } else {
+                CursorStyle::Default
+            }))
+            .role(Role::Button)
+            .label("Increase")
+            .a11y_disabled(!can_increment);
 
         if can_increment {
             up_btn = up_btn.hover_style(
@@ -626,7 +628,10 @@ impl NumberInput {
                 CursorStyle::Pointer
             } else {
                 CursorStyle::Default
-            }));
+            }))
+            .role(Role::Button)
+            .label("Decrease")
+            .a11y_disabled(!can_decrement);
 
         if can_decrement {
             down_btn = down_btn.hover_style(
@@ -921,29 +926,54 @@ impl NumberInput {
             // ignored — numbers don't compose.
             input_view = input_view.on_ime({
                 let state = state.clone();
+                let on_change = on_change.clone();
                 move |event: &ImeEvent| {
-                    if let ImeEvent::Commit(text) = event {
-                        let digits: String =
-                            text.chars().filter(|ch| is_numeric_char(*ch)).collect();
-                        if digits.is_empty() {
-                            return EventResult::Consume;
-                        }
-                        if !state.editing.get_untracked() {
-                            state.start_editing(precision);
-                            // Replace the selected-all value, like the first
-                            // typed character does.
-                            state.field.with_field(|f| {
-                                let len = f.text().len();
-                                f.set_selection(0, len);
-                                f.delete_selection();
-                            });
-                        }
-                        state.field.with_field(|f| {
-                            for ch in digits.chars() {
-                                f.insert_char(ch);
+                    match event {
+                        ImeEvent::Commit(text) => {
+                            let digits: String =
+                                text.chars().filter(|ch| is_numeric_char(*ch)).collect();
+                            if digits.is_empty() {
+                                return EventResult::Consume;
                             }
-                        });
-                        state.bump();
+                            if !state.editing.get_untracked() {
+                                state.start_editing(precision);
+                                // Replace the selected-all value, like the
+                                // first typed character does.
+                                state.field.with_field(|f| {
+                                    let len = f.text().len();
+                                    f.set_selection(0, len);
+                                    f.delete_selection();
+                                });
+                            }
+                            state.field.with_field(|f| {
+                                for ch in digits.chars() {
+                                    f.insert_char(ch);
+                                }
+                            });
+                            state.bump();
+                        }
+                        // A platform edit, or a screen reader's SetValue,
+                        // replaces the field's text outright — and nothing
+                        // follows it, no Enter and no blur, so the number is
+                        // committed here or never.
+                        ImeEvent::ReplaceRange { text, .. } => {
+                            let digits: String =
+                                text.chars().filter(|ch| is_numeric_char(*ch)).collect();
+                            if digits.is_empty() {
+                                return EventResult::Consume;
+                            }
+                            if !state.editing.get_untracked() {
+                                state.start_editing(precision);
+                            }
+                            state.field.set(&digits);
+                            if let Some(new) = state.commit_edit(min, max, precision)
+                                && let Some(ref cb) = on_change
+                            {
+                                cb(new);
+                            }
+                            state.bump();
+                        }
+                        _ => {}
                     }
                     EventResult::Consume
                 }
@@ -1027,9 +1057,12 @@ impl NumberInput {
         }
 
         {
+            // A spin button reads twice over: the text it holds, and the
+            // number that text means within its range.
             input_view = input_view
                 .role(Role::TextField)
-                .label(&display_text)
+                .a11y_value(&display_text)
+                .a11y_number(current as f64, self.min as f64..=self.max as f64)
                 .a11y_disabled(disabled);
         }
 

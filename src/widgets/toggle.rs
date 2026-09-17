@@ -374,6 +374,7 @@ impl Toggle {
             .children(vec![track, label_view])
             .role(Role::Checkbox)
             .label(&self.label)
+            .a11y_checked(enabled)
             .a11y_disabled(self.disabled);
 
         // A click on the track or the label reaches the row, and the track

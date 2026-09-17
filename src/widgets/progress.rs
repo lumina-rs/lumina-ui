@@ -208,12 +208,17 @@ impl ProgressBar {
 
         let track = View::new().style(track_style).child(fill);
 
-        // Accessibility
-        let label_text = self
-            .label
-            .unwrap_or_else(|| format!("{}%", (value * 100.0).round() as u32));
-
-        track.role(Role::ProgressBar).label(&label_text)
+        // A progress bar with no value of its own is announced as
+        // indeterminate, so the fraction travels as the number it is; a
+        // caller's label names the bar, and nothing synthesizes one from the
+        // percentage the platform already reads.
+        let mut track = track
+            .role(Role::ProgressBar)
+            .a11y_number(value as f64, 0.0..=1.0);
+        if let Some(label) = self.label {
+            track = track.label(label);
+        }
+        track
     }
 }
 

@@ -290,9 +290,29 @@ Every interactive view needs:
 | Tab content area | `Role::TabPanel` | Active tab name |
 | Button | Set by `widgets::button` | Set by button label |
 | Toggle | Set by `widgets::toggle` | Set by toggle label |
-| Text input | Set by `widgets::text_input` | Set by placeholder/label |
+| Text input | Set by `widgets::text_input` | The caption beside it (`field`) or the caller |
 
 Widgets from `lumina-ui` (button, toggle, text_input, select, etc.) set their own roles and labels. You only need to add them manually for **custom interactive views** — containers with click handlers, category sidebars, custom controls.
+
+### A role without its state is half a control
+
+A role says what a control *is*; the state says what it currently *says*. A screen reader announces a checkbox that is never checked, a slider at no position, and a text field with no text unless the view carries its state too. Every control the widget set ships now publishes its own, and a new one must:
+
+| What the control holds | What it publishes | Controls |
+|---|---|---|
+| An independent on/off | `a11y_checked` | checkbox, toggle, radio (platforms read a radio's choice from the toggled property), checkable menu item, chip, toolbar toggle |
+| One of a set being current | `a11y_selected` | tab, list row, tree item, table row, menu item |
+| A section being open | `a11y_expanded` | disclosure group, select trigger, menu bar title, submenu row, colour well |
+| Text it holds | `a11y_value` | text input, text area, number input, select (the chosen option), colour well (the hex) |
+| A position in a range | `a11y_number(value, min..=max)` | slider, progress bar, number input, split divider, colour-picker bars |
+
+Two of these are derived, not declared: an `on_ime` handler is what makes a view **editable** (it is the channel a screen reader's SetValue arrives on), and an `ime_content` declaration is what makes it **multiline** or a **password**. A password field publishes no value at all — the accessibility bus is readable by any process that can reach it.
+
+A field's own text is its *value*, never its name. A control that names itself after its contents has no name, and reads as its contents twice over.
+
+### An interactive view that cannot be named should not be buildable
+
+`text_input`'s trailing icon takes its name with its handler (`on_trailing_icon("Clear", …)`) because the alternative is an unnamed button. Prefer an API that asks for the name over one that lets a caller forget it.
 
 ### Labels describe function, not appearance
 

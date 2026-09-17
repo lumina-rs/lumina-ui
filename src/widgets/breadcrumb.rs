@@ -174,6 +174,10 @@ impl Breadcrumb {
                 {
                     segment_view = segment_view.role(Role::Link).label(label);
                 }
+            } else if is_last {
+                // The current page: not a link, but it is what says where the
+                // reader is, so it is named rather than left out.
+                segment_view = segment_view.role(Role::Label).label(label);
             }
 
             children.push(segment_view);

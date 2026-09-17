@@ -397,7 +397,10 @@ impl Chip {
         }
 
         {
-            view = view.role(Role::Button).label(&label);
+            view = view
+                .role(Role::Button)
+                .label(&label)
+                .a11y_checked(self.selected);
         }
 
         view

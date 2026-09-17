@@ -218,6 +218,9 @@ impl ColorSwatch {
             well = well
                 .role(Role::ColorWell)
                 .label(self.label.as_deref().unwrap_or("Color"))
+                // The colour itself, as the hex a reader can repeat back.
+                .a11y_value(hsv.to_hex_string())
+                .a11y_expanded(self.state.open.get())
                 .a11y_disabled(self.disabled);
         }
 

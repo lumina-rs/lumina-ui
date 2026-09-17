@@ -516,6 +516,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             .style(container_style)
             .children(rows)
             .role(Role::Tree)
+            .label("Tree")
     }
 
     /// Virtualized path: only renders rows visible in the viewport.
@@ -714,7 +715,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             )
             .children(wrapper_children);
 
-        wrapper.role(Role::Tree)
+        wrapper.role(Role::Tree).label("Tree")
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -950,7 +951,14 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             } else {
                 format!("Tree item {}", node.id)
             };
-            row = row.role(Role::TreeItem).label(&a11y_label);
+            row = row
+                .role(Role::TreeItem)
+                .label(&a11y_label)
+                .a11y_selected(is_selected);
+            // Only a row with children has an expanded state to report.
+            if has_children {
+                row = row.a11y_expanded(is_expanded);
+            }
         }
 
         row

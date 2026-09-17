@@ -697,6 +697,9 @@ fn build_sv_area(
             hsv.s * 100.0,
             hsv.v * 100.0
         ))
+        // Two axes on one control: brightness is the one a platform can
+        // announce as a proportion, and saturation stays in the label.
+        .a11y_number(hsv.v as f64, 0.0..=1.0)
 }
 
 /// Builds an indicator dot (crosshair or thumb) using a 0x0 anchor positioned
@@ -819,6 +822,7 @@ fn build_hue_bar(
         .children(vec![gradient_bar, event_layer, thumb])
         .role(Role::Slider)
         .label(format!("Hue: {:.0}\u{00B0}", hsv.h))
+        .a11y_number(hsv.h as f64, 0.0..=360.0)
 }
 
 fn update_hue(sig: &Signal<Hsv>, on_change: &Option<Rc<dyn Fn(Color)>>, e: &PointerEvent) {
@@ -912,6 +916,7 @@ fn build_alpha_bar(
         .children(vec![pill, event_layer, thumb])
         .role(Role::Slider)
         .label(format!("Opacity: {:.0}%", hsv.a * 100.0))
+        .a11y_number(hsv.a as f64, 0.0..=1.0)
 }
 
 fn update_alpha(sig: &Signal<Hsv>, on_change: &Option<Rc<dyn Fn(Color)>>, e: &PointerEvent) {

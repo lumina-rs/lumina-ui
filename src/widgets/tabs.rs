@@ -350,6 +350,7 @@ impl Tabs {
                 tab_view = tab_view
                     .role(Role::Tab)
                     .label(label_text)
+                    .a11y_selected(is_active)
                     .a11y_disabled(self.disabled);
             }
 

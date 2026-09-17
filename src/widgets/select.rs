@@ -582,6 +582,8 @@ impl Select {
             trigger = trigger
                 .role(Role::Menu)
                 .label(&a11y_label)
+                .a11y_value(&display_text)
+                .a11y_expanded(open)
                 .a11y_disabled(disabled);
         }
 

@@ -919,7 +919,8 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         {
             row = row
                 .role(Role::Group)
-                .label(format!("Row {}", row_index + 1));
+                .label(format!("Row {}", row_index + 1))
+                .a11y_selected(is_selected);
         }
 
         row

@@ -666,13 +666,17 @@ impl TextArea {
                 let state = state.clone();
                 let on_change = on_change.clone();
                 move |event: &ImeEvent| {
+                    let before = state.get_untracked();
                     state.with_field(|f| {
                         f.handle_ime(event);
                     });
-                    if matches!(event, ImeEvent::Commit(_))
+                    let after = state.get_untracked();
+                    // As in `text_input`: a commit and a ReplaceRange both
+                    // change the text the app holds; a preedit does not.
+                    if after != before
                         && let Some(ref cb) = on_change
                     {
-                        cb(&state.get_untracked());
+                        cb(&after);
                     }
                     EventResult::Consume
                 }
@@ -742,10 +746,17 @@ impl TextArea {
         }
 
         {
+            // As in `text_input`: the text is the value, not the name. The
+            // multiline flag is stated here rather than left to the IME
+            // declaration above, which a disabled area does not make.
             area_view = area_view
                 .role(Role::TextField)
-                .label(if text.is_empty() { &placeholder } else { &text })
+                .a11y_value(&text)
+                .a11y_multiline(true)
                 .a11y_disabled(disabled);
+            if !placeholder.is_empty() {
+                area_view = area_view.a11y_placeholder(&placeholder);
+            }
         }
 
         area_view

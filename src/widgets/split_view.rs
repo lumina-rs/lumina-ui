@@ -473,7 +473,10 @@ impl SplitView {
         }
 
         {
-            divider = divider.role(Role::Slider).label("Split view divider");
+            divider = divider
+                .role(Role::Slider)
+                .label("Split view divider")
+                .a11y_number(self.ratio.get() as f64, 0.0..=1.0);
         }
 
         // Panes. In ratio mode both panes use percentage bases (see below); in

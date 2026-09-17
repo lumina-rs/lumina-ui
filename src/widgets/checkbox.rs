@@ -332,6 +332,7 @@ impl Checkbox {
             .children(vec![box_view, label_view])
             .role(Role::Checkbox)
             .label(&self.label)
+            .a11y_checked(self.checked)
             .a11y_disabled(self.disabled);
 
         // Focus indicator on the checkbox box area

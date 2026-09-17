@@ -1491,7 +1491,19 @@ fn build_menu_item(
         view = view
             .role(Role::MenuItem)
             .label(&item.label)
+            .a11y_selected(is_selected)
             .a11y_disabled(is_disabled);
+        // Only an item with a check column has a checked state to report; a
+        // plain command is neither checked nor unchecked.
+        if has_check_column {
+            view = view.a11y_checked(is_checked);
+        }
+        if item.submenu.is_some() {
+            view = view.a11y_expanded(submenu_open);
+        }
+        if let Some(ref shortcut) = item.shortcut {
+            view = view.a11y_keyboard_shortcut(shortcut.display());
+        }
     }
 
     // Submenu: wrap item in Dropdown overlay (requires overlays feature)
@@ -2106,7 +2118,12 @@ impl MenuBar {
 
             // Accessibility
             {
-                title_view = title_view.role(Role::MenuItem).label(&bar_entry.label);
+                // Tracked: opening a menu must change what the title reports,
+                // and this read is what rebuilds it.
+                title_view = title_view
+                    .role(Role::MenuItem)
+                    .label(&bar_entry.label)
+                    .a11y_expanded(bar_entry.close_visible.get());
             }
 
             // Wrap in Dropdown overlay via manual OverlayRegistration

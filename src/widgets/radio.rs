@@ -440,6 +440,9 @@ fn build_radio_view(
         .children(vec![circle_view, label_view])
         .role(Role::RadioButton)
         .label(label)
+        // A radio's selection travels as checked: platforms read it from the
+        // toggled property, as they do a checkbox's.
+        .a11y_checked(selected)
         .a11y_disabled(disabled);
 
     // A click on the circle or the label reaches the row, and the circle

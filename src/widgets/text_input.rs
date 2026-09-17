@@ -335,6 +335,9 @@ pub struct TextInput {
     leading_icon: Option<IconSource>,
     trailing_icon: Option<IconSource>,
     on_trailing_icon: Option<Rc<dyn Fn() + 'static>>,
+    /// What the interactive trailing icon does, as a screen reader announces
+    /// it. Required with the handler: an unnamed button is unusable.
+    trailing_icon_label: Option<String>,
     content_type: Option<ImeContentType>,
 }
 
@@ -356,6 +359,7 @@ impl TextInput {
             leading_icon: None,
             trailing_icon: None,
             on_trailing_icon: None,
+            trailing_icon_label: None,
             content_type: None,
         }
     }
@@ -529,12 +533,14 @@ impl TextInput {
         self
     }
 
-    /// Sets a click handler for the trailing icon.
+    /// Makes the trailing icon a button that does something, named by
+    /// `label` — "Clear", "Show password".
     ///
-    /// When set, the trailing icon becomes interactive with a pointer cursor.
-    /// Clicks on the icon invoke this handler and stop event propagation
-    /// (the text field does not receive the click).
-    pub fn on_trailing_icon<F: Fn() + 'static>(mut self, f: F) -> Self {
+    /// The name is not optional: the icon becomes a real button, and a button
+    /// a screen reader cannot name is one it cannot offer. Clicks on it invoke
+    /// the handler and stop there (the text field does not receive them).
+    pub fn on_trailing_icon<F: Fn() + 'static>(mut self, label: impl Into<String>, f: F) -> Self {
+        self.trailing_icon_label = Some(label.into());
         self.on_trailing_icon = Some(Rc::new(f));
         self
     }
@@ -806,6 +812,8 @@ impl TextInput {
                 let trailing = View::new()
                     .child(icon_view.with_style(|s| s.pointer_events(false)))
                     .with_style(|s| s.cursor(CursorStyle::Pointer).flex_shrink(0.0))
+                    .role(Role::Button)
+                    .label(self.trailing_icon_label.unwrap_or_default())
                     .on_pointer_down(move |_e: &PointerEvent| {
                         handler();
                         EventResult::Consume
@@ -908,14 +916,20 @@ impl TextInput {
                 let state = state.clone();
                 let on_change = on_change.clone();
                 move |event: &ImeEvent| {
+                    let before = state.get_untracked();
                     state.with_field(|f| {
                         f.handle_ime(event);
                     });
-                    // Sync on commit
-                    if let ImeEvent::Commit(text) = event {
-                        tracing::debug!(len = text.len(), "text_input: ime commit");
+                    let after = state.get_untracked();
+                    // Every IME event that changes the committed text is a
+                    // change the app must hear: a composition's commit, and
+                    // the ReplaceRange a platform edit or a screen reader's
+                    // SetValue arrives as. A preedit changes only what is
+                    // displayed, so it notifies nothing.
+                    if after != before {
+                        tracing::debug!(len = after.len(), "text_input: text replaced");
                         if let Some(ref cb) = on_change {
-                            cb(&state.get_untracked());
+                            cb(&after);
                         }
                     }
                     EventResult::Consume
@@ -1007,10 +1021,16 @@ impl TextInput {
         }
 
         {
+            // The text is the field's *value*; its name comes from the caption
+            // beside it (`field`, `form().field`) or from the caller. A field
+            // that named itself after its own contents had no name at all.
             input_view = input_view
                 .role(Role::TextField)
-                .label(if text.is_empty() { &placeholder } else { &text })
+                .a11y_value(&text)
                 .a11y_disabled(disabled);
+            if !placeholder.is_empty() {
+                input_view = input_view.a11y_placeholder(&placeholder);
+            }
         }
 
         // --- Validation message ---
@@ -1697,7 +1717,7 @@ mod tests {
             .key("both")
             .leading_icon(IconSource::glyph('🔍'))
             .trailing_icon(IconSource::glyph('✕'))
-            .on_trailing_icon(|| { /* clear */ })
+            .on_trailing_icon("Clear", || { /* clear */ })
             .build();
         // Should have 3 children: leading icon + text content + trailing icon wrapper
         assert_eq!(view.child_views().len(), 3);

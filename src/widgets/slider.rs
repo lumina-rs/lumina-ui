@@ -497,9 +497,12 @@ impl Slider {
         }
 
         {
+            // The position and its range, which is what a platform announces
+            // as a proportion; the slider's name comes from the caption
+            // beside it (`field`, `form().field`) or from the caller.
             container = container
                 .role(Role::Slider)
-                .label(format!("{:.1}", current_value))
+                .a11y_number(current_value as f64, min as f64..=max as f64)
                 .a11y_disabled(disabled);
         }
 
