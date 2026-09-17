@@ -44,6 +44,7 @@
 //! - **Open… / Folder…**: add image files to the library. **Drop** files on
 //!   the window for the same thing.
 //! - **Sort**: by name, or by pixel count, largest first.
+//! - **Theme**, or **⌘D / Ctrl+D** from either pane: change the theme.
 //!
 //! `Escape` and `i` are registered on the app rather than on a pane. A pane's
 //! key handler runs only while that pane holds the keyboard, and clicking any
@@ -52,7 +53,7 @@
 //! runner suppresses an app-level `Escape` the tree already consumed, so the
 //! library still clears its selection with it.
 //!
-use lumina::{Key, Shortcut};
+use lumina::{Key, Modifier, Shortcut};
 use lumina_ui::example_scenes::image_viewer::{ViewerState, scene, transform_driver};
 
 fn main() {
@@ -77,6 +78,10 @@ fn main() {
         .shortcut(Shortcut::key_only(Key::I), "Photograph information", {
             let state = state.clone();
             move || state.toggle_info()
+        })
+        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Cycle theme", {
+            let state = state.clone();
+            move || state.cycle_theme()
         });
 
     #[cfg(not(target_arch = "wasm32"))]

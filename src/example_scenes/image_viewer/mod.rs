@@ -25,6 +25,7 @@ pub use state::{Drag, Photo, ViewerState};
 
 use lumina::{AlignItems, ChildAnimation, Edge, Style, View};
 
+use crate::example_scenes::themes;
 use crate::layout::hstack;
 use crate::theme::{Space, ThemeContext};
 
@@ -36,6 +37,9 @@ use crate::theme::{Space, ThemeContext};
 /// a library left built underneath would keep a screen of decoded thumbnails
 /// resident for nothing.
 pub fn scene(state: &ViewerState) -> View {
+    // First, so everything below is built in the chosen theme.
+    themes::install_theme(state.theme().get());
+
     let photos = state.photos();
     let shown = |id: Option<u64>| {
         id.and_then(|id| photos.iter().find(|item| item.id == id))

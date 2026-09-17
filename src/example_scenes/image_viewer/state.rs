@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use lumina::Signal;
 
+use crate::example_scenes::themes;
 use crate::theme::ThemeContext;
 use crate::widgets::{ListItem, VirtualListState};
 use crate::{SharedTransition, Viewport, shared_transition, transition_group};
@@ -170,6 +171,8 @@ pub struct ViewerState {
     /// file takes the next number, so a selection survives both.
     next_id: Rc<Cell<u64>>,
     sort: Signal<Sort>,
+    /// Index into [`THEME_NAMES`](crate::example_scenes::themes::THEME_NAMES).
+    theme: Signal<usize>,
     info_open: Signal<bool>,
     /// Whether a file is being dragged over the window.
     drop_target: Signal<bool>,
@@ -225,6 +228,7 @@ impl ViewerState {
             photos: Signal::new(photos.into_iter().collect()),
             next_id: Rc::new(Cell::new(next_id)),
             sort: Signal::new(sort),
+            theme: Signal::new(themes::system_theme_index()),
             info_open: Signal::new(false),
             drop_target: Signal::new(false),
             selected: Signal::new(None),
@@ -260,6 +264,19 @@ impl ViewerState {
     /// How the library is ordered.
     pub fn sort(&self) -> &Signal<Sort> {
         &self.sort
+    }
+
+    /// Which theme the viewer wears, as an index into
+    /// [`THEME_NAMES`](crate::example_scenes::themes::THEME_NAMES). Tracked:
+    /// the scene installs it, so every build reads it.
+    pub fn theme(&self) -> &Signal<usize> {
+        &self.theme
+    }
+
+    /// Steps to the next theme, wrapping.
+    pub fn cycle_theme(&self) {
+        self.theme
+            .set(themes::next_theme_index(self.theme.get_untracked()));
     }
 
     /// Whether the info panel is showing.

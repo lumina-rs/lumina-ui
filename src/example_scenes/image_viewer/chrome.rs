@@ -3,6 +3,7 @@
 use lumina::{AlignItems, Role, View};
 
 use crate::WidgetIcons;
+use crate::example_scenes::themes::THEME_NAMES;
 use crate::layout::{Divider, label, vstack};
 use crate::theme::{Space, TextTier, ThemeContext};
 use crate::widgets::{IconSource, ToolbarItem, select, toolbar};
@@ -36,8 +37,8 @@ pub fn toolbar_view(state: &ViewerState, open: Option<&Photo>) -> View {
     toolbar(items).content_inset(inset).build()
 }
 
-/// The bar over the library: what to open, how to order it, how much there
-/// is.
+/// The bar over the library: what to open, how to order it, what the viewer
+/// wears, how much there is.
 ///
 /// The two file actions are absent rather than disabled where they cannot
 /// work. A disabled control says "not now"; these can never become enabled on
@@ -59,6 +60,9 @@ fn library_items(state: &ViewerState) -> Vec<ToolbarItem> {
     // controls.
     items.push(ToolbarItem::label("Sort"));
     items.push(ToolbarItem::Custom(sort_control(state)));
+    items.push(ToolbarItem::Separator);
+    items.push(ToolbarItem::label("Theme"));
+    items.push(ToolbarItem::Custom(theme_control(state)));
     items.push(ToolbarItem::Spacer);
     items.push(ToolbarItem::label(count_text(state)));
     items.push(info_item(state));
@@ -252,29 +256,48 @@ fn count_text(state: &ViewerState) -> String {
     }
 }
 
-/// The sort control, as one more button in the bar rather than a form
-/// field standing in it.
+/// How the library is ordered.
 fn sort_control(state: &ViewerState) -> View {
     let labels: Vec<&str> = Sort::ALL.iter().map(|s| s.label()).collect();
     let current = Sort::ALL
         .iter()
         .position(|s| *s == state.sort().get())
         .unwrap_or(0);
-    // Build-local: the authority is `state.sort`, which reseeds `selected`
-    // on every build, and a rebuild is exactly when the dropdown should shut.
+    bar_select(&labels, current, {
+        let state = state.clone();
+        move |index| {
+            if let Some(sort) = Sort::ALL.get(index) {
+                state.set_sort(*sort);
+            }
+        }
+    })
+}
+
+/// Which theme the whole viewer wears.
+///
+/// On the library's bar only. The detail bar has no width to spare at the
+/// window's minimum, and a photograph is looked at, not restyled; ⌘/Ctrl-D
+/// cycles the theme from either pane.
+fn theme_control(state: &ViewerState) -> View {
+    bar_select(&THEME_NAMES, state.theme().get(), {
+        let theme = state.theme().clone();
+        move |index| theme.set(index)
+    })
+}
+
+/// A select dressed as one more button in the bar rather than a form field
+/// standing in it.
+///
+/// Its selection and open state are build-local: the authority is the
+/// viewer's state, which reseeds the selection on every build, and a rebuild
+/// is exactly when the dropdown should shut.
+fn bar_select(labels: &[&str], current: usize, on_change: impl Fn(usize) + 'static) -> View {
     let selected = lumina::Signal::new(Some(current));
     let open = lumina::Signal::new(false);
 
-    select(&labels, &selected, &open)
+    select(labels, &selected, &open)
         .in_toolbar()
-        .on_change({
-            let state = state.clone();
-            move |index, _| {
-                if let Some(sort) = Sort::ALL.get(index) {
-                    state.set_sort(*sort);
-                }
-            }
-        })
+        .on_change(move |index, _| on_change(index))
         .build()
 }
 
