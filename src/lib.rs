@@ -175,6 +175,8 @@ pub use widgets::{MAX_VISIBLE_TOASTS, ToastHost, ToastId, ToastPosition};
 pub use widgets::{
     Menu, MenuBarItem, MenuEntry, MenuItem, menu, menu_item, menu_section, menu_separator,
 };
+#[cfg(feature = "overlays")]
+pub use widgets::{MenuButton, menu_button};
 pub use widgets::{NumberInput, NumberInputState, number_input};
 pub use widgets::{Panel, panel};
 pub use widgets::{ProgressBar, Spinner, progress_bar, spinner};
@@ -740,12 +742,12 @@ pub mod prelude {
     pub use crate::{
         Alignment, Backdrop, ContextMenu, ContextMenuRegistration, ContextMenuTheme, Detent,
         DrawerEdge, Dropdown, DropdownRegistration, FloatingRegistration, Menu, MenuBar,
-        MenuBarDirection, MenuBarItem, MenuEntry, MenuItem, Modal, ModalBackdrop, OverlayLayer,
-        OverlayRegistration, OverlayResolver, PresentExt, Presentation, PresentationRegistration,
-        Presented, Select, SelectOption, SidebarLayout, StandardResolver, Toolbar, ToolbarItem,
-        Tooltip, TooltipContent, TooltipRegistration, UserDismissReason, menu, menu_bar,
-        menu_bar_item, menu_item, menu_section, menu_separator, select, select_items,
-        select_option, sidebar_layout, toolbar,
+        MenuBarDirection, MenuBarItem, MenuButton, MenuEntry, MenuItem, Modal, ModalBackdrop,
+        OverlayLayer, OverlayRegistration, OverlayResolver, PresentExt, Presentation,
+        PresentationRegistration, Presented, Select, SelectOption, SidebarLayout, StandardResolver,
+        Toolbar, ToolbarItem, Tooltip, TooltipContent, TooltipRegistration, UserDismissReason,
+        menu, menu_bar, menu_bar_item, menu_button, menu_item, menu_section, menu_separator,
+        select, select_items, select_option, sidebar_layout, toolbar,
     };
 
     // Toast host (system around the toast card)

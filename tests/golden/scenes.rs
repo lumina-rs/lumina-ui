@@ -12,10 +12,10 @@ use lumina_ui::widgets::{
     SelectionState, SortDirection, TableColumn, TextFieldState, ToastVariant, ToolbarItem,
     TreeNode, VirtualListState, alert_dialog, badge, breadcrumb, button, checkbox, chip,
     color_picker_static, confirm_dialog, disclosure_group_static, draggable, drop_zone, icon,
-    image_bytes, input_dialog, list_view, menu, menu_bar, menu_bar_item, menu_item, menu_section,
-    menu_separator, select, select_static, shortcut_label, shortcut_overlay, split_view,
-    status_bar, table, tabs_static, text_area, text_input, toast, toggle, toolbar, tree_view,
-    virtual_list,
+    image_bytes, input_dialog, list_view, menu, menu_bar, menu_bar_item, menu_button, menu_item,
+    menu_section, menu_separator, select, select_static, shortcut_label, shortcut_overlay,
+    split_view, status_bar, table, tabs_static, text_area, text_input, toast, toggle, toolbar,
+    tree_view, virtual_list,
 };
 
 #[cfg(feature = "inspector")]
@@ -2559,6 +2559,50 @@ pub fn toolbar_text_and_select() -> View {
     ])
     .content_inset(24.0)
     .build()
+}
+
+/// A toolbar whose picker is one icon wide: the palette menu item between
+/// plain icon items. Locks the menu button's toolbar dress — the same square,
+/// radius and icon size as the items beside it, so a choice does not announce
+/// itself as a different kind of control.
+pub fn toolbar_menu_item() -> View {
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded");
+
+    toolbar(vec![
+        ToolbarItem::icon(icons.undo, "Undo", || {}),
+        ToolbarItem::icon(icons.redo, "Redo", || {}),
+        ToolbarItem::Separator,
+        ToolbarItem::menu(
+            icons.palette,
+            "Theme",
+            vec![
+                menu_item("Frosted").checked(true).into(),
+                menu_item("Obsidian").checked(false).into(),
+                menu_item("Ember").checked(false).into(),
+            ],
+        ),
+        ToolbarItem::Spacer,
+        ToolbarItem::text("Info", || {}),
+    ])
+    .content_inset(24.0)
+    .build()
+}
+
+/// A menu button outside a bar, in its standalone dress: an icon button's
+/// square and padding, since that is what it stands beside there.
+pub fn menu_button_standalone() -> View {
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded");
+
+    tooltip_on_gray(
+        menu_button(icons.palette, "Theme")
+            .entries(vec![
+                menu_item("Frosted").checked(true).into(),
+                menu_item("Obsidian").checked(false).into(),
+            ])
+            .build(),
+    )
 }
 
 pub fn toolbar_basic() -> View {

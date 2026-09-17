@@ -25,6 +25,7 @@ use lumina::{AccessibilityAttrs, Role};
 use crate::overlay::{Alignment, Tooltip};
 use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
+use crate::widgets::menu::MenuEntry;
 
 // =============================================================================
 // Toolbar Item
@@ -71,6 +72,23 @@ pub enum ToolbarItem {
     /// control that sets it ("Sort"), or a readout at the quiet end ("13
     /// photographs"). Not a button — it has no hover, no cursor, and no role.
     Label(String),
+    /// An icon that opens a menu — a picker in one icon's width.
+    ///
+    /// The first-class form rather than a [`Custom`](Self::Custom) holding a
+    /// [`menu_button`](crate::menu_button), so the bar can see it is a menu
+    /// and offer its entries elsewhere when there is no room for the button.
+    Menu {
+        /// Icon source (glyph, SVG, or texture).
+        source: IconSource,
+        /// Accessibility label, and the tooltip: the choice the menu offers.
+        label: String,
+        /// What the menu holds.
+        entries: Vec<MenuEntry>,
+        /// Tooltip text, when it should differ from the label.
+        tooltip: Option<String>,
+        /// Whether the button is disabled.
+        disabled: bool,
+    },
     /// A custom view placed in the toolbar.
     Custom(View),
     /// A thin vertical separator line.
@@ -93,6 +111,27 @@ impl ToolbarItem {
             disabled: false,
             tooltip: None,
             toggled: None,
+        }
+    }
+
+    /// Creates a toolbar icon that opens a menu.
+    ///
+    /// Mark the current choice on every row with
+    /// [`MenuItem::checked`](crate::MenuItem::checked), not only on the chosen
+    /// one, or the labels of a picker's rows do not line up.
+    ///
+    /// ```ignore
+    /// ToolbarItem::menu(icons.palette, "Theme", themes.iter().enumerate()
+    ///     .map(|(i, t)| menu_item(t.name).checked(i == current).action(..).into())
+    ///     .collect())
+    /// ```
+    pub fn menu(source: IconSource, label: impl Into<String>, entries: Vec<MenuEntry>) -> Self {
+        Self::Menu {
+            source,
+            label: label.into(),
+            entries,
+            tooltip: None,
+            disabled: false,
         }
     }
 
@@ -157,7 +196,11 @@ impl ToolbarItem {
             Self::Icon { toggled, .. } | Self::Text { toggled, .. } => {
                 *toggled = Some(on);
             }
-            Self::Label(_) | Self::Custom(_) | Self::Separator | Self::Spacer => {}
+            Self::Menu { .. }
+            | Self::Label(_)
+            | Self::Custom(_)
+            | Self::Separator
+            | Self::Spacer => {}
         }
         self
     }
@@ -166,7 +209,9 @@ impl ToolbarItem {
     pub fn with_tooltip(mut self, text: impl Into<String>) -> Self {
         let text = text.into();
         match &mut self {
-            Self::Icon { tooltip, .. } | Self::Text { tooltip, .. } => {
+            Self::Icon { tooltip, .. }
+            | Self::Text { tooltip, .. }
+            | Self::Menu { tooltip, .. } => {
                 *tooltip = Some(text);
             }
             Self::Label(_) | Self::Custom(_) | Self::Separator | Self::Spacer => {}
@@ -443,6 +488,22 @@ impl Toolbar {
                         .text_color(tc.label_color)
                         .key(format!("tb-label-{text}"));
                     children.push(label);
+                }
+                ToolbarItem::Menu {
+                    source,
+                    label,
+                    entries,
+                    tooltip,
+                    disabled,
+                } => {
+                    let mut button = crate::menu_button(source, label)
+                        .entries(entries)
+                        .disabled(disabled)
+                        .in_toolbar();
+                    if let Some(text) = tooltip {
+                        button = button.tooltip(text);
+                    }
+                    children.push(button.build());
                 }
                 ToolbarItem::Custom(view) => {
                     children.push(view);

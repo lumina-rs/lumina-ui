@@ -377,6 +377,8 @@ mod image;
 mod list;
 #[cfg(feature = "overlays")]
 pub(crate) mod menu;
+#[cfg(feature = "overlays")]
+mod menu_button;
 mod number_input;
 mod panel;
 #[cfg(test)]
@@ -434,6 +436,8 @@ pub use menu::{ContextMenu, MenuBar, MenuBarDirection, menu_bar, menu_bar_item};
 pub use menu::{
     Menu, MenuBarItem, MenuEntry, MenuItem, menu, menu_item, menu_section, menu_separator,
 };
+#[cfg(feature = "overlays")]
+pub use menu_button::{MenuButton, menu_button};
 pub use number_input::{NumberInput, NumberInputState, number_input};
 pub use panel::{Panel, panel};
 pub use progress::{ProgressBar, Spinner, progress_bar, spinner};

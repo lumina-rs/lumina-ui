@@ -2456,6 +2456,44 @@ fn toolbar_basic() {
 }
 
 #[test]
+fn toolbar_menu_item() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TOOLBAR_WIDTH, TOOLBAR_HEIGHT))
+        .expect("Failed to create test harness");
+
+    let view = scenes::toolbar_menu_item();
+    let result = harness
+        .render_and_compare("toolbar_menu_item", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'toolbar_menu_item': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
+fn menu_button_standalone() {
+    let mut harness =
+        pollster::block_on(WidgetTestHarness::new(140, 80)).expect("Failed to create test harness");
+
+    let view = scenes::menu_button_standalone();
+    let result = harness
+        .render_and_compare("menu_button_standalone", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'menu_button_standalone': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
 fn toolbar_text_and_select() {
     let mut harness = pollster::block_on(WidgetTestHarness::new(TOOLBAR_WIDTH, TOOLBAR_HEIGHT))
         .expect("Failed to create test harness");

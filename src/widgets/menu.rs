@@ -52,45 +52,77 @@ thread_local! {
     /// The cache preserves `SubmenuState` across rebuilds so the same
     /// signals are reused. Entries are evicted when not looked up for one
     /// full frame (see [`gc_menu_caches`]).
-    static SUBMENU_CACHE: RefCell<HashMap<(String, usize), CachedSubmenuEntry>> =
+    static SUBMENU_CACHE: RefCell<HashMap<(String, usize), Cached<SubmenuState>>> =
         RefCell::new(HashMap::new());
 
     /// Root-menu highlight signals by stable menu id, so a menu whose host
     /// is rebuilt every resolve (a select inside a modal) keeps the row the
     /// pointer is on instead of starting from `None` each frame.
-    static HIGHLIGHT_CACHE: RefCell<HashMap<String, CachedHighlight>> =
+    static HIGHLIGHT_CACHE: RefCell<HashMap<String, Cached<Signal<Option<usize>>>>> =
+        RefCell::new(HashMap::new());
+
+    /// Whether the menu with this stable id is open, for a trigger that owns
+    /// its menu rather than taking a signal from its caller.
+    static OPEN_CACHE: RefCell<HashMap<String, Cached<Signal<bool>>>> =
         RefCell::new(HashMap::new());
 }
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-struct CachedSubmenuEntry {
-    state: SubmenuState,
-    /// Set to `true` each time the entry is accessed. Cleared by
+/// A cached value with the flag that keeps it alive.
+struct Cached<T> {
+    value: T,
+    /// Set to `true` each time the entry is looked up. Cleared by
     /// [`gc_menu_caches`]. Entries that are still `false` after a full
     /// frame are evicted.
     touched: bool,
 }
 
-struct CachedHighlight {
-    highlighted: Signal<Option<usize>>,
-    touched: bool,
+/// The entry for `key`, created by `make` on first use, marked as touched.
+fn cached<K: Eq + std::hash::Hash, T: Clone>(
+    cache: &mut HashMap<K, Cached<T>>,
+    key: K,
+    make: impl FnOnce() -> T,
+) -> T {
+    let entry = cache.entry(key).or_insert_with(|| Cached {
+        value: make(),
+        touched: true,
+    });
+    entry.touched = true;
+    entry.value.clone()
+}
+
+/// Drops the entries no build touched since the last collection, and clears
+/// the flags for the next one.
+fn gc<K, T>(cache: &mut HashMap<K, Cached<T>>) {
+    cache.retain(|_, entry| entry.touched);
+    for entry in cache.values_mut() {
+        entry.touched = false;
+    }
 }
 
 /// The highlight signal for the menu with this stable id, created on first
 /// use and kept while some build touches it each frame.
 pub(crate) fn cached_highlight(menu_id: &str) -> Signal<Option<usize>> {
     HIGHLIGHT_CACHE.with(|cache| {
-        let mut c = cache.borrow_mut();
-        let entry = c
-            .entry(menu_id.to_owned())
-            .or_insert_with(|| CachedHighlight {
-                highlighted: Signal::new(None),
-                touched: true,
-            });
-        entry.touched = true;
-        entry.highlighted.clone()
+        cached(&mut cache.borrow_mut(), menu_id.to_owned(), || {
+            Signal::new(None)
+        })
+    })
+}
+
+/// Whether the menu with this stable id is open.
+///
+/// A trigger that owns its menu — a [`menu_button`](super::menu_button) —
+/// takes no open signal from its caller, so the state has to outlive the
+/// build that made it: a fresh `Signal::new(false)` each build would shut the
+/// menu the moment anything rebuilt the tree under it.
+pub(crate) fn cached_open(menu_id: &str) -> Signal<bool> {
+    OPEN_CACHE.with(|cache| {
+        cached(&mut cache.borrow_mut(), menu_id.to_owned(), || {
+            Signal::new(false)
+        })
     })
 }
 
@@ -102,39 +134,25 @@ pub(crate) fn cached_highlight(menu_id: &str) -> Signal<Option<usize>> {
 /// entry only one phase touches must survive the others, so the overlay
 /// resolver's per-content counter reset never collects.
 pub(crate) fn gc_menu_caches() {
-    SUBMENU_CACHE.with(|cache| {
-        let mut c = cache.borrow_mut();
-        c.retain(|_, entry| entry.touched);
-        for entry in c.values_mut() {
-            entry.touched = false;
-        }
-    });
-    HIGHLIGHT_CACHE.with(|cache| {
-        let mut c = cache.borrow_mut();
-        c.retain(|_, entry| entry.touched);
-        for entry in c.values_mut() {
-            entry.touched = false;
-        }
-    });
+    SUBMENU_CACHE.with(|cache| gc(&mut cache.borrow_mut()));
+    HIGHLIGHT_CACHE.with(|cache| gc(&mut cache.borrow_mut()));
+    OPEN_CACHE.with(|cache| gc(&mut cache.borrow_mut()));
 }
 
 /// Returns a cached `SubmenuState` for the given menu + item index,
 /// creating a new one if no entry exists.
 fn cached_submenu_state(menu_id: &str, item_index: usize) -> SubmenuState {
     SUBMENU_CACHE.with(|cache| {
-        let mut c = cache.borrow_mut();
-        let key = (menu_id.to_owned(), item_index);
-        let entry = c.entry(key).or_insert_with(|| CachedSubmenuEntry {
-            state: SubmenuState {
+        cached(
+            &mut cache.borrow_mut(),
+            (menu_id.to_owned(), item_index),
+            || SubmenuState {
                 key: generate_menu_id("submenu"),
                 menu_id: generate_menu_id("menu"),
                 visible: Signal::new(false),
                 highlighted: Signal::new(None),
             },
-            touched: true,
-        });
-        entry.touched = true;
-        entry.state.clone()
+        )
     })
 }
 
