@@ -13,9 +13,9 @@ use lumina_ui::widgets::{
     TreeNode, VirtualListState, alert_dialog, badge, breadcrumb, button, checkbox, chip,
     color_picker_static, confirm_dialog, disclosure_group_static, draggable, drop_zone, icon,
     image_bytes, input_dialog, list_view, menu, menu_bar, menu_bar_item, menu_button, menu_item,
-    menu_section, menu_separator, select, select_static, shortcut_label, shortcut_overlay,
-    split_view, status_bar, table, tabs_static, text_area, text_input, toast, toggle, toolbar,
-    tree_view, virtual_list,
+    menu_section, menu_separator, select_static, shortcut_label, shortcut_overlay, split_view,
+    status_bar, table, tabs_static, text_area, text_input, toast, toggle, toolbar, tree_view,
+    virtual_list,
 };
 
 #[cfg(feature = "inspector")]
@@ -2542,17 +2542,11 @@ pub fn xy_pad_positions() -> View {
 /// the same height on the same line, the select as wide as its value.
 pub fn toolbar_text_and_select() -> View {
     let selected = Signal::new(Some(0));
-    let open = Signal::new(false);
     toolbar(vec![
         ToolbarItem::text("Open…", || {}),
         ToolbarItem::text("Folder…", || {}),
         ToolbarItem::Separator,
-        ToolbarItem::label("Sort"),
-        ToolbarItem::custom(
-            select(&["Name", "Pixels"], &selected, &open)
-                .in_toolbar()
-                .build(),
-        ),
+        ToolbarItem::select("Sort", ["Name", "Pixels"], &selected),
         ToolbarItem::Spacer,
         ToolbarItem::label("13 photographs"),
         ToolbarItem::text("Info", || {}).toggled(true),

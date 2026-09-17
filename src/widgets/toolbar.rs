@@ -18,7 +18,7 @@
 //! ]).build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Style, View};
+use lumina::{AlignItems, Color, CursorStyle, Signal, Style, View};
 
 use lumina::{AccessibilityAttrs, Role};
 
@@ -89,6 +89,21 @@ pub enum ToolbarItem {
         /// Whether the button is disabled.
         disabled: bool,
     },
+    /// A picker with the axis it sets: the name ("Sort") and the trigger
+    /// showing the current value, as one item.
+    ///
+    /// A trigger showing "Name" says nothing about what "Name" is for, so a
+    /// bar pairs it with its axis — the rule is built into the item rather
+    /// than left to every bar, and the pair moves, folds and measures as the
+    /// one thing it reads as.
+    Select {
+        /// What the choice sets, shown before the trigger.
+        axis: String,
+        /// The options, in order.
+        options: Vec<String>,
+        /// Which option is current. Set by the menu, and read by the app.
+        selected: Signal<Option<usize>>,
+    },
     /// A custom view placed in the toolbar.
     Custom(View),
     /// A thin vertical separator line.
@@ -132,6 +147,26 @@ impl ToolbarItem {
             entries,
             tooltip: None,
             disabled: false,
+        }
+    }
+
+    /// Creates a picker labelled with the axis it sets.
+    ///
+    /// Whether the menu is open belongs to the item, not to the app: a bar
+    /// holds no signal for it.
+    ///
+    /// ```ignore
+    /// ToolbarItem::select("Sort", ["Name", "Pixels"], &sort_order)
+    /// ```
+    pub fn select<S: Into<String>>(
+        axis: impl Into<String>,
+        options: impl IntoIterator<Item = S>,
+        selected: &Signal<Option<usize>>,
+    ) -> Self {
+        Self::Select {
+            axis: axis.into(),
+            options: options.into_iter().map(Into::into).collect(),
+            selected: selected.clone(),
         }
     }
 
@@ -197,6 +232,7 @@ impl ToolbarItem {
                 *toggled = Some(on);
             }
             Self::Menu { .. }
+            | Self::Select { .. }
             | Self::Label(_)
             | Self::Custom(_)
             | Self::Separator
@@ -214,7 +250,11 @@ impl ToolbarItem {
             | Self::Menu { tooltip, .. } => {
                 *tooltip = Some(text);
             }
-            Self::Label(_) | Self::Custom(_) | Self::Separator | Self::Spacer => {}
+            Self::Select { .. }
+            | Self::Label(_)
+            | Self::Custom(_)
+            | Self::Separator
+            | Self::Spacer => {}
         }
         self
     }
@@ -302,6 +342,26 @@ fn wrap_tooltip(btn: View, tooltip: Option<String>, label: &str) -> View {
             .build(),
         None => btn,
     }
+}
+
+/// Static text in the bar's rhythm: a readout, or the axis before the control
+/// that sets it. Shared so a labelled picker and a bare label cannot drift
+/// apart.
+fn bar_label(text: &str, tc: &ToolbarThemeData) -> View {
+    View::new()
+        .style(
+            Style::new()
+                .padding_left(tc.item_padding)
+                .padding_right(tc.item_padding)
+                .height(tc.height - ITEM_INSET * 2.0)
+                .center(),
+        )
+        .text(text)
+        .truncate()
+        .typography(tc.font)
+        .font_family(&tc.font_family)
+        .text_color(tc.label_color)
+        .key(format!("tb-label-{text}"))
 }
 
 /// Builder for the toolbar widget.
@@ -473,21 +533,7 @@ impl Toolbar {
                     children.push(wrap_tooltip(btn, tooltip, &label));
                 }
                 ToolbarItem::Label(text) => {
-                    let label = View::new()
-                        .style(
-                            Style::new()
-                                .padding_left(tc.item_padding)
-                                .padding_right(tc.item_padding)
-                                .height(tc.height - ITEM_INSET * 2.0)
-                                .center(),
-                        )
-                        .text(&text)
-                        .truncate()
-                        .typography(tc.font)
-                        .font_family(&tc.font_family)
-                        .text_color(tc.label_color)
-                        .key(format!("tb-label-{text}"));
-                    children.push(label);
+                    children.push(bar_label(&text, tc));
                 }
                 ToolbarItem::Menu {
                     source,
@@ -504,6 +550,22 @@ impl Toolbar {
                         button = button.tooltip(text);
                     }
                     children.push(button.build());
+                }
+                ToolbarItem::Select {
+                    axis,
+                    options,
+                    selected,
+                } => {
+                    children.push(bar_label(&axis, tc));
+                    let open = crate::widgets::menu::cached_open(
+                        &crate::widgets::menu::generate_menu_id("toolbar-select"),
+                    );
+                    let options: Vec<&str> = options.iter().map(String::as_str).collect();
+                    children.push(
+                        crate::widgets::select(&options, &selected, &open)
+                            .in_toolbar()
+                            .build(),
+                    );
                 }
                 ToolbarItem::Custom(view) => {
                     children.push(view);
@@ -593,6 +655,37 @@ mod tests {
             ToolbarItem::icon(IconSource::Glyph('B'), "Settings", || {}),
         ])
         .build();
+    }
+
+    /// The axis and the value are one item, and the pair reads as it did when
+    /// every bar spelled it out: the axis before the trigger, in the bar's own
+    /// label rhythm.
+    #[test]
+    fn a_select_item_shows_its_axis_and_its_value() {
+        let selected = Signal::new(Some(1));
+        let view = toolbar(vec![ToolbarItem::select(
+            "Sort",
+            ["Name", "Pixels"],
+            &selected,
+        )])
+        .build();
+        let mut tree = lumina::ViewTree::new(view).expect("builds a tree");
+        tree.compute_layout(400.0, 60.0).expect("layout");
+
+        let mut texts = Vec::new();
+        tree.for_each_view(|v| {
+            if let Some(content) = v.text_content() {
+                texts.push(content.text.clone());
+            }
+        });
+        assert!(
+            texts.iter().any(|t| t == "Sort"),
+            "the axis is named: {texts:?}"
+        );
+        assert!(
+            texts.iter().any(|t| t == "Pixels"),
+            "the trigger shows the current value: {texts:?}"
+        );
     }
 
     /// A toggle has to *report* its state, not just carry it: an Info button
