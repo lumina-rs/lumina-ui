@@ -36,13 +36,13 @@
 use lumina::Color;
 
 use super::{
-    ButtonTheme, CheckboxTheme, ControlShape, Density, DialogTheme, FocusRingTheme,
-    IconButtonMetrics, InteractionFeedback, InteractionStates, LabelTheme, ListTheme,
-    MenuBarTheme, MenuTheme, MotionProfile, PanelTheme, PopoverTheme, ProgressTheme,
-    RadioTheme, ScrollViewTheme, SelectTheme, SeparatorStyle, SliderTheme, SplitViewTheme,
-    TableTheme, TabsTheme, TextFieldVariant, TextInputTheme, TextTier, Theme, ThemeColors,
-    ThemeRadii, ThemeSpacing, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme,
-    TooltipTheme, ToggleTheme, TypeRamp, TypeScale, ButtonOrder,
+    ButtonOrder, ButtonTheme, CheckboxTheme, ControlShape, Density, DialogTheme, FocusRingTheme,
+    IconButtonMetrics, InteractionFeedback, InteractionStates, LabelTheme, ListTheme, MenuBarTheme,
+    MenuTheme, MotionProfile, PanelTheme, PopoverTheme, ProgressTheme, RadioTheme, ScrollViewTheme,
+    SelectTheme, SeparatorStyle, SliderTheme, SplitViewTheme, TableTheme, TabsTheme,
+    TextFieldVariant, TextInputTheme, TextTier, Theme, ThemeColors, ThemeRadii, ThemeSpacing,
+    ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme, TooltipTheme, TypeRamp,
+    TypeScale,
 };
 
 /// Breeze color palette, both modes.
@@ -895,10 +895,7 @@ mod tests {
         assert_eq!(theme.button().corner_radius, 4.0);
         assert_eq!(theme.text_input().corner_radius, 4.0);
         assert_eq!(theme.menu().corner_radius, 4.0);
-        assert_eq!(
-            theme.control_shape(),
-            ControlShape::Rounded { radius: 4.0 }
-        );
+        assert_eq!(theme.control_shape(), ControlShape::Rounded { radius: 4.0 });
         // The progress bar is the one deliberate pill.
         assert_eq!(theme.progress().bar_radius, 8.0);
     }

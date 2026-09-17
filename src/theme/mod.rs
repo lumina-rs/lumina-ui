@@ -2052,14 +2052,14 @@ impl Default for ButtonTheme {
             primary_border: None,     // No border (solid fill)
             secondary_background: None,
             secondary_text: None,
-            secondary_hover: None,    // Auto-derived (face darkened 6%)
-            secondary_pressed: None,  // Auto-derived (face darkened 12%)
-            secondary_border: None,   // Accent border at border_width
-            danger_background: None,  // Solid error fill
-            danger_hover: None,       // Auto-derived from the fill
-            danger_pressed: None,     // Auto-derived from the fill
-            danger_text: None,        // Contrast text on the fill
-            danger_border: None,      // No border
+            secondary_hover: None,   // Auto-derived (face darkened 6%)
+            secondary_pressed: None, // Auto-derived (face darkened 12%)
+            secondary_border: None,  // Accent border at border_width
+            danger_background: None, // Solid error fill
+            danger_hover: None,      // Auto-derived from the fill
+            danger_pressed: None,    // Auto-derived from the fill
+            danger_text: None,       // Contrast text on the fill
+            danger_border: None,     // No border
             ghost_text_color: None,
             ghost_hover_background: None,
             ghost_border_color: None,

@@ -85,7 +85,7 @@ pub use animation::{Animated, AnimationGroup, GroupMode, Interpolate, Spring, Sp
 // Theming system
 pub mod theme;
 pub use theme::{
-    AquaTheme, ButtonOrder, ButtonSurface, BreezeTheme, ControlPlacement, ControlShape, Density,
+    AquaTheme, BreezeTheme, ButtonOrder, ButtonSurface, ControlPlacement, ControlShape, Density,
     DialogTheme, DragTheme, ElevationStyle, EmberTheme, FocusIndicatorStyle, FrostedTheme,
     GlassTheme, Gloss, HighContrastTheme, HighlightAnchor, InteractionFeedback, MotionProfile,
     ObsidianTheme, ScrollOverscroll, SeparatorStyle, ShadowLevel, ShadowPreset, SolsticeTheme,

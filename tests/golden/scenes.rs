@@ -3592,8 +3592,14 @@ pub fn breeze_buttons() -> View {
                     .disabled(true)
                     .theme(&breeze)
                     .build(),
-                button("Ghost").variant(ButtonVariant::Ghost).theme(&breeze).build(),
-                button("Delete").variant(ButtonVariant::Danger).theme(&breeze).build(),
+                button("Ghost")
+                    .variant(ButtonVariant::Ghost)
+                    .theme(&breeze)
+                    .build(),
+                button("Delete")
+                    .variant(ButtonVariant::Danger)
+                    .theme(&breeze)
+                    .build(),
                 button("Delete")
                     .variant(ButtonVariant::Danger)
                     .hovered(true)

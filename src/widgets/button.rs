@@ -202,9 +202,9 @@ impl ButtonThemeColors {
                 Color::srgb(danger_bg.r * 0.9, danger_bg.g * 0.9, danger_bg.b * 0.9)
             }
         });
-        let danger_pressed = button
-            .danger_pressed
-            .unwrap_or_else(|| Color::srgb(danger_bg.r * 0.8, danger_bg.g * 0.8, danger_bg.b * 0.8));
+        let danger_pressed = button.danger_pressed.unwrap_or_else(|| {
+            Color::srgb(danger_bg.r * 0.8, danger_bg.g * 0.8, danger_bg.b * 0.8)
+        });
 
         Self {
             accent,
@@ -1483,7 +1483,9 @@ mod tests {
         let breeze = BreezeTheme::new();
         let snapshot = ButtonThemeColors::from_theme(&breeze);
         let (pw, pc) = snapshot.primary_border.expect("breeze rims its primary");
-        let (sw, sc) = snapshot.secondary_border.expect("breeze rims its secondary");
+        let (sw, sc) = snapshot
+            .secondary_border
+            .expect("breeze rims its secondary");
         let (dw, dc) = snapshot.danger_border.expect("breeze rims its danger");
         assert_ne!(
             snapshot.danger_bg,
@@ -1523,7 +1525,10 @@ mod tests {
         }
         let widget = button("Save").variant(ButtonVariant::Secondary);
         let (_, _, border, width) = widget.compute_colors(&legacy);
-        assert_eq!(width, legacy.border_width, "unset secondary keeps the accent border");
+        assert_eq!(
+            width, legacy.border_width,
+            "unset secondary keeps the accent border"
+        );
         assert_eq!(border, legacy.accent);
     }
 }
