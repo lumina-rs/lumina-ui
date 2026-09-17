@@ -2102,6 +2102,17 @@ impl winit::application::ApplicationHandler for RunnerState {
                             &mut self.reveal_focused,
                         );
 
+                        // A screen reader asked for a view to be brought into
+                        // sight. The engine recorded the request during the
+                        // frame rather than scrolling, because scroll position
+                        // is ours — the registered containers' signals — so it
+                        // is performed here, the same way as above.
+                        if let Some(key) = tree.take_reveal_request()
+                            && let Some(visible) = unobscured_region(renderer, tree)
+                        {
+                            reveal_in_tree(tree, &key, visible);
+                        }
+
                         // Track IME state for cursor blink scheduling
                         self.ime_active = output.ime_allowed;
 
@@ -2316,18 +2327,23 @@ fn reveal_focused_widget(
     }
 
     let Some(key) = focused else { return };
-    let Some(root) = tree.cached_bounds() else {
+    let Some(visible) = unobscured_region(renderer, tree) else {
         return;
     };
+    reveal_in_tree(tree, &key, visible);
+}
 
-    // The window minus whatever platform UI obscures it.
-    let visible = lumina::Rect::new(
+/// The window minus whatever platform UI obscures it — the region a revealed
+/// view has to end up inside.
+fn unobscured_region(renderer: &Renderer, tree: &ViewTree) -> Option<lumina::Rect> {
+    let insets = renderer.safe_area_insets();
+    let root = tree.cached_bounds()?;
+    Some(lumina::Rect::new(
         root.x + insets.left,
         root.y + insets.top,
         (root.width - insets.left - insets.right).max(0.0),
         (root.height - insets.top - insets.bottom).max(0.0),
-    );
-    reveal_in_tree(tree, &key, visible);
+    ))
 }
 
 /// Adjusts registered scroll containers, nearest first, so the view with
@@ -2915,6 +2931,73 @@ mod reveal_tests {
         assert!(
             (state.offset() - 240.0).abs() < 1.0,
             "expected clamped max scroll 240, got {}",
+            state.offset()
+        );
+    }
+
+    /// The screen reader's half of the same behaviour: the engine records
+    /// what was asked during the frame, and the runner performs it against
+    /// the registered containers — the two lines above `unobscured_region`.
+    #[test]
+    fn a_screen_reader_can_ask_for_a_row_to_be_revealed() {
+        use lumina::a11y::AccessibilityAction;
+        use lumina::layout::InteractionContext;
+
+        let row = View::new()
+            .key("far-row")
+            .role(lumina::Role::ListItem)
+            .style(Style::new().width(100.0).height(40.0));
+        let spacer = View::new().style(Style::new().width(100.0).height(800.0));
+        // An explicit content height: a column inside the viewport otherwise
+        // shrinks to it, and the row would never be out of sight.
+        let content = View::new()
+            .style(Style::new().column().width(200.0).height(840.0))
+            .child(spacer)
+            .child(row);
+        let viewport = View::new()
+            .key("at-viewport")
+            .style(
+                Style::new()
+                    .width(200.0)
+                    .height(600.0)
+                    .overflow(Overflow::Scroll),
+            )
+            .child(content);
+        let mut tree = ViewTree::new(View::new().child(viewport)).expect("tree");
+        tree.compute_layout(400.0, 600.0).expect("layout");
+
+        let signal = Signal::new(crate::ScrollState::new());
+        {
+            let mut state = signal.get();
+            state.set_bounds(0.0, 0.0, 840.0, 600.0);
+            signal.set(state);
+        }
+        crate::register_scroll_container(crate::ScrollContainer::new(
+            "at-viewport",
+            &crate::ScrollController::from_signals(
+                &signal,
+                None,
+                None,
+                crate::ScrollAxis::Vertical,
+            ),
+        ));
+
+        let target = tree.find_view_by_key("far-row").expect("row");
+        let mut ctx = InteractionContext::new();
+        assert!(tree.perform_accessibility_action(&mut ctx, AccessibilityAction::Reveal(target)));
+
+        let key = tree
+            .take_reveal_request()
+            .expect("the request was recorded");
+        reveal_in_tree(&tree, &key, lumina::Rect::new(0.0, 0.0, 400.0, 600.0));
+
+        let mut state = signal.get();
+        for _ in 0..600 {
+            state.tick(1.0 / 60.0);
+        }
+        assert!(
+            state.offset() > 200.0,
+            "the row was scrolled into sight, offset {}",
             state.offset()
         );
     }

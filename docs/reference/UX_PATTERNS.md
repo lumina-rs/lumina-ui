@@ -310,6 +310,18 @@ Two of these are derived, not declared: an `on_ime` handler is what makes a view
 
 A field's own text is its *value*, never its name. A control that names itself after its contents has no name, and reads as its contents twice over.
 
+### A value control must be operable from the keyboard
+
+A control that answers only the pointer cannot be used without one (WCAG 2.1.1), and the keyboard is also the channel a screen reader's Increment and Decrement ride — so keyboard support is what makes a control operable by assistive technology, with nothing else to wire.
+
+| Keys | What they do |
+|---|---|
+| Arrows | One step (the control's own `step`, or a hundredth of its range when it declares none) |
+| PageUp / PageDown | The coarse adjustment: a tenth of the range, never less than one step |
+| Home / End | The ends of the range — except on a control that also edits text, where focus starts an edit and they belong to the caret |
+
+`slider`, `number_input` and `xy_pad` follow this. A new value control must, and must take focus (`focusable(!disabled)` — an interactive style alone lets Tab land on a *disabled* control).
+
 ### An interactive view that cannot be named should not be buildable
 
 `text_input`'s trailing icon takes its name with its handler (`on_trailing_icon("Clear", …)`) because the alternative is an unnamed button. Prefer an API that asks for the name over one that lets a caller forget it.

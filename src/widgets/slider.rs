@@ -27,8 +27,9 @@
 
 use std::rc::Rc;
 
+use lumina::api::shortcuts::Key;
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, PointerEvent, Position, Signal, Style,
+    AlignItems, Color, CursorStyle, EventResult, KeyEvent, PointerEvent, Position, Signal, Style,
     StyleOverride, View,
 };
 
@@ -60,6 +61,7 @@ struct SliderThemeData {
     disabled_thumb: Option<ThumbVisuals>,
     focus_ring_color: Color,
     focus_ring_width: f32,
+    focus_offset: f32,
     // Platform abstractions
 }
 
@@ -81,6 +83,7 @@ impl SliderThemeData {
             disabled_thumb: slider.thumb.disabled,
             focus_ring_color: focus.color,
             focus_ring_width: focus.width,
+            focus_offset: focus.offset,
         }
     }
 }
@@ -96,6 +99,24 @@ fn normalize(value: f32, min: f32, max: f32) -> f32 {
     } else {
         ((value - min) / (max - min)).clamp(0.0, 1.0)
     }
+}
+
+/// How far an arrow key moves a slider that declares no step of its own: a
+/// hundredth of its range, fine enough to land anywhere and coarse enough to
+/// cross the scale in a held keypress.
+const KEY_STEP_FRACTION: f32 = 0.01;
+/// How far the page keys move it: a tenth of the range, never less than one
+/// step.
+const PAGE_STEP_FRACTION: f32 = 0.1;
+
+/// Where a key press takes the value from `current`, snapped to the step grid
+/// and clamped to the range. `delta` is in value units.
+fn value_from_key(current: f32, delta: f32, min: f32, max: f32, step: f32) -> f32 {
+    let mut val = current + delta;
+    if step > 0.0 {
+        val = ((val - min) / step).round() * step + min;
+    }
+    val.clamp(min, max)
 }
 
 /// Convert a local_x position within the slider container to a value.
@@ -447,6 +468,18 @@ impl Slider {
             container = container.pressed_also(thumb_key);
         }
 
+        // A control that answers only the pointer cannot be used without one.
+        if !disabled {
+            container = container.focusable(true).tab_index(0).focused_style(
+                StyleOverride::new()
+                    .outline(td.focus_ring_width, td.focus_ring_color)
+                    .outline_offset(td.focus_offset),
+            );
+        } else {
+            // Its interactive styles would otherwise still let Tab land here.
+            container = container.focusable(false);
+        }
+
         // Wire up pointer events
         if !disabled {
             let on_change: Option<Rc<dyn Fn(f32)>> =
@@ -493,7 +526,42 @@ impl Slider {
                         EventResult::Propagate
                     }
                 })
-                .on_pointer_up(|_: &PointerEvent| EventResult::Release);
+                .on_pointer_up(|_: &PointerEvent| EventResult::Release)
+                .on_key_down({
+                    let value_signal = value_signal.clone();
+                    let on_change = on_change.clone();
+                    let unit = if step > 0.0 {
+                        step
+                    } else {
+                        (max - min) * KEY_STEP_FRACTION
+                    };
+                    let page = ((max - min) * PAGE_STEP_FRACTION).max(unit);
+                    move |e: &KeyEvent| {
+                        let current = value_signal.get_untracked();
+                        let new_val = match e.key() {
+                            Some(Key::Right | Key::Up) => {
+                                value_from_key(current, unit, min, max, step)
+                            }
+                            Some(Key::Left | Key::Down) => {
+                                value_from_key(current, -unit, min, max, step)
+                            }
+                            Some(Key::PageUp) => value_from_key(current, page, min, max, step),
+                            Some(Key::PageDown) => value_from_key(current, -page, min, max, step),
+                            Some(Key::Home) => min,
+                            Some(Key::End) => max,
+                            _ => return EventResult::Propagate,
+                        };
+                        // The key was the slider's either way; only a value
+                        // that actually moved is worth telling the app about.
+                        if new_val != current {
+                            value_signal.set(new_val);
+                            if let Some(ref cb) = on_change {
+                                cb(new_val);
+                            }
+                        }
+                        EventResult::Consume
+                    }
+                });
         }
 
         {

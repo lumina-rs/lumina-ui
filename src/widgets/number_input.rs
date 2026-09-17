@@ -850,6 +850,23 @@ impl NumberInput {
                             EventResult::Consume
                         }
                         KeyEvent::Down { key, modifiers } => {
+                            // The coarse adjustment, which no text-editing
+                            // action claims. Home and End are deliberately not
+                            // here: focusing the field starts an edit, so they
+                            // are the caret's for as long as keys reach it.
+                            let page = ((max - min) * PAGE_STEP_FRACTION).max(step);
+                            let delta = match key {
+                                lumina::Key::PageUp => Some(page),
+                                lumina::Key::PageDown => Some(-page),
+                                _ => None,
+                            };
+                            if let Some(delta) = delta {
+                                let new = state.step_value(delta, min, max, precision);
+                                if let Some(ref cb) = on_change {
+                                    cb(new);
+                                }
+                                return EventResult::Consume;
+                            }
                             if let Some(action) = match_text_edit_action(
                                 *key,
                                 modifiers.shift,
@@ -1085,6 +1102,10 @@ impl From<NumberInput> for View {
 /// Tuned by feel against Figma's number-field sensitivity. Mouse-wheel
 /// events bypass this constant (one detent = one step via `signum`).
 const SCROLL_PIXELS_PER_STEP: f32 = 50.0;
+
+/// How far the page keys move the value: a tenth of the range, never less
+/// than one step.
+const PAGE_STEP_FRACTION: f32 = 0.1;
 
 /// Format a float value with the given decimal precision.
 fn format_value(value: f32, precision: usize) -> String {
