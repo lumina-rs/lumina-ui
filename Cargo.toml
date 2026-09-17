@@ -263,3 +263,11 @@ required-features = ["example-scenes"]
 
 [package.metadata.docs.rs]
 all-features = true
+
+# Line tables keep file:line in panics and backtraces; full DWARF adds only the
+# variable-level info a debugger reads, and is ~95% of a debug binary.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
