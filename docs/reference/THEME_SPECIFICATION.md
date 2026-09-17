@@ -397,13 +397,12 @@ carries only colors a theme may pin instead of deriving from `ThemeColors`.
 
 ### SelectTheme
 
+The trigger takes its field chrome from `TextInputTheme` and the menu it opens
+is a `MenuTheme` menu, so this holds only what is the select's own.
+
 | Field | Default |
 |-------|---------|
-| `menu_corner_radius` | 8.0 |
-| `menu_border_width` | 0.5 |
-| `menu_padding` | 4.0 |
-| `menu_min_width` | 180.0 |
-| `menu_shadow` | 12.0 |
+| `trigger_min_width` | 180.0 |
 
 ### TabsTheme
 

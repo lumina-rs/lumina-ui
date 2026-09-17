@@ -410,7 +410,6 @@ impl EmberTheme {
 
             // ─── Select ─────────────────────────────────────────────
             select: SelectTheme {
-                menu_min_width: 200.0,
                 trigger_min_width: 200.0,
             },
 
