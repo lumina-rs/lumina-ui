@@ -6,7 +6,7 @@ use crate::WidgetIcons;
 use crate::example_scenes::themes::THEME_NAMES;
 use crate::layout::{Divider, label, vstack};
 use crate::theme::{Space, TextTier, ThemeContext};
-use crate::widgets::{IconSource, ToolbarItem, select, toolbar};
+use crate::widgets::{IconSource, ToolbarItem, ToolbarPriority, menu_item, toolbar};
 
 use super::library;
 
@@ -26,15 +26,18 @@ const ZOOM_READOUT_WIDTH: f32 = 48.0;
 /// thing on screen in service of a pane that is not there — while the one
 /// fact that matters, which photograph this is, appears nowhere.
 pub fn toolbar_view(state: &ViewerState, open: Option<&Photo>) -> View {
-    let items = match open {
-        Some(photo) => detail_items(state, photo),
-        None => library_items(state),
+    let (items, overflow) = match open {
+        Some(photo) => (detail_items(state, photo), state.detail_bar()),
+        None => (library_items(state), state.library_bar()),
     };
     // The bar's first word sits on the grid's first column, not a few pixels
     // before it; the detail bar keeps the same inset so the way back does
     // not jump when the pane changes.
     let inset = library::PANE_PADDING.resolve(&*ThemeContext::current_theme());
-    toolbar(items).content_inset(inset).build()
+    toolbar(items)
+        .overflow(overflow)
+        .content_inset(inset)
+        .build()
 }
 
 /// The bar over the library: what to open, how to order it, what the viewer
@@ -58,13 +61,13 @@ fn library_items(state: &ViewerState) -> Vec<ToolbarItem> {
     // changing it does, and the icon set's sort glyphs are column-header
     // direction arrows, which beside the trigger's own chevron read as two
     // controls.
-    items.push(ToolbarItem::label("Sort"));
-    items.push(ToolbarItem::Custom(sort_control(state)));
+    items.push(sort_item(state));
     items.push(ToolbarItem::Separator);
-    items.push(ToolbarItem::label("Theme"));
-    items.push(ToolbarItem::Custom(theme_control(state)));
+    items.push(theme_item(state));
     items.push(ToolbarItem::Spacer);
-    items.push(ToolbarItem::label(count_text(state)));
+    // The count is the first thing a narrow bar drops: the grid below says
+    // the same thing, and no control depends on it.
+    items.push(ToolbarItem::label(count_text(state)).priority(ToolbarPriority::Low));
     items.push(info_item(state));
 
     items
@@ -149,6 +152,9 @@ fn detail_items(state: &ViewerState, photo: &Photo) -> Vec<ToolbarItem> {
         ),
         fit_item(state, photo, pane, zoom),
         ToolbarItem::Separator,
+        // Theme and Info are the app's own, not the pane's, so they sit in
+        // the same place on both bars.
+        theme_item(state),
         info_item(state),
     ]
 }
@@ -221,6 +227,8 @@ fn info_item(state: &ViewerState) -> ToolbarItem {
     })
     .toggled(open)
     .with_tooltip("Photograph information (I)")
+    // The control the bar is there for: it folds last.
+    .priority(ToolbarPriority::High)
 }
 
 /// Which photograph this is, beside the way back to the others.
@@ -257,13 +265,16 @@ fn count_text(state: &ViewerState) -> String {
 }
 
 /// How the library is ordered.
-fn sort_control(state: &ViewerState) -> View {
-    let labels: Vec<&str> = Sort::ALL.iter().map(|s| s.label()).collect();
+fn sort_item(state: &ViewerState) -> ToolbarItem {
     let current = Sort::ALL
         .iter()
         .position(|s| *s == state.sort().get())
         .unwrap_or(0);
-    bar_select(&labels, current, {
+    // The signal is build-local because the authority is the viewer's own
+    // `Sort`: the callback writes that, and the next build reseeds this from
+    // it. What the item needs a signal for is the trigger's own display.
+    let selected = lumina::Signal::new(Some(current));
+    ToolbarItem::select("Sort", Sort::ALL.iter().map(|s| s.label()), &selected).on_change({
         let state = state.clone();
         move |index| {
             if let Some(sort) = Sort::ALL.get(index) {
@@ -278,27 +289,29 @@ fn sort_control(state: &ViewerState) -> View {
 /// On the library's bar only. The detail bar has no width to spare at the
 /// window's minimum, and a photograph is looked at, not restyled; ⌘/Ctrl-D
 /// cycles the theme from either pane.
-fn theme_control(state: &ViewerState) -> View {
-    bar_select(&THEME_NAMES, state.theme().get(), {
-        let theme = state.theme().clone();
-        move |index| theme.set(index)
-    })
-}
-
-/// A select dressed as one more button in the bar rather than a form field
-/// standing in it.
-///
-/// Its selection and open state are build-local: the authority is the
-/// viewer's state, which reseeds the selection on every build, and a rebuild
-/// is exactly when the dropdown should shut.
-fn bar_select(labels: &[&str], current: usize, on_change: impl Fn(usize) + 'static) -> View {
-    let selected = lumina::Signal::new(Some(current));
-    let open = lumina::Signal::new(false);
-
-    select(labels, &selected, &open)
-        .in_toolbar()
-        .on_change(move |index, _| on_change(index))
-        .build()
+fn theme_item(state: &ViewerState) -> ToolbarItem {
+    let current = state.theme().get();
+    let entries = THEME_NAMES
+        .iter()
+        .enumerate()
+        .map(|(index, name)| {
+            let theme = state.theme().clone();
+            // Every row carries a checkmark, set or not: a check column that
+            // only exists on the chosen row indents that row alone.
+            menu_item(*name)
+                .checked(index == current)
+                .action(move || theme.set(index))
+                .into()
+        })
+        .collect();
+    // The palette is chrome the crate ships, so a theme that installs no
+    // icon set still gets the icon rather than a glyph its font may not hold.
+    let source = ThemeContext::current_theme()
+        .widget_icons()
+        .map_or(IconSource::Svg(crate::icons::PALETTE_SVG), |set| {
+            set.palette
+        });
+    ToolbarItem::menu(source, "Theme", entries).with_tooltip("Theme (T)")
 }
 
 /// The info panel: what the viewer knows about the selected photograph.

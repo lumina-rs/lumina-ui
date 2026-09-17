@@ -10,6 +10,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use lumina::Signal;
 
@@ -55,17 +56,35 @@ pub struct ToolbarOverflow {
     slots: Rc<RefCell<Vec<Signal<Viewport>>>>,
 }
 
+impl std::fmt::Debug for ToolbarOverflow {
+    /// The key and what has been measured; the signals behind them say
+    /// nothing a reader of a debug line wants.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ToolbarOverflow")
+            .field("key", &self.key)
+            .field("width", &self.width.get_untracked().width)
+            .field("slots", &self.slots.borrow().len())
+            .finish()
+    }
+}
+
 impl Default for ToolbarOverflow {
     fn default() -> Self {
         Self::new()
     }
 }
 
+/// Numbers the bars, so each one's key is its own for as long as its state
+/// lives. A build counter is the wrong source: it restarts every frame, while
+/// these have to outlast every build.
+static NEXT_BAR: AtomicU64 = AtomicU64::new(0);
+
 impl ToolbarOverflow {
     /// Fresh measurements for one bar. Hold it in app state, one per bar.
     pub fn new() -> Self {
+        let id = NEXT_BAR.fetch_add(1, Ordering::Relaxed);
         Self {
-            key: Rc::from(crate::widgets::generate_widget_key("toolbar").as_str()),
+            key: Rc::from(format!("toolbar-overflow-{id}").as_str()),
             width: Signal::new(Viewport {
                 width: 0.0,
                 height: 0.0,
@@ -123,6 +142,10 @@ pub(crate) struct Slot {
     /// Whether this item can fold at all. A custom view cannot: the bar knows
     /// nothing about it, so it has no menu form to fold into.
     pub(crate) foldable: bool,
+    /// Whether folding it puts something in the ⋯ menu. A readout does not:
+    /// it folds away entirely, so a bar that folded only readouts needs no ⋯
+    /// — and must not grow one, since it would open on nothing.
+    pub(crate) in_menu: bool,
     /// Whether this item is a separator, which is not folded on its own but
     /// disappears when it would sit at an edge or beside another.
     pub(crate) separator: bool,
@@ -168,19 +191,19 @@ pub(crate) fn fit(slots: &[Slot], available: f32, gap: f32, more_width: f32) -> 
     let mut next = 0;
     loop {
         let collapsed = collapse_separators(slots, &folded);
-        let any_folded = folded.iter().any(|&f| f);
+        let needs_menu = menu_needed(slots, &folded);
         if row_width(
             slots,
             &folded,
             &collapsed,
             gap,
-            any_folded.then_some(more_width),
+            needs_menu.then_some(more_width),
         ) <= available
         {
             return Fit {
                 folded,
                 collapsed,
-                show_more: any_folded,
+                show_more: needs_menu,
             };
         }
         match order.get(next) {
@@ -193,7 +216,7 @@ pub(crate) fn fit(slots: &[Slot], available: f32, gap: f32, more_width: f32) -> 
             // degrading, never hiding a control with nowhere else to be.
             None => {
                 let collapsed = collapse_separators(slots, &folded);
-                let show_more = folded.iter().any(|&f| f);
+                let show_more = menu_needed(slots, &folded);
                 return Fit {
                     folded,
                     collapsed,
@@ -202,6 +225,14 @@ pub(crate) fn fit(slots: &[Slot], available: f32, gap: f32, more_width: f32) -> 
             }
         }
     }
+}
+
+/// Whether anything folded has a form to offer in the ⋯ menu.
+fn menu_needed(slots: &[Slot], folded: &[bool]) -> bool {
+    slots
+        .iter()
+        .enumerate()
+        .any(|(index, slot)| slot.in_menu && folded.get(index).copied().unwrap_or(false))
 }
 
 /// The width of the items still in the bar, with the gaps between them and the
@@ -274,6 +305,18 @@ mod tests {
             width,
             priority,
             foldable: true,
+            in_menu: true,
+            separator: false,
+        }
+    }
+
+    /// A readout: it folds, but to nothing — there is no menu row for it.
+    fn readout(width: f32) -> Slot {
+        Slot {
+            width,
+            priority: ToolbarPriority::Low,
+            foldable: true,
+            in_menu: false,
             separator: false,
         }
     }
@@ -283,6 +326,7 @@ mod tests {
             width: 9.0,
             priority: ToolbarPriority::Normal,
             foldable: false,
+            in_menu: true,
             separator: true,
         }
     }
@@ -292,6 +336,7 @@ mod tests {
             width,
             priority: ToolbarPriority::Normal,
             foldable: false,
+            in_menu: false,
             separator: false,
         }
     }
@@ -410,5 +455,16 @@ mod tests {
         let slots = [separator(), slot(100.0, ToolbarPriority::Normal)];
         let fit = fit(&slots, 300.0, 8.0, 30.0);
         assert_eq!(fit.collapsed, [true, false]);
+    }
+
+    /// A bar that folded only a readout grows no ⋯: the menu would open on
+    /// nothing, and the room the button takes could be the reason the readout
+    /// had to go.
+    #[test]
+    fn folding_only_a_readout_needs_no_menu() {
+        let slots = [slot(100.0, ToolbarPriority::Normal), readout(100.0)];
+        let fit = fit(&slots, 150.0, 8.0, 30.0);
+        assert_eq!(fit.folded, [false, true]);
+        assert!(!fit.show_more);
     }
 }

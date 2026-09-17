@@ -114,6 +114,9 @@ pub enum ToolbarItem {
         options: Vec<String>,
         /// Which option is current. Set by the menu, and read by the app.
         selected: Signal<Option<usize>>,
+        /// Called with the chosen option's index, for an app whose axis is
+        /// its own type rather than a position.
+        on_change: Option<Rc<dyn Fn(usize)>>,
         /// What gives way first. See [`ToolbarItem::priority`].
         priority: ToolbarPriority,
     },
@@ -182,6 +185,7 @@ impl ToolbarItem {
             axis: axis.into(),
             options: options.into_iter().map(Into::into).collect(),
             selected: selected.clone(),
+            on_change: None,
             priority: ToolbarPriority::Normal,
         }
     }
@@ -260,6 +264,16 @@ impl ToolbarItem {
         self
     }
 
+    /// Sets what to call when a picker's choice changes, beside the signal.
+    ///
+    /// Does nothing on any other item.
+    pub fn on_change(mut self, handler: impl Fn(usize) + 'static) -> Self {
+        if let Self::Select { on_change, .. } = &mut self {
+            *on_change = Some(Rc::new(handler));
+        }
+        self
+    }
+
     /// Sets what gives way first when the bar runs out of room.
     ///
     /// Only meaningful on a bar with an [`overflow`](Toolbar::overflow); on a
@@ -300,6 +314,16 @@ impl ToolbarItem {
             | Self::Select { .. }
             | Self::Label(_) => true,
             Self::Custom(_) | Self::Separator | Self::Spacer => false,
+        }
+    }
+
+    /// Whether folding this item puts something in the ⋯ menu. A readout
+    /// folds away instead: a count in a menu is a row that does not act,
+    /// which reads as a command that is broken.
+    fn has_menu_form(&self) -> bool {
+        match self {
+            Self::Icon { .. } | Self::Text { .. } | Self::Menu { .. } | Self::Select { .. } => true,
+            Self::Label(_) | Self::Custom(_) | Self::Separator | Self::Spacer => false,
         }
     }
 
@@ -427,6 +451,7 @@ fn build_children(
             width: *width,
             priority: item.item_priority(),
             foldable: item.folds(),
+            in_menu: item.has_menu_form(),
             separator: matches!(item, ToolbarItem::Separator),
         })
         .collect();
@@ -573,6 +598,7 @@ fn menu_form(item: &ToolbarItem) -> Option<MenuEntry> {
             axis,
             options,
             selected,
+            on_change,
             ..
         } => {
             let current = selected.get();
@@ -581,9 +607,15 @@ fn menu_form(item: &ToolbarItem) -> Option<MenuEntry> {
                 .enumerate()
                 .map(|(index, option)| {
                     let selected = selected.clone();
+                    let notify = on_change.clone();
                     menu_item(option.clone())
                         .checked(current == Some(index))
-                        .action(move || selected.set(Some(index)))
+                        .action(move || {
+                            selected.set(Some(index));
+                            if let Some(handler) = &notify {
+                                handler(index);
+                            }
+                        })
                         .into()
                 })
                 .collect();
@@ -741,6 +773,7 @@ fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
             axis,
             options,
             selected,
+            on_change,
             ..
         } => {
             let axis_label = bar_label(&axis, tc);
@@ -756,11 +789,14 @@ fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
                         .gap(tc.item_gap),
                 )
                 .child(axis_label)
-                .child(
-                    crate::widgets::select(&options, &selected, &open)
-                        .in_toolbar()
-                        .build(),
-                )
+                .child({
+                    let mut picker =
+                        crate::widgets::select(&options, &selected, &open).in_toolbar();
+                    if let Some(handler) = on_change {
+                        picker = picker.on_change(move |index, _| handler(index));
+                    }
+                    picker.build()
+                })
         }
         ToolbarItem::Custom(view) => view,
         ToolbarItem::Separator => View::new().style(

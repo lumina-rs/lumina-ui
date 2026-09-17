@@ -118,7 +118,9 @@ fn the_lowest_priority_item_folds_first() {
         text.iter().any(|t| t == "Info"),
         "the control the bar is for stayed: {text:?}"
     );
-    assert!(has_more(&tree), "and the ⋯ appeared");
+    // A readout folds away rather than into the menu, so nothing has landed
+    // in a ⋯ yet — and the bar must not grow one that opens on nothing.
+    assert!(!has_more(&tree), "no ⋯ for a readout alone");
 }
 
 /// A label folds away rather than into the menu, so folding it alone leaves
@@ -143,14 +145,18 @@ fn what_folds_is_offered_in_the_menu() {
 fn widening_brings_folded_items_back_in_one_frame() {
     let mut harness = pollster::block_on(WidgetTestHarness::new(MAX_W, H)).expect("harness");
     let overflow = ToolbarOverflow::new();
-    let narrow = settle(&mut harness, &overflow, 260.0, items);
-    assert!(has_more(&narrow));
+    let narrow = settle(&mut harness, &overflow, 170.0, items);
+    assert!(has_more(&narrow), "a button folded, so there is a ⋯");
 
     let wide = settle(&mut harness, &overflow, 1200.0, items);
     let text = reachable_text(&wide);
     assert!(
         text.iter().any(|t| t == "13 photographs"),
         "back in the bar: {text:?}"
+    );
+    assert!(
+        text.iter().any(|t| t == "Rotate"),
+        "and so is the button: {text:?}"
     );
     assert!(!has_more(&wide), "and the ⋯ went away");
 }
@@ -219,9 +225,9 @@ fn no_item_is_ever_past_the_bars_edge() {
 /// not been measured has not folded yet.
 #[test]
 fn toolbar_overflow_folded() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(260, 60)).expect("harness");
+    let mut harness = pollster::block_on(WidgetTestHarness::new(170, 60)).expect("harness");
     let overflow = ToolbarOverflow::new();
-    let tree = settle(&mut harness, &overflow, 260.0, items);
+    let tree = settle(&mut harness, &overflow, 170.0, items);
     assert!(has_more(&tree), "the scene is the folded one");
 
     let result = harness

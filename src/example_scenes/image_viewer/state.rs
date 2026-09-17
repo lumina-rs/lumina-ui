@@ -11,7 +11,7 @@ use lumina::Signal;
 
 use crate::example_scenes::themes;
 use crate::theme::ThemeContext;
-use crate::widgets::{ListItem, VirtualListState};
+use crate::widgets::{ListItem, ToolbarOverflow, VirtualListState};
 use crate::{SharedTransition, Viewport, shared_transition, transition_group};
 
 use super::samples;
@@ -192,6 +192,10 @@ pub struct ViewerState {
     /// per-frame hook, so writing it during a drag rebuilds nothing.
     pan: Signal<(f32, f32)>,
     drag: Rc<Cell<Option<Drag>>>,
+    /// What each bar has measured of itself, so it can fold what does not
+    /// fit. One per bar: the two hold different items in different places.
+    library_bar: ToolbarOverflow,
+    detail_bar: ToolbarOverflow,
 }
 
 impl ViewerState {
@@ -246,6 +250,8 @@ impl ViewerState {
             zoom: Signal::new(1.0),
             pan: Signal::new((0.0, 0.0)),
             drag: Rc::new(Cell::new(None)),
+            library_bar: ToolbarOverflow::new(),
+            detail_bar: ToolbarOverflow::new(),
         }
     }
 
@@ -282,6 +288,16 @@ impl ViewerState {
     /// Whether the info panel is showing.
     pub fn info_open(&self) -> &Signal<bool> {
         &self.info_open
+    }
+
+    /// The library bar's measurements.
+    pub fn library_bar(&self) -> &ToolbarOverflow {
+        &self.library_bar
+    }
+
+    /// The detail bar's measurements.
+    pub fn detail_bar(&self) -> &ToolbarOverflow {
+        &self.detail_bar
     }
 
     /// Whether a file is being dragged over the window.
