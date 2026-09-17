@@ -20,7 +20,6 @@
 //! - **⌘Q** quits.
 
 use lumina::{Key, Modifier, Shortcut};
-use lumina_ui::WidgetIcons;
 use lumina_ui::example_scenes::widgets_demo::{self, Route, WidgetsDemoState};
 
 /// The chords that open each section, in [`SECTIONS`] order.
@@ -73,8 +72,7 @@ fn main() {
     // NavigationStack.
     app.build(move |_cx| {
         let theme_index = state.theme_index();
-        let icons = WidgetIcons::current();
-        widgets_demo::scene(&state, theme_index, icons)
+        widgets_demo::scene(&state, theme_index)
     })
     .run()
     .expect("failed to run app");

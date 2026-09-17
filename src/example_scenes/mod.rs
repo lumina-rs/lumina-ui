@@ -35,6 +35,7 @@ pub mod overlay_demo;
 pub mod scroll_demos;
 pub mod scroll_story;
 pub mod select_demo;
+pub mod themes;
 pub mod tree_demo;
 pub mod widgets_demo;
 
@@ -171,7 +172,7 @@ pub fn tree_demo() -> View {
 /// Widget gallery at its index screen, Frosted theme.
 pub fn widgets_demo() -> View {
     let state = WidgetsDemoState::new();
-    widgets_demo::scene(&state, 1, None)
+    widgets_demo::scene(&state, 1)
 }
 
 /// Component OS shell with the §4d benchmark target topology — 16

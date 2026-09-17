@@ -6,9 +6,8 @@ use lumina::{
     Transition, View,
 };
 
-use super::{
-    GLASS_THEME_INDEX, Route, SECTIONS, THEME_NAMES, WidgetsDemoState, route_title, section_body,
-};
+use super::{Route, SECTIONS, WidgetsDemoState, route_title, section_body};
+use crate::example_scenes::themes::{GLASS_THEME_INDEX, THEME_NAMES};
 use crate::layout::{divider, hstack, label, responsive_grid, spacer, vstack};
 use crate::theme::{Space, ThemeColors, ThemeContext, ThemeRadii, ThemeSpacing};
 use crate::widgets::{

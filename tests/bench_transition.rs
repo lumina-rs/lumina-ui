@@ -22,6 +22,7 @@ use std::time::Instant;
 
 use golden::WidgetTestHarness;
 use lumina::layout::{InteractionContext, ViewTree};
+use lumina_ui::example_scenes::themes;
 use lumina_ui::example_scenes::widgets_demo::{self, Route, WidgetsDemoState};
 use lumina_ui::overlay::StandardResolver;
 
@@ -30,9 +31,9 @@ const H: u32 = 720;
 const DT: f32 = 1.0 / 60.0;
 const RENDERS: u32 = 20;
 
-/// Theme indices into [`widgets_demo::THEME_NAMES`].
+/// Theme indices into [`themes::THEME_NAMES`].
 const FROSTED: usize = 1;
-const GLASS: usize = widgets_demo::GLASS_THEME_INDEX;
+const GLASS: usize = themes::GLASS_THEME_INDEX;
 
 /// Rebuilds the scene root and re-runs layout — the app runner's per-frame
 /// pass, which is what discovers a route change and installs the transition.
@@ -42,7 +43,7 @@ fn relayout(
     state: &WidgetsDemoState,
     theme: usize,
 ) {
-    tree.set_root(widgets_demo::scene(state, theme, None))
+    tree.set_root(widgets_demo::scene(state, theme))
         .expect("set_root");
     harness.layout(tree).expect("layout");
     harness.context_mut().resolve_images(tree, 1.0);
@@ -54,7 +55,7 @@ fn settled_tree(harness: &mut WidgetTestHarness, theme: usize) -> (ViewTree, Wid
     let state = WidgetsDemoState::new();
     state.theme_choice.set(Some(theme));
 
-    let mut tree = ViewTree::new(widgets_demo::scene(&state, theme, None)).expect("tree");
+    let mut tree = ViewTree::new(widgets_demo::scene(&state, theme)).expect("tree");
     tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
     harness.layout(&mut tree).expect("layout");
     harness.context_mut().resolve_images(&mut tree, 1.0);

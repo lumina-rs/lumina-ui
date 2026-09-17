@@ -18,19 +18,16 @@ mod typography;
 
 use std::collections::HashSet;
 
-use lumina::{Color, ColorScheme, Signal, Style, View};
+use lumina::{Color, Signal, Style, View};
 
-use crate::theme::{
-    AquaTheme, DefaultTheme, EmberTheme, FrostedTheme, GlassTheme, ObsidianTheme, SolsticeTheme,
-    Theme, ThemeContext, VistaTheme,
-};
+use super::themes::{THEME_COUNT, install_theme, next_theme_index, system_theme_index};
+use crate::theme::ThemeContext;
 use crate::widgets::{
     ListState, NumberInputState, ScrollController, ScrollState, SelectionState, SortDirection,
     TextFieldState, TreeNode,
 };
 use crate::{
     DrawerEdge, Hsv, NavPath, NavTransition, NavigationStack, PresentExt, ToastHost, ToastLayerExt,
-    WidgetIcons,
 };
 
 // =============================================================================
@@ -123,54 +120,12 @@ pub fn route_title(route: &Route) -> String {
 }
 
 // =============================================================================
-// Themes
+// State
 // =============================================================================
-
-/// Theme names, in cycle order.
-pub const THEME_NAMES: [&str; 8] = [
-    "Default", "Frosted", "Obsidian", "Ember", "Solstice", "Glass", "Aqua", "Vista",
-];
-
-/// Number of available themes.
-pub const THEME_COUNT: usize = THEME_NAMES.len();
 
 /// Key prefix for the shared body scroll view. The app runner drives the
 /// controller through `{SCROLL_PREFIX}-scroll-content`.
 pub const SCROLL_PREFIX: &str = "gallery";
-
-/// Index of the Glass theme in [`THEME_NAMES`].
-///
-/// The demo paints a gradient wallpaper for this one: backdrop blur over a
-/// flat background blurs to itself, and the effect is invisible.
-pub const GLASS_THEME_INDEX: usize = 5;
-
-/// Creates the theme for the given index, carrying `widget_icons` when the
-/// caller has an icon set to install.
-pub fn make_theme(theme_index: usize, widget_icons: Option<WidgetIcons>) -> Box<dyn Theme> {
-    macro_rules! theme {
-        ($t:expr) => {
-            match widget_icons {
-                Some(icons) => Box::new($t.with_widget_icons(icons)),
-                None => Box::new($t),
-            }
-        };
-    }
-    match theme_index {
-        0 => theme!(DefaultTheme::new()),
-        1 => theme!(FrostedTheme::new()),
-        2 => theme!(ObsidianTheme::new()),
-        3 => theme!(EmberTheme::new()),
-        4 => theme!(SolsticeTheme::new()),
-        5 => theme!(GlassTheme::new()),
-        6 => theme!(AquaTheme::new()),
-        7 => theme!(VistaTheme::new()),
-        _ => theme!(FrostedTheme::new()),
-    }
-}
-
-// =============================================================================
-// State
-// =============================================================================
 
 /// Sample tree data for the Data section's tree view.
 pub fn sample_tree() -> Vec<TreeNode<String>> {
@@ -334,11 +289,10 @@ impl WidgetsDemoState {
     /// Creates the gallery's state, seeded so every screen has something to show.
     pub fn new() -> Self {
         let expanded: HashSet<u64> = [0, 1, 8, 12].into_iter().collect();
-        let dark = ColorScheme::detect().is_dark();
 
         Self {
             nav: NavPath::new(Route::Gallery),
-            theme_choice: Signal::new(Some(if dark { 2 } else { 1 })),
+            theme_choice: Signal::new(Some(system_theme_index())),
             theme_open: Signal::new(false),
             menu_open: Signal::new(false),
             toasts: ToastHost::new(),
@@ -413,8 +367,8 @@ impl WidgetsDemoState {
 
     /// Advances to the next theme, wrapping — what ⌘/Ctrl-D is bound to.
     pub fn cycle_theme(&self) {
-        let next = (self.theme_index() + 1) % THEME_COUNT;
-        self.theme_choice.set(Some(next));
+        self.theme_choice
+            .set(Some(next_theme_index(self.theme_index())));
     }
 }
 
@@ -424,15 +378,8 @@ impl WidgetsDemoState {
 
 /// Builds the gallery: the navigation stack, the section drawer wrapped around
 /// it, and the toast layer over both.
-pub fn scene(
-    state: &WidgetsDemoState,
-    theme_index: usize,
-    widget_icons: Option<WidgetIcons>,
-) -> View {
-    ThemeContext::set_current(ThemeContext::from_boxed(
-        make_theme(theme_index, widget_icons),
-        make_theme(theme_index, widget_icons),
-    ));
+pub fn scene(state: &WidgetsDemoState, theme_index: usize) -> View {
+    install_theme(theme_index);
     let background = ThemeContext::current_theme().colors().background;
 
     let stack = NavigationStack::new(&state.nav)
@@ -540,7 +487,7 @@ mod tests {
         for index in 0..SECTIONS.len() {
             state.nav.pop_to_root();
             state.nav.push(Route::Section(index));
-            lay_out(scene(&state, 1, None));
+            lay_out(scene(&state, 1));
         }
     }
 
@@ -548,7 +495,7 @@ mod tests {
     fn every_theme_builds_the_index() {
         let state = WidgetsDemoState::new();
         for theme_index in 0..THEME_COUNT {
-            lay_out(scene(&state, theme_index, None));
+            lay_out(scene(&state, theme_index));
         }
     }
 
