@@ -609,18 +609,27 @@ pub(crate) struct SubmenuState {
 
 /// What keeps a submenu open while the pointer is anywhere in it.
 ///
-/// The parent row and every row of the submenu share one pending-close timer:
-/// entering either end cancels it, leaving either end schedules it. The pointer
+/// The parent row and the submenu share one pending-close timer: entering
+/// either end cancels it, leaving either end schedules it. The pointer
 /// travelling between them cancels, in the same batch, the close the crossing
 /// just scheduled — so the pair stays open without anyone tracking *where* the
 /// pointer is, and closes on its own once neither end is entered again within
 /// the delay.
+///
+/// The submenu's end is its container, not its rows: hover covers a view's
+/// whole subtree, so the container stays entered across its rows, separators
+/// and padding, and is left only when the pointer leaves the submenu. A nested
+/// submenu lives in a tree of its own, so entering it leaves every enclosing
+/// submenu's container; its hold therefore carries the enclosing holds
+/// (`within`), and holding or releasing it holds or releases them all.
 #[derive(Clone)]
 pub(crate) struct HoverHold {
     /// Timer key of the pending close for this submenu.
     close_key: String,
     visible: Signal<bool>,
     delay: Duration,
+    /// The hold of the submenu this one opens from, if it is nested.
+    enclosing: Option<Box<HoverHold>>,
 }
 
 impl HoverHold {
@@ -629,13 +638,24 @@ impl HoverHold {
             close_key: format!("close-submenu-{}", state.key),
             visible: state.visible.clone(),
             delay,
+            enclosing: None,
         }
     }
 
-    /// The pointer is on one end of the pair: whatever close is pending is off.
+    /// This hold, carrying the hold of the submenu it opens from.
+    fn within(mut self, enclosing: Option<&HoverHold>) -> Self {
+        self.enclosing = enclosing.cloned().map(Box::new);
+        self
+    }
+
+    /// The pointer is on one end of the pair: whatever close is pending is
+    /// off, here and in every enclosing submenu.
     fn hold(&self, timer: &Option<TimerHandle>) {
         if let Some(t) = timer {
             t.cancel(self.close_key.clone());
+        }
+        if let Some(enclosing) = &self.enclosing {
+            enclosing.hold(timer);
         }
     }
 
@@ -650,6 +670,9 @@ impl HoverHold {
                 });
             }
             None => self.visible.set(false),
+        }
+        if let Some(enclosing) = &self.enclosing {
+            enclosing.release(timer);
         }
     }
 }
@@ -887,7 +910,8 @@ pub struct Menu {
     pub(crate) highlighted: Option<Signal<Option<usize>>>,
     colors: Option<MenuThemeColors>,
     widget_icons: Option<WidgetIcons>,
-    /// Set when this menu is a submenu's content: its rows hold the pair open.
+    /// Set when this menu is a submenu's content: the hold its container
+    /// takes, which a nested submenu opened from its rows carries.
     pub(crate) hold: Option<HoverHold>,
     /// Optional timer handle for hover-to-open/close delays on submenus.
     /// When `Some`, submenus open after ~200ms hover and close after ~300ms leave.
@@ -1363,10 +1387,10 @@ fn build_menu_item(
         .style(item_style)
         .children(children);
 
-    // Every hover responsibility of this row — the highlight, holding an
-    // enclosing submenu open, opening and closing its own — is attached as one
-    // enter and one leave, because a later `on_mouse_enter` replaces an earlier
-    // one rather than adding to it.
+    // Every hover responsibility of this row — the highlight, opening and
+    // holding its own submenu — is attached as one enter and one leave,
+    // because a later `on_mouse_enter` replaces an earlier one rather than
+    // adding to it. Holding the submenu the row sits in is its container's job.
     if !is_disabled {
         let own_submenu = item
             .submenu
@@ -1380,7 +1404,6 @@ fn build_menu_item(
             .map(|state| format!("open-submenu-{}", state.key));
 
         let hl_enter = nav.highlighted.clone();
-        let hold_enter = hold.cloned();
         let own_enter = own_hold.clone();
         let visible_enter = own_submenu.as_ref().map(|s| s.visible.clone());
         let open_enter = open_key.clone();
@@ -1388,11 +1411,7 @@ fn build_menu_item(
 
         view = view.on_mouse_enter(move |_: &PointerEvent| {
             hl_enter.set(Some(index));
-            // Hold the submenu this row sits in, and the one it owns: a
-            // pointer resting on a parent must not let its own child lapse.
-            if let Some(ref h) = hold_enter {
-                h.hold(&timer_enter);
-            }
+            // A pointer resting on a parent must not let its own child lapse.
             if let Some(ref h) = own_enter {
                 h.hold(&timer_enter);
             }
@@ -1409,7 +1428,6 @@ fn build_menu_item(
         });
 
         let hl_leave = nav.highlighted.clone();
-        let hold_leave = hold.cloned();
         let own_leave = own_hold;
         let open_leave = open_key;
         let timer_leave = timer.clone();
@@ -1417,9 +1435,6 @@ fn build_menu_item(
         view = view.on_mouse_leave(move |_: &PointerEvent| {
             if hl_leave.get() == Some(index) {
                 hl_leave.set(None);
-            }
-            if let Some(ref h) = hold_leave {
-                h.release(&timer_leave);
             }
             if let Some(ref h) = own_leave {
                 // A pending open is moot: the pointer is already gone.
@@ -1492,11 +1507,11 @@ fn build_menu_item(
         let submenu_entries = submenu_items.clone();
         let submenu_tc = tc.clone();
 
-        // The same hold the row's handlers took above: the submenu's own rows
-        // and container write this end of it.
-        let child_hold = HoverHold::for_submenu(&state, close_delay);
+        // The same hold the row's handlers took above, from the submenu's end:
+        // its container writes it, carrying the submenu this row sits in.
+        let child_hold = HoverHold::for_submenu(&state, close_delay).within(hold);
 
-        // Build submenu content: its rows take the same hold from the other end.
+        // Build submenu content: its container takes the hold's other end.
         let sv_content = submenu_visible.clone();
         let submenu_menu_id = state.menu_id.clone();
         let submenu_hl = state.highlighted.clone();
@@ -1520,9 +1535,9 @@ fn build_menu_item(
                 submenu.timer = submenu_timer.clone();
                 submenu.hold = Some(content_hold.clone());
 
-                // The container catches what the rows cannot: padding, a
-                // separator, a disabled row. Hover targets the innermost
-                // interactive view, so a row always wins when there is one.
+                // Hover covers the container's whole subtree, so it is entered
+                // once when the pointer arrives anywhere in the submenu and
+                // left once when the pointer leaves it.
                 let enter_hold = content_hold.clone();
                 let enter_timer = container_timer.clone();
                 let leave_hold = content_hold.clone();
@@ -3376,13 +3391,18 @@ mod tests {
             }
 
             /// The same menu with a submenu on row 1, laid out with empty
-            /// space around it so the pointer can leave every row.
+            /// space around it so the pointer can leave every row. The
+            /// submenu's separator is a strip of the submenu that is no row.
             fn with_submenu() -> Self {
                 Self::build_with(|| {
                     menu(vec![
                         menu_item("Undo").into(),
                         menu_item("Open Recent")
-                            .submenu(vec![menu_item("One").into(), menu_item("Two").into()])
+                            .submenu(vec![
+                                menu_item("One").into(),
+                                menu_separator(),
+                                menu_item("Two").into(),
+                            ])
                             .into(),
                         menu_item("Paste").into(),
                     ])
@@ -3551,10 +3571,17 @@ mod tests {
 
         impl SubmenuHarness {
             fn open() -> Self {
+                Self::open_with(InlineMenu::with_submenu)
+            }
+
+            /// Opens row 1's submenu of the menu `app` builds. The menu is
+            /// built after the timer is installed, as the runner does, so its
+            /// hover delays are real.
+            fn open_with(app: impl FnOnce() -> InlineMenu) -> Self {
                 let ctx = InteractionContext::new();
                 crate::set_timer(ctx.timer_handle());
 
-                let app = InlineMenu::with_submenu();
+                let app = app();
                 let view = app.pending.borrow_mut().take().expect("built");
                 let mut tree = ViewTree::new(view).expect("tree");
                 tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
@@ -3616,6 +3643,61 @@ mod tests {
                 );
             }
 
+            /// Hovers the centre of the view keyed `key` inside the overlay
+            /// layer keyed `layer`, wherever that layer is nested.
+            fn hover_in_layer(&mut self, layer: &str, key: &str) {
+                fn find<'a>(tree: &'a ViewTree, key: &str) -> Option<&'a lumina::OverlayLayer> {
+                    tree.overlays()
+                        .find(|o| o.key == key)
+                        .or_else(|| tree.overlays().find_map(|o| find(&o.tree, key)))
+                }
+                let layer = find(&self.tree, layer)
+                    .unwrap_or_else(|| panic!("no overlay layer keyed {layer}"));
+                let (ox, oy) = layer
+                    .tree
+                    .transform()
+                    .map(|t| t.offset)
+                    .unwrap_or((0.0, 0.0));
+                let (_, bounds) = layer
+                    .tree
+                    .view_by_key(key)
+                    .unwrap_or_else(|| panic!("no view keyed {key}"));
+                let (x, y) = (
+                    ox + bounds.x + bounds.width / 2.0,
+                    oy + bounds.y + bounds.height / 2.0,
+                );
+                self.tree.handle_pointer_event(
+                    &mut self.ctx,
+                    PointerEvent::new(x, y),
+                    PointerEventKind::Move,
+                );
+            }
+
+            /// Hovers the submenu's separator: inside the submenu, on no row.
+            fn hover_submenu_separator(&mut self) {
+                let layer = self.tree.overlays().next().expect("the submenu layer");
+                let (ox, oy) = layer
+                    .tree
+                    .transform()
+                    .map(|t| t.offset)
+                    .unwrap_or((0.0, 0.0));
+                let row = |index: usize| {
+                    layer
+                        .tree
+                        .view_by_key(&format!("{}/{index}", self.state.menu_id))
+                        .map(|(_, bounds)| bounds)
+                        .unwrap_or_else(|| panic!("submenu row {index}"))
+                };
+                let (above, below) = (row(0), row(2));
+                let x = ox + above.x + above.width / 2.0;
+                let y = oy + (above.y + above.height + below.y) / 2.0;
+                self.tree.handle_pointer_event(
+                    &mut self.ctx,
+                    PointerEvent::new(x, y),
+                    PointerEventKind::Move,
+                );
+            }
+
             fn hover_nothing(&mut self) {
                 self.tree.handle_pointer_event(
                     &mut self.ctx,
@@ -3638,6 +3720,67 @@ mod tests {
             assert!(
                 h.state.visible.get_untracked(),
                 "the submenu must not close under the pointer"
+            );
+        }
+
+        #[test]
+        fn a_submenu_stays_open_while_the_pointer_crosses_its_separator() {
+            // From a row onto a part of the submenu that is no row: the
+            // pointer never left the submenu, so nothing may close it.
+            let mut h = SubmenuHarness::open();
+            h.hover_submenu_row();
+            h.settle();
+
+            h.hover_submenu_separator();
+            h.settle();
+
+            assert!(
+                h.state.visible.get_untracked(),
+                "the submenu must not close under the pointer"
+            );
+        }
+
+        #[test]
+        fn a_nested_submenu_holds_the_submenu_it_opens_from() {
+            // Entering a nested submenu leaves the enclosing submenu's tree,
+            // so its container's leave schedules a close that only the
+            // nested container's hold, carried up the chain, cancels.
+            let mut h = SubmenuHarness::open_with(|| {
+                InlineMenu::build_with(|| {
+                    menu(vec![
+                        menu_item("Undo").into(),
+                        menu_item("Open Recent")
+                            .submenu(vec![
+                                menu_item("One").into(),
+                                menu_item("More")
+                                    .submenu(vec![menu_item("Deep").into()])
+                                    .into(),
+                            ])
+                            .into(),
+                    ])
+                })
+            });
+            let outer = h.state.clone();
+            let inner = cached_submenu_state(&outer.menu_id, 1);
+
+            h.hover_in_layer(&outer.key, &inner.key);
+            h.settle();
+            assert!(
+                inner.visible.get_untracked(),
+                "hovering More opens its submenu"
+            );
+            h.hover_in_layer(&inner.key, &format!("{}/0", inner.menu_id));
+            h.settle();
+            assert!(
+                outer.visible.get_untracked() && inner.visible.get_untracked(),
+                "both submenus stay open under the pointer"
+            );
+
+            h.hover_nothing();
+            h.settle();
+            assert!(
+                !outer.visible.get_untracked() && !inner.visible.get_untracked(),
+                "leaving the innermost submenu for nothing closes the chain"
             );
         }
 
