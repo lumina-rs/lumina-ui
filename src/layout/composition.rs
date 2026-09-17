@@ -12,7 +12,7 @@ use lumina::{
 
 #[cfg(feature = "overlays")]
 use super::hstack;
-use super::{label, section, vstack};
+use super::{captioned, section, vstack};
 use crate::theme::{Space, ThemeContext};
 use crate::widgets::empty_state;
 use crate::{BackHandlerRegistration, SizeClass, safe_area_insets, split_view, width_class};
@@ -239,9 +239,10 @@ impl FormLayout {
                 FormRow::Field {
                     label: text,
                     content,
-                } => vstack([label(text).caption().build(), *content])
-                    .gap(Space::Sm)
-                    .build(),
+                } => {
+                    let (caption, content) = captioned(text, *content);
+                    vstack([caption, content]).gap(Space::Sm).build()
+                }
                 FormRow::Section(title) => section(title).build(),
             });
             // Fill the container width so fields stretch rather than sizing to
@@ -266,7 +267,10 @@ impl FormLayout {
                     FormRow::Field {
                         label: text,
                         content,
-                    } => vec![label(text).caption().build(), *content],
+                    } => {
+                        let (caption, content) = captioned(text, *content);
+                        vec![caption, content]
+                    }
                     FormRow::Section(title) => {
                         vec![
                             section(title)

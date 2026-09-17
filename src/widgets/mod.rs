@@ -94,9 +94,16 @@ pub(crate) enum KeySpace {
     Overlay,
     /// Menus and submenus: `menu-0`, `submenu-1`.
     Menu,
+    /// Captions a control is named by: `field-caption-0`.
+    ///
+    /// Apart from [`Widget`](Self::Widget) so that giving a field a caption
+    /// never renumbers the widgets built after it: a widget's key is its
+    /// identity to focus and the scroll registry, and an accessible name is
+    /// no reason to move it.
+    Caption,
 }
 
-const KEY_SPACES: usize = 3;
+const KEY_SPACES: usize = 4;
 
 thread_local! {
     /// Counters for keys generated at the root (outside any scope).
@@ -142,6 +149,12 @@ pub(crate) fn generate_scoped_key(space: KeySpace, prefix: &str) -> String {
 /// Each widget type passes its own prefix (e.g. `"slider"`, `"text-input"`).
 pub(crate) fn generate_widget_key(prefix: &str) -> String {
     generate_scoped_key(KeySpace::Widget, prefix)
+}
+
+/// Generates the key of a caption that names a control, for
+/// [`View::a11y_labelled_by`](lumina::View::a11y_labelled_by) to point at.
+pub(crate) fn generate_caption_key() -> String {
+    generate_scoped_key(KeySpace::Caption, "field-caption")
 }
 
 /// Resets the root counter of one key family for a new build cycle.

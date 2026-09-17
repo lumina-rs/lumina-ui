@@ -831,9 +831,20 @@ pub fn section(title: impl Into<String>) -> Label {
 /// field("Temperature:", slider(&temp, 0.0..=100.0))
 /// ```
 pub fn field(label_text: impl Into<String>, content: impl Into<View>) -> View {
-    vstack([label(label_text).caption().into(), content.into()])
-        .gap(Space::Sm)
-        .build()
+    let (caption, content) = captioned(label_text, content.into());
+    vstack([caption, content]).gap(Space::Sm).build()
+}
+
+/// A caption and the control it names, related so that assistive technology
+/// announces the control by the caption's text.
+///
+/// The caption is given a key because the relation points at one, and a
+/// generated one because two fields may read the same — a key shared between
+/// them would be two nodes with one id, which is an update AccessKit rejects.
+pub(crate) fn captioned(text: impl Into<String>, content: View) -> (View, View) {
+    let key = crate::widgets::generate_caption_key();
+    let caption = label(text).caption().build().key(key.clone());
+    (caption, content.a11y_labelled_by(key))
 }
 
 /// Creates a vertical stack layout.
