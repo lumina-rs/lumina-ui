@@ -415,6 +415,37 @@ mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
 
+    /// The box has hover and pressed styles of its own and no click handler.
+    /// A click on it reaches the row's handler, as a click on the label does,
+    /// and the box depresses while it is held.
+    #[test]
+    fn a_click_on_the_box_reaches_the_row() {
+        use crate::widgets::pointer_test_support::{center_of, laid_out, press, release};
+
+        let checked = lumina::Signal::new(false);
+        let view = checkbox(false, "Agree").build().on_click({
+            let checked = checked.clone();
+            move || checked.update(|v| *v = !*v)
+        });
+        let mut tree = laid_out(view, 300.0, 100.0);
+        let (mark, _) = tree
+            .view_by_key(&check_mark_key("Agree"))
+            .expect("check mark");
+        let box_id = tree.find_parent(mark).expect("the box");
+        let box_key = tree
+            .view_at(box_id)
+            .and_then(|v| v.get_key())
+            .map(str::to_owned)
+            .expect("box key");
+
+        let (x, y) = center_of(&tree, box_id);
+        let mut ctx = press(&mut tree, x, y);
+        assert!(ctx.is_pressed(&box_key));
+        release(&mut tree, &mut ctx, x, y);
+
+        assert!(checked.get_untracked());
+    }
+
     #[test]
     fn checkbox_creates_view() {
         let view = checkbox(false, "Test").build();

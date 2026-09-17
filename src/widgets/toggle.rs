@@ -336,15 +336,9 @@ impl Toggle {
                 InteractionFeedback::None => {}
             }
 
-            // Track gets hover/pressed styles AND click handler.
-            // This ensures clicking the track/knob area toggles the switch.
             track = track
                 .hover_style(hover_override)
-                .pressed_style(pressed_override)
-                .on_click({
-                    let flip = flip.clone();
-                    move || flip()
-                });
+                .pressed_style(pressed_override);
         }
 
         // Label text
@@ -382,13 +376,10 @@ impl Toggle {
             .label(&self.label)
             .a11y_disabled(self.disabled);
 
-        // Container also gets a click handler for clicks on the label area.
-        // Track clicks are consumed by the track's handler and won't reach here.
+        // A click on the track or the label reaches the row, and the track
+        // depresses with it.
         if !self.disabled {
-            container = container.on_click({
-                let flip = flip.clone();
-                move || flip()
-            });
+            container = container.on_click(move || flip());
         }
 
         // Focus indicator on the track area
@@ -494,6 +485,22 @@ pub fn toggle_knob_key(label: &str) -> String {
 mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
+
+    /// The track has hover and pressed styles and no click handler of its
+    /// own; a click on it reaches the row, which flips the switch once.
+    #[test]
+    fn a_click_on_the_track_flips_the_toggle() {
+        use crate::widgets::pointer_test_support::{click_center, laid_out};
+
+        let sig = Signal::new(false);
+        let mut tree = laid_out(toggle(&sig, "Wi-Fi").build(), 300.0, 100.0);
+        let (knob, _) = tree.view_by_key(&toggle_knob_key("Wi-Fi")).expect("knob");
+        let track = tree.find_parent(knob).expect("the track");
+
+        click_center(&mut tree, track);
+
+        assert!(sig.get_untracked());
+    }
 
     #[test]
     fn toggle_creates_view() {

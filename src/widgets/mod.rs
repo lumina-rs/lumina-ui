@@ -366,6 +366,8 @@ mod list;
 pub(crate) mod menu;
 mod number_input;
 mod panel;
+#[cfg(test)]
+mod pointer_test_support;
 mod progress;
 mod radio;
 mod rich_label;

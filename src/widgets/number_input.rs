@@ -1332,6 +1332,38 @@ pub fn number_input(state: &NumberInputState) -> NumberInput {
 mod tests {
     use super::*;
 
+    /// The steppers sit inside the field, whose press starts editing and
+    /// captures the pointer. A stepper claims its own press first: it steps
+    /// the value and editing never starts.
+    #[test]
+    fn a_stepper_click_steps_without_starting_an_edit() {
+        use crate::widgets::pointer_test_support::{click_center, laid_out};
+
+        let state = NumberInputState::new(5.0);
+        let view = number_input(&state).key("n").range(0.0, 10.0).build();
+        let mut tree = laid_out(view, 240.0, 60.0);
+        let mut steppers = Vec::new();
+        tree.for_each_view(|v| {
+            if v.handlers().is_some_and(|h| h.on_click.is_some()) {
+                steppers.push(v.id());
+            }
+        });
+        let up = steppers
+            .iter()
+            .copied()
+            .min_by(|a, b| {
+                let ay = tree.get_bounds(*a).map_or(f32::MAX, |r| r.y);
+                let by = tree.get_bounds(*b).map_or(f32::MAX, |r| r.y);
+                ay.total_cmp(&by)
+            })
+            .expect("an increment stepper");
+
+        click_center(&mut tree, up);
+
+        assert!(state.get_untracked() > 5.0);
+        assert!(!state.is_editing());
+    }
+
     #[test]
     fn creates_view() {
         let state = NumberInputState::new(5.0);

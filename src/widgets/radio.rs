@@ -378,7 +378,7 @@ fn build_radio_view(
         circle_view = circle_view.child(View::new().style(dot_style));
     }
 
-    // Hover/pressed interactive styles on the circle + click handler
+    // Hover/pressed interactive styles on the circle
     if !disabled {
         let hover_override = match &circle_gloss {
             Some(_) => StyleOverride::new().brightness(0.06),
@@ -405,14 +405,6 @@ fn build_radio_view(
         circle_view = circle_view
             .hover_style(hover_override)
             .pressed_style(pressed_override);
-
-        // Circle click handler (consumes clicks on circle area)
-        if let Some(ref handler) = on_click {
-            let h = handler.clone();
-            circle_view = circle_view.on_click(move || {
-                h();
-            });
-        }
     }
 
     // Label text
@@ -450,7 +442,8 @@ fn build_radio_view(
         .label(label)
         .a11y_disabled(disabled);
 
-    // Container click handler (catches clicks on label area)
+    // A click on the circle or the label reaches the row, and the circle
+    // depresses with it.
     if !disabled && let Some(handler) = on_click {
         let h = handler.clone();
         container = container.on_click(move || {
@@ -547,6 +540,32 @@ pub fn radio_group(options: &[&str], selected: &Signal<usize>) -> RadioGroup {
 mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
+
+    /// The circle has hover and pressed styles and no click handler of its
+    /// own; a click on it reaches the option's row and selects it.
+    #[test]
+    fn a_click_on_the_circle_selects_its_option() {
+        use crate::widgets::pointer_test_support::{click_center, laid_out};
+
+        let selected = Signal::new(0);
+        let view = radio_group(&["Small", "Large"], &selected).build();
+        let mut tree = laid_out(view, 300.0, 200.0);
+        let mut row = None;
+        tree.for_each_view(|v| {
+            if v.a11y().role == Role::RadioButton && v.a11y().label.as_deref() == Some("Large") {
+                row = Some(v.id());
+            }
+        });
+        let circle = row
+            .and_then(|row| tree.view_at(row))
+            .and_then(|row| row.child_views().first())
+            .map(View::id)
+            .expect("the Large option's circle");
+
+        click_center(&mut tree, circle);
+
+        assert_eq!(selected.get_untracked(), 1);
+    }
 
     #[test]
     fn radio_button_creates_view() {
