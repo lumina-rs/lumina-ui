@@ -465,7 +465,7 @@ impl Toolbar {
         let mut toolbar_view = View::new().style(bar_style).children(children);
 
         {
-            toolbar_view = toolbar_view.role(Role::Navigation).label("Toolbar");
+            toolbar_view = toolbar_view.role(Role::Toolbar).label("Toolbar");
         }
 
         toolbar_view

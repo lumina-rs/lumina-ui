@@ -335,3 +335,29 @@ fn a_split_view_divider_reports_where_it_sits() {
     assert_eq!(attrs.numeric_value, Some(0.25));
     assert_eq!((attrs.value_min, attrs.value_max), (Some(0.0), Some(1.0)));
 }
+
+// =============================================================================
+// What a control opens, and what a bar is
+// =============================================================================
+
+/// A trigger that opens a menu says so, or a screen reader announces it as a
+/// plain button and the reader cannot tell a command from a list of choices.
+#[test]
+fn a_select_trigger_says_it_opens_a_menu() {
+    let chosen = Signal::new(Some(0usize));
+    let open = Signal::new(false);
+    let attrs = published(
+        lumina_ui::widgets::select(&["Name", "Date"], &chosen, &open).build(),
+        Role::Menu,
+    );
+    assert_eq!(attrs.has_popup, Some(lumina::a11y::HasPopup::Menu));
+}
+
+#[test]
+fn a_toolbar_is_a_toolbar() {
+    let bar =
+        lumina_ui::widgets::toolbar(vec![lumina_ui::widgets::ToolbarItem::text("Save", || {})])
+            .build();
+    let attrs = published(bar, Role::Toolbar);
+    assert_eq!(attrs.label.as_deref(), Some("Toolbar"));
+}

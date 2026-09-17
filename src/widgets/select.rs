@@ -584,6 +584,9 @@ impl Select {
                 .label(&a11y_label)
                 .a11y_value(&display_text)
                 .a11y_expanded(open)
+                // What opens is a menu, so a reader hears a menu is coming
+                // rather than an action being taken.
+                .a11y_has_popup(lumina::a11y::HasPopup::Menu)
                 .a11y_disabled(disabled);
         }
 

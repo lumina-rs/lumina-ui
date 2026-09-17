@@ -34,7 +34,7 @@
 //! | **Actions** | search, plus, minus, copy, cut, paste, trash, undo, redo, refresh, save |
 //! | **Navigation** | arrows, home, back/forward via arrows, fullscreen, zoom |
 //! | **Status** | info, warning, error |
-//! | **View** | grid\_view, list\_view, sidebar, eye, eye\_off, filter |
+//! | **View** | grid\_view, list\_view, sidebar, eye, eye\_off, filter, palette |
 //! | **File** | document, document\_new, folder, folder\_open, save, download, upload |
 //! | **Media** | play, pause, stop, skip\_forward, skip\_back |
 //! | **Text formatting** | bold, italic, underline, align\_left/center/right |
@@ -157,6 +157,9 @@ pub const ERROR_SVG: &[u8] = include_bytes!("error.svg");
 
 /// Eye — visibility on.
 pub const EYE_SVG: &[u8] = include_bytes!("eye.svg");
+/// Palette: an artist's palette with three paint wells — a theme or colour
+/// chooser.
+pub const PALETTE_SVG: &[u8] = include_bytes!("palette.svg");
 
 /// Eye with slash — visibility off.
 pub const EYE_OFF_SVG: &[u8] = include_bytes!("eye_off.svg");
@@ -374,6 +377,8 @@ pub struct WidgetIcons {
     // -- View --
     /// Eye open (visibility on).
     pub eye: IconSource,
+    /// Palette: a theme or colour chooser.
+    pub palette: IconSource,
     /// Eye with slash (visibility off).
     pub eye_off: IconSource,
     /// Three horizontal dots (overflow menu).
@@ -502,6 +507,7 @@ impl WidgetIcons {
             warning: IconSource::Svg(WARNING_SVG),
             error: IconSource::Svg(ERROR_SVG),
             eye: IconSource::Svg(EYE_SVG),
+            palette: IconSource::Svg(PALETTE_SVG),
             eye_off: IconSource::Svg(EYE_OFF_SVG),
             more_horizontal: IconSource::Svg(MORE_HORIZONTAL_SVG),
             menu: IconSource::Svg(MENU_SVG),
@@ -584,6 +590,7 @@ const ALL_SVGS: &[(&str, &[u8])] = &[
     ("error", ERROR_SVG),
     // View
     ("eye", EYE_SVG),
+    ("palette", PALETTE_SVG),
     ("eye_off", EYE_OFF_SVG),
     ("more_horizontal", MORE_HORIZONTAL_SVG),
     ("menu", MENU_SVG),
@@ -692,6 +699,6 @@ mod tests {
 
     #[test]
     fn all_svgs_count() {
-        assert_eq!(ALL_SVGS.len(), 70);
+        assert_eq!(ALL_SVGS.len(), 71);
     }
 }

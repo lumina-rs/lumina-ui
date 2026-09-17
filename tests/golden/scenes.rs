@@ -1804,6 +1804,7 @@ pub fn icons_nav_status_view() -> View {
         icon_cell(icons.list_view, "list_view", c),
         icon_cell(icons.sidebar, "sidebar", c),
         icon_cell(icons.filter, "filter", c),
+        icon_cell(icons.palette, "palette", c),
     ];
 
     vstack([
