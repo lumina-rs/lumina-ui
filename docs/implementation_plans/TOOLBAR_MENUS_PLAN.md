@@ -168,8 +168,9 @@ beside Info (decision 5): theme and info are app-wide, so both sit in one place 
 Each commit leaves the tree green. Two engine changes in lumina come first, because the widgets
 rest on them.
 
-- **L1. Clicks bubble** (decision 0). Its own short plan in lumina
-  (`docs/implementation_plans/POINTER_BUBBLING_PLAN.md`), written before any code. That plan
+- **L1. Clicks bubble** (decision 0). **Done 2026-09-17**, together with scroll chaining, the hover
+  path and key bubbling: lumina `docs/completed/POINTER_BUBBLING_PLAN.md`, written before any code;
+  the rules as built are lumina `docs/reference/EVENT_DISPATCH.md`. That plan
   settles how pressed state, pointer capture, double-click and context-menu synthesis and
   focus-on-press walk the ancestor chain. It includes a regression test for the palette case (a
   tooltip-wrapped word inside a clickable row), and ends with the lumina-builder palette clickable
