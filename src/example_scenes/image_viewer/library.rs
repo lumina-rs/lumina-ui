@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use lumina::{
-    AccessibilityAttrs, AlignItems, EventResult, ImageFit, Key, KeyEvent, Position, Role, Style,
-    StyleOverride, View,
+    AccessibilityAttrs, AlignItems, CursorStyle, EventResult, ImageFit, Key, KeyEvent, Position,
+    Role, Style, StyleOverride, View,
 };
 
 use crate::layout::label;
@@ -166,17 +166,26 @@ pub fn library(state: &ViewerState) -> View {
     .keyboard_scroll(false)
     .build();
 
+    // A file dragged over the window lands in this pane, and the reader has
+    // no other way to tell the viewer will take it. Tracked: the drag's
+    // arrival and departure both rebuild.
+    let mut pane_style = Style::new()
+        .column()
+        .fill()
+        .background(colors.background)
+        .position(Position::Relative);
+    if state.drop_target().get() {
+        pane_style = pane_style
+            .outline(2.0, colors.primary)
+            .outline_offset(-2.0)
+            .background(colors.primary.with_alpha(0.06));
+    }
+
     // The focusable wrapper carries the keyboard model: keys reach it from a
     // focused tile as well as when it holds focus itself.
     View::new()
         .key(PANE_KEY)
-        .style(
-            Style::new()
-                .column()
-                .fill()
-                .background(colors.background)
-                .position(Position::Relative),
-        )
+        .style(pane_style)
         .child(grid)
         .role(Role::List)
         .label(format!("Library, {total} photographs"))
@@ -309,7 +318,10 @@ fn tile_view(
                 .column()
                 .width(size)
                 .gap(Space::Xs.resolve(theme))
-                .flex_shrink(0.0),
+                .flex_shrink(0.0)
+                // A tile opens the photograph, so it reads as something to
+                // click rather than a picture that happens to lift on hover.
+                .cursor(CursorStyle::Pointer),
         )
         .children(vec![plate, caption])
         // A photograph is not a surface, so the theme's hover tint has

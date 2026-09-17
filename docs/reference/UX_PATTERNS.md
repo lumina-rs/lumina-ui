@@ -322,6 +322,12 @@ A control that answers only the pointer cannot be used without one (WCAG 2.1.1),
 
 `slider`, `number_input` and `xy_pad` follow this. A new value control must, and must take focus (`focusable(!disabled)` — an interactive style alone lets Tab land on a *disabled* control).
 
+### A press must have something to move, and say so before it happens
+
+A pointer capture is a claim on the whole gesture. Taking one when there is nothing to move — a photograph already fitted to its pane, a divider with no room either side — gives the reader a drag that does nothing and no way to tell why. Gate the capture on the state that makes the drag meaningful, and let the cursor say which case they are in: `Grab` when there is something to pull, `Grabbing` while it is held (`pressed_style(StyleOverride::new().cursor(..))`), and the default cursor when there is not.
+
+The same applies to the affordance before the press: a tile that opens something takes `CursorStyle::Pointer`, and a pane that accepts a dropped file shows it while the drag is over the window — a signal written and never read is not an affordance.
+
 ### An interactive view that cannot be named should not be buildable
 
 `text_input`'s trailing icon takes its name with its handler (`on_trailing_icon("Clear", …)`) because the alternative is an unnamed button. Prefer an API that asks for the name over one that lets a caller forget it.

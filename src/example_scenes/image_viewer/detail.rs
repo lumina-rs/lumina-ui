@@ -23,8 +23,8 @@
 use std::rc::Rc;
 
 use lumina::{
-    EventResult, GesturePhase, ImageFit, Key, KeyEvent, NodeTransform, Overflow, PointerEvent,
-    Position, Role, Style, StyleOverride, View, ViewTree,
+    CursorStyle, EventResult, GesturePhase, ImageFit, Key, KeyEvent, NodeTransform, Overflow,
+    PointerEvent, Position, Role, Style, StyleOverride, View, ViewTree,
 };
 
 use crate::theme::ThemeContext;
@@ -220,6 +220,12 @@ pub fn detail(state: &ViewerState, id: u64, photo: &Photo) -> View {
                 .top((pane.1 - drawn.1) / 2.0)
         });
 
+    // Whether there is anything to drag. A fitted photograph has no overflow
+    // to pull into view, so it offers no drag and claims no press: a capture
+    // there is a live pointer grab that moves nothing, with nothing to say
+    // so.
+    let pannable = limit.0 > 0.0 || limit.1 > 0.0;
+
     View::new()
         .key(PANE_KEY)
         .style(
@@ -227,8 +233,18 @@ pub fn detail(state: &ViewerState, id: u64, photo: &Photo) -> View {
                 .fill()
                 .position(Position::Relative)
                 .overflow(Overflow::Hidden)
-                .background(colors.background),
+                .background(colors.background)
+                .cursor(if pannable {
+                    CursorStyle::Grab
+                } else {
+                    CursorStyle::Default
+                }),
         )
+        .pressed_style(StyleOverride::new().cursor(if pannable {
+            CursorStyle::Grabbing
+        } else {
+            CursorStyle::Default
+        }))
         .child(image)
         .role(Role::Image)
         .label(format!(
@@ -245,6 +261,9 @@ pub fn detail(state: &ViewerState, id: u64, photo: &Photo) -> View {
             let drag = Rc::clone(state.drag());
             let pan = state.pan().clone();
             move |event: &PointerEvent| {
+                if !pannable {
+                    return EventResult::Propagate;
+                }
                 drag.set(Some(Drag {
                     pointer: (event.x, event.y),
                     pan: pan.get_untracked(),
