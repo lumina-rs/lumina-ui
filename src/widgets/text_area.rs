@@ -642,16 +642,17 @@ impl TextArea {
                             modifiers.ctrl,
                             modifiers.alt,
                             modifiers.meta,
-                        ) {
-                            let handled = apply_multiline_edit_action(&state, action);
-                            if handled {
-                                if let Some(ref cb) = on_change {
-                                    cb(&state.get_untracked());
-                                }
-                                EventResult::Consume
-                            } else {
-                                EventResult::Propagate
+                        ) && apply_multiline_edit_action(&state, action)
+                        {
+                            if let Some(ref cb) = on_change {
+                                cb(&state.get_untracked());
                             }
+                            return EventResult::Consume;
+                        }
+                        // The key that types a character is the area's even
+                        // though the character arrives on its own.
+                        if crate::widgets::text_input::types_character(*key, modifiers) {
+                            EventResult::Consume
                         } else {
                             EventResult::Propagate
                         }

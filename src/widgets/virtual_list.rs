@@ -347,6 +347,7 @@ pub struct VirtualList<T, F> {
     scrollbar_config: Option<ScrollbarConfig>,
     overscroll: Option<ScrollOverscroll>,
     content_padding: f32,
+    keyboard_scroll: bool,
 }
 
 /// Creates a virtualized list of `items`, one row per item built by `row`.
@@ -377,6 +378,7 @@ where
         scrollbar_config: None,
         overscroll: None,
         content_padding: 0.0,
+        keyboard_scroll: true,
     }
 }
 
@@ -448,6 +450,14 @@ where
         self
     }
 
+    /// Whether arrows, Page Up/Down and Home/End scroll the list. Default
+    /// `true`; a list that navigates its rows by those keys turns it off (see
+    /// [`ScrollViewBuilder::keyboard_scroll`](crate::widgets::ScrollViewBuilder::keyboard_scroll)).
+    pub fn keyboard_scroll(mut self, enabled: bool) -> Self {
+        self.keyboard_scroll = enabled;
+        self
+    }
+
     /// Scrollbar appearance directly, for callers that resolved a theme
     /// earlier than this build.
     pub fn scrollbar_config(mut self, config: ScrollbarConfig) -> Self {
@@ -505,6 +515,7 @@ where
         let show_scrollbar = self.show_scrollbar;
         let scrollbar_config = self.scrollbar_config;
         let overscroll = self.overscroll;
+        let keyboard_scroll = self.keyboard_scroll;
         let component_key = key.clone();
 
         component(component_key, move || {
@@ -567,7 +578,8 @@ where
                 .content_height(total)
                 .show_scrollbar(show_scrollbar)
                 .scrollbar_config(scrollbar_config)
-                .overscroll(overscroll);
+                .overscroll(overscroll)
+                .keyboard_scroll(keyboard_scroll);
             scrolling = match fixed_height {
                 Some(px) => scrolling.viewport_height(px),
                 None => scrolling.fill(),

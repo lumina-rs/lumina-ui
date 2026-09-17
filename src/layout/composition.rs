@@ -347,10 +347,9 @@ const DEFAULT_MAX_SIDEBAR_WIDTH: f32 = 400.0;
 ///
 /// The Compact toggle is a focusable button, so it activates with Enter/Space.
 /// A focus-independent shortcut (e.g. ⌘/Ctrl-B toggling the docked sidebar)
-/// belongs to the app: keyboard events dispatch only to the focused view, never
-/// to an ancestor layout, so a layout widget cannot own a global shortcut
-/// without stealing focus. Wire an app-level `global_shortcut` to flip the bound
-/// `open` `Signal`.
+/// belongs to the app: keys reach a layout only while focus is inside it, so a
+/// shortcut that must work wherever focus is cannot live on the layout. Wire an
+/// app-level `global_shortcut` to flip the bound `open` `Signal`.
 ///
 /// # Example
 ///

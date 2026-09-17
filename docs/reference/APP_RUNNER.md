@@ -126,7 +126,7 @@ The order `window_event` handles one OS event:
 
 1. **The pacer observes it** — marks input for interactive events, tracks occlusion, requests a frame on resize, scale, or theme changes. A focus change also requests a frame so focus rings and tooltips update.
 2. **`on_window_event`** sees the raw `&WindowEvent`. Observe only; it cannot consume.
-3. **`renderer.dispatch_event(tree, &event)`** routes pointer, keyboard, touch, IME, and scroll into the tree. Its return records whether the tree consumed the event. On cursor move, the overlay resolver's hover target is updated for tooltips.
+3. **`renderer.dispatch_event(tree, &event)`** routes pointer, keyboard, touch, IME, and scroll into the tree. Its return records whether the tree consumed the event — for a key, whether the focused view *or any ancestor it bubbled through* consumed it, so a widget that gives Escape no meaning must propagate it for the app's Escape and back to run. On cursor move, the overlay resolver's hover target is updated for tooltips.
 4. **`on_key_event`** closures fire for every press and release with the current modifiers, regardless of focus.
 5. **Built-in handling by kind:**
    - *CloseRequested*: ask `on_close`; exit unless it returns `false`.

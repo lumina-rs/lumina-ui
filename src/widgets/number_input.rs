@@ -897,14 +897,16 @@ impl NumberInput {
                                         }
                                     }
                                 }
+                            } else if *key == lumina::Key::Escape && state.editing.get_untracked() {
+                                // Escape cancels an edit; with none under way
+                                // it is not the field's, and a dialog gets it.
+                                state.cancel_edit();
+                                EventResult::Consume
+                            } else if crate::widgets::text_input::types_character(*key, modifiers) {
+                                // Typing is the field's even when the character
+                                // itself is filtered out.
+                                EventResult::Consume
                             } else {
-                                // Check for Escape (not a TextEditAction)
-                                if *key == lumina::Key::Escape {
-                                    if state.editing.get_untracked() {
-                                        state.cancel_edit();
-                                    }
-                                    return EventResult::Consume;
-                                }
                                 EventResult::Propagate
                             }
                         }

@@ -161,10 +161,13 @@ pub fn library(state: &ViewerState) -> View {
     // selection ring and the hover lift off the first row and the end
     // columns.
     .content_padding(pad)
+    // The pane navigates by the keys the viewport would scroll by, and
+    // scrolls through its selection instead.
+    .keyboard_scroll(false)
     .build();
 
-    // The focusable wrapper sits above the scroll viewport, so arrow keys
-    // reach the grid before the viewport's own line scrolling sees them.
+    // The focusable wrapper carries the keyboard model: keys reach it from a
+    // focused tile as well as when it holds focus itself.
     View::new()
         .key(PANE_KEY)
         .style(
@@ -195,12 +198,15 @@ pub fn library(state: &ViewerState) -> View {
                     .get_untracked()
                     .and_then(|id| state.index_of(id));
                 let Some(target) = moved(current.unwrap_or(0), key, cols, photos.len()) else {
+                    // Open and clear act on a selection; without one they
+                    // are not the pane's, so a focused tile's Space still
+                    // selects it and Escape reaches the app.
                     return match key {
-                        Key::Enter | Key::Space => {
+                        Key::Enter | Key::Space if current.is_some() => {
                             state.open_selected();
                             EventResult::Consume
                         }
-                        Key::Escape => {
+                        Key::Escape if current.is_some() => {
                             state.selected().set(None);
                             EventResult::Consume
                         }

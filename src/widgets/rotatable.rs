@@ -30,9 +30,8 @@
 //!    `ArrowRight` rotate by [`key_step_degrees`], `Shift + Arrow` multiplies
 //!    by [`key_shift_multiplier`], `0` resets to `0.0`.
 //!
-//! Lumina's keyboard dispatch already routes `on_key_down` only to the
-//! focused view, so keyboard rotation implicitly requires focus without
-//! extra gating.
+//! Keys reach `on_key_down` only from focus on the view or inside it, so
+//! keyboard rotation implicitly requires focus without extra gating.
 //!
 //! # Snap
 //!

@@ -26,7 +26,8 @@ use web_time::Instant;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeAction, ImeContentType, ImeEvent,
-    JustifyContent, KeyEvent, PointerEvent, Signal, Style, StyleOverride, TextOverflow, View,
+    JustifyContent, Key, KeyEvent, Modifiers, PointerEvent, Signal, Style, StyleOverride,
+    TextOverflow, View,
 };
 
 use lumina::Role;
@@ -881,17 +882,18 @@ impl TextInput {
                                 modifiers.ctrl,
                                 modifiers.alt,
                                 modifiers.meta,
-                            ) {
-                                let handled =
-                                    apply_edit_action(&state, action, on_submit.as_deref());
-                                if handled {
-                                    if let Some(ref cb) = on_change {
-                                        cb(&state.get_untracked());
-                                    }
-                                    EventResult::Consume
-                                } else {
-                                    EventResult::Propagate
+                            ) && apply_edit_action(&state, action, on_submit.as_deref())
+                            {
+                                if let Some(ref cb) = on_change {
+                                    cb(&state.get_untracked());
                                 }
+                                return EventResult::Consume;
+                            }
+                            // Keys bubble to the field's ancestors: the key
+                            // that types a character is the field's even
+                            // though the character arrives on its own.
+                            if types_character(*key, modifiers) {
+                                EventResult::Consume
                             } else {
                                 EventResult::Propagate
                             }
@@ -1306,12 +1308,24 @@ fn apply_edit_action(
         // Tab — let it propagate for focus navigation
         TextEditAction::InsertTab => false,
 
-        // Up/Down don't apply to single-line input
-        TextEditAction::Up
-        | TextEditAction::Down
-        | TextEditAction::SelectUp
-        | TextEditAction::SelectDown => false,
+        // A single line has no line above or below it: Up and Down go to its
+        // ends, as single-line fields on macOS do, rather than falling through
+        // to a list the field sits in.
+        TextEditAction::Up => apply_edit_action(state, TextEditAction::DocumentStart, on_submit),
+        TextEditAction::Down => apply_edit_action(state, TextEditAction::DocumentEnd, on_submit),
+        TextEditAction::SelectUp => {
+            apply_edit_action(state, TextEditAction::SelectToDocumentStart, on_submit)
+        }
+        TextEditAction::SelectDown => {
+            apply_edit_action(state, TextEditAction::SelectToDocumentEnd, on_submit)
+        }
     }
+}
+
+/// Whether a key's `Down` types a character into an editor: a character key
+/// without Ctrl or Cmd, whose `Char` event carries the text itself.
+pub(crate) fn types_character(key: Key, modifiers: &Modifiers) -> bool {
+    key.is_character() && !modifiers.ctrl && !modifiers.meta
 }
 
 // =============================================================================
@@ -1352,6 +1366,85 @@ impl From<TextInput> for View {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lumina::{InteractionContext, PointerEventKind, ViewTree};
+
+    /// A field inside a pane that navigates by keys, focused by a press.
+    /// Returns the tree, the focus context, the field's state and the keys
+    /// the pane received.
+    fn field_in_a_keyed_pane() -> (
+        ViewTree,
+        InteractionContext,
+        TextFieldState,
+        Rc<RefCell<Vec<KeyEvent>>>,
+    ) {
+        use crate::widgets::pointer_test_support::{center_of, laid_out};
+
+        let state = TextFieldState::new("hello");
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let pane = View::new()
+            .key("pane")
+            .on_key_down({
+                let seen = seen.clone();
+                move |e| {
+                    seen.borrow_mut().push(e.clone());
+                    EventResult::Consume
+                }
+            })
+            .child(text_input(&state).key("field").build());
+        let mut tree = laid_out(pane, 300.0, 100.0);
+        let (field, _) = tree.view_by_key("field").expect("field");
+        let (x, y) = center_of(&tree, field);
+        let mut ctx = InteractionContext::new();
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(x, y), PointerEventKind::Down);
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(x, y), PointerEventKind::Up);
+        (tree, ctx, state, seen)
+    }
+
+    /// Typing belongs to the field: neither the key that types a character
+    /// nor the character reaches the pane.
+    #[test]
+    fn a_typed_key_never_reaches_the_fields_ancestors() {
+        let (mut tree, mut ctx, state, seen) = field_in_a_keyed_pane();
+        let none = Modifiers::default();
+
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::D, none));
+        tree.handle_key_event(&mut ctx, KeyEvent::char('d', none));
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Space, none));
+        tree.handle_key_event(&mut ctx, KeyEvent::char(' ', none));
+
+        assert!(
+            state.get_untracked().contains("d "),
+            "typed: {:?}",
+            state.get_untracked()
+        );
+        assert!(seen.borrow().is_empty(), "the pane saw {:?}", seen.borrow());
+    }
+
+    /// Up and Down move a single-line field's caret to its ends, as macOS
+    /// fields do, instead of reaching a list the field sits in.
+    #[test]
+    fn up_and_down_move_a_single_line_caret_to_its_ends() {
+        let (mut tree, mut ctx, state, seen) = field_in_a_keyed_pane();
+        let none = Modifiers::default();
+
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Up, none));
+        assert_eq!(state.cursor(), 0);
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Down, none));
+        assert_eq!(state.cursor(), "hello".len());
+
+        assert!(seen.borrow().is_empty(), "the pane saw {:?}", seen.borrow());
+    }
+
+    /// Escape means nothing to a field, so the pane (a dialog, a rename
+    /// row) gets it.
+    #[test]
+    fn escape_passes_through_a_field() {
+        let (mut tree, mut ctx, _, seen) = field_in_a_keyed_pane();
+
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Escape, Modifiers::default()));
+
+        assert_eq!(seen.borrow().len(), 1);
+    }
 
     #[test]
     fn creates_view() {

@@ -420,10 +420,10 @@ fn wrap_interactive(
         EventResult::Propagate
     });
 
-    // Element shortcuts. Scoped to the focused element (lumina routes keys
-    // to the focused view only), so typing "d" in an inspector field can
-    // never duplicate. Arrow keys and `0` are claimed by `rotatable`'s
-    // chained handler below.
+    // Element shortcuts. Keys reach an element only from focus on it or
+    // inside it, and the inspector's fields are elsewhere, so typing "d" in
+    // one can never duplicate. Arrow keys and `0` are claimed by
+    // `rotatable`'s chained handler below.
     let shortcuts = state.clone();
     let with_keys = focusable.on_key_down(move |e: &KeyEvent| {
         let KeyEvent::Down { key, modifiers } = e else {

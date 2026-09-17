@@ -114,6 +114,8 @@ pub struct ScrollViewBuilder {
     /// paint ordering across the scroll boundary. Callers wrapping large
     /// dynamic surfaces can opt out with `.cache_content(false)`.
     cache_content: bool,
+    /// Whether arrows, Page Up/Down and Home/End scroll the viewport.
+    keyboard_scroll: bool,
 }
 
 impl ScrollViewBuilder {
@@ -139,6 +141,7 @@ impl ScrollViewBuilder {
             event_filter: None,
             fill: false,
             cache_content: true,
+            keyboard_scroll: true,
         }
     }
 
@@ -274,6 +277,20 @@ impl ScrollViewBuilder {
     /// where the per-frame offscreen pass is pure overhead.
     pub fn cache_content(mut self, enabled: bool) -> Self {
         self.cache_content = enabled;
+        self
+    }
+
+    /// Whether arrows, Page Up/Down and Home/End scroll the viewport. Default
+    /// `true`.
+    ///
+    /// Keys reach the scroll view when focus is anywhere inside it and nothing
+    /// closer consumed them, so keyboard scrolling is the fallback the web
+    /// gives a page. A list or grid that navigates by those keys itself turns
+    /// it off: otherwise a focused row's arrows would scroll the viewport on
+    /// their way to the list, and the selection would never move. The list
+    /// scrolls through its selection instead.
+    pub fn keyboard_scroll(mut self, enabled: bool) -> Self {
+        self.keyboard_scroll = enabled;
         self
     }
 
@@ -625,87 +642,90 @@ impl ScrollViewBuilder {
             });
         }
 
-        // Add keyboard handler
-        let scroll_for_keys = self.scroll.clone();
+        if self.keyboard_scroll {
+            let scroll_for_keys = self.scroll.clone();
 
-        outer = outer.on_key_down(move |event| {
-            let (key, _modifiers) = match event {
-                KeyEvent::Down { key, modifiers } => (key, modifiers),
-                _ => return EventResult::Propagate,
-            };
+            outer = outer.on_key_down(move |event| {
+                let (key, _modifiers) = match event {
+                    KeyEvent::Down { key, modifiers } => (key, modifiers),
+                    _ => return EventResult::Propagate,
+                };
 
-            let Some(ref scroll_sig) = scroll_for_keys else {
-                return EventResult::Propagate;
-            };
+                let Some(ref scroll_sig) = scroll_for_keys else {
+                    return EventResult::Propagate;
+                };
 
-            let scroll = scroll_sig.get();
-            let line_scroll = 40.0;
-            let page_scroll_v = viewport_height * 0.9;
-            let page_scroll_h = viewport_width * 0.9;
-            let max_scroll_v = (content_height - viewport_height).max(0.0);
-            let max_scroll_h = (content_width - viewport_width).max(0.0);
+                let scroll = scroll_sig.get();
+                let line_scroll = 40.0;
+                let page_scroll_v = viewport_height * 0.9;
+                let page_scroll_h = viewport_width * 0.9;
+                let max_scroll_v = (content_height - viewport_height).max(0.0);
+                let max_scroll_h = (content_width - viewport_width).max(0.0);
 
-            let old_offset = scroll.offset();
-            let old_offset_x = scroll.offset_x();
+                let old_offset = scroll.offset();
+                let old_offset_x = scroll.offset_x();
 
-            // Calculate new offset values
-            let mut new_offset = old_offset;
-            let mut new_offset_x = old_offset_x;
+                // Calculate new offset values
+                let mut new_offset = old_offset;
+                let mut new_offset_x = old_offset_x;
 
-            match (axis, key) {
-                // Vertical keys (for Vertical and Both)
-                (ScrollAxis::Vertical | ScrollAxis::Both, Key::Up) => new_offset -= line_scroll,
-                (ScrollAxis::Vertical | ScrollAxis::Both, Key::Down) => new_offset += line_scroll,
-                (ScrollAxis::Vertical | ScrollAxis::Both, Key::PageUp) => {
-                    new_offset -= page_scroll_v
+                match (axis, key) {
+                    // Vertical keys (for Vertical and Both)
+                    (ScrollAxis::Vertical | ScrollAxis::Both, Key::Up) => new_offset -= line_scroll,
+                    (ScrollAxis::Vertical | ScrollAxis::Both, Key::Down) => {
+                        new_offset += line_scroll
+                    }
+                    (ScrollAxis::Vertical | ScrollAxis::Both, Key::PageUp) => {
+                        new_offset -= page_scroll_v
+                    }
+                    (ScrollAxis::Vertical | ScrollAxis::Both, Key::PageDown) => {
+                        new_offset += page_scroll_v
+                    }
+                    (ScrollAxis::Vertical, Key::Home) => new_offset = 0.0,
+                    (ScrollAxis::Vertical, Key::End) => new_offset = max_scroll_v,
+
+                    // Horizontal keys (for Horizontal and Both)
+                    (ScrollAxis::Horizontal | ScrollAxis::Both, Key::Left) => {
+                        new_offset_x -= line_scroll
+                    }
+                    (ScrollAxis::Horizontal | ScrollAxis::Both, Key::Right) => {
+                        new_offset_x += line_scroll
+                    }
+                    (ScrollAxis::Horizontal, Key::Home) => new_offset_x = 0.0,
+                    (ScrollAxis::Horizontal, Key::End) => new_offset_x = max_scroll_h,
+                    (ScrollAxis::Horizontal, Key::PageUp) => new_offset_x -= page_scroll_h,
+                    (ScrollAxis::Horizontal, Key::PageDown) => new_offset_x += page_scroll_h,
+
+                    // Home/End for Both - go to corners
+                    (ScrollAxis::Both, Key::Home) => {
+                        new_offset = 0.0;
+                        new_offset_x = 0.0;
+                    }
+                    (ScrollAxis::Both, Key::End) => {
+                        new_offset = max_scroll_v;
+                        new_offset_x = max_scroll_h;
+                    }
+
+                    _ => return EventResult::Propagate,
                 }
-                (ScrollAxis::Vertical | ScrollAxis::Both, Key::PageDown) => {
-                    new_offset += page_scroll_v
-                }
-                (ScrollAxis::Vertical, Key::Home) => new_offset = 0.0,
-                (ScrollAxis::Vertical, Key::End) => new_offset = max_scroll_v,
 
-                // Horizontal keys (for Horizontal and Both)
-                (ScrollAxis::Horizontal | ScrollAxis::Both, Key::Left) => {
-                    new_offset_x -= line_scroll
-                }
-                (ScrollAxis::Horizontal | ScrollAxis::Both, Key::Right) => {
-                    new_offset_x += line_scroll
-                }
-                (ScrollAxis::Horizontal, Key::Home) => new_offset_x = 0.0,
-                (ScrollAxis::Horizontal, Key::End) => new_offset_x = max_scroll_h,
-                (ScrollAxis::Horizontal, Key::PageUp) => new_offset_x -= page_scroll_h,
-                (ScrollAxis::Horizontal, Key::PageDown) => new_offset_x += page_scroll_h,
+                // Clamp to valid range
+                new_offset = new_offset.clamp(0.0, max_scroll_v);
+                new_offset_x = new_offset_x.clamp(0.0, max_scroll_h);
 
-                // Home/End for Both - go to corners
-                (ScrollAxis::Both, Key::Home) => {
-                    new_offset = 0.0;
-                    new_offset_x = 0.0;
-                }
-                (ScrollAxis::Both, Key::End) => {
-                    new_offset = max_scroll_v;
-                    new_offset_x = max_scroll_h;
+                let changed = (new_offset - old_offset).abs() > 0.1
+                    || (new_offset_x - old_offset_x).abs() > 0.1;
+                if changed {
+                    let mut scroll = scroll_sig.get();
+                    scroll.set_offset(new_offset);
+                    scroll.set_offset_x(new_offset_x);
+                    scroll_sig.set(scroll);
+                    return EventResult::Consume;
                 }
 
-                _ => return EventResult::Propagate,
-            }
-
-            // Clamp to valid range
-            new_offset = new_offset.clamp(0.0, max_scroll_v);
-            new_offset_x = new_offset_x.clamp(0.0, max_scroll_h);
-
-            let changed =
-                (new_offset - old_offset).abs() > 0.1 || (new_offset_x - old_offset_x).abs() > 0.1;
-            if changed {
-                let mut scroll = scroll_sig.get();
-                scroll.set_offset(new_offset);
-                scroll.set_offset_x(new_offset_x);
-                scroll_sig.set(scroll);
-                return EventResult::Consume;
-            }
-
-            EventResult::Propagate
-        });
+                EventResult::Propagate
+            });
+        }
 
         {
             outer = outer.role(Role::Group).label("Scrollable region");

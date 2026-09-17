@@ -506,7 +506,10 @@ where
         let mut rows = virtual_list(&state.rows, Rc::clone(&items), row)
             .key(format!("{key}-rows"))
             .extent(self.extent)
-            .show_scrollbar(self.show_scrollbar);
+            .show_scrollbar(self.show_scrollbar)
+            // The list navigates by the keys the viewport would scroll by,
+            // and scrolls through its selection instead.
+            .keyboard_scroll(false);
         if let Some(config) = self.scrollbar_config {
             rows = rows.scrollbar_config(config);
         }
@@ -518,9 +521,8 @@ where
         }
         let rows = rows.build();
 
-        // The focusable wrapper carries the keyboard model. It is an
-        // ancestor of the scroll viewport, so it sees keys first and the
-        // viewport's line/page scrolling never competes with row navigation.
+        // The focusable wrapper carries the keyboard model: keys reach it from
+        // a focused row as well as when it holds focus itself.
         let mut outer_style = Style::new()
             .column()
             .width_percent(100.0)
@@ -569,7 +571,9 @@ where
                         selection.set(sel);
                         return EventResult::Consume;
                     }
-                    Key::Escape => {
+                    // Escape with nothing to clear is not the list's: it goes
+                    // on to a dialog or the app's back.
+                    Key::Escape if !sel.selected.is_empty() => {
                         sel.clear();
                         selection.set(sel);
                         return EventResult::Consume;
@@ -738,6 +742,51 @@ mod tests {
         modify(&mut event.modifiers);
         tree.handle_pointer_event(&mut ctx, event, PointerEventKind::Down);
         tree.handle_pointer_event(&mut ctx, event, PointerEventKind::Up);
+    }
+
+    /// A list long enough to scroll, with its first row clicked: the click
+    /// focuses the row, so every key the list navigates by starts below the
+    /// scroll viewport. Returns the tree and the context holding that focus.
+    fn clicked_long_list(state: &ListState) -> (ViewTree, InteractionContext) {
+        let view = list_view(state, make_items(50), |data, _| {
+            View::new().text(data.clone())
+        })
+        .key("l")
+        .item_height(20.0)
+        .viewport_height(200.0)
+        .build();
+        let mut tree = laid_out_in(view, 300.0, 200.0);
+        let mut ctx = InteractionContext::new();
+        let press = PointerEvent::new(100.0, 10.0);
+        tree.handle_pointer_event(&mut ctx, press, PointerEventKind::Down);
+        tree.handle_pointer_event(&mut ctx, press, PointerEventKind::Up);
+        assert_eq!(state.selection.get().selected, HashSet::from([0]));
+        (tree, ctx)
+    }
+
+    #[test]
+    fn arrows_navigate_after_a_row_is_clicked() {
+        let state = ListState::new();
+        let (mut tree, mut ctx) = clicked_long_list(&state);
+
+        let down = lumina::KeyEvent::down(Key::Down, Modifiers::default());
+        assert!(tree.handle_key_event(&mut ctx, down));
+
+        assert_eq!(state.selection.get().selected, HashSet::from([1]));
+    }
+
+    /// Escape clears a selection; with nothing selected it means nothing to
+    /// the list, so it goes on to whatever else answers it (app back).
+    #[test]
+    fn escape_with_nothing_selected_is_not_the_lists() {
+        let state = ListState::new();
+        let (mut tree, mut ctx) = clicked_long_list(&state);
+        let escape = lumina::KeyEvent::down(Key::Escape, Modifiers::default());
+
+        assert!(tree.handle_key_event(&mut ctx, escape.clone()));
+        assert!(state.selection.get().selected.is_empty());
+
+        assert!(!tree.handle_key_event(&mut ctx, escape));
     }
 
     #[test]

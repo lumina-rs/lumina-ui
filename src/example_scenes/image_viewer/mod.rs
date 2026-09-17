@@ -172,6 +172,73 @@ mod tests {
         // the GPU harness.
     }
 
+    /// The library's tiles, in reading order.
+    fn tiles(tree: &ViewTree) -> Vec<lumina::ViewId> {
+        let mut tiles = Vec::new();
+        tree.for_each_view(|v| {
+            if v.a11y().role == lumina::Role::ListItem {
+                tiles.push(v.id());
+            }
+        });
+        tiles
+    }
+
+    /// The mouse-then-keyboard hand-off: a click on a tile selects and
+    /// focuses it, and the library's keys still work from there — arrows move
+    /// the selection, Enter opens it.
+    #[test]
+    fn a_clicked_tile_hands_on_to_the_librarys_keys() {
+        use lumina::{Key, KeyEvent, Modifiers};
+
+        let state = ViewerState::with_samples();
+        let (mut ctx, mut tree) = settled(&state);
+        let first = *tiles(&tree).first().expect("a tile");
+        let (x, y) = {
+            let b = tree.get_bounds(first).expect("tile bounds");
+            (b.x + b.width / 2.0, b.y + b.height / 2.0)
+        };
+        let press = lumina::PointerEvent::new(x, y);
+        tree.handle_pointer_event(&mut ctx, press, lumina::PointerEventKind::Down);
+        tree.handle_pointer_event(&mut ctx, press, lumina::PointerEventKind::Up);
+        let photos = state.photos();
+        assert_eq!(state.selected().get_untracked(), Some(photos[0].id));
+
+        let none = Modifiers::default();
+        assert!(tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Down, none)));
+        let moved = state.selected().get_untracked();
+        assert!(
+            moved.is_some() && moved != Some(photos[0].id),
+            "Down moves the selection, got {moved:?}"
+        );
+
+        assert!(tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Enter, none)));
+        assert_eq!(state.open().get_untracked(), moved, "Enter opens it");
+    }
+
+    #[test]
+    fn escape_with_nothing_selected_is_not_the_librarys() {
+        use lumina::{Key, KeyEvent, Modifiers};
+
+        let state = ViewerState::with_samples();
+        let (mut ctx, mut tree) = settled(&state);
+        let first = *tiles(&tree).first().expect("a tile");
+        let b = tree.get_bounds(first).expect("tile bounds");
+        let press = lumina::PointerEvent::new(b.x + 4.0, b.y + 4.0);
+        tree.handle_pointer_event(&mut ctx, press, lumina::PointerEventKind::Down);
+        tree.handle_pointer_event(&mut ctx, press, lumina::PointerEventKind::Up);
+        let escape = KeyEvent::down(Key::Escape, Modifiers::default());
+
+        assert!(
+            tree.handle_key_event(&mut ctx, escape.clone()),
+            "clears the selection"
+        );
+        assert_eq!(state.selected().get_untracked(), None);
+        assert!(
+            !tree.handle_key_event(&mut ctx, escape),
+            "then means nothing here"
+        );
+    }
+
     /// Every toolbar button is keyed `tb-<its accessible label>` by the
     /// tooltip it carries, which is how these tests reach into the bar.
     fn toolbar_button(tree: &ViewTree, label: &str) -> bool {

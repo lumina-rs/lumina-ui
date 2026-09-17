@@ -2089,7 +2089,9 @@ impl MenuBar {
                                     }
                                     EventResult::Consume
                                 }
-                                Key::Escape => {
+                                // With no menu open Escape is not the bar's; it
+                                // goes on to the app.
+                                Key::Escape if open_idx.is_some() => {
                                     for s in sigs_key.iter() {
                                         s.set(false);
                                     }
