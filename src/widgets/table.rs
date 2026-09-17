@@ -456,6 +456,11 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             scroll_viewport = scroll_viewport.on_scroll(move |event| {
                 let mut state = sig.get();
                 state.set_bounds(0.0, 0.0, content_height, viewport_height);
+                // Pinned at the end this event pushes toward, the table
+                // declines: the gesture goes to the scroller or pan above it.
+                if !state.can_consume_vertical(event) {
+                    return EventResult::Propagate;
+                }
                 state.apply_event_vertical(event);
                 sig.set(state);
                 EventResult::Consume
@@ -1029,6 +1034,38 @@ mod tests {
         let sel = Signal::new(SelectionState::with_selected(0));
         let view = table(&cols, &rows, render_cell).selection(&sel).build();
         let _ = view.id();
+    }
+
+    /// Pinned at the top, a table declines a scroll that pushes further up,
+    /// so the page or sheet around it takes the gesture; the other direction
+    /// scrolls the table.
+    #[test]
+    fn table_declines_a_scroll_only_when_pinned_against_it() {
+        use crate::widgets::pointer_test_support::{center_of, laid_out};
+        use lumina::InteractionContext;
+        use lumina::api::events::{ScrollEvent, ScrollPhase};
+
+        let cols = sample_columns();
+        let rows: Vec<Vec<String>> = (0..100)
+            .map(|i| vec![format!("Row {i}"), i.to_string(), String::new()])
+            .collect();
+        let scroll = Signal::new(ScrollState::new());
+        let view = table(&cols, &rows, render_cell)
+            .scroll(&scroll)
+            .viewport_height(200.0)
+            .build();
+        let mut tree = laid_out(view, 600.0, 400.0);
+        let (viewport, _) = tree
+            .view_by_key("table-scroll-viewport")
+            .expect("scroll viewport");
+        let (x, y) = center_of(&tree, viewport);
+        let mut wheel = |delta_y| {
+            let event = ScrollEvent::new(x, y, 0.0, delta_y).with_phase(ScrollPhase::Moved);
+            tree.handle_scroll_event(&mut InteractionContext::new(), event)
+        };
+
+        assert!(!wheel(50.0), "pinned at the top, an upward push declines");
+        assert!(wheel(-50.0), "the table scrolls down");
     }
 
     #[test]

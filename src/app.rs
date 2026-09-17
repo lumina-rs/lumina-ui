@@ -2777,6 +2777,79 @@ mod root_fill_tests {
              pan under it, not be swallowed as a vertical scroll"
         );
     }
+
+    /// A list scroll view inside the runner's own wrapper, dragged by touch at
+    /// runtime shape. Returns the tree, the list's scroll signal seeded at
+    /// `list_offset` (of a 700 px range), and the page's.
+    fn list_in_a_tall_page(
+        list_offset: f32,
+    ) -> (
+        ViewTree,
+        Signal<crate::ScrollState>,
+        Signal<crate::ScrollState>,
+    ) {
+        let mut list_state = crate::ScrollState::new();
+        list_state.set_bounds(0.0, 0.0, 1000.0, 300.0);
+        list_state.set_offset(list_offset);
+        let list_signal = Signal::new(list_state);
+        let list = crate::widgets::scroll_view(
+            View::new().style(Style::new().width(400.0).height(1000.0)),
+        )
+        .scroll(&list_signal)
+        .viewport_height(300.0)
+        .content_height(1000.0)
+        .build();
+
+        let mut page_state = crate::ScrollState::new();
+        page_state.set_bounds(0.0, 0.0, 2000.0, 600.0);
+        let page_signal = Signal::new(page_state);
+        let app_root = View::new()
+            .key("app-root")
+            .style(Style::new().column().width_percent(100.0).height(2000.0))
+            .child(list);
+        let wrapped = wrap_in_scroll_container(fill_auto_scroll_root(app_root), &page_signal);
+        let mut tree = ViewTree::new(wrapped).expect("tree");
+        tree.compute_layout(400.0, 600.0).expect("layout");
+        (tree, list_signal, page_signal)
+    }
+
+    /// A list already at its end hands a new drag to the page, as a browser
+    /// page does under a pinned inner list.
+    #[test]
+    fn a_drag_on_a_list_at_its_end_scrolls_the_page() {
+        use lumina::InteractionContext;
+        use winit::event::TouchPhase;
+
+        let (mut tree, list, page) = list_in_a_tall_page(700.0);
+        let mut ctx = InteractionContext::new();
+
+        // The finger moves up: the content would scroll down, past the list's end.
+        tree.handle_touch(&mut ctx, 1, TouchPhase::Started, 200.0, 250.0);
+        tree.handle_touch(&mut ctx, 1, TouchPhase::Moved, 200.0, 200.0);
+        tree.handle_touch(&mut ctx, 1, TouchPhase::Moved, 200.0, 150.0);
+
+        assert_eq!(list.get().offset(), 700.0, "the list is at its end");
+        assert!(page.get().offset() > 0.0, "the page takes the drag");
+    }
+
+    /// A drag the list took stays with the list when it reaches its end: the
+    /// page moves only on the next gesture.
+    #[test]
+    fn a_drag_that_runs_a_list_out_does_not_scroll_the_page() {
+        use lumina::InteractionContext;
+        use winit::event::TouchPhase;
+
+        let (mut tree, list, page) = list_in_a_tall_page(690.0);
+        let mut ctx = InteractionContext::new();
+
+        tree.handle_touch(&mut ctx, 1, TouchPhase::Started, 200.0, 250.0);
+        tree.handle_touch(&mut ctx, 1, TouchPhase::Moved, 200.0, 200.0);
+        tree.handle_touch(&mut ctx, 1, TouchPhase::Moved, 200.0, 150.0);
+        tree.handle_touch(&mut ctx, 1, TouchPhase::Moved, 200.0, 100.0);
+
+        assert!(list.get().offset() > 690.0, "the list took the drag");
+        assert_eq!(page.get().offset(), 0.0, "the page never moves mid-gesture");
+    }
 }
 
 #[cfg(test)]

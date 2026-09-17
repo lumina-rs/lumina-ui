@@ -651,6 +651,11 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             scroll_viewport = scroll_viewport.on_scroll(move |event| {
                 let mut state = sig.get();
                 state.set_vertical_bounds(content_height, viewport_height);
+                // Pinned at the end this event pushes toward, the tree
+                // declines: the gesture goes to the scroller or pan above it.
+                if !state.can_consume_vertical(event) {
+                    return EventResult::Propagate;
+                }
                 state.apply_event_vertical(event);
                 sig.set(state);
                 EventResult::Consume
@@ -1453,6 +1458,37 @@ mod tests {
             .dark()
             .build();
         let _ = view.id();
+    }
+
+    /// Pinned at the top, a tree declines a scroll that pushes further up, so
+    /// the page or sheet around it takes the gesture; the other direction
+    /// scrolls the tree.
+    #[test]
+    fn tree_declines_a_scroll_only_when_pinned_against_it() {
+        use crate::widgets::pointer_test_support::{center_of, laid_out};
+        use lumina::InteractionContext;
+        use lumina::api::events::{ScrollEvent, ScrollPhase};
+
+        let nodes: Vec<TreeNode<String>> = (0..100)
+            .map(|i| TreeNode::leaf(i, format!("Node {i}")))
+            .collect();
+        let scroll = Signal::new(ScrollState::new());
+        let view = tree_view(&nodes, render_label)
+            .viewport_height(200.0)
+            .scroll(&scroll)
+            .build();
+        let mut tree = laid_out(view, 300.0, 400.0);
+        let (viewport, _) = tree
+            .view_by_key("tree-scroll-viewport")
+            .expect("scroll viewport");
+        let (x, y) = center_of(&tree, viewport);
+        let mut wheel = |delta_y| {
+            let event = ScrollEvent::new(x, y, 0.0, delta_y).with_phase(ScrollPhase::Moved);
+            tree.handle_scroll_event(&mut InteractionContext::new(), event)
+        };
+
+        assert!(!wheel(50.0), "pinned at the top, an upward push declines");
+        assert!(wheel(-50.0), "the tree scrolls down");
     }
 
     #[test]
