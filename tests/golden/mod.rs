@@ -289,6 +289,10 @@ impl WidgetTestHarness {
             ThemeContext::current_theme().motion_profile().transition(),
         );
         state.settle_animations();
+        // The runner's step 10: a scrollbar is built fully opaque and its
+        // auto-hide rides a node transform, so without this every bar renders
+        // at full strength — including the ones resting invisible.
+        lumina_ui::scroll_registry::drive_fades(&mut tree);
         Ok(tree)
     }
 

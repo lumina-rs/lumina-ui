@@ -139,13 +139,17 @@ impl ScrollbarState {
 ///
 /// Deliberately excludes `opacity`, which the fade moves every tick: the
 /// opacity reaches the screen through
-/// [`drive_fades`](crate::scroll_registry::drive_fades) instead. `visible` is
-/// the one thing the fade does decide here, because a bar that has faded out
-/// must leave the tree rather than keep hit-testing and claiming the cursor.
+/// [`drive_fades`](crate::scroll_registry::drive_fades) instead. What the fade
+/// does decide here is `interactive` — a bar nobody can see must not hit-test
+/// or claim the cursor — and that flips twice per fade rather than every tick.
 #[derive(Clone, Copy, PartialEq)]
 pub struct BarBuildState {
-    /// Whether the bar should be in the tree at all.
-    pub visible: bool,
+    /// Whether the bar answers the pointer.
+    ///
+    /// A bar is in the tree whenever there is something to scroll, so a
+    /// screen reader can read the position from it at any time; a faded-out
+    /// one is transparent to the pointer instead of absent.
+    pub interactive: bool,
     /// Whether the pointer is over the thumb.
     pub hovered: bool,
     /// Whether the thumb is being dragged.
@@ -159,7 +163,7 @@ pub struct BarBuildState {
 pub fn bar_build_state(scrollbar: Option<&Signal<ScrollbarState>>) -> BarBuildState {
     let Some(scrollbar) = scrollbar else {
         return BarBuildState {
-            visible: true,
+            interactive: true,
             hovered: false,
             dragging: false,
         };
@@ -169,7 +173,7 @@ pub fn bar_build_state(scrollbar: Option<&Signal<ScrollbarState>>) -> BarBuildSt
         move || {
             let bar = scrollbar.get();
             BarBuildState {
-                visible: bar.opacity > 0.001,
+                interactive: bar.opacity > 0.001,
                 hovered: bar.hovered,
                 dragging: bar.dragging,
             }
@@ -309,21 +313,15 @@ pub struct ScrollbarParts {
 /// # Arguments
 /// * `content_height` - Total height of scrollable content
 /// * `viewport_height` - Height of the visible viewport
-/// * `hovered` - Whether the pointer is over the thumb
-/// * `dragging` - Whether the thumb is being dragged (sets the cursor)
+/// * `bar` - What the build reads of the bar's state ([`bar_build_state`])
 /// * `config` - Scrollbar visual configuration
 /// * `scroll_signal` - Optional signal for scroll state (enables dragging)
 /// * `scrollbar_signal` - Optional signal for scrollbar state (enables dragging)
 /// * `key_prefix` - Instance prefix for the scrollbar's keys, `None` for the bare names
-// Scrollbar geometry, appearance, the two optional state signals, and the
-// key prefix — the natural inputs to render one scrollbar. Kept as positional
-// parameters to mirror `scrollbar_view_horizontal`.
-#[allow(clippy::too_many_arguments)]
 pub fn scrollbar_view(
     content_height: f32,
     viewport_height: f32,
-    hovered: bool,
-    dragging: bool,
+    bar: BarBuildState,
     config: &ScrollbarConfig,
     scroll_signal: Option<Signal<ScrollState>>,
     scrollbar_signal: Option<Signal<ScrollbarState>>,
@@ -342,13 +340,13 @@ pub fn scrollbar_view(
     let thumb_travel = track_height - thumb_height;
 
     let track_color = config.track_color;
-    let thumb_color = if hovered {
+    let thumb_color = if bar.hovered {
         config.thumb_hover_color
     } else {
         config.thumb_color
     };
     let track_gloss = config.track_gloss.clone();
-    let thumb_gloss = if hovered {
+    let thumb_gloss = if bar.hovered {
         config.thumb_hover_gloss.clone()
     } else {
         config.thumb_gloss.clone()
@@ -407,9 +405,9 @@ pub fn scrollbar_view(
     // The scrollbar container handles ALL events and uses math to determine intent.
     // Children have pointer_events_none() so events reach this parent controller.
 
-    let cursor = if dragging {
+    let cursor = if bar.dragging {
         CursorStyle::Grabbing
-    } else if hovered {
+    } else if bar.hovered {
         CursorStyle::Grab
     } else {
         CursorStyle::Pointer
@@ -426,7 +424,10 @@ pub fn scrollbar_view(
                 .width(config.width + config.padding * 2.0)
                 .height(viewport_height)
                 .z_index(10.0)
-                .cursor(cursor),
+                .cursor(cursor)
+                // A bar nobody can see must not swallow a click meant for the
+                // content beneath it, nor claim the cursor over it.
+                .pointer_events(bar.interactive),
         )
         .children([track_visual, thumb_holder])
         .role(Role::ScrollBar)
@@ -604,8 +605,7 @@ pub fn scrollbar_view(
 pub fn scrollbar_view_horizontal(
     content_width: f32,
     viewport_width: f32,
-    hovered: bool,
-    dragging: bool,
+    bar: BarBuildState,
     config: &ScrollbarConfig,
     scroll_signal: Option<Signal<ScrollState>>,
     scrollbar_signal: Option<Signal<ScrollbarState>>,
@@ -624,7 +624,7 @@ pub fn scrollbar_view_horizontal(
     let thumb_travel = track_width - thumb_width;
 
     let track_color = config.track_color;
-    let thumb_color = if hovered {
+    let thumb_color = if bar.hovered {
         config.thumb_hover_color
     } else {
         config.thumb_color
@@ -675,9 +675,9 @@ pub fn scrollbar_view_horizontal(
     // === Unified Controller ===
     // Like the vertical scrollbar, a single parent handles ALL events.
 
-    let cursor = if dragging {
+    let cursor = if bar.dragging {
         lumina::CursorStyle::Grabbing
-    } else if hovered {
+    } else if bar.hovered {
         lumina::CursorStyle::Grab
     } else {
         lumina::CursorStyle::Pointer
@@ -693,7 +693,8 @@ pub fn scrollbar_view_horizontal(
                 .bottom(0.0)
                 .height(config.width + config.padding * 2.0)
                 .z_index(10.0)
-                .cursor(cursor),
+                .cursor(cursor)
+                .pointer_events(bar.interactive),
         )
         .children([track_visual, thumb_holder])
         .role(Role::ScrollBar)

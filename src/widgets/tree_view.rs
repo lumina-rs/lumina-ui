@@ -667,12 +667,11 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         let bar = bar_build_state(self.scrollbar.as_ref());
 
         // Rows are positioned at build, so only the thumb is runner-driven.
-        let scrollbar = if bar.visible && self.show_scrollbar && content_height > viewport_height {
+        let scrollbar = if self.show_scrollbar && content_height > viewport_height {
             scrollbar_view(
                 content_height,
                 viewport_height,
-                bar.hovered,
-                bar.dragging,
+                bar,
                 &self.scrollbar_config,
                 self.scroll.clone(),
                 self.scrollbar.clone(),

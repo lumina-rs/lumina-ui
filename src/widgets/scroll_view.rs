@@ -843,8 +843,7 @@ impl ScrollViewBuilder {
                 if let Some(parts) = scrollbar_view(
                     content_height,
                     viewport_height,
-                    bar.hovered,
-                    bar.dragging,
+                    bar,
                     &self.scrollbar_config,
                     self.scroll.clone(),
                     self.scrollbar.clone(),
@@ -853,9 +852,7 @@ impl ScrollViewBuilder {
                     scrollable = true;
                     thumbs.push(parts.thumb);
                     fades.push(parts.fade);
-                    if bar.visible {
-                        bars.push(parts.view);
-                    }
+                    bars.push(parts.view);
                 }
             }
 
@@ -865,8 +862,7 @@ impl ScrollViewBuilder {
                 if let Some(parts) = scrollbar_view_horizontal(
                     content_width,
                     viewport_width,
-                    bar.hovered,
-                    bar.dragging,
+                    bar,
                     &self.scrollbar_config,
                     self.scroll.clone(),
                     self.scrollbar_h.clone(),
@@ -875,9 +871,7 @@ impl ScrollViewBuilder {
                     scrollable = true;
                     thumbs.push(parts.thumb);
                     fades.push(parts.fade);
-                    if bar.visible {
-                        bars.push(parts.view);
-                    }
+                    bars.push(parts.view);
                 }
             }
 
@@ -1204,6 +1198,50 @@ mod tests {
         );
     }
 
+    /// A bar rests in the tree so a screen reader can read the position from
+    /// it at any time, and is transparent to the pointer while nobody can see
+    /// it: the strip it occupies still belongs to the content beneath.
+    #[test]
+    fn a_faded_out_scrollbar_is_in_the_tree_and_out_of_the_pointers_way() {
+        use lumina::api::events::{PointerEvent, PointerEventKind};
+        use lumina::{InteractionContext, ViewTree};
+
+        let controller = ScrollController::new(300.0, 10_000.0);
+        assert_eq!(
+            controller.scrollbar_signal().get_untracked().opacity,
+            0.0,
+            "a bar nobody has scrolled rests hidden"
+        );
+        let content = View::new().style(Style::new().width(300.0).height(10_000.0));
+        let view = scroll_view(content).controller(&controller).build();
+        let root = View::new()
+            .style(Style::new().width(300.0).height(300.0))
+            .child(view);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(300.0, 300.0).expect("layout");
+
+        let bar_id = tree.id_for_key("scrollbar").expect("the bar is built");
+        assert_ne!(
+            tree.interactive_view_at(296.0, 250.0),
+            Some(bar_id),
+            "an invisible bar must not be the hit target"
+        );
+
+        let mut ctx = InteractionContext::new();
+        let down = PointerEvent::new(296.0, 250.0);
+        tree.handle_pointer_event(&mut ctx, down, PointerEventKind::Down);
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(296.0, 250.0),
+            PointerEventKind::Up,
+        );
+        assert_eq!(
+            controller.offset(),
+            0.0,
+            "a press on the strip is not a track click"
+        );
+    }
+
     fn find_by_key<'a>(view: &'a View, key: &str) -> Option<&'a View> {
         if view.get_key() == Some(key) {
             return Some(view);
@@ -1345,8 +1383,8 @@ mod tests {
 
     /// The invariant this widget exists to keep: the auto-hide fade is a
     /// render-time channel, so the ~36 ticks it takes to fade a bar out cost
-    /// no rebuilds at all. Only the two edges — the bar appearing on scroll
-    /// activity and leaving when it reaches zero — touch the tree.
+    /// no rebuilds at all. Only the two edges — the bar becoming clickable on
+    /// scroll activity and stopping when it reaches zero — touch the tree.
     ///
     /// Before the fade moved to `drive_fades`, this cost 36: opacity was
     /// quantized to 1/16 steps for the build, and two raw reads of the same
@@ -1388,7 +1426,7 @@ mod tests {
         assert_eq!(
             runs.get() - appeared,
             1,
-            "only the tick the bar leaves the tree may rebuild"
+            "only the tick the bar stops answering the pointer may rebuild"
         );
     }
 
@@ -1396,9 +1434,13 @@ mod tests {
     /// the `scroll-with-scrollbar` wrapper was built only when a bar was
     /// drawn, so the returned view's key — and the viewport's parent —
     /// flipped every time the bar finished fading.
+    ///
+    /// The bar itself is built either way, so a screen reader can read the
+    /// scroll position from it at rest. What the fade changes is whether it
+    /// answers the pointer.
     #[test]
-    fn the_root_key_survives_the_bar_leaving() {
-        let keys: Vec<_> = [1.0f32, 0.0]
+    fn the_root_key_and_the_bar_both_survive_the_fade() {
+        let built: Vec<_> = [1.0f32, 0.0]
             .iter()
             .map(|&opacity| {
                 let controller = ScrollController::new(300.0, 10_000.0);
@@ -1407,17 +1449,31 @@ mod tests {
                 controller.scrollbar_signal().set(bar);
                 let content = View::new().style(Style::new().width(300.0).height(10_000.0));
                 let view = scroll_view(content).controller(&controller).build();
-                (
-                    view.get_key().map(str::to_owned),
-                    find_by_key(&view, "scrollbar").is_some(),
+                let root_key = view.get_key().map(str::to_owned);
+                let tree = lumina::ViewTree::new(
+                    View::new()
+                        .style(Style::new().width(300.0).height(300.0))
+                        .child(view),
                 )
+                .expect("tree");
+                let bar_id = tree
+                    .id_for_key("scrollbar")
+                    .expect("the bar is built whatever the fade says");
+                let answers_pointer = tree
+                    .get_style(bar_id)
+                    .map(|s| s.pointer_events)
+                    .expect("the bar has a style");
+                (root_key, answers_pointer)
             })
             .collect();
 
-        assert_eq!(keys[0].0.as_deref(), Some("scroll-with-scrollbar"));
-        assert_eq!(keys[0].0, keys[1].0, "the root key is the same either way");
-        assert!(keys[0].1, "a visible bar is built");
-        assert!(!keys[1].1, "a faded-out bar is not, so it can't be clicked");
+        assert_eq!(built[0].0.as_deref(), Some("scroll-with-scrollbar"));
+        assert_eq!(
+            built[0].0, built[1].0,
+            "the root key is the same either way"
+        );
+        assert!(built[0].1, "a visible bar answers the pointer");
+        assert!(!built[1].1, "a faded-out one cannot be clicked");
     }
 
     /// The bar is built at full strength; the fade is applied on top of it at

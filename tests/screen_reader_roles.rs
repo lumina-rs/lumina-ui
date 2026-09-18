@@ -357,6 +357,34 @@ fn a_scroll_view_publishes_a_region_and_a_bar() {
     );
 }
 
+/// The bar a reader reads the position from must be there when nobody is
+/// scrolling — a scrollbar rests hidden, and a screen-reader user has no way
+/// to make one appear. It is in the tree whenever there is something to
+/// scroll; the fade alone decides whether it can be seen.
+#[test]
+fn a_resting_scroll_container_still_publishes_its_bar() {
+    let content = View::new().style(Style::new().width(200.0).height(2000.0));
+    let controller = lumina_ui::widgets::ScrollController::new(400.0, 2000.0);
+    let view = lumina_ui::widgets::scroll_view(content)
+        .controller(&controller)
+        .viewport_height(400.0)
+        .content_height(2000.0)
+        .build();
+
+    let mut tree = ViewTree::new(view).expect("builds a tree");
+    tree.compute_layout(300.0, 400.0).expect("layout succeeds");
+
+    // Nothing has scrolled, so the bar is invisible: opacity 0, untouched.
+    assert_eq!(
+        controller.scrollbar_signal().get_untracked().opacity,
+        0.0,
+        "the bar rests hidden"
+    );
+    let bar = find(&tree, Role::ScrollBar).expect("the hidden bar is still published");
+    assert_eq!(bar.label.as_deref(), Some("Vertical scrollbar"));
+    assert_eq!((bar.value_min, bar.value_max), (Some(0.0), Some(1600.0)));
+}
+
 /// A table is a table: rows, cells, and heading cells that say which way they
 /// are sorted.
 #[test]
