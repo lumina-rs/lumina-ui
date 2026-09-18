@@ -693,10 +693,14 @@ impl TextInput {
                     .text_overflow(TextOverflow::Clip)
                     .typography(td.font)
                     .font_family(&td.font_family)
+                    .a11y_hidden(true)
                     .style(Style::new().text_color(ph_color).pointer_events(false)),
             ]
         } else if show_placeholder && focused {
-            // Focused with empty text: show placeholder dimmed + cursor
+            // The caret sits on the field's text, which is empty: the edit
+            // node is what the platform's text input mirrors and hit-tests,
+            // so it must hold the value and not the placeholder. The
+            // placeholder is decoration beside it, dimmed, at the same origin.
             let ph_color = td
                 .placeholder_color
                 .with_alpha(td.placeholder_color.a * 0.5);
@@ -718,11 +722,17 @@ impl TextInput {
             vec![
                 View::new()
                     .key(format!("{}-text", key))
+                    .text("")
+                    .typography(td.font)
+                    .font_family(&td.font_family)
+                    .text_edit_info(edit_info)
+                    .style(text_style.clone()),
+                View::new()
                     .text(&placeholder)
                     .text_overflow(TextOverflow::Clip)
                     .typography(td.font)
                     .font_family(&td.font_family)
-                    .text_edit_info(edit_info)
+                    .a11y_hidden(true)
                     .style(Style::new().text_color(ph_color).pointer_events(false)),
             ]
         } else {

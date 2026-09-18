@@ -361,3 +361,92 @@ fn a_toolbar_is_a_toolbar() {
     let attrs = published(bar, Role::Toolbar);
     assert_eq!(attrs.label.as_deref(), Some("Toolbar"));
 }
+
+/// The platform text input mirrors the focused field's text around its
+/// caret. An empty field shows its placeholder in the caret's place, and a
+/// screen reader's cursor-to-end lands on the mirror — so the mirror must
+/// hold the field's text, which is nothing, and never the placeholder.
+fn ime_window_of(view: View, key: &'static str) -> lumina::ImeSurroundingText {
+    let tree = ViewTree::new(view).expect("widget builds a tree");
+    let mut ctx = InteractionContext::new();
+    ctx.set_focused(Some(key));
+    let output = tree.platform_output(&ctx);
+    assert!(output.ime_allowed, "the focused field takes text input");
+    output
+        .ime_surrounding_text
+        .expect("a focused field offers the platform its text")
+}
+
+#[test]
+fn a_focused_empty_text_field_offers_the_platform_no_text() {
+    let field = TextFieldState::new("");
+    let view = lumina_ui::widgets::text_input(&field)
+        .key("name")
+        .placeholder("Enter your name")
+        .focused(true)
+        .build();
+
+    let window = ime_window_of(view, "name");
+    assert_eq!(window.text, "");
+    assert_eq!(window.selection, (0, 0));
+}
+
+#[test]
+fn a_focused_empty_text_area_offers_the_platform_no_text() {
+    let field = TextFieldState::new("");
+    let view = lumina_ui::widgets::text_area(&field)
+        .key("bio")
+        .placeholder("Tell us about yourself")
+        .focused(true)
+        .build();
+
+    let window = ime_window_of(view, "bio");
+    assert_eq!(window.text, "");
+    assert_eq!(window.selection, (0, 0));
+}
+
+/// The views showing `placeholder` in a laid-out tree, and whether each is
+/// hidden from assistive technology.
+fn placeholder_views(view: View, placeholder: &str) -> Vec<bool> {
+    let mut tree = ViewTree::new(view).expect("widget builds a tree");
+    tree.compute_layout(400.0, 300.0).expect("layout succeeds");
+    let mut hidden = Vec::new();
+    tree.for_each_view(|v| {
+        if v.text_content()
+            .is_some_and(|content| content.text == placeholder)
+        {
+            hidden.push(v.a11y().hidden);
+        }
+    });
+    hidden
+}
+
+/// A placeholder is announced from `aria-placeholder`/AccessKit's
+/// placeholder, never as text inside the field: a text field whose subtree
+/// held it would read as a field already filled in.
+#[test]
+fn a_placeholder_is_not_the_fields_content() {
+    for focused in [false, true] {
+        let field = TextFieldState::new("");
+        let input = lumina_ui::widgets::text_input(&field)
+            .placeholder("Enter your name")
+            .focused(focused)
+            .build();
+        assert_eq!(
+            placeholder_views(input, "Enter your name"),
+            [true],
+            "text input, focused: {focused}"
+        );
+
+        let field = TextFieldState::new("");
+        let area = lumina_ui::widgets::text_area(&field)
+            .placeholder("Tell us about yourself")
+            .focused(focused)
+            .build();
+        assert_eq!(
+            placeholder_views(area, "Tell us about yourself"),
+            [true],
+            "text area, focused: {focused}"
+        );
+    }
+}

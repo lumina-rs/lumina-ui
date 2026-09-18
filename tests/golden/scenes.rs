@@ -1984,6 +1984,31 @@ pub fn text_input_with_icons() -> View {
     .with_style(|s| s.width(350.0))
 }
 
+/// Empty fields with focus: the caret at the start, the placeholder dimmed
+/// beside it. The caret rides an empty edit node, so the placeholder must
+/// still sit exactly where typed text will.
+pub fn text_fields_focused_empty() -> View {
+    let name = TextFieldState::new("");
+    let bio = TextFieldState::new("");
+    vstack([
+        text_input(&name)
+            .key("name")
+            .placeholder("Enter your name")
+            .focused(true)
+            .build(),
+        text_area(&bio)
+            .key("bio")
+            .placeholder("Tell us about yourself")
+            .rows(3)
+            .focused(true)
+            .build(),
+    ])
+    .gap(Space::Px(12.0))
+    .padding(Space::Px(20.0))
+    .build()
+    .with_style(|s| s.width(350.0))
+}
+
 /// Text areas: fixed rows, resizable at rest (grip in the corner), resizable
 /// after a drag (height comes from the signal, not the rows), and disabled
 /// (no grip).

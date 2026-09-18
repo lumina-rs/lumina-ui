@@ -494,6 +494,7 @@ impl TextArea {
                     .text_overflow(TextOverflow::Clip)
                     .font_size(td.font_size)
                     .font_family(&td.font_family)
+                    .a11y_hidden(true)
                     .style(
                         Style::new()
                             .text_color(ph_color)
@@ -502,7 +503,10 @@ impl TextArea {
                     ),
             ]
         } else if show_placeholder && focused {
-            // Focused with empty text: show placeholder dimmed + cursor
+            // The caret sits on the area's text, which is empty: the edit
+            // node is what the platform's text input mirrors and hit-tests,
+            // so it must hold the value and not the placeholder. The
+            // placeholder is decoration beside it, dimmed, on the same line.
             let ph_color = td
                 .placeholder_color
                 .with_alpha(td.placeholder_color.a * 0.5);
@@ -523,13 +527,26 @@ impl TextArea {
             };
             vec![
                 View::new()
-                    .key(format!("{}-text", key))
-                    .text(&placeholder)
-                    .text_overflow(TextOverflow::Clip)
-                    .font_size(td.font_size)
-                    .font_family(&td.font_family)
-                    .text_edit_info(edit_info)
-                    .style(Style::new().text_color(ph_color).pointer_events(false)),
+                    .style(Style::new().row().height(line_h))
+                    .child(
+                        View::new()
+                            .key(format!("{}-text", key))
+                            .text("")
+                            .font_size(td.font_size)
+                            .font_family(&td.font_family)
+                            .line_height(td.line_height)
+                            .text_edit_info(edit_info)
+                            .style(Style::new().text_color(text_col).pointer_events(false)),
+                    )
+                    .child(
+                        View::new()
+                            .text(&placeholder)
+                            .text_overflow(TextOverflow::Clip)
+                            .font_size(td.font_size)
+                            .font_family(&td.font_family)
+                            .a11y_hidden(true)
+                            .style(Style::new().text_color(ph_color).pointer_events(false)),
+                    ),
             ]
         } else {
             // Declarative caret/selection: render full text as a single view,
