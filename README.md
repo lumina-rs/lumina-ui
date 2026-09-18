@@ -9,11 +9,11 @@
 
 Most desktop software ships an entire web browser just to render its interface. Slack, Discord, VS Code, Spotify, every game launcher — they're Chromium under the hood. Not because a browser engine is the right tool for buttons and text fields, but because the native alternatives weren't good enough. Qt is massive and GPL-encumbered. GTK is Linux-centric. Win32 and Cocoa are platform-locked. Building cross-platform native UI was harder than embedding a 200MB browser runtime, so that's what the industry did.
 
-That tradeoff costs real resources. Hundreds of megabytes of RAM for a chat app. A full JavaScript runtime for a settings panel. GPU context switches between your actual work and the browser's compositor. Users feel it in battery life, startup time, and the sluggishness of apps that are doing almost nothing.
+Hundreds of megabytes of RAM for a chat app. A full JavaScript runtime for a settings panel. GPU context switches between your actual work and the browser's compositor. Users feel it in battery life, startup time, and the sluggishness of apps that are doing almost nothing.
 
-Lumina UI is the native alternative that should have existed — a GPU-accelerated widget toolkit that works on every platform, looks and feels right everywhere, and doesn't require shipping Chromium. Built on [Lumina](https://github.com/lumina-rs/lumina)'s rendering infrastructure, it extends Rust's safety guarantees all the way to the pixel.
+Lumina UI is the native alternative: a GPU-accelerated widget toolkit that works on every platform without shipping Chromium. Built on [Lumina](https://github.com/lumina-rs/lumina)'s rendering infrastructure, it extends Rust's safety guarantees all the way to the pixel.
 
-Our bet is that when native UI becomes free infrastructure — small binaries, one codebase, accessible by default — categories of software that don't exist today become viable. Tools for communities, for science, for education, for places where shipping a browser was never an option. When every CLI can have an optional GUI, every config file can have a settings panel, and a $50 single-board computer can run a beautiful interface at 60fps, the question stops being "can we afford a UI?" and becomes "what should we build?"
+The point of making that cheap is the software that becomes viable once it is: tools for communities, for science, for education, for places where shipping a browser was never an option.
 
 | Property | What it means |
 |----------|---------------|
@@ -27,7 +27,7 @@ This is infrastructure you can build on without looking inside.
 
 ## Standing on shoulders
 
-Building great GUI toolkits is extraordinarily difficult. The Rust community has produced remarkable work, and Lumina UI exists because of it:
+Lumina UI exists because of work the Rust community already did:
 
 - **egui** proved that productive, ergonomic UI development was possible in Rust
 - **iced** brought the elegant Elm architecture with beautiful, clean APIs
@@ -36,9 +36,7 @@ Building great GUI toolkits is extraordinarily difficult. The Rust community has
 - **Floem** demonstrated fine-grained signal reactivity driving a retained tree at editor scale, powering Lapce
 - **Tauri** made cross-platform desktop apps accessible to web developers everywhere
 
-These projects taught us what works, what's hard, and what users need. The [2025 Survey of Rust GUI Libraries](https://www.boringcactus.com/2025/04/13/2025-survey-of-rust-gui-libraries.html) shows there's still work to do — not a criticism of past efforts, but recognition that GUI development is one of the hardest problems in software.
-
-Lumina UI builds on these lessons, focusing on the areas where we believe we can contribute: safety guarantees, accessibility, internationalization, and native feel.
+Lumina UI's own focus is narrower: safety guarantees, accessibility, internationalization, and native feel.
 
 ## How it works
 
