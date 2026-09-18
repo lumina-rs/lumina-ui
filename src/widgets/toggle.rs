@@ -372,7 +372,7 @@ impl Toggle {
         let mut container = View::new()
             .style(row_style)
             .children(vec![track, label_view])
-            .role(Role::Checkbox)
+            .role(Role::Switch)
             .label(&self.label)
             .a11y_checked(enabled)
             .a11y_disabled(self.disabled);

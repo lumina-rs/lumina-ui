@@ -27,6 +27,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 use web_time::Instant;
 
+use lumina::a11y::Role;
 use lumina::layout::{
     Backdrop, InteractiveDismiss, OverlayLayer, OverlayResolver, RenderTransform, ScreenTransition,
     ScreenTransitionResolution, TextMeasurer,
@@ -215,7 +216,7 @@ impl StandardResolver {
         };
 
         let (vw, vh) = viewport;
-        let content = build_in_scope(key, || (reg.content)());
+        let content = imply_role(build_in_scope(key, || (reg.content)()), Role::Dialog);
 
         // Per-style: build the content tree at its layout box, then compute the
         // screen offset and the slide/fade the layer animates in with. SMOOTH
@@ -604,7 +605,7 @@ impl StandardResolver {
             // Single-pass: custom content or no arrow
             let content = match &reg.content {
                 TooltipContent::Text(s) => create_tooltip_text_view(s, None),
-                TooltipContent::Custom(f) => build_in_scope(key, || f()),
+                TooltipContent::Custom(f) => imply_role(build_in_scope(key, || f()), Role::Tooltip),
             };
             let mut tree = ViewTree::new(content).ok()?;
             tree.compute_layout_with_text(viewport.0, viewport.1, measurer)
@@ -1443,6 +1444,23 @@ fn create_tooltip_text_view(text: &str, callout: Option<(Edge, f32)>) -> View {
         .typography(theme.text_style(tt.text))
         .font_family(theme.font_family())
         .text_color(text_color)
+        .role(Role::Tooltip)
+        .label(text)
+}
+
+/// Gives an overlay's content the role its presentation implies, unless the
+/// content has already said what it is.
+///
+/// A modal, sheet, drawer or fullscreen cover traps focus and takes over
+/// interaction, which is what makes it a dialog — the surface itself need not
+/// know. Content that declares a role keeps it: a `dialog()` names itself, and
+/// a second role over the top is a second way to get it wrong.
+fn imply_role(content: View, role: Role) -> View {
+    if content.a11y().role == Role::GenericContainer {
+        content.role(role)
+    } else {
+        content
+    }
 }
 
 /// Computes position for an anchored overlay with optional flip.
@@ -1608,6 +1626,49 @@ mod tests {
             .transform()
             .map(|t| t.offset)
             .unwrap_or((0.0, 0.0))
+    }
+
+    /// A tooltip explains the control it hangs beside, and both vocabularies
+    /// have a role that says exactly that. Its text is its name: a role
+    /// outside the consumer's name-from-descendants list announces as nothing
+    /// unless it names itself.
+    #[test]
+    fn tooltip_publishes_its_role_and_its_text() {
+        let resolver = StandardResolver::new();
+        let reg = TooltipRegistration {
+            content: TooltipContent::Text("Save the document".into()),
+            delay: Duration::ZERO,
+            ..Default::default()
+        };
+        let anchor = Rect {
+            x: 100.0,
+            y: 100.0,
+            width: 80.0,
+            height: 30.0,
+        };
+        let anchor_id = View::new().id();
+        let mut m = MockMeasurer;
+        let mut measurer: &mut dyn TextMeasurer = &mut m;
+
+        // The first resolve starts the delay timer; the second, with the delay
+        // already elapsed, is the one that shows the tooltip.
+        let mut layer = None;
+        for _ in 0..2 {
+            layer = resolver.resolve_tooltip(
+                "tip",
+                &reg,
+                anchor,
+                anchor_id,
+                &[anchor_id],
+                &mut measurer,
+                (800.0, 600.0),
+            );
+        }
+
+        let layer = layer.expect("a hovered tooltip past its delay shows");
+        let attrs = layer.tree.root().a11y();
+        assert_eq!(attrs.role, Role::Tooltip);
+        assert_eq!(attrs.label.as_deref(), Some("Save the document"));
     }
 
     #[test]

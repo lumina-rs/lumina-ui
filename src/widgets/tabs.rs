@@ -474,7 +474,7 @@ impl Tabs {
         View::new()
             .style(bar_style)
             .children(tab_views)
-            .role(Role::Navigation)
+            .role(Role::TabList)
             .label("Tab navigation")
     }
 }

@@ -246,17 +246,14 @@ impl XyPad {
             .transition(Transition::SNAPPY)
             .children(vec![h_guide, v_guide, dot]);
 
-        {
-            pad = pad
-                .role(Role::Group)
-                .label(format!(
-                    "{}: {:.2}, {:.2}",
-                    label.as_deref().unwrap_or("XY pad"),
-                    cur_x,
-                    cur_y
-                ))
-                .a11y_disabled(disabled);
-        }
+        // Neither vocabulary has a two-axis control: a pair of nested sliders
+        // would claim a keyboard model this does not have, so it stays a group
+        // whose value says where the dot is.
+        pad = pad
+            .role(Role::Group)
+            .label(label.as_deref().unwrap_or("XY pad"))
+            .a11y_value(format!("x {cur_x:.2}, y {cur_y:.2}"))
+            .a11y_disabled(disabled);
 
         if disabled {
             return pad;

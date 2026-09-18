@@ -245,9 +245,12 @@ impl Badge {
             view = view.text_weight(weight);
         }
 
-        {
-            view = view.role(Role::Label).label(&self.text);
-        }
+        // A badge is a state that changes under the reader — an unread count,
+        // a build going red — so it is announced when it does, politely.
+        view = view
+            .role(Role::Status)
+            .label(&self.text)
+            .live(lumina::a11y::Live::Polite);
 
         view
     }

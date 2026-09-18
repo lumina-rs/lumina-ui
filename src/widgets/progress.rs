@@ -324,7 +324,9 @@ impl Spinner {
 
         let label_text = self.label.unwrap_or_else(|| "Loading".to_string());
 
-        container.role(Role::Image).label(&label_text)
+        // A progress indicator with no numeric value is announced as
+        // indeterminate, which is exactly what a spinner reports.
+        container.role(Role::ProgressBar).label(&label_text)
     }
 }
 

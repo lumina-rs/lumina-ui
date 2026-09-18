@@ -727,9 +727,7 @@ impl ScrollViewBuilder {
             });
         }
 
-        {
-            outer = outer.role(Role::Group).label("Scrollable region");
-        }
+        outer = outer.role(Role::ScrollView).label("Scrollable region");
 
         // Apply event filter if provided
         if let Some(filter) = self.event_filter {

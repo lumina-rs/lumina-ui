@@ -47,6 +47,7 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
+use lumina::a11y::Role;
 use lumina::{Computed, Signal, Style, View};
 
 use crate::layout::Viewport;
@@ -535,23 +536,34 @@ where
             let range = window.get();
 
             let total = layout.total();
+            // The spacers stand in for the rows that are not built; a reader
+            // counting the list must not count them.
             let spacer = |name: &str, height: f32| {
-                View::new().key(format!("{key}-{name}")).style(
-                    Style::new()
-                        .height(height)
-                        .width_percent(100.0)
-                        .flex_shrink(0.0),
-                )
+                View::new()
+                    .key(format!("{key}-{name}"))
+                    .style(
+                        Style::new()
+                            .height(height)
+                            .width_percent(100.0)
+                            .flex_shrink(0.0),
+                    )
+                    .a11y_hidden(true)
             };
             let mut children = Vec::with_capacity(range.len() + 2);
             children.push(spacer("lead", layout.top(range.start)));
+            let total_rows = items.len();
             for index in range.clone() {
                 let item = &items[index];
                 let height = layout.height(index);
                 // Rows stretch to the column's width; only the height is the
-                // list's to set.
+                // list's to set. Where a row stands is stated, not counted:
+                // only the rows on screen are built, and the first of those is
+                // rarely the first of the list. What a row *is* stays the
+                // caller's to say — a row here may be one item or a whole
+                // shelf of them, and the list cannot tell.
                 let view = row(index, item)
                     .key(format!("{key}-row-{}", item.id))
+                    .a11y_in_set(index, total_rows)
                     .with_style(move |s| s.height(height).flex_shrink(0.0));
                 children.push(view);
             }
@@ -565,7 +577,11 @@ where
                         .width_percent(100.0)
                         .padding_vh(0.0, padding),
                 )
-                .children(children);
+                .children(children)
+                .role(Role::List)
+                // AccessKit reads the total from the nearest ancestor that
+                // declares one; ARIA reads it from the row.
+                .a11y_set_size(total_rows);
 
             let theme = ThemeContext::current_theme();
             let scrollbar_config = scrollbar_config

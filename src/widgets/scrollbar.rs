@@ -5,6 +5,7 @@
 //! [`scrollbar_view_horizontal`] render a scrollbar whose single parent view
 //! handles all pointer input (the "unified controller" pattern).
 
+use lumina::a11y::{Role, ScrollAxis as A11yScrollAxis};
 use lumina::{Color, Computed, CursorStyle, EventResult, Position, Signal, Style, View};
 
 use crate::scroll_registry::{BarFade, ThumbDrive};
@@ -370,7 +371,8 @@ pub fn scrollbar_view(
         .style(match &track_gloss {
             Some(gloss) => gloss.apply(track_base),
             None => track_base.background(track_color),
-        });
+        })
+        .a11y_hidden(true);
 
     // Thumb visual inside its keyed holder. The holder rests at the track
     // start; the runner translates it to the scroll position each frame.
@@ -396,6 +398,9 @@ pub fn scrollbar_view(
                 .height(thumb_height)
                 .pointer_events_none(),
         )
+        // Track and thumb are how the bar looks; the bar is the one thing a
+        // reader has any use for.
+        .a11y_hidden(true)
         .child(thumb_visual);
 
     // === Unified Controller ===
@@ -423,7 +428,24 @@ pub fn scrollbar_view(
                 .z_index(10.0)
                 .cursor(cursor),
         )
-        .children([track_visual, thumb_holder]);
+        .children([track_visual, thumb_holder])
+        .role(Role::ScrollBar)
+        .label("Vertical scrollbar")
+        // The range is the distance there is to scroll; the position comes
+        // from the content's live offset when the tree is published, because
+        // scrolling costs no rebuild and a number baked in here would never
+        // move.
+        .a11y_number(
+            scroll_signal
+                .as_ref()
+                .map(|s| s.get_untracked().offset())
+                .unwrap_or(0.0) as f64,
+            0.0..=max_scroll as f64,
+        )
+        .a11y_scroll_position(
+            part_key(key_prefix, "scroll-content"),
+            A11yScrollAxis::Vertical,
+        );
 
     // Add unified event handlers if signals are provided
     if let (Some(scroll_sig), Some(scrollbar_sig)) = (scroll_signal, scrollbar_signal) {
@@ -623,7 +645,8 @@ pub fn scrollbar_view_horizontal(
                 .background(track_color)
                 .corner_radius(config.radius)
                 .pointer_events_none(),
-        );
+        )
+        .a11y_hidden(true);
 
     // Thumb visual inside its keyed holder, translated by the runner.
     let thumb_visual = View::new().style(
@@ -646,6 +669,7 @@ pub fn scrollbar_view_horizontal(
                 .height(config.width)
                 .pointer_events_none(),
         )
+        .a11y_hidden(true)
         .child(thumb_visual);
 
     // === Unified Controller ===
@@ -671,7 +695,20 @@ pub fn scrollbar_view_horizontal(
                 .z_index(10.0)
                 .cursor(cursor),
         )
-        .children([track_visual, thumb_holder]);
+        .children([track_visual, thumb_holder])
+        .role(Role::ScrollBar)
+        .label("Horizontal scrollbar")
+        .a11y_number(
+            scroll_signal
+                .as_ref()
+                .map(|s| s.get_untracked().offset_x())
+                .unwrap_or(0.0) as f64,
+            0.0..=max_scroll as f64,
+        )
+        .a11y_scroll_position(
+            part_key(key_prefix, "scroll-content"),
+            A11yScrollAxis::Horizontal,
+        );
 
     // Add unified event handlers if signals are provided
     if let (Some(scroll_sig), Some(scrollbar_sig)) = (scroll_signal, scrollbar_signal) {

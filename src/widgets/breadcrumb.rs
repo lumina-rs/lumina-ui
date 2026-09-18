@@ -129,7 +129,10 @@ impl Breadcrumb {
                         .typography(tc.font)
                         .font_family(&tc.font_family)
                         .text_color(tc.separator_color)
-                        .style(Style::new().pointer_events(false)),
+                        .style(Style::new().pointer_events(false))
+                        // Punctuation between the levels: a reader wants the
+                        // trail, not a slash between every word of it.
+                        .a11y_hidden(true),
                 );
             }
 
@@ -171,13 +174,20 @@ impl Breadcrumb {
                     });
                 }
 
-                {
-                    segment_view = segment_view.role(Role::Link).label(label);
-                }
+                segment_view = segment_view.role(Role::Link).label(label);
             } else if is_last {
                 // The current page: not a link, but it is what says where the
                 // reader is, so it is named rather than left out.
                 segment_view = segment_view.role(Role::Label).label(label);
+            } else if is_ellipsis {
+                // The character stands for the levels that were dropped, and
+                // "…" is not what a reader needs to hear about them.
+                let hidden = self.segments.len() + 1 - segments.len();
+                segment_view = segment_view.role(Role::Label).label(if hidden == 1 {
+                    "1 more level".to_string()
+                } else {
+                    format!("{hidden} more levels")
+                });
             }
 
             children.push(segment_view);
@@ -187,9 +197,7 @@ impl Breadcrumb {
 
         let mut view = View::new().style(row_style).children(children);
 
-        {
-            view = view.role(Role::Navigation).label("Breadcrumb");
-        }
+        view = view.role(Role::Navigation).label("Breadcrumb");
 
         view
     }

@@ -43,7 +43,7 @@ fn a_toggle_reports_whether_it_is_on() {
         let signal = Signal::new(on);
         let attrs = published(
             lumina_ui::toggle(&signal, "Dark mode").build(),
-            Role::Checkbox,
+            Role::Switch,
         );
         assert_eq!(attrs.checked, Some(on));
     }
@@ -296,7 +296,7 @@ fn a_select_reports_its_chosen_option_and_whether_it_is_open() {
     let open = Signal::new(false);
     let attrs = published(
         lumina_ui::widgets::select(&["Name", "Date"], &chosen, &open).build(),
-        Role::Menu,
+        Role::ComboBox,
     );
     assert_eq!(attrs.value.as_deref(), Some("Date"));
     assert_eq!(attrs.expanded, Some(false));
@@ -348,7 +348,7 @@ fn a_select_trigger_says_it_opens_a_menu() {
     let open = Signal::new(false);
     let attrs = published(
         lumina_ui::widgets::select(&["Name", "Date"], &chosen, &open).build(),
-        Role::Menu,
+        Role::ComboBox,
     );
     assert_eq!(attrs.has_popup, Some(lumina::a11y::HasPopup::Menu));
 }

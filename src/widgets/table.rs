@@ -33,6 +33,7 @@ use lumina::{
 };
 
 use lumina::Role;
+use lumina::a11y::SortDirection as A11ySortDirection;
 
 use crate::icons::WidgetIcons;
 use crate::scroll_registry::ScrollContainer;
@@ -563,12 +564,9 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         // Focusable for keyboard navigation
         scroll_viewport = scroll_viewport.focusable(true).tab_index(0);
 
-        {
-            scroll_viewport = scroll_viewport.role(Role::Group).label(format!(
-                "Table with {} rows and {} columns",
-                num_rows, num_cols
-            ));
-        }
+        scroll_viewport = scroll_viewport
+            .role(Role::Table)
+            .label(format!("Table with {num_rows} rows and {num_cols} columns"));
 
         // Scrollbar
         let bar = bar_build_state(self.scrollbar.as_ref());
@@ -718,8 +716,15 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                 });
             }
 
-            {
-                cell = cell.role(Role::Heading { level: 2 }).label(&col.header);
+            cell = cell.role(Role::ColumnHeader).label(&col.header);
+            // A reader deciding whether to sort a column needs to know which
+            // way it is sorted now; a sortable column that is not sorted
+            // carries no direction at all.
+            if let Some(direction) = current_dir {
+                cell = cell.a11y_sort_direction(match direction {
+                    SortDirection::Ascending => A11ySortDirection::Ascending,
+                    SortDirection::Descending => A11ySortDirection::Descending,
+                });
             }
 
             header_cells.push(cell);
@@ -774,19 +779,22 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                                     .background(tc.border_color)
                                     .position(Position::Relative),
                             )
+                            .a11y_hidden(true)
                             .child(handle),
                     );
                     continue;
                 }
 
                 header_cells.push(
-                    View::new().style(
-                        Style::new()
-                            .width(tc.border_width)
-                            .height(tc.header_height)
-                            .background(tc.border_color)
-                            .pointer_events(false),
-                    ),
+                    View::new()
+                        .style(
+                            Style::new()
+                                .width(tc.border_width)
+                                .height(tc.header_height)
+                                .background(tc.border_color)
+                                .pointer_events(false),
+                        )
+                        .a11y_hidden(true),
                 );
             }
         }
@@ -794,6 +802,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         View::new()
             .style(Style::new().row().height(tc.header_height))
             .children(header_cells)
+            .role(Role::Row)
     }
 
     /// Builds a single data row.
@@ -850,6 +859,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                 )
                 .typography(tc.cell_font)
                 .text_color(cell_text_color)
+                .role(Role::Cell)
                 .child(cell_content);
 
             cells.push(cell);
@@ -857,13 +867,15 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             // Column border between cells
             if col_idx < self.columns.len() - 1 {
                 cells.push(
-                    View::new().style(
-                        Style::new()
-                            .width(tc.border_width)
-                            .height(row_height)
-                            .background(tc.border_color)
-                            .pointer_events(false),
-                    ),
+                    View::new()
+                        .style(
+                            Style::new()
+                                .width(tc.border_width)
+                                .height(row_height)
+                                .background(tc.border_color)
+                                .pointer_events(false),
+                        )
+                        .a11y_hidden(true),
                 );
             }
         }
@@ -904,24 +916,24 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
 
         // Bottom border for each row
         row = row.child(
-            View::new().style(
-                Style::new()
-                    .position(Position::Absolute)
-                    .bottom(0.0)
-                    .left(0.0)
-                    .width(total_width)
-                    .height(tc.border_width)
-                    .background(tc.border_color)
-                    .pointer_events(false),
-            ),
+            View::new()
+                .style(
+                    Style::new()
+                        .position(Position::Absolute)
+                        .bottom(0.0)
+                        .left(0.0)
+                        .width(total_width)
+                        .height(tc.border_width)
+                        .background(tc.border_color)
+                        .pointer_events(false),
+                )
+                .a11y_hidden(true),
         );
 
-        {
-            row = row
-                .role(Role::Group)
-                .label(format!("Row {}", row_index + 1))
-                .a11y_selected(is_selected);
-        }
+        row = row
+            .role(Role::Row)
+            .label(format!("Row {}", row_index + 1))
+            .a11y_selected(is_selected);
 
         row
     }
