@@ -535,7 +535,31 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         |c, v| c.corner_smoothing = v,
     );
 
-    let shape_specific = if shape_labels::displacement_visible(shape) {
+    let shape_specific = if shape_labels::is_edge_band(shape) {
+        let pull = backdrop_f32_field(
+            "Pull at edge (px)",
+            &cfg,
+            mat,
+            0.0,
+            100.0,
+            1.0,
+            1,
+            |c| c.displacement_edge_pull,
+            |c, v| c.displacement_edge_pull = v,
+        );
+        let width = backdrop_f32_field(
+            "Band width (px)",
+            &cfg,
+            mat,
+            0.5,
+            30.0,
+            0.25,
+            2,
+            |c| c.displacement_edge_width,
+            |c, v| c.displacement_edge_width = v,
+        );
+        vstack([pull, width]).gap(Space::Md).build()
+    } else if shape_labels::displacement_visible(shape) {
         let strength = backdrop_f32_field(
             shape_labels::strength_label(shape),
             &cfg,
@@ -663,7 +687,7 @@ fn ior_max(shape: DisplacementShape) -> f32 {
         DisplacementShape::Ripple => 20.0,   // frequency
         DisplacementShape::HeatHaze => 10.0, // noise scale
         DisplacementShape::Swirl => 8.0,     // falloff exponent
-        DisplacementShape::None => 3.0,
+        DisplacementShape::None | DisplacementShape::EdgeBand => 3.0,
     }
 }
 
@@ -673,7 +697,7 @@ fn ior_step(shape: DisplacementShape) -> f32 {
         DisplacementShape::Ripple => 0.5,    // 40 clicks over 0..20
         DisplacementShape::HeatHaze => 0.25, // 40 clicks over 0..10
         DisplacementShape::Swirl => 0.2,     // 40 clicks over 0..8
-        DisplacementShape::None => 0.05,
+        DisplacementShape::None | DisplacementShape::EdgeBand => 0.05,
     }
 }
 

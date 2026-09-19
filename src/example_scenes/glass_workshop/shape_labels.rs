@@ -25,6 +25,7 @@ pub fn strength_label(shape: DisplacementShape) -> &'static str {
         DisplacementShape::Ripple => "Wave amplitude",
         DisplacementShape::HeatHaze => "Distortion",
         DisplacementShape::Swirl => "Rotation (rad)",
+        DisplacementShape::EdgeBand => "Unused",
     }
 }
 
@@ -38,6 +39,7 @@ pub fn ior_label(shape: DisplacementShape) -> &'static str {
         DisplacementShape::Ripple => "Wave frequency",
         DisplacementShape::HeatHaze => "Noise scale",
         DisplacementShape::Swirl => "Falloff exponent",
+        DisplacementShape::EdgeBand => "Unused",
     }
 }
 
@@ -51,6 +53,13 @@ pub fn edge_enabled(shape: DisplacementShape) -> bool {
     )
 }
 
+/// Whether the shape is the edge band, whose two parameters (pull and
+/// width, logical px) live in their own fields rather than the
+/// strength/secondary pair the other shapes share.
+pub fn is_edge_band(shape: DisplacementShape) -> bool {
+    shape == DisplacementShape::EdgeBand
+}
+
 /// Whether the displacement fields should be shown at all. When `None`,
 /// the shader runs no displacement; the inspector collapses the whole
 /// block to a single "No displacement" note so editors aren't fiddling
@@ -61,23 +70,25 @@ pub fn displacement_visible(shape: DisplacementShape) -> bool {
 
 /// All `DisplacementShape` variants in the order the inspector's shape
 /// select exposes them — `None` first so the default lands at index 0.
-pub const ALL: [DisplacementShape; 6] = [
+pub const ALL: [DisplacementShape; 7] = [
     DisplacementShape::None,
     DisplacementShape::ConvexLens,
     DisplacementShape::ConcaveLens,
     DisplacementShape::Ripple,
     DisplacementShape::HeatHaze,
     DisplacementShape::Swirl,
+    DisplacementShape::EdgeBand,
 ];
 
 /// Human-readable name for each shape; parallel to [`ALL`].
-pub const ALL_LABELS: [&str; 6] = [
+pub const ALL_LABELS: [&str; 7] = [
     "None",
     "Convex lens",
     "Concave lens",
     "Ripple",
     "Heat haze",
     "Swirl",
+    "Edge band",
 ];
 
 /// Select-index ↔ `DisplacementShape` conversion. The inspector reads a
@@ -113,6 +124,16 @@ mod tests {
         assert_eq!(ior_label(DisplacementShape::ConvexLens), "IOR");
         assert_eq!(ior_label(DisplacementShape::Ripple), "Wave frequency");
         assert_eq!(ior_label(DisplacementShape::Swirl), "Falloff exponent");
+    }
+
+    #[test]
+    fn select_index_matches_the_shape_id() {
+        // `from_index` is fed `displacement_shape as usize` straight from
+        // the config, so the select order must equal the enum's ids.
+        for (i, shape) in ALL.iter().enumerate() {
+            assert_eq!(*shape as usize, i);
+            assert_eq!(to_index(*shape), i);
+        }
     }
 
     #[test]
