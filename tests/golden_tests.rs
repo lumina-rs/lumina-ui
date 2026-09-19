@@ -2272,6 +2272,25 @@ const TOOLTIP_HEIGHT: u32 = 80;
 const TOOLTIP_ARROW_HEIGHT: u32 = 100;
 
 #[test]
+fn tooltip_glass() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_HEIGHT))
+        .expect("Failed to create test harness");
+
+    let view = scenes::tooltip_glass();
+    let result = harness
+        .render_and_compare("tooltip_glass", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'tooltip_glass': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
 fn tooltip_themed() {
     let mut harness = pollster::block_on(WidgetTestHarness::new(TOOLTIP_WIDTH, TOOLTIP_HEIGHT))
         .expect("Failed to create test harness");

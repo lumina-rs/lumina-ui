@@ -33,8 +33,8 @@ use lumina::layout::{
     ScreenTransitionResolution, TextMeasurer,
 };
 use lumina::{
-    CalloutConfig, Edge, EventResult, PanAxis, PanGesture, PanPhase, Rect, Style, Transition, View,
-    ViewId, ViewTransition, ViewTree,
+    CalloutConfig, Color, Edge, EventResult, PanAxis, PanGesture, PanPhase, Rect, Style,
+    Transition, View, ViewId, ViewTransition, ViewTree,
 };
 
 #[cfg(feature = "toast")]
@@ -1416,27 +1416,45 @@ fn create_tooltip_text_view(text: &str, callout: Option<(Edge, f32)>) -> View {
     let text_color = tt.text_color.unwrap_or(colors.text);
     let border_color = tt.border_color.unwrap_or(colors.border);
 
-    let mut style = Style::new()
-        .background(bg)
+    let padded = Style::new()
         .padding_left(tt.padding_horizontal)
         .padding_right(tt.padding_horizontal)
         .padding_top(tt.padding_vertical)
-        .padding_bottom(tt.padding_vertical)
-        .shadow(shadow.softness, shadow.color, shadow.offset);
+        .padding_bottom(tt.padding_vertical);
 
-    if let Some((edge, position)) = callout {
-        let config = CalloutConfig::new(edge)
-            .pointer_size(tt.arrow_size * 1.5, tt.arrow_size)
-            .position(position)
-            .corner_radius(tt.corner_radius);
-        style = style.callout(config);
+    // A theme material replaces the background and takes the theme's
+    // border and shadow layered onto it, since a style border or shadow
+    // is ignored once an inline material is set. The material's backdrop
+    // is masked by the rounded rectangle, so no callout is cut.
+    let style = if let Some(mut material) = tt.material.clone() {
+        if tt.border_width > 0.0 {
+            material = material.border(tt.border_width, border_color);
+        }
+        if shadow.softness > 0.0 {
+            material = material.shadow(shadow.softness, shadow.color, shadow.offset);
+        }
+        padded
+            .background(Color::TRANSPARENT)
+            .corner_radius(tt.corner_radius)
+            .with_material(material)
     } else {
-        style = style.corner_radius(tt.corner_radius);
-    }
-
-    if tt.border_width > 0.0 {
-        style = style.border(tt.border_width, border_color);
-    }
+        let mut style = padded
+            .background(bg)
+            .shadow(shadow.softness, shadow.color, shadow.offset);
+        if let Some((edge, position)) = callout {
+            let config = CalloutConfig::new(edge)
+                .pointer_size(tt.arrow_size * 1.5, tt.arrow_size)
+                .position(position)
+                .corner_radius(tt.corner_radius);
+            style = style.callout(config);
+        } else {
+            style = style.corner_radius(tt.corner_radius);
+        }
+        if tt.border_width > 0.0 {
+            style = style.border(tt.border_width, border_color);
+        }
+        style
+    };
 
     View::new()
         .style(style)

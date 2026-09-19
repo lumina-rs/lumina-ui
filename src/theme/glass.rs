@@ -38,7 +38,7 @@ use super::{
     InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme, PanelTheme, ProgressTheme,
     RadioTheme, ScrollViewTheme, SelectTheme, ShadowLevel, ShadowPreset, SliderTheme,
     SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, Theme, ThemeColors, ThemeRadii,
-    ThemeSpacing, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme,
+    ThemeSpacing, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme, TooltipTheme,
 };
 
 /// Glass theme color palette.
@@ -460,6 +460,20 @@ impl Theme for GlassTheme {
         &self.menu_bar
     }
 
+    /// Tooltips are the menu surface: the same measured material with its
+    /// rim, and like a menu no outline, shadow or pointer around it.
+    fn tooltip_theme(&self) -> TooltipTheme {
+        TooltipTheme {
+            background: Some(palette::SURFACE_ELEVATED),
+            text_color: Some(palette::TEXT_PRIMARY),
+            shadow_level: ShadowLevel::None,
+            arrow_size: 0.0,
+            border_width: 0.0,
+            material: Some(Material::glass(GlassVariant::Menu, ColorScheme::Dark)),
+            ..TooltipTheme::default()
+        }
+    }
+
     fn select(&self) -> &SelectTheme {
         &self.select
     }
@@ -598,6 +612,19 @@ mod tests {
         assert_eq!(menu.padding, menu.highlight_inset);
         assert_eq!(menu.selected_shortcut_color, Some(Color::WHITE));
         assert_eq!(menu.selected_text, Some(Color::WHITE));
+    }
+
+    /// A tooltip is the menu surface: same material, and nothing the
+    /// widget would layer over its rim.
+    #[test]
+    fn glass_tooltip_is_the_menu_surface() {
+        let theme = GlassTheme::new();
+        let tooltip = theme.tooltip_theme();
+        let quad = |m: &Option<Material>| m.clone().expect("material").build().expect("no shadows");
+        assert_eq!(quad(&tooltip.material), quad(&theme.menu().material));
+        assert_eq!(tooltip.shadow_level, ShadowLevel::None);
+        assert_eq!(tooltip.border_width, 0.0);
+        assert_eq!(tooltip.arrow_size, 0.0);
     }
 
     #[test]

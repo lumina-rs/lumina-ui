@@ -3384,6 +3384,14 @@ pub struct TooltipTheme {
     pub border_width: f32,
     /// Border color (falls back to `ThemeColors::border`).
     pub border_color: Option<Color>,
+    /// When `Some`, the tooltip draws this material (e.g.
+    /// [`Material::glass`]) in place of the style-level background and
+    /// layers the theme's border and shadow onto it, as menus and panels
+    /// do. A theme whose material carries its own rim or shadow declares
+    /// those as zero. A material tooltip is a plain rounded rectangle: the
+    /// material's backdrop is masked by that shape, not by a callout, so
+    /// `arrow_size` does not apply.
+    pub material: Option<Material>,
 }
 
 impl Default for TooltipTheme {
@@ -3399,6 +3407,7 @@ impl Default for TooltipTheme {
             arrow_size: 6.0,
             border_width: 0.0,
             border_color: None,
+            material: None,
         }
     }
 }

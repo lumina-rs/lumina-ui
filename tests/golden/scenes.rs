@@ -2332,18 +2332,34 @@ fn build_tooltip_content(theme: &dyn lumina_ui::theme::Theme, text: &str) -> Vie
     let text_color = tt.text_color.unwrap_or(colors.text);
     let border_color = tt.border_color.unwrap_or(colors.border);
 
-    let mut style = Style::new()
-        .background(bg)
+    let padded = Style::new()
         .corner_radius(tt.corner_radius)
         .padding_left(tt.padding_horizontal)
         .padding_right(tt.padding_horizontal)
         .padding_top(tt.padding_vertical)
-        .padding_bottom(tt.padding_vertical)
-        .shadow(shadow.softness, shadow.color, shadow.offset);
+        .padding_bottom(tt.padding_vertical);
 
-    if tt.border_width > 0.0 {
-        style = style.border(tt.border_width, border_color);
-    }
+    // Mirrors the overlay resolver: a theme material replaces the
+    // background and takes the theme's border and shadow layered onto it.
+    let style = if let Some(mut material) = tt.material.clone() {
+        if tt.border_width > 0.0 {
+            material = material.border(tt.border_width, border_color);
+        }
+        if shadow.softness > 0.0 {
+            material = material.shadow(shadow.softness, shadow.color, shadow.offset);
+        }
+        padded
+            .background(Color::TRANSPARENT)
+            .with_material(material)
+    } else {
+        let mut style = padded
+            .background(bg)
+            .shadow(shadow.softness, shadow.color, shadow.offset);
+        if tt.border_width > 0.0 {
+            style = style.border(tt.border_width, border_color);
+        }
+        style
+    };
 
     View::new()
         .style(style)
@@ -2351,6 +2367,37 @@ fn build_tooltip_content(theme: &dyn lumina_ui::theme::Theme, text: &str) -> Vie
         .typography(theme.text_style(tt.text))
         .font_family(theme.font_family())
         .text_color(text_color)
+}
+
+/// The glass theme's tooltip: the measured menu surface with its rim,
+/// over a saturated backdrop so the blur, fill and rim all read.
+pub fn tooltip_glass() -> View {
+    use lumina_ui::theme::GlassTheme;
+    let glass = GlassTheme::new();
+    ThemeContext::set_current(ThemeContext::new(glass.clone(), glass.clone()));
+
+    let content = build_tooltip_content(&glass, "Delete permanently");
+    let backdrop = View::new().style(
+        Style::new()
+            .absolute()
+            .left(0.0)
+            .top(0.0)
+            .width(150.0)
+            .height_percent(100.0)
+            .background(Color::hex(0xE0742A)),
+    );
+
+    View::new()
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::hex(0x1E3A8A))
+                .center()
+                .padding(24.0),
+        )
+        .child(backdrop)
+        .child(content)
 }
 
 /// Helper: builds a tooltip with callout shape (auto-sized via DeferredShape).
