@@ -461,18 +461,19 @@ impl Theme for GlassTheme {
     }
 
     /// Tooltips are the measured label surface: a capsule 26 px tall with
-    /// circular ends and a pointer 30 wide by 6.5 tall, its rim and its
-    /// faint wide halo all in the material, so no shadow or border is
-    /// layered on.
+    /// circular ends, 14 px of side padding, and a pointer 18 wide by 6.5
+    /// tall, its rim and its faint wide halo all in the material, so no
+    /// shadow or border is layered on.
     fn tooltip_theme(&self) -> TooltipTheme {
         TooltipTheme {
             background: Some(palette::SURFACE_ELEVATED),
             text_color: Some(palette::TEXT_PRIMARY),
+            padding_horizontal: 14.0,
             padding_vertical: 5.0,
             corner_radius: 13.0,
             shadow_level: ShadowLevel::None,
             arrow_size: 6.5,
-            arrow_width: Some(30.0),
+            arrow_width: Some(18.0),
             border_width: 0.0,
             material: Some(Material::glass(GlassVariant::Tooltip, ColorScheme::Dark)),
             ..TooltipTheme::default()
@@ -635,7 +636,7 @@ mod tests {
             tooltip.corner_radius * 2.0,
             (line + 2.0 * tooltip.padding_vertical).round()
         );
-        assert_eq!((tooltip.pointer_width(), tooltip.arrow_size), (30.0, 6.5));
+        assert_eq!((tooltip.pointer_width(), tooltip.arrow_size), (18.0, 6.5));
         assert_eq!(tooltip.shadow_level, ShadowLevel::None);
         assert_eq!(tooltip.border_width, 0.0);
     }
