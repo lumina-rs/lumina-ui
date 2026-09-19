@@ -16,6 +16,7 @@ use std::{fmt, io};
 
 use lumina::backend::materials::Material;
 use lumina::{Color, Signal};
+use lumina::{ColorScheme, GlassVariant};
 
 use crate::widgets::{ColorSwatchState, IMAGE_EXTENSIONS, NumberInputState, ScrollController};
 
@@ -463,7 +464,7 @@ impl WorkshopState {
                 id: ElementId(1),
                 z: Signal::new(1.0),
                 transform: Transform::new(30.0, 20.0, 340.0, 260.0, 24.0, 0.0, LensShape::Rect),
-                material: Signal::new(Material::glass_clear()),
+                material: Signal::new(Material::glass(GlassVariant::Clear, ColorScheme::Light)),
             }),
             // z=1.5: red rectangle sandwiched between the two glass panels,
             // so the upper panel's blur has content to pick up.
@@ -487,7 +488,7 @@ impl WorkshopState {
                     25.0_f32.to_radians(),
                     LensShape::Rect,
                 ),
-                material: Signal::new(Material::glass_clear()),
+                material: Signal::new(Material::glass(GlassVariant::Clear, ColorScheme::Light)),
             }),
         ];
 

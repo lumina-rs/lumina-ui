@@ -29,6 +29,7 @@ mod golden;
 
 use golden::WidgetTestHarness;
 use golden::scenes;
+use lumina::{ColorScheme, GlassVariant};
 
 // =============================================================================
 // Test Dimensions
@@ -3383,7 +3384,7 @@ fn glass_workshop_preset_glass_clear() {
     use lumina::backend::materials::Material;
     glass_workshop_golden(
         "glass_workshop_preset_glass_clear",
-        scenes::glass_workshop_preset(Material::glass_clear()),
+        scenes::glass_workshop_preset(Material::glass(GlassVariant::Clear, ColorScheme::Light)),
     );
 }
 
@@ -3392,7 +3393,7 @@ fn glass_workshop_preset_glass_regular() {
     use lumina::backend::materials::Material;
     glass_workshop_golden(
         "glass_workshop_preset_glass_regular",
-        scenes::glass_workshop_preset(Material::glass_regular()),
+        scenes::glass_workshop_preset(Material::glass(GlassVariant::Regular, ColorScheme::Light)),
     );
 }
 
@@ -3401,7 +3402,7 @@ fn glass_workshop_preset_glass_regular_dark() {
     use lumina::backend::materials::Material;
     glass_workshop_golden(
         "glass_workshop_preset_glass_regular_dark",
-        scenes::glass_workshop_preset(Material::glass_regular_dark()),
+        scenes::glass_workshop_preset(Material::glass(GlassVariant::Regular, ColorScheme::Dark)),
     );
 }
 

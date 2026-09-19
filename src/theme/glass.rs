@@ -31,6 +31,7 @@
 //! ```
 
 use lumina::{Color, Material};
+use lumina::{ColorScheme, GlassVariant};
 
 use super::{
     ButtonTheme, CheckboxTheme, ControlShape, ElevationStyle, FocusRingTheme, IconButtonMetrics,
@@ -270,7 +271,7 @@ impl GlassTheme {
                 border_color: Some(palette::BORDER),
                 shadow: 0.0,
                 shadow_color: Some(Color::srgba(0.0, 0.0, 0.0, 0.40)),
-                material: Some(Material::glass_regular_dark()),
+                material: Some(Material::glass(GlassVariant::Regular, ColorScheme::Dark)),
                 ..Default::default()
             },
             list: ListTheme {
@@ -291,7 +292,7 @@ impl GlassTheme {
                 shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.50),
                 background: Some(palette::SURFACE_ELEVATED),
                 border_color: Some(palette::BORDER),
-                material: Some(Material::glass_menu_dark()),
+                material: Some(Material::glass(GlassVariant::Menu, ColorScheme::Dark)),
 
                 item_height: 28.0,
                 item_padding: 12.0,

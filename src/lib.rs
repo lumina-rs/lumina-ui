@@ -60,7 +60,7 @@
 //! // Cursor-tracking glass panel
 //! panel().glass(12.0).build()
 //!     .style(Style::new().with_material(
-//!         Material::glass_regular()
+//!         Material::glass(GlassVariant::Regular, ColorScheme::Light)
 //!             .dynamic_lighting(LightingMode::Cursor, 0.4)
 //!     ));
 //! ```

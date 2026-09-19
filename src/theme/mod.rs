@@ -2498,7 +2498,7 @@ pub struct PanelTheme {
     /// Optional surface material for the panel.
     ///
     /// When `Some`, the panel widget draws this material (e.g.
-    /// [`Material::glass_regular_dark`]) in place of the style-level
+    /// [`Material::glass`]) in place of the style-level
     /// background and backdrop blur, and layers the theme's `border_width`,
     /// `border_color`, `shadow` and `shadow_color` onto it. A theme whose
     /// material carries its own rim or shadow declares those as zero.
@@ -2615,7 +2615,7 @@ pub struct MenuTheme {
     /// Optional surface material for the menu.
     ///
     /// When `Some`, the menu widget draws this material (e.g.
-    /// [`Material::glass_menu_dark`]) in place of the style-level background
+    /// [`Material::glass`]) in place of the style-level background
     /// and backdrop blur, and layers the theme's `border_width`,
     /// `border_color`, `shadow` and `shadow_color` onto it. A theme whose
     /// material carries its own rim or shadow declares those as zero.

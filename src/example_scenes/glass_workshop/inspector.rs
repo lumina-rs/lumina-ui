@@ -36,6 +36,7 @@ use lumina::{
     AdaptiveVibrancyConfig, BackdropConfig, BlurAlgorithm, Color, DisplacementShape, LightingMode,
     Signal, Style, SurfaceEffect, VibrancyBlendMode, View, backend::materials::Material,
 };
+use lumina::{ColorScheme, GlassVariant};
 
 use crate::layout::{hstack, label, section, spacer, vstack};
 use crate::theme::{Space, TextTier, ThemeContext};
@@ -933,12 +934,24 @@ fn lighting_f32_field(
 /// The shipped glass presets, by the engine's real constructors — never
 /// local copies, so preset fidelity tracks upstream by construction.
 const PRESETS: &[(&str, fn() -> Material)] = &[
-    ("Clear", Material::glass_clear),
-    ("Clear Dark", Material::glass_clear_dark),
-    ("Regular", Material::glass_regular),
-    ("Regular Dark", Material::glass_regular_dark),
-    ("Menu", Material::glass_menu),
-    ("Menu Dark", Material::glass_menu_dark),
+    ("Clear", || {
+        Material::glass(GlassVariant::Clear, ColorScheme::Light)
+    }),
+    ("Clear Dark", || {
+        Material::glass(GlassVariant::Clear, ColorScheme::Dark)
+    }),
+    ("Regular", || {
+        Material::glass(GlassVariant::Regular, ColorScheme::Light)
+    }),
+    ("Regular Dark", || {
+        Material::glass(GlassVariant::Regular, ColorScheme::Dark)
+    }),
+    ("Menu", || {
+        Material::glass(GlassVariant::Menu, ColorScheme::Light)
+    }),
+    ("Menu Dark", || {
+        Material::glass(GlassVariant::Menu, ColorScheme::Dark)
+    }),
     ("Liquid Lens", Material::liquid_glass_lens),
     ("Holographic", Material::holographic),
 ];
@@ -1653,12 +1666,30 @@ mod tests {
     /// the round-trip below must preserve exactly.
     fn presets() -> [(&'static str, Material); 8] {
         [
-            ("glass_clear", Material::glass_clear()),
-            ("glass_clear_dark", Material::glass_clear_dark()),
-            ("glass_regular", Material::glass_regular()),
-            ("glass_regular_dark", Material::glass_regular_dark()),
-            ("glass_menu", Material::glass_menu()),
-            ("glass_menu_dark", Material::glass_menu_dark()),
+            (
+                "glass_clear",
+                Material::glass(GlassVariant::Clear, ColorScheme::Light),
+            ),
+            (
+                "glass_clear_dark",
+                Material::glass(GlassVariant::Clear, ColorScheme::Dark),
+            ),
+            (
+                "glass_regular",
+                Material::glass(GlassVariant::Regular, ColorScheme::Light),
+            ),
+            (
+                "glass_regular_dark",
+                Material::glass(GlassVariant::Regular, ColorScheme::Dark),
+            ),
+            (
+                "glass_menu",
+                Material::glass(GlassVariant::Menu, ColorScheme::Light),
+            ),
+            (
+                "glass_menu_dark",
+                Material::glass(GlassVariant::Menu, ColorScheme::Dark),
+            ),
             ("liquid_glass_lens", Material::liquid_glass_lens()),
             ("holographic", Material::holographic()),
         ]

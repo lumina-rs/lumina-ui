@@ -2,7 +2,7 @@
 //!
 //! Layered glass panels over a patterned backdrop, with live property controls
 //! on the side. Opens to the `clipped_backdrop_nested_two_panels` golden's
-//! layout: two glass_clear panels (upper rotated 25°) with a red rectangle
+//! layout: two clear glass panels (upper rotated 25°) with a red rectangle
 //! and blue→red gradient circle between them.
 //!
 //! This commit ships the canvas + selection + Transform tab; full inspector
