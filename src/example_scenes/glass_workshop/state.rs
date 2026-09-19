@@ -390,6 +390,8 @@ pub struct WorkshopState {
     pub inspector_shape_styling_expanded: Signal<bool>,
     /// Expanded state for the Composite tab's Noise group.
     pub inspector_noise_expanded: Signal<bool>,
+    /// Expanded state for the Composite tab's Rim band group.
+    pub inspector_rim_expanded: Signal<bool>,
     /// Expanded state for the Composite tab's Adaptive Vibrancy group.
     pub inspector_adaptive_expanded: Signal<bool>,
     /// Expanded state for the Composite tab's Advanced group.
@@ -423,6 +425,8 @@ pub struct WorkshopState {
     pub inspector_tint: ColorSwatchState,
     /// Swatch state for the glass-fill color. See [`Self::inspector_tint`].
     pub inspector_glass_fill: ColorSwatchState,
+    /// Swatch state for the rim band's fill color. See [`Self::inspector_tint`].
+    pub inspector_rim_fill: ColorSwatchState,
     /// Swatch state for the Shape Styling border color.
     pub inspector_border_color: ColorSwatchState,
     /// Swatch state for the Shape Styling shadow color.
@@ -519,6 +523,7 @@ impl WorkshopState {
             inspector_surface_effect_expanded: Signal::new(false),
             inspector_shape_styling_expanded: Signal::new(false),
             inspector_noise_expanded: Signal::new(false),
+            inspector_rim_expanded: Signal::new(false),
             inspector_adaptive_expanded: Signal::new(false),
             inspector_advanced_expanded: Signal::new(false),
             active_tab: Signal::new(0),
@@ -533,6 +538,7 @@ impl WorkshopState {
             // sets real values on first selection.
             inspector_tint: ColorSwatchState::new(Color::BLACK),
             inspector_glass_fill: ColorSwatchState::new(Color::BLACK),
+            inspector_rim_fill: ColorSwatchState::new(Color::BLACK),
             inspector_border_color: ColorSwatchState::new(Color::BLACK),
             inspector_shadow_color: ColorSwatchState::new(Color::BLACK),
             inspector_fallback_color: ColorSwatchState::new(Color::BLACK),

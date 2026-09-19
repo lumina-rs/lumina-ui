@@ -455,7 +455,7 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
     );
     let tint = backdrop_color_field(
         "Tint (overlay)",
-        "Colour laid over the finished blur — like Apple's .tint(.blue). Its alpha is the overlay's opacity.",
+        "Colour laid over the finished blur. Its alpha is the overlay's opacity.",
         "composite-tint-swatch",
         mat,
         &state.inspector_tint,
@@ -472,6 +472,7 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         effect_strength,
         glass_fill,
         tint,
+        rim_group(lens, state),
         noise_group(lens, state),
         adaptive_vibrancy_group(lens, state),
         advanced_group(lens, state),
@@ -1223,6 +1224,50 @@ fn color_from_array(rgba: [f32; 4]) -> Color {
 // =============================================================================
 
 /// Anti-banding dither controls.
+/// The colour stage's rim band: the same fill / vibrancy / brightness
+/// stage run with its own fill and brightness inside a width at the edge
+/// (`BackdropConfig::rim`). Width 0 is no rim.
+fn rim_group(lens: &LensSpec, state: &WorkshopState) -> View {
+    let cfg = read_backdrop(&lens.material);
+    let mat = lens.material.clone();
+    let swatch = state.inspector_rim_fill.clone();
+
+    disclosure_group("Rim band", &state.inspector_rim_expanded, move || {
+        let width = backdrop_f32_field(
+            "Width (px)",
+            &cfg,
+            &mat,
+            0.0,
+            4.0,
+            0.05,
+            2,
+            |c| c.rim_width,
+            |c, v| c.rim_width = v,
+        );
+        let fill = backdrop_color_field(
+            "Rim fill",
+            "Mixed over the blur inside the band in place of the glass fill; alpha is its strength.",
+            "composite-rim-fill-swatch",
+            &mat,
+            &swatch,
+            |c, v| c.rim_fill_color = v,
+        );
+        let brightness = backdrop_f32_field(
+            "Rim brightness",
+            &cfg,
+            &mat,
+            -1.0,
+            3.0,
+            0.05,
+            2,
+            |c| c.rim_brightness,
+            |c, v| c.rim_brightness = v,
+        );
+        vstack([width, fill, brightness]).gap(Space::Md).build()
+    })
+    .build()
+}
+
 fn noise_group(lens: &LensSpec, state: &WorkshopState) -> View {
     let cfg = read_backdrop(&lens.material);
     let mat = lens.material.clone();
@@ -1624,6 +1669,7 @@ fn reseed_color_pickers_if_changed(state: &WorkshopState, element: &Element) {
         let quad = read_quad(&lens.material);
         state.inspector_tint.seed(cfg.tint);
         state.inspector_glass_fill.seed(cfg.glass_fill_color);
+        state.inspector_rim_fill.seed(cfg.rim_fill_color);
         state
             .inspector_border_color
             .seed(color_from_array(quad.border_color));
@@ -1636,6 +1682,7 @@ fn reseed_color_pickers_if_changed(state: &WorkshopState, element: &Element) {
         for swatch in [
             &state.inspector_tint,
             &state.inspector_glass_fill,
+            &state.inspector_rim_fill,
             &state.inspector_border_color,
             &state.inspector_shadow_color,
             &state.inspector_fallback_color,
