@@ -461,7 +461,10 @@ impl Theme for GlassTheme {
     }
 
     /// Tooltips are the menu surface: the same measured material with its
-    /// rim, and like a menu no outline, shadow or pointer around it.
+    /// rim, and like a menu no outline, shadow or pointer around it. A
+    /// tooltip's corner radius is a large share of its height, and the
+    /// rim pinches where circular arcs meet the straight edges, so its
+    /// corners are smoothed toward a squircle.
     fn tooltip_theme(&self) -> TooltipTheme {
         TooltipTheme {
             background: Some(palette::SURFACE_ELEVATED),
@@ -469,7 +472,9 @@ impl Theme for GlassTheme {
             shadow_level: ShadowLevel::None,
             arrow_size: 0.0,
             border_width: 0.0,
-            material: Some(Material::glass(GlassVariant::Menu, ColorScheme::Dark)),
+            material: Some(
+                Material::glass(GlassVariant::Menu, ColorScheme::Dark).corner_smoothing(0.6),
+            ),
             ..TooltipTheme::default()
         }
     }
@@ -614,14 +619,16 @@ mod tests {
         assert_eq!(menu.selected_text, Some(Color::WHITE));
     }
 
-    /// A tooltip is the menu surface: same material, and nothing the
-    /// widget would layer over its rim.
+    /// A tooltip is the menu surface with smoothed corners, and nothing
+    /// the widget would layer over its rim.
     #[test]
-    fn glass_tooltip_is_the_menu_surface() {
+    fn glass_tooltip_is_the_menu_surface_with_smoothed_corners() {
         let theme = GlassTheme::new();
         let tooltip = theme.tooltip_theme();
         let quad = |m: &Option<Material>| m.clone().expect("material").build().expect("no shadows");
-        assert_eq!(quad(&tooltip.material), quad(&theme.menu().material));
+        let mut expected = quad(&theme.menu().material);
+        expected.corner_smoothing = 0.6;
+        assert_eq!(quad(&tooltip.material), expected);
         assert_eq!(tooltip.shadow_level, ShadowLevel::None);
         assert_eq!(tooltip.border_width, 0.0);
         assert_eq!(tooltip.arrow_size, 0.0);
