@@ -934,6 +934,7 @@ fn lighting_f32_field(
 /// local copies, so preset fidelity tracks upstream by construction.
 const PRESETS: &[(&str, fn() -> Material)] = &[
     ("Clear", Material::glass_clear),
+    ("Clear Dark", Material::glass_clear_dark),
     ("Regular", Material::glass_regular),
     ("Regular Dark", Material::glass_regular_dark),
     ("Liquid Lens", Material::liquid_glass_lens),
@@ -969,7 +970,9 @@ fn preset_rows(lens: &LensSpec, state: &WorkshopState) -> View {
         .map(|(label_text, ctor)| make_button(label_text, *ctor))
         .collect();
     let mut iter = buttons.into_iter();
-    let first_row: Vec<View> = iter.by_ref().take(3).collect();
+    // The measured glass pair per appearance on the first row, the
+    // showcase materials on the second.
+    let first_row: Vec<View> = iter.by_ref().take(4).collect();
     let second_row: Vec<View> = iter.collect();
 
     vstack([
@@ -1644,11 +1647,12 @@ const FIELD_WIDTH: f32 = 72.0;
 mod tests {
     use super::*;
 
-    /// The five shipped presets the workshop's buttons apply — the
+    /// The six shipped presets the workshop's buttons apply — the
     /// materials the round-trip below must preserve exactly.
-    fn presets() -> [(&'static str, Material); 5] {
+    fn presets() -> [(&'static str, Material); 6] {
         [
             ("glass_clear", Material::glass_clear()),
+            ("glass_clear_dark", Material::glass_clear_dark()),
             ("glass_regular", Material::glass_regular()),
             ("glass_regular_dark", Material::glass_regular_dark()),
             ("liquid_glass_lens", Material::liquid_glass_lens()),
