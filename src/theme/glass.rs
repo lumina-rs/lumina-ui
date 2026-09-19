@@ -260,23 +260,15 @@ impl GlassTheme {
                 color: Some(palette::TEXT_PRIMARY),
                 secondary_color: Some(palette::TEXT_SECONDARY),
             },
-            // Cards: full Apple-style liquid glass. The PanelTheme.material
-            // field hands the panel widget a complete Material — backdrop
-            // blur, lens displacement, glass fill, specular, fresnel,
-            // border, and shadow are all encoded in the preset, so the
-            // style-level background/border/shadow on this struct are
-            // dropped (which is intentional — the material owns the look).
-            // We still set them for theme inspectors that read panel.* for
-            // documentation purposes.
+            // Cards are the measured regular glass, which draws no border
+            // and no shadow at rest; the widget layers whatever is declared
+            // here onto the material, so both stay zero.
             panel: PanelTheme {
                 corner_radius: radii.xl,
-                border_width: 1.0,
+                border_width: 0.0,
                 background: Some(palette::SURFACE),
                 border_color: Some(palette::BORDER),
-                // Shadow carries elevation; the menu's larger shadow below reads
-                // as "this floats higher." No separate blur-per-elevation — the
-                // material's own `blur_radius` is the single source of truth.
-                shadow: 16.0,
+                shadow: 0.0,
                 shadow_color: Some(Color::srgba(0.0, 0.0, 0.0, 0.40)),
                 material: Some(Material::glass_regular_dark()),
                 ..Default::default()
@@ -287,18 +279,19 @@ impl GlassTheme {
                 selected_text: Some(Color::WHITE),
                 ..Default::default()
             },
-            // Menus: full Apple-style liquid glass via the same preset as
-            // the panel. See the panel comment above — the material owns
-            // background, border, shadow, blur, and displacement.
+            // Menus are the measured menu surface: its own fill, a lighter
+            // blur than a card, and (light appearance) a rim inside the
+            // edge, all in the preset. The reference draws no outline and
+            // no shadow around a menu, so none is declared here.
             menu: MenuTheme {
-                corner_radius: radii.lg,
-                border_width: 1.0,
+                corner_radius: 12.75,
+                border_width: 0.0,
                 padding: 6.0,
-                shadow: 28.0,
+                shadow: 0.0,
                 shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.50),
                 background: Some(palette::SURFACE_ELEVATED),
                 border_color: Some(palette::BORDER),
-                material: Some(Material::glass_regular_dark()),
+                material: Some(Material::glass_menu_dark()),
 
                 item_height: 28.0,
                 item_padding: 12.0,

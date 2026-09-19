@@ -937,6 +937,8 @@ const PRESETS: &[(&str, fn() -> Material)] = &[
     ("Clear Dark", Material::glass_clear_dark),
     ("Regular", Material::glass_regular),
     ("Regular Dark", Material::glass_regular_dark),
+    ("Menu", Material::glass_menu),
+    ("Menu Dark", Material::glass_menu_dark),
     ("Liquid Lens", Material::liquid_glass_lens),
     ("Holographic", Material::holographic),
 ];
@@ -1647,14 +1649,16 @@ const FIELD_WIDTH: f32 = 72.0;
 mod tests {
     use super::*;
 
-    /// The six shipped presets the workshop's buttons apply — the
-    /// materials the round-trip below must preserve exactly.
-    fn presets() -> [(&'static str, Material); 6] {
+    /// The shipped presets the workshop's buttons apply — the materials
+    /// the round-trip below must preserve exactly.
+    fn presets() -> [(&'static str, Material); 8] {
         [
             ("glass_clear", Material::glass_clear()),
             ("glass_clear_dark", Material::glass_clear_dark()),
             ("glass_regular", Material::glass_regular()),
             ("glass_regular_dark", Material::glass_regular_dark()),
+            ("glass_menu", Material::glass_menu()),
+            ("glass_menu_dark", Material::glass_menu_dark()),
             ("liquid_glass_lens", Material::liquid_glass_lens()),
             ("holographic", Material::holographic()),
         ]

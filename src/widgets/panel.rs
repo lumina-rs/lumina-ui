@@ -236,24 +236,27 @@ impl Panel {
         let shadow_s = self.shadow_softness.unwrap_or(tc.shadow_softness);
         let shadow_c = self.shadow_color.unwrap_or(tc.shadow_color);
 
-        // Path A — theme provided a complete surface material (e.g. liquid
-        // glass). The material owns the entire visual treatment: backdrop
-        // blur, displacement, glass fill, specular, fresnel, border, shadow.
-        // Style-level border/shadow/background-synthesized backdrop are
-        // silently dropped when an inline material is set (the renderer
-        // skips `to_material` synthesis when `inline_material` is `Some`),
-        // so we route around them entirely. Background must go transparent
-        // because the material carries its own `glass_fill_color`.
-        //
-        // The material's own `blur_radius` is authoritative — no theme-level
-        // override. Elevation is carried by shadow, not by more blur.
+        // Path A — the theme provides the surface material. Its blur, fill
+        // and displacement replace the style-level synthesis, so the
+        // background goes transparent. The border and shadow resolved above
+        // still apply, layered onto the material, since a style border or
+        // shadow is ignored once an inline material is set; a theme whose
+        // material carries its own chrome declares them as zero.
         if let Some(theme_material) = tc.material.clone() {
+            let mut material = theme_material;
+            if border_w > 0.0 {
+                material = material.border(border_w, border_c);
+            }
+            if shadow_s > 0.0 {
+                let offset = self.shadow_offset.unwrap_or([0.0, shadow_s / 4.0]);
+                material = material.shadow(shadow_s, shadow_c, offset);
+            }
             let mut style = Style::new()
                 .column()
                 .background(Color::TRANSPARENT)
                 .corner_radius(radius)
                 .padding(pad)
-                .with_material(theme_material);
+                .with_material(material);
 
             let gap = self.gap.unwrap_or(tc.gap) * density;
             if gap > 0.0 {

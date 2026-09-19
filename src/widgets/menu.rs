@@ -1150,24 +1150,27 @@ impl Menu {
             }
         }
 
-        // When the theme provides a complete surface material (e.g. liquid
-        // glass), it owns the entire visual treatment: blur, displacement,
-        // glass fill, specular, fresnel, border, shadow. Style-level
-        // border/shadow/backdrop synthesis is silently skipped when an
-        // inline material is set, so we route around them. The menu
-        // background must be transparent because the material carries its
-        // own glass_fill_color.
-        //
-        // The material's own `blur_radius` is authoritative — no theme-level
-        // override. Elevation is carried by shadow.
+        // A theme material is the surface: its blur, fill and displacement
+        // replace the style-level synthesis, so the background goes
+        // transparent. The theme's border and shadow still apply, layered
+        // onto the material, since a style border or shadow is ignored
+        // once an inline material is set; a theme that wants the material's
+        // own chrome declares them as zero.
         let mut menu_style = if let Some(theme_material) = tc.material.clone() {
+            let mut material = theme_material;
+            if tc.border_width > 0.0 {
+                material = material.border(tc.border_width, tc.border);
+            }
+            if tc.shadow > 0.0 {
+                material = material.shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 3.0]);
+            }
             Style::new()
                 .column()
                 .min_width(tc.min_width)
                 .background(Color::TRANSPARENT)
                 .corner_radius(tc.corner_radius)
                 .overflow(Overflow::Hidden)
-                .with_material(theme_material)
+                .with_material(material)
         } else {
             let mut s = Style::new()
                 .column()

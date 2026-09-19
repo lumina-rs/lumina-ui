@@ -2495,15 +2495,13 @@ pub struct PanelTheme {
     pub shadow_color: Option<Color>,
     /// Glass blur amount (0 = no blur).
     pub glass_blur: f32,
-    /// Optional surface material that fully describes the panel's appearance.
+    /// Optional surface material for the panel.
     ///
-    /// When `Some`, the panel widget uses this material as its inline material
-    /// (e.g. [`Material::glass_regular_dark`] for liquid-glass vibrancy). Style-
-    /// level shadow, border, and background-synthesized backdrop blur are
-    /// silently dropped when an inline material is set (the renderer's
-    /// material auto-synthesis only runs when `inline_material` is `None`),
-    /// so the material is the *complete* surface description — borders,
-    /// shadows, displacement, specular highlights, and all.
+    /// When `Some`, the panel widget draws this material (e.g.
+    /// [`Material::glass_regular_dark`]) in place of the style-level
+    /// background and backdrop blur, and layers the theme's `border_width`,
+    /// `border_color`, `shadow` and `shadow_color` onto it. A theme whose
+    /// material carries its own rim or shadow declares those as zero.
     ///
     /// Leave as `None` for the default flat-blur / shadow synthesis path.
     pub material: Option<Material>,
@@ -2614,12 +2612,13 @@ pub struct MenuTheme {
     /// should be semi-transparent (alpha < 1.0) so the blur shows through.
     /// Typical values: 16–32. Used by glass / vibrancy themes.
     pub glass_blur: f32,
-    /// Optional surface material that fully describes the menu's appearance.
+    /// Optional surface material for the menu.
     ///
-    /// When `Some`, the menu widget uses this material as its inline material
-    /// (e.g. [`Material::glass_regular_dark`] for liquid-glass vibrancy with
-    /// real lens displacement). Style-level shadow and border are dropped
-    /// when an inline material is set, so the material must encode them.
+    /// When `Some`, the menu widget draws this material (e.g.
+    /// [`Material::glass_menu_dark`]) in place of the style-level background
+    /// and backdrop blur, and layers the theme's `border_width`,
+    /// `border_color`, `shadow` and `shadow_color` onto it. A theme whose
+    /// material carries its own rim or shadow declares those as zero.
     ///
     /// Leave as `None` for the default flat-blur synthesis path.
     pub material: Option<Material>,
