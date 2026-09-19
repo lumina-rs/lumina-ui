@@ -1422,10 +1422,19 @@ fn create_tooltip_text_view(text: &str, callout: Option<(Edge, f32)>) -> View {
         .padding_top(tt.padding_vertical)
         .padding_bottom(tt.padding_vertical);
 
+    let shaped = |style: Style| match callout {
+        Some((edge, position)) => style.callout(
+            CalloutConfig::new(edge)
+                .pointer_size(tt.pointer_width(), tt.arrow_size)
+                .position(position)
+                .corner_radius(tt.corner_radius),
+        ),
+        None => style.corner_radius(tt.corner_radius),
+    };
+
     // A theme material replaces the background and takes the theme's
     // border and shadow layered onto it, since a style border or shadow
-    // is ignored once an inline material is set. The material's backdrop
-    // is masked by the rounded rectangle, so no callout is cut.
+    // is ignored once an inline material is set.
     let style = if let Some(mut material) = tt.material.clone() {
         if tt.border_width > 0.0 {
             material = material.border(tt.border_width, border_color);
@@ -1433,23 +1442,13 @@ fn create_tooltip_text_view(text: &str, callout: Option<(Edge, f32)>) -> View {
         if shadow.softness > 0.0 {
             material = material.shadow(shadow.softness, shadow.color, shadow.offset);
         }
-        padded
-            .background(Color::TRANSPARENT)
-            .corner_radius(tt.corner_radius)
-            .with_material(material)
+        shaped(padded.background(Color::TRANSPARENT)).with_material(material)
     } else {
-        let mut style = padded
-            .background(bg)
-            .shadow(shadow.softness, shadow.color, shadow.offset);
-        if let Some((edge, position)) = callout {
-            let config = CalloutConfig::new(edge)
-                .pointer_size(tt.arrow_size * 1.5, tt.arrow_size)
-                .position(position)
-                .corner_radius(tt.corner_radius);
-            style = style.callout(config);
-        } else {
-            style = style.corner_radius(tt.corner_radius);
-        }
+        let mut style = shaped(padded.background(bg).shadow(
+            shadow.softness,
+            shadow.color,
+            shadow.offset,
+        ));
         if tt.border_width > 0.0 {
             style = style.border(tt.border_width, border_color);
         }

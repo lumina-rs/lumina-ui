@@ -2369,14 +2369,14 @@ fn build_tooltip_content(theme: &dyn lumina_ui::theme::Theme, text: &str) -> Vie
         .text_color(text_color)
 }
 
-/// The glass theme's tooltip: the measured menu surface with its rim,
-/// over a saturated backdrop so the blur, fill and rim all read.
+/// The glass theme's tooltip: the measured label surface with its rim,
+/// halo and pointer, over a saturated backdrop so they all read.
 pub fn tooltip_glass() -> View {
     use lumina_ui::theme::GlassTheme;
     let glass = GlassTheme::new();
     ThemeContext::set_current(ThemeContext::new(glass.clone(), glass.clone()));
 
-    let content = build_tooltip_content(&glass, "Delete permanently");
+    let content = build_tooltip_callout(&glass, "Delete permanently", lumina::Edge::Bottom, 0.5);
     let backdrop = View::new().style(
         Style::new()
             .absolute()
@@ -2416,22 +2416,37 @@ fn build_tooltip_callout(
     let border_color = tt.border_color.unwrap_or(colors.border);
 
     let config = lumina::CalloutConfig::new(edge)
-        .pointer_size(tt.arrow_size * 1.5, tt.arrow_size)
+        .pointer_size(tt.pointer_width(), tt.arrow_size)
         .position(position)
         .corner_radius(tt.corner_radius);
 
-    let mut style = Style::new()
-        .background(bg)
+    let padded = Style::new()
         .callout(config)
         .padding_left(tt.padding_horizontal)
         .padding_right(tt.padding_horizontal)
         .padding_top(tt.padding_vertical)
-        .padding_bottom(tt.padding_vertical)
-        .shadow(shadow.softness, shadow.color, shadow.offset);
+        .padding_bottom(tt.padding_vertical);
 
-    if tt.border_width > 0.0 {
-        style = style.border(tt.border_width, border_color);
-    }
+    // Mirrors the overlay resolver, as `build_tooltip_content` does.
+    let style = if let Some(mut material) = tt.material.clone() {
+        if tt.border_width > 0.0 {
+            material = material.border(tt.border_width, border_color);
+        }
+        if shadow.softness > 0.0 {
+            material = material.shadow(shadow.softness, shadow.color, shadow.offset);
+        }
+        padded
+            .background(Color::TRANSPARENT)
+            .with_material(material)
+    } else {
+        let mut style = padded
+            .background(bg)
+            .shadow(shadow.softness, shadow.color, shadow.offset);
+        if tt.border_width > 0.0 {
+            style = style.border(tt.border_width, border_color);
+        }
+        style
+    };
 
     View::new()
         .style(style)
