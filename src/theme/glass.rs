@@ -284,10 +284,13 @@ impl GlassTheme {
             // blur than a card, and (light appearance) a rim inside the
             // edge, all in the preset. The reference draws no outline and
             // no shadow around a menu, so none is declared here.
+            // The highlight sits 5 px inside the menu and its corners are
+            // concentric with the menu's: radius = 12.75 − 5. A hovered
+            // item's shortcut goes fully white, like its label.
             menu: MenuTheme {
                 corner_radius: 12.75,
                 border_width: 0.0,
-                padding: 6.0,
+                padding: 5.0,
                 shadow: 0.0,
                 shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.50),
                 background: Some(palette::SURFACE_ELEVATED),
@@ -296,14 +299,14 @@ impl GlassTheme {
 
                 item_height: 28.0,
                 item_padding: 12.0,
-                item_radius: 6.0,
-                highlight_inset: 4.0,
+                item_radius: 7.75,
+                highlight_inset: 5.0,
                 hover_background: Some(palette::HOVER_BACKGROUND),
                 selected_background: Some(palette::ACCENT_PRESSED),
                 selected_text: Some(Color::WHITE),
 
                 shortcut_color: Some(palette::TEXT_TERTIARY),
-                selected_shortcut_color: Some(Color::srgba(1.0, 1.0, 1.0, 0.75)),
+                selected_shortcut_color: Some(Color::WHITE),
                 chevron_color: Some(palette::TEXT_TERTIARY),
                 selected_chevron_color: Some(Color::WHITE),
 
@@ -582,6 +585,19 @@ mod tests {
             material.backdrop_blur_radius() > 0.0,
             "Glass theme panel material must have a non-zero backdrop blur"
         );
+    }
+
+    /// The highlight's corners follow the menu's: the same centre of
+    /// curvature, so the two arcs read as one shape, and a hovered item's
+    /// shortcut is as white as its label.
+    #[test]
+    fn glass_menu_highlight_is_concentric_and_its_shortcut_goes_white() {
+        let theme = GlassTheme::new();
+        let menu = theme.menu();
+        assert_eq!(menu.item_radius, menu.corner_radius - menu.highlight_inset);
+        assert_eq!(menu.padding, menu.highlight_inset);
+        assert_eq!(menu.selected_shortcut_color, Some(Color::WHITE));
+        assert_eq!(menu.selected_text, Some(Color::WHITE));
     }
 
     #[test]
