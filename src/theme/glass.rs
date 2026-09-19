@@ -460,21 +460,20 @@ impl Theme for GlassTheme {
         &self.menu_bar
     }
 
-    /// Tooltips are the menu surface: the same measured material with its
-    /// rim, and like a menu no outline, shadow or pointer around it. A
-    /// tooltip's corner radius is a large share of its height, and the
-    /// rim pinches where circular arcs meet the straight edges, so its
-    /// corners are smoothed toward a squircle.
+    /// Tooltips are the measured label surface: a capsule 26 px tall with
+    /// circular ends, its rim and its faint wide halo all in the material,
+    /// so no shadow or border is layered on. The reference's pointer is
+    /// not drawn: a material tooltip has no callout.
     fn tooltip_theme(&self) -> TooltipTheme {
         TooltipTheme {
             background: Some(palette::SURFACE_ELEVATED),
             text_color: Some(palette::TEXT_PRIMARY),
+            padding_vertical: 5.0,
+            corner_radius: 13.0,
             shadow_level: ShadowLevel::None,
             arrow_size: 0.0,
             border_width: 0.0,
-            material: Some(
-                Material::glass(GlassVariant::Menu, ColorScheme::Dark).corner_smoothing(0.6),
-            ),
+            material: Some(Material::glass(GlassVariant::Tooltip, ColorScheme::Dark)),
             ..TooltipTheme::default()
         }
     }
@@ -619,16 +618,22 @@ mod tests {
         assert_eq!(menu.selected_text, Some(Color::WHITE));
     }
 
-    /// A tooltip is the menu surface with smoothed corners, and nothing
-    /// the widget would layer over its rim.
+    /// A tooltip is the measured label surface, a 26 px capsule, with
+    /// nothing the widget would layer over the material's own halo.
     #[test]
-    fn glass_tooltip_is_the_menu_surface_with_smoothed_corners() {
+    fn glass_tooltip_is_the_label_surface() {
         let theme = GlassTheme::new();
         let tooltip = theme.tooltip_theme();
-        let quad = |m: &Option<Material>| m.clone().expect("material").build().expect("no shadows");
-        let mut expected = quad(&theme.menu().material);
-        expected.corner_smoothing = 0.6;
-        assert_eq!(quad(&tooltip.material), expected);
+        let material = tooltip.material.clone().expect("material");
+        assert_eq!(
+            *material.quad(),
+            *Material::glass(GlassVariant::Tooltip, ColorScheme::Dark).quad()
+        );
+        let line = theme.text_style(tooltip.text).line_height;
+        assert_eq!(
+            tooltip.corner_radius * 2.0,
+            (line + 2.0 * tooltip.padding_vertical).round()
+        );
         assert_eq!(tooltip.shadow_level, ShadowLevel::None);
         assert_eq!(tooltip.border_width, 0.0);
         assert_eq!(tooltip.arrow_size, 0.0);
