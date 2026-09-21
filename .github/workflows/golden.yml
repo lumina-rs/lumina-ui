@@ -25,6 +25,13 @@ env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
 
+# Back-to-back pushes cancel the run they superseded: the org's Actions
+# minutes are the free tier's, and a stacked run tests a commit nobody will
+# look at.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   golden-tests:
     name: Golden Image Tests

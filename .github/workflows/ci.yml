@@ -1,10 +1,5 @@
-# Build and feature-matrix checks.
-#
-# The widget-set profile cleanup (2026-07) found that lean feature combos had
-# silently rotted for months because CI only ever built the default set. This
-# workflow is the guard against that class of rot: every feature builds alone,
-# the lean canaries build warning-free, and the embedded profile is proven to
-# exclude the desktop dependency stack.
+# Build, lint and unit tests on every push. The feature matrix and the web
+# build live in extended.yml (weekly and on demand).
 #
 # Repo layout mirrors golden.yml: lumina-ui reaches lumina via
 # `path = "../lumina"`, so siblings check out side by side inside the
@@ -23,6 +18,13 @@ on:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
+
+# Back-to-back pushes cancel the run they superseded: the org's Actions
+# minutes are the free tier's, and a stacked run tests a commit nobody will
+# look at.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
@@ -72,67 +74,3 @@ jobs:
       - run: cargo check
         env: { RUSTFLAGS: "-D warnings" }
       - run: cargo test --lib
-
-  feature-matrix:
-    name: Feature Matrix
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: lumina-ui
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: lumina-ui
-      - uses: actions/checkout@v4
-        with:
-          repository: lumina-rs/lumina
-          ssh-key: ${{ secrets.LUMINA_DEPLOY_KEY }}
-          path: lumina
-      - uses: actions/checkout@v4
-        with:
-          repository: lumina-rs/fontdf
-          ssh-key: ${{ secrets.FONTDF_DEPLOY_KEY }}
-          path: fontdf
-      - uses: actions/checkout@v4
-        with:
-          repository: lumina-rs/lumina-devtools
-          ssh-key: ${{ secrets.LUMINA_DEVTOOLS_DEPLOY_KEY }}
-          path: lumina-devtools
-      - run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libxdo-dev libwayland-dev libxkbcommon-dev
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: lumina-ui
-      # Prebuilt binary. `cargo install` builds it from source whenever the
-      # rust-cache misses — a lockfile or toolchain change, or an eviction —
-      # and the tool then rides along in every cache entry it hits.
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-hack
-      # Each feature on its own, plus --no-default-features and --all-features.
-      - run: cargo hack check --each-feature --no-dev-deps
-      # Lean canaries build warning-free: dead-code warnings in a lean config
-      # are the early signal that something drifted behind the wrong gate.
-      - run: cargo check --no-default-features
-        env: { RUSTFLAGS: "-D warnings" }
-      - run: cargo check --no-default-features --features overlays,toast,app-runner,a11y,clipboard
-        env: { RUSTFLAGS: "-D warnings" }
-      - run: cargo check --no-default-features --features desktop
-        env: { RUSTFLAGS: "-D warnings" }
-      - run: cargo check --features testing
-        env: { RUSTFLAGS: "-D warnings" }
-      - run: cargo check --no-default-features --features embedded
-        env: { RUSTFLAGS: "-D warnings" }
-      # The embedded profile's whole point: no desktop dependencies. A build
-      # cannot see a dependency that compiles but should not be there; the
-      # resolved graph can.
-      - name: Embedded profile excludes desktop deps
-        run: |
-          for dep in arboard rfd tray-icon muda accesskit resvg notify wgpu-profiler; do
-            if cargo tree --no-default-features --features embedded -i "$dep" >/dev/null 2>&1; then
-              echo "::error::embedded profile leaks $dep into the dependency graph"
-              exit 1
-            fi
-          done

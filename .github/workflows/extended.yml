@@ -1,0 +1,165 @@
+# The expensive checks, off the per-push path.
+#
+# Every job here used to run on each push to main. The org is on GitHub's
+# free plan, whose 2,000 private-repo minutes a month ran out in September
+# 2026: a lumina-ui push cost ~30 minutes across three workflows, and once
+# the quota was gone every job on the org failed to start. These jobs now run
+# weekly and on demand (`gh workflow run extended.yml`). Run them by hand
+# before a change that touches what they guard: a feature gate, the wasm
+# layer. Per-push CI is ci.yml; golden.yml stays per push because it is the
+# visual regression gate.
+
+name: Extended
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+# Why each job exists:
+# - feature-matrix: the widget-set profile cleanup (2026-07) found that lean
+#   feature combos had silently rotted for months because CI only ever built
+#   the default set. Every feature builds alone, the lean canaries build
+#   warning-free, and the embedded profile is proven to exclude the desktop
+#   dependency stack.
+# - wasm: trunk-builds the form-demo browser harness end to end. Host-target
+#   CI never compiles `#[cfg(target_arch = "wasm32")]` code and never runs
+#   wasm-bindgen, so the web layer (app runner wasm path, text-input driver
+#   integration, JS exports) is otherwise unverified; the runner's wasm path
+#   once sat broken on main for months without any job noticing.
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  feature-matrix:
+    name: Feature Matrix
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lumina-ui
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: lumina-ui
+      - uses: actions/checkout@v4
+        with:
+          repository: lumina-rs/lumina
+          ssh-key: ${{ secrets.LUMINA_DEPLOY_KEY }}
+          path: lumina
+      - uses: actions/checkout@v4
+        with:
+          repository: lumina-rs/fontdf
+          ssh-key: ${{ secrets.FONTDF_DEPLOY_KEY }}
+          path: fontdf
+      - uses: actions/checkout@v4
+        with:
+          repository: lumina-rs/lumina-devtools
+          ssh-key: ${{ secrets.LUMINA_DEVTOOLS_DEPLOY_KEY }}
+          path: lumina-devtools
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libxdo-dev libwayland-dev libxkbcommon-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: lumina-ui
+      # Prebuilt binary. `cargo install` builds it from source whenever the
+      # rust-cache misses — a lockfile or toolchain change, or an eviction —
+      # and the tool then rides along in every cache entry it hits.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-hack
+      # Each feature on its own, plus --no-default-features and --all-features.
+      - run: cargo hack check --each-feature --no-dev-deps
+      # Lean canaries build warning-free: dead-code warnings in a lean config
+      # are the early signal that something drifted behind the wrong gate.
+      - run: cargo check --no-default-features
+        env: { RUSTFLAGS: "-D warnings" }
+      - run: cargo check --no-default-features --features overlays,toast,app-runner,a11y,clipboard
+        env: { RUSTFLAGS: "-D warnings" }
+      - run: cargo check --no-default-features --features desktop
+        env: { RUSTFLAGS: "-D warnings" }
+      - run: cargo check --features testing
+        env: { RUSTFLAGS: "-D warnings" }
+      - run: cargo check --no-default-features --features embedded
+        env: { RUSTFLAGS: "-D warnings" }
+      # The embedded profile's whole point: no desktop dependencies. A build
+      # cannot see a dependency that compiles but should not be there; the
+      # resolved graph can.
+      - name: Embedded profile excludes desktop deps
+        run: |
+          for dep in arboard rfd tray-icon muda accesskit resvg notify wgpu-profiler; do
+            if cargo tree --no-default-features --features embedded -i "$dep" >/dev/null 2>&1; then
+              echo "::error::embedded profile leaks $dep into the dependency graph"
+              exit 1
+            fi
+          done
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      # Sibling layout inside the workspace: lumina-ui reaches lumina via
+      # `path = "../lumina"`, so both repos check out side by side.
+      - uses: actions/checkout@v4
+        with:
+          path: lumina-ui
+
+      # lumina is private; the default GITHUB_TOKEN only reads the repo the
+      # workflow runs in. LUMINA_DEPLOY_KEY holds the private half of a
+      # read-only deploy key registered on lumina-rs/lumina.
+      - uses: actions/checkout@v4
+        with:
+          repository: lumina-rs/lumina
+          ssh-key: ${{ secrets.LUMINA_DEPLOY_KEY }}
+          path: lumina
+
+      # Transitive siblings: cargo loads path-dependency manifests during
+      # resolution even for optional, feature-disabled dependencies — lumina
+      # needs ../fontdf and lumina-ui needs ../lumina-devtools present.
+      - uses: actions/checkout@v4
+        with:
+          repository: lumina-rs/fontdf
+          ssh-key: ${{ secrets.FONTDF_DEPLOY_KEY }}
+          path: fontdf
+      - uses: actions/checkout@v4
+        with:
+          repository: lumina-rs/lumina-devtools
+          ssh-key: ${{ secrets.LUMINA_DEVTOOLS_DEPLOY_KEY }}
+          path: lumina-devtools
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            lumina-ui
+            lumina-ui/examples/form_demo_web
+
+      # The demo bundles a CJK font at build time (include_bytes!) so IME
+      # input renders; it's git-ignored — see the demo's README.
+      - name: Cache CJK font
+        id: font-cache
+        uses: actions/cache@v4
+        with:
+          path: lumina-ui/examples/form_demo_web/assets/NotoSansSC-Regular.otf
+          key: noto-sans-cjk-sc-regular-v1
+
+      - name: Fetch CJK font
+        if: steps.font-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p lumina-ui/examples/form_demo_web/assets
+          curl -fsSL -o lumina-ui/examples/form_demo_web/assets/NotoSansSC-Regular.otf \
+            "https://github.com/notofonts/noto-cjk/raw/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf"
+
+      - name: Install trunk
+        run: |
+          curl -fsSL https://github.com/trunk-rs/trunk/releases/download/v0.21.14/trunk-x86_64-unknown-linux-gnu.tar.gz \
+            | tar -xz -C "$HOME/.cargo/bin" trunk
+
+      - name: Trunk-build the form demo (runs wasm-bindgen)
+        run: trunk build
+        working-directory: lumina-ui/examples/form_demo_web
