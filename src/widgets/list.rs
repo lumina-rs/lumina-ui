@@ -797,7 +797,14 @@ mod tests {
         click(&mut tree, 100.0, 10.0, |_| {});
         assert_eq!(state.selection.get().selected, HashSet::from([0]));
 
-        click(&mut tree, 100.0, 50.0, |m| m.ctrl = true);
+        // Ctrl+click is the context click on macOS, so the toggle there is Cmd.
+        click(&mut tree, 100.0, 50.0, |m| {
+            if cfg!(target_os = "macos") {
+                m.meta = true;
+            } else {
+                m.ctrl = true;
+            }
+        });
         assert_eq!(state.selection.get().selected, HashSet::from([0, 2]));
 
         click(&mut tree, 100.0, 90.0, |m| m.shift = true);
