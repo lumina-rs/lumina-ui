@@ -188,6 +188,22 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
     nothing handles does nothing. Mac menus grey out Copy with no selection
     and Paste with an empty clipboard; that needs a `can_perform(cmd)` query
     backed by signals on the widgets, a follow-up.
+- **Attaching.** Under `MenuBarStyle::Platform` the runner builds the
+  event loop with `EventLoopBuilderExtMacOS::with_default_menu(false)` and
+  calls `init_for_nsapp` in the first `resumed`, after the window and
+  `AppContext` exist, keeping the muda `Menu` for the app's lifetime. Under
+  `Drawn` winit's default menu stays and nothing is attached. Measured on
+  macOS (winit 0.30.13, muda 0.20.0, 2026-09-22), reading `NSApp.mainMenu`
+  back:
+  - winit installs its default menu at launch, before the first `resumed`.
+  - Attaching before `run_app` works only with the default menu off; with it
+    on, winit's menu replaces ours at launch and ours is gone.
+  - Attaching in `resumed` replaces winit's menu either way. With the default
+    menu off there is no main menu until then, so the bar never shows winit's
+    menu and swaps; that is why `Platform` turns it off.
+  - `resumed` rather than before `run_app` because the `.menu_bar` closure
+    takes the `AppContext`, which exists only once the window does. `resumed`
+    can fire more than once on some platforms, so attach only on the first.
 - **Standard menus.** The first submenu becomes the app menu on macOS. lumina-ui
   supplies the app menu (About, Services, Hide, Hide Others, Show All, Quit)
   and Window (Minimize, Zoom) from muda's predefined items, Edit from
@@ -195,13 +211,6 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
   between. The Window and Help submenus are registered with
   `set_as_windows_menu_for_nsapp` / `set_as_help_menu_for_nsapp`, so AppKit
   lists open windows and adds the Help search field itself.
-
-## Open questions
-
-- **When to attach.** `init_for_nsapp` needs `NSApp` running. Attach in the
-  runner's first `resumed`, and under `MenuBarStyle::Platform` disable
-  winit's default menu (`EventLoopBuilderExtMacOS::with_default_menu(false)`)
-  so the two never swap. Under `Drawn` the default menu stays.
 
 ## Done when
 
