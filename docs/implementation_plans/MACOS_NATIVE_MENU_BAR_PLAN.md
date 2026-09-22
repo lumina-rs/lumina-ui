@@ -55,7 +55,7 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
   subscribe to nothing and a rebuild of the view never rebuilds the native
   menu. The menu's structure (which items exist, their labels, shortcuts and
   actions) is fixed for the app's lifetime; state that changes reaches it
-  through signals (open question below).
+  through signals (*Live state*, below).
 - **Information flows one way.** The app's `MenuBarItem`s are the only source
   of truth; the native menu is a copy and never holds state of its own.
   Structure flows down (app → runner → muda → NSMenu); clicks flow back up
@@ -77,6 +77,26 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
 - **Actions.** muda reports clicks as `MenuEvent { id }` on a channel. The
   runner keeps an id → `Rc<dyn Fn()>` map (main thread only, so `Rc` is fine)
   and drains the channel each loop iteration, calling the item's `action`.
+- **Live state.** `MenuItem` gains `checked_signal(&Signal<bool>)` and
+  `disabled_signal(&Signal<bool>)`, named like `AppBuilder::background_signal`
+  and `Menu::selected_signal`; `checked(bool)` and `disabled(bool)` stay for
+  state that never changes.
+  - macOS: while translating, the runner creates one `Effect` per bound item,
+    `Effect::new(move || item.set_checked(sig.get()))` (and `set_enabled` for
+    `disabled`), and keeps the effects for the app's lifetime. An effect runs
+    once on creation, which sets the starting state, then again on each
+    change. `Signal` is `Rc`-based and effects run synchronously inside
+    `set()`, so every muda call lands on the main thread, as muda requires on
+    macOS.
+  - Windows and Linux: the drawn menu reads `sig.get()` while it is built, so
+    the build effect tracks the signal and redraws; nothing extra.
+  - Rejected: re-running the `.menu_bar` closure in an effect and rebuilding
+    the whole native menu on any change. One checkmark would discard every
+    muda item and the id → action map.
+  - Only on/off state is live. A changing label (a recent-files list, "Undo
+    Typing") is out of scope; a `label_signal` over muda's `set_text` would
+    follow the same pattern, and adding or removing items would be separate
+    work. Neither is built until an app needs it.
 - **Standard menus.** The first submenu becomes the app menu on macOS. lumina-ui
   supplies the app menu (About, Services, Hide, Hide Others, Show All, Quit),
   Edit (Undo, Redo, Cut, Copy, Paste, Select All) and Window (Minimize, Zoom)
@@ -91,11 +111,6 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
   fire once. Recommendation: the native item's action is the dispatch path, and
   the registry skips shortcuts the native bar owns. Verify which side actually
   receives the key first before building on it.
-- **How signal changes reach the muda handles.** With the structure built
-  once, `checked` and `disabled` changes at run time need a path from the
-  app's state to muda's `set_checked` / `set_enabled`. Today both are plain
-  `bool`s on `MenuItem`, which only works for the drawn menu because it is
-  rebuilt with the view.
 - **Edit menu and text fields.** The predefined Cut/Copy/Paste send AppKit
   selectors to the responder chain, which lumina-ui's text inputs are not part
   of. Either route them to the focused lumina-ui input, or use plain items that
@@ -112,7 +127,10 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
 - A lumina-ui app on macOS shows its `MenuBarItem`s in the screen-top bar,
   with the standard app, Edit and Window menus.
 - Clicking an item and pressing its shortcut each run the action exactly once.
-- A `checked` or `disabled` change shows in the open native menu.
+- A `checked_signal` or `disabled_signal` change shows the next time the
+  native menu opens. While a menu is open AppKit runs its own tracking loop
+  and winit's loop is paused, so a change made then is expected to land after
+  it closes; verify this rather than assume it.
 - Windows and Linux builds are unchanged: no muda in their dependency tree
   beyond `tray-icon`'s.
 - `unsafe_code = "forbid"` still holds.
