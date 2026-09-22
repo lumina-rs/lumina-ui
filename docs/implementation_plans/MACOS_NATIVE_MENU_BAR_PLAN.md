@@ -50,6 +50,25 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
   `menu_bar(items)` above the view `.build` returns. The app writes no
   platform branch and no second menu definition. Placing `menu_bar(items)` in
   a view by hand stays supported for apps that want the drawn bar everywhere.
+- **Mac apps can choose the drawn bar.** Some designs make their own menu
+  bar, fully themed, the way people use the app, and they must not be forced
+  into the native one. The builder takes a style:
+
+  ```rust
+  app("Synth")
+      .menu_bar(|ctx| menus)
+      .menu_bar_style(MenuBarStyle::Drawn) // default: MenuBarStyle::Platform
+  ```
+
+  - `Platform` (default): native on macOS, drawn elsewhere.
+  - `Drawn`: the runner draws the bar above the view on every platform,
+    macOS included. winit's default application menu stays in the
+    screen-top bar, so About, Hide, Quit and ⌘Q keep working. No native menu
+    claims key equivalents, so shortcuts dispatch only through
+    `ShortcutRegistry`.
+  - Native is the default because it is what a Mac user expects from an app
+    that does nothing special; the drawn bar is one documented line, not a
+    workaround.
 - **Reactive, like `.build`.** Mac menus change while the app runs: Undo and
   Redo name the last action ("Undo Typing"), toggles flip their label ("Show
   Sidebar" / "Hide Sidebar", "Enter Full Screen" / "Exit Full Screen"), Open
@@ -127,9 +146,9 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
   of. Either route them to the focused lumina-ui input, or use plain items that
   dispatch through the `ShortcutRegistry` path.
 - **When to attach.** `init_for_nsapp` needs `NSApp` running. Attach in the
-  runner's first `resumed`, and disable winit's default menu
-  (`EventLoopBuilderExtMacOS::with_default_menu(false)`) so the two never
-  swap.
+  runner's first `resumed`, and under `MenuBarStyle::Platform` disable
+  winit's default menu (`EventLoopBuilderExtMacOS::with_default_menu(false)`)
+  so the two never swap. Under `Drawn` the default menu stays.
 
 ## Done when
 
@@ -141,6 +160,9 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
 - A lumina-ui app on macOS shows its `MenuBarItem`s in the screen-top bar,
   with the standard app, Edit and Window menus.
 - Clicking an item and pressing its shortcut each run the action exactly once.
+- With `MenuBarStyle::Drawn` a macOS app shows the drawn bar in its window,
+  only winit's default application menu in the screen-top bar, and each
+  shortcut fires once.
 - A change shows the next time the native menu opens. While a menu is open
   AppKit runs its own tracking loop and winit's loop is paused, so a change made then is expected to land after
   it closes; verify this rather than assume it.
