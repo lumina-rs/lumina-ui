@@ -1930,12 +1930,11 @@ impl winit::application::ApplicationHandler for RunnerState {
                 #[cfg(feature = "profiler")]
                 let layout_start = Instant::now();
 
-                // The theme's motion profile is the ambient spring for every
-                // interactive view that doesn't set its own; reading it per
-                // frame keeps a theme switch in step without an extra effect.
-                renderer.set_default_transition(
-                    ThemeContext::current_theme().motion_profile().transition(),
-                );
+                // The theme's tokens are what views resolve against, and its
+                // motion profile is the ambient spring for every interactive
+                // view that doesn't set its own; reading them per frame keeps
+                // a theme switch in step without an extra effect.
+                renderer.set_design_tokens(ThemeContext::current_theme().tokens());
                 let (w, h) = renderer.size();
                 if let Err(e) = renderer.layout_view_tree(tree, w, h) {
                     eprintln!("Layout error: {e}");
