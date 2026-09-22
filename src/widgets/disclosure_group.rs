@@ -24,7 +24,8 @@ use lumina::{AlignItems, Color, CursorStyle, Position, Role, Signal, Style, Styl
 
 use crate::icons::WidgetIcons;
 use crate::theme::{
-    FocusIndicatorStyle, InteractionFeedback, StyledText, TextStyle, TextTier, Theme, ThemeContext,
+    FocusIndicatorStyle, InteractionFeedback, StyledText, TextMetrics, TextTier, Theme,
+    ThemeContext,
 };
 use crate::widgets::icon::{IconSource, icon};
 
@@ -38,7 +39,7 @@ struct DisclosureThemeColors {
     text_disabled: Color,
     chevron: Color,
     hover_bg: Color,
-    font: TextStyle,
+    font: TextMetrics,
     font_family: String,
     /// Gap between chevron and title.
     gap: f32,

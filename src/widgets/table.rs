@@ -37,7 +37,7 @@ use lumina::a11y::SortDirection as A11ySortDirection;
 
 use crate::icons::WidgetIcons;
 use crate::scroll_registry::ScrollContainer;
-use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
+use crate::theme::{StyledText, TextMetrics, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::list::SelectionState;
 use crate::widgets::scroll_controller::{ScrollAxis, ScrollController, ScrollState};
@@ -124,7 +124,7 @@ impl TableColumn {
 struct TableThemeColors {
     header_bg: Color,
     header_text: Color,
-    header_font: TextStyle,
+    header_font: TextMetrics,
     header_height: f32,
     row_height: f32,
     cell_padding_h: f32,
@@ -144,7 +144,7 @@ struct TableThemeColors {
 
     // General
     text_color: Color,
-    cell_font: TextStyle,
+    cell_font: TextMetrics,
     font_family: String,
 }
 

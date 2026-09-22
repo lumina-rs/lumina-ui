@@ -56,7 +56,7 @@ use lumina::Role;
 
 use crate::icons::WidgetIcons;
 use crate::overlay::Dropdown;
-use crate::theme::{FocusIndicatorStyle, StyledText, TextStyle, Theme, ThemeContext};
+use crate::theme::{FocusIndicatorStyle, StyledText, TextMetrics, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
 
 use std::rc::Rc;
@@ -153,7 +153,7 @@ struct SelectTriggerColors {
     /// when the value is long; a toolbar trigger is content-sized and this
     /// is the whole distance.
     label_gap: f32,
-    font: TextStyle,
+    font: TextMetrics,
     font_family: String,
 
     // Platform abstractions

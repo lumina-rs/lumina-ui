@@ -24,7 +24,7 @@ use lumina::{Live, Role};
 
 use crate::icons::WidgetIcons;
 use crate::theme::{
-    ControlPlacement, IconButtonMetrics, StyledText, TextStyle, Theme, ThemeContext,
+    ControlPlacement, IconButtonMetrics, StyledText, TextMetrics, Theme, ThemeContext,
 };
 use crate::widgets::icon::{IconSource, icon};
 
@@ -75,7 +75,7 @@ struct ToastThemeColors {
     padding_horizontal: f32,
     padding_vertical: f32,
     corner_radius: f32,
-    font: TextStyle,
+    font: TextMetrics,
     font_family: String,
     max_width: f32,
 

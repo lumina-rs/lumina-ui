@@ -99,7 +99,7 @@ Every theme has a `control_shape()` that defines its shape vocabulary:
 - `Sharp` — no rounding at all
 - `Squircle` — continuous curvature (iOS-style)
 
-But shape language goes deeper than the enum. The theme also provides `ThemeRadii` with a scale from `none` to `full`. Widgets use specific tiers:
+But shape language goes deeper than the enum. The theme also provides a `RadiusScale` with a scale from `none` to `full`. Widgets use specific tiers:
 
 - `sm` (4) for small elements: checkboxes, tags
 - `md` (6) for inputs and buttons

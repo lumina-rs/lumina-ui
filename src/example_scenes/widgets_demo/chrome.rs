@@ -9,7 +9,7 @@ use lumina::{
 use super::{Route, SECTIONS, WidgetsDemoState, route_title, section_body};
 use crate::example_scenes::themes::{GLASS_THEME_INDEX, THEME_NAMES};
 use crate::layout::{divider, hstack, label, responsive_grid, spacer, vstack};
-use crate::theme::{Space, ThemeColors, ThemeContext, ThemeRadii, ThemeSpacing};
+use crate::theme::{RadiusScale, Space, SpacingScale, ThemeColors, ThemeContext};
 use crate::widgets::{
     Badge, BadgeVariant, ButtonVariant, IconSource, badge, button, icon, icon_button, panel,
     scroll_view, select,
@@ -528,8 +528,8 @@ pub(super) fn note(text: impl Into<String>) -> View {
 /// Every token accessor here clones the small value struct rather than holding
 /// a borrow of the theme `Rc`, so a builder can read spacing, colors, and radii
 /// in any order without threading one binding through the whole function.
-pub(super) fn spacing() -> ThemeSpacing {
-    ThemeContext::current_theme().spacing().clone()
+pub(super) fn spacing() -> SpacingScale {
+    *ThemeContext::current_theme().spacing()
 }
 
 /// The ambient theme's palette.
@@ -538,8 +538,8 @@ pub(super) fn colors() -> ThemeColors {
 }
 
 /// The ambient theme's corner radii.
-pub(super) fn radii() -> ThemeRadii {
-    ThemeContext::current_theme().radii().clone()
+pub(super) fn radii() -> RadiusScale {
+    *ThemeContext::current_theme().radii()
 }
 
 /// Resolves an icon from the ambient set, falling back to a glyph when no icon

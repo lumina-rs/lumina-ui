@@ -22,7 +22,7 @@ use std::fmt::Display;
 use lumina::Role;
 
 use crate::layout::hstack;
-use crate::theme::{Space, StyledText, TextStyle, Theme, ThemeContext};
+use crate::theme::{Space, StyledText, TextMetrics, Theme, ThemeContext};
 
 // =============================================================================
 // Theme Data
@@ -31,7 +31,7 @@ use crate::theme::{Space, StyledText, TextStyle, Theme, ThemeContext};
 #[derive(Debug, Clone)]
 struct ShortcutThemeData {
     text_color: Color,
-    font: TextStyle,
+    font: TextMetrics,
     font_family: String,
 }
 
@@ -117,8 +117,8 @@ struct ShortcutOverlayThemeData {
     shortcut_color: Color,
     heading_color: Color,
     border_color: Color,
-    font: TextStyle,
-    heading: TextStyle,
+    font: TextMetrics,
+    heading: TextMetrics,
     font_family: String,
     width: f32,
     padding: f32,

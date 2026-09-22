@@ -20,9 +20,9 @@ use lumina::Color;
 
 use super::{
     ButtonTheme, CheckboxTheme, FocusRingTheme, IconButtonMetrics, InteractionStates, LabelTheme,
-    ListTheme, MenuBarTheme, MenuTheme, PanelTheme, ProgressTheme, RadioTheme, ScrollViewTheme,
-    SelectTheme, SliderTheme, SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, Theme,
-    ThemeColors, ThemeRadii, ThemeSpacing, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme,
+    ListTheme, MenuBarTheme, MenuTheme, PanelTheme, ProgressTheme, RadioTheme, RadiusScale,
+    ScrollViewTheme, SelectTheme, SliderTheme, SpacingScale, SplitViewTheme, TableTheme, TabsTheme,
+    TextInputTheme, Theme, ThemeColors, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme,
     ToggleTheme,
 };
 
@@ -90,8 +90,8 @@ pub mod palette {
 #[derive(Debug, Clone)]
 pub struct ObsidianTheme {
     colors: ThemeColors,
-    spacing: ThemeSpacing,
-    radii: ThemeRadii,
+    spacing: SpacingScale,
+    radii: RadiusScale,
     timing: ThemeTiming,
     focus_ring: FocusRingTheme,
     button: ButtonTheme,
@@ -146,8 +146,8 @@ impl ObsidianTheme {
                 hover_overlay: palette::HOVER_OVERLAY,
                 press_overlay: palette::PRESS_OVERLAY,
             },
-            spacing: ThemeSpacing::default(),
-            radii: ThemeRadii::default(),
+            spacing: SpacingScale::default(),
+            radii: RadiusScale::default(),
             timing: ThemeTiming::default(),
             focus_ring: FocusRingTheme {
                 color: palette::FOCUS_RING,
@@ -397,11 +397,11 @@ impl Theme for ObsidianTheme {
         &self.colors
     }
 
-    fn spacing(&self) -> &ThemeSpacing {
+    fn spacing(&self) -> &SpacingScale {
         &self.spacing
     }
 
-    fn radii(&self) -> &ThemeRadii {
+    fn radii(&self) -> &RadiusScale {
         &self.radii
     }
 

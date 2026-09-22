@@ -40,11 +40,11 @@ use lumina::Color;
 use super::{
     ButtonOrder, ButtonTheme, CheckboxTheme, ControlShape, Density, ElevationStyle, FocusRingTheme,
     IconButtonMetrics, InteractionFeedback, InteractionStates, LabelTheme, ListTheme, MenuBarTheme,
-    MenuTheme, MotionProfile, PanelTheme, ProgressTheme, RadioTheme, ScrollOverscroll,
+    MenuTheme, MotionProfile, PanelTheme, ProgressTheme, RadioTheme, RadiusScale, ScrollOverscroll,
     ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel, ShadowPreset, SliderTheme,
-    SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme, TextDensity, TextFieldVariant,
-    TextInputTheme, TextTier, Theme, ThemeColors, ThemeRadii, ThemeSpacing, ThemeTiming,
-    ThumbVisuals, ToastTheme, ToggleTheme, TypeRamp, TypeScale,
+    SpacingScale, SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme, TextDensity,
+    TextFieldVariant, TextInputTheme, TextTier, Theme, ThemeColors, ThemeTiming, ThumbVisuals,
+    ToastTheme, ToggleTheme, TypeRamp, TypeScale,
 };
 
 /// Solstice theme color palette.
@@ -111,8 +111,8 @@ pub mod palette {
 #[derive(Debug, Clone)]
 pub struct SolsticeTheme {
     colors: ThemeColors,
-    spacing: ThemeSpacing,
-    radii: ThemeRadii,
+    spacing: SpacingScale,
+    radii: RadiusScale,
     timing: ThemeTiming,
     focus_ring: FocusRingTheme,
     button: ButtonTheme,
@@ -168,10 +168,10 @@ impl SolsticeTheme {
                 press_overlay: palette::PRESS_OVERLAY,
             },
 
-            spacing: ThemeSpacing::default(),
+            spacing: SpacingScale::default(),
 
             // Tight radii — geometric, not rounded
-            radii: ThemeRadii {
+            radii: RadiusScale {
                 none: 0.0,
                 sm: 2.0,
                 md: 2.0,
@@ -648,11 +648,11 @@ impl Theme for SolsticeTheme {
         &self.colors
     }
 
-    fn spacing(&self) -> &ThemeSpacing {
+    fn spacing(&self) -> &SpacingScale {
         &self.spacing
     }
 
-    fn radii(&self) -> &ThemeRadii {
+    fn radii(&self) -> &RadiusScale {
         &self.radii
     }
 

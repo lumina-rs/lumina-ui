@@ -17,7 +17,7 @@ use lumina::{AlignItems, Color, JustifyContent, Style, View};
 
 use lumina::Role;
 
-use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
+use crate::theme::{StyledText, TextMetrics, Theme, ThemeContext};
 
 // =============================================================================
 // Theme Data
@@ -31,7 +31,7 @@ struct StatusBarThemeData {
     border_width: f32,
     height: f32,
     padding_horizontal: f32,
-    font: TextStyle,
+    font: TextMetrics,
     font_family: String,
     item_gap: f32,
 }

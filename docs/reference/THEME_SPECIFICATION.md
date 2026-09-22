@@ -19,8 +19,8 @@ The central interface. Widgets query the theme for colors, spacing, and widget-s
 pub trait Theme {
     // Core
     fn colors(&self) -> &ThemeColors;
-    fn spacing(&self) -> &ThemeSpacing;
-    fn radii(&self) -> &ThemeRadii;
+    fn spacing(&self) -> &SpacingScale;
+    fn radii(&self) -> &RadiusScale;
     fn timing(&self) -> &ThemeTiming;
     fn focus_ring(&self) -> &FocusRingTheme;
 
@@ -54,7 +54,9 @@ pub trait Theme {
 
     // Convenience (with defaults)
     fn font_family(&self) -> &str;
-    fn text_style(&self, tier: TextTier) -> TextStyle;  // type_scale().resolve(tier, &density())
+    fn text_style(&self, tier: TextTier) -> TextMetrics;  // type_scale().resolve(tier, &density())
+    fn space(&self, step: Space) -> f32;                 // step.resolve(spacing(), &density())
+    fn tokens(&self) -> DesignTokens;                    // scales, ramp, density, motion as lumina's bundle
     fn button_height(&self) -> f32;      // button().height
     fn input_height(&self) -> f32;       // text_input().height
     fn focus_ring_width(&self) -> f32;   // focus_ring().width
@@ -132,10 +134,15 @@ All themes share the same hue family per intent:
 
 ## Structural Tokens
 
-### ThemeSpacing
+`SpacingScale`, `RadiusScale`, `Space`, `Radius`, `Density`, `TypeScale`,
+`TypeRamp`, `TextMetrics`, and `MotionProfile` are defined in lumina
+(`lumina::api::design`) and re-exported from `lumina_ui::theme`; a theme chooses
+their values.
+
+### SpacingScale
 
 ```rust
-pub struct ThemeSpacing {
+pub struct SpacingScale {
     pub xs: f32,   // 2.0
     pub sm: f32,   // 4.0
     pub md: f32,   // 8.0
@@ -145,10 +152,10 @@ pub struct ThemeSpacing {
 }
 ```
 
-### ThemeRadii
+### RadiusScale
 
 ```rust
-pub struct ThemeRadii {
+pub struct RadiusScale {
     pub none: f32, // 0.0
     pub sm: f32,   // 4.0  — checkboxes, small tags
     pub md: f32,   // 6.0  — inputs, buttons
@@ -490,7 +497,7 @@ All have defaults on the `Theme` trait — override per-theme for platform perso
 
 `TypeScale::ramp` is a `TypeRamp`: one `TextTierStyle` per `TextTier`, indexed
 by tier. A tier is a role, not a size — widgets and `Label` presets ask for a
-tier and receive a `TextStyle` (size, `FontWeight`, line height in px, letter
+tier and receive a `TextMetrics` (size, `FontWeight`, line height in px, letter
 spacing) resolved against the theme's weights and `Density`.
 
 ```rust
@@ -504,7 +511,7 @@ pub struct TextTierStyle {
     pub density_step: f32,       // px moved per TextDensity step; 0 pins the tier
 }
 
-pub struct TextStyle { pub size: f32, pub weight: FontWeight, pub line_height: f32 /* px */, pub letter_spacing: f32 }
+pub struct TextMetrics { pub size: f32, pub weight: FontWeight, pub line_height: f32 /* px */, pub letter_spacing: f32 }
 
 theme.text_style(TextTier::Control)            // resolved for this theme
 View::new().text("Save").typography(style)     // StyledText applies it whole

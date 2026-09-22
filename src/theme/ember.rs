@@ -40,9 +40,9 @@ use super::{
     ButtonOrder, ButtonTheme, CheckboxTheme, ControlShape, Density, ElevationStyle,
     FocusIndicatorStyle, FocusRingTheme, IconButtonMetrics, InteractionFeedback, InteractionStates,
     LabelTheme, ListTheme, MenuBarTheme, MenuTheme, MotionProfile, PanelTheme, ProgressTheme,
-    RadioTheme, ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel,
-    ShadowPreset, SliderTheme, SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme, TextDensity,
-    TextFieldVariant, TextInputTheme, TextTier, Theme, ThemeColors, ThemeRadii, ThemeSpacing,
+    RadioTheme, RadiusScale, ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle,
+    ShadowLevel, ShadowPreset, SliderTheme, SpacingScale, SpinnerStyle, SplitViewTheme, TableTheme,
+    TabsTheme, TextDensity, TextFieldVariant, TextInputTheme, TextTier, Theme, ThemeColors,
     ThemeTiming, ThumbVisuals, ToastTheme, ToggleTheme, TypeRamp, TypeScale,
 };
 
@@ -109,8 +109,8 @@ pub mod palette {
 #[derive(Debug, Clone)]
 pub struct EmberTheme {
     colors: ThemeColors,
-    spacing: ThemeSpacing,
-    radii: ThemeRadii,
+    spacing: SpacingScale,
+    radii: RadiusScale,
     timing: ThemeTiming,
     focus_ring: FocusRingTheme,
     button: ButtonTheme,
@@ -167,10 +167,10 @@ impl EmberTheme {
             },
 
             // Standard spacing — Ember's warmth is in color, not density
-            spacing: ThemeSpacing::default(),
+            spacing: SpacingScale::default(),
 
             // Generous radii — approachable, not sharp
-            radii: ThemeRadii {
+            radii: RadiusScale {
                 none: 0.0,
                 sm: 4.0,
                 md: 8.0,
@@ -644,11 +644,11 @@ impl Theme for EmberTheme {
         &self.colors
     }
 
-    fn spacing(&self) -> &ThemeSpacing {
+    fn spacing(&self) -> &SpacingScale {
         &self.spacing
     }
 
-    fn radii(&self) -> &ThemeRadii {
+    fn radii(&self) -> &RadiusScale {
         &self.radii
     }
 

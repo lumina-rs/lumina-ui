@@ -36,9 +36,9 @@ use lumina::{ColorScheme, GlassVariant};
 use super::{
     ButtonTheme, CheckboxTheme, ControlShape, ElevationStyle, FocusRingTheme, IconButtonMetrics,
     InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme, PanelTheme, ProgressTheme,
-    RadioTheme, ScrollViewTheme, SelectTheme, ShadowLevel, ShadowPreset, SliderTheme,
-    SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, Theme, ThemeColors, ThemeRadii,
-    ThemeSpacing, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme, TooltipTheme,
+    RadioTheme, RadiusScale, ScrollViewTheme, SelectTheme, ShadowLevel, ShadowPreset, SliderTheme,
+    SpacingScale, SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, Theme, ThemeColors,
+    ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme, TooltipTheme,
 };
 
 /// Glass theme color palette.
@@ -103,8 +103,8 @@ pub mod palette {
 #[derive(Debug, Clone)]
 pub struct GlassTheme {
     colors: ThemeColors,
-    spacing: ThemeSpacing,
-    radii: ThemeRadii,
+    spacing: SpacingScale,
+    radii: RadiusScale,
     timing: ThemeTiming,
     focus_ring: FocusRingTheme,
     button: ButtonTheme,
@@ -138,7 +138,7 @@ impl Default for GlassTheme {
 impl GlassTheme {
     /// Creates a new Glass theme.
     pub fn new() -> Self {
-        let radii = ThemeRadii {
+        let radii = RadiusScale {
             none: 0.0,
             sm: 4.0,
             md: 6.0,
@@ -168,8 +168,8 @@ impl GlassTheme {
                 hover_overlay: palette::HOVER_BACKGROUND,
                 press_overlay: palette::PRESS_OVERLAY,
             },
-            spacing: ThemeSpacing::default(),
-            radii: radii.clone(),
+            spacing: SpacingScale::default(),
+            radii,
             timing: ThemeTiming::default(),
             focus_ring: FocusRingTheme {
                 color: palette::FOCUS_RING,
@@ -408,11 +408,11 @@ impl Theme for GlassTheme {
         &self.colors
     }
 
-    fn spacing(&self) -> &ThemeSpacing {
+    fn spacing(&self) -> &SpacingScale {
         &self.spacing
     }
 
-    fn radii(&self) -> &ThemeRadii {
+    fn radii(&self) -> &RadiusScale {
         &self.radii
     }
 

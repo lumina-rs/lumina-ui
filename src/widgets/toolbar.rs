@@ -24,7 +24,7 @@ use std::rc::Rc;
 use lumina::{AccessibilityAttrs, Role};
 
 use crate::overlay::{Alignment, Tooltip};
-use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
+use crate::theme::{StyledText, TextMetrics, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::menu::{MenuEntry, menu_item};
 use crate::widgets::toolbar_overflow::{Slot, ToolbarOverflow, ToolbarPriority, fit};
@@ -373,7 +373,7 @@ struct ToolbarThemeData {
     label_color: Color,
     hover_bg: Color,
     icon_size: f32,
-    font: TextStyle,
+    font: TextMetrics,
     font_family: String,
     item_padding: f32,
     item_radius: f32,

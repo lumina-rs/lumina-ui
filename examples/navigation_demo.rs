@@ -389,8 +389,8 @@ fn theme() -> Rc<dyn Theme> {
 fn colors() -> lumina_ui::theme::ThemeColors {
     theme().colors().clone()
 }
-fn spacing() -> lumina_ui::theme::ThemeSpacing {
-    theme().spacing().clone()
+fn spacing() -> lumina_ui::theme::SpacingScale {
+    *theme().spacing()
 }
 
 /// A label in the secondary text tier.

@@ -22,9 +22,9 @@ use lumina::Color;
 use super::{
     ButtonTheme, CheckboxTheme, ControlShape, ElevationStyle, FocusIndicatorStyle, FocusRingTheme,
     IconButtonMetrics, InteractionFeedback, InteractionStates, LabelTheme, ListTheme, MenuBarTheme,
-    MenuTheme, PanelTheme, ProgressTheme, RadioTheme, ScrollViewTheme, SelectTheme, SliderTheme,
-    SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, Theme, ThemeColors,
-    ThemeRadii, ThemeSpacing, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme,
+    MenuTheme, PanelTheme, ProgressTheme, RadioTheme, RadiusScale, ScrollViewTheme, SelectTheme,
+    SliderTheme, SpacingScale, SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme, TextInputTheme,
+    Theme, ThemeColors, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme,
 };
 
 /// High contrast color palette — WCAG AAA compliant.
@@ -97,8 +97,8 @@ pub mod palette {
 #[derive(Debug, Clone)]
 pub struct HighContrastTheme {
     colors: ThemeColors,
-    spacing: ThemeSpacing,
-    radii: ThemeRadii,
+    spacing: SpacingScale,
+    radii: RadiusScale,
     timing: ThemeTiming,
     focus_ring: FocusRingTheme,
     button: ButtonTheme,
@@ -158,7 +158,7 @@ impl HighContrastTheme {
             // vision needs edges it cannot miss. Separation carries grouping
             // the same way contrast carries legibility, so widening the space
             // is the other half of the same idea.
-            spacing: ThemeSpacing {
+            spacing: SpacingScale {
                 xs: 3.0,
                 sm: 6.0,
                 md: 12.0,
@@ -166,7 +166,7 @@ impl HighContrastTheme {
                 xl: 36.0,
                 xxl: 48.0,
             },
-            radii: ThemeRadii::default(),
+            radii: RadiusScale::default(),
             timing: ThemeTiming::default(),
             focus_ring: FocusRingTheme {
                 style: FocusIndicatorStyle::Ring,
@@ -401,11 +401,11 @@ impl Theme for HighContrastTheme {
         &self.colors
     }
 
-    fn spacing(&self) -> &ThemeSpacing {
+    fn spacing(&self) -> &SpacingScale {
         &self.spacing
     }
 
-    fn radii(&self) -> &ThemeRadii {
+    fn radii(&self) -> &RadiusScale {
         &self.radii
     }
 

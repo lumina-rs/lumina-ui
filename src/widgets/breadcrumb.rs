@@ -14,7 +14,7 @@ use lumina::{AlignItems, Color, CursorStyle, Style, View};
 
 use lumina::Role;
 
-use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
+use crate::theme::{StyledText, TextMetrics, Theme, ThemeContext};
 
 // =============================================================================
 // Theme Data
@@ -22,7 +22,7 @@ use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
 
 #[derive(Debug, Clone)]
 struct BreadcrumbThemeData {
-    font: TextStyle,
+    font: TextMetrics,
     font_family: String,
     text_color: Color,
     active_color: Color,

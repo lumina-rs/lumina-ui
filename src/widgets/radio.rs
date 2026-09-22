@@ -24,7 +24,7 @@ use lumina::Role;
 use std::rc::Rc;
 
 use crate::theme::{
-    FocusIndicatorStyle, Gloss, InteractionFeedback, StyledText, TextStyle, Theme, ThemeContext,
+    FocusIndicatorStyle, Gloss, InteractionFeedback, StyledText, TextMetrics, Theme, ThemeContext,
 };
 
 // =============================================================================
@@ -51,7 +51,7 @@ struct RadioThemeColors {
     border_width: f32,
     label_gap: f32,
     group_gap: f32,
-    font: TextStyle,
+    font: TextMetrics,
     font_family: String,
     corner_radius: Option<f32>,
     dot_corner_radius: Option<f32>,

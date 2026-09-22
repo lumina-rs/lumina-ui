@@ -56,7 +56,7 @@ use lumina::Role;
 
 use crate::icons::WidgetIcons;
 use crate::scroll_registry::ScrollContainer;
-use crate::theme::{ScrollOverscroll, TextStyle, TextTier, Theme, ThemeContext};
+use crate::theme::{ScrollOverscroll, TextMetrics, TextTier, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::scroll_controller::{ScrollAxis, ScrollController, ScrollState};
 use crate::widgets::scrollbar::{ScrollbarConfig, ScrollbarState, bar_build_state, scrollbar_view};
@@ -118,7 +118,7 @@ struct TreeThemeColors {
     item_height: f32,
     item_padding: f32,
     indent_width: f32,
-    font: TextStyle,
+    font: TextMetrics,
     item_radius: f32,
     highlight_inset: f32,
     // Platform abstractions

@@ -26,7 +26,7 @@ use lumina::{AlignItems, Color, CursorStyle, Position, Style, StyleOverride, Vie
 use lumina::Role;
 
 use crate::theme::{
-    ControlShape, FocusIndicatorStyle, Gloss, InteractionFeedback, StyledText, TextStyle, Theme,
+    ControlShape, FocusIndicatorStyle, Gloss, InteractionFeedback, StyledText, TextMetrics, Theme,
     ThemeContext,
 };
 
@@ -54,7 +54,7 @@ struct CheckboxThemeColors {
     size: f32,
     border_width: f32,
     label_gap: f32,
-    font: TextStyle,
+    font: TextMetrics,
     font_family: String,
 
     // Platform abstractions

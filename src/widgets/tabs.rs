@@ -23,8 +23,8 @@ use lumina::{
 use lumina::Role;
 
 use crate::theme::{
-    FocusIndicatorStyle, Gloss, InteractionFeedback, SeparatorStyle, StyledText, TextStyle, Theme,
-    ThemeContext,
+    FocusIndicatorStyle, Gloss, InteractionFeedback, SeparatorStyle, StyledText, TextMetrics,
+    Theme, ThemeContext,
 };
 use crate::widgets::icon::{IconSource, icon};
 
@@ -51,7 +51,7 @@ struct TabsThemeColors {
     indicator_radius: f32,
     active_gloss: Option<Gloss>,
     tab_corner_radii: [f32; 4],
-    font: TextStyle,
+    font: TextMetrics,
     font_family: String,
 
     // Platform abstractions

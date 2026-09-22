@@ -16,7 +16,7 @@ use super::ToolText;
 use super::profiler_panel::{
     FrameDetail, ProfilerColors, TimelineBar, disclosure_icon, format_time,
 };
-use crate::theme::{Space, TextTier};
+use crate::theme::{Space, TextTier, ThemeContext};
 use lumina::compositor::ProfileSummary;
 
 // =============================================================================
@@ -604,7 +604,7 @@ fn collapsible_section(
             vstack(children)
                 .gap(Space::Sm)
                 .build()
-                .with_style(|s| s.padding_left(Space::Lg.resolve_current())),
+                .with_style(|s| s.padding_left(ThemeContext::current_theme().space(Space::Lg))),
         );
     }
 

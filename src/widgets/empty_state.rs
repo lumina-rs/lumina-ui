@@ -147,7 +147,7 @@ pub(crate) fn centered_message(
     role: Role,
 ) -> View {
     let theme = ThemeContext::current_theme();
-    let sp = theme.spacing().clone();
+    let sp = *theme.spacing();
 
     // Title + description form one unit: a prominent title over a muted line.
     let mut text_group: Vec<View> = vec![label(title).title().centered().build()];

@@ -33,7 +33,7 @@ use lumina::{
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
-use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
+use crate::theme::{StyledText, TextMetrics, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
 
 #[cfg(feature = "overlays")]
@@ -805,7 +805,7 @@ pub(crate) struct MenuThemeColors {
     separator_padding: f32,
 
     // Section
-    section_font: TextStyle,
+    section_font: TextMetrics,
     section_color: Color,
     section_padding_top: f32,
 
@@ -817,7 +817,7 @@ pub(crate) struct MenuThemeColors {
     submenu_close_delay: Duration,
 
     // Typography
-    font: TextStyle,
+    font: TextMetrics,
     font_family: String,
 }
 
@@ -1791,7 +1791,7 @@ struct MenuBarThemeColors {
     border_width: f32,
     border_color: Color,
     title_padding: f32,
-    title_font: TextStyle,
+    title_font: TextMetrics,
     title_color: Color,
     _active_background: Color,
     _active_text: Color,

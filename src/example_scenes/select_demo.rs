@@ -5,8 +5,8 @@ use lumina::{ColorScheme, Signal, Style, View};
 use crate::icons::WidgetIcons;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::{
-    FrostedTheme, ListTheme, ObsidianTheme, SelectTheme, Space, Theme, ThemeColors, ThemeContext,
-    ThemeRadii, ThemeSpacing, ThemeTiming,
+    FrostedTheme, ListTheme, ObsidianTheme, RadiusScale, SelectTheme, Space, SpacingScale, Theme,
+    ThemeColors, ThemeContext, ThemeTiming,
 };
 use crate::widgets::{ButtonVariant, button, select, slider};
 
@@ -56,10 +56,10 @@ impl Theme for DemoTheme {
     fn colors(&self) -> &ThemeColors {
         self.inner.colors()
     }
-    fn spacing(&self) -> &ThemeSpacing {
+    fn spacing(&self) -> &SpacingScale {
         self.inner.spacing()
     }
-    fn radii(&self) -> &ThemeRadii {
+    fn radii(&self) -> &RadiusScale {
         self.inner.radii()
     }
     fn timing(&self) -> &ThemeTiming {

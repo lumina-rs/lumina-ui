@@ -19,7 +19,7 @@
 
 use lumina::{AlignItems, Color, FontWeight, RichText, SpanStyle, Style, TextOverflow, View};
 
-use crate::theme::{TextStyle, TextTier, Theme, ThemeContext};
+use crate::theme::{TextMetrics, TextTier, Theme, ThemeContext};
 
 // =============================================================================
 // Theme data
@@ -28,7 +28,7 @@ use crate::theme::{TextStyle, TextTier, Theme, ThemeContext};
 /// Resolved theme defaults for rich text rendering.
 #[derive(Debug, Clone)]
 struct RichLabelThemeData {
-    font: TextStyle,
+    font: TextMetrics,
     text_color: Color,
     font_family: String,
 }

@@ -164,7 +164,7 @@ If the correct solution requires something the engine doesn't have yet, say so i
 Key rules:
 
 1. **All colors come from the theme.** No hex literals in widgets. Use semantic tokens (`surface`, `text_secondary`, `primary`) so widgets work across all themes automatically.
-2. **All spacing comes from `ThemeSpacing`.** Use `xs`/`sm`/`md`/`lg`/`xl`/`xxl` — not arbitrary values like `13.0` or `7.0`. Consistent spacing creates visual rhythm.
+2. **All spacing comes from the theme's `SpacingScale`.** Use `xs`/`sm`/`md`/`lg`/`xl`/`xxl` — not arbitrary values like `13.0` or `7.0`. Consistent spacing creates visual rhythm.
 3. **Respect the shape language.** Don't use `corner_radius(20.0)` in a theme where controls use `radii().md` (6.0). New elements should match the existing vocabulary.
 4. **Color is punctuation, not prose.** Accent color marks primary actions and active states. Semantic colors (error, success, warning) are reserved for their meanings. Most of the interface is neutral surfaces and text.
 5. **Hierarchy through restraint.** Surface tiers (`background` < `surface` < `surface_elevated`) and text tiers (`text` > `text_secondary` > `text_tertiary`) create hierarchy. Don't add borders AND shadows AND color differences — pick the mechanism the theme favors.

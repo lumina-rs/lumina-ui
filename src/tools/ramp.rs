@@ -10,10 +10,10 @@
 use lumina::View;
 
 use crate::layout::Label;
-use crate::theme::{Density, StyledText, TextDensity, TextStyle, TextTier, Theme, ThemeContext};
+use crate::theme::{Density, StyledText, TextDensity, TextMetrics, TextTier, Theme, ThemeContext};
 
 /// The style of `tier` on `theme`'s ramp, one density step tighter.
-pub(crate) fn tool_text(theme: &dyn Theme, tier: TextTier) -> TextStyle {
+pub(crate) fn tool_text(theme: &dyn Theme, tier: TextTier) -> TextMetrics {
     let density = Density {
         text: TextDensity::Compact,
         ..theme.density()

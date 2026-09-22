@@ -44,7 +44,7 @@ use lumina::Role;
 
 use crate::theme::{
     ButtonSurface, ControlShape, FocusIndicatorStyle, HighlightAnchor, InteractionFeedback,
-    StyledText, SurfaceHighlight, TextStyle, Theme, ThemeContext, brighten, vertical_gradient,
+    StyledText, SurfaceHighlight, TextMetrics, Theme, ThemeContext, brighten, vertical_gradient,
 };
 use crate::widgets::icon::{IconSource, icon};
 
@@ -136,7 +136,7 @@ struct ButtonThemeColors {
     padding_h: f32,
     padding_v: f32,
     border_width: f32,
-    font: TextStyle,
+    font: TextMetrics,
     gradient_strength: f32,
 
     // Decorated (gel) surfaces per variant

@@ -99,7 +99,7 @@ pub fn scene(state: &ViewerState) -> View {
                 // and fades: a long slide would arrive well after the grid
                 // had already reflowed underneath it.
                 .animate_children(
-                    ChildAnimation::slide(Edge::Right, Space::Xxl.resolve(&*theme))
+                    ChildAnimation::slide(Edge::Right, theme.space(Space::Xxl))
                         .spring(theme.motion_profile().transition()),
                 )
                 .with_style(|s| s.flex_grow(1.0).min_height(0.0)),

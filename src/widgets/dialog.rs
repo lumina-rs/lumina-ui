@@ -34,7 +34,7 @@ use lumina::{AlignItems, Color, JustifyContent, Style, View};
 
 use lumina::Role;
 
-use crate::theme::{ButtonOrder, ControlShape, StyledText, TextStyle, Theme, ThemeContext};
+use crate::theme::{ButtonOrder, ControlShape, StyledText, TextMetrics, Theme, ThemeContext};
 use crate::widgets::button::{ButtonVariant, button};
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::text_input::{TextFieldState, text_input};
@@ -63,8 +63,8 @@ enum DialogKind {
 struct DialogThemeColors {
     width: f32,
     padding: f32,
-    title_font: TextStyle,
-    body_font: TextStyle,
+    title_font: TextMetrics,
+    body_font: TextMetrics,
     corner_radius: f32,
     button_gap: f32,
     section_gap: f32,

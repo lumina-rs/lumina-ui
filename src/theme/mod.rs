@@ -78,7 +78,13 @@ pub use vista::{VistaTheme, palette as vista_palette};
 use std::rc::Rc;
 use std::time::Duration;
 
-use lumina::{Color, ColorScheme, FontWeight, Material, Shadow, Signal, Transition, View};
+use lumina::{Color, ColorScheme, Material, Shadow, Signal, View};
+
+pub use lumina::{
+    Density, DesignTokens, MotionProfile, Radius, RadiusScale, Space, SpacingScale, TextDensity,
+    TextMetrics, TextTier, TextTierStyle, TextWeightRole, TypeRamp, TypeScale,
+    font_weight_from_u16,
+};
 
 // =============================================================================
 // Platform Font Detection
@@ -1012,134 +1018,6 @@ impl Default for ThemeColors {
     }
 }
 
-/// Theme spacing values (in logical pixels).
-#[derive(Debug, Clone)]
-pub struct ThemeSpacing {
-    /// Extra small spacing (2px).
-    pub xs: f32,
-    /// Small spacing (4px).
-    pub sm: f32,
-    /// Medium spacing (8px).
-    pub md: f32,
-    /// Large spacing (16px).
-    pub lg: f32,
-    /// Extra large spacing (24px).
-    pub xl: f32,
-    /// Extra extra large spacing (32px).
-    pub xxl: f32,
-}
-
-impl Default for ThemeSpacing {
-    fn default() -> Self {
-        Self {
-            xs: 2.0,
-            sm: 4.0,
-            md: 8.0,
-            lg: 16.0,
-            xl: 24.0,
-            xxl: 32.0,
-        }
-    }
-}
-
-/// A step on the theme's spacing scale, named rather than measured.
-///
-/// Every variant but [`Space::Px`] resolves through the active theme's
-/// [`ThemeSpacing`] when the view is built, so a layout written in steps
-/// re-scales with the theme instead of pinning itself to one theme's pixels.
-///
-/// There is deliberately no `From<f32>`: a measured value is spelled
-/// `Space::Px(3.0)`, so it is longer than the step it declines to use and it
-/// greps as an exception rather than hiding as ordinary arithmetic.
-///
-/// ```ignore
-/// vstack(rows).gap(Space::Lg).build();     // 16px under the default scale
-/// vstack(rows).gap(Space::Px(3.0)).build(); // exactly 3px, whatever the theme
-/// ```
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Space {
-    /// The `xs` step: separation inside a single control.
-    Xs,
-    /// The `sm` step: a label and the thing it labels.
-    Sm,
-    /// The `md` step: siblings in a group. The default gap for a stack.
-    Md,
-    /// The `lg` step: a container's inset, or the gap between groups.
-    Lg,
-    /// The `xl` step: separation between the regions of a page.
-    Xl,
-    /// The `xxl` step: the widest separation on the scale.
-    Xxl,
-    /// An exact measure in logical pixels, for the value the scale has no
-    /// step for. Use it where the number is doing something the scale cannot,
-    /// such as aligning to a fixed asset.
-    Px(f32),
-}
-
-impl Space {
-    /// Resolves the step against a theme: its spacing scale, scaled by its
-    /// [`Density`].
-    ///
-    /// A named step is theme identity times the running density, so asking an
-    /// app for a compact layout tightens the space between controls by the
-    /// same factor it tightens the controls. [`Space::Px`] is exempt: it means
-    /// exactly that many pixels, which is the whole point of the escape hatch.
-    pub fn resolve(self, theme: &dyn Theme) -> f32 {
-        if let Space::Px(px) = self {
-            return px;
-        }
-        let spacing = theme.spacing();
-        let step = match self {
-            Space::Xs => spacing.xs,
-            Space::Sm => spacing.sm,
-            Space::Md => spacing.md,
-            Space::Lg => spacing.lg,
-            Space::Xl => spacing.xl,
-            Space::Xxl => spacing.xxl,
-            Space::Px(px) => px,
-        };
-        step * theme.density().scale
-    }
-
-    /// Resolves the step against the ambient theme.
-    pub fn resolve_current(self) -> f32 {
-        match self {
-            Space::Px(px) => px,
-            step => step.resolve(&*ThemeContext::current_theme()),
-        }
-    }
-}
-
-/// Theme border radii (in logical pixels).
-#[derive(Debug, Clone)]
-pub struct ThemeRadii {
-    /// No rounding.
-    pub none: f32,
-    /// Small rounding (2px).
-    pub sm: f32,
-    /// Medium rounding (4px).
-    pub md: f32,
-    /// Large rounding (8px).
-    pub lg: f32,
-    /// Extra large rounding (12px).
-    pub xl: f32,
-    /// Full/pill rounding (9999px).
-    pub full: f32,
-}
-
-impl Default for ThemeRadii {
-    fn default() -> Self {
-        Self {
-            none: 0.0,
-            sm: 4.0,
-            md: 6.0,
-            lg: 8.0,
-            xl: 12.0,
-            full: 9999.0,
-        }
-    }
-}
-
 /// How long the interface waits before something happens.
 ///
 /// Timing is not motion. [`MotionProfile`] governs how a value travels once it
@@ -1272,75 +1150,6 @@ pub enum InteractionFeedback {
     Reveal,
     /// No visual interaction feedback.
     None,
-}
-
-/// Spacing density and minimum touch/click target sizing.
-///
-/// - **`scale`** is advisory: widgets apply it selectively to padding, gap,
-///   and min-height. Not all dimensions should scale uniformly — compact
-///   menus differ from dialog buttons.
-/// - **`min_target_size`** is an accessibility requirement (WCAG 2.5.8 Target
-///   Size (Minimum)). Interactive widgets floor their root view at this size
-///   in both dimensions with `min_width`/`min_height`, which guarantees it
-///   rather than checking for it: a control's laid-out size is not known
-///   until after `build()` returns. The floor goes on the row that carries
-///   the click, not on the drawn control, so a 18px checkbox still draws at
-///   18px inside a 24px target. `tests/target_size.rs` lays each interactive
-///   widget out and proves the floor holds.
-///
-/// iOS requires 44pt touch targets, Android 48dp, macOS is comfortable at 24px,
-/// and Windows has compact/normal/expanded modes. The `scale` multiplier adjusts
-/// padding, gap, and min-height proportionally.
-///
-/// Text has its own axis, [`text`](Self::text), because spacing and type
-/// density are independent decisions: a theme can pack controls tighter
-/// without shrinking type, or shrink control text without changing spacing.
-/// Each [`TextTier`] declares how far it moves per step, so compact takes
-/// body 14 → 13 while a page title stays at 22.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Density {
-    /// Multiplier applied to padding, gap, and min-height (1.0 = default).
-    pub scale: f32,
-    /// Minimum interactive target size in logical pixels.
-    pub min_target_size: f32,
-    /// How the type ramp steps.
-    pub text: TextDensity,
-}
-
-impl Default for Density {
-    fn default() -> Self {
-        Self {
-            scale: 1.0,
-            min_target_size: 24.0,
-            text: TextDensity::Standard,
-        }
-    }
-}
-
-/// How far the type ramp steps from its authored sizes.
-///
-/// A tier moves by its [`density_step`](TextTierStyle::density_step) per
-/// step, in the direction named here; pinned tiers do not move at all.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum TextDensity {
-    /// One step smaller: dense tables, tool palettes, inspector panels.
-    Compact,
-    /// The sizes as the theme wrote them.
-    #[default]
-    Standard,
-    /// One step larger: reading-heavy or touch-first surfaces.
-    Comfortable,
-}
-
-impl TextDensity {
-    /// The signed step count: −1, 0, or +1.
-    pub fn step(self) -> f32 {
-        match self {
-            TextDensity::Compact => -1.0,
-            TextDensity::Standard => 0.0,
-            TextDensity::Comfortable => 1.0,
-        }
-    }
 }
 
 /// Shape language for controls beyond simple corner radius.
@@ -1503,203 +1312,14 @@ pub enum TextFieldVariant {
     Filled,
 }
 
-/// A role in the type ramp.
-///
-/// Tiers are named for what the text *is*, not how big it is, so a theme can
-/// reshape every size while widgets and labels keep asking for the same
-/// thing. From largest to smallest at the neutral ramp:
-///
-/// | Tier | Role | Neutral size |
-/// |------|------|-------------:|
-/// | `Display` | Hero numbers, splash screens | 28 |
-/// | `Title` | Page title, one per screen | 22 |
-/// | `Subtitle` | Dialog and sheet titles, card leads | 18 |
-/// | `Heading` | Section heading | 16 |
-/// | `Subheading` | Emphasized body: row titles, form group labels | 14 |
-/// | `Body` | Reading text | 14 |
-/// | `Control` | Text inside controls: buttons, fields, tabs | 14 |
-/// | `Callout` | Chrome one step under body: toolbars, table headers, chips | 13 |
-/// | `Caption` | Secondary description, tooltips, status text | 12 |
-/// | `Footnote` | Smallest legible label: badges, menu section headers | 11 |
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum TextTier {
-    /// Hero numbers, splash screens.
-    Display,
-    /// Page title, one per screen.
-    Title,
-    /// Dialog and sheet titles, card leads.
-    Subtitle,
-    /// Section heading.
-    Heading,
-    /// Emphasized body: row titles, form group labels.
-    Subheading,
-    /// Reading text.
-    Body,
-    /// Text inside controls: buttons, fields, tabs.
-    Control,
-    /// Chrome one step under body: toolbars, table headers, chips.
-    Callout,
-    /// Secondary description, tooltips, status text.
-    Caption,
-    /// Smallest legible label: badges, menu section headers.
-    Footnote,
-}
-
-impl TextTier {
-    /// Every tier, largest first.
-    pub const ALL: [TextTier; 10] = [
-        TextTier::Display,
-        TextTier::Title,
-        TextTier::Subtitle,
-        TextTier::Heading,
-        TextTier::Subheading,
-        TextTier::Body,
-        TextTier::Control,
-        TextTier::Callout,
-        TextTier::Caption,
-        TextTier::Footnote,
-    ];
-
-    /// The tier's name in lowercase, as used in docs and demos.
-    pub fn name(self) -> &'static str {
-        match self {
-            TextTier::Display => "display",
-            TextTier::Title => "title",
-            TextTier::Subtitle => "subtitle",
-            TextTier::Heading => "heading",
-            TextTier::Subheading => "subheading",
-            TextTier::Body => "body",
-            TextTier::Control => "control",
-            TextTier::Callout => "callout",
-            TextTier::Caption => "caption",
-            TextTier::Footnote => "footnote",
-        }
-    }
-}
-
-/// Which of a theme's three weights a tier uses.
-///
-/// Tiers name a role rather than a number so a theme that only changes
-/// `heading_weight` still gets every heading tier it expects.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum TextWeightRole {
-    /// [`TypeScale::body_weight`].
-    Body,
-    /// [`TypeScale::heading_weight`].
-    Heading,
-    /// [`TypeScale::label_weight`].
-    Label,
-}
-
-/// One tier of the ramp as a theme writes it, before density is applied.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct TextTierStyle {
-    /// Font size in logical pixels at standard text density.
-    pub size: f32,
-    /// Which theme weight the tier uses.
-    pub weight: TextWeightRole,
-    /// Line height as a multiple of the font size.
-    pub line_height: f32,
-    /// Letter spacing in logical pixels (negative tightens).
-    pub letter_spacing: f32,
-    /// Pixels the size moves per step of [`TextDensity`]. `0.0` pins the
-    /// tier: large text has no reason to follow control density, and the
-    /// smallest tier is already at the legibility floor.
-    pub density_step: f32,
-}
-
-impl TextTierStyle {
-    /// A tier at `size` with the given weight role, 1.2 line height, no
-    /// tracking, and a 1px density step.
-    pub const fn new(size: f32, weight: TextWeightRole) -> Self {
-        Self {
-            size,
-            weight,
-            line_height: 1.2,
-            letter_spacing: 0.0,
-            density_step: 1.0,
-        }
-    }
-
-    /// Sets the line-height multiplier.
-    pub const fn line_height(mut self, multiplier: f32) -> Self {
-        self.line_height = multiplier;
-        self
-    }
-
-    /// Sets the letter spacing in logical pixels.
-    pub const fn letter_spacing(mut self, px: f32) -> Self {
-        self.letter_spacing = px;
-        self
-    }
-
-    /// Sets the pixels moved per density step; `0.0` pins the tier.
-    pub const fn density_step(mut self, px: f32) -> Self {
-        self.density_step = px;
-        self
-    }
-
-    /// Pins the tier so density leaves it alone.
-    pub const fn fixed(self) -> Self {
-        self.density_step(0.0)
-    }
-}
-
-/// A tier resolved against the theme's weights and density: the values a
-/// widget hands to [`View`](lumina::View).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct TextStyle {
-    /// Font size in logical pixels.
-    pub size: f32,
-    /// Font weight.
-    pub weight: FontWeight,
-    /// Line height in logical pixels.
-    pub line_height: f32,
-    /// Letter spacing in logical pixels.
-    pub letter_spacing: f32,
-}
-
-impl TextStyle {
-    /// Applies size, line height, weight, and letter spacing to a text view.
-    pub fn apply(&self, view: View) -> View {
-        let view = view
-            .font_size(self.size)
-            .line_height(self.line_height)
-            .text_weight(self.weight);
-        if self.letter_spacing != 0.0 {
-            view.letter_spacing(self.letter_spacing)
-        } else {
-            view
-        }
-    }
-
-    /// The same style at another size, leading scaled to match.
-    ///
-    /// This is what a widget's `.font_size()` override resolves through, so
-    /// an app that asks for a 12px button label keeps the control tier's
-    /// rhythm rather than a bare size.
-    pub fn with_size(self, size: f32) -> Self {
-        let ratio = if self.size > 0.0 {
-            self.line_height / self.size
-        } else {
-            1.2
-        };
-        Self {
-            size,
-            line_height: size * ratio,
-            ..self
-        }
-    }
-}
-
-/// Applies a resolved [`TextStyle`] in a [`View`] builder chain.
+/// Applies a resolved [`TextMetrics`] in a [`View`] builder chain.
 ///
 /// ```ignore
 /// View::new().text("Save").typography(theme.text_style(TextTier::Control))
 /// ```
 pub trait StyledText: Sized {
     /// Sets font size, line height, weight, and letter spacing from `style`.
-    fn typography(self, style: TextStyle) -> Self;
+    fn typography(self, style: TextMetrics) -> Self;
 
     /// Sets the typography of a tier of the ambient theme's ramp.
     ///
@@ -1716,181 +1336,8 @@ pub trait StyledText: Sized {
 }
 
 impl StyledText for View {
-    fn typography(self, style: TextStyle) -> Self {
+    fn typography(self, style: TextMetrics) -> Self {
         style.apply(self)
-    }
-}
-
-/// The ten tiers of a theme's ramp, indexed by [`TextTier`].
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct TypeRamp([TextTierStyle; 10]);
-
-impl TypeRamp {
-    /// The neutral ramp shared by the built-in themes that have no platform
-    /// metrics of their own.
-    ///
-    /// Leading loosens as text gets smaller and denser (display 1.15 →
-    /// body 1.4) except inside controls, which stay at 1.2 so a label never
-    /// pads its button. Large tiers are tracked slightly tight, footnote
-    /// slightly loose, following what the eye reads as even spacing at each
-    /// size.
-    pub const fn neutral() -> Self {
-        use TextWeightRole::{Body, Heading, Label};
-        Self([
-            TextTierStyle::new(28.0, Heading)
-                .line_height(1.15)
-                .letter_spacing(-0.5)
-                .fixed(),
-            TextTierStyle::new(22.0, Heading)
-                .line_height(1.2)
-                .letter_spacing(-0.25)
-                .fixed(),
-            TextTierStyle::new(18.0, Heading).line_height(1.25).fixed(),
-            TextTierStyle::new(16.0, Heading).line_height(1.25),
-            TextTierStyle::new(14.0, Label).line_height(1.4),
-            TextTierStyle::new(14.0, Body).line_height(1.4),
-            TextTierStyle::new(14.0, Body).line_height(1.2),
-            TextTierStyle::new(13.0, Body).line_height(1.3),
-            TextTierStyle::new(12.0, Body).line_height(1.35),
-            TextTierStyle::new(11.0, Label)
-                .line_height(1.3)
-                .letter_spacing(0.3)
-                .fixed(),
-        ])
-    }
-
-    /// Returns the ramp with one tier replaced.
-    pub const fn with(mut self, tier: TextTier, style: TextTierStyle) -> Self {
-        self.0[tier as usize] = style;
-        self
-    }
-
-    /// Returns the ramp with one tier's size replaced, keeping its weight
-    /// role, leading, tracking, and density step.
-    pub const fn with_size(mut self, tier: TextTier, size: f32) -> Self {
-        self.0[tier as usize].size = size;
-        self
-    }
-}
-
-impl Default for TypeRamp {
-    fn default() -> Self {
-        Self::neutral()
-    }
-}
-
-impl std::ops::Index<TextTier> for TypeRamp {
-    type Output = TextTierStyle;
-
-    fn index(&self, tier: TextTier) -> &TextTierStyle {
-        &self.0[tier as usize]
-    }
-}
-
-impl std::ops::IndexMut<TextTier> for TypeRamp {
-    fn index_mut(&mut self, tier: TextTier) -> &mut TextTierStyle {
-        &mut self.0[tier as usize]
-    }
-}
-
-/// Font weights and the size ramp that vary by platform.
-///
-/// macOS favors medium/semibold weights, Windows uses regular/bold,
-/// and mobile platforms support dynamic type scaling. The ramp carries a
-/// [`TextTierStyle`] per [`TextTier`]; widgets and [`Label`](crate::layout::Label)
-/// presets ask for a tier and receive a [`TextStyle`] resolved against the
-/// theme's [`Density`] via [`TypeScale::resolve`].
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct TypeScale {
-    /// Font weight for body text (400 = regular, 500 = medium).
-    pub body_weight: u16,
-    /// Font weight for headings (600 = semibold, 700 = bold).
-    pub heading_weight: u16,
-    /// Font weight for labels and captions.
-    pub label_weight: u16,
-    /// Size, leading, tracking, and density response per tier.
-    pub ramp: TypeRamp,
-}
-
-impl Default for TypeScale {
-    fn default() -> Self {
-        Self {
-            body_weight: 400,
-            heading_weight: 600,
-            label_weight: 500,
-            ramp: TypeRamp::neutral(),
-        }
-    }
-}
-
-impl TypeScale {
-    /// The numeric weight a role maps to in this scale.
-    pub fn weight(&self, role: TextWeightRole) -> u16 {
-        match role {
-            TextWeightRole::Body => self.body_weight,
-            TextWeightRole::Heading => self.heading_weight,
-            TextWeightRole::Label => self.label_weight,
-        }
-    }
-
-    /// Resolves a tier against `density`: size stepped by the tier's
-    /// `density_step`, line height in pixels, weight as a [`FontWeight`].
-    pub fn resolve(&self, tier: TextTier, density: &Density) -> TextStyle {
-        let t = self.ramp[tier];
-        let size = t.size + t.density_step * density.text.step();
-        TextStyle {
-            size,
-            weight: font_weight_from_u16(self.weight(t.weight)),
-            line_height: size * t.line_height,
-            letter_spacing: t.letter_spacing,
-        }
-    }
-}
-
-/// Converts a numeric font weight (100–900) to the nearest [`FontWeight`].
-pub fn font_weight_from_u16(w: u16) -> FontWeight {
-    match w {
-        0..=150 => FontWeight::Thin,
-        151..=250 => FontWeight::ExtraLight,
-        251..=350 => FontWeight::Light,
-        351..=450 => FontWeight::Normal,
-        451..=550 => FontWeight::Medium,
-        551..=650 => FontWeight::SemiBold,
-        651..=750 => FontWeight::Bold,
-        751..=850 => FontWeight::ExtraBold,
-        _ => FontWeight::Black,
-    }
-}
-
-/// Animation personality — how motion feels across the theme.
-///
-/// iOS uses responsive springs, Material uses emphasized easing,
-/// and some UIs need snappier or more restrained motion.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct MotionProfile {
-    /// Spring response time in seconds (lower = snappier).
-    pub spring_response: f32,
-    /// Spring damping ratio (0–1, where 1.0 = critically damped).
-    pub spring_damping: f32,
-}
-
-impl Default for MotionProfile {
-    fn default() -> Self {
-        Self {
-            spring_response: 0.3,
-            spring_damping: 1.0,
-        }
-    }
-}
-
-impl MotionProfile {
-    /// The spring every interactive view animates with unless it sets its own.
-    ///
-    /// The app runner installs this as the renderer's default transition, so
-    /// widgets never thread motion by hand; a view calls `.transition()` only
-    /// to depart from the design language.
-    pub fn transition(&self) -> Transition {
-        Transition::response(self.spring_response, self.spring_damping)
     }
 }
 
@@ -3980,20 +3427,6 @@ impl IconButtonMetrics {
     }
 }
 
-impl ThemeSpacing {
-    #[allow(dead_code)] // accessed piecemeal, no centralized from_theme yet
-    pub(crate) fn debug_validate(&self) {
-        assert_non_negative!(self.xs, self.sm, self.md, self.lg, self.xl, self.xxl);
-    }
-}
-
-impl ThemeRadii {
-    #[allow(dead_code)] // accessed piecemeal, no centralized from_theme yet
-    pub(crate) fn debug_validate(&self) {
-        assert_non_negative!(self.sm, self.md, self.lg);
-    }
-}
-
 impl FocusRingTheme {
     #[allow(dead_code)] // validated by widgets that snapshot focus_ring in from_theme
     pub(crate) fn debug_validate(&self) {
@@ -4021,10 +3454,10 @@ pub trait Theme {
     fn colors(&self) -> &ThemeColors;
 
     /// Get theme spacing.
-    fn spacing(&self) -> &ThemeSpacing;
+    fn spacing(&self) -> &SpacingScale;
 
     /// Get theme border radii.
-    fn radii(&self) -> &ThemeRadii;
+    fn radii(&self) -> &RadiusScale;
 
     /// Get the delays before hover-driven affordances appear.
     fn timing(&self) -> &ThemeTiming;
@@ -4290,8 +3723,26 @@ pub trait Theme {
     /// This is how widgets and [`Label`](crate::layout::Label) presets ask
     /// for text: the tier names the role, the theme supplies size, weight,
     /// leading, and tracking.
-    fn text_style(&self, tier: TextTier) -> TextStyle {
+    fn text_style(&self, tier: TextTier) -> TextMetrics {
         self.type_scale().resolve(tier, &self.density())
+    }
+
+    /// A spacing step in logical pixels: this theme's scale, times its
+    /// [`Density::scale`].
+    fn space(&self, step: Space) -> f32 {
+        step.resolve(self.spacing(), &self.density())
+    }
+
+    /// This theme's scales, ramp, density, and motion profile as the engine's
+    /// token bundle.
+    fn tokens(&self) -> DesignTokens {
+        DesignTokens {
+            type_scale: self.type_scale(),
+            spacing: *self.spacing(),
+            radii: *self.radii(),
+            density: self.density(),
+            motion: self.motion_profile(),
+        }
     }
 
     /// Default button height.
@@ -4340,9 +3791,9 @@ pub struct DefaultTheme {
     /// Colors for this theme.
     pub colors: ThemeColors,
     /// Spacing values.
-    pub spacing: ThemeSpacing,
+    pub spacing: SpacingScale,
     /// Border radii.
-    pub radii: ThemeRadii,
+    pub radii: RadiusScale,
     /// Delays before hover-driven affordances appear.
     pub timing: ThemeTiming,
     /// Focus ring configuration.
@@ -4457,8 +3908,8 @@ impl DefaultTheme {
                 hover_overlay,
                 press_overlay: Color::BLACK.with_alpha(0.08),
             },
-            spacing: ThemeSpacing::default(),
-            radii: ThemeRadii::default(),
+            spacing: SpacingScale::default(),
+            radii: RadiusScale::default(),
             timing: ThemeTiming::default(),
             focus_ring: FocusRingTheme {
                 color: accent.with_alpha(0.5),
@@ -4708,11 +4159,11 @@ impl Theme for DefaultTheme {
         &self.colors
     }
 
-    fn spacing(&self) -> &ThemeSpacing {
+    fn spacing(&self) -> &SpacingScale {
         &self.spacing
     }
 
-    fn radii(&self) -> &ThemeRadii {
+    fn radii(&self) -> &RadiusScale {
         &self.radii
     }
 
@@ -4853,26 +4304,27 @@ impl Theme for DefaultTheme {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lumina::{FontWeight, Transition};
 
     #[test]
     fn space_steps_scale_with_theme_density() {
         let mut theme = DefaultTheme::new();
         let base = theme.spacing().md;
 
-        assert_eq!(Space::Md.resolve(&theme), base, "density 1.0 is identity");
+        assert_eq!(theme.space(Space::Md), base, "density 1.0 is identity");
 
         theme.density = Density {
             scale: 0.5,
             ..theme.density
         };
         assert_eq!(
-            Space::Md.resolve(&theme),
+            theme.space(Space::Md),
             base * 0.5,
             "a compact app tightens the space between controls, not only the controls"
         );
 
         // The escape hatch means exactly what it says at any density.
-        assert_eq!(Space::Px(6.0).resolve(&theme), 6.0);
+        assert_eq!(theme.space(Space::Px(6.0)), 6.0);
     }
 
     #[test]
@@ -4886,8 +4338,8 @@ mod tests {
             Box::new(HighContrastTheme::new()),
         ] {
             assert_ne!(
-                Space::Md.resolve(&*themed),
-                Space::Md.resolve(&neutral),
+                themed.space(Space::Md),
+                neutral.space(Space::Md),
                 "theme kept the neutral spacing scale"
             );
         }
@@ -4898,10 +4350,6 @@ mod tests {
         assert_eq!(
             EmberTheme::new().motion_profile().transition(),
             Transition::response(0.35, 0.85)
-        );
-        assert_eq!(
-            MotionProfile::default().transition(),
-            Transition::response(0.3, 1.0)
         );
     }
 
@@ -5455,129 +4903,6 @@ mod tests {
     }
 
     #[test]
-    fn neutral_ramp_descends_largest_first() {
-        let ramp = TypeRamp::neutral();
-        for pair in TextTier::ALL.windows(2) {
-            assert!(
-                ramp[pair[0]].size >= ramp[pair[1]].size,
-                "{:?} ({}) should not be smaller than {:?} ({})",
-                pair[0],
-                ramp[pair[0]].size,
-                pair[1],
-                ramp[pair[1]].size
-            );
-        }
-        assert_eq!(ramp[TextTier::Body].size, 14.0);
-        assert_eq!(ramp[TextTier::Footnote].size, 11.0);
-    }
-
-    #[test]
-    fn resolve_uses_the_theme_weight_for_each_role() {
-        let scale = TypeScale {
-            body_weight: 300,
-            heading_weight: 800,
-            label_weight: 500,
-            ramp: TypeRamp::neutral(),
-        };
-        let d = Density::default();
-        assert_eq!(scale.resolve(TextTier::Body, &d).weight, FontWeight::Light);
-        assert_eq!(
-            scale.resolve(TextTier::Title, &d).weight,
-            FontWeight::ExtraBold
-        );
-        assert_eq!(
-            scale.resolve(TextTier::Subheading, &d).weight,
-            FontWeight::Medium
-        );
-    }
-
-    #[test]
-    fn resolve_turns_the_leading_ratio_into_pixels() {
-        let scale = TypeScale::default();
-        let d = Density::default();
-        for tier in TextTier::ALL {
-            let t = scale.ramp[tier];
-            let r = scale.resolve(tier, &d);
-            assert_eq!(r.size, t.size);
-            assert!(
-                (r.line_height - t.size * t.line_height).abs() < 1e-4,
-                "{tier:?}"
-            );
-            assert_eq!(r.letter_spacing, t.letter_spacing);
-        }
-    }
-
-    #[test]
-    fn compact_steps_only_the_stepped_tiers() {
-        let scale = TypeScale::default();
-        let compact = density_with(TextDensity::Compact);
-        let standard = Density::default();
-        for tier in TextTier::ALL {
-            let step = scale.ramp[tier].density_step;
-            let expected = scale.ramp[tier].size - step;
-            assert_eq!(scale.resolve(tier, &compact).size, expected, "{tier:?}");
-            assert_eq!(
-                scale.resolve(tier, &standard).size,
-                scale.ramp[tier].size,
-                "{tier:?}"
-            );
-        }
-        assert_eq!(scale.resolve(TextTier::Body, &compact).size, 13.0);
-        assert_eq!(scale.resolve(TextTier::Control, &compact).size, 13.0);
-        assert_eq!(scale.resolve(TextTier::Title, &compact).size, 22.0);
-        assert_eq!(scale.resolve(TextTier::Display, &compact).size, 28.0);
-        assert_eq!(scale.resolve(TextTier::Footnote, &compact).size, 11.0);
-    }
-
-    #[test]
-    fn comfortable_mirrors_compact() {
-        let scale = TypeScale::default();
-        let up = density_with(TextDensity::Comfortable);
-        let down = density_with(TextDensity::Compact);
-        for tier in TextTier::ALL {
-            let base = scale.ramp[tier].size;
-            let above = scale.resolve(tier, &up).size - base;
-            let below = base - scale.resolve(tier, &down).size;
-            assert_eq!(above, below, "{tier:?}");
-        }
-    }
-
-    #[test]
-    fn stepped_leading_follows_the_stepped_size() {
-        let scale = TypeScale::default();
-        let compact = density_with(TextDensity::Compact);
-        let r = scale.resolve(TextTier::Body, &compact);
-        let ratio = scale.ramp[TextTier::Body].line_height;
-        assert!((r.line_height - 13.0 * ratio).abs() < 1e-4);
-    }
-
-    #[test]
-    fn with_size_replaces_one_tier_and_keeps_the_rest() {
-        let ramp = TypeRamp::neutral().with_size(TextTier::Control, 12.0);
-        let neutral = TypeRamp::neutral();
-        for tier in TextTier::ALL {
-            if tier == TextTier::Control {
-                assert_eq!(ramp[tier].size, 12.0);
-                assert_eq!(ramp[tier].line_height, neutral[tier].line_height);
-                assert_eq!(ramp[tier].weight, neutral[tier].weight);
-            } else {
-                assert_eq!(ramp[tier], neutral[tier], "{tier:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn with_replaces_the_whole_tier() {
-        let style = TextTierStyle::new(30.0, TextWeightRole::Label)
-            .line_height(1.1)
-            .letter_spacing(-1.0)
-            .fixed();
-        let ramp = TypeRamp::neutral().with(TextTier::Display, style);
-        assert_eq!(ramp[TextTier::Display], style);
-        assert_eq!(ramp[TextTier::Title], TypeRamp::neutral()[TextTier::Title]);
-    }
-
-    #[test]
     fn theme_text_style_applies_the_theme_density() {
         let mut theme = DefaultTheme::new();
         theme.density = density_with(TextDensity::Compact);
@@ -5642,19 +4967,6 @@ mod tests {
             assert!(ramp[TextTier::Footnote].size >= 10.0, "{name}");
             assert_eq!(ramp[TextTier::Footnote].density_step, 0.0, "{name}");
         }
-    }
-
-    #[test]
-    fn font_weight_from_u16_rounds_to_the_nearest_face() {
-        assert_eq!(font_weight_from_u16(100), FontWeight::Thin);
-        assert_eq!(font_weight_from_u16(350), FontWeight::Light);
-        assert_eq!(font_weight_from_u16(400), FontWeight::Normal);
-        assert_eq!(font_weight_from_u16(450), FontWeight::Normal);
-        assert_eq!(font_weight_from_u16(500), FontWeight::Medium);
-        assert_eq!(font_weight_from_u16(600), FontWeight::SemiBold);
-        assert_eq!(font_weight_from_u16(700), FontWeight::Bold);
-        assert_eq!(font_weight_from_u16(800), FontWeight::ExtraBold);
-        assert_eq!(font_weight_from_u16(900), FontWeight::Black);
     }
 
     #[test]

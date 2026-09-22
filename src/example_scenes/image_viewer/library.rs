@@ -84,8 +84,8 @@ pub fn moved(current: usize, key: &Key, columns: usize, len: usize) -> Option<us
 pub fn library(state: &ViewerState) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
-    let gap = Space::Md.resolve(&*theme);
-    let pad = PANE_PADDING.resolve(&*theme);
+    let gap = theme.space(Space::Md);
+    let pad = theme.space(PANE_PADDING);
     let radius = theme.radii().lg;
     // A cell is the plate plus the name under it, and the row has to be told
     // that height: a virtualized list windows on an extent it is given, not
@@ -234,7 +234,7 @@ pub fn library(state: &ViewerState) -> View {
 /// How much taller a cell is than its plate: the name under it, and the step
 /// of space between the two.
 fn caption_height(theme: &dyn Theme) -> f32 {
-    theme.text_style(TextTier::Caption).line_height + Space::Xs.resolve(theme)
+    theme.text_style(TextTier::Caption).line_height + theme.space(Space::Xs)
 }
 
 /// The shared-element id a photograph flies under, tying its tile here to
@@ -317,7 +317,7 @@ fn tile_view(
             Style::new()
                 .column()
                 .width(size)
-                .gap(Space::Xs.resolve(theme))
+                .gap(theme.space(Space::Xs))
                 .flex_shrink(0.0)
                 // A tile opens the photograph, so it reads as something to
                 // click rather than a picture that happens to lift on hover.

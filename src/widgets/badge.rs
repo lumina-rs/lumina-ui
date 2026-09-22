@@ -19,7 +19,7 @@ use lumina::{AlignItems, Color, CursorStyle, FontWeight, Style, View};
 
 use lumina::Role;
 
-use crate::theme::{StyledText, TextStyle, Theme, ThemeContext};
+use crate::theme::{StyledText, TextMetrics, Theme, ThemeContext};
 
 // =============================================================================
 // Badge Variant
@@ -50,7 +50,7 @@ struct BadgeThemeData {
     height: f32,
     padding_h: f32,
     corner_radius: f32,
-    font: TextStyle,
+    font: TextMetrics,
     font_family: String,
 
     default_bg: Color,
@@ -67,7 +67,7 @@ struct BadgeThemeData {
     chip_height: f32,
     chip_padding_h: f32,
     chip_corner_radius: f32,
-    chip_font: TextStyle,
+    chip_font: TextMetrics,
     chip_border_width: f32,
     chip_bg: Color,
     chip_text: Color,

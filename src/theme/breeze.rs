@@ -38,9 +38,9 @@ use lumina::Color;
 use super::{
     ButtonOrder, ButtonTheme, CheckboxTheme, ControlShape, Density, DialogTheme, FocusRingTheme,
     IconButtonMetrics, InteractionFeedback, InteractionStates, LabelTheme, ListTheme, MenuBarTheme,
-    MenuTheme, MotionProfile, PanelTheme, PopoverTheme, ProgressTheme, RadioTheme, ScrollViewTheme,
-    SelectTheme, SeparatorStyle, SliderTheme, SplitViewTheme, TableTheme, TabsTheme,
-    TextFieldVariant, TextInputTheme, TextTier, Theme, ThemeColors, ThemeRadii, ThemeSpacing,
+    MenuTheme, MotionProfile, PanelTheme, PopoverTheme, ProgressTheme, RadioTheme, RadiusScale,
+    ScrollViewTheme, SelectTheme, SeparatorStyle, SliderTheme, SpacingScale, SplitViewTheme,
+    TableTheme, TabsTheme, TextFieldVariant, TextInputTheme, TextTier, Theme, ThemeColors,
     ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme, TooltipTheme, TypeRamp,
     TypeScale,
 };
@@ -218,8 +218,8 @@ fn dark() -> Scheme {
 #[derive(Debug, Clone)]
 pub struct BreezeTheme {
     colors: ThemeColors,
-    spacing: ThemeSpacing,
-    radii: ThemeRadii,
+    spacing: SpacingScale,
+    radii: RadiusScale,
     timing: ThemeTiming,
     focus_ring: FocusRingTheme,
     button: ButtonTheme,
@@ -297,9 +297,9 @@ impl BreezeTheme {
             // KDE's spacing runs on the same 8px grid the neutral scale uses;
             // Breeze's own control padding (4px inside a face) is carried by
             // the widget values below rather than by a bespoke scale.
-            spacing: ThemeSpacing::default(),
+            spacing: SpacingScale::default(),
             // Breeze rounds everything by four pixels and no more.
-            radii: ThemeRadii {
+            radii: RadiusScale {
                 none: 0.0,
                 sm: 2.0,
                 md: 4.0,
@@ -574,11 +574,11 @@ impl Theme for BreezeTheme {
         &self.colors
     }
 
-    fn spacing(&self) -> &ThemeSpacing {
+    fn spacing(&self) -> &SpacingScale {
         &self.spacing
     }
 
-    fn radii(&self) -> &ThemeRadii {
+    fn radii(&self) -> &RadiusScale {
         &self.radii
     }
 

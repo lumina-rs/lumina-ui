@@ -38,7 +38,7 @@ use lumina::text::{
 };
 
 use crate::theme::{
-    ControlShape, FocusIndicatorStyle, Gloss, StyledText, TextFieldVariant, TextStyle, TextTier,
+    ControlShape, FocusIndicatorStyle, Gloss, StyledText, TextFieldVariant, TextMetrics, TextTier,
     Theme, ThemeContext,
 };
 use crate::widgets::generate_widget_key;
@@ -258,13 +258,13 @@ struct TextInputThemeData {
     cursor_width: f32,
     cursor_blink_ms: u64,
     selection_color: Color,
-    font: TextStyle,
+    font: TextMetrics,
     focus_ring_width: f32,
     focus_ring_color: Color,
     font_family: String,
     error_color: Color,
     warning_color: Color,
-    error_font: TextStyle,
+    error_font: TextMetrics,
 
     // Platform abstractions
     text_field_variant: TextFieldVariant,

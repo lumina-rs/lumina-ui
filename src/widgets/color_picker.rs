@@ -38,7 +38,7 @@ use lumina::{
 
 use lumina::Role;
 
-use crate::theme::{StyledText, TextStyle, TextTier, Theme, ThemeContext};
+use crate::theme::{StyledText, TextMetrics, TextTier, Theme, ThemeContext};
 
 // =============================================================================
 // sRGB helpers
@@ -393,7 +393,7 @@ struct ColorPickerThemeColors {
     text_secondary: Color,
     border: Color,
 
-    font: TextStyle,
+    font: TextMetrics,
     font_family: String,
     corner_radius: f32,
     spacing: f32,

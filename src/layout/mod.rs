@@ -27,7 +27,7 @@ use lumina::{
     TextOverflow, TrackBound, View,
 };
 
-use crate::theme::{Space, StyledText, TextStyle, TextTier, ThemeContext};
+use crate::theme::{Space, StyledText, TextMetrics, TextTier, ThemeContext};
 
 pub mod composition;
 pub use composition::{FormLayout, ListDetail, PageContainer, form, list_detail, page};
@@ -116,12 +116,12 @@ impl VStack {
         let theme = &*theme;
         let style = Style::new()
             .flex_direction(FlexDirection::Column)
-            .gap(self.gap.unwrap_or(Space::Md).resolve(theme))
+            .gap(theme.space(self.gap.unwrap_or(Space::Md)))
             .padding_edges(
-                self.padding[0].resolve(theme),
-                self.padding[1].resolve(theme),
-                self.padding[2].resolve(theme),
-                self.padding[3].resolve(theme),
+                theme.space(self.padding[0]),
+                theme.space(self.padding[1]),
+                theme.space(self.padding[2]),
+                theme.space(self.padding[3]),
             )
             .align(self.align)
             .justify(self.justify);
@@ -211,12 +211,12 @@ impl HStack {
         let theme = &*theme;
         let style = Style::new()
             .flex_direction(FlexDirection::Row)
-            .gap(self.gap.unwrap_or(Space::Md).resolve(theme))
+            .gap(theme.space(self.gap.unwrap_or(Space::Md)))
             .padding_edges(
-                self.padding[0].resolve(theme),
-                self.padding[1].resolve(theme),
-                self.padding[2].resolve(theme),
-                self.padding[3].resolve(theme),
+                theme.space(self.padding[0]),
+                theme.space(self.padding[1]),
+                theme.space(self.padding[2]),
+                theme.space(self.padding[3]),
             )
             .align(self.align)
             .justify(self.justify);
@@ -374,12 +374,12 @@ impl ResponsiveGrid {
                     TrackBound::Fr(1.0),
                 )],
             )])
-            .gap(self.gap.unwrap_or(Space::Md).resolve(theme))
+            .gap(theme.space(self.gap.unwrap_or(Space::Md)))
             .padding_edges(
-                self.padding[0].resolve(theme),
-                self.padding[1].resolve(theme),
-                self.padding[2].resolve(theme),
-                self.padding[3].resolve(theme),
+                theme.space(self.padding[0]),
+                theme.space(self.padding[1]),
+                theme.space(self.padding[2]),
+                theme.space(self.padding[3]),
             );
 
         View::new().style(style).children(self.items)
@@ -786,7 +786,7 @@ impl StyledText for Label {
     ///
     /// Prefer [`Label::tier`] when the ambient theme is the right one; this
     /// is for a style resolved against an explicit theme.
-    fn typography(mut self, style: TextStyle) -> Self {
+    fn typography(mut self, style: TextMetrics) -> Self {
         self.font_size = Some(style.size);
         self.weight = Some(style.weight);
         self.line_height = Some(LineHeight::Px(style.line_height));
@@ -1447,7 +1447,7 @@ mod tests {
 
     #[test]
     fn typography_applies_a_resolved_style_whole() {
-        let style = TextStyle {
+        let style = TextMetrics {
             size: 17.0,
             weight: FontWeight::Bold,
             line_height: 23.0,

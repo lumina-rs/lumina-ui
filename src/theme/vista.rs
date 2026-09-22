@@ -44,10 +44,10 @@ use lumina::{BackdropConfig, Color, Material, Shadow};
 use super::{
     ButtonSurface, ButtonTheme, CheckboxTheme, ControlShape, FocusRingTheme, Gloss,
     IconButtonMetrics, InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme,
-    PanelTheme, ProgressTheme, RadioTheme, ScrollViewTheme, SelectTheme, SliderTheme,
-    SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, TextTier, Theme, ThemeColors,
-    ThemeRadii, ThemeSpacing, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme,
-    TypeRamp, TypeScale,
+    PanelTheme, ProgressTheme, RadioTheme, RadiusScale, ScrollViewTheme, SelectTheme, SliderTheme,
+    SpacingScale, SplitViewTheme, TableTheme, TabsTheme, TextInputTheme, TextTier, Theme,
+    ThemeColors, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme, TypeRamp,
+    TypeScale,
 };
 
 /// Vista theme color palette.
@@ -434,8 +434,8 @@ fn aero_glass_material(fill: Color) -> Material {
 #[derive(Debug, Clone)]
 pub struct VistaTheme {
     colors: ThemeColors,
-    spacing: ThemeSpacing,
-    radii: ThemeRadii,
+    spacing: SpacingScale,
+    radii: RadiusScale,
     timing: ThemeTiming,
     focus_ring: FocusRingTheme,
     button: ButtonTheme,
@@ -518,7 +518,7 @@ impl VistaTheme {
             // Windows UX Guide's spacing table. Every step is a relationship
             // that table names, which is why the odd numbers: they are dialog
             // units resolved for 9pt Segoe UI at 96 dpi.
-            spacing: ThemeSpacing {
+            spacing: SpacingScale {
                 xs: 3.0,   // smallest space beside a non-interactive control
                 sm: 5.0,   // a label and the control it labels
                 md: 7.0,   // between related controls, and between buttons
@@ -528,7 +528,7 @@ impl VistaTheme {
             },
             // Aero rounded by three pixels and no more — enough to soften a
             // corner, never enough to read as a pill.
-            radii: ThemeRadii {
+            radii: RadiusScale {
                 none: 0.0,
                 sm: 2.0,
                 md: 3.0,
@@ -804,11 +804,11 @@ impl Theme for VistaTheme {
         &self.colors
     }
 
-    fn spacing(&self) -> &ThemeSpacing {
+    fn spacing(&self) -> &SpacingScale {
         &self.spacing
     }
 
-    fn radii(&self) -> &ThemeRadii {
+    fn radii(&self) -> &RadiusScale {
         &self.radii
     }
 

@@ -32,10 +32,10 @@ use lumina::{Color, Shadow};
 use super::{
     ButtonSurface, ButtonTheme, CheckboxTheme, ControlShape, FocusRingTheme, HighlightAnchor,
     IconButtonMetrics, InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme,
-    PanelTheme, ProgressTheme, RadioTheme, ScrollViewTheme, SelectTheme, SliderTheme,
-    SplitViewTheme, SurfaceHighlight, SurfaceLabel, TableTheme, TabsTheme, TextInputTheme,
-    TextTier, Theme, ThemeColors, ThemeRadii, ThemeSpacing, ThemeTiming, ThumbMaterial,
-    ThumbVisuals, ToastTheme, ToggleTheme, TypeRamp, TypeScale,
+    PanelTheme, ProgressTheme, RadioTheme, RadiusScale, ScrollViewTheme, SelectTheme, SliderTheme,
+    SpacingScale, SplitViewTheme, SurfaceHighlight, SurfaceLabel, TableTheme, TabsTheme,
+    TextInputTheme, TextTier, Theme, ThemeColors, ThemeTiming, ThumbMaterial, ThumbVisuals,
+    ToastTheme, ToggleTheme, TypeRamp, TypeScale,
 };
 
 /// Aqua theme color palette.
@@ -312,8 +312,8 @@ fn menu_pinstripe() -> lumina::GradientDefinition {
 #[derive(Debug, Clone)]
 pub struct AquaTheme {
     colors: ThemeColors,
-    spacing: ThemeSpacing,
-    radii: ThemeRadii,
+    spacing: SpacingScale,
+    radii: RadiusScale,
     timing: ThemeTiming,
     focus_ring: FocusRingTheme,
     button: ButtonTheme,
@@ -385,7 +385,7 @@ impl AquaTheme {
             },
             // The Aqua HIG's layout chapter, regular control size. Each step
             // is a relationship that chapter names.
-            spacing: ThemeSpacing {
+            spacing: SpacingScale {
                 xs: 4.0,   // inside a control
                 sm: 8.0,   // a section label and its first control
                 md: 12.0,  // between buttons, between groups, around a separator
@@ -393,7 +393,7 @@ impl AquaTheme {
                 xl: 20.0,  // window side and bottom margin
                 xxl: 24.0, // an alert's side margin
             },
-            radii: ThemeRadii::default(),
+            radii: RadiusScale::default(),
             timing: ThemeTiming::default(),
             // The wide translucent ring approximates the gel halo for widgets
             // without a surface (fields, checkboxes); gel buttons carry their
@@ -594,11 +594,11 @@ impl Theme for AquaTheme {
         &self.colors
     }
 
-    fn spacing(&self) -> &ThemeSpacing {
+    fn spacing(&self) -> &SpacingScale {
         &self.spacing
     }
 
-    fn radii(&self) -> &ThemeRadii {
+    fn radii(&self) -> &RadiusScale {
         &self.radii
     }
 

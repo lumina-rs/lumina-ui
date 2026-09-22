@@ -39,7 +39,7 @@ use lumina::Role;
 use std::rc::Rc;
 
 use crate::theme::{
-    FocusIndicatorStyle, InteractionFeedback, StyledText, TextStyle, Theme, ThemeContext,
+    FocusIndicatorStyle, InteractionFeedback, StyledText, TextMetrics, Theme, ThemeContext,
 };
 
 // =============================================================================
@@ -79,7 +79,7 @@ struct ToggleThemeColors {
     knob_height: f32,
     knob_inset: f32,
     label_gap: f32,
-    font: TextStyle,
+    font: TextMetrics,
     font_family: String,
 
     // Platform abstractions

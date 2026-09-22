@@ -36,7 +36,8 @@ use lumina::Role;
 use lumina::text::{TextEditAction, match_text_edit_action};
 
 use crate::theme::{
-    ControlShape, FocusIndicatorStyle, StyledText, TextFieldVariant, TextStyle, Theme, ThemeContext,
+    ControlShape, FocusIndicatorStyle, StyledText, TextFieldVariant, TextMetrics, Theme,
+    ThemeContext,
 };
 use crate::widgets::generate_widget_key;
 use crate::widgets::icon::{IconSource, icon};
@@ -279,7 +280,7 @@ struct NumberInputThemeData {
     focus_border_color: Color,
     text_color: Color,
     placeholder_color: Color,
-    font: TextStyle,
+    font: TextMetrics,
     focus_ring_width: f32,
     focus_ring_color: Color,
     font_family: String,
