@@ -64,8 +64,8 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
   - `Drawn`: the runner draws the bar above the view on every platform,
     macOS included. winit's default application menu stays in the
     screen-top bar, so About, Hide, Quit and ⌘Q keep working. No native menu
-    claims key equivalents, so shortcuts dispatch only through
-    `ShortcutRegistry`.
+    claims key equivalents; menu shortcuts dispatch through the runner
+    (*Shortcuts*, below).
   - Native is the default because it is what a Mac user expects from an app
     that does nothing special; the drawn bar is one documented line, not a
     workaround.
@@ -125,6 +125,35 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
     kept current as signals change instead of being asked when it opens. The
     result is the same; only an item whose state is expensive to compute
     would pay for it on every change.
+- **Shortcuts.** A menu item's `.shortcut(..)` is a binding, not a label, on
+  every platform: `menu_item("Save").shortcut(save).action(..)` makes ⌘S /
+  Ctrl+S run that action. Today it is only a label, and the key works only if
+  the app also registers it with `AppBuilder::shortcut`.
+  - Measured on macOS (winit 0.30.13, muda 0.20.0, 2026-09-22; synthetic key
+    events posted through `postEvent`, the same `sendEvent:` path real
+    keystrokes take): a native item's key equivalent takes the key press
+    before the window sees it. winit delivers only the release, and muda
+    reports the click. A disabled item takes the press too and nothing fires.
+    A ⌘-key with no item reaches winit as press and release.
+    `ShortcutRegistry` dispatches on presses only (`src/app.rs`), so a
+    shortcut cannot fire twice; the risk is a key that behaves differently
+    per platform.
+  - Who dispatches: under `MenuBarStyle::Platform` on macOS, the native menu.
+    Under `Drawn`, and on Windows and Linux, the runner registers the
+    shortcuts of the latest `.menu_bar` run and calls the item's action.
+  - A disabled item's shortcut does nothing, on every platform.
+  - Menu shortcuts fire while a text widget has focus (⌘S saves while
+    typing), as Mac menus and Windows accelerators do, unlike non-global
+    `AppBuilder::shortcut` entries, which a focused text widget suppresses.
+    Edit commands are the exception (*Edit menu and text fields*, below).
+  - The same shortcut on a menu item and in `AppBuilder::shortcut` /
+    `global_shortcut`: the menu item wins on every platform, since it wins on
+    the Mac regardless, and the runner logs a warning naming both.
+  - Registry shortcuts on no menu item are unchanged.
+  - A `menu_bar(items)` placed in a view by hand keeps label-only shortcuts;
+    only menus given to `AppBuilder::menu_bar` bind them.
+  - `on_key_event` callbacks see a release with no press for a key the native
+    menu took; documented on `on_key_event`.
 - **Standard menus.** The first submenu becomes the app menu on macOS. lumina-ui
   supplies the app menu (About, Services, Hide, Hide Others, Show All, Quit),
   Edit (Undo, Redo, Cut, Copy, Paste, Select All) and Window (Minimize, Zoom)
@@ -135,16 +164,13 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
 
 ## Open questions
 
-- **Shortcut double dispatch.** An NSMenu key equivalent takes the keystroke
-  before the window sees it, while lumina-ui fires shortcuts through
-  `ShortcutRegistry`. On macOS a shortcut that appears on a native item must
-  fire once. Recommendation: the native item's action is the dispatch path, and
-  the registry skips shortcuts the native bar owns. Verify which side actually
-  receives the key first before building on it.
-- **Edit menu and text fields.** The predefined Cut/Copy/Paste send AppKit
-  selectors to the responder chain, which lumina-ui's text inputs are not part
-  of. Either route them to the focused lumina-ui input, or use plain items that
-  dispatch through the `ShortcutRegistry` path.
+- **Edit menu and text fields.** A native item's key equivalent takes the key
+  press before the window sees it (*Shortcuts*), so a native Edit menu with
+  ⌘C/⌘V/⌘X/⌘A/⌘Z takes those keys from a focused lumina-ui text input and
+  copy and paste in text fields stop working on the Mac. The predefined
+  Cut/Copy/Paste items send AppKit selectors to the responder chain, which
+  lumina-ui's text inputs are not part of. Whatever the Edit menu becomes, its
+  commands must reach the focused text input first.
 - **When to attach.** `init_for_nsapp` needs `NSApp` running. Attach in the
   runner's first `resumed`, and under `MenuBarStyle::Platform` disable
   winit's default menu (`EventLoopBuilderExtMacOS::with_default_menu(false)`)
@@ -159,7 +185,12 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
   (checked in a test that counts the calls).
 - A lumina-ui app on macOS shows its `MenuBarItem`s in the screen-top bar,
   with the standard app, Edit and Window menus.
-- Clicking an item and pressing its shortcut each run the action exactly once.
+- Clicking an item and pressing its shortcut each run the action exactly once,
+  under both styles and on every platform; a disabled item's shortcut runs
+  nothing; a shortcut on both a menu item and `AppBuilder::shortcut` runs the
+  menu item's action and logs a warning.
+- Copy and paste in a focused text input still work on macOS with the native
+  Edit menu installed.
 - With `MenuBarStyle::Drawn` a macOS app shows the drawn bar in its window,
   only winit's default application menu in the screen-top bar, and each
   shortcut fires once.
