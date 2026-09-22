@@ -145,7 +145,11 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
   - Menu shortcuts fire while a text widget has focus (⌘S saves while
     typing), as Mac menus and Windows accelerators do, unlike non-global
     `AppBuilder::shortcut` entries, which a focused text widget suppresses.
-    Edit commands are the exception (*Edit menu and text fields*, below).
+  - Where the runner dispatches (`Drawn`, Windows, Linux), keys reach the
+    view tree first, as today, and a menu shortcut does not fire for a key
+    the tree consumed. A text field consumes Ctrl+C and copies; the Edit
+    menu's Copy must not run a second time. A text field does not consume
+    ⌘S, so Save still fires while typing.
   - The same shortcut on a menu item and in `AppBuilder::shortcut` /
     `global_shortcut`: the menu item wins on every platform, since it wins on
     the Mac regardless, and the runner logs a warning naming both.
@@ -154,23 +158,46 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
     only menus given to `AppBuilder::menu_bar` bind them.
   - `on_key_event` callbacks see a release with no press for a key the native
     menu took; documented on `on_key_event`.
+- **Edit commands go to the focused view.** Today editing is key handling:
+  `TextInput`, `TextArea` and `NumberInput` map chords to a `TextEditAction`
+  in `on_key_down` (`lumina::text::match_text_edit_action`) and consume the
+  key; `Table` and `List` handle ⌘A the same way. A native Edit menu takes
+  those keys first (*Shortcuts*), and muda's predefined Edit items send
+  AppKit's `copy:` / `paste:` / `undo:` to the first responder, which
+  winit's view does not implement (it answers only `doCommandBySelector:`,
+  for IME); making it answer needs Objective-C `unsafe`. So edit commands
+  follow the Mac's responder model in our own tree:
+  - lumina gains `StandardCommand { Undo, Redo, Cut, Copy, Paste, SelectAll }`
+    (not `EditCommand`, which names lumina's undo-stack trait) and
+    `View::on_command(|cmd| EventResult)`. The tree offers a command to the
+    focused view, then bubbles it to its ancestors, as it does keys.
+  - The text widgets handle commands through their existing
+    `apply_*_edit_action` functions; `Table` and `List` handle `SelectAll`.
+    Their key handlers stay.
+  - The app is the end of the chain: `AppBuilder::on_command(|cmd| bool)`
+    receives any command no view consumed. Document-level undo goes there,
+    so Undo in a focused text field undoes typing and Undo with no field
+    focused undoes the document, as on the Mac.
+  - lumina-ui ships `edit_menu()`, a `MenuBarItem` of plain items (not muda's
+    predefined ones) whose actions send their command down the chain.
+  - Native bar: ⌘C reaches the menu, and the runner sends `Copy` to the
+    focused view. Drawn bar and Windows/Linux: the key reaches the tree
+    first and the text field copies; the menu shortcut does not fire for the
+    consumed key (*Shortcuts*). Either way the same widget does the copy.
+  - Deviation from the Mac: Edit items are always enabled, and a command
+    nothing handles does nothing. Mac menus grey out Copy with no selection
+    and Paste with an empty clipboard; that needs a `can_perform(cmd)` query
+    backed by signals on the widgets, a follow-up.
 - **Standard menus.** The first submenu becomes the app menu on macOS. lumina-ui
-  supplies the app menu (About, Services, Hide, Hide Others, Show All, Quit),
-  Edit (Undo, Redo, Cut, Copy, Paste, Select All) and Window (Minimize, Zoom)
-  from muda's predefined items, and merges the app's own `MenuBarItem`s in
+  supplies the app menu (About, Services, Hide, Hide Others, Show All, Quit)
+  and Window (Minimize, Zoom) from muda's predefined items, Edit from
+  `edit_menu()`, and merges the app's own `MenuBarItem`s in
   between. The Window and Help submenus are registered with
   `set_as_windows_menu_for_nsapp` / `set_as_help_menu_for_nsapp`, so AppKit
   lists open windows and adds the Help search field itself.
 
 ## Open questions
 
-- **Edit menu and text fields.** A native item's key equivalent takes the key
-  press before the window sees it (*Shortcuts*), so a native Edit menu with
-  ⌘C/⌘V/⌘X/⌘A/⌘Z takes those keys from a focused lumina-ui text input and
-  copy and paste in text fields stop working on the Mac. The predefined
-  Cut/Copy/Paste items send AppKit selectors to the responder chain, which
-  lumina-ui's text inputs are not part of. Whatever the Edit menu becomes, its
-  commands must reach the focused text input first.
 - **When to attach.** `init_for_nsapp` needs `NSApp` running. Attach in the
   runner's first `resumed`, and under `MenuBarStyle::Platform` disable
   winit's default menu (`EventLoopBuilderExtMacOS::with_default_menu(false)`)
@@ -189,7 +216,10 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
   under both styles and on every platform; a disabled item's shortcut runs
   nothing; a shortcut on both a menu item and `AppBuilder::shortcut` runs the
   menu item's action and logs a warning.
-- Copy and paste in a focused text input still work on macOS with the native
+- With the native Edit menu installed on macOS, copy, paste and undo work in
+  a focused text input, ⌘A selects all in a focused table or list, and Undo
+  with no text field focused reaches `AppBuilder::on_command`.
+- On Windows and Linux, Ctrl+C in a focused text field copies once with the
   Edit menu installed.
 - With `MenuBarStyle::Drawn` a macOS app shows the drawn bar in its window,
   only winit's default application menu in the screen-top bar, and each
