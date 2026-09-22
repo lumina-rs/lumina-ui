@@ -34,10 +34,32 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
 
 ## Design
 
-- **One menu description.** The app describes its menus once, as
-  `Vec<MenuBarItem>`. On macOS the runner installs them as the native bar; on
-  other platforms the app places `menu_bar(items)` in its view as it does
-  today. The app never writes a second, native-only menu definition.
+- **One menu description, handed to the runner.** Today a menu bar is a
+  widget inside the view `.build` returns, so the runner never sees its items,
+  and an app would need its own `cfg(target_os = "macos")` to avoid drawing a
+  second bar on the Mac. Instead the app gives its menus to the builder:
+
+  ```rust
+  app("Synth")
+      .menu_bar(|ctx| vec![file_menu, edit_menu, view_menu])
+      .build(|ctx| root_view(ctx))
+  ```
+
+  The runner decides where they go. On macOS it installs them as the native
+  bar and the view gets no drawn bar. On Windows and Linux it places the drawn
+  `menu_bar(items)` above the view `.build` returns. The app writes no
+  platform branch and no second menu definition. Placing `menu_bar(items)` in
+  a view by hand stays supported for apps that want the drawn bar everywhere.
+- **Built once, outside the build effect.** The runner calls the `.menu_bar`
+  closure once at startup, not inside the build effect, so reads in it
+  subscribe to nothing and a rebuild of the view never rebuilds the native
+  menu. The menu's structure (which items exist, their labels, shortcuts and
+  actions) is fixed for the app's lifetime; state that changes reaches it
+  through signals (open question below).
+- **Information flows one way.** The app's `MenuBarItem`s are the only source
+  of truth; the native menu is a copy and never holds state of its own.
+  Structure flows down (app → runner → muda → NSMenu); clicks flow back up
+  only as calls to the item's own `action` closure.
 - **Lives in lumina-ui.** `MenuBarItem`, `MenuEntry` and `MenuItem` are
   lumina-ui types, and the runner (`src/app.rs`) owns the event loop, so the
   translation and the event polling sit next to them. muda becomes a
@@ -69,10 +91,11 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
   fire once. Recommendation: the native item's action is the dispatch path, and
   the registry skips shortcuts the native bar owns. Verify which side actually
   receives the key first before building on it.
-- **Live state.** `checked` and `disabled` change at run time. Either rebuild
-  the muda menu on change, or keep handles and call `set_checked` /
-  `set_enabled`. Handles are cheaper, but they need the item's identity to
-  survive a rebuild of the view tree.
+- **How signal changes reach the muda handles.** With the structure built
+  once, `checked` and `disabled` changes at run time need a path from the
+  app's state to muda's `set_checked` / `set_enabled`. Today both are plain
+  `bool`s on `MenuItem`, which only works for the drawn menu because it is
+  rebuilt with the view.
 - **Edit menu and text fields.** The predefined Cut/Copy/Paste send AppKit
   selectors to the responder chain, which lumina-ui's text inputs are not part
   of. Either route them to the focused lumina-ui input, or use plain items that
@@ -84,6 +107,8 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
 
 ## Done when
 
+- An app declares its menus once with `AppBuilder::menu_bar` and writes no
+  platform branch.
 - A lumina-ui app on macOS shows its `MenuBarItem`s in the screen-top bar,
   with the standard app, Edit and Window menus.
 - Clicking an item and pressing its shortcut each run the action exactly once.
