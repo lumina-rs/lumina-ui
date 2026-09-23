@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use lumina::{ColorScheme, Signal, Style, View};
+use lumina::{ColorScheme, Radius, Signal, Style, View};
 
 use crate::ScrollController;
 use crate::icons::WidgetIcons;
@@ -193,10 +193,10 @@ pub fn scene(
         .style(
             Style::new()
                 .background(colors.surface)
-                .corner_radius(theme.radii().lg)
+                .corner_radius(Radius::Lg)
                 // A hairline inset, not a spacing step: it keeps the child's square
                 // corners from bleeding past this surface's radius.
-                .padding(1.0),
+                .padding(Space::Px(1.0)),
         )
         .child(tree_view);
 

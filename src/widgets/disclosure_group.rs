@@ -20,7 +20,10 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Position, Role, Signal, Style, StyleOverride, View};
+use lumina::{
+    AlignItems, Color, CursorStyle, Position, Radius, Role, Signal, Space, Style, StyleOverride,
+    View,
+};
 
 use crate::icons::WidgetIcons;
 use crate::theme::{
@@ -192,9 +195,12 @@ impl DisclosureGroup {
         let mut header_style = Style::new()
             .row()
             .align(AlignItems::Center)
-            .gap(tc.gap * density)
-            .padding_vh(tc.header_padding_v * density, tc.header_padding_h * density)
-            .corner_radius(tc.header_radius);
+            .gap(Space::Px(tc.gap * density))
+            .padding_vh(
+                Space::Px(tc.header_padding_v * density),
+                Space::Px(tc.header_padding_h * density),
+            )
+            .corner_radius(Radius::Px(tc.header_radius));
         if !self.disabled {
             header_style = header_style.cursor(CursorStyle::Pointer);
         }
@@ -254,9 +260,10 @@ impl DisclosureGroup {
 
         // The body shares the chevron's left edge: the header's horizontal
         // padding exists for its hover and focus shapes, not for layout.
-        let body = (self.body)().with_style(move |s| s.padding_left(tc.header_padding_h * density));
+        let body = (self.body)()
+            .with_style(move |s| s.padding_left(Space::Px(tc.header_padding_h * density)));
         View::new()
-            .style(Style::new().column().gap(tc.body_gap * density))
+            .style(Style::new().column().gap(Space::Px(tc.body_gap * density)))
             .children(vec![header, body])
     }
 }
@@ -273,7 +280,7 @@ fn focus_indicator(tc: &DisclosureThemeColors) -> View {
                 .left(-offset)
                 .right(-offset)
                 .bottom(-offset)
-                .corner_radius(tc.header_radius + offset)
+                .corner_radius(Radius::Px(tc.header_radius + offset))
                 .border(tc.focus_width, tc.focus_color)
                 .background(Color::TRANSPARENT)
         }

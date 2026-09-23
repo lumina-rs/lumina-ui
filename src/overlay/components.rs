@@ -36,7 +36,9 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use lumina::{EventResult, PanAxis, PanEdge, PanGesture, PanPhase, Signal, Style, View};
+use lumina::{
+    EventResult, PanAxis, PanEdge, PanGesture, PanPhase, Radius, Signal, Space, Style, View,
+};
 
 #[cfg(feature = "toast")]
 use super::registration::ToastStackRegistration;
@@ -771,8 +773,8 @@ pub fn popover_panel(content: View) -> View {
 
     let mut style = Style::new()
         .background(pt.background.unwrap_or(colors.surface_elevated))
-        .corner_radius(pt.corner_radius)
-        .padding(pt.padding)
+        .corner_radius(Radius::Px(pt.corner_radius))
+        .padding(Space::Px(pt.padding))
         .shadow(shadow.softness, shadow.color, shadow.offset);
 
     if pt.border_width > 0.0 {

@@ -18,7 +18,9 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, View};
+use lumina::{
+    AlignItems, Color, CursorStyle, Position, Radius, Signal, Space, Style, StyleOverride, View,
+};
 
 use lumina::Role;
 use std::rc::Rc;
@@ -280,9 +282,9 @@ impl RadioGroup {
             Style::new()
                 .row()
                 .align(AlignItems::Center)
-                .gap(tc.group_gap * density)
+                .gap(Space::Px(tc.group_gap * density))
         } else {
-            Style::new().column().gap(tc.group_gap * density)
+            Style::new().column().gap(Space::Px(tc.group_gap * density))
         };
 
         if !self.disabled {
@@ -342,7 +344,7 @@ fn build_radio_view(
 
     let mut circle_style = Style::new()
         .size(circle_size, circle_size)
-        .corner_radius(circle_radius)
+        .corner_radius(Radius::Px(circle_radius))
         .border(circle_border_width, circle_border_color);
     circle_style = match &circle_gloss {
         Some(gloss) => gloss.apply(circle_style),
@@ -371,7 +373,7 @@ fn build_radio_view(
             .position(Position::Absolute)
             .size(dot_size, dot_size)
             .background(dot_color)
-            .corner_radius(dot_radius)
+            .corner_radius(Radius::Px(dot_radius))
             .left(dot_offset)
             .top(dot_offset);
 
@@ -427,7 +429,7 @@ fn build_radio_view(
     let mut row_style = Style::new()
         .row()
         .align(AlignItems::Center)
-        .gap(tc.label_gap * density)
+        .gap(Space::Px(tc.label_gap * density))
         .min_width(tc.min_target)
         .min_height(tc.min_target);
 
@@ -464,7 +466,7 @@ fn build_radio_view(
                     .top(-offset)
                     .left(-offset)
                     .size(circle_size + offset * 2.0, circle_size + offset * 2.0)
-                    .corner_radius(circle_radius + offset.min(circle_radius))
+                    .corner_radius(Radius::Px(circle_radius + offset.min(circle_radius)))
                     .border(tc.focus_width, tc.focus_color)
                     .background(Color::TRANSPARENT)
             }

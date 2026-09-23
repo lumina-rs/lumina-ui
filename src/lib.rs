@@ -19,8 +19,8 @@
 //!         .build()
 //!         .on_click(|| {}),
 //! ])
-//! .gap(16.0)
-//! .padding(32.0)
+//! .gap(Space::Lg)
+//! .padding(Space::Xxl)
 //! .build();
 //!
 //! // Create ViewTree and compute layout
@@ -87,12 +87,12 @@ pub use theme::{
     AquaTheme, BreezeTheme, ButtonOrder, ButtonSurface, ControlPlacement, ControlShape, Density,
     DialogTheme, DragTheme, ElevationStyle, EmberTheme, FocusIndicatorStyle, FrostedTheme,
     GlassTheme, Gloss, HighContrastTheme, HighlightAnchor, InteractionFeedback, MotionProfile,
-    ObsidianTheme, ScrollOverscroll, SeparatorStyle, ShadowLevel, ShadowPreset, SolsticeTheme,
-    Space, SpinnerStyle, StyledText, SurfaceHighlight, SurfaceLabel, TextDensity, TextFieldVariant,
-    TextMetrics, TextTier, TextTierStyle, TextWeightRole, ThemeContext, TypeRamp, TypeScale,
-    VistaTheme, aqua_palette, breeze_palette, ember_palette, frosted_palette, glass_palette,
-    high_contrast_palette, obsidian_palette, solstice_palette, system_font_family, tonal_surface,
-    vista_palette,
+    ObsidianTheme, Radius, ScrollOverscroll, SeparatorStyle, ShadowLevel, ShadowPreset,
+    SolsticeTheme, Space, SpinnerStyle, StyledText, SurfaceHighlight, SurfaceLabel, TextDensity,
+    TextFieldVariant, TextMetrics, TextTier, TextTierStyle, TextWeightRole, ThemeContext, TypeRamp,
+    TypeScale, VistaTheme, aqua_palette, breeze_palette, ember_palette, frosted_palette,
+    glass_palette, high_contrast_palette, obsidian_palette, solstice_palette, system_font_family,
+    tonal_surface, vista_palette,
 };
 #[cfg(feature = "overlays")]
 pub use theme::{ContextMenuTheme, PopoverTheme};
@@ -627,6 +627,7 @@ pub mod prelude {
         ProgressBar,
         RadioButton,
         RadioGroup,
+        Radius,
         Required,
         RichLabel,
         RowExtent,

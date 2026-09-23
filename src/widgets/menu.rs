@@ -26,8 +26,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, PointerEvent, Shortcut,
-    Signal, Style, StyleOverride, TimerHandle, Transition, View,
+    AlignItems, Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, PointerEvent, Radius,
+    Shortcut, Signal, Space, Style, StyleOverride, TimerHandle, Transition, View,
 };
 
 use lumina::Role;
@@ -1168,16 +1168,17 @@ impl Menu {
                 .column()
                 .min_width(tc.min_width)
                 .background(Color::TRANSPARENT)
-                .corner_radius(tc.corner_radius)
+                .corner_radius(Radius::Px(tc.corner_radius))
                 .overflow(Overflow::Hidden)
                 .with_material(material)
         } else {
             let mut s = Style::new()
                 .column()
+                .gap(Space::Px(0.0))
                 .min_width(tc.min_width)
                 .background(tc.background)
                 .border(tc.border_width, tc.border)
-                .corner_radius(tc.corner_radius)
+                .corner_radius(Radius::Px(tc.corner_radius))
                 .overflow(Overflow::Hidden)
                 .shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 3.0]);
             if let Some(gradient) = tc.background_gradient {
@@ -1193,8 +1194,8 @@ impl Menu {
 
         if tc.padding > 0.0 {
             menu_style = menu_style
-                .padding_top(tc.padding)
-                .padding_bottom(tc.padding);
+                .padding_top(Space::Px(tc.padding))
+                .padding_bottom(Space::Px(tc.padding));
         }
 
         let mut menu_view = View::new().style(menu_style).children(views);
@@ -1275,9 +1276,10 @@ fn build_menu_item(
     let mut item_style = Style::new()
         .height(tc.item_height)
         .row()
+        .gap(Space::Px(0.0))
         .align(AlignItems::Center)
-        .padding_left(tc.item_padding)
-        .padding_right(tc.item_padding)
+        .padding_left(Space::Px(tc.item_padding))
+        .padding_right(Space::Px(tc.item_padding))
         .background(item_bg)
         .text_color(item_text.unwrap_or(tc.text));
 
@@ -1290,19 +1292,29 @@ fn build_menu_item(
         item_style = item_style
             .margin_left(inset)
             .margin_right(inset)
-            .corner_radius(tc.item_radius);
+            .corner_radius(Radius::Px(tc.item_radius));
     } else {
         let r = tc.item_radius;
         if is_first && is_last {
-            item_style = item_style.corner_radii([menu_inner_radius; 4]);
+            item_style = item_style.corner_radii([Radius::Px(menu_inner_radius); 4]);
         } else if is_first {
             let top = menu_inner_radius.max(r);
-            item_style = item_style.corner_radii([top, top, r, r]);
+            item_style = item_style.corner_radii([
+                Radius::Px(top),
+                Radius::Px(top),
+                Radius::Px(r),
+                Radius::Px(r),
+            ]);
         } else if is_last {
             let bot = menu_inner_radius.max(r);
-            item_style = item_style.corner_radii([r, r, bot, bot]);
+            item_style = item_style.corner_radii([
+                Radius::Px(r),
+                Radius::Px(r),
+                Radius::Px(bot),
+                Radius::Px(bot),
+            ]);
         } else if r > 0.0 {
-            item_style = item_style.corner_radius(r);
+            item_style = item_style.corner_radius(Radius::Px(r));
         }
     }
 
@@ -1603,14 +1615,14 @@ fn build_separator(tc: &MenuThemeColors) -> View {
     );
 
     let mut container_style = Style::new()
-        .padding_top(tc.separator_padding)
-        .padding_bottom(tc.separator_padding)
+        .padding_top(Space::Px(tc.separator_padding))
+        .padding_bottom(Space::Px(tc.separator_padding))
         .pointer_events(false);
 
     if tc.separator_inset > 0.0 {
         container_style = container_style
-            .padding_left(tc.separator_inset)
-            .padding_right(tc.separator_inset);
+            .padding_left(Space::Px(tc.separator_inset))
+            .padding_right(Space::Px(tc.separator_inset));
     }
 
     View::new()
@@ -1624,12 +1636,12 @@ fn build_section_header(label: &str, tc: &MenuThemeColors) -> View {
     let mut style = Style::new()
         .height(tc.item_height)
         .align(AlignItems::Center)
-        .padding_left(tc.item_padding)
-        .padding_right(tc.item_padding)
+        .padding_left(Space::Px(tc.item_padding))
+        .padding_right(Space::Px(tc.item_padding))
         .pointer_events(false);
 
     if tc.section_padding_top > 0.0 {
-        style = style.padding_top(tc.section_padding_top);
+        style = style.padding_top(Space::Px(tc.section_padding_top));
     }
 
     if tc.highlight_inset > 0.0 {
@@ -2019,8 +2031,8 @@ impl MenuBar {
                 // Text title (original behavior)
                 let title_style = Style::new()
                     .height(tc.height)
-                    .padding_left(tc.title_padding)
-                    .padding_right(tc.title_padding)
+                    .padding_left(Space::Px(tc.title_padding))
+                    .padding_right(Space::Px(tc.title_padding))
                     .align(AlignItems::Center)
                     .center()
                     .cursor(CursorStyle::Pointer);
@@ -2199,9 +2211,7 @@ impl MenuBar {
             bar_style = bar_style.border(tc.border_width, tc.border_color);
         }
 
-        if tc.gap > 0.0 {
-            bar_style = bar_style.gap(tc.gap);
-        }
+        bar_style = bar_style.gap(Space::Px(tc.gap));
 
         let mut bar_view = View::new().style(bar_style).children(title_views);
 

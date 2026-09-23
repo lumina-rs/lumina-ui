@@ -17,8 +17,8 @@
 use lumina::{Signal, View};
 use lumina_ui::theme::{Space, Theme, ThemeContext};
 use lumina_ui::{
-    ButtonVariant, IconSource, WidgetIcons, button, empty_state, error_state, hstack, label,
-    skeleton_circle, skeleton_line, vstack,
+    ButtonVariant, IconSource, Radius, WidgetIcons, button, empty_state, error_state, hstack,
+    label, skeleton_circle, skeleton_line, vstack,
 };
 
 /// The state a content region can be in.
@@ -65,7 +65,7 @@ fn result_row(theme: &dyn Theme, title: &str, subtitle: &str) -> View {
     let colors = theme.colors();
     let dot = View::new().with_style(move |s| {
         s.size(40.0, 40.0)
-            .corner_radius(20.0)
+            .corner_radius(Radius::Px(20.0))
             .background(colors.primary.with_alpha(0.18))
     });
     hstack([
@@ -152,7 +152,7 @@ fn main() {
                         .min_height(0.0)
                         .width_percent(100.0)
                         .background(colors.surface)
-                        .corner_radius(theme.radii().lg),
+                        .corner_radius(Radius::Lg),
                 )
                 .child(content(&*theme, &state));
 

@@ -4,7 +4,7 @@
 //! sample it through their blur + displacement pipelines, so a patterned
 //! backdrop is what makes material knobs visible at a glance.
 
-use lumina::{Color, Gradient, ImageFit, Overflow, Role, Style, View};
+use lumina::{Color, Gradient, ImageFit, Overflow, Role, Space, Style, View};
 
 use super::state::{BackdropImage, BackdropPattern};
 
@@ -90,7 +90,7 @@ fn text_block_view(font_size: f32, w: f32, h: f32) -> View {
         .style(
             scene_rect_style(w, h)
                 .background(Color::WHITE)
-                .padding(16.0)
+                .padding(Space::Px(16.0))
                 .overflow(Overflow::Hidden),
         )
         .child(text)

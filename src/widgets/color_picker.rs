@@ -32,8 +32,8 @@
 use std::rc::Rc;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, Gradient, Overflow, PointerEvent, Position, Shape,
-    Signal, Style, View,
+    AlignItems, Color, CursorStyle, EventResult, Gradient, Overflow, PointerEvent, Position,
+    Radius, Shape, Signal, Space, Style, View,
 };
 
 use lumina::Role;
@@ -367,7 +367,13 @@ pub(crate) fn build_checkerboard(width: f32, height: f32, cell: f32) -> View {
         }
         row_views.push(
             View::new()
-                .style(Style::new().row().height(cell).pointer_events(false))
+                .style(
+                    Style::new()
+                        .row()
+                        .gap(Space::Px(0.0))
+                        .height(cell)
+                        .pointer_events(false),
+                )
                 .children(cells),
         );
     }
@@ -378,6 +384,7 @@ pub(crate) fn build_checkerboard(width: f32, height: f32, cell: f32) -> View {
                 .position(Position::Absolute)
                 .inset(0.0, 0.0, 0.0, 0.0)
                 .column()
+                .gap(Space::Px(0.0))
                 .pointer_events(false),
         )
         .children(row_views)
@@ -542,7 +549,7 @@ impl ColorPicker {
                     Style::new()
                         .size(swatch_size, swatch_size)
                         .position(Position::Relative)
-                        .corner_radius(tc.corner_radius)
+                        .corner_radius(Radius::Px(tc.corner_radius))
                         .clip_shape(Shape::RoundedRect)
                         .overflow(Overflow::Hidden)
                         .border(1.0, tc.border),
@@ -562,7 +569,7 @@ impl ColorPicker {
                 Style::new()
                     .size(swatch_size, swatch_size)
                     .background(current_color)
-                    .corner_radius(tc.corner_radius)
+                    .corner_radius(Radius::Px(tc.corner_radius))
                     .border(1.0, tc.border),
             )
         };
@@ -592,7 +599,12 @@ impl ColorPicker {
         }
 
         let bottom_row = View::new()
-            .style(Style::new().row().align(AlignItems::Center).gap(tc.spacing))
+            .style(
+                Style::new()
+                    .row()
+                    .align(AlignItems::Center)
+                    .gap(Space::Px(tc.spacing)),
+            )
             .children(bottom_children);
 
         children.push(bottom_row);
@@ -600,8 +612,8 @@ impl ColorPicker {
         let picker_style = Style::new()
             .column()
             .width_percent(100.0)
-            .gap(tc.spacing)
-            .padding(tc.spacing);
+            .gap(Space::Px(tc.spacing))
+            .padding(Space::Px(tc.spacing));
 
         View::new()
             .style(picker_style)
@@ -633,7 +645,7 @@ fn build_sv_area(
         fill.clone()
             .gradient(Color::WHITE, hue_color)
             .gradient_angle_degrees(0.0)
-            .corner_radius(radius)
+            .corner_radius(Radius::Px(radius))
             .pointer_events(false),
     );
 
@@ -642,7 +654,7 @@ fn build_sv_area(
         fill.clone()
             .gradient(Color::TRANSPARENT, Color::BLACK)
             .gradient_angle_degrees(90.0)
-            .corner_radius(radius)
+            .corner_radius(Radius::Px(radius))
             .pointer_events(false),
     );
 
@@ -685,7 +697,7 @@ fn build_sv_area(
         .width_percent(100.0)
         .height(SV_AREA_HEIGHT)
         .position(Position::Relative)
-        .corner_radius(radius)
+        .corner_radius(Radius::Px(radius))
         .overflow(Overflow::Hidden);
 
     View::new()
@@ -712,7 +724,7 @@ fn build_indicator(left_pct: f32, top_pct: f32, size: f32, filled: bool) -> View
         .left(-r)
         .top(-r)
         .size(size, size)
-        .corner_radius(r)
+        .corner_radius(Radius::Px(r))
         .border(INDICATOR_BORDER, Color::WHITE)
         .shadow(2.0, Color::srgba(0.0, 0.0, 0.0, 0.4), [0.0, 1.0])
         .pointer_events(false);
@@ -776,7 +788,7 @@ fn build_hue_bar(
 
     let gradient_bar = View::new().style(
         fill.clone()
-            .corner_radius(radius)
+            .corner_radius(Radius::Px(radius))
             .inline_gradient(hue_gradient)
             .pointer_events(false),
     );
@@ -869,7 +881,7 @@ fn build_alpha_bar(
     let pill = View::new()
         .style(
             fill.clone()
-                .corner_radius(radius)
+                .corner_radius(Radius::Px(radius))
                 .overflow(Overflow::Hidden)
                 .pointer_events(false),
         )

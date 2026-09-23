@@ -48,8 +48,8 @@
 //! ```
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, JustifyContent, Key, KeyEvent, Position, Signal,
-    Style, StyleOverride, View,
+    AlignItems, Color, CursorStyle, EventResult, JustifyContent, Key, KeyEvent, Position, Radius,
+    Signal, Space, Style, StyleOverride, View,
 };
 
 use lumina::Role;
@@ -538,12 +538,12 @@ impl Select {
             .row()
             .align(AlignItems::Center)
             .justify(JustifyContent::SpaceBetween)
-            .gap(tc.label_gap)
-            .padding_left(tc.padding_horizontal)
-            .padding_right(tc.padding_horizontal)
+            .gap(Space::Px(tc.label_gap))
+            .padding_left(Space::Px(tc.padding_horizontal))
+            .padding_right(Space::Px(tc.padding_horizontal))
             .background(bg)
             .border(tc.border_width, border_color)
-            .corner_radius(tc.corner_radius);
+            .corner_radius(Radius::Px(tc.corner_radius));
 
         if !disabled {
             trigger_style = trigger_style.cursor(CursorStyle::Pointer);
@@ -592,7 +592,7 @@ impl Select {
                         .left(-offset)
                         .right(-offset)
                         .bottom(-offset)
-                        .corner_radius(tc.corner_radius + offset)
+                        .corner_radius(Radius::Px(tc.corner_radius + offset))
                         .border(tc.focus_width, tc.focus_color)
                         .background(Color::TRANSPARENT)
                         .pointer_events(false)
@@ -706,7 +706,7 @@ impl Select {
             }
             let menu_view = m.build();
             return View::new()
-                .style(Style::new().column())
+                .style(Style::new().column().gap(Space::Px(0.0)))
                 .children(vec![trigger, menu_view]);
         }
 

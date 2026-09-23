@@ -28,7 +28,7 @@ use lumina::{AlignItems, ColorScheme};
 use lumina_ui::prelude::*;
 use lumina_ui::theme::Theme;
 use lumina_ui::{
-    DrawerEdge, EntryScope, NavPath, NavTransition, NavigationStack, PopAttempt, PresentExt,
+    DrawerEdge, EntryScope, NavPath, NavTransition, NavigationStack, PopAttempt, PresentExt, Radius,
 };
 
 /// The app's route type. Data rides in the variants.
@@ -303,8 +303,8 @@ fn filters_sheet(app: &App) -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(colors().surface)
-                .padding(spacing().lg)
-                .gap(spacing().md),
+                .padding(Space::Lg)
+                .gap(Space::Md),
         )
         .children(content)
 }
@@ -331,8 +331,8 @@ fn nav_drawer(app: &App) -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(colors().surface)
-                .padding(spacing().lg)
-                .gap(spacing().xs),
+                .padding(Space::Lg)
+                .gap(Space::Xs),
         )
         .child(label("Go to").title().build())
         .child(entry(Route::Library))
@@ -389,9 +389,6 @@ fn theme() -> Rc<dyn Theme> {
 fn colors() -> lumina_ui::theme::ThemeColors {
     theme().colors().clone()
 }
-fn spacing() -> lumina_ui::theme::SpacingScale {
-    *theme().spacing()
-}
 
 /// A label in the secondary text tier.
 fn secondary(text: impl Into<String>) -> LabelView {
@@ -406,11 +403,11 @@ fn scaffold(leading: Option<View>, title: &str, body: View) -> View {
             Style::new()
                 .row()
                 .align(AlignItems::Center)
-                .gap(spacing().sm)
+                .gap(Space::Sm)
                 .width_percent(100.0)
                 .height(56.0)
-                .padding_left(spacing().md)
-                .padding_right(spacing().md)
+                .padding_left(Space::Md)
+                .padding_right(Space::Md)
                 .background(colors().surface),
         )
         .child(leading)
@@ -433,8 +430,8 @@ fn scaffold(leading: Option<View>, title: &str, body: View) -> View {
                         .column()
                         .flex_grow(1.0)
                         .width_percent(100.0)
-                        .padding(spacing().lg)
-                        .gap(spacing().md),
+                        .padding(Space::Lg)
+                        .gap(Space::Md),
                 )
                 .child(body),
         )
@@ -473,12 +470,12 @@ fn list_row(title: &str, action: &str) -> View {
                 .row()
                 .align(AlignItems::Center)
                 .width_percent(100.0)
-                .gap(spacing().sm)
-                .padding_left(spacing().md)
-                .padding_right(spacing().md)
+                .gap(Space::Sm)
+                .padding_left(Space::Md)
+                .padding_right(Space::Md)
                 .height(48.0)
                 .background(colors().surface)
-                .corner_radius(theme().radii().md),
+                .corner_radius(Radius::Px(theme().radii().md)),
         )
         .children(children)
 }
@@ -490,9 +487,9 @@ fn card(content: View) -> View {
             Style::new()
                 .column()
                 .width_percent(100.0)
-                .padding(spacing().md)
+                .padding(Space::Md)
                 .background(colors().surface)
-                .corner_radius(theme().radii().lg),
+                .corner_radius(Radius::Px(theme().radii().lg)),
         )
         .child(content)
 }

@@ -63,7 +63,7 @@ use std::rc::Rc;
 
 use lumina::api::events::{KeyEvent, PointerEvent};
 use lumina::api::shortcuts::Key;
-use lumina::{Color, EventResult, Position, Signal, Style, View};
+use lumina::{Color, EventResult, Position, Radius, Signal, Style, View};
 
 use crate::theme::{Theme, ThemeContext};
 
@@ -589,7 +589,7 @@ fn build_handle(
         .top(-HANDLE_OFFSET - radius)
         .width(HANDLE_SIZE)
         .height(HANDLE_SIZE)
-        .corner_radius(radius)
+        .corner_radius(Radius::Px(radius))
         .translation(-radius, 0.0)
         .background(colors.accent)
         .border(1.0, colors.border);

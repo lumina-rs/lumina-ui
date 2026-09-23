@@ -34,7 +34,7 @@ use std::f32::consts::PI;
 
 use lumina::{
     AdaptiveVibrancyConfig, BackdropConfig, BlurAlgorithm, Color, DisplacementShape, LightingMode,
-    Signal, Style, SurfaceEffect, VibrancyBlendMode, View, backend::materials::Material,
+    Radius, Signal, Style, SurfaceEffect, VibrancyBlendMode, View, backend::materials::Material,
 };
 use lumina::{ColorScheme, GlassVariant};
 
@@ -55,7 +55,6 @@ use super::state::{Element, ElementId, LensShape, LensSpec, Transform, WorkshopS
 pub fn inspector(state: &WorkshopState) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
-    let spacing = theme.spacing();
 
     let selected = state.selected.get();
     let elements = state.elements.get();
@@ -98,7 +97,7 @@ pub fn inspector(state: &WorkshopState) -> View {
                 .fill()
                 .column()
                 .background(colors.surface)
-                .padding(spacing.lg),
+                .padding(Space::Lg),
         )
         .child(scrollable)
 }
@@ -221,11 +220,11 @@ pub(super) fn minified_pill(state: &WorkshopState) -> View {
                 .top(spacing.md)
                 .row()
                 .center()
-                .gap(spacing.sm)
+                .gap(Space::Sm)
                 .background(colors.surface)
                 .border(1.0, colors.border)
-                .corner_radius(theme.radii().md)
-                .padding(spacing.sm),
+                .corner_radius(Radius::Md)
+                .padding(Space::Sm),
         )
         .child(
             label(name)

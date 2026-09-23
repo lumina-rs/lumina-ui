@@ -17,7 +17,9 @@
 //! let view = rich_label(text).build();
 //! ```
 
-use lumina::{AlignItems, Color, FontWeight, RichText, SpanStyle, Style, TextOverflow, View};
+use lumina::{
+    AlignItems, Color, FontWeight, RichText, Space, SpanStyle, Style, TextOverflow, View,
+};
 
 use crate::theme::{TextMetrics, TextTier, Theme, ThemeContext};
 
@@ -245,7 +247,10 @@ impl RichLabel {
             return children.into_iter().next().unwrap_or_default();
         }
 
-        let container_style = Style::new().row().align(AlignItems::Center);
+        let container_style = Style::new()
+            .row()
+            .gap(Space::Px(0.0))
+            .align(AlignItems::Center);
 
         if !self.selectable {
             View::new()

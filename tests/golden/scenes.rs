@@ -22,6 +22,7 @@ use lumina_ui::widgets::{
 use lumina::Rect;
 #[cfg(feature = "inspector")]
 use lumina::tools::{A11yInspectorData, InspectorData, TextInspectorData, WidgetSnapshot};
+use lumina_ui::Radius;
 #[cfg(feature = "inspector")]
 use lumina_ui::tools::InspectorPanel;
 
@@ -293,8 +294,8 @@ pub fn layout_responsive_grid() -> View {
             .font_size(14.0)
             .with_style(move |s| {
                 s.background(color)
-                    .corner_radius(8.0)
-                    .padding(10.0)
+                    .corner_radius(Radius::Px(8.0))
+                    .padding(Space::Px(10.0))
                     .height(64.0)
                     .text_color(Color::WHITE)
             })
@@ -320,7 +321,7 @@ pub fn layout_responsive_grid() -> View {
 pub fn layout_page_container() -> View {
     let block = View::new().with_style(|s| {
         s.background(Color::srgb(0.27, 0.55, 0.88))
-            .corner_radius(8.0)
+            .corner_radius(Radius::Px(8.0))
             .height(180.0)
     });
     lumina_ui::layout::page(block)
@@ -335,7 +336,7 @@ fn form_input() -> View {
     View::new().with_style(|s| {
         s.height(30.0)
             .border(1.0, Color::srgb(0.45, 0.45, 0.5))
-            .corner_radius(6.0)
+            .corner_radius(Radius::Px(6.0))
     })
 }
 
@@ -373,7 +374,7 @@ fn sidebar_nav() -> View {
         View::new().with_style(|s| {
             s.height(26.0)
                 .border(1.0, Color::srgb(0.45, 0.45, 0.5))
-                .corner_radius(6.0)
+                .corner_radius(Radius::Px(6.0))
         })
     });
     vstack(rows)
@@ -394,12 +395,12 @@ fn sidebar_main() -> View {
             s.width_percent(100.0)
                 .height(120.0)
                 .background(Color::srgb(0.27, 0.55, 0.88))
-                .corner_radius(8.0)
+                .corner_radius(Radius::Px(8.0))
         }))
         .with_style(|s| {
             s.width_percent(100.0)
                 .height_percent(100.0)
-                .padding(16.0)
+                .padding(Space::Px(16.0))
                 .background(Color::srgb(0.10, 0.10, 0.12))
         })
 }
@@ -646,7 +647,7 @@ pub fn virtual_list_variable_extents() -> View {
     virtual_list(&state, items, |_, item| {
         label(&item.data)
             .build()
-            .with_style(|s| s.padding_vh(2.0, 8.0))
+            .with_style(|s| s.padding_vh(Space::Px(2.0), Space::Px(8.0)))
     })
     .extent(RowExtent::per_item(|item| {
         if item.id.is_multiple_of(3) {
@@ -1219,7 +1220,7 @@ pub fn split_basic() -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(Color::hex(0xBFDBFE)) // Blue-200
-                .padding(20.0),
+                .padding(Space::Px(20.0)),
         );
     let right = View::new()
         .text("Right Pane")
@@ -1230,7 +1231,7 @@ pub fn split_basic() -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(Color::hex(0xFDE68A)) // Amber-200
-                .padding(20.0),
+                .padding(Space::Px(20.0)),
         );
 
     split_view(left, right).initial_ratio(0.4).build()
@@ -1247,7 +1248,7 @@ pub fn split_vertical() -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(Color::hex(0xA7F3D0)) // Emerald-200
-                .padding(20.0),
+                .padding(Space::Px(20.0)),
         );
     let bottom = View::new()
         .text("Bottom Pane")
@@ -1258,7 +1259,7 @@ pub fn split_vertical() -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(Color::hex(0xFBCFE8)) // Pink-200
-                .padding(20.0),
+                .padding(Space::Px(20.0)),
         );
 
     split_view(top, bottom)
@@ -1278,7 +1279,7 @@ pub fn split_dark() -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(Color::hex(0x1E293B)) // Slate-800
-                .padding(20.0),
+                .padding(Space::Px(20.0)),
         );
     let right = View::new()
         .text("Content")
@@ -1289,7 +1290,7 @@ pub fn split_dark() -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(Color::hex(0x0F172A)) // Slate-900
-                .padding(20.0),
+                .padding(Space::Px(20.0)),
         );
 
     split_view(left, right).dark().initial_ratio(0.3).build()
@@ -1389,7 +1390,7 @@ pub fn table_dark() -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(Color::hex(0x121214)) // Obsidian background
-                .padding(20.0),
+                .padding(Space::Px(20.0)),
         )
         .child(tbl)
 }
@@ -1456,7 +1457,7 @@ pub fn dialog_dark() -> View {
                 .height_percent(100.0)
                 .background(Color::hex(0x121214))
                 .center()
-                .padding(32.0),
+                .padding(Space::Px(32.0)),
         )
         .child(view)
 }
@@ -1702,7 +1703,11 @@ fn section_header(title: &str, color: Color) -> View {
         .text(title)
         .font_size(13.0)
         .text_color(color.with_alpha(0.5))
-        .with_style(|s| s.padding_left(8.0).padding_top(10.0).padding_bottom(4.0))
+        .with_style(|s| {
+            s.padding_left(Space::Px(8.0))
+                .padding_top(Space::Px(10.0))
+                .padding_bottom(Space::Px(4.0))
+        })
 }
 
 /// Helper: wraps icon cells into rows of a given width.
@@ -2133,7 +2138,7 @@ pub fn drag_sources() -> View {
                     .width(120.0)
                     .height(60.0)
                     .background(color)
-                    .corner_radius(8.0)
+                    .corner_radius(Radius::Px(8.0))
                     .shadow(4.0, Color::BLACK.with_alpha(0.2), [0.0, 2.0]),
             );
         draggable(card, DragData::new(name.to_string())).build()
@@ -2161,7 +2166,7 @@ pub fn drop_zones() -> View {
                         .width(120.0)
                         .height(60.0)
                         .background(Color::hex(0xF1F5F9))
-                        .corner_radius(8.0)
+                        .corner_radius(Radius::Px(8.0))
                         .border(1.0, Color::hex(0xE2E8F0)),
                 );
             drop_zone(slot).accepts::<String>().build()
@@ -2193,7 +2198,7 @@ pub fn drag_and_drop_full() -> View {
                     .width(100.0)
                     .height(50.0)
                     .background(color)
-                    .corner_radius(6.0),
+                    .corner_radius(Radius::Px(6.0)),
             );
         draggable(card, DragData::new(name.to_string())).build()
     })
@@ -2211,7 +2216,7 @@ pub fn drag_and_drop_full() -> View {
                         .width(100.0)
                         .height(50.0)
                         .background(Color::hex(0xF2F2F7))
-                        .corner_radius(6.0)
+                        .corner_radius(Radius::Px(6.0))
                         .border(1.0, Color::hex(0xD1D5DB)),
                 );
             drop_zone(slot).accepts::<String>().build()
@@ -2243,7 +2248,7 @@ pub fn drag_dark() -> View {
                 .width(120.0)
                 .height(60.0)
                 .background(Color::hex(0x6366F1))
-                .corner_radius(8.0)
+                .corner_radius(Radius::Px(8.0))
                 .shadow(4.0, Color::BLACK.with_alpha(0.4), [0.0, 2.0]),
         );
     let source = draggable(card, DragData::new("item")).dark().build();
@@ -2258,7 +2263,7 @@ pub fn drag_dark() -> View {
                 .width(120.0)
                 .height(60.0)
                 .background(Color::hex(0x1E293B))
-                .corner_radius(8.0)
+                .corner_radius(Radius::Px(8.0))
                 .border(1.0, Color::hex(0x334155)),
         );
     let target = drop_zone(slot).accepts::<&str>().dark().build();
@@ -2333,11 +2338,11 @@ fn build_tooltip_content(theme: &dyn lumina_ui::theme::Theme, text: &str) -> Vie
     let border_color = tt.border_color.unwrap_or(colors.border);
 
     let padded = Style::new()
-        .corner_radius(tt.corner_radius)
-        .padding_left(tt.padding_horizontal)
-        .padding_right(tt.padding_horizontal)
-        .padding_top(tt.padding_vertical)
-        .padding_bottom(tt.padding_vertical);
+        .corner_radius(Radius::Px(tt.corner_radius))
+        .padding_left(Space::Px(tt.padding_horizontal))
+        .padding_right(Space::Px(tt.padding_horizontal))
+        .padding_top(Space::Px(tt.padding_vertical))
+        .padding_bottom(Space::Px(tt.padding_vertical));
 
     // Mirrors the overlay resolver: a theme material replaces the
     // background and takes the theme's border and shadow layered onto it.
@@ -2394,7 +2399,7 @@ pub fn tooltip_glass() -> View {
                 .height_percent(100.0)
                 .background(Color::hex(0x1E3A8A))
                 .center()
-                .padding(24.0),
+                .padding(Space::Px(24.0)),
         )
         .child(backdrop)
         .child(content)
@@ -2422,10 +2427,10 @@ fn build_tooltip_callout(
 
     let padded = Style::new()
         .callout(config)
-        .padding_left(tt.padding_horizontal)
-        .padding_right(tt.padding_horizontal)
-        .padding_top(tt.padding_vertical)
-        .padding_bottom(tt.padding_vertical);
+        .padding_left(Space::Px(tt.padding_horizontal))
+        .padding_right(Space::Px(tt.padding_horizontal))
+        .padding_top(Space::Px(tt.padding_vertical))
+        .padding_bottom(Space::Px(tt.padding_vertical));
 
     // Mirrors the overlay resolver, as `build_tooltip_content` does.
     let style = if let Some(mut material) = tt.material.clone() {
@@ -2480,7 +2485,7 @@ pub fn tooltip_dark() -> View {
                 .height_percent(100.0)
                 .background(Color::hex(0x121214))
                 .center()
-                .padding(32.0),
+                .padding(Space::Px(32.0)),
         )
         .child(content)
 }
@@ -2494,7 +2499,7 @@ fn tooltip_on_gray(tooltip: View) -> View {
                 .height_percent(100.0)
                 .background(Color::hex(0xD0D0D4))
                 .center()
-                .padding(24.0),
+                .padding(Space::Px(24.0)),
         )
         .child(tooltip)
 }
@@ -2551,7 +2556,7 @@ pub fn popover_panel_themed() -> View {
             Style::new()
                 .width(140.0)
                 .height(64.0)
-                .corner_radius(4.0)
+                .corner_radius(Radius::Px(4.0))
                 .background(colors.primary.with_alpha(0.25)),
         ),
     ])
@@ -2932,7 +2937,7 @@ pub fn hc_dialog() -> View {
                 .height_percent(100.0)
                 .background(Color::WHITE)
                 .center()
-                .padding(32.0),
+                .padding(Space::Px(32.0)),
         )
         .child(
             confirm_dialog("Delete File?", "This action cannot be undone.")
@@ -3532,7 +3537,7 @@ pub fn vista_glass() -> View {
                 .left(x)
                 .top(y)
                 .size(34.0, 34.0)
-                .corner_radius(5.0)
+                .corner_radius(Radius::Px(5.0))
                 .background(color),
         )
     };
@@ -3560,9 +3565,14 @@ pub fn vista_glass() -> View {
             Style::new()
                 .column()
                 .width(300.0)
-                .corner_radii([6.0, 6.0, 3.0, 3.0])
-                .padding(10.0)
-                .gap(10.0)
+                .corner_radii([
+                    Radius::Px(6.0),
+                    Radius::Px(6.0),
+                    Radius::Px(3.0),
+                    Radius::Px(3.0),
+                ])
+                .padding(Space::Px(10.0))
+                .gap(Space::Px(10.0))
                 .with_material(vista.glass_material()),
         )
         .children(vec![
@@ -3571,9 +3581,9 @@ pub fn vista_glass() -> View {
                 .style(
                     Style::new()
                         .column()
-                        .padding(12.0)
-                        .gap(8.0)
-                        .corner_radius(3.0)
+                        .padding(Space::Px(12.0))
+                        .gap(Space::Px(8.0))
+                        .corner_radius(Radius::Px(3.0))
                         .background(vista_palette::BACKGROUND),
                 )
                 .child(
@@ -3632,9 +3642,9 @@ fn list_row(name: &str, selected: bool, theme: &dyn lumina_ui::theme::Theme) -> 
     let mut style = Style::new()
         .width(240.0)
         .height(24.0)
-        .padding_left(8.0)
+        .padding_left(Space::Px(8.0))
         .align(lumina::AlignItems::Center)
-        .corner_radius(list.item_radius);
+        .corner_radius(Radius::Px(list.item_radius));
     if selected {
         let gloss = list
             .selected_gloss
@@ -3903,7 +3913,7 @@ fn breeze_row(name: &str, selected: bool, theme: &lumina_ui::theme::BreezeTheme)
             Style::new()
                 .width(240.0)
                 .height(24.0)
-                .padding_left(8.0)
+                .padding_left(Space::Px(8.0))
                 .align(lumina::AlignItems::Center)
                 .background(background),
         )

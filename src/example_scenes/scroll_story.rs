@@ -5,7 +5,7 @@
 //! page scrolls.
 
 use lumina::{
-    ColorScheme, Gradient, Position, ScrollSource, ScrollTimeline, Style, StyleOverride,
+    ColorScheme, Gradient, Position, Radius, ScrollSource, ScrollTimeline, Style, StyleOverride,
     TimelineAxis, View, ViewRange,
 };
 
@@ -53,7 +53,6 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
     let spacing = theme.spacing();
-    let radii = theme.radii();
 
     // The hero recedes over the first quarter of the page: shrinks and fades.
     let hero = View::new()
@@ -63,7 +62,7 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
                 .width_percent(100.0)
                 .height(HERO_HEIGHT)
                 .flex_shrink(0.0)
-                .corner_radius(radii.lg)
+                .corner_radius(Radius::Lg)
                 .inline_gradient(
                     Gradient::linear(160.0)
                         .stop(colors.primary, 0.0)
@@ -101,11 +100,11 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
             .style(
                 Style::new()
                     .column()
-                    .gap(spacing.sm)
-                    .padding(spacing.lg)
+                    .gap(Space::Sm)
+                    .padding(Space::Lg)
                     .flex_shrink(0.0)
                     .background(colors.surface)
-                    .corner_radius(radii.lg),
+                    .corner_radius(Radius::Lg),
             )
             .children([
                 label(heading).heading().color(colors.text).build(),
@@ -133,9 +132,9 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
                         .width(CARD_WIDTH)
                         .height(CARD_HEIGHT)
                         .flex_shrink(0.0)
-                        .padding(spacing.md)
+                        .padding(Space::Md)
                         .background(colors.surface_elevated)
-                        .corner_radius(radii.md),
+                        .corner_radius(Radius::Md),
                 )
                 .child(
                     label(format!("Card {}", i + 1))
@@ -167,8 +166,8 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
         .style(
             Style::new()
                 .row()
-                .gap(spacing.md)
-                .padding(spacing.lg)
+                .gap(Space::Md)
+                .padding(Space::Lg)
                 .flex_shrink(0.0),
         )
         .children(card_views);
@@ -178,7 +177,7 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
                 .width(CAROUSEL_WIDTH)
                 .height(CARD_HEIGHT + 2.0 * spacing.lg)
                 .flex_shrink(0.0)
-                .corner_radius(radii.lg)
+                .corner_radius(Radius::Lg)
                 .background(colors.surface),
         )
         .child(
@@ -219,7 +218,7 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
                     Style::new()
                         .width(10.0)
                         .height(10.0)
-                        .corner_radius(5.0)
+                        .corner_radius(Radius::Px(5.0))
                         .background(colors.border),
                 )
                 .scroll_timeline(

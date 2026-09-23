@@ -17,6 +17,7 @@
 //! ```ignore
 //! use lumina_ui::widgets::{skeleton, skeleton_block, skeleton_circle, skeleton_line};
 //! use lumina_ui::layout::{hstack, vstack};
+//! use lumina_ui::theme::Space;
 //!
 //! // A list-row placeholder: avatar beside two lines.
 //! hstack([
@@ -24,8 +25,8 @@
 //!     vstack([
 //!         skeleton_line().build(),
 //!         skeleton_line().width_percent(60.0).build(),
-//!     ]).gap(8.0).build(),
-//! ]).gap(12.0).build();
+//!     ]).gap(Space::Md).build(),
+//! ]).gap(Space::Lg).build();
 //!
 //! // A paragraph of three lines, ragged last line.
 //! skeleton().lines(3).build();
@@ -38,7 +39,7 @@
 //! still capture (a golden image) the pulse renders at its mid-opacity resting
 //! point, so skeletons are deterministic under test.
 
-use lumina::{ContinuousAnimation, Style, View};
+use lumina::{ContinuousAnimation, Radius, Style, View};
 
 use crate::theme::{Space, Theme, ThemeContext};
 
@@ -130,7 +131,7 @@ impl SkeletonLine {
 
         let mut style = Style::new()
             .height(self.height)
-            .corner_radius(radius)
+            .corner_radius(Radius::Px(radius))
             .background(fill)
             .pointer_events(false);
         style = match self.width {
@@ -162,7 +163,7 @@ pub fn skeleton_block(width: f32, height: f32) -> View {
         View::new().style(
             Style::new()
                 .size(width, height)
-                .corner_radius(radius)
+                .corner_radius(Radius::Px(radius))
                 .background(fill)
                 .pointer_events(false),
         ),
@@ -177,7 +178,7 @@ pub fn skeleton_circle(diameter: f32) -> View {
         View::new().style(
             Style::new()
                 .size(diameter, diameter)
-                .corner_radius(diameter / 2.0)
+                .corner_radius(Radius::Px(diameter / 2.0))
                 .background(fill)
                 .pointer_events(false),
         ),

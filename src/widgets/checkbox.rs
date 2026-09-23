@@ -21,7 +21,7 @@
 //!     });
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Position, Style, StyleOverride, View};
+use lumina::{AlignItems, Color, CursorStyle, Position, Radius, Space, Style, StyleOverride, View};
 
 use lumina::Role;
 
@@ -216,7 +216,7 @@ impl Checkbox {
         let size = tc.size * density;
         let mut box_style = Style::new()
             .size(size, size)
-            .corner_radius(box_radius)
+            .corner_radius(Radius::Px(box_radius))
             .border(box_border_width, box_border_color);
         box_style = match &box_gloss {
             Some(gloss) => gloss.apply(box_style),
@@ -319,7 +319,7 @@ impl Checkbox {
         let mut row_style = Style::new()
             .row()
             .align(AlignItems::Center)
-            .gap(tc.label_gap * density)
+            .gap(Space::Px(tc.label_gap * density))
             .min_width(tc.min_target)
             .min_height(tc.min_target);
 
@@ -345,7 +345,7 @@ impl Checkbox {
                         .top(-offset)
                         .left(-offset)
                         .size(size + offset * 2.0, size + offset * 2.0)
-                        .corner_radius(box_radius + offset)
+                        .corner_radius(Radius::Px(box_radius + offset))
                         .border(tc.focus_width, tc.focus_color)
                         .background(Color::TRANSPARENT)
                 }

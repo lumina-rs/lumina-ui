@@ -2,7 +2,7 @@
 //! grid, the section drawer, and the specimen card every widget sits in.
 
 use lumina::{
-    AlignItems, Color, JustifyContent, Key, Modifier, Role, Shortcut, Style, StyleOverride,
+    AlignItems, Color, JustifyContent, Key, Modifier, Radius, Role, Shortcut, Style, StyleOverride,
     Transition, View,
 };
 
@@ -128,6 +128,7 @@ fn screen(
         .style(
             Style::new()
                 .column()
+                .gap(Space::Px(0.0))
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(colors().background),
@@ -158,10 +159,10 @@ fn nav_bar(state: &WidgetsDemoState, leading: View, title: &str) -> View {
         s.width_percent(100.0)
             .background(colors.surface)
             .padding_edges(
-                sp.md + safe.top,
-                sp.lg + safe.right,
-                sp.md,
-                sp.md + safe.left,
+                Space::Px(sp.md + safe.top),
+                Space::Px(sp.lg + safe.right),
+                Space::Md,
+                Space::Px(sp.md + safe.left),
             )
     });
 
@@ -255,7 +256,6 @@ fn theme_hint(state: &WidgetsDemoState) -> View {
 /// One section as a card: icon tile, title, blurb, and what is inside.
 fn index_card(state: &WidgetsDemoState, index: usize) -> View {
     let colors = colors();
-    let sp = spacing();
     let Some(meta) = SECTIONS.get(index) else {
         return View::new();
     };
@@ -267,7 +267,7 @@ fn index_card(state: &WidgetsDemoState, index: usize) -> View {
                 .align(AlignItems::Center)
                 .justify(JustifyContent::Center)
                 .background(colors.primary.with_alpha(0.12))
-                .corner_radius(radii().md),
+                .corner_radius(Radius::Md),
         )
         .child(
             icon(section_icon(index))
@@ -299,9 +299,9 @@ fn index_card(state: &WidgetsDemoState, index: usize) -> View {
                 .column()
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .padding(sp.lg)
+                .padding(Space::Lg)
                 .background(colors.surface)
-                .corner_radius(radii().lg)
+                .corner_radius(Radius::Lg)
                 .border(1.0, colors.border),
         )
         .child(content)
@@ -380,10 +380,10 @@ pub(super) fn sections_drawer(state: &WidgetsDemoState) -> View {
                 .height_percent(100.0)
                 .background(colors.surface)
                 .padding_edges(
-                    sp.xxl + safe.top,
-                    sp.md,
-                    sp.lg + safe.bottom,
-                    sp.md + safe.left,
+                    Space::Px(sp.xxl + safe.top),
+                    Space::Md,
+                    Space::Px(sp.lg + safe.bottom),
+                    Space::Px(sp.md + safe.left),
                 )
         })
 }
@@ -392,7 +392,6 @@ pub(super) fn sections_drawer(state: &WidgetsDemoState) -> View {
 /// is reset to the gallery and the section pushed on top of it.
 fn drawer_row(state: &WidgetsDemoState, index: usize, current: bool) -> View {
     let colors = colors();
-    let sp = spacing();
     let Some(meta) = SECTIONS.get(index) else {
         return View::new();
     };
@@ -419,9 +418,9 @@ fn drawer_row(state: &WidgetsDemoState, index: usize, current: bool) -> View {
     .build()
     .with_style(move |s| {
         s.width_percent(100.0)
-            .padding_vh(sp.md, sp.md)
+            .padding_vh(Space::Md, Space::Md)
             .background(background)
-            .corner_radius(radii().md)
+            .corner_radius(Radius::Md)
     })
     .hover_style(StyleOverride::new().background(colors.hover_overlay))
     .role(Role::Button)
@@ -500,15 +499,14 @@ pub(super) fn actions(controls: impl IntoIterator<Item = View>) -> View {
 /// a second backdrop region.
 pub(super) fn tile(content: View) -> View {
     let colors = colors();
-    let sp = spacing();
     View::new()
         .style(
             Style::new()
                 .column()
                 .width_percent(100.0)
-                .padding(sp.lg)
+                .padding(Space::Lg)
                 .background(colors.background)
-                .corner_radius(radii().md)
+                .corner_radius(Radius::Md)
                 .border(1.0, colors.border),
         )
         .child(content)

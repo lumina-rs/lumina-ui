@@ -26,8 +26,8 @@ use web_time::Instant;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeAction, ImeContentType, ImeEvent,
-    JustifyContent, Key, KeyEvent, Modifiers, PointerEvent, Signal, Style, StyleOverride,
-    TextOverflow, View,
+    JustifyContent, Key, KeyEvent, Modifiers, PointerEvent, Radius, Signal, Space, Style,
+    StyleOverride, TextOverflow, View,
 };
 
 use lumina::Role;
@@ -634,8 +634,14 @@ impl TextInput {
         let mut container_style = Style::new()
             .width_percent(100.0)
             .height(td.height * density)
-            .padding_edges(0.0, td.padding_h * density, 0.0, td.padding_h * density)
+            .padding_edges(
+                Space::Px(0.0),
+                Space::Px(td.padding_h * density),
+                Space::Px(0.0),
+                Space::Px(td.padding_h * density),
+            )
             .row()
+            .gap(Space::Px(0.0))
             .align(AlignItems::Center)
             .justify(JustifyContent::Start)
             .cursor(if disabled {
@@ -650,7 +656,7 @@ impl TextInput {
             TextFieldVariant::Outlined => {
                 container_style = container_style
                     .border(td.border_width, border_col)
-                    .corner_radius(corner_radius);
+                    .corner_radius(Radius::Px(corner_radius));
                 container_style = match &field_gloss {
                     Some(gloss) => gloss.apply(container_style),
                     None => container_style.background(bg),
@@ -660,10 +666,10 @@ impl TextInput {
                 container_style = container_style
                     .background(Color::TRANSPARENT)
                     .border_bottom(td.border_width, border_col)
-                    .corner_radius(0.0);
+                    .corner_radius(Radius::Px(0.0));
             }
             TextFieldVariant::Filled => {
-                container_style = container_style.corner_radius(corner_radius);
+                container_style = container_style.corner_radius(Radius::Px(corner_radius));
                 container_style = match &field_gloss {
                     Some(gloss) => gloss.apply(container_style),
                     None => container_style.background(bg),
@@ -787,6 +793,7 @@ impl TextInput {
             .style(
                 Style::new()
                     .row()
+                    .gap(Space::Px(0.0))
                     .flex_grow(1.0)
                     .overflow(lumina::Overflow::Hidden)
                     .align(AlignItems::Center),
@@ -1059,7 +1066,12 @@ impl TextInput {
                 .style(Style::new().pointer_events(false));
 
             View::new()
-                .style(Style::new().column().gap(4.0).width_percent(100.0))
+                .style(
+                    Style::new()
+                        .column()
+                        .gap(Space::Px(4.0))
+                        .width_percent(100.0),
+                )
                 .children(vec![input_view, message_view])
         } else {
             input_view

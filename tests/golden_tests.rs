@@ -3458,12 +3458,15 @@ fn glass_workshop_backdrop_image() {
 const TYPOGRAPHY_WIDTH: u32 = 760;
 const TYPOGRAPHY_HEIGHT: u32 = 320;
 
-fn typography_golden(name: &str, view: lumina::View) {
+/// Renders the scene `build` returns. It builds after the harness installs
+/// its ambient theme, so a scene that sets its own theme is the one whose
+/// tokens the tree resolves against.
+fn typography_golden(name: &str, build: impl FnOnce() -> lumina::View) {
     let mut harness =
         pollster::block_on(WidgetTestHarness::new(TYPOGRAPHY_WIDTH, TYPOGRAPHY_HEIGHT))
             .expect("Failed to create test harness");
     let result = harness
-        .render_and_compare(name, view)
+        .render_and_compare(name, build())
         .expect("Failed to render and compare");
     assert!(
         result.matches,
@@ -3477,60 +3480,54 @@ fn typography_golden(name: &str, view: lumina::View) {
 
 #[test]
 fn typography_ramp() {
-    typography_golden("typography_ramp", scenes::typography_ramp());
+    typography_golden("typography_ramp", scenes::typography_ramp);
 }
 
 #[test]
 fn typography_ramp_compact() {
-    typography_golden("typography_ramp_compact", scenes::typography_compact());
+    typography_golden("typography_ramp_compact", scenes::typography_compact);
 }
 
 #[test]
 fn typography_aqua() {
-    typography_golden(
-        "typography_aqua",
-        scenes::typography_in(lumina_ui::theme::AquaTheme::new()),
-    );
+    typography_golden("typography_aqua", || {
+        scenes::typography_in(lumina_ui::theme::AquaTheme::new())
+    });
 }
 
 #[test]
 fn typography_vista() {
-    typography_golden(
-        "typography_vista",
-        scenes::typography_in(lumina_ui::theme::VistaTheme::new()),
-    );
+    typography_golden("typography_vista", || {
+        scenes::typography_in(lumina_ui::theme::VistaTheme::new())
+    });
 }
 
 #[test]
 fn typography_ember() {
-    typography_golden(
-        "typography_ember",
-        scenes::typography_in(lumina_ui::theme::EmberTheme::new()),
-    );
+    typography_golden("typography_ember", || {
+        scenes::typography_in(lumina_ui::theme::EmberTheme::new())
+    });
 }
 
 #[test]
 fn typography_solstice() {
-    typography_golden(
-        "typography_solstice",
-        scenes::typography_in(lumina_ui::theme::SolsticeTheme::new()),
-    );
+    typography_golden("typography_solstice", || {
+        scenes::typography_in(lumina_ui::theme::SolsticeTheme::new())
+    });
 }
 
 #[test]
 fn typography_breeze() {
-    typography_golden(
-        "typography_breeze",
-        scenes::typography_in(lumina_ui::theme::BreezeTheme::new()),
-    );
+    typography_golden("typography_breeze", || {
+        scenes::typography_in(lumina_ui::theme::BreezeTheme::new())
+    });
 }
 
 #[test]
 fn typography_breeze_dark() {
-    typography_golden(
-        "typography_breeze_dark",
-        scenes::typography_in(lumina_ui::theme::BreezeTheme::dark()),
-    );
+    typography_golden("typography_breeze_dark", || {
+        scenes::typography_in(lumina_ui::theme::BreezeTheme::dark())
+    });
 }
 
 // =============================================================================

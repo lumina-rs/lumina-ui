@@ -44,7 +44,9 @@
 //! ```
 
 use lumina::api::drag::accepts as accepts_type;
-use lumina::{Color, DragData, EventResult, Signal, Style, StyleOverride, Transition, View};
+use lumina::{
+    Color, DragData, EventResult, Radius, Signal, Style, StyleOverride, Transition, View,
+};
 
 use crate::theme::{Theme, ThemeContext};
 
@@ -478,7 +480,7 @@ impl DragPreview {
                             .left(left)
                             .top(top)
                             .z_index(1000.0)
-                            .corner_radius(tc.corner_radius)
+                            .corner_radius(Radius::Px(tc.corner_radius))
                             .opacity(tc.preview_opacity)
                             .pointer_events_none(),
                     )

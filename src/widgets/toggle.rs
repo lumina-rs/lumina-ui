@@ -33,7 +33,9 @@
 //! );
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Position, Signal, Style, StyleOverride, View};
+use lumina::{
+    AlignItems, Color, CursorStyle, Position, Radius, Signal, Space, Style, StyleOverride, View,
+};
 
 use lumina::Role;
 use std::rc::Rc;
@@ -257,7 +259,7 @@ impl Toggle {
             .size(kw, kh)
             .left(inset)
             .top(knob_top)
-            .corner_radius(knob_cr)
+            .corner_radius(Radius::Px(knob_cr))
             .background(knob_bg)
             .pointer_events(false);
 
@@ -281,7 +283,7 @@ impl Toggle {
         let track_cr = tc.track_radius.unwrap_or(th / 2.0);
         let mut track_style = Style::new()
             .size(tw, th)
-            .corner_radius(track_cr)
+            .corner_radius(Radius::Px(track_cr))
             .background(track_bg);
 
         if tc.track_border_width > 0.0 {
@@ -361,7 +363,7 @@ impl Toggle {
         let mut row_style = Style::new()
             .row()
             .align(AlignItems::Center)
-            .gap(tc.label_gap * density)
+            .gap(Space::Px(tc.label_gap * density))
             .min_width(tc.min_target)
             .min_height(tc.min_target);
 
@@ -393,7 +395,7 @@ impl Toggle {
                         .top(-offset)
                         .left(-offset)
                         .size(tw + offset * 2.0, th + offset * 2.0)
-                        .corner_radius(track_cr + offset)
+                        .corner_radius(Radius::Px(track_cr + offset))
                         .border(tc.focus_width, tc.focus_color)
                         .background(Color::TRANSPARENT)
                 }

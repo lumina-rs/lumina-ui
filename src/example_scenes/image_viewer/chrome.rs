@@ -33,7 +33,9 @@ pub fn toolbar_view(state: &ViewerState, open: Option<&Photo>) -> View {
     // The bar's first word sits on the grid's first column, not a few pixels
     // before it; the detail bar keeps the same inset so the way back does
     // not jump when the pane changes.
-    let inset = ThemeContext::current_theme().space(library::PANE_PADDING);
+    let inset = ThemeContext::current_theme()
+        .tokens()
+        .space(library::PANE_PADDING);
     toolbar(items)
         .overflow(overflow)
         .content_inset(inset)
@@ -318,7 +320,7 @@ fn theme_item(state: &ViewerState) -> ToolbarItem {
 pub fn info_panel(photo: Option<&Photo>) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
-    let gap = theme.space(Space::Sm);
+    let gap = theme.tokens().space(Space::Sm);
 
     let body = match photo {
         Some(photo) => vstack([
@@ -350,8 +352,8 @@ pub fn info_panel(photo: Option<&Photo>) -> View {
         .with_style(move |s| {
             s.width(260.0)
                 .flex_shrink(0.0)
-                .padding(ThemeContext::current_theme().space(Space::Lg))
-                .gap(gap)
+                .padding(Space::Lg)
+                .gap(Space::Px(gap))
                 .background(colors.surface)
                 .border_left(1.0, colors.divider)
         })

@@ -32,7 +32,7 @@
 //!     ]);
 //! ```
 
-use lumina::{BackdropConfig, Color, Material, Style, View};
+use lumina::{BackdropConfig, Color, Material, Radius, Space, Style, View};
 
 use crate::theme::{ControlShape, ElevationStyle, ShadowLevel, Theme, ThemeContext, tonal_surface};
 
@@ -254,13 +254,13 @@ impl Panel {
             let mut style = Style::new()
                 .column()
                 .background(Color::TRANSPARENT)
-                .corner_radius(radius)
-                .padding(pad)
+                .corner_radius(Radius::Px(radius))
+                .padding(Space::Px(pad))
                 .with_material(material);
 
             let gap = self.gap.unwrap_or(tc.gap) * density;
             if gap > 0.0 {
-                style = style.gap(gap);
+                style = style.gap(Space::Px(gap));
             }
 
             return View::new().style(style).children(children);
@@ -293,8 +293,8 @@ impl Panel {
         let mut style = Style::new()
             .column()
             .background(bg)
-            .corner_radius(radius)
-            .padding(pad);
+            .corner_radius(Radius::Px(radius))
+            .padding(Space::Px(pad));
 
         if border_w > 0.0 {
             style = style.border(border_w, border_c);
@@ -345,7 +345,7 @@ impl Panel {
 
         let gap = self.gap.unwrap_or(tc.gap) * density;
         if gap > 0.0 {
-            style = style.gap(gap);
+            style = style.gap(Space::Px(gap));
         }
 
         View::new().style(style).children(children)

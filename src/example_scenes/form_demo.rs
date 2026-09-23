@@ -1,6 +1,6 @@
 //! Scene function for `examples/form_demo.rs`.
 
-use lumina::{ColorScheme, RichText, Signal, SpanStyle, Style, TextSpan, View};
+use lumina::{ColorScheme, Radius, RichText, Signal, SpanStyle, Style, TextSpan, View};
 
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::{FrostedTheme, ObsidianTheme, Space, Theme, ThemeContext};
@@ -111,8 +111,8 @@ pub fn scene(
         .style(
             Style::new()
                 .background(colors.surface)
-                .corner_radius(theme.radii().xl)
-                .padding(20.0)
+                .corner_radius(Radius::Xl)
+                .padding(Space::Px(20.0))
                 .width(500.0),
         )
         .children([vstack([
@@ -169,8 +169,8 @@ pub fn scene(
         .style(
             Style::new()
                 .background(colors.surface)
-                .corner_radius(theme.radii().xl)
-                .padding(20.0)
+                .corner_radius(Radius::Xl)
+                .padding(Space::Px(20.0))
                 .width(500.0),
         )
         .children([vstack([
@@ -217,8 +217,8 @@ pub fn scene(
             .style(
                 Style::new()
                     .background(colors.surface)
-                    .corner_radius(theme.radii().lg)
-                    .padding(16.0)
+                    .corner_radius(Radius::Lg)
+                    .padding(Space::Px(16.0))
                     .width(500.0),
             )
             .children([vstack([

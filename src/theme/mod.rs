@@ -3728,12 +3728,6 @@ pub trait Theme {
         self.tokens().text(tier)
     }
 
-    /// A spacing step in logical pixels: this theme's scale, times its
-    /// [`Density::scale`].
-    fn space(&self, step: Space) -> f32 {
-        step.resolve(self.spacing(), &self.density())
-    }
-
     /// This theme's scales, ramp, density, and motion profile as the engine's
     /// token bundle.
     fn tokens(&self) -> DesignTokens {
@@ -4312,20 +4306,24 @@ mod tests {
         let mut theme = DefaultTheme::new();
         let base = theme.spacing().md;
 
-        assert_eq!(theme.space(Space::Md), base, "density 1.0 is identity");
+        assert_eq!(
+            theme.tokens().space(Space::Md),
+            base,
+            "density 1.0 is identity"
+        );
 
         theme.density = Density {
             scale: 0.5,
             ..theme.density
         };
         assert_eq!(
-            theme.space(Space::Md),
+            theme.tokens().space(Space::Md),
             base * 0.5,
             "a compact app tightens the space between controls, not only the controls"
         );
 
         // The escape hatch means exactly what it says at any density.
-        assert_eq!(theme.space(Space::Px(6.0)), 6.0);
+        assert_eq!(theme.tokens().space(Space::Px(6.0)), 6.0);
     }
 
     #[test]
@@ -4339,8 +4337,8 @@ mod tests {
             Box::new(HighContrastTheme::new()),
         ] {
             assert_ne!(
-                themed.space(Space::Md),
-                neutral.space(Space::Md),
+                themed.tokens().space(Space::Md),
+                neutral.tokens().space(Space::Md),
                 "theme kept the neutral spacing scale"
             );
         }

@@ -4,7 +4,7 @@
 use lumina::{Key, Modifier, Shortcut, Signal, View};
 
 use super::WidgetsDemoState;
-use super::chrome::{actions, cell, colors, note, spacing, specimen, specimens};
+use super::chrome::{actions, cell, colors, note, specimen, specimens};
 use crate::layout::{hstack, label, vstack};
 use crate::theme::Space;
 use crate::widgets::{ButtonVariant, alert_dialog, button, confirm_dialog, input_dialog};
@@ -205,7 +205,6 @@ fn sheet_specimen(state: &WidgetsDemoState) -> View {
 /// The sheet's contents — a settings pane, the shape sheets are usually used for.
 fn sheet_content(show: &Signal<bool>) -> View {
     let colors = colors();
-    let sp = spacing();
 
     let done = button("Done")
         .variant(ButtonVariant::Primary)
@@ -229,7 +228,7 @@ fn sheet_content(show: &Signal<bool>) -> View {
         s.width_percent(100.0)
             .height_percent(100.0)
             .background(colors.surface)
-            .padding(sp.xl)
+            .padding(Space::Xl)
     })
 }
 

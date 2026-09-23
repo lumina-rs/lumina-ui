@@ -52,14 +52,14 @@ Key methods: `layout_view_tree()`, `frame()`, `resize()`, `set_scale_factor()`, 
 `View` is a data struct for UI elements:
 
 ```rust
-use lumina::{View, Style, Color, EventResult};
+use lumina::{View, Style, Color, EventResult, Radius};
 
 View::new()
     .style(Style::new()
         .width(200.0)
         .height(100.0)
         .background(Color::WHITE)
-        .corner_radius(8.0))
+        .corner_radius(Radius::Lg))
     .text("Hello")
     .font_size(16.0)
     .text_color(Color::BLACK)
@@ -126,13 +126,13 @@ batch(|| { count.set(10); count.set(20); });  // Effect runs once
 Style::new()
     // Layout
     .width(200.0).height(100.0).width_fill()
-    .padding(16.0).gap(8.0)
+    .padding(Space::Lg).gap(Space::Md)
     .flex_direction(FlexDirection::Column)
     .align(AlignItems::Center).justify(JustifyContent::Center)
 
     // Visual
     .background(Color::WHITE)
-    .corner_radius(8.0)
+    .corner_radius(Radius::Lg)
     .border(1.0, Color::BLACK)
     .shadow(16.0, Color::BLACK.with_alpha(0.2), [0.0, 4.0])
 

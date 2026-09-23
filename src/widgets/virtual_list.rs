@@ -48,7 +48,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use lumina::a11y::Role;
-use lumina::{Computed, Signal, Style, View};
+use lumina::{Computed, Signal, Space, Style, View};
 
 use crate::layout::Viewport;
 
@@ -574,8 +574,11 @@ where
                 .style(
                     Style::new()
                         .column()
+                        // Rows stand at the tops the layout states, so
+                        // nothing may sit between them.
+                        .gap(Space::Px(0.0))
                         .width_percent(100.0)
-                        .padding_vh(0.0, padding),
+                        .padding_vh(Space::Px(0.0), Space::Px(padding)),
                 )
                 .children(children)
                 .role(Role::List)

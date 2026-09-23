@@ -36,7 +36,7 @@
 
 use std::sync::Arc;
 
-use lumina::{Color, ImageFit, Style, TextureId, View};
+use lumina::{Color, ImageFit, Radius, Style, TextureId, View};
 
 /// File extensions [`image_bytes`] can decode: the decoders the engine
 /// enables.
@@ -198,7 +198,7 @@ impl Image {
     pub fn build(self) -> View {
         let mut style = Style::new()
             .image_fit(self.fit)
-            .corner_radius(self.corner_radius);
+            .corner_radius(Radius::Px(self.corner_radius));
 
         if let Some(w) = self.width {
             style = style.width(w);

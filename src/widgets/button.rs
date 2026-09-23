@@ -37,7 +37,7 @@
 
 use lumina::{
     AlignItems, Color, CursorStyle, Filter, FontWeight, JustifyContent, Material, Overflow,
-    Position, Shadow, Style, StyleOverride, TextOverflow, View,
+    Position, Radius, Shadow, Space, Style, StyleOverride, TextOverflow, View,
 };
 
 use lumina::Role;
@@ -556,8 +556,13 @@ impl Button {
 
         let mut style = Style::new()
             .height(height)
-            .padding_edges(pad_v, pad_h, pad_v, pad_h)
-            .corner_radius(corner_radius)
+            .padding_edges(
+                Space::Px(pad_v),
+                Space::Px(pad_h),
+                Space::Px(pad_v),
+                Space::Px(pad_h),
+            )
+            .corner_radius(Radius::Px(corner_radius))
             .center();
 
         if let (Some(surf), Some(stacks)) = (&surface, &surface_stacks) {
@@ -618,7 +623,7 @@ impl Button {
                 .row()
                 .align(AlignItems::Center)
                 .justify(JustifyContent::Center)
-                .gap(6.0 * density);
+                .gap(Space::Px(6.0 * density));
         }
 
         if !self.disabled {
@@ -1014,7 +1019,7 @@ fn highlight_view(highlight: &SurfaceHighlight) -> View {
         .left(highlight.inset_x)
         .right(highlight.inset_x)
         .height(highlight.height)
-        .corner_radii(highlight.corner_radii)
+        .corner_radii(highlight.corner_radii.map(Radius::Px))
         .inline_gradient(vertical_gradient(&highlight.fill, 0.0))
         .pointer_events(false);
     style = match highlight.anchor {

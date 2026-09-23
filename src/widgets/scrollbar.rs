@@ -6,7 +6,7 @@
 //! handles all pointer input (the "unified controller" pattern).
 
 use lumina::a11y::{Role, ScrollAxis as A11yScrollAxis};
-use lumina::{Color, Computed, CursorStyle, EventResult, Position, Signal, Style, View};
+use lumina::{Color, Computed, CursorStyle, EventResult, Position, Radius, Signal, Style, View};
 
 use crate::scroll_registry::{BarFade, ThumbDrive};
 use crate::theme::{Gloss, Theme};
@@ -362,7 +362,7 @@ pub fn scrollbar_view(
         .top(config.padding)
         .width(config.width)
         .height(track_height)
-        .corner_radius(config.radius)
+        .corner_radius(Radius::Px(config.radius))
         .pointer_events_none();
     let track_visual = View::new()
         .key(part_key(key_prefix, "scrollbar-track"))
@@ -378,7 +378,7 @@ pub fn scrollbar_view(
     let thumb_base = Style::new()
         .width_percent(100.0)
         .height_percent(100.0)
-        .corner_radius(config.radius)
+        .corner_radius(Radius::Px(config.radius))
         .pointer_events_none();
     let thumb_visual = View::new().style(match &thumb_gloss {
         Some(gloss) => gloss.apply(thumb_base),
@@ -643,7 +643,7 @@ pub fn scrollbar_view_horizontal(
                 .height(config.width)
                 .width(track_width)
                 .background(track_color)
-                .corner_radius(config.radius)
+                .corner_radius(Radius::Px(config.radius))
                 .pointer_events_none(),
         )
         .a11y_hidden(true);
@@ -654,7 +654,7 @@ pub fn scrollbar_view_horizontal(
             .width_percent(100.0)
             .height_percent(100.0)
             .background(thumb_color)
-            .corner_radius(config.radius)
+            .corner_radius(Radius::Px(config.radius))
             .pointer_events_none(),
     );
     let holder_key = part_key(key_prefix, "scrollbar-h-thumb");

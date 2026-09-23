@@ -10,7 +10,7 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Style, View};
+use lumina::{AlignItems, Color, CursorStyle, Radius, Space, Style, View};
 
 use lumina::Role;
 
@@ -146,9 +146,9 @@ impl Breadcrumb {
             };
 
             let mut segment_style = Style::new()
-                .padding_left(4.0)
-                .padding_right(4.0)
-                .corner_radius(3.0);
+                .padding_left(Space::Px(4.0))
+                .padding_right(Space::Px(4.0))
+                .corner_radius(Radius::Px(3.0));
 
             if !is_last && !is_ellipsis {
                 segment_style = segment_style.cursor(CursorStyle::Pointer);
@@ -193,7 +193,10 @@ impl Breadcrumb {
             children.push(segment_view);
         }
 
-        let row_style = Style::new().row().align(AlignItems::Center).gap(tc.gap);
+        let row_style = Style::new()
+            .row()
+            .align(AlignItems::Center)
+            .gap(Space::Px(tc.gap));
 
         let mut view = View::new().style(row_style).children(children);
 

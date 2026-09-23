@@ -18,7 +18,9 @@
 //! ]).build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, Overflow, Position, Signal, Style, View};
+use lumina::{
+    AlignItems, Color, CursorStyle, Overflow, Position, Radius, Signal, Space, Style, View,
+};
 use std::rc::Rc;
 
 use lumina::{AccessibilityAttrs, Role};
@@ -489,7 +491,7 @@ fn build_children(
                         .row()
                         .align(AlignItems::Center)
                         .flex_shrink(0.0)
-                        .gap(tc.item_gap),
+                        .gap(Space::Px(tc.item_gap)),
                 )
                 .child(view)
         };
@@ -547,7 +549,7 @@ fn fold_row(items: Vec<View>, tc: &ToolbarThemeData) -> View {
                         .top(0.0)
                         .row()
                         .align(AlignItems::Center)
-                        .gap(tc.item_gap)
+                        .gap(Space::Px(tc.item_gap))
                         .pointer_events(false),
                 )
                 .children(items),
@@ -668,7 +670,7 @@ fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
                 .width(tc.height - ITEM_INSET * 2.0)
                 .height(tc.height - ITEM_INSET * 2.0)
                 .center()
-                .corner_radius(tc.item_radius);
+                .corner_radius(Radius::Px(tc.item_radius));
             if toggled == Some(true) {
                 btn_style = btn_style.background(tc.active_bg);
             }
@@ -712,11 +714,11 @@ fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
             };
 
             let mut btn_style = Style::new()
-                .padding_left(tc.item_padding)
-                .padding_right(tc.item_padding)
+                .padding_left(Space::Px(tc.item_padding))
+                .padding_right(Space::Px(tc.item_padding))
                 .height(tc.height - ITEM_INSET * 2.0)
                 .center()
-                .corner_radius(tc.item_radius);
+                .corner_radius(Radius::Px(tc.item_radius));
             if toggled == Some(true) {
                 btn_style = btn_style.background(tc.active_bg);
             }
@@ -786,7 +788,7 @@ fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
                     Style::new()
                         .row()
                         .align(AlignItems::Center)
-                        .gap(tc.item_gap),
+                        .gap(Space::Px(tc.item_gap)),
                 )
                 .child(axis_label)
                 .child({
@@ -816,8 +818,8 @@ fn bar_label(text: &str, tc: &ToolbarThemeData) -> View {
     View::new()
         .style(
             Style::new()
-                .padding_left(tc.item_padding)
-                .padding_right(tc.item_padding)
+                .padding_left(Space::Px(tc.item_padding))
+                .padding_right(Space::Px(tc.item_padding))
                 .height(tc.height - ITEM_INSET * 2.0)
                 .center(),
         )
@@ -901,9 +903,9 @@ impl Toolbar {
             .row()
             .align(AlignItems::Center)
             .height(tc.height)
-            .padding_left(padding_horizontal)
-            .padding_right(padding_horizontal)
-            .gap(tc.item_gap)
+            .padding_left(Space::Px(padding_horizontal))
+            .padding_right(Space::Px(padding_horizontal))
+            .gap(Space::Px(tc.item_gap))
             .background(tc.background)
             .border_bottom(tc.border_width, tc.border_color);
 

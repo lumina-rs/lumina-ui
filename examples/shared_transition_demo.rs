@@ -12,8 +12,8 @@
 //! ```
 
 use lumina::{Color, Signal, View};
-use lumina_ui::theme::{Space, Theme, ThemeContext};
-use lumina_ui::{button, label, shared_transition, transition_group, vstack};
+use lumina_ui::theme::Space;
+use lumina_ui::{Radius, button, label, shared_transition, transition_group, vstack};
 
 /// One gallery entry: a stable hero id plus the card's face.
 struct Entry {
@@ -51,8 +51,7 @@ const ENTRIES: [Entry; 3] = [
 ];
 
 /// The gallery route: one tagged card per entry.
-fn gallery(theme: &dyn Theme, selected: &Signal<Option<usize>>) -> View {
-    let sp = theme.spacing();
+fn gallery(selected: &Signal<Option<usize>>) -> View {
     let cards = ENTRIES.iter().enumerate().map(|(index, entry)| {
         let selected = selected.clone();
         let accent = entry.accent();
@@ -61,10 +60,10 @@ fn gallery(theme: &dyn Theme, selected: &Signal<Option<usize>>) -> View {
             .with_style(move |s| {
                 s.width(260.0)
                     .background(accent)
-                    .corner_radius(14.0)
-                    .padding(sp.md)
+                    .corner_radius(Radius::Px(14.0))
+                    .padding(Space::Md)
                     .column()
-                    .gap(sp.xs)
+                    .gap(Space::Xs)
             })
             .child(label(entry.title).heading().color(Color::WHITE).build())
             .child(
@@ -88,8 +87,7 @@ fn gallery(theme: &dyn Theme, selected: &Signal<Option<usize>>) -> View {
 
 /// The detail route: the selected entry's header carries the card's
 /// `transition_id`, so the card morphs into it.
-fn detail(theme: &dyn Theme, selected: &Signal<Option<usize>>, index: usize) -> View {
-    let sp = theme.spacing();
+fn detail(selected: &Signal<Option<usize>>, index: usize) -> View {
     let entry = &ENTRIES[index];
     let selected = selected.clone();
 
@@ -100,7 +98,7 @@ fn detail(theme: &dyn Theme, selected: &Signal<Option<usize>>, index: usize) -> 
             s.width_percent(100.0)
                 .height(180.0)
                 .background(accent)
-                .padding(sp.lg)
+                .padding(Space::Lg)
                 .column()
                 .justify(lumina::JustifyContent::End)
         })
@@ -126,7 +124,9 @@ fn detail(theme: &dyn Theme, selected: &Signal<Option<usize>>, index: usize) -> 
     .padding(Space::Lg)
     .build();
 
-    vstack([header, body]).build().with_style(|s| s.gap(0.0))
+    vstack([header, body])
+        .build()
+        .with_style(|s| s.gap(Space::Px(0.0)))
 }
 
 fn main() {
@@ -134,12 +134,9 @@ fn main() {
 
     lumina_ui::app("Shared Transition Demo")
         .size(560, 640)
-        .build(move |_cx| {
-            let theme = ThemeContext::current_theme();
-            match selected.get() {
-                Some(index) => detail(&*theme, &selected, index),
-                None => gallery(&*theme, &selected),
-            }
+        .build(move |_cx| match selected.get() {
+            Some(index) => detail(&selected, index),
+            None => gallery(&selected),
         })
         .run()
         .expect("failed to run app");

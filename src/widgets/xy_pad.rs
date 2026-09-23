@@ -30,7 +30,7 @@
 use std::rc::Rc;
 
 use lumina::{
-    Color, CursorStyle, EventResult, Key, KeyEvent, PointerEvent, Position, Signal, Style,
+    Color, CursorStyle, EventResult, Key, KeyEvent, PointerEvent, Position, Radius, Signal, Style,
     Transition, View,
 };
 
@@ -196,7 +196,7 @@ impl XyPad {
             .position(Position::Relative)
             .background(colors.background)
             .border(1.0, colors.border)
-            .corner_radius(radius);
+            .corner_radius(Radius::Px(radius));
 
         if disabled {
             pad_style = pad_style.opacity(0.5);
@@ -234,7 +234,7 @@ impl XyPad {
                 .left(dot_left)
                 .top(dot_top)
                 .size(DOT_SIZE, DOT_SIZE)
-                .corner_radius(dot_radius)
+                .corner_radius(Radius::Px(dot_radius))
                 .background(colors.primary)
                 .border(1.5, Color::WHITE.with_alpha(0.9))
                 .pointer_events(false),

@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, Overflow, Position, Role, Signal, Style, StyleOverride,
+    AlignItems, Color, CursorStyle, Overflow, Position, Radius, Role, Signal, Style, StyleOverride,
     Transition, View,
 };
 
@@ -16,7 +16,7 @@ use super::ToolText;
 use super::profiler_panel::{
     FrameDetail, ProfilerColors, TimelineBar, disclosure_icon, format_time,
 };
-use crate::theme::{Space, TextTier, ThemeContext};
+use crate::theme::{Space, TextTier};
 use lumina::compositor::ProfileSummary;
 
 // =============================================================================
@@ -96,7 +96,7 @@ fn metric_cell(name: &str, value: &str, value_color: Color, colors: &ProfilerCol
     .with_style(|s| {
         s.flex_grow(1.0)
             .background(colors.timeline_bg)
-            .corner_radius(4.0)
+            .corner_radius(Radius::Px(4.0))
     })
 }
 
@@ -120,14 +120,14 @@ fn budget_cell(pct: f64, bar_color: Color, colors: &ProfilerColors) -> View {
                 Style::new()
                     .height(3.0)
                     .background(colors.gauge_bg)
-                    .corner_radius(1.5),
+                    .corner_radius(Radius::Px(1.5)),
             )
             .children([View::new().style(
                 Style::new()
                     .height(3.0)
                     .width_percent(bar_width_pct)
                     .background(bar_color)
-                    .corner_radius(1.5),
+                    .corner_radius(Radius::Px(1.5)),
             )]),
     ])
     .gap(Space::Xs)
@@ -136,7 +136,7 @@ fn budget_cell(pct: f64, bar_color: Color, colors: &ProfilerColors) -> View {
     .with_style(|s| {
         s.flex_grow(1.0)
             .background(colors.timeline_bg)
-            .corner_radius(4.0)
+            .corner_radius(Radius::Px(4.0))
     })
 }
 
@@ -171,7 +171,7 @@ pub(super) fn build_timeline(
                     .background(colors.timeline_bg)
                     .center()
                     .margin_edges(0.0, 8.0, 0.0, 8.0)
-                    .corner_radius(4.0),
+                    .corner_radius(Radius::Px(4.0)),
             )
             .children([label("Waiting for frames...")
                 .tool_tier(TextTier::Caption)
@@ -266,7 +266,7 @@ pub(super) fn build_timeline(
             Style::new()
                 .height(timeline_height)
                 .background(colors.timeline_bg)
-                .corner_radius(4.0)
+                .corner_radius(Radius::Px(4.0))
                 .overflow(Overflow::Hidden)
                 .margin_edges(0.0, 8.0, 0.0, 8.0),
         )
@@ -367,36 +367,38 @@ fn phase_bar(name: &str, duration_us: f64, max_us: f64, colors: &ProfilerColors)
         0.0
     };
 
-    View::new().style(Style::new().column().gap(2.0)).children([
-        // Label row: name + time
-        hstack([
-            label(name)
-                .tool_tier(TextTier::Caption)
-                .color(colors.text_secondary)
-                .build(),
-            spacer().build(),
-            label(format_time(duration_us))
-                .tool_tier(TextTier::Caption)
-                .color(colors.text_value)
-                .build(),
+    View::new()
+        .style(Style::new().column().gap(Space::Px(2.0)))
+        .children([
+            // Label row: name + time
+            hstack([
+                label(name)
+                    .tool_tier(TextTier::Caption)
+                    .color(colors.text_secondary)
+                    .build(),
+                spacer().build(),
+                label(format_time(duration_us))
+                    .tool_tier(TextTier::Caption)
+                    .color(colors.text_value)
+                    .build(),
+            ])
+            .build(),
+            // Proportional bar
+            View::new()
+                .style(
+                    Style::new()
+                        .height(4.0)
+                        .background(colors.gauge_bg)
+                        .corner_radius(Radius::Px(2.0)),
+                )
+                .children([View::new().style(
+                    Style::new()
+                        .height(4.0)
+                        .width_percent(bar_pct)
+                        .background(colors.gauge_fill)
+                        .corner_radius(Radius::Px(2.0)),
+                )]),
         ])
-        .build(),
-        // Proportional bar
-        View::new()
-            .style(
-                Style::new()
-                    .height(4.0)
-                    .background(colors.gauge_bg)
-                    .corner_radius(2.0),
-            )
-            .children([View::new().style(
-                Style::new()
-                    .height(4.0)
-                    .width_percent(bar_pct)
-                    .background(colors.gauge_fill)
-                    .corner_radius(2.0),
-            )]),
-    ])
 }
 
 // =============================================================================
@@ -494,35 +496,37 @@ fn gauge_row(
 ) -> View {
     let bar_pct = (fraction * 100.0).clamp(0.0, 100.0);
 
-    View::new().style(Style::new().column().gap(2.0)).children([
-        hstack([
-            label(name)
-                .tool_tier(TextTier::Caption)
-                .color(colors.text_secondary)
-                .build(),
-            spacer().build(),
-            label(value_text)
-                .tool_tier(TextTier::Caption)
-                .color(colors.text_value)
-                .build(),
+    View::new()
+        .style(Style::new().column().gap(Space::Px(2.0)))
+        .children([
+            hstack([
+                label(name)
+                    .tool_tier(TextTier::Caption)
+                    .color(colors.text_secondary)
+                    .build(),
+                spacer().build(),
+                label(value_text)
+                    .tool_tier(TextTier::Caption)
+                    .color(colors.text_value)
+                    .build(),
+            ])
+            .build(),
+            // Progress bar
+            View::new()
+                .style(
+                    Style::new()
+                        .height(4.0)
+                        .background(colors.gauge_bg)
+                        .corner_radius(Radius::Px(2.0)),
+                )
+                .children([View::new().style(
+                    Style::new()
+                        .height(4.0)
+                        .width_percent(bar_pct)
+                        .background(fill_color)
+                        .corner_radius(Radius::Px(2.0)),
+                )]),
         ])
-        .build(),
-        // Progress bar
-        View::new()
-            .style(
-                Style::new()
-                    .height(4.0)
-                    .background(colors.gauge_bg)
-                    .corner_radius(2.0),
-            )
-            .children([View::new().style(
-                Style::new()
-                    .height(4.0)
-                    .width_percent(bar_pct)
-                    .background(fill_color)
-                    .corner_radius(2.0),
-            )]),
-    ])
 }
 
 /// A simple property row: `name: value`.
@@ -571,7 +575,7 @@ fn collapsible_section(
         .build()
         .with_style(|s| {
             s.background(colors.section_header_bg)
-                .corner_radius(4.0)
+                .corner_radius(Radius::Px(4.0))
                 .min_height(28.0)
                 .cursor(CursorStyle::Pointer)
         })
@@ -604,7 +608,7 @@ fn collapsible_section(
             vstack(children)
                 .gap(Space::Sm)
                 .build()
-                .with_style(|s| s.padding_left(ThemeContext::current_theme().space(Space::Lg))),
+                .with_style(|s| s.padding_left(Space::Lg)),
         );
     }
 

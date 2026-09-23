@@ -27,8 +27,8 @@ use std::rc::Rc;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeContentKind, ImeContentType, ImeEvent,
-    JustifyContent, KeyEvent, PointerEvent, ScrollEvent, ScrollPhase, Signal, Style, StyleOverride,
-    TextOverflow, View,
+    JustifyContent, KeyEvent, PointerEvent, Radius, ScrollEvent, ScrollPhase, Signal, Space, Style,
+    StyleOverride, TextOverflow, View,
 };
 
 use lumina::Role;
@@ -540,6 +540,7 @@ impl NumberInput {
             .width(self.width.unwrap_or(default_width))
             .height(height)
             .row()
+            .gap(Space::Px(0.0))
             .align(AlignItems::Center)
             .overflow(lumina::Overflow::Hidden);
 
@@ -548,16 +549,18 @@ impl NumberInput {
                 container_style = container_style
                     .background(bg)
                     .border(td.border_width, border_col)
-                    .corner_radius(corner_radius);
+                    .corner_radius(Radius::Px(corner_radius));
             }
             TextFieldVariant::Underlined => {
                 container_style = container_style
                     .background(Color::TRANSPARENT)
                     .border_bottom(td.border_width, border_col)
-                    .corner_radius(0.0);
+                    .corner_radius(Radius::Px(0.0));
             }
             TextFieldVariant::Filled => {
-                container_style = container_style.background(bg).corner_radius(corner_radius);
+                container_style = container_style
+                    .background(bg)
+                    .corner_radius(Radius::Px(corner_radius));
             }
         }
 
@@ -648,7 +651,12 @@ impl NumberInput {
             .row()
             .justify(JustifyContent::Center)
             .align(AlignItems::Center)
-            .padding_edges(0.0, value_padding, 0.0, value_padding)
+            .padding_edges(
+                Space::Px(0.0),
+                Space::Px(value_padding),
+                Space::Px(0.0),
+                Space::Px(value_padding),
+            )
             .overflow(lumina::Overflow::Hidden)
             .cursor(if disabled {
                 CursorStyle::Default
@@ -761,6 +769,7 @@ impl NumberInput {
                     .width(stepper_col_w)
                     .height_percent(100.0)
                     .column()
+                    .gap(Space::Px(0.0))
                     .align(AlignItems::Center)
                     .justify(JustifyContent::Center)
                     .overflow(lumina::Overflow::Hidden),

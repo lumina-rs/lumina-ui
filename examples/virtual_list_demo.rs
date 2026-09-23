@@ -134,7 +134,7 @@ fn main() {
                             .build()
                     };
                     text.with_style(move |s| {
-                        let s = s.padding_vh(sm, md);
+                        let s = s.padding_vh(Space::Px(sm), Space::Px(md));
                         if heading {
                             s.background(colors.surface)
                         } else {
@@ -154,8 +154,8 @@ fn main() {
             .build();
 
             vstack([
-                header.with_style(move |s| s.padding(md)),
-                stats.with_style(move |s| s.padding_vh(0.0, md)),
+                header.with_style(move |s| s.padding(Space::Px(md))),
+                stats.with_style(move |s| s.padding_vh(Space::Px(0.0), Space::Px(md))),
                 list,
             ])
             .gap(Space::Xs)

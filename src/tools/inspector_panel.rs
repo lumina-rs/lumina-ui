@@ -29,8 +29,8 @@ use std::collections::HashSet;
 
 use lumina::tools::{Inspector, InspectorData, WidgetSnapshot};
 use lumina::{
-    AlignItems, Color, CursorStyle, Overflow, OverlayLayer, Position, Signal, Style, StyleOverride,
-    Transition, View, ViewId, ViewTree,
+    AlignItems, Color, CursorStyle, Overflow, OverlayLayer, Position, Radius, Signal, Style,
+    StyleOverride, Transition, View, ViewId, ViewTree,
 };
 
 use crate::icons::WidgetIcons;
@@ -740,6 +740,7 @@ impl InspectorPanel {
             .width(self.width.get())
             .height_percent(100.0)
             .column()
+            .gap(Space::Px(0.0))
             .background(colors.panel_bg)
             .overflow(Overflow::Hidden)
             .shadow(16.0, colors.shadow_color, shadow_offset);
@@ -775,8 +776,13 @@ impl InspectorPanel {
                 Style::new()
                     .row()
                     .align(AlignItems::Center)
-                    .gap(8.0)
-                    .padding_edges(8.0, 10.0, 8.0, 10.0)
+                    .gap(Space::Px(8.0))
+                    .padding_edges(
+                        Space::Px(8.0),
+                        Space::Px(10.0),
+                        Space::Px(8.0),
+                        Space::Px(10.0),
+                    )
                     .background(colors.header_bg)
                     .min_height(36.0)
                     .pointer_events(false),
@@ -789,8 +795,13 @@ impl InspectorPanel {
                     .style(
                         Style::new()
                             .background(colors.badge_bg)
-                            .corner_radius(4.0)
-                            .padding_edges(2.0, 6.0, 2.0, 6.0)
+                            .corner_radius(Radius::Px(4.0))
+                            .padding_edges(
+                                Space::Px(2.0),
+                                Space::Px(6.0),
+                                Space::Px(2.0),
+                                Space::Px(6.0),
+                            )
                             .pointer_events(false),
                     ),
                 spacer().build(),
@@ -811,7 +822,7 @@ impl InspectorPanel {
                             .width(24.0)
                             .height(24.0)
                             .center()
-                            .corner_radius(4.0)
+                            .corner_radius(Radius::Px(4.0))
                             .background(pick_bg)
                             .cursor(CursorStyle::Pointer)
                             .pointer_events(true),
@@ -828,7 +839,7 @@ impl InspectorPanel {
                             .width(24.0)
                             .height(24.0)
                             .center()
-                            .corner_radius(4.0)
+                            .corner_radius(Radius::Px(4.0))
                             .cursor(CursorStyle::Pointer)
                             .pointer_events(true),
                     )
@@ -849,7 +860,12 @@ impl InspectorPanel {
         }
 
         View::new()
-            .style(Style::new().padding_edges(6.0, 10.0, 6.0, 10.0))
+            .style(Style::new().padding_edges(
+                Space::Px(6.0),
+                Space::Px(10.0),
+                Space::Px(6.0),
+                Space::Px(10.0),
+            ))
             .children([search.build()])
     }
 
@@ -869,7 +885,7 @@ impl InspectorPanel {
                     Style::new()
                         .flex_grow(1.0)
                         .center()
-                        .padding(16.0)
+                        .padding(Space::Px(16.0))
                         .min_height(60.0),
                 )
                 .children([label(if query.is_empty() {
@@ -937,7 +953,12 @@ impl InspectorPanel {
                     self.dark_mode,
                 )]),
             None => View::new()
-                .style(Style::new().flex_grow(1.0).center().padding(24.0))
+                .style(
+                    Style::new()
+                        .flex_grow(1.0)
+                        .center()
+                        .padding(Space::Px(24.0)),
+                )
                 .children([vstack([
                     label("No element selected")
                         .tool_tier(TextTier::Body)

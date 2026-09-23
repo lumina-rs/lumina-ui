@@ -1,6 +1,6 @@
 //! Scene function for `examples/overlay_demo.rs`.
 
-use lumina::{Color, ColorScheme, Signal, Style, View};
+use lumina::{Color, ColorScheme, Radius, Signal, Style, View};
 
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::overlay::{Modal, Tooltip};
@@ -57,8 +57,8 @@ fn build_modal_content(dark_mode: bool, show_modal: Signal<bool>) -> View {
     .build()
     .with_style(|s| {
         s.background(card_bg)
-            .corner_radius(theme.radii().xl)
-            .padding(24.0)
+            .corner_radius(Radius::Xl)
+            .padding(Space::Px(24.0))
             .width(340.0)
             .shadow(16.0, Color::BLACK.with_alpha(0.3), [0.0, 8.0])
     })
@@ -138,8 +138,8 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
             .style(
                 Style::new()
                     .background(colors.surface)
-                    .corner_radius(theme.radii().xl)
-                    .padding(24.0),
+                    .corner_radius(Radius::Xl)
+                    .padding(Space::Px(24.0)),
             )
             .children([vstack([
                 label("Background Content").heading().build(),

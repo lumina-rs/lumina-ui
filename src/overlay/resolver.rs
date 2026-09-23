@@ -33,8 +33,8 @@ use lumina::layout::{
     ScreenTransitionResolution, TextMeasurer,
 };
 use lumina::{
-    CalloutConfig, Color, Edge, EventResult, PanAxis, PanGesture, PanPhase, Rect, Style,
-    Transition, View, ViewId, ViewTransition, ViewTree,
+    CalloutConfig, Color, Edge, EventResult, PanAxis, PanGesture, PanPhase, Radius, Rect, Space,
+    Style, Transition, View, ViewId, ViewTransition, ViewTree,
 };
 
 #[cfg(feature = "toast")]
@@ -1383,14 +1383,13 @@ fn backdrop_to_lumina(backdrop: ModalBackdrop) -> Option<Backdrop> {
 fn sheet_with_grabber(content: View) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
-    let spacing = theme.spacing();
 
     let grabber = View::new().style(
         Style::new()
             .width(36.0)
             .height(5.0)
             .background(colors.text_tertiary.with_alpha(0.5))
-            .corner_radius(2.5),
+            .corner_radius(Radius::Px(2.5)),
     );
     let handle = View::new()
         .style(
@@ -1398,8 +1397,8 @@ fn sheet_with_grabber(content: View) -> View {
                 .row()
                 .center()
                 .width_percent(100.0)
-                .padding_top(spacing.sm)
-                .padding_bottom(spacing.xs),
+                .padding_top(Space::Sm)
+                .padding_bottom(Space::Xs),
         )
         .child(grabber);
 
@@ -1407,6 +1406,7 @@ fn sheet_with_grabber(content: View) -> View {
         .style(
             Style::new()
                 .column()
+                .gap(Space::Px(0.0))
                 .width_percent(100.0)
                 .height_percent(100.0),
         )
@@ -1432,10 +1432,10 @@ fn create_tooltip_text_view(text: &str, callout: Option<(Edge, f32)>) -> View {
     let border_color = tt.border_color.unwrap_or(colors.border);
 
     let padded = Style::new()
-        .padding_left(tt.padding_horizontal)
-        .padding_right(tt.padding_horizontal)
-        .padding_top(tt.padding_vertical)
-        .padding_bottom(tt.padding_vertical);
+        .padding_left(Space::Px(tt.padding_horizontal))
+        .padding_right(Space::Px(tt.padding_horizontal))
+        .padding_top(Space::Px(tt.padding_vertical))
+        .padding_bottom(Space::Px(tt.padding_vertical));
 
     let shaped = |style: Style| match callout {
         Some((edge, position)) => style.callout(
@@ -1444,7 +1444,7 @@ fn create_tooltip_text_view(text: &str, callout: Option<(Edge, f32)>) -> View {
                 .position(position)
                 .corner_radius(tt.corner_radius),
         ),
-        None => style.corner_radius(tt.corner_radius),
+        None => style.corner_radius(Radius::Px(tt.corner_radius)),
     };
 
     // A theme material replaces the background and takes the theme's

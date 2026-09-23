@@ -17,7 +17,7 @@ use golden::WidgetTestHarness;
 use lumina::layout::ViewTree;
 use lumina::{Color, NavDirection, ScreenTransition, ScreenTransitionStyle, Transition, View};
 use lumina_ui::widgets::{IconSource, icon};
-use lumina_ui::{WidgetIcons, label};
+use lumina_ui::{Radius, Space, WidgetIcons, label};
 
 const W: u32 = 420;
 const H: u32 = 320;
@@ -38,7 +38,7 @@ fn screen(
             s.width(plate_size)
                 .height(plate_size)
                 .background(plate)
-                .corner_radius(12.0)
+                .corner_radius(Radius::Px(12.0))
                 .center()
         })
         .child(
@@ -56,8 +56,8 @@ fn screen(
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .column()
-                .padding(24.0)
-                .gap(16.0)
+                .padding(Space::Px(24.0))
+                .gap(Space::Px(16.0))
         })
         .child(label(title).title().color(Color::WHITE).build())
         .child(plate_view)
@@ -167,7 +167,7 @@ fn translucent_screen(title: &str, page: Color, plate: Color) -> View {
             s.width(150.0)
                 .height(110.0)
                 .background(plate.with_alpha(0.5))
-                .corner_radius(14.0)
+                .corner_radius(Radius::Px(14.0))
                 .absolute()
                 .left(dx)
                 .top(0.0)
@@ -179,8 +179,8 @@ fn translucent_screen(title: &str, page: Color, plate: Color) -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .column()
-                .padding(24.0)
-                .gap(16.0)
+                .padding(Space::Px(24.0))
+                .gap(Space::Px(16.0))
         })
         .child(
             View::new()
@@ -189,7 +189,7 @@ fn translucent_screen(title: &str, page: Color, plate: Color) -> View {
                         .height(56.0)
                         .background(Color::srgba(1.0, 1.0, 1.0, 0.12))
                         .backdrop(18.0)
-                        .corner_radius(12.0)
+                        .corner_radius(Radius::Px(12.0))
                         .center()
                 })
                 .child(label(title).title().color(Color::WHITE).build()),
@@ -349,7 +349,12 @@ fn cached_screen_frame_matches_a_freshly_rendered_one() {
 /// A bright two-colour field — something a blur would be unmissable over.
 fn split_field() -> View {
     View::new()
-        .with_style(|s| s.width_percent(100.0).height_percent(100.0).row())
+        .with_style(|s| {
+            s.width_percent(100.0)
+                .height_percent(100.0)
+                .row()
+                .gap(Space::Px(0.0))
+        })
         .children([
             View::new().with_style(|s| {
                 s.flex_grow(1.0)
@@ -373,6 +378,7 @@ fn blurred_screen(title: &str, page: Color, stripe: Color) -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .column()
+                .gap(Space::Px(0.0))
         })
         .children([
             // Something screen-local for the bar to blur.

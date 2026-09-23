@@ -1,10 +1,10 @@
 //! The four input sections: Buttons & Actions, Selection, Text & Numbers, and
 //! Pickers.
 
-use lumina::{AlignItems, Color, Signal, Style, View};
+use lumina::{AlignItems, Color, Radius, Signal, Style, View};
 
 use super::WidgetsDemoState;
-use super::chrome::{cell, colors, note, radii, specimen, specimens, widget_icon};
+use super::chrome::{cell, colors, note, specimen, specimens, widget_icon};
 use crate::Hsv;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::Space;
@@ -482,7 +482,7 @@ fn preset(state: &WidgetsDemoState, name: &str, color: Color) -> View {
         Style::new()
             .size(24.0, 24.0)
             .background(color)
-            .corner_radius(radii().sm),
+            .corner_radius(Radius::Sm),
     );
 
     hstack([swatch, label(name).caption().build()])

@@ -44,7 +44,7 @@ use std::fmt;
 use std::rc::Rc;
 use std::time::Duration;
 
-use lumina::{Signal, TimerHandle};
+use lumina::{Signal, Space, TimerHandle};
 
 use crate::widgets::toast::Toast;
 
@@ -376,13 +376,8 @@ pub(crate) fn build_stack(host: &ToastHost) -> lumina::View {
 
     use lumina::Role;
 
-    use crate::theme::ThemeContext;
-
     let position = host.position_snapshot();
     let entries = host.active_snapshot();
-
-    let theme = ThemeContext::current_theme();
-    let spacing = theme.spacing();
 
     // Cards slide in from the screen edge the stack hugs; centered stacks
     // slide from the top/bottom edge they anchor to.
@@ -405,10 +400,10 @@ pub(crate) fn build_stack(host: &ToastHost) -> lumina::View {
 
     let style = Style::new()
         .column()
-        .gap(spacing.md)
+        .gap(Space::Md)
         .width_percent(100.0)
         .height_percent(100.0)
-        .padding(spacing.lg)
+        .padding(Space::Lg)
         .align(align)
         .justify(justify)
         .pointer_events(false);

@@ -26,7 +26,7 @@
 //! no ticking signals — every per-component signal change goes through
 //! `patch_subtree` rather than re-running the parent build.
 
-use lumina::{AlignItems, Color, ColorScheme, Overflow, Position, Signal, Style, View};
+use lumina::{AlignItems, Color, ColorScheme, Overflow, Position, Radius, Signal, Style, View};
 
 use crate::component;
 use crate::layout::{hstack, label, spacer, vstack};
@@ -238,7 +238,7 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
                         Style::new()
                             .width(if is_active { 16.0 } else { 8.0 })
                             .height(8.0)
-                            .corner_radius(4.0)
+                            .corner_radius(Radius::Px(4.0))
                             .background(if is_active {
                                 colors.primary
                             } else {
@@ -248,9 +248,14 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
                 })
                 .collect();
             hstack(pips).gap(Space::Md).build().with_style(|s| {
-                s.padding_edges(8.0, 12.0, 8.0, 12.0)
-                    .background(colors.surface)
-                    .corner_radius(6.0)
+                s.padding_edges(
+                    Space::Px(8.0),
+                    Space::Px(12.0),
+                    Space::Px(8.0),
+                    Space::Px(12.0),
+                )
+                .background(colors.surface)
+                .corner_radius(Radius::Px(6.0))
             })
         }
     });
@@ -285,9 +290,14 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
                 .color(colors.text)
                 .build()
                 .with_style(|s| {
-                    s.padding_edges(6.0, 12.0, 6.0, 12.0)
-                        .background(colors.surface)
-                        .corner_radius(6.0)
+                    s.padding_edges(
+                        Space::Px(6.0),
+                        Space::Px(12.0),
+                        Space::Px(6.0),
+                        Space::Px(12.0),
+                    )
+                    .background(colors.surface)
+                    .corner_radius(Radius::Px(6.0))
                 })
         }
     });
@@ -303,10 +313,15 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
     .align(AlignItems::Center)
     .build()
     .with_style(|s| {
-        s.padding_edges(8.0, 12.0, 8.0, 12.0)
-            .background(colors.surface_elevated)
-            .corner_radius(8.0)
-            .min_height(44.0)
+        s.padding_edges(
+            Space::Px(8.0),
+            Space::Px(12.0),
+            Space::Px(8.0),
+            Space::Px(12.0),
+        )
+        .background(colors.surface_elevated)
+        .corner_radius(Radius::Px(8.0))
+        .min_height(44.0)
     })
 }
 
@@ -316,13 +331,18 @@ fn taskbar_button(text: &str, active: bool, colors: ShellColors) -> View {
         .color(if active { Color::WHITE } else { colors.text })
         .build()
         .with_style(|s| {
-            s.padding_edges(6.0, 12.0, 6.0, 12.0)
-                .background(if active {
-                    colors.primary
-                } else {
-                    colors.surface
-                })
-                .corner_radius(6.0)
+            s.padding_edges(
+                Space::Px(6.0),
+                Space::Px(12.0),
+                Space::Px(6.0),
+                Space::Px(12.0),
+            )
+            .background(if active {
+                colors.primary
+            } else {
+                colors.surface
+            })
+            .corner_radius(Radius::Px(6.0))
         })
 }
 
@@ -336,13 +356,18 @@ fn tray_indicator(text: &str, on: bool, colors: ShellColors) -> View {
         })
         .build()
         .with_style(|s| {
-            s.padding_edges(4.0, 8.0, 4.0, 8.0)
-                .background(if on {
-                    colors.surface
-                } else {
-                    Color::TRANSPARENT
-                })
-                .corner_radius(4.0)
+            s.padding_edges(
+                Space::Px(4.0),
+                Space::Px(8.0),
+                Space::Px(4.0),
+                Space::Px(8.0),
+            )
+            .background(if on {
+                colors.surface
+            } else {
+                Color::TRANSPARENT
+            })
+            .corner_radius(Radius::Px(4.0))
         })
 }
 
@@ -367,7 +392,7 @@ fn build_window_area(state: &OsShellState, colors: ShellColors) -> View {
                 .position(Position::Relative)
                 .flex_grow(1.0)
                 .background(colors.surface)
-                .corner_radius(8.0)
+                .corner_radius(Radius::Px(8.0))
                 // Clip stray windows at the desktop edge, the way a
                 // real window manager would. Safe because the parent
                 // hstack is now `align: stretch`, so the window-area
@@ -414,13 +439,18 @@ fn build_window_component(i: usize, w: &WindowSignals, colors: ShellColors) -> V
         .align(AlignItems::Center)
         .build()
         .with_style(|s| {
-            s.padding_edges(6.0, 8.0, 6.0, 8.0)
-                .background(if is_focused {
-                    colors.surface_elevated
-                } else {
-                    colors.surface
-                })
-                .border_bottom(1.0, colors.divider)
+            s.padding_edges(
+                Space::Px(6.0),
+                Space::Px(8.0),
+                Space::Px(6.0),
+                Space::Px(8.0),
+            )
+            .background(if is_focused {
+                colors.surface_elevated
+            } else {
+                colors.surface
+            })
+            .border_bottom(1.0, colors.divider)
         });
 
         // ── Content area: 10 placeholder rows × 4 views each = 40 views.
@@ -450,7 +480,7 @@ fn build_window_component(i: usize, w: &WindowSignals, colors: ShellColors) -> V
                 .width(width)
                 .height(height)
                 .background(colors.surface_elevated)
-                .corner_radius(6.0)
+                .corner_radius(Radius::Px(6.0))
                 .overflow(Overflow::Hidden)
                 .border(
                     1.0,
@@ -470,7 +500,7 @@ fn traffic_light(color: Color) -> View {
         Style::new()
             .width(10.0)
             .height(10.0)
-            .corner_radius(5.0)
+            .corner_radius(Radius::Px(5.0))
             .background(color),
     )
 }
@@ -483,7 +513,7 @@ fn window_content_row(i: usize, colors: ShellColors) -> View {
             Style::new()
                 .width(8.0)
                 .height(8.0)
-                .corner_radius(2.0)
+                .corner_radius(Radius::Px(2.0))
                 .background(colors.primary.with_alpha(0.4)),
         ),
         label(format!("Item {}", i + 1))
@@ -578,7 +608,10 @@ fn sidebar_panel(title: &str, subtitle: &str, body_rows: usize, colors: ShellCol
         .gap(Space::Sm)
         .padding(Space::Md)
         .build()
-        .with_style(|s| s.background(colors.surface_elevated).corner_radius(6.0))
+        .with_style(|s| {
+            s.background(colors.surface_elevated)
+                .corner_radius(Radius::Px(6.0))
+        })
 }
 
 fn sidebar_row(i: usize, colors: ShellColors) -> View {
@@ -587,7 +620,7 @@ fn sidebar_row(i: usize, colors: ShellColors) -> View {
             Style::new()
                 .width(6.0)
                 .height(6.0)
-                .corner_radius(3.0)
+                .corner_radius(Radius::Px(3.0))
                 .background(colors.divider),
         ),
         label(format!("Row {}", i + 1))

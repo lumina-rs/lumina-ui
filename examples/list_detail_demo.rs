@@ -11,7 +11,7 @@
 
 use lumina::{Signal, View};
 use lumina_ui::theme::{Space, Theme, ThemeContext};
-use lumina_ui::{label, list_detail, panel, section, vstack};
+use lumina_ui::{Radius, label, list_detail, panel, section, vstack};
 
 /// The detail pane for one item.
 fn detail_view(theme: &dyn Theme, id: u64) -> View {
@@ -35,7 +35,6 @@ fn detail_view(theme: &dyn Theme, id: u64) -> View {
 /// A simple clickable list pane bound to `selection` — each row sets the
 /// selection on click, which is all ListDetail needs to drive the drill-down.
 fn message_list(theme: &dyn Theme, selection: &Signal<Option<u64>>) -> View {
-    let sp = theme.spacing();
     let colors = theme.colors();
     let rows = (0..8u64).map(|id| {
         let selection = selection.clone();
@@ -49,9 +48,9 @@ fn message_list(theme: &dyn Theme, selection: &Signal<Option<u64>>) -> View {
             .build()
             .with_style(move |s| {
                 s.width_percent(100.0)
-                    .padding(sp.md)
+                    .padding(Space::Md)
                     .background(bg)
-                    .corner_radius(6.0)
+                    .corner_radius(Radius::Px(6.0))
             })
             .on_click(move || selection.set(Some(id)))
     });
@@ -76,7 +75,7 @@ fn main() {
             let placeholder = label("Select a message")
                 .caption()
                 .build()
-                .with_style(|s| s.padding(24.0));
+                .with_style(|s| s.padding(Space::Px(24.0)));
 
             list_detail(&selection, list, move |id| detail_view(&*detail_theme, id))
                 .placeholder(placeholder)

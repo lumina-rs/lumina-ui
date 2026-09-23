@@ -23,7 +23,8 @@
 //! ```
 
 use lumina::{
-    Color, ContinuousAnimation, Position, Shape, Signal, Style, StyleOverride, Transition, View,
+    Color, ContinuousAnimation, Position, Radius, Shape, Signal, Style, StyleOverride, Transition,
+    View,
 };
 
 use lumina::Role;
@@ -196,7 +197,7 @@ impl ProgressBar {
         let mut track_style = Style::new()
             .width_percent(100.0)
             .height(bar_height)
-            .corner_radius(bar_radius);
+            .corner_radius(Radius::Px(bar_radius));
         track_style = match &tc.track_gloss {
             Some(gloss) => gloss.apply(track_style),
             None => track_style.background(tc.track_color),
@@ -235,7 +236,7 @@ fn fill_style(tc: &ProgressThemeColors, width_percent: f32, radius: f32) -> Styl
     let style = Style::new()
         .width_percent(width_percent)
         .height_percent(100.0)
-        .corner_radius(radius)
+        .corner_radius(Radius::Px(radius))
         .pointer_events(false);
     match &tc.fill_gloss {
         Some(gloss) => gloss.apply(style),
@@ -371,7 +372,7 @@ fn build_dots_spinner(size: f32, dot_diameter: f32, count: usize, color: Color) 
                         .left(cx)
                         .top(cy)
                         .size(dot_diameter, dot_diameter)
-                        .corner_radius(dot_diameter / 2.0)
+                        .corner_radius(Radius::Px(dot_diameter / 2.0))
                         .background(color.with_alpha(opacity))
                         .transform_origin(origin_x, origin_y)
                         .pointer_events(false),

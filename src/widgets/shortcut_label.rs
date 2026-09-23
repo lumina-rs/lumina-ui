@@ -16,7 +16,7 @@
 //! let label = shortcut_label(&Shortcut::redo()).build(); // "⇧⌘Z" / "Ctrl+Shift+Z"
 //! ```
 
-use lumina::{Color, Shortcut, ShortcutRegistry, Style, View};
+use lumina::{Color, Radius, Shortcut, ShortcutRegistry, Style, View};
 use std::fmt::Display;
 
 use lumina::Role;
@@ -233,11 +233,11 @@ impl ShortcutOverlay {
         let panel_style = Style::new()
             .column()
             .width(tc.width)
-            .padding(tc.padding)
-            .gap(tc.row_gap)
+            .padding(Space::Px(tc.padding))
+            .gap(Space::Px(tc.row_gap))
             .background(tc.background)
             .border(1.0, tc.border_color)
-            .corner_radius(tc.corner_radius);
+            .corner_radius(Radius::Px(tc.corner_radius));
 
         let shadow = ThemeContext::current_theme().shadow_preset(crate::ShadowLevel::Lg);
         let panel_style = panel_style.shadow(shadow.softness, shadow.color, shadow.offset);

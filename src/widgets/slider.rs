@@ -29,8 +29,8 @@ use std::rc::Rc;
 
 use lumina::api::shortcuts::Key;
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, KeyEvent, PointerEvent, Position, Signal, Style,
-    StyleOverride, View,
+    AlignItems, Color, CursorStyle, EventResult, KeyEvent, PointerEvent, Position, Radius, Signal,
+    Space, Style, StyleOverride, View,
 };
 
 use lumina::Role;
@@ -176,7 +176,7 @@ fn thumb_override(idle: &ThumbVisuals, target: &ThumbVisuals) -> StyleOverride {
     }
 
     // Corner radius scales with size, so override to keep it circular
-    ovr = ovr.corner_radius(target.size / 2.0);
+    ovr = ovr.corner_radius(Radius::Px(target.size / 2.0));
 
     // Backdrop blur (Glass material)
     if target_blur > 0.0 {
@@ -340,14 +340,19 @@ impl Slider {
             .left(0.0)
             .right(0.0)
             .height(td.track_height)
-            .padding_edges(0.0, thumb_radius, 0.0, thumb_radius)
+            .padding_edges(
+                Space::Px(0.0),
+                Space::Px(thumb_radius),
+                Space::Px(0.0),
+                Space::Px(thumb_radius),
+            )
             .pointer_events(false);
 
         let track_inner_bg = Style::new()
             .width_percent(100.0)
             .height(td.track_height)
             .background(td.track_bg)
-            .corner_radius(td.track_radius)
+            .corner_radius(Radius::Px(td.track_radius))
             .pointer_events(false);
 
         let track_bg = View::new()
@@ -365,7 +370,7 @@ impl Slider {
             .width_percent(norm * 100.0)
             .height(td.track_height)
             .background(fill_color)
-            .corner_radius(td.track_radius);
+            .corner_radius(Radius::Px(td.track_radius));
 
         let track_fill = View::new()
             .style(track_wrapper)
@@ -378,8 +383,15 @@ impl Slider {
             .left(0.0)
             .right(0.0)
             .height(container_height)
-            .padding_edges(0.0, thumb_radius, 0.0, thumb_radius)
+            .padding_edges(
+                Space::Px(0.0),
+                Space::Px(thumb_radius),
+                Space::Px(0.0),
+                Space::Px(thumb_radius),
+            )
             .row()
+            // The spacer alone places the thumb along the track.
+            .gap(Space::Px(0.0))
             .align(AlignItems::Center)
             .pointer_events(false);
 
@@ -410,7 +422,7 @@ impl Slider {
 
         let mut thumb_style = Style::new()
             .size(effective_idle.size, effective_idle.size)
-            .corner_radius(effective_idle.size / 2.0)
+            .corner_radius(Radius::Px(effective_idle.size / 2.0))
             .background(eff_bg)
             .shadow(
                 effective_idle.shadow_softness,

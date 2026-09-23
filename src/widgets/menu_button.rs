@@ -5,12 +5,12 @@
 //! is an icon with an action — a bar that is out of room needs an icon with a
 //! *choice* behind it.
 
-use lumina::Role;
 use lumina::a11y::HasPopup;
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, JustifyContent, Key, KeyEvent, Style,
     StyleOverride, View,
 };
+use lumina::{Radius, Role};
 
 use crate::icons::WidgetIcons;
 use crate::overlay::{Dropdown, Tooltip};
@@ -236,7 +236,7 @@ impl MenuButton {
             .height(face.size)
             .justify(JustifyContent::Center)
             .align(AlignItems::Center)
-            .corner_radius(face.radius);
+            .corner_radius(Radius::Px(face.radius));
         if open {
             style = style.background(face.open_bg);
         }

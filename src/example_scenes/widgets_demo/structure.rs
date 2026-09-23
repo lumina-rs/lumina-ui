@@ -1,10 +1,10 @@
 //! The Navigation and Surfaces sections — moving between places, and the
 //! structures content sits in.
 
-use lumina::{Key, Modifier, Overflow, Shortcut, Style, View};
+use lumina::{Key, Modifier, Overflow, Radius, Shortcut, Style, View};
 
 use super::WidgetsDemoState;
-use super::chrome::{actions, cell, colors, note, radii, spacing, specimen, specimens, tile};
+use super::chrome::{actions, cell, colors, note, specimen, specimens, tile};
 use crate::form;
 use crate::layout::{divider, hstack, label, vstack};
 use crate::theme::{Space, TextTier};
@@ -198,7 +198,7 @@ fn menus_specimen() -> View {
                         .align(lumina::AlignItems::Center)
                         .justify(lumina::JustifyContent::Center)
                         .background(colors.background)
-                        .corner_radius(radii().md)
+                        .corner_radius(Radius::Md)
                         .border(1.0, colors.border),
                 ),
         )
@@ -257,7 +257,6 @@ pub(super) fn surfaces(state: &WidgetsDemoState) -> View {
 
 fn tiers_specimen() -> View {
     let colors = colors();
-    let sp = spacing();
 
     let tier = |title: &str, caption: &str, background: lumina::Color| {
         vstack([
@@ -269,9 +268,9 @@ fn tiers_specimen() -> View {
         .with_style(move |s| {
             s.flex_grow(1.0)
                 .flex_basis_percent(0.0)
-                .padding(sp.lg)
+                .padding(Space::Lg)
                 .background(background)
-                .corner_radius(radii().md)
+                .corner_radius(Radius::Md)
                 .border(1.0, colors.border)
         })
     };
@@ -335,7 +334,7 @@ fn split_specimen(state: &WidgetsDemoState) -> View {
             Style::new()
                 .height(320.0)
                 .width_percent(100.0)
-                .corner_radius(radii().lg)
+                .corner_radius(Radius::Lg)
                 .border(1.0, colors.border)
                 .overflow(Overflow::Hidden),
         )

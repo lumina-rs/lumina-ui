@@ -34,7 +34,7 @@ const DEFAULT_MAX_WIDTH: f32 = 960.0;
 ///
 /// ```ignore
 /// page(
-///     vstack([heading, body_text]).gap(spacing.md).build(),
+///     vstack([heading, body_text]).gap(Space::Md).build(),
 /// )
 /// .max_width(720.0)
 /// .build()
@@ -95,10 +95,10 @@ impl PageContainer {
                     .flex_grow(1.0)
                     .min_height(0.0)
                     .padding_edges(
-                        pad + safe.top,
-                        pad + safe.right,
-                        pad + safe.bottom,
-                        pad + safe.left,
+                        Space::Px(pad + safe.top),
+                        Space::Px(pad + safe.right),
+                        Space::Px(pad + safe.bottom),
+                        Space::Px(pad + safe.left),
                     ),
             )
             .children(vec![self.content]);
@@ -229,9 +229,6 @@ impl FormLayout {
     /// Builds the form as a [`View`]. Reads [`width_class()`], so a build that
     /// uses `form()` re-runs when the viewport crosses a breakpoint.
     pub fn build(self) -> View {
-        let theme = ThemeContext::current_theme();
-        let sp = theme.spacing();
-
         if width_class() == SizeClass::Compact {
             // One column: each field is its label stacked above its content
             // (the `field()` shape), section titles are headings.
@@ -289,8 +286,8 @@ impl FormLayout {
                     Style::new()
                         .grid_columns(tracks)
                         .width_percent(100.0)
-                        .row_gap(sp.md)
-                        .column_gap(sp.md),
+                        .row_gap(Space::Md)
+                        .column_gap(Space::Md),
                 )
                 .children(items)
         }
@@ -487,7 +484,12 @@ impl SidebarLayout {
             s.width_percent(100.0)
                 .align(AlignItems::Center)
                 .background(colors.surface)
-                .padding_edges(sp.sm + safe.top, sp.md, sp.sm, sp.md + safe.left)
+                .padding_edges(
+                    Space::Px(sp.sm + safe.top),
+                    Space::Md,
+                    Space::Sm,
+                    Space::Px(sp.md + safe.left),
+                )
         });
 
         // Main fills the height beneath the bar.

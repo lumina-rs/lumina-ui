@@ -16,8 +16,8 @@
 //! ```
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, Key, KeyEvent, Position, Signal, Style,
-    StyleOverride, View,
+    AlignItems, Color, CursorStyle, EventResult, Key, KeyEvent, Position, Radius, Signal, Space,
+    Style, StyleOverride, View,
 };
 
 use lumina::Role;
@@ -229,15 +229,15 @@ impl Tabs {
             // Tab container style with density scaling
             let mut tab_style = Style::new()
                 .height(tc.height * density)
-                .padding_left(tc.padding_horizontal * density)
-                .padding_right(tc.padding_horizontal * density)
+                .padding_left(Space::Px(tc.padding_horizontal * density))
+                .padding_right(Space::Px(tc.padding_horizontal * density))
                 .align(AlignItems::Center)
                 .center();
 
             if let Some(gloss) = &body_gloss {
                 tab_style = gloss
                     .apply(tab_style)
-                    .corner_radii(tc.tab_corner_radii.map(|r| r * density));
+                    .corner_radii(tc.tab_corner_radii.map(|r| r * density).map(Radius::Px));
             }
 
             if !self.disabled {
@@ -267,7 +267,7 @@ impl Tabs {
                     .style(
                         Style::new()
                             .row()
-                            .gap(6.0 * density)
+                            .gap(Space::Px(6.0 * density))
                             .align(AlignItems::Center)
                             .pointer_events(false),
                     )
@@ -291,7 +291,7 @@ impl Tabs {
                     .right(0.0)
                     .height(tc.indicator_height)
                     .background(tc.indicator_color)
-                    .corner_radius(tc.indicator_radius)
+                    .corner_radius(Radius::Px(tc.indicator_radius))
                     .pointer_events(false);
 
                 tab_view = tab_view.child(View::new().style(indicator_style));
@@ -365,7 +365,7 @@ impl Tabs {
                             .left(offset)
                             .right(offset)
                             .bottom(offset)
-                            .corner_radius(4.0)
+                            .corner_radius(Radius::Px(4.0))
                             .border(tc.focus_width, tc.focus_color)
                             .background(Color::TRANSPARENT)
                             .pointer_events(false)
@@ -457,7 +457,7 @@ impl Tabs {
         let mut bar_style = Style::new()
             .row()
             .align(AlignItems::Stretch)
-            .gap(tc.gap * density);
+            .gap(Space::Px(tc.gap * density));
         if let Some((w, c)) = tc.border_top {
             bar_style = bar_style.border_top(w, c);
         }

@@ -53,7 +53,7 @@
 
 use std::collections::HashMap;
 
-use lumina::{Color, TextureId, View};
+use lumina::{Color, Radius, TextureId, View};
 
 use crate::theme::{Theme, ThemeContext};
 
@@ -322,7 +322,7 @@ impl IconButton {
             .with_style(|s| {
                 s.width(total_size)
                     .height(total_size)
-                    .corner_radius(total_size * 0.25)
+                    .corner_radius(Radius::Px(total_size * 0.25))
                     .justify(lumina::JustifyContent::Center)
                     .align(lumina::AlignItems::Center)
                     .cursor(lumina::CursorStyle::Pointer)

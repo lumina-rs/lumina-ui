@@ -19,7 +19,8 @@
 //! ```
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, JustifyContent, Signal, Style, StyleOverride, View,
+    AlignItems, Color, CursorStyle, EventResult, JustifyContent, Radius, Signal, Space, Style,
+    StyleOverride, View,
 };
 
 use lumina::Role;
@@ -324,13 +325,13 @@ impl SplitView {
             let handle_style = if is_horizontal {
                 Style::new()
                     .size(2.0, tc.handle_length)
-                    .corner_radius(1.0)
+                    .corner_radius(Radius::Px(1.0))
                     .background(tc.handle_color)
                     .pointer_events(false)
             } else {
                 Style::new()
                     .size(tc.handle_length, 2.0)
-                    .corner_radius(1.0)
+                    .corner_radius(Radius::Px(1.0))
                     .background(tc.handle_color)
                     .pointer_events(false)
             };
@@ -576,12 +577,14 @@ impl SplitView {
         let container_style = if is_horizontal {
             Style::new()
                 .row()
+                .gap(Space::Px(0.0))
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(tc.background)
         } else {
             Style::new()
                 .column()
+                .gap(Space::Px(0.0))
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(tc.background)

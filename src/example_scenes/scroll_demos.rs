@@ -1,6 +1,6 @@
 //! Scene functions for scroll-related examples.
 
-use lumina::{Color, ColorScheme, FlexDirection, Style, View};
+use lumina::{Color, ColorScheme, FlexDirection, Radius, Style, View};
 
 use crate::ScrollOverscroll;
 use crate::layout::{label, spacer, vstack};
@@ -31,7 +31,6 @@ pub fn scroll_quads_scene(scroll: &ScrollController) -> View {
     ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Dark));
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
-    let radii = theme.radii();
 
     let quad = quad_colors();
     let item_count = (QUADS_CONTENT_HEIGHT / (QUADS_ITEM_HEIGHT + QUADS_ITEM_GAP)) as usize;
@@ -43,7 +42,7 @@ pub fn scroll_quads_scene(scroll: &ScrollController) -> View {
                     .width_percent(100.0)
                     .height(QUADS_ITEM_HEIGHT)
                     .background(quad[i % quad.len()])
-                    .corner_radius(radii.lg),
+                    .corner_radius(Radius::Lg),
             )
         })
         .collect();
@@ -53,8 +52,8 @@ pub fn scroll_quads_scene(scroll: &ScrollController) -> View {
             Style::new()
                 .width_percent(100.0)
                 .flex_direction(FlexDirection::Column)
-                .gap(QUADS_ITEM_GAP)
-                .padding(16.0),
+                .gap(Space::Px(QUADS_ITEM_GAP))
+                .padding(Space::Px(16.0)),
         )
         .children(items);
 
@@ -65,10 +64,10 @@ pub fn scroll_quads_scene(scroll: &ScrollController) -> View {
             Style::new()
                 .width_percent(100.0)
                 .background(colors.surface)
-                .corner_radius(radii.lg)
+                .corner_radius(Radius::Lg)
                 // A hairline inset, not a spacing step: it keeps the child's square
                 // corners from bleeding past this surface's radius.
-                .padding(1.0),
+                .padding(Space::Px(1.0)),
         )
         .child(scrollable);
 
@@ -77,7 +76,7 @@ pub fn scroll_quads_scene(scroll: &ScrollController) -> View {
             Style::new()
                 .width_percent(100.0)
                 .flex_direction(FlexDirection::Column)
-                .padding(32.0)
+                .padding(Space::Px(32.0))
                 .background(colors.background),
         )
         .child(scroll_container)
@@ -98,7 +97,6 @@ pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
     ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Dark));
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
-    let radii = theme.radii();
 
     let quad = quad_colors();
     let item_count = (HORIZ_CONTENT_WIDTH / (HORIZ_ITEM_WIDTH + HORIZ_ITEM_GAP)) as usize;
@@ -110,7 +108,7 @@ pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
                     .width(HORIZ_ITEM_WIDTH)
                     .height(HORIZ_VIEWPORT_HEIGHT - 40.0)
                     .background(quad[i % quad.len()])
-                    .corner_radius(radii.xl),
+                    .corner_radius(Radius::Xl),
             )
         })
         .collect();
@@ -120,8 +118,8 @@ pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
             Style::new()
                 .height_percent(100.0)
                 .flex_direction(FlexDirection::Row)
-                .gap(HORIZ_ITEM_GAP)
-                .padding(16.0),
+                .gap(Space::Px(HORIZ_ITEM_GAP))
+                .padding(Space::Px(16.0)),
         )
         .children(items);
 
@@ -133,10 +131,10 @@ pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
                 .width(HORIZ_VIEWPORT_WIDTH)
                 .height(HORIZ_VIEWPORT_HEIGHT)
                 .background(colors.surface)
-                .corner_radius(radii.lg)
+                .corner_radius(Radius::Lg)
                 // A hairline inset, not a spacing step: it keeps the child's square
                 // corners from bleeding past this surface's radius.
-                .padding(1.0),
+                .padding(Space::Px(1.0)),
         )
         .child(scrollable);
 
@@ -145,8 +143,8 @@ pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
             Style::new()
                 .width_percent(100.0)
                 .flex_direction(FlexDirection::Column)
-                .padding(32.0)
-                .gap(16.0)
+                .padding(Space::Px(32.0))
+                .gap(Space::Px(16.0))
                 .background(colors.background),
         )
         .child(scroll_container)
@@ -244,7 +242,6 @@ pub fn scroll_scene(
     });
 
     let colors = theme.colors();
-    let radii = theme.radii();
 
     let content = build_scroll_content();
 
@@ -305,10 +302,10 @@ pub fn scroll_scene(
                 .width_percent(100.0)
                 .flex_grow(1.0)
                 .background(colors.surface)
-                .corner_radius(radii.lg)
+                .corner_radius(Radius::Lg)
                 // A hairline inset, not a spacing step: it keeps the child's square
                 // corners from bleeding past this surface's radius.
-                .padding(1.0)
+                .padding(Space::Px(1.0))
                 .overflow(lumina::Overflow::Hidden),
         )
         .child(scrollable);

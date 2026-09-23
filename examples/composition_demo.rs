@@ -21,8 +21,8 @@ use lumina::{Signal, View};
 use lumina_ui::theme::{Space, Theme, ThemeContext};
 use lumina_ui::widgets::{SelectionState, TextFieldState};
 use lumina_ui::{
-    ListItem, ListState, SizeClass, form, label, list_detail, list_view, page, panel, section,
-    sidebar_layout, text_input, vstack, width_class,
+    ListItem, ListState, Radius, SizeClass, form, label, list_detail, list_view, page, panel,
+    section, sidebar_layout, text_input, vstack, width_class,
 };
 
 const SECTIONS: [&str; 3] = ["Page", "Form", "List & Detail"];
@@ -40,7 +40,7 @@ fn nav(nav_list: &ListState) -> View {
         label(data.clone())
             .color(text)
             .build()
-            .with_style(|s| s.padding(6.0))
+            .with_style(|s| s.padding(Space::Px(6.0)))
     })
     .build()
 }
@@ -108,7 +108,7 @@ fn list_detail_section(theme: &dyn Theme, selection: &Signal<Option<u64>>) -> Vi
     let placeholder = label("Select a message")
         .caption()
         .build()
-        .with_style(|s| s.padding(24.0));
+        .with_style(|s| s.padding(Space::Px(24.0)));
     list_detail(selection, list, detail_view)
         .placeholder(placeholder)
         .build()
@@ -117,7 +117,6 @@ fn list_detail_section(theme: &dyn Theme, selection: &Signal<Option<u64>>) -> Vi
 /// The list pane: clickable rows that set the selection (which drives the
 /// detail, and — at Compact — the drill-down).
 fn message_list(theme: &dyn Theme, selection: &Signal<Option<u64>>) -> View {
-    let sp = theme.spacing();
     let colors = theme.colors();
     let rows = (0..12u64).map(|id| {
         let selection = selection.clone();
@@ -131,9 +130,9 @@ fn message_list(theme: &dyn Theme, selection: &Signal<Option<u64>>) -> View {
             .build()
             .with_style(move |s| {
                 s.width_percent(100.0)
-                    .padding(sp.sm)
+                    .padding(Space::Sm)
                     .background(bg)
-                    .corner_radius(6.0)
+                    .corner_radius(Radius::Px(6.0))
             })
             .on_click(move || selection.set(Some(id)))
     });

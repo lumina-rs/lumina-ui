@@ -30,7 +30,7 @@
 
 use std::sync::Arc;
 
-use lumina::{AlignItems, Color, JustifyContent, Style, View};
+use lumina::{AlignItems, Color, JustifyContent, Radius, Space, Style, View};
 
 use lumina::Role;
 
@@ -248,7 +248,7 @@ impl Dialog {
                     Style::new()
                         .row()
                         .align(AlignItems::Center)
-                        .gap(10.0 * density),
+                        .gap(Space::Px(10.0 * density)),
                 )
                 .children(vec![icon_view, title_text])
                 .with_style(|s| s.pointer_events(false))
@@ -270,9 +270,9 @@ impl Dialog {
             .column()
             .width(tc.width * density)
             .background(tc.background)
-            .corner_radius(radius)
-            .padding(padding)
-            .gap(section_gap);
+            .corner_radius(Radius::Px(radius))
+            .padding(Space::Px(padding))
+            .gap(Space::Px(section_gap));
 
         if tc.border_width > 0.0 {
             style = style.border(tc.border_width, tc.border_color);
@@ -336,7 +336,7 @@ impl Dialog {
                         Style::new()
                             .row()
                             .justify(JustifyContent::End)
-                            .gap(button_gap),
+                            .gap(Space::Px(button_gap)),
                     )
                     .children(vec![ok_btn])
             }
@@ -383,7 +383,7 @@ impl Dialog {
                             .style(
                                 Style::new()
                                     .column()
-                                    .gap(button_gap)
+                                    .gap(Space::Px(button_gap))
                                     .align(AlignItems::Stretch),
                             )
                             .children(vec![confirm_btn, cancel_btn]);
@@ -391,7 +391,12 @@ impl Dialog {
                 };
 
                 View::new()
-                    .style(Style::new().row().justify(justify).gap(button_gap))
+                    .style(
+                        Style::new()
+                            .row()
+                            .justify(justify)
+                            .gap(Space::Px(button_gap)),
+                    )
                     .children(children)
             }
         }

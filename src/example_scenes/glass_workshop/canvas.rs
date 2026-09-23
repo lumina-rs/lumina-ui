@@ -16,7 +16,9 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use lumina::{Color, EventResult, Key, KeyEvent, Overflow, PointerEvent, Signal, Style, View};
+use lumina::{
+    Color, EventResult, Key, KeyEvent, Overflow, PointerEvent, Radius, Signal, Space, Style, View,
+};
 
 use crate::layout::label;
 use crate::theme::ThemeContext;
@@ -236,7 +238,7 @@ fn canvas_chrome(state: &WorkshopState) -> View {
     // wider gap (lg) so each caption reads as belonging to its own control.
     let pair = |caption: &str, control: View| {
         View::new()
-            .style(Style::new().row().center().gap(spacing.sm))
+            .style(Style::new().row().center().gap(Space::Sm))
             .child(label(caption).caption().build())
             .child(control)
     };
@@ -249,7 +251,7 @@ fn canvas_chrome(state: &WorkshopState) -> View {
                 .bottom(spacing.md)
                 .row()
                 .center()
-                .gap(spacing.lg),
+                .gap(Space::Lg),
         )
         .child(pair("Backdrop", backdrop_select))
         .child(pair("Zoom", zoom_select));
@@ -348,7 +350,7 @@ fn shape_style(transform: &Transform, z: f32, selected: bool) -> Style {
         .left(transform.x.get())
         .top(transform.y.get())
         .size(transform.w.get(), transform.h.get())
-        .corner_radius(transform.corner_radius.get())
+        .corner_radius(Radius::Px(transform.corner_radius.get()))
         .z_index(z);
     let s = match transform.shape.get() {
         LensShape::Rect => s,

@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use lumina::{Color, ColorScheme, Style, View};
+use lumina::{Color, ColorScheme, Radius, Style, View};
 
 use crate::component::component;
 use crate::layout::{label, spacer, vstack};
@@ -88,10 +88,10 @@ pub fn scene(dark: bool, items: Rc<[ListItem<String>]>, list: &ListState, animat
         .style(
             Style::new()
                 .background(bg_surface)
-                .corner_radius(theme.radii().lg)
+                .corner_radius(Radius::Lg)
                 // A hairline inset, not a spacing step: it keeps the child's square
                 // corners from bleeding past this surface's radius.
-                .padding(1.0),
+                .padding(Space::Px(1.0)),
         )
         .child(list_view);
 

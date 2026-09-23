@@ -371,7 +371,7 @@ pub fn scene(
                 .column()
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .padding(32.0)
+                .padding(Space::Px(32.0))
                 .background(tc.background),
         )
         .children(vec![content])

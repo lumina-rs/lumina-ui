@@ -24,8 +24,8 @@ use lumina::compositor::{
     CpuSpan, DeltaUploadStats, FrameProfile, GpuFrameTiming, ProfileSummary, Profiler,
 };
 use lumina::{
-    Color, CursorStyle, Overflow, OverlayLayer, Position, Signal, Style, StyleOverride, Transition,
-    View, ViewTree,
+    Color, CursorStyle, Overflow, OverlayLayer, Position, Radius, Signal, Style, StyleOverride,
+    Transition, View, ViewTree,
 };
 
 use crate::icons::WidgetIcons;
@@ -416,6 +416,7 @@ impl ProfilerPanel {
             .width(self.width.get())
             .height_percent(100.0)
             .column()
+            .gap(Space::Px(0.0))
             .background(colors.panel_bg)
             .overflow(Overflow::Hidden)
             .shadow(16.0, colors.shadow_color, shadow_offset);
@@ -456,8 +457,13 @@ impl ProfilerPanel {
                 .style(
                     Style::new()
                         .background(colors.badge_bg)
-                        .corner_radius(4.0)
-                        .padding_edges(2.0, 8.0, 2.0, 8.0) // md horizontal
+                        .corner_radius(Radius::Px(4.0))
+                        .padding_edges(
+                            Space::Px(2.0),
+                            Space::Px(8.0),
+                            Space::Px(2.0),
+                            Space::Px(8.0),
+                        ) // md horizontal
                         .pointer_events(false),
                 ),
             // FPS indicator
@@ -474,7 +480,7 @@ impl ProfilerPanel {
                         .width(24.0)
                         .height(24.0)
                         .center()
-                        .corner_radius(4.0)
+                        .corner_radius(Radius::Px(4.0))
                         .cursor(CursorStyle::Pointer)
                         .pointer_events(true),
                 )

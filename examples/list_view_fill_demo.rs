@@ -11,7 +11,7 @@
 use std::rc::Rc;
 
 use lumina_ui::theme::ThemeContext;
-use lumina_ui::{ListItem, ListState, label, list_view, vstack};
+use lumina_ui::{ListItem, ListState, Space, label, list_view, vstack};
 
 fn main() {
     let items: Rc<[ListItem<String>]> = (0..60)
@@ -27,7 +27,7 @@ fn main() {
 
             let header = label("A list_view with no viewport_height — it fills below:")
                 .build()
-                .with_style(|s| s.padding(12.0));
+                .with_style(|s| s.padding(Space::Px(12.0)));
 
             let rows = list_view(&list, items.clone(), {
                 let colors = colors.clone();
@@ -40,7 +40,7 @@ fn main() {
                     label(data.clone())
                         .color(color)
                         .build()
-                        .with_style(|s| s.padding(10.0))
+                        .with_style(|s| s.padding(Space::Px(10.0)))
                 }
             })
             .build(); // fill is the default — no viewport_height

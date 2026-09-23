@@ -22,8 +22,8 @@ use std::rc::Rc;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeContentKind, ImeContentType, ImeEvent,
-    JustifyContent, KeyEvent, PointerEvent, Position, Signal, Style, StyleOverride, TextOverflow,
-    View,
+    JustifyContent, KeyEvent, PointerEvent, Position, Radius, Signal, Space, Style, StyleOverride,
+    TextOverflow, View,
 };
 
 use lumina::Role;
@@ -446,7 +446,12 @@ impl TextArea {
         let mut container_style = Style::new()
             .width_percent(100.0)
             .height(container_height)
-            .padding_edges(pad_v, pad_h, pad_v, pad_h)
+            .padding_edges(
+                Space::Px(pad_v),
+                Space::Px(pad_h),
+                Space::Px(pad_v),
+                Space::Px(pad_h),
+            )
             .position(Position::Relative)
             .column()
             .align(AlignItems::Stretch)
@@ -464,16 +469,18 @@ impl TextArea {
                 container_style = container_style
                     .background(bg)
                     .border(td.border_width, border_col)
-                    .corner_radius(corner_radius);
+                    .corner_radius(Radius::Px(corner_radius));
             }
             TextFieldVariant::Underlined => {
                 container_style = container_style
                     .background(Color::TRANSPARENT)
                     .border_bottom(td.border_width, border_col)
-                    .corner_radius(0.0);
+                    .corner_radius(Radius::Px(0.0));
             }
             TextFieldVariant::Filled => {
-                container_style = container_style.background(bg).corner_radius(corner_radius);
+                container_style = container_style
+                    .background(bg)
+                    .corner_radius(Radius::Px(corner_radius));
             }
         }
 
@@ -527,7 +534,7 @@ impl TextArea {
             };
             vec![
                 View::new()
-                    .style(Style::new().row().height(line_h))
+                    .style(Style::new().row().gap(Space::Px(0.0)).height(line_h))
                     .child(
                         View::new()
                             .key(format!("{}-text", key))

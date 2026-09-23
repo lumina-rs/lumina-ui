@@ -13,7 +13,7 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, JustifyContent, Style, View};
+use lumina::{AlignItems, Color, JustifyContent, Space, Style, View};
 
 use lumina::Role;
 
@@ -135,7 +135,7 @@ impl StatusBar {
                 Style::new()
                     .row()
                     .align(AlignItems::Center)
-                    .gap(tc.item_gap)
+                    .gap(Space::Px(tc.item_gap))
                     .flex_grow(1.0),
             )
             .children(style_children(self.left));
@@ -147,7 +147,7 @@ impl StatusBar {
                     .row()
                     .align(AlignItems::Center)
                     .justify(JustifyContent::Center)
-                    .gap(tc.item_gap),
+                    .gap(Space::Px(tc.item_gap)),
             )
             .children(style_children(self.center));
 
@@ -158,7 +158,7 @@ impl StatusBar {
                     .row()
                     .align(AlignItems::Center)
                     .justify(JustifyContent::End)
-                    .gap(tc.item_gap)
+                    .gap(Space::Px(tc.item_gap))
                     .flex_grow(1.0),
             )
             .children(style_children(self.right));
@@ -167,9 +167,9 @@ impl StatusBar {
             .row()
             .align(AlignItems::Center)
             .height(tc.height)
-            .padding_left(tc.padding_horizontal)
-            .padding_right(tc.padding_horizontal)
-            .gap(tc.item_gap)
+            .padding_left(Space::Px(tc.padding_horizontal))
+            .padding_right(Space::Px(tc.padding_horizontal))
+            .gap(Space::Px(tc.item_gap))
             .background(tc.background)
             .border_top(tc.border_width, tc.border_color);
 

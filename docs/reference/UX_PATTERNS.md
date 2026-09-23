@@ -377,7 +377,7 @@ fn section_heading(text: &str, color: Color, font_size: f32) -> View {
         .color(color)
         .weight(FontWeight::Bold)
         .build()
-        .with_style(|s| s.padding_top(4.0))
+        .with_style(|s| s.padding_top(Space::Sm))
 }
 ```
 

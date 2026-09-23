@@ -15,7 +15,7 @@
 //! let filter = chip("Rust").selected(true).on_click(|| {}).build();
 //! ```
 
-use lumina::{AlignItems, Color, CursorStyle, FontWeight, Style, View};
+use lumina::{AlignItems, Color, CursorStyle, FontWeight, Radius, Space, Style, View};
 
 use lumina::Role;
 
@@ -224,10 +224,10 @@ impl Badge {
 
         let style = Style::new()
             .height(h)
-            .padding_left(tc.padding_h * tc.density_scale)
-            .padding_right(tc.padding_h * tc.density_scale)
+            .padding_left(Space::Px(tc.padding_h * tc.density_scale))
+            .padding_right(Space::Px(tc.padding_h * tc.density_scale))
             .background(bg)
-            .corner_radius(tc.corner_radius)
+            .corner_radius(Radius::Px(tc.corner_radius))
             .center();
 
         let font = self
@@ -351,12 +351,12 @@ impl Chip {
             .height(h)
             .row()
             .align(AlignItems::Center)
-            .gap(4.0)
-            .padding_left(tc.chip_padding_h * tc.density_scale)
-            .padding_right(tc.chip_padding_h * tc.density_scale)
+            .gap(Space::Px(4.0))
+            .padding_left(Space::Px(tc.chip_padding_h * tc.density_scale))
+            .padding_right(Space::Px(tc.chip_padding_h * tc.density_scale))
             .background(bg)
             .border(tc.chip_border_width, border_color)
-            .corner_radius(tc.chip_corner_radius)
+            .corner_radius(Radius::Px(tc.chip_corner_radius))
             .cursor(CursorStyle::Pointer);
 
         let font = self

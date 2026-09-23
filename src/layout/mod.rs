@@ -7,6 +7,7 @@
 //!
 //! ```ignore
 //! use lumina_ui::layout::{vstack, hstack, spacer};
+//! use lumina_ui::theme::Space;
 //! use lumina_ui::widgets::button;
 //!
 //! let ui = vstack([
@@ -18,8 +19,8 @@
 //!     spacer(),
 //!     hstack([
 //!         button("Help").build(),
-//!     ]).gap(8.0),
-//! ]).padding(16.0).gap(12.0);
+//!     ]).gap(Space::Md),
+//! ]).padding(Space::Lg).gap(Space::Lg);
 //! ```
 
 use lumina::{
@@ -112,19 +113,15 @@ impl VStack {
 
     /// Builds the stack as a View.
     pub fn build(self) -> View {
-        let theme = ThemeContext::current_theme();
-        let theme = &*theme;
-        let style = Style::new()
+        let [top, right, bottom, left] = self.padding;
+        let mut style = Style::new()
             .flex_direction(FlexDirection::Column)
-            .gap(theme.space(self.gap.unwrap_or(Space::Md)))
-            .padding_edges(
-                theme.space(self.padding[0]),
-                theme.space(self.padding[1]),
-                theme.space(self.padding[2]),
-                theme.space(self.padding[3]),
-            )
+            .padding_edges(top, right, bottom, left)
             .align(self.align)
             .justify(self.justify);
+        if let Some(gap) = self.gap {
+            style = style.gap(gap);
+        }
 
         View::new().style(style).children(self.children)
     }
@@ -207,19 +204,15 @@ impl HStack {
 
     /// Builds the stack as a View.
     pub fn build(self) -> View {
-        let theme = ThemeContext::current_theme();
-        let theme = &*theme;
-        let style = Style::new()
+        let [top, right, bottom, left] = self.padding;
+        let mut style = Style::new()
             .flex_direction(FlexDirection::Row)
-            .gap(theme.space(self.gap.unwrap_or(Space::Md)))
-            .padding_edges(
-                theme.space(self.padding[0]),
-                theme.space(self.padding[1]),
-                theme.space(self.padding[2]),
-                theme.space(self.padding[3]),
-            )
+            .padding_edges(top, right, bottom, left)
             .align(self.align)
             .justify(self.justify);
+        if let Some(gap) = self.gap {
+            style = style.gap(gap);
+        }
 
         View::new().style(style).children(self.children)
     }
@@ -340,8 +333,8 @@ impl ResponsiveGrid {
         self
     }
 
-    /// Sets the gap between columns and rows, as a [`Space`] step or an exact
-    /// `f32`. Left unset, the gap is the theme's [`Space::Md`].
+    /// Sets the gap between columns and rows, as a [`Space`] step. Left
+    /// unset, the gap is the theme's [`Space::Md`].
     pub fn gap(mut self, gap: Space) -> Self {
         self.gap = Some(gap);
         self
@@ -364,9 +357,8 @@ impl ResponsiveGrid {
 
     /// Builds the grid as a View.
     pub fn build(self) -> View {
-        let theme = ThemeContext::current_theme();
-        let theme = &*theme;
-        let style = Style::new()
+        let [top, right, bottom, left] = self.padding;
+        let mut style = Style::new()
             .grid_columns([GridTrack::repeat(
                 RepeatCount::AutoFill,
                 vec![GridTrack::minmax(
@@ -374,13 +366,10 @@ impl ResponsiveGrid {
                     TrackBound::Fr(1.0),
                 )],
             )])
-            .gap(theme.space(self.gap.unwrap_or(Space::Md)))
-            .padding_edges(
-                theme.space(self.padding[0]),
-                theme.space(self.padding[1]),
-                theme.space(self.padding[2]),
-                theme.space(self.padding[3]),
-            );
+            .padding_edges(top, right, bottom, left);
+        if let Some(gap) = self.gap {
+            style = style.gap(gap);
+        }
 
         View::new().style(style).children(self.items)
     }

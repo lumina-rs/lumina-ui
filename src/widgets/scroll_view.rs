@@ -1017,6 +1017,7 @@ pub fn scroll_view(content: View) -> ScrollViewBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lumina::Space;
 
     /// Builds a real `scroll_view` around `scroll`, drops it into a tree, and
     /// dispatches one vertical wheel event at its centre. Returns whether a
@@ -1102,8 +1103,13 @@ mod tests {
     #[test]
     fn horizontal_scroll_content_still_overflows() {
         let chips = (0..5).map(|_| View::new().style(Style::new().width(200.0).height(20.0)));
-        let strip = View::new().style(Style::new().row()).children(chips);
-        assert_eq!(child_width(ScrollAxis::Horizontal, strip), 1000.0);
+        let strip = View::new()
+            .style(Style::new().row().gap(Space::Sm))
+            .children(chips);
+        assert_eq!(
+            child_width(ScrollAxis::Horizontal, strip),
+            5.0 * 200.0 + 4.0 * 4.0
+        );
     }
 
     #[test]
@@ -1252,7 +1258,13 @@ mod tests {
     fn column_of(children: Vec<View>) -> lumina::ViewTree {
         use lumina::ViewTree;
         let root = View::new()
-            .style(Style::new().column().width(300.0).height(1000.0))
+            .style(
+                Style::new()
+                    .column()
+                    .gap(Space::Px(0.0))
+                    .width(300.0)
+                    .height(1000.0),
+            )
             .children(children);
         let mut tree = ViewTree::new(root).expect("tree");
         tree.compute_layout(300.0, 1000.0).expect("layout");

@@ -1,6 +1,6 @@
 //! Scene function for `examples/effects_showcase.rs`.
 
-use lumina::{Color, Material, Shape, Style, TriangleDirection, View};
+use lumina::{Color, Material, Radius, Shape, Style, TriangleDirection, View};
 
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::Space;
@@ -184,7 +184,7 @@ fn build_shape_grid(entry: &EffectEntry, dark: bool) -> View {
         Style::new()
             .width(240.0)
             .height(100.0)
-            .corner_radius(50.0)
+            .corner_radius(Radius::Px(50.0))
             .background(bg),
         mat,
     );
@@ -212,7 +212,7 @@ fn build_shape_grid(entry: &EffectEntry, dark: bool) -> View {
         Style::new()
             .width(160.0)
             .height(100.0)
-            .corner_radius(16.0)
+            .corner_radius(Radius::Px(16.0))
             .background(bg),
         mat,
     );
@@ -220,7 +220,7 @@ fn build_shape_grid(entry: &EffectEntry, dark: bool) -> View {
         Style::new()
             .width(64.0)
             .height(120.0)
-            .corner_radius(32.0)
+            .corner_radius(Radius::Px(32.0))
             .background(bg),
         mat,
     );
@@ -242,14 +242,14 @@ fn build_shape_grid(entry: &EffectEntry, dark: bool) -> View {
     let squircle = shape_with_material(
         Style::new()
             .size(56.0, 56.0)
-            .corner_radius(14.0)
+            .corner_radius(Radius::Px(14.0))
             .background(bg),
         mat,
     );
     let diamond = shape_with_material(
         Style::new()
             .size(60.0, 60.0)
-            .corner_radius(4.0)
+            .corner_radius(Radius::Px(4.0))
             .rotate_degrees(45.0)
             .background(bg),
         mat,
@@ -258,7 +258,7 @@ fn build_shape_grid(entry: &EffectEntry, dark: bool) -> View {
         Style::new()
             .width(200.0)
             .height(40.0)
-            .corner_radius(20.0)
+            .corner_radius(Radius::Px(20.0))
             .background(bg),
         mat,
     );
@@ -273,7 +273,12 @@ fn build_shape_grid(entry: &EffectEntry, dark: bool) -> View {
         Style::new()
             .width(80.0)
             .height(56.0)
-            .corner_radii([0.0, 28.0, 0.0, 28.0])
+            .corner_radii([
+                Radius::Px(0.0),
+                Radius::Px(28.0),
+                Radius::Px(0.0),
+                Radius::Px(28.0),
+            ])
             .background(bg),
         mat,
     );

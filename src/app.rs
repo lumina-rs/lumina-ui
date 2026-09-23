@@ -14,7 +14,7 @@
 //!                 move || count.update(|c| *c += 1)
 //!             });
 //!             vstack([label(&format!("{}", count.get())).title().into(), inc])
-//!                 .gap(8.0)
+//!                 .gap(Space::Md)
 //!                 .into()
 //!         })
 //!         .run();

@@ -48,8 +48,8 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, Overflow, PointerEvent, Position, SharedViewPool,
-    Signal, Style, StyleOverride, View,
+    AlignItems, Color, CursorStyle, EventResult, Overflow, PointerEvent, Position, Radius,
+    SharedViewPool, Signal, Space, Style, StyleOverride, View,
 };
 
 use lumina::Role;
@@ -510,7 +510,10 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             &self.pool,
         );
 
-        let container_style = Style::new().column().width_percent(100.0);
+        let container_style = Style::new()
+            .column()
+            .gap(Space::Px(0.0))
+            .width_percent(100.0);
 
         View::new()
             .style(container_style)
@@ -871,12 +874,12 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             .row()
             .height(tc.item_height)
             .align(AlignItems::Center)
-            .corner_radius(tc.item_radius)
+            .corner_radius(Radius::Px(tc.item_radius))
             .margin_left(inset)
             .margin_right(inset)
-            .padding_left(tc.item_padding + indent - inset)
-            .padding_right(tc.item_padding - inset)
-            .gap(4.0)
+            .padding_left(Space::Px(tc.item_padding + indent - inset))
+            .padding_right(Space::Px(tc.item_padding - inset))
+            .gap(Space::Px(4.0))
             .background(bg)
             .cursor(CursorStyle::Pointer);
 
@@ -891,7 +894,12 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             let actions = actions_fn(&node.data, depth, is_selected);
             if !actions.is_empty() {
                 let actions_container = View::new()
-                    .style(Style::new().row().align(AlignItems::Center).gap(4.0))
+                    .style(
+                        Style::new()
+                            .row()
+                            .align(AlignItems::Center)
+                            .gap(Space::Px(4.0)),
+                    )
                     .children(actions)
                     .on_click(|| {});
                 row_children.push(actions_container);

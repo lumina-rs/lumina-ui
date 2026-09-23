@@ -17,7 +17,8 @@
 use std::rc::Rc;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, JustifyContent, Position, Style, StyleOverride, View,
+    AlignItems, Color, CursorStyle, JustifyContent, Position, Radius, Space, Style, StyleOverride,
+    View,
 };
 
 use lumina::{Live, Role};
@@ -362,7 +363,7 @@ impl Toast {
                 .width(3.0)
                 .height(tc.min_height - tc.padding_vertical * 2.0)
                 .background(accent)
-                .corner_radius(1.5)
+                .corner_radius(Radius::Px(1.5))
                 .pointer_events(false),
         );
 
@@ -398,11 +399,11 @@ impl Toast {
             let hover_bg = Color::srgba(accent.r, accent.g, accent.b, 0.12);
 
             let action_style = Style::new()
-                .padding_left(8.0)
-                .padding_right(8.0)
-                .padding_top(4.0)
-                .padding_bottom(4.0)
-                .corner_radius(4.0)
+                .padding_left(Space::Px(8.0))
+                .padding_right(Space::Px(8.0))
+                .padding_top(Space::Px(4.0))
+                .padding_bottom(Space::Px(4.0))
+                .corner_radius(Radius::Px(4.0))
                 .cursor(CursorStyle::Pointer);
 
             let mut action_view = View::new()
@@ -440,7 +441,7 @@ impl Toast {
 
             let mut dismiss_style = Style::new()
                 .size(ib.visual_size, ib.visual_size)
-                .corner_radius(ib.corner_radius)
+                .corner_radius(Radius::Px(ib.corner_radius))
                 .cursor(CursorStyle::Pointer);
 
             // Apply absolute positioning for non-inline placements
@@ -502,16 +503,16 @@ impl Toast {
             .row()
             .align(AlignItems::Center)
             .justify(JustifyContent::Start)
-            .gap(12.0)
+            .gap(Space::Px(12.0))
             .min_height(tc.min_height)
             .width(tc.max_width)
-            .padding_left(tc.padding_horizontal)
-            .padding_right(tc.padding_horizontal)
-            .padding_top(tc.padding_vertical)
-            .padding_bottom(tc.padding_vertical)
+            .padding_left(Space::Px(tc.padding_horizontal))
+            .padding_right(Space::Px(tc.padding_horizontal))
+            .padding_top(Space::Px(tc.padding_vertical))
+            .padding_bottom(Space::Px(tc.padding_vertical))
             .background(background)
             .border(1.0, tc.border)
-            .corner_radius(tc.corner_radius)
+            .corner_radius(Radius::Px(tc.corner_radius))
             .shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 3.0]);
 
         View::new()

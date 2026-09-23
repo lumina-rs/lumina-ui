@@ -27,7 +27,7 @@ use std::time::Duration;
 use lumina::{ColorScheme, Key, Shortcut, Signal};
 use lumina_ui::theme::{Space, ThemeContext, frosted_palette};
 use lumina_ui::{
-    ButtonVariant, button, component, error_boundary, error_state, hstack, label, vstack,
+    ButtonVariant, Radius, button, component, error_boundary, error_state, hstack, label, vstack,
 };
 
 const CLICK_LABELS: [&str; 3] = ["zero clicks", "one click", "two clicks"];
@@ -87,7 +87,7 @@ fn main() {
                 .with_style(|s| {
                     s.width(360.0)
                         .background(frosted_palette::SURFACE)
-                        .corner_radius(12.0)
+                        .corner_radius(Radius::Px(12.0))
                 });
 
                 let boundary = error_boundary("click-panel", {
@@ -150,7 +150,7 @@ fn main() {
                 let panel = vstack([boundary]).build().with_style(|s| {
                     s.flex_grow(1.0)
                         .background(frosted_palette::SURFACE_ELEVATED)
-                        .corner_radius(12.0)
+                        .corner_radius(Radius::Px(12.0))
                 });
 
                 hstack([left, panel])

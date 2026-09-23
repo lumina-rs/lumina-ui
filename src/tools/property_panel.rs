@@ -9,7 +9,7 @@
 use std::collections::HashSet;
 
 use lumina::tools::{A11yInspectorData, InspectorData, TextInspectorData};
-use lumina::{AlignItems, Color, Signal, Style, StyleOverride, Transition, View};
+use lumina::{AlignItems, Color, Radius, Signal, Style, StyleOverride, Transition, View};
 
 use super::ToolText;
 use crate::icons::WidgetIcons;
@@ -118,6 +118,7 @@ pub(crate) fn property_tabs(
         .style(
             Style::new()
                 .column()
+                .gap(Space::Px(0.0))
                 .flex_grow(1.0)
                 .flex_shrink(1.0)
                 .min_height(0.0),
@@ -420,9 +421,9 @@ fn box_model_diagram(data: &InspectorData, colors: &PropertyColors) -> View {
         .style(
             Style::new()
                 .background(colors.content_color)
-                .corner_radius(2.0)
+                .corner_radius(Radius::Px(2.0))
                 .center()
-                .padding(6.0)
+                .padding(Space::Px(6.0))
                 .min_height(24.0),
         )
         .children([label(format!("{} \u{00D7} {}", fmt_num(w), fmt_num(h)))
@@ -449,7 +450,7 @@ fn box_model_diagram(data: &InspectorData, colors: &PropertyColors) -> View {
     );
 
     View::new()
-        .style(Style::new().padding(4.0).center())
+        .style(Style::new().padding(Space::Px(4.0)).center())
         .children([margin_box])
 }
 
@@ -466,11 +467,11 @@ fn box_level(
         .style(
             Style::new()
                 .background(bg)
-                .corner_radius(4.0)
+                .corner_radius(Radius::Px(4.0))
                 .column()
                 .align(AlignItems::Stretch)
-                .gap(1.0)
-                .padding(4.0),
+                .gap(Space::Px(1.0))
+                .padding(Space::Px(4.0)),
         )
         .children([
             // Top row: name label + top value
@@ -534,10 +535,15 @@ fn collapsible_section(
                 Style::new()
                     .row()
                     .align(AlignItems::Center)
-                    .gap(6.0)
-                    .padding_edges(4.0, 8.0, 4.0, 4.0)
+                    .gap(Space::Px(6.0))
+                    .padding_edges(
+                        Space::Px(4.0),
+                        Space::Px(8.0),
+                        Space::Px(4.0),
+                        Space::Px(4.0),
+                    )
                     .background(colors.section_header_bg)
-                    .corner_radius(4.0)
+                    .corner_radius(Radius::Px(4.0))
                     .min_height(24.0)
                     .cursor(lumina::CursorStyle::Pointer),
             )
@@ -574,13 +580,18 @@ fn collapsible_section(
         // Wrap children in an indented container
         items.push(
             View::new()
-                .style(Style::new().column().gap(2.0).padding_left(12.0))
+                .style(
+                    Style::new()
+                        .column()
+                        .gap(Space::Px(2.0))
+                        .padding_left(Space::Px(12.0)),
+                )
                 .children(children),
         );
     }
 
     View::new()
-        .style(Style::new().column().gap(2.0))
+        .style(Style::new().column().gap(Space::Px(2.0)))
         .children(items)
 }
 
@@ -647,8 +658,13 @@ fn color_row(name: &str, color: Color, colors: &PropertyColors) -> View {
             Style::new()
                 .row()
                 .align(AlignItems::Center)
-                .gap(8.0)
-                .padding_edges(2.0, 8.0, 2.0, 0.0)
+                .gap(Space::Px(8.0))
+                .padding_edges(
+                    Space::Px(2.0),
+                    Space::Px(8.0),
+                    Space::Px(2.0),
+                    Space::Px(0.0),
+                )
                 .min_height(22.0),
         )
         .children([
@@ -663,7 +679,7 @@ fn color_row(name: &str, color: Color, colors: &PropertyColors) -> View {
                     .width(14.0)
                     .height(14.0)
                     .background(color)
-                    .corner_radius(3.0)
+                    .corner_radius(Radius::Px(3.0))
                     .border_left(1.0, colors.swatch_border)
                     .border_top(1.0, colors.swatch_border)
                     .border_right(1.0, colors.swatch_border)
@@ -690,8 +706,13 @@ fn border_row(side: &str, width: f32, color: Color, colors: &PropertyColors) -> 
             Style::new()
                 .row()
                 .align(AlignItems::Center)
-                .gap(8.0)
-                .padding_edges(2.0, 8.0, 2.0, 0.0)
+                .gap(Space::Px(8.0))
+                .padding_edges(
+                    Space::Px(2.0),
+                    Space::Px(8.0),
+                    Space::Px(2.0),
+                    Space::Px(0.0),
+                )
                 .min_height(22.0),
         )
         .children([
@@ -705,7 +726,7 @@ fn border_row(side: &str, width: f32, color: Color, colors: &PropertyColors) -> 
                     .width(14.0)
                     .height(14.0)
                     .background(color)
-                    .corner_radius(2.0)
+                    .corner_radius(Radius::Px(2.0))
                     .border_left(1.0, colors.swatch_border)
                     .border_top(1.0, colors.swatch_border)
                     .border_right(1.0, colors.swatch_border)
@@ -721,7 +742,12 @@ fn border_row(side: &str, width: f32, color: Color, colors: &PropertyColors) -> 
 /// Shown when a section has no data.
 fn empty_section_label(text: &str, colors: &PropertyColors) -> View {
     View::new()
-        .style(Style::new().padding_edges(4.0, 8.0, 4.0, 0.0))
+        .style(Style::new().padding_edges(
+            Space::Px(4.0),
+            Space::Px(8.0),
+            Space::Px(4.0),
+            Space::Px(0.0),
+        ))
         .children([label(text)
             .tool_tier(TextTier::Caption)
             .color(colors.text_secondary)

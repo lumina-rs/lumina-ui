@@ -9,7 +9,7 @@
 //! - Search filtering that preserves ancestor paths
 
 use lumina::tools::WidgetSnapshot;
-use lumina::{Color, Style, View};
+use lumina::{Color, Radius, Style, View};
 
 use super::ToolText;
 use crate::layout::{hstack, label};
@@ -135,8 +135,13 @@ pub fn render_element_node(info: &ElementInfo, _depth: usize, _selected: bool) -
             .style(
                 Style::new()
                     .background(Color::rgba(255, 255, 255, 13))
-                    .corner_radius(3.0)
-                    .padding_edges(1.0, 4.0, 1.0, 4.0),
+                    .corner_radius(Radius::Px(3.0))
+                    .padding_edges(
+                        Space::Px(1.0),
+                        Space::Px(4.0),
+                        Space::Px(1.0),
+                        Space::Px(4.0),
+                    ),
             ),
     ];
 

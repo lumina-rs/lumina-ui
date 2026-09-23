@@ -83,7 +83,7 @@ pub fn scene(state: &ViewerState) -> View {
     let theme = ThemeContext::current_theme();
 
     View::new()
-        .style(Style::new().column().fill())
+        .style(Style::new().column().gap(Space::Px(0.0)).fill())
         .child(toolbar)
         .child(
             // Stretch, or the panes collapse to their content height and an
@@ -99,7 +99,7 @@ pub fn scene(state: &ViewerState) -> View {
                 // and fades: a long slide would arrive well after the grid
                 // had already reflowed underneath it.
                 .animate_children(
-                    ChildAnimation::slide(Edge::Right, theme.space(Space::Xxl))
+                    ChildAnimation::slide(Edge::Right, theme.tokens().space(Space::Xxl))
                         .spring(theme.motion_profile().transition()),
                 )
                 .with_style(|s| s.flex_grow(1.0).min_height(0.0)),

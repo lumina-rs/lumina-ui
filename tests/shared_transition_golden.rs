@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use golden::WidgetTestHarness;
 use lumina::layout::ViewTree;
 use lumina::{Color, View};
-use lumina_ui::{label, shared_transition};
+use lumina_ui::{Radius, Space, label, shared_transition};
 
 const W: u32 = 420;
 const H: u32 = 320;
@@ -27,7 +27,7 @@ fn card_route() -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .column()
-                .padding(20.0)
+                .padding(Space::Px(20.0))
         })
         .child(
             View::new()
@@ -36,8 +36,8 @@ fn card_route() -> View {
                     s.width(150.0)
                         .height(60.0)
                         .background(Color::srgb(0.80, 0.24, 0.26))
-                        .corner_radius(16.0)
-                        .padding(12.0)
+                        .corner_radius(Radius::Px(16.0))
+                        .padding(Space::Px(12.0))
                 })
                 .child(label("Card").color(Color::WHITE).build()),
         )
@@ -52,6 +52,7 @@ fn detail_route() -> View {
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .column()
+                .gap(Space::Px(0.0))
         })
         .child(View::new().with_style(|s| s.height(110.0)))
         .child(
@@ -61,7 +62,7 @@ fn detail_route() -> View {
                     s.width(360.0)
                         .height(130.0)
                         .background(Color::srgb(0.18, 0.34, 0.78))
-                        .padding(16.0)
+                        .padding(Space::Px(16.0))
                 })
                 .child(label("Detail").title().color(Color::WHITE).build()),
         )

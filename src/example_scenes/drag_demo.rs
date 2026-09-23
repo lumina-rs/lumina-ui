@@ -1,6 +1,6 @@
 //! Scene function for `examples/drag_demo.rs`.
 
-use lumina::{Color, ColorScheme, CursorStyle, DragData, EventResult, Signal, Style, View};
+use lumina::{Color, ColorScheme, CursorStyle, DragData, EventResult, Radius, Signal, Style, View};
 
 use crate::layout::{hstack, label, section, vstack};
 use crate::theme::{FrostedTheme, ObsidianTheme, Space, TextTier, ThemeContext};
@@ -33,9 +33,6 @@ pub const CARDS: &[(&str, u32)] = &[
 // =============================================================================
 
 fn make_card(name: &'static str, color: Color, last_source: &Signal<Option<CardPayload>>) -> View {
-    let theme = ThemeContext::current_theme();
-    let radii = theme.radii();
-
     let content = View::new()
         .text(name)
         .text_tier(TextTier::Body)
@@ -46,7 +43,7 @@ fn make_card(name: &'static str, color: Color, last_source: &Signal<Option<CardP
                 .width(110.0)
                 .height(64.0)
                 .background(color)
-                .corner_radius(radii.lg)
+                .corner_radius(Radius::Lg)
                 .shadow(6.0, Color::BLACK.with_alpha(0.25), [0.0, 3.0])
                 .cursor(CursorStyle::Grab),
         );
@@ -64,7 +61,6 @@ fn make_card(name: &'static str, color: Color, last_source: &Signal<Option<CardP
 fn make_slot(index: usize, filled: &Signal<Vec<Option<CardPayload>>>, is_dark: bool) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
-    let radii = theme.radii();
 
     let slots = filled.get();
     let fill = slots.get(index).and_then(|s| s.clone());
@@ -90,7 +86,7 @@ fn make_slot(index: usize, filled: &Signal<Vec<Option<CardPayload>>>, is_dark: b
                 .width(110.0)
                 .height(64.0)
                 .background(bg)
-                .corner_radius(radii.lg)
+                .corner_radius(Radius::Lg)
                 .border(if fill.is_some() { 0.0 } else { 1.5 }, border),
         );
 
@@ -120,9 +116,6 @@ fn make_preview(
     last_source: &Signal<Option<CardPayload>>,
     is_dark: bool,
 ) -> View {
-    let theme = ThemeContext::current_theme();
-    let radii = theme.radii();
-
     let card = last_source.get();
     let preview_color = card
         .as_ref()
@@ -140,7 +133,7 @@ fn make_preview(
                 .width(90.0)
                 .height(52.0)
                 .background(preview_color.with_alpha(0.85))
-                .corner_radius(radii.lg)
+                .corner_radius(Radius::Lg)
                 .shadow(12.0, Color::BLACK.with_alpha(0.35), [0.0, 6.0]),
         );
 

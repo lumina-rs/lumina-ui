@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use lumina::{
     AccessibilityAttrs, AlignItems, CursorStyle, EventResult, ImageFit, Key, KeyEvent, Position,
-    Role, Style, StyleOverride, View,
+    Radius, Role, Style, StyleOverride, View,
 };
 
 use crate::layout::label;
@@ -84,8 +84,8 @@ pub fn moved(current: usize, key: &Key, columns: usize, len: usize) -> Option<us
 pub fn library(state: &ViewerState) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
-    let gap = theme.space(Space::Md);
-    let pad = theme.space(PANE_PADDING);
+    let gap = theme.tokens().space(Space::Md);
+    let pad = theme.tokens().space(PANE_PADDING);
     let radius = theme.radii().lg;
     // A cell is the plate plus the name under it, and the row has to be told
     // that height: a virtualized list windows on an extent it is given, not
@@ -149,7 +149,12 @@ pub fn library(state: &ViewerState) -> View {
             // reads as the gap below the row rather than as half a gap above
             // and below it.
             View::new()
-                .style(Style::new().row().gap(gap).align(AlignItems::Start))
+                .style(
+                    Style::new()
+                        .row()
+                        .gap(Space::Px(gap))
+                        .align(AlignItems::Start),
+                )
                 .children(cells)
         }
     })
@@ -234,7 +239,7 @@ pub fn library(state: &ViewerState) -> View {
 /// How much taller a cell is than its plate: the name under it, and the step
 /// of space between the two.
 fn caption_height(theme: &dyn Theme) -> f32 {
-    theme.text_style(TextTier::Caption).line_height + theme.space(Space::Xs)
+    theme.text_style(TextTier::Caption).line_height + theme.tokens().space(Space::Xs)
 }
 
 /// The shared-element id a photograph flies under, tying its tile here to
@@ -272,7 +277,7 @@ fn tile_view(
 
     let mut plate_style = Style::new()
         .size(size, size)
-        .corner_radius(radius)
+        .corner_radius(Radius::Px(radius))
         // What shows while the decode is in flight. Not a pulsing skeleton:
         // the wait here is a frame or two of a worker thread, not a network
         // round trip, and a pulse that starts and stops that fast reads as a
@@ -317,7 +322,7 @@ fn tile_view(
             Style::new()
                 .column()
                 .width(size)
-                .gap(theme.space(Space::Xs))
+                .gap(Space::Xs)
                 .flex_shrink(0.0)
                 // A tile opens the photograph, so it reads as something to
                 // click rather than a picture that happens to lift on hover.

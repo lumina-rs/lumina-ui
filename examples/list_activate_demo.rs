@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use lumina::Signal;
 use lumina_ui::theme::ThemeContext;
-use lumina_ui::{ListItem, ListState, label, list_view, vstack};
+use lumina_ui::{ListItem, ListState, Space, label, list_view, vstack};
 
 fn main() {
     let items: Rc<[ListItem<String>]> = (0..12)
@@ -29,14 +29,14 @@ fn main() {
                 None => "Activated: none  (double-click a row, or Tab + Enter)".to_string(),
             })
             .build()
-            .with_style(|s| s.padding(12.0));
+            .with_style(|s| s.padding(Space::Px(12.0)));
 
             let activated = activated.clone();
             let rows = list_view(&list, items.clone(), move |data: &String, _selected| {
                 label(data.clone())
                     .color(text)
                     .build()
-                    .with_style(|s| s.padding(10.0))
+                    .with_style(|s| s.padding(Space::Px(10.0)))
             })
             .on_activate(move |id| activated.set(Some(id)))
             .build();

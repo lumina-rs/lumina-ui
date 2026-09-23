@@ -45,8 +45,8 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use lumina::{
-    AccessibilityAttrs, Color, CursorStyle, EventResult, Key, KeyEvent, Position, Role, Signal,
-    Style, StyleOverride, View,
+    AccessibilityAttrs, Color, CursorStyle, EventResult, Key, KeyEvent, Position, Radius, Role,
+    Signal, Style, StyleOverride, View,
 };
 
 use crate::theme::{Gloss, ScrollOverscroll, Theme, ThemeContext};
@@ -440,7 +440,7 @@ where
                     .column()
                     .margin_left(colors.highlight_inset)
                     .margin_right(colors.highlight_inset)
-                    .corner_radius(colors.item_radius)
+                    .corner_radius(Radius::Px(colors.item_radius))
                     .cursor(CursorStyle::Pointer);
                 let row_style = match colors.selected_gloss.as_ref().filter(|_| is_selected) {
                     Some(gloss) => gloss.apply(row_style),

@@ -19,7 +19,7 @@ use lumina_ui::layout::{divider, hstack, label, section, vstack};
 use lumina_ui::theme::{DefaultTheme, Space, TextTier};
 use lumina_ui::{
     ButtonOrder, ButtonVariant, ControlShape, Density, ElevationStyle, FocusIndicatorStyle,
-    FrostedTheme, InteractionFeedback, ObsidianTheme, ScrollOverscroll, SeparatorStyle,
+    FrostedTheme, InteractionFeedback, ObsidianTheme, Radius, ScrollOverscroll, SeparatorStyle,
     TextFieldState, TextFieldVariant, ThemeContext, button, confirm_dialog, panel, scroll_view,
     text_input,
 };
@@ -494,7 +494,7 @@ fn separator_style_section() -> View {
                     .text(*item)
                     .text_tier(TextTier::Body)
                     .text_color(colors.text)
-                    .style(Style::new().padding(8.0)),
+                    .style(Style::new().padding(Space::Px(8.0))),
             );
         }
         labeled_widget(
@@ -505,7 +505,7 @@ fn separator_style_section() -> View {
                         .flex_direction(FlexDirection::Column)
                         .width(160.0)
                         .background(colors.surface)
-                        .corner_radius(6.0)
+                        .corner_radius(Radius::Px(6.0))
                         .border(1.0, colors.border),
                 )
                 .children(rows),
@@ -608,7 +608,11 @@ fn scroll_overscroll_section() -> View {
                     .text(format!("Item {}", i + 1))
                     .text_tier(TextTier::Body)
                     .text_color(colors.text)
-                    .style(Style::new().padding(8.0).padding_left(12.0)),
+                    .style(
+                        Style::new()
+                            .padding(Space::Px(8.0))
+                            .padding_left(Space::Px(12.0)),
+                    ),
             );
         }
         View::new()
@@ -620,7 +624,7 @@ fn scroll_overscroll_section() -> View {
         .width(180.0)
         .height(150.0)
         .background(colors.surface)
-        .corner_radius(6.0)
+        .corner_radius(Radius::Px(6.0))
         .border(1.0, colors.border);
 
     vstack([
@@ -680,11 +684,11 @@ fn highlight_inset_section() -> View {
             let mut row_style = Style::new()
                 .flex_direction(FlexDirection::Row)
                 .align(AlignItems::Center)
-                .padding(8.0)
-                .padding_left(12.0 - inset)
+                .padding(Space::Px(8.0))
+                .padding_left(Space::Px(12.0 - inset))
                 .margin_left(inset)
                 .margin_right(inset)
-                .corner_radius(radius);
+                .corner_radius(Radius::Px(radius));
 
             if is_selected {
                 row_style = row_style.background(colors.selection);
@@ -705,10 +709,10 @@ fn highlight_inset_section() -> View {
                     Style::new()
                         .flex_direction(FlexDirection::Column)
                         .width(180.0)
-                        .padding_top(4.0)
-                        .padding_bottom(4.0)
+                        .padding_top(Space::Px(4.0))
+                        .padding_bottom(Space::Px(4.0))
                         .background(colors.surface)
-                        .corner_radius(6.0)
+                        .corner_radius(Radius::Px(6.0))
                         .border(1.0, colors.border),
                 )
                 .children(rows),

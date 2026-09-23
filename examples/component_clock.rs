@@ -43,9 +43,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use lumina::{ColorScheme, Key, Shortcut, Signal};
-use lumina_ui::component;
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{Space, ThemeContext, frosted_palette};
+use lumina_ui::{Radius, component};
 
 fn main() {
     // Ambient theme. Set once before the app runs — the parent build
@@ -118,7 +118,7 @@ fn main() {
                 .with_style(|s| {
                     s.width(320.0)
                         .background(frosted_palette::SURFACE)
-                        .corner_radius(12.0)
+                        .corner_radius(Radius::Px(12.0))
                 });
 
                 // Clock panel. The `component("clock", ...)` wrapper
@@ -152,7 +152,7 @@ fn main() {
                         .with_style(|s| {
                             s.flex_grow(1.0)
                                 .background(frosted_palette::SURFACE_ELEVATED)
-                                .corner_radius(12.0)
+                                .corner_radius(Radius::Px(12.0))
                         })
                     }
                 });

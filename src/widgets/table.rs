@@ -29,7 +29,7 @@
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, PointerEvent, Position,
-    SharedViewPool, Signal, Style, StyleOverride, Transition, View,
+    SharedViewPool, Signal, Space, Style, StyleOverride, Transition, View,
 };
 
 use lumina::Role;
@@ -390,6 +390,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                     .height(tc.header_height + tc.border_width)
                     .background(tc.header_bg)
                     .column()
+                    .gap(Space::Px(0.0))
                     .z_index(1.0),
             )
             .children(vec![
@@ -622,7 +623,12 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
 
         // Outer container: header + rows area + bottom border
         View::new()
-            .style(Style::new().column().width_percent(100.0))
+            .style(
+                Style::new()
+                    .column()
+                    .gap(Space::Px(0.0))
+                    .width_percent(100.0),
+            )
             .children(vec![
                 header,
                 rows_wrapper,
@@ -688,9 +694,9 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                 .height(tc.header_height)
                 .row()
                 .align(AlignItems::Center)
-                .gap(4.0)
-                .padding_left(tc.cell_padding_h)
-                .padding_right(tc.cell_padding_h);
+                .gap(Space::Px(4.0))
+                .padding_left(Space::Px(tc.cell_padding_h))
+                .padding_right(Space::Px(tc.cell_padding_h));
 
             if col.sortable {
                 cell_style = cell_style.cursor(CursorStyle::Pointer);
@@ -799,7 +805,12 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         }
 
         View::new()
-            .style(Style::new().row().height(tc.header_height))
+            .style(
+                Style::new()
+                    .row()
+                    .gap(Space::Px(0.0))
+                    .height(tc.header_height),
+            )
             .children(header_cells)
             .role(Role::Row)
     }
@@ -848,10 +859,10 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                     Style::new()
                         .width(w)
                         .height(row_height)
-                        .padding_left(tc.cell_padding_h)
-                        .padding_right(tc.cell_padding_h)
-                        .padding_top(tc.cell_padding_v)
-                        .padding_bottom(tc.cell_padding_v)
+                        .padding_left(Space::Px(tc.cell_padding_h))
+                        .padding_right(Space::Px(tc.cell_padding_h))
+                        .padding_top(Space::Px(tc.cell_padding_v))
+                        .padding_bottom(Space::Px(tc.cell_padding_v))
                         .align(AlignItems::Center)
                         .overflow(Overflow::Hidden)
                         .pointer_events(false),
@@ -886,6 +897,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             .width(total_width)
             .height(row_height)
             .row()
+            .gap(Space::Px(0.0))
             .background(bg);
 
         let base_row = match self.pool {

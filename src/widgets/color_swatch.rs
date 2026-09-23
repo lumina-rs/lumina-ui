@@ -36,7 +36,8 @@
 use std::rc::Rc;
 
 use lumina::{
-    Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, Position, Shape, Signal, Style, View,
+    Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, Position, Radius, Shape, Signal,
+    Style, View,
 };
 
 use lumina::Role;
@@ -186,7 +187,7 @@ impl ColorSwatch {
         let mut well_style = Style::new()
             .size(size, size)
             .position(Position::Relative)
-            .corner_radius(radius)
+            .corner_radius(Radius::Px(radius))
             .clip_shape(Shape::RoundedRect)
             .overflow(Overflow::Hidden)
             .border(1.0, colors.border);

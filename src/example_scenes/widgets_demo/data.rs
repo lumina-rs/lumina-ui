@@ -3,9 +3,9 @@
 
 use std::time::Duration;
 
-use lumina::{AlignItems, Color, Modifier, Overflow, Style, View};
+use lumina::{AlignItems, Color, Modifier, Overflow, Radius, Style, View};
 
-use super::chrome::{actions, cell, colors, note, radii, spacing, specimen, specimens};
+use super::chrome::{actions, cell, colors, note, specimen, specimens};
 use super::{WidgetsDemoState, sample_tree};
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::{Space, TextTier};
@@ -317,7 +317,7 @@ fn table_specimen(state: &WidgetsDemoState) -> View {
     let framed = View::new()
         .style(
             Style::new()
-                .corner_radius(radii().lg)
+                .corner_radius(Radius::Lg)
                 .border(1.0, colors.border)
                 .overflow(Overflow::Hidden),
         )
@@ -398,7 +398,6 @@ const SUBJECTS: [&str; 6] = [
 
 fn list_specimen(state: &WidgetsDemoState) -> View {
     let colors = colors();
-    let sp = spacing();
 
     let items: Vec<ListItem<String>> = (0..2_000u64)
         .map(|index| {
@@ -418,7 +417,7 @@ fn list_specimen(state: &WidgetsDemoState) -> View {
             .body()
             .color(colors.text)
             .build()
-            .with_style(move |s| s.padding_vh(sp.md, sp.md))
+            .with_style(move |s| s.padding_vh(Space::Md, Space::Md))
     })
     .build();
 
@@ -427,7 +426,7 @@ fn list_specimen(state: &WidgetsDemoState) -> View {
             Style::new()
                 .height(280.0)
                 .width_percent(100.0)
-                .corner_radius(radii().lg)
+                .corner_radius(Radius::Lg)
                 .border(1.0, colors.border)
                 .overflow(Overflow::Hidden),
         )
