@@ -8,7 +8,7 @@ use lumina::{AlignItems, Color, Modifier, Overflow, Style, View};
 use super::chrome::{actions, cell, colors, note, radii, spacing, specimen, specimens};
 use super::{WidgetsDemoState, sample_tree};
 use crate::layout::{hstack, label, spacer, vstack};
-use crate::theme::{Space, StyledText, TextTier};
+use crate::theme::{Space, TextTier};
 use crate::widgets::{
     BadgeVariant, ButtonVariant, ListItem, SortDirection, TableColumn, ToastVariant, badge, button,
     chip, empty_state, list_view, progress_bar, skeleton, skeleton_circle, skeleton_line, spinner,

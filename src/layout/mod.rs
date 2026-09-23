@@ -541,25 +541,18 @@ impl From<Divider> for View {
 /// ```
 pub struct Label {
     text: String,
-    /// `None` takes the theme's [`TextTier::Body`] size at build.
+    /// The tier the engine resolves against the tree's design tokens at
+    /// layout; the metric fields below override it.
+    tier: TextTier,
     font_size: Option<f32>,
     color: Option<Color>,
-    line_height: Option<LineHeight>,
+    line_height: Option<f32>,
     letter_spacing: Option<f32>,
     centered: bool,
     overflow: TextOverflow,
     font_family: Option<String>,
     weight: Option<FontWeight>,
     scalable: bool,
-}
-
-/// Leading as a label stores it: a tier hands over a ratio so a later
-/// `.font_size()` keeps the tier's rhythm; an explicit `.line_height()` is
-/// absolute.
-#[derive(Debug, Clone, Copy)]
-enum LineHeight {
-    Px(f32),
-    Ratio(f32),
 }
 
 impl Label {
@@ -570,6 +563,7 @@ impl Label {
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
+            tier: TextTier::Body,
             font_size: None,
             color: None,
             line_height: None,
@@ -596,7 +590,7 @@ impl Label {
 
     /// Sets the line height in logical pixels.
     pub fn line_height(mut self, height: f32) -> Self {
-        self.line_height = Some(LineHeight::Px(height));
+        self.line_height = Some(height);
         self
     }
 
@@ -613,12 +607,11 @@ impl Label {
     /// `.letter_spacing()` calls still win; a changed size keeps the tier's
     /// leading ratio.
     pub fn tier(mut self, tier: TextTier) -> Self {
-        let theme = ThemeContext::current_theme();
-        let style = theme.text_style(tier);
-        self.font_size = Some(style.size);
-        self.weight = Some(style.weight);
-        self.line_height = Some(LineHeight::Ratio(theme.type_scale().ramp[tier].line_height));
-        self.letter_spacing = Some(style.letter_spacing);
+        self.tier = tier;
+        self.font_size = None;
+        self.weight = None;
+        self.line_height = None;
+        self.letter_spacing = None;
         self
     }
 
@@ -740,24 +733,23 @@ impl Label {
     /// Builds the label as a View.
     pub fn build(self) -> View {
         let theme = ThemeContext::current_theme();
-        let body = theme.text_style(TextTier::Body);
-        let font_size = self.font_size.unwrap_or(body.size);
-        let line_height = match self.line_height {
-            Some(LineHeight::Px(px)) => px,
-            Some(LineHeight::Ratio(ratio)) => font_size * ratio,
-            None => font_size * theme.type_scale().ramp[TextTier::Body].line_height,
-        };
-        let letter_spacing = self.letter_spacing.unwrap_or(body.letter_spacing);
-
         let mut view = View::new()
             .text(&self.text)
-            .font_size(font_size)
-            .line_height(line_height)
-            .text_weight(self.weight.unwrap_or(body.weight))
+            .text_tier(self.tier)
             .text_overflow(self.overflow);
-
-        if letter_spacing != 0.0 {
-            view = view.letter_spacing(letter_spacing);
+        // Size before leading: the engine's `font_size` drops a leading set
+        // before it, and an explicit label leading wins in either order.
+        if let Some(size) = self.font_size {
+            view = view.font_size(size);
+        }
+        if let Some(line_height) = self.line_height {
+            view = view.line_height(line_height);
+        }
+        if let Some(weight) = self.weight {
+            view = view.text_weight(weight);
+        }
+        if let Some(spacing) = self.letter_spacing {
+            view = view.letter_spacing(spacing);
         }
 
         if let Some(family) = &self.font_family {
@@ -789,9 +781,13 @@ impl StyledText for Label {
     fn typography(mut self, style: TextMetrics) -> Self {
         self.font_size = Some(style.size);
         self.weight = Some(style.weight);
-        self.line_height = Some(LineHeight::Px(style.line_height));
+        self.line_height = Some(style.line_height);
         self.letter_spacing = Some(style.letter_spacing);
         self
+    }
+
+    fn text_tier(self, tier: TextTier) -> Self {
+        self.tier(tier)
     }
 }
 
@@ -1269,6 +1265,46 @@ mod tests {
 
     /// A label wraps by default inside a bounded width, truncates to one
     /// ellipsized line on request, and stays one line where nothing bounds it.
+    #[test]
+    fn label_tiers_resolve_against_the_tokens_of_the_tree() {
+        use crate::theme::{Theme, VistaTheme};
+        use lumina::ViewTree;
+
+        let text_of = |tree: &ViewTree| {
+            tree.root()
+                .child_views()
+                .first()
+                .and_then(View::text_content)
+                .cloned()
+                .expect("label text")
+        };
+        let root = |label: Label| View::new().child(label.build());
+
+        // Vista's control tier is 12px; the default theme's is 14.
+        let mut tree = ViewTree::new(root(label("Save").tier(TextTier::Control))).expect("tree");
+        tree.set_design_tokens(VistaTheme::new().tokens());
+        let control = text_of(&tree);
+        assert_eq!(control.font_size, 12.0);
+
+        // A later size keeps the tier and its leading ratio; an explicit
+        // leading wins whichever side of the size it was set on.
+        let resized = label("Save").tier(TextTier::Control).font_size(20.0);
+        let mut tree = ViewTree::new(root(resized)).expect("tree");
+        tree.set_design_tokens(VistaTheme::new().tokens());
+        let resized = text_of(&tree);
+        assert_eq!(resized.font_size, 20.0);
+        assert!((resized.line_height - 20.0 * control.line_height / 12.0).abs() < 1e-4);
+
+        let led = label("Save").line_height(30.0).font_size(20.0);
+        let tree = ViewTree::new(root(led)).expect("tree");
+        assert_eq!(text_of(&tree).line_height, 30.0);
+
+        // A tier after explicit metrics starts over from the tier.
+        let reset = label("Save").font_size(30.0).tier(TextTier::Caption);
+        let tree = ViewTree::new(root(reset)).expect("tree");
+        assert_eq!(text_of(&tree).font_size, 12.0);
+    }
+
     #[test]
     fn label_wraps_by_default_and_truncates_on_request() {
         use lumina::{TextMeasurer, ViewTree};

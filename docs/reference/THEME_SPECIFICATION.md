@@ -54,7 +54,7 @@ pub trait Theme {
 
     // Convenience (with defaults)
     fn font_family(&self) -> &str;
-    fn text_style(&self, tier: TextTier) -> TextMetrics;  // type_scale().resolve(tier, &density())
+    fn text_style(&self, tier: TextTier) -> TextMetrics;  // tokens().text(tier)
     fn space(&self, step: Space) -> f32;                 // step.resolve(spacing(), &density())
     fn tokens(&self) -> DesignTokens;                    // scales, ramp, density, motion as lumina's bundle
     fn button_height(&self) -> f32;      // button().height
@@ -513,10 +513,16 @@ pub struct TextTierStyle {
 
 pub struct TextMetrics { pub size: f32, pub weight: FontWeight, pub line_height: f32 /* px */, pub letter_spacing: f32 }
 
-theme.text_style(TextTier::Control)            // resolved for this theme
-View::new().text("Save").typography(style)     // StyledText applies it whole
+View::new().text("Save").text_tier(TextTier::Control)  // lumina resolves it at layout
 label("Title").tier(TextTier::Title)           // Label; presets are one-liners over this
+theme.text_style(TextTier::Control)            // resolved now, for this theme
+View::new().text("Save").typography(style)     // explicit metrics the tier won't replace
 ```
+
+A tier is stored on the text and resolved by lumina at layout against the
+`DesignTokens` the runner installs from `theme.tokens()` each frame; text with
+no tier is `Body`. `typography` is for metrics resolved against a theme other
+than the ambient one, such as a builder previewing a project's theme.
 
 ### Neutral ramp
 

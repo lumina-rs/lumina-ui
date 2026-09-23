@@ -173,7 +173,7 @@ The theme's `type_scale()` carries a ramp of ten role tiers. Each tier is a unit
 | `caption` | Secondary description, tooltips, status text, field errors | Anything the user must read to proceed |
 | `footnote` | Badges and menu section headers; the legibility floor | Sentences |
 
-- **Use the presets.** `label(..).title()`, `.heading()`, `.subheading()`, `.body()`, `.caption()` are the tiers a page is written in, with the theme's text colors attached. For any other tier, `label(..).tier(TextTier::Callout)`. `rich_label` carries the same vocabulary. On a bare view, `.text_tier(TextTier::Control)` — the short form of `.typography(theme.text_style(tier))`, and the reason a bare `font_size` is never the convenient choice.
+- **Use the presets.** `label(..).title()`, `.heading()`, `.subheading()`, `.body()`, `.caption()` are the tiers a page is written in, with the theme's text colors attached. For any other tier, `label(..).tier(TextTier::Callout)`. `rich_label` carries the same vocabulary. On a bare view, `.text_tier(TextTier::Control)`: lumina resolves the tier at layout against the tokens the runner installs from the theme, so a theme or density switch restyles it without a rebuild, and it is the reason a bare `font_size` is never the convenient choice. Text with no tier is `Body`. `.typography(theme.text_style(tier))` is for metrics resolved against a theme other than the ambient one.
 - **No `font_size` literals in widgets.** A literal is a size with no leading, no weight, and no theme. If a widget needs a size the ramp lacks, that is usually a tier decision, not a literal.
 
 There are exactly three things a pixel size may still mean, and each should say which in a comment:

@@ -3,7 +3,7 @@
 use lumina::{Color, ColorScheme, CursorStyle, DragData, EventResult, Signal, Style, View};
 
 use crate::layout::{hstack, label, section, vstack};
-use crate::theme::{FrostedTheme, ObsidianTheme, Space, StyledText, TextTier, ThemeContext};
+use crate::theme::{FrostedTheme, ObsidianTheme, Space, TextTier, ThemeContext};
 use crate::widgets::{drag_preview, draggable, drop_zone};
 
 // =============================================================================

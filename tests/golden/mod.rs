@@ -251,6 +251,8 @@ impl WidgetTestHarness {
 
     /// Re-lays-out `tree` at the harness dimensions (after a `set_root`).
     pub fn layout(&mut self, tree: &mut ViewTree) -> Result<(), WidgetTestError> {
+        // The runner installs the theme's tokens before every layout.
+        tree.set_design_tokens(ThemeContext::current_theme().tokens());
         let text_measurer = self
             .context
             .compositor_mut()
@@ -269,6 +271,8 @@ impl WidgetTestHarness {
     /// Converts a View into a laid-out ViewTree with text measurement.
     pub fn view_to_tree(&mut self, view: View) -> Result<ViewTree, WidgetTestError> {
         let mut tree = ViewTree::new(view).map_err(|e| WidgetTestError::Layout(e.to_string()))?;
+        // The runner installs the theme's tokens before every layout.
+        tree.set_design_tokens(ThemeContext::current_theme().tokens());
         let text_measurer = self
             .context
             .compositor_mut()

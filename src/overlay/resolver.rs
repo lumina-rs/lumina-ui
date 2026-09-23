@@ -129,6 +129,9 @@ pub struct StandardResolver {
     /// relative to this base, so the same signal drives entry from the closed
     /// side and exit from the open side without the surface ever jumping.
     swipe_drag_base: RefCell<HashMap<String, f32>>,
+    /// The design tokens of the tree being resolved, captured at the start
+    /// of each pass so every overlay tree measures its text against them.
+    design_tokens: Cell<lumina::DesignTokens>,
 }
 
 /// Builds an overlay's content inside a key scope named after the overlay.
@@ -153,7 +156,17 @@ impl StandardResolver {
             last_screen_transition: Cell::new(None),
             pending_swipe_decisions: RefCell::new(HashSet::new()),
             swipe_drag_base: RefCell::new(HashMap::new()),
+            design_tokens: Cell::new(lumina::DesignTokens::default()),
         }
+    }
+
+    /// A tree for overlay content whose text resolves against the tokens of
+    /// the tree the overlay sits over, so the resolver sizes and places the
+    /// overlay from the same metrics it will render with.
+    fn overlay_tree(&self, content: View) -> Option<ViewTree> {
+        let mut tree = ViewTree::new(content).ok()?;
+        tree.set_design_tokens(self.design_tokens.get());
+        Some(tree)
     }
 
     /// Sets the currently hovered view ID for tooltip tracking.
@@ -231,7 +244,7 @@ impl StandardResolver {
                 // Lay out within the optional caps, measure, then center.
                 let avail_w = max_width.map(|m| m.min(vw)).unwrap_or(vw);
                 let avail_h = max_height.map(|m| m.min(vh)).unwrap_or(vh);
-                let mut tree = ViewTree::new(content).ok()?;
+                let mut tree = self.overlay_tree(content)?;
                 tree.compute_layout_with_text(avail_w, avail_h, measurer)
                     .ok()?;
                 let b = tree.cached_bounds()?;
@@ -270,7 +283,7 @@ impl StandardResolver {
                     Some((axis, _)) => attach_dismiss_pan(body, axis, reg),
                     None => body,
                 };
-                let mut tree = ViewTree::new(body).ok()?;
+                let mut tree = self.overlay_tree(body)?;
                 tree.compute_layout_with_text(vw, sheet_h, measurer).ok()?;
                 // Bottom-anchored; slides up from below its own height.
                 (
@@ -295,13 +308,13 @@ impl StandardResolver {
                     Some((axis, _)) => attach_dismiss_pan(content, axis, reg),
                     None => content,
                 };
-                let mut tree = ViewTree::new(content).ok()?;
+                let mut tree = self.overlay_tree(content)?;
                 tree.compute_layout_with_text(w, h, measurer).ok()?;
                 (tree, ox, oy, entry, 300.0, (w, h))
             }
 
             Presentation::Fullscreen => {
-                let mut tree = ViewTree::new(content).ok()?;
+                let mut tree = self.overlay_tree(content)?;
                 tree.compute_layout_with_text(vw, vh, measurer).ok()?;
                 (tree, 0.0, 0.0, ViewTransition::fade(), 300.0, (vw, vh))
             }
@@ -559,7 +572,7 @@ impl StandardResolver {
 
             // Pass 1: Measure body without callout to get content size
             let measure_view = create_tooltip_text_view(text, None);
-            let mut measure_tree = ViewTree::new(measure_view).ok()?;
+            let mut measure_tree = self.overlay_tree(measure_view)?;
             measure_tree
                 .compute_layout_with_text(viewport.0, viewport.1, measurer)
                 .ok()?;
@@ -596,7 +609,7 @@ impl StandardResolver {
 
             // Pass 2: Build final content with correct callout
             let content = create_tooltip_text_view(text, Some((edge, arrow_pos)));
-            let mut tree = ViewTree::new(content).ok()?;
+            let mut tree = self.overlay_tree(content)?;
             tree.compute_layout_with_text(viewport.0, viewport.1, measurer)
                 .ok()?;
             tree.set_transform(RenderTransform::with_offset(x, y));
@@ -607,7 +620,7 @@ impl StandardResolver {
                 TooltipContent::Text(s) => create_tooltip_text_view(s, None),
                 TooltipContent::Custom(f) => imply_role(build_in_scope(key, || f()), Role::Tooltip),
             };
-            let mut tree = ViewTree::new(content).ok()?;
+            let mut tree = self.overlay_tree(content)?;
             tree.compute_layout_with_text(viewport.0, viewport.1, measurer)
                 .ok()?;
             let bounds = tree.cached_bounds()?;
@@ -653,7 +666,7 @@ impl StandardResolver {
         let (click_x, click_y) = reg.position.get();
 
         let content = build_in_scope(key, || (reg.content)());
-        let mut overlay_tree = ViewTree::new(content).ok()?;
+        let mut overlay_tree = self.overlay_tree(content)?;
         overlay_tree
             .compute_layout_with_text(viewport.0, viewport.1, measurer)
             .ok()?;
@@ -696,7 +709,7 @@ impl StandardResolver {
         }
 
         let content = build_in_scope(key, || (reg.content)());
-        let mut overlay_tree = ViewTree::new(content).ok()?;
+        let mut overlay_tree = self.overlay_tree(content)?;
         overlay_tree
             .compute_layout_with_text(viewport.0, viewport.1, measurer)
             .ok()?;
@@ -724,7 +737,7 @@ impl StandardResolver {
     ) -> Option<OverlayLayer> {
         let (vw, vh) = viewport;
         let content = crate::widgets::toast_host::build_stack(&reg.host);
-        let mut overlay_tree = ViewTree::new(content).ok()?;
+        let mut overlay_tree = self.overlay_tree(content)?;
         overlay_tree
             .compute_layout_with_text(vw, vh, measurer)
             .ok()?;
@@ -764,7 +777,7 @@ impl StandardResolver {
         }
 
         let content = build_in_scope(key, || (reg.content)());
-        let mut overlay_tree = ViewTree::new(content).ok()?;
+        let mut overlay_tree = self.overlay_tree(content)?;
         overlay_tree
             .compute_layout_with_text(viewport.0, viewport.1, measurer)
             .ok()?;
@@ -814,7 +827,7 @@ impl StandardResolver {
             PopoverSurface::Bare => content,
         };
 
-        let mut overlay_tree = ViewTree::new(content).ok()?;
+        let mut overlay_tree = self.overlay_tree(content)?;
         overlay_tree
             .compute_layout_with_text(viewport.0, viewport.1, measurer)
             .ok()?;
@@ -936,6 +949,7 @@ impl OverlayResolver for StandardResolver {
         text_measurer: &mut dyn TextMeasurer,
         viewport: (f32, f32),
     ) -> Vec<OverlayLayer> {
+        self.design_tokens.set(*tree.design_tokens());
         let mut layers = Vec::new();
 
         // We need a double reference: &mut &mut dyn TextMeasurer
@@ -1129,6 +1143,7 @@ impl OverlayResolver for StandardResolver {
         text_measurer: &mut dyn TextMeasurer,
         viewport: (f32, f32),
     ) -> ScreenTransitionResolution {
+        self.design_tokens.set(*tree.design_tokens());
         // The first registration still in flight. A finalized one (settle
         // already reported) is about to be dropped by the next build, so
         // ignore it and let the slot clear. Cloning detaches the borrow on
@@ -1211,10 +1226,10 @@ impl OverlayResolver for StandardResolver {
             let (vw, vh) = viewport;
             let mut measurer = text_measurer;
 
-            let Ok(mut outgoing) = ViewTree::new((reg.outgoing)()) else {
+            let Some(mut outgoing) = self.overlay_tree((reg.outgoing)()) else {
                 return ScreenTransitionResolution::Clear;
             };
-            let Ok(mut incoming) = ViewTree::new((reg.incoming)()) else {
+            let Some(mut incoming) = self.overlay_tree((reg.incoming)()) else {
                 return ScreenTransitionResolution::Clear;
             };
             if outgoing
@@ -2224,6 +2239,37 @@ mod tests {
             "sheet height {}",
             sheet.height
         );
+    }
+
+    /// The first view in `view`'s subtree that carries text.
+    fn first_text(view: &View) -> Option<&lumina::TextContent> {
+        view.text_content()
+            .or_else(|| view.child_views().iter().find_map(first_text))
+    }
+
+    #[test]
+    fn overlay_text_is_measured_against_the_tokens_of_the_tree_below() {
+        // The resolver lays overlay trees out itself to size and place them,
+        // so they must carry the host tree's tokens before that layout, not
+        // only once the engine installs the layer.
+        let mut tokens = lumina::DesignTokens::default();
+        tokens.density.text = lumina::TextDensity::Compact;
+        let mut reg = presentation_reg(Presentation::modal(), true);
+        reg.content = Rc::new(|| View::new().text("Hello"));
+        let view = View::new()
+            .key("p")
+            .user_data(OverlayRegistration::Presentation(reg));
+        let mut main = ViewTree::new(view).expect("tree");
+        main.set_design_tokens(tokens);
+
+        let resolver = StandardResolver::new();
+        let mut m = MockMeasurer;
+        let layers = resolver.resolve(&main, &mut m, (800.0, 600.0));
+        let layer = layers.first().expect("modal layer");
+
+        assert_eq!(layer.tree.design_tokens(), &tokens);
+        let text = first_text(layer.tree.root()).expect("text");
+        assert_eq!(text.font_size, 13.0, "compact body, not the default 14");
     }
 
     /// Builds a tree whose root carries a presentation registration under `key`.

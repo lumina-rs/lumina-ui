@@ -1321,23 +1321,24 @@ pub trait StyledText: Sized {
     /// Sets font size, line height, weight, and letter spacing from `style`.
     fn typography(self, style: TextMetrics) -> Self;
 
-    /// Sets the typography of a tier of the ambient theme's ramp.
+    /// Sets the text's tier in the type ramp, resolved at layout against the
+    /// tokens the runner installs from the theme.
     ///
-    /// The short form of `typography(theme.text_style(tier))`, and the reason
-    /// a bare `font_size` is never the convenient choice.
+    /// The reason a bare `font_size` is never the convenient choice.
     ///
     /// ```ignore
     /// View::new().text("Save").text_tier(TextTier::Control)
     /// ```
-    fn text_tier(self, tier: TextTier) -> Self {
-        let style = ThemeContext::current_theme().text_style(tier);
-        self.typography(style)
-    }
+    fn text_tier(self, tier: TextTier) -> Self;
 }
 
 impl StyledText for View {
     fn typography(self, style: TextMetrics) -> Self {
         style.apply(self)
+    }
+
+    fn text_tier(self, tier: TextTier) -> Self {
+        View::text_tier(self, tier)
     }
 }
 
@@ -3724,7 +3725,7 @@ pub trait Theme {
     /// for text: the tier names the role, the theme supplies size, weight,
     /// leading, and tracking.
     fn text_style(&self, tier: TextTier) -> TextMetrics {
-        self.type_scale().resolve(tier, &self.density())
+        self.tokens().text(tier)
     }
 
     /// A spacing step in logical pixels: this theme's scale, times its
@@ -4343,6 +4344,14 @@ mod tests {
                 "theme kept the neutral spacing scale"
             );
         }
+    }
+
+    #[test]
+    fn default_theme_tokens_are_the_engine_defaults() {
+        // A tree nobody installed tokens on resolves text as the default
+        // theme would, so a test or tool that skips the runner still lays
+        // bare text out the way the default theme renders it.
+        assert_eq!(DefaultTheme::new().tokens(), DesignTokens::default());
     }
 
     #[test]

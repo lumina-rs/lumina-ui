@@ -16,7 +16,7 @@
 use lumina::{AlignItems, FlexDirection, Key, Modifier, Shortcut, Signal, Style, Transition, View};
 
 use lumina_ui::layout::{divider, hstack, label, section, vstack};
-use lumina_ui::theme::{DefaultTheme, Space, StyledText, TextTier};
+use lumina_ui::theme::{DefaultTheme, Space, TextTier};
 use lumina_ui::{
     ButtonOrder, ButtonVariant, ControlShape, Density, ElevationStyle, FocusIndicatorStyle,
     FrostedTheme, InteractionFeedback, ObsidianTheme, ScrollOverscroll, SeparatorStyle,
