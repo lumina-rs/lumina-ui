@@ -9,7 +9,7 @@ use lumina::{
 use super::{Route, SECTIONS, WidgetsDemoState, route_title, section_body};
 use crate::example_scenes::themes::{GLASS_THEME_INDEX, THEME_NAMES};
 use crate::layout::{divider, hstack, label, responsive_grid, spacer, vstack};
-use crate::theme::{RadiusScale, Space, SpacingScale, ThemeColors, ThemeContext};
+use crate::theme::{Space, SpacingScale, ThemeColors, ThemeContext};
 use crate::widgets::{
     Badge, BadgeVariant, ButtonVariant, IconSource, badge, button, icon, icon_button, panel,
     scroll_view, select,
@@ -442,8 +442,6 @@ fn drawer_row(state: &WidgetsDemoState, index: usize, current: bool) -> View {
 
 /// One widget on display: a titled card with a caption saying what to look for.
 pub(super) fn specimen(title: &str, caption: &str, content: View) -> View {
-    let sp = spacing();
-
     let heading = vstack([
         label(title).subheading().build(),
         label(caption).caption().build(),
@@ -452,8 +450,8 @@ pub(super) fn specimen(title: &str, caption: &str, content: View) -> View {
     .build();
 
     panel()
-        .padding(sp.lg)
-        .corner_radius(radii().lg)
+        .padding(Space::Lg)
+        .corner_radius(Radius::Lg)
         .build(vec![
             vstack([heading, content])
                 .gap(Space::Lg)
@@ -533,11 +531,6 @@ pub(super) fn spacing() -> SpacingScale {
 /// The ambient theme's palette.
 pub(super) fn colors() -> ThemeColors {
     ThemeContext::current_theme().colors().clone()
-}
-
-/// The ambient theme's corner radii.
-pub(super) fn radii() -> RadiusScale {
-    *ThemeContext::current_theme().radii()
 }
 
 /// Resolves an icon from the ambient set, falling back to a glyph when no icon

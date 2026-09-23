@@ -835,7 +835,7 @@ fn bar_label(text: &str, tc: &ToolbarThemeData) -> View {
 pub struct Toolbar {
     items: Vec<ToolbarItem>,
     colors: Option<ToolbarThemeData>,
-    content_inset: Option<f32>,
+    content_inset: Option<Space>,
     overflow: Option<ToolbarOverflow>,
 }
 
@@ -870,9 +870,9 @@ impl Toolbar {
     /// The bar's own padding puts the first *highlight* at the theme's
     /// inset and the text one button-padding further in. Over a grid or a
     /// page padded by more than that, the text starts a few pixels before
-    /// the column below it, and the bar reads as slightly off. This is the
-    /// number to align: the text, since that is what the eye lines up.
-    pub fn content_inset(mut self, inset: f32) -> Self {
+    /// the column below it, and the bar reads as slightly off. Pass the step
+    /// the content below is padded by: the text is what the eye lines up.
+    pub fn content_inset(mut self, inset: Space) -> Self {
         self.content_inset = Some(inset);
         self
     }
@@ -897,6 +897,7 @@ impl Toolbar {
         let tc = &colors;
 
         let padding_horizontal = self.content_inset.map_or(tc.padding_horizontal, |inset| {
+            let inset = ThemeContext::current_theme().tokens().space(inset);
             (inset - tc.item_padding).max(0.0)
         });
         let bar_style = Style::new()
@@ -1129,7 +1130,7 @@ mod tests {
             .style(Style::new().width(600.0).height(60.0))
             .child(
                 toolbar(vec![ToolbarItem::text("Open", || {}).with_tooltip("Open")])
-                    .content_inset(24.0)
+                    .content_inset(Space::Px(24.0))
                     .build(),
             );
         let mut tree = ViewTree::new(root).expect("tree");
@@ -1139,7 +1140,7 @@ mod tests {
         let padding = ToolbarThemeData::from_theme(&*ThemeContext::current_theme()).item_padding;
         assert_eq!(button.x + padding, 24.0);
 
-        let tight = toolbar(vec![]).content_inset(0.0).build();
+        let tight = toolbar(vec![]).content_inset(Space::Px(0.0)).build();
         let _ = ViewTree::new(tight).expect("a zero inset clamps rather than fails");
     }
 

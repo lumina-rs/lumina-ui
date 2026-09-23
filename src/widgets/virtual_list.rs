@@ -347,7 +347,7 @@ pub struct VirtualList<T, F> {
     show_scrollbar: bool,
     scrollbar_config: Option<ScrollbarConfig>,
     overscroll: Option<ScrollOverscroll>,
-    content_padding: f32,
+    content_padding: Space,
     keyboard_scroll: bool,
 }
 
@@ -378,7 +378,7 @@ where
         show_scrollbar: true,
         scrollbar_config: None,
         overscroll: None,
-        content_padding: 0.0,
+        content_padding: Space::Px(0.0),
         keyboard_scroll: true,
     }
 }
@@ -418,7 +418,7 @@ where
     }
 
     /// Insets the rows from the viewport's edges by `padding` on all four
-    /// sides. Default 0.
+    /// sides. Default none.
     ///
     /// The inset belongs to the content, which is what padding the list's
     /// parent cannot give: the viewport clips on its own edge, so a parent's
@@ -426,8 +426,8 @@ where
     /// a row draws outside its box — a selection ring, a focus outline, a
     /// hover lift. Inset content keeps that room inside the clip, and the top
     /// and bottom insets scroll away with the rows they belong to.
-    pub fn content_padding(mut self, padding: f32) -> Self {
-        self.content_padding = padding.max(0.0);
+    pub fn content_padding(mut self, padding: Space) -> Self {
+        self.content_padding = padding;
         self
     }
 
@@ -498,7 +498,12 @@ where
         // The vertical inset rides in the layout, so the lead and trail
         // spacers hold it and every position the list and its callers trade
         // in — window, bounds, reveal — is already in content space.
-        let padding = self.content_padding;
+        // The rows' positions are arithmetic on the inset, so it resolves
+        // here, against the theme whose tokens the tree lays out with.
+        let padding = ThemeContext::current_theme()
+            .tokens()
+            .space(self.content_padding)
+            .max(0.0);
         let layout = Rc::new(
             match &self.extent {
                 RowExtent::Fixed(h) => RowLayout::fixed(self.items.len(), *h),
@@ -875,7 +880,7 @@ mod tests {
         .key("vl")
         .extent(RowExtent::Fixed(10.0))
         .viewport_height(300.0)
-        .content_padding(12.0)
+        .content_padding(Space::Px(12.0))
         .build();
         let mut tree = ViewTree::new(view).expect("tree");
         tree.compute_layout(400.0, 300.0).expect("layout");
@@ -900,7 +905,7 @@ mod tests {
         let _ = virtual_list(&state, items(100), |_, _| View::new())
             .extent(RowExtent::Fixed(10.0))
             .viewport_height(100.0)
-            .content_padding(12.0)
+            .content_padding(Space::Px(12.0))
             .build();
 
         assert!(state.scroll_to_index(99, false));

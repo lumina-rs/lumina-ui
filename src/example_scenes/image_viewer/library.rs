@@ -86,7 +86,6 @@ pub fn library(state: &ViewerState) -> View {
     let colors = theme.colors();
     let gap = theme.tokens().space(Space::Md);
     let pad = theme.tokens().space(PANE_PADDING);
-    let radius = theme.radii().lg;
     // A cell is the plate plus the name under it, and the row has to be told
     // that height: a virtualized list windows on an extent it is given, not
     // one it measures.
@@ -139,7 +138,6 @@ pub fn library(state: &ViewerState) -> View {
                         row.data.start + offset,
                         total,
                         tile,
-                        radius,
                         selected == Some(item.id),
                         &*ThemeContext::current_theme(),
                     )
@@ -165,7 +163,7 @@ pub fn library(state: &ViewerState) -> View {
     // padding would leave that edge lying on the tiles — cutting the
     // selection ring and the hover lift off the first row and the end
     // columns.
-    .content_padding(pad)
+    .content_padding(PANE_PADDING)
     // The pane navigates by the keys the viewport would scroll by, and
     // scrolls through its selection instead.
     .keyboard_scroll(false)
@@ -268,7 +266,6 @@ fn tile_view(
     index: usize,
     total: usize,
     size: f32,
-    radius: f32,
     selected: bool,
     theme: &dyn Theme,
 ) -> View {
@@ -277,7 +274,7 @@ fn tile_view(
 
     let mut plate_style = Style::new()
         .size(size, size)
-        .corner_radius(Radius::Px(radius))
+        .corner_radius(Radius::Lg)
         // What shows while the decode is in flight. Not a pulsing skeleton:
         // the wait here is a frame or two of a worker thread, not a network
         // round trip, and a pulse that starts and stops that fast reads as a
@@ -302,7 +299,7 @@ fn tile_view(
                 .fit(ImageFit::Cover)
                 .width(size)
                 .height(size)
-                .corner_radius(radius)
+                .corner_radius(Radius::Lg)
                 .build()
                 .key(format!("photo-{}-image", item.id)),
         );

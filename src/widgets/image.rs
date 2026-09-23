@@ -21,7 +21,7 @@
 //!     .fit(ImageFit::Cover)
 //!     .width(160.0)
 //!     .height(120.0)
-//!     .corner_radius(8.0)
+//!     .corner_radius(Radius::Lg)
 //!     .build();
 //!
 //! // An avatar from a texture the app already holds
@@ -30,7 +30,7 @@
 //!     .fit(ImageFit::Cover)
 //!     .width(48.0)
 //!     .height(48.0)
-//!     .corner_radius(24.0)
+//!     .corner_radius(Radius::Full)
 //!     .build();
 //! ```
 
@@ -74,7 +74,7 @@ pub struct Image {
     alt: Option<String>,
     width: Option<f32>,
     height: Option<f32>,
-    corner_radius: f32,
+    corner_radius: Radius,
     tint: Option<Color>,
 }
 
@@ -120,7 +120,7 @@ pub fn image(texture: TextureId) -> Image {
 /// let card = image_bytes(photo)
 ///     .alt("Sunset over the bay")
 ///     .fit(ImageFit::Cover)
-///     .corner_radius(8.0)
+///     .corner_radius(Radius::Lg)
 ///     .build();
 /// ```
 pub fn image_bytes(data: impl Into<Arc<[u8]>>) -> Image {
@@ -135,7 +135,7 @@ impl Image {
             alt: None,
             width: None,
             height: None,
-            corner_radius: 0.0,
+            corner_radius: Radius::None,
             tint: None,
         }
     }
@@ -175,8 +175,8 @@ impl Image {
 
     /// Sets the corner radius for rounded image display.
     ///
-    /// Use `width / 2.0` for a circular crop.
-    pub fn corner_radius(mut self, radius: f32) -> Self {
+    /// [`Radius::Full`] crops a square image to a circle.
+    pub fn corner_radius(mut self, radius: Radius) -> Self {
         self.corner_radius = radius;
         self
     }
@@ -198,7 +198,7 @@ impl Image {
     pub fn build(self) -> View {
         let mut style = Style::new()
             .image_fit(self.fit)
-            .corner_radius(Radius::Px(self.corner_radius));
+            .corner_radius(self.corner_radius);
 
         if let Some(w) = self.width {
             style = style.width(w);
@@ -278,8 +278,8 @@ mod tests {
 
     #[test]
     fn image_corner_radius() {
-        let img = image(TextureId(1)).corner_radius(8.0);
-        assert_eq!(img.corner_radius, 8.0);
+        let img = image(TextureId(1)).corner_radius(Radius::Px(8.0));
+        assert_eq!(img.corner_radius, Radius::Px(8.0));
     }
 
     #[test]
@@ -300,7 +300,7 @@ mod tests {
         let view = image(TextureId(1))
             .width(48.0)
             .height(48.0)
-            .corner_radius(24.0)
+            .corner_radius(Radius::Px(24.0))
             .fit(ImageFit::Cover)
             .alt("User avatar")
             .build();
@@ -314,7 +314,7 @@ mod tests {
         assert!(img.alt.is_none());
         assert!(img.width.is_none());
         assert!(img.height.is_none());
-        assert_eq!(img.corner_radius, 0.0);
+        assert_eq!(img.corner_radius, Radius::None);
         assert!(matches!(img.source, Source::Bytes(_)));
     }
 
@@ -325,13 +325,13 @@ mod tests {
             .alt("Sunset over the bay")
             .width(240.0)
             .height(180.0)
-            .corner_radius(8.0);
+            .corner_radius(Radius::Px(8.0));
 
         assert_eq!(img.fit, ImageFit::Contain);
         assert_eq!(img.alt.as_deref(), Some("Sunset over the bay"));
         assert_eq!(img.width, Some(240.0));
         assert_eq!(img.height, Some(180.0));
-        assert_eq!(img.corner_radius, 8.0);
+        assert_eq!(img.corner_radius, Radius::Px(8.0));
     }
 
     /// The point of the widget over a bare `View`: a gallery card is labelled

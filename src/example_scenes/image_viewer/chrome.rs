@@ -33,12 +33,9 @@ pub fn toolbar_view(state: &ViewerState, open: Option<&Photo>) -> View {
     // The bar's first word sits on the grid's first column, not a few pixels
     // before it; the detail bar keeps the same inset so the way back does
     // not jump when the pane changes.
-    let inset = ThemeContext::current_theme()
-        .tokens()
-        .space(library::PANE_PADDING);
     toolbar(items)
         .overflow(overflow)
-        .content_inset(inset)
+        .content_inset(library::PANE_PADDING)
         .build()
 }
 

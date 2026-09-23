@@ -25,7 +25,7 @@
 //!
 //! // Custom styled panel
 //! let custom = panel()
-//!     .corner_radius(16.0)
+//!     .corner_radius(Radius::Xl)
 //!     .shadow(8.0)
 //!     .build(vec![
 //!         View::new().text("Custom panel"),
@@ -45,16 +45,16 @@ use crate::theme::{ControlShape, ElevationStyle, ShadowLevel, Theme, ThemeContex
 /// Use `panel()` to create a builder, configure it with chained methods,
 /// then call `.build(children)` to produce the `View`.
 pub struct Panel {
-    corner_radius: Option<f32>,
+    corner_radius: Option<Radius>,
     border_width: Option<f32>,
     border_color: Option<Color>,
     background: Option<Color>,
     shadow_softness: Option<f32>,
     shadow_color: Option<Color>,
     shadow_offset: Option<[f32; 2]>,
-    padding: Option<f32>,
+    padding: Option<Space>,
     glass_blur: Option<f32>,
-    gap: Option<f32>,
+    gap: Option<Space>,
     elevation: ShadowLevel,
     colors: Option<PanelThemeColors>,
 }
@@ -158,8 +158,8 @@ impl Panel {
         self
     }
 
-    /// Sets the corner radius.
-    pub fn corner_radius(mut self, radius: f32) -> Self {
+    /// Sets the corner radius, overriding the theme's control shape.
+    pub fn corner_radius(mut self, radius: Radius) -> Self {
         self.corner_radius = Some(radius);
         self
     }
@@ -191,14 +191,14 @@ impl Panel {
         self
     }
 
-    /// Sets the internal padding.
-    pub fn padding(mut self, padding: f32) -> Self {
+    /// Sets the internal padding, overriding the theme's panel padding.
+    pub fn padding(mut self, padding: Space) -> Self {
         self.padding = Some(padding);
         self
     }
 
-    /// Sets the gap between children.
-    pub fn gap(mut self, gap: f32) -> Self {
+    /// Sets the gap between children, overriding the theme's panel gap.
+    pub fn gap(mut self, gap: Space) -> Self {
         self.gap = Some(gap);
         self
     }
@@ -223,14 +223,17 @@ impl Panel {
         let density = tc.density_scale;
 
         // Resolve corner radius from ControlShape
-        let radius = self.corner_radius.unwrap_or(match tc.control_shape {
-            ControlShape::Rounded { radius } => radius,
-            ControlShape::Pill => tc.corner_radius, // Pill doesn't make sense for panels; fallback
-            ControlShape::Sharp => 0.0,
-            ControlShape::Squircle { radius } => radius,
-        });
+        let radius = self
+            .corner_radius
+            .unwrap_or(Radius::Px(match tc.control_shape {
+                ControlShape::Rounded { radius } => radius,
+                ControlShape::Pill => tc.corner_radius, // Pill doesn't make sense for panels; fallback
+                ControlShape::Sharp => 0.0,
+                ControlShape::Squircle { radius } => radius,
+            }));
 
-        let pad = self.padding.unwrap_or(tc.padding) * density;
+        let pad = self.padding.unwrap_or(Space::Px(tc.padding * density));
+        let gap = self.gap.unwrap_or(Space::Px(tc.gap * density));
         let border_w = self.border_width.unwrap_or(tc.border_width);
         let border_c = self.border_color.unwrap_or(tc.border);
         let shadow_s = self.shadow_softness.unwrap_or(tc.shadow_softness);
@@ -251,17 +254,13 @@ impl Panel {
                 let offset = self.shadow_offset.unwrap_or([0.0, shadow_s / 4.0]);
                 material = material.shadow(shadow_s, shadow_c, offset);
             }
-            let mut style = Style::new()
+            let style = Style::new()
                 .column()
                 .background(Color::TRANSPARENT)
-                .corner_radius(Radius::Px(radius))
-                .padding(Space::Px(pad))
+                .corner_radius(radius)
+                .padding(pad)
+                .gap(gap)
                 .with_material(material);
-
-            let gap = self.gap.unwrap_or(tc.gap) * density;
-            if gap > 0.0 {
-                style = style.gap(Space::Px(gap));
-            }
 
             return View::new().style(style).children(children);
         }
@@ -293,8 +292,9 @@ impl Panel {
         let mut style = Style::new()
             .column()
             .background(bg)
-            .corner_radius(Radius::Px(radius))
-            .padding(Space::Px(pad));
+            .corner_radius(radius)
+            .padding(pad)
+            .gap(gap);
 
         if border_w > 0.0 {
             style = style.border(border_w, border_c);
@@ -341,11 +341,6 @@ impl Panel {
             // Non-squircle: let the renderer auto-synthesize the material
             // from `style.backdrop` + border + shadow in one go.
             style = style.backdrop(blur);
-        }
-
-        let gap = self.gap.unwrap_or(tc.gap) * density;
-        if gap > 0.0 {
-            style = style.gap(Space::Px(gap));
         }
 
         View::new().style(style).children(children)
@@ -430,10 +425,10 @@ mod tests {
     #[test]
     fn panel_with_custom_styling() {
         let view = panel()
-            .corner_radius(16.0)
+            .corner_radius(Radius::Px(16.0))
             .border(1.0, Color::srgba(0.0, 0.0, 0.0, 0.1))
-            .padding(24.0)
-            .gap(12.0)
+            .padding(Space::Px(24.0))
+            .gap(Space::Px(12.0))
             .build(vec![]);
         let _ = view.id();
     }

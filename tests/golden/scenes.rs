@@ -2643,7 +2643,7 @@ pub fn toolbar_text_and_select() -> View {
         ToolbarItem::label("13 photographs"),
         ToolbarItem::text("Info", || {}).toggled(true),
     ])
-    .content_inset(24.0)
+    .content_inset(Space::Px(24.0))
     .build()
 }
 
@@ -2671,7 +2671,7 @@ pub fn toolbar_menu_item() -> View {
         ToolbarItem::Spacer,
         ToolbarItem::text("Info", || {}),
     ])
-    .content_inset(24.0)
+    .content_inset(Space::Px(24.0))
     .build()
 }
 
@@ -3211,7 +3211,7 @@ pub fn image_bytes_card() -> View {
             .fit(lumina::ImageFit::Cover)
             .width(160.0)
             .height(120.0)
-            .corner_radius(12.0)
+            .corner_radius(Radius::Px(12.0))
             .build(),
     )
 }
