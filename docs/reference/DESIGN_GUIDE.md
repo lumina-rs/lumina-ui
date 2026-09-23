@@ -2,6 +2,8 @@
 
 How to build applications with Lumina UI that look intentional, coherent, and beautiful.
 
+The mechanics underneath — the type ramp, the spacing and radius steps, the ambient spring, and the resolution of all of them at layout — are lumina's, and lumina's own `docs/reference/DESIGN_GUIDE.md` states them once. This guide is about what a theme adds on top: colour, widget themes, platform feel, and the personalities that make one screen read as macOS and another as Windows.
+
 ---
 
 ## What Is a Design Language?
@@ -84,9 +86,7 @@ vstack(rows).gap(Space::Lg).build()   // 16px under the default scale
 vstack(rows).build()                  // md — the gap you almost always want
 ```
 
-**A stack that says nothing about its gap gets `md`.** Zero is a design decision, and it is almost always the wrong one, so it is not the fallback. Write the gap only where the layout departs from the ordinary: a step up (`Space::Xl`) to separate the regions of a card, or `Space::Px(0.0)` where elements must sit flush — chrome against the content it labels, an activity bar against its pane.
-
-Padding has no theme default, and the asymmetry is deliberate. A gap describes the relationship between siblings, which exists at every depth, so a default composes. Padding is a container's inset, and defaulting it would compound at every level of a nested layout.
+**A stack that says nothing about its gap gets `md`, and padding has no default.** Both are lumina's rules (its design guide gives the reasoning), so write the gap only where the layout departs from the ordinary: a step up (`Space::Xl`) to separate the regions of a card, or `Space::Px(0.0)` where elements must sit flush — chrome against the content it labels, an activity bar against its pane.
 
 The ratio between nested spacing levels is what creates rhythm. A card with `lg` (16) padding containing items with `md` (8) gaps feels proportioned. A card with `15` padding and `9` gaps feels arbitrary.
 
@@ -136,9 +136,9 @@ Every element should be aligned to something. Ragged left edges, inconsistent in
 
 ### 7. Motion Has Personality
 
-The theme's `motion_profile()` defines how things move. A loose spring that overshoots feels playful; a critically damped one that arrives and stops feels calm and deliberate. Motion is a spring, described as a response time and a damping ratio — never a duration, because a spring interrupted mid-flight retargets from where it is rather than restarting a clock.
+The theme's `motion_profile()` defines how things move. A loose spring that overshoots feels playful; a critically damped one that arrives and stops feels calm and deliberate. Why motion is a spring and never a duration is lumina's guide; what a theme decides is which spring.
 
-- **Motion is ambient.** The app runner installs `motion_profile().transition()` as the renderer's default spring, so every hover, press, focus, selection and value animation follows the theme without any per-widget wiring. Don't call `.transition()` on a widget to restate the theme; call it only where a view deliberately departs (a drag handle that must track the pointer, say).
+- **Motion is ambient.** The app runner installs the profile through `theme.tokens()`, so every hover, press, focus, selection and value animation follows the theme without any per-widget wiring. Don't call `.transition()` on a widget to restate the theme; call it only where a view deliberately departs (a drag handle that must track the pointer, say).
 - **Don't animate everything.** If a value changes and the user didn't cause it, it usually shouldn't animate. Gratuitous animation is distracting.
 
 ### 8. Timing Is Not Motion
@@ -158,20 +158,7 @@ The theme's `motion_profile()` defines how things move. A loose spring that over
 
 ### 9. Typography Is a Ramp, Not a Size
 
-The theme's `type_scale()` carries a ramp of ten role tiers. Each tier is a unit of size, weight, leading, and tracking, and each theme shapes its own: Aqua reads at 13px, Vista at 12px, the neutral themes at 14px. Ask for the role and let the theme decide the metrics.
-
-| Tier | Use it for | Not for |
-|------|-----------|---------|
-| `display` | One hero number or headline per screen | Anything that repeats |
-| `title` | The page title | Card titles (use `heading`) |
-| `subtitle` | Dialog and sheet titles, the lead of a card | Section headings in running copy |
-| `heading` | Section headings, `section()` | Body emphasis |
-| `subheading` | Emphasized body: row titles, group labels, the name above a description | A smaller heading |
-| `body` | Reading text; what a bare `label()` is | Text inside a control |
-| `control` | Text inside buttons, fields, tabs, menu items | Copy next to a control |
-| `callout` | Chrome one step under body: toolbars, table headers, chips, breadcrumbs | Descriptions (use `caption`) |
-| `caption` | Secondary description, tooltips, status text, field errors | Anything the user must read to proceed |
-| `footnote` | Badges and menu section headers; the legibility floor | Sentences |
+The theme's `type_scale()` carries lumina's ramp of ten role tiers — lumina's guide says what each tier is for. Each tier is a unit of size, weight, leading, and tracking, and each theme shapes its own: Aqua reads at 13px, Vista at 12px, the neutral themes at 14px. Ask for the role and let the theme decide the metrics.
 
 - **Use the presets.** `label(..).title()`, `.heading()`, `.subheading()`, `.body()`, `.caption()` are the tiers a page is written in, with the theme's text colors attached. For any other tier, `label(..).tier(TextTier::Callout)`. `rich_label` carries the same vocabulary. On a bare view, `.text_tier(TextTier::Control)`: lumina resolves the tier at layout against the tokens the runner installs from the theme, so a theme or density switch restyles it without a rebuild, and it is the reason a bare `font_size` is never the convenient choice. Text with no tier is `Body`. `.typography(theme.text_style(tier))` is for metrics resolved against a theme other than the ambient one.
 - **No `font_size` literals in widgets.** A literal is a size with no leading, no weight, and no theme. If a widget needs a size the ramp lacks, that is usually a tier decision, not a literal.
@@ -189,8 +176,6 @@ The lesson generalises past those three. Before inventing a scale for a new them
 **Neither reference language needs a second axis, and it was worth checking.** The Aqua HIG specifies one number for buttons "aligned horizontally or stacked vertically". Windows dialog units *are* anisotropic by definition, a horizontal unit being the average character width over four and a vertical one the average height over eight, yet the UX Guide's published pixel table gives one value per relationship because for its reference font the two work out within two percent. What does vary per edge is a window's own margin: Aqua insets 20 at the sides and bottom and 14 below the title bar. That is a container's inset rather than a rhythm, and `padding_edges` on the stack builders already says it. Control padding is the genuinely anisotropic thing, and it lives on the widget themes where it belongs.
 
 **A dense panel is a density, not a smaller size.** When a whole surface needs to read tighter — a tool palette, a data table — do not hand-pick sizes below the ramp. Resolve the same tiers at `TextDensity::Compact`, which moves heading through caption down one pixel and pins the rest. The devtools do this in `src/tools/ramp.rs`: role still chooses the tier, density chooses how tight it reads. Hand-picking is how those panels had drifted to four sizes no theme could move.
-- **Change the size, keep the rhythm.** `.font_size()` after a preset rescales the tier's leading with it; `.line_height()` is the only way to set absolute leading, and you rarely want to.
-- **Density steps, it does not scale.** `Density.text = Compact` moves heading through caption down one pixel and leaves display, title, subtitle, and footnote alone. Use it for tool palettes and dense tables; do not shrink text by hand.
 - **Weight comes from the role.** Headings use the theme's `heading_weight`, subheading and footnote use `label_weight`, everything else `body_weight`. Ember makes body medium and headings bold; a widget that sets its own weight fights that.
 - **Glyphs are disambiguated by default.** The runner registers `system_font_features()` for the bundled font: a slashed zero and a tailed l, so `0`/`O` and `l`/`I`/`1` never read alike in an ID, a code, or a table. A run that must show the plain form opts out per tag with `.font_features(FontFeatures::new().disable(b"zero"))`; nothing needs to opt in.
 
@@ -302,7 +287,7 @@ Examples are the first thing people see. They should demonstrate not just functi
 
 ## The Test That Falsifies All of This
 
-Write the shortest program that puts a screen up, and look at it. Not what a careful author can achieve with the full vocabulary — what the laziest possible call produces. `examples/starter.rs` is that program kept honest: a complete screen with no measured values anywhere in it, covered by a golden test so a change to a default that would leave it looking wrong fails instead of shipping.
+Write the shortest program that puts a screen up, and look at it. Not what a careful author can achieve with the full vocabulary — what the laziest possible call produces. `examples/starter.rs` is that program kept honest: a complete screen with no measured values anywhere in it, covered by a golden test so a change to a default that would leave it looking wrong fails instead of shipping. lumina keeps the same test one layer down, in its `examples/basics/starter.rs`, for the engine's own defaults.
 
 A guide binds only the people already paying attention. A default is a decision that gets made for everyone. Where the two disagree, the default wins — so when you find a rule here that the API makes inconvenient to follow, the API is the bug.
 
