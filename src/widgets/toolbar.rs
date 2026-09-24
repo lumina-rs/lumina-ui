@@ -83,6 +83,13 @@ pub enum ToolbarItem {
     /// A label folds away rather than into the ⋯ menu, so give a readout
     /// [`ToolbarPriority::Low`] and it is the first thing a narrow bar drops.
     Label(String),
+    /// The bar's title: what the bar is *of*, in the label's dress, taking
+    /// the free space between the items before it and the items after —
+    /// and giving that space back first. A filename is as long as someone's
+    /// filename is, and the controls are not negotiable: past the width it
+    /// has, the title truncates. It never folds, and it is not in the
+    /// overflow arithmetic at all, the way a [`Spacer`](Self::Spacer) is not.
+    Title(String),
     /// An icon that opens a menu — a picker in one icon's width.
     ///
     /// The first-class form rather than a [`Custom`](Self::Custom) holding a
@@ -239,6 +246,11 @@ impl ToolbarItem {
         Self::Label(text.into())
     }
 
+    /// Creates the bar's title. See [`ToolbarItem::Title`].
+    pub fn title(text: impl Into<String>) -> Self {
+        Self::Title(text.into())
+    }
+
     /// Creates a custom view item.
     pub fn custom(view: View) -> Self {
         Self::Custom(view)
@@ -259,6 +271,7 @@ impl ToolbarItem {
             Self::Menu { .. }
             | Self::Select { .. }
             | Self::Label(_)
+            | Self::Title(_)
             | Self::Custom(_)
             | Self::Separator
             | Self::Spacer => {}
@@ -287,7 +300,7 @@ impl ToolbarItem {
             | Self::Text { priority: p, .. }
             | Self::Menu { priority: p, .. }
             | Self::Select { priority: p, .. } => *p = priority,
-            Self::Label(_) | Self::Custom(_) | Self::Separator | Self::Spacer => {}
+            Self::Label(_) | Self::Title(_) | Self::Custom(_) | Self::Separator | Self::Spacer => {}
         }
         self
     }
@@ -302,7 +315,9 @@ impl ToolbarItem {
             | Self::Menu { priority, .. }
             | Self::Select { priority, .. } => *priority,
             Self::Label(_) => ToolbarPriority::Low,
-            Self::Custom(_) | Self::Separator | Self::Spacer => ToolbarPriority::High,
+            Self::Title(_) | Self::Custom(_) | Self::Separator | Self::Spacer => {
+                ToolbarPriority::High
+            }
         }
     }
 
@@ -315,7 +330,7 @@ impl ToolbarItem {
             | Self::Menu { .. }
             | Self::Select { .. }
             | Self::Label(_) => true,
-            Self::Custom(_) | Self::Separator | Self::Spacer => false,
+            Self::Title(_) | Self::Custom(_) | Self::Separator | Self::Spacer => false,
         }
     }
 
@@ -325,8 +340,16 @@ impl ToolbarItem {
     fn has_menu_form(&self) -> bool {
         match self {
             Self::Icon { .. } | Self::Text { .. } | Self::Menu { .. } | Self::Select { .. } => true,
-            Self::Label(_) | Self::Custom(_) | Self::Separator | Self::Spacer => false,
+            Self::Label(_) | Self::Title(_) | Self::Custom(_) | Self::Separator | Self::Spacer => {
+                false
+            }
         }
+    }
+
+    /// Whether the item is the bar's free space rather than something with
+    /// a width of its own: laid out unslotted, and outside the fit.
+    fn is_flexible(&self) -> bool {
+        matches!(self, Self::Title(_) | Self::Spacer)
     }
 
     /// Sets a tooltip shown on hover.
@@ -340,6 +363,7 @@ impl ToolbarItem {
             }
             Self::Select { .. }
             | Self::Label(_)
+            | Self::Title(_)
             | Self::Custom(_)
             | Self::Separator
             | Self::Spacer => {}
@@ -477,11 +501,11 @@ fn build_children(
         if collapsed {
             entries.push(MenuEntry::Separator);
         }
-        let spacer = matches!(item, ToolbarItem::Spacer);
+        let flexible = item.is_flexible();
         let view = build_item(item, tc);
-        // A spacer is the bar's free space, so it is never wrapped in a slot
-        // that holds its own width.
-        let view = if spacer {
+        // The bar's free space is never wrapped in a slot that holds its own
+        // width: a slot is content-sized, and free space has no content.
+        let view = if flexible {
             view
         } else {
             View::new()
@@ -624,7 +648,10 @@ fn menu_form(item: &ToolbarItem) -> Option<MenuEntry> {
             Some(menu_item(axis.clone()).submenu(rows).into())
         }
         ToolbarItem::Separator => Some(MenuEntry::Separator),
-        ToolbarItem::Label(_) | ToolbarItem::Custom(_) | ToolbarItem::Spacer => None,
+        ToolbarItem::Label(_)
+        | ToolbarItem::Title(_)
+        | ToolbarItem::Custom(_)
+        | ToolbarItem::Spacer => None,
     }
 }
 
@@ -754,6 +781,12 @@ fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
             wrap_tooltip(btn, tooltip, &label)
         }
         ToolbarItem::Label(text) => bar_label(&text, tc),
+        // An ellipsized label's min-content width is nothing, so it would
+        // lose the whole gap to a spacer beside it; as the row's flexible
+        // child it is the gap, and shrinks before anything with a width.
+        ToolbarItem::Title(text) => {
+            bar_label(&text, tc).with_style(|s| s.flex_grow(1.0).flex_shrink(1.0).min_width(0.0))
+        }
         ToolbarItem::Menu {
             source,
             label,

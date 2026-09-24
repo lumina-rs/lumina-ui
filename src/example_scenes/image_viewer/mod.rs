@@ -325,6 +325,28 @@ mod tests {
         }
     }
 
+    /// The title takes the space the bar has, not zero of it: an ellipsized
+    /// label's min-content width is nothing, and the bar's overflow slots are
+    /// content-sized, which is how the name once laid out 0px wide with
+    /// half the bar empty beside it.
+    #[test]
+    fn the_name_takes_the_room_the_bar_has() {
+        let state = ViewerState::with_samples();
+        let (_, mut tree) = settled(&state);
+        state.open_index(4);
+        rebuild(&state, &mut tree);
+        // The bar measures itself on the first layout and lays out to it on
+        // the next; the second pass is the one on screen.
+        rebuild(&state, &mut tree);
+
+        let name = &state.photos()[4].data.name;
+        let id = tree
+            .id_for_key(&format!("tb-label-{name}"))
+            .expect("the name is on the bar");
+        let bounds = tree.get_rendered_bounds(id).expect("laid out");
+        assert!(bounds.width > 60.0, "the name has room: {bounds:?}");
+    }
+
     /// Opening a photograph swaps what the pane holds, not the pane. The row
     /// animates its keyed children, and a pane that entered and exited would
     /// slide the library out from under the info panel while the photograph

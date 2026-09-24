@@ -120,7 +120,7 @@ fn detail_items(state: &ViewerState, photo: &Photo) -> Vec<ToolbarItem> {
             move || state.close()
         })
         .with_tooltip("Back to the library (Esc)"),
-        ToolbarItem::Custom(title_label(&photo.name)),
+        ToolbarItem::title(&photo.name),
         stepper(
             art(|i| i.chevron_left, '\u{2039}'),
             "Previous photograph",
@@ -232,22 +232,6 @@ fn info_item(state: &ViewerState) -> ToolbarItem {
     .with_tooltip("Photograph information (I)")
     // The control the bar is there for: it folds last.
     .priority(ToolbarPriority::High)
-}
-
-/// Which photograph this is, beside the way back to the others.
-///
-/// It is the bar's flexible space as well as its title, so it takes the gap
-/// between the back button and the controls instead of sitting next to a
-/// `Spacer` that would win the whole gap and leave the name at zero width —
-/// an ellipsized label's min-content size is nothing, so it loses that race.
-/// A filename is as long as someone's filename is, and the zoom controls are
-/// not negotiable: past the width it has, the name truncates.
-fn title_label(name: &str) -> View {
-    label(name)
-        .tier(TextTier::Callout)
-        .truncate()
-        .build()
-        .with_style(|s| s.flex_grow(1.0).flex_shrink(1.0).min_width(0.0))
 }
 
 /// The zoom, as a share of the photograph's own pixels.
