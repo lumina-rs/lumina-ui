@@ -192,6 +192,10 @@ pub struct ViewerState {
     /// per-frame hook, so writing it during a drag rebuilds nothing.
     pan: Signal<(f32, f32)>,
     drag: Rc<Cell<Option<Drag>>>,
+    /// How far the navigator's outline moves per pixel of pan, on each axis.
+    /// Set by the navigator's build; read by the per-frame hook, which has
+    /// no build to ask.
+    navigator_scale: Rc<Cell<(f32, f32)>>,
     /// What each bar has measured of itself, so it can fold what does not
     /// fit. One per bar: the two hold different items in different places.
     library_bar: ToolbarOverflow,
@@ -250,6 +254,7 @@ impl ViewerState {
             zoom: Signal::new(1.0),
             pan: Signal::new((0.0, 0.0)),
             drag: Rc::new(Cell::new(None)),
+            navigator_scale: Rc::new(Cell::new((0.0, 0.0))),
             library_bar: ToolbarOverflow::new(),
             detail_bar: ToolbarOverflow::new(),
         }
@@ -523,6 +528,15 @@ impl ViewerState {
     /// [`close`](Self::close), which is the reader.
     pub(super) fn set_columns(&self, columns: usize) {
         self.columns.set(columns.max(1));
+    }
+
+    /// How far the navigator's outline moves per pixel of pan.
+    pub(super) fn navigator_scale(&self) -> (f32, f32) {
+        self.navigator_scale.get()
+    }
+
+    pub(super) fn set_navigator_scale(&self, scale: (f32, f32)) {
+        self.navigator_scale.set(scale);
     }
 
     /// Selects the photograph at `index` and brings its row into view.

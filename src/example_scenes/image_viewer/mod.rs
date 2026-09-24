@@ -17,6 +17,7 @@
 mod chrome;
 mod detail;
 mod library;
+mod navigator;
 mod samples;
 mod state;
 
@@ -57,7 +58,7 @@ pub fn scene(state: &ViewerState) -> View {
 
     // The info panel describes whatever the viewer is looking at: the open
     // photograph, or the selected one back in the library.
-    let described = open.or_else(|| shown(state.selected().get()));
+    let described = open.clone().or_else(|| shown(state.selected().get()));
     // One key for whichever pane is showing. The row animates its keyed
     // children, and the library and the detail pane are the same child as far
     // as it is concerned: the swap between them is the photograph's flight,
@@ -76,7 +77,9 @@ pub fn scene(state: &ViewerState) -> View {
     ];
     if state.info_open().get() {
         row.push(chrome::info_panel(
+            state,
             described.as_ref().map(|(_, photo)| photo),
+            open.as_ref().map(|(_, photo)| photo),
         ));
     }
 

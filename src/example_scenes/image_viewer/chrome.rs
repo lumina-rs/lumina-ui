@@ -9,6 +9,7 @@ use crate::theme::{Space, TextTier, ThemeContext};
 use crate::widgets::{IconSource, ToolbarItem, ToolbarPriority, menu_item, toolbar};
 
 use super::library;
+use super::navigator;
 
 use super::detail;
 use super::state::{Photo, Sort, ViewerState};
@@ -16,6 +17,9 @@ use super::state::{Photo, Sort, ViewerState};
 /// How wide the zoom readout is held, in logical pixels. Enough for "800%",
 /// so the percentage changing width does not shuffle the controls beside it.
 const ZOOM_READOUT_WIDTH: f32 = 48.0;
+
+/// How wide the info panel is, in logical pixels.
+const PANEL_WIDTH: f32 = 260.0;
 
 /// Builds the toolbar for whichever pane is showing.
 ///
@@ -313,13 +317,28 @@ fn theme_item(state: &ViewerState) -> ToolbarItem {
     ToolbarItem::menu(source, "Theme", entries).with_tooltip("Theme (T)")
 }
 
-/// The info panel: what the viewer knows about the selected photograph.
-pub fn info_panel(photo: Option<&Photo>) -> View {
+/// The info panel: what the viewer knows about `described`, which is the
+/// open photograph or the selected one back in the library.
+///
+/// While a photograph is `open` the panel leads with the navigator. The
+/// library gets none: nothing is in view there, and a thumbnail with no
+/// viewport on it is the selected tile again, smaller.
+pub fn info_panel(state: &ViewerState, described: Option<&Photo>, open: Option<&Photo>) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
     let gap = theme.tokens().space(Space::Sm);
+    let inset = theme.tokens().space(Space::Lg);
 
-    let body = match photo {
+    let mut sections = Vec::new();
+    if let Some(photo) = open {
+        sections.push(navigator::navigator(
+            state,
+            photo,
+            PANEL_WIDTH - 2.0 * inset,
+        ));
+    }
+
+    let body = match described {
         Some(photo) => vstack([
             label(&photo.name).tier(TextTier::Subtitle).build(),
             Divider::new().build(),
@@ -344,10 +363,12 @@ pub fn info_panel(photo: Option<&Photo>) -> View {
             .build(),
     };
 
-    vstack([body])
+    sections.push(body);
+    vstack(sections)
+        .gap(Space::Lg)
         .build()
         .with_style(move |s| {
-            s.width(260.0)
+            s.width(PANEL_WIDTH)
                 .flex_shrink(0.0)
                 .padding(Space::Lg)
                 .gap(Space::Px(gap))

@@ -152,17 +152,21 @@ pub fn transform_driver(state: &ViewerState) -> impl FnMut(&mut ViewTree) + use<
             return;
         }
         let pan = state.pan().get_untracked();
-        let want = NodeTransform {
-            offset: pan,
-            scale: 1.0,
-            opacity: 1.0,
-        };
-        let held = tree
-            .id_for_key(IMAGE_KEY)
-            .and_then(|id| tree.get_node_transform(id))
-            .copied();
-        if held != Some(want) {
-            tree.set_node_transform_by_key(IMAGE_KEY, want);
+        let (sx, sy) = state.navigator_scale();
+        let outline = (pan.0 * sx, pan.1 * sy);
+        for (key, offset) in [(IMAGE_KEY, pan), (super::navigator::OUTLINE_KEY, outline)] {
+            let want = NodeTransform {
+                offset,
+                scale: 1.0,
+                opacity: 1.0,
+            };
+            let held = tree
+                .id_for_key(key)
+                .and_then(|id| tree.get_node_transform(id))
+                .copied();
+            if held != Some(want) && tree.id_for_key(key).is_some() {
+                tree.set_node_transform_by_key(key, want);
+            }
         }
     }
 }
@@ -557,6 +561,51 @@ mod tests {
         drive(&mut rebuilt);
 
         assert_eq!(applied_offset(&rebuilt), Some((30.0, -20.0)));
+    }
+
+    /// The navigator's outline rides the same hook, scaled to its box and
+    /// against the photograph: a pan of 30 right at four times, in a box an
+    /// eighth the drawn width, moves the outline 3.75 left.
+    #[test]
+    fn the_hook_moves_the_outline_against_the_pan() {
+        let state = ViewerState::with_samples();
+        state.open_index(0);
+        state.toggle_info();
+        state.zoom().set_quiet(4.0);
+        state.pan().set_quiet((30.0, -20.0));
+        let mut tree = ViewTree::new(super::super::scene(&state)).expect("tree");
+        tree.compute_layout(1100.0, 760.0).expect("layout");
+        state.detail_pane().set_quiet(crate::Viewport {
+            width: 800.0,
+            height: 600.0,
+        });
+        let item = state.photos()[0].clone();
+        let drawn = drawn_size(item.data.size, (800.0, 600.0), 4.0);
+        let inset = ThemeContext::current_theme()
+            .tokens()
+            .space(crate::theme::Space::Lg);
+        let boxed = super::super::navigator::box_size(item.data.size, 260.0 - 2.0 * inset);
+        // Rebuilt against the pane size the assertion is computed from.
+        tree.set_root(super::super::scene(&state))
+            .expect("set_root");
+        tree.compute_layout(1100.0, 760.0).expect("layout");
+
+        transform_driver(&state)(&mut tree);
+
+        let offset = tree
+            .id_for_key(super::super::navigator::OUTLINE_KEY)
+            .and_then(|id| tree.get_node_transform(id))
+            .map(|t| t.offset)
+            .expect("the outline is in the tree and carries the pan");
+        let expect = (-30.0 * boxed.0 / drawn.0, 20.0 * boxed.1 / drawn.1);
+        assert!(
+            (offset.0 - expect.0).abs() < 1e-3,
+            "{offset:?} vs {expect:?}"
+        );
+        assert!(
+            (offset.1 - expect.1).abs() < 1e-3,
+            "{offset:?} vs {expect:?}"
+        );
     }
 
     #[test]
