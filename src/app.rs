@@ -2592,6 +2592,52 @@ mod root_fill_tests {
         tree
     }
 
+    /// A view fading inside the app renders as one layer: the scroll
+    /// viewport's clip rides the layer's composite instead of forcing every
+    /// fade to premultiply per primitive.
+    #[test]
+    fn a_fade_under_the_scroll_viewport_renders_as_one_layer() {
+        let card = View::new()
+            .key("card")
+            .style(
+                Style::new()
+                    .width(200.0)
+                    .height(100.0)
+                    .background(lumina::Color::RED),
+            )
+            .child(
+                View::new().style(
+                    Style::new()
+                        .width(80.0)
+                        .height(20.0)
+                        .background(lumina::Color::WHITE),
+                ),
+            );
+        let mut tree = layout_scrollable(View::new().key("root").child(card), 800.0, 600.0);
+        assert!(tree.set_node_transform_by_key(
+            "card",
+            lumina::layout::NodeTransform {
+                opacity: 0.5,
+                ..Default::default()
+            },
+        ));
+
+        let scene = tree.generate_clipped_scene(&lumina::layout::InteractionContext::new(), 0.0);
+        let group = scene
+            .quad_groups
+            .iter()
+            .find(|g| g.filter.as_ref().is_some_and(|f| f.is_fade()))
+            .expect("the fading card renders in a fade region");
+        assert_eq!(group.filter.as_ref().map(|f| f.opacity), Some(0.5));
+        assert_eq!(group.quads.len(), 2, "the card and its child are one layer");
+        let viewport = bounds_of(&tree, "app-scroll-viewport");
+        assert_eq!(
+            group.clip_rect,
+            Some([viewport.x, viewport.y, viewport.width, viewport.height]),
+            "the viewport's clip is the layer's"
+        );
+    }
+
     /// Content taller than the window: the viewport fills the window while
     /// its content size — what the runner reads via `content_size_by_key`
     /// to drive scrolling — reports the full overflowing extent, and the
