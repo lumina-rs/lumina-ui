@@ -685,7 +685,7 @@ lumina-ui integration (`src/shared_transition.rs`):
 - [x] **Demo** — Typography section in `widgets_demo`
 
 ### Phase 5.8: Theme Timing
-**Goal**: A theme controls its delays, and describes motion in one place instead of two. Design of record: `docs/implementation_plans/THEME_TIMING_PLAN.md`; findings in `docs/analyses/ANIMATION_TIMING_AUDIT.md`.
+**Goal**: A theme controls its delays, and describes motion in one place instead of two. Design of record: `docs/completed/THEME_TIMING_PLAN.md`; findings in `docs/analyses/ANIMATION_TIMING_AUDIT.md`.
 **Status**: Complete
 
 - [x] **Split `ThemeAnimation`** — `ThemeTiming` carries `fast`/`normal`/`slow` plus `tooltip_delay`, all `Duration`; `spring_stiffness`/`spring_damping` go, since `MotionProfile` already describes that spring in the parameterisation the runner uses

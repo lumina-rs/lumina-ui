@@ -1,5 +1,7 @@
 # Theme timing: give delays to the theme, give motion one home
 
+> **Status:** COMPLETE 2026-09-11.
+
 ## What this fixes
 
 A theme describes motion twice and controls no delay at all.

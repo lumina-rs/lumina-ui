@@ -1,6 +1,6 @@
 # Image Viewer Plan
 
-> **Status:** PROPOSED
+> **Status:** COMPLETE 2026-09-23. The library, the detail pane, the info panel and its navigator are in `src/example_scenes/image_viewer/`.
 >
 > **Goal:** close Gap 7 with a complete application — a photo library that browses a folder of images as a grid, opens one full-screen with pan and zoom, and shows what it knows about the file. Not a widget catalogue with a photo in it: an app whose information architecture, keyboard model, and motion are as finished as its individual controls, and which a developer can copy as the starting shape of their own.
 
