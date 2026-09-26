@@ -496,3 +496,4 @@ Before considering a feature complete, verify:
 - [ ] Commands documented as working "anywhere" are app shortcuts, not pane key handlers
 - [ ] Every sort/filter/group control acts on an attribute the view actually displays
 - [ ] Dropdown triggers name their axis, not just their current value
+- [ ] Every state change that alters layout passes the continuity test ([Design Guide §7](DESIGN_GUIDE.md#7-motion-has-personality)): every region it moves is listed, and each moves on one spring or is instant with a written reason
