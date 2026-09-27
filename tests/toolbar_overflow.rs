@@ -220,6 +220,53 @@ fn no_item_is_ever_past_the_bars_edge() {
     }
 }
 
+const TITLE: &str = "a photograph whose filename is longer than any bar it sits in.jpeg";
+
+/// A title between two buttons, the image viewer's bar.
+fn titled_items() -> Vec<ToolbarItem> {
+    vec![
+        ToolbarItem::text("Open…", || {}),
+        ToolbarItem::title(TITLE),
+        ToolbarItem::text("Info", || {}).priority(ToolbarPriority::High),
+    ]
+}
+
+/// A title too long for the bar truncates into the gap between the items
+/// around it, rather than pushing the trailing item past the bar's edge.
+#[test]
+fn a_title_gives_way_to_the_items_after_it() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(MAX_W, H)).expect("harness");
+    for width in [240.0_f32, 320.0, 400.0] {
+        let overflow = ToolbarOverflow::new();
+        let tree = settle(&mut harness, &overflow, width, titled_items);
+
+        let bounds_of = |text: &str| {
+            let mut found = None;
+            tree.for_each_view(|view| {
+                if view.text_content().is_some_and(|c| c.text == text) {
+                    found = tree.get_bounds(view.id());
+                }
+            });
+            found.unwrap_or_else(|| panic!("{text} laid out at {width}px"))
+        };
+        let title = bounds_of(TITLE);
+        let info = bounds_of("Info");
+
+        assert!(title.width > 0.0, "at {width}px the title has room to show");
+        assert!(
+            title.x + title.width <= info.x + 0.5,
+            "at {width}px the title ends at {} but Info starts at {}",
+            title.x + title.width,
+            info.x
+        );
+        assert!(
+            info.x + info.width <= width + 0.5,
+            "at {width}px Info ends at {}",
+            info.x + info.width
+        );
+    }
+}
+
 /// What a folded bar looks like: the items that fit, and the ⋯ at the trailing
 /// end holding the rest. Rendered from a settled tree, because a bar that has
 /// not been measured has not folded yet.

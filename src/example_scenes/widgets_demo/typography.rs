@@ -37,7 +37,7 @@ fn ramp_specimen() -> View {
                 .tier(tier)
                 .truncate()
                 .build()
-                .with_style(|s| s.flex_grow(1.0).min_width(0.0)),
+                .with_style(|s| s.flex_grow(1.0)),
         ])
         .gap(Space::Md)
         .build()
