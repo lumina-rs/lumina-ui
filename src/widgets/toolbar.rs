@@ -781,12 +781,10 @@ fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
             wrap_tooltip(btn, tooltip, &label)
         }
         ToolbarItem::Label(text) => bar_label(&text, tc),
-        // An ellipsized label's min-content width is nothing, so it would
-        // lose the whole gap to a spacer beside it; as the row's flexible
-        // child it is the gap, and shrinks before anything with a width.
-        ToolbarItem::Title(text) => {
-            bar_label(&text, tc).with_style(|s| s.flex_grow(1.0).flex_shrink(1.0).min_width(0.0))
-        }
+        // The title is the row's flexible child: it takes the gap a spacer
+        // would otherwise hold, and, truncating, shrinks before anything with
+        // a width.
+        ToolbarItem::Title(text) => bar_label(&text, tc).with_style(|s| s.flex_grow(1.0)),
         ToolbarItem::Menu {
             source,
             label,
