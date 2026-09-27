@@ -25,7 +25,32 @@ use lumina::{
 
 use lumina::Role;
 
+use std::cell::RefCell;
+use std::collections::HashSet;
+
 use crate::theme::{Theme, ThemeContext};
+
+thread_local! {
+    /// Dividers being dragged, by key. A drag rebuilds the split on every
+    /// move; those builds leave the panes' size transition off, so the
+    /// divider stays under the pointer instead of the panes chasing it.
+    static DRAGGED_DIVIDERS: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+}
+
+fn set_dragged(divider: &str, dragged: bool) {
+    DRAGGED_DIVIDERS.with(|keys| {
+        let mut keys = keys.borrow_mut();
+        if dragged {
+            keys.insert(divider.to_owned());
+        } else {
+            keys.remove(divider);
+        }
+    });
+}
+
+fn is_dragged(divider: &str) -> bool {
+    DRAGGED_DIVIDERS.with(|keys| keys.borrow().contains(divider))
+}
 
 // =============================================================================
 // Split Direction
@@ -378,8 +403,9 @@ impl SplitView {
         let max_first = self.max_first;
         let max_second = self.max_second;
 
+        let dragged = is_dragged(&divider_key);
         let mut divider = View::new()
-            .key(divider_key)
+            .key(divider_key.clone())
             .style(divider_style)
             .hover_style(StyleOverride::new().background(tc.divider_hover_color))
             .pressed_style(StyleOverride::new().background(tc.divider_drag_color))
@@ -388,11 +414,16 @@ impl SplitView {
             .on_pointer_down(|_: &lumina::PointerEvent| EventResult::ConsumeAndCapture)
             // pointer_move: apply the pixel delta — to the first pane's size in
             // fixed mode, or to the ratio otherwise — using the parent size.
+            // Only a move with the button held is a drag, so a double-click
+            // that never moves still collapses on a spring.
             .on_pointer_move({
                 let ratio = ratio_sig.clone();
                 let first_size = first_size_sig.clone();
                 let horizontal = is_horizontal;
+                let divider = divider_key.clone();
                 move |e: &lumina::PointerEvent| {
+                    // A release outside the window never reaches pointer_up.
+                    set_dragged(&divider, e.buttons_down & 1 != 0);
                     if e.buttons_down & 1 != 0 {
                         let (offset_from_center, parent_size) = if horizontal {
                             (e.local_x - e.view_width / 2.0, e.parent_width)
@@ -430,8 +461,13 @@ impl SplitView {
                     EventResult::Propagate
                 }
             })
-            // pointer_up: release capture
-            .on_pointer_up(|_: &lumina::PointerEvent| EventResult::Release);
+            .on_pointer_up({
+                let divider = divider_key.clone();
+                move |_: &lumina::PointerEvent| {
+                    set_dragged(&divider, false);
+                    EventResult::Release
+                }
+            });
 
         if let Some(h) = handle {
             divider = divider.child(h);
@@ -570,8 +606,14 @@ impl SplitView {
             }
         }
 
-        let first_pane = View::new().style(first_style).child(self.first);
-        let second_pane = View::new().style(second_style).child(self.second);
+        let mut first_pane = View::new().style(first_style).child(self.first);
+        let mut second_pane = View::new().style(second_style).child(self.second);
+        // A collapse, a restore, or a ratio set from outside moves the panes
+        // on a spring, and the divider with them.
+        if !dragged {
+            first_pane = first_pane.animate_size();
+            second_pane = second_pane.animate_size();
+        }
 
         // Container — no handlers, no cursor. Just layout.
         let container_style = if is_horizontal {
@@ -979,5 +1021,76 @@ mod tests {
         // hi = 1.0 (no upper constraints from max_first or min_second)
         let r = clamp_ratio(0.1, 500.0, 80.0, 0.0, 0.0, 360.0);
         assert!((r - 0.28).abs() < 1e-6, "expected 0.28, got {r}");
+    }
+
+    struct NoText;
+
+    impl lumina::TextMeasurer for NoText {
+        fn measure_text(
+            &mut self,
+            _text: &str,
+            _font_size: f32,
+            _line_height: f32,
+            _max_width: Option<f32>,
+            _font_weight: Option<u16>,
+            _font_family: Option<&str>,
+        ) -> (f32, f32) {
+            (0.0, 0.0)
+        }
+    }
+
+    /// Builds a 400px split bound to `ratio`, the first pane keyed `first`.
+    fn split(ratio: &Signal<f32>) -> View {
+        View::new()
+            .style(Style::new().width(400.0).height(100.0))
+            .child(
+                split_view(
+                    View::new()
+                        .key("first")
+                        .style(Style::new().width_percent(100.0)),
+                    View::new(),
+                )
+                .ratio(ratio)
+                .collapsible(true)
+                .build(),
+            )
+    }
+
+    fn first_width(ctx: &mut lumina::InteractionContext, tree: &mut lumina::ViewTree) -> f32 {
+        ctx.layout_frame(tree, 400.0, 100.0, 1.0 / 120.0, &mut NoText)
+            .expect("layout");
+        let first = tree.find_view_by_key("first").expect("first");
+        tree.get_bounds(first).expect("bounds").width
+    }
+
+    #[test]
+    fn a_collapse_moves_on_a_spring_and_a_drag_tracks_the_pointer() {
+        let ratio = Signal::new(0.5);
+        let divider = format!("__split_divider_{:?}", ratio.id());
+        let mut ctx = lumina::InteractionContext::new();
+        let mut tree = lumina::ViewTree::new(split(&ratio)).expect("tree");
+        let open = first_width(&mut ctx, &mut tree);
+
+        // A drag rebuilds on every move; the pane is where the ratio says.
+        set_dragged(&divider, true);
+        ratio.set(0.25);
+        tree.set_root(split(&ratio)).expect("rebuild");
+        let dragged = first_width(&mut ctx, &mut tree);
+        assert!(!tree.has_animating_sizes());
+        assert!(dragged < open);
+        set_dragged(&divider, false);
+
+        // Collapsing is a change of state: the pane narrows over frames.
+        ratio.set(0.0);
+        tree.set_root(split(&ratio)).expect("rebuild");
+        let first = first_width(&mut ctx, &mut tree);
+        assert!(
+            first < dragged && first > dragged / 2.0,
+            "the collapse starts from {dragged}, got {first}"
+        );
+        while tree.has_animating_sizes() {
+            first_width(&mut ctx, &mut tree);
+        }
+        assert_eq!(first_width(&mut ctx, &mut tree), 0.0);
     }
 }

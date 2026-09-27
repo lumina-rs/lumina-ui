@@ -100,7 +100,7 @@ fn progress(state: &WidgetsDemoState) -> View {
     };
 
     let bars = vstack([
-        progress_bar(value).signal(&state.progress_value).build(),
+        progress_bar(value).build(),
         hstack([
             cell(
                 "Not started",

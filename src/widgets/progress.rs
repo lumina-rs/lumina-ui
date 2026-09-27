@@ -22,10 +22,7 @@
 //!     .build();
 //! ```
 
-use lumina::{
-    Color, ContinuousAnimation, Position, Radius, Shape, Signal, Style, StyleOverride, Transition,
-    View,
-};
+use lumina::{Color, ContinuousAnimation, Position, Radius, Shape, Style, View};
 
 use lumina::Role;
 
@@ -93,7 +90,6 @@ pub struct ProgressBar {
     value: f32,
     label: Option<String>,
     colors: Option<ProgressThemeColors>,
-    signal: Option<Signal<f32>>,
     key: Option<String>,
 }
 
@@ -103,7 +99,6 @@ impl ProgressBar {
             value,
             label: None,
             colors: None,
-            signal: None,
             key: None,
         }
     }
@@ -122,25 +117,8 @@ impl ProgressBar {
         self
     }
 
-    /// Connects a signal for spring-animated value transitions.
-    ///
-    /// When set, the fill width animates smoothly between values instead
-    /// of snapping. Requires a stable key (set via `.key()` or auto-generated).
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// let progress = Signal::new(0.65f32);
-    /// progress_bar(progress.get()).signal(&progress).theme(theme).build()
-    /// ```
-    pub fn signal(mut self, signal: &Signal<f32>) -> Self {
-        self.signal = Some(signal.clone());
-        self
-    }
-
-    /// Sets a stable key for this progress bar (required for animation).
-    ///
-    /// If not set but a signal is provided, a key is auto-generated.
+    /// Keys the fill, so its motion to a new value carries through a
+    /// rebuild that moves the bar in the tree.
     pub fn key(mut self, key: impl Into<String>) -> Self {
         self.key = Some(key.into());
         self
@@ -167,31 +145,13 @@ impl ProgressBar {
         let bar_radius = tc.bar_radius * density;
 
         // Fill bar
-        let fill = if let Some(ref signal) = self.signal {
-            // Animated: value spring drives width_percent via pre-layout override.
-            // The renderer applies value_style to Taffy nodes before layout,
-            // so width_percent is resolved correctly by the layout engine.
-            let key = self
-                .key
-                .clone()
-                .unwrap_or_else(|| format!("__progress_fill_{:?}", signal.id()));
-            let sig = signal.clone();
-
-            crate::register_post_build({
-                let fill_key = key.clone();
-                move |ctx| {
-                    ctx.set_value(fill_key.clone(), sig.get_untracked());
-                }
-            });
-
-            View::new()
-                .key(key)
-                .style(fill_style(tc, 0.0, bar_radius))
-                .value_style(StyleOverride::new().width_percent(100.0))
-                .value_transition(Transition::SMOOTH)
-        } else {
-            View::new().style(fill_style(tc, value * 100.0, bar_radius))
-        };
+        // A new value moves the fill to its width rather than jumping there.
+        let mut fill = View::new()
+            .style(fill_style(tc, value * 100.0, bar_radius))
+            .animate_size();
+        if let Some(key) = self.key {
+            fill = fill.key(key);
+        }
 
         // Track (container)
         let mut track_style = Style::new()
@@ -229,9 +189,7 @@ impl From<ProgressBar> for View {
     }
 }
 
-/// The filled portion's style at a given width percentage. The animated and
-/// static paths differ only in that width — the animated one starts at zero
-/// and is driven to 100% of its own box by a value override.
+/// The filled portion's style at a given width percentage.
 fn fill_style(tc: &ProgressThemeColors, width_percent: f32, radius: f32) -> Style {
     let style = Style::new()
         .width_percent(width_percent)
@@ -566,5 +524,51 @@ mod tests {
             (light_lum - dark_lum).abs() > 0.001,
             "Light and dark track colors should differ"
         );
+    }
+
+    /// Lays out text-free trees: a progress bar has none.
+    struct NoText;
+
+    impl lumina::TextMeasurer for NoText {
+        fn measure_text(
+            &mut self,
+            _text: &str,
+            _font_size: f32,
+            _line_height: f32,
+            _max_width: Option<f32>,
+            _font_weight: Option<u16>,
+            _font_family: Option<&str>,
+        ) -> (f32, f32) {
+            (0.0, 0.0)
+        }
+    }
+
+    fn bar(value: f32) -> View {
+        View::new()
+            .style(Style::new().width(200.0).height(40.0))
+            .child(progress_bar(value).key("upload").build())
+    }
+
+    #[test]
+    fn a_new_value_moves_the_fill_on_a_spring() {
+        let mut ctx = lumina::InteractionContext::new();
+        let mut tree = lumina::ViewTree::new(bar(0.2)).expect("tree");
+        let frame = |ctx: &mut lumina::InteractionContext, tree: &mut lumina::ViewTree| {
+            ctx.layout_frame(tree, 200.0, 40.0, 1.0 / 120.0, &mut NoText)
+                .expect("layout");
+            let fill = tree.find_view_by_key("upload").expect("fill");
+            tree.get_bounds(fill).expect("bounds").width
+        };
+        assert_eq!(frame(&mut ctx, &mut tree), 40.0);
+
+        tree.set_root(bar(0.8)).expect("rebuild");
+        let mut widths = vec![frame(&mut ctx, &mut tree)];
+        while tree.has_animating_sizes() {
+            widths.push(frame(&mut ctx, &mut tree));
+            assert!(widths.len() < 600, "the fill never landed");
+        }
+        assert!(widths[0] > 40.0 && widths[0] < 60.0, "{widths:?}");
+        assert!(widths.windows(2).all(|w| w[1] >= w[0]), "{widths:?}");
+        assert_eq!(widths.last(), Some(&160.0));
     }
 }

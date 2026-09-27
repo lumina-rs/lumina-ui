@@ -1795,10 +1795,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                 #[cfg(feature = "profiler")]
                 let tick_start = Instant::now();
 
-                // Simulated time consumed by this frame's tick loop — the
-                // presence pipeline ticks by the same amount, but only after
-                // layout (bounds must be final when it reconciles).
-                let mut presence_dt = 0.0_f32;
+                // Simulated time consumed by this frame's tick loop. Size
+                // springs and presence advance by the same amount, but inside
+                // and after layout: both read the bounds it produces.
+                let mut frame_dt = 0.0_f32;
 
                 if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
                     self.engine.update_timing();
@@ -1834,7 +1834,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                         animations_active |= tree.update_overlay_animations(dt);
                         animations_active |= tree.update_screen_transition(dt);
                         animations_active |= tree.update_shared_transition(dt);
-                        presence_dt += dt;
+                        frame_dt += dt;
                         // Registered scroll containers integrate first, so an
                         // app's own tick sees this tick's positions.
                         crate::scroll_registry::drive_physics(dt);
@@ -1936,9 +1936,12 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // a theme switch in step without an extra effect.
                 renderer.set_design_tokens(ThemeContext::current_theme().tokens());
                 let (w, h) = renderer.size();
-                if let Err(e) = renderer.layout_view_tree(tree, w, h) {
+                if let Err(e) = renderer.layout_view_tree(tree, w, h, frame_dt) {
                     eprintln!("Layout error: {e}");
                 }
+                // Size springs tick inside layout, after this frame's tick
+                // loop decided whether anything moves.
+                self.animations_active |= tree.has_animating_sizes();
 
                 // Image sources (raster bytes, SVGs at their laid-out size)
                 // become textures here, so this must run after layout and
@@ -1952,7 +1955,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // the loop awake until the last ghost expires.
                 self.animations_active |= renderer
                     .interaction_state_mut()
-                    .update_presence_animations(tree, presence_dt);
+                    .update_presence_animations(tree, frame_dt);
 
                 // Overlays inserted by the resolver (e.g. a context menu opened
                 // by right-click) start with `animation_progress = 0.0` and only

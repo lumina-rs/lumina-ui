@@ -15,7 +15,7 @@ User Application
      │
      ├── Create tree: ViewTree::new(ui)
      │
-     ├── Layout: renderer.layout_view_tree(&mut tree, w, h)
+     ├── Layout: renderer.layout_view_tree(&mut tree, w, h, dt)
      │
      └── Render: renderer.frame(clear, time).view_tree(&tree).present()
 ```

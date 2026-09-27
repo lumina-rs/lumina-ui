@@ -291,13 +291,11 @@ pub(crate) fn sync_with_tree<P: Fn(&str) -> bool>(present: P) {
 /// // Inside a custom event loop:
 /// loop {
 ///     // ... handle input, advance signals ...
-///     let patched = lumina_ui::component::process_partial_updates(
+///     lumina_ui::component::process_partial_updates(
 ///         &mut tree,
 ///         |key, err| eprintln!("patch_subtree({key}) failed: {err}"),
 ///     );
-///     if patched > 0 || needs_full_rebuild {
-///         renderer.layout_view_tree(&mut tree, w, h)?;
-///     }
+///     renderer.layout_view_tree(&mut tree, w, h, dt)?;
 ///     // ... render ...
 /// }
 /// ```
