@@ -1549,8 +1549,13 @@ impl winit::application::ApplicationHandler for RunnerState {
         // sheet (or cancelling a drag) can't also trigger them.
         let mut tree_consumed = false;
 
+        // The renderer's own part of the event (surface size, scale factor,
+        // cursor, theme) is the runner's, tree or not; the tree gets the rest.
+        if let Some(renderer) = &mut self.renderer {
+            renderer.handle_window_event(&event);
+        }
         if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
-            tree_consumed = renderer.dispatch_event(tree, &event);
+            tree_consumed = renderer.dispatch_to_tree(tree, &event);
 
             // Update overlay hover tracking for tooltips
             if matches!(event, WindowEvent::CursorMoved { .. }) {
@@ -1682,14 +1687,12 @@ impl winit::application::ApplicationHandler for RunnerState {
             }
 
             WindowEvent::Resized(size) => {
-                // Configure surface and clear size-dependent caches
-                // immediately. renderer.resize() clears the content layer
-                // cache (scroll container RTT textures) and compute_layout
-                // auto-invalidates the scene cache when dimensions change.
+                // handle_window_event above has already configured the
+                // surface and cleared the size-dependent caches (the content
+                // layer's scroll RTTs); compute_layout invalidates the scene
+                // cache when the dimensions change. The viewport follows at
+                // the next redraw.
                 if size.width > 0 && size.height > 0 {
-                    if let Some(renderer) = &mut self.renderer {
-                        renderer.resize(size.width, size.height);
-                    }
                     self.pending_resize = Some((size.width, size.height));
                 }
                 if let Some(window) = &self.window {
