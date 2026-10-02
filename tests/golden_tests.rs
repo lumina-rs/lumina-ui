@@ -2872,6 +2872,25 @@ fn aqua_graphite_buttons() {
     );
 }
 
+#[test]
+fn aqua_button_truncated() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(400, 180))
+        .expect("Failed to create test harness");
+
+    let view = scenes::aqua_button_truncated();
+    let result = harness
+        .render_and_compare("aqua_button_truncated", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'aqua_button_truncated': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
 // =============================================================================
 // Profiler Panel
 // =============================================================================

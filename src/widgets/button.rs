@@ -1536,4 +1536,94 @@ mod tests {
         );
         assert_eq!(border, legacy.accent);
     }
+
+    // === Labels on buttons with children ===
+
+    struct Measurer;
+
+    impl lumina::TextMeasurer for Measurer {
+        fn measure_text(
+            &mut self,
+            text: &str,
+            font_size: f32,
+            line_height: f32,
+            _max_width: Option<f32>,
+            _font_weight: Option<u16>,
+            _font_family: Option<&str>,
+        ) -> (f32, f32) {
+            (text.len() as f32 * font_size * 0.6, line_height)
+        }
+    }
+
+    /// Lays `button` out after a fixed 100 px sibling in a row `row_width`
+    /// wide, and returns the button's width.
+    fn width_in_row(button: View, row_width: f32) -> f32 {
+        let id = button.id();
+        let row = View::new()
+            .style(
+                Style::new()
+                    .row()
+                    .gap(Space::Px(0.0))
+                    .width(row_width)
+                    .height(60.0),
+            )
+            .child(View::new().style(Style::new().width(100.0).flex_shrink(0.0)))
+            .child(button);
+        let mut tree = lumina::ViewTree::new(row).expect("tree");
+        tree.compute_layout_with_text(row_width, 60.0, &mut Measurer)
+            .expect("layout");
+        tree.get_bounds(id).expect("bounds").width
+    }
+
+    /// A gel button's label is its own text, beside its highlight children,
+    /// yet it truncates like any other: hugging with room, shrinking without.
+    #[test]
+    fn a_truncating_gel_button_shrinks_in_a_narrow_row() {
+        let theme = gel_theme();
+        let gel = || button("Save changes").theme(&theme).truncate().build();
+        assert!(
+            !gel().child_views().is_empty(),
+            "gel highlights are children"
+        );
+        let without_highlights = {
+            let mut theme = gel_theme();
+            if let Some(surface) = theme.button.primary_surface.as_mut() {
+                surface.highlights.clear();
+            }
+            let view = button("Save changes").theme(&theme).truncate().build();
+            assert!(view.child_views().is_empty());
+            width_in_row(view, 400.0)
+        };
+        assert_eq!(
+            width_in_row(gel(), 400.0),
+            without_highlights,
+            "hugs its label"
+        );
+        assert_eq!(width_in_row(gel(), 160.0), 60.0, "shrinks below it");
+    }
+
+    #[test]
+    fn an_underline_focus_indicator_leaves_the_button_width_alone() {
+        let mut theme = crate::theme::DefaultTheme::new();
+        theme.focus_ring.style = crate::theme::FocusIndicatorStyle::Underline;
+        let save = |focused| {
+            button("Save changes")
+                .theme(&theme)
+                .truncate()
+                .focused(focused)
+                .build()
+        };
+        assert_eq!(
+            save(true).child_views().len(),
+            1,
+            "the underline is a child"
+        );
+        for row_width in [160.0, 400.0] {
+            assert_eq!(
+                width_in_row(save(true), row_width),
+                width_in_row(save(false), row_width),
+                "in a {row_width} px row"
+            );
+        }
+    }
 }
