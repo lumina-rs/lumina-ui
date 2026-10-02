@@ -3374,6 +3374,37 @@ pub fn aqua_graphite_buttons() -> View {
     .with_style(|s| s.background(aqua_palette::BACKGROUND))
 }
 
+/// A truncating gel button beside a fixed one: with room it hugs its label;
+/// in the narrow row it shrinks, its label ellipsized and its highlights
+/// tracking the narrower capsule. The label is the button's own text and
+/// the highlights its children, so this is text on a view with children.
+pub fn aqua_button_truncated() -> View {
+    use lumina_ui::theme::{AquaTheme, aqua_palette};
+    let aqua = AquaTheme::new();
+    ThemeContext::set_current(ThemeContext::new(aqua.clone(), AquaTheme::graphite()));
+
+    let row = |width: f32| {
+        hstack([
+            button("Cancel")
+                .variant(ButtonVariant::Secondary)
+                .theme(&aqua)
+                .build()
+                .with_style(|s| s.flex_shrink(0.0)),
+            button("Save changes").theme(&aqua).truncate().build(),
+        ])
+        .gap(Space::Lg)
+        .build()
+        .with_style(|s| s.width(width))
+    };
+
+    center_in_frame(
+        vstack([row(320.0), row(236.0)])
+            .gap(Space::Px(20.0))
+            .build(),
+    )
+    .with_style(|s| s.background(aqua_palette::BACKGROUND))
+}
+
 // =============================================================================
 // Vista Theme Scenes
 // =============================================================================
