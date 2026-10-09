@@ -138,11 +138,14 @@ impl WidgetTestHarness {
             .format(wgpu::TextureFormat::Rgba8Unorm)
             .adapter(golden_adapter());
 
-        // Engine diagnostics (the debug-build layout lint among them) reach
-        // the terminal under `RUST_LOG`; the first harness in a test binary
-        // installs the subscriber, later ones find it taken.
+        // Engine warnings (the debug-build layout lint among them) print with
+        // a failing test's output, `RUST_LOG` widening or narrowing them; the
+        // test writer keeps passing tests quiet. The first harness in a test
+        // binary installs the subscriber, later ones find it taken.
+        let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn"));
         let _ = tracing_subscriber::fmt()
-            .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+            .with_env_filter(filter)
             .with_test_writer()
             .try_init();
 

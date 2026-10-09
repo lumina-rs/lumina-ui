@@ -21,6 +21,7 @@ mod golden;
 use std::time::Instant;
 
 use golden::WidgetTestHarness;
+use lumina::Dropped;
 use lumina::layout::{InteractionContext, ViewTree};
 use lumina_ui::example_scenes::themes;
 use lumina_ui::example_scenes::widgets_demo::{self, Route, WidgetsDemoState};
@@ -93,6 +94,11 @@ fn drive_to_midflight(
 fn time_renders(harness: &mut WidgetTestHarness, tree: &ViewTree) -> f64 {
     // One warm render so atlas uploads and pipeline creation don't land in the
     // sample.
+    harness.context_mut().allow_dropped(
+        Dropped::TextInstance,
+        "the text buffer grows only between frames, so the warm render's text past its \
+         starting size is cut",
+    );
     harness
         .context_mut()
         .render_clipped_view_tree(tree, wgpu::Color::BLACK)
