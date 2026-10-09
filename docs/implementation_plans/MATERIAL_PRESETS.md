@@ -15,7 +15,7 @@ Lumina's material system uses **flat orthogonal effects** inspired by Apple's CA
 |--------|------------|
 | Border | width, color |
 | Shadow | softness, color, offset |
-| Gradient | 2-color or multi-stop (up to 8), linear/radial/conic, Oklab interpolation |
+| Gradient | 2-color or multi-stop (any number of stops), linear/radial/conic, Oklab interpolation |
 | Backdrop Blur | radius, vibrancy, brightness, tint, noise |
 | Texture | id, blend, scale (requires texture loading) |
 | Transform | skew, distortion (wobbly edges) |

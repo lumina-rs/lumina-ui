@@ -829,7 +829,7 @@ impl MenuThemeColors {
 
         Self {
             background: menu.background.unwrap_or(colors.surface_elevated),
-            background_gradient: menu.background_gradient,
+            background_gradient: menu.background_gradient.clone(),
             border: menu.border_color.unwrap_or(colors.border),
             corner_radius: menu.corner_radius,
             border_width: menu.border_width,
