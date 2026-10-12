@@ -316,17 +316,48 @@ use lumina::TextHitCache;
 use std::collections::HashMap;
 
 thread_local! {
-    static TEXT_HIT_CACHE: RefCell<Option<HashMap<String, TextHitCache>>> = const { RefCell::new(None) };
+    static TEXT_HIT_CACHE: RefCell<HashMap<String, TextHitCache>> = RefCell::new(HashMap::new());
+    /// One revision per key whose geometry a caller has read, bumped when
+    /// that key's rows change.
+    static TEXT_GEOMETRY_REVISIONS: RefCell<HashMap<String, Signal<u64>>> =
+        RefCell::new(HashMap::new());
 }
 
 /// Sets the ambient text hit-test cache (called by the app after each render frame).
 ///
 /// The cache maps view keys to grapheme boundary positions, enabling
-/// click-to-position in text input widgets.
+/// click-to-position in text input widgets. A key whose rows changed wakes
+/// whatever read it through [`with_text_geometry`]; the origin alone moving
+/// does not, since an ancestor scrolling moves it and changes nothing a build
+/// reads from it.
 pub fn set_text_hit_cache(cache: HashMap<String, TextHitCache>) {
-    TEXT_HIT_CACHE.with(|cell| {
-        *cell.borrow_mut() = Some(cache);
+    let previous = TEXT_HIT_CACHE.with(|cell| std::mem::replace(&mut *cell.borrow_mut(), cache));
+
+    // Cloned out before any is bumped: a bump runs the effects that read the
+    // revision, and they read both maps.
+    let woken: Vec<Signal<u64>> = TEXT_HIT_CACHE.with(|cell| {
+        let current = cell.borrow();
+        let rows_changed = |key: &str| match (previous.get(key), current.get(key)) {
+            (Some(was), Some(now)) => was.rows != now.rows || was.line_height != now.line_height,
+            (None, None) => false,
+            _ => true,
+        };
+        TEXT_GEOMETRY_REVISIONS.with(|cell| {
+            let mut revisions = cell.borrow_mut();
+            let woken = revisions
+                .iter()
+                .filter(|(key, _)| rows_changed(key))
+                .map(|(_, revision)| revision.clone())
+                .collect();
+            // A key the frame drew no edit state for has nothing to wake; the
+            // next read registers it again.
+            revisions.retain(|key, _| current.contains_key(key));
+            woken
+        })
     });
+    for revision in woken {
+        revision.update(|r| *r = r.wrapping_add(1));
+    }
 }
 
 /// Maps window coordinates to a byte offset in the text identified by `key`.
@@ -336,10 +367,28 @@ pub fn set_text_hit_cache(cache: HashMap<String, TextHitCache>) {
 pub fn text_hit_test(key: &str, window_x: f32, window_y: f32) -> Option<usize> {
     TEXT_HIT_CACHE.with(|cell| {
         cell.borrow()
-            .as_ref()
-            .and_then(|caches| caches.get(key))
+            .get(key)
             .and_then(|cache| cache.hit_test(window_x, window_y))
     })
+}
+
+/// Runs `f` on the rows the text keyed `key` was laid out in on the last
+/// presented frame, or returns `None` if that frame drew no edit state for
+/// it.
+///
+/// Only text carrying a [`TextEditInfo`](lumina::TextEditInfo) is recorded.
+/// Read inside a build, the build re-runs when those rows change, so a
+/// widget that sized or scrolled itself from a stale layout corrects itself
+/// on the next frame.
+pub fn with_text_geometry<R>(key: &str, f: impl FnOnce(&TextHitCache) -> R) -> Option<R> {
+    let revision = TEXT_GEOMETRY_REVISIONS.with(|cell| {
+        cell.borrow_mut()
+            .entry(key.to_string())
+            .or_insert_with(|| Signal::new(0))
+            .clone()
+    });
+    revision.get();
+    TEXT_HIT_CACHE.with(|cell| cell.borrow().get(key).map(f))
 }
 
 // ---------------------------------------------------------------------------
@@ -860,6 +909,81 @@ mod viewport_tests {
             height: 800.0,
         });
         assert_eq!(runs.get(), 2);
+    }
+}
+
+#[cfg(test)]
+mod text_geometry_tests {
+    use super::*;
+    use std::rc::Rc;
+
+    fn geometry(origin_y: f32, rows: Vec<Vec<(f32, usize)>>) -> TextHitCache {
+        TextHitCache {
+            text_origin: [0.0, origin_y],
+            rows,
+            line_height: 20.0,
+        }
+    }
+
+    fn publish(key: &str, cache: TextHitCache) {
+        set_text_hit_cache(HashMap::from([(key.to_string(), cache)]));
+    }
+
+    /// An effect that reads `key`'s row count, and how many times it ran.
+    fn reader(key: &'static str) -> (lumina::Effect, Rc<Cell<usize>>) {
+        let runs = Rc::new(Cell::new(0));
+        let effect = lumina::Effect::new({
+            let runs = runs.clone();
+            move || {
+                let _ = with_text_geometry(key, |layout| layout.rows.len());
+                runs.set(runs.get() + 1);
+            }
+        });
+        (effect, runs)
+    }
+
+    #[test]
+    fn a_reader_reruns_when_rows_change_and_not_when_the_text_only_moves() {
+        publish("field", geometry(0.0, vec![vec![(0.0, 0), (10.0, 1)]]));
+        let (_effect, runs) = reader("field");
+        assert_eq!(runs.get(), 1);
+
+        publish("field", geometry(300.0, vec![vec![(0.0, 0), (10.0, 1)]]));
+        assert_eq!(runs.get(), 1, "an ancestor scrolling moves the origin only");
+
+        publish(
+            "field",
+            geometry(300.0, vec![vec![(0.0, 0), (10.0, 1)], vec![(0.0, 2)]]),
+        );
+        assert_eq!(runs.get(), 2, "a new row re-runs the reader");
+    }
+
+    #[test]
+    fn a_reader_of_text_not_yet_laid_out_runs_when_it_appears() {
+        set_text_hit_cache(HashMap::new());
+        let (_effect, runs) = reader("later");
+        assert_eq!(with_text_geometry("later", |_| ()), None);
+
+        publish("later", geometry(0.0, vec![vec![(0.0, 0)]]));
+        assert_eq!(runs.get(), 2);
+        assert_eq!(
+            with_text_geometry("later", |layout| layout.rows.len()),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn another_keys_change_leaves_a_reader_alone() {
+        publish("mine", geometry(0.0, vec![vec![(0.0, 0)]]));
+        let (_effect, runs) = reader("mine");
+        set_text_hit_cache(HashMap::from([
+            ("mine".to_string(), geometry(0.0, vec![vec![(0.0, 0)]])),
+            (
+                "other".to_string(),
+                geometry(0.0, vec![vec![(0.0, 0), (9.0, 1)]]),
+            ),
+        ]));
+        assert_eq!(runs.get(), 1);
     }
 }
 

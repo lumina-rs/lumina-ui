@@ -1837,6 +1837,25 @@ fn text_area_resizable() {
 }
 
 #[test]
+fn text_area_wrapping() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(340, 460))
+        .expect("Failed to create test harness");
+
+    let view = scenes::text_area_wrapping();
+    let result = harness
+        .render_and_compare("text_area_wrapping", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'text_area_wrapping': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
 fn dialog_with_icons() {
     let mut harness = pollster::block_on(WidgetTestHarness::new(550, 380))
         .expect("Failed to create test harness");

@@ -114,14 +114,44 @@ impl TextAreaThemeData {
 // Multi-line cursor helpers
 // =============================================================================
 
-/// Find the line number and column for a byte offset in text.
-fn cursor_line_col(text: &str, cursor: usize) -> (usize, usize) {
+/// The logical line a byte offset falls on.
+fn cursor_line(text: &str, cursor: usize) -> usize {
     let safe = text.floor_char_boundary(cursor.min(text.len()));
-    let before = &text[..safe];
-    let line = before.matches('\n').count();
-    let last_nl = before.rfind('\n').map(|p| p + 1).unwrap_or(0);
-    let col = safe - last_nl;
-    (line, col)
+    text[..safe].matches('\n').count()
+}
+
+/// Which way an Up or Down key moves the caret.
+#[derive(Clone, Copy)]
+enum Vertical {
+    Up,
+    Down,
+}
+
+/// The offset one visual row above or below `cursor`, at the caret's x, in
+/// the rows the text keyed `text_key` was last laid out in. A caret on the
+/// first or last row stays put. Without a layout of this text — none yet, or
+/// one of a text since edited — it moves by logical line.
+fn cursor_vertical(text: &str, cursor: usize, text_key: &str, direction: Vertical) -> usize {
+    let visual = crate::with_text_geometry(text_key, |layout| {
+        let laid_out_end = layout.rows.last()?.iter().map(|&(_, byte)| byte).max()?;
+        if laid_out_end != text.len() {
+            return None;
+        }
+        let (row, x) = layout.caret_position(cursor)?;
+        let target = match direction {
+            Vertical::Up => row.checked_sub(1),
+            Vertical::Down => Some(row + 1),
+        };
+        Some(
+            target
+                .and_then(|row| layout.offset_in_row(row, x))
+                .unwrap_or(cursor),
+        )
+    });
+    visual.flatten().unwrap_or_else(|| match direction {
+        Vertical::Up => cursor_up_logical(text, cursor),
+        Vertical::Down => cursor_down_logical(text, cursor),
+    })
 }
 
 /// Move cursor up one logical line, preserving column.
@@ -380,39 +410,44 @@ impl TextArea {
         let show_placeholder = text.is_empty() && !is_composing;
 
         // --- Dimensions ---
+        // A row is one line of the text, so its pitch is the text's line
+        // height; density scales the padding around the rows.
         let density = td.density_scale;
-        let line_h = td.line_height * density;
+        let line_h = td.line_height;
         let pad_v = td.padding_v * density;
         let pad_h = td.padding_h * density;
 
-        // Height: the user's dragged height wins; otherwise fixed rows, or
-        // auto-grow up to max_rows.
-        let content_lines = display_text.matches('\n').count() + 1;
-        let natural_rows = if let Some(max) = max_rows {
-            content_lines.max(rows).min(max)
-        } else {
-            rows
-        };
+        // Rows are visual: a line that wraps takes several. They come from
+        // the last frame's layout, and before the first, from the line breaks.
+        let text_key = format!("{}-text", key);
+        let laid_out = crate::with_text_geometry(&text_key, |layout| {
+            let caret_row = layout.caret_position(cursor_pos).map(|(row, _)| row);
+            (layout.rows.len(), caret_row)
+        });
+        let content_rows =
+            laid_out.map_or_else(|| display_text.matches('\n').count() + 1, |(rows, _)| rows);
+        let caret_row = laid_out
+            .and_then(|(_, row)| row)
+            .unwrap_or_else(|| cursor_line(&display_text, cursor_pos));
+
+        // Height: the user's dragged height wins; otherwise `rows`, or with
+        // `max_rows` the height of the wrapped text clamped between them.
+        // That one is layout's to settle; `natural_rows` is the same clamp
+        // over the rows counted above, for scrolling and the grip.
+        let floor_rows = max_rows.map_or(rows, |max| rows.min(max));
+        let natural_rows = max_rows.map_or(rows, |max| content_rows.clamp(floor_rows, max));
         let natural_height = rows_height(natural_rows, line_h, pad_v);
         let min_height = rows_height(1, line_h, pad_v);
-        let dragged_height = user_height.as_ref().and_then(|h| h.get());
-        let container_height = dragged_height.map_or(natural_height, |h| h.max(min_height));
+        let dragged_height = user_height
+            .as_ref()
+            .and_then(|h| h.get())
+            .map(|h| h.max(min_height));
+        let viewport_rows =
+            dragged_height.map_or(natural_rows, |h| rows_that_fit(h, line_h, pad_v));
 
-        // Scroll offset: ensure cursor line is visible
-        let (cursor_line, _cursor_col) =
-            cursor_line_col(&display_text, cursor_pos.min(display_text.len()));
-        let viewport_lines = rows_that_fit(container_height, line_h, pad_v);
-        // Simple scroll: track which line offset shows at top
-        // We compute scroll_top_line so cursor_line is in view
-        let scroll_top_line = {
-            // Default: try to keep existing scroll position (stateless here, so
-            // compute from cursor position)
-            if cursor_line >= viewport_lines {
-                cursor_line - viewport_lines + 1
-            } else {
-                0
-            }
-        };
+        // Stateless follow: the caret's row is the bottom one once it is
+        // past the viewport.
+        let scroll_top_row = (caret_row + 1).saturating_sub(viewport_rows);
 
         // --- Container style ---
         let bg = if disabled {
@@ -443,25 +478,30 @@ impl TextArea {
             ControlShape::Squircle { radius } => radius,
         };
 
-        let mut container_style = Style::new()
-            .width_percent(100.0)
-            .height(container_height)
-            .padding_edges(
-                Space::Px(pad_v),
-                Space::Px(pad_h),
-                Space::Px(pad_v),
-                Space::Px(pad_h),
-            )
-            .position(Position::Relative)
-            .column()
-            .align(AlignItems::Stretch)
-            .justify(JustifyContent::Start)
-            .cursor(if disabled {
-                CursorStyle::Default
-            } else {
-                CursorStyle::Text
-            })
-            .overflow(lumina::Overflow::Hidden);
+        let container_style = Style::new().width_percent(100.0);
+        let mut container_style = match (dragged_height, max_rows) {
+            (Some(height), _) => container_style.height(height),
+            (None, Some(max)) => container_style
+                .min_height(rows_height(floor_rows, line_h, pad_v))
+                .max_height(rows_height(max, line_h, pad_v)),
+            (None, None) => container_style.height(natural_height),
+        }
+        .padding_edges(
+            Space::Px(pad_v),
+            Space::Px(pad_h),
+            Space::Px(pad_v),
+            Space::Px(pad_h),
+        )
+        .position(Position::Relative)
+        .column()
+        .align(AlignItems::Stretch)
+        .justify(JustifyContent::Start)
+        .cursor(if disabled {
+            CursorStyle::Default
+        } else {
+            CursorStyle::Text
+        })
+        .overflow(lumina::Overflow::Hidden);
 
         // Apply TextFieldVariant-specific styling
         match td.text_field_variant {
@@ -485,8 +525,7 @@ impl TextArea {
         }
 
         // --- Content children ---
-        // Scroll offset in pixels: translate the text view up so the cursor line is visible
-        let scroll_offset_y = scroll_top_line as f32 * line_h;
+        let scroll_offset_y = scroll_top_row as f32 * line_h;
 
         let mut children = if show_placeholder && !focused {
             let ph_color = if disabled {
@@ -558,6 +597,9 @@ impl TextArea {
         } else {
             // Declarative caret/selection: render full text as a single view,
             // scroll by translating the content up, container clips via Overflow::Hidden.
+            // Unfocused, the text still carries edit state, without a caret:
+            // the engine records rows only for text with edit state, and both
+            // the scroll and the click that focuses the area need them.
             let edit_info = if focused && !disabled {
                 let selection = state.with_field_ref(|f| f.selection());
                 let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
@@ -581,14 +623,19 @@ impl TextArea {
                     },
                 })
             } else {
-                None
+                Some(lumina::TextEditInfo {
+                    caret: None,
+                    selection: None,
+                })
             };
 
+            // Wraps at the area's width, as a textarea does; the rows past
+            // the viewport scroll. It never shrinks below its rows, so its box
+            // is the whole text the translation moves.
             vec![
                 View::new()
-                    .key(format!("{}-text", key))
+                    .key(text_key.clone())
                     .text(&display_text)
-                    .text_overflow(TextOverflow::Clip)
                     .font_size(td.font_size)
                     .font_family(&td.font_family)
                     .line_height(td.line_height)
@@ -597,6 +644,7 @@ impl TextArea {
                         Style::new()
                             .text_color(text_col)
                             .pointer_events(false)
+                            .flex_shrink(0.0)
                             .translation(0.0, -scroll_offset_y),
                     ),
             ]
@@ -643,6 +691,7 @@ impl TextArea {
             area_view = area_view.on_key_down({
                 let state = state.clone();
                 let on_change = on_change.clone();
+                let text_key = text_key.clone();
                 move |event: &KeyEvent| match event {
                     KeyEvent::Char { ch, modifiers } => {
                         if modifiers.meta || modifiers.ctrl {
@@ -666,7 +715,7 @@ impl TextArea {
                             modifiers.ctrl,
                             modifiers.alt,
                             modifiers.meta,
-                        ) && apply_multiline_edit_action(&state, action)
+                        ) && apply_multiline_edit_action(&state, action, &text_key)
                         {
                             if let Some(ref cb) = on_change {
                                 cb(&state.get_untracked());
@@ -712,7 +761,6 @@ impl TextArea {
                 area_view.ime_content(ImeContentType::new(ImeContentKind::Text).multiline());
 
             // Click to position cursor using text hit-test cache
-            let text_key = format!("{}-text", key);
             area_view = area_view.on_pointer_down({
                 let state = state.clone();
                 let text_key = text_key.clone();
@@ -800,8 +848,13 @@ impl From<TextArea> for View {
 /// Applies a [`TextEditAction`] to the text field state for multi-line editing.
 ///
 /// Unlike the single-line version, this handles Enter (inserts newline),
-/// Up/Down (moves between logical lines), and Tab (inserts spaces).
-fn apply_multiline_edit_action(state: &TextFieldState, action: TextEditAction) -> bool {
+/// Up/Down (moves between visual rows of the text keyed `text_key`), and Tab
+/// (inserts spaces).
+fn apply_multiline_edit_action(
+    state: &TextFieldState,
+    action: TextEditAction,
+    text_key: &str,
+) -> bool {
     match action {
         // --- Newline insertion ---
         TextEditAction::InsertNewline => {
@@ -822,14 +875,14 @@ fn apply_multiline_edit_action(state: &TextFieldState, action: TextEditAction) -
         // --- Vertical cursor movement ---
         TextEditAction::Up => {
             state.with_field(|f| {
-                let new_pos = cursor_up_logical(f.text(), f.cursor());
+                let new_pos = cursor_vertical(f.text(), f.cursor(), text_key, Vertical::Up);
                 f.set_cursor(new_pos);
             });
             true
         }
         TextEditAction::Down => {
             state.with_field(|f| {
-                let new_pos = cursor_down_logical(f.text(), f.cursor());
+                let new_pos = cursor_vertical(f.text(), f.cursor(), text_key, Vertical::Down);
                 f.set_cursor(new_pos);
             });
             true
@@ -837,7 +890,7 @@ fn apply_multiline_edit_action(state: &TextFieldState, action: TextEditAction) -
         TextEditAction::SelectUp => {
             state.with_field(|f| {
                 let sel = f.selection();
-                let new_active = cursor_up_logical(f.text(), sel.active);
+                let new_active = cursor_vertical(f.text(), sel.active, text_key, Vertical::Up);
                 f.set_selection(sel.anchor, new_active);
             });
             true
@@ -845,7 +898,7 @@ fn apply_multiline_edit_action(state: &TextFieldState, action: TextEditAction) -
         TextEditAction::SelectDown => {
             state.with_field(|f| {
                 let sel = f.selection();
-                let new_active = cursor_down_logical(f.text(), sel.active);
+                let new_active = cursor_vertical(f.text(), sel.active, text_key, Vertical::Down);
                 f.set_selection(sel.anchor, new_active);
             });
             true
@@ -1201,31 +1254,11 @@ mod tests {
     }
 
     #[test]
-    fn cursor_line_col_first_line() {
-        let (line, col) = cursor_line_col("hello\nworld", 3);
-        assert_eq!(line, 0);
-        assert_eq!(col, 3);
-    }
-
-    #[test]
-    fn cursor_line_col_second_line() {
-        let (line, col) = cursor_line_col("hello\nworld", 8);
-        assert_eq!(line, 1);
-        assert_eq!(col, 2);
-    }
-
-    #[test]
-    fn cursor_line_col_at_newline() {
-        let (line, col) = cursor_line_col("hello\nworld", 5);
-        assert_eq!(line, 0);
-        assert_eq!(col, 5);
-    }
-
-    #[test]
-    fn cursor_line_col_start_of_second_line() {
-        let (line, col) = cursor_line_col("hello\nworld", 6);
-        assert_eq!(line, 1);
-        assert_eq!(col, 0);
+    fn cursor_line_counts_line_breaks_before_the_offset() {
+        assert_eq!(cursor_line("hello\nworld", 3), 0);
+        assert_eq!(cursor_line("hello\nworld", 5), 0);
+        assert_eq!(cursor_line("hello\nworld", 6), 1);
+        assert_eq!(cursor_line("hello\nworld", 99), 1);
     }
 
     #[test]
@@ -1267,7 +1300,7 @@ mod tests {
     fn insert_newline_action() {
         let state = TextFieldState::new("hello");
         state.with_field(|f| f.set_cursor(5));
-        apply_multiline_edit_action(&state, TextEditAction::InsertNewline);
+        apply_multiline_edit_action(&state, TextEditAction::InsertNewline, "t-text");
         assert_eq!(state.get(), "hello\n");
     }
 
@@ -1275,7 +1308,7 @@ mod tests {
     fn insert_tab_action() {
         let state = TextFieldState::new("hello");
         state.with_field(|f| f.set_cursor(5));
-        apply_multiline_edit_action(&state, TextEditAction::InsertTab);
+        apply_multiline_edit_action(&state, TextEditAction::InsertTab, "t-text");
         assert_eq!(state.get(), "hello    ");
     }
 
@@ -1283,11 +1316,9 @@ mod tests {
     fn up_down_movement() {
         let state = TextFieldState::new("line 1\nline 2\nline 3");
         // Cursor starts at end (pos 20)
-        apply_multiline_edit_action(&state, TextEditAction::Up);
+        apply_multiline_edit_action(&state, TextEditAction::Up, "t-text");
         // Should move from line 3 to line 2, preserving column
-        let pos = state.cursor();
-        let (line, _) = cursor_line_col("line 1\nline 2\nline 3", pos);
-        assert_eq!(line, 1);
+        assert_eq!(cursor_line("line 1\nline 2\nline 3", state.cursor()), 1);
     }
 
     #[test]
@@ -1321,5 +1352,167 @@ mod tests {
     fn into_view_conversion() {
         let state = TextFieldState::new("hello");
         let _view: View = text_area(&state).key("test").into();
+    }
+
+    /// "one two" over two visual rows, then "three" on a line of its own:
+    /// 0..3 "one", 4..7 "two", 8..13 "three".
+    fn publish_wrapped_rows(key: &str) {
+        crate::set_text_hit_cache(std::collections::HashMap::from([(
+            key.to_string(),
+            lumina::TextHitCache {
+                text_origin: [0.0, 0.0],
+                rows: vec![
+                    vec![(0.0, 0), (10.0, 1), (20.0, 2), (30.0, 3)],
+                    vec![(0.0, 4), (10.0, 5), (20.0, 6), (30.0, 7)],
+                    vec![
+                        (0.0, 8),
+                        (10.0, 9),
+                        (20.0, 10),
+                        (30.0, 11),
+                        (40.0, 12),
+                        (50.0, 13),
+                    ],
+                ],
+                line_height: 20.0,
+            },
+        )]));
+    }
+
+    #[test]
+    fn up_and_down_move_by_visual_row() {
+        publish_wrapped_rows("t-text");
+        let state = TextFieldState::new("one two\nthree");
+        state.with_field(|f| f.set_cursor(1));
+
+        apply_multiline_edit_action(&state, TextEditAction::Down, "t-text");
+        assert_eq!(state.cursor(), 5, "into the wrapped half of the same line");
+        apply_multiline_edit_action(&state, TextEditAction::Down, "t-text");
+        assert_eq!(state.cursor(), 9);
+        apply_multiline_edit_action(&state, TextEditAction::Down, "t-text");
+        assert_eq!(state.cursor(), 9, "the last row stays put");
+        apply_multiline_edit_action(&state, TextEditAction::Up, "t-text");
+        apply_multiline_edit_action(&state, TextEditAction::Up, "t-text");
+        apply_multiline_edit_action(&state, TextEditAction::Up, "t-text");
+        assert_eq!(state.cursor(), 1, "the first row stays put");
+    }
+
+    #[test]
+    fn select_down_extends_by_visual_row() {
+        publish_wrapped_rows("t-text");
+        let state = TextFieldState::new("one two\nthree");
+        state.with_field(|f| f.set_cursor(2));
+        apply_multiline_edit_action(&state, TextEditAction::SelectDown, "t-text");
+        let selection = state.with_field_ref(|f| f.selection());
+        assert_eq!((selection.anchor, selection.active), (2, 6));
+    }
+
+    #[test]
+    fn a_layout_of_other_text_falls_back_to_logical_lines() {
+        publish_wrapped_rows("t-text");
+        // Edited since the frame: the rows end at 13, the text at 15.
+        let state = TextFieldState::new("one two\nthree!!");
+        state.with_field(|f| f.set_cursor(1));
+        apply_multiline_edit_action(&state, TextEditAction::Down, "t-text");
+        assert_eq!(state.cursor(), 9, "logical: the next line, same column");
+    }
+
+    /// Lays `area` out in a column `width` wide, measuring its text for real.
+    fn laid_out(area: View, width: f32) -> lumina::ViewTree {
+        let root = View::new()
+            .style(Style::new().width(width).column())
+            .child(area);
+        let mut tree = lumina::ViewTree::new(root).expect("tree");
+        let mut measurer = lumina::text::TextRenderer::new();
+        tree.compute_layout_with_text(width, 600.0, &mut measurer)
+            .expect("layout");
+        tree
+    }
+
+    /// Layout lands boxes on whole pixels.
+    #[track_caller]
+    fn assert_px(laid_out: f32, expected: f32) {
+        assert!(
+            (laid_out - expected).abs() <= 0.5,
+            "{laid_out} laid out, {expected} expected"
+        );
+    }
+
+    const LONG_LINE: &str = "A prompt long enough that it has to wrap onto several rows";
+
+    #[test]
+    fn a_long_line_wraps_inside_the_area() {
+        let td = TextAreaThemeData::from_theme(&*ThemeContext::current_theme());
+        let state = TextFieldState::new(LONG_LINE);
+        let tree = laid_out(text_area(&state).key("a").rows(8).build(), 200.0);
+
+        let (_, area) = tree.view_by_key("a").expect("area");
+        let (_, text) = tree.view_by_key("a-text").expect("text");
+        assert!(
+            text.width <= area.width,
+            "{} wide in {}",
+            text.width,
+            area.width
+        );
+        assert!(
+            text.height >= td.line_height * 3.0,
+            "{} tall: one row is {}",
+            text.height,
+            td.line_height
+        );
+    }
+
+    #[test]
+    fn max_rows_grows_with_the_wrapped_text() {
+        let td = TextAreaThemeData::from_theme(&*ThemeContext::current_theme());
+        let pad = td.padding_v * td.density_scale;
+        let one = rows_height(1, td.line_height, pad);
+        let six = rows_height(6, td.line_height, pad);
+
+        let short = TextFieldState::new("short");
+        let tree = laid_out(
+            text_area(&short).key("a").rows(1).max_rows(6).build(),
+            200.0,
+        );
+        assert_px(tree.view_by_key("a").expect("area").1.height, one);
+
+        let long = TextFieldState::new(LONG_LINE);
+        let tree = laid_out(text_area(&long).key("a").rows(1).max_rows(6).build(), 200.0);
+        let height = tree.view_by_key("a").expect("area").1.height;
+        assert!(
+            height > one + 1.0 && height <= six + 0.5,
+            "{height} outside ({one}, {six}]"
+        );
+
+        let tree = laid_out(text_area(&long).key("a").rows(1).max_rows(2).build(), 120.0);
+        assert_px(
+            tree.view_by_key("a").expect("area").1.height,
+            rows_height(2, td.line_height, pad),
+        );
+    }
+
+    #[test]
+    fn fixed_rows_keep_their_height_when_text_wraps() {
+        let td = TextAreaThemeData::from_theme(&*ThemeContext::current_theme());
+        let pad = td.padding_v * td.density_scale;
+        let state = TextFieldState::new(LONG_LINE);
+        let tree = laid_out(text_area(&state).key("a").rows(2).build(), 120.0);
+        assert_px(
+            tree.view_by_key("a").expect("area").1.height,
+            rows_height(2, td.line_height, pad),
+        );
+    }
+
+    #[test]
+    fn an_unfocused_area_still_records_its_rows() {
+        let state = TextFieldState::new("not focused");
+        let view = text_area(&state).key("a").build();
+        let text = view
+            .child_views()
+            .iter()
+            .find(|child| child.get_key() == Some("a-text"))
+            .and_then(View::text_content)
+            .expect("the text view");
+        let edit = text.edit_info.as_ref().expect("edit state");
+        assert!(edit.caret.is_none() && edit.selection.is_none());
     }
 }
