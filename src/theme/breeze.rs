@@ -364,6 +364,8 @@ impl BreezeTheme {
                 selection_color: Some(accent),
                 cursor_color: Some(s.text),
                 cursor_width: 1.0,
+                // Qt's default `PasswordMaskCharacter`.
+                password_mask: '\u{25CF}',
                 ..Default::default()
             },
             checkbox: CheckboxTheme {

@@ -578,6 +578,8 @@ impl VistaTheme {
                 cursor_color: Some(palette::TEXT_PRIMARY),
                 cursor_width: 1.0,
                 field_gloss: Some(field_gloss(palette::FIELD_RIM)),
+                // The Windows edit control's and PasswordBox's mask.
+                password_mask: '\u{25CF}',
                 ..Default::default()
             },
             checkbox: CheckboxTheme {

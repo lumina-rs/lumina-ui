@@ -375,6 +375,7 @@ mod error_boundary;
 mod icon;
 mod image;
 mod list;
+mod masked_text;
 #[cfg(feature = "overlays")]
 pub(crate) mod menu;
 #[cfg(feature = "overlays")]
