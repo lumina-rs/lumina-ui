@@ -654,7 +654,7 @@ lumina-ui integration (`src/shared_transition.rs`):
 - [ ] Integration with `AppBuilder::shortcut()` registry for automatic discovery (deferred)
   - **AppBuilder API change** (`src/app.rs`): change `shortcut(KeyCode, handler)` → `shortcut(Shortcut, &str, handler)` storing Lumina `Shortcut` + action name + handler; rewrite keyboard matching block (~20 lines) to use `Shortcut::matches()` with modifier state; expose registry via `AppContext::shortcuts()`
   - **40 callsites in 11 example files** need updating (all within lumina-ui): `widgets_demo` (12), `list_demo` (6), `effects_showcase` (5), `scroll_demo` (3), `overlay_demo` (3), `select_demo` (3), `drag_demo` (2), `menu_demo` (2), `form_demo` (2), `horizontal_scroll_demo` (1), `scroll_quads_demo` (1)
-  - **No external repo impact**: lumina-builder, lumina-orbital, lumina-devtools have zero callsites
+  - **No external repo impact**: lumina-builder and lumina-devtools have zero callsites
   - **Optional**: `MenuItem::shortcut()` could additionally accept `&Shortcut` for auto-display (the string API has ~60 callsites across menu.rs tests/docs/examples and would remain as-is)
 
 ### Phase 5.6: Tooltip Enhancements ✅
