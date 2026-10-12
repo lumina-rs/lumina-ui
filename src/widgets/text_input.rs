@@ -566,11 +566,9 @@ impl TextInput {
 
         let cursor_visible = focused && !disabled && state.cursor_visible(td.cursor_blink_ms);
 
-        // Read current text and cursor position
-        let (text, cursor_pos, is_composing, display_text) = state.with_field_ref(|f| {
+        let (text, is_composing, display_text) = state.with_field_ref(|f| {
             (
                 f.text().to_string(),
-                f.cursor(),
                 f.is_composing(),
                 f.display_text().to_string(),
             )
@@ -742,31 +740,15 @@ impl TextInput {
                     .style(Style::new().text_color(ph_color).pointer_events(false)),
             ]
         } else {
-            let edit_info = if focused && !disabled {
-                let selection = state.with_field_ref(|f| f.selection());
-                let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
-
-                Some(lumina::TextEditInfo {
-                    caret: Some(lumina::CaretInfo {
-                        byte_offset: cursor_pos,
-                        color: td.cursor_color.with_alpha(td.cursor_color.a * caret_alpha),
-                        width: td.cursor_width,
-                        corner_radius: td.cursor_width / 2.0,
-                        height_padding: 2.0,
-                    }),
-                    selection: if selection.anchor != selection.active {
-                        Some(lumina::SelectionInfo {
-                            anchor: selection.anchor,
-                            active: selection.active,
-                            color: td.selection_color,
-                        })
-                    } else {
-                        None
-                    },
-                })
-            } else {
-                None
-            };
+            let edit_info = field_edit_info(
+                &state,
+                (focused && !disabled).then_some(CaretPaint {
+                    color: td.cursor_color,
+                    width: td.cursor_width,
+                    visible: cursor_visible,
+                    selection: td.selection_color,
+                }),
+            );
 
             vec![
                 View::new()
@@ -775,7 +757,7 @@ impl TextInput {
                     .text_overflow(TextOverflow::Clip)
                     .typography(td.font)
                     .font_family(&td.font_family)
-                    .text_edit_info(edit_info)
+                    .text_edit_info(Some(edit_info))
                     .style(text_style.clone()),
             ]
         };
@@ -1370,6 +1352,50 @@ pub(crate) fn types_character(key: Key, modifiers: &Modifiers) -> bool {
     key.is_character() && !modifiers.ctrl && !modifiers.meta
 }
 
+/// How a focused field draws its caret and selection.
+pub(crate) struct CaretPaint {
+    pub color: Color,
+    pub width: f32,
+    /// Whether the blink has the caret shown this frame.
+    pub visible: bool,
+    pub selection: Color,
+}
+
+/// The edit state a field's text view carries: its caret and selection
+/// while `focused` paints them, and neither otherwise.
+///
+/// Unfocused text carries edit state all the same: the engine records
+/// hit-test rows only for text with edit state, and the click that focuses
+/// a field is hit-tested against the frame before it, when the field was
+/// not yet focused.
+pub(crate) fn field_edit_info(
+    state: &TextFieldState,
+    focused: Option<CaretPaint>,
+) -> lumina::TextEditInfo {
+    let Some(paint) = focused else {
+        return lumina::TextEditInfo {
+            caret: None,
+            selection: None,
+        };
+    };
+    let (cursor, selection) = state.with_field_ref(|f| (f.cursor(), f.selection()));
+    let alpha = if paint.visible { paint.color.a } else { 0.0 };
+    lumina::TextEditInfo {
+        caret: Some(lumina::CaretInfo {
+            byte_offset: cursor,
+            color: paint.color.with_alpha(alpha),
+            width: paint.width,
+            corner_radius: paint.width / 2.0,
+            height_padding: 2.0,
+        }),
+        selection: (selection.anchor != selection.active).then_some(lumina::SelectionInfo {
+            anchor: selection.anchor,
+            active: selection.active,
+            color: paint.selection,
+        }),
+    }
+}
+
 // =============================================================================
 // Public API
 // =============================================================================
@@ -1743,5 +1769,51 @@ mod tests {
             .build();
         // Should have 3 children: leading icon + text content + trailing icon wrapper
         assert_eq!(view.child_views().len(), 3);
+    }
+
+    fn paint(visible: bool) -> CaretPaint {
+        CaretPaint {
+            color: Color::WHITE,
+            width: 2.0,
+            visible,
+            selection: Color::BLACK,
+        }
+    }
+
+    #[test]
+    fn a_focused_field_draws_its_caret_and_selection() {
+        let state = TextFieldState::new("hello");
+        state.with_field(|f| f.set_selection(1, 4));
+        let info = field_edit_info(&state, Some(paint(true)));
+        let caret = info.caret.expect("a caret");
+        assert_eq!((caret.byte_offset, caret.color.a), (4, 1.0));
+        let selection = info.selection.expect("a selection");
+        assert_eq!((selection.anchor, selection.active), (1, 4));
+    }
+
+    #[test]
+    fn a_blinked_off_caret_is_transparent_and_still_there() {
+        let state = TextFieldState::new("hello");
+        let caret = field_edit_info(&state, Some(paint(false))).caret;
+        assert_eq!(caret.map(|c| c.color.a), Some(0.0));
+    }
+
+    #[test]
+    fn an_unfocused_field_keeps_edit_state_so_its_first_click_lands() {
+        let state = TextFieldState::new("not focused");
+        let view = text_input(&state).key("name").build();
+        let edit = find_text(&view, "name-text")
+            .and_then(|text| text.edit_info.as_ref())
+            .expect("the text view carries edit state");
+        assert!(edit.caret.is_none() && edit.selection.is_none());
+    }
+
+    fn find_text<'a>(view: &'a View, key: &str) -> Option<&'a lumina::TextContent> {
+        if view.get_key() == Some(key) {
+            return view.text_content();
+        }
+        view.child_views()
+            .iter()
+            .find_map(|child| find_text(child, key))
     }
 }

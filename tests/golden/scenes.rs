@@ -2053,6 +2053,40 @@ pub fn text_area_resizable() -> View {
     .with_style(|s| s.width(350.0))
 }
 
+/// Text areas narrower than their lines: the text wraps at the right edge
+/// instead of running past it. Fixed rows keep their height; `max_rows`
+/// grows to the wrapped rows and stops at its cap. Every text fits its
+/// area, so nothing here scrolls.
+pub fn text_area_wrapping() -> View {
+    let paragraph = "A prompt long enough to wrap breaks at the right edge \
+                     and carries on along the rows below.";
+    let fixed = TextFieldState::new(paragraph);
+    let mixed = TextFieldState::new(
+        "A hard break ends this line.\nThe next one is long enough to wrap as well.",
+    );
+    let grown = TextFieldState::new(paragraph);
+    let short = TextFieldState::new("Short.");
+
+    vstack([
+        label("rows(4), one wrapped line").font_size(11.0).build(),
+        text_area(&fixed).key("fixed").rows(4).build(),
+        label("rows(4), a break and a wrap").font_size(11.0).build(),
+        text_area(&mixed).key("mixed").rows(4).build(),
+        label("rows(1).max_rows(5), grown to the wrap")
+            .font_size(11.0)
+            .build(),
+        text_area(&grown).key("grown").rows(1).max_rows(5).build(),
+        label("rows(1).max_rows(5), one row")
+            .font_size(11.0)
+            .build(),
+        text_area(&short).key("short").rows(1).max_rows(5).build(),
+    ])
+    .gap(Space::Px(6.0))
+    .padding(Space::Px(20.0))
+    .build()
+    .with_style(|s| s.width(300.0))
+}
+
 /// Dialogs with type indicator icons.
 pub fn dialog_with_icons() -> View {
     let theme = ThemeContext::current_theme();
