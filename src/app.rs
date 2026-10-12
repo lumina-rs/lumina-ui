@@ -176,8 +176,8 @@ impl AppContext {
     }
 
     /// Elapsed time since the app started, in seconds.
-    pub fn elapsed(&self) -> f32 {
-        self.start_time.elapsed().as_secs_f32()
+    pub fn elapsed(&self) -> f64 {
+        self.start_time.elapsed().as_secs_f64()
     }
 
     /// Returns the shortcut registry for use with [`shortcut_overlay()`](crate::shortcut_overlay).
