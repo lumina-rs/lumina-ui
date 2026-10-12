@@ -1856,6 +1856,25 @@ fn text_area_wrapping() {
 }
 
 #[test]
+fn password_fields() {
+    let mut harness = pollster::block_on(WidgetTestHarness::new(340, 300))
+        .expect("Failed to create test harness");
+
+    let view = scenes::password_fields();
+    let result = harness
+        .render_and_compare("password_fields", view)
+        .expect("Failed to render and compare");
+
+    assert!(
+        result.matches,
+        "Golden image mismatch for 'password_fields': {:.2}% different ({} pixels, max error: {})",
+        result.diff_percentage(),
+        result.differing_pixels,
+        result.max_error
+    );
+}
+
+#[test]
 fn dialog_with_icons() {
     let mut harness = pollster::block_on(WidgetTestHarness::new(550, 380))
         .expect("Failed to create test harness");

@@ -94,6 +94,32 @@ fn text_input_cut_and_paste_round_trip() {
     });
 }
 
+/// A password field takes paste like any field, but its text never leaves:
+/// ⌘X cuts nothing and ⌘C copies nothing.
+#[test]
+fn a_password_is_never_cut_or_copied_out() {
+    use lumina::{ImeContentKind, ImeContentType};
+
+    with_clipboard(|| {
+        if let Ok(mut clip) = lumina::Clipboard::new() {
+            let _ = clip.set_text("sentinel");
+        }
+        let state = TextFieldState::new("hunter2");
+        let field = text_input(&state)
+            .key("pw")
+            .content_type(ImeContentType::new(ImeContentKind::Password))
+            .build();
+
+        let (mut tree, mut ctx) = select_all_and_cut(field, "pw");
+        assert_eq!(state.get_untracked(), "hunter2", "cut must take nothing");
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::C, CMD));
+        assert_eq!(clipboard_text().as_deref(), Some("sentinel"));
+
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::V, CMD));
+        assert_eq!(state.get_untracked(), "sentinel", "paste still works");
+    });
+}
+
 #[test]
 fn text_area_cut_and_paste_round_trip() {
     with_clipboard(|| {

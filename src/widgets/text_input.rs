@@ -25,8 +25,8 @@ use std::rc::Rc;
 use web_time::Instant;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, ImeAction, ImeContentType, ImeEvent,
-    JustifyContent, Key, KeyEvent, Modifiers, PointerEvent, Radius, Signal, Space, Style,
+    AlignItems, Color, CursorStyle, EventResult, ImeAction, ImeContentKind, ImeContentType,
+    ImeEvent, JustifyContent, Key, KeyEvent, Modifiers, PointerEvent, Radius, Signal, Space, Style,
     StyleOverride, TextOverflow, View,
 };
 
@@ -43,6 +43,7 @@ use crate::theme::{
 };
 use crate::widgets::generate_widget_key;
 use crate::widgets::icon::{IconSource, icon};
+use crate::widgets::masked_text::MaskedText;
 use crate::widgets::validation::{ValidationResult, ValidationRule};
 
 // =============================================================================
@@ -258,6 +259,7 @@ struct TextInputThemeData {
     cursor_width: f32,
     cursor_blink_ms: u64,
     selection_color: Color,
+    password_mask: char,
     font: TextMetrics,
     focus_ring_width: f32,
     focus_ring_color: Color,
@@ -295,6 +297,7 @@ impl TextInputThemeData {
             cursor_width: ti.cursor_width,
             cursor_blink_ms: ti.cursor_blink_ms,
             selection_color: ti.selection_color.unwrap_or(colors.selection),
+            password_mask: ti.password_mask,
             font: theme.text_style(ti.text),
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
@@ -339,6 +342,7 @@ pub struct TextInput {
     /// it. Required with the handler: an unnamed button is unusable.
     trailing_icon_label: Option<String>,
     content_type: Option<ImeContentType>,
+    revealed: bool,
 }
 
 impl TextInput {
@@ -361,6 +365,7 @@ impl TextInput {
             on_trailing_icon: None,
             trailing_icon_label: None,
             content_type: None,
+            revealed: false,
         }
     }
 
@@ -380,8 +385,11 @@ impl TextInput {
     ///
     /// Drives the on-screen keyboard layout (numeric, email, …), assistive
     /// typing (autocorrect, autocapitalize), the enter key's label, and
-    /// password isolation (a `Password` field's text never reaches platform
-    /// text services).
+    /// password isolation: a `Password` field's text never reaches platform
+    /// text services or the accessibility tree, is never copied or cut out,
+    /// moves the caret across itself as one word, and is drawn as the
+    /// theme's [`password_mask`](crate::theme::TextInputTheme::password_mask)
+    /// unless [revealed](Self::reveal).
     ///
     /// Defaults to free-form text; when [`on_submit`](Self::on_submit) is
     /// set and no explicit enter action is declared, the keyboard shows
@@ -403,6 +411,27 @@ impl TextInput {
     /// Sets the disabled state.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Draws a [`Password`](ImeContentKind::Password) field's text in clear,
+    /// for a show-password toggle.
+    ///
+    /// Only the drawing changes. The field is still a password field: its
+    /// text is not copied or cut out, word motion still crosses it whole, and
+    /// it still reaches neither platform text services nor the accessibility
+    /// tree.
+    ///
+    /// ```ignore
+    /// let shown = Signal::new(false);
+    /// text_input(&password)
+    ///     .content_type(ImeContentType::new(ImeContentKind::Password))
+    ///     .reveal(shown.get())
+    ///     .trailing_icon(IconSource::glyph('👁'))
+    ///     .on_trailing_icon("Show password", move || shown.update(|s| *s = !*s))
+    /// ```
+    pub fn reveal(mut self, revealed: bool) -> Self {
+        self.revealed = revealed;
         self
     }
 
@@ -517,15 +546,15 @@ impl TextInput {
     ///
     /// Without [`on_trailing_icon`](Self::on_trailing_icon), the icon is
     /// decorative. With a handler, it becomes an interactive button (e.g.,
-    /// clear or password-reveal toggle).
+    /// clear, or the show-password toggle under [`reveal`](Self::reveal)).
     ///
     /// # Example
     ///
     /// ```ignore
     /// text_input(&state)
-    ///     .key("password")
-    ///     .trailing_icon(IconSource::glyph('👁'))
-    ///     .on_trailing_icon(|| { /* toggle visibility */ })
+    ///     .key("search")
+    ///     .trailing_icon(IconSource::glyph('✕'))
+    ///     .on_trailing_icon("Clear", move || state.set(""))
     ///     .build();
     /// ```
     pub fn trailing_icon(mut self, source: IconSource) -> Self {
@@ -575,6 +604,10 @@ impl TextInput {
         });
 
         let show_placeholder = text.is_empty() && !is_composing;
+        let password = self
+            .content_type
+            .is_some_and(|content| content.kind == ImeContentKind::Password);
+        let mask = (password && !self.revealed).then_some(td.password_mask);
 
         // --- Validation ---
         let validation = if let Some(result) = self.validation_override {
@@ -749,11 +782,19 @@ impl TextInput {
                     selection: td.selection_color,
                 }),
             );
+            // A masked field's text view holds only the mask, so the text
+            // reaches neither layout nor any cache; the caret and selection
+            // are moved onto it.
+            let masked = mask.map(|mask| MaskedText::new(&display_text, mask));
+            let (shown, edit_info) = match &masked {
+                Some(masked) => (masked.shown(), masked.shown_edit_info(edit_info)),
+                None => (display_text.as_str(), edit_info),
+            };
 
             vec![
                 View::new()
                     .key(format!("{}-text", key))
-                    .text(&display_text)
+                    .text(shown)
                     .text_overflow(TextOverflow::Clip)
                     .typography(td.font)
                     .font_family(&td.font_family)
@@ -889,12 +930,20 @@ impl TextInput {
                                 modifiers.ctrl,
                                 modifiers.alt,
                                 modifiers.meta,
-                            ) && apply_edit_action(&state, action, on_submit.as_deref())
-                            {
-                                if let Some(ref cb) = on_change {
-                                    cb(&state.get_untracked());
+                            ) {
+                                let Some(action) = (if password {
+                                    password_action(action)
+                                } else {
+                                    Some(action)
+                                }) else {
+                                    return EventResult::Consume;
+                                };
+                                if apply_edit_action(&state, action, on_submit.as_deref()) {
+                                    if let Some(ref cb) = on_change {
+                                        cb(&state.get_untracked());
+                                    }
+                                    return EventResult::Consume;
                                 }
-                                return EventResult::Consume;
                             }
                             // Keys bubble to the field's ancestors: the key
                             // that types a character is the field's even
@@ -951,7 +1000,8 @@ impl TextInput {
                 let text_key = text_key.clone();
                 move |e: &PointerEvent| {
                     let len = state.with_field_ref(|f| f.text().len());
-                    let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
+                    let byte_idx =
+                        hit_text_offset(&state, &text_key, e.x, e.y, mask).unwrap_or(len);
 
                     if e.modifiers.shift {
                         state.with_field(|f| {
@@ -972,7 +1022,8 @@ impl TextInput {
                 move |e: &PointerEvent| {
                     if e.buttons_down & 1 != 0 {
                         let len = state.with_field_ref(|f| f.text().len());
-                        let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
+                        let byte_idx =
+                            hit_text_offset(&state, &text_key, e.x, e.y, mask).unwrap_or(len);
                         state.with_field(|f| {
                             let anchor = f.selection().anchor;
                             f.set_selection(anchor, byte_idx);
@@ -1350,6 +1401,41 @@ fn apply_edit_action(
 /// without Ctrl or Cmd, whose `Char` event carries the text itself.
 pub(crate) fn types_character(key: Key, modifiers: &Modifiers) -> bool {
     key.is_character() && !modifiers.ctrl && !modifiers.meta
+}
+
+/// What a password field does for `action`, or `None` to swallow it.
+///
+/// A password is never copied or cut out, and word motion crosses it whole:
+/// stopping at its word boundaries would draw them for anyone watching.
+fn password_action(action: TextEditAction) -> Option<TextEditAction> {
+    match action {
+        TextEditAction::Copy | TextEditAction::Cut => None,
+        TextEditAction::WordLeft => Some(TextEditAction::DocumentStart),
+        TextEditAction::WordRight => Some(TextEditAction::DocumentEnd),
+        TextEditAction::SelectWordLeft => Some(TextEditAction::SelectToDocumentStart),
+        TextEditAction::SelectWordRight => Some(TextEditAction::SelectToDocumentEnd),
+        TextEditAction::DeleteWordBackward => Some(TextEditAction::DeleteToLineStart),
+        TextEditAction::DeleteWordForward => Some(TextEditAction::DeleteToLineEnd),
+        other => Some(other),
+    }
+}
+
+/// The offset in the field's text under a window point, read through the
+/// mask when the field draws one.
+fn hit_text_offset(
+    state: &TextFieldState,
+    text_key: &str,
+    x: f32,
+    y: f32,
+    mask: Option<char>,
+) -> Option<usize> {
+    let shown = crate::text_hit_test(text_key, x, y)?;
+    Some(match mask {
+        Some(mask) => {
+            state.with_field_ref(|f| MaskedText::new(f.display_text(), mask).to_text(shown))
+        }
+        None => shown,
+    })
 }
 
 /// How a focused field draws its caret and selection.
@@ -1815,5 +1901,99 @@ mod tests {
         view.child_views()
             .iter()
             .find_map(|child| find_text(child, key))
+    }
+
+    fn password(state: &TextFieldState) -> TextInput {
+        text_input(state)
+            .key("pw")
+            .content_type(ImeContentType::new(ImeContentKind::Password))
+    }
+
+    fn drawn_text(view: &View) -> String {
+        find_text(view, "pw-text")
+            .map(|text| text.text.clone())
+            .expect("the field's text view")
+    }
+
+    #[test]
+    fn a_password_field_draws_one_mask_per_character() {
+        let state = TextFieldState::new("hunter2");
+        for focused in [false, true] {
+            let drawn = drawn_text(&password(&state).focused(focused).build());
+            assert_eq!(drawn, "\u{2022}".repeat(7));
+        }
+    }
+
+    #[test]
+    fn the_caret_and_selection_are_drawn_on_the_mask() {
+        let state = TextFieldState::new("pässword");
+        state.with_field(|f| f.set_selection(1, 3));
+        let view = password(&state).focused(true).build();
+        let edit = find_text(&view, "pw-text")
+            .and_then(|text| text.edit_info.clone())
+            .expect("edit state");
+        let bullet = '\u{2022}'.len_utf8();
+        // Bytes 1 and 3 in the text are the second and third characters.
+        assert_eq!(edit.caret.map(|c| c.byte_offset), Some(2 * bullet));
+        let selection = edit.selection.expect("selection");
+        assert_eq!((selection.anchor, selection.active), (bullet, 2 * bullet));
+    }
+
+    #[test]
+    fn a_revealed_password_draws_its_text() {
+        let state = TextFieldState::new("hunter2");
+        assert_eq!(
+            drawn_text(&password(&state).reveal(true).build()),
+            "hunter2"
+        );
+    }
+
+    #[test]
+    fn the_theme_chooses_the_mask() {
+        let state = TextFieldState::new("abc");
+        let view = password(&state)
+            .theme(&crate::theme::VistaTheme::new())
+            .build();
+        assert_eq!(drawn_text(&view), "\u{25CF}".repeat(3));
+    }
+
+    #[test]
+    fn a_click_on_the_mask_lands_in_the_text() {
+        crate::set_text_hit_cache(std::collections::HashMap::from([(
+            "pw-text".to_string(),
+            lumina::TextHitCache {
+                text_origin: [0.0, 0.0],
+                // "pä" masked: boundaries at 0, 3 and 6 drawn bytes.
+                rows: vec![vec![(0.0, 0), (8.0, 3), (16.0, 6)]],
+                line_height: 20.0,
+            },
+        )]));
+        let state = TextFieldState::new("pä");
+        let at = |x| hit_text_offset(&state, "pw-text", x, 10.0, Some('\u{2022}'));
+        assert_eq!(at(1.0), Some(0));
+        assert_eq!(at(7.0), Some(1), "after p");
+        assert_eq!(at(20.0), Some(3), "after ä, two bytes");
+        assert_eq!(
+            hit_text_offset(&state, "pw-text", 7.0, 10.0, None),
+            Some(3),
+            "unmasked, the drawn offset is the text's"
+        );
+    }
+
+    #[test]
+    fn a_password_is_one_word_and_never_leaves() {
+        use TextEditAction as A;
+        assert_eq!(password_action(A::Copy), None);
+        assert_eq!(password_action(A::Cut), None);
+        assert_eq!(password_action(A::WordLeft), Some(A::DocumentStart));
+        assert_eq!(
+            password_action(A::SelectWordRight),
+            Some(A::SelectToDocumentEnd)
+        );
+        assert_eq!(
+            password_action(A::DeleteWordBackward),
+            Some(A::DeleteToLineStart)
+        );
+        assert_eq!(password_action(A::Paste), Some(A::Paste));
     }
 }

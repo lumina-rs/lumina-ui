@@ -197,6 +197,10 @@ pub struct WidgetsDemoState {
     pub name_field: TextFieldState,
     /// Search field with a leading icon.
     pub search_field: TextFieldState,
+    /// Password field.
+    pub password_field: TextFieldState,
+    /// Whether the password field shows its text.
+    pub password_shown: Signal<bool>,
     /// Multi-line text area.
     pub text_area_state: TextFieldState,
     /// Height the user dragged the text area to; `None` until they do.
@@ -312,6 +316,8 @@ impl WidgetsDemoState {
 
             name_field: TextFieldState::new(""),
             search_field: TextFieldState::new(""),
+            password_field: TextFieldState::new(""),
+            password_shown: Signal::new(false),
             text_area_state: TextFieldState::new(
                 "Multi-line editing with selection, word motion, and IME.\n\nType here.",
             ),

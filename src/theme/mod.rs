@@ -1564,6 +1564,9 @@ pub struct TextInputTheme {
     /// A sunken field is this gloss carrying an inset crease along its top
     /// inside edge.
     pub field_gloss: Option<Gloss>,
+    /// What a password field draws for each character of its text. • (U+2022,
+    /// WebKit's and Flutter's) by default; ● (U+25CF) is Windows' and Qt's.
+    pub password_mask: char,
 }
 
 impl Default for TextInputTheme {
@@ -1587,6 +1590,7 @@ impl Default for TextInputTheme {
             line_height_multiplier: None,
             stepper_width: 32.0,
             field_gloss: None,
+            password_mask: '\u{2022}',
         }
     }
 }

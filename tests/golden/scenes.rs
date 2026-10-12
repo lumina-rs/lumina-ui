@@ -2087,6 +2087,40 @@ pub fn text_area_wrapping() -> View {
     .with_style(|s| s.width(300.0))
 }
 
+/// Password fields: masked at rest, masked while focused with the caret at
+/// the end of the mask, revealed, and masked under Vista, whose mask is ●
+/// where the default is •.
+pub fn password_fields() -> View {
+    use lumina::{ImeContentKind, ImeContentType};
+
+    let field = |state: &TextFieldState, key: &str| {
+        lumina_ui::widgets::text_input(state)
+            .key(key.to_string())
+            .content_type(ImeContentType::new(ImeContentKind::Password))
+    };
+    let at_rest = TextFieldState::new("hunter2");
+    let focused = TextFieldState::new("correct horse");
+    let revealed = TextFieldState::new("hunter2");
+    let vista = TextFieldState::new("hunter2");
+
+    vstack([
+        label("masked").font_size(11.0).build(),
+        field(&at_rest, "at-rest").build(),
+        label("focused").font_size(11.0).build(),
+        field(&focused, "focused").focused(true).build(),
+        label("revealed").font_size(11.0).build(),
+        field(&revealed, "revealed").reveal(true).build(),
+        label("Vista's mask").font_size(11.0).build(),
+        field(&vista, "vista")
+            .theme(&lumina_ui::VistaTheme::new())
+            .build(),
+    ])
+    .gap(Space::Px(6.0))
+    .padding(Space::Px(20.0))
+    .build()
+    .with_style(|s| s.width(300.0))
+}
+
 /// Dialogs with type indicator icons.
 pub fn dialog_with_icons() -> View {
     let theme = ThemeContext::current_theme();

@@ -26,6 +26,10 @@ lumina = { package = "lumina-engine", version = "0.1", path = "../lumina", defau
 # Cross-platform time (works on native and WASM)
 web-time = "1.1"
 
+# Grapheme boundaries, for a password field's one mask per grapheme. Already in
+# the tree through lumina's text stack, so it adds nothing to the build.
+unicode-segmentation = "1.12.0"
+
 # Structured diagnostics (zero-cost when no subscriber is installed)
 tracing = "0.1"
 

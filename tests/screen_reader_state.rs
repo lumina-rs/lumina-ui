@@ -131,6 +131,41 @@ fn a_password_field_never_publishes_its_text() {
     assert!(attrs.editable, "typing into it still works");
 }
 
+/// Withholding the field's value is not enough if a view inside it still
+/// shows the text: a view built from text alone publishes that text as its
+/// name, so every name and value the bridge would publish is checked.
+#[test]
+fn no_view_in_a_password_field_publishes_its_text() {
+    use lumina::{ImeContentKind, ImeContentType};
+
+    let field = TextFieldState::new("hunter2");
+    // Revealed, the text view holds the text itself, and only its edit state
+    // keeps it from being published as a caption.
+    for (focused, revealed) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut tree = ViewTree::new(
+            lumina_ui::widgets::text_input(&field)
+                .content_type(ImeContentType::new(ImeContentKind::Password))
+                .focused(focused)
+                .reveal(revealed)
+                .build(),
+        )
+        .expect("widget builds a tree");
+        tree.compute_layout(400.0, 300.0).expect("layout succeeds");
+        tree.for_each_view(|v| {
+            let attrs = lumina::a11y::published_attrs(v);
+            // The bridge withholds a password node's value.
+            let value = attrs.value.as_ref().filter(|_| !attrs.password);
+            for published in [attrs.label.as_ref(), value].into_iter().flatten() {
+                assert!(
+                    !published.contains("hunter2"),
+                    "{:?} publishes {published:?} (focused: {focused}, revealed: {revealed})",
+                    attrs.role
+                );
+            }
+        });
+    }
+}
+
 #[test]
 fn a_number_input_reports_its_value_and_its_range() {
     let state = lumina_ui::widgets::NumberInputState::new(7.0);

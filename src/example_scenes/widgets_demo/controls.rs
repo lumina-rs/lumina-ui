@@ -1,7 +1,7 @@
 //! The four input sections: Buttons & Actions, Selection, Text & Numbers, and
 //! Pickers.
 
-use lumina::{AlignItems, Color, Radius, Signal, Style, View};
+use lumina::{AlignItems, Color, ImeContentKind, ImeContentType, Radius, Signal, Style, View};
 
 use super::WidgetsDemoState;
 use super::chrome::{cell, colors, note, specimen, specimens, widget_icon};
@@ -298,6 +298,7 @@ fn text_fields(state: &WidgetsDemoState) -> View {
                 .leading_icon(widget_icon(|i| i.search, '\u{1F50D}'))
                 .build(),
         ),
+        password_cell(state),
         cell(
             "Managed",
             text_input(&read_only)
@@ -314,6 +315,30 @@ fn text_fields(state: &WidgetsDemoState) -> View {
         "Selection, word motion, clipboard, and IME composition — the same \
          editing model as the platform's own fields.",
         fields,
+    )
+}
+
+/// A password field with the show-password toggle in its trailing icon.
+fn password_cell(state: &WidgetsDemoState) -> View {
+    let shown = state.password_shown.get();
+    let (icon, action) = if shown {
+        (widget_icon(|i| i.eye_off, '\u{25CC}'), "Hide password")
+    } else {
+        (widget_icon(|i| i.eye, '\u{25C9}'), "Show password")
+    };
+    cell(
+        "Password",
+        text_input(&state.password_field)
+            .key("gallery-password")
+            .placeholder("At least 12 characters")
+            .content_type(ImeContentType::new(ImeContentKind::Password))
+            .reveal(shown)
+            .trailing_icon(icon)
+            .on_trailing_icon(action, {
+                let shown = state.password_shown.clone();
+                move || shown.update(|s| *s = !*s)
+            })
+            .build(),
     )
 }
 
