@@ -37,7 +37,7 @@ use crate::theme::{
     ControlShape, FocusIndicatorStyle, TextFieldVariant, TextTier, Theme, ThemeContext,
 };
 use crate::widgets::generate_widget_key;
-use crate::widgets::text_input::TextFieldState;
+use crate::widgets::text_input::{CaretPaint, TextFieldState, field_edit_info};
 
 // =============================================================================
 // Theme data
@@ -597,37 +597,15 @@ impl TextArea {
         } else {
             // Declarative caret/selection: render full text as a single view,
             // scroll by translating the content up, container clips via Overflow::Hidden.
-            // Unfocused, the text still carries edit state, without a caret:
-            // the engine records rows only for text with edit state, and both
-            // the scroll and the click that focuses the area need them.
-            let edit_info = if focused && !disabled {
-                let selection = state.with_field_ref(|f| f.selection());
-                let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
-
-                Some(lumina::TextEditInfo {
-                    caret: Some(lumina::CaretInfo {
-                        byte_offset: cursor_pos,
-                        color: td.cursor_color.with_alpha(td.cursor_color.a * caret_alpha),
-                        width: td.cursor_width,
-                        corner_radius: td.cursor_width / 2.0,
-                        height_padding: 2.0,
-                    }),
-                    selection: if selection.anchor != selection.active {
-                        Some(lumina::SelectionInfo {
-                            anchor: selection.anchor,
-                            active: selection.active,
-                            color: td.selection_color,
-                        })
-                    } else {
-                        None
-                    },
-                })
-            } else {
-                Some(lumina::TextEditInfo {
-                    caret: None,
-                    selection: None,
-                })
-            };
+            let edit_info = field_edit_info(
+                &state,
+                (focused && !disabled).then_some(CaretPaint {
+                    color: td.cursor_color,
+                    width: td.cursor_width,
+                    visible: cursor_visible,
+                    selection: td.selection_color,
+                }),
+            );
 
             // Wraps at the area's width, as a textarea does; the rows past
             // the viewport scroll. It never shrinks below its rows, so its box
@@ -639,7 +617,7 @@ impl TextArea {
                     .font_size(td.font_size)
                     .font_family(&td.font_family)
                     .line_height(td.line_height)
-                    .text_edit_info(edit_info)
+                    .text_edit_info(Some(edit_info))
                     .style(
                         Style::new()
                             .text_color(text_col)
