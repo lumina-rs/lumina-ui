@@ -21,7 +21,9 @@
 //! ```
 
 use std::cell::RefCell;
+use std::ops::Range;
 use std::rc::Rc;
+use std::time::Duration;
 use web_time::Instant;
 
 use lumina::{
@@ -87,6 +89,17 @@ struct TextFieldInner {
     last_activity: Instant,
     /// Cached blink phase for `needs_redraw()` change detection.
     last_blink_phase: bool,
+    /// The grapheme a password field shows in clear just after it is typed.
+    echo: Signal<Option<PasswordEcho>>,
+}
+
+/// A just-typed grapheme a password field draws in clear: shown while the
+/// field is unchanged since, until `until`.
+#[derive(Clone, Debug, PartialEq)]
+struct PasswordEcho {
+    range: Range<usize>,
+    revision: u64,
+    until: Instant,
 }
 
 impl TextFieldState {
@@ -105,6 +118,7 @@ impl TextFieldState {
                 revision: Signal::new(0u64),
                 last_activity: Instant::now(),
                 last_blink_phase: true,
+                echo: Signal::new(None),
             })),
         }
     }
@@ -236,6 +250,55 @@ impl TextFieldState {
     pub(crate) fn with_field_ref<R>(&self, f: impl FnOnce(&TextField) -> R) -> R {
         let inner = self.inner.borrow();
         f(&inner.field)
+    }
+
+    /// Shows the grapheme at `range` in clear for `duration`, as a phone's
+    /// password field echoes the character just typed. Any later change to
+    /// the field ends it sooner. `timer_key` names the field's timer, so a
+    /// newer echo replaces the older one's.
+    pub(crate) fn echo(&self, range: Range<usize>, duration: Duration, timer_key: String) {
+        let (signal, revision) = {
+            let inner = self.inner.borrow();
+            (inner.echo.clone(), inner.revision.get_untracked())
+        };
+        signal.set(Some(PasswordEcho {
+            range,
+            revision,
+            until: Instant::now() + duration,
+        }));
+        if let Some(timer) = crate::current_timer() {
+            timer.schedule(timer_key, duration, move || signal.set(None));
+        }
+    }
+
+    /// The grapheme to draw in clear now: the latest echo, while the field is
+    /// focused and unchanged since and its time has not run out. Read in a
+    /// build, the build re-runs when the echo ends.
+    pub(crate) fn current_echo(&self) -> Option<Range<usize>> {
+        let inner = self.inner.borrow();
+        let echo = inner.echo.get()?;
+        let unchanged = echo.revision == inner.revision.get_untracked();
+        let live = Instant::now() < echo.until && inner.focused.get_untracked();
+        (unchanged && live).then_some(echo.range)
+    }
+}
+
+/// The grapheme an edit typed: `after` is `before` with exactly one grapheme
+/// inserted, ending at `cursor`.
+fn typed_grapheme(before: &str, after: &str, cursor: usize) -> Option<Range<usize>> {
+    use unicode_segmentation::UnicodeSegmentation;
+    let (start, _) = after.get(..cursor)?.grapheme_indices(true).next_back()?;
+    let inserted = after.get(..start)? == before.get(..start)?
+        && after.get(cursor..)? == before.get(start..)?;
+    inserted.then_some(start..cursor)
+}
+
+/// Echoes what an edit just typed into a masked field, if it typed exactly
+/// one grapheme.
+fn echo_typed(state: &TextFieldState, before: &str, duration: Duration, timer_key: &str) {
+    let (after, cursor) = state.with_field_ref(|f| (f.text().to_string(), f.cursor()));
+    if let Some(range) = typed_grapheme(before, &after, cursor) {
+        state.echo(range, duration, timer_key.to_string());
     }
 }
 
@@ -389,7 +452,9 @@ impl TextInput {
     /// text services or the accessibility tree, is never copied or cut out,
     /// moves the caret across itself as one word, and is drawn as the
     /// theme's [`password_mask`](crate::theme::TextInputTheme::password_mask)
-    /// unless [revealed](Self::reveal).
+    /// unless [revealed](Self::reveal). Where the platform echoes typing
+    /// ([`password_echo`](lumina::platform::password_echo): phones, and the
+    /// web on them) the character just typed shows briefly first.
     ///
     /// Defaults to free-form text; when [`on_submit`](Self::on_submit) is
     /// set and no explicit enter action is declared, the keyboard shows
@@ -608,6 +673,7 @@ impl TextInput {
             .content_type
             .is_some_and(|content| content.kind == ImeContentKind::Password);
         let mask = (password && !self.revealed).then_some(td.password_mask);
+        let echo = mask.and(lumina::platform::password_echo());
 
         // --- Validation ---
         let validation = if let Some(result) = self.validation_override {
@@ -785,7 +851,8 @@ impl TextInput {
             // A masked field's text view holds only the mask, so the text
             // reaches neither layout nor any cache; the caret and selection
             // are moved onto it.
-            let masked = mask.map(|mask| MaskedText::new(&display_text, mask));
+            let masked =
+                mask.map(|mask| MaskedText::new(&display_text, mask, state.current_echo()));
             let (shown, edit_info) = match &masked {
                 Some(masked) => (masked.shown(), masked.shown_edit_info(edit_info)),
                 None => (display_text.as_str(), edit_info),
@@ -898,11 +965,14 @@ impl TextInput {
             let on_submit: Option<Rc<dyn Fn(&str)>> =
                 self.on_submit.map(|f| Rc::from(f) as Rc<dyn Fn(&str)>);
 
+            let echo_timer = format!("{key}-password-echo");
+
             // Keyboard input
             input_view = input_view.on_key_down({
                 let state = state.clone();
                 let on_change = on_change.clone();
                 let on_submit = on_submit.clone();
+                let echo_timer = echo_timer.clone();
                 move |event: &KeyEvent| {
                     match event {
                         KeyEvent::Char { ch, modifiers } => {
@@ -915,9 +985,13 @@ impl TextInput {
                             if ch.is_control() {
                                 return EventResult::Propagate;
                             }
+                            let before = echo.map(|_| state.get_untracked());
                             state.with_field(|f| {
                                 f.insert_char(*ch);
                             });
+                            if let (Some(before), Some(duration)) = (before, echo) {
+                                echo_typed(&state, &before, duration, &echo_timer);
+                            }
                             if let Some(ref cb) = on_change {
                                 cb(&state.get_untracked());
                             }
@@ -968,6 +1042,10 @@ impl TextInput {
                     state.with_field(|f| {
                         f.handle_ime(event);
                     });
+                    // Soft keyboards deliver typing as commits.
+                    if let Some(duration) = echo {
+                        echo_typed(&state, &before, duration, &echo_timer);
+                    }
                     let after = state.get_untracked();
                     // Every IME event that changes the committed text is a
                     // change the app must hear: a composition's commit, and
@@ -1432,7 +1510,8 @@ fn hit_text_offset(
     let shown = crate::text_hit_test(text_key, x, y)?;
     Some(match mask {
         Some(mask) => {
-            state.with_field_ref(|f| MaskedText::new(f.display_text(), mask).to_text(shown))
+            let echo = state.current_echo();
+            state.with_field_ref(|f| MaskedText::new(f.display_text(), mask, echo).to_text(shown))
         }
         None => shown,
     })
@@ -1995,5 +2074,81 @@ mod tests {
             Some(A::DeleteToLineStart)
         );
         assert_eq!(password_action(A::Paste), Some(A::Paste));
+    }
+
+    #[test]
+    fn typed_grapheme_is_one_grapheme_inserted_before_the_caret() {
+        assert_eq!(typed_grapheme("abc", "abcd", 4), Some(3..4));
+        assert_eq!(typed_grapheme("ac", "abc", 2), Some(1..2));
+        assert_eq!(typed_grapheme("a", "aä", 3), Some(1..3));
+        assert_eq!(typed_grapheme("a", "a👨\u{200D}👩", 12), Some(1..12));
+        assert_eq!(typed_grapheme("a", "axy", 3), None, "a paste of two");
+        assert_eq!(typed_grapheme("abc", "ab", 2), None, "a deletion");
+        assert_eq!(typed_grapheme("abc", "xc", 1), None, "a selection replaced");
+        assert_eq!(typed_grapheme("abc", "abc", 3), None, "no change");
+    }
+
+    /// A password field focused in a tree, with the echo forced to `echo`.
+    fn focused_password(
+        state: &TextFieldState,
+        echo: Option<Duration>,
+    ) -> (ViewTree, InteractionContext) {
+        lumina::platform::set_password_echo(Some(echo));
+        let mut tree = ViewTree::new(View::new().child(password(state).build())).expect("tree");
+        let mut ctx = InteractionContext::new();
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Tab, Modifiers::default()));
+        assert_eq!(ctx.focused(), Some("pw"));
+        (tree, ctx)
+    }
+
+    fn type_char(tree: &mut ViewTree, ctx: &mut InteractionContext, ch: char) {
+        tree.handle_key_event(
+            ctx,
+            KeyEvent::Char {
+                ch,
+                modifiers: Modifiers::default(),
+            },
+        );
+    }
+
+    #[test]
+    fn a_phone_shows_the_character_just_typed_until_the_caret_moves() {
+        let state = TextFieldState::new("abc");
+        let (mut tree, mut ctx) = focused_password(&state, Some(Duration::from_millis(1500)));
+        type_char(&mut tree, &mut ctx, 'x');
+        assert_eq!(drawn_text(&password(&state).build()), "•••x");
+
+        type_char(&mut tree, &mut ctx, 'y');
+        assert_eq!(
+            drawn_text(&password(&state).build()),
+            "••••y",
+            "the next one replaces it"
+        );
+
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Left, Modifiers::default()));
+        assert_eq!(drawn_text(&password(&state).build()), "•••••");
+        lumina::platform::set_password_echo(None);
+    }
+
+    #[test]
+    fn the_echo_ends_when_its_time_runs_out() {
+        let state = TextFieldState::new("");
+        let (mut tree, mut ctx) = focused_password(&state, Some(Duration::from_millis(1500)));
+        crate::set_timer(ctx.timer_handle());
+        type_char(&mut tree, &mut ctx, 'x');
+        ctx.tick_timers(1.0);
+        assert_eq!(drawn_text(&password(&state).build()), "x");
+        ctx.tick_timers(0.6);
+        assert_eq!(drawn_text(&password(&state).build()), "•");
+        lumina::platform::set_password_echo(None);
+    }
+
+    #[test]
+    fn a_desktop_masks_at_once() {
+        let state = TextFieldState::new("abc");
+        let (mut tree, mut ctx) = focused_password(&state, None);
+        type_char(&mut tree, &mut ctx, 'x');
+        assert_eq!(drawn_text(&password(&state).build()), "••••");
+        lumina::platform::set_password_echo(None);
     }
 }
