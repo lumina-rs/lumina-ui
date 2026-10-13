@@ -131,9 +131,10 @@ fn a_password_field_never_publishes_its_text() {
     assert!(attrs.editable, "typing into it still works");
 }
 
-/// Withholding the field's value is not enough if a view inside it still
-/// shows the text: a view built from text alone publishes that text as its
-/// name, so every name and value the bridge would publish is checked.
+/// A password field publishes its value as one bullet per character, and no
+/// view inside it may publish the text another way: a view built from text
+/// alone publishes that text as its name, so every name and value the bridge
+/// would publish is checked.
 #[test]
 fn no_view_in_a_password_field_publishes_its_text() {
     use lumina::{ImeContentKind, ImeContentType};
@@ -153,14 +154,19 @@ fn no_view_in_a_password_field_publishes_its_text() {
         tree.compute_layout(400.0, 300.0).expect("layout succeeds");
         tree.for_each_view(|v| {
             let attrs = lumina::a11y::published_attrs(v);
-            // The bridge withholds a password node's value.
-            let value = attrs.value.as_ref().filter(|_| !attrs.password);
-            for published in [attrs.label.as_ref(), value].into_iter().flatten() {
+            let value = attrs.published_value();
+            for published in [attrs.label.as_deref(), value.as_deref()]
+                .into_iter()
+                .flatten()
+            {
                 assert!(
                     !published.contains("hunter2"),
                     "{:?} publishes {published:?} (focused: {focused}, revealed: {revealed})",
                     attrs.role
                 );
+            }
+            if attrs.password {
+                assert_eq!(value.as_deref(), Some("\u{2022}".repeat(7).as_str()));
             }
         });
     }
