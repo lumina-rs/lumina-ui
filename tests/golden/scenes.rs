@@ -3210,13 +3210,18 @@ fn navigation_scene() -> View {
             .build();
 
             // The screen fills its frame the way the runner fills an app
-            // root; without a width the divider's 100% has nothing to
-            // resolve against.
+            // root: without a width the divider's 100% has nothing to
+            // resolve against, and without a height the frame below the
+            // content is the harness's clear rather than the theme's page.
             vstack([header, lumina_ui::divider().build(), body])
                 .gap(Space::Md)
                 .padding(Space::Lg)
                 .build()
-                .with_style(move |s| s.background(colors.background).width_percent(100.0))
+                .with_style(move |s| {
+                    s.background(colors.background)
+                        .width_percent(100.0)
+                        .height_percent(100.0)
+                })
         })
         .screen_label(|route| format!("Item {route}"))
         .build()
