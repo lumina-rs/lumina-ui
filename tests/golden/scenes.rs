@@ -4112,11 +4112,14 @@ fn workshop_top_lens(
 // =============================================================================
 
 /// Every tier of the ambient theme's ramp, largest first, with its resolved
-/// size, weight, and leading ratio beside a line of sample text.
+/// size, weight, and leading ratio beside a line of sample text, on the
+/// theme's page. The samples take the theme's text colour, so on the
+/// harness's light clear a dark theme's text would all but vanish.
 pub fn typography_ramp() -> View {
     use lumina_ui::theme::TextTier;
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
+    let page = colors.background;
     let rows = TextTier::ALL.into_iter().map(|tier| {
         let style = theme.text_style(tier);
         let spec = format!(
@@ -4139,7 +4142,15 @@ pub fn typography_ramp() -> View {
         .gap(Space::Px(12.0))
         .build()
     });
-    vstack(rows).gap(Space::Px(6.0)).padding(Space::Xl).build()
+    vstack(rows)
+        .gap(Space::Px(6.0))
+        .padding(Space::Xl)
+        .build()
+        .with_style(move |s| {
+            s.background(page)
+                .width_percent(100.0)
+                .height_percent(100.0)
+        })
 }
 
 /// The neutral ramp at compact text density: heading through caption step
