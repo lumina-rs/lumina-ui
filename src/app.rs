@@ -246,11 +246,10 @@ pub struct AppBuilder {
     /// not when `on_interval` is called.
     intervals: Vec<(Duration, Box<dyn FnMut()>)>,
     scrollable: bool,
-    glyph_atlas_size: Option<u32>,
-    glyph_atlas_max_size: Option<u32>,
     continuous_redraw: bool,
-    blend_space: lumina::BlendSpace,
-    max_backdrop_regions: Option<usize>,
+    /// What the renderer the runner creates is built with: the builder's
+    /// renderer options fill it.
+    renderer_config: lumina::RendererConfig,
 }
 
 /// A recurring callback scheduled by [`AppBuilder::on_interval`].
@@ -343,11 +342,11 @@ impl AppBuilder {
             frame_fns: Vec::new(),
             intervals: Vec::new(),
             scrollable: true,
-            glyph_atlas_size: None,
-            glyph_atlas_max_size: None,
             continuous_redraw: false,
-            blend_space: lumina::BlendSpace::Srgb,
-            max_backdrop_regions: None,
+            renderer_config: lumina::RendererConfig {
+                blend_space: lumina::BlendSpace::Srgb,
+                ..Default::default()
+            },
         }
     }
 
@@ -408,7 +407,7 @@ impl AppBuilder {
     /// correct light mixing (lumina's engine default) — appropriate for
     /// game-adjacent apps that composite widgets over linear-light scenes.
     pub fn blend_space(mut self, space: lumina::BlendSpace) -> Self {
-        self.blend_space = space;
+        self.renderer_config.blend_space = space;
         self
     }
 
@@ -419,7 +418,8 @@ impl AppBuilder {
     /// limit the engine warns once and renders the excess regions unblurred.
     /// The default is 8; the engine clamps to at most 16.
     pub fn max_backdrop_regions(mut self, regions: usize) -> Self {
-        self.max_backdrop_regions = Some(regions);
+        self.renderer_config =
+            std::mem::take(&mut self.renderer_config).with_max_backdrop_regions(regions);
         self
     }
 
@@ -431,7 +431,7 @@ impl AppBuilder {
     /// Only set this if you know your app has unusual text demands.
     /// Most apps should use the default.
     pub fn glyph_atlas_size(mut self, size: u32) -> Self {
-        self.glyph_atlas_size = Some(size);
+        self.renderer_config.glyph_atlas_size = Some(size);
         self
     }
 
@@ -443,7 +443,22 @@ impl AppBuilder {
     /// Increase for apps with many simultaneous font sizes or large character
     /// sets (CJK, emoji). Decrease to limit GPU memory on constrained devices.
     pub fn glyph_atlas_max_size(mut self, max_size: u32) -> Self {
-        self.glyph_atlas_max_size = Some(max_size);
+        self.renderer_config.glyph_atlas_max_size = Some(max_size);
+        self
+    }
+
+    /// Sets whether text is fitted to the pixel grid.
+    ///
+    /// The default, [`GlyphHinting::Hinted`](lumina::GlyphHinting::Hinted),
+    /// runs each font's hinting, which keeps small text crisp on a 1x screen
+    /// such as the Steam Deck's.
+    /// [`GlyphHinting::Unhinted`](lumina::GlyphHinting::Unhinted) keeps outlines
+    /// as designed: softer at small sizes on a 1x screen, the way macOS draws
+    /// text, and the same shape at every size, so text keeps its form while
+    /// its size animates and lines up with scalable text. At 2x the two are
+    /// hard to tell apart.
+    pub fn glyph_hinting(mut self, hinting: lumina::GlyphHinting) -> Self {
+        self.renderer_config.glyph_hinting = hinting;
         self
     }
 
@@ -917,10 +932,7 @@ impl AppBuilder {
             after_layout_fns: self.after_layout_fns,
             frame_fns: self.frame_fns,
             intervals,
-            glyph_atlas_size: self.glyph_atlas_size,
-            glyph_atlas_max_size: self.glyph_atlas_max_size,
-            blend_space: self.blend_space,
-            max_backdrop_regions: self.max_backdrop_regions,
+            renderer_config: self.renderer_config,
             scrollable: self.scrollable,
             scroll_signal,
             pending_resize: None,
@@ -1032,13 +1044,8 @@ struct RunnerState {
     /// earliest deadline so the loop sleeps until something is due.
     intervals: Vec<IntervalCallback>,
 
-    // Atlas config
-    glyph_atlas_size: Option<u32>,
-    glyph_atlas_max_size: Option<u32>,
-
-    // Compositing color space (see AppBuilder::blend_space)
-    blend_space: lumina::BlendSpace,
-    max_backdrop_regions: Option<usize>,
+    /// What the renderer is built with (see the builder's renderer options).
+    renderer_config: lumina::RendererConfig,
 
     // Occlusion-aware idle frame suppression
     pacer: FramePacer,
@@ -1419,19 +1426,7 @@ impl winit::application::ApplicationHandler for RunnerState {
             attrs
         };
 
-        let mut renderer_config = lumina::RendererConfig {
-            blend_space: self.blend_space,
-            ..Default::default()
-        };
-        if let Some(regions) = self.max_backdrop_regions {
-            renderer_config = renderer_config.with_max_backdrop_regions(regions);
-        }
-        if let Some(size) = self.glyph_atlas_size {
-            renderer_config.glyph_atlas_size = Some(size);
-        }
-        if let Some(max_size) = self.glyph_atlas_max_size {
-            renderer_config.glyph_atlas_max_size = Some(max_size);
-        }
+        let renderer_config = self.renderer_config.clone();
 
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -3130,6 +3125,45 @@ mod tests {
             next_wake,
             f,
         }
+    }
+
+    #[test]
+    fn an_app_hints_its_glyphs_and_blends_in_srgb_by_default() {
+        let builder = crate::app("Test").build(|_cx| View::new());
+        let config = &builder.renderer_config;
+        assert_eq!(config.glyph_hinting, lumina::GlyphHinting::Hinted);
+        assert_eq!(config.blend_space, lumina::BlendSpace::Srgb);
+        assert_eq!(
+            (
+                config.max_backdrop_regions,
+                config.glyph_atlas_size,
+                config.glyph_atlas_max_size
+            ),
+            (None, None, None),
+            "the engine's own defaults"
+        );
+    }
+
+    #[test]
+    fn renderer_options_reach_the_renderer_config() {
+        let builder = crate::app("Test")
+            .glyph_hinting(lumina::GlyphHinting::Unhinted)
+            .blend_space(lumina::BlendSpace::Linear)
+            .max_backdrop_regions(12)
+            .glyph_atlas_size(2048)
+            .glyph_atlas_max_size(8192)
+            .build(|_cx| View::new());
+        let config = &builder.renderer_config;
+        assert_eq!(config.glyph_hinting, lumina::GlyphHinting::Unhinted);
+        assert_eq!(config.blend_space, lumina::BlendSpace::Linear);
+        assert_eq!(
+            (
+                config.max_backdrop_regions,
+                config.glyph_atlas_size,
+                config.glyph_atlas_max_size
+            ),
+            (Some(12), Some(2048), Some(8192))
+        );
     }
 
     #[test]

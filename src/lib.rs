@@ -823,7 +823,8 @@ pub mod prelude {
         DragState,
         Effect,
         EventResult,
-        Filter, // Box-shadow stacks & layer filters (ButtonSurface)
+        Filter,       // Box-shadow stacks & layer filters (ButtonSurface)
+        GlyphHinting, // Whether text fits the pixel grid (see AppBuilder::glyph_hinting)
         Key,
         KeyEvent,
         Modifier,
