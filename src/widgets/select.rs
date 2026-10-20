@@ -48,12 +48,13 @@
 //! ```
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, JustifyContent, Key, KeyEvent, Position, Radius,
-    Signal, Space, Style, StyleOverride, View,
+    AlignItems, Color, CursorStyle, EventResult, JustifyContent, Key, KeyEvent, Radius, Signal,
+    Space, Style, StyleOverride, View,
 };
 
 use lumina::Role;
 
+use super::focus::mark_focused;
 use crate::icons::WidgetIcons;
 use crate::overlay::Dropdown;
 use crate::theme::{FocusIndicatorStyle, StyledText, TextMetrics, Theme, ThemeContext};
@@ -583,33 +584,13 @@ impl Select {
 
         // Focus indicator
         if focused && !disabled {
-            let indicator_style = match tc.focus_style {
-                FocusIndicatorStyle::Ring => {
-                    let offset = tc.focus_offset;
-                    Style::new()
-                        .position(Position::Absolute)
-                        .top(-offset)
-                        .left(-offset)
-                        .right(-offset)
-                        .bottom(-offset)
-                        .corner_radius(Radius::Px(tc.corner_radius + offset))
-                        .border(tc.focus_width, tc.focus_color)
-                        .background(Color::TRANSPARENT)
-                        .pointer_events(false)
-                }
-                FocusIndicatorStyle::Underline => Style::new()
-                    .position(Position::Absolute)
-                    .left(0.0)
-                    .right(0.0)
-                    .bottom(0.0)
-                    .height(tc.focus_width)
-                    .background(tc.focus_color)
-                    .pointer_events(false),
-            };
-
-            let focus_view = View::new().style(indicator_style).a11y_hidden(true);
-
-            trigger = trigger.child(focus_view);
+            trigger = mark_focused(
+                trigger,
+                tc.focus_style,
+                tc.focus_width,
+                tc.focus_color,
+                tc.focus_offset,
+            );
         }
 
         // Interactive mode: use the Dropdown overlay system for proper
@@ -807,6 +788,7 @@ pub fn select_static(options: &[&str], selected: Option<usize>) -> Select {
 mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
+    use crate::widgets::focus::tests::focus_ring;
 
     #[test]
     fn select_creates_view() {
@@ -842,12 +824,21 @@ mod tests {
         let _ = view.id();
     }
 
+    /// The ring is the trigger's own outline.
     #[test]
     fn select_focused() {
         let sig = Signal::new(Some(1usize));
         let open = Signal::new(false);
-        let view = select(&["A", "B"], &sig, &open).focused(true).build();
-        let _ = view.id();
+        let (trigger, ring) = focus_ring(select(&["A", "B"], &sig, &open).focused(true).build());
+        assert_eq!(
+            (
+                ring.position[0],
+                ring.position[1],
+                ring.size[0],
+                ring.size[1]
+            ),
+            (trigger.x, trigger.y, trigger.width, trigger.height)
+        );
     }
 
     #[test]

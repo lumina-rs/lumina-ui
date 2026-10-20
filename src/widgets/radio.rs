@@ -22,6 +22,7 @@ use lumina::{
     AlignItems, Color, CursorStyle, Position, Radius, Signal, Space, Style, StyleOverride, View,
 };
 
+use super::focus::mark_focused;
 use lumina::Role;
 use std::rc::Rc;
 
@@ -437,6 +438,16 @@ fn build_radio_view(
         row_style = row_style.cursor(CursorStyle::Pointer);
     }
 
+    if focused && !disabled {
+        circle_view = mark_focused(
+            circle_view,
+            tc.focus_style,
+            tc.focus_width,
+            tc.focus_color,
+            tc.focus_offset,
+        );
+    }
+
     let mut container = View::new()
         .style(row_style)
         .children(vec![circle_view, label_view])
@@ -454,33 +465,6 @@ fn build_radio_view(
         container = container.on_click(move || {
             h();
         });
-    }
-
-    // Focus indicator on the radio circle area
-    if focused && !disabled {
-        let indicator_style = match tc.focus_style {
-            FocusIndicatorStyle::Ring => {
-                let offset = tc.focus_offset;
-                Style::new()
-                    .position(Position::Absolute)
-                    .top(-offset)
-                    .left(-offset)
-                    .size(circle_size + offset * 2.0, circle_size + offset * 2.0)
-                    .corner_radius(Radius::Px(circle_radius + offset.min(circle_radius)))
-                    .border(tc.focus_width, tc.focus_color)
-                    .background(Color::TRANSPARENT)
-            }
-            FocusIndicatorStyle::Underline => Style::new()
-                .position(Position::Absolute)
-                .left(0.0)
-                .bottom(0.0)
-                .size(circle_size, tc.focus_width)
-                .background(tc.focus_color),
-        };
-
-        let indicator = View::new().style(indicator_style).a11y_hidden(true);
-
-        container = container.child(indicator);
     }
 
     container
@@ -545,6 +529,7 @@ pub fn radio_group(options: &[&str], selected: &Signal<usize>) -> RadioGroup {
 mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
+    use crate::widgets::focus::tests::focus_ring;
 
     /// The circle has hover and pressed styles and no click handler of its
     /// own; a click on it reaches the option's row and selects it.
@@ -590,10 +575,18 @@ mod tests {
         let _ = view.id();
     }
 
+    /// The ring is the circle's own outline, so it sits on the circle wherever
+    /// the row centres it.
     #[test]
     fn radio_button_focused() {
-        let view = radio_button("Focused", true).focused(true).build();
-        let _ = view.id();
+        let (row, ring) = focus_ring(radio_button("Focused", true).focused(true).build());
+        assert_eq!(ring.size[0], ring.size[1], "the ring is on the circle");
+        assert!(ring.size[0] < row.width, "and not on the row");
+        let ring_mid = ring.position[1] + ring.size[1] / 2.0;
+        assert!(
+            (ring_mid - (row.y + row.height / 2.0)).abs() <= 0.5,
+            "centred on the circle the row centres: ring mid {ring_mid}, row {row:?}"
+        );
     }
 
     #[test]

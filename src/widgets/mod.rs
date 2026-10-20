@@ -372,6 +372,7 @@ mod disclosure_group;
 pub mod drag;
 mod empty_state;
 mod error_boundary;
+mod focus;
 mod icon;
 mod image;
 mod list;

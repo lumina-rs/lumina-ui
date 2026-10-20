@@ -21,8 +21,7 @@
 //! ```
 
 use lumina::{
-    AlignItems, Color, CursorStyle, Position, Radius, Role, Signal, Space, Style, StyleOverride,
-    View,
+    AlignItems, Color, CursorStyle, Radius, Role, Signal, Space, Style, StyleOverride, View,
 };
 
 use crate::icons::WidgetIcons;
@@ -30,6 +29,7 @@ use crate::theme::{
     FocusIndicatorStyle, InteractionFeedback, StyledText, TextMetrics, TextTier, Theme,
     ThemeContext,
 };
+use crate::widgets::focus::mark_focused;
 use crate::widgets::icon::{IconSource, icon};
 
 // =============================================================================
@@ -251,7 +251,13 @@ impl DisclosureGroup {
         }
 
         if self.focused && !self.disabled {
-            header = header.child(focus_indicator(&tc));
+            header = mark_focused(
+                header,
+                tc.focus_style,
+                tc.focus_width,
+                tc.focus_color,
+                tc.focus_offset,
+            );
         }
 
         if !is_open {
@@ -266,35 +272,6 @@ impl DisclosureGroup {
             .style(Style::new().column().gap(Space::Px(tc.body_gap * density)))
             .children(vec![header, body])
     }
-}
-
-/// The focus indicator for the static `.focused(true)` case, as an
-/// absolutely positioned child covering the header.
-fn focus_indicator(tc: &DisclosureThemeColors) -> View {
-    let style = match tc.focus_style {
-        FocusIndicatorStyle::Ring => {
-            let offset = tc.focus_offset;
-            Style::new()
-                .position(Position::Absolute)
-                .top(-offset)
-                .left(-offset)
-                .right(-offset)
-                .bottom(-offset)
-                .corner_radius(Radius::Px(tc.header_radius + offset))
-                .border(tc.focus_width, tc.focus_color)
-                .background(Color::TRANSPARENT)
-        }
-        FocusIndicatorStyle::Underline => Style::new()
-            .position(Position::Absolute)
-            .left(0.0)
-            .right(0.0)
-            .bottom(0.0)
-            .height(tc.focus_width)
-            .background(tc.focus_color),
-    };
-    View::new()
-        .style(style.pointer_events(false))
-        .a11y_hidden(true)
 }
 
 impl From<DisclosureGroup> for View {
@@ -353,6 +330,7 @@ pub fn disclosure_group_static(
 mod tests {
     use super::*;
     use crate::theme::{FrostedTheme, ObsidianTheme};
+    use crate::widgets::focus::tests::focus_ring;
     use std::cell::Cell;
     use std::rc::Rc;
 
@@ -417,13 +395,24 @@ mod tests {
         assert!(view.a11y().disabled);
     }
 
+    /// A static `.focused(true)` draws the ring live focus draws: the
+    /// header's own outline.
     #[test]
-    fn focused_adds_an_indicator_child() {
-        let plain = disclosure_group_static("Advanced", false, body).build();
-        let focused = disclosure_group_static("Advanced", false, body)
-            .focused(true)
-            .build();
-        assert_eq!(focused.child_views().len(), plain.child_views().len() + 1);
+    fn focused_rings_the_header_as_live_focus_does() {
+        let (header, ring) = focus_ring(
+            disclosure_group_static("Advanced", false, body)
+                .focused(true)
+                .build(),
+        );
+        assert_eq!(
+            (
+                ring.position[0],
+                ring.position[1],
+                ring.size[0],
+                ring.size[1]
+            ),
+            (header.x, header.y, header.width, header.height)
+        );
     }
 
     #[test]

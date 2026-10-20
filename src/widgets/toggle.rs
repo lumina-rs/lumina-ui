@@ -37,6 +37,7 @@ use lumina::{
     AlignItems, Color, CursorStyle, Position, Radius, Signal, Space, Style, StyleOverride, View,
 };
 
+use super::focus::mark_focused;
 use lumina::Role;
 use std::rc::Rc;
 
@@ -371,6 +372,16 @@ impl Toggle {
             row_style = row_style.cursor(CursorStyle::Pointer);
         }
 
+        if self.focused && !self.disabled {
+            track = mark_focused(
+                track,
+                tc.focus_style,
+                tc.focus_width,
+                tc.focus_color,
+                tc.focus_offset,
+            );
+        }
+
         let mut container = View::new()
             .style(row_style)
             .children(vec![track, label_view])
@@ -383,33 +394,6 @@ impl Toggle {
         // depresses with it.
         if !self.disabled {
             container = container.on_click(move || flip());
-        }
-
-        // Focus indicator on the track area
-        if self.focused && !self.disabled {
-            let indicator_style = match tc.focus_style {
-                FocusIndicatorStyle::Ring => {
-                    let offset = tc.focus_offset;
-                    Style::new()
-                        .position(Position::Absolute)
-                        .top(-offset)
-                        .left(-offset)
-                        .size(tw + offset * 2.0, th + offset * 2.0)
-                        .corner_radius(Radius::Px(track_cr + offset))
-                        .border(tc.focus_width, tc.focus_color)
-                        .background(Color::TRANSPARENT)
-                }
-                FocusIndicatorStyle::Underline => Style::new()
-                    .position(Position::Absolute)
-                    .left(0.0)
-                    .bottom(0.0)
-                    .size(tw, tc.focus_width)
-                    .background(tc.focus_color),
-            };
-
-            let indicator = View::new().style(indicator_style).a11y_hidden(true);
-
-            container = container.child(indicator);
         }
 
         // Register animation sync so the runner handles knob position
@@ -488,6 +472,7 @@ pub fn toggle_knob_key(label: &str) -> String {
 mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
+    use crate::widgets::focus::tests::focus_ring;
 
     /// The track has hover and pressed styles and no click handler of its
     /// own; a click on it reaches the row, which flips the switch once.
@@ -527,11 +512,19 @@ mod tests {
         let _ = view.id();
     }
 
+    /// The ring is the track's own outline, so it sits on the track wherever
+    /// the row's minimum target centres it.
     #[test]
     fn toggle_focused() {
         let sig = Signal::new(true);
-        let view = toggle(&sig, "Focused").focused(true).build();
-        let _ = view.id();
+        let (row, ring) = focus_ring(toggle(&sig, "Focused").focused(true).build());
+        assert!(ring.size[0] > ring.size[1], "the ring is on the wide track");
+        assert!(ring.size[0] < row.width, "and not on the row");
+        let ring_mid = ring.position[1] + ring.size[1] / 2.0;
+        assert!(
+            (ring_mid - (row.y + row.height / 2.0)).abs() <= 0.5,
+            "centred on the track the row centres: ring mid {ring_mid}, row {row:?}"
+        );
     }
 
     #[test]

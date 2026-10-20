@@ -23,6 +23,7 @@
 
 use lumina::{AlignItems, Color, CursorStyle, Position, Radius, Space, Style, StyleOverride, View};
 
+use super::focus::mark_focused;
 use lumina::Role;
 
 use crate::theme::{
@@ -327,42 +328,23 @@ impl Checkbox {
             row_style = row_style.cursor(CursorStyle::Pointer);
         }
 
-        let mut container = View::new()
+        if self.focused && !self.disabled {
+            box_view = mark_focused(
+                box_view,
+                tc.focus_style,
+                tc.focus_width,
+                tc.focus_color,
+                tc.focus_offset,
+            );
+        }
+
+        View::new()
             .style(row_style)
             .children(vec![box_view, label_view])
             .role(Role::Checkbox)
             .label(&self.label)
             .a11y_checked(self.checked)
-            .a11y_disabled(self.disabled);
-
-        // Focus indicator on the checkbox box area
-        if self.focused && !self.disabled {
-            let indicator_style = match tc.focus_style {
-                FocusIndicatorStyle::Ring => {
-                    let offset = tc.focus_offset;
-                    Style::new()
-                        .position(Position::Absolute)
-                        .top(-offset)
-                        .left(-offset)
-                        .size(size + offset * 2.0, size + offset * 2.0)
-                        .corner_radius(Radius::Px(box_radius + offset))
-                        .border(tc.focus_width, tc.focus_color)
-                        .background(Color::TRANSPARENT)
-                }
-                FocusIndicatorStyle::Underline => Style::new()
-                    .position(Position::Absolute)
-                    .left(0.0)
-                    .bottom(0.0)
-                    .size(size, tc.focus_width)
-                    .background(tc.focus_color),
-            };
-
-            let indicator = View::new().style(indicator_style).a11y_hidden(true);
-
-            container = container.child(indicator);
-        }
-
-        container
+            .a11y_disabled(self.disabled)
     }
 }
 
@@ -415,6 +397,7 @@ pub fn checkbox(checked: bool, label: impl Into<String>) -> Checkbox {
 mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
+    use crate::widgets::focus::tests::focus_ring;
 
     /// The box has hover and pressed styles of its own and no click handler.
     /// A click on it reaches the row's handler, as a click on the label does,
@@ -465,10 +448,18 @@ mod tests {
         let _ = view.id();
     }
 
+    /// The ring is the box's own outline, so it sits on the box wherever the
+    /// row's minimum target centres it.
     #[test]
     fn checkbox_focused() {
-        let view = checkbox(true, "Focused").focused(true).build();
-        let _ = view.id();
+        let (row, ring) = focus_ring(checkbox(true, "Focused").focused(true).build());
+        assert_eq!(ring.size[0], ring.size[1], "the ring is on the square box");
+        assert!(ring.size[0] < row.width, "and not on the row");
+        let ring_mid = ring.position[1] + ring.size[1] / 2.0;
+        assert!(
+            (ring_mid - (row.y + row.height / 2.0)).abs() <= 0.5,
+            "centred on the box the row centres: ring mid {ring_mid}, row {row:?}"
+        );
     }
 
     #[test]
