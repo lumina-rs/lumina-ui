@@ -737,9 +737,11 @@ pub fn select_placeholder() -> View {
 
 /// Select in open state showing dropdown.
 pub fn select_open() -> View {
-    select_static(&["Small", "Medium", "Large"], Some(1))
-        .open(true)
-        .build()
+    center_in_frame(
+        select_static(&["Small", "Medium", "Large"], Some(1))
+            .open(true)
+            .build(),
+    )
 }
 
 // =============================================================================
@@ -927,30 +929,32 @@ pub fn color_picker_alpha_dark() -> View {
 // Menu Scenes
 // =============================================================================
 
-/// Basic menu with items and shortcuts.
+/// Basic menu with items and shortcuts, floating on the page.
 pub fn menu_basic() -> View {
-    menu(vec![
+    let view = menu(vec![
         menu_item("Cut").shortcut(Shortcut::cut()).into(),
         menu_item("Copy").shortcut(Shortcut::copy()).into(),
         menu_item("Paste").shortcut(Shortcut::paste()).into(),
     ])
-    .build()
+    .build();
+    center_in_frame(view)
 }
 
 /// Menu with one row highlighted, as hover or keyboard navigation paints it.
 pub fn menu_highlighted() -> View {
-    menu(vec![
+    let view = menu(vec![
         menu_item("Cut").shortcut(Shortcut::cut()).into(),
         menu_item("Copy").shortcut(Shortcut::copy()).into(),
         menu_item("Paste").shortcut(Shortcut::paste()).into(),
     ])
     .stable_highlighted(Signal::new(Some(1)))
-    .build()
+    .build();
+    center_in_frame(view)
 }
 
 /// Menu with sections, separators, checked items, and a disabled item.
 pub fn menu_full() -> View {
-    menu(vec![
+    let view = menu(vec![
         menu_section("Edit"),
         menu_item("Undo").shortcut(Shortcut::undo()).into(),
         menu_item("Redo")
@@ -968,12 +972,13 @@ pub fn menu_full() -> View {
             .checked(false)
             .into(),
     ])
-    .build()
+    .build();
+    center_in_frame(view)
 }
 
 /// Menu with submenu items showing chevron indicators.
 pub fn menu_with_submenus() -> View {
-    menu(vec![
+    let view = menu(vec![
         menu_item("New").shortcut(Shortcut::new_file()).into(),
         menu_item("Open Recent")
             .submenu(vec![
@@ -987,7 +992,8 @@ pub fn menu_with_submenus() -> View {
             .into(),
         menu_item("Save").shortcut(Shortcut::save()).into(),
     ])
-    .build()
+    .build();
+    center_in_frame(view)
 }
 
 /// Menu with a selected item, in dark mode.
