@@ -1563,6 +1563,7 @@ fn mock_inspector_data() -> InspectorData {
         flex_direction: lumina::FlexDirection::Row,
         justify_content: lumina::JustifyContent::Center,
         align_items: lumina::AlignItems::Center,
+        align_content: lumina::AlignContent::Stretch,
         gap: Some(8.0),
         row_gap: None,
         column_gap: None,

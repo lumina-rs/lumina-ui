@@ -7,7 +7,8 @@
 use std::rc::Rc;
 
 use lumina::{
-    AlignItems, ChildAnimation, Edge, FlexDirection, GridTrack, Signal, Style, Transition, View,
+    AlignContent, AlignItems, ChildAnimation, Edge, FlexDirection, GridTrack, Signal, Style,
+    Transition, View,
 };
 
 #[cfg(feature = "overlays")]
@@ -280,12 +281,15 @@ impl FormLayout {
 
             // Fill the container width so the `Fr` field tracks resolve
             // against real free space; without this the grid sizes to content
-            // and the field columns collapse to zero.
+            // and the field columns collapse to zero. A form taller than its
+            // rows (a window's root) keeps them at their content height, so
+            // each caption stays level with its field.
             View::new()
                 .style(
                     Style::new()
                         .grid_columns(tracks)
                         .width_percent(100.0)
+                        .align_content(AlignContent::Start)
                         .row_gap(Space::Md)
                         .column_gap(Space::Md),
                 )
@@ -814,6 +818,38 @@ mod tests {
         let mut found = None;
         walk(tree.root(), &mut found);
         found.expect("a page has one scroll viewport")
+    }
+
+    /// A form taller than its rows, as when it is a window's root, keeps each
+    /// row at its content height: the second field follows the first, and a
+    /// caption is laid out level with the field it names.
+    #[test]
+    fn a_tall_form_keeps_its_rows_at_content_height() {
+        use lumina::ViewTree;
+        let field = |key: &'static str| View::new().key(key).style(Style::new().height(30.0));
+        let form = form()
+            .field("Name", field("a"))
+            .field("Email", field("b"))
+            .build()
+            .with_style(|s| s.height(600.0));
+        let mut tree = ViewTree::new(form).unwrap();
+        tree.compute_layout(800.0, 600.0).unwrap();
+
+        let (_, a) = tree.view_by_key("a").expect("first field");
+        let (_, b) = tree.view_by_key("b").expect("second field");
+        assert!(
+            b.y < a.y + a.height + 30.0,
+            "the second row follows the first: a ends at {}, b starts at {}",
+            a.y + a.height,
+            b.y
+        );
+        let caption = tree.root().child_views()[0].id();
+        let caption = tree.get_bounds(caption).expect("caption bounds");
+        assert_eq!(
+            (caption.y, caption.height),
+            (a.y, a.height),
+            "the caption shares its field's row"
+        );
     }
 
     /// A bare form owns its width: even under a parent that does not stretch
