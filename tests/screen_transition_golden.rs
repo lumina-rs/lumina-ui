@@ -72,6 +72,13 @@ fn laid_out(harness: &mut WidgetTestHarness, view: View) -> ViewTree {
     tree
 }
 
+/// Lays out the tree the screens slide over. It is the app's own root, so
+/// unlike a screen it goes through the runner's root preparation.
+fn host(harness: &mut WidgetTestHarness, view: View) -> ViewTree {
+    let root = harness.app_root(view);
+    laid_out(harness, root)
+}
+
 /// Installs a push and runs it to mid-flight, in the app runner's per-frame
 /// order: tick, then resolve the SVG sources of everything the host tree
 /// reaches.
@@ -100,7 +107,7 @@ fn begin_push(harness: &mut WidgetTestHarness, heroes: bool) -> ViewTree {
         ),
     );
 
-    let mut tree = laid_out(
+    let mut tree = host(
         harness,
         View::new().with_style(|s| s.background(Color::BLACK)),
     );
@@ -227,7 +234,7 @@ fn screen_transition_translucent_screens() {
             Color::srgb(0.25, 0.45, 0.95),
         ),
     );
-    let mut tree = laid_out(&mut harness, split_field());
+    let mut tree = host(&mut harness, split_field());
     tree.begin_screen_transition(ScreenTransition::new(
         outgoing,
         incoming,
@@ -290,7 +297,7 @@ fn cached_screen_frame_matches_a_freshly_rendered_one() {
                 Color::srgb(0.20, 0.36, 0.78),
             ),
         );
-        let mut tree = laid_out(harness, split_field());
+        let mut tree = host(harness, split_field());
         tree.begin_screen_transition(ScreenTransition::new(
             outgoing,
             incoming,
@@ -426,7 +433,7 @@ fn screen_transition_blur_cannot_reach_the_tree_beneath() {
                 Color::srgb(0.20, 0.36, 0.78),
             ),
         );
-        let mut tree = laid_out(harness, main);
+        let mut tree = host(harness, main);
         tree.begin_screen_transition(ScreenTransition::new(
             outgoing,
             incoming,

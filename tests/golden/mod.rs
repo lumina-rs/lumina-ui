@@ -36,13 +36,13 @@ pub mod scenes;
 use std::env;
 use std::path::{Path, PathBuf};
 
-use lumina::View;
 use lumina::backend::headless::{HeadlessAdapter, HeadlessConfig, HeadlessContext, HeadlessError};
 use lumina::layout::ViewTree;
 use lumina::testing::{ComparisonResult, GoldenTest, GoldenTestError};
+use lumina::{Signal, View};
 
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
-use lumina_ui::{Viewport, viewport};
+use lumina_ui::{ScrollState, Viewport, app_root, viewport};
 
 /// Pins the ambient viewport for the guard's lifetime and restores
 /// [`Viewport::FALLBACK`] on drop.
@@ -104,12 +104,17 @@ impl From<GoldenTestError> for WidgetTestError {
 /// Test harness for lumina-ui widget golden image testing.
 ///
 /// Provides a high-level API for rendering widgets to images and comparing
-/// against golden reference images.
+/// against golden reference images. A scene renders as an app built from it
+/// does: every root goes through [`app_root`], and every frame clears to the
+/// ambient theme's page.
 pub struct WidgetTestHarness {
     context: HeadlessContext,
     golden: GoldenTest,
     width: u32,
     height: u32,
+    /// The root scroll viewport's state; `None` renders as an app built with
+    /// `.scroll(false)`.
+    scroll: Option<Signal<ScrollState>>,
 }
 
 impl WidgetTestHarness {
@@ -189,7 +194,27 @@ impl WidgetTestHarness {
             golden,
             width,
             height,
+            scroll: Some(Signal::new(ScrollState::new())),
         })
+    }
+
+    /// Renders as an app built with `.scroll(enabled)` does. On by default,
+    /// as in the runner.
+    pub fn scroll(mut self, enabled: bool) -> Self {
+        self.scroll = enabled.then(|| Signal::new(ScrollState::new()));
+        self
+    }
+
+    /// The root the app runner lays out for `view`.
+    pub fn app_root(&self, view: View) -> View {
+        app_root(view, self.scroll.as_ref())
+    }
+
+    /// Replaces `tree`'s root as the runner's rebuild does. Lay it out with
+    /// [`layout`](Self::layout) afterwards.
+    pub fn set_root(&self, tree: &mut ViewTree, view: View) -> Result<(), WidgetTestError> {
+        tree.set_root(self.app_root(view))
+            .map_err(|e| WidgetTestError::Layout(e.to_string()))
     }
 
     /// Renders a widget view and compares against a golden image.
@@ -273,7 +298,8 @@ impl WidgetTestHarness {
 
     /// Converts a View into a laid-out ViewTree with text measurement.
     pub fn view_to_tree(&mut self, view: View) -> Result<ViewTree, WidgetTestError> {
-        let mut tree = ViewTree::new(view).map_err(|e| WidgetTestError::Layout(e.to_string()))?;
+        let mut tree = ViewTree::new(self.app_root(view))
+            .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
         // The runner installs the theme's tokens before every layout.
         tree.set_design_tokens(ThemeContext::current_theme().tokens());
         let text_measurer = self
@@ -334,12 +360,14 @@ pub fn golden_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("golden")
 }
 
-/// Returns the default clear/background color for tests.
+/// The runner's clear for an app that sets no background: the ambient
+/// theme's page, read per frame as the runner reads it.
 fn clear_color() -> wgpu::Color {
+    let page = ThemeContext::current_theme().colors().background;
     wgpu::Color {
-        r: 0.95,
-        g: 0.95,
-        b: 0.97,
+        r: page.r as f64,
+        g: page.g as f64,
+        b: page.b as f64,
         a: 1.0,
     }
 }

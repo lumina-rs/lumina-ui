@@ -40,7 +40,7 @@ fn draw(harness: &mut WidgetTestHarness, tree: &mut ViewTree) {
 fn settle(harness: &mut WidgetTestHarness, state: &ViewerState) -> ViewTree {
     let mut tree = harness.view_to_tree(scene(state)).expect("tree");
     lumina_ui::apply_measured_sizes(&tree);
-    tree.set_root(scene(state)).expect("set_root");
+    harness.set_root(&mut tree, scene(state)).expect("set_root");
     harness.layout(&mut tree).expect("layout");
     draw(harness, &mut tree);
     tree
@@ -57,7 +57,7 @@ fn settle(harness: &mut WidgetTestHarness, state: &ViewerState) -> ViewTree {
 /// resolve every destination against a tree scrolled to the top and
 /// manufacture a bug the runner does not have.
 fn frame(harness: &mut WidgetTestHarness, tree: &mut ViewTree, state: &ViewerState) {
-    tree.set_root(scene(state)).expect("set_root");
+    harness.set_root(tree, scene(state)).expect("set_root");
     tree.tick_scroll_offsets();
     lumina_ui::scroll_registry::drive_offsets(tree);
     harness.layout(tree).expect("layout");
@@ -202,7 +202,7 @@ fn runner_frame(
     state: &ViewerState,
     driver: &mut impl FnMut(&mut ViewTree),
 ) {
-    tree.set_root(scene(state)).expect("set_root");
+    harness.set_root(tree, scene(state)).expect("set_root");
     tree.tick_scroll_offsets();
     lumina_ui::scroll_registry::drive_offsets(tree);
     driver(tree);

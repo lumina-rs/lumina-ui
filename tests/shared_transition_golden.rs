@@ -85,7 +85,9 @@ fn begin_morph(harness: &mut WidgetTestHarness) -> ViewTree {
 
     // The public consumer mapping: builder → engine spring.
     tree.begin_shared_transition(shared_transition().duration(0.45).transition());
-    tree.set_root(detail_route()).expect("set_root");
+    harness
+        .set_root(&mut tree, detail_route())
+        .expect("set_root");
     harness.layout(&mut tree).expect("layout");
 
     // One warm render + cache pass binds the destination's content, as the

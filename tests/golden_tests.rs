@@ -3423,8 +3423,10 @@ const WORKSHOP_HEIGHT: u32 = 300;
 /// Shared body for the workshop goldens — same harness + assert shape as
 /// every other test in this file, parameterized on the scene view.
 fn glass_workshop_golden(name: &str, view: lumina::View) {
+    // The workshop app is built with `.scroll(false)`.
     let mut harness = pollster::block_on(WidgetTestHarness::new(WORKSHOP_WIDTH, WORKSHOP_HEIGHT))
-        .expect("Failed to create test harness");
+        .expect("Failed to create test harness")
+        .scroll(false);
 
     let result = harness
         .render_and_compare(name, view)

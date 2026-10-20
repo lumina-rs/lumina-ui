@@ -46,7 +46,7 @@ fn settle(
     };
     let mut tree = harness.view_to_tree(bar(items())).expect("tree");
     lumina_ui::apply_measured_sizes(&tree);
-    tree.set_root(bar(items())).expect("set_root");
+    harness.set_root(&mut tree, bar(items())).expect("set_root");
     harness.layout(&mut tree).expect("layout");
     // The rebuild replaced every view, so the post-layout pass that turns an
     // icon's SVG into a texture has to run again — as it does every frame in
@@ -174,14 +174,10 @@ fn no_item_is_ever_past_the_bars_edge() {
         let overflow = ToolbarOverflow::new();
         let tree = settle(&mut harness, &overflow, width, items);
 
-        let mut bar = None;
-        tree.for_each_view(|view| {
-            if bar.is_none() && view.a11y().role == lumina::a11y::Role::Toolbar {
-                bar = Some(view.id());
-            }
-        });
-        let bar = bar.expect("the bar is published as a toolbar");
-        let bounds = tree.get_bounds(bar).expect("bar bounds");
+        // Only the bar's own subtree: the runner's root viewport around it
+        // spans the window.
+        let bar = find_toolbar(tree.root()).expect("the bar is published as a toolbar");
+        let bounds = tree.get_bounds(bar.id()).expect("bar bounds");
         let right = bounds.x + bounds.width;
 
         let mut overhang: Vec<(f32, String)> = Vec::new();
@@ -210,7 +206,7 @@ fn no_item_is_ever_past_the_bars_edge() {
                 walk(child, f);
             }
         }
-        walk(tree.root(), &mut collect);
+        walk(bar, &mut collect);
         assert!(
             overhang.is_empty(),
             "at {width}px the bar ends at {right} but something reaches past it: {overhang:?}"
@@ -218,6 +214,14 @@ fn no_item_is_ever_past_the_bars_edge() {
 
         width += 20.0;
     }
+}
+
+/// The first view published as a toolbar, depth first.
+fn find_toolbar(view: &View) -> Option<&View> {
+    if view.a11y().role == lumina::a11y::Role::Toolbar {
+        return Some(view);
+    }
+    view.child_views().iter().find_map(find_toolbar)
 }
 
 const TITLE: &str = "a photograph whose filename is longer than any bar it sits in.jpeg";

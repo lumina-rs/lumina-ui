@@ -21,7 +21,7 @@ const H: u32 = 320;
 fn settle(harness: &mut WidgetTestHarness, state: &ViewerState) -> ViewTree {
     let mut tree = harness.view_to_tree(scene(state)).expect("tree");
     lumina_ui::apply_measured_sizes(&tree);
-    tree.set_root(scene(state)).expect("set_root");
+    harness.set_root(&mut tree, scene(state)).expect("set_root");
     harness.layout(&mut tree).expect("layout");
     harness.context_mut().resolve_images(&mut tree, 1.0);
     lumina_ui::apply_measured_sizes(&tree);
