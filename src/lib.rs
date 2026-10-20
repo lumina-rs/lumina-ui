@@ -120,8 +120,12 @@ pub use shared_transition::{SharedTransition, shared_transition, transition_grou
 mod app;
 #[cfg(feature = "app-runner")]
 pub use app::{AppBuilder, AppContext, AppRunError, SetupContext, app};
+#[cfg(feature = "app-runner")]
+mod app_root;
 #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
 pub use app::{FileDropEvent, MainThreadSender};
+#[cfg(feature = "app-runner")]
+pub use app_root::app_root;
 
 // Layout helpers
 pub mod layout;
