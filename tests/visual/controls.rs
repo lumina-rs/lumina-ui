@@ -13,11 +13,12 @@ use lumina::testing::{Fuzz, compare_renders};
 use lumina::{Color, View, ViewId};
 use lumina_ui::theme::{Space, TextTier, Theme, ThemeContext};
 use lumina_ui::widgets::{
-    ButtonVariant, ColorSwatchState, Hsv, IconSource, button, color_swatch, icon,
+    ButtonVariant, ColorSwatchState, Hsv, IconSource, TextFieldState, button, color_swatch, icon,
+    text_area, text_input,
 };
 
 use crate::golden::inspect::{
-    assert_reads, assert_same_color, bounds, children, over, parent, srgb, style, svg_of,
+    assert_reads, assert_same_color, bounds, children, keyed, over, parent, srgb, style, svg_of,
     text_color, text_view,
 };
 use crate::golden::{Rendered, WidgetTestHarness, scenes};
@@ -1181,5 +1182,528 @@ fn color_swatch_open() {
     assert!(
         placed.offset.1 + p.y >= well.y + well.height,
         "the popover opens below its swatch, clear of it"
+    );
+}
+
+// =============================================================================
+// Text fields
+// =============================================================================
+
+/// The text field's value, placeholder and focus-border colours.
+fn field_colors() -> (Color, Color, Color) {
+    let theme = theme();
+    let (colors, field) = (theme.colors(), theme.text_input());
+    (
+        field.text_color.unwrap_or(colors.text),
+        field.placeholder_color.unwrap_or(colors.text_tertiary),
+        field.focus_border_color.unwrap_or(colors.primary),
+    )
+}
+
+/// Leading and trailing icons take their slots: the leading one first with
+/// the text after its gap, the trailing one against the field's right
+/// padding, both the text's size, centred on the field and, while the field
+/// is unfocused, in the placeholder colour.
+#[test]
+fn text_input_with_icons() {
+    let mut harness = harness(400, 300);
+    let scene = harness
+        .render("text_input_with_icons", scenes::text_input_with_icons())
+        .expect("render");
+    let tree = &scene.tree;
+    let theme = theme();
+    let icons = theme
+        .widget_icons()
+        .expect("the harness loads widget icons");
+    let size = theme.text_style(theme.text_input().text).size;
+    let gap = 6.0 * theme.density().scale;
+    let (text, placeholder, _) = field_colors();
+
+    let check_icon = |field: ViewId, glyph: ViewId, source: IconSource, what: &str| {
+        let (f, g) = (bounds(tree, field), bounds(tree, glyph));
+        assert!(svg_of(tree, glyph) == icon_svg(source), "{what}'s icon");
+        assert_eq!((g.width, g.height), (size, size), "{what}'s icon size");
+        assert!(
+            ((g.y + g.height / 2.0) - (f.y + f.height / 2.0)).abs() <= 0.5,
+            "{what}'s icon is centred on the field"
+        );
+        assert_eq!(
+            style(tree, glyph).background,
+            placeholder,
+            "{what}'s icon colour"
+        );
+    };
+    let inner_right = |field: ViewId| {
+        let f = bounds(tree, field);
+        let padding = tree.get_computed_padding(field).expect("laid out");
+        f.x + f.width - padding[1]
+    };
+
+    let search = keyed(tree, "search");
+    let parts = children(tree, search);
+    check_icon(search, parts[0], icons.search, "the search field");
+    let (glyph, words) = (bounds(tree, parts[0]), bounds(tree, parts[1]));
+    assert_eq!(
+        words.x,
+        glyph.x + glyph.width + gap,
+        "the search text follows its icon"
+    );
+    assert_eq!(text_color(tree, "lumina widgets"), text, "typed text");
+
+    let password = keyed(tree, "password");
+    let parts = children(tree, password);
+    check_icon(password, parts[1], icons.eye, "the password field");
+    let glyph = bounds(tree, parts[1]);
+    assert_eq!(
+        glyph.x + glyph.width,
+        inner_right(password),
+        "the eye sits at the right padding"
+    );
+
+    let both = keyed(tree, "search-clear");
+    let parts = children(tree, both);
+    check_icon(both, parts[0], icons.search, "the clearable field");
+    check_icon(both, parts[2], icons.close, "the clearable field's clear");
+    let glyph = bounds(tree, parts[2]);
+    assert_eq!(
+        glyph.x + glyph.width,
+        inner_right(both),
+        "the clear sits at the right padding"
+    );
+    assert_eq!(
+        text_color(tree, "Type to search..."),
+        placeholder,
+        "the placeholder"
+    );
+}
+
+/// A focused empty field holds the caret where typed text will start, and
+/// the dimmed placeholder exactly there too; its border takes the focus
+/// colour. The same for a text area.
+#[test]
+fn text_fields_focused_empty() {
+    let mut harness = harness(400, 220);
+    let scene = harness
+        .render(
+            "text_fields_focused_empty",
+            scenes::text_fields_focused_empty(),
+        )
+        .expect("render");
+    let (_, placeholder, focus_border) = field_colors();
+    let border_width = theme().text_input().border_width;
+
+    // The same fields holding typed text, where the placeholder must sit.
+    let typed = harness
+        .view_to_tree(
+            lumina_ui::layout::vstack([
+                text_input(&TextFieldState::new("Typed"))
+                    .key("name")
+                    .focused(true)
+                    .build(),
+                text_area(&TextFieldState::new("Typed"))
+                    .key("bio")
+                    .rows(3)
+                    .focused(true)
+                    .build(),
+            ])
+            .gap(Space::Px(12.0))
+            .padding(Space::Px(20.0))
+            .build()
+            .with_style(|s| s.width(350.0)),
+        )
+        .expect("layout");
+
+    for (key, words) in [
+        ("name", "Enter your name"),
+        ("bio", "Tell us about yourself"),
+    ] {
+        let tree = &scene.tree;
+        let field = keyed(tree, key);
+        assert_border(tree, field, border_width, focus_border, key);
+        let edit = keyed(tree, &format!("{key}-text"));
+        let shown = bounds(tree, text_view(tree, words));
+        let typed_at = bounds(&typed, keyed(&typed, &format!("{key}-text")));
+        assert_eq!(
+            bounds(tree, edit).x,
+            typed_at.x,
+            "{key}'s caret sits where text starts"
+        );
+        assert_eq!(
+            shown.x, typed_at.x,
+            "{key}'s placeholder sits where text starts"
+        );
+        let dimmed = text_color(tree, words);
+        assert_same_color(dimmed, placeholder.with_alpha(placeholder.a * 0.5), key);
+    }
+}
+
+/// A text area is as tall as its rows, a dragged one as tall as the drag
+/// left it; an enabled resizable one carries its grip in the bottom-right
+/// corner, and a fixed or disabled one has none.
+#[test]
+fn text_area_resizable() {
+    let mut harness = harness(400, 460);
+    let scene = harness
+        .render("text_area_resizable", scenes::text_area_resizable())
+        .expect("render");
+    let tree = &scene.tree;
+    let height = |key: &str| bounds(tree, keyed(tree, key)).height;
+    // Three rows and two differ by one line: the field's size at its line
+    // height, the body text's unless the theme sets one. Layout rounds each
+    // height to a whole pixel.
+    let line = height("fixed") - height("at-rest");
+    let theme = theme();
+    let field = theme.text_input();
+    let expected_line = theme.text_style(field.text).size
+        * field
+            .line_height_multiplier
+            .unwrap_or(theme.type_scale().ramp[TextTier::Body].line_height);
+    assert!(
+        (line - expected_line).abs() <= 1.0,
+        "a row is a line: {line} vs {expected_line}"
+    );
+    assert_eq!(
+        height("disabled"),
+        height("at-rest"),
+        "disabled keeps its rows"
+    );
+    assert_eq!(
+        height("dragged"),
+        110.0,
+        "a dragged area keeps the drag's height"
+    );
+
+    let grip_size = 12.0 * theme.density().scale;
+    for key in ["at-rest", "dragged"] {
+        let area = bounds(tree, keyed(tree, key));
+        let grip = bounds(tree, keyed(tree, &format!("{key}-grip")));
+        assert_eq!(
+            (grip.width, grip.height),
+            (grip_size, grip_size),
+            "{key}'s grip"
+        );
+        assert_eq!(
+            (grip.x + grip.width, grip.y + grip.height),
+            (area.x + area.width, area.y + area.height),
+            "{key}'s grip sits in its bottom-right corner"
+        );
+    }
+    for key in ["fixed", "disabled"] {
+        assert!(
+            tree.find_view_by_key(&format!("{key}-grip")).is_none(),
+            "{key} has no grip"
+        );
+    }
+}
+
+// =============================================================================
+// XY pad
+// =============================================================================
+
+/// The dot travels a track inset by its own size, so at either end of the
+/// range its edge meets the pad's and at the middle it is centred; the
+/// guides cross at the middle; and the pad tells assistive technology where
+/// the dot is.
+#[test]
+fn xy_pad_positions() {
+    let mut harness = harness(480, 180);
+    let scene = harness
+        .render("xy_pad_positions", scenes::xy_pad_positions())
+        .expect("render");
+    let tree = &scene.tree;
+    let colors = theme().colors().clone();
+    for (key, norm, value) in [
+        ("pad-min", 0.0, "x 0.00, y 0.00"),
+        ("pad-center", 0.5, "x 0.50, y 0.50"),
+        ("pad-max", 1.0, "x 1.00, y 1.00"),
+    ] {
+        let pad = keyed(tree, key);
+        let p = bounds(tree, pad);
+        assert_eq!(
+            style(tree, pad).background,
+            colors.background,
+            "{key}'s fill"
+        );
+        assert_border(tree, pad, 1.0, colors.border, key);
+        let a11y = tree.get_a11y(pad).expect("accessible");
+        assert_eq!(a11y.value.as_deref(), Some(value), "{key} reports the dot");
+
+        let [across, down, dot] = children(tree, pad)[..] else {
+            panic!("{key} holds two guides and a dot");
+        };
+        let d = bounds(tree, dot);
+        assert_eq!(style(tree, dot).background, colors.primary, "{key}'s dot");
+        let travel = p.width - d.width;
+        // Layout rounds the dot's offset to a whole pixel.
+        assert_at(
+            (d.x, d.y),
+            (p.x + norm * travel, p.y + norm * travel),
+            0.5,
+            &format!("{key}'s dot"),
+        );
+        let (h, v) = (bounds(tree, across), bounds(tree, down));
+        assert_eq!(
+            (h.x, h.width),
+            (p.x, p.width),
+            "{key}'s horizontal guide spans it"
+        );
+        assert_eq!(
+            (v.y, v.height),
+            (p.y, p.height),
+            "{key}'s vertical guide spans it"
+        );
+        assert_at(
+            (v.x + v.width / 2.0, h.y + h.height / 2.0),
+            (p.x + p.width / 2.0, p.y + p.height / 2.0),
+            0.5,
+            &format!("{key}'s guides' crossing"),
+        );
+    }
+}
+
+// =============================================================================
+// Badges and chips
+// =============================================================================
+
+/// Relative luminance of sRGB levels (WCAG 2).
+fn luminance(levels: [f32; 3]) -> f32 {
+    let [r, g, b] = levels.map(|level| {
+        let c = level / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/// WCAG contrast ratio between two sRGB colours, as levels.
+fn contrast(a: [f32; 3], b: [f32; 3]) -> f32 {
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+/// Each badge variant tints its pill with its own meaning's colour (the
+/// default with a neutral fill), labels it legibly on that tint as the page
+/// shows it, and every pill shares the theme's height and full rounding, a
+/// medium gap apart.
+#[test]
+fn badge_variants() {
+    let mut harness = harness(500, 120);
+    let scene = harness
+        .render("badge_variants", scenes::badge_variants())
+        .expect("render");
+    let tree = &scene.tree;
+    let theme = theme();
+    let (colors, badge) = (theme.colors(), theme.badge());
+    let height = badge.height * theme.density().scale;
+    let radius = badge.corner_radius.unwrap_or(badge.height / 2.0);
+    let gap = tree.design_tokens().space(Space::Md);
+    let variants = [
+        ("Default", None),
+        ("3", Some(colors.primary)),
+        ("NEW", Some(colors.success)),
+        ("!", Some(colors.warning)),
+        ("Error", Some(colors.error)),
+    ];
+    let mut previous_right = None;
+    for (label, meaning) in variants {
+        let id = text_view(tree, label);
+        let fill = style(tree, id).background;
+        match meaning {
+            Some(meaning) => {
+                assert_eq!(
+                    fill.with_alpha(meaning.a),
+                    meaning,
+                    "{label} tints with its meaning"
+                );
+                assert!(fill.a < 1.0, "{label}'s tint is translucent");
+            }
+            None => assert_eq!(fill.a, 1.0, "the default badge is filled"),
+        }
+        let text = srgb(text_color(tree, label));
+        let ratio = contrast(text, over(fill, page()));
+        assert!(ratio >= 4.5, "{label} reads at {ratio:.2}:1 on its tint");
+        let b = bounds(tree, id);
+        assert_eq!(b.height, height, "{label}'s height");
+        assert_eq!(
+            style(tree, id).corner_radii_px(),
+            [radius; 4],
+            "{label} is a pill"
+        );
+        // A pill as wide as its text has a fractional width, and layout
+        // rounds each edge to a whole pixel.
+        if let Some(right) = previous_right {
+            let between: f32 = b.x - right;
+            assert!((between - gap).abs() <= 1.0, "the gap before {label}");
+        }
+        previous_right = Some(b.x + b.width);
+    }
+}
+
+/// A chip sits on the surface with the theme's border; a selected one fills
+/// with the accent and says it is checked; a removable one carries its
+/// remove mark after its label; all share the theme's height and rounding.
+#[test]
+fn chip_states() {
+    let mut harness = harness(500, 120);
+    let scene = harness
+        .render("chip_states", scenes::chip_states())
+        .expect("render");
+    let tree = &scene.tree;
+    let theme = theme();
+    let (colors, badge) = (theme.colors(), theme.badge());
+    let height = badge.chip_height * theme.density().scale;
+    let radius = badge.chip_corner_radius.unwrap_or(badge.chip_height / 2.0);
+    let chip_of = |label: &str| parent(tree, text_view(tree, label));
+
+    for (label, selected) in [("Rust", false), ("Go", true), ("Python", false)] {
+        let chip = chip_of(label);
+        let (fill, border, text) = if selected {
+            (colors.primary, colors.primary, Color::WHITE)
+        } else {
+            (colors.surface, colors.border, colors.text)
+        };
+        assert_eq!(style(tree, chip).background, fill, "{label}'s fill");
+        assert_border(tree, chip, badge.chip_border_width, border, label);
+        assert_eq!(text_color(tree, label), text, "{label}'s label");
+        assert_eq!(
+            tree.get_a11y(chip).expect("accessible").checked,
+            Some(selected),
+            "{label} says whether it is selected"
+        );
+        let b = bounds(tree, chip);
+        assert_eq!(b.height, height, "{label}'s height");
+        assert_eq!(
+            style(tree, chip).corner_radii_px(),
+            [radius; 4],
+            "{label}'s rounding"
+        );
+    }
+
+    let parts = children(tree, chip_of("Python"));
+    assert_eq!(parts.len(), 2, "a removable chip carries a remove mark");
+    let (words, mark) = (bounds(tree, parts[0]), bounds(tree, parts[1]));
+    assert!(
+        mark.x >= words.x + words.width,
+        "the mark follows the label"
+    );
+    for label in ["Rust", "Go"] {
+        assert_eq!(
+            children(tree, chip_of(label)).len(),
+            1,
+            "{label} has no remove mark"
+        );
+    }
+    let rust = bounds(tree, chip_of("Rust"));
+    let (x, y) = ((rust.x + 3.0) as u32, (rust.y + rust.height / 2.0) as u32);
+    assert_reads(
+        scene.pixel(x, y),
+        srgb(colors.surface),
+        0.5,
+        "the chip's surface",
+    );
+}
+
+// =============================================================================
+// Breadcrumbs
+// =============================================================================
+
+/// The breadcrumb's segment and separator texts, in order, each with its
+/// colour and role.
+fn trail(tree: &ViewTree, first: &str) -> Vec<(String, Color, Option<Role>)> {
+    let row = parent(tree, text_view(tree, first));
+    let runs = tree.generate_positioned_text(None);
+    children(tree, row)
+        .into_iter()
+        .map(|id| {
+            let run = runs
+                .iter()
+                .find(|run| run.view_id == id)
+                .expect("every part draws");
+            let a11y = tree.get_a11y(id).filter(|a| !a.hidden).map(|a| a.role);
+            (run.text.clone(), Color::from_linear_array(run.color), a11y)
+        })
+        .collect()
+}
+
+/// Ancestors are links in the link colour, the current page last in the
+/// active colour, a separator between each pair in the separator colour,
+/// all on one line.
+#[test]
+fn breadcrumb_basic() {
+    let mut harness = harness(500, 80);
+    let scene = harness
+        .render("breadcrumb_basic", scenes::breadcrumb_basic())
+        .expect("render");
+    let tree = &scene.tree;
+    let colors = theme().colors().clone();
+    let separator = theme().breadcrumb().separator.clone();
+    let link = (colors.primary, Some(Role::Link));
+    let sep = (colors.text_secondary, None);
+    let expected: Vec<(String, Color, Option<Role>)> = [
+        ("Home", link),
+        (separator.as_str(), sep),
+        ("Documents", link),
+        (separator.as_str(), sep),
+        ("Projects", link),
+        (separator.as_str(), sep),
+        ("lumina-ui", (colors.text, Some(Role::Label))),
+    ]
+    .into_iter()
+    .map(|(text, (color, role))| (text.to_owned(), color, role))
+    .collect();
+    assert_eq!(trail(tree, "Home"), expected);
+
+    let row = parent(tree, text_view(tree, "Home"));
+    let parts = children(tree, row);
+    let first = bounds(tree, parts[0]);
+    let gap = theme().breadcrumb().gap;
+    for pair in parts.windows(2) {
+        let (a, b) = (bounds(tree, pair[0]), bounds(tree, pair[1]));
+        assert_eq!(b.x, a.x + a.width + gap, "parts run left to right");
+        assert_eq!(
+            b.y + b.height / 2.0,
+            first.y + first.height / 2.0,
+            "on one line"
+        );
+    }
+}
+
+/// Truncated to four, the trail keeps its first segment and its last two,
+/// and an ellipsis between them that says how many levels it stands for
+/// and, doing nothing, reads as the separators do rather than as a link.
+#[test]
+fn breadcrumb_truncated() {
+    let mut harness = harness(500, 80);
+    let scene = harness
+        .render("breadcrumb_truncated", scenes::breadcrumb_truncated())
+        .expect("render");
+    let tree = &scene.tree;
+    let colors = theme().colors().clone();
+    let segments: Vec<(String, Color, Option<Role>)> = trail(tree, "Root")
+        .into_iter()
+        .filter(|(_, _, role)| role.is_some())
+        .collect();
+    let link = (colors.primary, Some(Role::Link));
+    let expected: Vec<(String, Color, Option<Role>)> = [
+        ("Root", link),
+        ("\u{2026}", (colors.text_secondary, Some(Role::Label))),
+        ("Item B", link),
+        ("Detail", (colors.text, Some(Role::Label))),
+    ]
+    .into_iter()
+    .map(|(text, (color, role))| (text.to_owned(), color, role))
+    .collect();
+    assert_eq!(segments, expected);
+    let ellipsis = text_view(tree, "\u{2026}");
+    assert_eq!(
+        tree.get_a11y(ellipsis)
+            .expect("accessible")
+            .label
+            .as_deref(),
+        Some("4 more levels"),
+        "the ellipsis says what it stands for"
     );
 }

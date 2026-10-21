@@ -139,8 +139,12 @@ impl Breadcrumb {
             let is_last = i == last_idx;
             let is_ellipsis = label == "\u{2026}"; // …
 
+            // The ellipsis stands for dropped levels and does nothing, so it
+            // reads as the separators do, not as a link.
             let text_color = if is_last {
                 tc.active_color
+            } else if is_ellipsis {
+                tc.separator_color
             } else {
                 tc.text_color
             };
