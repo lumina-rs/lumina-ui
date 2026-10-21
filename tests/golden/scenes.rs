@@ -673,15 +673,25 @@ pub fn tabs_active_middle() -> View {
     center_in_frame(tabs_static(&["General", "Appearance", "Advanced"], 1).build())
 }
 
-/// Tab bar in dark mode.
+/// Obsidian's tab bar on Obsidian's page.
 pub fn tabs_dark() -> View {
+    use lumina_ui::theme::{FrostedTheme, ObsidianTheme};
+    let dark = ObsidianTheme::new();
+    ThemeContext::set_current(ThemeContext::new(dark.clone(), FrostedTheme::new()));
+    let bg = dark.colors().background;
     View::new()
-        .style(Style::new().background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
-        .child(center_in_frame(
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(bg)
+                .center(),
+        )
+        .child(
             tabs_static(&["General", "Appearance", "Advanced"], 0)
-                .dark()
+                .theme(&dark)
                 .build(),
-        ))
+        )
 }
 
 // =============================================================================

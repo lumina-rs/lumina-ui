@@ -52,8 +52,6 @@ const LIST_WIDTH: u32 = 400;
 const LIST_HEIGHT: u32 = 260;
 
 /// Test dimensions for phase 3.9 widgets.
-const TABS_WIDTH: u32 = 500;
-const TABS_HEIGHT: u32 = 150;
 const TOAST_WIDTH: u32 = 500;
 const TOAST_HEIGHT: u32 = 300;
 const TREE_WIDTH: u32 = 400;
@@ -529,67 +527,6 @@ fn list_dark() {
     assert!(
         result.matches,
         "Golden image mismatch for 'list_dark': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-// =============================================================================
-// Tabs Tests
-// =============================================================================
-
-#[test]
-fn tabs_basic() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(TABS_WIDTH, TABS_HEIGHT))
-        .expect("Failed to create test harness");
-
-    let view = scenes::tabs_basic();
-    let result = harness
-        .render_and_compare("tabs_basic", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'tabs_basic': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-#[test]
-fn tabs_active_middle() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(TABS_WIDTH, TABS_HEIGHT))
-        .expect("Failed to create test harness");
-
-    let view = scenes::tabs_active_middle();
-    let result = harness
-        .render_and_compare("tabs_active_middle", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'tabs_active_middle': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-#[test]
-fn tabs_dark() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(TABS_WIDTH, TABS_HEIGHT))
-        .expect("Failed to create test harness");
-
-    let view = scenes::tabs_dark();
-    let result = harness
-        .render_and_compare("tabs_dark", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'tabs_dark': {:.2}% different ({} pixels, max error: {})",
         result.diff_percentage(),
         result.differing_pixels,
         result.max_error
@@ -1212,25 +1149,6 @@ fn dialog_with_icons() {
     );
 }
 
-#[test]
-fn tabs_with_icons() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(500, 150))
-        .expect("Failed to create test harness");
-
-    let view = scenes::tabs_with_icons();
-    let result = harness
-        .render_and_compare("tabs_with_icons", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'tabs_with_icons': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
 // =============================================================================
 // Icon Catalog Tests
 // =============================================================================
@@ -1542,59 +1460,6 @@ fn inspector_search() {
     assert!(
         result.matches,
         "Golden image mismatch for 'inspector_search': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-// =============================================================================
-// Shortcut Label Tests
-// =============================================================================
-
-const SHORTCUT_WIDTH: u32 = 400;
-const SHORTCUT_HEIGHT: u32 = 80;
-
-#[test]
-fn shortcut_labels() {
-    // Shortcut labels render per keyboard convention (⌘S vs Ctrl+S); pin to
-    // the mac style the baselines were rendered with so the golden is
-    // deterministic on any platform. Thread-local, so no cross-test leak.
-    lumina::platform::set_mac_keyboard_conventions(Some(true));
-
-    let mut harness = pollster::block_on(WidgetTestHarness::new(SHORTCUT_WIDTH, SHORTCUT_HEIGHT))
-        .expect("Failed to create test harness");
-
-    let view = scenes::shortcut_labels();
-    let result = harness
-        .render_and_compare("shortcut_labels", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'shortcut_labels': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-#[test]
-fn shortcut_overlay_panel() {
-    // See shortcut_labels: pin the convention the baselines use.
-    lumina::platform::set_mac_keyboard_conventions(Some(true));
-
-    let mut harness = pollster::block_on(WidgetTestHarness::new(500, 400))
-        .expect("Failed to create test harness");
-
-    let view = scenes::shortcut_overlay_panel();
-    let result = harness
-        .render_and_compare("shortcut_overlay_panel", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'shortcut_overlay_panel': {:.2}% different ({} pixels, max error: {})",
         result.diff_percentage(),
         result.differing_pixels,
         result.max_error

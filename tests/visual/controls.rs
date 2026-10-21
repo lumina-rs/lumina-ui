@@ -26,6 +26,8 @@ use crate::golden::{Rendered, WidgetTestHarness, scenes};
 const WIDGET_WIDTH: u32 = 400;
 const WIDGET_HEIGHT: u32 = 200;
 const LAYOUT_WIDTH: u32 = 600;
+const TABS_WIDTH: u32 = 500;
+const TABS_HEIGHT: u32 = 150;
 const SELECT_WIDTH: u32 = 300;
 const SELECT_HEIGHT: u32 = 200;
 
@@ -612,6 +614,171 @@ fn disclosure_focused() {
     .expect("keyboard focus draws the static ring");
     let header = parent(&shown.tree, text_view(&shown.tree, "Shape Styling"));
     assert_ring_band(&shown, header, theme().focus_ring().color);
+}
+
+// =============================================================================
+// Tabs
+// =============================================================================
+
+/// The view with role `role` that holds `id`, or `id` itself.
+fn ancestor_with_role(tree: &ViewTree, id: ViewId, role: Role) -> ViewId {
+    let mut at = id;
+    while tree.get_a11y(at).map(|a| a.role) != Some(role) {
+        at = parent(tree, at);
+    }
+    at
+}
+
+/// A tab bar of `labels` with `active` selected: the active label in the
+/// active colour and the rest inactive, an indicator spanning exactly the
+/// active tab along its bottom and drawn whole, and the bar's bottom rule
+/// whole beneath every tab.
+fn assert_tabs(scene: &Rendered, labels: &[&str], active: usize) {
+    let tree = &scene.tree;
+    let theme = theme();
+    let (colors, t) = (theme.colors(), theme.tabs());
+    let indicator_color = t.indicator_color.unwrap_or(colors.primary);
+    let active_text = t.active_text.unwrap_or(colors.primary);
+    let inactive_text = t.inactive_text.unwrap_or(colors.text_secondary);
+
+    let tabs: Vec<ViewId> = labels
+        .iter()
+        .map(|label| ancestor_with_role(tree, text_view(tree, label), Role::Tab))
+        .collect();
+    for (i, label) in labels.iter().enumerate() {
+        let expected = if i == active {
+            active_text
+        } else {
+            inactive_text
+        };
+        assert_eq!(text_color(tree, label), expected, "{label}'s colour");
+        let selected = tree.get_a11y(tabs[i]).expect("accessible").selected;
+        assert_eq!(selected, Some(i == active), "{label} reports its selection");
+    }
+
+    let tab = bounds(tree, tabs[active]);
+    let indicator_id = *children(tree, tabs[active])
+        .last()
+        .expect("the active tab holds its indicator");
+    assert_eq!(style(tree, indicator_id).background, indicator_color);
+    let indicator = bounds(tree, indicator_id);
+    assert_eq!(
+        (indicator.x, indicator.width),
+        (tab.x, tab.width),
+        "the indicator spans the active tab"
+    );
+    assert_eq!(indicator.height, t.indicator_height);
+    assert_eq!(
+        indicator.y + indicator.height,
+        tab.y + tab.height,
+        "the indicator runs along the tab's bottom"
+    );
+
+    // A border takes no layout space, so the bar pads by its rule: the
+    // indicator ends inside the bar's content box, and the rule shows whole
+    // beneath every tab, the active one too.
+    let bar_id = parent(tree, tabs[active]);
+    let bar = bounds(tree, bar_id);
+    let rule = style(tree, bar_id).border_bottom;
+    assert_eq!(rule, t.border_bottom, "the bar's bottom rule");
+    let rule_width = rule.map_or(0.0, |(width, _)| width);
+    assert!(
+        indicator.y + indicator.height <= bar.y + bar.height - rule_width,
+        "the indicator {indicator:?} ends above the bar's rule ({bar:?})"
+    );
+    let x = (indicator.x + indicator.width / 2.0) as u32;
+    for y in indicator.y as u32..(indicator.y + indicator.height) as u32 {
+        assert_reads(
+            scene.pixel(x, y),
+            srgb(indicator_color),
+            0.5,
+            "the indicator",
+        );
+    }
+    if let Some((width, color)) = rule {
+        let y = (bar.y + bar.height - width) as u32;
+        for &tab in &tabs {
+            let b = bounds(tree, tab);
+            let x = (b.x + b.width / 2.0) as u32;
+            assert_reads(
+                scene.pixel(x, y),
+                over(color, page()),
+                1.0,
+                "the bar's rule",
+            );
+        }
+    }
+}
+
+#[test]
+fn tabs_basic() {
+    let mut harness = harness(TABS_WIDTH, TABS_HEIGHT);
+    let scene = harness
+        .render("tabs_basic", scenes::tabs_basic())
+        .expect("render");
+    assert_tabs(&scene, &["General", "Appearance", "Advanced"], 0);
+}
+
+#[test]
+fn tabs_active_middle() {
+    let mut harness = harness(TABS_WIDTH, TABS_HEIGHT);
+    let scene = harness
+        .render("tabs_active_middle", scenes::tabs_active_middle())
+        .expect("render");
+    assert_tabs(&scene, &["General", "Appearance", "Advanced"], 1);
+}
+
+/// Obsidian's tab bar on Obsidian's page, which fills the frame.
+#[test]
+fn tabs_dark() {
+    let mut harness = harness(TABS_WIDTH, TABS_HEIGHT);
+    let scene = harness
+        .render("tabs_dark", scenes::tabs_dark())
+        .expect("render");
+    assert_tabs(&scene, &["General", "Appearance", "Advanced"], 0);
+    for (x, y) in [(0, 0), (TABS_WIDTH - 1, TABS_HEIGHT - 1)] {
+        assert_reads(scene.pixel(x, y), srgb(page()), 0.5, "the page's corner");
+    }
+}
+
+/// Each tab leads with its icon, the label's size and colour, and the
+/// label follows it; the indicator spans the widened active tab.
+#[test]
+fn tabs_with_icons() {
+    let mut harness = harness(TABS_WIDTH, TABS_HEIGHT);
+    let scene = harness
+        .render("tabs_with_icons", scenes::tabs_with_icons())
+        .expect("render");
+    let labels = ["Home", "Settings", "User"];
+    assert_tabs(&scene, &labels, 0);
+    let tree = &scene.tree;
+    let theme = theme();
+    let icons = theme
+        .widget_icons()
+        .expect("the harness loads widget icons");
+    let size = theme.text_style(theme.tabs().text).size;
+    let gap = 6.0 * theme.density().scale;
+    for (label, source) in labels.iter().zip([icons.home, icons.settings, icons.user]) {
+        let text = text_view(tree, label);
+        let icon_id = children(tree, parent(tree, text))[0];
+        assert!(svg_of(tree, icon_id) == icon_svg(source), "{label}'s icon");
+        let (glyph, words) = (bounds(tree, icon_id), bounds(tree, text));
+        assert_eq!(
+            (glyph.width, glyph.height),
+            (size, size),
+            "{label}'s icon size"
+        );
+        assert_eq!(
+            words.x,
+            glyph.x + glyph.width + gap,
+            "{label} follows its icon"
+        );
+        assert_eq!(
+            style(tree, icon_id).background,
+            text_color(tree, label),
+            "{label}'s icon takes its colour"
+        );
+    }
 }
 
 // =============================================================================
@@ -1706,4 +1873,130 @@ fn breadcrumb_truncated() {
         Some("4 more levels"),
         "the ellipsis says what it stands for"
     );
+}
+
+// =============================================================================
+// Shortcuts
+// =============================================================================
+
+/// The texts `tree` draws, left to right.
+fn texts_left_to_right(tree: &ViewTree) -> Vec<String> {
+    let mut runs = tree.generate_positioned_text(None);
+    runs.sort_by(|a, b| a.x.total_cmp(&b.x));
+    runs.into_iter().map(|run| run.text).collect()
+}
+
+/// Shortcut labels read as the platform writes them, the modifiers in its
+/// order (⇧⌘Z on macOS, Ctrl+Shift+Z elsewhere), in a row a large gap
+/// apart. The render pins macOS conventions; the thread-local override is
+/// cleared before the test ends.
+#[test]
+fn shortcut_labels() {
+    let mut harness = harness(400, 80);
+    lumina::platform::set_mac_keyboard_conventions(Some(true));
+    let scene = harness
+        .render("shortcut_labels", scenes::shortcut_labels())
+        .expect("render");
+    lumina::platform::set_mac_keyboard_conventions(Some(false));
+    let elsewhere = harness
+        .view_to_tree(scenes::shortcut_labels())
+        .expect("layout");
+    lumina::platform::set_mac_keyboard_conventions(None);
+
+    let tree = &scene.tree;
+    assert_eq!(texts_left_to_right(tree), ["⌘S", "⇧⌘Z", "⌥⌘T", "F5"]);
+    assert_eq!(
+        texts_left_to_right(&elsewhere),
+        ["Ctrl+S", "Ctrl+Shift+Z", "Ctrl+Alt+T", "F5"]
+    );
+    let gap = tree.design_tokens().space(Space::Lg);
+    let labels = ["⌘S", "⇧⌘Z", "⌥⌘T", "F5"].map(|text| bounds(tree, text_view(tree, text)));
+    for pair in labels.windows(2) {
+        // Labels are as wide as their text, and layout rounds each edge.
+        let between: f32 = pair[1].x - (pair[0].x + pair[0].width);
+        assert!((between - gap).abs() <= 1.0, "labels sit a large gap apart");
+        assert_eq!(pair[1].y, pair[0].y, "on one line");
+    }
+}
+
+/// The overlay lists every registered shortcut in registration order,
+/// action left and keys against the panel's right padding, under its title,
+/// on the theme's elevated surface.
+#[test]
+fn shortcut_overlay_panel() {
+    use lumina::Shortcut;
+
+    let mut harness = harness(500, 400);
+    lumina::platform::set_mac_keyboard_conventions(Some(true));
+    let scene = harness
+        .render("shortcut_overlay_panel", scenes::shortcut_overlay_panel())
+        .expect("render");
+    let expected: Vec<(&str, String)> = [
+        ("Save", Shortcut::save()),
+        ("Open", Shortcut::open()),
+        ("Copy", Shortcut::copy()),
+        ("Paste", Shortcut::paste()),
+        ("Undo", Shortcut::undo()),
+        ("Redo", Shortcut::redo()),
+        ("Find", Shortcut::find()),
+    ]
+    .into_iter()
+    .map(|(action, shortcut)| (action, shortcut.display()))
+    .collect();
+    lumina::platform::set_mac_keyboard_conventions(None);
+
+    let tree = &scene.tree;
+    let theme = theme();
+    let (colors, shortcut) = (theme.colors(), theme.shortcut());
+    let panel = labelled(tree, Role::Dialog, "Keyboard Shortcuts");
+    assert_eq!(
+        style(tree, panel).background,
+        colors.surface_elevated,
+        "the panel's fill"
+    );
+    assert_border(tree, panel, 1.0, colors.border, "the panel");
+    let parts = children(tree, panel);
+    assert_eq!(
+        text_color(tree, "Keyboard Shortcuts"),
+        colors.text,
+        "the title"
+    );
+    assert_eq!(
+        parts.len(),
+        1 + expected.len(),
+        "a title and a row per shortcut"
+    );
+
+    let p = bounds(tree, panel);
+    let inner_right = p.x + p.width - shortcut.overlay_padding;
+    let keys_color = shortcut.text_color.unwrap_or(colors.text_secondary);
+    let runs = tree.generate_positioned_text(None);
+    let mut previous_y = bounds(tree, parts[0]).y;
+    for (row, (action, keys)) in parts[1..].iter().zip(&expected) {
+        let [label, combo] = children(tree, *row)[..] else {
+            panic!("{action}'s row holds an action and its keys");
+        };
+        let text_of = |id| {
+            runs.iter()
+                .find(|run| run.view_id == id)
+                .map(|run| run.text.clone())
+                .expect("it draws")
+        };
+        assert_eq!(text_of(label), *action, "rows keep registration order");
+        assert_eq!(text_of(combo), *keys, "{action}'s keys");
+        let c = bounds(tree, combo);
+        assert!(
+            (c.x + c.width - inner_right).abs() <= 0.5,
+            "{action}'s keys meet the right padding"
+        );
+        let run = runs.iter().find(|run| run.view_id == combo).expect("drawn");
+        assert_eq!(
+            Color::from_linear_array(run.color),
+            keys_color,
+            "{action}'s keys colour"
+        );
+        let y = bounds(tree, *row).y;
+        assert!(y > previous_y, "{action}'s row sits below the one before");
+        previous_y = y;
+    }
 }

@@ -453,22 +453,24 @@ impl Tabs {
 
         // Tab bar container — per-edge borders let themes choose between a
         // bottom rule (the common case), a full enclosing box, or no border
-        // at all.
+        // at all. A border takes no layout space, so the bar pads each edge
+        // by its rule: the tabs, their hover fills and the indicator end
+        // where a rule begins instead of sharing its row.
         let mut bar_style = Style::new()
             .row()
             .align(AlignItems::Stretch)
             .gap(Space::Px(tc.gap * density));
         if let Some((w, c)) = tc.border_top {
-            bar_style = bar_style.border_top(w, c);
+            bar_style = bar_style.border_top(w, c).padding_top(Space::Px(w));
         }
         if let Some((w, c)) = tc.border_right {
-            bar_style = bar_style.border_right(w, c);
+            bar_style = bar_style.border_right(w, c).padding_right(Space::Px(w));
         }
         if let Some((w, c)) = tc.border_bottom {
-            bar_style = bar_style.border_bottom(w, c);
+            bar_style = bar_style.border_bottom(w, c).padding_bottom(Space::Px(w));
         }
         if let Some((w, c)) = tc.border_left {
-            bar_style = bar_style.border_left(w, c);
+            bar_style = bar_style.border_left(w, c).padding_left(Space::Px(w));
         }
 
         View::new()
