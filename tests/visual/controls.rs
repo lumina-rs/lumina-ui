@@ -987,7 +987,7 @@ fn holds(tree: &ViewTree, ancestor: ViewId, id: ViewId) -> bool {
 /// and the value follows it after the field's gap.
 #[test]
 fn select_with_icon() {
-    let mut harness = harness(SELECT_WIDTH, SELECT_HEIGHT);
+    let mut harness = harness(400, 200);
     let scene = harness
         .render("select_with_icon", scenes::select_with_icon())
         .expect("render");

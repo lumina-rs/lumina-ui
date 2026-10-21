@@ -871,20 +871,13 @@ pub fn tree_with_actions() -> View {
 const PICKER_ORANGE: Color = Color::rgb(0xCC, 0x7A, 0x52);
 const PICKER_BLUE: Color = Color::rgb(0x38, 0x84, 0xC7);
 
-/// A picker on Obsidian's page.
+/// A picker on Obsidian's page, laid out as the light pickers are.
 fn on_obsidian(picker: impl FnOnce(&dyn Theme) -> View) -> View {
     use lumina_ui::theme::{FrostedTheme, ObsidianTheme};
     let dark = ObsidianTheme::new();
     ThemeContext::set_current(ThemeContext::new(dark.clone(), FrostedTheme::new()));
     let bg = dark.colors().background;
-    View::new()
-        .style(
-            Style::new()
-                .width_percent(100.0)
-                .height_percent(100.0)
-                .background(bg),
-        )
-        .child(center_in_frame(picker(&dark)))
+    center_in_frame(picker(&dark)).with_style(|s| s.background(bg))
 }
 
 /// Color picker with an orange color.

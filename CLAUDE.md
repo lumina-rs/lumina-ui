@@ -206,7 +206,8 @@ A widget is **not complete** until:
 
 ```bash
 cargo test                              # Unit tests
-cargo test --features testing      # Golden image tests
+cargo test --features testing      # Golden image and visual tests
+cargo test --features testing --test visual  # Visual tests: assertions and reftests, any GPU
 UPDATE_GOLDEN=1 cargo test --features testing  # Update baselines
 cargo test --features testing --test example_smoke_tests  # Example smoke tests
 scripts/review_renders.sh               # Every golden scene the branch moved, side by side
@@ -223,6 +224,15 @@ on the working tree, on this machine, and writes `target/review/index.html`
 with each scene that moved. Both runs render on this machine, so it works on
 any GPU, whatever GPU the stored baselines came from. Run it before calling
 visual work done and look at what moved.
+
+Stored images are being retired, a family at a time, for tests in
+`tests/visual/<family>.rs` that store none. `WidgetTestHarness::render` lays a
+scene out as the runner does, draws it, collects it for review and returns
+the tree with its pixels; `tests/golden/inspect.rs` asks the tree where a view
+is, what it paints and what colour its text resolves to. A test asserts the
+theme's tokens on the tree, reads pixels only where the frame alone can tell,
+and compares a static state against the live one (`press_tab`, keyboard focus)
+with `lumina::testing::compare_renders`.
 
 ### Running an example
 
