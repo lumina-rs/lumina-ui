@@ -693,11 +693,28 @@ pub fn select_basic() -> View {
     center_in_frame(select_static(&["Small", "Medium", "Large"], Some(1)).build())
 }
 
-/// Select with no selection (placeholder).
+/// Selects with no selection and with one past the options: both show
+/// their placeholder.
 pub fn select_placeholder() -> View {
     center_in_frame(
-        select_static(&["Red", "Green", "Blue"], None)
-            .placeholder("Pick a color")
+        vstack([
+            select_static(&["Red", "Green", "Blue"], None)
+                .placeholder("Pick a color")
+                .build(),
+            select_static(&["Small", "Large"], Some(7))
+                .placeholder("Pick a size")
+                .build(),
+        ])
+        .gap(Space::Md)
+        .build(),
+    )
+}
+
+/// A select drawn focused.
+pub fn select_focused() -> View {
+    center_in_frame(
+        select_static(&["Small", "Medium", "Large"], Some(1))
+            .focused(true)
             .build(),
     )
 }
@@ -839,31 +856,41 @@ pub fn tree_with_actions() -> View {
 // Color Picker Scenes
 // =============================================================================
 
-/// Color picker with an orange color.
-pub fn color_picker_basic() -> View {
-    center_in_frame(color_picker_static(Color::srgb(1.0, 0.4, 0.0)).build())
-}
+/// Each picker's colour sits inside its square, away from the corners, and
+/// is given in sRGB bytes so its hex reads exactly.
+const PICKER_ORANGE: Color = Color::rgb(0xCC, 0x7A, 0x52);
+const PICKER_BLUE: Color = Color::rgb(0x38, 0x84, 0xC7);
 
-/// Color picker in dark mode.
-pub fn color_picker_dark() -> View {
+/// A picker on Obsidian's page.
+fn on_obsidian(picker: impl FnOnce(&dyn Theme) -> View) -> View {
+    use lumina_ui::theme::{FrostedTheme, ObsidianTheme};
+    let dark = ObsidianTheme::new();
+    ThemeContext::set_current(ThemeContext::new(dark.clone(), FrostedTheme::new()));
+    let bg = dark.colors().background;
     View::new()
         .style(
             Style::new()
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .background(Color::srgba(0.1, 0.1, 0.12, 1.0)),
+                .background(bg),
         )
-        .child(center_in_frame(
-            color_picker_static(Color::srgb(0.0, 0.5, 1.0))
-                .dark()
-                .build(),
-        ))
+        .child(center_in_frame(picker(&dark)))
 }
 
-/// Color picker with alpha channel enabled and a semi-transparent color.
+/// Color picker with an orange color.
+pub fn color_picker_basic() -> View {
+    center_in_frame(color_picker_static(PICKER_ORANGE).build())
+}
+
+/// Color picker in dark mode.
+pub fn color_picker_dark() -> View {
+    on_obsidian(|dark| color_picker_static(PICKER_BLUE).theme(dark).build())
+}
+
+/// Color picker with alpha channel enabled and a half-transparent color.
 pub fn color_picker_alpha() -> View {
     center_in_frame(
-        color_picker_static(Color::srgba(1.0, 0.4, 0.0, 0.5))
+        color_picker_static(PICKER_ORANGE.with_alpha(128.0 / 255.0))
             .show_alpha(true)
             .build(),
     )
@@ -871,19 +898,12 @@ pub fn color_picker_alpha() -> View {
 
 /// Color picker with alpha channel in dark mode.
 pub fn color_picker_alpha_dark() -> View {
-    View::new()
-        .style(
-            Style::new()
-                .width_percent(100.0)
-                .height_percent(100.0)
-                .background(Color::srgba(0.1, 0.1, 0.12, 1.0)),
-        )
-        .child(center_in_frame(
-            color_picker_static(Color::srgba(0.0, 0.5, 1.0, 0.75))
-                .show_alpha(true)
-                .dark()
-                .build(),
-        ))
+    on_obsidian(|dark| {
+        color_picker_static(PICKER_BLUE.with_alpha(191.0 / 255.0))
+            .show_alpha(true)
+            .theme(dark)
+            .build()
+    })
 }
 
 // =============================================================================
@@ -2599,14 +2619,18 @@ pub fn popover_panel_themed() -> View {
     tooltip_on_gray(lumina_ui::popover_panel(content))
 }
 
-/// Closed color swatches: opaque, translucent (checkerboard shows through),
-/// and disabled. Locks the color well's resting look.
+/// The swatch colours, in sRGB bytes so a well reads exactly.
+const SWATCH_RED: Color = Color::rgb(0xDB, 0x47, 0x38);
+const SWATCH_BLUE: Color = Color::rgba(0x33, 0x73, 0xE6, 0x73);
+const SWATCH_GREEN: Color = Color::rgb(0x4D, 0xB3, 0x66);
+
+/// Closed swatches: opaque, translucent over a checkerboard, and disabled.
 pub fn color_swatch_row() -> View {
     use lumina_ui::widgets::{ColorSwatchState, color_swatch};
 
-    let opaque = ColorSwatchState::new(Color::srgba(0.86, 0.28, 0.22, 1.0));
-    let translucent = ColorSwatchState::new(Color::srgba(0.20, 0.45, 0.90, 0.45));
-    let disabled = ColorSwatchState::new(Color::srgba(0.30, 0.70, 0.40, 1.0));
+    let opaque = ColorSwatchState::new(SWATCH_RED);
+    let translucent = ColorSwatchState::new(SWATCH_BLUE);
+    let disabled = ColorSwatchState::new(SWATCH_GREEN);
 
     tooltip_on_gray(
         hstack([
@@ -2622,15 +2646,23 @@ pub fn color_swatch_row() -> View {
     )
 }
 
-/// The swatch's open state: a full color picker inside the themed popover
-/// panel — the exact composition `color_swatch` shows when activated
-/// (rendered directly since the golden harness has no live overlay
-/// resolver).
+/// The translucent swatch open: its picker in the popover the overlay host
+/// opens from it, with room below the swatch for it. Render with the
+/// harness's overlays on.
 pub fn color_swatch_open() -> View {
-    let picker = color_picker_static(Color::srgba(0.20, 0.45, 0.90, 0.45))
-        .show_alpha(true)
-        .build();
-    tooltip_on_gray(lumina_ui::popover_panel(picker))
+    use lumina_ui::widgets::{ColorSwatchState, color_swatch};
+
+    let state = ColorSwatchState::new(SWATCH_BLUE);
+    state.open.set(true);
+    View::new()
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::hex(0xD0D0D4))
+                .padding(Space::Px(24.0)),
+        )
+        .child(color_swatch(&state).label("Translucent").build())
 }
 
 /// Three xy pads with the dot at min, center, and max — locks the pad

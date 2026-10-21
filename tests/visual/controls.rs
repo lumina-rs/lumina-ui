@@ -12,16 +12,21 @@ use lumina::layout::ViewTree;
 use lumina::testing::{Fuzz, compare_renders};
 use lumina::{Color, View, ViewId};
 use lumina_ui::theme::{Space, TextTier, Theme, ThemeContext};
-use lumina_ui::widgets::{ButtonVariant, IconSource, button, icon};
+use lumina_ui::widgets::{
+    ButtonVariant, ColorSwatchState, Hsv, IconSource, button, color_swatch, icon,
+};
 
 use crate::golden::inspect::{
-    assert_reads, bounds, children, over, parent, srgb, style, svg_of, text_color, text_view,
+    assert_reads, assert_same_color, bounds, children, over, parent, srgb, style, svg_of,
+    text_color, text_view,
 };
 use crate::golden::{Rendered, WidgetTestHarness, scenes};
 
 const WIDGET_WIDTH: u32 = 400;
 const WIDGET_HEIGHT: u32 = 200;
 const LAYOUT_WIDTH: u32 = 600;
+const SELECT_WIDTH: u32 = 300;
+const SELECT_HEIGHT: u32 = 200;
 
 fn harness(width: u32, height: u32) -> WidgetTestHarness {
     pollster::block_on(WidgetTestHarness::new(width, height)).expect("test harness")
@@ -606,4 +611,575 @@ fn disclosure_focused() {
     .expect("keyboard focus draws the static ring");
     let header = parent(&shown.tree, text_view(&shown.tree, "Shape Styling"));
     assert_ring_band(&shown, header, theme().focus_ring().color);
+}
+
+// =============================================================================
+// Selects
+// =============================================================================
+
+/// The views that draw `text`, wherever it appears.
+fn text_views(tree: &ViewTree, text: &str) -> Vec<ViewId> {
+    tree.generate_positioned_text(None)
+        .into_iter()
+        .filter(|run| run.text == text)
+        .map(|run| run.view_id)
+        .collect()
+}
+
+/// The view with role `role` that holds the text `text`.
+fn holding(tree: &ViewTree, text: &str, role: Role) -> ViewId {
+    let found: Vec<ViewId> = text_views(tree, text)
+        .into_iter()
+        .filter_map(|id| {
+            let mut at = id;
+            loop {
+                if tree.get_a11y(at).map(|a| a.role) == Some(role) {
+                    return Some(at);
+                }
+                at = tree.find_parent(at)?;
+            }
+        })
+        .collect();
+    assert_eq!(found.len(), 1, "one {role:?} holds {text:?}");
+    found[0]
+}
+
+/// The field-form trigger showing `value`: the text field's height, fill and
+/// border, the select's minimum width, the value in `color`, and the theme's
+/// down chevron in the same colour against the right padding.
+fn assert_trigger(tree: &ViewTree, value: &str, color: Color) -> ViewId {
+    let theme = theme();
+    let (colors, field) = (theme.colors(), theme.text_input());
+    let trigger = holding(tree, value, Role::ComboBox);
+    let b = bounds(tree, trigger);
+    assert_eq!(b.height, field.height, "{value}'s trigger height");
+    assert!(
+        b.width >= theme.select().trigger_min_width,
+        "{value}'s trigger meets the minimum width: {b:?}"
+    );
+    assert_eq!(
+        style(tree, trigger).background,
+        field.background.unwrap_or(colors.background),
+        "{value}'s trigger fill"
+    );
+    let border = field.border_color.unwrap_or(colors.border);
+    assert_border(tree, trigger, field.border_width, border, value);
+    let value_id = children(tree, trigger)
+        .into_iter()
+        .find(|&id| text_views(tree, value).contains(&id))
+        .expect("the trigger shows the value");
+    let run = tree
+        .generate_positioned_text(None)
+        .into_iter()
+        .find(|run| run.view_id == value_id)
+        .expect("the value draws");
+    assert_eq!(
+        Color::from_linear_array(run.color),
+        color,
+        "{value}'s colour"
+    );
+
+    let chevron = *children(tree, trigger).last().expect("a chevron");
+    let icons = theme
+        .widget_icons()
+        .expect("the harness loads widget icons");
+    assert!(
+        svg_of(tree, chevron) == icon_svg(icons.chevron_down),
+        "{value}'s chevron"
+    );
+    assert_eq!(
+        style(tree, chevron).background,
+        color,
+        "{value}'s chevron colour"
+    );
+    let c = bounds(tree, chevron);
+    assert_eq!(
+        c.x + c.width,
+        b.x + b.width - field.padding_horizontal,
+        "{value}'s chevron sits against the right padding"
+    );
+    trigger
+}
+
+fn value_color() -> Color {
+    let theme = theme();
+    theme.text_input().text_color.unwrap_or(theme.colors().text)
+}
+
+fn placeholder_color() -> Color {
+    let theme = theme();
+    theme
+        .text_input()
+        .placeholder_color
+        .unwrap_or(theme.colors().text_tertiary)
+}
+
+#[test]
+fn select_basic() {
+    let mut harness = harness(SELECT_WIDTH, SELECT_HEIGHT);
+    let scene = harness
+        .render("select_basic", scenes::select_basic())
+        .expect("render");
+    assert_trigger(&scene.tree, "Medium", value_color());
+}
+
+/// No selection and a selection past the options both show the
+/// placeholder, chevron included, in the placeholder colour.
+#[test]
+fn select_placeholder() {
+    let mut harness = harness(SELECT_WIDTH, SELECT_HEIGHT);
+    let scene = harness
+        .render("select_placeholder", scenes::select_placeholder())
+        .expect("render");
+    assert_trigger(&scene.tree, "Pick a color", placeholder_color());
+    assert_trigger(&scene.tree, "Pick a size", placeholder_color());
+}
+
+/// Open in place, the options list straight below the trigger, as wide as
+/// it, one row per option in order with the selected one highlighted.
+#[test]
+fn select_open() {
+    let mut harness = harness(SELECT_WIDTH, SELECT_HEIGHT);
+    let scene = harness
+        .render("select_open", scenes::select_open())
+        .expect("render");
+    let tree = &scene.tree;
+    let trigger = bounds(tree, assert_trigger(tree, "Medium", value_color()));
+    let theme = theme();
+    let (colors, menu) = (theme.colors(), theme.menu());
+    let selected_fill = menu.selected_background.unwrap_or(colors.primary);
+    let selected_text = menu.selected_text.unwrap_or(Color::WHITE);
+
+    let rows: Vec<ViewId> = ["Small", "Medium", "Large"]
+        .iter()
+        .map(|option| holding(tree, option, Role::MenuItem))
+        .collect();
+    let list = bounds(tree, holding(tree, "Small", Role::Menu));
+    assert_eq!(
+        list.y,
+        trigger.y + trigger.height,
+        "the list opens under the trigger"
+    );
+    assert_eq!(
+        list.width, trigger.width,
+        "the list is as wide as the trigger"
+    );
+    let first = bounds(tree, rows[0]);
+    for (i, &row) in rows.iter().enumerate() {
+        let b = bounds(tree, row);
+        assert_eq!(b.height, first.height, "rows share a height");
+        assert_eq!(
+            b.y,
+            first.y + i as f32 * first.height,
+            "rows keep option order"
+        );
+    }
+    let options = [("Small", false), ("Medium", true), ("Large", false)];
+    for ((option, selected), &row) in options.into_iter().zip(&rows) {
+        let mut fills = 0;
+        let mut pending = vec![row];
+        while let Some(id) = pending.pop() {
+            if style(tree, id).background == selected_fill {
+                fills += 1;
+            }
+            pending.extend(children(tree, id));
+        }
+        assert_eq!(
+            fills,
+            usize::from(selected),
+            "{option} is highlighted only if selected"
+        );
+        let run = tree
+            .generate_positioned_text(None)
+            .into_iter()
+            .find(|run| run.text == option && holds(tree, row, run.view_id))
+            .expect("the option draws");
+        let expected = if selected { selected_text } else { colors.text };
+        assert_eq!(
+            Color::from_linear_array(run.color),
+            expected,
+            "{option}'s colour"
+        );
+    }
+}
+
+/// Whether `ancestor` holds `id`, or is it.
+fn holds(tree: &ViewTree, ancestor: ViewId, id: ViewId) -> bool {
+    let mut at = Some(id);
+    while let Some(view) = at {
+        if view == ancestor {
+            return true;
+        }
+        at = tree.find_parent(view);
+    }
+    false
+}
+
+/// A leading icon sits first in the trigger, the value's size and colour,
+/// and the value follows it after the field's gap.
+#[test]
+fn select_with_icon() {
+    let mut harness = harness(SELECT_WIDTH, SELECT_HEIGHT);
+    let scene = harness
+        .render("select_with_icon", scenes::select_with_icon())
+        .expect("render");
+    let tree = &scene.tree;
+    let theme = theme();
+    let icons = theme
+        .widget_icons()
+        .expect("the harness loads widget icons");
+    let size = theme.text_style(theme.text_input().text).size;
+    for (value, color, source) in [
+        ("Last 7 days", value_color(), icons.calendar),
+        ("Filter by type", placeholder_color(), icons.filter),
+    ] {
+        let trigger = assert_trigger(tree, value, color);
+        let parts = children(tree, trigger);
+        let glyph = parts[0];
+        assert!(svg_of(tree, glyph) == icon_svg(source), "{value}'s icon");
+        assert_eq!(
+            style(tree, glyph).background,
+            color,
+            "{value}'s icon colour"
+        );
+        let (g, words) = (bounds(tree, glyph), bounds(tree, parts[1]));
+        assert_eq!((g.width, g.height), (size, size), "{value}'s icon size");
+        // The field trigger's gap between its parts.
+        assert_eq!(words.x, g.x + g.width + 6.0, "{value} follows its icon");
+    }
+}
+
+/// Keyboard focus draws what a static `.focused(true)` draws: the focus
+/// border and the ring.
+#[test]
+fn select_focused() {
+    let mut harness = harness(SELECT_WIDTH, SELECT_HEIGHT);
+    let shown = harness
+        .render("select_focused", scenes::select_focused())
+        .expect("render");
+    let mut live = harness
+        .view_to_tree(scenes::select_basic())
+        .expect("layout");
+    harness.press_tab(&mut live);
+    let keyboard = harness.draw(&live).expect("render");
+    compare_renders(
+        "select_focused",
+        &keyboard,
+        &shown.pixels,
+        SELECT_WIDTH,
+        SELECT_HEIGHT,
+        Fuzz::EXACT,
+    )
+    .expect("keyboard focus draws the static ring");
+    let trigger = holding(&shown.tree, "Medium", Role::ComboBox);
+    assert_ring_band(&shown, trigger, theme().focus_ring().color);
+}
+
+// =============================================================================
+// Colour pickers
+// =============================================================================
+
+const PICKER_WIDTH: u32 = 250;
+const PICKER_HEIGHT: u32 = 330;
+const PICKER_ALPHA_HEIGHT: u32 = 355;
+
+/// Asserts `actual` lies within `slack` of `expected` on each axis.
+#[track_caller]
+fn assert_at(actual: (f32, f32), expected: (f32, f32), slack: f32, what: &str) {
+    assert!(
+        (actual.0 - expected.0).abs() <= slack && (actual.1 - expected.1).abs() <= slack,
+        "{what} sits at {actual:?}, expected {expected:?} to within {slack}"
+    );
+}
+
+/// A picker in `tree`, drawn in `scene`, showing `color`, written `hex`,
+/// with its opacity written
+/// `opacity` when it shows the alpha bar: each indicator anchored where the
+/// colour's HSV puts it on its control, the square drawing the colour at its
+/// indicator, the hex and opacity under the square, and the swatch filled
+/// with the colour, over a checkerboard when translucent.
+fn assert_picker(
+    scene: &Rendered,
+    tree: &ViewTree,
+    color: Color,
+    hex: &str,
+    opacity: Option<&str>,
+) {
+    let theme = theme();
+    let colors = theme.colors();
+    let hsv = Hsv::from_color(color);
+    let row = parent(tree, text_view(tree, hex));
+    let parts = children(tree, parent(tree, row));
+    assert_eq!(
+        parts.len(),
+        if opacity.is_some() { 4 } else { 3 },
+        "the alpha bar shows only when asked"
+    );
+
+    // Layout rounds each anchor to a whole pixel.
+    let anchor = |control: ViewId, index: usize| {
+        let b = bounds(tree, children(tree, control)[index]);
+        (b.x, b.y)
+    };
+    let square = bounds(tree, parts[0]);
+    let point = anchor(parts[0], 3);
+    assert_at(
+        point,
+        (
+            square.x + hsv.s * square.width,
+            square.y + (1.0 - hsv.v) * square.height,
+        ),
+        0.5,
+        "the square's indicator",
+    );
+    let hue = bounds(tree, parts[1]);
+    assert_at(
+        anchor(parts[1], 2),
+        (hue.x + hsv.h / 360.0 * hue.width, hue.y + hue.height / 2.0),
+        0.5,
+        "the hue thumb",
+    );
+    if opacity.is_some() {
+        let alpha = bounds(tree, parts[2]);
+        assert_at(
+            anchor(parts[2], 2),
+            (alpha.x + hsv.a * alpha.width, alpha.y + alpha.height / 2.0),
+            0.5,
+            "the opacity thumb",
+        );
+    }
+
+    // The indicator is a hollow ring: through its middle the square shows
+    // the colour of the point it marks. The pixel there is read at its
+    // centre, half a pixel along each axis, and its 8-bit gradients and
+    // their composite each round, so it is within a level and a half.
+    // An overlay's tree is laid out at its own origin and placed by its
+    // transform.
+    let origin = tree.transform().map_or((0.0, 0.0), |t| t.offset);
+    let (px, py) = ((origin.0 + point.0) as u32, (origin.1 + point.1) as u32);
+    let at_centre = Hsv::new(
+        hsv.h,
+        (px as f32 + 0.5 - origin.0 - square.x) / square.width,
+        1.0 - (py as f32 + 0.5 - origin.1 - square.y) / square.height,
+    );
+    assert_reads(
+        scene.pixel(px, py),
+        srgb(at_centre.to_color()),
+        1.5,
+        "the square at its indicator",
+    );
+
+    assert_eq!(text_color(tree, hex), colors.text, "the hex's colour");
+    if let Some(opacity) = opacity {
+        assert_eq!(
+            text_color(tree, opacity),
+            colors.text_secondary,
+            "the opacity's colour"
+        );
+    }
+    let swatch = children(tree, row)[0];
+    let translucent = children(tree, swatch);
+    let fill = if color.a < 1.0 {
+        assert_eq!(
+            translucent.len(),
+            2,
+            "a translucent swatch lies over a checkerboard"
+        );
+        style(tree, translucent[1]).background
+    } else {
+        assert!(translucent.is_empty(), "an opaque swatch is plain");
+        style(tree, swatch).background
+    };
+    // The fill comes back through HSV: the same colour, not the same bits.
+    assert_same_color(fill, color, "the swatch's fill");
+}
+
+#[test]
+fn color_picker_basic() {
+    let mut harness = harness(PICKER_WIDTH, PICKER_HEIGHT);
+    let scene = harness
+        .render("color_picker_basic", scenes::color_picker_basic())
+        .expect("render");
+    assert_picker(
+        &scene,
+        &scene.tree,
+        Color::rgb(0xCC, 0x7A, 0x52),
+        "#CC7A52",
+        None,
+    );
+}
+
+#[test]
+fn color_picker_dark() {
+    let mut harness = harness(PICKER_WIDTH, PICKER_HEIGHT);
+    let scene = harness
+        .render("color_picker_dark", scenes::color_picker_dark())
+        .expect("render");
+    assert_picker(
+        &scene,
+        &scene.tree,
+        Color::rgb(0x38, 0x84, 0xC7),
+        "#3884C7",
+        None,
+    );
+    assert_reads(scene.pixel(0, 0), srgb(page()), 0.5, "the page's corner");
+}
+
+#[test]
+fn color_picker_alpha() {
+    let mut harness = harness(PICKER_WIDTH, PICKER_ALPHA_HEIGHT);
+    let scene = harness
+        .render("color_picker_alpha", scenes::color_picker_alpha())
+        .expect("render");
+    let color = Color::rgb(0xCC, 0x7A, 0x52).with_alpha(128.0 / 255.0);
+    assert_picker(&scene, &scene.tree, color, "#CC7A5280", Some("50%"));
+}
+
+#[test]
+fn color_picker_alpha_dark() {
+    let mut harness = harness(PICKER_WIDTH, PICKER_ALPHA_HEIGHT);
+    let scene = harness
+        .render("color_picker_alpha_dark", scenes::color_picker_alpha_dark())
+        .expect("render");
+    let color = Color::rgb(0x38, 0x84, 0xC7).with_alpha(191.0 / 255.0);
+    assert_picker(&scene, &scene.tree, color, "#3884C7BF", Some("75%"));
+    assert_reads(scene.pixel(0, 0), srgb(page()), 0.5, "the page's corner");
+}
+
+// =============================================================================
+// Colour swatches
+// =============================================================================
+
+/// The view with role `role` that reads `label` to assistive technology.
+fn labelled(tree: &ViewTree, role: Role, label: &str) -> ViewId {
+    let found: Vec<ViewId> = tree
+        .view_node_pairs()
+        .map(|(id, _)| *id)
+        .filter(|&id| {
+            tree.get_a11y(id)
+                .is_some_and(|a| a.role == role && a.label.as_deref() == Some(label))
+        })
+        .collect();
+    assert_eq!(found.len(), 1, "one {role:?} reads {label:?}");
+    found[0]
+}
+
+/// The colour wells are equal circles with the theme's hairline border: an
+/// opaque well is filled with its colour, a translucent one lies over a
+/// checkerboard, and a disabled one is half faded and takes no focus.
+#[test]
+fn color_swatch_row() {
+    let mut harness = harness(220, 80);
+    let scene = harness
+        .render("color_swatch_row", scenes::color_swatch_row())
+        .expect("render");
+    let tree = &scene.tree;
+    let border = theme().colors().border;
+    let wells =
+        ["Opaque", "Translucent", "Disabled"].map(|label| labelled(tree, Role::ColorWell, label));
+    let size = bounds(tree, wells[0]);
+    for (label, &well) in ["Opaque", "Translucent", "Disabled"].iter().zip(&wells) {
+        let b = bounds(tree, well);
+        assert_eq!(
+            (b.width, b.height),
+            (size.width, size.width),
+            "{label} is an equal circle's box"
+        );
+        assert_border(tree, well, 1.0, border, label);
+    }
+
+    let red = Color::rgb(0xDB, 0x47, 0x38);
+    assert_same_color(style(tree, wells[0]).background, red, "the opaque well");
+    assert!(
+        children(tree, wells[0]).is_empty(),
+        "an opaque well is plain"
+    );
+    let o = bounds(tree, wells[0]);
+    let centre = ((o.x + o.width / 2.0) as u32, (o.y + o.height / 2.0) as u32);
+    assert_reads(
+        scene.pixel(centre.0, centre.1),
+        srgb(red),
+        0.5,
+        "the opaque well's middle",
+    );
+
+    let layers = children(tree, wells[1]);
+    assert_eq!(
+        layers.len(),
+        2,
+        "a translucent well lies over a checkerboard"
+    );
+    let blue = Color::rgba(0x33, 0x73, 0xE6, 0x73);
+    assert_same_color(
+        style(tree, layers[1]).background,
+        blue,
+        "the translucent well",
+    );
+
+    assert_eq!(
+        style(tree, wells[2]).opacity,
+        0.5,
+        "the disabled well fades"
+    );
+    let mut alone = harness
+        .view_to_tree(
+            color_swatch(&ColorSwatchState::new(Color::rgb(0x4D, 0xB3, 0x66)))
+                .disabled(true)
+                .build(),
+        )
+        .expect("layout");
+    harness.press_tab(&mut alone);
+    assert_eq!(
+        harness.context_mut().interaction_state_mut().focused(),
+        None,
+        "a disabled well takes no focus"
+    );
+}
+
+/// Opening a swatch shows its picker in the theme's popover panel, through
+/// the overlay host as an app opens it.
+#[test]
+fn color_swatch_open() {
+    let mut harness = harness(360, 420).overlays();
+    let scene = harness
+        .render("color_swatch_open", scenes::color_swatch_open())
+        .expect("render");
+    let layer = scene
+        .tree
+        .overlays()
+        .next()
+        .expect("the open swatch shows its popover");
+    let tree = &layer.tree;
+    let placed = tree.transform().expect("the resolver places its overlay");
+    assert_eq!(
+        (placed.scale, placed.opacity),
+        (1.0, 1.0),
+        "the entrance has finished"
+    );
+    let blue = Color::rgba(0x33, 0x73, 0xE6, 0x73);
+    assert_picker(&scene, tree, blue, "#3373E673", Some("45%"));
+
+    let theme = theme();
+    let (colors, popover) = (theme.colors(), theme.popover_theme());
+    let picker = parent(tree, parent(tree, text_view(tree, "#3373E673")));
+    let panel = parent(tree, picker);
+    assert_eq!(
+        style(tree, panel).background,
+        popover.background.unwrap_or(colors.surface_elevated),
+        "the panel's fill"
+    );
+    if popover.border_width > 0.0 {
+        let border = popover.border_color.unwrap_or(colors.border);
+        assert_border(tree, panel, popover.border_width, border, "the panel");
+    }
+    let (p, inner) = (bounds(tree, panel), bounds(tree, picker));
+    assert_eq!(inner.x - p.x, popover.padding, "the panel's padding");
+    let well = bounds(
+        &scene.tree,
+        labelled(&scene.tree, Role::ColorWell, "Translucent"),
+    );
+    assert!(
+        placed.offset.1 + p.y >= well.y + well.height,
+        "the popover opens below its swatch, clear of it"
+    );
 }

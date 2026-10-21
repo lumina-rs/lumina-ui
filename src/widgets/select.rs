@@ -564,9 +564,20 @@ impl Select {
             trigger = trigger.hover_style(StyleOverride::new().background(tc.hover_bg));
         }
 
-        // Focusable
+        // Keyboard focus draws what a static `.focused(true)` draws: the focus
+        // border, and the theme's ring when it is one. An underline is a
+        // child, which a style override cannot add.
         if !disabled {
-            trigger = trigger.focusable(true).tab_index(0);
+            let mut focused_override = StyleOverride::new().border_color(tc.focus_border);
+            if let FocusIndicatorStyle::Ring = tc.focus_style {
+                focused_override = focused_override
+                    .outline(tc.focus_width, tc.focus_color)
+                    .outline_offset(tc.focus_offset);
+            }
+            trigger = trigger
+                .focusable(true)
+                .tab_index(0)
+                .focused_style(focused_override);
         }
 
         // A trigger that shows the current choice and opens the rest is a

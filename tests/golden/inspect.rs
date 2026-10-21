@@ -123,3 +123,18 @@ pub fn assert_reads(actual: [u8; 4], expected: [f32; 3], tolerance: f32, what: &
         &actual[..3]
     );
 }
+
+/// Asserts two colours store the same sRGB bytes and alpha, for a colour that
+/// went through a conversion (HSV, hex) and kept its value but not its bits.
+#[track_caller]
+pub fn assert_same_color(actual: Color, expected: Color, what: &str) {
+    let off = srgb(actual)
+        .into_iter()
+        .zip(srgb(expected))
+        .map(|(a, e)| (a - e).abs())
+        .fold(0.0, f32::max);
+    assert!(
+        off < 0.01 && (actual.a - expected.a).abs() < 1e-5,
+        "{what} is {actual:?}, expected {expected:?}"
+    );
+}

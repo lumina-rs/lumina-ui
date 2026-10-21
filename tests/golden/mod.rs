@@ -173,6 +173,8 @@ pub struct WidgetTestHarness {
     /// The root scroll viewport's state; `None` renders as an app built with
     /// `.scroll(false)`.
     scroll: Option<Signal<ScrollState>>,
+    /// Whether open popovers, menus and dialogs resolve into overlays.
+    overlays: bool,
 }
 
 impl WidgetTestHarness {
@@ -240,6 +242,7 @@ impl WidgetTestHarness {
             width,
             height,
             scroll: Some(Signal::new(ScrollState::new())),
+            overlays: false,
         })
     }
 
@@ -247,6 +250,14 @@ impl WidgetTestHarness {
     /// as in the runner.
     pub fn scroll(mut self, enabled: bool) -> Self {
         self.scroll = enabled.then(|| Signal::new(ScrollState::new()));
+        self
+    }
+
+    /// Resolves open popovers, menus and dialogs into overlays, as the
+    /// runner always does, and lets their entrance animations finish. Off
+    /// by default while some scenes still build their open state by hand.
+    pub fn overlays(mut self) -> Self {
+        self.overlays = true;
         self
     }
 
@@ -364,6 +375,9 @@ impl WidgetTestHarness {
     pub fn view_to_tree(&mut self, view: View) -> Result<ViewTree, WidgetTestError> {
         let mut tree = ViewTree::new(self.app_root(view))
             .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
+        if self.overlays {
+            tree.set_overlay_resolver(Some(Box::new(lumina_ui::overlay::StandardResolver::new())));
+        }
         // The runner installs the theme's tokens before every layout.
         tree.set_design_tokens(ThemeContext::current_theme().tokens());
         let text_measurer = self
@@ -373,6 +387,15 @@ impl WidgetTestHarness {
             .expect("HeadlessConfig must enable .with_text() for widget testing");
         tree.compute_layout_with_text(self.width as f32, self.height as f32, text_measurer)
             .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
+        // An overlay opens with an entrance animation; with no frames to
+        // animate through, it finishes at once, a second per step.
+        if self.overlays {
+            for _ in 0..OVERLAY_SETTLE_STEPS {
+                if !tree.update_overlay_animations(1.0) {
+                    break;
+                }
+            }
+        }
         // Same post-layout pass the app runner performs: image sources
         // become textures so goldens match the live app.
         self.context.resolve_images(&mut tree, 1.0);
@@ -440,6 +463,9 @@ pub struct SmokeTestResult {
     /// Number of renderable quads in the laid-out view tree.
     pub quad_count: usize,
 }
+
+/// Steps of a second each that every overlay entrance animation finishes in.
+const OVERLAY_SETTLE_STEPS: usize = 10;
 
 /// Returns the default golden images directory.
 pub fn golden_dir() -> PathBuf {

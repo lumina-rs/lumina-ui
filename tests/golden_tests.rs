@@ -54,16 +54,10 @@ const LIST_HEIGHT: u32 = 260;
 /// Test dimensions for phase 3.9 widgets.
 const TABS_WIDTH: u32 = 500;
 const TABS_HEIGHT: u32 = 150;
-const SELECT_WIDTH: u32 = 300;
-const SELECT_HEIGHT: u32 = 200;
 const TOAST_WIDTH: u32 = 500;
 const TOAST_HEIGHT: u32 = 300;
 const TREE_WIDTH: u32 = 400;
 const TREE_HEIGHT: u32 = 350;
-const PICKER_WIDTH: u32 = 250;
-const PICKER_HEIGHT: u32 = 330;
-const PICKER_ALPHA_WIDTH: u32 = 250;
-const PICKER_ALPHA_HEIGHT: u32 = 355;
 
 /// Test dimensions for table widgets.
 const TABLE_WIDTH: u32 = 500;
@@ -603,67 +597,6 @@ fn tabs_dark() {
 }
 
 // =============================================================================
-// Select Tests
-// =============================================================================
-
-#[test]
-fn select_basic() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(SELECT_WIDTH, SELECT_HEIGHT))
-        .expect("Failed to create test harness");
-
-    let view = scenes::select_basic();
-    let result = harness
-        .render_and_compare("select_basic", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'select_basic': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-#[test]
-fn select_placeholder() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(SELECT_WIDTH, SELECT_HEIGHT))
-        .expect("Failed to create test harness");
-
-    let view = scenes::select_placeholder();
-    let result = harness
-        .render_and_compare("select_placeholder", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'select_placeholder': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-#[test]
-fn select_open() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(SELECT_WIDTH, SELECT_HEIGHT))
-        .expect("Failed to create test harness");
-
-    let view = scenes::select_open();
-    let result = harness
-        .render_and_compare("select_open", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'select_open': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-// =============================================================================
 // Toast Tests
 // =============================================================================
 
@@ -760,92 +693,6 @@ fn tree_with_actions() {
     assert!(
         result.matches,
         "Golden image mismatch for 'tree_with_actions': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-// =============================================================================
-// Color Picker Tests
-// =============================================================================
-
-#[test]
-fn color_picker_basic() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(PICKER_WIDTH, PICKER_HEIGHT))
-        .expect("Failed to create test harness");
-
-    let view = scenes::color_picker_basic();
-    let result = harness
-        .render_and_compare("color_picker_basic", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'color_picker_basic': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-#[test]
-fn color_picker_dark() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(PICKER_WIDTH, PICKER_HEIGHT))
-        .expect("Failed to create test harness");
-
-    let view = scenes::color_picker_dark();
-    let result = harness
-        .render_and_compare("color_picker_dark", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'color_picker_dark': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-#[test]
-fn color_picker_alpha() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(
-        PICKER_ALPHA_WIDTH,
-        PICKER_ALPHA_HEIGHT,
-    ))
-    .expect("Failed to create test harness");
-
-    let view = scenes::color_picker_alpha();
-    let result = harness
-        .render_and_compare("color_picker_alpha", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'color_picker_alpha': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-#[test]
-fn color_picker_alpha_dark() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(
-        PICKER_ALPHA_WIDTH,
-        PICKER_ALPHA_HEIGHT,
-    ))
-    .expect("Failed to create test harness");
-
-    let view = scenes::color_picker_alpha_dark();
-    let result = harness
-        .render_and_compare("color_picker_alpha_dark", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'color_picker_alpha_dark': {:.2}% different ({} pixels, max error: {})",
         result.diff_percentage(),
         result.differing_pixels,
         result.max_error
@@ -1482,25 +1329,6 @@ fn tabs_with_icons() {
     );
 }
 
-#[test]
-fn select_with_icon() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(ICON_SLOT_WIDTH, 200))
-        .expect("Failed to create test harness");
-
-    let view = scenes::select_with_icon();
-    let result = harness
-        .render_and_compare("select_with_icon", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'select_with_icon': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
 // =============================================================================
 // Icon Catalog Tests
 // =============================================================================
@@ -2013,44 +1841,6 @@ fn popover_panel_themed() {
     assert!(
         result.matches,
         "Golden image mismatch for 'popover_panel_themed': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-#[test]
-fn color_swatch_row() {
-    let mut harness =
-        pollster::block_on(WidgetTestHarness::new(220, 80)).expect("Failed to create test harness");
-
-    let view = scenes::color_swatch_row();
-    let result = harness
-        .render_and_compare("color_swatch_row", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'color_swatch_row': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-#[test]
-fn color_swatch_open() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(360, 420))
-        .expect("Failed to create test harness");
-
-    let view = scenes::color_swatch_open();
-    let result = harness
-        .render_and_compare("color_swatch_open", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'color_swatch_open': {:.2}% different ({} pixels, max error: {})",
         result.diff_percentage(),
         result.differing_pixels,
         result.max_error
