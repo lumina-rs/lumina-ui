@@ -220,9 +220,9 @@ and needs nothing further.
 
 `scripts/review_renders.sh` renders every golden scene at the merge-base and
 on the working tree, on this machine, and writes `target/review/index.html`
-with each scene that moved. It runs lumina's review script from `../lumina`,
-so it works on any GPU, whatever GPU the stored baselines came from. Run it
-before calling visual work done and look at what moved.
+with each scene that moved. Both runs render on this machine, so it works on
+any GPU, whatever GPU the stored baselines came from. Run it before calling
+visual work done and look at what moved.
 
 ### Running an example
 

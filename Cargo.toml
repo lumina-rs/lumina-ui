@@ -256,6 +256,12 @@ required-features = ["example-scenes"]
 name = "widgets_demo"
 required-features = ["example-scenes"]
 
+# Writes the render review's page through `lumina::testing`, which only
+# `testing` turns on.
+[[example]]
+name = "review_page"
+required-features = ["testing"]
+
 [[bench]]
 name = "tree_view_bench"
 harness = false
