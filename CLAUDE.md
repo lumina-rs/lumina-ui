@@ -209,6 +209,7 @@ cargo test                              # Unit tests
 cargo test --features testing      # Golden image tests
 UPDATE_GOLDEN=1 cargo test --features testing  # Update baselines
 cargo test --features testing --test example_smoke_tests  # Example smoke tests
+scripts/review_renders.sh               # Every golden scene the branch moved, side by side
 cargo ex visual_preview                 # Generate preview images
 ```
 
@@ -216,6 +217,12 @@ cargo ex visual_preview                 # Generate preview images
 in `example-scenes`, because the golden suite builds some baselines out of
 those scenes — so every golden, smoke and hero command is `--features testing`
 and needs nothing further.
+
+`scripts/review_renders.sh` renders every golden scene at the merge-base and
+on the working tree, on this machine, and writes `target/review/index.html`
+with each scene that moved. It runs lumina's review script from `../lumina`,
+so it works on any GPU, whatever GPU the stored baselines came from. Run it
+before calling visual work done and look at what moved.
 
 ### Running an example
 

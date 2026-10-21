@@ -2994,12 +2994,13 @@ fn profiler_panel_selected() {
 // when it lands.
 mod toast_host_motion {
     use lumina::backend::headless::{HeadlessConfig, HeadlessContext};
-    use lumina::testing::GoldenTest;
     use lumina::{Style, View, ViewTree};
     use lumina_ui::overlay::{StandardResolver, ToastLayerExt};
     use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
     use lumina_ui::{ToastHost, ToastId, ToastVariant, toast};
     use std::time::Duration;
+
+    use super::golden::Golden;
 
     const W: u32 = 420;
     const H: u32 = 320;
@@ -3016,7 +3017,7 @@ mod toast_host_motion {
 
     struct MotionHarness {
         context: HeadlessContext,
-        golden: GoldenTest,
+        golden: Golden,
         tree: ViewTree,
         host: ToastHost,
     }
@@ -3051,17 +3052,8 @@ mod toast_host_motion {
                 Box::new(ObsidianTheme::new()),
             ));
 
-            // Same cross-rasterizer diff budget as WidgetTestHarness: CI
-            // compares against baselines from a different rasterizer.
-            let max_diff_percent = std::env::var("GOLDEN_MAX_DIFF_PERCENT")
-                .ok()
-                .and_then(|v| v.parse::<f64>().ok())
-                .unwrap_or(0.0);
-            let golden = GoldenTest::new(super::golden::golden_dir())
-                .with_tolerance(2)
-                .with_max_diff_fraction(max_diff_percent / 100.0)
-                .with_create_if_missing(super::golden::should_update_golden())
-                .with_adapter(context.adapter_info());
+            let golden =
+                Golden::new(&context, super::golden::golden_dir()).expect("golden comparison");
 
             let host = ToastHost::new();
             lumina_ui::reset_build_ids();

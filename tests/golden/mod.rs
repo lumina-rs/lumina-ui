@@ -9,8 +9,14 @@
 //! ```text
 //! Widget Functions → View → ViewTree → QuadInstances → HeadlessContext → PNG
 //!                                                                          ↓
-//!                                                              GoldenTest::compare()
+//!                                                                  Golden::compare()
+//!                                                                  ↓              ↓
+//!                                                     testing::capture()   GoldenTest::compare()
 //! ```
+//!
+//! Every render compared with a golden is also collected for review under
+//! the golden's name, so `scripts/review_renders.sh` shows each scene a
+//! branch moved beside its render at the merge-base.
 //!
 //! # Usage
 //!
@@ -38,7 +44,7 @@ use std::path::{Path, PathBuf};
 
 use lumina::backend::headless::{HeadlessAdapter, HeadlessConfig, HeadlessContext, HeadlessError};
 use lumina::layout::ViewTree;
-use lumina::testing::{ComparisonResult, GoldenTest, GoldenTestError};
+use lumina::testing::{CaptureError, ComparisonResult, GoldenTest, GoldenTestError};
 use lumina::{Signal, View};
 
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
@@ -73,6 +79,8 @@ pub enum WidgetTestError {
     Headless(HeadlessError),
     /// Golden comparison error
     Golden(GoldenTestError),
+    /// Collecting a render for review failed
+    Capture(CaptureError),
     /// Layout error
     Layout(String),
 }
@@ -82,6 +90,7 @@ impl std::fmt::Display for WidgetTestError {
         match self {
             Self::Headless(e) => write!(f, "headless error: {}", e),
             Self::Golden(e) => write!(f, "golden test error: {}", e),
+            Self::Capture(e) => write!(f, "review capture error: {}", e),
             Self::Layout(e) => write!(f, "layout error: {}", e),
         }
     }
@@ -101,6 +110,54 @@ impl From<GoldenTestError> for WidgetTestError {
     }
 }
 
+impl From<CaptureError> for WidgetTestError {
+    fn from(e: CaptureError) -> Self {
+        Self::Capture(e)
+    }
+}
+
+/// A golden comparison whose renders also go to the review: each is
+/// collected under the golden's name before it is compared, so a scene that
+/// no longer matches, or whose comparison is refused for another GPU's
+/// baselines, still reaches the review.
+pub struct Golden(GoldenTest);
+
+impl Golden {
+    /// Compares renders from `context` with the baselines in `dir`, and
+    /// records the context's GPU beside the renders the review collects.
+    pub fn new(context: &HeadlessContext, dir: impl AsRef<Path>) -> Result<Self, WidgetTestError> {
+        lumina::testing::record_renderer(context.adapter_info())?;
+        // GOLDEN_MAX_DIFF_PERCENT grants a pixel-diff budget for comparing
+        // against baselines rendered by a different rasterizer (CI's
+        // llvmpipe vs the developer GPU that produced them). Unset means
+        // exact comparison.
+        let max_diff_percent = std::env::var("GOLDEN_MAX_DIFF_PERCENT")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(0.0);
+        Ok(Self(
+            GoldenTest::new(dir)
+                .with_tolerance(2)
+                .with_max_diff_fraction(max_diff_percent / 100.0)
+                .with_create_if_missing(should_update_golden())
+                .with_adapter(context.adapter_info()),
+        ))
+    }
+
+    /// Collects `pixels`, `width × height` RGBA8, for review as `name`, then
+    /// compares them with the golden `{name}.png`.
+    pub fn compare(
+        &self,
+        name: &str,
+        pixels: &[u8],
+        width: u32,
+        height: u32,
+    ) -> Result<ComparisonResult, WidgetTestError> {
+        lumina::testing::capture(name, pixels, width, height)?;
+        Ok(self.0.compare(name, pixels, width, height)?)
+    }
+}
+
 /// Test harness for lumina-ui widget golden image testing.
 ///
 /// Provides a high-level API for rendering widgets to images and comparing
@@ -109,7 +166,7 @@ impl From<GoldenTestError> for WidgetTestError {
 /// ambient theme's page.
 pub struct WidgetTestHarness {
     context: HeadlessContext,
-    golden: GoldenTest,
+    golden: Golden,
     width: u32,
     height: u32,
     /// The root scroll viewport's state; `None` renders as an app built with
@@ -174,20 +231,7 @@ impl WidgetTestHarness {
             Box::new(ObsidianTheme::new()),
         ));
 
-        let create_if_missing = should_update_golden();
-        // GOLDEN_MAX_DIFF_PERCENT grants a pixel-diff budget for comparing
-        // against baselines rendered by a different rasterizer (CI's
-        // llvmpipe vs the developer GPU that produced them). Unset means
-        // exact comparison.
-        let max_diff_percent = std::env::var("GOLDEN_MAX_DIFF_PERCENT")
-            .ok()
-            .and_then(|v| v.parse::<f64>().ok())
-            .unwrap_or(0.0);
-        let golden = GoldenTest::new(golden_dir)
-            .with_tolerance(2)
-            .with_max_diff_fraction(max_diff_percent / 100.0)
-            .with_create_if_missing(create_if_missing)
-            .with_adapter(context.adapter_info());
+        let golden = Golden::new(&context, golden_dir)?;
 
         Ok(Self {
             context,
@@ -236,26 +280,7 @@ impl WidgetTestHarness {
             .render_clipped_view_tree(&tree, clear_color())
             .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))?;
 
-        let result = self
-            .golden
-            .compare(name, &pixels, self.width, self.height)?;
-        Ok(result)
-    }
-
-    /// Renders a widget view and saves as a new golden image.
-    ///
-    /// Use this to create initial golden images or update them
-    /// after intentional visual changes.
-    pub fn render_and_save(&mut self, name: &str, view: View) -> Result<(), WidgetTestError> {
-        let tree = self.view_to_tree(view)?;
-        let pixels = self
-            .context
-            .render_clipped_view_tree(&tree, clear_color())
-            .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))?;
-
-        self.golden
-            .update_golden(name, &pixels, self.width, self.height)?;
-        Ok(())
+        self.golden.compare(name, &pixels, self.width, self.height)
     }
 
     /// Renders an already-laid-out tree — e.g. one mid-way through a
@@ -271,10 +296,7 @@ impl WidgetTestHarness {
             .context
             .render_clipped_view_tree(tree, clear_color())
             .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))?;
-        let result = self
-            .golden
-            .compare(name, &pixels, self.width, self.height)?;
-        Ok(result)
+        self.golden.compare(name, &pixels, self.width, self.height)
     }
 
     /// Re-lays-out `tree` at the harness dimensions (after a `set_root`).
