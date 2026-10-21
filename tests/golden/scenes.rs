@@ -30,30 +30,6 @@ use lumina_ui::tools::InspectorPanel;
 // Button Scenes
 // =============================================================================
 
-/// A single primary button, centered.
-pub fn button_primary() -> View {
-    center_in_frame(button("Primary").variant(ButtonVariant::Primary).build())
-}
-
-/// A single secondary button, centered.
-pub fn button_secondary() -> View {
-    center_in_frame(
-        button("Secondary")
-            .variant(ButtonVariant::Secondary)
-            .build(),
-    )
-}
-
-/// A single ghost button, centered.
-pub fn button_ghost() -> View {
-    center_in_frame(button("Ghost").variant(ButtonVariant::Ghost).build())
-}
-
-/// A single danger button, centered.
-pub fn button_danger() -> View {
-    center_in_frame(button("Danger").variant(ButtonVariant::Danger).build())
-}
-
 /// All button variants in a row.
 pub fn button_variants() -> View {
     center_in_frame(
@@ -90,16 +66,26 @@ pub fn button_focused() -> View {
     center_in_frame(button("Focused").focused(true).build())
 }
 
-/// Disabled buttons in various variants.
+/// Every variant disabled; the primary is focused too, which a disabled
+/// button ignores.
 pub fn button_disabled() -> View {
     center_in_frame(
         hstack([
-            button("Disabled Primary")
+            button("Primary")
                 .variant(ButtonVariant::Primary)
                 .disabled(true)
+                .focused(true)
                 .build(),
-            button("Disabled Secondary")
+            button("Secondary")
                 .variant(ButtonVariant::Secondary)
+                .disabled(true)
+                .build(),
+            button("Ghost")
+                .variant(ButtonVariant::Ghost)
+                .disabled(true)
+                .build(),
+            button("Danger")
+                .variant(ButtonVariant::Danger)
                 .disabled(true)
                 .build(),
         ])
@@ -121,16 +107,6 @@ pub fn button_danger_focused() -> View {
 // =============================================================================
 // Checkbox Scenes
 // =============================================================================
-
-/// A checked checkbox, centered.
-pub fn checkbox_checked() -> View {
-    center_in_frame(checkbox(true, "Enabled").build())
-}
-
-/// An unchecked checkbox, centered.
-pub fn checkbox_unchecked() -> View {
-    center_in_frame(checkbox(false, "Disabled").build())
-}
 
 /// All checkbox states in a column.
 pub fn checkbox_states() -> View {
@@ -169,7 +145,11 @@ pub fn checkbox_dark() -> View {
             vstack([
                 checkbox(true, "Checked").theme(&dark).build(),
                 checkbox(false, "Unchecked").theme(&dark).build(),
-                checkbox(true, "Disabled")
+                checkbox(true, "Checked Disabled")
+                    .theme(&dark)
+                    .disabled(true)
+                    .build(),
+                checkbox(false, "Unchecked Disabled")
                     .theme(&dark)
                     .disabled(true)
                     .build(),
@@ -183,18 +163,6 @@ pub fn checkbox_dark() -> View {
 // =============================================================================
 // Toggle Scenes
 // =============================================================================
-
-/// A toggle in the "on" state, centered.
-pub fn toggle_on() -> View {
-    let enabled = Signal::new(true);
-    center_in_frame(toggle(&enabled, "Enabled").build())
-}
-
-/// A toggle in the "off" state, centered.
-pub fn toggle_off() -> View {
-    let enabled = Signal::new(false);
-    center_in_frame(toggle(&enabled, "Disabled").build())
-}
 
 /// All toggle states in a column.
 pub fn toggle_states() -> View {
@@ -238,7 +206,14 @@ pub fn toggle_dark() -> View {
             vstack([
                 toggle(&on, "On").theme(&dark).build(),
                 toggle(&off, "Off").theme(&dark).build(),
-                toggle(&on, "Disabled").theme(&dark).disabled(true).build(),
+                toggle(&on, "On Disabled")
+                    .theme(&dark)
+                    .disabled(true)
+                    .build(),
+                toggle(&off, "Off Disabled")
+                    .theme(&dark)
+                    .disabled(true)
+                    .build(),
             ])
             .gap(Space::Md)
             .padding(Space::Xxl)
@@ -3292,7 +3267,7 @@ pub fn image_bytes_contain() -> View {
     )
 }
 
-fn center_in_frame(view: View) -> View {
+pub fn center_in_frame(view: View) -> View {
     vstack([view]).center().padding(Space::Xxl).build()
 }
 

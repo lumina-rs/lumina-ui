@@ -228,17 +228,13 @@ impl Toggle {
         let kh = tc.knob_height * density;
         let inset = tc.knob_inset * density;
 
-        // Track background color
+        // A disabled toggle is the enabled one at half strength. Scaling the
+        // alpha, not setting it, keeps a translucent track translucent.
+        let rest_bg = if enabled { tc.on_color } else { tc.off_color };
         let track_bg = if self.disabled {
-            if enabled {
-                tc.on_color.with_alpha(0.5)
-            } else {
-                tc.off_color.with_alpha(0.5)
-            }
-        } else if enabled {
-            tc.on_color
+            rest_bg.with_alpha(rest_bg.a * 0.5)
         } else {
-            tc.off_color
+            rest_bg
         };
 
         // Knob animation: always positioned at "off" in base style.
@@ -247,7 +243,7 @@ impl Toggle {
 
         // Knob color (dimmed when disabled)
         let knob_bg = if self.disabled {
-            tc.knob_color.with_alpha(0.7)
+            tc.knob_color.with_alpha(tc.knob_color.a * 0.7)
         } else {
             tc.knob_color
         };
@@ -292,6 +288,11 @@ impl Toggle {
                 tc.on_border_color.unwrap_or(Color::TRANSPARENT)
             } else {
                 tc.off_border_color.unwrap_or(Color::TRANSPARENT)
+            };
+            let border_color = if self.disabled {
+                border_color.with_alpha(border_color.a * 0.5)
+            } else {
+                border_color
             };
             track_style = track_style.border(tc.track_border_width, border_color);
         }
@@ -525,6 +526,51 @@ mod tests {
             (ring_mid - (row.y + row.height / 2.0)).abs() <= 0.5,
             "centred on the track the row centres: ring mid {ring_mid}, row {row:?}"
         );
+    }
+
+    /// A disabled toggle is the enabled one at half strength, its knob at
+    /// 70%, in every theme: a translucent track stays as translucent as the
+    /// theme made it, so a disabled toggle never reads darker than an
+    /// enabled one.
+    #[test]
+    fn disabled_fades_the_enabled_paint_in_every_theme() {
+        let paint = |theme: &dyn Theme, on: bool, disabled: bool| {
+            let label = "Wi-Fi";
+            let view = toggle(&Signal::new(on), label)
+                .theme(theme)
+                .disabled(disabled)
+                .build();
+            let mut tree = lumina::ViewTree::new(view).expect("tree");
+            tree.compute_layout(400.0, 200.0).expect("layout");
+            let knob = tree
+                .find_view_by_key(&toggle_knob_key(label))
+                .expect("knob");
+            let track = tree.find_parent(knob).expect("track");
+            let track = tree.get_style(track).expect("track style").clone();
+            let knob = tree.get_style(knob).expect("knob style").background;
+            (track.background, track.border_top, knob)
+        };
+        for (name, theme) in crate::theme::every_theme() {
+            for on in [true, false] {
+                let (fill, border, knob) = paint(&*theme, on, false);
+                let (dim_fill, dim_border, dim_knob) = paint(&*theme, on, true);
+                assert_eq!(
+                    dim_fill,
+                    fill.with_alpha(fill.a * 0.5),
+                    "{name}, on {on}: track"
+                );
+                assert_eq!(
+                    dim_border,
+                    border.map(|(w, c)| (w, c.with_alpha(c.a * 0.5))),
+                    "{name}, on {on}: border"
+                );
+                assert_eq!(
+                    dim_knob,
+                    knob.with_alpha(knob.a * 0.7),
+                    "{name}, on {on}: knob"
+                );
+            }
+        }
     }
 
     #[test]

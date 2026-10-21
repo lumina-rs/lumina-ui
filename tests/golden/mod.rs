@@ -37,6 +37,7 @@
 // binary are load-bearing in another — the usual shared-test-support pattern.
 #![allow(dead_code)]
 
+pub mod inspect;
 pub mod scenes;
 
 use std::env;
@@ -261,6 +262,47 @@ impl WidgetTestHarness {
             .map_err(|e| WidgetTestError::Layout(e.to_string()))
     }
 
+    /// Lays `view` out as the runner does, draws it, and collects the frame
+    /// for review as `name`.
+    pub fn render(&mut self, name: &str, view: View) -> Result<Rendered, WidgetTestError> {
+        let tree = self.view_to_tree(view)?;
+        self.render_tree(name, tree)
+    }
+
+    /// Draws an already laid-out tree and collects the frame for review as
+    /// `name`.
+    pub fn render_tree(&mut self, name: &str, tree: ViewTree) -> Result<Rendered, WidgetTestError> {
+        let pixels = self.draw(&tree)?;
+        lumina::testing::capture(name, &pixels, self.width, self.height)?;
+        Ok(Rendered {
+            tree,
+            pixels,
+            width: self.width,
+        })
+    }
+
+    /// Draws a laid-out tree without collecting it: the reference side of a
+    /// reftest, which the review need not show twice.
+    pub fn draw(&mut self, tree: &ViewTree) -> Result<Vec<u8>, WidgetTestError> {
+        self.context
+            .render_clipped_view_tree(tree, clear_color())
+            .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))
+    }
+
+    /// Presses Tab in `tree` as a keyboard user does, then lets the focus
+    /// animation finish, so the focused control draws as keyboard focus
+    /// shows it.
+    pub fn press_tab(&mut self, tree: &mut ViewTree) {
+        use lumina::{Key, KeyEvent, Modifiers};
+        let state = self.context.interaction_state_mut();
+        tree.handle_key_event(state, KeyEvent::down(Key::Tab, Modifiers::default()));
+        state.init_animations_from_tree(
+            tree,
+            ThemeContext::current_theme().motion_profile().transition(),
+        );
+        state.settle_animations();
+    }
+
     /// Renders a widget view and compares against a golden image.
     ///
     /// # Arguments
@@ -367,6 +409,28 @@ impl WidgetTestHarness {
             .expect("View tree construction/layout failed");
         let quad_count = tree.generate_quads().len();
         SmokeTestResult { quad_count }
+    }
+}
+
+/// A scene as the harness laid it out and drew it.
+pub struct Rendered {
+    /// The tree, laid out as the runner lays it out.
+    pub tree: ViewTree,
+    /// The frame, RGBA8 in sRGB, row by row.
+    pub pixels: Vec<u8>,
+    width: u32,
+}
+
+impl Rendered {
+    /// The frame's RGBA bytes at `(x, y)`.
+    pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
+        let at = (y * self.width + x) as usize * 4;
+        [
+            self.pixels[at],
+            self.pixels[at + 1],
+            self.pixels[at + 2],
+            self.pixels[at + 3],
+        ]
     }
 }
 

@@ -179,17 +179,15 @@ impl Checkbox {
             ControlShape::Squircle { radius } => radius.min(tc.size * density / 2.0),
         };
 
-        // Checkbox box styling
+        // Checkbox box styling. Disabled fades the enabled paint by scaling
+        // its alpha, so a translucent token stays translucent.
+        let faded = |color: Color, factor: f32| color.with_alpha(color.a * factor);
         let (box_bg, box_border_color, box_border_width) = if self.disabled && self.checked {
-            (
-                tc.checked_bg.with_alpha(0.5),
-                tc.checked_bg.with_alpha(0.3),
-                0.0,
-            )
+            (faded(tc.checked_bg, 0.5), faded(tc.checked_bg, 0.3), 0.0)
         } else if self.disabled {
             (
-                tc.unchecked_bg.with_alpha(0.5),
-                tc.unchecked_border.with_alpha(0.3),
+                faded(tc.unchecked_bg, 0.5),
+                faded(tc.unchecked_border, 0.3),
                 tc.border_width,
             )
         } else if self.checked {
@@ -230,7 +228,7 @@ impl Checkbox {
         // the base style is its hidden state, `selected_style` the shown one,
         // and selection is synced after the build like the toggle knob.
         let check_color = if self.disabled {
-            tc.check_color.with_alpha(0.5)
+            faded(tc.check_color, 0.5)
         } else {
             tc.check_color
         };
@@ -460,6 +458,70 @@ mod tests {
             (ring_mid - (row.y + row.height / 2.0)).abs() <= 0.5,
             "centred on the box the row centres: ring mid {ring_mid}, row {row:?}"
         );
+    }
+
+    /// A disabled box is the enabled one faded, in every theme: its fill to
+    /// half, its border to 30% and its check mark to half, all by scaling the
+    /// theme's alpha, so a translucent token never comes out darker than the
+    /// enabled box.
+    #[test]
+    fn disabled_fades_the_enabled_paint_in_every_theme() {
+        let paint = |theme: &dyn Theme, checked: bool, disabled: bool| {
+            let label = "Agree";
+            let view = checkbox(checked, label)
+                .theme(theme)
+                .disabled(disabled)
+                .build();
+            let mut tree = lumina::ViewTree::new(view).expect("tree");
+            tree.compute_layout(400.0, 200.0).expect("layout");
+            // The mark shows through its selected style, which the runner's
+            // post-build pass selects and the settled springs apply.
+            let mut state = lumina::InteractionContext::new();
+            crate::run_post_build(&mut state);
+            state.init_animations_from_tree(&tree, theme.motion_profile().transition());
+            state.settle_animations();
+            let mark_color = tree
+                .generate_positioned_text(Some(&state))
+                .into_iter()
+                .find(|run| run.text == "\u{2713}")
+                .map(|run| run.color[3]);
+            let mark = tree.find_view_by_key(&check_mark_key(label)).expect("mark");
+            let check_box = tree.find_parent(mark).expect("the box");
+            let style = tree.get_style(check_box).expect("box style").clone();
+            (style.background, style.border_top, mark_color)
+        };
+        let faded = |color: Color, factor: f32| color.with_alpha(color.a * factor);
+        for (name, theme) in crate::theme::every_theme() {
+            let glossy = theme.checkbox().checked_gloss.is_some()
+                || theme.checkbox().unchecked_gloss.is_some();
+            for checked in [true, false] {
+                let (fill, border, mark) = paint(&*theme, checked, false);
+                let (dim_fill, dim_border, dim_mark) = paint(&*theme, checked, true);
+                if !glossy {
+                    assert_eq!(
+                        dim_fill,
+                        faded(fill, 0.5),
+                        "{name}, checked {checked}: fill"
+                    );
+                }
+                let border_color = border.map_or(Color::TRANSPARENT, |(_, c)| c);
+                let dim_border_color = dim_border.map_or(Color::TRANSPARENT, |(_, c)| c);
+                assert_eq!(
+                    dim_border_color,
+                    faded(border_color, 0.3),
+                    "{name}, checked {checked}: border"
+                );
+                let expected_mark = if checked {
+                    mark.map(|a| a * 0.5)
+                } else {
+                    Some(0.0)
+                };
+                assert_eq!(
+                    dim_mark, expected_mark,
+                    "{name}, checked {checked}: mark alpha"
+                );
+            }
+        }
     }
 
     #[test]

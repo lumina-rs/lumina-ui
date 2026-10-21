@@ -1,0 +1,21 @@
+//! Visual tests: each scene renders as an app built from it does, its tree
+//! and pixels are checked by assertions or same-run reftests
+//! (`lumina::testing::compare_renders`), and its frame is collected for review
+//! (`lumina::testing::capture`). Nothing is compared with a stored image, so
+//! they run on any GPU.
+//!
+//! ```bash
+//! cargo test --features testing --test visual
+//!
+//! # Every scene the branch moved, against its merge-base, side by side
+//! scripts/review_renders.sh
+//! ```
+//!
+//! Submodules are by family; the scenes they render are in `golden::scenes`.
+
+#![cfg(feature = "testing")]
+
+mod golden;
+
+#[path = "visual/controls.rs"]
+mod controls;

@@ -4318,6 +4318,26 @@ impl Theme for DefaultTheme {
     }
 }
 
+/// Every built-in theme, for tests that must hold in each.
+#[cfg(test)]
+pub(crate) fn every_theme() -> Vec<(&'static str, Box<dyn Theme>)> {
+    vec![
+        ("Default", Box::new(DefaultTheme::new())),
+        ("Frosted", Box::new(FrostedTheme::new())),
+        ("Obsidian", Box::new(ObsidianTheme::new())),
+        ("Aqua", Box::new(AquaTheme::new())),
+        ("Aqua Graphite", Box::new(AquaTheme::graphite())),
+        ("Glass", Box::new(GlassTheme::new())),
+        ("Ember", Box::new(EmberTheme::new())),
+        ("Solstice", Box::new(SolsticeTheme::new())),
+        ("Breeze", Box::new(BreezeTheme::new())),
+        ("Breeze Dark", Box::new(BreezeTheme::dark())),
+        ("Vista", Box::new(VistaTheme::new())),
+        ("Vista Graphite", Box::new(VistaTheme::graphite())),
+        ("High Contrast", Box::new(HighContrastTheme::new())),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

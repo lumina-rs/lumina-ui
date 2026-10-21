@@ -1,0 +1,125 @@
+//! What a test asks of a laid-out tree and the frame drawn from it: where a
+//! view sits, what it paints, what colour its text resolves to, and what a
+//! colour reads as on the page.
+//!
+//! A widget's choice of token is exact on the tree, so assertions compare
+//! colours there. Pixels are read only for what the tree can't say (a band
+//! that must show, a fill that must reach the frame's edge), and a pixel
+//! prediction carries the tolerance of the blend that produced it.
+
+use lumina::layout::{PositionedText, Rect, ViewTree};
+use lumina::{Color, Style, ViewId};
+
+/// The one text run that reads `text`, with its resolved colour and box.
+#[track_caller]
+pub fn text_run(tree: &ViewTree, text: &str) -> PositionedText {
+    let mut runs: Vec<PositionedText> = tree
+        .generate_positioned_text(None)
+        .into_iter()
+        .filter(|run| run.text == text)
+        .collect();
+    assert_eq!(runs.len(), 1, "exactly one text run reads {text:?}");
+    runs.remove(0)
+}
+
+/// The view that draws `text`.
+#[track_caller]
+pub fn text_view(tree: &ViewTree, text: &str) -> ViewId {
+    text_run(tree, text).view_id
+}
+
+/// The colour `text` draws in, with its inherited colour resolved.
+#[track_caller]
+pub fn text_color(tree: &ViewTree, text: &str) -> Color {
+    Color::from_linear_array(text_run(tree, text).color)
+}
+
+/// Where `id` was laid out.
+#[track_caller]
+pub fn bounds(tree: &ViewTree, id: ViewId) -> Rect {
+    tree.get_bounds(id)
+        .unwrap_or_else(|| panic!("{id:?} was laid out"))
+}
+
+/// The style `id` declares.
+#[track_caller]
+pub fn style(tree: &ViewTree, id: ViewId) -> &Style {
+    tree.get_style(id)
+        .unwrap_or_else(|| panic!("{id:?} has a style"))
+}
+
+/// The view that holds `id`.
+#[track_caller]
+pub fn parent(tree: &ViewTree, id: ViewId) -> ViewId {
+    tree.find_parent(id)
+        .unwrap_or_else(|| panic!("{id:?} has a parent"))
+}
+
+/// The views `id` holds, in order.
+#[track_caller]
+pub fn children(tree: &ViewTree, id: ViewId) -> Vec<ViewId> {
+    tree.view_at(id)
+        .unwrap_or_else(|| panic!("{id:?} is in the tree"))
+        .child_views()
+        .iter()
+        .map(|child| child.id())
+        .collect()
+}
+
+/// The view whose key is `key`.
+#[track_caller]
+pub fn keyed(tree: &ViewTree, key: &str) -> ViewId {
+    tree.find_view_by_key(key)
+        .unwrap_or_else(|| panic!("a view is keyed {key:?}"))
+}
+
+/// The SVG the view `id` draws, by content.
+#[track_caller]
+pub fn svg_of(tree: &ViewTree, id: ViewId) -> std::sync::Arc<[u8]> {
+    tree.collect_svg_image_requests(1.0)
+        .into_iter()
+        .find(|request| request.view_id == id)
+        .unwrap_or_else(|| panic!("{id:?} draws an SVG"))
+        .source
+        .data
+}
+
+/// One channel of a linear colour as the sRGB level a frame stores.
+fn encode(linear: f32) -> f32 {
+    let linear = linear.clamp(0.0, 1.0);
+    let srgb = if linear <= 0.003_130_8 {
+        linear * 12.92
+    } else {
+        1.055 * linear.powf(1.0 / 2.4) - 0.055
+    };
+    srgb * 255.0
+}
+
+/// The sRGB levels an opaque fill of `color` stores, unrounded: with half a
+/// level, [`assert_reads`] accepts only the byte a correct encoding stores.
+pub fn srgb(color: Color) -> [f32; 3] {
+    [color.r, color.g, color.b].map(encode)
+}
+
+/// `color` at its alpha over an opaque `page`, as the runner composites: in
+/// sRGB, `color.a` of the way from the page to the colour. The result is
+/// unrounded; [`assert_reads`] takes the tolerance its rounding needs.
+pub fn over(color: Color, page: Color) -> [f32; 3] {
+    let a = color.a;
+    [(color.r, page.r), (color.g, page.g), (color.b, page.b)]
+        .map(|(c, p)| encode(c) * a + encode(p) * (1.0 - a))
+}
+
+/// Asserts the frame stores `expected` at a pixel, to within `tolerance`
+/// levels in each channel; `what` names the pixel in the failure.
+#[track_caller]
+pub fn assert_reads(actual: [u8; 4], expected: [f32; 3], tolerance: f32, what: &str) {
+    let off = (0..3)
+        .map(|c| (f32::from(actual[c]) - expected[c]).abs())
+        .fold(0.0, f32::max);
+    assert!(
+        off <= tolerance,
+        "{what} reads {:?}, expected {expected:?} to within {tolerance} levels",
+        &actual[..3]
+    );
+}
