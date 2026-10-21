@@ -3,7 +3,7 @@
 use lumina::{Dimension, EventResult, Overflow, Signal, Style, View};
 
 use crate::ScrollState;
-use crate::theme::ThemeContext;
+use crate::theme::{ThemeContext, seed_text_color};
 
 /// The view the app runner lays out for an app whose build returns `view`.
 ///
@@ -15,7 +15,7 @@ use crate::theme::ThemeContext;
 /// Rendering a view anywhere but the runner — a test harness, a host that
 /// owns its own loop — goes through this to draw what an app draws.
 pub fn app_root(view: View, scroll: Option<&Signal<ScrollState>>) -> View {
-    let view = seed_root_text_color(view);
+    let view = seed_text_color(view, ThemeContext::current_theme().colors().text);
     // Which axes need help differs by mode: the scrollable wrapper stretches
     // width and must leave height content-driven, while an unwrapped root
     // fills both axes directly.
@@ -43,19 +43,6 @@ fn fill_auto_root_axes(view: View) -> View {
         }
         if matches!(s.height, Dimension::Auto) {
             s.height = Dimension::Percent(100.0);
-        }
-        s
-    })
-}
-
-/// Gives the app root the theme's text colour unless it sets its own, so a
-/// bare `View::new().text(..)` anywhere in the app inherits a themed colour
-/// instead of the engine's black fallback.
-fn seed_root_text_color(view: View) -> View {
-    let text = ThemeContext::current_theme().colors().text;
-    view.with_style(|mut s| {
-        if s.text_color.is_none() {
-            s.text_color = Some(text);
         }
         s
     })
@@ -165,8 +152,7 @@ mod root_fill_tests {
         let expected = ThemeContext::current_theme().colors().text;
         let caption = View::new().text("hello");
         let caption_id = caption.id();
-        let root =
-            fill_auto_root_axes(seed_root_text_color(View::new().key("root").child(caption)));
+        let root = app_root(View::new().key("root").child(caption), None);
 
         let mut tree = ViewTree::new(root).expect("tree");
         tree.compute_layout(800.0, 600.0).expect("layout");
@@ -188,10 +174,11 @@ mod root_fill_tests {
         ThemeContext::ensure_current();
         let caption = View::new().text("hello");
         let caption_id = caption.id();
-        let root = seed_root_text_color(
+        let root = app_root(
             View::new()
                 .style(Style::new().text_color(lumina::Color::RED))
                 .child(caption),
+            None,
         );
 
         let mut tree = ViewTree::new(root).expect("tree");

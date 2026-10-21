@@ -246,6 +246,8 @@ impl ListState {
 
 #[derive(Debug, Clone)]
 struct ListThemeColors {
+    text: Color,
+    selected_text: Color,
     hover_background: Color,
     selected_background: Color,
     selected_gloss: Option<Gloss>,
@@ -266,6 +268,10 @@ impl ListThemeColors {
         let is_dark = colors.background.luminance() < 0.5;
 
         Self {
+            text: colors.text,
+            // The default selection is a tint of the accent, over which the
+            // theme's text still reads.
+            selected_text: list.selected_text.unwrap_or(colors.text),
             hover_background: list.hover_background.unwrap_or(colors.hover_overlay),
             selected_gloss: list.selected_gloss.clone(),
             selected_background: list
@@ -306,7 +312,9 @@ pub struct ListView<T, F> {
 /// Creates a selectable list of `items`.
 ///
 /// `render` receives an item's data and whether it is selected, and returns
-/// the row's content; the list wraps it in the row chrome. Items convert from
+/// the row's content; the list wraps it in the row chrome. Text in it that
+/// sets no colour, a plain [`label`](crate::label), takes the row's, which
+/// turns to the theme's selected text on a selected row. Items convert from
 /// a `Vec`, a slice (cloned), or an `Rc<[_]>` held outside the build.
 pub fn list_view<T, F>(
     state: &ListState,
@@ -436,11 +444,17 @@ where
                 // The row is its own highlight: interactive styles make a
                 // view a hit target, so the handlers and the highlight must
                 // sit on the same view. The theme's inset comes from margins.
+                let text = if is_selected {
+                    colors.selected_text
+                } else {
+                    colors.text
+                };
                 let row_style = Style::new()
                     .column()
                     .margin_left(colors.highlight_inset)
                     .margin_right(colors.highlight_inset)
                     .corner_radius(Radius::Px(colors.item_radius))
+                    .text_color(text)
                     .cursor(CursorStyle::Pointer);
                 let row_style = match colors.selected_gloss.as_ref().filter(|_| is_selected) {
                     Some(gloss) => gloss.apply(row_style),
@@ -693,6 +707,29 @@ mod tests {
 
         state.select_all_by(3, |i| i as u64);
         assert_eq!(state.selected.len(), 3);
+    }
+
+    /// A plain label takes its row's text colour: the theme's selected text
+    /// on a selected row, its text on the rest.
+    #[test]
+    fn a_plain_label_takes_its_rows_text_colour() {
+        let theme = ThemeContext::current_theme();
+        let (text, selected) = (
+            theme.colors().text,
+            theme
+                .list()
+                .selected_text
+                .expect("the theme flips selected text"),
+        );
+        assert_ne!(text, selected);
+        let state = ListState::with_selected(1);
+        let view = list_view(&state, make_items(3), |data, _| crate::label(data).build()).build();
+        let tree = laid_out_in(view, 300.0, 400.0);
+        let drawn = tree.generate_positioned_text(None);
+        let color_of = |s: &str| drawn.iter().find(|t| t.text == s).expect("drawn").color;
+        let rgba = |c: Color| [c.r, c.g, c.b, c.a];
+        assert_eq!(color_of("Item 1"), rgba(selected));
+        assert_eq!(color_of("Item 0"), rgba(text));
     }
 
     #[test]

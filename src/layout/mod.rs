@@ -504,6 +504,11 @@ impl From<Divider> for View {
 /// Creates a View with text content. Lumina handles text measurement
 /// and positioning during layout.
 ///
+/// A label without [`color`](Label::color) takes the text colour of what it
+/// sits in: the theme's text on the page, white on a selected list row, the
+/// colour a button gives its content. Every root lumina-ui renders supplies
+/// the theme's text colour, so a label is never left without one.
+///
 /// # Example
 ///
 /// ```ignore
@@ -680,30 +685,24 @@ impl Label {
         self
     }
 
-    /// Page title: the [`TextTier::Title`] tier in the theme's text color.
+    /// Page title: the [`TextTier::Title`] tier.
     pub fn title(self) -> Self {
-        let color = ThemeContext::current_theme().colors().text;
-        self.tier(TextTier::Title).color(color)
+        self.tier(TextTier::Title)
     }
 
-    /// Section heading: the [`TextTier::Heading`] tier in the theme's text
-    /// color.
+    /// Section heading: the [`TextTier::Heading`] tier.
     pub fn heading(self) -> Self {
-        let color = ThemeContext::current_theme().colors().text;
-        self.tier(TextTier::Heading).color(color)
+        self.tier(TextTier::Heading)
     }
 
-    /// Emphasized body: the [`TextTier::Subheading`] tier in the theme's
-    /// text color.
+    /// Emphasized body: the [`TextTier::Subheading`] tier.
     pub fn subheading(self) -> Self {
-        let color = ThemeContext::current_theme().colors().text;
-        self.tier(TextTier::Subheading).color(color)
+        self.tier(TextTier::Subheading)
     }
 
-    /// Reading text: the [`TextTier::Body`] tier in the theme's text color.
+    /// Reading text: the [`TextTier::Body`] tier.
     pub fn body(self) -> Self {
-        let color = ThemeContext::current_theme().colors().text;
-        self.tier(TextTier::Body).color(color)
+        self.tier(TextTier::Body)
     }
 
     /// Secondary description: the [`TextTier::Caption`] tier in the theme's
@@ -721,7 +720,6 @@ impl Label {
 
     /// Builds the label as a View.
     pub fn build(self) -> View {
-        let theme = ThemeContext::current_theme();
         let mut view = View::new()
             .text(&self.text)
             .text_tier(self.tier)
@@ -745,10 +743,9 @@ impl Label {
             view = view.font_family(family);
         }
 
-        // Default to the theme's primary text color so a plain label is
-        // readable on the current theme. Without this the renderer falls back
-        // to black (view_tree_text.rs), which is invisible on dark themes.
-        view = view.text_color(self.color.unwrap_or(theme.colors().text));
+        if let Some(color) = self.color {
+            view = view.text_color(color);
+        }
 
         if self.centered {
             view = view.text_centered();
@@ -1207,25 +1204,33 @@ mod tests {
         assert!(!view.text_content().expect("label has text").scalable);
     }
 
+    /// A container that colours its content (a selected row, a button)
+    /// colours a plain label in it, whatever its tier; an explicit colour
+    /// still wins.
     #[test]
-    fn label_defaults_to_theme_text_color() {
-        // A plain label with no explicit color must resolve to the theme's
-        // text color, not fall through to the renderer's black — otherwise
-        // body text is invisible on dark themes.
-        let expected = ThemeContext::current_theme().colors().text;
-        let view = label("Body").build();
-        assert_eq!(
-            view.text_content().expect("label has text").color,
-            Some(expected),
-        );
+    fn a_label_takes_the_text_colour_of_what_it_sits_in() {
+        let row = Color::rgb(250, 250, 250);
+        let red = Color::rgb(255, 0, 0);
+        let labels = [
+            (label("plain").build(), row),
+            (label("title").title().build(), row),
+            (label("heading").heading().build(), row),
+            (label("subheading").subheading().build(), row),
+            (label("body").body().build(), row),
+            (label("red").color(red).build(), red),
+        ];
+        let expected: Vec<_> = labels.iter().map(|(v, c)| (v.id(), *c)).collect();
+        let container = View::new()
+            .style(Style::new().column().text_color(row))
+            .children(labels.into_iter().map(|(v, _)| v));
 
-        // An explicit color still wins.
-        let red = Color::srgb(1.0, 0.0, 0.0);
-        let view = label("Red").color(red).build();
-        assert_eq!(
-            view.text_content().expect("label has text").color,
-            Some(red),
-        );
+        let mut tree = lumina::ViewTree::new(container).expect("tree");
+        tree.compute_layout(400.0, 400.0).expect("layout");
+        let text = tree.generate_positioned_text(None);
+        for (id, color) in expected {
+            let run = text.iter().find(|t| t.view_id == id).expect("label drawn");
+            assert_eq!(run.color, [color.r, color.g, color.b, color.a]);
+        }
     }
 
     #[test]
@@ -1445,10 +1450,6 @@ mod tests {
             .secondary_color
             .unwrap_or(theme.colors().text_secondary);
         assert_eq!(text_of(&label("c").caption().build()).color, Some(expected));
-        assert_eq!(
-            text_of(&label("b").body().build()).color,
-            Some(theme.colors().text)
-        );
     }
 
     #[test]

@@ -782,6 +782,24 @@ pub(crate) fn brighten(color: Color, adj: f32) -> Color {
     color
 }
 
+/// Gives `root` the text colour `color` unless it sets its own.
+///
+/// Text takes its colour from the nearest ancestor that sets one, and in a
+/// tree where none does the engine falls back to black. Every tree lumina-ui
+/// builds (the app root, each overlay, a devtools panel) is seeded here with
+/// its theme's text colour, so text that sets none, a plain
+/// [`label`](crate::label) among it, takes the colour of what it sits in: the
+/// theme's text on a page, the selection's text on a selected row.
+#[cfg(any(feature = "app-runner", feature = "overlays"))]
+pub(crate) fn seed_text_color(root: View, color: Color) -> View {
+    root.with_style(|mut s| {
+        if s.text_color.is_none() {
+            s.text_color = Some(color);
+        }
+        s
+    })
+}
+
 // =============================================================================
 // Button Surfaces (gel)
 // =============================================================================

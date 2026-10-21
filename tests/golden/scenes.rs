@@ -589,15 +589,7 @@ pub fn list_with_selection() -> View {
     list_view(
         &ListState::with_selection(&selection),
         make_list_items(8),
-        |data, selected| {
-            label(data)
-                .color(if selected {
-                    lumina::Color::WHITE
-                } else {
-                    lumina::Color::BLACK
-                })
-                .build()
-        },
+        |data, _selected| label(data).build(),
     )
     .viewport_height(200.0)
     .item_height(32.0)
@@ -852,26 +844,20 @@ pub fn tree_with_actions() -> View {
 
     let theme = ThemeContext::current_theme();
     let icons = theme.widget_icons().expect("Widget icons must be loaded");
-    let colors = theme.colors();
-    let list = theme.list();
-    let text_color = colors.text;
-    let selected_text = list.selected_text.unwrap_or(Color::WHITE);
-    let icon_color = colors.text_secondary;
+    let selected_text = theme.list().selected_text.unwrap_or(Color::WHITE);
+    let icon_color = theme.colors().text_secondary;
 
-    tree_view(&nodes, move |data, _depth, selected| {
-        let color = if selected { selected_text } else { text_color };
-        label(data).color(color).build()
-    })
-    .trailing_actions(move |_data, _depth, selected| {
-        let color = if selected { selected_text } else { icon_color };
-        vec![
-            icon(icons.eye).size(14.0).color(color).build(),
-            icon(icons.lock).size(14.0).color(color).build(),
-        ]
-    })
-    .expanded(expanded)
-    .selected(3)
-    .build()
+    tree_view(&nodes, |data, _depth, _selected| label(data).build())
+        .trailing_actions(move |_data, _depth, selected| {
+            let color = if selected { selected_text } else { icon_color };
+            vec![
+                icon(icons.eye).size(14.0).color(color).build(),
+                icon(icons.lock).size(14.0).color(color).build(),
+            ]
+        })
+        .expanded(expanded)
+        .selected(3)
+        .build()
 }
 
 // =============================================================================
@@ -1327,10 +1313,7 @@ fn sample_table_data() -> (Vec<TableColumn>, Vec<Vec<String>>) {
 // `T = Vec<String>`, so the parameter type must be exactly `&Vec<String>`.
 #[allow(clippy::ptr_arg)]
 fn table_render_cell(row: &Vec<String>, col: usize, _selected: bool) -> View {
-    View::new()
-        .text(&row[col])
-        .font_size(13.0)
-        .text_color(Color::hex(0x1E293B))
+    View::new().text(&row[col]).font_size(13.0)
 }
 
 /// Basic table with 3 columns and 5 rows.

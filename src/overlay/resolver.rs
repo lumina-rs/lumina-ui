@@ -46,7 +46,7 @@ use super::registration::{
 };
 use super::types::{Alignment, Detent, ModalBackdrop, PopoverSurface, Presentation};
 use crate::nav::NavTransitionRegistration;
-use crate::theme::{StyledText, ThemeContext};
+use crate::theme::{StyledText, ThemeContext, seed_text_color};
 
 /// State tracked per tooltip for hover delay handling.
 #[derive(Debug, Clone, Default)]
@@ -162,8 +162,10 @@ impl StandardResolver {
 
     /// A tree for overlay content whose text resolves against the tokens of
     /// the tree the overlay sits over, so the resolver sizes and places the
-    /// overlay from the same metrics it will render with.
+    /// overlay from the same metrics it will render with. Its root is seeded
+    /// with the theme's text colour, as the app's is.
     fn overlay_tree(&self, content: View) -> Option<ViewTree> {
+        let content = seed_text_color(content, ThemeContext::current_theme().colors().text);
         let mut tree = ViewTree::new(content).ok()?;
         tree.set_design_tokens(self.design_tokens.get());
         Some(tree)
@@ -1658,6 +1660,28 @@ mod tests {
             .transform()
             .map(|t| t.offset)
             .unwrap_or((0.0, 0.0))
+    }
+
+    /// Overlay content is seeded with the theme's text colour as the app's
+    /// root is, so a plain label in a presentation is never the engine's
+    /// black.
+    #[test]
+    fn a_plain_label_in_an_overlay_takes_the_theme_text_colour() {
+        ThemeContext::ensure_current();
+        let expected = ThemeContext::current_theme().colors().text;
+        let resolver = StandardResolver::new();
+        let mut reg = presentation_reg(Presentation::Fullscreen, true);
+        reg.content = Rc::new(|| crate::label("Body").build());
+        let main = ViewTree::new(View::new()).unwrap();
+        let mut m = MockMeasurer;
+        let mut measurer: &mut dyn TextMeasurer = &mut m;
+        let layer = resolver
+            .resolve_presentation(&main, "p", &reg, &mut measurer, (800.0, 600.0))
+            .expect("presented");
+
+        let text = layer.tree.generate_positioned_text(None);
+        let body = text.iter().find(|t| t.text == "Body").expect("drawn");
+        assert_eq!(body.color, [expected.r, expected.g, expected.b, expected.a]);
     }
 
     /// A tooltip explains the control it hangs beside, and both vocabularies

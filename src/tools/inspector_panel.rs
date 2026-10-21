@@ -68,6 +68,7 @@ const HIGHLIGHT_KEY: &str = "__inspector_highlight";
 /// (e.g. `TreeThemeColors`, `ButtonThemeColors`).
 struct InspectorColors {
     panel_bg: Color,
+    text: Color,
     header_bg: Color,
     badge_bg: Color,
     badge_text: Color,
@@ -84,6 +85,7 @@ impl InspectorColors {
         let c = theme.colors();
         Self {
             panel_bg: c.surface,
+            text: c.text,
             header_bg: c.surface_elevated,
             badge_bg: c.primary,
             badge_text: Color::WHITE,
@@ -742,6 +744,7 @@ impl InspectorPanel {
             .column()
             .gap(Space::Px(0.0))
             .background(colors.panel_bg)
+            .text_color(colors.text)
             .overflow(Overflow::Hidden)
             .shadow(16.0, colors.shadow_color, shadow_offset);
 

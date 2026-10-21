@@ -865,10 +865,10 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                         .padding_bottom(Space::Px(tc.cell_padding_v))
                         .align(AlignItems::Center)
                         .overflow(Overflow::Hidden)
+                        .text_color(cell_text_color)
                         .pointer_events(false),
                 )
                 .typography(tc.cell_font)
-                .text_color(cell_text_color)
                 .role(Role::Cell)
                 .child(cell_content);
 
@@ -1051,13 +1051,22 @@ mod tests {
         let _ = view.id();
     }
 
+    /// Cell text that sets no colour takes the cell's: the selection's on
+    /// the selected row, the table's on the rest.
     #[test]
-    fn table_with_selection() {
+    fn a_cells_plain_text_takes_its_rows_text_colour() {
+        let tc = TableThemeColors::from_theme(&*ThemeContext::current_theme());
         let cols = sample_columns();
         let rows = sample_rows();
         let sel = Signal::new(SelectionState::with_selected(0));
         let view = table(&cols, &rows, render_cell).selection(&sel).build();
-        let _ = view.id();
+        let mut tree = lumina::ViewTree::new(view).expect("tree");
+        tree.compute_layout(600.0, 400.0).expect("layout");
+        let text = tree.generate_positioned_text(None);
+        let color_of = |s: &str| text.iter().find(|t| t.text == s).expect("drawn").color;
+        let rgba = |c: Color| [c.r, c.g, c.b, c.a];
+        assert_eq!(color_of("Alice"), rgba(tc.selected_text));
+        assert_eq!(color_of("Bob"), rgba(tc.text_color));
     }
 
     /// Pinned at the top, a table declines a scroll that pushes further up,

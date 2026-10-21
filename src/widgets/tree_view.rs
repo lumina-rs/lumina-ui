@@ -807,6 +807,11 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         pool: &Option<SharedViewPool>,
     ) -> View {
         let indent = depth as f32 * tc.indent_width;
+        let text = if is_selected {
+            tc.selected_text
+        } else {
+            tc.text
+        };
 
         // Chevron/expand toggle (SVG disclosure arrows when available, glyph fallback)
         let chevron = if has_children {
@@ -842,14 +847,9 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             })
         };
         let node_icon_view = icon_source.map(|source| {
-            let color = if is_selected {
-                tc.selected_text
-            } else {
-                tc.text
-            };
             icon(source)
                 .size(tc.font.size)
-                .color(color)
+                .color(text)
                 .build()
                 .with_style(|s| s.pointer_events(false))
         });
@@ -881,6 +881,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             .padding_right(Space::Px(tc.item_padding - inset))
             .gap(Space::Px(4.0))
             .background(bg)
+            .text_color(text)
             .cursor(CursorStyle::Pointer);
 
         let mut row_children = vec![chevron];
@@ -1008,8 +1009,9 @@ fn visible_range(
 ///
 /// The render function receives the node data, depth level, and whether
 /// the row is selected, returning a `View` for the node's content area.
-/// Use `is_selected` to flip text/icon colors against the selection
-/// highlight background.
+/// Text that sets no colour, a plain [`label`](crate::label), takes the
+/// row's, which turns to the selection's text colour on the selected row;
+/// `is_selected` is for content that sets its own colours, such as icons.
 ///
 /// For virtualization, chain `.viewport_height()` and `.scroll()`:
 ///
@@ -1069,11 +1071,21 @@ mod tests {
         let _ = view.id();
     }
 
+    /// A plain label takes its row's text colour: the selection's on the
+    /// selected row, the tree's on the rest.
     #[test]
-    fn tree_with_selection() {
-        let nodes = sample_tree();
-        let view = tree_view(&nodes, render_label).selected(1).build();
-        let _ = view.id();
+    fn a_plain_label_takes_its_rows_text_colour() {
+        let tc = TreeThemeColors::from_theme(&*ThemeContext::current_theme());
+        let view = tree_view(&sample_tree(), |data, _, _| crate::label(data).build())
+            .selected(1)
+            .build();
+        let mut tree = lumina::ViewTree::new(view).expect("tree");
+        tree.compute_layout(400.0, 400.0).expect("layout");
+        let text = tree.generate_positioned_text(None);
+        let color_of = |s: &str| text.iter().find(|t| t.text == s).expect("drawn").color;
+        let rgba = |c: Color| [c.r, c.g, c.b, c.a];
+        assert_eq!(color_of("Child A"), rgba(tc.selected_text));
+        assert_eq!(color_of("Root"), rgba(tc.text));
     }
 
     /// Finds the first descendant of `view` whose handlers have `on_context_menu`

@@ -418,6 +418,7 @@ impl ProfilerPanel {
             .column()
             .gap(Space::Px(0.0))
             .background(colors.panel_bg)
+            .text_color(colors.text_primary)
             .overflow(Overflow::Hidden)
             .shadow(16.0, colors.shadow_color, shadow_offset);
 
