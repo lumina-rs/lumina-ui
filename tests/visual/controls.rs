@@ -781,6 +781,61 @@ fn tabs_with_icons() {
     }
 }
 
+/// A raised active tab stands on the bar's rule, its foot in the rule's row,
+/// so one line runs beneath it as beneath the other tabs. A bar padded by its
+/// rule lifts the tab off it, and the tab's own bottom edge draws a second
+/// line above the rule.
+#[test]
+fn tabs_raised() {
+    let mut harness = harness(TABS_WIDTH, TABS_HEIGHT);
+    let scene = harness
+        .render("tabs_raised", scenes::tabs_raised())
+        .expect("render");
+    let tree = &scene.tree;
+    let theme = theme();
+    let t = theme.tabs();
+    let (rule_width, rule_color) = t.border_bottom.expect("Vista's bar has a rule");
+    let face = t
+        .active_gloss
+        .as_ref()
+        .and_then(|gloss| gloss.fill.last())
+        .expect("Vista raises its active tab")
+        .0;
+
+    let tabs: Vec<ViewId> = ["General", "Sharing", "Security"]
+        .iter()
+        .map(|label| ancestor_with_role(tree, text_view(tree, label), Role::Tab))
+        .collect();
+    let bar = bounds(tree, parent(tree, tabs[0]));
+    let tab = bounds(tree, tabs[0]);
+    assert_eq!(
+        tab.y + tab.height,
+        bar.y + bar.height,
+        "the raised tab {tab:?} reaches the bottom of its bar {bar:?}, where the rule is"
+    );
+
+    let rule_y = (bar.y + bar.height - rule_width) as u32;
+    for &id in &tabs {
+        let b = bounds(tree, id);
+        let x = (b.x + b.width / 2.0) as u32;
+        assert_reads(
+            scene.pixel(x, rule_y),
+            over(rule_color, page()),
+            1.0,
+            "the bar's rule",
+        );
+    }
+    // The face's foot lies between its last two stops, which Vista sets a
+    // level apart.
+    let x = (tab.x + tab.width / 2.0) as u32;
+    assert_reads(
+        scene.pixel(x, rule_y - 1),
+        srgb(face),
+        1.0,
+        "the raised tab's face just above the rule",
+    );
+}
+
 // =============================================================================
 // Selects
 // =============================================================================

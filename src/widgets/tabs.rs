@@ -455,7 +455,10 @@ impl Tabs {
         // bottom rule (the common case), a full enclosing box, or no border
         // at all. A border takes no layout space, so the bar pads each edge
         // by its rule: the tabs, their hover fills and the indicator end
-        // where a rule begins instead of sharing its row.
+        // where a rule begins instead of sharing its row. A raised active
+        // tab stands on the bottom rule instead, its foot in the rule's row:
+        // padded, the tab's own bottom edge and the rule would draw as two
+        // lines under it.
         let mut bar_style = Style::new()
             .row()
             .align(AlignItems::Stretch)
@@ -467,7 +470,10 @@ impl Tabs {
             bar_style = bar_style.border_right(w, c).padding_right(Space::Px(w));
         }
         if let Some((w, c)) = tc.border_bottom {
-            bar_style = bar_style.border_bottom(w, c).padding_bottom(Space::Px(w));
+            bar_style = bar_style.border_bottom(w, c);
+            if tc.active_gloss.is_none() {
+                bar_style = bar_style.padding_bottom(Space::Px(w));
+            }
         }
         if let Some((w, c)) = tc.border_left {
             bar_style = bar_style.border_left(w, c).padding_left(Space::Px(w));

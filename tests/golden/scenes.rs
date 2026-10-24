@@ -694,6 +694,19 @@ pub fn tabs_dark() -> View {
         )
 }
 
+/// Vista's tab bar, whose active tab is a raised body instead of an
+/// indicator, on Vista's page.
+pub fn tabs_raised() -> View {
+    use lumina_ui::theme::VistaTheme;
+    let vista = VistaTheme::new();
+    ThemeContext::set_current(ThemeContext::new(vista.clone(), VistaTheme::graphite()));
+    center_in_frame(
+        tabs_static(&["General", "Sharing", "Security"], 0)
+            .theme(&vista)
+            .build(),
+    )
+}
+
 // =============================================================================
 // Select Scenes
 // =============================================================================
