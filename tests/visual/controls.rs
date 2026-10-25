@@ -1341,7 +1341,7 @@ fn color_swatch_row() {
 /// the overlay host as an app opens it.
 #[test]
 fn color_swatch_open() {
-    let mut harness = harness(360, 420).overlays();
+    let mut harness = harness(360, 420);
     let scene = harness
         .render("color_swatch_open", scenes::color_swatch_open())
         .expect("render");

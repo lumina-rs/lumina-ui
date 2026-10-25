@@ -163,8 +163,9 @@ impl Golden {
 ///
 /// Provides a high-level API for rendering widgets to images and comparing
 /// against golden reference images. A scene renders as an app built from it
-/// does: every root goes through [`app_root`], and every frame clears to the
-/// ambient theme's page.
+/// does: every root goes through [`app_root`], open popovers, menus and
+/// dialogs resolve into overlays, and every frame clears to the ambient
+/// theme's page.
 pub struct WidgetTestHarness {
     context: HeadlessContext,
     golden: Golden,
@@ -173,8 +174,6 @@ pub struct WidgetTestHarness {
     /// The root scroll viewport's state; `None` renders as an app built with
     /// `.scroll(false)`.
     scroll: Option<Signal<ScrollState>>,
-    /// Whether open popovers, menus and dialogs resolve into overlays.
-    overlays: bool,
 }
 
 impl WidgetTestHarness {
@@ -242,7 +241,6 @@ impl WidgetTestHarness {
             width,
             height,
             scroll: Some(Signal::new(ScrollState::new())),
-            overlays: false,
         })
     }
 
@@ -250,14 +248,6 @@ impl WidgetTestHarness {
     /// as in the runner.
     pub fn scroll(mut self, enabled: bool) -> Self {
         self.scroll = enabled.then(|| Signal::new(ScrollState::new()));
-        self
-    }
-
-    /// Resolves open popovers, menus and dialogs into overlays, as the
-    /// runner always does, and lets their entrance animations finish. Off
-    /// by default while some scenes still build their open state by hand.
-    pub fn overlays(mut self) -> Self {
-        self.overlays = true;
         self
     }
 
@@ -388,9 +378,7 @@ impl WidgetTestHarness {
     pub fn view_to_tree(&mut self, view: View) -> Result<ViewTree, WidgetTestError> {
         let mut tree = ViewTree::new(self.app_root(view))
             .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
-        if self.overlays {
-            tree.set_overlay_resolver(Some(Box::new(lumina_ui::overlay::StandardResolver::new())));
-        }
+        tree.set_overlay_resolver(Some(Box::new(lumina_ui::overlay::StandardResolver::new())));
         // The runner installs the theme's tokens before every layout.
         tree.set_design_tokens(ThemeContext::current_theme().tokens());
         let text_measurer = self
@@ -402,11 +390,9 @@ impl WidgetTestHarness {
             .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
         // An overlay opens with an entrance animation; with no frames to
         // animate through, it finishes at once, a second per step.
-        if self.overlays {
-            for _ in 0..OVERLAY_SETTLE_STEPS {
-                if !tree.update_overlay_animations(1.0) {
-                    break;
-                }
+        for _ in 0..OVERLAY_SETTLE_STEPS {
+            if !tree.update_overlay_animations(1.0) {
+                break;
             }
         }
         // Same post-layout pass the app runner performs: image sources
