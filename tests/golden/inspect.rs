@@ -7,8 +7,22 @@
 //! that must show, a fill that must reach the frame's edge), and a pixel
 //! prediction carries the tolerance of the blend that produced it.
 
+use std::rc::Rc;
+
 use lumina::layout::{PositionedText, Rect, ViewTree};
 use lumina::{Color, Style, ViewId};
+use lumina_ui::theme::{Theme, ThemeContext};
+use lumina_ui::widgets::{IconSource, icon};
+
+/// The theme the scene was built against.
+pub fn theme() -> Rc<dyn Theme> {
+    ThemeContext::current_theme()
+}
+
+/// The page every frame clears to.
+pub fn page() -> Color {
+    theme().colors().background
+}
 
 /// The one text run that reads `text`, with its resolved colour and box.
 #[track_caller]
@@ -39,6 +53,14 @@ pub fn text_color(tree: &ViewTree, text: &str) -> Color {
 pub fn bounds(tree: &ViewTree, id: ViewId) -> Rect {
     tree.get_bounds(id)
         .unwrap_or_else(|| panic!("{id:?} was laid out"))
+}
+
+/// Asserts `id` was laid out at `[x, y, width, height]`. Layout rounds every
+/// edge to a whole pixel, so a rect is compared exactly.
+#[track_caller]
+pub fn assert_rect(tree: &ViewTree, id: ViewId, expected: [f32; 4], what: &str) {
+    let b = bounds(tree, id);
+    assert_eq!([b.x, b.y, b.width, b.height], expected, "{what}'s rect");
 }
 
 /// The style `id` declares.
@@ -82,6 +104,15 @@ pub fn svg_of(tree: &ViewTree, id: ViewId) -> std::sync::Arc<[u8]> {
         .unwrap_or_else(|| panic!("{id:?} draws an SVG"))
         .source
         .data
+}
+
+/// The SVG an icon of `source` draws, to compare with [`svg_of`] a view's.
+pub fn icon_svg(source: IconSource) -> std::sync::Arc<[u8]> {
+    let view = icon(source).size(16.0).build();
+    let id = view.id();
+    let mut tree = ViewTree::new(view).expect("tree");
+    tree.compute_layout(64.0, 64.0).expect("layout");
+    svg_of(&tree, id)
 }
 
 /// One channel of a linear colour as the sRGB level a frame stores.

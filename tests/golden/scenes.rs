@@ -253,9 +253,10 @@ pub fn layout_hstack_spacer() -> View {
 
 /// The same responsive grid in a wide and a narrow pane: the wide pane fits
 /// three columns, the narrow one — columns derive from each container's own
-/// laid-out width, not the viewport.
+/// laid-out width, not the viewport. Card `i` of a pane is keyed
+/// `"{pane}-{i}"`, the pane itself `"{pane}"`.
 pub fn layout_responsive_grid() -> View {
-    fn card(index: usize) -> View {
+    fn card(pane: &str, index: usize) -> View {
         let palette = [
             Color::srgb(0.86, 0.34, 0.34),
             Color::srgb(0.92, 0.62, 0.25),
@@ -265,6 +266,7 @@ pub fn layout_responsive_grid() -> View {
         ];
         let color = palette[index % palette.len()];
         View::new()
+            .key(format!("{pane}-{index}"))
             .text(format!("Card {}", index + 1))
             .font_size(14.0)
             .with_style(move |s| {
@@ -276,15 +278,16 @@ pub fn layout_responsive_grid() -> View {
             })
     }
 
-    fn pane(width: f32, cards: usize) -> View {
-        lumina_ui::layout::responsive_grid((0..cards).map(card))
+    fn pane(name: &'static str, width: f32, cards: usize) -> View {
+        lumina_ui::layout::responsive_grid((0..cards).map(|i| card(name, i)))
             .min_column_width(200.0)
             .gap(Space::Px(12.0))
             .build()
+            .key(name)
             .with_style(move |s| s.width(width))
     }
 
-    vstack([pane(656.0, 5), pane(240.0, 2)])
+    vstack([pane("wide", 656.0, 5), pane("narrow", 240.0, 2)])
         .gap(Space::Lg)
         .padding(Space::Lg)
         .build()
@@ -292,63 +295,80 @@ pub fn layout_responsive_grid() -> View {
 
 /// Page container: content caps at a max width narrower than the render
 /// surface and centers, so the darker window background shows in the side
-/// margins on either side of the lighter capped block.
+/// margins on either side of the lighter capped block (keyed `"block"`).
 pub fn layout_page_container() -> View {
-    let block = View::new().with_style(|s| {
-        s.background(Color::srgb(0.27, 0.55, 0.88))
+    let block = View::new().key("block").with_style(|s| {
+        s.background(PLACEHOLDER_BLUE)
             .corner_radius(Radius::Px(8.0))
             .height(180.0)
     });
     lumina_ui::layout::page(block)
         .max_width(400.0)
         .build()
-        .with_style(|s| s.background(Color::srgb(0.10, 0.10, 0.12)))
+        .with_style(|s| s.background(PLACEHOLDER_PAGE))
 }
 
-/// A static input placeholder — a bordered box — for form goldens, so the
-/// scene doesn't depend on interactive text-input rendering.
-fn form_input() -> View {
-    View::new().with_style(|s| {
+/// The fill of the layout scenes' content placeholders.
+pub const PLACEHOLDER_BLUE: Color = Color::rgb(69, 140, 224);
+/// The dark page behind the layout scenes' placeholders.
+pub const PLACEHOLDER_PAGE: Color = Color::rgb(26, 26, 31);
+/// The fill of the sidebar scenes' navigation pane.
+pub const PLACEHOLDER_NAV: Color = Color::rgb(41, 41, 48);
+
+/// A static input placeholder — a bordered box keyed `key` — for the form
+/// scenes, so they don't depend on interactive text-input rendering.
+fn form_input(key: &'static str) -> View {
+    View::new().key(key).with_style(|s| {
         s.height(30.0)
-            .border(1.0, Color::srgb(0.45, 0.45, 0.5))
+            .border(1.0, Color::rgb(115, 115, 128))
             .corner_radius(Radius::Px(6.0))
     })
 }
 
 /// FormLayout, single column: label/field pairs aligned on one `Auto` gutter
 /// sized to the widest label ("Phone number"), with a spanning section header.
+/// Each field is keyed by its label in lower case.
 pub fn layout_form_single_column() -> View {
     lumina_ui::layout::form()
-        .field("Name", form_input())
-        .field("Email", form_input())
-        .field("Phone number", form_input())
+        .field("Name", form_input("name"))
+        .field("Email", form_input("email"))
+        .field("Phone number", form_input("phone number"))
         .section("Notes")
-        .field("Body", form_input())
+        .field("Body", form_input("body"))
         .build()
 }
 
 /// FormLayout, two columns: `[Auto, Fr, Auto, Fr]` — two pairs per row, the
-/// section header spanning all four tracks onto its own row.
+/// section header spanning all four tracks onto its own row. Each field is
+/// keyed by its label in lower case.
 pub fn layout_form_two_column() -> View {
     lumina_ui::layout::form()
-        .field("First name", form_input())
-        .field("Last name", form_input())
-        .field("Email address", form_input())
-        .field("Phone", form_input())
+        .field("First name", form_input("first name"))
+        .field("Last name", form_input("last name"))
+        .field("Email address", form_input("email address"))
+        .field("Phone", form_input("phone"))
         .section("Location")
-        .field("City", form_input())
-        .field("Notes", form_input())
+        .field("City", form_input("city"))
+        .field("Notes", form_input("notes"))
         .columns_when_wide(2)
         .build()
 }
 
-/// A static nav-pane placeholder — a stack of bordered rows standing in for
-/// navigation items — so the sidebar goldens don't depend on interactive lists.
+/// The single-column form at a Compact width, where every label stacks
+/// above its field.
+pub fn layout_form_compact() -> View {
+    let _viewport = ViewportGuard::set(420.0, 640.0);
+    layout_form_single_column()
+}
+
+/// A static nav-pane placeholder keyed `"nav"` — a stack of bordered rows
+/// standing in for navigation items — so the sidebar scenes don't depend on
+/// interactive lists.
 fn sidebar_nav() -> View {
     let rows = (0..6).map(|_| {
         View::new().with_style(|s| {
             s.height(26.0)
-                .border(1.0, Color::srgb(0.45, 0.45, 0.5))
+                .border(1.0, Color::rgb(115, 115, 128))
                 .corner_radius(Radius::Px(6.0))
         })
     });
@@ -356,27 +376,30 @@ fn sidebar_nav() -> View {
         .gap(Space::Md)
         .padding(Space::Px(12.0))
         .build()
+        .key("nav")
         .with_style(|s| {
             s.width_percent(100.0)
                 .height_percent(100.0)
-                .background(Color::srgb(0.16, 0.16, 0.19))
+                .background(PLACEHOLDER_NAV)
         })
 }
 
-/// A static main-content placeholder for the sidebar goldens.
+/// A static main-content placeholder keyed `"main"`, holding a card keyed
+/// `"card"`, for the sidebar scenes.
 fn sidebar_main() -> View {
     View::new()
-        .child(View::new().with_style(|s| {
+        .key("main")
+        .child(View::new().key("card").with_style(|s| {
             s.width_percent(100.0)
                 .height(120.0)
-                .background(Color::srgb(0.27, 0.55, 0.88))
+                .background(PLACEHOLDER_BLUE)
                 .corner_radius(Radius::Px(8.0))
         }))
         .with_style(|s| {
             s.width_percent(100.0)
                 .height_percent(100.0)
                 .padding(Space::Px(16.0))
-                .background(Color::srgb(0.10, 0.10, 0.12))
+                .background(PLACEHOLDER_PAGE)
         })
 }
 
@@ -409,18 +432,22 @@ pub fn layout_sidebar_compact() -> View {
 }
 
 /// Builds a list-detail scene at a fixed viewport width and selection; the
-/// guard restores the ambient viewport once the tree is built.
+/// guard restores the ambient viewport once the tree is built. The list is
+/// [`sidebar_nav`], item `id`'s detail is [`sidebar_main`] keyed
+/// `"detail {id}"`, and the placeholder is keyed `"placeholder"`.
 fn list_detail_scene(width: f32, height: f32, selected: Option<u64>) -> View {
     let _viewport = ViewportGuard::set(width, height);
     let selection = Signal::new(selected);
-    let placeholder = View::new().with_style(|s| {
+    let placeholder = View::new().key("placeholder").with_style(|s| {
         s.width_percent(100.0)
             .height_percent(100.0)
-            .background(Color::srgb(0.10, 0.10, 0.12))
+            .background(PLACEHOLDER_PAGE)
     });
-    lumina_ui::list_detail(&selection, sidebar_nav(), |_| sidebar_main())
-        .placeholder(placeholder)
-        .build()
+    lumina_ui::list_detail(&selection, sidebar_nav(), |id| {
+        sidebar_main().key(format!("detail {id}"))
+    })
+    .placeholder(placeholder)
+    .build()
 }
 
 /// ListDetail wide (Regular): the list pane beside the selected item's detail.
@@ -456,14 +483,18 @@ fn content_frame(view: View, width: f32, height: f32) -> View {
         .child(view)
 }
 
-/// EmptyState: hero glyph, title, wrapped description, and a primary action,
-/// centered on both axes within a bounded pane.
+/// EmptyState: hero icon, title, wrapped description, and a primary action,
+/// centered on both axes within a bounded pane. The icon is the bundled set's,
+/// so the scene draws the same on a machine without a system font for a glyph.
 pub fn content_empty_state() -> View {
+    let icons = ThemeContext::current_theme()
+        .widget_icons()
+        .expect("Widget icons must be loaded");
     content_frame(
-        lumina_ui::empty_state("No messages")
-            .description("Messages you receive will show up here.")
-            .icon(IconSource::glyph('\u{2709}'))
-            .action("Compose", || {})
+        lumina_ui::empty_state("No documents")
+            .description("Documents you save will show up here.")
+            .icon(icons.document)
+            .action("New document", || {})
             .build(),
         420.0,
         340.0,
@@ -473,7 +504,8 @@ pub fn content_empty_state() -> View {
 /// LoadingSkeleton: the three primitives composed into a card placeholder — an
 /// avatar circle beside two lines, an image block, and a ragged paragraph.
 /// Renders at the pulse's mid-opacity resting point (the harness does not step
-/// animation), so it is deterministic.
+/// animation), so it is deterministic. The column of shapes is keyed
+/// `"skeleton"`.
 pub fn content_skeleton() -> View {
     use lumina_ui::{skeleton, skeleton_block, skeleton_circle, skeleton_line};
 
@@ -497,14 +529,15 @@ pub fn content_skeleton() -> View {
         ])
         .gap(Space::Px(20.0))
         .padding(Space::Xl)
-        .build(),
+        .build()
+        .key("skeleton"),
         392.0,
         360.0,
     )
 }
 
-/// ErrorState: the error icon (glyph fallback with no icon set loaded), a
-/// headline, a description, and a retry action, centered in a bounded pane.
+/// ErrorState: the icon set's error icon, a headline, a description, and a
+/// retry action, centered in a bounded pane.
 pub fn content_error_state() -> View {
     content_frame(
         lumina_ui::error_state("Couldn't load messages")
@@ -514,23 +547,6 @@ pub fn content_error_state() -> View {
         420.0,
         340.0,
     )
-}
-
-/// Combined layout: form-like structure.
-pub fn layout_form() -> View {
-    vstack([
-        // Header row
-        hstack([
-            button("Cancel").variant(ButtonVariant::Ghost).build(),
-            spacer().into(),
-            button("Save").variant(ButtonVariant::Primary).build(),
-        ])
-        .padding(Space::Px(0.0))
-        .build(),
-    ])
-    .padding(Space::Lg)
-    .gap(Space::Lg)
-    .build()
 }
 
 // =============================================================================

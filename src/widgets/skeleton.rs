@@ -36,8 +36,8 @@
 //!
 //! Each shape pulses via [`ContinuousAnimation::Pulse`], which the engine drives
 //! on its own — no per-frame stepping and nothing for the caller to update. In a
-//! still capture (a golden image) the pulse renders at its mid-opacity resting
-//! point, so skeletons are deterministic under test.
+//! still capture (a headless render) the pulse renders at its mid-opacity
+//! resting point, so skeletons are deterministic under test.
 
 use lumina::{ContinuousAnimation, Radius, Style, View};
 

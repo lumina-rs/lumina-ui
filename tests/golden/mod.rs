@@ -435,6 +435,12 @@ impl WidgetTestHarness {
     }
 }
 
+/// A harness drawing `width × height` frames, for a test that can't go on
+/// without one.
+pub fn harness(width: u32, height: u32) -> WidgetTestHarness {
+    pollster::block_on(WidgetTestHarness::new(width, height)).expect("test harness")
+}
+
 /// A scene as the harness laid it out and drew it.
 pub struct Rendered {
     /// The tree, laid out as the runner lays it out.

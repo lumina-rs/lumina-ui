@@ -129,18 +129,20 @@ impl StatusBar {
                 .collect()
         };
 
-        // Left section
+        // The side sections grow from nothing rather than from their
+        // content (CSS `flex: 1 1 0`), so they come out equal and the centre
+        // section sits in the bar's middle whatever each side holds.
         let left_section = View::new()
             .style(
                 Style::new()
                     .row()
                     .align(AlignItems::Center)
                     .gap(Space::Px(tc.item_gap))
-                    .flex_grow(1.0),
+                    .flex_grow(1.0)
+                    .flex_basis(0.0),
             )
             .children(style_children(self.left));
 
-        // Center section
         let center_section = View::new()
             .style(
                 Style::new()
@@ -151,7 +153,6 @@ impl StatusBar {
             )
             .children(style_children(self.center));
 
-        // Right section
         let right_section = View::new()
             .style(
                 Style::new()
@@ -159,7 +160,8 @@ impl StatusBar {
                     .align(AlignItems::Center)
                     .justify(JustifyContent::End)
                     .gap(Space::Px(tc.item_gap))
-                    .flex_grow(1.0),
+                    .flex_grow(1.0)
+                    .flex_basis(0.0),
             )
             .children(style_children(self.right));
 

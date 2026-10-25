@@ -922,7 +922,7 @@ mod tests {
         use crate::{Viewport, viewport};
 
         // Compact stacks; wide grids. Both must build without panicking; the
-        // structural difference is covered by the golden scenes.
+        // visual tests check the structural difference.
         viewport().set(Viewport {
             width: 480.0,
             height: 800.0,

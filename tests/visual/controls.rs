@@ -11,17 +11,17 @@ use lumina::Role;
 use lumina::layout::ViewTree;
 use lumina::testing::{Fuzz, compare_renders};
 use lumina::{Color, View, ViewId};
-use lumina_ui::theme::{Space, TextTier, Theme, ThemeContext};
+use lumina_ui::theme::{Space, TextTier};
 use lumina_ui::widgets::{
-    ButtonVariant, ColorSwatchState, Hsv, IconSource, TextFieldState, button, color_swatch, icon,
+    ButtonVariant, ColorSwatchState, Hsv, IconSource, TextFieldState, button, color_swatch,
     text_area, text_input,
 };
 
 use crate::golden::inspect::{
-    assert_reads, assert_same_color, bounds, children, keyed, over, parent, srgb, style, svg_of,
-    text_color, text_view,
+    assert_reads, assert_same_color, bounds, children, icon_svg, keyed, over, page, parent, srgb,
+    style, svg_of, text_color, text_view, theme,
 };
-use crate::golden::{Rendered, WidgetTestHarness, scenes};
+use crate::golden::{Rendered, WidgetTestHarness, harness, scenes};
 
 const WIDGET_WIDTH: u32 = 400;
 const WIDGET_HEIGHT: u32 = 200;
@@ -30,19 +30,6 @@ const TABS_WIDTH: u32 = 500;
 const TABS_HEIGHT: u32 = 150;
 const SELECT_WIDTH: u32 = 300;
 const SELECT_HEIGHT: u32 = 200;
-
-fn harness(width: u32, height: u32) -> WidgetTestHarness {
-    pollster::block_on(WidgetTestHarness::new(width, height)).expect("test harness")
-}
-
-fn theme() -> std::rc::Rc<dyn Theme> {
-    ThemeContext::current_theme()
-}
-
-/// The page every frame clears to.
-fn page() -> Color {
-    theme().colors().background
-}
 
 /// No edge of `id` draws a border.
 fn assert_no_border(tree: &ViewTree, id: ViewId, what: &str) {
@@ -480,15 +467,6 @@ fn toggle_focused() {
 // =============================================================================
 // Disclosure groups
 // =============================================================================
-
-/// The SVG an icon of `source` draws.
-fn icon_svg(source: IconSource) -> std::sync::Arc<[u8]> {
-    let view = icon(source).size(16.0).build();
-    let id = view.id();
-    let mut tree = ViewTree::new(view).expect("tree");
-    tree.compute_layout(64.0, 64.0).expect("layout");
-    svg_of(&tree, id)
-}
 
 /// The header of the group titled "Shape Styling": a disclosure triangle
 /// that reports its state, its chevron pointing the way the state does in
