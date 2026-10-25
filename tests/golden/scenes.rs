@@ -5,6 +5,7 @@
 
 use super::ViewportGuard;
 use lumina::{Color, DragData, Key, Modifier, Shortcut, Signal, Style, View};
+use lumina_ui::WidgetIcons;
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{Space, StyledText, Theme, ThemeContext};
 use lumina_ui::widgets::{
@@ -1693,7 +1694,8 @@ pub fn inspector_search() -> View {
 // Icon Catalog Scenes
 // =============================================================================
 
-/// Helper: renders a single icon with a label below it.
+/// One icon above its name: the icon 28 px in `color`, the name in `color`
+/// at 0.6 of its alpha, in a 100 × 56 cell.
 fn icon_cell(source: IconSource, name: &str, color: Color) -> View {
     vstack([
         icon(source).size(28.0).color(color).build(),
@@ -1709,7 +1711,7 @@ fn icon_cell(source: IconSource, name: &str, color: Color) -> View {
     .with_style(|s| s.width(100.0).height(56.0))
 }
 
-/// Helper: renders a section header.
+/// A section's title over its cells.
 fn section_header(title: &str, color: Color) -> View {
     View::new()
         .text(title)
@@ -1722,7 +1724,7 @@ fn section_header(title: &str, color: Color) -> View {
         })
 }
 
-/// Helper: wraps icon cells into rows of a given width.
+/// Cells in rows of `cols`.
 fn icon_grid(cells: Vec<View>, cols: usize) -> View {
     let mut rows: Vec<View> = Vec::new();
     let mut current_row: Vec<View> = Vec::new();
@@ -1742,221 +1744,219 @@ fn icon_grid(cells: Vec<View>, cols: usize) -> View {
     vstack(rows).gap(Space::Md).build()
 }
 
-/// All icons — widget chrome and actions (light theme).
-pub fn icons_chrome_and_actions() -> View {
-    let theme = ThemeContext::current_theme();
-    let icons = theme
-        .widget_icons()
-        .expect("Widget icons must be loaded for icon golden tests");
-    let c = theme.colors().text;
-
-    let chrome = vec![
-        icon_cell(icons.chevron_down, "chevron_down", c),
-        icon_cell(icons.chevron_right, "chevron_right", c),
-        icon_cell(icons.close, "close", c),
-        icon_cell(icons.checkmark, "checkmark", c),
-        icon_cell(icons.disclosure_right, "disclosure_rt", c),
-        icon_cell(icons.disclosure_down, "disclosure_dn", c),
-        icon_cell(icons.sort_asc, "sort_asc", c),
-        icon_cell(icons.sort_desc, "sort_desc", c),
-    ];
-
-    let actions = vec![
-        icon_cell(icons.search, "search", c),
-        icon_cell(icons.plus, "plus", c),
-        icon_cell(icons.minus, "minus", c),
-        icon_cell(icons.undo, "undo", c),
-        icon_cell(icons.redo, "redo", c),
-        icon_cell(icons.copy, "copy", c),
-        icon_cell(icons.cut, "cut", c),
-        icon_cell(icons.paste, "paste", c),
-        icon_cell(icons.trash, "trash", c),
-        icon_cell(icons.refresh, "refresh", c),
-        icon_cell(icons.settings, "settings", c),
-    ];
-
-    vstack([
-        section_header("Widget Chrome", c),
-        icon_grid(chrome, 6),
-        section_header("Actions", c),
-        icon_grid(actions, 6),
-    ])
-    .gap(Space::Xs)
-    .padding(Space::Px(20.0))
-    .build()
+/// Every bundled icon, by section, each named by its file in `src/icons`.
+pub fn icon_sections(icons: &WidgetIcons) -> Vec<(&'static str, Vec<(IconSource, &'static str)>)> {
+    let i = icons;
+    vec![
+        (
+            "Widget Chrome",
+            vec![
+                (i.chevron_down, "chevron_down"),
+                (i.chevron_up, "chevron_up"),
+                (i.chevron_right, "chevron_right"),
+                (i.chevron_left, "chevron_left"),
+                (i.close, "close"),
+                (i.checkmark, "checkmark"),
+                (i.disclosure_right, "disclosure_right"),
+                (i.disclosure_down, "disclosure_down"),
+                (i.sort_asc, "sort_asc"),
+                (i.sort_desc, "sort_desc"),
+            ],
+        ),
+        (
+            "Actions",
+            vec![
+                (i.search, "search"),
+                (i.plus, "plus"),
+                (i.minus, "minus"),
+                (i.undo, "undo"),
+                (i.redo, "redo"),
+                (i.copy, "copy"),
+                (i.cut, "cut"),
+                (i.paste, "paste"),
+                (i.trash, "trash"),
+                (i.refresh, "refresh"),
+                (i.settings, "settings"),
+            ],
+        ),
+        (
+            "Navigation",
+            vec![
+                (i.arrow_left, "arrow_left"),
+                (i.arrow_right, "arrow_right"),
+                (i.arrow_up, "arrow_up"),
+                (i.arrow_down, "arrow_down"),
+                (i.home, "home"),
+                (i.fullscreen, "fullscreen"),
+                (i.fullscreen_exit, "fullscreen_exit"),
+                (i.zoom_in, "zoom_in"),
+                (i.zoom_out, "zoom_out"),
+            ],
+        ),
+        (
+            "Status",
+            vec![(i.info, "info"), (i.warning, "warning"), (i.error, "error")],
+        ),
+        (
+            "View",
+            vec![
+                (i.eye, "eye"),
+                (i.eye_off, "eye_off"),
+                (i.more_horizontal, "more_horizontal"),
+                (i.menu, "menu"),
+                (i.grid_view, "grid_view"),
+                (i.list_view, "list_view"),
+                (i.sidebar, "sidebar"),
+                (i.filter, "filter"),
+                (i.palette, "palette"),
+            ],
+        ),
+        (
+            "File",
+            vec![
+                (i.document, "document"),
+                (i.document_new, "document_new"),
+                (i.folder, "folder"),
+                (i.folder_open, "folder_open"),
+                (i.save, "save"),
+                (i.download, "download"),
+                (i.upload, "upload"),
+            ],
+        ),
+        (
+            "Media",
+            vec![
+                (i.play, "play"),
+                (i.pause, "pause"),
+                (i.stop, "stop"),
+                (i.skip_forward, "skip_forward"),
+                (i.skip_back, "skip_back"),
+            ],
+        ),
+        (
+            "Text Formatting",
+            vec![
+                (i.bold, "bold"),
+                (i.italic, "italic"),
+                (i.underline, "underline"),
+                (i.align_left, "align_left"),
+                (i.align_center, "align_center"),
+                (i.align_right, "align_right"),
+            ],
+        ),
+        (
+            "Miscellaneous",
+            vec![
+                (i.star, "star"),
+                (i.star_filled, "star_filled"),
+                (i.link, "link"),
+                (i.external_link, "external_link"),
+                (i.drag_handle, "drag_handle"),
+                (i.user, "user"),
+                (i.lock, "lock"),
+                (i.unlock, "unlock"),
+                (i.calendar, "calendar"),
+                (i.clock, "clock"),
+                (i.pin, "pin"),
+            ],
+        ),
+    ]
 }
 
-/// Navigation, status, and view icons (light theme).
-pub fn icons_nav_status_view() -> View {
+/// The catalog pages, by scene name, each with the sections it shows and the
+/// height that holds them.
+pub const ICON_PAGES: [(&str, &[&str], u32); 4] = [
+    (
+        "icons_chrome_and_actions",
+        &["Widget Chrome", "Actions"],
+        420,
+    ),
+    (
+        "icons_nav_status_view",
+        &["Navigation", "Status", "View"],
+        460,
+    ),
+    (
+        "icons_file_media_text",
+        &["File", "Media", "Text Formatting"],
+        420,
+    ),
+    ("icons_misc", &["Miscellaneous"], 220),
+];
+
+/// A catalog page: the named sections' icons in rows of six, in the theme's
+/// text colour.
+pub fn icon_page(sections: &[&str]) -> View {
     let theme = ThemeContext::current_theme();
     let icons = theme
         .widget_icons()
-        .expect("Widget icons must be loaded for icon golden tests");
-    let c = theme.colors().text;
-
-    let nav = vec![
-        icon_cell(icons.arrow_left, "arrow_left", c),
-        icon_cell(icons.arrow_right, "arrow_right", c),
-        icon_cell(icons.arrow_up, "arrow_up", c),
-        icon_cell(icons.arrow_down, "arrow_down", c),
-        icon_cell(icons.home, "home", c),
-        icon_cell(icons.fullscreen, "fullscreen", c),
-        icon_cell(icons.fullscreen_exit, "fullscreen_exit", c),
-        icon_cell(icons.zoom_in, "zoom_in", c),
-        icon_cell(icons.zoom_out, "zoom_out", c),
-    ];
-
-    let status = vec![
-        icon_cell(icons.info, "info", c),
-        icon_cell(icons.warning, "warning", c),
-        icon_cell(icons.error, "error", c),
-    ];
-
-    let view_icons = vec![
-        icon_cell(icons.eye, "eye", c),
-        icon_cell(icons.eye_off, "eye_off", c),
-        icon_cell(icons.more_horizontal, "more_horiz", c),
-        icon_cell(icons.menu, "menu", c),
-        icon_cell(icons.grid_view, "grid_view", c),
-        icon_cell(icons.list_view, "list_view", c),
-        icon_cell(icons.sidebar, "sidebar", c),
-        icon_cell(icons.filter, "filter", c),
-        icon_cell(icons.palette, "palette", c),
-    ];
-
-    vstack([
-        section_header("Navigation", c),
-        icon_grid(nav, 6),
-        section_header("Status", c),
-        icon_grid(status, 6),
-        section_header("View", c),
-        icon_grid(view_icons, 6),
-    ])
-    .gap(Space::Xs)
-    .padding(Space::Px(20.0))
-    .build()
-}
-
-/// File, media, and text formatting icons (light theme).
-pub fn icons_file_media_text() -> View {
-    let theme = ThemeContext::current_theme();
-    let icons = theme
-        .widget_icons()
-        .expect("Widget icons must be loaded for icon golden tests");
-    let c = theme.colors().text;
-
-    let file = vec![
-        icon_cell(icons.document_new, "document_new", c),
-        icon_cell(icons.folder_open, "folder_open", c),
-        icon_cell(icons.save, "save", c),
-        icon_cell(icons.download, "download", c),
-        icon_cell(icons.upload, "upload", c),
-    ];
-
-    let media = vec![
-        icon_cell(icons.play, "play", c),
-        icon_cell(icons.pause, "pause", c),
-        icon_cell(icons.stop, "stop", c),
-        icon_cell(icons.skip_forward, "skip_fwd", c),
-        icon_cell(icons.skip_back, "skip_back", c),
-    ];
-
-    let text = vec![
-        icon_cell(icons.bold, "bold", c),
-        icon_cell(icons.italic, "italic", c),
-        icon_cell(icons.underline, "underline", c),
-        icon_cell(icons.align_left, "align_left", c),
-        icon_cell(icons.align_center, "align_center", c),
-        icon_cell(icons.align_right, "align_right", c),
-    ];
-
-    vstack([
-        section_header("File", c),
-        icon_grid(file, 6),
-        section_header("Media", c),
-        icon_grid(media, 6),
-        section_header("Text Formatting", c),
-        icon_grid(text, 6),
-    ])
-    .gap(Space::Xs)
-    .padding(Space::Px(20.0))
-    .build()
-}
-
-/// Miscellaneous icons (light theme).
-pub fn icons_misc() -> View {
-    let theme = ThemeContext::current_theme();
-    let icons = theme
-        .widget_icons()
-        .expect("Widget icons must be loaded for icon golden tests");
-    let c = theme.colors().text;
-
-    let misc = vec![
-        icon_cell(icons.star, "star", c),
-        icon_cell(icons.star_filled, "star_filled", c),
-        icon_cell(icons.link, "link", c),
-        icon_cell(icons.external_link, "external_link", c),
-        icon_cell(icons.drag_handle, "drag_handle", c),
-        icon_cell(icons.user, "user", c),
-        icon_cell(icons.lock, "lock", c),
-        icon_cell(icons.unlock, "unlock", c),
-        icon_cell(icons.calendar, "calendar", c),
-        icon_cell(icons.clock, "clock", c),
-        icon_cell(icons.pin, "pin", c),
-    ];
-
-    vstack([section_header("Miscellaneous", c), icon_grid(misc, 6)])
+        .expect("Widget icons must be loaded for the icon catalog");
+    let color = theme.colors().text;
+    let children = icon_sections(&icons)
+        .into_iter()
+        .filter(|(title, _)| sections.contains(title))
+        .flat_map(|(title, cells)| {
+            let cells = cells
+                .into_iter()
+                .map(|(source, name)| icon_cell(source, name, color))
+                .collect();
+            [section_header(title, color), icon_grid(cells, 6)]
+        });
+    vstack(children)
         .gap(Space::Xs)
         .padding(Space::Px(20.0))
         .build()
 }
 
-/// All icons in dark theme variant (chrome + actions subset for visual check).
+/// The icons Obsidian draws most, in its text colour on its surface: the
+/// catalog's check of a second tint, light on dark.
 pub fn icons_dark() -> View {
-    use lumina_ui::theme::ObsidianTheme;
-
-    let dark = ObsidianTheme::new();
-    let bg = dark.colors().surface;
-    let c = dark.colors().text;
-
-    // Get icons from current context (they're theme-independent textures)
+    let dark = ThemeContext::current_dark();
+    let (bg, color) = (dark.colors().surface, dark.colors().text);
     let theme = ThemeContext::current_theme();
     let icons = theme
         .widget_icons()
-        .expect("Widget icons must be loaded for icon golden tests");
-
-    let sample = vec![
-        icon_cell(icons.search, "search", c),
-        icon_cell(icons.plus, "plus", c),
-        icon_cell(icons.close, "close", c),
-        icon_cell(icons.undo, "undo", c),
-        icon_cell(icons.redo, "redo", c),
-        icon_cell(icons.copy, "copy", c),
-        icon_cell(icons.trash, "trash", c),
-        icon_cell(icons.settings, "settings", c),
-        icon_cell(icons.arrow_left, "arrow_left", c),
-        icon_cell(icons.arrow_right, "arrow_right", c),
-        icon_cell(icons.home, "home", c),
-        icon_cell(icons.info, "info", c),
-        icon_cell(icons.warning, "warning", c),
-        icon_cell(icons.error, "error", c),
-        icon_cell(icons.eye, "eye", c),
-        icon_cell(icons.save, "save", c),
-        icon_cell(icons.play, "play", c),
-        icon_cell(icons.bold, "bold", c),
-        icon_cell(icons.star, "star", c),
-        icon_cell(icons.lock, "lock", c),
-        icon_cell(icons.download, "download", c),
-        icon_cell(icons.filter, "filter", c),
-        icon_cell(icons.calendar, "calendar", c),
-        icon_cell(icons.pin, "pin", c),
-    ];
-
-    vstack([section_header("Icons (Dark)", c), icon_grid(sample, 6)])
+        .expect("Widget icons must be loaded for the icon catalog");
+    let cells = icons_dark_sample(&icons)
+        .into_iter()
+        .map(|(source, name)| icon_cell(source, name, color))
+        .collect();
+    vstack([section_header("Icons (Dark)", color), icon_grid(cells, 6)])
         .gap(Space::Xs)
         .padding(Space::Px(20.0))
         .build()
-        .with_style(|s| s.background(bg))
+        .with_style(move |s| s.background(bg))
+}
+
+/// The icons [`icons_dark`] shows, each named by its file.
+pub fn icons_dark_sample(icons: &WidgetIcons) -> Vec<(IconSource, &'static str)> {
+    let i = icons;
+    vec![
+        (i.search, "search"),
+        (i.plus, "plus"),
+        (i.close, "close"),
+        (i.undo, "undo"),
+        (i.redo, "redo"),
+        (i.copy, "copy"),
+        (i.trash, "trash"),
+        (i.settings, "settings"),
+        (i.arrow_left, "arrow_left"),
+        (i.arrow_right, "arrow_right"),
+        (i.home, "home"),
+        (i.info, "info"),
+        (i.warning, "warning"),
+        (i.error, "error"),
+        (i.eye, "eye"),
+        (i.save, "save"),
+        (i.play, "play"),
+        (i.bold, "bold"),
+        (i.star, "star"),
+        (i.lock, "lock"),
+        (i.download, "download"),
+        (i.filter, "filter"),
+        (i.calendar, "calendar"),
+        (i.pin, "pin"),
+    ]
 }
 
 // =============================================================================
@@ -2131,16 +2131,23 @@ pub fn select_with_icon() -> View {
 // Drag and Drop Scenes
 // =============================================================================
 
-/// Draggable cards — three colored source items.
+/// Three cards, each made a drag source by `draggable`.
 pub fn drag_sources() -> View {
+    drag_source_cards(true)
+}
+
+/// The cards of [`drag_sources`], keyed by their name in lower case, made
+/// drag sources or left as they are.
+pub fn drag_source_cards(draggable_cards: bool) -> View {
     let cards: Vec<View> = [
-        ("Red", Color::hex(0xEF4444)),
-        ("Green", Color::hex(0x22C55E)),
-        ("Blue", Color::hex(0x3B82F6)),
+        ("Red", "red", Color::hex(0xEF4444)),
+        ("Green", "green", Color::hex(0x22C55E)),
+        ("Blue", "blue", Color::hex(0x3B82F6)),
     ]
     .into_iter()
-    .map(|(name, color)| {
+    .map(|(name, key, color)| {
         let card = View::new()
+            .key(key)
             .text(name)
             .font_size(14.0)
             .text_color(Color::WHITE)
@@ -2153,7 +2160,11 @@ pub fn drag_sources() -> View {
                     .corner_radius(Radius::Px(8.0))
                     .shadow(4.0, Color::BLACK.with_alpha(0.2), [0.0, 2.0]),
             );
-        draggable(card, DragData::new(name.to_string())).build()
+        if draggable_cards {
+            draggable(card, DragData::new(name.to_string())).build()
+        } else {
+            card
+        }
     })
     .collect();
 
@@ -2164,12 +2175,34 @@ pub fn drag_sources() -> View {
         .build()
 }
 
-/// Drop zones — three empty slots with themed highlight styling.
+/// The fill of a drop slot at rest.
+pub const SLOT_FILL: Color = Color::hex(0xF1F5F9);
+
+/// A card to drag, keyed `"source"`, over three drop slots keyed `"slot-1"`
+/// to `"slot-3"`, each taking the theme's highlight while a drag is over it.
 pub fn drop_zones() -> View {
-    let slots: Vec<View> = (0..3)
+    let source = draggable(
+        View::new()
+            .key("source")
+            .text("Card")
+            .font_size(14.0)
+            .text_color(Color::WHITE)
+            .text_centered()
+            .style(
+                Style::new()
+                    .width(120.0)
+                    .height(60.0)
+                    .background(Color::hex(0x6366F1))
+                    .corner_radius(Radius::Px(8.0)),
+            ),
+        DragData::new("card".to_string()),
+    )
+    .build();
+    let slots: Vec<View> = (1..=3)
         .map(|i| {
             let slot = View::new()
-                .text(format!("Slot {}", i + 1))
+                .key(format!("slot-{i}"))
+                .text(format!("Slot {i}"))
                 .font_size(13.0)
                 .text_color(Color::hex(0x94A3B8))
                 .text_centered()
@@ -2177,7 +2210,7 @@ pub fn drop_zones() -> View {
                     Style::new()
                         .width(120.0)
                         .height(60.0)
-                        .background(Color::hex(0xF1F5F9))
+                        .background(SLOT_FILL)
                         .corner_radius(Radius::Px(8.0))
                         .border(1.0, Color::hex(0xE2E8F0)),
                 );
@@ -2185,72 +2218,23 @@ pub fn drop_zones() -> View {
         })
         .collect();
 
-    hstack(slots)
-        .gap(Space::Px(12.0))
+    vstack([source, hstack(slots).gap(Space::Px(12.0)).build()])
+        .gap(Space::Md)
         .center()
-        .padding(Space::Xl)
+        .padding(Space::Lg)
         .build()
 }
 
-/// Combined drag sources and drop zones in a vertical layout.
-pub fn drag_and_drop_full() -> View {
-    let sources: Vec<View> = [
-        ("Card A", Color::hex(0xA855F7)),
-        ("Card B", Color::hex(0xF97316)),
-    ]
-    .into_iter()
-    .map(|(name, color)| {
-        let card = View::new()
-            .text(name)
-            .font_size(13.0)
-            .text_color(Color::WHITE)
-            .text_centered()
-            .style(
-                Style::new()
-                    .width(100.0)
-                    .height(50.0)
-                    .background(color)
-                    .corner_radius(Radius::Px(6.0)),
-            );
-        draggable(card, DragData::new(name.to_string())).build()
-    })
-    .collect();
+/// The dark page [`drag_dark`] lays its source and slot on.
+pub const DRAG_DARK_PAGE: Color = Color::hex(0x0F172A);
+/// The fill of [`drag_dark`]'s source card.
+pub const DRAG_DARK_CARD: Color = Color::hex(0x6366F1);
 
-    let targets: Vec<View> = (0..2)
-        .map(|i| {
-            let slot = View::new()
-                .text(format!("Drop {}", i + 1))
-                .font_size(12.0)
-                .text_color(Color::hex(0x6E6E73))
-                .text_centered()
-                .style(
-                    Style::new()
-                        .width(100.0)
-                        .height(50.0)
-                        .background(Color::hex(0xF2F2F7))
-                        .corner_radius(Radius::Px(6.0))
-                        .border(1.0, Color::hex(0xD1D5DB)),
-                );
-            drop_zone(slot).accepts::<String>().build()
-        })
-        .collect();
-
-    vstack([
-        label("Sources").font_size(12.0).build(),
-        hstack(sources).gap(Space::Md).center().build(),
-        View::new().style(Style::new().height(12.0)),
-        label("Targets").font_size(12.0).build(),
-        hstack(targets).gap(Space::Md).center().build(),
-    ])
-    .gap(Space::Sm)
-    .center()
-    .padding(Space::Px(20.0))
-    .build()
-}
-
-/// Dark theme drag and drop layout.
+/// A drag source keyed `"source"` and a drop slot keyed `"zone"`, both given
+/// the dark theme, on a dark page.
 pub fn drag_dark() -> View {
     let card = View::new()
+        .key("source")
         .text("Drag me")
         .font_size(14.0)
         .text_color(Color::hex(0xF1F5F9))
@@ -2259,13 +2243,14 @@ pub fn drag_dark() -> View {
             Style::new()
                 .width(120.0)
                 .height(60.0)
-                .background(Color::hex(0x6366F1))
+                .background(DRAG_DARK_CARD)
                 .corner_radius(Radius::Px(8.0))
                 .shadow(4.0, Color::BLACK.with_alpha(0.4), [0.0, 2.0]),
         );
     let source = draggable(card, DragData::new("item")).dark().build();
 
     let slot = View::new()
+        .key("zone")
         .text("Drop here")
         .font_size(13.0)
         .text_color(Color::hex(0x94A3B8))
@@ -2285,7 +2270,7 @@ pub fn drag_dark() -> View {
             Style::new()
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .background(Color::hex(0x0F172A))
+                .background(DRAG_DARK_PAGE)
                 .center(),
         )
         .child(
@@ -3214,47 +3199,62 @@ fn gradient_bmp(width: u32, height: u32) -> Vec<u8> {
 
     for row in 0..height {
         let y = height - 1 - row; // bottom-up
-        let mut written = 0;
         for x in 0..width {
-            let u = x as f32 / width as f32;
-            let v = y as f32 / height as f32;
-            let banded = (x / 8 + y / 8).is_multiple_of(5);
-            let shade = if banded { 0.45 } else { 1.0 };
-            let r = (40.0 + 200.0 * u) * shade;
-            let g = (60.0 + 150.0 * v) * shade;
-            let b = (200.0 - 120.0 * (u + v) * 0.5) * shade;
-            bmp.extend_from_slice(&[b as u8, g as u8, r as u8]);
-            written += 3;
+            let [r, g, b] = gradient_texel(x, y, width, height);
+            bmp.extend_from_slice(&[b, g, r]);
         }
-        bmp.resize(bmp.len() + (row_stride - written), 0);
+        bmp.resize(bmp.len() + (row_stride - width as usize * 3), 0);
     }
     bmp
 }
 
+/// The size of the image the image scenes decode: no larger than lumina's
+/// smallest decode step (256 on the longest edge), so its texels reach the
+/// texture as encoded, unresampled, and a test can predict the frame from
+/// them.
+pub const GRADIENT_SIZE: (u32, u32) = (240, 120);
+
+/// Texel `(x, y)` of a `width × height` gradient, top row first, as sRGB
+/// bytes: a ramp in each channel with every fifth diagonal 8 px block dimmed.
+pub fn gradient_texel(x: u32, y: u32, width: u32, height: u32) -> [u8; 3] {
+    let u = x as f32 / width as f32;
+    let v = y as f32 / height as f32;
+    let banded = (x / 8 + y / 8).is_multiple_of(5);
+    let shade = if banded { 0.45 } else { 1.0 };
+    let r = (40.0 + 200.0 * u) * shade;
+    let g = (60.0 + 150.0 * v) * shade;
+    let b = (200.0 - 120.0 * (u + v) * 0.5) * shade;
+    [r as u8, g as u8, b as u8]
+}
+
 /// A gallery card: a photograph decoded by the engine, cropped to fill a
-/// rounded tile far smaller than itself and of a different aspect.
+/// rounded tile of a different aspect. The tile is keyed `"image"`.
 pub fn image_bytes_card() -> View {
+    let (width, height) = GRADIENT_SIZE;
     center_in_frame(
-        image_bytes(gradient_bmp(320, 160))
+        image_bytes(gradient_bmp(width, height))
             .alt("A gradient test pattern")
             .fit(lumina::ImageFit::Cover)
             .width(160.0)
             .height(120.0)
             .corner_radius(Radius::Px(12.0))
-            .build(),
+            .build()
+            .key("image"),
     )
 }
 
 /// The same wide source letterboxed instead of cropped, which is the other
-/// half of what `fit` decides.
+/// half of what `fit` decides. The box is keyed `"image"`.
 pub fn image_bytes_contain() -> View {
+    let (width, height) = GRADIENT_SIZE;
     center_in_frame(
-        image_bytes(gradient_bmp(320, 160))
+        image_bytes(gradient_bmp(width, height))
             .alt("A gradient test pattern, letterboxed")
             .fit(lumina::ImageFit::Contain)
             .width(160.0)
             .height(120.0)
-            .build(),
+            .build()
+            .key("image"),
     )
 }
 

@@ -46,7 +46,7 @@ use std::path::{Path, PathBuf};
 use lumina::backend::headless::{HeadlessAdapter, HeadlessConfig, HeadlessContext, HeadlessError};
 use lumina::layout::ViewTree;
 use lumina::testing::{CaptureError, ComparisonResult, GoldenTest, GoldenTestError};
-use lumina::{Signal, View};
+use lumina::{PointerEvent, PointerEventKind, Signal, View};
 
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
 use lumina_ui::{ScrollState, Viewport, app_root, viewport};
@@ -314,6 +314,19 @@ impl WidgetTestHarness {
         state.settle_animations();
     }
 
+    /// Delivers `event` to `tree` as the runner does, then lets the
+    /// transitions it starts finish, so the next draw shows the state it
+    /// leaves at rest.
+    pub fn pointer(&mut self, tree: &mut ViewTree, kind: PointerEventKind, event: PointerEvent) {
+        let state = self.context.interaction_state_mut();
+        tree.handle_pointer_event(state, event, kind);
+        state.init_animations_from_tree(
+            tree,
+            ThemeContext::current_theme().motion_profile().transition(),
+        );
+        state.settle_animations();
+    }
+
     /// Renders a widget view and compares against a golden image.
     ///
     /// # Arguments
@@ -453,14 +466,14 @@ pub struct Rendered {
 impl Rendered {
     /// The frame's RGBA bytes at `(x, y)`.
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
-        let at = (y * self.width + x) as usize * 4;
-        [
-            self.pixels[at],
-            self.pixels[at + 1],
-            self.pixels[at + 2],
-            self.pixels[at + 3],
-        ]
+        pixel(&self.pixels, self.width, x, y)
     }
+}
+
+/// The RGBA bytes at `(x, y)` of a frame `width` pixels wide.
+pub fn pixel(pixels: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
+    let at = (y * width + x) as usize * 4;
+    [pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]]
 }
 
 /// Result of a smoke test — lightweight structural check.

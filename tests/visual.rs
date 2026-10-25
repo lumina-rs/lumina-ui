@@ -23,3 +23,7 @@ mod collections;
 mod compositions;
 #[path = "visual/controls.rs"]
 mod controls;
+#[path = "visual/drag_and_drop.rs"]
+mod drag_and_drop;
+#[path = "visual/icons_and_images.rs"]
+mod icons_and_images;
