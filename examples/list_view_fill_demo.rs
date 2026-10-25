@@ -37,10 +37,7 @@ fn main() {
                     } else {
                         colors.text
                     };
-                    label(data.clone())
-                        .color(color)
-                        .build()
-                        .with_style(|s| s.padding(Space::Px(10.0)))
+                    label(data.clone()).color(color).build()
                 }
             })
             .build(); // fill is the default — no viewport_height

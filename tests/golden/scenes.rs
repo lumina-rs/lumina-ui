@@ -559,11 +559,13 @@ fn make_list_items(count: u64) -> Vec<ListItem<String>> {
         .collect()
 }
 
-/// Basic list with 8 items, no selection.
+/// Basic list with 8 items, no selection. Each list scene keys its list
+/// `"list"`.
 pub fn list_basic() -> View {
     list_view(&ListState::new(), make_list_items(8), |data, _selected| {
         label(data).build()
     })
+    .key("list")
     .viewport_height(200.0)
     .item_height(32.0)
     .build()
@@ -582,6 +584,7 @@ pub fn list_with_selection() -> View {
         make_list_items(8),
         |data, _selected| label(data).build(),
     )
+    .key("list")
     .viewport_height(200.0)
     .item_height(32.0)
     .build()
@@ -593,24 +596,24 @@ pub fn list_striped() -> View {
         label(data).build()
     })
     .striped(true)
+    .key("list")
     .viewport_height(200.0)
     .item_height(32.0)
     .build()
 }
 
-/// List in dark theme.
+/// A list given the dark theme, on the dark theme's page, its labels taking
+/// the colour its rows give them.
 pub fn list_dark() -> View {
     let dark = ThemeContext::current_dark();
-    // Wrap in a dark background
     View::new()
-        .style(Style::new().background(lumina::Color::srgba(0.1, 0.1, 0.12, 1.0)))
+        .style(Style::new().background(dark.colors().background))
         .child(
             list_view(&ListState::new(), make_list_items(8), |data, _selected| {
-                label(data)
-                    .color(lumina::Color::srgba(0.9, 0.9, 0.9, 1.0))
-                    .build()
+                label(data).build()
             })
             .theme(&*dark)
+            .key("list")
             .viewport_height(200.0)
             .item_height(32.0)
             .build(),
@@ -1362,7 +1365,8 @@ pub fn table_with_selection() -> View {
         .build()
 }
 
-/// Table with sort indicator on a column.
+/// A table sorted by age, ascending: `.sort` marks the column, and the rows
+/// come in that order, since a table shows its rows as given.
 pub fn table_sorted() -> View {
     let columns = vec![
         TableColumn::new("Name", 140.0).sortable(true),
@@ -1370,10 +1374,10 @@ pub fn table_sorted() -> View {
         TableColumn::new("City", 140.0),
     ];
     let rows = vec![
-        vec!["Alice".into(), "30".into(), "Seattle".into()],
         vec!["Bob".into(), "25".into(), "Portland".into()],
-        vec!["Carol".into(), "35".into(), "Denver".into()],
         vec!["Dan".into(), "28".into(), "Austin".into()],
+        vec!["Alice".into(), "30".into(), "Seattle".into()],
+        vec!["Carol".into(), "35".into(), "Denver".into()],
     ];
     table(&columns, &rows, table_render_cell)
         .sort(1, SortDirection::Ascending)
@@ -1381,31 +1385,22 @@ pub fn table_sorted() -> View {
         .build()
 }
 
-/// Dark theme table on dark background.
+/// A striped table given the dark theme, on the dark theme's page, its cells
+/// taking the colour its rows give them.
 pub fn table_dark() -> View {
     let (columns, rows) = sample_table_data();
-    let tbl = table(
-        &columns,
-        &rows,
-        |row: &Vec<String>, col: usize, _sel: bool| {
-            View::new()
-                .text(&row[col])
-                .font_size(13.0)
-                .text_color(Color::hex(0xE2E8F0))
-        },
-    )
-    .dark()
-    .striped(true)
-    .viewport_height(220.0)
-    .build();
+    let tbl = table(&columns, &rows, table_render_cell)
+        .dark()
+        .striped(true)
+        .viewport_height(220.0)
+        .build();
 
-    // Wrap in dark background so the dark theme is visible
     View::new()
         .style(
             Style::new()
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .background(Color::hex(0x121214)) // Obsidian background
+                .background(ThemeContext::current_dark().colors().background)
                 .padding(Space::Px(20.0)),
         )
         .child(tbl)

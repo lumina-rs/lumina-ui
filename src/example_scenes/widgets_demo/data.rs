@@ -413,11 +413,7 @@ fn list_specimen(state: &WidgetsDemoState) -> View {
         .collect();
 
     let list = list_view(&state.list, items, move |data: &String, _selected| {
-        label(data.clone())
-            .body()
-            .color(colors.text)
-            .build()
-            .with_style(move |s| s.padding_vh(Space::Md, Space::Md))
+        label(data.clone()).body().color(colors.text).build()
     })
     .build();
 

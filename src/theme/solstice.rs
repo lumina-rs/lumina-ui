@@ -166,6 +166,7 @@ impl SolsticeTheme {
                 selection: palette::SELECTION,
                 hover_overlay: palette::HOVER_OVERLAY,
                 press_overlay: palette::PRESS_OVERLAY,
+                row_stripe: palette::TEXT_PRIMARY.with_alpha(0.02),
             },
 
             spacing: SpacingScale::default(),

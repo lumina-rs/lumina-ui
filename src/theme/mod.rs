@@ -1008,6 +1008,9 @@ pub struct ThemeColors {
     pub hover_overlay: Color,
     /// Press overlay color.
     pub press_overlay: Color,
+    /// The tint every other row of a striped list or table takes. A list or
+    /// table theme's own `stripe_color` overrides it.
+    pub row_stripe: Color,
 }
 
 impl Default for ThemeColors {
@@ -1032,6 +1035,7 @@ impl Default for ThemeColors {
             selection: Color::hex(0x0066FF).with_alpha(0.25), // Blue tint
             hover_overlay: Color::BLACK.with_alpha(0.04),
             press_overlay: Color::BLACK.with_alpha(0.08),
+            row_stripe: Color::BLACK.with_alpha(0.02),
         }
     }
 }
@@ -2020,9 +2024,9 @@ pub struct ListTheme {
     pub selected_gloss: Option<Gloss>,
     /// Selected item text color.
     pub selected_text: Option<Color>,
-    /// Stripe alternate rows.
+    /// Whether lists stripe alternate rows when the list doesn't say.
     pub striped: bool,
-    /// Stripe color.
+    /// Stripe colour, overriding [`ThemeColors::row_stripe`].
     pub stripe_color: Option<Color>,
 }
 
@@ -2563,7 +2567,8 @@ pub struct TableTheme {
     pub border_width: f32,
     /// Whether to stripe alternate rows.
     pub striped: bool,
-    /// Stripe color for alternate rows.
+    /// Stripe colour for alternate rows, overriding
+    /// [`ThemeColors::row_stripe`].
     pub stripe_color: Option<Color>,
     /// Width of the invisible resize handle between header columns.
     pub resize_handle_width: f32,
@@ -3924,6 +3929,7 @@ impl DefaultTheme {
                 selection: accent.with_alpha(0.25),
                 hover_overlay,
                 press_overlay: Color::BLACK.with_alpha(0.08),
+                row_stripe: Color::BLACK.with_alpha(0.02),
             },
             spacing: SpacingScale::default(),
             radii: RadiusScale::default(),
@@ -4096,7 +4102,6 @@ impl DefaultTheme {
                 header_background: Some(background),
                 header_text_color: Some(text_secondary),
                 border_color: Some(divider),
-                stripe_color: Some(Color::BLACK.with_alpha(0.02)),
                 resize_handle_color: Some(accent.with_alpha(0.4)),
                 sort_indicator_color: Some(text_secondary),
                 ..Default::default()

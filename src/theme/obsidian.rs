@@ -145,6 +145,7 @@ impl ObsidianTheme {
                 selection: palette::SELECTION,
                 hover_overlay: palette::HOVER_OVERLAY,
                 press_overlay: palette::PRESS_OVERLAY,
+                row_stripe: Color::srgba(1.0, 1.0, 1.0, 0.02),
             },
             spacing: SpacingScale::default(),
             radii: RadiusScale::default(),
@@ -324,7 +325,6 @@ impl ObsidianTheme {
                 header_background: Some(palette::SURFACE),
                 header_text_color: Some(palette::TEXT_SECONDARY),
                 border_color: Some(palette::DIVIDER),
-                stripe_color: Some(Color::srgba(1.0, 1.0, 1.0, 0.02)),
                 resize_handle_color: Some(palette::ACCENT.with_alpha(0.4)),
                 sort_indicator_color: Some(palette::TEXT_SECONDARY),
                 ..Default::default()

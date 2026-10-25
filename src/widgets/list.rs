@@ -45,11 +45,11 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use lumina::{
-    AccessibilityAttrs, Color, CursorStyle, EventResult, Key, KeyEvent, Position, Radius, Role,
-    Signal, Style, StyleOverride, View,
+    AccessibilityAttrs, Color, CursorStyle, EventResult, JustifyContent, Key, KeyEvent, Position,
+    Radius, Role, Signal, Style, StyleOverride, View,
 };
 
-use crate::theme::{Gloss, ScrollOverscroll, Theme, ThemeContext};
+use crate::theme::{Gloss, ScrollOverscroll, Space, Theme, ThemeContext};
 use crate::widgets::scrollbar::ScrollbarConfig;
 use crate::widgets::virtual_list::{RowExtent, VirtualListState, virtual_list};
 
@@ -252,8 +252,10 @@ struct ListThemeColors {
     selected_background: Color,
     selected_gloss: Option<Gloss>,
     item_radius: f32,
+    item_padding: f32,
     highlight_inset: f32,
-    stripe_color: Option<Color>,
+    striped: bool,
+    stripe_color: Color,
     focus_ring: Color,
     focus_width: f32,
     focus_offset: f32,
@@ -278,8 +280,10 @@ impl ListThemeColors {
                 .selected_background
                 .unwrap_or(colors.primary.with_alpha(if is_dark { 0.2 } else { 0.15 })),
             item_radius: list.item_radius,
+            item_padding: list.item_padding,
             highlight_inset: list.highlight_inset,
-            stripe_color: list.stripe_color,
+            striped: list.striped,
+            stripe_color: list.stripe_color.unwrap_or(colors.row_stripe),
             focus_ring: colors.focus_ring,
             focus_width: focus.width,
             focus_offset: focus.offset,
@@ -302,7 +306,7 @@ pub struct ListView<T, F> {
     extent: RowExtent<T>,
     viewport_height: Option<f32>,
     show_scrollbar: bool,
-    striped: bool,
+    striped: Option<bool>,
     colors: Option<ListThemeColors>,
     scrollbar_config: Option<ScrollbarConfig>,
     overscroll: Option<ScrollOverscroll>,
@@ -333,7 +337,7 @@ where
         extent: RowExtent::Fixed(DEFAULT_ITEM_HEIGHT),
         viewport_height: None,
         show_scrollbar: true,
-        striped: false,
+        striped: None,
         colors: None,
         scrollbar_config: None,
         overscroll: None,
@@ -402,9 +406,10 @@ where
         self
     }
 
-    /// Enables alternating row stripes.
+    /// Stripes alternate rows, or doesn't, whatever the theme's
+    /// [`striped`](crate::theme::ListTheme::striped) says.
     pub fn striped(mut self, enabled: bool) -> Self {
-        self.striped = enabled;
+        self.striped = Some(enabled);
         self
     }
 
@@ -421,7 +426,7 @@ where
         let items = self.items;
         let total_items = items.len();
         let render = self.render;
-        let striped = self.striped;
+        let striped = self.striped.unwrap_or(colors.striped);
         let on_activate = self.on_activate;
         let selection = state.selection.clone();
 
@@ -437,22 +442,28 @@ where
                 let bg = if is_selected {
                     colors.selected_background
                 } else if striped && index % 2 == 1 {
-                    colors.stripe_color.unwrap_or(Color::TRANSPARENT)
+                    colors.stripe_color
                 } else {
                     Color::TRANSPARENT
                 };
                 // The row is its own highlight: interactive styles make a
                 // view a hit target, so the handlers and the highlight must
-                // sit on the same view. The theme's inset comes from margins.
+                // sit on the same view. The theme's inset comes from margins,
+                // and the padding inside them makes the content's inset from
+                // the list's edge the theme's item padding, as a tree row's.
                 let text = if is_selected {
                     colors.selected_text
                 } else {
                     colors.text
                 };
+                let padding = Space::Px(colors.item_padding - colors.highlight_inset);
                 let row_style = Style::new()
                     .column()
+                    .justify(JustifyContent::Center)
                     .margin_left(colors.highlight_inset)
                     .margin_right(colors.highlight_inset)
+                    .padding_left(padding)
+                    .padding_right(padding)
                     .corner_radius(Radius::Px(colors.item_radius))
                     .text_color(text)
                     .cursor(CursorStyle::Pointer);
@@ -744,6 +755,38 @@ mod tests {
         let (_, outer) = tree.view_by_key("l").expect("list");
         assert_eq!(outer.height, 400.0, "a fresh list fills its container");
         assert!(tree.id_for_key("l-rows-row-0").is_some());
+    }
+
+    /// A list that says nothing stripes as its theme does, in the theme's
+    /// row stripe, and a list that says otherwise wins.
+    #[test]
+    fn a_list_stripes_as_its_theme_says_unless_told() {
+        let theme = crate::theme::DefaultTheme {
+            list: crate::theme::ListTheme {
+                striped: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let row_fill = |striped: Option<bool>| {
+            let mut list = list_view(&ListState::new(), make_items(4), |data, _| {
+                View::new().text(data.clone())
+            })
+            .key("l")
+            .theme(&theme);
+            if let Some(striped) = striped {
+                list = list.striped(striped);
+            }
+            let tree = laid_out_in(list.build(), 300.0, 400.0);
+            let row = tree.id_for_key("l-rows-row-1").expect("row 1");
+            tree.get_style(row).expect("a style").background
+        };
+        assert_eq!(row_fill(None), theme.colors.row_stripe, "the theme stripes");
+        assert_eq!(
+            row_fill(Some(false)),
+            Color::TRANSPARENT,
+            "the list says no"
+        );
     }
 
     #[test]

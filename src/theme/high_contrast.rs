@@ -152,6 +152,7 @@ impl HighContrastTheme {
                 selection: palette::SELECTION,
                 hover_overlay: palette::HOVER_OVERLAY,
                 press_overlay: palette::PRESS_OVERLAY,
+                row_stripe: Color::hex(0xF0F0F0),
             },
             // Half again the neutral scale. This theme already thickens every
             // line it draws — borders, focus ring, slider track — because low
@@ -379,7 +380,6 @@ impl HighContrastTheme {
                 border_color: Some(palette::BORDER),
                 border_width: 1.0,
                 striped: true,
-                stripe_color: Some(Color::hex(0xF0F0F0)),
                 resize_handle_color: Some(palette::ACCENT),
                 sort_indicator_color: Some(palette::TEXT_PRIMARY),
                 ..Default::default()

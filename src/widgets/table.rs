@@ -166,7 +166,7 @@ impl TableThemeColors {
             border_color: t.border_color.unwrap_or(colors.divider),
             border_width: t.border_width,
             striped: t.striped,
-            stripe_color: t.stripe_color.unwrap_or(Color::BLACK.with_alpha(0.02)),
+            stripe_color: t.stripe_color.unwrap_or(colors.row_stripe),
             resize_handle_width: t.resize_handle_width,
             resize_handle_color: t
                 .resize_handle_color
@@ -890,11 +890,15 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             }
         }
 
+        // A row spans the table as its header does, so its stripe, selection
+        // and rule reach past the last column; narrower than its columns,
+        // it keeps them whole and the viewport clips it.
         let row_style = Style::new()
             .position(Position::Absolute)
             .top(y)
             .left(0.0)
-            .width(total_width)
+            .width_percent(100.0)
+            .min_width(total_width)
             .height(row_height)
             .row()
             .gap(Space::Px(0.0))
@@ -933,7 +937,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                         .position(Position::Absolute)
                         .bottom(0.0)
                         .left(0.0)
-                        .width(total_width)
+                        .width_percent(100.0)
                         .height(tc.border_width)
                         .background(tc.border_color)
                         .pointer_events(false),

@@ -293,6 +293,7 @@ impl BreezeTheme {
                 selection: accent,
                 hover_overlay: s.hover,
                 press_overlay: s.button_alt,
+                row_stripe: s.surface_alt,
             },
             // KDE's spacing runs on the same 8px grid the neutral scale uses;
             // Breeze's own control padding (4px inside a face) is carried by
@@ -553,7 +554,6 @@ impl BreezeTheme {
                 header_background: Some(s.header),
                 header_text_color: Some(s.text),
                 border_color: Some(s.hover),
-                stripe_color: Some(s.surface_alt),
                 resize_handle_color: Some(accent.with_alpha(0.4)),
                 sort_indicator_color: Some(s.text_inactive),
                 ..Default::default()

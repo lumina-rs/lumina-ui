@@ -37,10 +37,7 @@ fn nav(nav_list: &ListState) -> View {
         .collect();
     let text = ThemeContext::current_theme().colors().text;
     list_view(nav_list, items, move |data: &String, _selected| {
-        label(data.clone())
-            .color(text)
-            .build()
-            .with_style(|s| s.padding(Space::Px(6.0)))
+        label(data.clone()).color(text).build()
     })
     .build()
 }

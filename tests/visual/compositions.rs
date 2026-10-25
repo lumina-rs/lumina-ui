@@ -494,7 +494,7 @@ fn layout_sidebar_compact() {
     let glyph = tree
         .collect_svg_image_requests(1.0)
         .into_iter()
-        .find(|request| request.source.data == icon_svg(icons.sidebar.clone()))
+        .find(|request| request.source.data == icon_svg(icons.sidebar))
         .expect("the toggle draws the sidebar icon")
         .view_id;
     let toggle = parent(tree, glyph);
@@ -841,7 +841,7 @@ fn content_empty_state() {
         .widget_icons()
         .expect("the harness loads widget icons");
     assert!(
-        svg_of(tree, icon) == icon_svg(icons.document.clone()),
+        svg_of(tree, icon) == icon_svg(icons.document),
         "the icon is the document"
     );
     assert_eq!(
@@ -872,7 +872,7 @@ fn content_error_state() {
         .widget_icons()
         .expect("the harness loads widget icons");
     assert!(
-        svg_of(tree, icon) == icon_svg(icons.error.clone()),
+        svg_of(tree, icon) == icon_svg(icons.error),
         "the icon is the error icon"
     );
     assert_eq!(

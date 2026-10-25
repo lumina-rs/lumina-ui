@@ -513,6 +513,7 @@ impl VistaTheme {
                 selection: Color::hex(0xCBE4F9),
                 hover_overlay: palette::HOVER_OVERLAY,
                 press_overlay: palette::PRESS_OVERLAY,
+                row_stripe: Color::hex(0xFAFAFA),
             },
             // Aero's layout spec, in the "relative pixels" column of the
             // Windows UX Guide's spacing table. Every step is a relationship
@@ -769,7 +770,6 @@ impl VistaTheme {
                 header_background: Some(Color::hex(0xF3F3F3)),
                 header_text_color: Some(palette::TEXT_SECONDARY),
                 border_color: Some(palette::DIVIDER),
-                stripe_color: Some(Color::hex(0xFAFAFA)),
                 resize_handle_color: Some(accent.with_alpha(0.4)),
                 sort_indicator_color: Some(palette::TEXT_SECONDARY),
                 ..Default::default()

@@ -167,6 +167,7 @@ impl GlassTheme {
                 selection: palette::SELECTION,
                 hover_overlay: palette::HOVER_BACKGROUND,
                 press_overlay: palette::PRESS_OVERLAY,
+                row_stripe: Color::srgba(1.0, 1.0, 1.0, 0.025),
             },
             spacing: SpacingScale::default(),
             radii,
@@ -383,7 +384,6 @@ impl GlassTheme {
                 header_background: Some(Color::srgba(1.0, 1.0, 1.0, 0.05)),
                 header_text_color: Some(palette::TEXT_SECONDARY),
                 border_color: Some(palette::DIVIDER),
-                stripe_color: Some(Color::srgba(1.0, 1.0, 1.0, 0.025)),
                 resize_handle_color: Some(palette::ACCENT.with_alpha(0.45)),
                 sort_indicator_color: Some(palette::TEXT_SECONDARY),
                 ..Default::default()

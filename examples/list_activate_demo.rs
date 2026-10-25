@@ -33,10 +33,7 @@ fn main() {
 
             let activated = activated.clone();
             let rows = list_view(&list, items.clone(), move |data: &String, _selected| {
-                label(data.clone())
-                    .color(text)
-                    .build()
-                    .with_style(|s| s.padding(Space::Px(10.0)))
+                label(data.clone()).color(text).build()
             })
             .on_activate(move |id| activated.set(Some(id)))
             .build();

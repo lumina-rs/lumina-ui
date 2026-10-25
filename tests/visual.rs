@@ -17,6 +17,8 @@
 
 mod golden;
 
+#[path = "visual/collections.rs"]
+mod collections;
 #[path = "visual/compositions.rs"]
 mod compositions;
 #[path = "visual/controls.rs"]

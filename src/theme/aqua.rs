@@ -382,6 +382,7 @@ impl AquaTheme {
                 selection: accent.with_alpha(0.30),
                 hover_overlay: palette::HOVER_OVERLAY,
                 press_overlay: palette::PRESS_OVERLAY,
+                row_stripe: Color::srgba(0.0, 0.0, 0.0, 0.03),
             },
             // The Aqua HIG's layout chapter, regular control size. Each step
             // is a relationship that chapter names.
@@ -572,7 +573,6 @@ impl AquaTheme {
                 header_background: Some(palette::SURFACE),
                 header_text_color: Some(palette::TEXT_SECONDARY),
                 border_color: Some(palette::DIVIDER),
-                stripe_color: Some(Color::srgba(0.0, 0.0, 0.0, 0.03)),
                 resize_handle_color: Some(accent.with_alpha(0.4)),
                 sort_indicator_color: Some(palette::TEXT_SECONDARY),
                 ..Default::default()

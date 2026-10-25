@@ -164,6 +164,7 @@ impl EmberTheme {
                 selection: palette::SELECTION,
                 hover_overlay: palette::HOVER_OVERLAY,
                 press_overlay: palette::PRESS_OVERLAY,
+                row_stripe: Color::hex(0xF0E0D0).with_alpha(0.02),
             },
 
             // Standard spacing — Ember's warmth is in color, not density
@@ -543,7 +544,7 @@ impl EmberTheme {
                 border_color: Some(palette::DIVIDER),
                 border_width: 1.0,
                 striped: true, // Subtle striping suits the warm tonal language
-                stripe_color: Some(Color::hex(0xF0E0D0).with_alpha(0.02)),
+                stripe_color: None,
                 resize_handle_width: 6.0,
                 resize_handle_color: Some(palette::ACCENT.with_alpha(0.4)),
                 sort_indicator_color: Some(palette::TEXT_SECONDARY),

@@ -68,7 +68,7 @@ pub trait Theme {
 
 ## ThemeColors
 
-18 fields. All three concrete themes share this struct — they differ only in values.
+19 fields. All three concrete themes share this struct — they differ only in values.
 
 ```rust
 pub struct ThemeColors {
@@ -90,6 +90,7 @@ pub struct ThemeColors {
     pub selection: Color,        // Text/item selection (typically accent @ low alpha)
     pub hover_overlay: Color,    // Semi-transparent hover
     pub press_overlay: Color,    // Semi-transparent press
+    pub row_stripe: Color,       // Every other row of a striped list or table
 }
 ```
 
@@ -371,6 +372,8 @@ carries only colors a theme may pin instead of deriving from `ThemeColors`.
 | `item_padding` | 16.0 |
 | `item_radius` | 0.0 |
 | `highlight_inset` | 0.0 |
+| `striped` | false |
+| `stripe_color` | `None` (the theme's `row_stripe`) |
 
 ### MenuTheme
 
@@ -749,6 +752,7 @@ Also: `ThemeContext::system()` (platform default), `from_color_scheme()`, `apply
 | selection | `#0066FF` @ 25% |
 | hover_overlay | black @ 4% |
 | press_overlay | black @ 8% |
+| row_stripe | black @ 2% |
 
 ### Default Dark
 
@@ -783,6 +787,7 @@ Also: `ThemeContext::system()` (platform default), `from_color_scheme()`, `apply
 | warning | `#FF9500` |
 | focus_ring | `#007AFF` @ 40% |
 | selection | `#007AFF` @ 25% |
+| row_stripe | black @ 2% |
 
 ### Obsidian
 
@@ -800,6 +805,7 @@ Also: `ThemeContext::system()` (platform default), `from_color_scheme()`, `apply
 | warning | `#FF9F0A` |
 | focus_ring | `#0A84FF` @ 50% |
 | selection | `#0A84FF` @ 30% |
+| row_stripe | white @ 2% |
 
 ---
 
