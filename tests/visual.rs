@@ -31,6 +31,8 @@ mod drag_and_drop;
 mod icons_and_images;
 #[path = "visual/menus.rs"]
 mod menus;
+#[path = "visual/navigation.rs"]
+mod navigation;
 #[path = "visual/toolbars.rs"]
 mod toolbars;
 #[path = "visual/tooltips.rs"]

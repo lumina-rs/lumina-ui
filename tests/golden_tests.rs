@@ -95,52 +95,6 @@ fn toast_with_action() {
 }
 
 // =============================================================================
-// Dialog Tests
-// =============================================================================
-
-/// Test dimensions for navigation screens.
-const NAV_WIDTH: u32 = 420;
-const NAV_HEIGHT: u32 = 320;
-
-#[test]
-fn navigation_screen() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(NAV_WIDTH, NAV_HEIGHT))
-        .expect("Failed to create test harness");
-
-    let view = scenes::navigation_screen();
-    let result = harness
-        .render_and_compare("navigation_screen", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'navigation_screen': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-#[test]
-fn navigation_screen_dark() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(NAV_WIDTH, NAV_HEIGHT))
-        .expect("Failed to create test harness");
-
-    let view = scenes::navigation_screen_dark();
-    let result = harness
-        .render_and_compare("navigation_screen_dark", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'navigation_screen_dark': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-// =============================================================================
 // Inspector Panel Tests
 // =============================================================================
 

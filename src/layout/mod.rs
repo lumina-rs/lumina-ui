@@ -428,10 +428,11 @@ impl From<Spacer> for View {
 // Divider
 // =============================================================================
 
-/// A visual divider line.
+/// A visual divider line, in the theme's divider colour unless given one.
 pub struct Divider {
     thickness: f32,
-    color: lumina::Color,
+    /// `None` takes the theme's divider colour when built.
+    color: Option<lumina::Color>,
     vertical: bool,
 }
 
@@ -439,7 +440,7 @@ impl Default for Divider {
     fn default() -> Self {
         Self {
             thickness: 1.0,
-            color: lumina::Color::srgba(0.0, 0.0, 0.0, 0.1),
+            color: None,
             vertical: false,
         }
     }
@@ -465,24 +466,27 @@ impl Divider {
         self
     }
 
-    /// Sets the divider color.
+    /// Sets the divider color, in place of the theme's.
     pub fn color(mut self, color: lumina::Color) -> Self {
-        self.color = color;
+        self.color = Some(color);
         self
     }
 
     /// Builds the divider as a View.
     pub fn build(self) -> View {
+        let color = self
+            .color
+            .unwrap_or_else(|| ThemeContext::current_theme().colors().divider);
         let style = if self.vertical {
             Style::new()
                 .width(self.thickness)
                 .height_percent(100.0)
-                .background(self.color)
+                .background(color)
         } else {
             Style::new()
                 .height(self.thickness)
                 .width_percent(100.0)
-                .background(self.color)
+                .background(color)
         };
 
         View::new().style(style)
@@ -1043,6 +1047,29 @@ mod tests {
     fn vertical_divider() {
         let view = Divider::vertical().build();
         let _ = view.id();
+    }
+
+    /// A divider is drawn in the theme's divider colour, on a dark page as
+    /// on a light one, unless it is given its own.
+    #[test]
+    fn a_divider_takes_the_themes_colour_unless_given_one() {
+        use crate::theme::{FrostedTheme, ObsidianTheme};
+        let fill = |divider: Divider| {
+            let view = divider.build();
+            let id = view.id();
+            let tree = lumina::ViewTree::new(view).expect("tree");
+            tree.get_style(id).expect("styled").background
+        };
+        for ctx in [
+            ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()),
+            ThemeContext::new(ObsidianTheme::new(), FrostedTheme::new()),
+        ] {
+            ThemeContext::set_current(ctx);
+            let divider_color = ThemeContext::current_theme().colors().divider;
+            assert_eq!(fill(divider()), divider_color);
+        }
+        let own = lumina::Color::rgb(0x12, 0x34, 0x56);
+        assert_eq!(fill(divider().color(own)), own);
     }
 
     #[test]
