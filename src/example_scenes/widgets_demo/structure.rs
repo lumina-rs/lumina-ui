@@ -181,7 +181,8 @@ fn menus_specimen() -> View {
             .checked(false)
             .into(),
     ])
-    .selected(Some(3))
+    // Italic: the index counts the section headers and the separator.
+    .selected(Some(6))
     .build();
 
     let target = ContextMenu::new()

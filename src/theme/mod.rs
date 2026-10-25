@@ -2243,9 +2243,10 @@ pub struct MenuBarTheme {
     pub height: f32,
     /// Background color (falls back to `ThemeColors::surface`).
     pub background: Option<Color>,
-    /// Bottom border width.
+    /// Width of the border on the edge facing the content: a horizontal
+    /// bar's bottom, a vertical bar's trailing edge.
     pub border_width: f32,
-    /// Bottom border color (falls back to `ThemeColors::border`).
+    /// Color of that border (falls back to `ThemeColors::border`).
     pub border_color: Option<Color>,
     /// Horizontal padding per title.
     pub title_padding_horizontal: f32,
@@ -2261,6 +2262,14 @@ pub struct MenuBarTheme {
     pub hover_background: Option<Color>,
     /// Gap between title items.
     pub gap: f32,
+    /// Size of an icon title in a horizontal bar, whose cell is a square of
+    /// the bar's `height`.
+    pub icon_size: f32,
+    /// Width of a vertical bar, and the side of each of its square title
+    /// cells.
+    pub sidebar_width: f32,
+    /// Size of an icon title in a vertical bar.
+    pub sidebar_icon_size: f32,
 }
 
 impl Default for MenuBarTheme {
@@ -2277,6 +2286,12 @@ impl Default for MenuBarTheme {
             active_text: None,
             hover_background: None,
             gap: 0.0,
+            // 4 px clear of a 24 px bar's edges, as macOS sizes the icons
+            // in its 24 pt menu bar.
+            icon_size: 16.0,
+            // VS Code's activity bar: 48 px cells holding 24 px icons.
+            sidebar_width: 48.0,
+            sidebar_icon_size: 24.0,
         }
     }
 }
@@ -3248,7 +3263,12 @@ impl MenuTheme {
 #[cfg(feature = "overlays")]
 impl MenuBarTheme {
     pub(crate) fn debug_validate(&self) {
-        assert_positive!(self.height);
+        assert_positive!(
+            self.height,
+            self.icon_size,
+            self.sidebar_width,
+            self.sidebar_icon_size,
+        );
         assert_non_negative!(self.border_width, self.title_padding_horizontal, self.gap,);
     }
 }

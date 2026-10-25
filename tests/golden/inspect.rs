@@ -70,6 +70,27 @@ pub fn style(tree: &ViewTree, id: ViewId) -> &Style {
         .unwrap_or_else(|| panic!("{id:?} has a style"))
 }
 
+/// No edge of `id` draws a border.
+#[track_caller]
+pub fn assert_no_border(tree: &ViewTree, id: ViewId, what: &str) {
+    let s = style(tree, id);
+    for edge in [s.border_top, s.border_right, s.border_bottom, s.border_left] {
+        assert!(
+            edge.is_none_or(|(width, color)| width == 0.0 || color.a == 0.0),
+            "{what} draws no border, but has {edge:?}"
+        );
+    }
+}
+
+/// Every edge of `id` draws a `width` border in `color`.
+#[track_caller]
+pub fn assert_border(tree: &ViewTree, id: ViewId, width: f32, color: Color, what: &str) {
+    let s = style(tree, id);
+    for edge in [s.border_top, s.border_right, s.border_bottom, s.border_left] {
+        assert_eq!(edge, Some((width, color)), "{what}'s border");
+    }
+}
+
 /// The view that holds `id`.
 #[track_caller]
 pub fn parent(tree: &ViewTree, id: ViewId) -> ViewId {

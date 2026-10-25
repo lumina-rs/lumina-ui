@@ -18,8 +18,8 @@ use lumina_ui::widgets::{
 };
 
 use crate::golden::inspect::{
-    assert_reads, assert_same_color, bounds, children, icon_svg, keyed, over, page, parent, srgb,
-    style, svg_of, text_color, text_view, theme,
+    assert_border, assert_no_border, assert_reads, assert_same_color, bounds, children, icon_svg,
+    keyed, over, page, parent, srgb, style, svg_of, text_color, text_view, theme,
 };
 use crate::golden::{Rendered, WidgetTestHarness, harness, scenes};
 
@@ -30,25 +30,6 @@ const TABS_WIDTH: u32 = 500;
 const TABS_HEIGHT: u32 = 150;
 const SELECT_WIDTH: u32 = 300;
 const SELECT_HEIGHT: u32 = 200;
-
-/// No edge of `id` draws a border.
-fn assert_no_border(tree: &ViewTree, id: ViewId, what: &str) {
-    let s = style(tree, id);
-    for edge in [s.border_top, s.border_right, s.border_bottom, s.border_left] {
-        assert!(
-            edge.is_none_or(|(width, color)| width == 0.0 || color.a == 0.0),
-            "{what} draws no border, but has {edge:?}"
-        );
-    }
-}
-
-/// Every edge of `id` draws a `width` border in `color`.
-fn assert_border(tree: &ViewTree, id: ViewId, width: f32, color: Color, what: &str) {
-    let s = style(tree, id);
-    for edge in [s.border_top, s.border_right, s.border_bottom, s.border_left] {
-        assert_eq!(edge, Some((width, color)), "{what}'s border");
-    }
-}
 
 /// A point inside the control at `id`, left of centred text and clear of its
 /// rounded corners, as frame coordinates.

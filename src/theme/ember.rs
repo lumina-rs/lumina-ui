@@ -407,6 +407,7 @@ impl EmberTheme {
                 title_padding_horizontal: 14.0,
                 title_text: TextTier::Callout,
                 gap: 0.0,
+                ..Default::default()
             },
 
             // ─── Select ─────────────────────────────────────────────

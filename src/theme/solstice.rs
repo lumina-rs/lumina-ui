@@ -408,6 +408,7 @@ impl SolsticeTheme {
                 title_padding_horizontal: 12.0,
                 title_text: TextTier::Callout,
                 gap: 0.0,
+                ..Default::default()
             },
 
             // ─── Select ─────────────────────────────────────────────

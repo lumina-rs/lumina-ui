@@ -1009,9 +1009,11 @@ impl Menu {
         self
     }
 
-    /// Sets the currently selected item index.
+    /// Sets the selected entry, painted with the theme's selection.
     ///
-    /// The selected item is visually highlighted with the selection background.
+    /// The index counts every entry given to [`menu`], separators and section
+    /// headers included, as [`on_select`](Self::on_select) reports it, so
+    /// `items[index]` must be an item.
     pub fn selected(mut self, index: Option<usize>) -> Self {
         self.selected = index;
         self
@@ -1092,6 +1094,15 @@ impl Menu {
             );
         }
 
+        if let Some(index) = selected
+            && !matches!(items.get(index), Some(MenuEntry::Item(_)))
+        {
+            tracing::warn!(
+                index,
+                "a menu's selection names no item; its index counts separators and section headers too"
+            );
+        }
+
         let on_select: Option<Rc<dyn Fn(usize, &str)>> = on_select.map(|f| Rc::from(f));
 
         // An inline menu's own highlight must outlive the rebuild that repaints
@@ -1119,6 +1130,17 @@ impl Menu {
         let first_actionable_idx = items.iter().position(|e| matches!(e, MenuEntry::Item(_)));
         let last_actionable_idx = items.iter().rposition(|e| matches!(e, MenuEntry::Item(_)));
 
+        // Every row's label starts in one column: when any row has a check
+        // mark or an icon, every row keeps its slot, as native menus do.
+        let columns = LeadingColumns {
+            check: items
+                .iter()
+                .any(|e| matches!(e, MenuEntry::Item(item) if item.checked.is_some())),
+            icon: items
+                .iter()
+                .any(|e| matches!(e, MenuEntry::Item(item) if item.icon.is_some())),
+        };
+
         for (i, entry) in items.iter().enumerate() {
             match entry {
                 MenuEntry::Item(item) => {
@@ -1133,6 +1155,7 @@ impl Menu {
                         menu_inner_radius,
                         i == first_actionable_idx.unwrap_or(usize::MAX),
                         i == last_actionable_idx.unwrap_or(usize::MAX),
+                        columns,
                         &menu_id,
                         &nav,
                         widget_icons,
@@ -1220,6 +1243,19 @@ impl From<Menu> for View {
 // Internal Builders
 // =============================================================================
 
+/// The slots before a menu row's label that every row of the menu keeps.
+#[derive(Clone, Copy)]
+struct LeadingColumns {
+    /// Some row can be checked.
+    check: bool,
+    /// Some row has an icon.
+    icon: bool,
+}
+
+/// Width of a leading slot: room for a check mark or an icon at the menu's
+/// type size, with a gap before the label.
+const LEADING_SLOT_WIDTH: f32 = 20.0;
+
 /// Builds a single actionable menu item view.
 // Builds one menu row from its full context (theme, layout flags, nav state,
 // icons). The parameters are this row's natural inputs; bagging them into a
@@ -1236,6 +1272,7 @@ fn build_menu_item(
     menu_inner_radius: f32,
     is_first: bool,
     is_last: bool,
+    columns: LeadingColumns,
     menu_id: &str,
     nav: &NavState,
     widget_icons: Option<WidgetIcons>,
@@ -1245,7 +1282,7 @@ fn build_menu_item(
     let is_selected = selected == Some(index);
     let is_disabled = item.disabled;
     let is_checked = item.checked.unwrap_or(false);
-    let has_check_column = item.checked.is_some();
+    let checkable = item.checked.is_some();
     // Tracked, like `submenu_open` below: a menu built inline in an app's
     // build closure repaints only when that closure re-runs, and this
     // dependency is the only thing that re-runs it. Overlay content builds
@@ -1321,8 +1358,7 @@ fn build_menu_item(
     // Build children
     let mut children: Vec<View> = Vec::new();
 
-    // Checkmark column (fixed width so labels align)
-    if has_check_column {
+    if columns.check {
         let check_view = if is_checked {
             let color = item_text.unwrap_or(tc.text);
             let source = if let Some(icons) = widget_icons {
@@ -1334,26 +1370,27 @@ fn build_menu_item(
                 .size(tc.font.size)
                 .color(color)
                 .build()
-                .with_style(|s| s.width(20.0).pointer_events(false))
+                .with_style(|s| s.width(LEADING_SLOT_WIDTH).pointer_events(false))
         } else {
-            View::new().style(Style::new().width(20.0).pointer_events(false))
+            View::new().style(Style::new().width(LEADING_SLOT_WIDTH).pointer_events(false))
         };
         children.push(check_view);
     }
 
-    // Icon column (fixed width, before label)
-    if let Some(ref icon_source) = item.icon {
-        let icon_color = item_text.unwrap_or(tc.text);
-        let icon_view = icon(*icon_source)
-            .size(tc.font.size)
-            .color(icon_color)
-            .build()
-            .with_style(|s| {
-                s.width(20.0)
-                    .align(AlignItems::Center)
-                    .center()
-                    .pointer_events(false)
-            });
+    if columns.icon {
+        let icon_view = match item.icon {
+            Some(icon_source) => icon(icon_source)
+                .size(tc.font.size)
+                .color(item_text.unwrap_or(tc.text))
+                .build()
+                .with_style(|s| {
+                    s.width(LEADING_SLOT_WIDTH)
+                        .align(AlignItems::Center)
+                        .center()
+                        .pointer_events(false)
+                }),
+            None => View::new().style(Style::new().width(LEADING_SLOT_WIDTH).pointer_events(false)),
+        };
         children.push(icon_view);
     }
 
@@ -1526,9 +1563,9 @@ fn build_menu_item(
             .label(&item.label)
             .a11y_selected(is_selected)
             .a11y_disabled(is_disabled);
-        // Only an item with a check column has a checked state to report; a
-        // plain command is neither checked nor unchecked.
-        if has_check_column {
+        // Only a checkable item has a checked state to report; a plain
+        // command is neither checked nor unchecked, even beside one that is.
+        if checkable {
             view = view.a11y_checked(is_checked);
         }
         if item.submenu.is_some() {
@@ -1810,8 +1847,9 @@ struct MenuBarThemeColors {
     hover_background: Color,
     gap: f32,
     font_family: String,
-    /// Icon size for icon-titled menu bar items (default: 20.0).
     icon_size: f32,
+    sidebar_width: f32,
+    sidebar_icon_size: f32,
     /// The menu theme colors used for dropdown menus.
     menu_colors: MenuThemeColors,
 }
@@ -1836,7 +1874,9 @@ impl MenuBarThemeColors {
             hover_background: bar.hover_background.unwrap_or(colors.hover_overlay),
             gap: bar.gap,
             font_family: theme.font_family().to_string(),
-            icon_size: 20.0,
+            icon_size: bar.icon_size,
+            sidebar_width: bar.sidebar_width,
+            sidebar_icon_size: bar.sidebar_icon_size,
             menu_colors: MenuThemeColors::from_theme(theme),
         }
     }
@@ -1849,8 +1889,10 @@ pub enum MenuBarDirection {
     /// Horizontal menu bar (default). Titles arranged left-to-right,
     /// dropdowns open below. Left/Right arrows move between titles.
     Horizontal,
-    /// Vertical menu bar (sidebar-style). Titles arranged top-to-bottom,
-    /// dropdowns open to the right. Up/Down arrows move between titles.
+    /// Vertical menu bar (sidebar-style). Titles arranged top-to-bottom in
+    /// square cells the theme's `sidebar_width` wide, the bar running the
+    /// height of what it sits beside; dropdowns open to the right. Up/Down
+    /// arrows move between titles.
     Vertical,
 }
 
@@ -2012,16 +2054,20 @@ impl MenuBar {
         for (i, bar_entry) in bar_entries.into_iter().enumerate() {
             // Build the title view — icon or text
             let mut title_view = if let Some(ref icon_source) = bar_entry.title_icon {
-                // Icon title: square cell, centered icon
+                let (cell, icon_size) = if is_vertical {
+                    (tc.sidebar_width, tc.sidebar_icon_size)
+                } else {
+                    (tc.height, tc.icon_size)
+                };
                 let title_style = Style::new()
-                    .width(tc.height)
-                    .height(tc.height)
+                    .width(cell)
+                    .height(cell)
                     .align(AlignItems::Center)
                     .center()
                     .cursor(CursorStyle::Pointer);
 
                 let icon_view = icon(*icon_source)
-                    .size(tc.icon_size)
+                    .size(icon_size)
                     .color(tc.title_color)
                     .build()
                     .with_style(|s| s.pointer_events(false));
@@ -2195,20 +2241,29 @@ impl MenuBar {
 
         // Build the bar container
         let mut bar_style = if is_vertical {
+            // A sidebar runs the height of what it sits beside, whatever
+            // that container's alignment.
             Style::new()
                 .column()
-                .width(tc.height) // reuse height as width for vertical sidebar
+                .width(tc.sidebar_width)
+                .align_self(AlignItems::Stretch)
                 .background(tc.background)
         } else {
+            // A bar runs the width of the column it sits in.
             Style::new()
                 .row()
                 .height(tc.height)
                 .align(AlignItems::Center)
+                .align_self(AlignItems::Stretch)
                 .background(tc.background)
         };
 
         if tc.border_width > 0.0 {
-            bar_style = bar_style.border(tc.border_width, tc.border_color);
+            bar_style = if is_vertical {
+                bar_style.border_right(tc.border_width, tc.border_color)
+            } else {
+                bar_style.border_bottom(tc.border_width, tc.border_color)
+            };
         }
 
         bar_style = bar_style.gap(Space::Px(tc.gap));
@@ -2558,11 +2613,20 @@ mod tests {
 
     /// The background a menu row is painted with — the highlight, as rendered.
     fn row_background(tree: &ViewTree, menu_id: &str, index: usize) -> Color {
+        row_style(tree, menu_id, index).background
+    }
+
+    /// The colour a menu row gives the text in it.
+    fn row_text(tree: &ViewTree, menu_id: &str, index: usize) -> Option<Color> {
+        row_style(tree, menu_id, index).text_color
+    }
+
+    fn row_style<'t>(tree: &'t ViewTree, menu_id: &str, index: usize) -> &'t Style {
         let key = format!("{menu_id}/{index}");
         let id = tree
             .find_view_by_key(&key)
             .unwrap_or_else(|| panic!("no menu row keyed {key}"));
-        tree.get_style(id).expect("row style").background
+        tree.get_style(id).expect("row style")
     }
 
     #[test]
@@ -2756,7 +2820,7 @@ mod tests {
             menu_item("Auto-Save").checked(true).into(),
             menu_item("Line Numbers").checked(false).into(),
         ])
-        .selected(Some(3))
+        .selected(Some(1))
         .build();
         let _ = view.id();
     }
@@ -3179,6 +3243,10 @@ mod tests {
         assert_eq!(row_background(&tree, &menu_id, 0), Color::TRANSPARENT);
         assert_eq!(row_background(&tree, &menu_id, 1), tc.item_hover);
         assert_eq!(row_background(&tree, &menu_id, 2), Color::TRANSPARENT);
+        // The text over the highlight takes the colour that reads on it.
+        assert_eq!(row_text(&tree, &menu_id, 0), Some(tc.text));
+        assert_eq!(row_text(&tree, &menu_id, 1), Some(tc.hover_text));
+        assert_eq!(row_text(&tree, &menu_id, 2), Some(tc.text));
     }
 
     #[test]

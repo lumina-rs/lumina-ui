@@ -957,18 +957,6 @@ pub fn menu_basic() -> View {
     center_in_frame(view)
 }
 
-/// Menu with one row highlighted, as hover or keyboard navigation paints it.
-pub fn menu_highlighted() -> View {
-    let view = menu(vec![
-        menu_item("Cut").shortcut(Shortcut::cut()).into(),
-        menu_item("Copy").shortcut(Shortcut::copy()).into(),
-        menu_item("Paste").shortcut(Shortcut::paste()).into(),
-    ])
-    .stable_highlighted(Signal::new(Some(1)))
-    .build();
-    center_in_frame(view)
-}
-
 /// Menu with sections, separators, checked items, and a disabled item.
 pub fn menu_full() -> View {
     let view = menu(vec![
@@ -1013,27 +1001,26 @@ pub fn menu_with_submenus() -> View {
     center_in_frame(view)
 }
 
-/// Menu with a selected item, in dark mode.
+/// A dark menu with Save selected, on the dark page.
 pub fn menu_dark() -> View {
-    View::new()
-        .style(Style::new().background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
-        .child(center_in_frame(
-            menu(vec![
-                menu_item("New File").shortcut(Shortcut::new_file()).into(),
-                menu_item("Open...").shortcut(Shortcut::open()).into(),
-                menu_separator(),
-                menu_item("Save").shortcut(Shortcut::save()).into(),
-                menu_item("Save As...")
-                    .shortcut(Shortcut::with_modifiers(
-                        [Modifier::Primary, Modifier::Shift],
-                        Key::S,
-                    ))
-                    .into(),
-            ])
-            .selected(Some(2))
-            .dark()
-            .build(),
-        ))
+    on_dark_page(center_in_frame(
+        menu(vec![
+            menu_item("New File").shortcut(Shortcut::new_file()).into(),
+            menu_item("Open...").shortcut(Shortcut::open()).into(),
+            menu_separator(),
+            menu_item("Save").shortcut(Shortcut::save()).into(),
+            menu_item("Save As...")
+                .shortcut(Shortcut::with_modifiers(
+                    [Modifier::Primary, Modifier::Shift],
+                    Key::S,
+                ))
+                .into(),
+        ])
+        // Save: the index counts the separator.
+        .selected(Some(3))
+        .dark()
+        .build(),
+    ))
 }
 
 /// The signature Aqua surface: a striped menu over the pinstripe wallpaper.
@@ -1041,34 +1028,28 @@ pub fn menu_dark() -> View {
 /// because the theme's gradient declares its period in pixels — the
 /// motivating feature of px-period gradient tiling.
 pub fn menu_aqua() -> View {
-    use lumina_ui::theme::{AquaTheme, aqua_palette};
+    use lumina_ui::theme::AquaTheme;
     let aqua = AquaTheme::new();
     ThemeContext::set_current(ThemeContext::new(aqua.clone(), AquaTheme::graphite()));
 
-    View::new()
-        .style(
-            Style::new()
-                .width_percent(100.0)
-                .height_percent(100.0)
-                .background(aqua_palette::BACKGROUND),
-        )
-        .child(center_in_frame(
-            menu(vec![
-                menu_item("New File").shortcut(Shortcut::new_file()).into(),
-                menu_item("Open...").shortcut(Shortcut::open()).into(),
-                menu_separator(),
-                menu_item("Save").shortcut(Shortcut::save()).into(),
-                menu_item("Save As...")
-                    .shortcut(Shortcut::with_modifiers(
-                        [Modifier::Primary, Modifier::Shift],
-                        Key::S,
-                    ))
-                    .into(),
-            ])
-            .selected(Some(3))
-            .theme(&aqua)
-            .build(),
-        ))
+    // Aqua's page is its window grey.
+    center_in_frame(
+        menu(vec![
+            menu_item("New File").shortcut(Shortcut::new_file()).into(),
+            menu_item("Open...").shortcut(Shortcut::open()).into(),
+            menu_separator(),
+            menu_item("Save").shortcut(Shortcut::save()).into(),
+            menu_item("Save As...")
+                .shortcut(Shortcut::with_modifiers(
+                    [Modifier::Primary, Modifier::Shift],
+                    Key::S,
+                ))
+                .into(),
+        ])
+        .selected(Some(3))
+        .theme(&aqua)
+        .build(),
+    )
 }
 
 // =============================================================================
@@ -1106,29 +1087,34 @@ pub fn menu_bar_basic() -> View {
     .build()
 }
 
-/// Menu bar in dark mode.
+/// A dark menu bar on the dark page.
 pub fn menu_bar_dark() -> View {
+    on_dark_page(
+        vstack([menu_bar(vec![
+            menu_bar_item(
+                "File",
+                vec![
+                    menu_item("New").shortcut(Shortcut::new_file()).into(),
+                    menu_item("Open").shortcut(Shortcut::open()).into(),
+                ],
+            ),
+            menu_bar_item(
+                "Edit",
+                vec![menu_item("Undo").shortcut(Shortcut::undo()).into()],
+            ),
+            menu_bar_item("Help", vec![menu_item("About").into()]),
+        ])
+        .dark()
+        .build()])
+        .build(),
+    )
+}
+
+/// The pane a sidebar sits beside: the rest of the row, its label centred.
+fn content_pane(text: Color) -> View {
     View::new()
-        .style(Style::new().background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
-        .child(
-            vstack([menu_bar(vec![
-                menu_bar_item(
-                    "File",
-                    vec![
-                        menu_item("New").shortcut(Shortcut::new_file()).into(),
-                        menu_item("Open").shortcut(Shortcut::open()).into(),
-                    ],
-                ),
-                menu_bar_item(
-                    "Edit",
-                    vec![menu_item("Undo").shortcut(Shortcut::undo()).into()],
-                ),
-                menu_bar_item("Help", vec![menu_item("About").into()]),
-            ])
-            .dark()
-            .build()])
-            .build(),
-        )
+        .style(Style::new().flex_grow(1.0).center())
+        .child(View::new().text("Content Area").text_color(text))
 }
 
 /// Vertical menu bar with SVG icon titles (sidebar style).
@@ -1182,50 +1168,39 @@ pub fn menu_bar_vertical_icons() -> View {
         ])
         .direction(MenuBarDirection::Vertical)
         .build(),
-        // Content area to the right
-        View::new()
-            .text("Content Area")
-            .text_color(Color::hex(0x64748B))
-            .with_style(|s| s.flex_grow(1.0).center()),
+        content_pane(ThemeContext::current_theme().colors().text_secondary),
     ])
     // Zero gap: an activity bar is flush against the pane it sits beside.
     .gap(Space::Px(0.0))
     .build()
 }
 
-/// Vertical menu bar with SVG icon titles in dark mode.
+/// A dark vertical menu bar on the dark page.
 pub fn menu_bar_vertical_icons_dark() -> View {
     let theme = ThemeContext::current_theme();
     let icons = theme.widget_icons().expect("Widget icons must be loaded");
 
-    View::new()
-        .style(Style::new().background(Color::srgba(0.1, 0.1, 0.12, 1.0)))
-        .child(
-            hstack([
-                menu_bar(vec![
-                    menu_bar_item(
-                        "Explorer",
-                        vec![menu_item("Open File").into(), menu_item("Save").into()],
-                    )
-                    .icon(icons.folder_open),
-                    menu_bar_item("Search", vec![menu_item("Find in Files").into()])
-                        .icon(icons.search),
-                    menu_bar_item("Settings", vec![menu_item("Preferences").into()])
-                        .icon(icons.settings),
-                ])
-                .direction(MenuBarDirection::Vertical)
-                .dark()
-                .build(),
-                // Content area
-                View::new()
-                    .text("Content Area")
-                    .text_color(Color::hex(0x94A3B8))
-                    .with_style(|s| s.flex_grow(1.0).center()),
+    on_dark_page(
+        hstack([
+            menu_bar(vec![
+                menu_bar_item(
+                    "Explorer",
+                    vec![menu_item("Open File").into(), menu_item("Save").into()],
+                )
+                .icon(icons.folder_open),
+                menu_bar_item("Search", vec![menu_item("Find in Files").into()]).icon(icons.search),
+                menu_bar_item("Settings", vec![menu_item("Preferences").into()])
+                    .icon(icons.settings),
             ])
-            // Zero gap: an activity bar is flush against the pane it sits beside.
-            .gap(Space::Px(0.0))
+            .direction(MenuBarDirection::Vertical)
+            .dark()
             .build(),
-        )
+            content_pane(ThemeContext::current_dark().colors().text_secondary),
+        ])
+        // Zero gap: an activity bar is flush against the pane it sits beside.
+        .gap(Space::Px(0.0))
+        .build(),
+    )
 }
 
 // =============================================================================
@@ -1576,6 +1551,7 @@ fn mock_inspector_data() -> InspectorData {
         justify_content: lumina::JustifyContent::Center,
         align_items: lumina::AlignItems::Center,
         align_content: lumina::AlignContent::Stretch,
+        align_self: None,
         gap: Some(8.0),
         row_gap: None,
         column_gap: None,
@@ -3261,6 +3237,20 @@ pub fn image_bytes_contain() -> View {
 
 pub fn center_in_frame(view: View) -> View {
     vstack([view]).center().padding(Space::Xxl).build()
+}
+
+/// `view` filling a page of `color`; as a scene's root, the runner fills
+/// the frame with it.
+pub fn on_page(color: Color, view: View) -> View {
+    View::new()
+        .style(Style::new().column().background(color))
+        .child(view.with_style(|s| s.flex_grow(1.0)))
+}
+
+/// `view` on the dark theme's page in a light app: what a widget's
+/// `.dark()` is for.
+pub fn on_dark_page(view: View) -> View {
+    on_page(ThemeContext::current_dark().colors().background, view)
 }
 
 // =============================================================================
