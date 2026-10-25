@@ -41,6 +41,23 @@ fn assert_centred_down(tree: &ViewTree, inner: ViewId, outer: ViewId, what: &str
     );
 }
 
+/// Asserts every pixel from row `top` to the frame's bottom reads `color`:
+/// what a scroll viewport holds past its edge doesn't draw there.
+#[track_caller]
+fn assert_nothing_below(scene: &Rendered, top: u32, height: u32, width: u32, color: Color) {
+    let expected = srgb(color);
+    for y in top..height {
+        for x in 0..width {
+            assert_reads(
+                scene.pixel(x, y),
+                expected,
+                0.5,
+                &format!("({x}, {y}), below the list"),
+            );
+        }
+    }
+}
+
 /// A point in the row at `id`, past its content, as frame coordinates.
 fn past_content(scene: &Rendered, id: ViewId) -> (u32, u32) {
     let b = bounds(&scene.tree, id);
@@ -97,6 +114,13 @@ fn list_basic() {
     let theme = theme();
     let text = theme.colors().text;
     assert_list_rows(&scene.tree, &*theme, |_| text);
+    assert_nothing_below(
+        &scene,
+        LIST_VIEWPORT as u32,
+        LIST_HEIGHT,
+        LIST_WIDTH,
+        page(),
+    );
     for i in 0..6 {
         let row = list_row(&scene.tree, &format!("Item {i}"));
         assert_eq!(
@@ -128,6 +152,13 @@ fn list_with_selection() {
     assert_list_rows(&scene.tree, &*theme, |i| {
         if selected(i) { selected_text } else { text }
     });
+    assert_nothing_below(
+        &scene,
+        LIST_VIEWPORT as u32,
+        LIST_HEIGHT,
+        LIST_WIDTH,
+        page(),
+    );
     for i in 0..6 {
         let row = list_row(&scene.tree, &format!("Item {i}"));
         let expected = if selected(i) { fill } else { page() };
@@ -155,6 +186,13 @@ fn list_striped() {
     let stripe = theme.colors().row_stripe;
     let text = theme.colors().text;
     assert_list_rows(&scene.tree, &*theme, |_| text);
+    assert_nothing_below(
+        &scene,
+        LIST_VIEWPORT as u32,
+        LIST_HEIGHT,
+        LIST_WIDTH,
+        page(),
+    );
     for i in 0..6 {
         let row = list_row(&scene.tree, &format!("Item {i}"));
         let fill = if i % 2 == 1 {
@@ -184,6 +222,14 @@ fn list_dark() {
     let dark = ThemeContext::current_dark();
     let text = dark.colors().text;
     assert_list_rows(&scene.tree, &*dark, |_| text);
+    let dark_page = dark.colors().background;
+    assert_nothing_below(
+        &scene,
+        LIST_VIEWPORT as u32,
+        LIST_HEIGHT,
+        LIST_WIDTH,
+        dark_page,
+    );
     let background = srgb(dark.colors().background);
     for (x, y) in [
         (0, 0),
@@ -247,6 +293,13 @@ fn virtual_list_variable_extents() {
         "the trail spacer"
     );
     assert!(spacer.height > 0.0, "the window ends inside the content");
+    assert_nothing_below(
+        &scene,
+        LIST_VIEWPORT as u32,
+        LIST_HEIGHT,
+        LIST_WIDTH,
+        page(),
+    );
 }
 
 // =============================================================================
