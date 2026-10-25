@@ -11,9 +11,9 @@
 
 mod golden;
 
-use golden::WidgetTestHarness;
+use golden::{WidgetTestHarness, inspect};
 use lumina::layout::ViewTree;
-use lumina::{Style, View};
+use lumina::{Style, TextureId, View};
 use lumina_ui::{ToolbarItem, ToolbarOverflow, ToolbarPriority, toolbar};
 
 const H: u32 = 80;
@@ -75,6 +75,17 @@ fn reachable_text(tree: &ViewTree) -> Vec<String> {
     let mut out = Vec::new();
     walk(tree.root(), &mut out);
     out
+}
+
+/// The bar published as a toolbar.
+fn toolbar_of(tree: &ViewTree) -> lumina::ViewId {
+    let mut bar = None;
+    tree.for_each_view(|view| {
+        if bar.is_none() && view.a11y().role == lumina::a11y::Role::Toolbar {
+            bar = Some(view.id());
+        }
+    });
+    bar.expect("the bar is published as a toolbar")
 }
 
 /// Whether the ⋯ button is in the bar.
@@ -272,23 +283,60 @@ fn a_title_gives_way_to_the_items_after_it() {
 }
 
 /// What a folded bar looks like: the items that fit, and the ⋯ at the trailing
-/// end holding the rest. Rendered from a settled tree, because a bar that has
-/// not been measured has not folded yet.
+/// end holding the rest, inside the bar's padding, its icon resolved and
+/// drawn. Rendered from a settled tree, because a bar that has not been
+/// measured has not folded yet.
 #[test]
 fn toolbar_overflow_folded() {
     let mut harness = pollster::block_on(WidgetTestHarness::new(170, 60)).expect("harness");
     let overflow = ToolbarOverflow::new();
     let tree = settle(&mut harness, &overflow, 170.0, items);
     assert!(has_more(&tree), "the scene is the folded one");
+    let scene = harness
+        .render_tree("toolbar_overflow_folded", tree)
+        .expect("render");
+    let tree = &scene.tree;
 
-    let result = harness
-        .compare_tree("toolbar_overflow_folded", &tree)
-        .expect("render and compare");
+    let theme = inspect::theme();
+    let more = inspect::labelled(tree, "More");
+    let (button, bar) = (
+        inspect::bounds(tree, more),
+        inspect::bounds(tree, toolbar_of(tree)),
+    );
     assert!(
-        result.matches,
-        "Golden image mismatch for 'toolbar_overflow_folded': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
+        button.x + button.width <= bar.x + bar.width - theme.toolbar().padding_horizontal,
+        "the ⋯ ends inside the bar's padding"
+    );
+    let glyph = inspect::children(tree, more)[0];
+    let icons = theme
+        .widget_icons()
+        .expect("the harness loads widget icons");
+    assert!(
+        inspect::svg_of(tree, glyph) == inspect::icon_svg(icons.more_horizontal),
+        "the ⋯ draws the more icon"
+    );
+    assert_ne!(
+        inspect::style(tree, glyph).texture,
+        TextureId::NONE,
+        "its icon resolved"
+    );
+    // Resolved, the icon draws its dots in the text colour; unresolved, it
+    // would fill its box.
+    let g = inspect::bounds(tree, glyph);
+    let (ink, page) = (
+        inspect::srgb(theme.colors().text),
+        inspect::srgb(theme.toolbar().background.unwrap_or(theme.colors().surface)),
+    );
+    let reads = |target: [f32; 3]| {
+        (g.y as u32..(g.y + g.height) as u32)
+            .flat_map(|y| (g.x as u32..(g.x + g.width) as u32).map(move |x| (x, y)))
+            .any(|(x, y)| {
+                let pixel = scene.pixel(x, y);
+                (0..3).all(|c| (f32::from(pixel[c]) - target[c]).abs() <= 1.0)
+            })
+    };
+    assert!(
+        reads(ink) && reads(page),
+        "the ⋯ draws dots, not a filled box"
     );
 }

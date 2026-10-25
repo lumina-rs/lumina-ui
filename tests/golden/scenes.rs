@@ -2636,7 +2636,6 @@ pub fn xy_pad_positions() -> View {
 // Toolbar Scenes
 // =============================================================================
 
-/// Toolbar with icon buttons, separator, and spacer.
 /// A text toolbar with everything the image viewer's library bar holds:
 /// text buttons, an axis label before a select dressed for the bar, a
 /// readout at the quiet end, and an engaged toggle. One rhythm — every item
@@ -2700,6 +2699,8 @@ pub fn menu_button_standalone() -> View {
     )
 }
 
+/// Icon items, a separator, a disabled item, and a spacer sending Settings
+/// to the trailing end.
 pub fn toolbar_basic() -> View {
     let theme = ThemeContext::current_theme();
     let icons = theme.widget_icons().expect("Widget icons must be loaded");

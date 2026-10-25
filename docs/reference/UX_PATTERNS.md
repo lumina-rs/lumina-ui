@@ -460,7 +460,7 @@ Nothing in the design guide was violated line by line. The tiers were right, the
 - **The first word sits on the content column.** `toolbar(..).content_inset(pad)` aligns the *text* with content padded by `pad`, not the highlight pill.
 - **If the bar needs a widget that has no toolbar form, that is the missing primitive.** Building it from `Custom` and a `Style` is how the four breaks above happen; add the form to the widget, so the next bar gets it for free.
 
-The test that catches this is the one the guide already names: put the bar on screen and look at it — and keep a golden of it (`toolbar_text_and_select`), because a bar of icons will never show the rhythm a bar of words breaks.
+The test that catches this is the one the guide already names: put the bar on screen and look at it — and keep a visual test of it (`toolbar_text_and_select` in `tests/visual/toolbars.rs`), because a bar of icons will never show the rhythm a bar of words breaks.
 
 ### Global commands belong to the app, not to a pane
 

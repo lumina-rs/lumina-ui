@@ -9,9 +9,9 @@
 
 mod golden;
 
-use golden::WidgetTestHarness;
+use golden::{WidgetTestHarness, inspect};
 use lumina::layout::ViewTree;
-use lumina::{View, a11y::Role};
+use lumina::{TextureId, View, a11y::Role};
 use lumina_ui::example_scenes::image_viewer::{ViewerState, scene};
 
 /// The window's minimum width, and a height that leaves room for the grid.
@@ -30,13 +30,7 @@ fn settle(harness: &mut WidgetTestHarness, state: &ViewerState) -> ViewTree {
 
 /// Everything a user can reach in the bar, and the bar's own right edge.
 fn bar_contents(tree: &ViewTree) -> (f32, Vec<(String, f32)>) {
-    let mut bar = None;
-    tree.for_each_view(|view| {
-        if bar.is_none() && view.a11y().role == Role::Toolbar {
-            bar = Some(view.id());
-        }
-    });
-    let bar = bar.expect("the bar is published as a toolbar");
+    let bar = toolbar_of(tree);
     let bounds = tree.get_bounds(bar).expect("bar bounds");
 
     fn walk(tree: &ViewTree, view: &View, out: &mut Vec<(String, f32)>) {
@@ -127,21 +121,54 @@ fn the_detail_bar_fits_the_palette_too() {
 
 /// The library bar as it is drawn at the window's minimum: the file actions,
 /// the sort picker, the palette, and Info — with the photograph count folded
-/// away and no ⋯, because nothing that folded had anywhere else to be.
+/// away and no ⋯, because nothing that folded had anywhere else to be. Every
+/// item it shows sits on its centre line, and every icon in it resolved.
 #[test]
 fn image_viewer_bar_narrow() {
     let mut harness = pollster::block_on(WidgetTestHarness::new(NARROW, 44)).expect("harness");
     let state = ViewerState::with_samples();
     let tree = settle(&mut harness, &state);
+    let scene = harness
+        .render_tree("image_viewer_bar_narrow", tree)
+        .expect("render");
+    let tree = &scene.tree;
 
-    let result = harness
-        .compare_tree("image_viewer_bar_narrow", &tree)
-        .expect("render and compare");
+    let bar = toolbar_of(tree);
+    let b = inspect::bounds(tree, bar);
+    let line = b.y + b.height / 2.0;
+    for item in inspect::children(tree, bar) {
+        let view = tree.view_at(item).expect("the item");
+        let i = inspect::bounds(tree, item);
+        if view.a11y().hidden || i.width == 0.0 || i.height == 0.0 {
+            continue;
+        }
+        // A text item's box is of fractional size, and layout rounds each
+        // edge on its own: its centre can land a pixel off.
+        let off = i.y + i.height / 2.0 - line;
+        assert!(
+            off.abs() <= 1.0,
+            "an item sits {off} px off the bar's centre line"
+        );
+    }
+    let unresolved: Vec<_> = tree
+        .collect_svg_image_requests(1.0)
+        .into_iter()
+        .filter(|request| inspect::style(tree, request.view_id).texture == TextureId::NONE)
+        .map(|request| request.view_id)
+        .collect();
     assert!(
-        result.matches,
-        "Golden image mismatch for 'image_viewer_bar_narrow': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
+        unresolved.is_empty(),
+        "these icons drew unresolved: {unresolved:?}"
     );
+}
+
+/// The bar published as a toolbar.
+fn toolbar_of(tree: &ViewTree) -> lumina::ViewId {
+    let mut bar = None;
+    tree.for_each_view(|view| {
+        if bar.is_none() && view.a11y().role == Role::Toolbar {
+            bar = Some(view.id());
+        }
+    });
+    bar.expect("the bar is published as a toolbar")
 }

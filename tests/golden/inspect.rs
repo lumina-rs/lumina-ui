@@ -106,6 +106,20 @@ pub fn svg_of(tree: &ViewTree, id: ViewId) -> std::sync::Arc<[u8]> {
         .data
 }
 
+/// The one view whose accessible label is `label`: how a control without
+/// text of its own is found, as assistive technology finds it.
+#[track_caller]
+pub fn labelled(tree: &ViewTree, label: &str) -> ViewId {
+    let mut found = Vec::new();
+    tree.for_each_view(|view| {
+        if view.a11y().label.as_deref() == Some(label) {
+            found.push(view.id());
+        }
+    });
+    assert_eq!(found.len(), 1, "exactly one view is labelled {label:?}");
+    found[0]
+}
+
 /// The SVG an icon of `source` draws, to compare with [`svg_of`] a view's.
 pub fn icon_svg(source: IconSource) -> std::sync::Arc<[u8]> {
     let view = icon(source).size(16.0).build();

@@ -754,47 +754,6 @@ fn popover_panel_themed() {
 // Toolbar Tests
 // =============================================================================
 
-const TOOLBAR_WIDTH: u32 = 500;
-const TOOLBAR_HEIGHT: u32 = 60;
-
-#[test]
-fn toolbar_basic() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(TOOLBAR_WIDTH, TOOLBAR_HEIGHT))
-        .expect("Failed to create test harness");
-
-    let view = scenes::toolbar_basic();
-    let result = harness
-        .render_and_compare("toolbar_basic", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'toolbar_basic': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-#[test]
-fn toolbar_menu_item() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(TOOLBAR_WIDTH, TOOLBAR_HEIGHT))
-        .expect("Failed to create test harness");
-
-    let view = scenes::toolbar_menu_item();
-    let result = harness
-        .render_and_compare("toolbar_menu_item", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'toolbar_menu_item': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
 #[test]
 fn menu_button_standalone() {
     let mut harness =
@@ -808,25 +767,6 @@ fn menu_button_standalone() {
     assert!(
         result.matches,
         "Golden image mismatch for 'menu_button_standalone': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-#[test]
-fn toolbar_text_and_select() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(TOOLBAR_WIDTH, TOOLBAR_HEIGHT))
-        .expect("Failed to create test harness");
-
-    let view = scenes::toolbar_text_and_select();
-    let result = harness
-        .render_and_compare("toolbar_text_and_select", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'toolbar_text_and_select': {:.2}% different ({} pixels, max error: {})",
         result.diff_percentage(),
         result.differing_pixels,
         result.max_error
