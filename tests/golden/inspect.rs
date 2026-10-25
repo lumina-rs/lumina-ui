@@ -176,6 +176,25 @@ pub fn over(color: Color, page: Color) -> [f32; 3] {
         .map(|(c, p)| encode(c) * a + encode(p) * (1.0 - a))
 }
 
+/// Relative luminance of sRGB levels (WCAG 2).
+fn luminance(levels: [f32; 3]) -> f32 {
+    let [r, g, b] = levels.map(|level| {
+        let c = level / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/// WCAG contrast ratio between two sRGB colours, as levels.
+pub fn contrast(a: [f32; 3], b: [f32; 3]) -> f32 {
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
 /// Asserts the frame stores `expected` at a pixel, to within `tolerance`
 /// levels in each channel; `what` names the pixel in the failure.
 #[track_caller]

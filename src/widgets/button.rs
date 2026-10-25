@@ -85,7 +85,7 @@ fn contrast_text(bg: Color) -> Color {
 /// Captures colors, dimensions, and platform abstractions so widgets don't
 /// need to hold a theme reference.
 #[derive(Debug, Clone)]
-struct ButtonThemeColors {
+pub(crate) struct ButtonThemeColors {
     // Accent colors
     accent: Color,
     accent_hover: Color,
@@ -159,7 +159,7 @@ struct ButtonThemeColors {
 
 impl ButtonThemeColors {
     /// Creates theme data from a Theme implementation.
-    fn from_theme(theme: &dyn Theme) -> Self {
+    pub(crate) fn from_theme(theme: &dyn Theme) -> Self {
         theme.button().debug_validate();
         let colors = theme.colors();
         let button = theme.button();
@@ -347,6 +347,13 @@ impl Button {
     /// ```
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(ButtonThemeColors::from_theme(theme));
+        self
+    }
+
+    /// Takes a theme already captured, as a composite widget passes on the
+    /// theme it was given.
+    pub(crate) fn theme_colors(mut self, colors: ButtonThemeColors) -> Self {
+        self.colors = Some(colors);
         self
     }
 

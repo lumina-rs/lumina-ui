@@ -1425,28 +1425,15 @@ pub fn dialog_input() -> View {
     )
 }
 
-/// Dialog in dark theme.
+/// A dialog given the dark theme in a light app, on the dark page: the
+/// whole dialog, buttons included, wears the theme it was given.
 pub fn dialog_dark() -> View {
-    use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
-    let dark = ObsidianTheme::new();
-    // Set ambient theme so child widgets (buttons) inherit dark colors
-    ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), dark.clone()));
-    let view = confirm_dialog("Dark Dialog", "This dialog uses the Obsidian (dark) theme.")
-        .theme(&dark)
-        .confirm_label("Accept")
-        .build();
-
-    // Wrap in dark background
-    View::new()
-        .style(
-            Style::new()
-                .width_percent(100.0)
-                .height_percent(100.0)
-                .background(Color::hex(0x121214))
-                .center()
-                .padding(Space::Px(32.0)),
-        )
-        .child(view)
+    on_dark_page(center_in_frame(
+        confirm_dialog("Dark Dialog", "This dialog uses the Obsidian (dark) theme.")
+            .theme(&lumina_ui::theme::ObsidianTheme::new())
+            .confirm_label("Accept")
+            .build(),
+    ))
 }
 
 // =============================================================================

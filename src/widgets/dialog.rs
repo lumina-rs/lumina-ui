@@ -35,9 +35,9 @@ use lumina::{AlignItems, Color, JustifyContent, Radius, Space, Style, View};
 use lumina::Role;
 
 use crate::theme::{ButtonOrder, ControlShape, StyledText, TextMetrics, Theme, ThemeContext};
-use crate::widgets::button::{ButtonVariant, button};
+use crate::widgets::button::{Button, ButtonThemeColors, ButtonVariant, button};
 use crate::widgets::icon::{IconSource, icon};
-use crate::widgets::text_input::{TextFieldState, text_input};
+use crate::widgets::text_input::{TextFieldState, TextInputThemeData, text_input};
 
 // =============================================================================
 // Dialog Kind
@@ -54,11 +54,7 @@ enum DialogKind {
 // Theme Colors Snapshot
 // =============================================================================
 
-/// Snapshot of theme data for dialog rendering.
-///
-/// Panel-level colors are captured here. Child widgets (buttons, text input)
-/// read from `ThemeContext::current_theme()` at build time so they inherit
-/// whatever ambient theme the caller has set.
+/// Snapshot of the theme data the dialog's panel and text draw with.
 #[derive(Debug, Clone)]
 struct DialogThemeColors {
     width: f32,
@@ -115,6 +111,15 @@ impl DialogThemeColors {
     }
 }
 
+/// A theme given with [`Dialog::theme`], captured for every part of the
+/// dialog: its panel, its buttons and its field.
+#[derive(Debug, Clone)]
+struct CapturedTheme {
+    panel: DialogThemeColors,
+    buttons: ButtonThemeColors,
+    field: TextInputThemeData,
+}
+
 // =============================================================================
 // Dialog Builder
 // =============================================================================
@@ -124,9 +129,8 @@ impl DialogThemeColors {
 /// Use [`confirm_dialog()`], [`alert_dialog()`], or [`input_dialog()`] to create
 /// a builder, then chain methods to configure it and call `.build()`.
 ///
-/// Child widgets (buttons, text input) inherit from the ambient
-/// [`ThemeContext`] at build time. Set `ThemeContext::set_current()` before
-/// calling `.build()` if you need dark-mode buttons.
+/// The dialog draws in the ambient [`ThemeContext`]'s theme, or, all of it
+/// (panel, buttons and field), in the theme given to [`theme`](Self::theme).
 pub struct Dialog {
     kind: DialogKind,
     title: String,
@@ -139,7 +143,7 @@ pub struct Dialog {
     on_confirm: Option<Arc<dyn Fn()>>,
     on_cancel: Option<Arc<dyn Fn()>>,
     input_state: Option<TextFieldState>,
-    colors: Option<DialogThemeColors>,
+    theme: Option<CapturedTheme>,
 }
 
 impl Dialog {
@@ -156,15 +160,18 @@ impl Dialog {
             on_confirm: None,
             on_cancel: None,
             input_state: None,
-            colors: None,
+            theme: None,
         }
     }
 
-    /// Sets the theme for this dialog's panel layout.
-    ///
-    /// Child widgets (buttons, text input) use the ambient `ThemeContext`.
+    /// Draws the whole dialog in `theme`: its panel, its buttons and its
+    /// field, whatever the ambient theme.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.colors = Some(DialogThemeColors::from_theme(theme));
+        self.theme = Some(CapturedTheme {
+            panel: DialogThemeColors::from_theme(theme),
+            buttons: ButtonThemeColors::from_theme(theme),
+            field: TextInputThemeData::from_theme(theme),
+        });
         self
     }
 
@@ -217,11 +224,11 @@ impl Dialog {
     ///
     /// Returns a panel with title, body (message or input), and action buttons.
     /// Wrap in a [`Modal`] for overlay behavior.
-    pub fn build(mut self) -> View {
-        let colors = self
-            .colors
-            .take()
-            .unwrap_or_else(|| DialogThemeColors::from_theme(&*ThemeContext::current_theme()));
+    pub fn build(self) -> View {
+        let colors = self.theme.as_ref().map_or_else(
+            || DialogThemeColors::from_theme(&*ThemeContext::current_theme()),
+            |theme| theme.panel.clone(),
+        );
         let tc = &colors;
         let density = tc.density_scale;
         let padding = tc.padding * density;
@@ -308,7 +315,12 @@ impl Dialog {
             DialogKind::Confirm | DialogKind::Alert => vec![message_view],
             DialogKind::Input => {
                 let input_view = if let Some(ref state) = self.input_state {
-                    text_input(state).build()
+                    let field = text_input(state);
+                    match &self.theme {
+                        Some(theme) => field.theme_data(theme.field.clone()),
+                        None => field,
+                    }
+                    .build()
                 } else {
                     View::new()
                 };
@@ -317,12 +329,21 @@ impl Dialog {
         }
     }
 
+    /// A button labelled `label` in the dialog's theme.
+    fn button(&self, label: &str) -> Button {
+        let button = button(label);
+        match &self.theme {
+            Some(theme) => button.theme_colors(theme.buttons.clone()),
+            None => button,
+        }
+    }
+
     fn build_actions(&self, tc: &DialogThemeColors, density: f32) -> View {
         let button_gap = tc.button_gap * density;
 
         match self.kind {
             DialogKind::Alert => {
-                let ok_btn = button(&self.ok_label).build().on_click({
+                let ok_btn = self.button(&self.ok_label).build().on_click({
                     let cb = self.on_confirm.clone();
                     move || {
                         if let Some(ref f) = cb {
@@ -347,7 +368,8 @@ impl Dialog {
                     ButtonVariant::Primary
                 };
 
-                let cancel_btn = button(&self.cancel_label)
+                let cancel_btn = self
+                    .button(&self.cancel_label)
                     .variant(ButtonVariant::Ghost)
                     .build()
                     .on_click({
@@ -359,7 +381,8 @@ impl Dialog {
                         }
                     });
 
-                let confirm_btn = button(&self.confirm_label)
+                let confirm_btn = self
+                    .button(&self.confirm_label)
                     .variant(confirm_variant)
                     .build()
                     .on_click({

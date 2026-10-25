@@ -308,7 +308,7 @@ fn echo_typed(state: &TextFieldState, before: &str, duration: Duration, timer_ke
 
 /// Resolved theme values for text input rendering.
 #[derive(Debug, Clone)]
-struct TextInputThemeData {
+pub(crate) struct TextInputThemeData {
     height: f32,
     padding_h: f32,
     border_width: f32,
@@ -339,7 +339,7 @@ struct TextInputThemeData {
 }
 
 impl TextInputThemeData {
-    fn from_theme(theme: &dyn Theme) -> Self {
+    pub(crate) fn from_theme(theme: &dyn Theme) -> Self {
         theme.text_input().debug_validate();
         let ti = theme.text_input();
         let colors = theme.colors();
@@ -551,6 +551,13 @@ impl TextInput {
     /// Applies theme styling.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.theme_data = Some(TextInputThemeData::from_theme(theme));
+        self
+    }
+
+    /// Takes a theme already captured, as a composite widget passes on the
+    /// theme it was given.
+    pub(crate) fn theme_data(mut self, data: TextInputThemeData) -> Self {
+        self.theme_data = Some(data);
         self
     }
 
