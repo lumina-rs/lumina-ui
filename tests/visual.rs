@@ -31,3 +31,5 @@ mod icons_and_images;
 mod menus;
 #[path = "visual/toolbars.rs"]
 mod toolbars;
+#[path = "visual/tooltips.rs"]
+mod tooltips;

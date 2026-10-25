@@ -614,6 +614,19 @@ impl StandardResolver {
             let mut tree = self.overlay_tree(content)?;
             tree.compute_layout_with_text(viewport.0, viewport.1, measurer)
                 .ok()?;
+            // Layout rounds the pointer's height into the box, so the box
+            // is placed by its laid-out size, on the side already chosen.
+            // The pointer's axis keeps its length, so `x` above, which the
+            // pointer's position was found from, still holds along it.
+            let laid_out = tree.cached_bounds()?;
+            let (x, y, _) = compute_anchored_position(
+                &anchor_bounds,
+                (laid_out.width, laid_out.height),
+                resolved,
+                reg.offset,
+                false,
+                viewport,
+            );
             tree.set_transform(RenderTransform::with_offset(x, y));
             tree
         } else {
@@ -1547,7 +1560,10 @@ fn compute_anchored_position(
     x = x.max(0.0).min(viewport_width - content_width);
     y = y.max(0.0).min(viewport_height - content_height);
 
-    (x, y, resolved)
+    // Whole pixels, as layout puts every box: centring on an anchor or a
+    // click's position would otherwise leave the overlay's edges between
+    // two.
+    (x.round(), y.round(), resolved)
 }
 
 /// Computes raw position for a given alignment.
@@ -2613,6 +2629,91 @@ mod tests {
             (arrow_pos_stretched - 0.5).abs() < 0.01,
             "stretched anchor arrow: {arrow_pos_stretched}"
         );
+    }
+
+    /// Centred on an anchor whose width differs from its own by an odd
+    /// number, or at a click between pixels, an overlay still sits on whole
+    /// pixels, as every laid-out box does.
+    #[test]
+    fn anchored_overlays_sit_on_whole_pixels() {
+        let anchor = Rect {
+            x: 100.0,
+            y: 50.0,
+            width: 41.0,
+            height: 30.0,
+        };
+        let (x, y, _) = compute_anchored_position(
+            &anchor,
+            (20.0, 10.0),
+            Alignment::Bottom,
+            4.0,
+            false,
+            (800.0, 600.0),
+        );
+        assert_eq!((x, y), (111.0, 84.0), "centred 110.5 rounds to a pixel");
+
+        let click = Rect {
+            x: 200.3,
+            y: 99.6,
+            width: 0.0,
+            height: 0.0,
+        };
+        let (x, y, _) = compute_anchored_position(
+            &click,
+            (80.0, 40.0),
+            Alignment::BottomStart,
+            0.0,
+            false,
+            (800.0, 600.0),
+        );
+        assert_eq!((x, y), (200.0, 100.0));
+    }
+
+    /// A tooltip whose pointer is a fractional height, as the glass
+    /// theme's is, still keeps its gap to its trigger: it is placed by the
+    /// size layout gave it, not by its body plus the pointer's height.
+    #[test]
+    fn a_tooltip_with_a_fractional_pointer_keeps_its_gap() {
+        let glass = crate::theme::GlassTheme::new();
+        assert_eq!(
+            crate::theme::Theme::tooltip_theme(&glass)
+                .arrow_size
+                .fract(),
+            0.5
+        );
+        ThemeContext::set_current(ThemeContext::new(glass.clone(), glass));
+        let resolver = StandardResolver::new();
+        let reg = TooltipRegistration {
+            content: TooltipContent::Text("Save".into()),
+            delay: Duration::ZERO,
+            ..Default::default()
+        };
+        let anchor = Rect {
+            x: 100.0,
+            y: 100.0,
+            width: 80.0,
+            height: 30.0,
+        };
+        let anchor_id = View::new().id();
+        let mut m = MockMeasurer;
+        let mut measurer: &mut dyn TextMeasurer = &mut m;
+        let mut layer = None;
+        for _ in 0..2 {
+            layer = resolver.resolve_tooltip(
+                "tip",
+                &reg,
+                anchor,
+                anchor_id,
+                &[anchor_id],
+                &mut measurer,
+                (800.0, 600.0),
+            );
+        }
+        let layer = layer.expect("a hovered tooltip past its delay shows");
+        let height = layer.tree.cached_bounds().expect("laid out").height;
+        let (_, y) = layer.tree.transform().expect("placed").offset;
+        assert_eq!(y + height + reg.offset, anchor.y, "the gap to the trigger");
+        ThemeContext::set_current(ThemeContext::system());
     }
 
     #[test]

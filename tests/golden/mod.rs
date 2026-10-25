@@ -304,17 +304,34 @@ impl WidgetTestHarness {
         state.settle_animations();
     }
 
-    /// Delivers `event` to `tree` as the runner does, then lets the
-    /// transitions it starts finish, so the next draw shows the state it
-    /// leaves at rest.
+    /// Delivers `event` to `tree` as the runner does, a move telling the
+    /// overlay resolver what is now hovered, then lets the transitions it
+    /// starts finish, so the next draw shows the state it leaves at rest.
     pub fn pointer(&mut self, tree: &mut ViewTree, kind: PointerEventKind, event: PointerEvent) {
+        let (x, y) = (event.x, event.y);
         let state = self.context.interaction_state_mut();
         tree.handle_pointer_event(state, event, kind);
+        if kind == PointerEventKind::Move
+            && let Some(resolver) = tree.overlay_resolver()
+        {
+            resolver.set_hovered(tree.node_at(x, y));
+        }
         state.init_animations_from_tree(
             tree,
             ThemeContext::current_theme().motion_profile().transition(),
         );
         state.settle_animations();
+    }
+
+    /// Lets the pointer rest where [`pointer`](Self::pointer) left it: the
+    /// frames that carry a hovered tooltip with no delay past its timer and
+    /// through its entrance.
+    pub fn rest(&mut self, tree: &mut ViewTree) -> Result<(), WidgetTestError> {
+        // The first layout starts the tooltip's timer; the next shows it.
+        self.layout(tree)?;
+        self.layout(tree)?;
+        settle_overlays(tree);
+        Ok(())
     }
 
     /// Renders a widget view and compares against a golden image.
@@ -388,13 +405,7 @@ impl WidgetTestHarness {
             .expect("HeadlessConfig must enable .with_text() for widget testing");
         tree.compute_layout_with_text(self.width as f32, self.height as f32, text_measurer)
             .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
-        // An overlay opens with an entrance animation; with no frames to
-        // animate through, it finishes at once, a second per step.
-        for _ in 0..OVERLAY_SETTLE_STEPS {
-            if !tree.update_overlay_animations(1.0) {
-                break;
-            }
-        }
+        settle_overlays(&mut tree);
         // Same post-layout pass the app runner performs: image sources
         // become textures so goldens match the live app.
         self.context.resolve_images(&mut tree, 1.0);
@@ -471,6 +482,16 @@ pub struct SmokeTestResult {
 
 /// Steps of a second each that every overlay entrance animation finishes in.
 const OVERLAY_SETTLE_STEPS: usize = 10;
+
+/// Finishes the entrance of every overlay `tree` shows: with no frames to
+/// animate through, at once, a second per step.
+fn settle_overlays(tree: &mut ViewTree) {
+    for _ in 0..OVERLAY_SETTLE_STEPS {
+        if !tree.update_overlay_animations(1.0) {
+            break;
+        }
+    }
+}
 
 /// Returns the default golden images directory.
 pub fn golden_dir() -> PathBuf {
