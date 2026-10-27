@@ -13,19 +13,38 @@ use lumina::{Color, Radius, Style, View};
 
 use super::ToolText;
 use crate::layout::{hstack, label};
-use crate::theme::{Space, TextTier};
+use crate::theme::{Space, TextTier, Theme};
 use crate::widgets::TreeNode;
 
 // =============================================================================
 // Colors
 // =============================================================================
 
-/// Type badge text.
-const TYPE_COLOR: Color = Color::rgba(130, 140, 155, 255);
-/// Primary label text.
-const LABEL_COLOR: Color = Color::rgba(220, 225, 230, 255);
-/// Quoted text content hint.
-const TEXT_HINT_COLOR: Color = Color::rgba(160, 180, 140, 255);
+/// The colours an element row draws its type badge and text hint in, from
+/// the panel's theme. The label takes its row's text colour, which the tree
+/// sets for the selected row and the rest alike.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct RowColors {
+    /// The type badge's text.
+    badge_text: Color,
+    /// The type badge's chip: a surface raised off the tree on every row,
+    /// so its text reads the same on the selected row.
+    badge_fill: Color,
+    /// The quoted text hint on a row that isn't selected; on the selected
+    /// row it takes the selection's text colour, as the label does.
+    hint: Color,
+}
+
+impl RowColors {
+    pub(super) fn from_theme(theme: &dyn Theme) -> Self {
+        let c = theme.colors();
+        Self {
+            badge_text: c.text_secondary,
+            badge_fill: c.surface_elevated,
+            hint: c.text_secondary,
+        }
+    }
+}
 // =============================================================================
 // Element Info
 // =============================================================================
@@ -123,18 +142,19 @@ fn fmt_int(v: f32) -> String {
 // Tree node rendering
 // =============================================================================
 
-/// Renders a single element tree row for the `tree_view` widget.
+/// Renders a single element tree row for the `tree_view` widget, in
+/// `colors`; `selected` is whether the tree draws the row selected.
 ///
 /// Layout: `[Badge] label  "text hint"`
-pub fn render_element_node(info: &ElementInfo, _depth: usize, _selected: bool) -> View {
+pub(super) fn render_element_node(info: &ElementInfo, selected: bool, colors: RowColors) -> View {
     let mut children: Vec<View> = vec![
         View::new()
             .text(&info.type_badge)
             .tool_tier(TextTier::Footnote)
-            .text_color(TYPE_COLOR)
+            .text_color(colors.badge_text)
             .style(
                 Style::new()
-                    .background(Color::rgba(255, 255, 255, 13))
+                    .background(colors.badge_fill)
                     .corner_radius(Radius::Px(3.0))
                     .padding_edges(
                         Space::Px(1.0),
@@ -148,17 +168,18 @@ pub fn render_element_node(info: &ElementInfo, _depth: usize, _selected: bool) -
     children.push(
         label(&info.display_label)
             .tool_tier(TextTier::Callout)
-            .color(LABEL_COLOR)
             .build(),
     );
 
-    // Text content hint (e.g. "Submit") — shown in green for visual distinction
     if let Some(hint) = &info.text_hint {
+        let hint = label(hint).tool_tier(TextTier::Caption);
         children.push(
-            label(hint)
-                .tool_tier(TextTier::Caption)
-                .color(TEXT_HINT_COLOR)
-                .build(),
+            if selected {
+                hint
+            } else {
+                hint.color(colors.hint)
+            }
+            .build(),
         );
     }
 

@@ -42,7 +42,7 @@ use crate::widgets::{
 };
 
 use super::ToolText;
-use super::element_tree::{filter_nodes, render_element_node, snapshot_to_nodes};
+use super::element_tree::{RowColors, filter_nodes, render_element_node, snapshot_to_nodes};
 use super::property_panel::{PropertyColors, default_expanded_sections, property_tabs};
 
 // =============================================================================
@@ -78,6 +78,7 @@ struct InspectorColors {
     resize_hover: Color,
     accent_border: Color,
     shadow_color: Color,
+    rows: RowColors,
 }
 
 impl InspectorColors {
@@ -95,6 +96,7 @@ impl InspectorColors {
             resize_hover: c.primary.with_alpha(0.25),
             accent_border: c.primary.with_alpha(0.15),
             shadow_color: Color::BLACK.with_alpha(0.24),
+            rows: RowColors::from_theme(theme),
         }
     }
 }
@@ -903,20 +905,23 @@ impl InspectorPanel {
 
         let selected_id = self.selected_node.get().unwrap_or(u64::MAX);
 
-        let mut builder = tree_view(&display_nodes, render_element_node)
-            .expanded_signal(self.expanded_nodes.clone())
-            .selected(selected_id)
-            .on_select({
-                let signal = self.selected_node.clone();
-                move |id| signal.set(Some(id))
-            })
-            .a11y_label(|info| {
-                if info.display_label.is_empty() {
-                    format!("{} #{}", info.type_badge, info.id)
-                } else {
-                    format!("{}: {}", info.type_badge, info.display_label)
-                }
-            });
+        let rows = colors.rows;
+        let mut builder = tree_view(&display_nodes, move |info, _depth, selected| {
+            render_element_node(info, selected, rows)
+        })
+        .expanded_signal(self.expanded_nodes.clone())
+        .selected(selected_id)
+        .on_select({
+            let signal = self.selected_node.clone();
+            move |id| signal.set(Some(id))
+        })
+        .a11y_label(|info| {
+            if info.display_label.is_empty() {
+                format!("{} #{}", info.type_badge, info.id)
+            } else {
+                format!("{}: {}", info.type_badge, info.display_label)
+            }
+        });
 
         // Show which element the mouse is hovering in the app
         if let Some(hovered_id) = self.hovered_node {
@@ -1044,6 +1049,11 @@ impl InspectorPanel {
     /// Sets the active property tab index.
     pub fn set_active_tab(&self, index: usize) {
         self.active_tab.set(index);
+    }
+
+    /// Types `query` into the element search, as a user filtering the tree.
+    pub fn set_search_query(&self, query: &str) {
+        self.search_query.set(query);
     }
 
     /// Builds the panel view for golden image testing.

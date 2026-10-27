@@ -639,14 +639,15 @@ fn disclosure_icon_view(expanded: bool, color: Color) -> View {
     icon(source).size(10.0).color(color).build()
 }
 
+/// `color` as people read it: `#RRGGBB` in sRGB.
+fn hex(color: Color) -> String {
+    let [r, g, b, _] = color.to_rgba8();
+    format!("#{r:02X}{g:02X}{b:02X}")
+}
+
 /// Property row with a color swatch next to the value.
 fn color_row(name: &str, color: Color, colors: &PropertyColors) -> View {
-    let hex = format!(
-        "#{:02X}{:02X}{:02X}",
-        (color.r * 255.0) as u8,
-        (color.g * 255.0) as u8,
-        (color.b * 255.0) as u8,
-    );
+    let hex = hex(color);
     let alpha_suffix = if color.a < 0.99 {
         format!(" ({:.0}%)", color.a * 100.0)
     } else {
@@ -694,12 +695,7 @@ fn color_row(name: &str, color: Color, colors: &PropertyColors) -> View {
 
 /// Property row for a border edge: shows width and color.
 fn border_row(side: &str, width: f32, color: Color, colors: &PropertyColors) -> View {
-    let hex = format!(
-        "#{:02X}{:02X}{:02X}",
-        (color.r * 255.0) as u8,
-        (color.g * 255.0) as u8,
-        (color.b * 255.0) as u8,
-    );
+    let hex = hex(color);
 
     View::new()
         .style(
@@ -810,4 +806,16 @@ fn fmt_corners(radii: &[f32; 4]) -> String {
 /// Format any Debug type.
 fn fmt_debug(val: &impl std::fmt::Debug) -> String {
     format!("{:?}", val)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hex_reads_a_colour_as_it_was_written() {
+        for value in [0x0066FF, 0x000000, 0xFFFFFF, 0x808080, 0x123456, 0xFF6600] {
+            assert_eq!(hex(Color::hex(value)), format!("#{value:06X}"));
+        }
+    }
 }

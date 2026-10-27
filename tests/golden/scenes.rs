@@ -1644,14 +1644,12 @@ pub fn inspector_state_tab() -> View {
     panel.build_test_view().unwrap()
 }
 
-/// Inspector panel with search filter active.
+/// Inspector panel with `query` typed into its element search.
 #[cfg(feature = "inspector")]
-pub fn inspector_search() -> View {
+pub fn inspector_search(query: &str) -> View {
     let mut panel = InspectorPanel::new();
     panel.set_mock_snapshot(mock_inspector_snapshot());
-    // Note: search filtering happens via TextFieldState which we can't
-    // easily pre-fill in a golden test (it needs keyboard input).
-    // This scene shows the panel without a filter but with the search bar.
+    panel.set_search_query(query);
     panel.build_test_view().unwrap()
 }
 

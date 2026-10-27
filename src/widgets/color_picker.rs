@@ -41,19 +41,6 @@ use lumina::Role;
 use crate::theme::{StyledText, TextMetrics, TextTier, Theme, ThemeContext};
 
 // =============================================================================
-// sRGB helpers
-// =============================================================================
-
-/// Convert a single linear-light component back to sRGB gamma.
-fn linear_to_srgb(c: f32) -> f32 {
-    if c <= 0.0031308 {
-        c * 12.92
-    } else {
-        1.055 * c.powf(1.0 / 2.4) - 0.055
-    }
-}
-
-// =============================================================================
 // Constants
 // =============================================================================
 
@@ -102,9 +89,7 @@ impl Hsl {
 
     /// Converts from RGB Color to HSL, preserving alpha.
     pub fn from_color(color: Color) -> Self {
-        let r = linear_to_srgb(color.r);
-        let g = linear_to_srgb(color.g);
-        let b = linear_to_srgb(color.b);
+        let [r, g, b, _] = color.to_srgba();
 
         let max = r.max(g).max(b);
         let min = r.min(g).min(b);
@@ -169,10 +154,7 @@ impl Hsl {
     /// Opaque colors return 6-char hex (e.g., `"#FF6600"`).
     /// Translucent colors return 8-char hex (e.g., `"#FF660080"`).
     pub fn to_hex_string(self) -> String {
-        let c = self.to_color();
-        let r = (linear_to_srgb(c.r) * 255.0).round() as u8;
-        let g = (linear_to_srgb(c.g) * 255.0).round() as u8;
-        let b = (linear_to_srgb(c.b) * 255.0).round() as u8;
+        let [r, g, b, _] = self.to_color().to_rgba8();
         if (self.a - 1.0).abs() < 0.002 {
             format!("#{r:02X}{g:02X}{b:02X}")
         } else {
@@ -246,9 +228,7 @@ impl Hsv {
 
     /// Converts from RGB Color to HSV, preserving alpha.
     pub fn from_color(color: Color) -> Self {
-        let r = linear_to_srgb(color.r);
-        let g = linear_to_srgb(color.g);
-        let b = linear_to_srgb(color.b);
+        let [r, g, b, _] = color.to_srgba();
 
         let max = r.max(g).max(b);
         let min = r.min(g).min(b);
@@ -313,10 +293,7 @@ impl Hsv {
     /// Opaque colors return 6-char hex (e.g., `"#FF6600"`).
     /// Translucent colors return 8-char hex (e.g., `"#FF660080"`).
     pub fn to_hex_string(self) -> String {
-        let c = self.to_color();
-        let r = (linear_to_srgb(c.r) * 255.0).round() as u8;
-        let g = (linear_to_srgb(c.g) * 255.0).round() as u8;
-        let b = (linear_to_srgb(c.b) * 255.0).round() as u8;
+        let [r, g, b, _] = self.to_color().to_rgba8();
         if (self.a - 1.0).abs() < 0.002 {
             format!("#{r:02X}{g:02X}{b:02X}")
         } else {

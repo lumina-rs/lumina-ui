@@ -29,6 +29,8 @@ mod dialogs;
 mod drag_and_drop;
 #[path = "visual/icons_and_images.rs"]
 mod icons_and_images;
+#[path = "visual/inspector.rs"]
+mod inspector;
 #[path = "visual/menus.rs"]
 mod menus;
 #[path = "visual/navigation.rs"]
