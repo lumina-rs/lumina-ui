@@ -368,15 +368,14 @@ impl Toast {
         );
 
         // Message text (decorative — pass pointer to toast container).
-        // Wraps within the card's fixed width; without this a long message
-        // keeps its single-line intrinsic width and shoves the action/dismiss
-        // affordances out past the card edge.
+        // It grows into the card's remaining width and wraps there; sized to
+        // its one-line width instead, a long message would push the
+        // action/dismiss affordances out past the card edge.
         let message_view = View::new()
             .text(&spec.message)
             .typography(tc.font)
             .font_family(&tc.font_family)
             .text_color(tc.text)
-            .wrap()
             .style(Style::new().flex_grow(1.0).pointer_events(false));
 
         let mut children = vec![accent_bar];

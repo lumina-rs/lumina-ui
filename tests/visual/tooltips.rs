@@ -115,7 +115,7 @@ fn assert_tokens(hovered: &Hovered, theme: &dyn Theme, text: &str) {
                 "the tooltip's fill"
             );
             let expected = (shadow.softness > 0.0)
-                .then(|| Shadow {
+                .then_some(Shadow {
                     offset: shadow.offset,
                     blur: shadow.softness,
                     spread: 0.0,

@@ -802,7 +802,8 @@ pub fn toast_with_action() -> View {
     )
 }
 
-/// Dismissible toasts, including a message long enough to wrap.
+/// Dismissible toasts, including a message long enough to wrap; with
+/// `dark`, the dark theme's cards on its page.
 ///
 /// Pins the two card behaviors a short single-line scene can't: the message
 /// wrapping inside the card's fixed width with the text block vertically
@@ -817,10 +818,11 @@ pub fn toast_dismissible(dark: bool) -> View {
         error = error.dark();
         undo = undo.dark();
     }
-    vstack([error.build(), undo.build()])
+    let cards = vstack([error.build(), undo.build()])
         .gap(Space::Px(12.0))
         .padding(Space::Lg)
-        .build()
+        .build();
+    if dark { on_dark_page(cards) } else { cards }
 }
 
 // =============================================================================

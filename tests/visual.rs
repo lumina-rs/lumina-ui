@@ -33,6 +33,8 @@ mod icons_and_images;
 mod menus;
 #[path = "visual/navigation.rs"]
 mod navigation;
+#[path = "visual/toasts.rs"]
+mod toasts;
 #[path = "visual/toolbars.rs"]
 mod toolbars;
 #[path = "visual/tooltips.rs"]
