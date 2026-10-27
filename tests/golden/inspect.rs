@@ -48,6 +48,27 @@ pub fn text_color(tree: &ViewTree, text: &str) -> Color {
     Color::from_linear_array(text_run(tree, text).color)
 }
 
+/// Whether `id` is `root` or lies under it.
+pub fn under(tree: &ViewTree, mut id: ViewId, root: ViewId) -> bool {
+    loop {
+        if id == root {
+            return true;
+        }
+        match tree.find_parent(id) {
+            Some(up) => id = up,
+            None => return false,
+        }
+    }
+}
+
+/// The text runs drawn under `root`, in the order the tree draws them.
+pub fn texts_under(tree: &ViewTree, root: ViewId) -> Vec<PositionedText> {
+    tree.generate_positioned_text(None)
+        .into_iter()
+        .filter(|run| under(tree, run.view_id, root))
+        .collect()
+}
+
 /// Where `id` was laid out.
 #[track_caller]
 pub fn bounds(tree: &ViewTree, id: ViewId) -> Rect {
@@ -171,9 +192,14 @@ pub fn srgb(color: Color) -> [f32; 3] {
 /// sRGB, `color.a` of the way from the page to the colour. The result is
 /// unrounded; [`assert_reads`] takes the tolerance its rounding needs.
 pub fn over(color: Color, page: Color) -> [f32; 3] {
-    let a = color.a;
-    [(color.r, page.r), (color.g, page.g), (color.b, page.b)]
-        .map(|(c, p)| encode(c) * a + encode(p) * (1.0 - a))
+    onto(color, srgb(page))
+}
+
+/// `color` at its alpha over what a frame already holds there, as sRGB
+/// levels: [`over`] for a ground that is itself a blend.
+pub fn onto(color: Color, levels: [f32; 3]) -> [f32; 3] {
+    let (top, a) = (srgb(color), color.a);
+    [0, 1, 2].map(|c| top[c] * a + levels[c] * (1.0 - a))
 }
 
 /// Relative luminance of sRGB levels (WCAG 2).

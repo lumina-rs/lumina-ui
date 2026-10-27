@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, Overflow, Position, Radius, Role, Signal, Style, StyleOverride,
+    Color, CursorStyle, GridTrack, Overflow, Position, Radius, Role, Signal, Style, StyleOverride,
     Transition, View,
 };
 
@@ -23,7 +23,8 @@ use lumina::compositor::ProfileSummary;
 // Summary strip
 // =============================================================================
 
-/// Builds a compact 2x2 metric grid: FPS, Frame Time, Budget, Frames.
+/// Builds a compact 2x2 metric grid: FPS beside Budget, over Frame beside
+/// Frames.
 pub(super) fn build_summary(
     summary: &ProfileSummary,
     target_fps: f32,
@@ -41,39 +42,31 @@ pub(super) fn build_summary(
         colors.bar_red
     };
 
-    let half = |cells: [View; 2]| {
-        vstack(cells)
-            .gap(Space::Sm)
-            .build()
-            .with_style(|s| s.width_percent(50.0))
-    };
-
-    hstack([
-        half([
+    // Row by row, so each row's cells stretch to the taller of the two: the
+    // budget cell's bar makes its row taller than the frame row.
+    View::new()
+        .style(
+            Style::new()
+                .grid_columns([GridTrack::Fr(1.0), GridTrack::Fr(1.0)])
+                .gap(Space::Sm)
+                .padding(Space::Md),
+        )
+        .children([
             metric_cell(
                 "FPS",
                 &format!("{:.0}", summary.fps),
                 colors.text_value,
                 colors,
             ),
-            metric_cell("Frame", &format_time(avg_us), colors.text_value, colors),
-        ]),
-        half([
             budget_cell(budget_pct, budget_color, colors),
+            metric_cell("Frame", &format_time(avg_us), colors.text_value, colors),
             metric_cell(
                 "Frames",
                 &format!("{}", summary.frame_count),
                 colors.text_secondary,
                 colors,
             ),
-        ]),
-    ])
-    .gap(Space::Sm)
-    .padding(Space::Md)
-    // The columns are equal halves, so they stretch to the taller one rather
-    // than centering on it.
-    .align(AlignItems::Stretch)
-    .build()
+        ])
 }
 
 /// A single metric: small label on top, value below.
@@ -94,8 +87,7 @@ fn metric_cell(name: &str, value: &str, value_color: Color, colors: &ProfilerCol
     .padding_edges(Space::Sm, Space::Md, Space::Px(6.0), Space::Md)
     .build()
     .with_style(|s| {
-        s.flex_grow(1.0)
-            .background(colors.timeline_bg)
+        s.background(colors.timeline_bg)
             .corner_radius(Radius::Px(4.0))
     })
 }
@@ -134,8 +126,7 @@ fn budget_cell(pct: f64, bar_color: Color, colors: &ProfilerColors) -> View {
     .padding_edges(Space::Sm, Space::Md, Space::Px(6.0), Space::Md)
     .build()
     .with_style(|s| {
-        s.flex_grow(1.0)
-            .background(colors.timeline_bg)
+        s.background(colors.timeline_bg)
             .corner_radius(Radius::Px(4.0))
     })
 }
@@ -144,13 +135,25 @@ fn budget_cell(pct: f64, bar_color: Color, colors: &ProfilerColors) -> View {
 // Frame timeline
 // =============================================================================
 
-/// Builds the frame timeline: vertical bars showing frame times.
+/// Builds the frame timeline, inset as the summary insets its cells.
+pub(super) fn build_timeline(
+    timeline: &[TimelineBar],
+    selected_frame: &Signal<Option<usize>>,
+    target_fps: f32,
+    colors: &ProfilerColors,
+) -> View {
+    View::new()
+        .style(Style::new().column().padding(Space::Md))
+        .children([timeline_chart(timeline, selected_frame, target_fps, colors)])
+}
+
+/// The timeline's chart: vertical bars showing frame times.
 ///
 /// Each bar represents one frame from the history ring buffer. Bar height
 /// is proportional to wall time, scaled so the budget (1/target_fps) sits
 /// at ~50% of the timeline height. Color: green (<75% budget), yellow
 /// (75-100%), red (>100%).
-pub(super) fn build_timeline(
+fn timeline_chart(
     timeline: &[TimelineBar],
     selected_frame: &Signal<Option<usize>>,
     target_fps: f32,
@@ -170,7 +173,6 @@ pub(super) fn build_timeline(
                     .height(timeline_height)
                     .background(colors.timeline_bg)
                     .center()
-                    .margin_edges(0.0, 8.0, 0.0, 8.0)
                     .corner_radius(Radius::Px(4.0)),
             )
             .children([label("Waiting for frames...")
@@ -267,8 +269,7 @@ pub(super) fn build_timeline(
                 .height(timeline_height)
                 .background(colors.timeline_bg)
                 .corner_radius(Radius::Px(4.0))
-                .overflow(Overflow::Hidden)
-                .margin_edges(0.0, 8.0, 0.0, 8.0),
+                .overflow(Overflow::Hidden),
         )
         .children(bars)
 }

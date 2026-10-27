@@ -12,7 +12,8 @@ use lumina::{Color, ViewId};
 use lumina_ui::theme::{Theme, ThemeContext};
 
 use crate::golden::inspect::{
-    assert_reads, bounds, children, contrast, labelled, parent, srgb, style, text_run,
+    assert_reads, bounds, children, contrast, labelled, parent, srgb, style, text_run, texts_under,
+    under,
 };
 use crate::golden::{Rendered, harness, scenes};
 
@@ -72,27 +73,6 @@ const SUBMIT: usize = 1;
 
 /// How far the tree indents each level.
 const INDENT: f32 = 20.0;
-
-/// Whether `id` is `root` or lies under it.
-fn under(tree: &ViewTree, mut id: ViewId, root: ViewId) -> bool {
-    loop {
-        if id == root {
-            return true;
-        }
-        match tree.find_parent(id) {
-            Some(up) => id = up,
-            None => return false,
-        }
-    }
-}
-
-/// The text runs drawn under `root`, in the order the tree draws them.
-fn texts_under(tree: &ViewTree, root: ViewId) -> Vec<PositionedText> {
-    tree.generate_positioned_text(None)
-        .into_iter()
-        .filter(|run| under(tree, run.view_id, root))
-        .collect()
-}
 
 /// The one run outside the element tree that reads `text`: what the
 /// properties side shows.

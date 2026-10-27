@@ -2838,16 +2838,29 @@ use lumina_ui::tools::ProfilerPanel;
 #[cfg(feature = "profiler")]
 use lumina_ui::{FrameDetail, ProfileSnapshot, TimelineBar};
 
-/// Builds mock timeline data: 60 frames with realistic variation.
+/// The frame index [`profiler_panel_selected`] selects: the over-budget spike.
+#[cfg(feature = "profiler")]
+pub const PROFILER_SPIKE: usize = 42;
+
+/// The wall times, in µs, of the 60 frames the profiler scenes chart: about
+/// 8 ms with some variation, well within a 60 fps budget, one frame near the
+/// budget and one spike over it, so the chart shows every band.
+#[cfg(feature = "profiler")]
+pub fn profiler_frame_times() -> Vec<f64> {
+    (0..60)
+        .map(|i| match i {
+            PROFILER_SPIKE => 22000.0,
+            17 => 14000.0,
+            _ => 8000.0 + (i as f64 * 37.0).sin() * 2000.0,
+        })
+        .collect()
+}
+
 #[cfg(feature = "profiler")]
 fn mock_profiler_timeline() -> Vec<TimelineBar> {
-    (0..60)
-        .map(|i| {
-            // Base ~8ms with some variation, plus a spike at frame 42
-            let base = 8000.0 + (i as f64 * 37.0).sin() * 2000.0;
-            let wall = if i == 42 { 22000.0 } else { base };
-            TimelineBar::new(wall)
-        })
+    profiler_frame_times()
+        .into_iter()
+        .map(TimelineBar::new)
         .collect()
 }
 
@@ -2968,7 +2981,7 @@ pub fn profiler_panel_selected() -> View {
         timeline,
         Some(spike_detail),
     ));
-    panel.set_selected_frame(Some(42));
+    panel.set_selected_frame(Some(PROFILER_SPIKE));
     panel.build_test_view().unwrap()
 }
 

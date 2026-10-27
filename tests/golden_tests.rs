@@ -261,52 +261,6 @@ fn aqua_button_truncated() {
 }
 
 // =============================================================================
-// Profiler Panel
-// =============================================================================
-
-/// Test dimensions for profiler panel.
-const PROFILER_WIDTH: u32 = 320;
-const PROFILER_HEIGHT: u32 = 600;
-
-#[test]
-fn profiler_panel() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(PROFILER_WIDTH, PROFILER_HEIGHT))
-        .expect("Failed to create test harness");
-
-    let view = scenes::profiler_panel();
-    let result = harness
-        .render_and_compare("profiler_panel", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'profiler_panel': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-#[test]
-fn profiler_panel_selected() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(PROFILER_WIDTH, PROFILER_HEIGHT))
-        .expect("Failed to create test harness");
-
-    let view = scenes::profiler_panel_selected();
-    let result = harness
-        .render_and_compare("profiler_panel_selected", view)
-        .expect("Failed to render and compare");
-
-    assert!(
-        result.matches,
-        "Golden image mismatch for 'profiler_panel_selected': {:.2}% different ({} pixels, max error: {})",
-        result.diff_percentage(),
-        result.differing_pixels,
-        result.max_error
-    );
-}
-
-// =============================================================================
 // Vista Theme
 // =============================================================================
 
