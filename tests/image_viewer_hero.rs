@@ -18,6 +18,7 @@ use std::collections::HashSet;
 
 use golden::WidgetTestHarness;
 use lumina::layout::ViewTree;
+use lumina::testing::capture;
 use lumina_ui::example_scenes::image_viewer::{ViewerState, scene, transform_driver};
 
 const W: u32 = 720;
@@ -254,6 +255,7 @@ fn the_pan_driver_cannot_reveal_the_destination_mid_flight() {
         .context_mut()
         .render_clipped_view_tree(&tree, wgpu::Color::BLACK)
         .expect("render");
+    capture("image_viewer_hero_pan_mid_flight", &mid_flight, W, H).expect("capture");
 
     land(&mut harness, &mut tree, &state);
     runner_frame(&mut harness, &mut tree, &state, &mut driver);
@@ -261,6 +263,7 @@ fn the_pan_driver_cannot_reveal_the_destination_mid_flight() {
         .context_mut()
         .render_clipped_view_tree(&tree, wgpu::Color::BLACK)
         .expect("render");
+    capture("image_viewer_hero_pan_landed", &landed, W, H).expect("capture");
 
     assert_ne!(
         px(&mid_flight),

@@ -37,9 +37,13 @@ mod menus;
 mod navigation;
 #[path = "visual/profiler.rs"]
 mod profiler;
+#[path = "visual/starter.rs"]
+mod starter;
 #[path = "visual/toasts.rs"]
 mod toasts;
 #[path = "visual/toolbars.rs"]
 mod toolbars;
 #[path = "visual/tooltips.rs"]
 mod tooltips;
+#[path = "visual/transitions.rs"]
+mod transitions;
