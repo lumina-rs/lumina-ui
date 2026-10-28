@@ -208,20 +208,23 @@ fn assert_points_at_trigger(hovered: &Hovered, theme: &dyn Theme, edge: Edge) ->
     (apex_x, apex_y)
 }
 
-/// Asserts the pointer drew: at its apex column, half way along its height,
-/// the frame shows the tooltip's `fill`, and a pixel beyond either side of
-/// its base does not.
+/// Asserts the pointer drew: at its apex column, in the row just on the
+/// body's side of half its height, the frame shows the tooltip's `fill`, and
+/// a pixel beyond either side of its base does not. The row on the apex's
+/// side is not wholly inside the pointer: its tip is rounded, and stops short
+/// of the apex by about where that row ends.
 #[track_caller]
 fn assert_pointer_drawn(hovered: &Hovered, theme: &dyn Theme, apex: (f32, f32), edge: Edge) {
     let tt = theme.tooltip_theme();
     let fill = srgb(tt.background.unwrap_or(theme.colors().surface_elevated));
     let towards_body = if edge == Edge::Bottom { -1.0 } else { 1.0 };
-    let y = (apex.1 + towards_body * tt.arrow_size / 2.0) as u32;
+    let half_height = apex.1 + towards_body * tt.arrow_size / 2.0;
+    let y = (half_height + towards_body * 0.5) as u32;
     assert_reads(
         hovered.scene.pixel(apex.0 as u32, y),
         fill,
         1.0,
-        "the pointer, half way along its height",
+        "the pointer, at half its height",
     );
     let half = tt.pointer_width() / 2.0 + 2.0;
     for x in [apex.0 - half, apex.0 + half] {
