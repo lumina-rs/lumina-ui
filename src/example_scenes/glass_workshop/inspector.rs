@@ -1473,7 +1473,9 @@ fn advanced_group(lens: &LensSpec, state: &WorkshopState) -> View {
             let swatch_view = color_swatch(&fallback_swatch)
                 .key("advanced-fallback-swatch")
                 .label("Fallback color")
-                .on_change(move |c| update_backdrop(&sig, move |cfg| cfg.solid_fallback_color = c))
+                .on_change(move |c| {
+                    update_backdrop(&sig, move |cfg| cfg.solid_fallback_color = Some(c))
+                })
                 .build();
             vstack([
                 hstack([swatch_view, caption("Fallback color")])
@@ -1677,7 +1679,7 @@ fn reseed_color_pickers_if_changed(state: &WorkshopState, element: &Element) {
             .seed(first_shadow(&lens.material).color);
         state
             .inspector_fallback_color
-            .seed(cfg.solid_fallback_color);
+            .seed(cfg.solid_fallback(ColorScheme::Light));
         for swatch in [
             &state.inspector_tint,
             &state.inspector_glass_fill,
