@@ -49,3 +49,5 @@ mod toolbars;
 mod tooltips;
 #[path = "visual/transitions.rs"]
 mod transitions;
+#[path = "visual/typography.rs"]
+mod typography;
