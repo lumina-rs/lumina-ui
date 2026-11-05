@@ -2806,14 +2806,6 @@ pub fn hc_menu() -> View {
     )
 }
 
-/// A button in high contrast theme, statically focused or not.
-pub fn hc_button(focused: bool) -> View {
-    use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
-    let hc = HighContrastTheme::new();
-    ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
-    center_in_frame(button("Focused").focused(focused).theme(&hc).build())
-}
-
 /// Dialog in high contrast theme.
 pub fn hc_dialog() -> View {
     use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
@@ -3151,6 +3143,33 @@ pub fn image_bytes_contain() -> View {
     )
 }
 
+/// A static state a button can be built in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Face {
+    Rest,
+    Hovered,
+    Pressed,
+    Focused,
+}
+
+/// A `variant` button labelled "Save", alone in its frame under `theme`, in
+/// the static `face`: what a live pointer or keyboard is compared with.
+pub fn lone_button<T: Theme + Clone + 'static>(
+    theme: &T,
+    variant: ButtonVariant,
+    face: Face,
+) -> View {
+    ThemeContext::set_current(ThemeContext::new(theme.clone(), theme.clone()));
+    center_in_frame(
+        button("Save")
+            .variant(variant)
+            .hovered(face == Face::Hovered)
+            .pressed(face == Face::Pressed)
+            .focused(face == Face::Focused)
+            .build(),
+    )
+}
+
 pub fn center_in_frame(view: View) -> View {
     vstack([view]).center().padding(Space::Xxl).build()
 }
@@ -3263,6 +3282,7 @@ pub fn aqua_widgets() -> View {
             text_input(&text_state)
                 .theme(&aqua)
                 .placeholder("Type here...")
+                .key("field")
                 .build(),
             hstack([
                 checkbox(true, "Checked").theme(&aqua).build(),
@@ -3270,7 +3290,7 @@ pub fn aqua_widgets() -> View {
             ])
             .gap(Space::Lg)
             .build(),
-            slider(&slider_val).theme(&aqua).build(),
+            slider(&slider_val).theme(&aqua).key("slider").build(),
             progress_bar(0.65).theme(&aqua).build(),
         ])
         .gap(Space::Px(14.0))
@@ -3446,6 +3466,7 @@ pub fn vista_widgets() -> View {
             text_input(&text_state)
                 .theme(&vista)
                 .placeholder("Search")
+                .key("field")
                 .build(),
             hstack([
                 checkbox(true, "Read-only").theme(&vista).build(),
@@ -3458,7 +3479,7 @@ pub fn vista_widgets() -> View {
                 .horizontal()
                 .theme(&vista)
                 .build(),
-            slider(&slider_val).theme(&vista).build(),
+            slider(&slider_val).theme(&vista).key("slider").build(),
             progress_bar(0.65).theme(&vista).build(),
         ])
         .gap(Space::Px(12.0))
@@ -3474,7 +3495,17 @@ pub fn vista_widgets() -> View {
 /// Aero glass over the desktop it needs. The panel's material is the whole
 /// point — a blurred, tinted, faintly noisy pane with a bright inner edge —
 /// and it only reads as glass when there is something vibrant underneath.
+/// The pane is keyed `"pane"`.
 pub fn vista_glass() -> View {
+    vista_window(true)
+}
+
+/// [`vista_glass`]'s desktop without the pane over it.
+pub fn vista_glass_desktop() -> View {
+    vista_window(false)
+}
+
+fn vista_window(with_pane: bool) -> View {
     use lumina_ui::theme::{VistaTheme, vista_palette};
     let vista = VistaTheme::new();
     ThemeContext::set_current(ThemeContext::new(vista.clone(), VistaTheme::graphite()));
@@ -3542,6 +3573,7 @@ pub fn vista_glass() -> View {
                 .gap(Space::Px(10.0))
                 .with_material(vista.glass_material()),
         )
+        .key("pane")
         .children(vec![
             label("Documents").subheading().build(),
             View::new()
@@ -3573,7 +3605,11 @@ pub fn vista_glass() -> View {
                 .height_percent(100.0)
                 .background(vista_palette::BACKGROUND),
         )
-        .children(vec![desktop, center_in_frame(pane)])
+        .children(if with_pane {
+            vec![desktop, center_in_frame(pane)]
+        } else {
+            vec![desktop]
+        })
 }
 
 /// Explorer's row selection: a pale blue gloss inside a slate rim, which is
@@ -3582,48 +3618,38 @@ pub fn vista_list_selection() -> View {
     use lumina_ui::theme::VistaTheme;
     let vista = VistaTheme::new();
     ThemeContext::set_current(ThemeContext::new(vista.clone(), VistaTheme::graphite()));
-
-    center_in_frame(
-        vstack([
-            list_row(
-                "Program Files",
-                false,
-                &vista as &dyn lumina_ui::theme::Theme,
-            ),
-            list_row("Users", true, &vista),
-            list_row("Windows", false, &vista),
-        ])
-        .gap(Space::Xs)
-        .build(),
-    )
-    .with_style(|s| {
-        s.width_percent(100.0)
-            .height_percent(100.0)
-            .background(Color::WHITE)
-    })
+    folder_list()
 }
 
-/// One Explorer row, selected or not, painted the way `ListTheme` would.
-fn list_row(name: &str, selected: bool, theme: &dyn lumina_ui::theme::Theme) -> View {
-    let list = theme.list();
-    let mut style = Style::new()
-        .width(240.0)
-        .height(24.0)
-        .padding_left(Space::Px(8.0))
-        .align(lumina::AlignItems::Center)
-        .corner_radius(Radius::Px(list.item_radius));
-    if selected {
-        let gloss = list
-            .selected_gloss
-            .as_ref()
-            .expect("vista selects glossily");
-        style = gloss.apply(style);
-    }
-    View::new()
-        .style(style)
-        .text(name)
-        .font_size(12.0)
-        .text_color(theme.colors().text)
+/// Three folders in a `list_view` keyed `"list"`, "Users" selected, on the
+/// ambient theme's list surface.
+fn folder_list() -> View {
+    let theme = ThemeContext::current_theme();
+    let selection = Signal::new({
+        let mut s = SelectionState::new();
+        s.select_single(1);
+        s
+    });
+    let items: Vec<ListItem<String>> = ["Program Files", "Users", "Windows"]
+        .into_iter()
+        .zip(0..)
+        .map(|(name, id)| ListItem::new(id, name.to_string()))
+        .collect();
+    on_page(
+        theme.colors().surface,
+        center_in_frame(
+            list_view(
+                &ListState::with_selection(&selection),
+                items,
+                |name, _selected| label(name).build(),
+            )
+            .key("list")
+            .item_height(24.0)
+            .viewport_height(72.0)
+            .build()
+            .with_style(|s| s.width(240.0)),
+        ),
+    )
 }
 
 /// The Graphite appearance beside the same controls, for the accent contrast —
@@ -3755,6 +3781,7 @@ pub fn breeze_widgets() -> View {
             text_input(&text_state)
                 .theme(&breeze)
                 .placeholder("Search")
+                .key("field")
                 .build(),
             hstack([
                 checkbox(true, "Read-only").theme(&breeze).build(),
@@ -3767,7 +3794,7 @@ pub fn breeze_widgets() -> View {
                 .horizontal()
                 .theme(&breeze)
                 .build(),
-            slider(&slider_val).theme(&breeze).build(),
+            slider(&slider_val).theme(&breeze).key("slider").build(),
             progress_bar(0.65).theme(&breeze).build(),
         ])
         .gap(Space::Px(12.0))
@@ -3788,7 +3815,7 @@ pub fn breeze_dark_widgets() -> View {
     use lumina_ui::theme::{BreezeTheme, breeze_palette};
     use lumina_ui::widgets::{progress_bar, radio_group, slider, toggle};
     let dark = BreezeTheme::dark();
-    ThemeContext::set_current(ThemeContext::new(BreezeTheme::new(), dark.clone()));
+    ThemeContext::set_current(ThemeContext::new(dark.clone(), BreezeTheme::new()));
 
     let text_state = TextFieldState::new("Documents");
     let slider_val = Signal::new(60.0f32);
@@ -3812,6 +3839,7 @@ pub fn breeze_dark_widgets() -> View {
             text_input(&text_state)
                 .theme(&dark)
                 .placeholder("Search")
+                .key("field")
                 .build(),
             hstack([
                 checkbox(true, "Read-only").theme(&dark).build(),
@@ -3824,7 +3852,7 @@ pub fn breeze_dark_widgets() -> View {
                 .horizontal()
                 .theme(&dark)
                 .build(),
-            slider(&slider_val).theme(&dark).build(),
+            slider(&slider_val).theme(&dark).key("slider").build(),
             progress_bar(0.65).theme(&dark).build(),
         ])
         .gap(Space::Px(12.0))
@@ -3841,52 +3869,10 @@ pub fn breeze_dark_widgets() -> View {
 /// one place a row stops being a flat color, and the one place it does not
 /// look like its Vista neighbor's pale-blue-in-a-rim row.
 pub fn breeze_list_selection() -> View {
-    use lumina_ui::theme::{BreezeTheme, breeze_palette};
+    use lumina_ui::theme::BreezeTheme;
     let breeze = BreezeTheme::new();
     ThemeContext::set_current(ThemeContext::new(breeze.clone(), BreezeTheme::dark()));
-
-    center_in_frame(
-        vstack([
-            breeze_row("Program Files", false, &breeze),
-            breeze_row("Users", true, &breeze),
-            breeze_row("Windows", false, &breeze),
-        ])
-        .gap(Space::Xs)
-        .build(),
-    )
-    .with_style(|s| {
-        s.width_percent(100.0)
-            .height_percent(100.0)
-            .background(breeze_palette::LIGHT_SURFACE)
-    })
-}
-
-/// One Breeze list row, selected or not: full-bleed solid paint, no inset
-/// pill, no rim.
-fn breeze_row(name: &str, selected: bool, theme: &lumina_ui::theme::BreezeTheme) -> View {
-    let list = theme.list();
-    let background = if selected {
-        list.selected_background.unwrap_or(theme.colors().primary)
-    } else {
-        theme.colors().surface
-    };
-    let foreground = if selected {
-        list.selected_text.unwrap_or(theme.colors().background)
-    } else {
-        theme.colors().text
-    };
-    View::new()
-        .style(
-            Style::new()
-                .width(240.0)
-                .height(24.0)
-                .padding_left(Space::Px(8.0))
-                .align(lumina::AlignItems::Center)
-                .background(background),
-        )
-        .text(name)
-        .font_size(12.0)
-        .text_color(foreground)
+    folder_list()
 }
 
 // =============================================================================

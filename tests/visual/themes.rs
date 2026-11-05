@@ -8,15 +8,24 @@
 //! checked. Pixels are read only where the frame alone can tell: a page that
 //! must fill it, a border's rows, a focus band, a pinstripe's period.
 
-use lumina::layout::ViewTree;
-use lumina::{Color, Role, ViewId};
-use lumina_ui::theme::high_contrast_palette as hc;
-
-use crate::controls::{assert_focus_ring, assert_tabs, control_of};
-use crate::golden::inspect::{
-    assert_border, assert_no_border, assert_reads, bounds, children, keyed, labelled, page, parent,
-    srgb, style, text_color, text_view, theme,
+use lumina::layout::{PositionedText, ViewTree};
+use lumina::testing::{Fuzz, compare_renders};
+use lumina::{Color, PointerEvent, PointerEventKind, Radius, Role, Shadow, TextOverflow, ViewId};
+use lumina_ui::theme::{
+    AquaTheme, BreezeTheme, ButtonSurface, Gloss, HighContrastTheme, Space, Theme, VistaTheme,
+    aqua_palette as aqua, breeze_palette as breeze, high_contrast_palette as hc,
+    vista_palette as vista,
 };
+use lumina_ui::widgets::ButtonVariant;
+
+use crate::controls::{
+    ancestor_with_role, assert_focus_ring, assert_ring_band, assert_tabs, control_of,
+};
+use crate::golden::inspect::{
+    assert_border, assert_no_border, assert_reads, bounds, children, keyed, labelled, over, page,
+    parent, srgb, style, text_color, text_view, theme,
+};
+use crate::golden::scenes::Face;
 use crate::golden::{Rendered, WidgetTestHarness, harness, scenes};
 
 /// The one view `tree` gives `role`.
@@ -220,14 +229,15 @@ fn hc_buttons() {
 #[test]
 fn hc_focus_ring() {
     let mut harness = harness(HC_WIDTH, HC_HEIGHT);
-    let ring = hc::FOCUS_RING;
+    let hc_theme = HighContrastTheme::new();
+    let lone = |face| scenes::lone_button(&hc_theme, ButtonVariant::Primary, face);
     assert_focus_ring(
         &mut harness,
         "hc_focus_ring",
-        "Focused",
-        scenes::hc_button(true),
-        scenes::hc_button(false),
-        ring,
+        "Save",
+        lone(Face::Focused),
+        lone(Face::Rest),
+        hc::FOCUS_RING,
     );
     assert_eq!(theme().focus_ring().width, 3.0);
     assert!(!theme().focus_ring().keyboard_only);
@@ -434,4 +444,1046 @@ fn assert_clear_around(scene: &Rendered, id: ViewId) {
     ] {
         assert_reads(scene.pixel(x, y), srgb(page()), 0.5, &format!("{side} it"));
     }
+}
+
+// =============================================================================
+// Surfaced buttons: Aqua's gel and Vista's Aero faces
+// =============================================================================
+
+/// The four static faces of a row of buttons, left to right.
+const ROW: [Face; 4] = [Face::Rest, Face::Hovered, Face::Pressed, Face::Focused];
+
+/// The text runs reading `text`, top to bottom and then left to right.
+fn runs_reading(tree: &ViewTree, text: &str) -> Vec<PositionedText> {
+    let mut runs: Vec<PositionedText> = tree
+        .generate_positioned_text(None)
+        .into_iter()
+        .filter(|run| run.text == text)
+        .collect();
+    runs.sort_by(|a, b| a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x)));
+    runs
+}
+
+/// `color` moved `amount` of the way to white (positive) or black, in
+/// linear light, as a live hover or press's brightness moves a fill.
+fn brightened(color: Color, amount: f32) -> Color {
+    if amount == 0.0 {
+        return color;
+    }
+    let target = if amount > 0.0 { 1.0 } else { 0.0 };
+    let t = amount.abs();
+    Color::linear(
+        color.r + (target - color.r) * t,
+        color.g + (target - color.g) * t,
+        color.b + (target - color.b) * t,
+        color.a,
+    )
+}
+
+/// The gradient `id`'s face paints, as `(colour, position)` stops.
+fn face_stops(tree: &ViewTree, id: ViewId) -> Vec<(Color, f32)> {
+    style(tree, id)
+        .inline_gradient
+        .as_ref()
+        .map(|gradient| {
+            gradient
+                .stops
+                .iter()
+                .map(|stop| (stop.color, stop.position))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The shadows in `stack` that paint something.
+fn painting(stack: &[Shadow]) -> Vec<Shadow> {
+    stack.iter().filter(|s| s.color.a > 0.0).copied().collect()
+}
+
+/// The highlight layers `id` holds: its children hidden from assistive
+/// technology.
+fn highlights(tree: &ViewTree, id: ViewId) -> Vec<ViewId> {
+    children(tree, id)
+        .into_iter()
+        .filter(|&child| tree.get_a11y(child).is_some_and(|a| a.hidden))
+        .collect()
+}
+
+/// The face and shadows `surface` gives a button in `face`. Hover and press
+/// take the stops and shadows the theme restates for them and move the fill
+/// by their brightness; focus adds the halo.
+fn surface_face(surface: &ButtonSurface, face: Face) -> (Vec<(Color, f32)>, Vec<Shadow>) {
+    let (fill, brightness, shadows) = match face {
+        Face::Hovered => (
+            surface.hover_fill.as_ref(),
+            surface.hover_brightness,
+            surface.hover_shadows.as_ref(),
+        ),
+        Face::Pressed => (
+            surface.pressed_fill.as_ref(),
+            surface.pressed_brightness,
+            surface.pressed_shadows.as_ref(),
+        ),
+        Face::Rest | Face::Focused => (None, 0.0, None),
+    };
+    let fill = fill
+        .unwrap_or(&surface.fill)
+        .iter()
+        .map(|&(color, at)| (brightened(color, brightness), at))
+        .collect();
+    let mut shadows = painting(shadows.unwrap_or(&surface.shadows));
+    if face == Face::Focused {
+        shadows.extend(surface.focus_shadow);
+    }
+    (fill, shadows)
+}
+
+/// The button drawing `run` wears `surface` in `face`, its label in `text`:
+/// its face's stops and the shadows it paints, one highlight layer per
+/// highlight inside it, its label's ink, and no ring where the halo is the
+/// focus.
+#[track_caller]
+fn assert_surfaced(
+    tree: &ViewTree,
+    run: &PositionedText,
+    surface: &ButtonSurface,
+    face: Face,
+    text: Color,
+    what: &str,
+) {
+    let id = run.view_id;
+    let (fill, shadows) = surface_face(surface, face);
+    assert_eq!(face_stops(tree, id), fill, "{what}'s face");
+    assert_eq!(
+        painting(&style(tree, id).box_shadows),
+        shadows,
+        "{what}'s shadows"
+    );
+    if surface.focus_shadow.is_some() {
+        assert_eq!(style(tree, id).outline_width, 0.0, "{what} draws no ring");
+    }
+    let b = bounds(tree, id);
+    let layers = highlights(tree, id);
+    assert_eq!(
+        layers.len(),
+        surface.highlights.len(),
+        "{what}'s highlights"
+    );
+    for layer in layers {
+        let h = bounds(tree, layer);
+        assert!(
+            h.x >= b.x
+                && h.y >= b.y
+                && h.x + h.width <= b.x + b.width
+                && h.y + h.height <= b.y + b.height,
+            "{what}'s highlight {h:?} lies inside it {b:?}"
+        );
+    }
+    assert_eq!(Color::from_linear_array(run.color), text, "{what}'s label");
+    if let Some(ink) = surface.label {
+        assert_eq!(run.letter_spacing, ink.letter_spacing, "{what}'s tracking");
+        assert_eq!(
+            run.shadow.is_some(),
+            ink.shadow.is_some(),
+            "{what}'s label shadow"
+        );
+        assert_eq!(
+            run.outline.is_some(),
+            ink.outline.is_some(),
+            "{what}'s label outline"
+        );
+    }
+}
+
+/// A button with no surface: a flat `fill`, no face, nothing cast and no
+/// highlight layers.
+#[track_caller]
+fn assert_faceless(tree: &ViewTree, label: &str, fill: Color, text: Color) {
+    let id = text_view(tree, label);
+    let s = style(tree, id);
+    assert_eq!(s.background, fill, "{label}'s fill");
+    assert!(s.inline_gradient.is_none(), "{label} has no face");
+    assert!(painting(&s.box_shadows).is_empty(), "{label} casts nothing");
+    assert!(highlights(tree, id).is_empty(), "{label} has no highlights");
+    assert_eq!(text_color(tree, label), text, "{label}'s label");
+}
+
+/// Each static face of a lone `variant` button draws what the live pointer
+/// or keyboard does to one at rest: a pointer over it, one held down on it,
+/// and keyboard focus. Each face gets a harness of its own, so no
+/// interaction state carries from one to the next.
+fn assert_faces_are_live<T: Theme + Clone + 'static>(
+    name: &str,
+    theme: &T,
+    variant: ButtonVariant,
+) {
+    let (width, height) = (300, 120);
+    for face in [Face::Hovered, Face::Pressed, Face::Focused] {
+        let mut harness = harness(width, height);
+        let shown = harness
+            .view_to_tree(scenes::lone_button(theme, variant, face))
+            .expect("layout");
+        let shown = harness.draw(&shown).expect("render");
+        let mut harness = crate::golden::harness(width, height);
+        let mut live = harness
+            .view_to_tree(scenes::lone_button(theme, variant, Face::Rest))
+            .expect("layout");
+        let b = bounds(&live, text_view(&live, "Save"));
+        let at = PointerEvent::new(b.x + b.width / 2.0, b.y + b.height / 2.0);
+        match face {
+            Face::Focused => harness.press_tab(&mut live),
+            Face::Hovered => harness.pointer(&mut live, PointerEventKind::Move, at),
+            Face::Pressed => {
+                harness.pointer(&mut live, PointerEventKind::Move, at);
+                let held = PointerEvent {
+                    buttons_down: 1,
+                    ..at
+                };
+                harness.pointer(&mut live, PointerEventKind::Down, held);
+            }
+            Face::Rest => unreachable!(),
+        }
+        let live = harness.draw(&live).expect("render");
+        compare_renders(
+            &format!("{name}_{variant:?}_{face:?}"),
+            &live,
+            &shown,
+            width,
+            height,
+            Fuzz::EXACT,
+        )
+        .unwrap_or_else(|e| {
+            panic!("a live {face:?} {variant:?} button draws its static face: {e}")
+        });
+    }
+}
+
+// =============================================================================
+// Aqua
+// =============================================================================
+
+/// The blue gel and the silver gel each reach their buttons in every static
+/// face: the fill's stops, brightened for hover and press, the shadow stack
+/// with the halo added for focus, both highlight layers inside the capsule
+/// and the label's ink. Disabled and ghost buttons take no gel; danger takes
+/// its own. All of it on the window grey, which fills the frame.
+#[test]
+fn aqua_buttons() {
+    let mut harness = harness(600, 240);
+    let scene = harness
+        .render("aqua_buttons", scenes::aqua_buttons())
+        .expect("render");
+    assert_page_fills(&scene);
+    let tree = &scene.tree;
+    let theme = theme();
+    let (colors, button) = (theme.colors(), theme.button());
+    let named = |token: Option<Color>| token.expect("Aqua names it");
+    let primary = button.primary_surface.as_ref().expect("the blue gel");
+    let secondary = button.secondary_surface.as_ref().expect("the silver gel");
+    let danger = button.danger_surface.as_ref().expect("the red gel");
+
+    let saves = runs_reading(tree, "Save");
+    assert_eq!(saves.len(), 8);
+    for (i, run) in saves.iter().enumerate() {
+        let face = ROW[i % 4];
+        let (surface, text, variant) = if i < 4 {
+            (primary, named(button.primary_text), "primary")
+        } else {
+            (secondary, named(button.secondary_text), "secondary")
+        };
+        assert_surfaced(
+            tree,
+            run,
+            surface,
+            face,
+            text,
+            &format!("the {face:?} {variant}"),
+        );
+    }
+    assert_faceless(
+        tree,
+        "Off",
+        named(button.disabled_background),
+        named(button.disabled_text),
+    );
+    assert_faceless(tree, "Ghost", Color::TRANSPARENT, colors.text);
+    let delete = &runs_reading(tree, "Delete")[0];
+    let on_danger = Color::from_linear_array(delete.color);
+    assert_surfaced(
+        tree,
+        delete,
+        danger,
+        Face::Rest,
+        on_danger,
+        "the danger button",
+    );
+}
+
+/// Graphite's primary gel is its own, not the blue one, in every face.
+#[test]
+fn aqua_graphite_buttons() {
+    let mut harness = harness(440, 120);
+    let scene = harness
+        .render("aqua_graphite_buttons", scenes::aqua_graphite_buttons())
+        .expect("render");
+    assert_page_fills(&scene);
+    let tree = &scene.tree;
+    let theme = theme();
+    let button = theme.button();
+    let gel = button.primary_surface.as_ref().expect("the graphite gel");
+    let blue = AquaTheme::new()
+        .button()
+        .primary_surface
+        .clone()
+        .expect("the blue gel");
+    assert_ne!(gel.fill, blue.fill, "graphite has a gel of its own");
+    let text = button.primary_text.expect("Aqua names it");
+    let faces = [Face::Rest, Face::Pressed, Face::Focused];
+    for (run, face) in runs_reading(tree, "Save").iter().zip(faces) {
+        assert_surfaced(
+            tree,
+            run,
+            gel,
+            face,
+            text,
+            &format!("the {face:?} graphite"),
+        );
+    }
+}
+
+/// Hovering, pressing and focusing a gel button live draws the static
+/// faces.
+#[test]
+fn aqua_faces_are_live() {
+    let aqua = AquaTheme::new();
+    for variant in [ButtonVariant::Primary, ButtonVariant::Secondary] {
+        assert_faces_are_live("aqua", &aqua, variant);
+    }
+}
+
+/// A truncating gel button hugs its label where the row has room, and in
+/// the narrow row shrinks to what Cancel leaves it, its label cut short
+/// inside its padding and its highlights tracking the narrower capsule.
+#[test]
+fn aqua_button_truncated() {
+    let mut harness = harness(400, 180);
+    let scene = harness
+        .render("aqua_button_truncated", scenes::aqua_button_truncated())
+        .expect("render");
+    assert_page_fills(&scene);
+    let tree = &scene.tree;
+    let theme = theme();
+    let button = theme.button();
+    let gel = button.primary_surface.as_ref().expect("the blue gel");
+    let gap = tree.design_tokens().space(Space::Lg);
+    let saves = runs_reading(tree, "Save changes");
+    let cancels = runs_reading(tree, "Cancel");
+    let [wide, narrow] = [0, 1].map(|row| bounds(tree, saves[row].view_id));
+    assert_eq!(bounds(tree, parent(tree, saves[0].view_id)).width, 320.0);
+    assert_eq!(bounds(tree, parent(tree, saves[1].view_id)).width, 236.0);
+
+    let cancel = bounds(tree, cancels[1].view_id);
+    assert_eq!(
+        narrow.width,
+        236.0 - cancel.width - gap,
+        "the narrow row's button takes what Cancel leaves"
+    );
+    assert!(
+        narrow.width < wide.width,
+        "it shrank from {wide:?} to {narrow:?}"
+    );
+    assert!(
+        saves[1].width < saves[0].width,
+        "its label is cut short: {} of {}",
+        saves[1].width,
+        saves[0].width
+    );
+    assert_eq!(
+        saves[1].overflow,
+        TextOverflow::Ellipsis,
+        "with an ellipsis"
+    );
+    let padding = button.padding_horizontal * theme.density().scale;
+    assert!(
+        saves[1].x + saves[1].width <= narrow.x + narrow.width - padding,
+        "the label ends inside the button's padding"
+    );
+    for (run, b) in saves.iter().zip([wide, narrow]) {
+        let text = button.primary_text.expect("Aqua names it");
+        assert_surfaced(tree, run, gel, Face::Rest, text, "the truncating button");
+        for (layer, highlight) in highlights(tree, run.view_id)
+            .into_iter()
+            .zip(&gel.highlights)
+        {
+            let h = bounds(tree, layer);
+            assert!(
+                (h.width - (b.width - 2.0 * highlight.inset_x)).abs() <= 1.0,
+                "the highlight {h:?} spans the capsule {b:?} less its inset"
+            );
+        }
+    }
+}
+
+/// The accent reaches every flat widget beside the gel: the checked box, the
+/// switch's track, the slider's and progress bar's fills and the active
+/// tab; the field is white. The page is a pinstripe of 4 px window-grey and
+/// white bands, whole for the frame's full height.
+#[test]
+fn aqua_widgets() {
+    let mut harness = harness(480, 420);
+    let scene = harness
+        .render("aqua_widgets", scenes::aqua_widgets())
+        .expect("render");
+    let tree = &scene.tree;
+    let theme = theme();
+    let (colors, button) = (theme.colors(), theme.button());
+    let accent = colors.primary;
+    assert_eq!(accent, aqua::AQUA);
+
+    let text = |token: Option<Color>| token.expect("Aqua names it");
+    let save = &runs_reading(tree, "Save")[0];
+    let gel = button.primary_surface.as_ref().expect("the blue gel");
+    assert_surfaced(
+        tree,
+        save,
+        gel,
+        Face::Rest,
+        text(button.primary_text),
+        "Save",
+    );
+    let cancel = &runs_reading(tree, "Cancel")[0];
+    let silver = button.secondary_surface.as_ref().expect("the silver gel");
+    assert_surfaced(
+        tree,
+        cancel,
+        silver,
+        Face::Rest,
+        text(button.secondary_text),
+        "Cancel",
+    );
+
+    // The tab bar's rule falls on the pinstripe, not the page, so the tabs
+    // are read on the tree alone.
+    let tabs = theme.tabs();
+    assert_eq!(
+        text_color(tree, "General"),
+        tabs.active_text.expect("named")
+    );
+    for label in ["Appearance", "Advanced"] {
+        assert_eq!(text_color(tree, label), tabs.inactive_text.expect("named"));
+    }
+    let general = ancestor_with_role(tree, text_view(tree, "General"), Role::Tab);
+    let indicator = *children(tree, general)
+        .last()
+        .expect("the active tab's indicator");
+    assert_eq!(style(tree, indicator).background, accent, "the indicator");
+    assert_eq!(style(tree, keyed(tree, "field")).background, Color::WHITE);
+    assert_eq!(style(tree, control_of(tree, "Checked")).background, accent);
+    assert_eq!(style(tree, control_of(tree, "On")).background, accent);
+    let slider = children(tree, keyed(tree, "slider"));
+    assert_eq!(style(tree, children(tree, slider[1])[0]).background, accent);
+    let progress = with_role(tree, Role::ProgressBar);
+    assert_eq!(style(tree, children(tree, progress)[0]).background, accent);
+
+    let (_, height) = scene.size();
+    for y in 0..height {
+        let band = if (y / 4) % 2 == 0 {
+            aqua::BACKGROUND
+        } else {
+            Color::WHITE
+        };
+        assert_reads(
+            scene.pixel(4, y),
+            srgb(band),
+            0.5,
+            &format!("the pinstripe at row {y}"),
+        );
+    }
+}
+
+// =============================================================================
+// Vista
+// =============================================================================
+
+/// The face `gloss` paints on `id`: its stops and its shadow stack.
+#[track_caller]
+fn assert_gloss(tree: &ViewTree, id: ViewId, gloss: Option<&Gloss>, what: &str) {
+    let gloss = gloss.unwrap_or_else(|| panic!("the theme gives {what} a gloss"));
+    assert_eq!(face_stops(tree, id), gloss.fill, "{what}'s face");
+    assert_eq!(
+        style(tree, id).box_shadows,
+        gloss.shadows,
+        "{what}'s shadows"
+    );
+}
+
+/// The Aero surface reaches every command button in every static face:
+/// rest, hot, pressed and the focus halo, the default button glowing where
+/// its sibling doesn't. Disabled and ghost buttons take no surface, and
+/// danger, hot or not, its own. On Vista's window body, which fills the
+/// frame.
+#[test]
+fn vista_buttons() {
+    let mut harness = harness(560, 200);
+    let scene = harness
+        .render("vista_buttons", scenes::vista_buttons())
+        .expect("render");
+    assert_page_fills(&scene);
+    assert_aero_rows(&scene.tree, &ROW, 2);
+    let tree = &scene.tree;
+    let theme = theme();
+    let (colors, button) = (theme.colors(), theme.button());
+    let named = |token: Option<Color>| token.expect("Vista names it");
+    assert_faceless(
+        tree,
+        "Off",
+        named(button.disabled_background),
+        named(button.disabled_text),
+    );
+    assert_faceless(tree, "Ghost", Color::TRANSPARENT, colors.text);
+    let danger = button.danger_surface.as_ref().expect("Vista's red button");
+    for (run, face) in runs_reading(tree, "Delete")
+        .iter()
+        .zip([Face::Rest, Face::Hovered])
+    {
+        let text = Color::from_linear_array(run.color);
+        assert_surfaced(
+            tree,
+            run,
+            danger,
+            face,
+            text,
+            &format!("the {face:?} danger"),
+        );
+    }
+}
+
+/// The "Save" buttons of `rows` rows (primary, then secondary) wear the
+/// theme's surfaces in `faces`, and only the primary glows at rest.
+#[track_caller]
+fn assert_aero_rows(tree: &ViewTree, faces: &[Face], rows: usize) {
+    let theme = theme();
+    let button = theme.button();
+    let primary = button.primary_surface.as_ref().expect("the default button");
+    let secondary = button
+        .secondary_surface
+        .as_ref()
+        .expect("the command button");
+    assert!(
+        painting(&primary.shadows).len() > painting(&secondary.shadows).len(),
+        "the default button glows at rest and its sibling doesn't"
+    );
+    let saves = runs_reading(tree, "Save");
+    assert_eq!(saves.len(), faces.len() * rows);
+    for (i, run) in saves.iter().enumerate() {
+        let face = faces[i % faces.len()];
+        let (surface, text, variant) = if i < faces.len() {
+            (primary, button.primary_text, "primary")
+        } else {
+            (secondary, button.secondary_text, "secondary")
+        };
+        let text = text.unwrap_or(theme.colors().text);
+        assert_surfaced(
+            tree,
+            run,
+            surface,
+            face,
+            text,
+            &format!("the {face:?} {variant}"),
+        );
+    }
+}
+
+/// Graphite retints the hot and pressed faces but keeps the window body.
+#[test]
+fn vista_graphite_buttons() {
+    let mut harness = harness(420, 110);
+    let scene = harness
+        .render("vista_graphite_buttons", scenes::vista_graphite_buttons())
+        .expect("render");
+    assert_page_fills(&scene);
+    assert_aero_rows(&scene.tree, &[Face::Rest, Face::Hovered, Face::Pressed], 1);
+    let blue = VistaTheme::new();
+    assert_eq!(
+        page(),
+        blue.colors().background,
+        "the window body is Vista's"
+    );
+    let blue_hot = blue
+        .button()
+        .primary_surface
+        .clone()
+        .expect("Aero")
+        .hover_shadows;
+    let graphite_hot = theme()
+        .button()
+        .primary_surface
+        .clone()
+        .expect("Aero")
+        .hover_shadows;
+    assert_ne!(graphite_hot, blue_hot, "the hot rim is graphite's own");
+}
+
+/// Hovering, pressing and focusing an Aero button live draws the static
+/// faces.
+#[test]
+fn vista_faces_are_live() {
+    let vista = VistaTheme::new();
+    for variant in [ButtonVariant::Primary, ButtonVariant::Secondary] {
+        assert_faces_are_live("vista", &vista, variant);
+    }
+}
+
+/// Every control that takes a gloss in this theme wears it: the sunken
+/// field, the checked and unchecked boxes, the radio circles, the raised
+/// active tab and the progress bar's trough and fill, the fill at 65% of
+/// the trough. The command buttons take their rest surfaces.
+#[test]
+fn vista_widgets() {
+    let mut harness = harness(460, 420);
+    let scene = harness
+        .render("vista_widgets", scenes::vista_widgets())
+        .expect("render");
+    assert_page_fills(&scene);
+    let tree = &scene.tree;
+    let theme = theme();
+    let button = theme.button();
+    for (label, surface, text) in [
+        ("OK", &button.primary_surface, button.primary_text),
+        ("Cancel", &button.secondary_surface, button.secondary_text),
+    ] {
+        let surface = surface.as_ref().expect("Aero");
+        let text = text.unwrap_or(theme.colors().text);
+        assert_surfaced(
+            tree,
+            &runs_reading(tree, label)[0],
+            surface,
+            Face::Rest,
+            text,
+            label,
+        );
+    }
+
+    assert_gloss(
+        tree,
+        keyed(tree, "field"),
+        theme.text_input().field_gloss.as_ref(),
+        "the field",
+    );
+    let cb = theme.checkbox();
+    assert_gloss(
+        tree,
+        control_of(tree, "Read-only"),
+        cb.checked_gloss.as_ref(),
+        "the checked box",
+    );
+    assert_gloss(
+        tree,
+        control_of(tree, "Hidden"),
+        cb.unchecked_gloss.as_ref(),
+        "the unchecked box",
+    );
+    for label in ["Small", "Medium", "Large"] {
+        let circle = children(tree, labelled(tree, label))[0];
+        assert_gloss(tree, circle, theme.radio().circle_gloss.as_ref(), label);
+    }
+    let tab = |label| ancestor_with_role(tree, text_view(tree, label), Role::Tab);
+    assert_gloss(
+        tree,
+        tab("General"),
+        theme.tabs().active_gloss.as_ref(),
+        "the active tab",
+    );
+    for label in ["Sharing", "Security"] {
+        assert!(face_stops(tree, tab(label)).is_empty(), "{label} lies flat");
+    }
+
+    let progress = theme.progress();
+    let track = with_role(tree, Role::ProgressBar);
+    let fill = children(tree, track)[0];
+    assert_gloss(tree, track, progress.track_gloss.as_ref(), "the trough");
+    assert_gloss(tree, fill, progress.fill_gloss.as_ref(), "the fill");
+    let (t, f) = (bounds(tree, track), bounds(tree, fill));
+    assert!(
+        (f.width - 0.65 * t.width).abs() <= 1.0,
+        "the fill {f:?} covers 65% of the trough {t:?}"
+    );
+}
+
+/// The window chrome wears `glass_material` and Vista's opaque body sits in
+/// it, reaching the frame as itself. Past the pane's shadow the frame is the
+/// desktop drawn alone, and under the pane the icons' hard edges soften.
+#[test]
+fn vista_glass() {
+    let (width, height) = (460, 260);
+    let mut harness = harness(width, height);
+    let scene = harness
+        .render("vista_glass", scenes::vista_glass())
+        .expect("render");
+    let tree = &scene.tree;
+    let vista = VistaTheme::new();
+    let pane = keyed(tree, "pane");
+    let material = style(tree, pane)
+        .inline_material
+        .as_ref()
+        .expect("the pane is glass");
+    assert_eq!(
+        material.quad(),
+        vista.glass_material().quad(),
+        "the pane's glass"
+    );
+
+    let body = parent(tree, parent(tree, text_view(tree, "Open")));
+    assert_eq!(style(tree, body).background, vista::BACKGROUND, "the body");
+    let b = bounds(tree, body);
+    let (x, y) = ((b.x + b.width - 8.0) as u32, (b.y + b.height / 2.0) as u32);
+    assert_reads(
+        scene.pixel(x, y),
+        srgb(vista::BACKGROUND),
+        0.5,
+        "the body past its buttons",
+    );
+
+    let desktop = harness
+        .view_to_tree(scenes::vista_glass_desktop())
+        .expect("layout");
+    let desktop = harness.draw(&desktop).expect("render");
+    let p = bounds(tree, pane);
+    // The pane's shadow: 10 px of softness, 2 px down.
+    let reach = 24.0;
+    let near = |x: u32, y: u32| {
+        let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
+        x > p.x - reach
+            && x < p.x + p.width + reach
+            && y > p.y - reach
+            && y < p.y + p.height + reach
+    };
+    for y in 0..height {
+        for x in 0..width {
+            if !near(x, y) {
+                assert_eq!(
+                    scene.pixel(x, y),
+                    crate::golden::pixel(&desktop, width, x, y),
+                    "({x}, {y}), far from the pane, is the desktop's"
+                );
+            }
+        }
+    }
+
+    // The yellow icon's left edge runs under the pane's title strip. Drawn
+    // alone it steps from the field to the icon in a pixel; through the glass
+    // the step spreads.
+    let (edge, row) = (70u32, (p.y + 12.0) as u32);
+    let spread = |pixels: &[u8]| {
+        let level = |x: u32| f32::from(crate::golden::pixel(pixels, width, x, row)[1]);
+        let (low, high) = (level(edge - 12), level(edge + 12));
+        (edge - 12..edge + 12)
+            .filter(|&x| {
+                let t = (level(x) - low) / (high - low);
+                (0.1..0.9).contains(&t)
+            })
+            .count()
+    };
+    assert!(
+        spread(&desktop) <= 1,
+        "the bare icon's edge is a pixel wide"
+    );
+    assert!(
+        spread(&scene.pixels) >= 4,
+        "the glass blurs the icon's edge over {} px",
+        spread(&scene.pixels)
+    );
+}
+
+/// Explorer's selection is a gloss inside a rim, inset from the list's edges
+/// and rounded; the other rows stay clear.
+#[test]
+fn vista_list_selection() {
+    let mut harness = harness(320, 160);
+    let scene = harness
+        .render("vista_list_selection", scenes::vista_list_selection())
+        .expect("render");
+    let surface = theme().colors().surface;
+    assert_reads(scene.pixel(0, 0), srgb(surface), 0.5, "the list's surface");
+    let tree = &scene.tree;
+    let theme = theme();
+    let list = theme.list();
+    let users = parent(tree, text_view(tree, "Users"));
+    assert_gloss(
+        tree,
+        users,
+        list.selected_gloss.as_ref(),
+        "the selected row",
+    );
+    assert_list_selection(tree, users);
+}
+
+/// The selected row spans the list less the theme's highlight inset each
+/// side, takes the theme's item radius and selected text, and the other rows
+/// paint nothing.
+#[track_caller]
+fn assert_list_selection(tree: &ViewTree, selected: ViewId) {
+    let theme = theme();
+    let list = theme.list();
+    let (whole, row) = (bounds(tree, keyed(tree, "list")), bounds(tree, selected));
+    assert_eq!(
+        (row.x, row.width),
+        (
+            whole.x + list.highlight_inset,
+            whole.width - 2.0 * list.highlight_inset
+        ),
+        "the selected row's span"
+    );
+    let corners = style(tree, selected).corner_radius_steps();
+    assert!(
+        corners.iter().all(|r| *r == Radius::Px(list.item_radius)),
+        "the selected row's corners: {corners:?}"
+    );
+    let selected_text = list.selected_text.unwrap_or(theme.colors().text);
+    assert_eq!(
+        text_color(tree, "Users"),
+        selected_text,
+        "the selected label"
+    );
+    for label in ["Program Files", "Windows"] {
+        let id = parent(tree, text_view(tree, label));
+        assert_eq!(
+            style(tree, id).background,
+            Color::TRANSPARENT,
+            "{label}'s row"
+        );
+        assert!(face_stops(tree, id).is_empty(), "{label}'s row has no face");
+        assert_eq!(
+            text_color(tree, label),
+            theme.colors().text,
+            "{label}'s label"
+        );
+    }
+}
+
+// =============================================================================
+// Breeze
+// =============================================================================
+
+/// What a flat Breeze button paints in `face`: its fill, rim and label.
+fn flat_face(variant: ButtonVariant, face: Face) -> (Color, Option<(f32, Color)>, Color) {
+    let theme = theme();
+    let b = theme.button();
+    let named = |token: Option<Color>| token.expect("Breeze names it");
+    let pick = |rest, hovered, pressed| match face {
+        Face::Rest | Face::Focused => named(rest),
+        Face::Hovered => named(hovered),
+        Face::Pressed => named(pressed),
+    };
+    match variant {
+        ButtonVariant::Primary => (
+            pick(b.primary_background, b.primary_hover, b.primary_pressed),
+            b.primary_border,
+            named(b.primary_text),
+        ),
+        ButtonVariant::Secondary => (
+            pick(
+                b.secondary_background,
+                b.secondary_hover,
+                b.secondary_pressed,
+            ),
+            b.secondary_border,
+            named(b.secondary_text),
+        ),
+        ButtonVariant::Danger => (
+            pick(b.danger_background, b.danger_hover, b.danger_pressed),
+            b.danger_border,
+            named(b.danger_text),
+        ),
+        ButtonVariant::Ghost => (Color::TRANSPARENT, None, named(b.ghost_text_color)),
+    }
+}
+
+/// The flat button drawing `run` paints `face`'s fill, rim and label and
+/// nothing else: no face gradient, no shadow.
+#[track_caller]
+fn assert_flat(scene: &Rendered, run: &PositionedText, variant: ButtonVariant, face: Face) {
+    let tree = &scene.tree;
+    let id = run.view_id;
+    let what = format!("the {face:?} {variant:?}");
+    let (fill, rim, text) = flat_face(variant, face);
+    let s = style(tree, id);
+    assert_eq!(s.background, fill, "{what}'s fill");
+    match rim {
+        Some((width, color)) => assert_border(tree, id, width, color, &what),
+        None => assert_no_border(tree, id, &what),
+    }
+    assert!(
+        s.inline_gradient.is_none() && !s.gradient_enabled,
+        "{what} is flat"
+    );
+    assert!(painting(&s.box_shadows).is_empty(), "{what} casts nothing");
+    assert_eq!(Color::from_linear_array(run.color), text, "{what}'s label");
+    let b = bounds(tree, id);
+    let (x, y) = ((b.x + 4.0) as u32, (b.y + b.height / 2.0) as u32);
+    assert_reads(
+        scene.pixel(x, y),
+        over(fill, page()),
+        0.5,
+        &format!("{what}'s face"),
+    );
+}
+
+/// Every variant and static face takes its own Breeze token: the accent
+/// tinted default face in its accent rim, the plain face whose hover and
+/// press are the scheme's alternate rows, the danger rim, disabled and
+/// ghost. Nothing has a gradient or a shadow, and the focused buttons draw
+/// the solid ring.
+#[test]
+fn breeze_buttons() {
+    let mut harness = harness(560, 200);
+    let scene = harness
+        .render("breeze_buttons", scenes::breeze_buttons())
+        .expect("render");
+    assert_page_fills(&scene);
+    let tree = &scene.tree;
+    let saves = runs_reading(tree, "Save");
+    for (i, run) in saves.iter().enumerate() {
+        let variant = [ButtonVariant::Primary, ButtonVariant::Secondary][i / 4];
+        let face = ROW[i % 4];
+        assert_flat(&scene, run, variant, face);
+        if face == Face::Focused {
+            assert_ring_band(&scene, run.view_id, theme().focus_ring().color);
+        }
+    }
+    let deletes = runs_reading(tree, "Delete");
+    for (run, face) in deletes.iter().zip([Face::Rest, Face::Hovered]) {
+        assert_flat(&scene, run, ButtonVariant::Danger, face);
+    }
+    assert_flat(
+        &scene,
+        &runs_reading(tree, "Ghost")[0],
+        ButtonVariant::Ghost,
+        Face::Rest,
+    );
+    let theme = theme();
+    let b = theme.button();
+    assert_faceless(
+        tree,
+        "Off",
+        b.disabled_background.expect("Breeze names it"),
+        b.disabled_text.expect("Breeze names it"),
+    );
+}
+
+/// Hovering, pressing and focusing a Breeze button live draws the static
+/// faces.
+#[test]
+fn breeze_faces_are_live() {
+    let breeze = BreezeTheme::new();
+    for variant in [
+        ButtonVariant::Primary,
+        ButtonVariant::Secondary,
+        ButtonVariant::Danger,
+    ] {
+        assert_faces_are_live("breeze", &breeze, variant);
+    }
+}
+
+/// The sweep in the ambient Breeze mode: the field in the view colour, the
+/// accent on the checked box, the switch, the selected radio, the slider,
+/// the progress fill and the active tab; and not a gradient anywhere. The
+/// window colour fills the frame.
+fn assert_breeze_sweep(scene: &Rendered) {
+    assert_page_fills(scene);
+    let tree = &scene.tree;
+    let theme = theme();
+    let colors = theme.colors();
+    let accent = colors.primary;
+    let field = keyed(tree, "field");
+    assert_eq!(
+        style(tree, field).background,
+        theme.text_input().background.expect("named")
+    );
+    assert_eq!(
+        style(tree, control_of(tree, "Read-only")).background,
+        accent
+    );
+    assert_eq!(style(tree, control_of(tree, "Sync")).background, accent);
+    let medium = children(tree, labelled(tree, "Medium"))[0];
+    assert_eq!(
+        style(tree, children(tree, medium)[0]).background,
+        accent,
+        "the dot"
+    );
+    let slider = children(tree, keyed(tree, "slider"));
+    assert_eq!(style(tree, children(tree, slider[1])[0]).background, accent);
+    let progress = with_role(tree, Role::ProgressBar);
+    assert_eq!(style(tree, children(tree, progress)[0]).background, accent);
+    assert_eq!(
+        text_color(tree, "General"),
+        theme.tabs().active_text.expect("named")
+    );
+    for label in ["Read-only", "Hidden", "Sync", "Small"] {
+        assert_eq!(text_color(tree, label), colors.text, "{label}'s label");
+    }
+    let mut faces = Vec::new();
+    tree.for_each_view(|view| {
+        let s = style(tree, view.id());
+        if s.inline_gradient.is_some() || s.gradient_enabled {
+            faces.push(view.id());
+        }
+    });
+    assert!(
+        faces.is_empty(),
+        "Breeze paints no gradient, but {faces:?} do"
+    );
+}
+
+#[test]
+fn breeze_widgets() {
+    let mut harness = harness(460, 420);
+    let scene = harness
+        .render("breeze_widgets", scenes::breeze_widgets())
+        .expect("render");
+    assert_eq!(page(), breeze::LIGHT_BACKGROUND);
+    assert_breeze_sweep(&scene);
+}
+
+#[test]
+fn breeze_dark_widgets() {
+    let mut harness = harness(460, 420);
+    let scene = harness
+        .render("breeze_dark_widgets", scenes::breeze_dark_widgets())
+        .expect("render");
+    assert_eq!(page(), breeze::DARK_BACKGROUND);
+    assert_breeze_sweep(&scene);
+}
+
+/// Breeze's selection is the solid accent, full-bleed and square, with no
+/// rim or gloss; the other rows stay clear.
+#[test]
+fn breeze_list_selection() {
+    let mut harness = harness(320, 160);
+    let scene = harness
+        .render("breeze_list_selection", scenes::breeze_list_selection())
+        .expect("render");
+    let surface = theme().colors().surface;
+    assert_reads(scene.pixel(0, 0), srgb(surface), 0.5, "the list's surface");
+    let tree = &scene.tree;
+    let theme = theme();
+    let list = theme.list();
+    let users = parent(tree, text_view(tree, "Users"));
+    let s = style(tree, users);
+    assert_eq!(
+        Some(s.background),
+        list.selected_background,
+        "the selected row"
+    );
+    assert!(
+        face_stops(tree, users).is_empty() && s.box_shadows.is_empty(),
+        "no gloss"
+    );
+    assert_no_border(tree, users, "the selected row");
+    assert_eq!(
+        (list.highlight_inset, list.item_radius),
+        (0.0, 0.0),
+        "full-bleed, square"
+    );
+    assert_list_selection(tree, users);
 }
