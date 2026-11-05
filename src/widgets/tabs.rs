@@ -523,7 +523,7 @@ pub fn tabs(labels: &[&str], active: &Signal<usize>) -> Tabs {
 
 /// Creates a tab bar with the given labels and a static active index.
 ///
-/// Use this for non-interactive/display-only tab bars (e.g., golden tests).
+/// Use this for non-interactive/display-only tab bars (e.g., visual tests).
 pub fn tabs_static(labels: &[&str], active: usize) -> Tabs {
     Tabs::new(labels.iter().map(|s| s.to_string()).collect(), active)
 }

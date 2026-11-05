@@ -1,38 +1,27 @@
-//! Golden image testing infrastructure for lumina-ui.
-//!
-//! This module provides utilities for visual regression testing of widgets.
-//! It bridges lumina-ui widgets with lumina's headless rendering and golden
-//! image comparison infrastructure.
-//!
-//! # Architecture
+//! What lumina-ui's integration tests share: a harness that renders a scene
+//! as the app runner does, the scenes the visual tests draw, and what a test
+//! asks of a laid-out tree and its frame.
 //!
 //! ```text
-//! Widget Functions → View → ViewTree → QuadInstances → HeadlessContext → PNG
-//!                                                                          ↓
-//!                                                                  Golden::compare()
-//!                                                                  ↓              ↓
-//!                                                     testing::capture()   GoldenTest::compare()
+//! scene View → app_root → ViewTree (laid out, overlays resolved)
+//!                             ↓
+//!                    HeadlessContext → frame pixels → testing::capture()
 //! ```
 //!
-//! Every render compared with a golden is also collected for review under
-//! the golden's name, so `scripts/review_renders.sh` shows each scene a
+//! Nothing is compared with a stored image: a test asserts the tree and the
+//! frame, or compares two renders made in its own run
+//! (`lumina::testing::compare_renders`). Every frame `render` draws is
+//! collected for review, so `scripts/review_renders.sh` shows each scene a
 //! branch moved beside its render at the merge-base.
 //!
-//! # Usage
-//!
 //! ```ignore
-//! use lumina_ui::tests::golden::WidgetTestHarness;
-//!
-//! let mut harness = pollster::block_on(WidgetTestHarness::new(400, 300))?;
-//!
-//! let view = button("Primary").build();
-//! let result = harness.render_and_compare("button_primary", view)?;
-//!
-//! assert!(result.matches, "Diff: {:.2}%", result.diff_percentage());
+//! let mut harness = common::harness(400, 300);
+//! let scene = harness.render("button_variants", scenes::button_variants())?;
+//! assert_eq!(style(&scene.tree, id).background, accent);
 //! ```
 
 // This module is compiled into every integration-test binary that declares
-// `mod golden;` (golden_tests, example_smoke_tests, …). Each binary exercises
+// `mod common;` (visual, example_smoke_tests, …). Each binary exercises
 // a different subset of the scenes and harness methods, so items unused by one
 // binary are load-bearing in another — the usual shared-test-support pattern.
 #![allow(dead_code)]
@@ -41,11 +30,10 @@ pub mod inspect;
 pub mod scenes;
 
 use std::env;
-use std::path::{Path, PathBuf};
 
 use lumina::backend::headless::{HeadlessAdapter, HeadlessConfig, HeadlessContext, HeadlessError};
 use lumina::layout::ViewTree;
-use lumina::testing::{CaptureError, ComparisonResult, GoldenTest, GoldenTestError};
+use lumina::testing::CaptureError;
 use lumina::{PointerEvent, PointerEventKind, Signal, View};
 
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
@@ -54,7 +42,7 @@ use lumina_ui::{ScrollState, Viewport, app_root, viewport};
 /// Pins the ambient viewport for the guard's lifetime and restores
 /// [`Viewport::FALLBACK`] on drop.
 ///
-/// `viewport()` / `width_class()` are thread-local and golden tests share OS
+/// `viewport()` / `width_class()` are thread-local and tests share OS
 /// threads, so a scene that forces a size class must not leave it behind for
 /// its siblings. Build the scene while the guard lives: `build` reads the
 /// class and freezes the structure, so the tree is finished before the reset.
@@ -78,8 +66,6 @@ impl Drop for ViewportGuard {
 pub enum WidgetTestError {
     /// Headless rendering error
     Headless(HeadlessError),
-    /// Golden comparison error
-    Golden(GoldenTestError),
     /// Collecting a render for review failed
     Capture(CaptureError),
     /// Layout error
@@ -90,7 +76,6 @@ impl std::fmt::Display for WidgetTestError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Headless(e) => write!(f, "headless error: {}", e),
-            Self::Golden(e) => write!(f, "golden test error: {}", e),
             Self::Capture(e) => write!(f, "review capture error: {}", e),
             Self::Layout(e) => write!(f, "layout error: {}", e),
         }
@@ -105,70 +90,17 @@ impl From<HeadlessError> for WidgetTestError {
     }
 }
 
-impl From<GoldenTestError> for WidgetTestError {
-    fn from(e: GoldenTestError) -> Self {
-        Self::Golden(e)
-    }
-}
-
 impl From<CaptureError> for WidgetTestError {
     fn from(e: CaptureError) -> Self {
         Self::Capture(e)
     }
 }
 
-/// A golden comparison whose renders also go to the review: each is
-/// collected under the golden's name before it is compared, so a scene that
-/// no longer matches, or whose comparison is refused for another GPU's
-/// baselines, still reaches the review.
-pub struct Golden(GoldenTest);
-
-impl Golden {
-    /// Compares renders from `context` with the baselines in `dir`, and
-    /// records the context's GPU beside the renders the review collects.
-    pub fn new(context: &HeadlessContext, dir: impl AsRef<Path>) -> Result<Self, WidgetTestError> {
-        lumina::testing::record_renderer(context.adapter_info())?;
-        // GOLDEN_MAX_DIFF_PERCENT grants a pixel-diff budget for comparing
-        // against baselines rendered by a different rasterizer (CI's
-        // llvmpipe vs the developer GPU that produced them). Unset means
-        // exact comparison.
-        let max_diff_percent = std::env::var("GOLDEN_MAX_DIFF_PERCENT")
-            .ok()
-            .and_then(|v| v.parse::<f64>().ok())
-            .unwrap_or(0.0);
-        Ok(Self(
-            GoldenTest::new(dir)
-                .with_tolerance(2)
-                .with_max_diff_fraction(max_diff_percent / 100.0)
-                .with_create_if_missing(should_update_golden())
-                .with_adapter(context.adapter_info()),
-        ))
-    }
-
-    /// Collects `pixels`, `width × height` RGBA8, for review as `name`, then
-    /// compares them with the golden `{name}.png`.
-    pub fn compare(
-        &self,
-        name: &str,
-        pixels: &[u8],
-        width: u32,
-        height: u32,
-    ) -> Result<ComparisonResult, WidgetTestError> {
-        lumina::testing::capture(name, pixels, width, height)?;
-        Ok(self.0.compare(name, pixels, width, height)?)
-    }
-}
-
-/// Test harness for lumina-ui widget golden image testing.
-///
-/// Provides a high-level API for rendering widgets to images and comparing
-/// against golden reference images. A scene renders as an app built from it
-/// does: every root goes through [`app_root`], open popovers, menus and
-/// dialogs resolve into overlays, and every frame clears to the ambient
-/// theme's page.
+/// Renders a scene as an app built from it does: every root goes through
+/// [`app_root`], open popovers, menus and dialogs resolve into overlays, and
+/// every frame clears to the ambient theme's page.
 pub struct WidgetTestHarness {
     context: HeadlessContext,
-    golden: Golden,
     width: u32,
     height: u32,
     /// The root scroll viewport's state; `None` renders as an app built with
@@ -177,30 +109,20 @@ pub struct WidgetTestHarness {
 }
 
 impl WidgetTestHarness {
-    /// Creates a new widget test harness with the given dimensions.
+    /// A harness drawing `width × height` frames.
     ///
-    /// Uses the default golden directory (`golden/`).
+    /// Loads the SVG widget icons (with the `svg` feature) and installs an
+    /// ambient [`ThemeContext`], so widget constructors find their theme and
+    /// icon textures, and records the GPU beside the renders the review
+    /// collects.
     pub async fn new(width: u32, height: u32) -> Result<Self, WidgetTestError> {
-        Self::with_golden_dir(width, height, golden_dir()).await
-    }
-
-    /// Creates a new widget test harness with a custom golden directory.
-    ///
-    /// Automatically loads SVG widget icons (when the `svg` feature is enabled)
-    /// and sets up an ambient [`ThemeContext`] so that widget constructors use
-    /// the correct theme and icon textures.
-    pub async fn with_golden_dir(
-        width: u32,
-        height: u32,
-        golden_dir: impl AsRef<Path>,
-    ) -> Result<Self, WidgetTestError> {
         // Rgba8Unorm (not -Srgb) selects gamma-sRGB compositing via
         // BlendSpace::of_format — the lumina-ui app runner's default blend
-        // space, so goldens match what apps render.
+        // space, so a frame here is what an app renders.
         let config = HeadlessConfig::new(width, height)
             .with_text()
             .format(wgpu::TextureFormat::Rgba8Unorm)
-            .adapter(golden_adapter());
+            .adapter(adapter());
 
         // Engine warnings (the debug-build layout lint among them) print with
         // a failing test's output, `RUST_LOG` widening or narrowing them; the
@@ -233,11 +155,10 @@ impl WidgetTestHarness {
             Box::new(ObsidianTheme::new()),
         ));
 
-        let golden = Golden::new(&context, golden_dir)?;
+        lumina::testing::record_renderer(context.adapter_info())?;
 
         Ok(Self {
             context,
-            golden,
             width,
             height,
             scroll: Some(Signal::new(ScrollState::new())),
@@ -334,44 +255,6 @@ impl WidgetTestHarness {
         Ok(())
     }
 
-    /// Renders a widget view and compares against a golden image.
-    ///
-    /// # Arguments
-    /// * `name` - Test name (used to find `{name}.png` in golden dir)
-    /// * `view` - The widget View to render
-    ///
-    /// # Returns
-    /// Comparison result indicating whether the images match.
-    pub fn render_and_compare(
-        &mut self,
-        name: &str,
-        view: View,
-    ) -> Result<ComparisonResult, WidgetTestError> {
-        let tree = self.view_to_tree(view)?;
-        let pixels = self
-            .context
-            .render_clipped_view_tree(&tree, clear_color())
-            .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))?;
-
-        self.golden.compare(name, &pixels, self.width, self.height)
-    }
-
-    /// Renders an already-laid-out tree — e.g. one mid-way through a
-    /// shared-element transition — and compares against a golden image.
-    /// [`render_and_compare`](Self::render_and_compare) covers the common
-    /// single-`View` case.
-    pub fn compare_tree(
-        &mut self,
-        name: &str,
-        tree: &ViewTree,
-    ) -> Result<ComparisonResult, WidgetTestError> {
-        let pixels = self
-            .context
-            .render_clipped_view_tree(tree, clear_color())
-            .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))?;
-        self.golden.compare(name, &pixels, self.width, self.height)
-    }
-
     /// Re-lays-out `tree` at the harness dimensions (after a `set_root`).
     pub fn layout(&mut self, tree: &mut ViewTree) -> Result<(), WidgetTestError> {
         // The runner installs the theme's tokens before every layout.
@@ -407,7 +290,7 @@ impl WidgetTestHarness {
             .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
         settle_overlays(&mut tree);
         // Same post-layout pass the app runner performs: image sources
-        // become textures so goldens match the live app.
+        // become textures, as in the live app.
         self.context.resolve_images(&mut tree, 1.0);
         // The runner's post-build pass: widgets sync selection and value
         // state (toggle knob, check mark, progress fill), and with no frames
@@ -498,11 +381,6 @@ fn settle_overlays(tree: &mut ViewTree) {
     }
 }
 
-/// Returns the default golden images directory.
-pub fn golden_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("golden")
-}
-
 /// The runner's clear for an app that sets no background: the ambient
 /// theme's page, read per frame as the runner reads it.
 fn clear_color() -> wgpu::Color {
@@ -515,25 +393,13 @@ fn clear_color() -> wgpu::Color {
     }
 }
 
-/// Returns true if golden images should be updated instead of compared.
+/// The GPU the harness renders on.
 ///
-/// Set `UPDATE_GOLDEN=1` to update golden images. The predicate lives in lumina
-/// so both repos answer the question identically.
-pub fn should_update_golden() -> bool {
-    lumina::testing::update_golden_requested()
-}
-
-/// The GPU the golden harness renders on.
-///
-/// `LIBGL_ALWAYS_SOFTWARE=1` or `GOLDEN_SOFTWARE=1` (CI runners without a
-/// GPU) pins a software adapter; otherwise lumina's own pin applies, which
-/// honors `LUMINA_ADAPTER`.
-pub fn golden_adapter() -> HeadlessAdapter {
-    let software = env::var("LIBGL_ALWAYS_SOFTWARE").is_ok()
-        || env::var("GOLDEN_SOFTWARE")
-            .map(|v| v == "1")
-            .unwrap_or(false);
-    if software {
+/// `LIBGL_ALWAYS_SOFTWARE` (CI runners without a GPU) pins a software
+/// adapter; otherwise lumina's own pin applies, which honors
+/// `LUMINA_ADAPTER`.
+fn adapter() -> HeadlessAdapter {
+    if env::var("LIBGL_ALWAYS_SOFTWARE").is_ok() {
         HeadlessAdapter::Software
     } else {
         HeadlessAdapter::from_env()
@@ -541,7 +407,7 @@ pub fn golden_adapter() -> HeadlessAdapter {
 }
 
 /// Registers the bundled font's default features on a headless context,
-/// so goldens shape text exactly as the app runner does.
+/// so a scene shapes its text exactly as the app runner does.
 pub fn install_font_defaults(context: &mut HeadlessContext) {
     context
         .compositor_mut()
@@ -551,89 +417,3 @@ pub fn install_font_defaults(context: &mut HeadlessContext) {
         )
         .expect("headless context is built with text");
 }
-
-/// Macro to generate golden image tests for a scene.
-///
-/// Creates a test that renders the scene and compares against a golden image.
-///
-/// # Example
-///
-/// ```ignore
-/// golden_test!(button_primary, 400, 300, {
-///     button("Primary").build()
-/// });
-/// ```
-#[macro_export]
-macro_rules! golden_test {
-    ($name:ident, $width:expr, $height:expr, $scene:expr) => {
-        #[test]
-        fn $name() {
-            let mut harness = pollster::block_on(
-                $crate::golden::WidgetTestHarness::new($width, $height)
-            ).expect("Failed to create test harness");
-
-            let view = $scene;
-            let result = harness.render_and_compare(stringify!($name), view)
-                .expect("Failed to render and compare");
-
-            assert!(
-                result.matches,
-                "Golden image mismatch for '{}': {:.2}% different ({} pixels differ, max error: {})",
-                stringify!($name),
-                result.diff_percentage(),
-                result.differing_pixels,
-                result.max_error
-            );
-        }
-    };
-}
-
-/// Macro to generate golden image tests for multiple themes.
-///
-/// Creates separate tests for each theme variant.
-///
-/// # Example
-///
-/// ```ignore
-/// golden_test_themed!(button_states, 400, 300, |theme| {
-///     vstack([
-///         button("Default").build(),
-///         button("Hovered").hovered(true).build(),
-///         button("Pressed").pressed(true).build(),
-///     ]).gap(8.0).build()
-/// });
-/// ```
-#[macro_export]
-macro_rules! golden_test_themed {
-    ($name:ident, $width:expr, $height:expr, $scene_fn:expr) => {
-        paste::paste! {
-            #[test]
-            fn [<$name _frosted>]() {
-                use lumina_ui::theme::FrostedTheme;
-                let theme = FrostedTheme::new();
-                let view = ($scene_fn)(&theme);
-
-                let mut harness = pollster::block_on(
-                    $crate::golden::WidgetTestHarness::new($width, $height)
-                ).expect("Failed to create test harness");
-
-                let result = harness.render_and_compare(
-                    &format!("{}_frosted", stringify!($name)),
-                    view,
-                ).expect("Failed to render and compare");
-
-                assert!(
-                    result.matches,
-                    "Golden image mismatch: {:.2}% different",
-                    result.diff_percentage()
-                );
-            }
-
-            // TODO: Add obsidian theme test when ObsidianTheme is implemented
-        }
-    };
-}
-
-// Macros are available for future use but not currently used by golden_tests.rs
-// pub use golden_test;
-// pub use golden_test_themed;

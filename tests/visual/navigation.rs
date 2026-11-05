@@ -9,10 +9,10 @@ use lumina::ViewId;
 use lumina::layout::ViewTree;
 use lumina_ui::theme::Theme;
 
-use crate::golden::inspect::{
+use crate::common::inspect::{
     assert_reads, bounds, children, over, parent, srgb, style, text_view, theme,
 };
-use crate::golden::{Rendered, harness, scenes};
+use crate::common::{Rendered, harness, scenes};
 
 const NAV_WIDTH: u32 = 420;
 const NAV_HEIGHT: u32 = 320;

@@ -3,10 +3,9 @@
 //! Verifies that every example's view tree builds and lays out without
 //! panicking, and produces non-empty renderable output.
 //!
-//! These are NOT golden image tests — no pixel comparison happens. The bar is
-//! intentionally low: "it compiles, constructs a view tree, and generates at
-//! least one quad." This catches API breakage, missing theme fields, and
-//! widget constructor panics without requiring golden baselines.
+//! Nothing here reads pixels. The bar is intentionally low: "it compiles,
+//! constructs a view tree, and generates at least one quad." This catches
+//! API breakage, missing theme fields, and widget constructor panics.
 //!
 //! # Running
 //!
@@ -16,9 +15,9 @@
 
 #![cfg(all(feature = "testing", feature = "example-scenes"))]
 
-mod golden;
+mod common;
 
-use golden::WidgetTestHarness;
+use common::WidgetTestHarness;
 use lumina_ui::example_scenes;
 
 /// Generates a smoke test for an example scene function.

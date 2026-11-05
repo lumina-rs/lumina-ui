@@ -21,10 +21,6 @@ Cargo.lock
 .env
 .env.local
 
-# Golden test artifacts
-golden/*_diff.png
-golden/*_actual.png
-
 # Visual preview output
 previews/
 

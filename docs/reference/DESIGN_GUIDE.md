@@ -290,7 +290,7 @@ Examples are the first thing people see. They should demonstrate not just functi
 
 ## The Test That Falsifies All of This
 
-Write the shortest program that puts a screen up, and look at it. Not what a careful author can achieve with the full vocabulary — what the laziest possible call produces. `examples/starter.rs` is that program kept honest: a complete screen with no measured values anywhere in it, covered by a golden test so a change to a default that would leave it looking wrong fails instead of shipping. lumina keeps the same test one layer down, in its `examples/basics/starter.rs`, for the engine's own defaults.
+Write the shortest program that puts a screen up, and look at it. Not what a careful author can achieve with the full vocabulary — what the laziest possible call produces. `examples/starter.rs` is that program kept honest: a complete screen with no measured values anywhere in it, covered by a visual test so a change to a default that would leave it looking wrong fails instead of shipping. lumina keeps the same test one layer down, in its `examples/basics/starter.rs`, for the engine's own defaults.
 
 A guide binds only the people already paying attention. A default is a decision that gets made for everyone. Where the two disagree, the default wins — so when you find a rule here that the API makes inconvenient to follow, the API is the bug.
 

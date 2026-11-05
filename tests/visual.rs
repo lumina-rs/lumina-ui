@@ -11,11 +11,11 @@
 //! scripts/review_renders.sh
 //! ```
 //!
-//! Submodules are by family; the scenes they render are in `golden::scenes`.
+//! Submodules are by family; the scenes they render are in `common::scenes`.
 
 #![cfg(feature = "testing")]
 
-mod golden;
+mod common;
 
 #[path = "visual/collections.rs"]
 mod collections;

@@ -83,11 +83,10 @@ AI-generated contributions are welcome and encouraged. Claude, Copilot, Cursor, 
 
 3. **Documentation is required for public items.** `#![warn(missing_docs)]` is enforced. Every public function, struct, enum, and trait needs a doc comment. AI can help write these — just make sure they're accurate, not boilerplate.
 
-4. **Golden image tests for visual changes.** If your change affects how any widget looks, you must:
-   - Add or update golden image tests
-   - Run `UPDATE_GOLDEN=1 cargo test --features testing` to generate baselines
-   - Visually inspect the generated PNGs — don't just trust that they "pass"
-   - Include the golden images in your PR
+4. **Visual tests for visual changes.** If your change affects how any widget looks, you must:
+   - Add or update a visual test in `tests/visual/` that checks what the change is for: the tokens and rects on the laid-out tree, and pixels only where the frame alone can tell
+   - Make sure the test fails with the change undone — a check that passes either way checks nothing
+   - Run `scripts/review_renders.sh` and look at every scene it shows moved — don't just trust that the tests pass
 
 5. **Accessibility is not optional.** Every widget needs `Role`, `label`, and keyboard support. AI tools often skip accessibility. Check for it explicitly.
 
@@ -95,7 +94,7 @@ AI-generated contributions are welcome and encouraged. Claude, Copilot, Cursor, 
 
 Good AI-assisted contributions tend to be:
 - **Focused.** One widget, one feature, one fix. Not a sprawling refactor.
-- **Well-tested.** Unit tests, golden image tests, and manual verification.
+- **Well-tested.** Unit tests, visual tests, and manual verification.
 - **Honest about provenance.** A `Co-Authored-By` trailer or a note in the PR description is appreciated. No need to hide it.
 
 ## Organizational & Platform Vendor Contributions
@@ -160,7 +159,7 @@ A widget is not complete until:
 - [ ] AccessKit `Role` and `label` are set
 - [ ] Keyboard activation works (Enter/Space as appropriate)
 - [ ] Focus indicator is visible
-- [ ] Golden image test exists
+- [ ] A visual test checks it
 - [ ] Colors flow through `Theme` trait (no hardcoded values)
 - [ ] IME works (for text-editing widgets)
 
@@ -224,11 +223,11 @@ If you find a security issue in Lumina UI, please report it privately via GitHub
 # Run tests
 cargo test
 
-# Run golden image tests
+# Run every test, the visual ones included
 cargo test --features testing
 
-# Update golden baselines after visual changes
-UPDATE_GOLDEN=1 cargo test --features testing
+# Every scene your branch moved, beside its render at the merge-base
+scripts/review_renders.sh
 
 # Check that minimal builds compile
 cargo check --no-default-features --features embedded

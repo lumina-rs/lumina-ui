@@ -12,8 +12,8 @@
 use lumina::{Color, Signal};
 use lumina_ui::TextFieldState;
 
-use crate::golden::harness;
-use crate::golden::inspect::{
+use crate::common::harness;
+use crate::common::inspect::{
     assert_reads, bounds, children, labelled, parent, srgb, style, text_view, texts_under, theme,
 };
 

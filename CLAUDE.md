@@ -133,7 +133,7 @@ pub fn toggle(enabled: &Signal<bool>, label: &str) -> View {
 - **Comments explain _why_, not _what_** - Never add restatements of the next line, echoes of a well-named symbol, per-callsite reasoning that belongs once at the definition, `Step N`/`--- section ---` scaffolding, or bug-history narration ("used to…", "for now", "now handled automatically", `HACK:`). Keep only what the code can't say: invariants, ordering/borrow/platform quirks, magic-number units/formulas, and why an empty block or absent code is intentional.
 - **Document public items** - `#![warn(missing_docs)]`
 - **Keep modules <1000 lines** - Split by responsibility
-- **Test visually** - Golden image tests are mandatory for visual features
+- **Test visually** - A visual feature gets a visual test (`tests/visual/`) that checks its tree and frame
 
 ### Verify Before Claiming
 
@@ -192,7 +192,7 @@ A widget is **not complete** until:
 - AccessKit `Role` and `label` are set
 - Keyboard activation works (Enter/Space)
 - Focus indicator is visible
-- Golden image test exists
+- A visual test checks it (`tests/visual/`)
 - IME works (for text widgets)
 
 ### Avoid Over-Engineering
@@ -206,33 +206,34 @@ A widget is **not complete** until:
 
 ```bash
 cargo test                              # Unit tests
-cargo test --features testing      # Golden image and visual tests
+cargo test --features testing      # Every test, the visual ones included
 cargo test --features testing --test visual  # Visual tests: assertions and reftests, any GPU
-UPDATE_GOLDEN=1 cargo test --features testing  # Update baselines
 cargo test --features testing --test example_smoke_tests  # Example smoke tests
-scripts/review_renders.sh               # Every golden scene the branch moved, side by side
+scripts/review_renders.sh               # Every scene the branch moved, side by side
 cargo ex visual_preview                 # Generate preview images
 ```
 
 `cargo test` on default features runs the library's own tests. `testing` pulls
-in `example-scenes`, because the golden suite builds some baselines out of
-those scenes — so every golden, smoke and hero command is `--features testing`
-and needs nothing further.
+in `example-scenes`, because the visual tests draw some of those scenes — so
+every visual, smoke and hero command is `--features testing` and needs nothing
+further.
 
-`scripts/review_renders.sh` renders every golden scene at the merge-base and
-on the working tree, on this machine, and writes `target/review/index.html`
-with each scene that moved. Both runs render on this machine, so it works on
-any GPU, whatever GPU the stored baselines came from. Run it before calling
-visual work done and look at what moved.
+`scripts/review_renders.sh` renders every scene the tests collect at the
+merge-base and on the working tree, on this machine, and writes
+`target/review/index.html` with each scene that moved. Both runs render on
+this machine, so it works on any GPU. Run it before calling visual work done
+and look at what moved.
 
-Stored images are being retired, a family at a time, for tests in
-`tests/visual/<family>.rs` that store none. `WidgetTestHarness::render` lays a
-scene out as the runner does, draws it, collects it for review and returns
-the tree with its pixels; `tests/golden/inspect.rs` asks the tree where a view
-is, what it paints and what colour its text resolves to. A test asserts the
-theme's tokens on the tree, reads pixels only where the frame alone can tell,
-and compares a static state against the live one (`press_tab`, keyboard focus)
-with `lumina::testing::compare_renders`.
+Visual tests live in `tests/visual/<family>.rs` and store no images.
+`WidgetTestHarness::render` lays a scene out as the runner does, draws it,
+collects it for review and returns the tree with its pixels;
+`tests/common/inspect.rs` asks the tree where a view is, what it paints and
+what colour its text resolves to, and `tests/common/scenes.rs` holds the
+scenes. A test asserts the theme's tokens on the tree, reads pixels only
+where the frame alone can tell, and compares a static state against the live
+one (a pointer over it, `press_tab`) with `lumina::testing::compare_renders`.
+Before a visual test replaces a check, put the bug it guards back and watch
+it fail.
 
 ### Running an example
 
@@ -266,7 +267,8 @@ cargo ex image_viewer --features devtools
 | `src/theme/` | Color palettes |
 | `src/overlay/` | Overlay system |
 | `examples/` | Demo applications |
-| `tests/golden/` | Visual regression tests |
+| `tests/visual/` | Visual tests, by family |
+| `tests/common/` | The harness, scenes and tree queries the tests share |
 
 ## Documentation
 

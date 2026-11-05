@@ -182,8 +182,8 @@ pub fn component_os_shell() -> View {
     component_os_shell::scene(&state, false)
 }
 
-/// Glass Workshop at its default scene — a replica of the
-/// `clipped_backdrop_nested_two_panels` golden.
+/// Glass Workshop at its default scene — a replica of lumina's nested
+/// two-panel backdrop scene.
 pub fn glass_workshop() -> View {
     let state = glass_workshop::WorkshopState::default_scene();
     glass_workshop::scene(&state)

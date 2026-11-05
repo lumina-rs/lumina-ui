@@ -20,8 +20,8 @@ use lumina::{ColorScheme, GlassVariant};
 
 use crate::widgets::{ColorSwatchState, IMAGE_EXTENSIONS, NumberInputState, ScrollController};
 
-/// Scene frame width. Matches the `clipped_backdrop_nested_two_panels`
-/// golden so the workshop opens to the regression canary exactly.
+/// Scene frame width. Matches lumina's nested two-panel backdrop scene, so
+/// the workshop opens to that scene exactly.
 pub const SCENE_W: f32 = 400.0;
 /// Scene frame height. Pairs with [`SCENE_W`].
 pub const SCENE_H: f32 = 300.0;
@@ -102,8 +102,8 @@ impl fmt::Debug for BackdropImage {
 /// Backdrop pattern rendered behind all canvas elements.
 #[derive(Clone, Debug, PartialEq)]
 pub enum BackdropPattern {
-    /// White base with black cells on `(row + col) % 2 == 0`, matching the
-    /// golden's fixture backdrop. `cell` is the cell side length in px.
+    /// White base with black cells on `(row + col) % 2 == 0`, matching
+    /// lumina's two-panel scene's backdrop. `cell` is the cell side length in px.
     Checkerboard {
         /// Cell side length in pixels.
         cell: f32,
@@ -145,7 +145,7 @@ pub enum BackdropPattern {
 /// Canvas zoom level. `Fit` (the default) scales the scene frame to fill
 /// most of the measured canvas pane; `Percent` pins an exact factor.
 /// Painted via `subtree_scale` — layout stays in scene coordinates, so
-/// inspector values and golden tests are zoom-independent.
+/// inspector values and visual tests are zoom-independent.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Zoom {
     /// Scale the scene frame to the canvas pane, leaving breathing room.
@@ -444,14 +444,14 @@ pub struct WorkshopState {
 
 impl WorkshopState {
     /// Builds the default scene — a parameter-for-parameter replica of the
-    /// `clipped_backdrop_nested_two_panels` golden in `lumina/tests/visual/
+    /// nested two-panel backdrop scene in `lumina/tests/visual/
     /// clipped_backdrop_nested.rs`. A regression against this scene means
     /// either a preset drifted, the material composite pipeline changed, or
     /// rotation stopped threading through.
     pub fn default_scene() -> Self {
         let elements = vec![
             // z=0.5: blue→red linear gradient clipped to a 100×100 circle
-            // (rect with corner_radius = 50 = half side, matching the golden's
+            // (rect with corner_radius = 50 = half side, matching that scene's
             // `.corner_radius(50.0)` trick rather than `.ellipse()`).
             Element::Decoration(DecoSpec {
                 id: ElementId(0),

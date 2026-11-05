@@ -177,8 +177,8 @@ profiler = ["lumina/profiler"]
 # Testing Features
 # =============================================================================
 
-# Golden image visual regression tests
-# Enables lumina's testing module for headless rendering and golden comparison
+# The visual tests: lumina's testing module for headless rendering,
+# reftests and review captures, and the tools and scenes they draw
 testing = ["lumina/testing", "inspector", "profiler", "example-scenes"]
 
 # Extractable example scenes for headless smoke tests
@@ -187,9 +187,9 @@ testing = ["lumina/testing", "inspector", "profiler", "example-scenes"]
 # Deliberately NOT in `default`. The module is twelve thousand lines that no
 # application built on this crate will ever call, and a default feature is
 # compiled by every consumer whether they reach it or not — the linker strips
-# the code, not the compile. `testing` pulls it in because the golden suite
-# builds some of its baselines out of these scenes, and the examples that use
-# one ask for it through `required-features` below.
+# the code, not the compile. `testing` pulls it in because the visual tests
+# draw some of these scenes, and the examples that use one ask for it
+# through `required-features` below.
 example-scenes = ["overlays", "toast"]
 
 # The examples that build on `example_scenes`. The rest are discovered and

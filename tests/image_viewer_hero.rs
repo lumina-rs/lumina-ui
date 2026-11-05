@@ -1,8 +1,8 @@
 //! The photograph's flight between its tile in the library and the detail
 //! pane, which is the image viewer's one piece of motion.
 //!
-//! Not a golden: what matters is where the morph starts and ends, and the
-//! endpoints are numbers. A scrolled grid is the interesting case — the tile
+//! What matters is where the morph starts and ends, and the endpoints are
+//! numbers, so nothing here reads pixels. A scrolled grid is the interesting case — the tile
 //! is hundreds of pixels from where the unscrolled layout would put it, so a
 //! morph that read layout positions instead of on-screen ones passes at
 //! offset zero and fails here. Both directions are covered: the scroll
@@ -12,11 +12,11 @@
 
 #![cfg(all(feature = "testing", feature = "example-scenes"))]
 
-mod golden;
+mod common;
 
 use std::collections::HashSet;
 
-use golden::WidgetTestHarness;
+use common::WidgetTestHarness;
 use lumina::layout::ViewTree;
 use lumina::testing::capture;
 use lumina_ui::example_scenes::image_viewer::{ViewerState, scene, transform_driver};

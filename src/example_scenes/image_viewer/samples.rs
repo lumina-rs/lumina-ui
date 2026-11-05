@@ -2,7 +2,7 @@
 //!
 //! A photo viewer with no photos in it is a poor demonstration, and a photo
 //! viewer that ships photographs is a licensing question, a megabyte of
-//! repository, and a golden test that depends on someone's holiday. So the
+//! repository, and a test that depends on someone's holiday. So the
 //! plates are generated: each is a small composition — a sky over a horizon,
 //! ridgelines receding into haze, a bloom of light off centre — drawn per
 //! pixel into an uncompressed BMP, at photo-like aspect ratios.

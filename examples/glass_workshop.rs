@@ -1,13 +1,10 @@
 //! Glass Workshop — interactive material inspector.
 //!
 //! Layered glass panels over a patterned backdrop, with live property controls
-//! on the side. Opens to the `clipped_backdrop_nested_two_panels` golden's
-//! layout: two clear glass panels (upper rotated 25°) with a red rectangle
-//! and blue→red gradient circle between them.
-//!
-//! This commit ships the canvas + selection + Transform tab; full inspector
-//! tabs, presets, and goldens arrive in later commits. See
-//! `docs/completed/GLASS_WORKSHOP_PLAN.md` for the sequence.
+//! on the side. Opens to lumina's nested two-panel backdrop scene
+//! (`tests/visual/clipped_backdrop_nested.rs`): two clear glass panels
+//! (upper rotated 25°) with a red rectangle and blue→red gradient circle
+//! between them. `docs/completed/GLASS_WORKSHOP_PLAN.md` is the design.
 //!
 //! # Running
 //!

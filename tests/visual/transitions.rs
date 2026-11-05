@@ -30,9 +30,9 @@ use lumina_ui::widgets::{IconSource, icon};
 use lumina_ui::{Radius, Space, label, shared_transition};
 
 #[cfg(feature = "svg")]
-use crate::golden::inspect::onto;
-use crate::golden::inspect::{children, srgb};
-use crate::golden::{Rendered, WidgetTestHarness, harness, pixel};
+use crate::common::inspect::onto;
+use crate::common::inspect::{children, srgb};
+use crate::common::{Rendered, WidgetTestHarness, harness, pixel};
 
 const W: u32 = 420;
 const H: u32 = 320;

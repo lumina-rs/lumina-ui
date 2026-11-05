@@ -1031,17 +1031,17 @@ impl InspectorPanel {
 }
 
 // =============================================================================
-// Golden test helpers
+// Visual test helpers
 // =============================================================================
 
 #[cfg(feature = "testing")]
 impl InspectorPanel {
-    /// Sets a mock snapshot for golden image testing.
+    /// Sets a mock snapshot for visual tests.
     pub fn set_mock_snapshot(&mut self, snapshot: WidgetSnapshot) {
         self.snapshot = Some(snapshot);
     }
 
-    /// Sets mock selected data for golden image testing.
+    /// Sets mock selected data for visual tests.
     pub fn set_mock_selected_data(&mut self, data: InspectorData) {
         self.selected_data = Some(data);
     }
@@ -1056,7 +1056,7 @@ impl InspectorPanel {
         self.search_query.set(query);
     }
 
-    /// Builds the panel view for golden image testing.
+    /// Builds the panel view for visual tests.
     pub fn build_test_view(&self) -> Option<View> {
         self.build_overlay_view()
     }

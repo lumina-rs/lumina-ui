@@ -2,7 +2,7 @@
 
 This is the contract for widgets that respond to pointer or keyboard input. It
 exists to close one specific trap: a widget that compiles, renders, passes
-golden tests, and silently does nothing when clicked because its interactivity
+its visual tests, and silently does nothing when clicked because its interactivity
 was never activated.
 
 The trap looks like this:
@@ -41,7 +41,7 @@ warn about. This is the default shape for new interactive widgets.
 
 ## 2. Static mode is a separate constructor
 
-Static rendering — for goldens, previews, offline screenshots — is a real need,
+Static rendering — for visual tests, previews, offline screenshots — is a real need,
 but it is the *advanced* case, not the default. Provide it as its own
 constructor with no handler methods and no activation gate:
 

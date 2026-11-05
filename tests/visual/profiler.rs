@@ -15,11 +15,11 @@ use lumina::{Color, ViewId};
 use lumina_ui::Hsv;
 use lumina_ui::theme::{Theme, ThemeContext};
 
-use crate::golden::inspect::{
+use crate::common::inspect::{
     assert_reads, bounds, children, keyed, labelled, onto, parent, srgb, style, text_color,
     text_run, text_view, texts_under,
 };
-use crate::golden::{Rendered, harness, scenes};
+use crate::common::{Rendered, harness, scenes};
 
 const WIDTH: u32 = 320;
 const HEIGHT: u32 = 600;

@@ -11,8 +11,8 @@ use lumina::testing::{Fuzz, compare_renders};
 use lumina::{Color, PointerEvent, PointerEventKind};
 use lumina_ui::theme::{Theme, ThemeContext};
 
-use crate::golden::inspect::{assert_reads, bounds, keyed, over, page, srgb, theme};
-use crate::golden::{Rendered, WidgetTestHarness, harness, pixel, scenes};
+use crate::common::inspect::{assert_reads, bounds, keyed, over, page, srgb, theme};
+use crate::common::{Rendered, WidgetTestHarness, harness, pixel, scenes};
 
 const DRAG_WIDTH: u32 = 500;
 const DRAG_HEIGHT: u32 = 200;

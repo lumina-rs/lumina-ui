@@ -132,7 +132,7 @@ impl ProfilerColors {
 /// Lightweight per-frame data captured from the Profiler.
 ///
 /// This avoids holding references to the Profiler across the view build phase.
-/// Public for golden test construction; not part of the stable API.
+/// Public for building visual test scenes; not part of the stable API.
 pub struct ProfileSnapshot {
     pub(super) summary: ProfileSummary,
     pub(super) timeline: Vec<TimelineBar>,
@@ -141,7 +141,7 @@ pub struct ProfileSnapshot {
 
 /// One bar in the frame timeline.
 ///
-/// Public for golden test construction; not part of the stable API.
+/// Public for building visual test scenes; not part of the stable API.
 #[derive(Debug, Clone, Copy)]
 pub struct TimelineBar {
     pub(super) wall_time_us: f64,
@@ -149,7 +149,7 @@ pub struct TimelineBar {
 
 /// Detailed data for a single selected frame.
 ///
-/// Public for golden test construction; not part of the stable API.
+/// Public for building visual test scenes; not part of the stable API.
 pub struct FrameDetail {
     pub(super) frame_number: u64,
     pub(super) wall_time_us: f64,
@@ -699,12 +699,12 @@ pub(super) fn format_time(us: f64) -> String {
 }
 
 // =============================================================================
-// Golden test helpers
+// Visual test helpers
 // =============================================================================
 
 #[cfg(feature = "testing")]
 impl ProfilerPanel {
-    /// Sets a mock snapshot for golden image testing.
+    /// Sets a mock snapshot for visual tests.
     pub fn set_mock_snapshot(&mut self, snapshot: ProfileSnapshot) {
         self.snapshot = Some(snapshot);
     }
@@ -714,7 +714,7 @@ impl ProfilerPanel {
         self.selected_frame.set(index);
     }
 
-    /// Builds the panel view for golden image testing.
+    /// Builds the panel view for visual tests.
     pub fn build_test_view(&self) -> Option<View> {
         self.build_overlay_view()
     }
@@ -722,7 +722,7 @@ impl ProfilerPanel {
 
 #[cfg(feature = "testing")]
 impl ProfileSnapshot {
-    /// Creates a mock snapshot for golden image testing.
+    /// Creates a mock snapshot for visual tests.
     pub fn new(
         summary: ProfileSummary,
         timeline: Vec<TimelineBar>,
@@ -738,7 +738,7 @@ impl ProfileSnapshot {
 
 #[cfg(feature = "testing")]
 impl TimelineBar {
-    /// Creates a mock timeline bar for golden image testing.
+    /// Creates a mock timeline bar for visual tests.
     pub fn new(wall_time_us: f64) -> Self {
         Self { wall_time_us }
     }
@@ -746,7 +746,7 @@ impl TimelineBar {
 
 #[cfg(feature = "testing")]
 impl FrameDetail {
-    /// Creates a mock frame detail for golden image testing.
+    /// Creates a mock frame detail for visual tests.
     pub fn mock(frame_number: u64, wall_time_us: f64, cpu_phases: Vec<CpuSpan>) -> Self {
         Self {
             frame_number,

@@ -1,11 +1,11 @@
 #!/bin/sh
-# review_renders.sh - Show every golden scene a branch changed.
+# review_renders.sh - Show every rendered scene a branch changed.
 #
 # Usage: scripts/review_renders.sh [base-ref]     (default: origin/main)
 #
 # Runs the tests on this machine with LUMINA_RENDER_DIR set, so every render
-# compared with a golden is also written under the golden's name: once on the
-# working tree, and once at the merge-base of HEAD and base-ref. Then the
+# a test collects (lumina::testing::capture) is written under its name: once
+# on the working tree, and once at the merge-base of HEAD and base-ref. Then the
 # review_page example (lumina::testing::write_review_page) compares the two
 # sets image by image and writes target/review/index.html: every scene that
 # moved, with the base, the branch and a diff side by side. One GPU renders

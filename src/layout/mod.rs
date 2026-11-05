@@ -942,7 +942,7 @@ pub struct Viewport {
 
 impl Viewport {
     /// The value [`viewport()`](crate::viewport) holds before the app runner
-    /// publishes the real window size — and permanently, in golden tests and
+    /// publishes the real window size — and permanently, in visual tests and
     /// headless rendering. 800×600 matches the `AppBuilder` default size.
     pub const FALLBACK: Viewport = Viewport {
         width: 800.0,

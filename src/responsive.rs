@@ -85,7 +85,7 @@ thread_local! {
 /// so a resize runs the build exactly once, with the width and the class
 /// consistent.
 ///
-/// Outside an app runner (golden tests, headless rendering) it classifies
+/// Outside an app runner (visual tests, headless rendering) it classifies
 /// [`Viewport::FALLBACK`](crate::Viewport::FALLBACK), 800 px → `Regular`
 /// under the default breakpoints; tests drive it by writing
 /// `viewport().set(...)`.

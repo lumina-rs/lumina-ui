@@ -10,11 +10,11 @@ use lumina::{Color, ViewId};
 use lumina_ui::theme::{Theme, ThemeContext};
 use lumina_ui::widgets::IconSource;
 
-use crate::golden::inspect::{
+use crate::common::inspect::{
     assert_reads, assert_rect, bounds, children, icon_svg, keyed, over, page, parent, srgb, style,
     svg_of, text_color, text_view, theme,
 };
-use crate::golden::{Rendered, harness, scenes};
+use crate::common::{Rendered, harness, scenes};
 
 const LIST_WIDTH: u32 = 400;
 const LIST_HEIGHT: u32 = 260;

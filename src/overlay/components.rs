@@ -762,7 +762,7 @@ impl From<Popover> for View {
 /// for [`PopoverSurface::Themed`](super::PopoverSurface) — background, border,
 /// corner radius, shadow, and padding all from
 /// [`PopoverTheme`](crate::theme::PopoverTheme) — so every popover in the app
-/// reads as one designed surface. Public so static previews and golden tests
+/// reads as one designed surface. Public so static previews and visual tests
 /// can render the exact chrome a live popover gets.
 pub fn popover_panel(content: View) -> View {
     let theme = crate::theme::ThemeContext::current_theme();

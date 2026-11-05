@@ -18,15 +18,15 @@ use lumina_ui::theme::{
 };
 use lumina_ui::widgets::ButtonVariant;
 
-use crate::controls::{
-    ancestor_with_role, assert_focus_ring, assert_ring_band, assert_tabs, control_of,
-};
-use crate::golden::inspect::{
+use crate::common::inspect::{
     assert_border, assert_no_border, assert_reads, bounds, children, keyed, labelled, over, page,
     parent, srgb, style, text_color, text_view, theme,
 };
-use crate::golden::scenes::Face;
-use crate::golden::{Rendered, WidgetTestHarness, harness, scenes};
+use crate::common::scenes::Face;
+use crate::common::{Rendered, WidgetTestHarness, harness, scenes};
+use crate::controls::{
+    ancestor_with_role, assert_focus_ring, assert_ring_band, assert_tabs, control_of,
+};
 
 /// The one view `tree` gives `role`.
 #[track_caller]
@@ -624,7 +624,7 @@ fn assert_faces_are_live<T: Theme + Clone + 'static>(
             .view_to_tree(scenes::lone_button(theme, variant, face))
             .expect("layout");
         let shown = harness.draw(&shown).expect("render");
-        let mut harness = crate::golden::harness(width, height);
+        let mut harness = crate::common::harness(width, height);
         let mut live = harness
             .view_to_tree(scenes::lone_button(theme, variant, Face::Rest))
             .expect("layout");
@@ -1163,7 +1163,7 @@ fn vista_glass() {
             if !near(x, y) {
                 assert_eq!(
                     scene.pixel(x, y),
-                    crate::golden::pixel(&desktop, width, x, y),
+                    crate::common::pixel(&desktop, width, x, y),
                     "({x}, {y}), far from the pane, is the desktop's"
                 );
             }
@@ -1175,7 +1175,7 @@ fn vista_glass() {
     // the step spreads.
     let (edge, row) = (70u32, (p.y + 12.0) as u32);
     let spread = |pixels: &[u8]| {
-        let level = |x: u32| f32::from(crate::golden::pixel(pixels, width, x, row)[1]);
+        let level = |x: u32| f32::from(crate::common::pixel(pixels, width, x, row)[1]);
         let (low, high) = (level(edge - 12), level(edge + 12));
         (edge - 12..edge + 12)
             .filter(|&x| {

@@ -15,11 +15,11 @@ use lumina::layout::Rect;
 use lumina_ui::theme::ThemeContext;
 use lumina_ui::widgets::IconSource;
 
-use crate::golden::inspect::{
+use crate::common::inspect::{
     assert_reads, bounds, children, icon_svg, keyed, page, parent, srgb, style, svg_of, text_color,
     text_view, theme,
 };
-use crate::golden::{Rendered, harness, scenes};
+use crate::common::{Rendered, harness, scenes};
 
 const ICONS_WIDTH: u32 = 700;
 const ICONS_HEIGHT: u32 = 420;

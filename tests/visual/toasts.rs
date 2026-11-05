@@ -20,11 +20,11 @@ use lumina_ui::overlay::ToastLayerExt;
 use lumina_ui::theme::{Theme, ThemeContext};
 use lumina_ui::{ToastHost, ToastId, ToastVariant, toast};
 
-use crate::golden::inspect::{
+use crate::common::inspect::{
     assert_reads, bounds, children, keyed, labelled, page, srgb, style, text_color, text_run,
     text_view, theme,
 };
-use crate::golden::{WidgetTestHarness, harness, pixel, scenes};
+use crate::common::{WidgetTestHarness, harness, pixel, scenes};
 
 const TOAST_WIDTH: u32 = 500;
 const TOAST_HEIGHT: u32 = 300;

@@ -7,9 +7,9 @@
 
 #![cfg(all(feature = "testing", feature = "example-scenes"))]
 
-mod golden;
+mod common;
 
-use golden::{WidgetTestHarness, inspect};
+use common::{WidgetTestHarness, inspect};
 use lumina::layout::ViewTree;
 use lumina::{TextureId, View, a11y::Role};
 use lumina_ui::example_scenes::image_viewer::{ViewerState, scene};

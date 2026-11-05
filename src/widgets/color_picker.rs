@@ -8,7 +8,7 @@
 //! `&Signal<Hsv>` and is the only way to build an interactive picker, so
 //! forgetting to activate it is a compile error rather than a silently inert
 //! widget. [`color_picker_static`] renders a display-only picker from a plain
-//! `Color` for goldens and previews.
+//! `Color` for visual tests and previews.
 //!
 //! # Example
 //!
@@ -959,7 +959,7 @@ pub fn color_picker(hsv: &Signal<Hsv>) -> ColorPicker {
 /// Creates a display-only color picker seeded from a fixed color.
 ///
 /// The picker renders identically to [`color_picker`] but has no signal, so it
-/// never fires [`on_change`](ColorPicker::on_change) — use it for goldens,
+/// never fires [`on_change`](ColorPicker::on_change) — use it for visual tests,
 /// previews, and other non-interactive contexts.
 ///
 /// # Example

@@ -16,11 +16,11 @@
 
 #![cfg(all(feature = "testing", feature = "example-scenes"))]
 
-mod golden;
+mod common;
 
 use std::time::Instant;
 
-use golden::WidgetTestHarness;
+use common::WidgetTestHarness;
 use lumina::layout::{InteractionContext, ViewTree};
 use lumina_ui::example_scenes::themes;
 use lumina_ui::example_scenes::widgets_demo::{self, Route, WidgetsDemoState};

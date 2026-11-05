@@ -17,11 +17,11 @@ use lumina_ui::widgets::{
     text_area, text_input,
 };
 
-use crate::golden::inspect::{
+use crate::common::inspect::{
     assert_border, assert_no_border, assert_reads, assert_same_color, bounds, children, contrast,
     icon_svg, keyed, over, page, parent, srgb, style, svg_of, text_color, text_view, theme,
 };
-use crate::golden::{Rendered, WidgetTestHarness, harness, scenes};
+use crate::common::{Rendered, WidgetTestHarness, harness, scenes};
 
 const WIDGET_WIDTH: u32 = 400;
 const WIDGET_HEIGHT: u32 = 200;

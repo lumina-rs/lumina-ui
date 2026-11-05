@@ -2,7 +2,7 @@
 //!
 //! The open/closed state is a constructor argument. [`disclosure_group`]
 //! takes a `Signal<bool>` and toggles it on click, Enter, or Space;
-//! [`disclosure_group_static`] renders a fixed state for goldens and
+//! [`disclosure_group_static`] renders a fixed state for visual tests and
 //! previews and has nothing to activate.
 //!
 //! The body is a closure, not a view, so a collapsed group never builds
@@ -144,7 +144,7 @@ impl DisclosureGroup {
         self
     }
 
-    /// Draws the focus indicator regardless of real focus, for golden tests
+    /// Draws the focus indicator regardless of real focus, for visual tests
     /// and previews.
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = focused;
@@ -313,7 +313,7 @@ pub fn disclosure_group(
 
 /// Creates a disclosure group with a fixed state and no interaction.
 ///
-/// Use for golden tests and previews.
+/// Use for visual tests and previews.
 pub fn disclosure_group_static(
     title: &str,
     expanded: bool,

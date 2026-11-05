@@ -10,7 +10,7 @@ This document outlines the development roadmap for **lumina-ui**, consolidating 
 - [x] **Basic Button**: Primary, Secondary, Ghost, Danger variants
 - [x] **Focus System**: Basic focus ring support
 - [x] **Frosted Theme**: Apple HIG colors
-- [x] **Testing**: Golden image visual regression testing
+- [x] **Testing**: Visual regression testing — assertions and same-run reftests, no stored images
 - [x] **CI**: Workflow with artifact upload
 
 ## Phase 2: Dark Theme & Core Enhancements ✅
@@ -558,7 +558,7 @@ lumina-ui integration: **✅ Complete**
 - [x] `ThemeContext::high_contrast()` convenience constructor
 - [ ] Forced-color-mode detection: `ColorScheme::HighContrast` variant, `ThemeContext::from_color_scheme()` support
 - [x] Golden image tests for all widget categories in high contrast (7 scenes: buttons, form controls, inputs, tabs/progress, panel, menu, dialog)
-- [ ] Demo: `examples/high_contrast_demo.rs` (deferred — golden images sufficient for now)
+- [ ] Demo: `examples/high_contrast_demo.rs` (deferred — the visual tests cover the theme)
 
 **Lumina prerequisite (deferred):** `ColorScheme` in Lumina currently only has `Light` and `Dark` variants. A full high-contrast story requires:
 - `ColorScheme::HighContrastLight` and `ColorScheme::HighContrastDark` variants added to Lumina's `ColorScheme` enum (in `src/platform/mod.rs`, `src/platform/desktop/preferences.rs`, `src/web/preferences.rs`)

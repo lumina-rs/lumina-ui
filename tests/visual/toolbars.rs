@@ -9,11 +9,11 @@ use lumina::{Color, TextureId, ViewId};
 use lumina_ui::theme::Space;
 use lumina_ui::widgets::IconSource;
 
-use crate::golden::inspect::{
+use crate::common::inspect::{
     assert_reads, bounds, children, icon_svg, labelled, over, parent, srgb, style, svg_of,
     text_view, theme,
 };
-use crate::golden::{Rendered, harness, scenes};
+use crate::common::{Rendered, harness, scenes};
 
 const TOOLBAR_WIDTH: u32 = 500;
 const TOOLBAR_HEIGHT: u32 = 60;

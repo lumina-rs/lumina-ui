@@ -1,7 +1,5 @@
-//! Test scene definitions for golden image testing.
-//!
-//! Each scene creates a View that can be rendered and compared against
-//! a golden reference image.
+//! The scenes the visual tests render: each builds a View as an app would,
+//! and the test that renders it checks its tree and frame.
 
 use super::ViewportGuard;
 use lumina::{Color, DragData, Key, Modifier, Shortcut, Signal, Style, View};
@@ -3009,7 +3007,7 @@ pub fn navigation_screen_dark() -> View {
 }
 
 /// Builds a two-deep navigation stack and renders its top (detail) screen.
-/// Self-contained so the golden does not depend on the example crate.
+/// Self-contained so the test does not depend on the example crate.
 fn navigation_scene() -> View {
     use lumina_ui::{NavPath, NavigationStack};
 
@@ -3808,9 +3806,9 @@ pub fn breeze_widgets() -> View {
 }
 
 /// The same widget sweep in Breeze Dark. Dark is a first-class mode of this
-/// theme, not an accent re-tint, so it gets its own golden: the dark scheme's
-/// palette rows — window #202326, view #141618, hover #1E5774 — pinned
-/// against the light sweep above.
+/// theme, not an accent re-tint, so it gets its own scene: the dark
+/// scheme's palette rows — window #202326, view #141618, hover #1E5774 —
+/// beside the light sweep above.
 pub fn breeze_dark_widgets() -> View {
     use lumina_ui::theme::{BreezeTheme, breeze_palette};
     use lumina_ui::widgets::{progress_bar, radio_group, slider, toggle};
@@ -3880,11 +3878,10 @@ pub fn breeze_list_selection() -> View {
 // =============================================================================
 
 /// The workshop's default scene frame — a parameter-for-parameter replica
-/// of lumina's `clipped_backdrop_nested_two_panels` golden, rendered
-/// through the workshop's own state + view pipeline. This is the canary
-/// the workshop was built around: a diff here means a preset drifted, the
-/// material composite pipeline changed, or per-quad rotation stopped
-/// threading through the ViewTree path.
+/// of lumina's nested two-panel backdrop scene, rendered through the
+/// workshop's own state + view pipeline: the canary the workshop was built
+/// around for a preset drifting, the material composite changing, or
+/// per-quad rotation no longer threading through the ViewTree path.
 pub fn glass_workshop_default() -> View {
     use lumina_ui::example_scenes::glass_workshop;
     glass_workshop::scene_frame(&glass_workshop::WorkshopState::default_scene())
@@ -3925,9 +3922,9 @@ pub fn glass_workshop_rotated() -> View {
 }
 
 /// Default scene with `material` applied to the top (rotated) lens —
-/// exactly what the inspector's preset buttons do. One golden per shipped
-/// preset doubles as a contract test: if lumina changes a preset, the
-/// workshop golden shifts and the change is reviewed deliberately.
+/// exactly what the inspector's preset buttons do. Each shipped preset's
+/// scene goes to review, so a change lumina makes to a preset is seen
+/// where the workshop shows it.
 pub fn glass_workshop_preset(material: lumina::backend::materials::Material) -> View {
     use lumina_ui::example_scenes::glass_workshop;
     let state = glass_workshop::WorkshopState::default_scene();
@@ -3941,8 +3938,8 @@ pub fn glass_workshop_preset(material: lumina::backend::materials::Material) -> 
 /// gradient with a white disc, a red block, and a dark band) cover-fit to
 /// the 4:3 frame, so `Cover` visibly crops and the glass panels sample
 /// natural-looking edges. Set through the same `BackdropImage` constructor
-/// the file loader uses, so the golden proves the render path the app
-/// takes, on lumina's explicit decoder list alone.
+/// the file loader uses, so the scene takes the render path the app takes,
+/// on lumina's explicit decoder list alone.
 pub fn glass_workshop_backdrop_image() -> View {
     use lumina_ui::example_scenes::glass_workshop::{self, BackdropImage, BackdropPattern};
     let state = glass_workshop::WorkshopState::default_scene();

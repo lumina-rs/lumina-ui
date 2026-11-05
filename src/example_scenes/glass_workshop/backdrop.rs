@@ -67,7 +67,7 @@ fn radial_gradient_view(center: Color, edge: Color, w: f32, h: f32) -> View {
 /// content glass floats over, and fine glyph strokes make blur radius and
 /// displacement artifacts visible where flat fields hide them. Colors are
 /// fixed (not themed) like the checkerboard's black/white — the backdrop is
-/// scene content, and goldens need it identical under every theme.
+/// scene content, and tests need it identical under every theme.
 fn text_block_view(font_size: f32, w: f32, h: f32) -> View {
     const LOREM: &str = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do \
         eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim \
@@ -96,8 +96,8 @@ fn text_block_view(font_size: f32, w: f32, h: f32) -> View {
         .child(text)
 }
 
-/// White base with black cells on `(row + col) % 2 == 0`, matching the
-/// golden's `checkerboard_quads` fixture exactly. Rendered as a stack of
+/// White base with black cells on `(row + col) % 2 == 0`, matching
+/// lumina's two-panel scene's checkerboard exactly. Rendered as a stack of
 /// absolute-positioned Views — one per black cell — plus a white rect at z=0.
 /// For the default cell size (20px) on a 400×300 scene that's ≈150 cells; well
 /// within the View count other examples run at (`list_demo` keeps 10k items

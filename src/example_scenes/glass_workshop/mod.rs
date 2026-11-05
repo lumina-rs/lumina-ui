@@ -8,10 +8,9 @@
 //! standard ViewTree → ClippedQuadGroup pipeline (same path every widget
 //! uses).
 //!
-//! This commit ships the scaffolding and default scene (a parameter replica
-//! of `clipped_backdrop_nested_two_panels`). Selection, Inspector tabs,
-//! presets, extra backdrops, keyboard shortcuts, and goldens ship in
-//! subsequent commits — see `docs/completed/GLASS_WORKSHOP_PLAN.md` for the sequence.
+//! The default scene is a parameter-for-parameter replica of lumina's
+//! nested two-panel backdrop scene (`tests/visual/clipped_backdrop_nested.rs`).
+//! `docs/completed/GLASS_WORKSHOP_PLAN.md` is the design.
 
 mod backdrop;
 mod canvas;

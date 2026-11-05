@@ -574,7 +574,7 @@ impl Button {
 
         if let (Some(surf), Some(stacks)) = (&surface, &surface_stacks) {
             // Programmatic .hovered(true)/.pressed(true) render statically
-            // (goldens); live interaction animates the same deltas through
+            // (visual tests); live interaction animates the same deltas through
             // the overrides below.
             let static_brightness = if self.pressed {
                 surf.pressed_brightness
@@ -961,7 +961,7 @@ impl SurfaceStacks {
     }
 
     /// The stack for a statically-rendered state (programmatic
-    /// `.pressed(true)` / `.focused(true)`, as golden tests use).
+    /// `.pressed(true)` / `.focused(true)`, as visual tests use).
     fn static_stack(&self, hovered: bool, pressed: bool, focused: bool) -> &[Shadow] {
         if pressed {
             self.pressed.as_deref().unwrap_or(&self.resting)

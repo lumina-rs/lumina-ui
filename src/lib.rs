@@ -431,7 +431,7 @@ thread_local! {
 /// Returns the ambient viewport signal.
 ///
 /// Reading it inside a build closure creates a reactive dependency: the
-/// build re-runs when the window resizes. Outside an app runner (golden
+/// build re-runs when the window resizes. Outside an app runner (visual
 /// tests, headless rendering) the signal holds [`Viewport::FALLBACK`]
 /// until someone writes to it — tests set real values with
 /// `viewport().set(...)`.

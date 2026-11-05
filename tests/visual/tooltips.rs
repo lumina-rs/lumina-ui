@@ -12,12 +12,12 @@ use lumina::{
 };
 use lumina_ui::theme::{Theme, ThemeContext};
 
-use crate::golden::inspect::{
+use crate::common::inspect::{
     assert_border, assert_no_border, assert_reads, bounds, keyed, over, page, srgb, style,
     text_color, theme,
 };
-use crate::golden::scenes::{GRAY_PAGE, TOOLTIP_GLASS_PAGE, TOOLTIP_GLASS_STRIP, TOOLTIP_TRIGGER};
-use crate::golden::{Rendered, harness, scenes};
+use crate::common::scenes::{GRAY_PAGE, TOOLTIP_GLASS_PAGE, TOOLTIP_GLASS_STRIP, TOOLTIP_TRIGGER};
+use crate::common::{Rendered, harness, scenes};
 
 const TOOLTIP_WIDTH: u32 = 300;
 const TOOLTIP_HEIGHT: u32 = 120;
@@ -381,9 +381,9 @@ fn popover_panel_themed() {
     let tree = &scene.tree;
     let theme = theme();
     let (pt, colors) = (theme.popover_theme(), theme.colors());
-    let panel = crate::golden::inspect::parent(
+    let panel = crate::common::inspect::parent(
         tree,
-        crate::golden::inspect::parent(tree, crate::golden::inspect::text_view(tree, "Popover")),
+        crate::common::inspect::parent(tree, crate::common::inspect::text_view(tree, "Popover")),
     );
     let s = style(tree, panel);
     let fill = pt.background.unwrap_or(colors.surface_elevated);

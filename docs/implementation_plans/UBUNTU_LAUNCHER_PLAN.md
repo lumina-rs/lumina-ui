@@ -15,7 +15,7 @@ lumina primitive.
 > Sequencing is still concrete-first, for sound reasons rather than timidity: we build
 > the Unity launcher as an **example scene** (`src/example_scenes/ubuntu_launcher.rs`,
 > `pub fn scene(state, dark) -> View`; an interactive `examples/ubuntu_launcher.rs`
-> drives it; the headless smoke/golden harness consumes the same `scene()`). Working
+> drives it; the headless smoke and visual test harness consumes the same `scene()`). Working
 > code teaches the right widget boundary — what's `Dock` vs. what's launcher-specific
 > (BFB, pips, fold). Phase 6 then extracts `dock(items)` + `DockTheme`, with the
 > launcher as its proving consumer and the second real consumer (a tool palette) sketched
@@ -143,7 +143,7 @@ Notes:
 
 ## 5. Phases
 
-Each phase ends with: golden image(s) added, MCP visual verification (≤2–3 shots),
+Each phase ends with: a visual test added, MCP visual verification (≤2–3 shots),
 a11y roles/labels/keyboard present, no hex literals, no panics on caller input.
 
 ### Phase 0 — Scaffold & static dock
@@ -156,12 +156,12 @@ a11y roles/labels/keyboard present, no hex literals, no panics on caller input.
 - `LauncherPalette` / theme config (§3).
 - A11y: bar `Role::Navigation` (no `Role::Toolbar` exists — confirmed), each tile
   `Role::Button` + `label(name)`.
-- **Golden:** `launcher_static` (light + dark). **Exit:** dock renders, looks coherent.
+- **Visual test:** `launcher_static` (light + dark). **Exit:** dock renders, looks coherent.
 
 ### Phase 1 — Decorations (all signal-driven)
 - Pips, focus arrow, count `badge()`, `progress_bar()`, hover `Tooltip`.
 - Verify tooltip positions to the **right** of a left-edge bar (overlay positioning).
-- **Golden:** `launcher_decorated` (varied window counts, a badge, a progress tile).
+- **Visual test:** `launcher_decorated` (varied window counts, a badge, a progress tile).
 
 ### Phase 2 — Core animations
 - Hover highlight + idle→hover desaturation.
@@ -170,20 +170,20 @@ a11y roles/labels/keyboard present, no hex literals, no panics on caller input.
 - Pin-in spring.
 - Keyboard: Up/Down move focus along the dock; Enter/Space activate; visible focus ring.
   (Optional: Super+1..9 launches the Nth item, matching Unity.)
-- **Golden:** deterministic frames — see §7 on freezing animation phase.
+- **Visual test:** deterministic frames — see §7 on freezing animation phase.
 
 ### Phase 3 — Reveal / auto-hide *(toggleable; a fixed dock is also valid)*
 - Edge-trigger reveal: pointer at left screen edge slides the bar in (`Animated<f32>`),
   slides out on leave. Add the "pressure" feel (resist, then snap).
-- **Golden:** `launcher_hidden`, `launcher_revealing` (frozen mid-slide).
+- **Visual test:** `launcher_hidden`, `launcher_revealing` (frozen mid-slide).
 
 ### Phase 4 — Overflow: the fold
 - Wrap the tile column in a container with `Style::perspective`; drive each edge tile's
   `rotate_x` by its distance from the strip center; bind the `roll` signal to scroll/drag
   so the belt rolls. Match Unity's resist-at-ends feel. lumina's
   `examples/effects/perspective_fold.rs` is the reference: a Unity-style fold with the
-  fit constraint solved by bisection, pinned by a golden in lumina's visual suite.
-- **Golden:** `launcher_fold` (frozen at a representative roll position).
+  fit constraint solved by bisection, pinned by a test in lumina's visual suite.
+- **Visual test:** `launcher_fold` (frozen at a representative roll position).
 
 ### Phase 5 — Reorder *(stretch)*
 - `draggable` tile + `drop_zone` slots; neighbors reflow via spring; drop snaps to slot;
@@ -199,7 +199,7 @@ a11y roles/labels/keyboard present, no hex literals, no panics on caller input.
   widget; what's launcher-specific (BFB, pips, focus arrow, fold styling) stays in the
   example or becomes opt-in `DockTheme`/slot config.
 - Completion criteria (per CLAUDE.md): `Role`/`label`, keyboard activation, focus ring,
-  golden tests, docs. No hex literals; colors via `DockTheme`.
+  visual tests, docs. No hex literals; colors via `DockTheme`.
 
 ---
 
@@ -209,12 +209,11 @@ a11y roles/labels/keyboard present, no hex literals, no panics on caller input.
   `perspective_origin` (`<workspace>/lumina/docs/completed/PERSPECTIVE_TRANSFORM_PLAN.md`,
   with `examples/effects/perspective_fold.rs` as a working fold). No phase has an
   unmet engine dependency.
-- **Golden determinism for continuous animations (§7).** `ContinuousAnimation::Pulse`,
-  springs, and the reveal slide are time-driven. Goldens must render a fixed phase.
-  **Open question to resolve in Phase 2:** does the golden harness let us seed/freeze
-  animation time (a fixed `dt` / phase)? If not, capture goldens only for steady states
-  (idle, fully-revealed, fully-folded) and cover the animated transitions with unit
-  tests on the spring/`Animated<T>` math instead. Resolve before writing Phase 2 goldens.
+- **Determinism for continuous animations (§7).** `ContinuousAnimation::Pulse`,
+  springs, and the reveal slide are time-driven. A steady state (idle, fully revealed,
+  fully folded) is checked by assertion; a frame mid-flight against the engine's own
+  sample of the motion (`lumina::math::spring_step`, a transition's `sample`), as the
+  transition tests do.
 - **Tooltip placement** off a left-edge bar — verify the overlay resolver places it to
   the right and on-screen.
 - **Brand color vs. theme rule** — resolved via theme config (§3); don't regress to hex.
@@ -225,13 +224,12 @@ a11y roles/labels/keyboard present, no hex literals, no panics on caller input.
 
 - **Smoke:** the registered `scene()` is exercised by the example smoke-test harness
   (`cargo test --features "testing,example-scenes" --test example_smoke_tests`).
-- **Golden:** one per steady state listed in the phases; regenerate surgically with
-  `--exact` names and `UPDATE_GOLDEN=1` (golden feature is `testing` per the test
-  commands; curate diffs surgically — running unrelated tests re-dirties baselines).
+- **Visual test:** one per state listed in the phases, in `tests/visual/`, asserting
+  the tree and the frame; `scripts/review_renders.sh` shows what each phase moved.
 - **Visual:** MCP `launch` → `list_elements` (structure, cheap) → ≤2–3 `screenshot`s at
   milestones; describe and move on. No screenshot loops.
 - **Animation math:** unit-test the wiggle spring and reveal `Animated<f32>` directly so
-  behavior is covered even where goldens can't freeze time.
+  behavior is covered between the frames the visual tests check.
 
 ---
 

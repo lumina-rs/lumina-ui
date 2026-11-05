@@ -3168,8 +3168,8 @@ mod tests {
             // frames: the enter spring, then the pending auto-dismiss timer,
             // then the exit — and idle after that. (Without a rendered frame
             // there is no cached fragment, so the exit snaps rather than
-            // ghosting — the engine's documented graceful path; ghost visuals
-            // are covered by the golden frame series.)
+            // ghosting — the engine's documented graceful path; the ghost is
+            // checked in the toast visual tests.)
             let mut ctx = lumina::InteractionContext::new();
             let host = ToastHost::with_timer(ctx.timer_handle());
             let mut tree = host_tree(&host);

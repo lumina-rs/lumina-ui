@@ -11,11 +11,11 @@ use lumina::{Color, Shadow, ViewId};
 use lumina_ui::theme::{ButtonOrder, ControlShape, Theme, ThemeContext};
 use lumina_ui::widgets::IconSource;
 
-use crate::golden::inspect::{
+use crate::common::inspect::{
     assert_border, assert_no_border, assert_reads, bounds, children, contrast, icon_svg, labelled,
     over, page, srgb, style, svg_of, text_color, text_run, text_view, theme,
 };
-use crate::golden::{Rendered, harness, scenes};
+use crate::common::{Rendered, harness, scenes};
 
 const DIALOG_WIDTH: u32 = 500;
 const DIALOG_HEIGHT: u32 = 250;

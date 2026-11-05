@@ -11,11 +11,11 @@ use lumina::layout::{PositionedText, Rect, ViewTree};
 use lumina::{Color, ViewId};
 use lumina_ui::theme::{Theme, ThemeContext};
 
-use crate::golden::inspect::{
+use crate::common::inspect::{
     assert_reads, bounds, children, contrast, labelled, parent, srgb, style, text_run, texts_under,
     under,
 };
-use crate::golden::{Rendered, harness, scenes};
+use crate::common::{Rendered, harness, scenes};
 
 const WIDTH: u32 = 280;
 const HEIGHT: u32 = 600;

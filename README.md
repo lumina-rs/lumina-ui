@@ -181,7 +181,7 @@ Minimal allocations. Retained mode with precise invalidation.
 
 ## Widget Library
 
-Every widget is a function returning `lumina::View`, takes its state as `Signal<T>`, and ships with an AccessKit role, keyboard activation, focus ring, and a golden image test.
+Every widget is a function returning `lumina::View`, takes its state as `Signal<T>`, and ships with an AccessKit role, keyboard activation, focus ring, and a visual test.
 
 **Controls**
 
@@ -586,7 +586,7 @@ Lumina UI is built on the work of many:
 Bug reports and feature requests are welcome without a patch — open an [issue](https://github.com/lumina-rs/lumina-ui/issues). See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide, including:
 
 - **Feature gating discipline** — new widgets and dependencies must be behind feature flags to protect binary size for embedded and minimal builds
-- **AI contributions** — welcome, with clear standards for documentation, code clarity, and golden image tests
+- **AI contributions** — welcome, with clear standards for documentation, code clarity, and visual tests
 - **Platform vendor contributions** — the feature gate architecture lets organizations like Apple, Google, KDE, or System76 contribute platform-specific features independently, without affecting other users' binaries or requiring universal consensus
 
 ### Quick Reference
@@ -596,7 +596,7 @@ Bug reports and feature requests are welcome without a patch — open an [issue]
 - All widgets support accessibility (`Role`, `label`, keyboard navigation)
 - All widgets handle IME correctly
 - Tests pass: `cargo test`
-- Visual changes require golden image tests
+- Visual changes require visual tests
 
 ## AI built, human stewarded
 

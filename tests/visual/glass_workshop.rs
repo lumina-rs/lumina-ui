@@ -16,8 +16,8 @@ use lumina::math::sdf::sd_rounded_box_smooth;
 use lumina::testing::{Fuzz, compare_renders};
 use lumina::{Color, ColorScheme, GlassVariant, View, ViewId};
 
-use crate::golden::inspect::{assert_reads, bounds, srgb, style, theme};
-use crate::golden::{Rendered, harness, pixel, scenes};
+use crate::common::inspect::{assert_reads, bounds, srgb, style, theme};
+use crate::common::{Rendered, harness, pixel, scenes};
 
 const W: u32 = 400;
 const H: u32 = 300;

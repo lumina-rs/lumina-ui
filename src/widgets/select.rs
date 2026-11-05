@@ -9,7 +9,7 @@
 //! both the `selected` and `open` signals at construction, so a dropdown that
 //! never opens is a compile error rather than a silently inert trigger.
 //! [`select_static`] renders a display-only trigger from a fixed index for
-//! goldens and previews.
+//! visual tests and previews.
 //!
 //! # Examples
 //!
@@ -684,7 +684,7 @@ impl Select {
                 .build();
         }
 
-        // Static mode: inline column layout (for golden tests / previews).
+        // Static mode: inline column layout (for visual tests / previews).
         if open && !disabled {
             let entries = Self::build_entries(&options);
             let mut m = Menu::with_colors(entries, menu_colors);
@@ -783,7 +783,7 @@ pub fn select_items(
 
 /// Creates a select widget with a static selected index (no signal binding).
 ///
-/// Use this for non-interactive/display-only selects (e.g., golden tests).
+/// Use this for non-interactive/display-only selects (e.g., visual tests).
 pub fn select_static(options: &[&str], selected: Option<usize>) -> Select {
     Select::new(
         options.iter().map(|s| select_option(*s)).collect(),

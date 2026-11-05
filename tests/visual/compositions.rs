@@ -12,11 +12,11 @@ use lumina::layout::{Rect, ViewTree};
 use lumina_ui::layout::{hstack, label};
 use lumina_ui::theme::{Space, ThemeContext};
 
-use crate::golden::inspect::{
+use crate::common::inspect::{
     assert_reads, assert_rect, bounds, children, icon_svg, keyed, over, parent, srgb, style,
     svg_of, text_color, text_view, theme,
 };
-use crate::golden::{Rendered, WidgetTestHarness, harness, scenes};
+use crate::common::{Rendered, WidgetTestHarness, harness, scenes};
 
 const LAYOUT_WIDTH: u32 = 600;
 const LAYOUT_HEIGHT: u32 = 300;

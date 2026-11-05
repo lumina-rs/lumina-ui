@@ -99,7 +99,7 @@ The two runner modes fill differently, and the difference is load-bearing:
 
 ### The signal you've hit it
 
-You haven't sized the root, the layout looks plausible, but the background stops at the content's edge and the rest of the window renders as void. If you see this today, you're not going through the runner (direct `ViewTree` consumers — golden tests, embedded compositors — get no fill; fit-content roots are legitimate there).
+You haven't sized the root, the layout looks plausible, but the background stops at the content's edge and the rest of the window renders as void. If you see this today, you're not going through the runner (direct `ViewTree` consumers — headless tests, embedded compositors — get no fill; fit-content roots are legitimate there).
 
 ### The fix
 

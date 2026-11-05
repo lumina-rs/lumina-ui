@@ -268,7 +268,7 @@ Where commits 1–3 deliberately depart from the design above:
 
 1. **`ColorSwatchState` by construction, not `.open_signal()` + warn.** The plan's Layer-3 sketch had `color_swatch(color).open_signal(&open)` with a build-time warning when omitted. Shipped: `color_swatch(&ColorSwatchState)` where the state bundles the open signal *and* the picker's `Signal<Hsv>` — required at the constructor, so the silent-static-mode trap is unrepresentable rather than warned about. The Hsv signal has to live somewhere persistent anyway (the popover content closure rebuilds every frame; a per-build signal snaps the picker's hue mid-drag through gray), and bundling both into one state object mirrors `NumberInputState` / `ScrollController`.
 
-2. **`popover_panel()` is public.** The themed-surface wrapper the resolver applies for `PopoverSurface::Themed` is exported, so golden tests and static previews render the *exact* chrome a live popover gets instead of duplicating it (the drift trap the tooltip goldens fell into).
+2. **`popover_panel()` is public.** The themed-surface wrapper the resolver applies for `PopoverSurface::Themed` is exported, so visual tests and static previews render the *exact* chrome a live popover gets instead of duplicating it (the drift trap the tooltip goldens fell into).
 
 3. **`max_width` / `max_height` cut from v1.** Content sizes intrinsically; content that can grow tall wraps itself in `scroll_view`. No consumer in commits 1–5 needs the fields, and cutting them removes a style-threading path through the resolver.
 

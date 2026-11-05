@@ -13,8 +13,8 @@ use lumina_ui::theme::{
     AquaTheme, BreezeTheme, DefaultTheme, EmberTheme, SolsticeTheme, TextTier, Theme, VistaTheme,
 };
 
-use crate::golden::inspect::{assert_reads, bounds, children, page, parent, srgb, theme};
-use crate::golden::{Rendered, harness, scenes};
+use crate::common::inspect::{assert_reads, bounds, children, page, parent, srgb, theme};
+use crate::common::{Rendered, harness, scenes};
 
 const WIDTH: u32 = 760;
 const HEIGHT: u32 = 320;

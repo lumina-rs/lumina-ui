@@ -12,11 +12,11 @@ use lumina::{Color, CursorStyle, Role, Shadow, Shortcut, ViewId};
 use lumina_ui::theme::{Theme, ThemeContext};
 use lumina_ui::widgets::IconSource;
 
-use crate::golden::inspect::{
+use crate::common::inspect::{
     assert_border, assert_reads, bounds, children, icon_svg, labelled, over, page, parent, srgb,
     style, svg_of, text_color, text_view, theme,
 };
-use crate::golden::{Rendered, harness, scenes};
+use crate::common::{Rendered, harness, scenes};
 
 const MENU_WIDTH: u32 = 300;
 const MENU_HEIGHT: u32 = 250;

@@ -60,9 +60,9 @@ fn zoom_factor(zoom: Zoom, pane: [f32; 2]) -> f32 {
 
 /// Builds the 400×300 scene frame alone: the backdrop plus each element as
 /// an absolutely-positioned child (later children render on top). This is
-/// the exact view the canvas scales into its pane — exported so golden
-/// tests render it at scene-frame size, chrome-free and at 1:1, and a
-/// workshop golden diffs against what the user actually sees.
+/// the exact view the canvas scales into its pane — exported so visual
+/// tests render it at scene-frame size, chrome-free and at 1:1, and check
+/// what the user actually sees.
 pub fn scene_frame(state: &WorkshopState) -> View {
     scene_frame_at_zoom(state, 1.0)
 }
@@ -107,7 +107,7 @@ fn scene_frame_at_zoom(state: &WorkshopState, zoom: f32) -> View {
 /// backdrop/zoom chrome pinned to the pane's bottom-left corner.
 ///
 /// Scaling rides `subtree_scale` on an absolutely-positioned wrapper —
-/// paint-phase only, so element coordinates, the inspector, and the golden
+/// paint-phase only, so element coordinates, the inspector, and the visual
 /// tests all keep working in scene units. The wrapper is centered in the
 /// pane area above the chrome strip; at fixed zooms larger than the pane
 /// the overflow clips at the pane edge instead of bleeding into the
@@ -152,7 +152,7 @@ pub fn canvas(state: &WorkshopState) -> View {
 /// options row can bind to them without changing the selector.
 ///
 /// Palette notes: the gradients stay in the fixture vocabulary (pure blue /
-/// pure red, like the golden's deco circle); Solid is the mid-gray neutral
+/// pure red, like the default scene's deco circle); Solid is the mid-gray neutral
 /// for judging tint, brightness, and specular without pattern noise.
 const BACKDROP_OPTIONS: &[(&str, BackdropPattern)] = &[
     ("Checkerboard", BackdropPattern::Checkerboard { cell: 20.0 }),
@@ -190,8 +190,8 @@ const ZOOM_OPTIONS: &[(&str, Zoom)] = &[
 
 /// Canvas chrome row pinned to the pane's bottom-left corner: the backdrop
 /// pattern and zoom dropdowns, each with a caption. Chrome lives outside
-/// the scene frame, so goldens (which render at scene-frame size) never
-/// see it. Backdrop matching is by discriminant so the selection stays in
+/// the scene frame, so visual tests (which render at scene-frame size)
+/// never see it. Backdrop matching is by discriminant so the selection stays in
 /// sync even if the current pattern's parameters drift from the option
 /// defaults; zoom options are exact values, so plain equality works.
 fn canvas_chrome(state: &WorkshopState) -> View {

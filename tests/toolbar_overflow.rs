@@ -9,9 +9,9 @@
 
 #![cfg(all(feature = "testing", feature = "example-scenes"))]
 
-mod golden;
+mod common;
 
-use golden::{WidgetTestHarness, inspect};
+use common::{WidgetTestHarness, inspect};
 use lumina::layout::ViewTree;
 use lumina::{Style, TextureId, View};
 use lumina_ui::{ToolbarItem, ToolbarOverflow, ToolbarPriority, toolbar};
