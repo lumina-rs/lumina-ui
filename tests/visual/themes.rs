@@ -1170,10 +1170,16 @@ fn vista_glass() {
         }
     }
 
-    // The yellow icon's left edge runs under the pane's title strip. Drawn
-    // alone it steps from the field to the icon in a pixel; through the glass
-    // the step spreads.
-    let (edge, row) = (70u32, (p.y + 12.0) as u32);
+    // The green icon (240, 92, 34 × 34) has its left edge under the pane's
+    // title strip, clear of the icon's corners and well right of the title's
+    // one word. Drawn alone it steps from the field to the icon in a pixel;
+    // through the glass the step spreads.
+    let title = bounds(tree, text_view(tree, "Documents"));
+    let (edge, row) = (240u32, (title.y + title.height / 2.0) as u32);
+    assert!(
+        p.x < edge as f32 && (97..121).contains(&row),
+        "the edge at ({edge}, {row}) lies under the title strip {title:?}"
+    );
     let spread = |pixels: &[u8]| {
         let level = |x: u32| f32::from(crate::common::pixel(pixels, width, x, row)[1]);
         let (low, high) = (level(edge - 12), level(edge + 12));
@@ -1184,6 +1190,11 @@ fn vista_glass() {
             })
             .count()
     };
+    let bare = |x: u32| crate::common::pixel(&desktop, width, x, row)[1];
+    assert!(
+        bare(edge + 12) - bare(edge - 12) > 64,
+        "the field steps up to the icon"
+    );
     assert!(
         spread(&desktop) <= 1,
         "the bare icon's edge is a pixel wide"

@@ -3599,12 +3599,16 @@ fn vista_window(with_pane: bool) -> View {
     View::new()
         .style(
             Style::new()
+                .column()
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(vista_palette::BACKGROUND),
         )
         .children(if with_pane {
-            vec![desktop, center_in_frame(pane)]
+            vec![
+                desktop,
+                center_in_frame(pane).with_style(|s| s.flex_grow(1.0)),
+            ]
         } else {
             vec![desktop]
         })
