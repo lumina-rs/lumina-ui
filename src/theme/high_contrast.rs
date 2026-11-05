@@ -20,12 +20,16 @@
 use lumina::Color;
 
 use super::{
-    ButtonTheme, CheckboxTheme, ControlShape, ElevationStyle, FocusIndicatorStyle, FocusRingTheme,
-    IconButtonMetrics, InteractionFeedback, InteractionStates, LabelTheme, ListTheme, MenuBarTheme,
-    MenuTheme, PanelTheme, ProgressTheme, RadioTheme, RadiusScale, ScrollViewTheme, SelectTheme,
-    SliderTheme, SpacingScale, SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme, TextInputTheme,
-    Theme, ThemeColors, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme,
+    BadgeTheme, ButtonTheme, CheckboxTheme, ControlShape, DialogTheme, ElevationStyle,
+    FocusIndicatorStyle, FocusRingTheme, IconButtonMetrics, InteractionFeedback, InteractionStates,
+    LabelTheme, ListTheme, MenuBarTheme, MenuTheme, PanelTheme, PopoverTheme, ProgressTheme,
+    RadioTheme, RadiusScale, ScrollViewTheme, SelectTheme, SliderTheme, SpacingScale, SpinnerStyle,
+    SplitViewTheme, StatusBarTheme, TableTheme, TabsTheme, TextInputTheme, Theme, ThemeColors,
+    ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme, ToolbarTheme, TooltipTheme,
 };
+
+/// Every border this theme draws, wherever a widget's default would be thinner.
+const BORDER_WIDTH: f32 = 2.0;
 
 /// High contrast color palette — WCAG AAA compliant.
 ///
@@ -493,6 +497,58 @@ impl Theme for HighContrastTheme {
         &self.icon_button
     }
 
+    // These slots' trait defaults suit soft depth: thin rims, or none where
+    // a shadow bounds the surface, and the dialog's shadow is a softness of
+    // its own that `shadow_preset` doesn't reach. Here every surface is
+    // bounded by a rim and casts nothing.
+
+    fn dialog(&self) -> DialogTheme {
+        DialogTheme {
+            shadow: 0.0,
+            border_width: BORDER_WIDTH,
+            ..DialogTheme::default()
+        }
+    }
+
+    /// A tooltip is as white as the page beneath it, so its rim is all that
+    /// bounds it.
+    fn tooltip_theme(&self) -> TooltipTheme {
+        TooltipTheme {
+            border_width: BORDER_WIDTH,
+            border_color: Some(palette::BORDER),
+            ..TooltipTheme::default()
+        }
+    }
+
+    fn popover_theme(&self) -> PopoverTheme {
+        PopoverTheme {
+            border_width: BORDER_WIDTH,
+            border_color: Some(palette::BORDER),
+            ..PopoverTheme::default()
+        }
+    }
+
+    fn toolbar(&self) -> ToolbarTheme {
+        ToolbarTheme {
+            border_width: BORDER_WIDTH,
+            ..ToolbarTheme::default()
+        }
+    }
+
+    fn status_bar(&self) -> StatusBarTheme {
+        StatusBarTheme {
+            border_width: BORDER_WIDTH,
+            ..StatusBarTheme::default()
+        }
+    }
+
+    fn badge(&self) -> BadgeTheme {
+        BadgeTheme {
+            chip_border_width: BORDER_WIDTH,
+            ..BadgeTheme::default()
+        }
+    }
+
     fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
         self.widget_icons
             .or_else(crate::icons::WidgetIcons::current)
@@ -614,6 +670,31 @@ mod tests {
             .border_bottom
             .expect("High contrast tabs must have a bottom border");
         assert!(tabs_bottom.0 >= 2.0, "Tabs borders must be ≥ 2px");
+        for (slot, width) in [
+            ("dialog", theme.dialog().border_width),
+            ("tooltip", theme.tooltip_theme().border_width),
+            ("popover", theme.popover_theme().border_width),
+            ("toolbar", theme.toolbar().border_width),
+            ("status bar", theme.status_bar().border_width),
+            ("chip", theme.badge().chip_border_width),
+        ] {
+            assert!(width >= 2.0, "{slot} borders must be ≥ 2px, not {width}");
+        }
+    }
+
+    /// The surfaces that carry their own shadow softness rather than a
+    /// `ShadowLevel` cast none.
+    #[test]
+    fn no_surface_casts_a_shadow() {
+        let theme = HighContrastTheme::new();
+        for (slot, softness) in [
+            ("dialog", theme.dialog().shadow),
+            ("panel", theme.panel().shadow),
+            ("menu", theme.menu().shadow),
+            ("toast", theme.toast().shadow),
+        ] {
+            assert_eq!(softness, 0.0, "the {slot} casts no shadow");
+        }
     }
 
     #[test]
