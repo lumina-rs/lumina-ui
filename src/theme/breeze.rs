@@ -104,13 +104,10 @@ pub mod palette {
     pub const DARK_TOOLTIP: Color = Color::hex(0x292C30);
 }
 
-/// Mixes `base` toward `toward` by `t` (0 = base, 1 = toward).
+/// Mixes `base` toward `toward` by `t` (0 = base, 1 = toward) on the sRGB
+/// values, as KDE's colour mix does.
 fn tint(base: Color, toward: Color, t: f32) -> Color {
-    Color::srgb(
-        base.r + (toward.r - base.r) * t,
-        base.g + (toward.g - base.g) * t,
-        base.b + (toward.b - base.b) * t,
-    )
+    super::mix_srgb(base, toward, t)
 }
 
 /// The one mode's resolved colors — every value a widget may need, named for
@@ -868,6 +865,17 @@ mod tests {
             assert!(theme.tabs().active_gloss.is_none());
             assert!(theme.list().selected_gloss.is_none());
         }
+    }
+
+    /// The default face is a fifth of the accent mixed into the button face,
+    /// byte for byte as KDE mixes them: 0.8 × FC + 0.2 × (3D, AE, E9).
+    #[test]
+    fn the_default_face_mixes_in_a_fifth_of_the_accent() {
+        let face = BreezeTheme::new()
+            .button()
+            .primary_background
+            .expect("named");
+        assert_eq!(face.to_rgba8(), [214, 236, 248, 255]);
     }
 
     /// The default button is an accent-rimmed face, not a solid fill — the

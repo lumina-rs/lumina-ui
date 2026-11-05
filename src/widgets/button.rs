@@ -44,7 +44,8 @@ use lumina::Role;
 
 use crate::theme::{
     ButtonSurface, ControlShape, FocusIndicatorStyle, HighlightAnchor, InteractionFeedback,
-    StyledText, SurfaceHighlight, TextMetrics, Theme, ThemeContext, brighten, vertical_gradient,
+    StyledText, SurfaceHighlight, TextMetrics, Theme, ThemeContext, brighten, scale_srgb,
+    vertical_gradient,
 };
 use crate::widgets::icon::{IconSource, icon};
 
@@ -174,37 +175,20 @@ impl ButtonThemeColors {
         let accent = button.primary_background.unwrap_or(colors.primary);
 
         // Derive hover/pressed from theme or auto-adjust from accent
-        let accent_hover = button.primary_hover.unwrap_or_else(|| {
-            if is_dark {
-                Color::srgb(
-                    (accent.r * 1.15).min(1.0),
-                    (accent.g * 1.15).min(1.0),
-                    (accent.b * 1.15).min(1.0),
-                )
-            } else {
-                Color::srgb(accent.r * 0.85, accent.g * 0.85, accent.b * 0.85)
-            }
-        });
-
+        let accent_hover = button
+            .primary_hover
+            .unwrap_or_else(|| scale_srgb(accent, if is_dark { 1.15 } else { 0.85 }));
         let accent_pressed = button
             .primary_pressed
-            .unwrap_or_else(|| Color::srgb(accent.r * 0.75, accent.g * 0.75, accent.b * 0.75));
+            .unwrap_or_else(|| scale_srgb(accent, 0.75));
 
         let danger_bg = button.danger_background.unwrap_or(colors.error);
-        let danger_hover = button.danger_hover.unwrap_or_else(|| {
-            if is_dark {
-                Color::srgb(
-                    (danger_bg.r * 1.1).min(1.0),
-                    (danger_bg.g * 1.1).min(1.0),
-                    (danger_bg.b * 1.1).min(1.0),
-                )
-            } else {
-                Color::srgb(danger_bg.r * 0.9, danger_bg.g * 0.9, danger_bg.b * 0.9)
-            }
-        });
-        let danger_pressed = button.danger_pressed.unwrap_or_else(|| {
-            Color::srgb(danger_bg.r * 0.8, danger_bg.g * 0.8, danger_bg.b * 0.8)
-        });
+        let danger_hover = button
+            .danger_hover
+            .unwrap_or_else(|| scale_srgb(danger_bg, if is_dark { 1.1 } else { 0.9 }));
+        let danger_pressed = button
+            .danger_pressed
+            .unwrap_or_else(|| scale_srgb(danger_bg, 0.8));
 
         Self {
             accent,
@@ -613,13 +597,11 @@ impl Button {
 
             // Vertical gradient (KDE Breeze style)
             if colors.gradient_strength > 0.0 && bg.a > 0.5 {
+                // The top is the face lifted by the strength on its sRGB
+                // values.
                 let s = colors.gradient_strength;
-                let top = Color::srgba(
-                    (bg.r + s).min(1.0),
-                    (bg.g + s).min(1.0),
-                    (bg.b + s).min(1.0),
-                    bg.a,
-                );
+                let [r, g, b, a] = bg.to_srgba();
+                let top = Color::srgba((r + s).min(1.0), (g + s).min(1.0), (b + s).min(1.0), a);
                 style = style.gradient(top, bg).gradient_angle_degrees(90.0);
             }
         }

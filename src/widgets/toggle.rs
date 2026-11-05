@@ -113,9 +113,9 @@ impl ToggleThemeColors {
             on_color,
             off_color,
             off_hover_color: tg.off_hover_color.unwrap_or(colors.hover_overlay),
-            on_hover_color: tg.on_hover_color.unwrap_or_else(|| {
-                Color::srgb(on_color.r * 0.9, on_color.g * 0.9, on_color.b * 0.9)
-            }),
+            on_hover_color: tg
+                .on_hover_color
+                .unwrap_or_else(|| crate::theme::scale_srgb(on_color, 0.9)),
             knob_color: tg.knob_color.unwrap_or(Color::WHITE),
             knob_shadow_softness: tg.knob_shadow_softness,
             knob_shadow_color: tg.knob_shadow_color,

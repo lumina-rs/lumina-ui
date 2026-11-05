@@ -305,12 +305,7 @@ impl Tabs {
                     Some(_) => StyleOverride::new().brightness(0.05),
                     None => StyleOverride::new().background(tc.hover_bg),
                 };
-                let pressed_bg = Color::srgba(
-                    tc.hover_bg.r,
-                    tc.hover_bg.g,
-                    tc.hover_bg.b,
-                    tc.hover_bg.a * 2.0,
-                );
+                let pressed_bg = tc.hover_bg.with_alpha(tc.hover_bg.a * 2.0);
                 let mut pressed_override = StyleOverride::new().background(pressed_bg);
 
                 match tc.interaction_feedback {

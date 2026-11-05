@@ -395,7 +395,7 @@ impl Toast {
         // Optional action button
         if let Some(action_label) = &spec.action_label {
             // Derive hover color: slightly transparent version of accent
-            let hover_bg = Color::srgba(accent.r, accent.g, accent.b, 0.12);
+            let hover_bg = accent.with_alpha(0.12);
 
             let action_style = Style::new()
                 .padding_left(Space::Px(8.0))
@@ -434,7 +434,7 @@ impl Toast {
         // Dismiss button (X)
         if spec.dismissible {
             let ib = &tc.icon_button;
-            let dismiss_hover = Color::srgba(tc.text.r, tc.text.g, tc.text.b, ib.hover_opacity);
+            let dismiss_hover = tc.text.with_alpha(ib.hover_opacity);
             let placement = tc.dismiss_placement;
             let inset = tc.dismiss_inset;
 

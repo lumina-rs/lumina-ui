@@ -782,6 +782,25 @@ pub(crate) fn brighten(color: Color, adj: f32) -> Color {
     color
 }
 
+/// `color` with each sRGB channel scaled by `factor` and clamped, its alpha
+/// kept: a swatch darkened (`factor < 1`) or brightened on the encoded values
+/// a colour picker shows. `Color` holds linear light, so this goes through
+/// [`Color::to_srgba`] rather than its fields.
+pub(crate) fn scale_srgb(color: Color, factor: f32) -> Color {
+    let [r, g, b, a] = color.to_srgba();
+    let scaled = |c: f32| (c * factor).min(1.0);
+    Color::srgba(scaled(r), scaled(g), scaled(b), a)
+}
+
+/// `base` mixed `t` of the way to `toward` on the encoded sRGB channels, as
+/// CSS `color-mix(in srgb)` and design tools mix opaque colours; `base`'s
+/// alpha is kept.
+pub(crate) fn mix_srgb(base: Color, toward: Color, t: f32) -> Color {
+    let ([r0, g0, b0, a], [r1, g1, b1, _]) = (base.to_srgba(), toward.to_srgba());
+    let mix = |from: f32, to: f32| from + (to - from) * t;
+    Color::srgba(mix(r0, r1), mix(g0, g1), mix(b0, b1), a)
+}
+
 /// Gives `root` the text colour `color` unless it sets its own.
 ///
 /// Text takes its colour from the nearest ancestor that sets one, and in a
@@ -1382,12 +1401,7 @@ pub fn tonal_surface(surface: Color, tint: Color, elevation_dp: f32) -> Color {
         return surface;
     }
     let alpha = ((4.5 * (elevation_dp + 1.0).ln()) + 2.0) / 100.0;
-    Color::srgba(
-        surface.r + (tint.r - surface.r) * alpha,
-        surface.g + (tint.g - surface.g) * alpha,
-        surface.b + (tint.b - surface.b) * alpha,
-        surface.a,
-    )
+    mix_srgb(surface, tint, alpha)
 }
 
 // =============================================================================
@@ -4748,6 +4762,26 @@ mod tests {
         let tint = Color::srgb(0.0, 0.0, 1.0);
         let result = tonal_surface(surface, tint, -5.0);
         assert!((result.r - surface.r).abs() < f32::EPSILON);
+    }
+
+    /// Shading works on the bytes a colour picker shows: 90% of a swatch is
+    /// 90% of each of its sRGB bytes, and a quarter of the way from white to
+    /// black is the byte a quarter of the way between. Reading `Color`'s
+    /// linear fields as sRGB gives neither.
+    #[test]
+    fn shades_work_on_srgb_bytes() {
+        let swatch = Color::rgb(200, 100, 50);
+        assert_eq!(scale_srgb(swatch, 0.9).to_rgba8(), [180, 90, 45, 255]);
+        assert_eq!(scale_srgb(swatch, 2.0).to_rgba8(), [255, 200, 100, 255]);
+        let quarter = mix_srgb(Color::rgb(255, 255, 255), Color::rgb(0, 0, 0), 0.25);
+        assert_eq!(quarter.to_rgba8(), [191, 191, 191, 255]);
+        let faint = Color::rgba(200, 100, 50, 128);
+        assert_eq!(scale_srgb(faint, 0.5).a, faint.a, "alpha is kept");
+        assert_eq!(
+            mix_srgb(faint, Color::BLACK, 0.5).a,
+            faint.a,
+            "alpha is kept"
+        );
     }
 
     #[test]
