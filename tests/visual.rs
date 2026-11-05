@@ -27,6 +27,8 @@ mod controls;
 mod dialogs;
 #[path = "visual/drag_and_drop.rs"]
 mod drag_and_drop;
+#[path = "visual/glass_workshop.rs"]
+mod glass_workshop;
 #[path = "visual/icons_and_images.rs"]
 mod icons_and_images;
 #[path = "visual/inspector.rs"]

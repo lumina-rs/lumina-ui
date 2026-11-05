@@ -6,7 +6,7 @@
 # the quota was gone every job on the org failed to start. These jobs now run
 # weekly and on demand (`gh workflow run extended.yml`). Run them by hand
 # before a change that touches what they guard: a feature gate, the wasm
-# layer. Per-push CI is ci.yml; golden.yml stays per push because it is the
+# layer. Per-push CI is ci.yml; visual.yml stays per push because it is the
 # visual regression gate.
 
 name: Extended

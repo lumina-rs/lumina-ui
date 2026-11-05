@@ -1,7 +1,7 @@
 # Build, lint and unit tests on every push. The feature matrix and the web
 # build live in extended.yml (weekly and on demand).
 #
-# Repo layout mirrors golden.yml: lumina-ui reaches lumina via
+# Repo layout mirrors visual.yml: lumina-ui reaches lumina via
 # `path = "../lumina"`, so siblings check out side by side inside the
 # workspace. Transitive siblings (fontdf, lumina-devtools) must be present
 # because cargo loads path-dependency manifests during resolution even for

@@ -3901,6 +3901,16 @@ pub fn glass_workshop_selected() -> View {
     glass_workshop::scene_frame(&state)
 }
 
+/// The selected scene with the inspector minified, which hides the ring.
+pub fn glass_workshop_selected_minified() -> View {
+    use lumina_ui::example_scenes::glass_workshop;
+    let state = glass_workshop::WorkshopState::default_scene();
+    let top = workshop_top_lens(&state);
+    state.selected.set(Some(top.id));
+    state.inspector_minified.set(true);
+    glass_workshop::scene_frame(&state)
+}
+
 /// Default scene with the top lens rotated to 45° (from the default 25°),
 /// locking the full gesture-reachable rotation range: SDF mask, refraction
 /// gradients, and displacement must all counter-rotate together.
@@ -3935,13 +3945,17 @@ pub fn glass_workshop_preset(material: lumina::backend::materials::Material) -> 
 /// takes, on lumina's explicit decoder list alone.
 pub fn glass_workshop_backdrop_image() -> View {
     use lumina_ui::example_scenes::glass_workshop::{self, BackdropImage, BackdropPattern};
-    const FIXTURE: &[u8] = include_bytes!("fixtures/backdrop.png");
     let state = glass_workshop::WorkshopState::default_scene();
     state
         .backdrop
-        .set(BackdropPattern::Image(BackdropImage::new(FIXTURE)));
+        .set(BackdropPattern::Image(BackdropImage::new(
+            WORKSHOP_BACKDROP,
+        )));
     glass_workshop::scene_frame(&state)
 }
+
+/// The 240×150 PNG [`glass_workshop_backdrop_image`] sets.
+pub const WORKSHOP_BACKDROP: &[u8] = include_bytes!("fixtures/backdrop.png");
 
 /// The default scene's top lens (id 3, the 25°-rotated glass panel).
 /// The returned `LensSpec` is a clone, but clones share signals — writes

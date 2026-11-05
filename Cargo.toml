@@ -60,6 +60,8 @@ wgpu = "30.0.1"
 bytemuck = { version = "1.24", features = ["derive"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 criterion = { version = "0.8", features = ["html_reports"] }
+# Decodes the PNG fixtures visual tests predict pixels from.
+png = "0.18"
 
 [features]
 # The default desktop experience — mirrors what lumina's own default feature
