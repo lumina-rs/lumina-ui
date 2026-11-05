@@ -404,7 +404,7 @@ fn glass_workshop_backdrop_image() {
             let (x0, y0) = (u.floor() as i64, v.floor() as i64);
             let (fu, fv) = (u - u.floor(), v - v.floor());
             let shown = scene.pixel(x, y);
-            for c in 0..3 {
+            for (c, &level) in shown[..3].iter().enumerate() {
                 let corners = [
                     texel(x0, y0, c),
                     texel(x0 + 1, y0, c),
@@ -415,7 +415,7 @@ fn glass_workshop_backdrop_image() {
                 let top = a + (b - a) * fu;
                 let bottom = cc + (d - cc) * fu;
                 let expected = to_level(top + (bottom - top) * fv);
-                let off = (f32::from(shown[c]) - expected).abs();
+                let off = (f32::from(level) - expected).abs();
                 total += off;
                 count += 1;
                 let flat = corners
@@ -425,8 +425,7 @@ fn glass_workshop_backdrop_image() {
                 if flat {
                     assert!(
                         off <= 2.0,
-                        "({x}, {y}) channel {c} reads {}, the fixture filters to {expected}",
-                        shown[c]
+                        "({x}, {y}) channel {c} reads {level}, the fixture filters to {expected}"
                     );
                 }
             }
