@@ -825,7 +825,9 @@ impl Button {
         View::new().style(style).a11y_hidden(true)
     }
 
-    /// Computes the colors based on variant and state.
+    /// Computes the colors based on variant and state. A static hover or
+    /// press takes the fill the live override animates to, so a
+    /// `.hovered(true)` button draws what a pointer over it does.
     fn compute_colors(&self, colors: &ButtonThemeColors) -> (Color, Color, Color, f32) {
         if self.disabled {
             return (
@@ -836,45 +838,30 @@ impl Button {
             );
         }
 
+        let (hovered_bg, pressed_bg) = self.compute_interactive_colors(colors);
+        let in_state = |rest: Color| {
+            if self.pressed {
+                pressed_bg
+            } else if self.hovered {
+                hovered_bg
+            } else {
+                rest
+            }
+        };
+        let rim = |border: Option<(f32, Color)>| {
+            border
+                .map(|(w, c)| (c, w))
+                .unwrap_or((Color::TRANSPARENT, 0.0))
+        };
         match self.variant {
             ButtonVariant::Primary => {
-                let bg = if self.pressed {
-                    colors.accent_pressed
-                } else if self.hovered {
-                    colors.accent_hover
-                } else {
-                    colors.accent
-                };
-                let (border_color, border_width) = colors
-                    .primary_border
-                    .map(|(w, c)| (c, w))
-                    .unwrap_or((Color::TRANSPARENT, 0.0));
+                let (border_color, border_width) = rim(colors.primary_border);
+                let bg = in_state(colors.accent);
                 (bg, colors.text_on_accent, border_color, border_width)
             }
             ButtonVariant::Secondary => {
                 let text = colors.secondary_text.unwrap_or(colors.accent);
-                let rest_bg = colors.secondary_bg.unwrap_or(Color::TRANSPARENT);
-                let bg = if rest_bg.a > 0.5 {
-                    // Opaque themed background: hover/press darken it in place.
-                    if self.pressed {
-                        brighten(rest_bg, -0.12)
-                    } else if self.hovered {
-                        brighten(rest_bg, -0.06)
-                    } else {
-                        rest_bg
-                    }
-                } else {
-                    // Transparent/absent: accent tints, the outlined idiom.
-                    let alpha_pressed = if colors.is_dark { 0.2 } else { 0.15 };
-                    let alpha_hovered = if colors.is_dark { 0.12 } else { 0.08 };
-                    if self.pressed {
-                        colors.accent.with_alpha(alpha_pressed)
-                    } else if self.hovered {
-                        colors.accent.with_alpha(alpha_hovered)
-                    } else {
-                        rest_bg
-                    }
-                };
+                let bg = in_state(colors.secondary_bg.unwrap_or(Color::TRANSPARENT));
                 let (border_color, border_width) = colors
                     .secondary_border
                     .map(|(w, c)| (c, w))
@@ -882,38 +869,24 @@ impl Button {
                 (bg, text, border_color, border_width)
             }
             ButtonVariant::Ghost => {
-                let bg = if self.pressed {
-                    colors.press_overlay
-                } else if self.hovered {
-                    colors.ghost_hover_bg
-                } else {
-                    Color::TRANSPARENT
-                };
                 let bw = if colors.ghost_border_color.a > 0.0 {
                     colors.border_width
                 } else {
                     0.0
                 };
+                let bg = in_state(Color::TRANSPARENT);
                 (bg, colors.ghost_text, colors.ghost_border_color, bw)
             }
             ButtonVariant::Danger => {
-                let bg = if self.pressed {
-                    colors.danger_pressed
-                } else if self.hovered {
-                    colors.danger_hover
-                } else {
-                    colors.danger_bg
-                };
-                let (border_color, border_width) = colors
-                    .danger_border
-                    .map(|(w, c)| (c, w))
-                    .unwrap_or((Color::TRANSPARENT, 0.0));
+                let (border_color, border_width) = rim(colors.danger_border);
+                let bg = in_state(colors.danger_bg);
                 (bg, colors.text_on_error, border_color, border_width)
             }
         }
     }
 
-    /// Computes hover and pressed background colors for StyleOverride.
+    /// The hover and pressed fills: what the live overrides animate to and
+    /// what a static state draws.
     fn compute_interactive_colors(&self, colors: &ButtonThemeColors) -> (Color, Color) {
         match self.variant {
             ButtonVariant::Primary => (colors.accent_hover, colors.accent_pressed),
