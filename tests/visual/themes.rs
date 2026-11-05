@@ -90,6 +90,10 @@ fn assert_top_rows(scene: &Rendered, id: ViewId, width: f32, color: Color, outsi
 
 const HC_WIDTH: u32 = 500;
 const HC_HEIGHT: u32 = 250;
+/// For the scenes of three rows.
+const HC_TALL: u32 = 300;
+const MENU_WIDTH: u32 = 300;
+const MENU_HEIGHT: u32 = 350;
 
 /// The colours high contrast may paint: its palette and its row stripe.
 fn hc_colors() -> Vec<Color> {
@@ -249,7 +253,7 @@ fn hc_focus_ring() {
 /// the accent, the others' rings black.
 #[test]
 fn hc_form_controls() {
-    let mut harness = harness(HC_WIDTH, HC_HEIGHT);
+    let mut harness = harness(HC_WIDTH, HC_TALL);
     let scene = harness
         .render("hc_form_controls", scenes::hc_form_controls())
         .expect("render");
@@ -333,7 +337,7 @@ fn hc_inputs() {
 /// the accent, and the spinner's arc is the accent.
 #[test]
 fn hc_tabs_progress() {
-    let mut harness = harness(HC_WIDTH, HC_HEIGHT);
+    let mut harness = harness(HC_WIDTH, HC_TALL);
     let scene = harness
         .render("hc_tabs_progress", scenes::hc_tabs_progress())
         .expect("render");
@@ -384,7 +388,7 @@ fn hc_panel() {
 /// and the page resumes right past its border on every side.
 #[test]
 fn hc_menu() {
-    let mut harness = harness(HC_WIDTH, HC_HEIGHT);
+    let mut harness = harness(MENU_WIDTH, MENU_HEIGHT);
     let scene = harness
         .render("hc_menu", scenes::hc_menu())
         .expect("render");
@@ -410,7 +414,7 @@ fn hc_menu() {
 /// confirm is the danger fill and its cancel a ghost.
 #[test]
 fn hc_dialog() {
-    let mut harness = harness(HC_WIDTH, 300);
+    let mut harness = harness(HC_WIDTH, HC_TALL);
     let scene = harness
         .render("hc_dialog", scenes::hc_dialog())
         .expect("render");
