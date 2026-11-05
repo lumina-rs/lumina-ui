@@ -2746,11 +2746,13 @@ pub fn hc_inputs() -> View {
             text_input(&text_state)
                 .theme(&hc)
                 .placeholder("Type here...")
+                .key("field")
                 .build(),
-            slider(&slider_val).theme(&hc).build(),
+            slider(&slider_val).theme(&hc).key("slider").build(),
         ])
         .gap(Space::Lg)
-        .build(),
+        .build()
+        .with_style(|s| s.width(280.0)),
     )
 }
 
@@ -2802,6 +2804,14 @@ pub fn hc_menu() -> View {
         .theme(&hc)
         .build(),
     )
+}
+
+/// A button in high contrast theme, statically focused or not.
+pub fn hc_button(focused: bool) -> View {
+    use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
+    let hc = HighContrastTheme::new();
+    ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
+    center_in_frame(button("Focused").focused(focused).theme(&hc).build())
 }
 
 /// Dialog in high contrast theme.

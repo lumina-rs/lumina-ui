@@ -465,6 +465,11 @@ impl Rendered {
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
         pixel(&self.pixels, self.width, x, y)
     }
+
+    /// The frame's width and height in pixels.
+    pub fn size(&self) -> (u32, u32) {
+        (self.width, (self.pixels.len() / 4) as u32 / self.width)
+    }
 }
 
 /// The RGBA bytes at `(x, y)` of a frame `width` pixels wide.

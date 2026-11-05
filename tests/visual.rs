@@ -39,6 +39,8 @@ mod navigation;
 mod profiler;
 #[path = "visual/starter.rs"]
 mod starter;
+#[path = "visual/themes.rs"]
+mod themes;
 #[path = "visual/toasts.rs"]
 mod toasts;
 #[path = "visual/toolbars.rs"]

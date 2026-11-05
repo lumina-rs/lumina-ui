@@ -143,7 +143,7 @@ fn button_disabled() {
 /// Keyboard focus and a static `.focused(true)` draw the same ring, and the
 /// ring is a band `width` wide, `offset` outside the button on every side,
 /// with the page showing between.
-fn assert_focus_ring(
+pub(crate) fn assert_focus_ring(
     harness: &mut WidgetTestHarness,
     name: &str,
     label: &str,
@@ -156,15 +156,9 @@ fn assert_focus_ring(
     let mut live = harness.view_to_tree(unfocused).expect("layout");
     harness.press_tab(&mut live);
     let keyboard = harness.draw(&live).expect("render");
-    compare_renders(
-        name,
-        &keyboard,
-        &shown.pixels,
-        WIDGET_WIDTH,
-        WIDGET_HEIGHT,
-        Fuzz::EXACT,
-    )
-    .expect("keyboard focus draws the static ring");
+    let (width, height) = harness.dimensions();
+    compare_renders(name, &keyboard, &shown.pixels, width, height, Fuzz::EXACT)
+        .expect("keyboard focus draws the static ring");
 
     assert_ring_band(&shown, text_view(&shown.tree, label), ring);
 }
@@ -172,7 +166,7 @@ fn assert_focus_ring(
 /// The static ring on the control at `id` is its own outline: a band the
 /// theme's width wide, its offset outside the control on every side, with the
 /// page showing between.
-fn assert_ring_band(shown: &Rendered, id: ViewId, ring: Color) {
+pub(crate) fn assert_ring_band(shown: &Rendered, id: ViewId, ring: Color) {
     let focus = theme().focus_ring().clone();
     let s = style(&shown.tree, id);
     assert_eq!(
@@ -259,7 +253,7 @@ fn button_danger_focused() {
 
 /// The drawn control of the checkbox or toggle labelled `label`: the box or
 /// track that leads its row.
-fn control_of(tree: &ViewTree, label: &str) -> ViewId {
+pub(crate) fn control_of(tree: &ViewTree, label: &str) -> ViewId {
     children(tree, parent(tree, text_view(tree, label)))[0]
 }
 
@@ -580,7 +574,7 @@ fn disclosure_focused() {
 // =============================================================================
 
 /// The view with role `role` that holds `id`, or `id` itself.
-fn ancestor_with_role(tree: &ViewTree, id: ViewId, role: Role) -> ViewId {
+pub(crate) fn ancestor_with_role(tree: &ViewTree, id: ViewId, role: Role) -> ViewId {
     let mut at = id;
     while tree.get_a11y(at).map(|a| a.role) != Some(role) {
         at = parent(tree, at);
@@ -592,7 +586,7 @@ fn ancestor_with_role(tree: &ViewTree, id: ViewId, role: Role) -> ViewId {
 /// active colour and the rest inactive, an indicator spanning exactly the
 /// active tab along its bottom and drawn whole, and the bar's bottom rule
 /// whole beneath every tab.
-fn assert_tabs(scene: &Rendered, labels: &[&str], active: usize) {
+pub(crate) fn assert_tabs(scene: &Rendered, labels: &[&str], active: usize) {
     let tree = &scene.tree;
     let theme = theme();
     let (colors, t) = (theme.colors(), theme.tabs());
