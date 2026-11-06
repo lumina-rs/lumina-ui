@@ -234,8 +234,8 @@ impl SearchQuery {
         let text = |s: &str| contains_ignore_case(s, &self.lowered);
         text(&info.display_label)
             || text(&info.type_badge)
-            || info.text_hint.as_deref().is_some_and(&text)
-            || info.role.as_deref().is_some_and(&text)
+            || info.text_hint.as_deref().is_some_and(text)
+            || info.role.as_deref().is_some_and(text)
             || self.id == Some(info.id)
     }
 }
