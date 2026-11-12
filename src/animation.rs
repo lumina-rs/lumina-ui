@@ -1,27 +1,17 @@
-//! Animation utilities including spring physics.
+//! Animation utilities built on Lumina's springs.
 //!
-//! This module provides spring-based animation for smooth, natural-feeling
-//! UI transitions. Springs are configurable via stiffness and damping.
+//! Values animate on the engine's exact springs ([`lumina::math::Spring1D`]),
+//! described by a [`Transition`]: how long the motion takes and how much it
+//! bounces.
 //!
 //! # Overview
 //!
-//! - [`Spring`] / [`Spring2D`]: Low-level spring physics for f32/2D values
-//! - [`Tween`]: Simple linear interpolation animation
 //! - [`Animated<T>`]: High-level wrapper for any interpolatable type
 //! - [`AnimationGroup`]: Coordinate multiple animations (parallel/sequential/staggered)
+//! - [`Tween`]: Simple linear interpolation animation
 //!
-//! # Example: Simple Spring
-//!
-//! ```ignore
-//! use lumina_ui::animation::Spring;
-//!
-//! let mut spring = Spring::new(0.0);
-//! spring.set_target(1.0);
-//!
-//! // Each frame:
-//! spring.update(dt);
-//! let current = spring.value();
-//! ```
+//! For a bare spring over an `f32` or a 2D position, use
+//! [`lumina::math::Spring1D`] and [`lumina::math::Spring`] directly.
 //!
 //! # Example: Animated Value with Transition
 //!
@@ -57,213 +47,11 @@
 //! ```
 
 use lumina::Transition;
+use lumina::math::Spring1D;
 
-/// A critically-damped spring for smooth animations.
-///
-/// This implements a spring that settles to its target without oscillation,
-/// providing the smooth, responsive feel expected from modern UIs.
-#[derive(Debug, Clone)]
-pub struct Spring {
-    /// Current value.
-    value: f32,
-    /// Target value to animate towards.
-    target: f32,
-    /// Current velocity.
-    velocity: f32,
-    /// Spring stiffness (higher = faster response).
-    stiffness: f32,
-    /// Damping coefficient (higher = less oscillation).
-    damping: f32,
-}
-
-impl Spring {
-    /// Create a new spring at the given initial value.
-    pub fn new(initial: f32) -> Self {
-        Self {
-            value: initial,
-            target: initial,
-            velocity: 0.0,
-            stiffness: 300.0,
-            damping: 20.0,
-        }
-    }
-
-    /// Create a spring with custom physics parameters.
-    ///
-    /// Note: `damping` is the damping coefficient (force per velocity),
-    /// not the damping ratio. For critical damping with a given stiffness,
-    /// use `damping = 2 * sqrt(stiffness)`.
-    pub fn with_params(initial: f32, stiffness: f32, damping: f32) -> Self {
-        Self {
-            value: initial,
-            target: initial,
-            velocity: 0.0,
-            stiffness,
-            damping,
-        }
-    }
-
-    /// Create a spring from a Lumina Transition.
-    ///
-    /// This properly converts the Transition's damping ratio to a
-    /// damping coefficient for the spring physics.
-    pub fn from_transition(initial: f32, transition: Transition) -> Self {
-        // Lumina's Transition uses damping ratio (1.0 = critical damping)
-        // Our Spring uses damping coefficient (force per velocity)
-        // For mass=1: c = ζ * 2 * sqrt(k)
-        let damping_coefficient = transition.damping * 2.0 * transition.stiffness.sqrt();
-        Self {
-            value: initial,
-            target: initial,
-            velocity: 0.0,
-            stiffness: transition.stiffness,
-            damping: damping_coefficient,
-        }
-    }
-
-    /// Set the stiffness (higher = faster response).
-    pub fn stiffness(mut self, stiffness: f32) -> Self {
-        self.stiffness = stiffness;
-        self
-    }
-
-    /// Set the damping (higher = less oscillation).
-    pub fn damping(mut self, damping: f32) -> Self {
-        self.damping = damping;
-        self
-    }
-
-    /// Get the current value.
-    #[inline]
-    pub fn value(&self) -> f32 {
-        self.value
-    }
-
-    /// Get the target value.
-    #[inline]
-    pub fn target(&self) -> f32 {
-        self.target
-    }
-
-    /// Get the current velocity.
-    #[inline]
-    pub fn velocity(&self) -> f32 {
-        self.velocity
-    }
-
-    /// Set the target value to animate towards.
-    pub fn set_target(&mut self, target: f32) {
-        self.target = target;
-    }
-
-    /// Immediately set the value without animation.
-    pub fn set_value(&mut self, value: f32) {
-        self.value = value;
-        self.target = value;
-        self.velocity = 0.0;
-    }
-
-    /// Check if the spring has settled (reached target with no velocity).
-    pub fn is_settled(&self) -> bool {
-        let position_threshold = 0.001;
-        let velocity_threshold = 0.001;
-
-        (self.value - self.target).abs() < position_threshold
-            && self.velocity.abs() < velocity_threshold
-    }
-
-    /// Update the spring by the given delta time (in seconds).
-    ///
-    /// Call this once per frame with the frame's delta time.
-    pub fn update(&mut self, dt: f32) {
-        if self.is_settled() {
-            self.value = self.target;
-            self.velocity = 0.0;
-            return;
-        }
-
-        // Spring physics using semi-implicit Euler integration
-        // F = -k * x - c * v (spring force + damping force)
-        let displacement = self.value - self.target;
-        let spring_force = -self.stiffness * displacement;
-        let damping_force = -self.damping * self.velocity;
-        let acceleration = spring_force + damping_force;
-
-        // Update velocity first, then position (semi-implicit Euler)
-        self.velocity += acceleration * dt;
-        self.value += self.velocity * dt;
-    }
-
-    /// Update with a fixed 60fps timestep (useful for consistent behavior).
-    pub fn update_60fps(&mut self) {
-        self.update(1.0 / 60.0);
-    }
-}
-
-impl Default for Spring {
-    fn default() -> Self {
-        Self::new(0.0)
-    }
-}
-
-/// A 2D spring for animating positions.
-#[derive(Debug, Clone, Default)]
-pub struct Spring2D {
-    /// X-axis spring.
-    pub x: Spring,
-    /// Y-axis spring.
-    pub y: Spring,
-}
-
-impl Spring2D {
-    /// Create a new 2D spring at the given position.
-    pub fn new(x: f32, y: f32) -> Self {
-        Self {
-            x: Spring::new(x),
-            y: Spring::new(y),
-        }
-    }
-
-    /// Create with custom physics parameters.
-    pub fn with_params(x: f32, y: f32, stiffness: f32, damping: f32) -> Self {
-        Self {
-            x: Spring::with_params(x, stiffness, damping),
-            y: Spring::with_params(y, stiffness, damping),
-        }
-    }
-
-    /// Get the current position.
-    pub fn value(&self) -> (f32, f32) {
-        (self.x.value(), self.y.value())
-    }
-
-    /// Get the target position.
-    pub fn target(&self) -> (f32, f32) {
-        (self.x.target(), self.y.target())
-    }
-
-    /// Set the target position.
-    pub fn set_target(&mut self, x: f32, y: f32) {
-        self.x.set_target(x);
-        self.y.set_target(y);
-    }
-
-    /// Immediately set position without animation.
-    pub fn set_value(&mut self, x: f32, y: f32) {
-        self.x.set_value(x);
-        self.y.set_value(y);
-    }
-
-    /// Check if both springs have settled.
-    pub fn is_settled(&self) -> bool {
-        self.x.is_settled() && self.y.is_settled()
-    }
-
-    /// Update both springs.
-    pub fn update(&mut self, dt: f32) {
-        self.x.update(dt);
-        self.y.update(dt);
-    }
+/// A progress spring at rest at `value`, moving as `transition` does.
+fn progress_at(value: f32, transition: Transition) -> Spring1D {
+    Spring1D::new(value).configure(transition)
 }
 
 /// Simple linear interpolation animation.
@@ -480,7 +268,7 @@ pub struct Animated<T: Interpolate> {
     /// Current target value.
     target: T,
     /// Spring for animation progress (0.0 to 1.0).
-    progress: Spring,
+    progress: Spring1D,
     /// Optional delay before animation starts.
     delay_secs: f32,
     /// Time elapsed since set() was called.
@@ -497,7 +285,7 @@ impl<T: Interpolate> Animated<T> {
         Self {
             start: initial.clone(),
             target: initial,
-            progress: Spring::from_transition(1.0, Transition::SMOOTH), // Start at "arrived"
+            progress: progress_at(1.0, Transition::SMOOTH),
             delay_secs: 0.0,
             elapsed: 0.0,
             started: true,
@@ -513,7 +301,7 @@ impl<T: Interpolate> Animated<T> {
     ///     .with_transition(Transition::SNAPPY);  // ~150ms response
     /// ```
     pub fn with_transition(mut self, transition: Transition) -> Self {
-        self.progress = Spring::from_transition(1.0, transition);
+        self.progress = progress_at(1.0, transition);
         self
     }
 
@@ -542,10 +330,7 @@ impl<T: Interpolate> Animated<T> {
         self.start = self.value();
         self.target = new_target;
 
-        // Reset progress spring to animate from current to target
-        let stiffness = self.progress.stiffness;
-        let damping = self.progress.damping;
-        self.progress = Spring::with_params(0.0, stiffness, damping);
+        self.progress = progress_at(0.0, self.progress.transition);
         self.progress.set_target(1.0);
 
         // Reset delay state
@@ -557,7 +342,8 @@ impl<T: Interpolate> Animated<T> {
     pub fn set_immediate(&mut self, value: T) {
         self.start = value.clone();
         self.target = value;
-        self.progress.set_value(1.0);
+        self.progress.set_target(1.0);
+        self.progress.snap_to_target();
         self.elapsed = 0.0;
         self.started = true;
     }
@@ -568,7 +354,7 @@ impl<T: Interpolate> Animated<T> {
         if !self.started {
             return self.start.clone();
         }
-        self.start.lerp(&self.target, self.progress.value())
+        self.start.lerp(&self.target, self.progress.position())
     }
 
     /// Returns a reference to the target value.
@@ -595,21 +381,20 @@ impl<T: Interpolate> Animated<T> {
             return true; // Still waiting/animating
         }
 
-        // Update spring
-        self.progress.update(dt);
-        !self.progress.is_settled()
+        self.progress.update(dt)
     }
 
     /// Returns whether the animation is still in progress.
     #[inline]
     pub fn is_animating(&self) -> bool {
-        !self.started || !self.progress.is_settled()
+        !self.started || self.progress.is_animating()
     }
 
     /// Snaps immediately to the target without animation.
     pub fn snap_to_target(&mut self) {
         self.start = self.target.clone();
-        self.progress.set_value(1.0);
+        self.progress.set_target(1.0);
+        self.progress.snap_to_target();
         self.elapsed = 0.0;
         self.started = true;
     }
@@ -649,7 +434,7 @@ pub enum GroupMode {
 #[derive(Debug, Clone)]
 struct GroupEntry {
     /// Progress spring (0.0 to 1.0).
-    progress: Spring,
+    progress: Spring1D,
     /// Delay before this animation starts.
     delay_secs: f32,
     /// Time elapsed since group started.
@@ -718,9 +503,6 @@ pub struct AnimationGroup {
     forward: bool,
     /// Whether the group has been triggered.
     triggered: bool,
-    /// Transition timing (applied to all entries).
-    stiffness: f32,
-    damping: f32,
 }
 
 impl AnimationGroup {
@@ -743,7 +525,7 @@ impl AnimationGroup {
                     GroupMode::Staggered { delay_secs } => i as f32 * delay_secs,
                 };
                 GroupEntry {
-                    progress: Spring::from_transition(0.0, transition),
+                    progress: progress_at(0.0, transition),
                     delay_secs: delay,
                     elapsed: 0.0,
                     started: false,
@@ -756,17 +538,13 @@ impl AnimationGroup {
             mode,
             forward: true,
             triggered: false,
-            stiffness: transition.stiffness,
-            damping: transition.damping,
         }
     }
 
     /// Sets the transition timing for all animations in the group.
     pub fn with_transition(mut self, transition: Transition) -> Self {
-        self.stiffness = transition.stiffness;
-        self.damping = transition.damping;
         for entry in &mut self.entries {
-            entry.progress = Spring::from_transition(entry.progress.value(), transition);
+            entry.progress.transition = transition;
         }
         self
     }
@@ -816,8 +594,8 @@ impl AnimationGroup {
     pub fn reset(&mut self) {
         self.triggered = false;
         for entry in &mut self.entries {
-            entry.progress.set_value(0.0);
             entry.progress.set_target(0.0);
+            entry.progress.snap_to_target();
             entry.elapsed = 0.0;
             entry.started = false;
         }
@@ -830,7 +608,7 @@ impl AnimationGroup {
     pub fn progress(&self, index: usize) -> f32 {
         self.entries
             .get(index)
-            .map(|e| e.progress.value())
+            .map(|e| e.progress.position())
             .unwrap_or(0.0)
     }
 
@@ -871,7 +649,7 @@ impl AnimationGroup {
                         any_animating = true;
                     } else {
                         entry.progress.update(dt);
-                        if !entry.progress.is_settled() {
+                        if entry.progress.is_animating() {
                             any_animating = true;
                         }
                     }
@@ -881,12 +659,12 @@ impl AnimationGroup {
                 // Find the first non-settled animation and update it
                 let mut found_active = false;
                 for entry in &mut self.entries {
-                    if entry.started && !entry.progress.is_settled() {
+                    if entry.started && entry.progress.is_animating() {
                         entry.progress.update(dt);
                         any_animating = true;
                         found_active = true;
                         break;
-                    } else if entry.started && entry.progress.is_settled() {
+                    } else if entry.started && !entry.progress.is_animating() {
                         // This one is done, move to next
                         continue;
                     } else if !entry.started {
@@ -902,7 +680,7 @@ impl AnimationGroup {
                 // For backward, we need to check from the end
                 if !self.forward && !found_active {
                     for entry in self.entries.iter_mut().rev() {
-                        if entry.started && !entry.progress.is_settled() {
+                        if entry.started && entry.progress.is_animating() {
                             entry.progress.update(dt);
                             any_animating = true;
                             break;
@@ -927,7 +705,7 @@ impl AnimationGroup {
         }
         self.entries
             .iter()
-            .any(|e| !e.started || !e.progress.is_settled())
+            .any(|e| !e.started || e.progress.is_animating())
     }
 
     /// Returns whether all animations have completed.
@@ -939,50 +717,6 @@ impl AnimationGroup {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn spring_settles_to_target() {
-        let mut spring = Spring::new(0.0);
-        spring.set_target(1.0);
-
-        // Simulate several seconds
-        for _ in 0..300 {
-            spring.update_60fps();
-        }
-
-        assert!(spring.is_settled());
-        assert!((spring.value() - 1.0).abs() < 0.01);
-    }
-
-    #[test]
-    fn spring_immediate_set() {
-        let mut spring = Spring::new(0.0);
-        spring.set_target(1.0);
-        spring.update_60fps();
-
-        // Should be animating
-        assert!(!spring.is_settled());
-
-        // Immediate set should stop animation
-        spring.set_value(0.5);
-        assert!(spring.is_settled());
-        assert!((spring.value() - 0.5).abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn spring_2d_works() {
-        let mut spring = Spring2D::new(0.0, 0.0);
-        spring.set_target(100.0, 50.0);
-
-        for _ in 0..300 {
-            spring.update(1.0 / 60.0);
-        }
-
-        assert!(spring.is_settled());
-        let (x, y) = spring.value();
-        assert!((x - 100.0).abs() < 0.1);
-        assert!((y - 50.0).abs() < 0.1);
-    }
 
     #[test]
     fn tween_reaches_target() {
@@ -998,26 +732,6 @@ mod tests {
         assert!((tween.value() - 1.0).abs() < 0.01);
     }
 
-    #[test]
-    fn spring_custom_params() {
-        // Higher stiffness = faster response
-        let mut stiff = Spring::with_params(0.0, 1000.0, 50.0);
-        let mut soft = Spring::with_params(0.0, 100.0, 10.0);
-
-        stiff.set_target(1.0);
-        soft.set_target(1.0);
-
-        // After 10 frames, stiff spring should be closer to target
-        for _ in 0..10 {
-            stiff.update_60fps();
-            soft.update_60fps();
-        }
-
-        assert!(stiff.value() > soft.value());
-    }
-
-    // =========================================================================
-    // Interpolate tests
     // =========================================================================
 
     #[test]

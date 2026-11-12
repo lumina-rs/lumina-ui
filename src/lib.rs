@@ -79,7 +79,7 @@ mod diagnostics;
 
 // Animation utilities
 pub mod animation;
-pub use animation::{Animated, AnimationGroup, GroupMode, Interpolate, Spring, Spring2D, Tween};
+pub use animation::{Animated, AnimationGroup, GroupMode, Interpolate, Tween};
 
 // Theming system
 pub mod theme;
@@ -701,8 +701,6 @@ pub mod prelude {
         Spinner,
         SplitDirection,
         SplitView,
-        Spring,
-        Spring2D,
         StatusBar,
         Table,
         TableColumn,

@@ -73,7 +73,7 @@ fn gallery(selected: &Signal<Option<usize>>) -> View {
                     .build(),
             )
             .on_click(move || {
-                transition_group(shared_transition().duration(0.45), || {
+                transition_group(shared_transition().duration(0.15), || {
                     selected.set(Some(index));
                 });
             })
@@ -115,7 +115,7 @@ fn detail(selected: &Signal<Option<usize>>, index: usize) -> View {
         .build(),
         button("Back").build().on_click(move || {
             let selected = selected.clone();
-            transition_group(shared_transition().duration(0.45), move || {
+            transition_group(shared_transition().duration(0.15), move || {
                 selected.set(None);
             });
         }),

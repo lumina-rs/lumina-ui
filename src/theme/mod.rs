@@ -4437,7 +4437,7 @@ mod tests {
     fn motion_profile_transition_is_the_profile_spring() {
         assert_eq!(
             EmberTheme::new().motion_profile().transition(),
-            Transition::response(0.35, 0.85)
+            Transition::spring(0.35, 0.15)
         );
     }
 

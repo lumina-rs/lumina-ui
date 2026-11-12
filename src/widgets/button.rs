@@ -1104,8 +1104,8 @@ mod tests {
 
         let expected = theme.motion_profile().transition();
         let anim = ctx.get_animation("save").expect("animation");
-        assert_eq!(anim.hover.stiffness, expected.stiffness);
-        assert_eq!(anim.pressed.damping, expected.damping);
+        assert_eq!(anim.hover.transition, expected);
+        assert_eq!(anim.pressed.transition, expected);
     }
 
     #[test]

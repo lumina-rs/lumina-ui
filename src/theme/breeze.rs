@@ -757,8 +757,8 @@ impl Theme for BreezeTheme {
     /// spring.
     fn motion_profile(&self) -> MotionProfile {
         MotionProfile {
-            spring_response: 0.25,
-            spring_damping: 1.0,
+            spring_duration: 0.25,
+            spring_bounce: 0.0,
         }
     }
 

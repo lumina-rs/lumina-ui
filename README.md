@@ -155,7 +155,7 @@ let button = Button::primary("Submit")
     .on_click(|| submit());
 
 // Spring parameters in theme:
-// stiffness: 300.0, damping: 20.0
+// duration: 0.2, bounce: 0.0
 ```
 
 Focus rings, cursor styles, and hover states all follow platform conventions.
@@ -371,10 +371,10 @@ tint = [1.0, 1.0, 1.0, 0.4]
 noise_intensity = 0.02
 
 [animation.spring]
-snappy = { stiffness = 300.0, damping = 1.0 }
-smooth = { stiffness = 150.0, damping = 1.0 }
-bouncy = { stiffness = 200.0, damping = 0.7 }
-gentle = { stiffness = 100.0, damping = 1.0 }
+snappy = { duration = 0.15, bounce = 0.0 }
+smooth = { duration = 0.25, bounce = 0.0 }
+bouncy = { duration = 0.3, bounce = 0.3 }
+gentle = { duration = 0.4, bounce = 0.0 }
 
 [button]
 height = 28.0
