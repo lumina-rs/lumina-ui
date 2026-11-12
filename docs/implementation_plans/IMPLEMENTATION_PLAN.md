@@ -65,7 +65,7 @@ Lumina now provides:
 lumina-ui implementation:
 - [x] **ScrollState**: Momentum physics with spring bounce at edges
 - [x] **Inertial Scrolling**: Friction-based velocity decay (240Hz physics)
-- [x] **Physics**: Uses `spring_step()` for Apple-like bounce-back (stiffness=1750, damping=1.0)
+- [x] **Physics**: Uses `spring_step()` for Apple-like bounce-back (a 0.36 s spring with no bounce)
 - [x] **Rubber-Band Resistance**: iOS formula `(d*c)/(d+c*x)` with c=0.55 during overscroll drag
 - [x] **OS Momentum Detection**: Trackpad (precise=true) vs mouse wheel handling
 - [x] **Interaction**: Mouse wheel support with proper delta handling
@@ -101,7 +101,7 @@ lumina-ui implementation:
   - `GroupMode::Staggered { delay_secs }` - cascading/wave effect
   - Forward/backward/reset control
   - Progress query per animation index
-- [x] **Spring::from_transition()**: Proper conversion from Lumina's Transition to spring damping
+- [x] **Springs**: `Animated` and `AnimationGroup` hold lumina's `Spring1D`, configured by a `Transition`
 - [x] **Tests**: 20 unit tests covering interpolation, animated values, and groups
 
 ### Phase 3.05: Interaction-State Theme System ✅
@@ -628,7 +628,7 @@ lumina-ui integration (`src/shared_transition.rs`):
 - [x] `SharedTransition` builder — `.duration(f32)`, `.curve(Transition)`, `.on_complete(fn)`.
   `curve` takes lumina's `Transition` presets directly (the vocabulary every other
   lumina-ui animation API already uses) rather than a parallel `TransitionCurve` enum;
-  `.duration` remaps the curve's speed (response = duration / 3) keeping its damping.
+  `.duration` is the spring's duration, keeping the curve's bounce.
   `.transition()` exposes the mapped engine spring for direct-`ViewTree` consumers.
 - [x] Route-level API: `transition_group(transition, swap)` — arms matching, then runs
   the state change that triggers the rebuild (in the reactive model the runner owns
