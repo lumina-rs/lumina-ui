@@ -16,6 +16,7 @@
 //! tree's per-frame resolve pass's job.
 
 use std::collections::HashSet;
+use std::time::Duration;
 
 use lumina::layout::{
     FrozenFragment, LayerTransform, MorphFrame, NavDirection, Rect, ScreenRole, ScreenTransition,
@@ -998,7 +999,11 @@ fn begin_morph(harness: &mut WidgetTestHarness) -> ViewTree {
     warm_fragment_cache(harness, &mut tree);
 
     // The public consumer mapping: builder → engine spring.
-    tree.begin_shared_transition(shared_transition().duration(0.15).transition());
+    tree.begin_shared_transition(
+        shared_transition()
+            .duration(Duration::from_millis(150))
+            .transition(),
+    );
     harness
         .set_root(&mut tree, detail_route(Header::Hero))
         .expect("set_root");

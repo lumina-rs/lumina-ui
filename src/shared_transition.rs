@@ -16,7 +16,7 @@
 //! ```ignore
 //! // In an event handler. The build fn returns the card for `None` and the
 //! // detail view for `Some(id)`; both tag the hero with the same id.
-//! transition_group(shared_transition().duration(0.4), || {
+//! transition_group(shared_transition().duration(Duration::from_millis(400)), || {
 //!     selected.set(Some(id));
 //! });
 //! ```
@@ -38,6 +38,7 @@
 //! is uniform.
 
 use std::cell::RefCell;
+use std::time::Duration;
 
 use lumina::Transition;
 #[cfg(feature = "app-runner")]
@@ -56,7 +57,7 @@ pub(crate) type OnComplete = Box<dyn FnOnce()>;
 /// See the [module docs](self) for the full lifecycle.
 #[must_use = "a SharedTransition does nothing until begun — pass it to transition_group or call begin()"]
 pub struct SharedTransition {
-    duration: Option<f32>,
+    duration: Option<Duration>,
     curve: Transition,
     on_complete: Option<OnComplete>,
 }
@@ -77,12 +78,12 @@ impl SharedTransition {
         }
     }
 
-    /// Sets the duration in seconds: how long until the morph reads as
-    /// arrived, as a [`Transition`]'s duration is (without bounce, 1.4% of
-    /// the way is left). Preserves the bounce of the configured
-    /// [`curve`](Self::curve). Zero or less is instant.
-    pub fn duration(mut self, seconds: f32) -> Self {
-        self.duration = Some(seconds);
+    /// Sets the duration: how long until the morph reads as arrived, as a
+    /// [`Transition`]'s duration is (without bounce, 1.4% of the way is
+    /// left). Preserves the bounce of the configured
+    /// [`curve`](Self::curve). Zero is instant.
+    pub fn duration(mut self, duration: Duration) -> Self {
+        self.duration = Some(duration);
         self
     }
 
@@ -114,7 +115,7 @@ impl SharedTransition {
     /// [`transition_group`] instead.
     pub fn transition(&self) -> Transition {
         match self.duration {
-            Some(seconds) => Transition::spring(seconds, self.curve.bounce()),
+            Some(duration) => Transition::spring(duration, self.curve.bounce()),
             None => self.curve,
         }
     }
@@ -149,7 +150,7 @@ pub fn shared_transition() -> SharedTransition {
 /// morphs across the swap.
 ///
 /// ```ignore
-/// transition_group(shared_transition().duration(0.4), || {
+/// transition_group(shared_transition().duration(Duration::from_millis(400)), || {
 ///     expanded.set(true);
 /// });
 /// ```
@@ -246,25 +247,28 @@ mod tests {
 
     #[test]
     fn duration_is_the_springs_duration() {
-        let t = shared_transition().duration(0.6).transition();
-        assert_eq!(t, Transition::spring(0.6, 0.0));
+        let t = shared_transition()
+            .duration(Duration::from_millis(600))
+            .transition();
+        assert_eq!(t, Transition::spring(Duration::from_millis(600), 0.0));
     }
 
     #[test]
     fn duration_preserves_the_curves_bounce() {
         let t = shared_transition()
             .curve(Transition::BOUNCY)
-            .duration(0.5)
+            .duration(Duration::from_millis(500))
             .transition();
-        assert_eq!(t, Transition::spring(0.5, Transition::BOUNCY.bounce()));
+        assert_eq!(
+            t,
+            Transition::spring(Duration::from_millis(500), Transition::BOUNCY.bounce())
+        );
     }
 
     #[test]
     fn no_duration_is_instant() {
-        for seconds in [0.0, -0.2] {
-            let t = shared_transition().duration(seconds).transition();
-            assert_eq!(t, Transition::INSTANT, "{seconds} s");
-        }
+        let t = shared_transition().duration(Duration::ZERO).transition();
+        assert_eq!(t, Transition::INSTANT);
     }
 
     #[test]

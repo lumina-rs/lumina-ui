@@ -65,15 +65,15 @@ struct TooltipState {
 const INTERACTIVE_GRACE_MS: u64 = 300;
 
 /// The spring sheets, drawers and fullscreen presentations slide in on.
-const SURFACE_SPRING: Transition = Transition::spring(0.36, 0.0);
+const SURFACE_SPRING: Transition = Transition::spring(Duration::from_millis(360), 0.0);
 
 /// The spring modals and popover panels scale in on:
 /// [`OverlayLayer::as_modal`]'s.
-const PANEL_SPRING: Transition = Transition::spring(0.24, 0.0);
+const PANEL_SPRING: Transition = Transition::spring(Duration::from_millis(240), 0.0);
 
 /// The spring an interactive tooltip fades in on:
 /// [`OverlayLayer::as_tooltip`]'s.
-const TOOLTIP_SPRING: Transition = Transition::spring(0.31, 0.0);
+const TOOLTIP_SPRING: Transition = Transition::spring(Duration::from_millis(310), 0.0);
 
 /// Z-band for the toast stack: above presentations (which sit at the default
 /// `0` — a toast must be visible over a modal), below devtools panels (1000).

@@ -33,6 +33,8 @@
 //! | Error / warning / success | #DA4453 / #F67400 / #27AE60 | same |
 //! | Table header | #DEE0E2 | #292C30 |
 
+use std::time::Duration;
+
 use lumina::Color;
 
 use super::{
@@ -757,7 +759,7 @@ impl Theme for BreezeTheme {
     /// spring.
     fn motion_profile(&self) -> MotionProfile {
         MotionProfile {
-            spring_duration: 0.25,
+            spring_duration: Duration::from_millis(250),
             spring_bounce: 0.0,
         }
     }

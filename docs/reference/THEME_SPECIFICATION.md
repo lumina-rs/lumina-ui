@@ -492,7 +492,7 @@ All have defaults on the `Theme` trait — override per-theme for platform perso
 | `SeparatorStyle` | Enum: FullWidth/Inset/None | FullWidth | List dividers |
 | `TextFieldVariant` | Enum: Outlined/Underlined/Filled | Outlined | Input structure |
 | `TypeScale` | Struct: body/heading/label weights + `TypeRamp` | 400/600/500 / neutral ramp | Weights and the type ramp (below) |
-| `MotionProfile` | Struct: spring_duration/spring_bounce | 0.3/0.0 | Animation personality; `transition()` is the ambient spring the app runner installs as the renderer default, so every interactive view follows it unless it sets its own `.transition()` |
+| `MotionProfile` | Struct: spring_duration/spring_bounce | 300 ms/0.0 | Animation personality; `transition()` is the ambient spring the app runner installs as the renderer default, so every interactive view follows it unless it sets its own `.transition()` |
 
 ---
 

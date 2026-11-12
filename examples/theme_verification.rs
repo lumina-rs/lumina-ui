@@ -13,6 +13,8 @@
 //! Press ⌘D to cycle themes (Default → Frosted → Obsidian).
 //! Press Q/Escape to quit.
 
+use std::time::Duration;
+
 use lumina::{AlignItems, FlexDirection, Key, Modifier, Shortcut, Signal, Style, Transition, View};
 
 use lumina_ui::layout::{divider, hstack, label, section, vstack};
@@ -576,13 +578,13 @@ fn motion_profile_section() -> View {
                 "Snappy (0.15s, 1.0)",
                 button("Snappy")
                     .build()
-                    .transition(Transition::response(0.15, 1.0)),
+                    .transition(Transition::response(Duration::from_millis(150), 1.0)),
             ),
             labeled_widget(
                 "Gentle (0.5s, 0.7)",
                 button("Gentle")
                     .build()
-                    .transition(Transition::response(0.5, 0.7)),
+                    .transition(Transition::response(Duration::from_millis(500), 0.7)),
             ),
             labeled_widget("Theme default", button("Ambient").build()),
         ])

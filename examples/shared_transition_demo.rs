@@ -11,6 +11,8 @@
 //! cargo run --example shared_transition_demo
 //! ```
 
+use std::time::Duration;
+
 use lumina::{Color, Signal, View};
 use lumina_ui::theme::Space;
 use lumina_ui::{Radius, button, label, shared_transition, transition_group, vstack};
@@ -73,9 +75,12 @@ fn gallery(selected: &Signal<Option<usize>>) -> View {
                     .build(),
             )
             .on_click(move || {
-                transition_group(shared_transition().duration(0.15), || {
-                    selected.set(Some(index));
-                });
+                transition_group(
+                    shared_transition().duration(Duration::from_millis(150)),
+                    || {
+                        selected.set(Some(index));
+                    },
+                );
             })
     });
 
@@ -115,9 +120,12 @@ fn detail(selected: &Signal<Option<usize>>, index: usize) -> View {
         .build(),
         button("Back").build().on_click(move || {
             let selected = selected.clone();
-            transition_group(shared_transition().duration(0.15), move || {
-                selected.set(None);
-            });
+            transition_group(
+                shared_transition().duration(Duration::from_millis(150)),
+                move || {
+                    selected.set(None);
+                },
+            );
         }),
     ])
     .gap(Space::Md)
