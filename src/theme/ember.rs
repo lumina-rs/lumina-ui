@@ -819,8 +819,8 @@ impl Theme for EmberTheme {
     /// Underdamped springs — gentle bounce.
     fn motion_profile(&self) -> MotionProfile {
         MotionProfile {
-            spring_response: 0.35,
-            spring_damping: 0.85, // Underdamped — subtle bounce
+            spring_duration: 0.35,
+            spring_bounce: 0.15, // A subtle bounce
         }
     }
 

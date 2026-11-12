@@ -136,7 +136,7 @@ Every element should be aligned to something. Ragged left edges, inconsistent in
 
 ### 7. Motion Has Personality
 
-The theme's `motion_profile()` defines how things move. A loose spring that overshoots feels playful; a critically damped one that arrives and stops feels calm and deliberate. Why motion is a spring and never a duration is lumina's guide; what a theme decides is which spring.
+The theme's `motion_profile()` defines how things move. A loose spring that overshoots feels playful; a critically damped one that arrives and stops feels calm and deliberate. Why motion is a spring and never a timed curve is lumina's guide; what a theme decides is which spring.
 
 - **Motion is ambient.** The app runner installs the profile through `theme.tokens()`, so every hover, press, focus, selection and value animation follows the theme without any per-widget wiring. Don't call `.transition()` on a widget to restate the theme; call it only where a view deliberately departs (a drag handle that must track the pointer, say).
 - **Don't animate everything.** If a value changes and the user didn't cause it, it usually shouldn't animate. Gratuitous animation is distracting. But what a user action changes indirectly, the user still caused: the content that widens when a panel collapses moves with the panel.

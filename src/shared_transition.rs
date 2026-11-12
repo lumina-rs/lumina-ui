@@ -47,15 +47,6 @@ use lumina::layout::ViewTree;
 /// runner while the morph flies.
 pub(crate) type OnComplete = Box<dyn FnOnce()>;
 
-/// A spring's motion reads as finished after about three time constants
-/// (~95% settled, critically damped), so a requested duration maps to a
-/// response time of a third of it.
-const SETTLE_RESPONSES: f32 = 3.0;
-
-/// Durations below this (seconds) would produce effectively infinite
-/// stiffness; [`Transition::INSTANT`] territory.
-const MIN_DURATION: f32 = 0.01;
-
 /// Configures a shared-element morph for the next rebuild.
 ///
 /// Created with [`shared_transition()`]. `duration` and `curve` map onto the
@@ -86,18 +77,19 @@ impl SharedTransition {
         }
     }
 
-    /// Sets the perceived duration in seconds — how long until the morph
-    /// reads as arrived (~95% settled). Preserves the damping character of
-    /// the configured [`curve`](Self::curve).
+    /// Sets the duration in seconds: how long until the morph reads as
+    /// arrived, as a [`Transition`]'s duration is (without bounce, 1.4% of
+    /// the way is left). Preserves the bounce of the configured
+    /// [`curve`](Self::curve). Zero or less is instant.
     pub fn duration(mut self, seconds: f32) -> Self {
-        self.duration = Some(seconds.max(MIN_DURATION));
+        self.duration = Some(seconds);
         self
     }
 
     /// Sets the spring driving the morph. Accepts the engine's presets
     /// ([`Transition::SMOOTH`], [`Transition::BOUNCY`], …) or a custom
     /// [`Transition`]. A [`duration`](Self::duration) set alongside overrides
-    /// the curve's speed while keeping its damping (bounce) character.
+    /// the curve's duration while keeping its bounce.
     pub fn curve(mut self, curve: Transition) -> Self {
         self.curve = curve;
         self
@@ -122,7 +114,7 @@ impl SharedTransition {
     /// [`transition_group`] instead.
     pub fn transition(&self) -> Transition {
         match self.duration {
-            Some(seconds) => Transition::response(seconds / SETTLE_RESPONSES, self.curve.damping),
+            Some(seconds) => Transition::spring(seconds, self.curve.bounce()),
             None => self.curve,
         }
     }
@@ -235,17 +227,11 @@ pub(crate) fn finish_completed(tree: &mut ViewTree, on_complete: &mut Option<OnC
 mod tests {
     use super::*;
     use std::cell::Cell;
-    use std::f32::consts::PI;
     #[cfg(feature = "app-runner")]
     use std::rc::Rc;
 
     #[cfg(feature = "app-runner")]
     use lumina::{Color, View};
-
-    fn stiffness_for_response(response: f32) -> f32 {
-        let omega = 2.0 * PI / response;
-        omega * omega
-    }
 
     #[test]
     fn default_maps_to_smooth() {
@@ -259,27 +245,26 @@ mod tests {
     }
 
     #[test]
-    fn duration_maps_to_response_time() {
+    fn duration_is_the_springs_duration() {
         let t = shared_transition().duration(0.6).transition();
-        let expected = stiffness_for_response(0.6 / SETTLE_RESPONSES);
-        assert!((t.stiffness - expected).abs() < 1e-3);
-        assert_eq!(t.damping, Transition::SMOOTH.damping);
+        assert_eq!(t, Transition::spring(0.6, 0.0));
     }
 
     #[test]
-    fn duration_preserves_curve_damping() {
+    fn duration_preserves_the_curves_bounce() {
         let t = shared_transition()
             .curve(Transition::BOUNCY)
-            .duration(0.3)
+            .duration(0.5)
             .transition();
-        assert_eq!(t.damping, Transition::BOUNCY.damping);
-        assert!((t.stiffness - stiffness_for_response(0.1)).abs() < 1e-3);
+        assert_eq!(t, Transition::spring(0.5, Transition::BOUNCY.bounce()));
     }
 
     #[test]
-    fn zero_duration_clamps_instead_of_exploding() {
-        let t = shared_transition().duration(0.0).transition();
-        assert!(t.stiffness.is_finite());
+    fn no_duration_is_instant() {
+        for seconds in [0.0, -0.2] {
+            let t = shared_transition().duration(seconds).transition();
+            assert_eq!(t, Transition::INSTANT, "{seconds} s");
+        }
     }
 
     #[test]

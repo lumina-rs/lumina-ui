@@ -540,8 +540,7 @@ fn toast_host_enter() {
         assert!(progress > entered, "frame {frame}: the cards fade back out");
         entered = progress;
         if frame == 0 {
-            let snappy = Transition::SNAPPY;
-            let (first, _) = spring_step(0.0, 0.0, 1.0, snappy.stiffness, snappy.damping, DT);
+            let (first, _) = spring_step(0.0, 0.0, 1.0, Transition::SNAPPY, DT);
             assert!(
                 (progress - first).abs() < 1e-4,
                 "the first frame is {progress} of the way in; the snappy spring is {first}"

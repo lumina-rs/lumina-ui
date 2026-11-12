@@ -12,8 +12,8 @@ use super::path::{InteractivePop, NavEntry, NavPath, PendingTransition, PopAttem
 use super::scope::EntryScope;
 use crate::component;
 
-/// Spring preset driving the screen-transition progress (~250 ms, critically
-/// damped). Slide and fade both ride this one spring; `Custom` reuses it too.
+/// Spring preset driving the screen-transition progress (250 ms, no
+/// bounce). Slide and fade both ride this one spring; `Custom` reuses it too.
 const SCREEN_TRANSITION_SPRING: Transition = Transition::SMOOTH;
 
 /// How a screen change animates.
@@ -1185,8 +1185,8 @@ mod tests {
         let destination = stack.destination.clone().unwrap();
         let reg = stack.interactive_registration(&destination, &pop);
         assert_eq!(
-            reg.transition.stiffness,
-            Transition::INSTANT.stiffness,
+            reg.transition,
+            Transition::INSTANT,
             "release resolves instantly under reduced motion"
         );
         assert!(

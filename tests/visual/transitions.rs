@@ -438,7 +438,7 @@ fn translucent_screen(title: &str, page: Color, plate: Color) -> View {
         .child(
             View::new()
                 .with_style(|s| s.width_percent(100.0).height(140.0))
-                .children([stacked(0.0), stacked(90.0)]),
+                .children([stacked(0.0), stacked(70.0)]),
         )
 }
 
@@ -998,7 +998,7 @@ fn begin_morph(harness: &mut WidgetTestHarness) -> ViewTree {
     warm_fragment_cache(harness, &mut tree);
 
     // The public consumer mapping: builder → engine spring.
-    tree.begin_shared_transition(shared_transition().duration(0.45).transition());
+    tree.begin_shared_transition(shared_transition().duration(0.15).transition());
     harness
         .set_root(&mut tree, detail_route(Header::Hero))
         .expect("set_root");
@@ -1024,7 +1024,7 @@ fn shared_transition_midflight() {
     let hero = Hero::of(&tree);
     assert!(
         (0.2..0.85).contains(&hero.progress),
-        "three 60 Hz ticks land mid-flight, not at {}",
+        "three 60 Hz ticks of a 150 ms morph land mid-flight, not at {}",
         hero.progress
     );
     let bare = harness

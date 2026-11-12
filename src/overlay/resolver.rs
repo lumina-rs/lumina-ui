@@ -64,6 +64,17 @@ struct TooltipState {
 /// move onto the tooltip itself).
 const INTERACTIVE_GRACE_MS: u64 = 300;
 
+/// The spring sheets, drawers and fullscreen presentations slide in on.
+const SURFACE_SPRING: Transition = Transition::spring(0.36, 0.0);
+
+/// The spring modals and popover panels scale in on:
+/// [`OverlayLayer::as_modal`]'s.
+const PANEL_SPRING: Transition = Transition::spring(0.24, 0.0);
+
+/// The spring an interactive tooltip fades in on:
+/// [`OverlayLayer::as_tooltip`]'s.
+const TOOLTIP_SPRING: Transition = Transition::spring(0.31, 0.0);
+
 /// Z-band for the toast stack: above presentations (which sit at the default
 /// `0` — a toast must be visible over a modal), below devtools panels (1000).
 #[cfg(feature = "toast")]
@@ -234,9 +245,9 @@ impl StandardResolver {
         let content = imply_role(build_in_scope(key, || (reg.content)()), Role::Dialog);
 
         // Per-style: build the content tree at its layout box, then compute the
-        // screen offset and the slide/fade the layer animates in with. SMOOTH
-        // (~300/1.0) for sheets/drawers/fullscreen; SNAPPY (700/1.0) for modals.
-        let (mut overlay_tree, offset_x, offset_y, entry, stiffness, layout_box) = match &reg
+        // screen offset and the slide/fade the layer animates in with, and the
+        // spring it rides.
+        let (mut overlay_tree, offset_x, offset_y, entry, spring, layout_box) = match &reg
             .presentation
         {
             Presentation::Modal {
@@ -257,7 +268,7 @@ impl StandardResolver {
                     ox,
                     oy,
                     ViewTransition::modal(0.97, 0.4),
-                    700.0,
+                    PANEL_SPRING,
                     (avail_w, avail_h),
                 )
             }
@@ -293,7 +304,7 @@ impl StandardResolver {
                     0.0,
                     vh - sheet_h,
                     ViewTransition::offset(0.0, sheet_h),
-                    300.0,
+                    SURFACE_SPRING,
                     (vw, sheet_h),
                 )
             }
@@ -312,13 +323,20 @@ impl StandardResolver {
                 };
                 let mut tree = self.overlay_tree(content)?;
                 tree.compute_layout_with_text(w, h, measurer).ok()?;
-                (tree, ox, oy, entry, 300.0, (w, h))
+                (tree, ox, oy, entry, SURFACE_SPRING, (w, h))
             }
 
             Presentation::Fullscreen => {
                 let mut tree = self.overlay_tree(content)?;
                 tree.compute_layout_with_text(vw, vh, measurer).ok()?;
-                (tree, 0.0, 0.0, ViewTransition::fade(), 300.0, (vw, vh))
+                (
+                    tree,
+                    0.0,
+                    0.0,
+                    ViewTransition::fade(),
+                    SURFACE_SPRING,
+                    (vw, vh),
+                )
             }
         };
 
@@ -329,11 +347,10 @@ impl StandardResolver {
         // transform is no longer enough now that resolver overlays exit-animate:
         // the engine would still run the spring 1 -> 0 for its full duration with
         // an identity transform, leaving the panel fully visible and then popping
-        // out a beat later. INSTANT's stiffness crosses Spring1D's snap threshold,
-        // so progress jumps to its target in a single tick. Anchor, backdrop, and
-        // focus trap are unaffected. (Identity transition: opacity 1, scale 1,
-        // zero offset.)
-        let (entry, stiffness) = if crate::reduce_motion() {
+        // out a beat later. An INSTANT spring is at its target on the first
+        // tick. Anchor, backdrop, and focus trap are unaffected. (Identity
+        // transition: opacity 1, scale 1, zero offset.)
+        let (entry, spring) = if crate::reduce_motion() {
             (
                 ViewTransition {
                     opacity: 1.0,
@@ -341,17 +358,17 @@ impl StandardResolver {
                     scale_anchor: [0.5, 0.5],
                     offset: [0.0, 0.0],
                 },
-                Transition::INSTANT.stiffness,
+                Transition::INSTANT,
             )
         } else {
-            (entry, stiffness)
+            (entry, spring)
         };
 
         let mut layer = OverlayLayer::new(key, overlay_tree)
             .blocks_pointer(true)
             .traps_focus(reg.trap_focus)
             .entry(entry)
-            .spring_config(stiffness, 1.0)
+            .spring(spring)
             .layout_size(layout_box.0, layout_box.1);
 
         if let Some(backdrop) = backdrop_to_lumina(reg.backdrop) {
@@ -658,7 +675,7 @@ impl StandardResolver {
                 .blocks_pointer(true)
                 .traps_focus(false)
                 .entry(ViewTransition::fade().with_offset(0.0, 4.0))
-                .spring_config(400.0, 1.0)
+                .spring(TOOLTIP_SPRING)
         } else {
             OverlayLayer::new(key, overlay_tree).as_tooltip()
         };
@@ -773,7 +790,7 @@ impl StandardResolver {
                 .hit_test_content(true)
                 .layout_size(vw, vh)
                 .entry(identity)
-                .spring_config(Transition::INSTANT.stiffness, 1.0)
+                .spring(Transition::INSTANT)
                 .z_index(TOAST_STACK_Z),
         )
     }
@@ -858,14 +875,14 @@ impl StandardResolver {
         );
         overlay_tree.set_transform(RenderTransform::with_offset(x, y));
 
-        // Scale + fade from the anchor, snappy spring (~150ms). Same
+        // Scale + fade from the anchor on the modal's spring: the same
         // personality as a modal's entry, scaled down to panel weight.
         Some(
             OverlayLayer::new(key, overlay_tree)
                 .blocks_pointer(true)
                 .traps_focus(reg.trap_focus)
                 .entry(ViewTransition::modal(0.96, 0.0))
-                .spring_config(700.0, 1.0)
+                .spring(PANEL_SPRING)
                 .initial_velocity(3.0),
         )
     }

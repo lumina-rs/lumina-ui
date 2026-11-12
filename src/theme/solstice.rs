@@ -828,8 +828,8 @@ impl Theme for SolsticeTheme {
     /// Critically damped, fast — decisive motion with no oscillation.
     fn motion_profile(&self) -> MotionProfile {
         MotionProfile {
-            spring_response: 0.20,
-            spring_damping: 1.0, // Critically damped
+            spring_duration: 0.20,
+            spring_bounce: 0.0,
         }
     }
 
