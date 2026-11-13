@@ -749,7 +749,26 @@ by name); the pair stays for widget `.light()` / `.dark()`, which resolve to
 the high-contrast pair too while the user asks for more contrast.
 
 **Choosing for the user.** An appearance menu or an accessibility screen sets
-the preference, not the theme:
+the preference, not the theme, and an axis it leaves alone keeps following
+the system. A dark-mode switch is one call:
+
+```rust
+lumina_ui::app("Notes")
+    .shortcut(
+        Shortcut::new(Modifier::Primary, Key::D),
+        "Toggle Dark Mode",
+        lumina_ui::toggle_color_scheme,
+    )
+```
+
+`toggle_color_scheme` shows the other scheme. The app follows the system
+until its user switches, and a switch back onto what the system prefers drops
+the override, so the app follows the system again from there. Read
+`lumina_ui::preferences().color_scheme` for the scheme in effect (the label
+of the switch, an image per scheme).
+
+Any axis, or a three-way System / Light / Dark picker, goes through the
+overrides themselves:
 
 ```rust
 lumina_ui::set_preference_overrides(PreferenceOverrides {
@@ -758,6 +777,9 @@ lumina_ui::set_preference_overrides(PreferenceOverrides {
     ..lumina_ui::preference_overrides()
 });
 ```
+
+`lumina_ui::system_preferences()` is the system's own reading under any
+override: what "System" currently means in such a picker.
 
 The runner hands the overrides to the renderer, so the theme, glass fallbacks
 and motion all act on one answer. Under reduced motion screen transitions and

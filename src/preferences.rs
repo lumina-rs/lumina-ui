@@ -13,19 +13,29 @@
 //! accessibility screen, sets [`PreferenceOverrides`] with
 //! [`set_preference_overrides`]. They reach the renderer, so the engine's own
 //! responses (a backdrop's solid fallback, presence animation) and the theme
-//! act on one answer.
+//! act on one answer. An axis left alone keeps following the system, so a
+//! dark-mode switch ([`toggle_color_scheme`]) and the system's own setting
+//! work together.
 
 use std::cell::OnceCell;
 
-use lumina::{PreferenceOverrides, Renderer, Signal, SystemPreferences};
+use lumina::{ColorScheme, PreferenceOverrides, Renderer, Signal, SystemPreferences};
 
 thread_local! {
     static PREFERENCES: OnceCell<Signal<SystemPreferences>> = const { OnceCell::new() };
+    static SYSTEM: OnceCell<Signal<SystemPreferences>> = const { OnceCell::new() };
     static OVERRIDES: OnceCell<Signal<PreferenceOverrides>> = const { OnceCell::new() };
 }
 
 fn preferences_signal() -> Signal<SystemPreferences> {
     PREFERENCES.with(|cell| {
+        cell.get_or_init(|| Signal::new(SystemPreferences::default()))
+            .clone()
+    })
+}
+
+fn system_signal() -> Signal<SystemPreferences> {
+    SYSTEM.with(|cell| {
         cell.get_or_init(|| Signal::new(SystemPreferences::default()))
             .clone()
     })
@@ -58,6 +68,15 @@ fn overrides_signal() -> Signal<PreferenceOverrides> {
 /// ```
 pub fn preferences() -> SystemPreferences {
     preferences_signal().get()
+}
+
+/// The system's own preferences, under any override: what "follow the
+/// system" currently means. An appearance menu reads it to label that
+/// choice ("System (Dark)").
+///
+/// A read inside a build closure or an effect is a reactive dependency.
+pub fn system_preferences() -> SystemPreferences {
+    system_signal().get()
 }
 
 /// [`preferences`] without the reactive dependency, for a read that decides
@@ -99,25 +118,74 @@ pub fn preference_overrides() -> PreferenceOverrides {
     overrides_signal().get()
 }
 
-/// Takes `preferences` as the preferences in effect.
+/// Shows the other colour scheme: the action of a dark-mode switch.
+///
+/// The app keeps following the system until its user switches. A switch
+/// overrides the system's scheme with the other one, and a switch back to
+/// what the system prefers drops the override instead of pinning it, so the
+/// app follows the system again from there. The other axes are left as they
+/// are.
+///
+/// # Example
+///
+/// ```ignore
+/// lumina_ui::app("Notes")
+///     .shortcut(
+///         Shortcut::new(Modifier::Primary, Key::D),
+///         "Toggle Dark Mode",
+///         lumina_ui::toggle_color_scheme,
+///     )
+///     .build(|_cx| {
+///         let label = if lumina_ui::preferences().color_scheme.is_dark() {
+///             "Light Mode"
+///         } else {
+///             "Dark Mode"
+///         };
+///         button(label).on_click(lumina_ui::toggle_color_scheme).build()
+///     })
+/// ```
+pub fn toggle_color_scheme() {
+    let system = system_signal().get_untracked().color_scheme;
+    let overrides = overrides_signal().get_untracked();
+    // Read from the override rather than from the preferences in effect,
+    // which lag it until the next frame: two switches in one frame are two
+    // switches.
+    let other = match overrides.color_scheme.unwrap_or(system) {
+        ColorScheme::Light => ColorScheme::Dark,
+        ColorScheme::Dark => ColorScheme::Light,
+    };
+    set_preference_overrides(PreferenceOverrides {
+        color_scheme: (other != system).then_some(other),
+        ..overrides
+    });
+}
+
+/// Takes `preferences` as the system's and as the ones in effect.
 ///
 /// For whatever draws without a [`Renderer`]: a headless context passes its
-/// own (`HeadlessContext::preferences`). With a renderer, call
-/// [`follow_renderer`] instead.
+/// own (`HeadlessContext::preferences`), which nothing overrides. With a
+/// renderer, call [`follow_renderer`] instead.
 pub fn follow_preferences(preferences: SystemPreferences) {
-    preferences_signal().set(preferences);
+    follow(preferences, preferences);
+}
+
+/// The system reading goes first: a build re-run by the preferences in
+/// effect may read it.
+fn follow(system: SystemPreferences, in_effect: SystemPreferences) {
+    system_signal().set(system);
+    preferences_signal().set(in_effect);
 }
 
 /// Brings this thread's UI in step with `renderer`: hands it the app's
-/// [overrides](set_preference_overrides), then takes its preferences as the
-/// ones in effect.
+/// [overrides](set_preference_overrides), then takes its reading of the
+/// system and its preferences as the ones in effect.
 ///
 /// The app runner calls this every frame. A hand-written loop calls it once a
 /// frame, before it builds or lays out; it costs two comparisons when nothing
 /// changed.
 pub fn follow_renderer(renderer: &mut Renderer<'_>) {
     renderer.set_preference_overrides(overrides_signal().get_untracked());
-    follow_preferences(renderer.preferences());
+    follow(renderer.system_preferences(), renderer.preferences());
 }
 
 /// Takes `on_renderer`, overrides set on the renderer directly, as the
@@ -246,6 +314,97 @@ mod tests {
         set_preference_overrides(here);
         adopt_renderer_overrides(on_renderer);
         assert_eq!(preference_overrides(), here, "the app's own stand");
+    }
+
+    fn scheme(color_scheme: ColorScheme) -> SystemPreferences {
+        SystemPreferences {
+            color_scheme,
+            ..SystemPreferences::default()
+        }
+    }
+
+    /// What a renderer does between two frames: takes the overrides, and
+    /// reports the system's preferences with them applied.
+    fn a_frame_passes(system: SystemPreferences) {
+        follow(system, system.with_overrides(preference_overrides()));
+    }
+
+    #[test]
+    fn a_headless_reading_is_the_systems_too() {
+        let _restore = FollowedPreferences::new(DARK_REDUCED);
+        assert_eq!(system_preferences(), DARK_REDUCED);
+    }
+
+    #[test]
+    fn a_switch_overrides_the_system_and_a_switch_back_follows_it_again() {
+        for (system, other) in [
+            (ColorScheme::Light, ColorScheme::Dark),
+            (ColorScheme::Dark, ColorScheme::Light),
+        ] {
+            let _restore = FollowedPreferences::new(scheme(system));
+
+            toggle_color_scheme();
+            assert_eq!(preference_overrides().color_scheme, Some(other));
+            a_frame_passes(scheme(system));
+            assert_eq!(preferences().color_scheme, other);
+
+            toggle_color_scheme();
+            assert_eq!(
+                preference_overrides().color_scheme,
+                None,
+                "back on the system's {system}, the app follows it again"
+            );
+            a_frame_passes(scheme(system));
+            assert_eq!(preferences().color_scheme, system);
+
+            // Following: the system's own switch now reaches the app.
+            a_frame_passes(scheme(other));
+            assert_eq!(preferences().color_scheme, other);
+        }
+    }
+
+    /// The system came round to the user's choice while it was overridden:
+    /// the next switch still shows the other scheme, not the same one again.
+    #[test]
+    fn a_switch_always_shows_the_other_scheme() {
+        let _restore = FollowedPreferences::new(scheme(ColorScheme::Light));
+        toggle_color_scheme();
+        a_frame_passes(scheme(ColorScheme::Dark));
+        assert_eq!(preferences().color_scheme, ColorScheme::Dark);
+
+        toggle_color_scheme();
+        a_frame_passes(scheme(ColorScheme::Dark));
+        assert_eq!(preferences().color_scheme, ColorScheme::Light);
+        assert_eq!(
+            preference_overrides().color_scheme,
+            Some(ColorScheme::Light)
+        );
+    }
+
+    #[test]
+    fn two_switches_in_one_frame_are_two_switches() {
+        let _restore = FollowedPreferences::new(scheme(ColorScheme::Light));
+        toggle_color_scheme();
+        toggle_color_scheme();
+        assert_eq!(preference_overrides(), PreferenceOverrides::default());
+    }
+
+    #[test]
+    fn a_switch_leaves_the_other_overrides_alone() {
+        let _restore = FollowedPreferences::new(SystemPreferences::default());
+        let reduced = PreferenceOverrides {
+            motion: Some(MotionPreference::Reduce),
+            ..PreferenceOverrides::default()
+        };
+        set_preference_overrides(reduced);
+        toggle_color_scheme();
+        assert_eq!(
+            preference_overrides(),
+            PreferenceOverrides {
+                color_scheme: Some(ColorScheme::Dark),
+                ..reduced
+            }
+        );
     }
 
     #[test]

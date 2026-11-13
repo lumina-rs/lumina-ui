@@ -278,7 +278,7 @@ pub fn current_timer() -> Option<TimerHandle> {
 mod preferences;
 pub use preferences::{
     follow_preferences, follow_renderer, preference_overrides, preferences,
-    set_preference_overrides,
+    set_preference_overrides, system_preferences, toggle_color_scheme,
 };
 
 // ---------------------------------------------------------------------------
@@ -782,7 +782,10 @@ pub mod prelude {
     pub use crate::{current_timer, set_timer};
 
     // Ambient display preferences
-    pub use crate::{preference_overrides, preferences, set_preference_overrides};
+    pub use crate::{
+        preference_overrides, preferences, set_preference_overrides, system_preferences,
+        toggle_color_scheme,
+    };
 
     // Re-export commonly used lumina types
     pub use lumina::{
