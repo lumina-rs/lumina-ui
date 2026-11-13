@@ -44,7 +44,7 @@ Lumina UI is built on [Lumina](https://github.com/lumina-rs/lumina), a GPU-accel
 
 | Problem | How Others Fail | Lumina UI |
 |---------|-----------------|----------------|
-| **Text Quality** | Blurry, pixelated, poor HiDPI | Shaped and rasterized in pure Rust (cosmic-text + swash) at the display's scale: hinted glyphs on whole device pixels, positioned to a quarter pixel. Optional distance-field text (`text-sdf`) stays sharp while it scales |
+| **Text Quality** | Blurry, pixelated, poor HiDPI | Shaped and rasterized in pure Rust (cosmic-text + swash) at the display's scale: hinted glyphs (on macOS, only at the small sizes the system hints its own) on whole device pixels, positioned to a quarter pixel. Optional distance-field text (`text-sdf`) stays sharp while it scales |
 | **IME Support** | Broken, awkward, or missing | First-class composition display, cursor positioning, platform integration |
 | **Accessibility** | Often missing entirely | Every widget has AccessKit integration from day one |
 | **Native Feel** | Web-like animations, wrong cursors | Spring physics, platform-appropriate styling, correct focus rings |

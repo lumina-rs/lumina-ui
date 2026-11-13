@@ -448,16 +448,19 @@ impl AppBuilder {
 
     /// Sets whether text is fitted to the pixel grid.
     ///
-    /// The default, [`GlyphHinting::Hinted`](lumina::GlyphHinting::Hinted),
-    /// runs each font's hinting, which keeps small text crisp on a 1x screen
-    /// such as the Steam Deck's.
-    /// [`GlyphHinting::Unhinted`](lumina::GlyphHinting::Unhinted) keeps outlines
-    /// as designed: softer at small sizes on a 1x screen, the way macOS draws
-    /// text, and the same shape at every size, so text keeps its form while
-    /// its size animates and lines up with scalable text. At 2x the two are
-    /// hard to tell apart.
+    /// The default is what the platform's own text does
+    /// ([`GlyphHinting::platform`](lumina::GlyphHinting::platform)).
+    /// [`GlyphHinting::Hinted`](lumina::GlyphHinting::Hinted) runs each font's
+    /// hinting, which keeps small text crisp on a 1x screen such as the Steam
+    /// Deck's. [`GlyphHinting::Unhinted`](lumina::GlyphHinting::Unhinted) keeps
+    /// outlines as designed: softer at small sizes on a 1x screen, and the
+    /// same shape at every size, so text keeps its form while its size
+    /// animates and lines up with scalable text. At 2x the two are hard to
+    /// tell apart.
+    /// [`GlyphHinting::SmallWholeSizes`](lumina::GlyphHinting::SmallWholeSizes),
+    /// the default on macOS, hints only the small sizes macOS itself does.
     pub fn glyph_hinting(mut self, hinting: lumina::GlyphHinting) -> Self {
-        self.renderer_config.glyph_hinting = hinting;
+        self.renderer_config.glyph_hinting = Some(hinting);
         self
     }
 
@@ -2588,18 +2591,18 @@ mod tests {
     }
 
     #[test]
-    fn an_app_hints_its_glyphs_and_blends_in_srgb_by_default() {
+    fn an_app_blends_in_srgb_and_keeps_the_engines_other_defaults() {
         let builder = crate::app("Test").build(|_cx| View::new());
         let config = &builder.renderer_config;
-        assert_eq!(config.glyph_hinting, lumina::GlyphHinting::Hinted);
         assert_eq!(config.blend_space, lumina::BlendSpace::Srgb);
         assert_eq!(
             (
+                config.glyph_hinting,
                 config.max_backdrop_regions,
                 config.glyph_atlas_size,
                 config.glyph_atlas_max_size
             ),
-            (None, None, None),
+            (None, None, None, None),
             "the engine's own defaults"
         );
     }
@@ -2614,7 +2617,7 @@ mod tests {
             .glyph_atlas_max_size(8192)
             .build(|_cx| View::new());
         let config = &builder.renderer_config;
-        assert_eq!(config.glyph_hinting, lumina::GlyphHinting::Unhinted);
+        assert_eq!(config.glyph_hinting, Some(lumina::GlyphHinting::Unhinted));
         assert_eq!(config.blend_space, lumina::BlendSpace::Linear);
         assert_eq!(
             (
