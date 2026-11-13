@@ -26,11 +26,11 @@
 //!   the backdrop.
 //! - **Cmd/Ctrl+Q**: quit.
 
-use lumina::{ColorScheme, FileDialog, Key, Modifier, Shortcut};
+use lumina::{FileDialog, Key, Modifier, Shortcut};
 use lumina_ui::FileDropEvent;
 use lumina_ui::example_scenes::glass_workshop::{WorkshopState, scene};
 #[cfg(feature = "svg")]
-use lumina_ui::{FrostedTheme, ObsidianTheme, WidgetIcons, theme::ThemeContext};
+use lumina_ui::{FrostedTheme, HighContrastTheme, ObsidianTheme, WidgetIcons, theme::ThemeContext};
 
 fn main() {
     let state = WorkshopState::default_scene();
@@ -50,11 +50,16 @@ fn main() {
             #[cfg(feature = "svg")]
             {
                 let icons = WidgetIcons::builtin();
-                let light = FrostedTheme::new().with_widget_icons(icons);
-                let dark = ObsidianTheme::new().with_widget_icons(icons);
-                let ctx = ThemeContext::new(light, dark);
-                ctx.apply_color_scheme(ColorScheme::detect());
-                ThemeContext::set_current(ctx);
+                ThemeContext::set_current(
+                    ThemeContext::new(
+                        FrostedTheme::new().with_widget_icons(icons),
+                        ObsidianTheme::new().with_widget_icons(icons),
+                    )
+                    .with_high_contrast(
+                        HighContrastTheme::new().with_widget_icons(icons),
+                        HighContrastTheme::dark().with_widget_icons(icons),
+                    ),
+                );
             }
         })
         .after_layout({

@@ -41,7 +41,7 @@ winit callbacks return `()`, so a renderer failure inside `resumed()` cannot pro
 
 `resumed()` runs once. Desktop blocks on `Renderer::create_window_with_config` and goes straight to `finish_init`. Web reads the browser viewport, creates the canvas at that size styled to `100vw × 100vh`, and spawns async GPU init whose result the next `RedrawRequested` adopts.
 
-`finish_init()` registers the bundled font's default features (`system_font_features()`: slashed zero and tailed l for Inter, which a run opts out of per tag) so `on_setup` can override them, runs the `on_setup` closure, sets the renderer's scale factor and window handle (without these HiDPI renders at half size and cursor changes never reach the OS), publishes the real inner size to the ambient `viewport()` signal (the builder's size is not authoritative — maximized windows and window-manager clamping both differ), installs the interaction timer as the ambient hover-delay timer, resets `start_time`, lets `ThemeContext::ensure_current()` pick a system theme if setup did not, starts the devtools server (feature `devtools`, port 9229, with a wake hook so inbound MCP commands wake an idle loop), then creates the build Effect and installs its first view.
+`finish_init()` registers the bundled font's default features (`system_font_features()`: slashed zero and tailed l for Inter, which a run opts out of per tag) so `on_setup` can override them, follows the renderer's display preferences (`follow_renderer`: the renderer read the system as it was created, and `on_setup` may read `preferences()`), runs the `on_setup` closure, follows the renderer again (taking as the app's any override `on_setup` set on the renderer it was handed, so the first build sees it), sets the renderer's scale factor and window handle (without these HiDPI renders at half size and cursor changes never reach the OS), publishes the real inner size to the ambient `viewport()` signal (the builder's size is not authoritative — maximized windows and window-manager clamping both differ), installs the interaction timer as the ambient hover-delay timer, resets `start_time`, lets `ThemeContext::ensure_current()` install the system context (Frosted or Obsidian by the colour scheme, high contrast when the user asks for more) if setup set none, starts the devtools server (feature `devtools`, port 9229, with a wake hook so inbound MCP commands wake an idle loop), then creates the build Effect and installs its first view.
 
 ---
 
@@ -57,7 +57,7 @@ Everything `RedrawRequested` does, in order. The ordering constraints marked **w
 
 ### Rebuild
 
-4. **If `needs_rebuild`, install the pending view** (`apply_pending_view`): sync the reduced-motion preference into the tree (*why first:* presence exits are captured inside `set_root`); arm any pending shared-element transition (*why before the swap:* the engine snapshots the old side during `set_root`); `set_root`, or create the `ViewTree` and install the `StandardResolver` the first time; sync the component registry so components whose keys vanished drop their subscriptions; run **`after_build`** callbacks; drain post-build animation sync. Inspector and profiler panels update right after.
+4. **Follow the renderer's display preferences (`follow_renderer`), then, if `needs_rebuild`, install the pending view.** Following hands the renderer the app's `set_preference_overrides` and publishes the renderer's preferences to `preferences()`. The build Effect reads them, because every build reads the ambient theme and which theme that is follows them, so a change re-runs the build on the spot. *Why before the rebuild check:* an override the app just set, or a system change the renderer read on a window event (focus, reveal, theme), is then built and installed in this frame. Installing (`apply_pending_view`): give the tree the motion preference (*why first:* presence exits are captured inside `set_root`, before the renderer hands the tree its preference at layout); arm any pending shared-element transition (*why before the swap:* the engine snapshots the old side during `set_root`); `set_root`, or create the `ViewTree` and install the `StandardResolver` the first time; sync the component registry so components whose keys vanished drop their subscriptions; run **`after_build`** callbacks; drain post-build animation sync. Inspector and profiler panels update right after.
 
 ### Tick
 
@@ -85,7 +85,7 @@ Everything `RedrawRequested` does, in order. The ordering constraints marked **w
 
 ### After present
 
-20. **Publish text hit-test caches and safe-area insets** for the next build.
+20. **Follow the renderer's display preferences again, then publish text hit-test caches and safe-area insets** for the next build. *Why follow twice:* the renderer reads the system again as `frame()` starts (every frame on macOS, after a change was announced elsewhere), so this frame may have drawn under preferences the build has not seen. Following here re-runs the build, and `about_to_wait` asks for the frame that shows it; without it an idle app would keep its old theme until something else woke it.
 21. **Reveal the focused widget.** Edge-triggered on inset or focus change, never continuous, so a user can scroll a field back under the keyboard. Nearest scroll ancestor first, clamp-aware, remainder bubbling outward through the containers' registered signals.
 22. **Cursor blink.** If a text field accepts IME, compare the 500 ms phase with the last; on a change, bump `blink_tick`, which the build Effect reads — so the blink is a full rebuild.
 23. **Transient surface errors are swallowed.** Occluded, lost, outdated, and timeout recover next frame; only real failures are logged.
@@ -178,6 +178,7 @@ Signals are main-thread only. `cx.main_thread_sender()` returns a cloneable `Sen
 
 ## Invariants worth knowing before you edit the loop
 
+- **The renderer owns the display preferences; the runner only follows.** Colour scheme, motion, transparency and contrast are read and held by the renderer, overrides included. `preferences()` is a copy published at steps 4 and 20, and nothing in lumina-ui reads the system itself. The theme is not switched by the runner: a `ThemeContext` picks its member from `preferences()` whenever it is read, so the only thing a change needs is the rebuild the build Effect's dependency gives it.
 - **Resize is two-phase** (surface in `Resized`, viewport signal in the frame) because `surface.configure()` panics while a surface texture is alive.
 - **Presence ticks after layout, by the tick loop's simulated time.** Moving it earlier breaks enter and exit springs.
 - **Size springs tick inside layout, by the same time.** Their target is this frame's natural layout, so they cannot tick before it; a pin they write lasts one pass, so between frames the layout tree holds the styles as written.

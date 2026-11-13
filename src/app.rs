@@ -31,8 +31,8 @@ use web_time::Instant;
 
 use lumina::backend::{RenderError, SurfaceFailure};
 use lumina::{
-    Color, DecideInputs, Effect, Engine, FramePacer, Key, Modifiers, MotionPreference, Pace,
-    Renderer, Shortcut, ShortcutRegistry, Signal, View, ViewTree,
+    Color, DecideInputs, Effect, Engine, FramePacer, Key, Modifiers, Pace, Renderer, Shortcut,
+    ShortcutRegistry, Signal, View, ViewTree,
 };
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, WindowEvent};
@@ -1170,6 +1170,9 @@ impl RunnerState {
         self._build_effect = Some(Effect::new(move || {
             // Track blink_tick so the Effect re-runs when cursor phase changes
             let _ = blink_tick.get();
+            // Every build reads the ambient theme, and which theme that is
+            // follows the preferences.
+            let _ = crate::preferences();
             crate::reset_build_ids();
             let cx = AppContext {
                 window: window.clone(),
@@ -1191,14 +1194,10 @@ impl RunnerState {
             None => return,
         };
 
-        // Sync the ambient reduced-motion preference before the rebuild:
-        // presence exits snap (no ghost) under Reduce, and that capture
-        // happens inside set_root itself.
-        let motion = if crate::reduce_motion() {
-            MotionPreference::Reduce
-        } else {
-            MotionPreference::NoPreference
-        };
+        // The renderer gives the tree its motion preference at every layout,
+        // but a rebuild comes first: presence exits snap (no ghost) under
+        // Reduce, and that capture happens inside set_root itself.
+        let motion = crate::preferences::preferences_untracked().motion;
 
         if let Some(ref mut tree) = self.view_tree {
             tree.set_motion_preference(motion);
@@ -1268,6 +1267,10 @@ impl RunnerState {
             eprintln!("Failed to set default font features: {e}");
         }
 
+        // The renderer took its first reading of the system as it was
+        // created: publish it before user setup, which may read it.
+        crate::follow_renderer(&mut renderer);
+
         // Run user setup (icon loading, theme configuration, etc.)
         if let Some(setup) = self.setup_fn.take() {
             let mut ctx = SetupContext {
@@ -1276,6 +1279,11 @@ impl RunnerState {
             };
             setup(&mut ctx);
         }
+
+        // Setup may have overridden a preference, here or on the renderer
+        // it was handed; the first build sees the result.
+        crate::preferences::adopt_renderer_overrides(renderer.preference_overrides());
+        crate::follow_renderer(&mut renderer);
 
         // Set scale factor from the window (critical for HiDPI / web)
         renderer.set_scale_factor(window.scale_factor() as f32);
@@ -1743,6 +1751,13 @@ impl winit::application::ApplicationHandler for RunnerState {
                     }
                 }
 
+                // Before the rebuild check: an override the app just set, or
+                // a system change the renderer read on a window event, re-runs
+                // the build here and is installed in this frame.
+                if let Some(renderer) = &mut self.renderer {
+                    crate::follow_renderer(renderer);
+                }
+
                 #[cfg(feature = "profiler")]
                 let rebuild_start = Instant::now();
 
@@ -2072,6 +2087,12 @@ impl winit::application::ApplicationHandler for RunnerState {
                 let result = frame_result
                     .map(|frame| frame.animated_clipped_view_tree(tree, alpha).present());
                 self.rendering = false;
+
+                // The renderer reads the system again as a frame starts, so
+                // this frame may have drawn under preferences the build has
+                // not seen. Following them now re-runs the build, which asks
+                // for the frame that shows it.
+                crate::follow_renderer(renderer);
 
                 match result {
                     Ok(Ok(output)) => {

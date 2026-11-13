@@ -14,8 +14,8 @@ use crate::theme::{
 /// Theme names, in cycle order. Every other item here indexes this.
 ///
 /// High Contrast is absent on purpose: it is an accessibility setting the
-/// system asks for through [`ThemeContext::high_contrast`], not a design
-/// language to browse.
+/// user asks the system for, which [`ThemeContext::system`] follows, not a
+/// design language to browse.
 pub const THEME_NAMES: [&str; 10] = [
     "Default",
     "Frosted",

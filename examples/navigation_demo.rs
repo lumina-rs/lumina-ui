@@ -24,7 +24,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use lumina::{AlignItems, ColorScheme};
+use lumina::{AlignItems, ColorScheme, MotionPreference, PreferenceOverrides};
 use lumina_ui::prelude::*;
 use lumina_ui::theme::Theme;
 use lumina_ui::{
@@ -96,16 +96,20 @@ pub fn main() {
         .build({
             let app = app.clone();
             move |_cx| {
-                // Set the ambient theme; every widget and presentation reads it.
-                ThemeContext::set_current(if app.dark.get() {
-                    ThemeContext::from_color_scheme(ColorScheme::Dark)
-                } else {
-                    ThemeContext::from_color_scheme(ColorScheme::Light)
+                // The app's own appearance settings go over the system's as
+                // preference overrides. The renderer takes them, so the theme
+                // every widget reads turns dark, and under reduced motion
+                // NavigationStack swaps screens at once and presence stops
+                // animating, with nothing else to wire.
+                lumina_ui::set_preference_overrides(PreferenceOverrides {
+                    color_scheme: Some(if app.dark.get() {
+                        ColorScheme::Dark
+                    } else {
+                        ColorScheme::Light
+                    }),
+                    motion: app.reduce_motion.get().then_some(MotionPreference::Reduce),
+                    ..PreferenceOverrides::default()
                 });
-                // Honor the in-app reduced-motion toggle. NavigationStack reads
-                // this ambiently and collapses every transition to an instant
-                // swap while it's on.
-                lumina_ui::set_reduce_motion(app.reduce_motion.get());
                 app_view(&app)
             }
         })

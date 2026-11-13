@@ -556,15 +556,13 @@ lumina-ui integration: **✅ Complete**
 - [x] `HighContrastTheme` — 7:1 contrast ratios (WCAG AAA), thicker borders (2px minimum), no transparency/blur
 - [x] All widget sub-themes tuned: bold focus rings (3px), high-contrast selection, visible disabled states
 - [x] `ThemeContext::high_contrast()` convenience constructor
-- [ ] Forced-color-mode detection: `ColorScheme::HighContrast` variant, `ThemeContext::from_color_scheme()` support
-- [x] Golden image tests for all widget categories in high contrast (7 scenes: buttons, form controls, inputs, tabs/progress, panel, menu, dialog)
+- [x] Dark variant: `HighContrastTheme::dark()`, white on black, the light palette mirrored role for role with every foreground at 7:1 or better on black
+- [x] Followed from the system: `ThemeContext::system()` shows the high-contrast theme of the user's colour scheme while the renderer reports `ContrastPreference::More`; an app's own pair opts in with `with_high_contrast`
+- [x] Golden image tests for all widget categories in high contrast (7 scenes: buttons, form controls, inputs, tabs/progress, panel, menu, dialog), in both schemes
+- [ ] Forced colours (Windows contrast themes, CSS `forced-colors: active`): the system dictates a palette. Lumina reports a contrast theme as `ContrastPreference::More` meanwhile, so such a user gets `HighContrastTheme`, not their own palette
 - [ ] Demo: `examples/high_contrast_demo.rs` (deferred — the visual tests cover the theme)
 
-**Lumina prerequisite (deferred):** `ColorScheme` in Lumina currently only has `Light` and `Dark` variants. A full high-contrast story requires:
-- `ColorScheme::HighContrastLight` and `ColorScheme::HighContrastDark` variants added to Lumina's `ColorScheme` enum (in `src/platform/mod.rs`, `src/platform/desktop/preferences.rs`, `src/web/preferences.rs`)
-- OS-level detection: `prefers-contrast: more` on web (CSS media query), `SystemParametersInfo(SPI_GETHIGHCONTRAST)` on Windows, `NSWorkspace.accessibilityDisplayShouldIncreaseContrast` on macOS
-- `ThemeContext::from_color_scheme()` extended to handle the new variants with a `HighContrastTheme` (light) and a future `HighContrastDarkTheme` (dark) pair
-- A dark variant of `HighContrastTheme` (e.g., `HighContrastDarkTheme` — white/yellow text on black background, Windows High Contrast Black style)
+Contrast is its own preference axis in Lumina (`ContrastPreference`, beside `ColorScheme`), read on every platform and followed while the app runs; lumina's `docs/implementation_plans/SYSTEM_PREFERENCES_PLAN.md` holds the design.
 
 ### Phase 5.2: Shadow & Elevation Presets ✅
 **Goal**: Standardized shadow levels for consistent depth across widgets.

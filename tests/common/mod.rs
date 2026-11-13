@@ -34,7 +34,7 @@ use std::env;
 use lumina::backend::headless::{HeadlessAdapter, HeadlessConfig, HeadlessContext, HeadlessError};
 use lumina::layout::ViewTree;
 use lumina::testing::CaptureError;
-use lumina::{PointerEvent, PointerEventKind, Signal, View};
+use lumina::{PointerEvent, PointerEventKind, Signal, SystemPreferences, View};
 
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
 use lumina_ui::{ScrollState, Viewport, app_root, viewport};
@@ -97,8 +97,9 @@ impl From<CaptureError> for WidgetTestError {
 }
 
 /// Renders a scene as an app built from it does: every root goes through
-/// [`app_root`], open popovers, menus and dialogs resolve into overlays, and
-/// every frame clears to the ambient theme's page.
+/// [`app_root`], open popovers, menus and dialogs resolve into overlays,
+/// every frame clears to the ambient theme's page, and the UI follows the
+/// display preferences its context holds.
 pub struct WidgetTestHarness {
     context: HeadlessContext,
     width: u32,
@@ -137,6 +138,7 @@ impl WidgetTestHarness {
 
         let mut context = HeadlessContext::new(config).await?;
         install_font_defaults(&mut context);
+        lumina_ui::follow_preferences(context.preferences());
 
         // Wire icons into the ambient theme so theme-channel widgets
         // (select, number_input, tree_view) get them automatically.
@@ -163,6 +165,15 @@ impl WidgetTestHarness {
             height,
             scroll: Some(Signal::new(ScrollState::new())),
         })
+    }
+
+    /// Renders from here on as an app whose user has `preferences`: the
+    /// context draws under them and the UI follows it, as the runner has the
+    /// UI follow its renderer. Build the scene afterwards. A context starts
+    /// with no preference on any axis, whatever machine it runs on.
+    pub fn set_preferences(&mut self, preferences: SystemPreferences) {
+        self.context.set_preferences(preferences);
+        lumina_ui::follow_preferences(self.context.preferences());
     }
 
     /// Renders as an app built with `.scroll(enabled)` does. On by default,
@@ -257,8 +268,10 @@ impl WidgetTestHarness {
 
     /// Re-lays-out `tree` at the harness dimensions (after a `set_root`).
     pub fn layout(&mut self, tree: &mut ViewTree) -> Result<(), WidgetTestError> {
-        // The runner installs the theme's tokens before every layout.
+        // The runner installs the theme's tokens before every layout, and
+        // its renderer the motion preference.
         tree.set_design_tokens(ThemeContext::current_theme().tokens());
+        tree.set_motion_preference(self.context.preferences().motion);
         let text_measurer = self
             .context
             .compositor_mut()
@@ -279,8 +292,10 @@ impl WidgetTestHarness {
         let mut tree = ViewTree::new(self.app_root(view))
             .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
         tree.set_overlay_resolver(Some(Box::new(lumina_ui::overlay::StandardResolver::new())));
-        // The runner installs the theme's tokens before every layout.
+        // The runner installs the theme's tokens before every layout, and
+        // its renderer the motion preference.
         tree.set_design_tokens(ThemeContext::current_theme().tokens());
+        tree.set_motion_preference(self.context.preferences().motion);
         let text_measurer = self
             .context
             .compositor_mut()
@@ -325,6 +340,14 @@ impl WidgetTestHarness {
             .expect("View tree construction/layout failed");
         let quad_count = tree.generate_quads().len();
         SmokeTestResult { quad_count }
+    }
+}
+
+/// Preferences are thread-local and tests share OS threads: the next test on
+/// this one starts with none followed.
+impl Drop for WidgetTestHarness {
+    fn drop(&mut self) {
+        lumina_ui::follow_preferences(SystemPreferences::default());
     }
 }
 

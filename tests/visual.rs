@@ -37,6 +37,8 @@ mod inspector;
 mod menus;
 #[path = "visual/navigation.rs"]
 mod navigation;
+#[path = "visual/preferences.rs"]
+mod preferences;
 #[path = "visual/profiler.rs"]
 mod profiler;
 #[path = "visual/starter.rs"]

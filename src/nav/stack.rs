@@ -21,7 +21,7 @@ const SCREEN_TRANSITION_SPRING: Transition = Transition::SMOOTH;
 /// Each variant maps to a lumina [`ScreenTransitionStyle`], which the engine's
 /// `ScreenTransition` primitive composites over the live screen for the duration
 /// of the animation. When the user prefers reduced motion (see
-/// [`reduce_motion`](crate::reduce_motion)), every variant collapses to an
+/// [`preferences`](crate::preferences)), every variant collapses to an
 /// instant swap.
 #[derive(Clone)]
 pub enum NavTransition {
@@ -492,7 +492,7 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             && animate
         {
             let transition = self.resolved_transition(&prev.route, &top.route);
-            let reduced = crate::reduce_motion();
+            let reduced = crate::preferences::reduces_motion();
             tracing::trace!(
                 transition = transition.kind(),
                 reduced_motion = reduced,
@@ -518,7 +518,7 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
     /// The [`ScreenTransitionStyle`] for an edge, collapsing to `None` (instant)
     /// under reduced motion.
     fn resolve_style(&self, from: &R, to: &R) -> ScreenTransitionStyle {
-        if crate::reduce_motion() {
+        if crate::preferences::reduces_motion() {
             ScreenTransitionStyle::None
         } else {
             self.resolved_transition(from, to).to_style()
@@ -575,7 +575,7 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
                 .resolved_transition(&pop.from.route, &pop.to.route)
                 .to_style(),
             direction: NavDirection::Pop,
-            transition: if crate::reduce_motion() {
+            transition: if crate::preferences::reduces_motion() {
                 Transition::INSTANT
             } else {
                 SCREEN_TRANSITION_SPRING
@@ -627,6 +627,7 @@ fn empty_screen() -> View {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::preferences::FollowedPreferences;
     use std::cell::RefCell;
 
     #[derive(Clone, PartialEq, Debug)]
@@ -766,13 +767,14 @@ mod tests {
         let nav = NavPath::new(Route::Home);
         let stack = NavigationStack::new(&nav).destination(|r, _| View::new().text(title(r)));
 
-        crate::set_reduce_motion(true);
-        assert!(matches!(
-            stack.resolve_style(&Route::Home, &Route::Detail(1)),
-            ScreenTransitionStyle::None
-        ));
+        {
+            let _reduced = FollowedPreferences::reduced_motion();
+            assert!(matches!(
+                stack.resolve_style(&Route::Home, &Route::Detail(1)),
+                ScreenTransitionStyle::None
+            ));
+        }
 
-        crate::set_reduce_motion(false);
         assert!(matches!(
             stack.resolve_style(&Route::Home, &Route::Detail(1)),
             ScreenTransitionStyle::Slide { .. }
@@ -781,7 +783,6 @@ mod tests {
 
     #[test]
     fn direction_follows_stack_shape() {
-        crate::set_reduce_motion(false);
         let nav = NavPath::new(Route::Home);
         nav.push(Route::Detail(1));
         let home_id = nav.signal().get()[0].id;
@@ -798,7 +799,6 @@ mod tests {
 
     #[test]
     fn animated_push_records_pending_transition() {
-        crate::set_reduce_motion(false);
         let nav = NavPath::new(Route::Home);
         let build = || {
             NavigationStack::new(&nav)
@@ -822,7 +822,6 @@ mod tests {
 
     #[test]
     fn none_transition_hard_skips_machinery() {
-        crate::set_reduce_motion(false);
         let nav = NavPath::new(Route::Home);
         let build = || {
             NavigationStack::new(&nav)
@@ -851,7 +850,6 @@ mod tests {
         Rc<RefCell<Vec<Route>>>,
         Rc<RefCell<Vec<Route>>>,
     ) {
-        crate::set_reduce_motion(false);
         let nav = NavPath::new(Route::Home);
         let appeared = Rc::new(RefCell::new(Vec::new()));
         let disappeared = Rc::new(RefCell::new(Vec::new()));
@@ -964,7 +962,6 @@ mod tests {
 
     #[test]
     fn begin_at_root_declines() {
-        crate::set_reduce_motion(false);
         let nav = NavPath::new(Route::Home);
         assert!(nav.begin_interactive_pop().is_none(), "nothing to pop");
         assert!(nav.interactive_pop().is_none());
@@ -1077,7 +1074,6 @@ mod tests {
 
     #[test]
     fn gesture_begin_reruns_a_reactive_build() {
-        crate::set_reduce_motion(false);
         let nav = NavPath::new(Route::Home);
         nav.push(Route::Detail(1));
 
@@ -1112,7 +1108,6 @@ mod tests {
         use lumina::ViewTree;
         use winit::event::TouchPhase;
 
-        crate::set_reduce_motion(false);
         let nav = NavPath::new(Route::Home);
         nav.push(Route::Detail(1));
         let view = NavigationStack::new(&nav)
@@ -1176,7 +1171,7 @@ mod tests {
     #[test]
     fn reduced_motion_keeps_the_gesture_with_instant_release() {
         let (nav, _build, _appeared, _disappeared) = committed_two_deep();
-        crate::set_reduce_motion(true);
+        let _reduced = FollowedPreferences::reduced_motion();
         let pop = nav
             .begin_interactive_pop()
             .expect("gesture stays under reduced motion");
@@ -1193,6 +1188,5 @@ mod tests {
             !matches!(reg.style, ScreenTransitionStyle::None),
             "the style still tracks the finger — direct manipulation is not motion"
         );
-        crate::set_reduce_motion(false);
     }
 }

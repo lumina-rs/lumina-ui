@@ -708,23 +708,60 @@ Both named themes support `with_accent(accent: Color)` which updates:
 
 ## ThemeContext
 
-Runtime theme switching via `Signal<Rc<dyn Theme>>`:
+The themes an app shows, and which one is in effect. A context holds a light
+and a dark theme and, optionally, the pair shown under increased contrast.
+The theme in effect follows the user's display preferences, which the app
+runner takes from the renderer every frame (`lumina_ui::preferences()`): the
+colour scheme picks light or dark, and `ContrastPreference::More` picks the
+high-contrast pair of a context that has one. Nothing switches a context by
+hand.
 
 ```rust
-let ctx = ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new());
+// The default, installed by the runner when the app sets none:
+// Frosted / Obsidian, and HighContrastTheme in the same scheme under
+// increased contrast.
+let ctx = ThemeContext::system();
 
-// Switch at runtime (reactive — widgets rebuild)
-ctx.set(ObsidianTheme::new());
+// An app's own pair. Without `with_high_contrast` it keeps its own design
+// when the user asks for more contrast.
+let ctx = ThemeContext::new(SolsticeTheme::new(), EmberTheme::new())
+    .with_high_contrast(HighContrastTheme::new(), HighContrastTheme::dark());
+ThemeContext::set_current(ctx);
 
-// Read current theme
+// One theme, whatever the scheme: pass it twice.
+let ctx = ThemeContext::new(AquaTheme::new(), AquaTheme::new());
+
+// Read the theme in effect
 let theme = ctx.get();
 let colors = theme.colors();
-
-// Clone shares state (both see the switch)
-let ctx2 = ctx.clone();
 ```
 
-Also: `ThemeContext::system()` (platform default), `from_color_scheme()`, `apply_color_scheme()`.
+| Constructor | Shows |
+|---|---|
+| `system()` | Frosted or Obsidian by scheme; high contrast, light or dark, under increased contrast |
+| `new(light, dark)` / `from_boxed` | `light` or `dark` by scheme |
+| `.with_high_contrast(light, dark)` | adds the pair shown under increased contrast |
+| `high_contrast()` | high contrast always, light or dark by scheme |
+| `from_color_scheme(scheme)` | the system context held at `scheme`: a scene that must look one way (a test, a screenshot) |
+
+`ctx.set(theme)` shows one theme whatever the preferences say (a theme picked
+by name); the pair stays for widget `.light()` / `.dark()`, which resolve to
+the high-contrast pair too while the user asks for more contrast.
+
+**Choosing for the user.** An appearance menu or an accessibility screen sets
+the preference, not the theme:
+
+```rust
+lumina_ui::set_preference_overrides(PreferenceOverrides {
+    color_scheme: Some(ColorScheme::Dark),       // None follows the system
+    motion: Some(MotionPreference::Reduce),
+    ..lumina_ui::preference_overrides()
+});
+```
+
+The runner hands the overrides to the renderer, so the theme, glass fallbacks
+and motion all act on one answer. Under reduced motion screen transitions and
+presentations appear at once.
 
 ---
 

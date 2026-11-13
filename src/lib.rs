@@ -241,7 +241,7 @@ pub mod example_scenes;
 // ============================================================================
 
 use lumina::TimerHandle;
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{OnceCell, RefCell};
 
 thread_local! {
     static AMBIENT_TIMER: RefCell<Option<TimerHandle>> = const { RefCell::new(None) };
@@ -272,45 +272,14 @@ pub fn current_timer() -> Option<TimerHandle> {
 }
 
 // ---------------------------------------------------------------------------
-// Ambient Reduced-Motion Preference
+// Ambient Display Preferences
 // ---------------------------------------------------------------------------
 
-thread_local! {
-    /// `None` until first queried or explicitly set, then cached. Resolving the
-    /// OS preference can be costly (macOS shells out to `defaults`), so it is
-    /// done at most once per thread.
-    static REDUCE_MOTION: Cell<Option<bool>> = const { Cell::new(None) };
-}
-
-/// Overrides the ambient "reduce motion" accessibility preference.
-///
-/// Call once during app setup to force the value (e.g. from an in-app settings
-/// toggle), or in tests to make motion-dependent behavior deterministic. When
-/// left unset, [`reduce_motion`] resolves it from the OS the first time it is
-/// read and caches the result.
-///
-/// [`NavigationStack`] maps every animated [`NavTransition`] to an instant swap
-/// while this is `true`, honoring the user's accessibility choice without any
-/// per-screen wiring.
-pub fn set_reduce_motion(reduce: bool) {
-    REDUCE_MOTION.with(|cell| cell.set(Some(reduce)));
-}
-
-/// Returns whether the user prefers reduced motion.
-///
-/// Resolved from [`lumina::MotionPreference`] the first time it is queried and
-/// cached thereafter; override with [`set_reduce_motion`]. Defaults to `false`
-/// on platforms with no signal.
-pub fn reduce_motion() -> bool {
-    REDUCE_MOTION.with(|cell| match cell.get() {
-        Some(value) => value,
-        None => {
-            let value = lumina::MotionPreference::detect().prefers_reduced();
-            cell.set(Some(value));
-            value
-        }
-    })
-}
+mod preferences;
+pub use preferences::{
+    follow_preferences, follow_renderer, preference_overrides, preferences,
+    set_preference_overrides,
+};
 
 // ---------------------------------------------------------------------------
 // Ambient Text Hit-Test Cache
@@ -812,8 +781,8 @@ pub mod prelude {
     // Ambient timer
     pub use crate::{current_timer, set_timer};
 
-    // Ambient reduced-motion preference
-    pub use crate::{reduce_motion, set_reduce_motion};
+    // Ambient display preferences
+    pub use crate::{preference_overrides, preferences, set_preference_overrides};
 
     // Re-export commonly used lumina types
     pub use lumina::{
@@ -918,6 +887,7 @@ mod viewport_tests {
 #[cfg(test)]
 mod text_geometry_tests {
     use super::*;
+    use std::cell::Cell;
     use std::rc::Rc;
 
     fn geometry(origin_y: f32, rows: Vec<Vec<(f32, usize)>>) -> TextHitCache {

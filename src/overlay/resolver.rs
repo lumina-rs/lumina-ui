@@ -350,7 +350,7 @@ impl StandardResolver {
         // out a beat later. An INSTANT spring is at its target on the first
         // tick. Anchor, backdrop, and focus trap are unaffected. (Identity
         // transition: opacity 1, scale 1, zero offset.)
-        let (entry, spring) = if crate::reduce_motion() {
+        let (entry, spring) = if crate::preferences::reduces_motion() {
             (
                 ViewTransition {
                     opacity: 1.0,
@@ -1643,6 +1643,7 @@ fn compute_alignment_position(
 mod tests {
     use super::super::types::DrawerEdge;
     use super::*;
+    use crate::preferences::FollowedPreferences;
     use std::rc::Rc;
 
     /// Deterministic measurer so layout is GPU-free in unit tests.
@@ -1828,7 +1829,6 @@ mod tests {
     #[test]
     fn reduced_motion_collapses_presentation_entry_to_instant() {
         // Normally a sheet slides up — a non-identity entry transition.
-        crate::set_reduce_motion(false);
         let sheet = layer_for(Presentation::sheet()).expect("sheet layer");
         assert!(
             !sheet.entry_transition.is_identity(),
@@ -1837,7 +1837,7 @@ mod tests {
 
         // Under reduced motion every presentation appears instantly: the slide /
         // scale / fade collapses to identity, but the anchor still positions it.
-        crate::set_reduce_motion(true);
+        let _reduced = FollowedPreferences::reduced_motion();
         let drawer = layer_for(Presentation::drawer(DrawerEdge::Leading, 280.0)).unwrap();
         assert!(
             drawer.entry_transition.is_identity(),
@@ -1853,7 +1853,6 @@ mod tests {
             modal.entry_transition.is_identity(),
             "reduced motion drops the modal scale/fade"
         );
-        crate::set_reduce_motion(false);
     }
 
     #[test]
@@ -1863,7 +1862,7 @@ mod tests {
         // motion the layer spring is INSTANT, so the exit snaps out in a single
         // tick; under normal motion it animates over many.
         fn ticks_to_remove_after_dismiss(reduce: bool) -> usize {
-            crate::set_reduce_motion(reduce);
+            let _reduced = reduce.then(FollowedPreferences::reduced_motion);
             let (mut tree, visible) = tree_with_presentation(Presentation::sheet());
             tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
             let mut m = MockMeasurer;
@@ -1889,7 +1888,6 @@ mod tests {
                 tree.update_overlay_animations(0.016);
                 ticks += 1;
             }
-            crate::set_reduce_motion(false);
             ticks
         }
 
@@ -2921,7 +2919,6 @@ mod tests {
 
         #[test]
         fn begins_keeps_and_clears_with_completion_handshake() {
-            crate::set_reduce_motion(false);
             let nav = NavPath::new(R::Home);
 
             let mut tree = ViewTree::new(build(&nav)).expect("tree");
@@ -3600,7 +3597,6 @@ mod tests {
 
         #[test]
         fn edge_swipe_opens_the_drawer_at_the_navigation_root() {
-            crate::set_reduce_motion(false);
             let nav = NavPath::new(Route::Home); // root — nothing to pop
             let menu = Signal::new(false);
             let mut tree = nav_with_drawer(&nav, &menu);
@@ -3652,7 +3648,6 @@ mod tests {
 
         #[test]
         fn an_open_drag_released_short_dismisses_instead_of_half_opening() {
-            crate::set_reduce_motion(false);
             let nav = NavPath::new(Route::Home);
             let menu = Signal::new(false);
             let mut tree = nav_with_drawer(&nav, &menu);
@@ -3761,7 +3756,6 @@ mod tests {
 
         #[test]
         fn edge_swipe_survives_the_app_scroll_wrapper() {
-            crate::set_reduce_motion(false);
             let nav = NavPath::new(Route::Home);
             nav.push(Route::Detail);
             let menu = Signal::new(false);
@@ -3801,7 +3795,6 @@ mod tests {
 
         #[test]
         fn demo_shaped_back_swipe_still_pops_on_a_phone_viewport() {
-            crate::set_reduce_motion(false);
             let nav = NavPath::new(Route::Home);
             nav.push(Route::Detail);
             let menu = Signal::new(false);
@@ -3823,7 +3816,6 @@ mod tests {
 
         #[test]
         fn demo_shaped_edge_swipe_opens_the_drawer_at_the_root() {
-            crate::set_reduce_motion(false);
             let nav = NavPath::new(Route::Home);
             let menu = Signal::new(false);
             let mut tree = demo_shaped_tree(&nav, &menu);
@@ -3842,7 +3834,6 @@ mod tests {
 
         #[test]
         fn edge_swipe_pops_instead_of_opening_when_a_pop_exists() {
-            crate::set_reduce_motion(false);
             let nav = NavPath::new(Route::Home);
             nav.push(Route::Detail); // a pop is now possible
             let menu = Signal::new(false);

@@ -3,7 +3,7 @@
 use lumina::{Color, ColorScheme, CursorStyle, DragData, EventResult, Radius, Signal, Style, View};
 
 use crate::layout::{hstack, label, section, vstack};
-use crate::theme::{FrostedTheme, ObsidianTheme, Space, TextTier, ThemeContext};
+use crate::theme::{Space, TextTier, ThemeContext};
 use crate::widgets::{drag_preview, draggable, drop_zone};
 
 // =============================================================================
@@ -151,16 +151,11 @@ pub fn scene(
     drag_pos: &Signal<Option<[f32; 2]>>,
     last_source: &Signal<Option<CardPayload>>,
 ) -> View {
-    let ctx = ThemeContext::from_boxed(
-        Box::new(FrostedTheme::new()),
-        Box::new(ObsidianTheme::new()),
-    );
-    if dark {
-        ctx.apply_color_scheme(ColorScheme::Dark);
+    ThemeContext::set_current(if dark {
+        ThemeContext::from_color_scheme(ColorScheme::Dark)
     } else {
-        ctx.apply_color_scheme(ColorScheme::Light);
-    }
-    ThemeContext::set_current(ctx);
+        ThemeContext::from_color_scheme(ColorScheme::Light)
+    });
 
     let theme = ThemeContext::current_theme();
     let bg = theme.colors().background;

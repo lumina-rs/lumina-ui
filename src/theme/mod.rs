@@ -78,7 +78,9 @@ pub use vista::{VistaTheme, palette as vista_palette};
 use std::rc::Rc;
 use std::time::Duration;
 
-use lumina::{Color, ColorScheme, Material, Shadow, Signal, View};
+use lumina::{
+    Color, ColorScheme, ContrastPreference, Material, Shadow, Signal, SystemPreferences, View,
+};
 
 pub use lumina::{
     Density, DesignTokens, MotionProfile, Radius, RadiusScale, Space, SpacingScale, TextDensity,
@@ -122,12 +124,22 @@ pub fn system_font_features() -> lumina::FontFeatures {
 // Theme Context (Runtime Switching)
 // =============================================================================
 
-/// Reactive theme provider for runtime theme switching.
+/// The themes an app shows, and which of them is in effect.
 ///
-/// Stores a light/dark theme pair and an active theme signal. When the
-/// color scheme changes, the active theme switches to the appropriate
-/// pair member. Widget `.dark()` / `.light()` methods resolve against
-/// this pair, so custom themes are respected everywhere.
+/// A context holds a light and a dark theme and, optionally, the pair shown
+/// to a user who asks for more contrast. Which one is in effect follows the
+/// user's display [preferences](crate::preferences): the colour scheme picks
+/// light or dark, and increased contrast picks the high-contrast pair of a
+/// context that has one. Nothing switches it by hand, and a context is in
+/// step from the moment it is made.
+///
+/// To choose for the user (an appearance menu, "always dark"), set the
+/// preference, not the theme:
+/// [`set_preference_overrides`](crate::set_preference_overrides) reaches the
+/// renderer too, so glass and motion follow the same answer.
+///
+/// Widget `.dark()` / `.light()` methods resolve against the pair, so custom
+/// themes are respected everywhere.
 ///
 /// # Snapshot Semantics
 ///
@@ -139,65 +151,67 @@ pub fn system_font_features() -> lumina::FontFeatures {
 /// # Example
 ///
 /// ```ignore
-/// use lumina_ui::theme::{ThemeContext, FrostedTheme, ObsidianTheme};
-/// use lumina::{Signal, Effect};
+/// use lumina_ui::theme::{EmberTheme, HighContrastTheme, SolsticeTheme, ThemeContext};
 ///
-/// let ctx = ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new());
-///
-/// // Build UI reactively — re-runs when theme changes
-/// let effect = Effect::new({
-///     let ctx = ctx.clone();
-///     move || {
-///         let theme = ctx.get();
-///         let btn = button("Save").theme(&*theme).build();
-///         // ... use btn in ViewTree
-///     }
-/// });
-///
-/// // Switch to dark mode — effect re-runs automatically
-/// ctx.apply_color_scheme(ColorScheme::Dark);
+/// // In `on_setup`: the app's own pair, and what it shows under increased
+/// // contrast. From here on the theme follows the system.
+/// ThemeContext::set_current(
+///     ThemeContext::new(SolsticeTheme::new(), EmberTheme::new())
+///         .with_high_contrast(HighContrastTheme::new(), HighContrastTheme::dark()),
+/// );
 /// ```
 #[derive(Clone)]
 pub struct ThemeContext {
     light: Rc<dyn Theme>,
     dark: Rc<dyn Theme>,
-    signal: Signal<Rc<dyn Theme>>,
-    /// Tracks the last applied color scheme to avoid redundant theme switches.
-    scheme: Signal<Option<ColorScheme>>,
+    /// The light and dark themes shown under increased contrast.
+    high_contrast: Option<(Rc<dyn Theme>, Rc<dyn Theme>)>,
+    /// The colour scheme shown whatever the user prefers.
+    held_scheme: Option<ColorScheme>,
+    /// A theme [`set`](Self::set) directly, shown in place of every member.
+    chosen: Signal<Option<Rc<dyn Theme>>>,
 }
 
 impl ThemeContext {
-    /// Creates a new theme context with a light/dark pair, defaulting to the light variant.
+    /// A context showing `light` or `dark` as the user's colour scheme asks.
+    ///
+    /// It has no high-contrast pair, so increased contrast changes nothing:
+    /// add one with [`with_high_contrast`](Self::with_high_contrast). An app
+    /// with one theme passes it twice.
     pub fn new(light: impl Theme + 'static, dark: impl Theme + 'static) -> Self {
-        let light = Rc::new(light) as Rc<dyn Theme>;
-        let dark = Rc::new(dark) as Rc<dyn Theme>;
-        Self {
-            signal: Signal::new(light.clone()),
-            light,
-            dark,
-            scheme: Signal::new(None),
-        }
+        Self::from_pair(Rc::new(light), Rc::new(dark))
     }
 
     /// Creates a theme context from boxed light/dark themes.
     pub fn from_boxed(light: Box<dyn Theme>, dark: Box<dyn Theme>) -> Self {
-        let light: Rc<dyn Theme> = Rc::from(light);
-        let dark: Rc<dyn Theme> = Rc::from(dark);
+        Self::from_pair(Rc::from(light), Rc::from(dark))
+    }
+
+    fn from_pair(light: Rc<dyn Theme>, dark: Rc<dyn Theme>) -> Self {
         Self {
-            signal: Signal::new(light.clone()),
             light,
             dark,
-            scheme: Signal::new(None),
+            high_contrast: None,
+            held_scheme: None,
+            chosen: Signal::new(None),
         }
     }
 
-    /// Creates a theme context matching the system color scheme.
-    ///
-    /// Calls [`ColorScheme::detect()`] to query the OS preference and
-    /// returns a context with [`FrostedTheme`] (light) or [`ObsidianTheme`] (dark).
-    ///
-    /// To track runtime changes, call [`apply_color_scheme()`](Self::apply_color_scheme)
-    /// with [`Renderer::color_scheme()`] after handling events.
+    /// Sets the pair shown while the user asks for more contrast, in place
+    /// of the light and dark themes.
+    #[must_use]
+    pub fn with_high_contrast(
+        mut self,
+        light: impl Theme + 'static,
+        dark: impl Theme + 'static,
+    ) -> Self {
+        self.high_contrast = Some((Rc::new(light), Rc::new(dark)));
+        self
+    }
+
+    /// The context an app gets when it sets none: [`FrostedTheme`] (light)
+    /// and [`ObsidianTheme`] (dark), and [`HighContrastTheme`] in the same
+    /// scheme under increased contrast.
     ///
     /// # Example
     ///
@@ -207,80 +221,74 @@ impl ThemeContext {
     /// let ctx = ThemeContext::system();
     /// ```
     pub fn system() -> Self {
-        Self::from_color_scheme(ColorScheme::detect())
+        Self::new(FrostedTheme::new(), ObsidianTheme::new())
+            .with_high_contrast(HighContrastTheme::new(), HighContrastTheme::dark())
     }
 
-    /// Creates a high contrast theme context for maximum accessibility.
+    /// High contrast whatever the user's contrast preference:
+    /// [`HighContrastTheme`], light or dark by the colour scheme.
     ///
-    /// Uses [`HighContrastTheme`] for both light and dark slots. This theme
-    /// meets WCAG AAA (7:1) contrast ratios, uses 2px+ borders, 3px focus
-    /// rings, and no transparency or blur effects.
+    /// The theme meets WCAG AAA (7:1) contrast ratios, uses 2px+ borders,
+    /// 3px focus rings, and no transparency or blur effects. A
+    /// [`system`](Self::system) context shows it on its own when the user
+    /// asks for more contrast.
     ///
     /// # Example
     ///
     /// ```ignore
     /// use lumina_ui::theme::ThemeContext;
     ///
-    /// let ctx = ThemeContext::high_contrast();
-    /// ThemeContext::set_current(ctx);
+    /// ThemeContext::set_current(ThemeContext::high_contrast());
     /// ```
     pub fn high_contrast() -> Self {
-        let hc = Rc::new(HighContrastTheme::new()) as Rc<dyn Theme>;
+        Self::new(HighContrastTheme::new(), HighContrastTheme::dark())
+    }
+
+    /// The [`system`](Self::system) context held at `scheme`, whatever
+    /// colour scheme the user prefers: a scene that must look one way, such
+    /// as a screenshot or a test.
+    ///
+    /// An app choosing a scheme for its user sets the preference instead
+    /// ([`set_preference_overrides`](crate::set_preference_overrides)), which
+    /// the renderer follows too.
+    pub fn from_color_scheme(scheme: ColorScheme) -> Self {
         Self {
-            signal: Signal::new(hc.clone()),
-            light: hc.clone(),
-            dark: hc,
-            scheme: Signal::new(Some(ColorScheme::Light)),
+            held_scheme: Some(scheme),
+            ..Self::system()
         }
     }
 
-    /// Creates a theme context from an explicit color scheme.
-    ///
-    /// Uses [`FrostedTheme`] / [`ObsidianTheme`] as the light/dark pair.
-    pub fn from_color_scheme(scheme: ColorScheme) -> Self {
-        let light = Rc::new(FrostedTheme::new()) as Rc<dyn Theme>;
-        let dark = Rc::new(ObsidianTheme::new()) as Rc<dyn Theme>;
-        let active = match scheme {
+    /// The member for `scheme` under `contrast`.
+    fn member(&self, scheme: ColorScheme, contrast: ContrastPreference) -> Rc<dyn Theme> {
+        let (light, dark) = match &self.high_contrast {
+            Some((light, dark)) if contrast.prefers_more() => (light, dark),
+            _ => (&self.light, &self.dark),
+        };
+        match scheme {
             ColorScheme::Light => light.clone(),
             ColorScheme::Dark => dark.clone(),
-        };
-        Self {
-            signal: Signal::new(active),
-            light,
-            dark,
-            scheme: Signal::new(Some(scheme)),
         }
     }
 
-    /// Switches the active theme to match the given color scheme.
-    ///
-    /// Uses the stored light/dark pair — if you registered custom themes,
-    /// those are what get activated. Only updates the signal if the scheme
-    /// actually changed, avoiding unnecessary reactive updates.
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// // In your event loop, after dispatch_event:
-    /// ctx.apply_color_scheme(renderer.color_scheme());
-    /// ```
-    pub fn apply_color_scheme(&self, scheme: ColorScheme) {
-        if self.scheme.get_untracked() == Some(scheme) {
-            return;
-        }
-        tracing::info!(?scheme, "theme: color scheme changed");
-        self.scheme.set(Some(scheme));
-        match scheme {
-            ColorScheme::Light => self.signal.set_unchecked(self.light.clone()),
-            ColorScheme::Dark => self.signal.set_unchecked(self.dark.clone()),
-        }
+    /// The theme in effect under `preferences`.
+    fn in_effect(
+        &self,
+        chosen: Option<Rc<dyn Theme>>,
+        preferences: SystemPreferences,
+    ) -> Rc<dyn Theme> {
+        chosen.unwrap_or_else(|| {
+            self.member(
+                self.held_scheme.unwrap_or(preferences.color_scheme),
+                preferences.contrast,
+            )
+        })
     }
 
-    /// Returns the active theme, tracking this read for reactive updates.
+    /// Returns the theme in effect, tracking this read for reactive updates.
     ///
     /// When called inside an `Effect`, the effect will re-run when the
-    /// theme is changed via [`apply_color_scheme()`](Self::apply_color_scheme)
-    /// or [`set()`](Self::set).
+    /// user's preferences change which theme that is, or when one is
+    /// [`set()`](Self::set).
     ///
     /// # Usage with widgets
     ///
@@ -289,47 +297,51 @@ impl ThemeContext {
     /// let btn = button("OK").theme(&*theme).build();
     /// ```
     pub fn get(&self) -> Rc<dyn Theme> {
-        self.signal.get()
+        self.in_effect(self.chosen.get(), crate::preferences())
     }
 
-    /// Returns the active theme without tracking dependencies.
+    /// Returns the theme in effect without tracking dependencies.
     ///
     /// Use in event handlers where you don't want to create a reactive dependency.
     pub fn get_untracked(&self) -> Rc<dyn Theme> {
-        self.signal.get_untracked()
+        self.in_effect(
+            self.chosen.get_untracked(),
+            crate::preferences::preferences_untracked(),
+        )
     }
 
-    /// Returns the light theme from this context's pair.
+    /// Returns this context's light theme: its high-contrast one while the
+    /// user asks for more contrast.
     pub fn light_theme(&self) -> Rc<dyn Theme> {
-        self.light.clone()
+        self.member(
+            ColorScheme::Light,
+            crate::preferences::preferences_untracked().contrast,
+        )
     }
 
-    /// Returns the dark theme from this context's pair.
+    /// Returns this context's dark theme: its high-contrast one while the
+    /// user asks for more contrast.
     pub fn dark_theme(&self) -> Rc<dyn Theme> {
-        self.dark.clone()
+        self.member(
+            ColorScheme::Dark,
+            crate::preferences::preferences_untracked().contrast,
+        )
     }
 
-    /// Switches to a new theme directly, notifying all reactive observers.
+    /// Shows `theme` whatever the user's preferences, notifying all reactive
+    /// observers: a theme picked by name is the theme.
     ///
-    /// This overrides the active theme without changing the stored pair.
-    /// Use [`apply_color_scheme()`](Self::apply_color_scheme) to switch
-    /// between the light/dark pair instead.
+    /// The light and dark themes stay as they were for widget `.light()` /
+    /// `.dark()`.
     pub fn set(&self, theme: impl Theme + 'static) {
-        self.signal.set_unchecked(Rc::new(theme) as Rc<dyn Theme>);
+        self.set_rc(Rc::new(theme));
     }
 
-    /// Switches to a new theme from an `Rc<dyn Theme>`.
+    /// [`set`](Self::set) from an `Rc<dyn Theme>`.
     ///
     /// Useful when you already have a boxed theme (e.g., from a theme registry).
     pub fn set_rc(&self, theme: Rc<dyn Theme>) {
-        self.signal.set_unchecked(theme);
-    }
-
-    /// Returns a reference to the underlying signal.
-    ///
-    /// Useful for creating `Computed` values or passing to framework APIs.
-    pub fn signal(&self) -> &Signal<Rc<dyn Theme>> {
-        &self.signal
+        self.chosen.set_unchecked(Some(theme));
     }
 
     // =========================================================================
@@ -359,7 +371,8 @@ impl ThemeContext {
         });
     }
 
-    /// Sets the system-detected theme if no ambient theme has been set yet.
+    /// Sets the [`system`](Self::system) context if no ambient theme has
+    /// been set yet.
     ///
     /// Called by the app runner to ensure a theme is always available.
     pub fn ensure_current() {
@@ -370,80 +383,46 @@ impl ThemeContext {
         });
     }
 
-    /// Returns the current ambient theme.
+    /// Reads the ambient context: the one [`set_current`](Self::set_current)
+    /// set, or a [`system`](Self::system) context made once per thread.
+    fn with_current<T>(read: impl FnOnce(&ThemeContext) -> T) -> T {
+        AMBIENT_THEME.with(|cell| match cell.borrow().as_ref() {
+            Some(ctx) => read(ctx),
+            None => DEFAULT_THEME.with(|default| read(default.get_or_init(ThemeContext::system))),
+        })
+    }
+
+    /// Returns the ambient theme in effect.
     ///
-    /// If [`set_current()`](Self::set_current) has been called, returns that
-    /// theme. Otherwise returns a cached `FrostedTheme` fallback (allocated
-    /// once per thread).
+    /// If [`set_current()`](Self::set_current) has been called, that
+    /// context's; otherwise a [`system`](Self::system) context's.
     ///
     /// Widget constructors call this internally — you rarely need to call
     /// it directly.
     pub fn current_theme() -> Rc<dyn Theme> {
-        AMBIENT_THEME.with(|cell| {
-            cell.borrow()
-                .as_ref()
-                .map(|ctx| ctx.get_untracked())
-                .unwrap_or_else(|| cached_default_light())
-        })
+        Self::with_current(Self::get_untracked)
     }
 
-    /// Returns the dark theme from the ambient context's pair.
+    /// Returns the ambient context's [dark theme](Self::dark_theme).
     ///
-    /// Falls back to a cached [`ObsidianTheme`] if no ambient context is set.
     /// Widget `.dark()` methods call this internally.
     pub fn current_dark() -> Rc<dyn Theme> {
-        AMBIENT_THEME.with(|cell| {
-            cell.borrow()
-                .as_ref()
-                .map(|ctx| ctx.dark_theme())
-                .unwrap_or_else(|| cached_default_dark())
-        })
+        Self::with_current(Self::dark_theme)
     }
 
-    /// Returns the light theme from the ambient context's pair.
+    /// Returns the ambient context's [light theme](Self::light_theme).
     ///
-    /// Falls back to a cached [`FrostedTheme`] if no ambient context is set.
     /// Widget `.light()` methods call this internally.
     pub fn current_light() -> Rc<dyn Theme> {
-        AMBIENT_THEME.with(|cell| {
-            cell.borrow()
-                .as_ref()
-                .map(|ctx| ctx.light_theme())
-                .unwrap_or_else(|| cached_default_light())
-        })
+        Self::with_current(Self::light_theme)
     }
 }
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 
 thread_local! {
     static AMBIENT_THEME: RefCell<Option<ThemeContext>> = const { RefCell::new(None) };
-    static DEFAULT_LIGHT: RefCell<Option<Rc<dyn Theme>>> = const { RefCell::new(None) };
-    static DEFAULT_DARK: RefCell<Option<Rc<dyn Theme>>> = const { RefCell::new(None) };
-}
-
-/// Returns a cached `FrostedTheme`, allocating once per thread.
-///
-/// Called when no ambient `ThemeContext` is set. The first call allocates;
-/// subsequent calls return a clone of the cached `Rc`. In production apps,
-/// prefer calling [`ThemeContext::set_current()`] at startup.
-fn cached_default_light() -> Rc<dyn Theme> {
-    DEFAULT_LIGHT.with(|cell| {
-        let mut borrow = cell.borrow_mut();
-        borrow
-            .get_or_insert_with(|| Rc::new(FrostedTheme::new()))
-            .clone()
-    })
-}
-
-/// Returns a cached `ObsidianTheme`, allocating once per thread.
-fn cached_default_dark() -> Rc<dyn Theme> {
-    DEFAULT_DARK.with(|cell| {
-        let mut borrow = cell.borrow_mut();
-        borrow
-            .get_or_insert_with(|| Rc::new(ObsidianTheme::new()))
-            .clone()
-    })
+    static DEFAULT_THEME: OnceCell<ThemeContext> = const { OnceCell::new() };
 }
 
 impl std::fmt::Debug for ThemeContext {
@@ -5158,7 +5137,7 @@ mod tests {
         let ctx = ThemeContext::from_boxed(boxed_light, boxed_dark);
         let theme = ctx.get();
         let bg_lum = theme.colors().background.luminance();
-        assert!(bg_lum > 0.5, "from_boxed should default to light theme");
+        assert!(bg_lum > 0.5, "light, with no preference followed");
     }
 
     #[test]
@@ -5276,50 +5255,214 @@ mod tests {
         AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
     }
 
+    // =========================================================================
+    // Following the user's preferences
+    // =========================================================================
+
+    use crate::preferences::FollowedPreferences;
+
+    fn preferring(color_scheme: ColorScheme, contrast: ContrastPreference) -> FollowedPreferences {
+        FollowedPreferences::new(SystemPreferences {
+            color_scheme,
+            contrast,
+            ..SystemPreferences::default()
+        })
+    }
+
+    /// Whether `theme` is the theme `expected` builds: two themes of this
+    /// crate never share an accent and a page.
+    fn is_theme(theme: &Rc<dyn Theme>, expected: &dyn Theme) -> bool {
+        let (a, b) = (theme.colors(), expected.colors());
+        a.primary == b.primary && a.background == b.background && a.text == b.text
+    }
+
     #[test]
-    fn apply_color_scheme_uses_stored_pair() {
+    fn a_pair_follows_the_colour_scheme() {
         let ctx = ThemeContext::new(FrostedTheme::new(), EmberTheme::new());
-
-        // Start with light (default)
-        let light_bg = ctx.get().colors().background;
-        let light_lum = light_bg.luminance();
-        assert!(light_lum > 0.5, "Should start with light theme");
-
-        // Switch to dark — should use the stored Ember, not ObsidianTheme
-        ctx.apply_color_scheme(ColorScheme::Dark);
-        let active_dark = ctx.get();
-        let dark_bg = active_dark.colors().background;
-        let ember_bg = EmberTheme::new().colors().background;
         assert!(
-            (dark_bg.r - ember_bg.r).abs() < 0.01
-                && (dark_bg.g - ember_bg.g).abs() < 0.01
-                && (dark_bg.b - ember_bg.b).abs() < 0.01,
-            "apply_color_scheme(Dark) should activate the stored dark theme (Ember), not ObsidianTheme",
+            is_theme(&ctx.get(), &FrostedTheme::new()),
+            "light until a renderer says otherwise"
         );
 
-        // Switch back to light
-        ctx.apply_color_scheme(ColorScheme::Light);
-        let active_light = ctx.get();
-        let light_bg_2 = active_light.colors().background;
-        let frosted_bg = FrostedTheme::new().colors().background;
+        {
+            let _dark = preferring(ColorScheme::Dark, ContrastPreference::NoPreference);
+            assert!(
+                is_theme(&ctx.get(), &EmberTheme::new()),
+                "the context's own dark theme, not the default pair's"
+            );
+            assert!(is_theme(&ctx.get_untracked(), &EmberTheme::new()));
+        }
+
         assert!(
-            (light_bg_2.r - frosted_bg.r).abs() < 0.01,
-            "apply_color_scheme(Light) should activate the stored light theme (Frosted)",
+            is_theme(&ctx.get(), &FrostedTheme::new()),
+            "and back with the scheme"
+        );
+    }
+
+    /// A context made after the preferences were followed is in step at
+    /// once: nothing has to tell it.
+    #[test]
+    fn a_context_is_in_step_from_the_moment_it_is_made() {
+        let _dark = preferring(ColorScheme::Dark, ContrastPreference::More);
+        assert!(is_theme(
+            &ThemeContext::system().get(),
+            &HighContrastTheme::dark()
+        ));
+        assert!(is_theme(
+            &ThemeContext::new(FrostedTheme::new(), EmberTheme::new()).get(),
+            &EmberTheme::new()
+        ));
+    }
+
+    #[test]
+    fn the_system_context_follows_scheme_and_contrast() {
+        let ctx = ThemeContext::system();
+        for (scheme, contrast, expected) in [
+            (
+                ColorScheme::Light,
+                ContrastPreference::NoPreference,
+                Box::new(FrostedTheme::new()) as Box<dyn Theme>,
+            ),
+            (
+                ColorScheme::Dark,
+                ContrastPreference::NoPreference,
+                Box::new(ObsidianTheme::new()),
+            ),
+            (
+                ColorScheme::Light,
+                ContrastPreference::More,
+                Box::new(HighContrastTheme::new()),
+            ),
+            (
+                ColorScheme::Dark,
+                ContrastPreference::More,
+                Box::new(HighContrastTheme::dark()),
+            ),
+            // No theme is built for less contrast: the design's own.
+            (
+                ColorScheme::Dark,
+                ContrastPreference::Less,
+                Box::new(ObsidianTheme::new()),
+            ),
+        ] {
+            let _followed = preferring(scheme, contrast);
+            assert!(
+                is_theme(&ctx.get(), &*expected),
+                "{scheme} with contrast {contrast}"
+            );
+        }
+    }
+
+    /// An app that brought its own themes and no high-contrast ones keeps
+    /// them: lumina-ui does not swap another design in over the app's.
+    #[test]
+    fn a_pair_without_high_contrast_themes_keeps_its_own_under_more_contrast() {
+        let ctx = ThemeContext::new(SolsticeTheme::new(), EmberTheme::new());
+        let _more = preferring(ColorScheme::Dark, ContrastPreference::More);
+        assert!(is_theme(&ctx.get(), &EmberTheme::new()));
+    }
+
+    #[test]
+    fn a_pair_shows_the_high_contrast_themes_it_was_given() {
+        let ctx = ThemeContext::new(SolsticeTheme::new(), EmberTheme::new())
+            .with_high_contrast(HighContrastTheme::new(), HighContrastTheme::dark());
+        {
+            let _more = preferring(ColorScheme::Light, ContrastPreference::More);
+            assert!(is_theme(&ctx.get(), &HighContrastTheme::new()));
+        }
+        {
+            let _more = preferring(ColorScheme::Dark, ContrastPreference::More);
+            assert!(is_theme(&ctx.get(), &HighContrastTheme::dark()));
+        }
+        assert!(
+            is_theme(&ctx.get(), &SolsticeTheme::new()),
+            "its own again once the preference is gone"
+        );
+    }
+
+    /// `.light()` and `.dark()` on a widget ask for a scheme, not for less
+    /// contrast than the user asked for.
+    #[test]
+    fn the_light_and_dark_themes_are_the_high_contrast_ones_under_more_contrast() {
+        let ctx = ThemeContext::system();
+        let _more = preferring(ColorScheme::Light, ContrastPreference::More);
+        assert!(is_theme(&ctx.light_theme(), &HighContrastTheme::new()));
+        assert!(is_theme(&ctx.dark_theme(), &HighContrastTheme::dark()));
+
+        ThemeContext::set_current(ctx);
+        assert!(is_theme(
+            &ThemeContext::current_dark(),
+            &HighContrastTheme::dark()
+        ));
+        AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
+    }
+
+    #[test]
+    fn the_high_contrast_context_follows_the_scheme_whatever_the_contrast() {
+        let ctx = ThemeContext::high_contrast();
+        assert!(is_theme(&ctx.get(), &HighContrastTheme::new()));
+        let _dark = preferring(ColorScheme::Dark, ContrastPreference::NoPreference);
+        assert!(is_theme(&ctx.get(), &HighContrastTheme::dark()));
+    }
+
+    /// A context held at a scheme shows it under any preference, and still
+    /// gives the user the contrast they asked for.
+    #[test]
+    fn a_held_scheme_outlasts_the_users_and_keeps_their_contrast() {
+        let ctx = ThemeContext::from_color_scheme(ColorScheme::Light);
+        {
+            let _dark = preferring(ColorScheme::Dark, ContrastPreference::NoPreference);
+            assert!(is_theme(&ctx.get(), &FrostedTheme::new()));
+        }
+        let _more = preferring(ColorScheme::Dark, ContrastPreference::More);
+        assert!(is_theme(&ctx.get(), &HighContrastTheme::new()));
+    }
+
+    #[test]
+    fn a_theme_set_by_name_outlasts_every_preference() {
+        let ctx = ThemeContext::system();
+        ctx.set(AquaTheme::new());
+        let _more = preferring(ColorScheme::Dark, ContrastPreference::More);
+        assert!(is_theme(&ctx.get(), &AquaTheme::new()));
+        assert!(
+            is_theme(&ctx.dark_theme(), &HighContrastTheme::dark()),
+            "the pair is still there for a widget's `.dark()`"
         );
     }
 
     #[test]
-    fn apply_color_scheme_skips_redundant_switch() {
-        let ctx = ThemeContext::from_color_scheme(ColorScheme::Light);
+    fn the_ambient_theme_follows_with_no_context_set() {
+        AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
+        let _dark = preferring(ColorScheme::Dark, ContrastPreference::NoPreference);
+        assert!(is_theme(
+            &ThemeContext::current_theme(),
+            &ObsidianTheme::new()
+        ));
+    }
 
-        let bg_before = ctx.get().colors().background;
-        // Apply same scheme again — should be a no-op
-        ctx.apply_color_scheme(ColorScheme::Light);
-        let bg_after = ctx.get().colors().background;
+    /// What makes a running app restyle itself: an effect that reads the
+    /// theme re-runs when a preference changes which theme that is.
+    #[test]
+    fn an_effect_reading_the_theme_reruns_when_the_preferences_change_it() {
+        use std::cell::RefCell;
 
-        assert!(
-            (bg_before.r - bg_after.r).abs() < f32::EPSILON,
-            "Redundant apply_color_scheme should not change the theme",
+        let ctx = ThemeContext::system();
+        let seen: Rc<RefCell<Vec<Color>>> = Rc::default();
+        let _effect = lumina::Effect::new({
+            let (ctx, seen) = (ctx.clone(), seen.clone());
+            move || seen.borrow_mut().push(ctx.get().colors().background)
+        });
+
+        let _dark = preferring(ColorScheme::Dark, ContrastPreference::NoPreference);
+        ctx.set(AquaTheme::new());
+
+        assert_eq!(
+            *seen.borrow(),
+            [
+                FrostedTheme::new().colors().background,
+                ObsidianTheme::new().colors().background,
+                AquaTheme::new().colors().background,
+            ]
         );
     }
 
