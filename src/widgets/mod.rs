@@ -371,7 +371,7 @@ mod dialog;
 mod disclosure_group;
 pub mod drag;
 mod empty_state;
-mod error_boundary;
+mod error_state;
 mod focus;
 mod icon;
 mod image;
@@ -427,10 +427,7 @@ pub use dialog::{Dialog, alert_dialog, confirm_dialog, input_dialog};
 pub use disclosure_group::{DisclosureGroup, disclosure_group, disclosure_group_static};
 pub use drag::{DragPreview, Draggable, DropZone, drag_preview, draggable, drop_zone};
 pub use empty_state::{EmptyState, empty_state};
-pub use error_boundary::{
-    BoundaryReset, CaughtPanic, ErrorBoundary, ErrorState, error_boundary, error_state,
-    install_panic_capture,
-};
+pub use error_state::{ErrorState, error_state};
 pub use icon::{EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, icon, icon_button};
 pub use image::{IMAGE_EXTENSIONS, Image, image, image_bytes};
 pub use list::{ListItem, ListState, ListView, SelectionState, list_view};

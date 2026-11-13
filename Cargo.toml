@@ -284,6 +284,13 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# A panic ends the process where it happens. Nothing in this crate catches one,
+# the web target aborts whatever is set here, and the reactive graph is not
+# coherent after a panic has crossed it. This covers the crate's own examples;
+# an app built on it makes the choice in its own profile.
+[profile.release]
+panic = "abort"
+
 [lints.rust]
 # `forbid`, not `deny`: no `#[allow]` inside the crate can lift it, and the
 # table covers every target (examples, tests, benches), not just the library.

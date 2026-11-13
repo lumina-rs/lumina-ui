@@ -246,7 +246,7 @@ Every widget is a function returning `lumina::View`, takes its state as `Signal<
 | `alert_dialog` / `confirm_dialog` / `input_dialog` | Standard dialogs with title, body, and actions |
 | `empty_state` | Icon, title, description, and optional action for empty content |
 | `skeleton` | Animated loading placeholders |
-| `error_boundary` / `error_state` | Panic containment and error presentation |
+| `error_state` | Icon, message, and optional retry for an error the app holds as a value |
 
 **Overlays** (`overlays` feature)
 
