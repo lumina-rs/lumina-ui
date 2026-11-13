@@ -124,7 +124,6 @@ pub fn select_demo() -> View {
     let menu_border = Signal::new(0.5f32);
     let item_radius = Signal::new(0.0f32);
     let highlight_inset = Signal::new(0.0f32);
-    let dark_mode = Signal::new(false);
     select_demo::scene(
         false,
         &selected,
@@ -133,7 +132,6 @@ pub fn select_demo() -> View {
         &menu_border,
         &item_radius,
         &highlight_inset,
-        &dark_mode,
         None,
     )
 }
@@ -145,10 +143,7 @@ pub fn form_demo() -> View {
     let bio = crate::TextFieldState::new("");
     let disabled = crate::TextFieldState::new("This field is read-only");
     let submitted = Signal::new(String::new());
-    let dark_mode = Signal::new(false);
-    form_demo::scene(
-        false, &name, &email, &bio, &disabled, &submitted, &dark_mode,
-    )
+    form_demo::scene(false, &name, &email, &bio, &disabled, &submitted)
 }
 
 /// Drag demo with light theme defaults.

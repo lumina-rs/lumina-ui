@@ -56,7 +56,6 @@ fn main() {
         })
         .collect();
 
-    let dark_mode = Signal::new(true);
     let list = ListState::new();
     let animated_scroll = Signal::new(true);
     let jump = |list: &ListState, animated: &Signal<bool>, index: usize| {
@@ -70,10 +69,7 @@ fn main() {
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
-            {
-                let dark_mode = dark_mode.clone();
-                move || dark_mode.update(|d| *d = !*d)
-            },
+            lumina_ui::toggle_color_scheme,
         )
         .shortcut(Shortcut::key_only(Key::S), "Toggle Scroll Animation", {
             let animated_scroll = animated_scroll.clone();
@@ -100,14 +96,13 @@ fn main() {
             move || jump(&list, &animated, 5000)
         })
         .build({
-            let dark_mode = dark_mode.clone();
             let list = list.clone();
             let animated_scroll = animated_scroll.clone();
             let items = items.clone();
 
             move |_cx| {
                 lumina_ui::example_scenes::list_demo::scene(
-                    dark_mode.get(),
+                    lumina_ui::preferences().color_scheme.is_dark(),
                     items.clone(),
                     &list,
                     animated_scroll.get(),

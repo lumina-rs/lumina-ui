@@ -22,14 +22,13 @@ fn main() {
     let nodes = lumina_ui::example_scenes::tree_demo::generate_file_tree(3, 5);
     let total = lumina_ui::example_scenes::tree_demo::count_nodes(&nodes);
 
-    let dark_mode = Signal::new(true);
     let expanded = Signal::new(lumina_ui::example_scenes::tree_demo::default_expanded(
         &nodes,
     ));
     let selected: Signal<Option<u64>> = Signal::new(None);
 
     // Item height must match the theme's list().item_height (used by tree_view internally).
-    // ObsidianTheme (dark default) uses 44.0; FrostedTheme (light) also uses 44.0.
+    // Obsidian and Frosted both use 44.0.
     let item_height = 44.0f32;
     let viewport_height = 500.0f32;
 
@@ -46,10 +45,7 @@ fn main() {
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
-            {
-                let dark_mode = dark_mode.clone();
-                move || dark_mode.update(|d| *d = !*d)
-            },
+            lumina_ui::toggle_color_scheme,
         )
         .on_tick({
             let mut scroll = scroll.clone();
@@ -64,7 +60,6 @@ fn main() {
             }
         })
         .build({
-            let dark_mode = dark_mode.clone();
             let expanded = expanded.clone();
             let selected = selected.clone();
             let scroll = scroll.clone();
@@ -72,7 +67,7 @@ fn main() {
 
             move |_cx| {
                 lumina_ui::example_scenes::tree_demo::scene(
-                    dark_mode.get(),
+                    lumina_ui::preferences().color_scheme.is_dark(),
                     &nodes,
                     &expanded,
                     &selected,

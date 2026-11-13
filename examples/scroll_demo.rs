@@ -32,7 +32,6 @@ fn cycle_overscroll(mode: ScrollOverscroll) -> ScrollOverscroll {
 fn main() {
     // Content height starts at 0 — will be auto-measured after layout.
     let scroll = ScrollController::new(400.0, 0.0);
-    let dark_mode = Signal::new(true);
     let overscroll_mode = Signal::new(ScrollOverscroll::Bounce);
     let rebuild_count = Signal::new(0u32);
 
@@ -43,10 +42,7 @@ fn main() {
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
-            {
-                let dark_mode = dark_mode.clone();
-                move || dark_mode.update(|d| *d = !*d)
-            },
+            lumina_ui::toggle_color_scheme,
         )
         .shortcut(Shortcut::key_only(Key::O), "Cycle Overscroll", {
             let overscroll_mode = overscroll_mode.clone();
@@ -62,12 +58,11 @@ fn main() {
         })
         .build({
             let scroll = scroll.clone();
-            let dark_mode = dark_mode.clone();
             let overscroll_mode = overscroll_mode.clone();
             let rebuild_count = rebuild_count.clone();
 
             move |_cx| {
-                let dark = dark_mode.get();
+                let dark = lumina_ui::preferences().color_scheme.is_dark();
                 let current_overscroll = overscroll_mode.get();
                 lumina_ui::example_scenes::scroll_demos::scroll_scene(
                     dark,

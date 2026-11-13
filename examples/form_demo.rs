@@ -13,11 +13,10 @@
 //! cargo run --example form_demo
 //! ```
 
-use lumina::{ColorScheme, Key, Modifier, Shortcut, Signal};
+use lumina::{Key, Modifier, Shortcut, Signal};
 use lumina_ui::TextFieldState;
 
 fn main() {
-    let dark_mode = Signal::new(ColorScheme::detect().is_dark());
     let submitted = Signal::new(String::new());
 
     let name_field = TextFieldState::new("");
@@ -39,10 +38,7 @@ fn main() {
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
-            {
-                let dark_mode = dark_mode.clone();
-                move || dark_mode.update(|d| *d = !*d)
-            },
+            lumina_ui::toggle_color_scheme,
         )
         .on_tick({
             let name_field = name_field.clone();
@@ -59,20 +55,18 @@ fn main() {
             }
         })
         .build({
-            let dark_mode = dark_mode.clone();
             let submitted = submitted.clone();
             let field_revision = field_revision.clone();
 
             move |_cx| {
                 let _rev = field_revision.get();
                 lumina_ui::example_scenes::form_demo::scene(
-                    dark_mode.get(),
+                    lumina_ui::preferences().color_scheme.is_dark(),
                     &name_field,
                     &email_field,
                     &bio_field,
                     &disabled_field,
                     &submitted,
-                    &dark_mode,
                 )
             }
         })

@@ -6,12 +6,9 @@
 //! cargo run --example menu_demo --features overlays
 //! ```
 
-use lumina::ColorScheme;
 use lumina_ui::prelude::*;
 
 fn main() {
-    let dark_mode = Signal::new(ColorScheme::detect().is_dark());
-
     lumina_ui::app("Menu Demo")
         .size(700, 500)
         .min_size(400, 200)
@@ -19,15 +16,14 @@ fn main() {
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
-            {
-                let dark_mode = dark_mode.clone();
-                move || dark_mode.update(|d| *d = !*d)
-            },
+            lumina_ui::toggle_color_scheme,
         )
         .build({
-            let dark_mode = dark_mode.clone();
-
-            move |_cx| lumina_ui::example_scenes::menu_demo::scene(dark_mode.get())
+            move |_cx| {
+                lumina_ui::example_scenes::menu_demo::scene(
+                    lumina_ui::preferences().color_scheme.is_dark(),
+                )
+            }
         })
         .run()
         .expect("failed to run app");

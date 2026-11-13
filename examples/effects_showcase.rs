@@ -10,7 +10,6 @@
 //! - **Mouse** — Move over shapes for cursor-tracking effects
 //! - **Q/Escape** — Quit
 
-use lumina::ColorScheme;
 use lumina_ui::prelude::*;
 
 // =============================================================================
@@ -20,7 +19,6 @@ use lumina_ui::prelude::*;
 fn main() {
     let total = lumina_ui::example_scenes::effects_showcase::effect_catalog().len();
 
-    let dark_mode = Signal::new(true);
     let page = Signal::new(0usize);
 
     lumina_ui::app("Effects Showcase — Lumina UI")
@@ -33,10 +31,7 @@ fn main() {
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
-            {
-                let dark_mode = dark_mode.clone();
-                move || dark_mode.update(|d| *d = !*d)
-            },
+            lumina_ui::toggle_color_scheme,
         )
         .shortcut(Shortcut::key_only(Key::Right), "Next Effect", {
             let page = page.clone();
@@ -53,18 +48,11 @@ fn main() {
             }
         })
         .build({
-            let dark_mode = dark_mode.clone();
             let page = page.clone();
 
             move |_cx| {
-                let dark = dark_mode.get();
+                let dark = lumina_ui::preferences().color_scheme.is_dark();
                 let cur_page = page.get();
-
-                ThemeContext::set_current(if dark {
-                    ThemeContext::from_color_scheme(ColorScheme::Dark)
-                } else {
-                    ThemeContext::from_color_scheme(ColorScheme::Light)
-                });
 
                 lumina_ui::example_scenes::effects_showcase::scene(dark, cur_page)
             }

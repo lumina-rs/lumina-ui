@@ -29,7 +29,6 @@ pub fn scene(
     bio_field: &TextFieldState,
     disabled_field: &TextFieldState,
     submitted: &Signal<String>,
-    dark_mode: &Signal<bool>,
 ) -> View {
     let theme: Box<dyn Theme> = if dark {
         Box::new(ObsidianTheme::new())
@@ -282,10 +281,7 @@ pub fn scene(
         .variant(ButtonVariant::Secondary)
         .theme(&*theme)
         .build()
-        .on_click({
-            let dark_mode = dark_mode.clone();
-            move || dark_mode.update(|d| *d = !*d)
-        });
+        .on_click(crate::toggle_color_scheme);
 
     // =============================================================
     // Instructions

@@ -9,11 +9,10 @@
 //! cargo run --example select_demo
 //! ```
 
-use lumina::{ColorScheme, Key, Modifier, Shortcut, Signal};
+use lumina::{Key, Modifier, Shortcut, Signal};
 use lumina_ui::WidgetIcons;
 
 fn main() {
-    let dark_mode = Signal::new(ColorScheme::detect().is_dark());
     let selected = Signal::new(Some(1usize));
     let open = Signal::new(false);
 
@@ -32,13 +31,9 @@ fn main() {
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
-            {
-                let dark_mode = dark_mode.clone();
-                move || dark_mode.update(|d| *d = !*d)
-            },
+            lumina_ui::toggle_color_scheme,
         )
         .build({
-            let dark_mode = dark_mode.clone();
             let selected = selected.clone();
             let open = open.clone();
             let menu_radius = menu_radius.clone();
@@ -47,7 +42,7 @@ fn main() {
             let highlight_inset = highlight_inset.clone();
 
             move |_cx| {
-                let dark = dark_mode.get();
+                let dark = lumina_ui::preferences().color_scheme.is_dark();
                 let icons = WidgetIcons::current();
                 lumina_ui::example_scenes::select_demo::scene(
                     dark,
@@ -57,7 +52,6 @@ fn main() {
                     &menu_border,
                     &item_radius,
                     &highlight_inset,
-                    &dark_mode,
                     icons,
                 )
             }

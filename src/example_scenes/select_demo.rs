@@ -202,7 +202,6 @@ pub fn scene(
     menu_border: &Signal<f32>,
     item_radius: &Signal<f32>,
     highlight_inset: &Signal<f32>,
-    dark_mode: &Signal<bool>,
     icons: Option<WidgetIcons>,
 ) -> View {
     let base: Box<dyn Theme> = if dark {
@@ -239,10 +238,7 @@ pub fn scene(
     let theme_btn = button(theme_btn_label)
         .variant(ButtonVariant::Ghost)
         .build()
-        .on_click({
-            let dark_mode = dark_mode.clone();
-            move || dark_mode.update(|d| *d = !*d)
-        });
+        .on_click(crate::toggle_color_scheme);
 
     let header = hstack([
         label("Select Theme Playground").title().into(),

@@ -12,13 +12,12 @@
 //! cargo run --example demo_app
 //! ```
 
-use lumina::{ColorScheme, Key, Modifier, Shortcut, Signal};
+use lumina::{Key, Modifier, Shortcut, Signal};
 use lumina_ui::layout::{hstack, label, section, spacer, vstack};
-use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Space, Theme, ThemeContext};
+use lumina_ui::theme::{Space, ThemeContext};
 use lumina_ui::widgets::{ButtonVariant, button, slider};
 
 fn main() {
-    let dark_mode = Signal::new(ColorScheme::detect().is_dark());
     let click_count = Signal::new(0u32);
     let slider_value = Signal::new(50.0f32);
     let slider_disabled_value = Signal::new(30.0f32);
@@ -33,30 +32,17 @@ fn main() {
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
-            {
-                let dark_mode = dark_mode.clone();
-                move || dark_mode.update(|d| *d = !*d)
-            },
+            lumina_ui::toggle_color_scheme,
         )
         .build({
-            let dark_mode = dark_mode.clone();
             let click_count = click_count.clone();
             let slider_value = slider_value.clone();
             let slider_disabled_value = slider_disabled_value.clone();
             let slider_focused_value = slider_focused_value.clone();
 
             move |_cx| {
-                let is_dark = dark_mode.get();
-                let theme: Box<dyn Theme> = if is_dark {
-                    Box::new(ObsidianTheme::new())
-                } else {
-                    Box::new(FrostedTheme::new())
-                };
-                ThemeContext::set_current(if is_dark {
-                    ThemeContext::from_color_scheme(ColorScheme::Dark)
-                } else {
-                    ThemeContext::from_color_scheme(ColorScheme::Light)
-                });
+                let is_dark = lumina_ui::preferences().color_scheme.is_dark();
+                let theme = ThemeContext::current_theme();
                 let colors = theme.colors();
 
                 // Title
@@ -102,10 +88,7 @@ fn main() {
                     .variant(ButtonVariant::Ghost)
                     .theme(&*theme)
                     .build()
-                    .on_click({
-                        let dark_mode = dark_mode.clone();
-                        move || dark_mode.update(|d| *d = !*d)
-                    });
+                    .on_click(lumina_ui::toggle_color_scheme);
 
                 let buttons = hstack([
                     btn_primary,

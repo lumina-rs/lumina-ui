@@ -6,14 +6,12 @@
 //! cargo run --example number_input_demo
 //! ```
 
-use lumina::{AlignItems, ColorScheme, Key, Modifier, Shortcut, Signal};
+use lumina::{AlignItems, Key, Modifier, Shortcut};
 use lumina_ui::layout::{hstack, label, vstack};
-use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Space, Theme, ThemeContext};
-use lumina_ui::{NumberInputState, WidgetIcons, number_input};
+use lumina_ui::theme::{Space, ThemeContext};
+use lumina_ui::{NumberInputState, number_input};
 
 fn main() {
-    let dark_mode = Signal::new(ColorScheme::detect().is_dark());
-
     let temperature = NumberInputState::new(72.0);
     let quantity = NumberInputState::new(1.0);
     let percentage = NumberInputState::new(50.0);
@@ -24,33 +22,14 @@ fn main() {
         .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
             std::process::exit(0)
         })
-        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", {
-            let dark_mode = dark_mode.clone();
-            move || dark_mode.update(|d| *d = !*d)
-        })
+        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", lumina_ui::toggle_color_scheme)
         .build({
-            let dark_mode = dark_mode.clone();
             let temperature = temperature.clone();
             let quantity = quantity.clone();
             let percentage = percentage.clone();
 
             move |_cx| {
-                let is_dark = dark_mode.get();
-                let icons = WidgetIcons::current();
-                let theme: Box<dyn Theme> = if is_dark {
-                    let mut t = ObsidianTheme::new();
-                    if let Some(icons) = icons { t = t.with_widget_icons(icons); }
-                    Box::new(t)
-                } else {
-                    let mut t = FrostedTheme::new();
-                    if let Some(icons) = icons { t = t.with_widget_icons(icons); }
-                    Box::new(t)
-                };
-                ThemeContext::set_current(if is_dark {
-                    ThemeContext::from_color_scheme(ColorScheme::Dark)
-                } else {
-                    ThemeContext::from_color_scheme(ColorScheme::Light)
-                });
+                let theme = ThemeContext::current_theme();
                 let colors = theme.colors();
 
                 let title = label("Number Input").title().build();

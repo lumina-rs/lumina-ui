@@ -15,12 +15,10 @@
 
 use std::time::Duration;
 
-use lumina::ColorScheme;
 use lumina_ui::prelude::*;
 use lumina_ui::{IconSource, ToastHost, ToastPosition};
 
 fn main() {
-    let dark_mode = Signal::new(ColorScheme::detect().is_dark());
     let toasts = ToastHost::new();
     let deleted_count = Signal::new(0u32);
 
@@ -31,29 +29,25 @@ fn main() {
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
-            {
-                let dark_mode = dark_mode.clone();
-                move || dark_mode.update(|d| *d = !*d)
-            },
+            lumina_ui::toggle_color_scheme,
         )
         .build({
-            let dark_mode = dark_mode.clone();
             let toasts = toasts.clone();
             let deleted_count = deleted_count.clone();
 
-            move |_cx| scene(dark_mode.get(), &toasts, &deleted_count)
+            move |_cx| {
+                scene(
+                    lumina_ui::preferences().color_scheme.is_dark(),
+                    &toasts,
+                    &deleted_count,
+                )
+            }
         })
         .run()
         .expect("failed to run app");
 }
 
 fn scene(dark: bool, toasts: &ToastHost, deleted_count: &Signal<u32>) -> View {
-    ThemeContext::set_current(if dark {
-        ThemeContext::from_color_scheme(ColorScheme::Dark)
-    } else {
-        ThemeContext::from_color_scheme(ColorScheme::Light)
-    });
-
     let save = button("Save file")
         .variant(ButtonVariant::Primary)
         .build()

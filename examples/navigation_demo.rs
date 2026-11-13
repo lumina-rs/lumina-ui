@@ -24,7 +24,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use lumina::{AlignItems, ColorScheme, MotionPreference, PreferenceOverrides};
+use lumina::{AlignItems, MotionPreference, PreferenceOverrides};
 use lumina_ui::prelude::*;
 use lumina_ui::theme::Theme;
 use lumina_ui::{
@@ -51,13 +51,11 @@ fn route_title(route: &Route) -> String {
 #[derive(Clone)]
 struct App {
     nav: NavPath<Route>,
-    dark: Signal<bool>,
     filters: Vec<Signal<bool>>,
     show_filters: Signal<bool>,
     menu_open: Signal<bool>,
     unsaved: Signal<bool>,
     show_discard: Signal<bool>,
-    reduce_motion: Signal<bool>,
     pending_pop: Rc<RefCell<Option<PopAttempt>>>,
 }
 
@@ -68,13 +66,11 @@ const FILTER_LABELS: [&str; 3] = ["Available now", "Recently added", "Favorites 
 pub fn main() {
     let app = App {
         nav: NavPath::new(Route::Library),
-        dark: Signal::new(ColorScheme::detect().is_dark()),
         filters: vec![Signal::new(true), Signal::new(false), Signal::new(false)],
         show_filters: Signal::new(false),
         menu_open: Signal::new(false),
         unsaved: Signal::new(false),
         show_discard: Signal::new(false),
-        reduce_motion: Signal::new(false),
         pending_pop: Rc::new(RefCell::new(None)),
     };
 
@@ -84,10 +80,7 @@ pub fn main() {
         .global_shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
-            {
-                let dark = app.dark.clone();
-                move || dark.update(|d| *d = !*d)
-            },
+            lumina_ui::toggle_color_scheme,
         )
         // No Escape wiring: system back is automatic. Escape (or the mouse
         // back button) closes an open sheet / drawer / modal first, then pops
@@ -95,26 +88,42 @@ pub fn main() {
         // routes it to the NavigationStack's registered handler.
         .build({
             let app = app.clone();
-            move |_cx| {
-                // The app's own appearance settings go over the system's as
-                // preference overrides. The renderer takes them, so the theme
-                // every widget reads turns dark, and under reduced motion
-                // NavigationStack swaps screens at once and presence stops
-                // animating, with nothing else to wire.
-                lumina_ui::set_preference_overrides(PreferenceOverrides {
-                    color_scheme: Some(if app.dark.get() {
-                        ColorScheme::Dark
-                    } else {
-                        ColorScheme::Light
-                    }),
-                    motion: app.reduce_motion.get().then_some(MotionPreference::Reduce),
-                    ..PreferenceOverrides::default()
-                });
-                app_view(&app)
-            }
+            move |_cx| app_view(&app)
         })
         .run()
         .expect("failed to run app");
+}
+
+/// The dark-mode switch. It shows the scheme in effect, so it follows the
+/// system until it is flipped, and flipping it back onto the system's scheme
+/// goes back to following.
+fn appearance_switch() -> View {
+    let dark = Signal::new(lumina_ui::preferences().color_scheme.is_dark());
+    toggle(&dark, "Dark mode")
+        .on_change(|_| lumina_ui::toggle_color_scheme())
+        .build()
+}
+
+/// The reduced-motion switch, the same way on the motion axis: on when the
+/// system or the app asks for it. The renderer takes the override, so
+/// NavigationStack swaps screens at once and presence stops animating with
+/// nothing else to wire.
+fn motion_switch() -> View {
+    let reduced = Signal::new(lumina_ui::preferences().motion.prefers_reduced());
+    toggle(&reduced, "Reduce motion (instant transitions)")
+        .on_change(|reduce| {
+            let motion = if reduce {
+                MotionPreference::Reduce
+            } else {
+                MotionPreference::NoPreference
+            };
+            lumina_ui::set_preference_overrides(PreferenceOverrides {
+                // Asking for what the system already prefers is following it.
+                motion: (motion != lumina_ui::system_preferences().motion).then_some(motion),
+                ..lumina_ui::preference_overrides()
+            });
+        })
+        .build()
 }
 
 /// Composes the navigation stack with the sheet, drawer, and discard modal.
@@ -254,8 +263,8 @@ fn settings_screen(app: &App) -> View {
         card(
             vstack(vec![
                 label("Appearance").build(),
-                toggle(&app.dark, "Dark mode").build(),
-                toggle(&app.reduce_motion, "Reduce motion (instant transitions)").build(),
+                appearance_switch(),
+                motion_switch(),
             ])
             .gap(Space::Sm)
             .build(),

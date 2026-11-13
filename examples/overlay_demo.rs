@@ -16,10 +16,9 @@
 //! cargo run --example overlay_demo --features overlays
 //! ```
 
-use lumina::{ColorScheme, Key, Modifier, Shortcut, Signal};
+use lumina::{Key, Modifier, Shortcut, Signal};
 
 fn main() {
-    let dark_mode = Signal::new(ColorScheme::detect().is_dark());
     let show_modal = Signal::new(false);
 
     lumina_ui::app("High-Level Overlay Demo")
@@ -29,16 +28,17 @@ fn main() {
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
-            {
-                let dark_mode = dark_mode.clone();
-                move || dark_mode.update(|d| *d = !*d)
-            },
+            lumina_ui::toggle_color_scheme,
         )
         .build({
-            let dark_mode = dark_mode.clone();
             let show_modal = show_modal.clone();
 
-            move |_cx| lumina_ui::example_scenes::overlay_demo::scene(dark_mode.get(), &show_modal)
+            move |_cx| {
+                lumina_ui::example_scenes::overlay_demo::scene(
+                    lumina_ui::preferences().color_scheme.is_dark(),
+                    &show_modal,
+                )
+            }
         })
         .run()
         .expect("failed to run app");

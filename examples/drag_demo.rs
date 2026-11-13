@@ -28,7 +28,6 @@ use lumina_ui::example_scenes::drag_demo::CardPayload;
 // =============================================================================
 
 fn main() {
-    let dark_mode = Signal::new(lumina::ColorScheme::detect().is_dark());
     let slots: Signal<Vec<Option<CardPayload>>> = Signal::new(vec![None; 5]);
     let drag_pos: Signal<Option<[f32; 2]>> = Signal::new(None);
     let last_source: Signal<Option<CardPayload>> = Signal::new(None);
@@ -42,10 +41,7 @@ fn main() {
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
-            {
-                let dark_mode = dark_mode.clone();
-                move || dark_mode.update(|d| *d = !*d)
-            },
+            lumina_ui::toggle_color_scheme,
         )
         .shortcut(Shortcut::key_only(Key::R), "Reset Slots", {
             let slots = slots.clone();
@@ -58,13 +54,12 @@ fn main() {
             }
         })
         .build({
-            let dark_mode = dark_mode.clone();
             let slots = slots.clone();
             let drag_pos = drag_pos.clone();
             let last_source = last_source.clone();
             move |_ctx: &lumina_ui::AppContext| {
                 lumina_ui::example_scenes::drag_demo::scene(
-                    dark_mode.get(),
+                    lumina_ui::preferences().color_scheme.is_dark(),
                     &slots,
                     &drag_pos,
                     &last_source,
