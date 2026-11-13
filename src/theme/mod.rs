@@ -4374,7 +4374,17 @@ pub(crate) fn every_theme() -> Vec<(&'static str, Box<dyn Theme>)> {
         ("Vista", Box::new(VistaTheme::new())),
         ("Vista Graphite", Box::new(VistaTheme::graphite())),
         ("High Contrast", Box::new(HighContrastTheme::new())),
+        ("High Contrast Dark", Box::new(HighContrastTheme::dark())),
     ]
+}
+
+/// WCAG contrast ratio between two colors.
+#[cfg(test)]
+pub(crate) fn contrast_ratio(c1: Color, c2: Color) -> f32 {
+    let l1 = c1.luminance();
+    let l2 = c2.luminance();
+    let (lighter, darker) = if l1 > l2 { (l1, l2) } else { (l2, l1) };
+    (lighter + 0.05) / (darker + 0.05)
 }
 
 #[cfg(test)]
@@ -4416,6 +4426,7 @@ mod tests {
             Box::new(VistaTheme::new()) as Box<dyn Theme>,
             Box::new(AquaTheme::new()),
             Box::new(HighContrastTheme::new()),
+            Box::new(HighContrastTheme::dark()),
         ] {
             assert_ne!(
                 themed.tokens().space(Space::Md),
@@ -4808,14 +4819,6 @@ mod tests {
     // Theme Revamp §11 — Testing Strategy
     // =========================================================================
 
-    /// WCAG contrast ratio between two colors.
-    fn contrast_ratio(c1: Color, c2: Color) -> f32 {
-        let l1 = c1.luminance();
-        let l2 = c2.luminance();
-        let (lighter, darker) = if l1 > l2 { (l1, l2) } else { (l2, l1) };
-        (lighter + 0.05) / (darker + 0.05)
-    }
-
     /// Hue angle (0–360) from a Color.
     fn hue_angle(c: Color) -> f32 {
         let max = c.r.max(c.g).max(c.b);
@@ -5055,6 +5058,7 @@ mod tests {
             ("obsidian", Box::new(ObsidianTheme::new())),
             ("glass", Box::new(GlassTheme::new())),
             ("high-contrast", Box::new(HighContrastTheme::new())),
+            ("high-contrast-dark", Box::new(HighContrastTheme::dark())),
             ("aqua", Box::new(AquaTheme::new())),
             ("vista", Box::new(VistaTheme::new())),
             ("breeze", Box::new(BreezeTheme::new())),

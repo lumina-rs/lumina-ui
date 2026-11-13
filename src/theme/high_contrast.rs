@@ -4,18 +4,24 @@
 //! All text meets WCAG AAA (7:1) contrast ratios against its background.
 //! No transparency, no blur, no subtle shadows — borders and solid colors only.
 //!
+//! The theme comes light ([`HighContrastTheme::new`], black on white) and
+//! dark ([`HighContrastTheme::dark`], white on black). The dark palette is
+//! the light one mirrored: each colour keeps its hue and its role, and is
+//! lightened until it stands at least as far from black as the 7:1 the light
+//! one keeps from white.
+//!
 //! # Color Palette
 //!
-//! | Token | Hex | Contrast vs BG | Purpose |
-//! |-------|-----|----------------|---------|
-//! | Text | #000000 | 21:1 | Primary text |
-//! | Text Secondary | #1A1A1A | ~16:1 | Secondary text |
-//! | Primary | #0000CC | ~11:1 | Accent / interactive |
-//! | Error | #990000 | ~8.7:1 | Error states |
-//! | Success | #006600 | ~7.2:1 | Success states |
-//! | Warning | #6B4C00 | ~7.7:1 | Warning states |
-//! | Background | #FFFFFF | — | App background |
-//! | Disabled Text | #555555 | ~7.5:1 | Disabled content |
+//! | Token | Light | vs white | Dark | vs black | Purpose |
+//! |-------|-------|----------|------|----------|---------|
+//! | Text | #000000 | 21:1 | #FFFFFF | 21:1 | Primary text |
+//! | Text Secondary | #1A1A1A | 17.4:1 | #E5E5E5 | 16.7:1 | Secondary text |
+//! | Primary | #0000CC | 11.2:1 | #99BBFF | 10.9:1 | Accent / interactive |
+//! | Error | #990000 | 8.9:1 | #FF8080 | 8.7:1 | Error states |
+//! | Success | #006600 | 7.2:1 | #33CC33 | 9.8:1 | Success states |
+//! | Warning | #6B4C00 | 7.9:1 | #E6B333 | 10.9:1 | Warning states |
+//! | Disabled Text | #555555 | 7.5:1 | #AAAAAA | 9.0:1 | Disabled content |
+//! | Background | #FFFFFF | — | #000000 | — | App background |
 
 use lumina::Color;
 
@@ -78,7 +84,109 @@ pub mod palette {
     // Disabled — still meets 7:1 on white
     pub const DISABLED_BG: Color = Color::hex(0xD0D0D0);
     pub const DISABLED_TEXT: Color = Color::hex(0x555555);
+
+    // Alternating table rows
+    pub const ROW_STRIPE: Color = Color::hex(0xF0F0F0);
+
+    // What is drawn on a filled control, accent or error: a primary or
+    // danger button's label, a check mark
+    pub const ON_FILL: Color = Color::WHITE;
+
+    // The dark theme: the same roles on black. Accent and semantic colours
+    // are all ≥ 7:1 on black, and the accent's hover and pressed steps move
+    // away from the background as the light theme's do.
+    pub const DARK_ACCENT: Color = Color::hex(0x99BBFF);
+    pub const DARK_ACCENT_HOVER: Color = Color::hex(0xADC8FF);
+    pub const DARK_ACCENT_PRESSED: Color = Color::hex(0xC2D6FF);
+    pub const DARK_ON_FILL: Color = Color::BLACK;
+
+    pub const DARK_SUCCESS: Color = Color::hex(0x33CC33);
+    pub const DARK_WARNING: Color = Color::hex(0xE6B333);
+    pub const DARK_ERROR: Color = Color::hex(0xFF8080);
+
+    pub const DARK_TEXT_PRIMARY: Color = Color::WHITE;
+    pub const DARK_TEXT_SECONDARY: Color = Color::hex(0xE5E5E5);
+    pub const DARK_TEXT_TERTIARY: Color = Color::hex(0xCCCCCC);
+
+    pub const DARK_BACKGROUND: Color = Color::BLACK;
+    pub const DARK_BORDER: Color = Color::WHITE;
+
+    // Solid deep blue (white text on top gives ~11.8:1)
+    pub const DARK_SELECTION: Color = Color::hex(0x003380);
+
+    pub const DARK_HOVER_OVERLAY: Color = Color::hex(0x1F1F1F);
+    pub const DARK_PRESS_OVERLAY: Color = Color::hex(0x3F3F3F);
+
+    pub const DARK_DISABLED_BG: Color = Color::hex(0x2F2F2F);
+    pub const DARK_DISABLED_TEXT: Color = Color::hex(0xAAAAAA);
+
+    pub const DARK_ROW_STRIPE: Color = Color::hex(0x0F0F0F);
 }
+
+/// The colours one scheme of the theme is built from: one per role, so the
+/// light and dark themes differ in nothing else.
+struct Palette {
+    accent: Color,
+    accent_hover: Color,
+    accent_pressed: Color,
+    on_fill: Color,
+    success: Color,
+    warning: Color,
+    error: Color,
+    text: Color,
+    text_secondary: Color,
+    text_tertiary: Color,
+    background: Color,
+    border: Color,
+    selection: Color,
+    hover: Color,
+    press: Color,
+    disabled_bg: Color,
+    disabled_text: Color,
+    row_stripe: Color,
+}
+
+const LIGHT: Palette = Palette {
+    accent: palette::ACCENT,
+    accent_hover: palette::ACCENT_HOVER,
+    accent_pressed: palette::ACCENT_PRESSED,
+    on_fill: palette::ON_FILL,
+    success: palette::SUCCESS,
+    warning: palette::WARNING,
+    error: palette::ERROR,
+    text: palette::TEXT_PRIMARY,
+    text_secondary: palette::TEXT_SECONDARY,
+    text_tertiary: palette::TEXT_TERTIARY,
+    background: palette::BACKGROUND,
+    border: palette::BORDER,
+    selection: palette::SELECTION,
+    hover: palette::HOVER_OVERLAY,
+    press: palette::PRESS_OVERLAY,
+    disabled_bg: palette::DISABLED_BG,
+    disabled_text: palette::DISABLED_TEXT,
+    row_stripe: palette::ROW_STRIPE,
+};
+
+const DARK: Palette = Palette {
+    accent: palette::DARK_ACCENT,
+    accent_hover: palette::DARK_ACCENT_HOVER,
+    accent_pressed: palette::DARK_ACCENT_PRESSED,
+    on_fill: palette::DARK_ON_FILL,
+    success: palette::DARK_SUCCESS,
+    warning: palette::DARK_WARNING,
+    error: palette::DARK_ERROR,
+    text: palette::DARK_TEXT_PRIMARY,
+    text_secondary: palette::DARK_TEXT_SECONDARY,
+    text_tertiary: palette::DARK_TEXT_TERTIARY,
+    background: palette::DARK_BACKGROUND,
+    border: palette::DARK_BORDER,
+    selection: palette::DARK_SELECTION,
+    hover: palette::DARK_HOVER_OVERLAY,
+    press: palette::DARK_PRESS_OVERLAY,
+    disabled_bg: palette::DARK_DISABLED_BG,
+    disabled_text: palette::DARK_DISABLED_TEXT,
+    row_stripe: palette::DARK_ROW_STRIPE,
+};
 
 /// High Contrast theme — WCAG AAA accessible.
 ///
@@ -134,29 +242,39 @@ impl Default for HighContrastTheme {
 }
 
 impl HighContrastTheme {
-    /// Creates a new High Contrast theme.
+    /// The light theme: black on white.
     pub fn new() -> Self {
+        Self::from_palette(&LIGHT)
+    }
+
+    /// The dark theme: white on black, for a user who asks for more
+    /// contrast and a dark colour scheme.
+    pub fn dark() -> Self {
+        Self::from_palette(&DARK)
+    }
+
+    fn from_palette(p: &Palette) -> Self {
         Self {
             colors: ThemeColors {
-                primary: palette::ACCENT,
-                secondary: palette::TEXT_SECONDARY,
-                background: palette::BACKGROUND,
-                surface: palette::SURFACE,
-                surface_elevated: palette::SURFACE_ELEVATED,
-                text: palette::TEXT_PRIMARY,
-                text_secondary: palette::TEXT_SECONDARY,
-                text_tertiary: palette::TEXT_TERTIARY,
-                disabled: palette::DISABLED_BG,
-                error: palette::ERROR,
-                success: palette::SUCCESS,
-                warning: palette::WARNING,
-                border: palette::BORDER,
-                divider: palette::DIVIDER,
-                focus_ring: palette::FOCUS_RING,
-                selection: palette::SELECTION,
-                hover_overlay: palette::HOVER_OVERLAY,
-                press_overlay: palette::PRESS_OVERLAY,
-                row_stripe: Color::hex(0xF0F0F0),
+                primary: p.accent,
+                secondary: p.text_secondary,
+                background: p.background,
+                surface: p.background,
+                surface_elevated: p.background,
+                text: p.text,
+                text_secondary: p.text_secondary,
+                text_tertiary: p.text_tertiary,
+                disabled: p.disabled_bg,
+                error: p.error,
+                success: p.success,
+                warning: p.warning,
+                border: p.border,
+                divider: p.border,
+                focus_ring: p.accent,
+                selection: p.selection,
+                hover_overlay: p.hover,
+                press_overlay: p.press,
+                row_stripe: p.row_stripe,
             },
             // Half again the neutral scale. This theme already thickens every
             // line it draws — borders, focus ring, slider track — because low
@@ -177,56 +295,57 @@ impl HighContrastTheme {
                 style: FocusIndicatorStyle::Ring,
                 width: 3.0,  // Bold focus ring
                 offset: 2.0, // Wider offset for visibility
-                color: palette::FOCUS_RING,
-                danger_color: palette::ERROR,
+                color: p.accent,
+                danger_color: p.error,
                 keyboard_only: false, // Always show focus — critical for accessibility
             },
             button: ButtonTheme {
                 border_width: 2.0, // Thicker borders
-                primary_background: Some(palette::ACCENT),
-                primary_hover: Some(palette::ACCENT_HOVER),
-                primary_pressed: Some(palette::ACCENT_PRESSED),
-                primary_text: Some(Color::WHITE),
+                primary_background: Some(p.accent),
+                primary_hover: Some(p.accent_hover),
+                primary_pressed: Some(p.accent_pressed),
+                primary_text: Some(p.on_fill),
+                danger_text: Some(p.on_fill),
                 secondary_background: Some(Color::TRANSPARENT),
-                secondary_text: Some(palette::ACCENT),
-                ghost_hover_background: Some(palette::HOVER_OVERLAY),
-                disabled_background: Some(palette::DISABLED_BG),
-                disabled_text: Some(palette::DISABLED_TEXT),
+                secondary_text: Some(p.accent),
+                ghost_hover_background: Some(p.hover),
+                disabled_background: Some(p.disabled_bg),
+                disabled_text: Some(p.disabled_text),
                 gradient_strength: 0.0,
                 ..Default::default()
             },
             text_input: TextInputTheme {
                 border_width: 2.0,
-                background: Some(Color::WHITE),
-                border_color: Some(palette::BORDER),
-                focus_border_color: Some(palette::ACCENT),
-                text_color: Some(palette::TEXT_PRIMARY),
-                placeholder_color: Some(palette::DISABLED_TEXT),
-                selection_color: Some(palette::SELECTION),
-                cursor_color: Some(palette::TEXT_PRIMARY),
+                background: Some(p.background),
+                border_color: Some(p.border),
+                focus_border_color: Some(p.accent),
+                text_color: Some(p.text),
+                placeholder_color: Some(p.disabled_text),
+                selection_color: Some(p.selection),
+                cursor_color: Some(p.text),
                 cursor_width: 2.0,
                 ..Default::default()
             },
             checkbox: CheckboxTheme {
                 border_width: 2.0,
-                unchecked_background: Some(Color::WHITE),
-                unchecked_border: Some(palette::BORDER),
-                checked_background: Some(palette::ACCENT),
-                check_color: Some(Color::WHITE),
-                hover_background: Some(palette::HOVER_OVERLAY),
+                unchecked_background: Some(p.background),
+                unchecked_border: Some(p.border),
+                checked_background: Some(p.accent),
+                check_color: Some(p.on_fill),
+                hover_background: Some(p.hover),
                 ..Default::default()
             },
             slider: SliderTheme {
                 track_height: 6.0, // Thicker track for visibility
                 track_radius: 3.0,
-                track_background: Some(palette::DISABLED_BG),
-                track_fill: Some(palette::ACCENT),
+                track_background: Some(p.disabled_bg),
+                track_fill: Some(p.accent),
                 thumb: InteractionStates {
                     idle: ThumbVisuals {
                         size: 22.0,
-                        color: Color::WHITE,
+                        color: p.background,
                         border_width: 2.0,
-                        border_color: palette::BORDER,
+                        border_color: p.border,
                         shadow_softness: 0.0, // No shadows
                         shadow_color: Color::TRANSPARENT,
                         shadow_offset: [0.0, 0.0],
@@ -234,9 +353,9 @@ impl HighContrastTheme {
                     },
                     hover: Some(ThumbVisuals {
                         size: 24.0,
-                        color: Color::WHITE,
+                        color: p.background,
                         border_width: 2.0,
-                        border_color: palette::ACCENT,
+                        border_color: p.accent,
                         shadow_softness: 0.0,
                         shadow_color: Color::TRANSPARENT,
                         shadow_offset: [0.0, 0.0],
@@ -244,9 +363,9 @@ impl HighContrastTheme {
                     }),
                     pressed: Some(ThumbVisuals {
                         size: 26.0,
-                        color: palette::HOVER_OVERLAY,
+                        color: p.hover,
                         border_width: 3.0,
-                        border_color: palette::ACCENT,
+                        border_color: p.accent,
                         shadow_softness: 0.0,
                         shadow_color: Color::TRANSPARENT,
                         shadow_offset: [0.0, 0.0],
@@ -254,9 +373,9 @@ impl HighContrastTheme {
                     }),
                     disabled: Some(ThumbVisuals {
                         size: 22.0,
-                        color: palette::DISABLED_BG,
+                        color: p.disabled_bg,
                         border_width: 2.0,
-                        border_color: palette::DISABLED_TEXT,
+                        border_color: p.disabled_text,
                         shadow_softness: 0.0,
                         shadow_color: Color::TRANSPARENT,
                         shadow_offset: [0.0, 0.0],
@@ -266,49 +385,49 @@ impl HighContrastTheme {
                 },
             },
             label: LabelTheme {
-                color: Some(palette::TEXT_PRIMARY),
-                secondary_color: Some(palette::TEXT_SECONDARY),
+                color: Some(p.text),
+                secondary_color: Some(p.text_secondary),
             },
             panel: PanelTheme {
                 border_width: 2.0,
-                background: Some(Color::WHITE),
-                border_color: Some(palette::BORDER),
+                background: Some(p.background),
+                border_color: Some(p.border),
                 shadow: 0.0, // No shadows — use borders
                 shadow_color: None,
                 glass_blur: 0.0, // No blur
                 ..Default::default()
             },
             list: ListTheme {
-                hover_background: Some(palette::HOVER_OVERLAY),
-                selected_background: Some(palette::ACCENT),
-                selected_text: Some(Color::WHITE),
+                hover_background: Some(p.hover),
+                selected_background: Some(p.accent),
+                selected_text: Some(p.on_fill),
                 ..Default::default()
             },
             menu: MenuTheme {
                 border_width: 2.0,
                 shadow: 0.0,
                 shadow_color: Color::TRANSPARENT,
-                background: Some(Color::WHITE),
-                border_color: Some(palette::BORDER),
-                hover_background: Some(palette::ACCENT),
-                selected_background: Some(palette::ACCENT),
-                selected_text: Some(Color::WHITE),
-                shortcut_color: Some(palette::TEXT_SECONDARY),
-                selected_shortcut_color: Some(Color::WHITE),
-                chevron_color: Some(palette::TEXT_SECONDARY),
-                selected_chevron_color: Some(Color::WHITE),
-                separator_color: Some(palette::BORDER),
-                section_color: Some(palette::TEXT_SECONDARY),
+                background: Some(p.background),
+                border_color: Some(p.border),
+                hover_background: Some(p.accent),
+                selected_background: Some(p.accent),
+                selected_text: Some(p.on_fill),
+                shortcut_color: Some(p.text_secondary),
+                selected_shortcut_color: Some(p.on_fill),
+                chevron_color: Some(p.text_secondary),
+                selected_chevron_color: Some(p.on_fill),
+                separator_color: Some(p.border),
+                section_color: Some(p.text_secondary),
                 ..Default::default()
             },
             menu_bar: MenuBarTheme {
                 border_width: 2.0,
-                background: Some(Color::WHITE),
-                border_color: Some(palette::BORDER),
-                title_color: Some(palette::TEXT_PRIMARY),
-                active_background: Some(palette::ACCENT),
-                active_text: Some(Color::WHITE),
-                hover_background: Some(palette::HOVER_OVERLAY),
+                background: Some(p.background),
+                border_color: Some(p.border),
+                title_color: Some(p.text),
+                active_background: Some(p.accent),
+                active_text: Some(p.on_fill),
+                hover_background: Some(p.hover),
                 ..Default::default()
             },
             select: SelectTheme {
@@ -316,35 +435,35 @@ impl HighContrastTheme {
             },
             scroll_view: ScrollViewTheme {
                 scrollbar_width: 10.0, // Wider for visibility
-                track_color: Some(palette::DISABLED_BG),
-                thumb_color: Some(palette::TEXT_SECONDARY),
-                thumb_hover_color: Some(palette::TEXT_PRIMARY),
+                track_color: Some(p.disabled_bg),
+                thumb_color: Some(p.text_secondary),
+                thumb_hover_color: Some(p.text),
                 auto_hide: false, // Always show scrollbars
                 ..Default::default()
             },
             tabs: TabsTheme {
                 indicator_height: 3.0, // Thicker indicator
-                indicator_color: Some(palette::ACCENT),
-                active_text: Some(palette::ACCENT),
-                inactive_text: Some(palette::TEXT_SECONDARY),
-                hover_background: Some(palette::HOVER_OVERLAY),
-                border_bottom: Some((2.0, palette::BORDER)),
+                indicator_color: Some(p.accent),
+                active_text: Some(p.accent),
+                inactive_text: Some(p.text_secondary),
+                hover_background: Some(p.hover),
+                border_bottom: Some((2.0, p.border)),
                 ..Default::default()
             },
             toast: ToastTheme {
-                background: Some(Color::WHITE),
-                text_color: Some(palette::TEXT_PRIMARY),
+                background: Some(p.background),
+                text_color: Some(p.text),
                 shadow: 0.0,
                 shadow_color: None,
                 ..Default::default()
             },
             toggle: ToggleTheme {
-                on_color: Some(palette::ACCENT),
-                off_color: Some(palette::DISABLED_BG),
-                knob_color: Some(Color::WHITE),
+                on_color: Some(p.accent),
+                off_color: Some(p.disabled_bg),
+                knob_color: Some(p.on_fill),
                 track_border_width: 2.0,
-                off_border_color: Some(palette::BORDER),
-                on_border_color: Some(palette::ACCENT),
+                off_border_color: Some(p.border),
+                on_border_color: Some(p.accent),
                 knob_shadow_softness: 0.0, // No shadows
                 knob_shadow_color: Color::TRANSPARENT,
                 knob_shadow_offset: [0.0, 0.0],
@@ -352,18 +471,18 @@ impl HighContrastTheme {
             },
             radio: RadioTheme {
                 border_width: 2.0,
-                unchecked_border: Some(palette::BORDER),
-                checked_border: Some(palette::ACCENT),
-                dot_color: Some(palette::ACCENT),
-                hover_color: Some(palette::HOVER_OVERLAY),
+                unchecked_border: Some(p.border),
+                checked_border: Some(p.accent),
+                dot_color: Some(p.accent),
+                hover_color: Some(p.hover),
                 ..Default::default()
             },
             progress: ProgressTheme {
                 bar_height: 8.0, // Thicker bar
                 bar_radius: 4.0,
-                track_color: Some(palette::DISABLED_BG),
-                fill_color: Some(palette::ACCENT),
-                spinner_color: Some(palette::ACCENT),
+                track_color: Some(p.disabled_bg),
+                fill_color: Some(p.accent),
+                spinner_color: Some(p.accent),
                 spinner_style: SpinnerStyle::Arc {
                     sweep: 0.75,
                     gradient: false,
@@ -372,20 +491,20 @@ impl HighContrastTheme {
             },
             split_view: SplitViewTheme {
                 divider_width: 6.0, // Wider divider for easier grabbing
-                divider_color: Some(palette::BORDER),
-                divider_hover_color: Some(palette::ACCENT),
-                divider_drag_color: Some(palette::ACCENT_PRESSED),
-                handle_color: Some(palette::TEXT_PRIMARY),
+                divider_color: Some(p.border),
+                divider_hover_color: Some(p.accent),
+                divider_drag_color: Some(p.accent_pressed),
+                handle_color: Some(p.text),
                 ..Default::default()
             },
             table: TableTheme {
-                header_background: Some(palette::HOVER_OVERLAY),
-                header_text_color: Some(palette::TEXT_PRIMARY),
-                border_color: Some(palette::BORDER),
+                header_background: Some(p.hover),
+                header_text_color: Some(p.text),
+                border_color: Some(p.border),
                 border_width: 1.0,
                 striped: true,
-                resize_handle_color: Some(palette::ACCENT),
-                sort_indicator_color: Some(palette::TEXT_PRIMARY),
+                resize_handle_color: Some(p.accent),
+                sort_indicator_color: Some(p.text),
                 ..Default::default()
             },
             icon_button: IconButtonMetrics::default(),
@@ -510,12 +629,12 @@ impl Theme for HighContrastTheme {
         }
     }
 
-    /// A tooltip is as white as the page beneath it, so its rim is all that
-    /// bounds it.
+    /// A tooltip is the colour of the page beneath it, so its rim is all
+    /// that bounds it.
     fn tooltip_theme(&self) -> TooltipTheme {
         TooltipTheme {
             border_width: BORDER_WIDTH,
-            border_color: Some(palette::BORDER),
+            border_color: Some(self.colors.border),
             ..TooltipTheme::default()
         }
     }
@@ -523,7 +642,7 @@ impl Theme for HighContrastTheme {
     fn popover_theme(&self) -> PopoverTheme {
         PopoverTheme {
             border_width: BORDER_WIDTH,
-            border_color: Some(palette::BORDER),
+            border_color: Some(self.colors.border),
             ..PopoverTheme::default()
         }
     }
@@ -579,106 +698,190 @@ impl Theme for HighContrastTheme {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::contrast_ratio;
 
-    #[test]
-    fn high_contrast_theme_creates() {
-        let theme = HighContrastTheme::new();
-        assert_eq!(theme.colors().primary, palette::ACCENT);
-        assert_eq!(theme.colors().background, Color::WHITE);
+    /// WCAG AAA for text.
+    const AAA: f32 = 7.0;
+
+    fn both() -> [(&'static str, HighContrastTheme, &'static Palette); 2] {
+        [
+            ("light", HighContrastTheme::new(), &LIGHT),
+            ("dark", HighContrastTheme::dark(), &DARK),
+        ]
     }
 
     #[test]
-    fn high_contrast_theme_implements_trait() {
-        let theme = HighContrastTheme::new();
-        let _: &dyn Theme = &theme;
+    fn the_light_theme_is_black_on_white_and_the_dark_white_on_black() {
+        let light = HighContrastTheme::new();
+        assert_eq!(light.colors().background, Color::WHITE);
+        assert_eq!(light.colors().text, Color::BLACK);
+        assert_eq!(light.colors().primary, palette::ACCENT);
+
+        let dark = HighContrastTheme::dark();
+        assert_eq!(dark.colors().background, Color::BLACK);
+        assert_eq!(dark.colors().text, Color::WHITE);
+        assert_eq!(dark.colors().primary, palette::DARK_ACCENT);
+
+        assert_eq!(
+            HighContrastTheme::default().colors().background,
+            Color::WHITE,
+            "the default is the light theme"
+        );
     }
 
     #[test]
-    fn no_transparency_in_palette() {
-        // All palette colors must be fully opaque
-        let colors = [
-            palette::ACCENT,
-            palette::ACCENT_HOVER,
-            palette::ACCENT_PRESSED,
-            palette::SUCCESS,
-            palette::WARNING,
-            palette::ERROR,
-            palette::TEXT_PRIMARY,
-            palette::TEXT_SECONDARY,
-            palette::TEXT_TERTIARY,
-            palette::BACKGROUND,
-            palette::SURFACE,
-            palette::BORDER,
-            palette::DIVIDER,
-            palette::FOCUS_RING,
-            palette::SELECTION,
-            palette::HOVER_OVERLAY,
-            palette::PRESS_OVERLAY,
-            palette::DISABLED_BG,
-            palette::DISABLED_TEXT,
-        ];
-        for color in &colors {
-            assert_eq!(
-                color.a, 1.0,
-                "All high contrast palette colors must be fully opaque"
+    fn every_foreground_is_aaa_on_its_background() {
+        for (scheme, _, p) in both() {
+            for (role, foreground, background) in [
+                ("text", p.text, p.background),
+                ("secondary text", p.text_secondary, p.background),
+                ("tertiary text", p.text_tertiary, p.background),
+                ("accent", p.accent, p.background),
+                ("hovered accent", p.accent_hover, p.background),
+                ("pressed accent", p.accent_pressed, p.background),
+                ("success", p.success, p.background),
+                ("warning", p.warning, p.background),
+                ("error", p.error, p.background),
+                ("disabled text", p.disabled_text, p.background),
+                ("border", p.border, p.background),
+                ("a label on the accent", p.on_fill, p.accent),
+                ("a label on the error fill", p.on_fill, p.error),
+                ("a label on the hovered accent", p.on_fill, p.accent_hover),
+                ("a label on the pressed accent", p.on_fill, p.accent_pressed),
+                ("selected text", p.text, p.selection),
+                ("text on a hovered row", p.text, p.hover),
+                ("text on a pressed row", p.text, p.press),
+                ("text on a striped row", p.text, p.row_stripe),
+            ] {
+                let ratio = contrast_ratio(foreground, background);
+                assert!(ratio >= AAA, "{scheme}: {role} is {ratio:.2}:1, under 7:1");
+            }
+        }
+    }
+
+    /// Hover and press read as steps away from the page, in both schemes.
+    #[test]
+    fn the_accent_steps_away_from_the_background_as_it_is_hovered_and_pressed() {
+        for (scheme, _, p) in both() {
+            let rest = contrast_ratio(p.accent, p.background);
+            let hover = contrast_ratio(p.accent_hover, p.background);
+            let pressed = contrast_ratio(p.accent_pressed, p.background);
+            assert!(
+                rest < hover && hover < pressed,
+                "{scheme}: {rest:.2} < {hover:.2} < {pressed:.2}"
             );
         }
     }
 
     #[test]
+    fn no_transparency_in_either_palette() {
+        for (scheme, _, p) in both() {
+            for color in [
+                p.accent,
+                p.accent_hover,
+                p.accent_pressed,
+                p.on_fill,
+                p.success,
+                p.warning,
+                p.error,
+                p.text,
+                p.text_secondary,
+                p.text_tertiary,
+                p.background,
+                p.border,
+                p.selection,
+                p.hover,
+                p.press,
+                p.disabled_bg,
+                p.disabled_text,
+                p.row_stripe,
+            ] {
+                assert_eq!(color.a, 1.0, "{scheme}: {color:?} is not opaque");
+            }
+        }
+    }
+
+    /// The dark theme is the light one in other colours: no metric differs.
+    #[test]
+    fn the_schemes_differ_only_in_colour() {
+        let (light, dark) = (HighContrastTheme::new(), HighContrastTheme::dark());
+        assert_eq!(light.spacing(), dark.spacing());
+        assert_eq!(light.radii(), dark.radii());
+        assert_eq!(light.focus_ring().width, dark.focus_ring().width);
+        assert_eq!(light.button().border_width, dark.button().border_width);
+        assert_eq!(light.slider().track_height, dark.slider().track_height);
+        assert_eq!(
+            light.scroll_view().scrollbar_width,
+            dark.scroll_view().scrollbar_width
+        );
+    }
+
+    #[test]
     fn no_glass_or_blur() {
-        let theme = HighContrastTheme::new();
-        // Panel must not use glass blur
-        assert_eq!(theme.panel().glass_blur, 0.0);
-        // Panel must not use shadows
-        assert_eq!(theme.panel().shadow, 0.0);
-        // Slider thumb must be solid in all states
-        assert!(matches!(
-            theme.slider().thumb.idle.material,
-            ThumbMaterial::Solid
-        ));
-        if let Some(ref pressed) = theme.slider().thumb.pressed {
-            assert!(matches!(pressed.material, ThumbMaterial::Solid));
+        for (scheme, theme, _) in both() {
+            assert_eq!(theme.panel().glass_blur, 0.0, "{scheme}");
+            assert_eq!(theme.panel().shadow, 0.0, "{scheme}");
+            let thumb = &theme.slider().thumb;
+            for state in [
+                Some(&thumb.idle),
+                thumb.hover.as_ref(),
+                thumb.pressed.as_ref(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                assert!(
+                    matches!(state.material, ThumbMaterial::Solid),
+                    "{scheme}: the slider thumb is solid in every state"
+                );
+            }
         }
     }
 
     #[test]
     fn thick_borders() {
-        let theme = HighContrastTheme::new();
-        assert!(
-            theme.button().border_width >= 2.0,
-            "Button borders must be ≥ 2px"
-        );
-        assert!(
-            theme.text_input().border_width >= 2.0,
-            "Text input borders must be ≥ 2px"
-        );
-        assert!(
-            theme.checkbox().border_width >= 2.0,
-            "Checkbox borders must be ≥ 2px"
-        );
-        assert!(
-            theme.panel().border_width >= 2.0,
-            "Panel borders must be ≥ 2px"
-        );
-        assert!(
-            theme.menu().border_width >= 2.0,
-            "Menu borders must be ≥ 2px"
-        );
-        let tabs_bottom = theme
-            .tabs()
-            .border_bottom
-            .expect("High contrast tabs must have a bottom border");
-        assert!(tabs_bottom.0 >= 2.0, "Tabs borders must be ≥ 2px");
-        for (slot, width) in [
-            ("dialog", theme.dialog().border_width),
-            ("tooltip", theme.tooltip_theme().border_width),
-            ("popover", theme.popover_theme().border_width),
-            ("toolbar", theme.toolbar().border_width),
-            ("status bar", theme.status_bar().border_width),
-            ("chip", theme.badge().chip_border_width),
-        ] {
-            assert!(width >= 2.0, "{slot} borders must be ≥ 2px, not {width}");
+        for (scheme, theme, _) in both() {
+            let tabs_bottom = theme
+                .tabs()
+                .border_bottom
+                .expect("High contrast tabs must have a bottom border");
+            for (slot, width) in [
+                ("button", theme.button().border_width),
+                ("text input", theme.text_input().border_width),
+                ("checkbox", theme.checkbox().border_width),
+                ("panel", theme.panel().border_width),
+                ("menu", theme.menu().border_width),
+                ("tabs", tabs_bottom.0),
+                ("dialog", theme.dialog().border_width),
+                ("tooltip", theme.tooltip_theme().border_width),
+                ("popover", theme.popover_theme().border_width),
+                ("toolbar", theme.toolbar().border_width),
+                ("status bar", theme.status_bar().border_width),
+                ("chip", theme.badge().chip_border_width),
+            ] {
+                assert!(
+                    width >= 2.0,
+                    "{scheme}: {slot} borders must be ≥ 2px, not {width}"
+                );
+            }
+        }
+    }
+
+    /// A tooltip and a popover are the colour of the page, so each is rimmed
+    /// in its own scheme's border colour.
+    #[test]
+    fn floating_surfaces_are_rimmed_in_their_scheme() {
+        for (scheme, theme, p) in both() {
+            assert_eq!(
+                theme.tooltip_theme().border_color,
+                Some(p.border),
+                "{scheme}"
+            );
+            assert_eq!(
+                theme.popover_theme().border_color,
+                Some(p.border),
+                "{scheme}"
+            );
         }
     }
 
@@ -686,73 +889,67 @@ mod tests {
     /// `ShadowLevel` cast none.
     #[test]
     fn no_surface_casts_a_shadow() {
-        let theme = HighContrastTheme::new();
-        for (slot, softness) in [
-            ("dialog", theme.dialog().shadow),
-            ("panel", theme.panel().shadow),
-            ("menu", theme.menu().shadow),
-            ("toast", theme.toast().shadow),
-        ] {
-            assert_eq!(softness, 0.0, "the {slot} casts no shadow");
+        for (scheme, theme, _) in both() {
+            for (slot, softness) in [
+                ("dialog", theme.dialog().shadow),
+                ("panel", theme.panel().shadow),
+                ("menu", theme.menu().shadow),
+                ("toast", theme.toast().shadow),
+            ] {
+                assert_eq!(softness, 0.0, "{scheme}: the {slot} casts no shadow");
+            }
         }
     }
 
     #[test]
     fn bold_focus_ring() {
-        let theme = HighContrastTheme::new();
-        assert!(theme.focus_ring().width >= 3.0, "Focus ring must be ≥ 3px");
-        assert!(
-            !theme.focus_ring().keyboard_only,
-            "Focus ring should always show in high contrast"
-        );
-        assert_eq!(
-            theme.focus_ring().color.a,
-            1.0,
-            "Focus ring must be fully opaque"
-        );
+        for (scheme, theme, p) in both() {
+            let ring = theme.focus_ring();
+            assert!(ring.width >= 3.0, "{scheme}: focus ring must be ≥ 3px");
+            assert!(
+                !ring.keyboard_only,
+                "{scheme}: focus ring should always show in high contrast"
+            );
+            assert_eq!(ring.color, p.accent, "{scheme}: an opaque accent ring");
+        }
     }
 
     #[test]
     fn elevation_is_flat() {
-        let theme = HighContrastTheme::new();
-        assert_eq!(theme.elevation_style(), ElevationStyle::Flat);
+        for (scheme, theme, _) in both() {
+            assert_eq!(theme.elevation_style(), ElevationStyle::Flat, "{scheme}");
+        }
     }
 
     #[test]
     fn scrollbars_always_visible() {
-        let theme = HighContrastTheme::new();
-        assert!(
-            !theme.scroll_view().auto_hide,
-            "Scrollbars must always be visible"
-        );
-    }
-
-    #[test]
-    fn default_trait_impl() {
-        let theme = HighContrastTheme::default();
-        assert_eq!(theme.colors().primary, palette::ACCENT);
+        for (scheme, theme, _) in both() {
+            assert!(
+                !theme.scroll_view().auto_hide,
+                "{scheme}: scrollbars must always be visible"
+            );
+        }
     }
 
     #[test]
     fn shadow_presets_all_none() {
         use crate::{ShadowLevel, ShadowPreset};
-        let theme = HighContrastTheme::new();
-        let levels = [
-            ShadowLevel::None,
-            ShadowLevel::Xs,
-            ShadowLevel::Sm,
-            ShadowLevel::Md,
-            ShadowLevel::Lg,
-            ShadowLevel::Xl,
-        ];
-        for level in &levels {
-            let preset = theme.shadow_preset(*level);
-            assert_eq!(
-                preset.softness, 0.0,
-                "High contrast must have no shadows at {:?}",
-                level
-            );
-            assert_eq!(preset.color, ShadowPreset::NONE.color);
+        for (scheme, theme, _) in both() {
+            for level in [
+                ShadowLevel::None,
+                ShadowLevel::Xs,
+                ShadowLevel::Sm,
+                ShadowLevel::Md,
+                ShadowLevel::Lg,
+                ShadowLevel::Xl,
+            ] {
+                let preset = theme.shadow_preset(level);
+                assert_eq!(
+                    preset.softness, 0.0,
+                    "{scheme}: high contrast must have no shadows at {level:?}"
+                );
+                assert_eq!(preset.color, ShadowPreset::NONE.color);
+            }
         }
     }
 }

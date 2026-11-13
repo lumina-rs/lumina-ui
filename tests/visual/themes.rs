@@ -10,7 +10,10 @@
 
 use lumina::layout::{PositionedText, ViewTree};
 use lumina::testing::{Fuzz, compare_renders};
-use lumina::{Color, PointerEvent, PointerEventKind, Radius, Role, Shadow, TextOverflow, ViewId};
+use lumina::{
+    Color, ColorScheme, PointerEvent, PointerEventKind, Radius, Role, Shadow, TextOverflow, View,
+    ViewId,
+};
 use lumina_ui::theme::{
     AquaTheme, BreezeTheme, ButtonSurface, Gloss, HighContrastTheme, Space, Theme, VistaTheme,
     aqua_palette as aqua, breeze_palette as breeze, high_contrast_palette as hc,
@@ -95,27 +98,50 @@ const HC_TALL: u32 = 300;
 const MENU_WIDTH: u32 = 300;
 const MENU_HEIGHT: u32 = 350;
 
-/// The colours high contrast may paint: its palette and its row stripe.
-fn hc_colors() -> Vec<Color> {
-    vec![
-        hc::ACCENT,
-        hc::ACCENT_HOVER,
-        hc::ACCENT_PRESSED,
-        hc::SUCCESS,
-        hc::WARNING,
-        hc::ERROR,
-        hc::TEXT_PRIMARY,
-        hc::TEXT_SECONDARY,
-        hc::TEXT_TERTIARY,
-        hc::BACKGROUND,
-        hc::BORDER,
-        hc::SELECTION,
-        hc::HOVER_OVERLAY,
-        hc::PRESS_OVERLAY,
-        hc::DISABLED_BG,
-        hc::DISABLED_TEXT,
-        theme().colors().row_stripe,
-    ]
+/// The colours high contrast may paint in `scheme`: that scheme's palette.
+fn hc_colors(scheme: ColorScheme) -> Vec<Color> {
+    match scheme {
+        ColorScheme::Light => vec![
+            hc::ACCENT,
+            hc::ACCENT_HOVER,
+            hc::ACCENT_PRESSED,
+            hc::ON_FILL,
+            hc::SUCCESS,
+            hc::WARNING,
+            hc::ERROR,
+            hc::TEXT_PRIMARY,
+            hc::TEXT_SECONDARY,
+            hc::TEXT_TERTIARY,
+            hc::BACKGROUND,
+            hc::BORDER,
+            hc::SELECTION,
+            hc::HOVER_OVERLAY,
+            hc::PRESS_OVERLAY,
+            hc::DISABLED_BG,
+            hc::DISABLED_TEXT,
+            hc::ROW_STRIPE,
+        ],
+        ColorScheme::Dark => vec![
+            hc::DARK_ACCENT,
+            hc::DARK_ACCENT_HOVER,
+            hc::DARK_ACCENT_PRESSED,
+            hc::DARK_ON_FILL,
+            hc::DARK_SUCCESS,
+            hc::DARK_WARNING,
+            hc::DARK_ERROR,
+            hc::DARK_TEXT_PRIMARY,
+            hc::DARK_TEXT_SECONDARY,
+            hc::DARK_TEXT_TERTIARY,
+            hc::DARK_BACKGROUND,
+            hc::DARK_BORDER,
+            hc::DARK_SELECTION,
+            hc::DARK_HOVER_OVERLAY,
+            hc::DARK_PRESS_OVERLAY,
+            hc::DARK_DISABLED_BG,
+            hc::DARK_DISABLED_TEXT,
+            hc::DARK_ROW_STRIPE,
+        ],
+    }
 }
 
 /// High contrast's contract, over everything the scene draws: no shadow,
@@ -125,9 +151,9 @@ fn hc_colors() -> Vec<Color> {
 /// which is what shows a checked box's mark. The scene fills the frame with
 /// the page.
 #[track_caller]
-fn assert_high_contrast(harness: &mut WidgetTestHarness, scene: &Rendered) {
+fn assert_high_contrast(harness: &mut WidgetTestHarness, scene: &Rendered, scheme: ColorScheme) {
     let tree = &scene.tree;
-    let allowed = hc_colors();
+    let allowed = hc_colors(scheme);
     let paints = |c: Color| c.a > 0.0;
     let in_palette = |c: Color| c.a == 1.0 && allowed.contains(&c);
     let mut broken = Vec::new();
@@ -189,9 +215,9 @@ fn assert_high_contrast(harness: &mut WidgetTestHarness, scene: &Rendered) {
 fn hc_buttons() {
     let mut harness = harness(HC_WIDTH, HC_HEIGHT);
     let scene = harness
-        .render("hc_buttons", scenes::hc_buttons())
+        .render("hc_buttons", scenes::hc_buttons(&HighContrastTheme::new()))
         .expect("render");
-    assert_high_contrast(&mut harness, &scene);
+    assert_high_contrast(&mut harness, &scene, ColorScheme::Light);
     let tree = &scene.tree;
     let theme = theme();
     let (colors, button) = (theme.colors(), theme.button());
@@ -255,9 +281,12 @@ fn hc_focus_ring() {
 fn hc_form_controls() {
     let mut harness = harness(HC_WIDTH, HC_TALL);
     let scene = harness
-        .render("hc_form_controls", scenes::hc_form_controls())
+        .render(
+            "hc_form_controls",
+            scenes::hc_form_controls(&HighContrastTheme::new()),
+        )
         .expect("render");
-    assert_high_contrast(&mut harness, &scene);
+    assert_high_contrast(&mut harness, &scene, ColorScheme::Light);
     let tree = &scene.tree;
     let theme = theme();
     let (cb, toggle, radio) = (theme.checkbox(), theme.toggle(), theme.radio());
@@ -306,9 +335,9 @@ fn hc_form_controls() {
 fn hc_inputs() {
     let mut harness = harness(HC_WIDTH, HC_HEIGHT);
     let scene = harness
-        .render("hc_inputs", scenes::hc_inputs())
+        .render("hc_inputs", scenes::hc_inputs(&HighContrastTheme::new()))
         .expect("render");
-    assert_high_contrast(&mut harness, &scene);
+    assert_high_contrast(&mut harness, &scene, ColorScheme::Light);
     let tree = &scene.tree;
 
     let field = keyed(tree, "field");
@@ -339,9 +368,12 @@ fn hc_inputs() {
 fn hc_tabs_progress() {
     let mut harness = harness(HC_WIDTH, HC_TALL);
     let scene = harness
-        .render("hc_tabs_progress", scenes::hc_tabs_progress())
+        .render(
+            "hc_tabs_progress",
+            scenes::hc_tabs_progress(&HighContrastTheme::new()),
+        )
         .expect("render");
-    assert_high_contrast(&mut harness, &scene);
+    assert_high_contrast(&mut harness, &scene, ColorScheme::Light);
     let tree = &scene.tree;
     assert_tabs(&scene, &["General", "Appearance", "Advanced"], 0);
     assert_eq!(theme().tabs().border_bottom, Some((2.0, hc::BORDER)));
@@ -374,9 +406,9 @@ fn hc_tabs_progress() {
 fn hc_panel() {
     let mut harness = harness(HC_WIDTH, HC_HEIGHT);
     let scene = harness
-        .render("hc_panel", scenes::hc_panel())
+        .render("hc_panel", scenes::hc_panel(&HighContrastTheme::new()))
         .expect("render");
-    assert_high_contrast(&mut harness, &scene);
+    assert_high_contrast(&mut harness, &scene, ColorScheme::Light);
     let tree = &scene.tree;
     let panel = parent(tree, text_view(tree, "High Contrast Panel"));
     assert_eq!(style(tree, panel).background, Color::WHITE, "the panel");
@@ -390,9 +422,9 @@ fn hc_panel() {
 fn hc_menu() {
     let mut harness = harness(MENU_WIDTH, MENU_HEIGHT);
     let scene = harness
-        .render("hc_menu", scenes::hc_menu())
+        .render("hc_menu", scenes::hc_menu(&HighContrastTheme::new()))
         .expect("render");
-    assert_high_contrast(&mut harness, &scene);
+    assert_high_contrast(&mut harness, &scene, ColorScheme::Light);
     let tree = &scene.tree;
     let menu = with_role(tree, Role::Menu);
     assert_border(tree, menu, 2.0, hc::BORDER, "the menu");
@@ -416,9 +448,9 @@ fn hc_menu() {
 fn hc_dialog() {
     let mut harness = harness(HC_WIDTH, HC_TALL);
     let scene = harness
-        .render("hc_dialog", scenes::hc_dialog())
+        .render("hc_dialog", scenes::hc_dialog(&HighContrastTheme::new()))
         .expect("render");
-    assert_high_contrast(&mut harness, &scene);
+    assert_high_contrast(&mut harness, &scene, ColorScheme::Light);
     let tree = &scene.tree;
     let theme = theme();
     let dialog = with_role(tree, Role::Dialog);
@@ -430,6 +462,71 @@ fn hc_dialog() {
     assert_no_border(tree, cancel, "Cancel");
     assert_eq!(text_color(tree, "Cancel"), theme.colors().text);
     assert_clear_around(&scene, dialog);
+}
+
+/// The dark theme keeps the contract in every scene the light one is checked
+/// in, on a black page, with each role where the light theme has it: a
+/// primary's or a danger's label is black on its light fill, a secondary's
+/// rim is 2 px of the accent, and a field is black inside a 2 px white
+/// border.
+#[test]
+fn hc_dark() {
+    // A harness installs its own ambient theme, so each scene is built
+    // after its harness is.
+    type Scene = fn(&HighContrastTheme) -> View;
+    let render = |name: &str, (width, height): (u32, u32), scene: Scene| {
+        let mut harness = harness(width, height);
+        let scene = harness
+            .render(name, scene(&HighContrastTheme::dark()))
+            .expect("render");
+        assert_high_contrast(&mut harness, &scene, ColorScheme::Dark);
+        assert_eq!(page(), hc::DARK_BACKGROUND, "{name} is on a black page");
+        scene
+    };
+
+    let buttons = render("hc_dark_buttons", (HC_WIDTH, HC_HEIGHT), scenes::hc_buttons);
+    let tree = &buttons.tree;
+    let primary = text_view(tree, "Primary");
+    assert_eq!(style(tree, primary).background, hc::DARK_ACCENT);
+    assert_eq!(text_color(tree, "Primary"), hc::DARK_ON_FILL);
+    let secondary = text_view(tree, "Secondary");
+    assert_border(tree, secondary, 2.0, hc::DARK_ACCENT, "Secondary");
+    assert_eq!(text_color(tree, "Secondary"), hc::DARK_ACCENT);
+    assert_top_rows(&buttons, secondary, 2.0, hc::DARK_ACCENT, page());
+    assert_eq!(text_color(tree, "Ghost"), hc::DARK_TEXT_PRIMARY);
+    assert_eq!(
+        style(tree, text_view(tree, "Danger")).background,
+        hc::DARK_ERROR
+    );
+    assert_eq!(text_color(tree, "Danger"), hc::DARK_ON_FILL);
+    assert_eq!(text_color(tree, "Disabled"), hc::DARK_DISABLED_TEXT);
+
+    let inputs = render("hc_dark_inputs", (HC_WIDTH, HC_HEIGHT), scenes::hc_inputs);
+    let field = keyed(&inputs.tree, "field");
+    assert_eq!(style(&inputs.tree, field).background, hc::DARK_BACKGROUND);
+    assert_border(&inputs.tree, field, 2.0, hc::DARK_BORDER, "the field");
+    assert_top_rows(&inputs, field, 2.0, hc::DARK_BORDER, page());
+    assert_eq!(
+        text_color(&inputs.tree, "Hello, world!"),
+        hc::DARK_TEXT_PRIMARY
+    );
+
+    render(
+        "hc_dark_form_controls",
+        (HC_WIDTH, HC_TALL),
+        scenes::hc_form_controls,
+    );
+    render(
+        "hc_dark_tabs_progress",
+        (HC_WIDTH, HC_TALL),
+        scenes::hc_tabs_progress,
+    );
+    render("hc_dark_panel", (HC_WIDTH, HC_HEIGHT), scenes::hc_panel);
+    let menu = render("hc_dark_menu", (MENU_WIDTH, MENU_HEIGHT), scenes::hc_menu);
+    assert_clear_around(&menu, with_role(&menu.tree, Role::Menu));
+    let dialog = render("hc_dark_dialog", (HC_WIDTH, HC_TALL), scenes::hc_dialog);
+    assert_clear_around(&dialog, with_role(&dialog.tree, Role::Dialog));
+    assert_eq!(text_color(&dialog.tree, "Delete"), hc::DARK_ON_FILL);
 }
 
 /// The page shows the pixel past `id`'s box on every side, at its middle:

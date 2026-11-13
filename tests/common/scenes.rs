@@ -2658,29 +2658,29 @@ pub fn chip_states() -> View {
 // High Contrast Theme Scenes
 // =============================================================================
 
-/// Button variants in high contrast theme.
-pub fn hc_buttons() -> View {
-    use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
-    let hc = HighContrastTheme::new();
-    ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
+use lumina_ui::theme::HighContrastTheme;
+
+/// Button variants in high contrast, light or dark as `hc` is.
+pub fn hc_buttons(hc: &HighContrastTheme) -> View {
+    ThemeContext::set_current(ThemeContext::new(hc.clone(), hc.clone()));
     center_in_frame(
         vstack([
             hstack([
                 button("Primary")
                     .variant(ButtonVariant::Primary)
-                    .theme(&hc)
+                    .theme(hc)
                     .build(),
                 button("Secondary")
                     .variant(ButtonVariant::Secondary)
-                    .theme(&hc)
+                    .theme(hc)
                     .build(),
                 button("Ghost")
                     .variant(ButtonVariant::Ghost)
-                    .theme(&hc)
+                    .theme(hc)
                     .build(),
                 button("Danger")
                     .variant(ButtonVariant::Danger)
-                    .theme(&hc)
+                    .theme(hc)
                     .build(),
             ])
             .gap(Space::Md)
@@ -2688,7 +2688,7 @@ pub fn hc_buttons() -> View {
             hstack([button("Disabled")
                 .variant(ButtonVariant::Primary)
                 .disabled(true)
-                .theme(&hc)
+                .theme(hc)
                 .build()])
             .gap(Space::Md)
             .build(),
@@ -2699,30 +2699,28 @@ pub fn hc_buttons() -> View {
 }
 
 /// Form controls in high contrast theme: checkbox, toggle, radio.
-pub fn hc_form_controls() -> View {
-    use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
+pub fn hc_form_controls(hc: &HighContrastTheme) -> View {
     use lumina_ui::widgets::{checkbox, radio_group, toggle};
-    let hc = HighContrastTheme::new();
-    ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
+    ThemeContext::set_current(ThemeContext::new(hc.clone(), hc.clone()));
     let on = Signal::new(true);
     let off = Signal::new(false);
     let selected = Signal::new(1usize);
     center_in_frame(
         vstack([
             hstack([
-                checkbox(true, "Checked").theme(&hc).build(),
-                checkbox(false, "Unchecked").theme(&hc).build(),
+                checkbox(true, "Checked").theme(hc).build(),
+                checkbox(false, "Unchecked").theme(hc).build(),
             ])
             .gap(Space::Lg)
             .build(),
             hstack([
-                toggle(&on, "On").theme(&hc).build(),
-                toggle(&off, "Off").theme(&hc).build(),
+                toggle(&on, "On").theme(hc).build(),
+                toggle(&off, "Off").theme(hc).build(),
             ])
             .gap(Space::Lg)
             .build(),
             radio_group(&["Option A", "Option B", "Option C"], &selected)
-                .theme(&hc)
+                .theme(hc)
                 .horizontal()
                 .build(),
         ])
@@ -2732,21 +2730,19 @@ pub fn hc_form_controls() -> View {
 }
 
 /// Text input and slider in high contrast theme.
-pub fn hc_inputs() -> View {
-    use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
+pub fn hc_inputs(hc: &HighContrastTheme) -> View {
     use lumina_ui::widgets::slider;
-    let hc = HighContrastTheme::new();
-    ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
+    ThemeContext::set_current(ThemeContext::new(hc.clone(), hc.clone()));
     let text_state = TextFieldState::new("Hello, world!");
     let slider_val = Signal::new(60.0f32);
     center_in_frame(
         vstack([
             text_input(&text_state)
-                .theme(&hc)
+                .theme(hc)
                 .placeholder("Type here...")
                 .key("field")
                 .build(),
-            slider(&slider_val).theme(&hc).key("slider").build(),
+            slider(&slider_val).theme(hc).key("slider").build(),
         ])
         .gap(Space::Lg)
         .build()
@@ -2755,18 +2751,16 @@ pub fn hc_inputs() -> View {
 }
 
 /// Tabs and progress in high contrast theme.
-pub fn hc_tabs_progress() -> View {
-    use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
+pub fn hc_tabs_progress(hc: &HighContrastTheme) -> View {
     use lumina_ui::widgets::{progress_bar, spinner};
-    let hc = HighContrastTheme::new();
-    ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
+    ThemeContext::set_current(ThemeContext::new(hc.clone(), hc.clone()));
     center_in_frame(
         vstack([
             tabs_static(&["General", "Appearance", "Advanced"], 0)
-                .theme(&hc)
+                .theme(hc)
                 .build(),
-            progress_bar(0.65).theme(&hc).build(),
-            spinner().theme(&hc).build(),
+            progress_bar(0.65).theme(hc).build(),
+            spinner().theme(hc).build(),
         ])
         .gap(Space::Lg)
         .build(),
@@ -2774,22 +2768,18 @@ pub fn hc_tabs_progress() -> View {
 }
 
 /// Panel with content in high contrast theme.
-pub fn hc_panel() -> View {
-    use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
+pub fn hc_panel(hc: &HighContrastTheme) -> View {
     use lumina_ui::widgets::panel;
-    let hc = HighContrastTheme::new();
-    ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
-    center_in_frame(panel().theme(&hc).build(vec![
+    ThemeContext::set_current(ThemeContext::new(hc.clone(), hc.clone()));
+    center_in_frame(panel().theme(hc).build(vec![
         label("High Contrast Panel").build(),
         label("2px borders, no shadows, no blur.").build(),
     ]))
 }
 
 /// Menu in high contrast theme.
-pub fn hc_menu() -> View {
-    use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
-    let hc = HighContrastTheme::new();
-    ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
+pub fn hc_menu(hc: &HighContrastTheme) -> View {
+    ThemeContext::set_current(ThemeContext::new(hc.clone(), hc.clone()));
     center_in_frame(
         menu(vec![
             menu_item("New File").shortcut(Shortcut::new_file()).into(),
@@ -2799,28 +2789,26 @@ pub fn hc_menu() -> View {
             menu_item("Document.txt").into(),
             menu_item("Notes.md").into(),
         ])
-        .theme(&hc)
+        .theme(hc)
         .build(),
     )
 }
 
 /// Dialog in high contrast theme.
-pub fn hc_dialog() -> View {
-    use lumina_ui::theme::{FrostedTheme, HighContrastTheme};
-    let hc = HighContrastTheme::new();
-    ThemeContext::set_current(ThemeContext::new(hc.clone(), FrostedTheme::new()));
+pub fn hc_dialog(hc: &HighContrastTheme) -> View {
+    ThemeContext::set_current(ThemeContext::new(hc.clone(), hc.clone()));
     View::new()
         .style(
             Style::new()
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .background(Color::WHITE)
+                .background(hc.colors().background)
                 .center()
                 .padding(Space::Px(32.0)),
         )
         .child(
             confirm_dialog("Delete File?", "This action cannot be undone.")
-                .theme(&hc)
+                .theme(hc)
                 .danger(true)
                 .confirm_label("Delete")
                 .build(),
