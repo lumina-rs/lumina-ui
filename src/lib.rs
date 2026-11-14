@@ -794,8 +794,9 @@ pub mod prelude {
         DragState,
         Effect,
         EventResult,
-        Filter,       // Box-shadow stacks & layer filters (ButtonSurface)
-        GlyphHinting, // Whether text fits the pixel grid (see AppBuilder::glyph_hinting)
+        Filter,        // Box-shadow stacks & layer filters (ButtonSurface)
+        GlyphDilation, // Whether text is drawn heavier than its outlines (see AppBuilder::glyph_dilation)
+        GlyphHinting,  // Whether text fits the pixel grid (see AppBuilder::glyph_hinting)
         Key,
         KeyEvent,
         Modifier,

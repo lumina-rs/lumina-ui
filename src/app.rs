@@ -464,6 +464,23 @@ impl AppBuilder {
         self
     }
 
+    /// Sets whether text is drawn heavier than its fonts' outlines.
+    ///
+    /// The default is what the platform's own text does
+    /// ([`GlyphDilation::platform`](lumina::GlyphDilation::platform)). On
+    /// macOS that is [`GlyphDilation::ByInkAndSize`](lumina::GlyphDilation::ByInkAndSize),
+    /// the thickening macOS calls font smoothing, which the text of other
+    /// apps there has unless they turn it off: an eighth more weight for
+    /// dark text and a third more for white at reading sizes.
+    /// [`GlyphDilation::Undilated`](lumina::GlyphDilation::Undilated), the
+    /// default everywhere else, draws outlines as designed; choose it on
+    /// macOS for the thinner text of an app that turns smoothing off, or
+    /// `ByInkAndSize` elsewhere for a Mac's weight on every platform.
+    pub fn glyph_dilation(mut self, dilation: lumina::GlyphDilation) -> Self {
+        self.renderer_config.glyph_dilation = Some(dilation);
+        self
+    }
+
     /// Disables idle frame suppression, rendering every frame continuously.
     ///
     /// By default, the app only renders when there is activity (input events,
@@ -2615,11 +2632,12 @@ mod tests {
         assert_eq!(
             (
                 config.glyph_hinting,
+                config.glyph_dilation,
                 config.max_backdrop_regions,
                 config.glyph_atlas_size,
                 config.glyph_atlas_max_size
             ),
-            (None, None, None, None),
+            (None, None, None, None, None),
             "the engine's own defaults"
         );
     }
@@ -2628,6 +2646,7 @@ mod tests {
     fn renderer_options_reach_the_renderer_config() {
         let builder = crate::app("Test")
             .glyph_hinting(lumina::GlyphHinting::Unhinted)
+            .glyph_dilation(lumina::GlyphDilation::ByInkAndSize)
             .blend_space(lumina::BlendSpace::Linear)
             .max_backdrop_regions(12)
             .glyph_atlas_size(2048)
@@ -2635,6 +2654,10 @@ mod tests {
             .build(|_cx| View::new());
         let config = &builder.renderer_config;
         assert_eq!(config.glyph_hinting, Some(lumina::GlyphHinting::Unhinted));
+        assert_eq!(
+            config.glyph_dilation,
+            Some(lumina::GlyphDilation::ByInkAndSize)
+        );
         assert_eq!(config.blend_space, lumina::BlendSpace::Linear);
         assert_eq!(
             (
