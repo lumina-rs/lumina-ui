@@ -28,7 +28,7 @@ Every widget has at least one unit test, but most just verify `view.id()` compil
 
 ### ~~P0: Slider Min >= Max~~ (Fixed)
 
-~~`slider` — `normalize()` returns 0.0 when `max - min < f32::EPSILON`, but no validation prevents `min > max`.~~ Fixed: `debug_assert!(min < max)` in `range()` builder, swap if inverted in release. `normalize()` now guards against zero denominator with epsilon check.
+~~`slider` — `normalize()` returns 0.0 when `max - min < f32::EPSILON`, but no validation prevents `min > max`.~~ Fixed: `range()` swaps ends given backwards, in every build. `normalize()` now guards against zero denominator with epsilon check.
 
 ---
 
@@ -230,7 +230,7 @@ No `proptest` or `quickcheck` dependency exists. Candidates:
 ### ~~Immediate (fix bugs)~~ Done
 1. ~~Guard `rich_label` against empty spans panic~~ ✓
 2. ~~Guard `number_input` against step=0 NaN~~ ✓
-3. ~~Add `debug_assert!` for slider min < max~~ ✓
+3. ~~Order a slider's range when `min > max`~~ ✓
 
 ### Short-term (remaining invariant fixes)
 4. ~~Cache fallback theme in thread-local~~ ✓

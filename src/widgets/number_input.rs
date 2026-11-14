@@ -145,9 +145,17 @@ impl NumberInputState {
     fn commit_edit(&self, min: f32, max: f32, precision: usize) -> Option<f32> {
         self.editing.set(false);
         let text = self.field.get();
-        let parsed = text.trim().parse::<f32>().ok();
+        // A number too long for an f32 parses as infinity. A finite range
+        // clamps it to its end; without one there is no number to hand on,
+        // and the edit is dropped like any text that is not a number.
+        let parsed = text
+            .trim()
+            .parse::<f32>()
+            .ok()
+            .map(|v| v.clamp(min, max))
+            .filter(|v| v.is_finite());
         if let Some(v) = parsed {
-            let clamped = round_to_precision(v.clamp(min, max), precision);
+            let clamped = round_to_precision(v, precision);
             self.value.set(clamped);
             Some(clamped)
         } else {
@@ -369,6 +377,11 @@ pub struct NumberInput {
 }
 
 impl NumberInput {
+    /// The most decimal places a number input shows. The smallest positive
+    /// `f32` is 1.4 × 10⁻⁴⁵, so 45 places reach the first digit of any `f32`
+    /// and further places are noise. (Formatting itself panics past 65,535.)
+    pub const MAX_PRECISION: usize = 45;
+
     fn new(state: &NumberInputState) -> Self {
         let default_theme = ThemeContext::current_theme();
         Self {
@@ -395,10 +408,12 @@ impl NumberInput {
         self
     }
 
-    /// Sets the valid range `[min, max]`.
+    /// Sets the valid range `[min, max]`. Given backwards, the ends are
+    /// swapped; a NaN end leaves that side unbounded.
     pub fn range(mut self, min: f32, max: f32) -> Self {
-        self.min = min;
-        self.max = max;
+        let min = if min.is_nan() { f32::NEG_INFINITY } else { min };
+        let max = if max.is_nan() { f32::INFINITY } else { max };
+        (self.min, self.max) = if min <= max { (min, max) } else { (max, min) };
         self
     }
 
@@ -408,9 +423,10 @@ impl NumberInput {
         self
     }
 
-    /// Sets the number of decimal places displayed (default: 2).
+    /// Sets the number of decimal places displayed (default: 2), at most
+    /// [`MAX_PRECISION`](Self::MAX_PRECISION).
     pub fn precision(mut self, precision: usize) -> Self {
-        self.precision = precision;
+        self.precision = precision.min(Self::MAX_PRECISION);
         self
     }
 
@@ -1127,8 +1143,12 @@ fn format_value(value: f32, precision: usize) -> String {
 
 /// Round a value to a given number of decimal places.
 fn round_to_precision(value: f32, precision: usize) -> f32 {
-    let factor = 10_f32.powi(precision as i32);
-    (value * factor).round() / factor
+    let scaled = value * 10_f32.powi(precision as i32);
+    // Scaled past f32's range, the value has no digit at that place to round.
+    if !scaled.is_finite() {
+        return value;
+    }
+    scaled.round() / 10_f32.powi(precision as i32)
 }
 
 /// Returns true if the character is valid in a numeric input.
@@ -1474,6 +1494,57 @@ mod tests {
         let state = NumberInputState::new(0.0);
         let ni = number_input(&state).precision(3);
         assert_eq!(ni.precision, 3);
+    }
+
+    #[test]
+    fn precision_past_the_most_an_f32_has_is_held_to_it() {
+        let state = NumberInputState::new(1.5);
+        // Past 65,535 places `format!` panics.
+        let ni = number_input(&state).precision(70_000);
+        assert_eq!(ni.precision, NumberInput::MAX_PRECISION);
+        let _ = ni.build();
+    }
+
+    #[test]
+    fn rounding_to_more_places_than_an_f32_holds_keeps_the_value() {
+        for value in [1.5, -250.25, 1.0e30, 1.0e-40] {
+            assert_eq!(round_to_precision(value, NumberInput::MAX_PRECISION), value);
+        }
+    }
+
+    #[test]
+    fn a_range_given_backwards_is_swapped() {
+        let state = NumberInputState::new(5.0);
+        let ni = number_input(&state).range(100.0, 0.0);
+        assert_eq!((ni.min, ni.max), (0.0, 100.0));
+        // `f32::clamp` panics on a reversed range.
+        state.start_editing(0);
+        state.field.set("200");
+        assert_eq!(state.commit_edit(ni.min, ni.max, 0), Some(100.0));
+    }
+
+    #[test]
+    fn a_nan_end_leaves_that_side_of_the_range_unbounded() {
+        let state = NumberInputState::new(5.0);
+        let ni = number_input(&state).range(f32::NAN, 10.0);
+        assert_eq!((ni.min, ni.max), (f32::NEG_INFINITY, 10.0));
+    }
+
+    #[test]
+    fn a_number_too_long_for_an_f32_clamps_to_a_finite_range() {
+        let state = NumberInputState::new(5.0);
+        state.start_editing(0);
+        state.field.set(&"9".repeat(40));
+        assert_eq!(state.commit_edit(0.0, 100.0, 0), Some(100.0));
+    }
+
+    #[test]
+    fn a_number_too_long_for_an_f32_is_dropped_without_a_range() {
+        let state = NumberInputState::new(5.0);
+        state.start_editing(0);
+        state.field.set(&"9".repeat(40));
+        assert_eq!(state.commit_edit(f32::NEG_INFINITY, f32::INFINITY, 0), None);
+        assert_eq!(state.get(), 5.0);
     }
 
     #[test]

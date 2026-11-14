@@ -243,20 +243,13 @@ impl Slider {
         self
     }
 
-    /// Sets the value range (default: 0.0 to 100.0).
+    /// Sets the value range (default: 0.0 to 100.0). Given backwards, the
+    /// ends are swapped; with the ends equal the thumb rests at the start. A
+    /// NaN end is ignored, and that end keeps the value it had.
     pub fn range(mut self, min: f32, max: f32) -> Self {
-        debug_assert!(
-            min < max,
-            "slider range: min ({min}) must be less than max ({max})"
-        );
-        // Swap if inverted in release to avoid silent backwards normalization
-        if min <= max {
-            self.min = min;
-            self.max = max;
-        } else {
-            self.min = max;
-            self.max = min;
-        }
+        let min = if min.is_nan() { self.min } else { min };
+        let max = if max.is_nan() { self.max } else { max };
+        (self.min, self.max) = if min <= max { (min, max) } else { (max, min) };
         self
     }
 
@@ -660,6 +653,32 @@ mod tests {
         let v = Signal::new(50.0);
         let view = slider(&v).build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn a_range_given_backwards_is_swapped() {
+        let v = Signal::new(0.5);
+        let s = slider(&v).range(10.0, 0.0);
+        assert_eq!((s.min, s.max), (0.0, 10.0));
+        let _ = s.build();
+    }
+
+    #[test]
+    fn a_range_with_equal_ends_builds_with_the_thumb_at_the_start() {
+        let v = Signal::new(5.0);
+        let s = slider(&v).range(5.0, 5.0);
+        assert_eq!((s.min, s.max), (5.0, 5.0));
+        assert_eq!(normalize(5.0, s.min, s.max), 0.0);
+        let _ = s.build();
+    }
+
+    #[test]
+    fn a_nan_end_keeps_the_range_it_had() {
+        let v = Signal::new(0.5);
+        let s = slider(&v).range(f32::NAN, 10.0);
+        assert_eq!((s.min, s.max), (0.0, 10.0));
+        // `f32::clamp` panics on a NaN bound.
+        assert_eq!(value_from_key(5.0, 20.0, s.min, s.max, 0.0), 10.0);
     }
 
     #[test]
