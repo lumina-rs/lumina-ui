@@ -37,7 +37,7 @@ use lumina::{
     AlignItems, Color, CursorStyle, Position, Radius, Signal, Space, Style, StyleOverride, View,
 };
 
-use super::focus::mark_focused;
+use super::focus::focus_with_row;
 use lumina::Role;
 use std::rc::Rc;
 
@@ -373,18 +373,20 @@ impl Toggle {
             row_style = row_style.cursor(CursorStyle::Pointer);
         }
 
-        if self.focused && !self.disabled {
-            track = mark_focused(
+        if !self.disabled {
+            track = focus_with_row(
                 track,
                 tc.focus_style,
                 tc.focus_width,
                 tc.focus_color,
                 tc.focus_offset,
+                self.focused,
             );
         }
 
         let mut container = View::new()
             .style(row_style)
+            .interaction_group()
             .children(vec![track, label_view])
             .role(Role::Switch)
             .label(&self.label)
@@ -473,7 +475,7 @@ pub fn toggle_knob_key(label: &str) -> String {
 mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
-    use crate::widgets::focus::tests::focus_ring;
+    use crate::widgets::focus::tests::{assert_tab_draws_the_static_ring, focus_ring};
 
     /// The track has hover and pressed styles and no click handler of its
     /// own; a click on it reaches the row, which flips the switch once.
@@ -511,6 +513,15 @@ mod tests {
         let sig = Signal::new(false);
         let view = toggle(&sig, "Disabled").disabled(true).build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn tab_onto_a_toggle_rings_its_track() {
+        let sig = Signal::new(true);
+        assert_tab_draws_the_static_ring(
+            toggle(&sig, "Focused").build(),
+            toggle(&sig, "Focused").focused(true).build(),
+        );
     }
 
     /// The ring is the track's own outline, so it sits on the track wherever

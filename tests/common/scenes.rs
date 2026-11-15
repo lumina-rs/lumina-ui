@@ -12,9 +12,9 @@ use lumina_ui::widgets::{
     TreeNode, VirtualListState, alert_dialog, badge, breadcrumb, button, checkbox, chip,
     color_picker_static, confirm_dialog, disclosure_group_static, draggable, drop_zone, icon,
     image_bytes, input_dialog, list_view, menu, menu_bar, menu_bar_item, menu_button, menu_item,
-    menu_section, menu_separator, select_static, shortcut_label, shortcut_overlay, split_view,
-    status_bar, table, tabs_static, text_area, text_input, toast, toggle, toolbar, tree_view,
-    virtual_list,
+    menu_section, menu_separator, radio_button, select_static, shortcut_label, shortcut_overlay,
+    split_view, status_bar, table, tabs_static, text_area, text_input, toast, toggle, toolbar,
+    tree_view, virtual_list,
 };
 
 #[cfg(feature = "inspector")]
@@ -157,6 +157,11 @@ pub fn checkbox_dark() -> View {
             .padding(Space::Xxl)
             .build(),
         )
+}
+
+/// Radio button with focus ring visible.
+pub fn radio_focused() -> View {
+    center_in_frame(radio_button("Focused", true).focused(true).build())
 }
 
 // =============================================================================

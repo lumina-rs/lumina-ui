@@ -22,7 +22,7 @@ use lumina::{
     AlignItems, Color, CursorStyle, Position, Radius, Signal, Space, Style, StyleOverride, View,
 };
 
-use super::focus::mark_focused;
+use super::focus::focus_with_row;
 use lumina::Role;
 use std::rc::Rc;
 
@@ -438,18 +438,20 @@ fn build_radio_view(
         row_style = row_style.cursor(CursorStyle::Pointer);
     }
 
-    if focused && !disabled {
-        circle_view = mark_focused(
+    if !disabled {
+        circle_view = focus_with_row(
             circle_view,
             tc.focus_style,
             tc.focus_width,
             tc.focus_color,
             tc.focus_offset,
+            focused,
         );
     }
 
     let mut container = View::new()
         .style(row_style)
+        .interaction_group()
         .children(vec![circle_view, label_view])
         .role(Role::RadioButton)
         .label(label)
@@ -529,7 +531,7 @@ pub fn radio_group(options: &[&str], selected: &Signal<usize>) -> RadioGroup {
 mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
-    use crate::widgets::focus::tests::focus_ring;
+    use crate::widgets::focus::tests::{assert_tab_draws_the_static_ring, focus_ring};
 
     /// The circle has hover and pressed styles and no click handler of its
     /// own; a click on it reaches the option's row and selects it.
@@ -573,6 +575,14 @@ mod tests {
     fn radio_button_disabled() {
         let view = radio_button("Disabled", false).disabled(true).build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn tab_onto_a_radio_button_rings_its_circle() {
+        assert_tab_draws_the_static_ring(
+            radio_button("Focused", true).build(),
+            radio_button("Focused", true).focused(true).build(),
+        );
     }
 
     /// The ring is the circle's own outline, so it sits on the circle wherever

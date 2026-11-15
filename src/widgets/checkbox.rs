@@ -23,7 +23,7 @@
 
 use lumina::{AlignItems, Color, CursorStyle, Position, Radius, Space, Style, StyleOverride, View};
 
-use super::focus::mark_focused;
+use super::focus::focus_with_row;
 use lumina::Role;
 
 use crate::theme::{
@@ -322,18 +322,20 @@ impl Checkbox {
             row_style = row_style.cursor(CursorStyle::Pointer);
         }
 
-        if self.focused && !self.disabled {
-            box_view = mark_focused(
+        if !self.disabled {
+            box_view = focus_with_row(
                 box_view,
                 tc.focus_style,
                 tc.focus_width,
                 tc.focus_color,
                 tc.focus_offset,
+                self.focused,
             );
         }
 
         View::new()
             .style(row_style)
+            .interaction_group()
             .children(vec![box_view, label_view])
             .role(Role::Checkbox)
             .label(&self.label)
@@ -391,7 +393,7 @@ pub fn checkbox(checked: bool, label: impl Into<String>) -> Checkbox {
 mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
-    use crate::widgets::focus::tests::focus_ring;
+    use crate::widgets::focus::tests::{assert_tab_draws_the_static_ring, focus_ring};
 
     /// The box has hover and pressed styles of its own and no click handler.
     /// A click on it reaches the row's handler, as a click on the label does,
@@ -453,6 +455,14 @@ mod tests {
         assert!(
             (ring_mid - (row.y + row.height / 2.0)).abs() <= 0.5,
             "centred on the box the row centres: ring mid {ring_mid}, row {row:?}"
+        );
+    }
+
+    #[test]
+    fn tab_onto_a_checkbox_rings_its_box() {
+        assert_tab_draws_the_static_ring(
+            checkbox(true, "Focused").build(),
+            checkbox(true, "Focused").focused(true).build(),
         );
     }
 

@@ -10,11 +10,11 @@
 use lumina::Role;
 use lumina::layout::ViewTree;
 use lumina::testing::{Fuzz, compare_renders};
-use lumina::{Color, View, ViewId};
+use lumina::{Color, Signal, View, ViewId};
 use lumina_ui::theme::{Space, TextTier};
 use lumina_ui::widgets::{
-    ButtonVariant, ColorSwatchState, Hsv, IconSource, TextFieldState, button, color_swatch,
-    text_area, text_input,
+    ButtonVariant, ColorSwatchState, Hsv, IconSource, TextFieldState, button, checkbox,
+    color_swatch, radio_button, text_area, text_input, toggle,
 };
 
 use crate::common::inspect::{
@@ -151,6 +151,19 @@ pub(crate) fn assert_focus_ring(
     unfocused: View,
     ring: Color,
 ) {
+    let shown = assert_tab_draws(harness, name, scene, unfocused);
+    assert_ring_band(&shown, text_view(&shown.tree, label), ring);
+}
+
+/// Renders `scene`, a control with a static `.focused(true)`, and checks
+/// that pressing Tab in `unfocused`, the same control without it, draws the
+/// same frame. Returns the static render.
+fn assert_tab_draws(
+    harness: &mut WidgetTestHarness,
+    name: &str,
+    scene: View,
+    unfocused: View,
+) -> Rendered {
     let shown = harness.render(name, scene).expect("render");
 
     let mut live = harness.view_to_tree(unfocused).expect("layout");
@@ -159,14 +172,23 @@ pub(crate) fn assert_focus_ring(
     let (width, height) = harness.dimensions();
     compare_renders(name, &keyboard, &shown.pixels, width, height, Fuzz::EXACT)
         .expect("keyboard focus draws the static ring");
-
-    assert_ring_band(&shown, text_view(&shown.tree, label), ring);
+    shown
 }
 
 /// The static ring on the control at `id` is its own outline: a band the
 /// theme's width wide, its offset outside the control on every side, with the
 /// page showing between.
 pub(crate) fn assert_ring_band(shown: &Rendered, id: ViewId, ring: Color) {
+    assert_band(shown, id, ring, true);
+}
+
+/// [`assert_ring_band`] for a control that is a circle, whose top and bottom
+/// curve as its sides do.
+fn assert_round_ring_band(shown: &Rendered, id: ViewId, ring: Color) {
+    assert_band(shown, id, ring, false);
+}
+
+fn assert_band(shown: &Rendered, id: ViewId, ring: Color, straight_top_and_bottom: bool) {
     let focus = theme().focus_ring().clone();
     let s = style(&shown.tree, id);
     assert_eq!(
@@ -186,13 +208,18 @@ pub(crate) fn assert_ring_band(shown: &Rendered, id: ViewId, ring: Color) {
     let (right, bottom) = ((b.x + b.width) as u32, (b.y + b.height) as u32);
     let (mid_x, mid_y) = (left + b.width as u32 / 2, top + b.height as u32 / 2);
     let (offset, width) = (focus.offset as u32, focus.width as u32);
-    // The top and bottom edges are straight at their middle on any control,
-    // so the band's every pixel and the gap inside it are exact there. A
-    // pill's sides curve, which leaves the band's edge pixels partly covered;
-    // its middle pixel is whole on either kind of side. Blending at alpha
-    // onto the page lands near half levels.
-    for step in 0..width {
-        let out = offset + 1 + step;
+    // A straight edge is straight at its middle, so the band's every pixel
+    // and the gap inside it are exact there. A curved edge (a pill's sides, a
+    // circle all round) leaves the band's edge pixels partly covered; its
+    // middle pixel is whole on either kind of edge. Blending at alpha onto
+    // the page lands near half levels.
+    let middle = offset + 1 + width / 2;
+    let steps = if straight_top_and_bottom {
+        offset + 1..offset + 1 + width
+    } else {
+        middle..middle + 1
+    };
+    for out in steps {
         for (x, y, side) in [
             (mid_x, top - out, "top"),
             (mid_x, bottom - 1 + out, "bottom"),
@@ -200,7 +227,6 @@ pub(crate) fn assert_ring_band(shown: &Rendered, id: ViewId, ring: Color) {
             assert_reads(shown.pixel(x, y), band, 1.0, &format!("the {side} band"));
         }
     }
-    let middle = offset + 1 + width / 2;
     for (x, y, side) in [
         (left - middle, mid_y, "left"),
         (right - 1 + middle, mid_y, "right"),
@@ -208,11 +234,15 @@ pub(crate) fn assert_ring_band(shown: &Rendered, id: ViewId, ring: Color) {
         assert_reads(shown.pixel(x, y), band, 1.0, &format!("the {side} band"));
     }
     // Above the control, since a control's own shadow (a toggle knob's)
-    // falls below it.
+    // falls below it. Between straight edges the gap is the page exactly.
+    // Between a circle and its ring both edges curve through the gap pixel's
+    // corners and tint it: by 2 levels measured, where the band itself is
+    // over 100 levels from the page.
+    let gap_tolerance = if straight_top_and_bottom { 0.5 } else { 4.0 };
     assert_reads(
         shown.pixel(mid_x, top - offset),
         srgb(page()),
-        0.5,
+        gap_tolerance,
         "the gap inside the band",
     );
 }
@@ -251,8 +281,8 @@ fn button_danger_focused() {
 // Checkboxes and toggles
 // =============================================================================
 
-/// The drawn control of the checkbox or toggle labelled `label`: the box or
-/// track that leads its row.
+/// The drawn control of the checkbox, toggle or radio button labelled
+/// `label`: the box, track or circle that leads its row.
 pub(crate) fn control_of(tree: &ViewTree, label: &str) -> ViewId {
     children(tree, parent(tree, text_view(tree, label)))[0]
 }
@@ -417,26 +447,50 @@ fn toggle_dark() {
     assert_reads(scene.pixel(0, 0), srgb(page()), 0.5, "the page's corner");
 }
 
-/// A focused checkbox rings its box, not its row.
+/// A focused checkbox rings its box, not its row, and Tab onto the row
+/// draws that ring.
 #[test]
 fn checkbox_focused() {
     let mut harness = harness(WIDGET_WIDTH, WIDGET_HEIGHT);
-    let shown = harness
-        .render("checkbox_focused", scenes::checkbox_focused())
-        .expect("render");
+    let shown = assert_tab_draws(
+        &mut harness,
+        "checkbox_focused",
+        scenes::checkbox_focused(),
+        scenes::center_in_frame(checkbox(true, "Focused").build()),
+    );
     let ring = theme().focus_ring().color;
     assert_ring_band(&shown, control_of(&shown.tree, "Focused"), ring);
 }
 
-/// A focused toggle rings its track, not its row.
+/// A focused toggle rings its track, not its row, and Tab onto the row
+/// draws that ring.
 #[test]
 fn toggle_focused() {
     let mut harness = harness(WIDGET_WIDTH, WIDGET_HEIGHT);
-    let shown = harness
-        .render("toggle_focused", scenes::toggle_focused())
-        .expect("render");
+    let enabled = Signal::new(true);
+    let shown = assert_tab_draws(
+        &mut harness,
+        "toggle_focused",
+        scenes::toggle_focused(),
+        scenes::center_in_frame(toggle(&enabled, "Focused").build()),
+    );
     let ring = theme().focus_ring().color;
     assert_ring_band(&shown, control_of(&shown.tree, "Focused"), ring);
+}
+
+/// A focused radio button rings its circle, not its row, and Tab onto the
+/// row draws that ring.
+#[test]
+fn radio_focused() {
+    let mut harness = harness(WIDGET_WIDTH, WIDGET_HEIGHT);
+    let shown = assert_tab_draws(
+        &mut harness,
+        "radio_focused",
+        scenes::radio_focused(),
+        scenes::center_in_frame(radio_button("Focused", true).build()),
+    );
+    let ring = theme().focus_ring().color;
+    assert_round_ring_band(&shown, control_of(&shown.tree, "Focused"), ring);
 }
 
 // =============================================================================
