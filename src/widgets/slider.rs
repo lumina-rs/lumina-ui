@@ -6,10 +6,10 @@
 //!
 //! # Architecture
 //!
-//! The container owns pointer capture and delegates pressed state to the thumb
-//! via `pressed_also`. Lumina's animation system (`apply_override` with spring
-//! interpolation) handles all visual transitions automatically — no manual lerp
-//! code needed.
+//! The container owns pointer capture and is the slider's interaction group;
+//! the thumb follows its hover and press. Lumina's animation system
+//! (`apply_override` with spring interpolation) handles all visual transitions
+//! automatically — no manual lerp code needed.
 //!
 //! # Example
 //!
@@ -29,8 +29,8 @@ use std::rc::Rc;
 
 use lumina::api::shortcuts::Key;
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, KeyEvent, PointerEvent, Position, Radius, Signal,
-    Space, Style, StyleOverride, View,
+    AlignItems, Color, CursorStyle, EventResult, InteractionState, KeyEvent, PointerEvent,
+    Position, Radius, Signal, Space, Style, StyleOverride, View,
 };
 
 use lumina::Role;
@@ -290,7 +290,7 @@ impl Slider {
     ///
     /// The thumb is a child view with `pressed_style` — Lumina's animation
     /// system handles all visual interpolation via spring physics. The
-    /// container delegates pressed state to the thumb via `pressed_also`.
+    /// container is the interaction group whose press and hover it follows.
     pub fn build(mut self) -> View {
         let td = self
             .theme_data
@@ -439,19 +439,23 @@ impl Slider {
             thumb_style = thumb_style.outline(td.focus_ring_width, td.focus_ring_color);
         }
 
-        // Build thumb view — interactive child with animation overrides
+        // The thumb takes no pointer events: the container owns the press and
+        // the capture wherever on the slider it lands. Its pressed and hover
+        // looks are the widget's, so they follow the container's state.
         let mut thumb_view = View::new()
-            .key(thumb_key.clone())
+            .key(thumb_key)
             .style(thumb_style.pointer_events(false));
 
         if !disabled {
-            // Pressed style override — Lumina interpolates automatically via spring
             if let Some(pressed) = &td.pressed_thumb {
-                thumb_view = thumb_view.pressed_style(thumb_override(idle, pressed));
+                thumb_view = thumb_view
+                    .pressed_style(thumb_override(idle, pressed))
+                    .follow_group(InteractionState::Pressed);
             }
-            // Hover style override
             if let Some(hover) = &td.hover_thumb {
-                thumb_view = thumb_view.hover_style(thumb_override(idle, hover));
+                thumb_view = thumb_view
+                    .hover_style(thumb_override(idle, hover))
+                    .follow_group(InteractionState::Hover);
             }
         }
 
@@ -466,12 +470,8 @@ impl Slider {
             .key(key)
             // Empty pressed_style registers container with animation system
             .pressed_style(StyleOverride::new())
+            .interaction_group()
             .children(children);
-
-        // Delegate pressed state to thumb
-        if !disabled {
-            container = container.pressed_also(thumb_key);
-        }
 
         // A control that answers only the pointer cannot be used without one.
         if !disabled {
@@ -646,6 +646,81 @@ mod tests {
             (centre - expected).abs() < 0.5,
             "thumb centre {centre}, expected {expected}"
         );
+    }
+
+    /// A slider keyed `s` at 75% in a 400×100 column, and the state its
+    /// springs live in, after a first layout.
+    fn slider_in(theme: &dyn Theme) -> (lumina::ViewTree, lumina::InteractionContext) {
+        let value = Signal::new(0.75);
+        let view = slider(&value).theme(theme).range(0.0, 1.0).key("s").build();
+        let root = View::new()
+            .style(Style::new().column().width(400.0).height(100.0))
+            .child(view);
+        let mut tree = lumina::ViewTree::new(root).expect("tree");
+        tree.compute_layout(400.0, 100.0).expect("layout");
+        (tree, lumina::InteractionContext::new())
+    }
+
+    /// Delivers a pointer event on the slider's track at 10%, well clear of
+    /// the thumb at 75%, and lets the springs it moves finish.
+    fn pointer_on_the_track(
+        tree: &mut lumina::ViewTree,
+        state: &mut lumina::InteractionContext,
+        kind: lumina::PointerEventKind,
+    ) {
+        let (_, slider) = tree.view_by_key("s").expect("slider is keyed");
+        let event = lumina::PointerEvent::new(
+            slider.x + slider.width * 0.1,
+            slider.y + slider.height / 2.0,
+        );
+        tree.handle_pointer_event(state, event, kind);
+        state.init_animations_from_tree(tree, lumina::Transition::default());
+        state.settle_animations();
+    }
+
+    /// The container takes the press wherever it lands, and the thumb shows
+    /// it: held down the thumb takes its pressed look, and the release lets
+    /// it go.
+    #[test]
+    fn a_press_on_the_track_depresses_the_thumb() {
+        use lumina::PointerEventKind::{Down, Up};
+        let (mut tree, mut state) = slider_in(&FrostedTheme::new());
+        let pressed = |state: &lumina::InteractionContext| {
+            let springs = state.get_animation("s__thumb").expect("thumb springs");
+            springs.pressed.position()
+        };
+
+        pointer_on_the_track(&mut tree, &mut state, Down);
+        assert_eq!(pressed(&state), 1.0, "held down");
+
+        pointer_on_the_track(&mut tree, &mut state, Up);
+        assert_eq!(pressed(&state), 0.0, "released");
+    }
+
+    /// A theme's hover look for the thumb is its look while the pointer is
+    /// over the slider: the thumb itself takes no pointer events.
+    #[test]
+    fn the_pointer_on_the_slider_gives_the_thumb_its_hover_look() {
+        use crate::theme::HighContrastTheme;
+        let theme = HighContrastTheme::new();
+        assert!(
+            theme.slider().thumb.hover.is_some(),
+            "high contrast gives the thumb a hover look"
+        );
+        let (mut tree, mut state) = slider_in(&theme);
+
+        pointer_on_the_track(&mut tree, &mut state, lumina::PointerEventKind::Move);
+        let springs = state.get_animation("s__thumb").expect("thumb springs");
+        assert_eq!(springs.hover.position(), 1.0);
+
+        tree.handle_pointer_event(
+            &mut state,
+            lumina::PointerEvent::new(390.0, 95.0),
+            lumina::PointerEventKind::Move,
+        );
+        state.settle_animations();
+        let springs = state.get_animation("s__thumb").expect("thumb springs");
+        assert_eq!(springs.hover.position(), 0.0, "the pointer left the slider");
     }
 
     #[test]

@@ -361,6 +361,63 @@ fn hc_inputs() {
     assert_border(tree, thumb, 2.0, hc::BORDER, "the thumb");
 }
 
+/// The pointer anywhere on the slider gives its thumb the hover look, and a
+/// press there the pressed look: the black rim turns the accent, and the
+/// pressed thumb grows past the hovered one. The thumb takes no pointer
+/// events, so it has both from the slider around it.
+#[test]
+fn hc_slider_thumb_follows_the_slider() {
+    let mut harness = harness(HC_WIDTH, HC_HEIGHT);
+    let mut tree = harness
+        .view_to_tree(scenes::hc_inputs(&HighContrastTheme::new()))
+        .expect("layout");
+    let (width, height) = harness.dimensions();
+    let slider = bounds(&tree, keyed(&tree, "slider"));
+    let thumb = bounds(&tree, keyed(&tree, "slider__thumb"));
+    assert_eq!(thumb.width, 22.0, "the idle thumb");
+    // The idle rim is the outer 2 px of the thumb's 11 px radius, and the
+    // hover and pressed looks grow the thumb about its centre with a rim at
+    // least as wide. The pixel 10 to 11 px above the centre is rim in all
+    // three. The thumb sits at 60% of the track, a fraction of a pixel, which
+    // leaves that pixel a few percent short of whole: 4 levels measured, where
+    // the black rim, the accent rim and the white page are over 50 apart.
+    const RIM_TOLERANCE: f32 = 8.0;
+    let centre = (thumb.x + thumb.width / 2.0, thumb.y + thumb.height / 2.0);
+    let rim =
+        |pixels: &[u8]| crate::common::pixel(pixels, width, centre.0 as u32, centre.1 as u32 - 11);
+    // On the track at 10%, clear of the thumb at 60%.
+    let on_track = || {
+        PointerEvent::new(
+            slider.x + slider.width * 0.1,
+            slider.y + slider.height / 2.0,
+        )
+    };
+
+    let idle = harness.draw(&tree).expect("render");
+    assert_reads(rim(&idle), srgb(hc::BORDER), RIM_TOLERANCE, "the idle rim");
+
+    harness.pointer(&mut tree, PointerEventKind::Move, on_track());
+    let hovered = harness.draw(&tree).expect("render");
+    assert_reads(
+        rim(&hovered),
+        srgb(hc::ACCENT),
+        RIM_TOLERANCE,
+        "the hovered rim",
+    );
+    lumina::testing::capture("hc_slider_hovered", &hovered, width, height).expect("capture");
+
+    harness.pointer(&mut tree, PointerEventKind::Down, on_track());
+    let pressed = harness.draw(&tree).expect("render");
+    assert_reads(
+        rim(&pressed),
+        srgb(hc::ACCENT),
+        RIM_TOLERANCE,
+        "the pressed rim",
+    );
+    assert_ne!(pressed, hovered, "the pressed thumb is not the hovered one");
+    lumina::testing::capture("hc_slider_pressed", &pressed, width, height).expect("capture");
+}
+
 /// The tab bar keeps every tab rule of the ambient theme, here a 2 px black
 /// rule under an accent indicator. Progress fills 65% of its grey track with
 /// the accent, and the spinner's arc is the accent.
