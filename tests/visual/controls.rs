@@ -10,7 +10,7 @@
 use lumina::Role;
 use lumina::layout::ViewTree;
 use lumina::testing::{Fuzz, compare_renders};
-use lumina::{Color, Signal, View, ViewId};
+use lumina::{Color, PointerEvent, PointerEventKind, Signal, View, ViewId};
 use lumina_ui::theme::{Space, TextTier};
 use lumina_ui::widgets::{
     ButtonVariant, ColorSwatchState, Hsv, IconSource, TextFieldState, button, checkbox,
@@ -491,6 +491,77 @@ fn radio_focused() {
     );
     let ring = theme().focus_ring().color;
     assert_round_ring_band(&shown, control_of(&shown.tree, "Focused"), ring);
+}
+
+/// Where the pointer is put on a control's row.
+#[derive(Clone, Copy)]
+enum On {
+    Control,
+    Label,
+}
+
+/// Draws the control `build` makes, labelled `label` and centred in the
+/// frame, with the pointer moved onto its control or its label and, for
+/// `press`, held down there. Each draw has a harness of its own, so no hover
+/// or press is left over from another.
+fn drawn_with_pointer(build: &dyn Fn() -> View, label: &str, on: On, press: bool) -> Vec<u8> {
+    let mut harness = harness(WIDGET_WIDTH, WIDGET_HEIGHT);
+    let mut tree = harness
+        .view_to_tree(scenes::center_in_frame(build()))
+        .expect("layout");
+    let target = match on {
+        On::Control => control_of(&tree, label),
+        On::Label => text_view(&tree, label),
+    };
+    let b = bounds(&tree, target);
+    let at = || PointerEvent::new(b.x + b.width / 2.0, b.y + b.height / 2.0);
+    harness.pointer(&mut tree, PointerEventKind::Move, at());
+    if press {
+        harness.pointer(&mut tree, PointerEventKind::Down, at());
+    }
+    harness.draw(&tree).expect("render")
+}
+
+/// The pointer on a control's label hovers the control, and a press there
+/// depresses it, exactly as on the control itself: the row takes the click
+/// from either, so it shows from either.
+fn assert_label_drives_control(name: &str, label: &str, build: &dyn Fn() -> View) {
+    let mut at_rest = harness(WIDGET_WIDTH, WIDGET_HEIGHT);
+    let idle = {
+        let tree = at_rest
+            .view_to_tree(scenes::center_in_frame(build()))
+            .expect("layout");
+        at_rest.draw(&tree).expect("render")
+    };
+    let (width, height) = at_rest.dimensions();
+
+    for (press, state) in [(false, "hovered"), (true, "pressed")] {
+        let scene = format!("{name}_{state}_from_label");
+        let on_control = drawn_with_pointer(build, label, On::Control, press);
+        let on_label = drawn_with_pointer(build, label, On::Label, press);
+        assert_ne!(on_control, idle, "the control shows it is {state}");
+        compare_renders(&scene, &on_control, &on_label, width, height, Fuzz::EXACT)
+            .expect("the label drives the control as the control does");
+        lumina::testing::capture(&scene, &on_label, width, height).expect("capture");
+    }
+}
+
+#[test]
+fn checkbox_label_hovers_and_presses_the_box() {
+    assert_label_drives_control("checkbox", "Remember me", &|| {
+        checkbox(true, "Remember me").build()
+    });
+}
+
+#[test]
+fn toggle_label_hovers_and_presses_the_track() {
+    let enabled = Signal::new(true);
+    assert_label_drives_control("toggle", "Wi-Fi", &|| toggle(&enabled, "Wi-Fi").build());
+}
+
+#[test]
+fn radio_label_hovers_and_presses_the_circle() {
+    assert_label_drives_control("radio", "Small", &|| radio_button("Small", true).build());
 }
 
 // =============================================================================

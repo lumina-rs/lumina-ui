@@ -22,7 +22,7 @@ use lumina::{
     AlignItems, Color, CursorStyle, Position, Radius, Signal, Space, Style, StyleOverride, View,
 };
 
-use super::focus::focus_with_row;
+use super::focus::{focus_with_row, pointer_with_row};
 use lumina::Role;
 use std::rc::Rc;
 
@@ -405,9 +405,7 @@ fn build_radio_view(
             InteractionFeedback::None => {}
         }
 
-        circle_view = circle_view
-            .hover_style(hover_override)
-            .pressed_style(pressed_override);
+        circle_view = pointer_with_row(circle_view, hover_override, pressed_override);
     }
 
     // Label text
@@ -531,7 +529,9 @@ pub fn radio_group(options: &[&str], selected: &Signal<usize>) -> RadioGroup {
 mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
-    use crate::widgets::focus::tests::{assert_tab_draws_the_static_ring, focus_ring};
+    use crate::widgets::focus::tests::{
+        assert_tab_draws_the_static_ring, assert_the_row_hovers_and_presses_the_part, focus_ring,
+    };
 
     /// The circle has hover and pressed styles and no click handler of its
     /// own; a click on it reaches the option's row and selects it.
@@ -575,6 +575,11 @@ mod tests {
     fn radio_button_disabled() {
         let view = radio_button("Disabled", false).disabled(true).build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn the_row_hovers_and_presses_the_circle() {
+        assert_the_row_hovers_and_presses_the_part(|| radio_button("Small", true).build());
     }
 
     #[test]

@@ -1,4 +1,5 @@
-//! The focus indicator a widget draws on its control.
+//! What the drawn part of a widget shows of its state: the focus indicator,
+//! and the hover and press of the row around it.
 
 use lumina::{Color, InteractionState, Position, Style, StyleOverride, View};
 
@@ -72,6 +73,19 @@ pub(crate) fn focus_with_row(
     }
 }
 
+/// Gives `part`, the drawn part of a widget whose row takes the click, its
+/// hover and pressed looks.
+///
+/// The row is the part's interaction group, and the part follows its hover
+/// and press: a press on the label acts on the widget, so the pointer there
+/// shows on the control as it does on the control itself.
+pub(crate) fn pointer_with_row(part: View, hover: StyleOverride, pressed: StyleOverride) -> View {
+    part.hover_style(hover)
+        .pressed_style(pressed)
+        .follow_group(InteractionState::Hover)
+        .follow_group(InteractionState::Pressed)
+}
+
 /// A line `width` thick along the bottom edge of the view it is a child of.
 fn underline(width: f32, color: Color) -> Style {
     Style::new()
@@ -141,6 +155,69 @@ pub(crate) mod tests {
             )
         };
         assert_eq!(geometry(&rings[0]), geometry(&shown));
+    }
+
+    /// Asserts that the pointer anywhere on the row of the widget `build`
+    /// makes hovers and depresses its drawn part, the row's first child, as
+    /// the pointer on the part itself does.
+    ///
+    /// Text measures as nothing here, so the label has no area; the point off
+    /// the part is in the row's gap before it.
+    pub(crate) fn assert_the_row_hovers_and_presses_the_part(build: impl Fn() -> View) {
+        use crate::widgets::pointer_test_support::{center_of, laid_out};
+        use lumina::{PointerEvent, PointerEventKind};
+
+        #[derive(Clone, Copy)]
+        enum Pointer {
+            Away,
+            OnPart { press: bool },
+            BesidePart { press: bool },
+        }
+
+        // The scene at rest with the pointer moved, and optionally pressed,
+        // there.
+        let drawn = |pointer: Pointer| {
+            let view = build();
+            let (row, part) = (view.id(), view.child_views()[0].id());
+            let mut tree = laid_out(view, 400.0, 200.0);
+            let mut state = InteractionContext::new();
+            let target = match pointer {
+                Pointer::Away => None,
+                Pointer::OnPart { press } => Some((center_of(&tree, part), press)),
+                Pointer::BesidePart { press } => {
+                    let row = tree.get_bounds(row).expect("row bounds");
+                    let part = tree.get_bounds(part).expect("part bounds");
+                    let part_end = part.x + part.width;
+                    let row_end = row.x + row.width;
+                    assert!(row_end > part_end, "the row runs past its part");
+                    let beside = ((part_end + row_end) / 2.0, row.y + row.height / 2.0);
+                    Some((beside, press))
+                }
+            };
+            if let Some(((x, y), press)) = target {
+                let mut kinds = vec![PointerEventKind::Move];
+                if press {
+                    kinds.push(PointerEventKind::Down);
+                }
+                for kind in kinds {
+                    tree.handle_pointer_event(&mut state, PointerEvent::new(x, y), kind);
+                }
+            }
+            state.init_animations_from_tree(&tree, Transition::default());
+            state.settle_animations();
+            format!("{:?}", tree.generate_animated_quads(&state))
+        };
+
+        let idle = drawn(Pointer::Away);
+        for (press, what) in [(false, "hover"), (true, "press")] {
+            let on_part = drawn(Pointer::OnPart { press });
+            assert_ne!(on_part, idle, "a {what} on the part shows");
+            assert_eq!(
+                drawn(Pointer::BesidePart { press }),
+                on_part,
+                "a {what} beside the part draws what one on it does"
+            );
+        }
     }
 
     /// A row that takes Tab, as a checkbox's does, holding `part`.

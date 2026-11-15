@@ -23,7 +23,7 @@
 
 use lumina::{AlignItems, Color, CursorStyle, Position, Radius, Space, Style, StyleOverride, View};
 
-use super::focus::focus_with_row;
+use super::focus::{focus_with_row, pointer_with_row};
 use lumina::Role;
 
 use crate::theme::{
@@ -289,9 +289,7 @@ impl Checkbox {
                 InteractionFeedback::None => {}
             }
 
-            box_view = box_view
-                .hover_style(hover_override)
-                .pressed_style(pressed_override);
+            box_view = pointer_with_row(box_view, hover_override, pressed_override);
         }
 
         // Label text
@@ -393,7 +391,9 @@ pub fn checkbox(checked: bool, label: impl Into<String>) -> Checkbox {
 mod tests {
     use super::*;
     use crate::theme::ObsidianTheme;
-    use crate::widgets::focus::tests::{assert_tab_draws_the_static_ring, focus_ring};
+    use crate::widgets::focus::tests::{
+        assert_tab_draws_the_static_ring, assert_the_row_hovers_and_presses_the_part, focus_ring,
+    };
 
     /// The box has hover and pressed styles of its own and no click handler.
     /// A click on it reaches the row's handler, as a click on the label does,
@@ -456,6 +456,11 @@ mod tests {
             (ring_mid - (row.y + row.height / 2.0)).abs() <= 0.5,
             "centred on the box the row centres: ring mid {ring_mid}, row {row:?}"
         );
+    }
+
+    #[test]
+    fn the_row_hovers_and_presses_the_box() {
+        assert_the_row_hovers_and_presses_the_part(|| checkbox(true, "Agree").build());
     }
 
     #[test]
