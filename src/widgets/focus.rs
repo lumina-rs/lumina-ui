@@ -30,6 +30,34 @@ pub(crate) fn mark_focused(
     }
 }
 
+/// Gives `control`, a view that takes keyboard focus itself (a toast's
+/// button), the theme's focus indicator while it has that focus.
+///
+/// It is the indicator [`mark_focused`] draws. An underline is a child, and
+/// follows the control as its interaction group.
+pub(crate) fn focus_on_itself(
+    control: View,
+    style: FocusIndicatorStyle,
+    width: f32,
+    color: Color,
+    offset: f32,
+) -> View {
+    match style {
+        FocusIndicatorStyle::Ring => control.focused_style(
+            StyleOverride::new()
+                .outline(width, color)
+                .outline_offset(offset),
+        ),
+        FocusIndicatorStyle::Underline => control.interaction_group().child(
+            View::new()
+                .style(underline(width, color.with_alpha(0.0)))
+                .focused_style(StyleOverride::new().background(color))
+                .follow_group(InteractionState::Focused)
+                .a11y_hidden(true),
+        ),
+    }
+}
+
 /// Gives `part`, the drawn part of a widget whose row takes focus (a
 /// checkbox's box, a toggle's track, a radio button's circle, a slider's
 /// thumb), the theme's focus indicator.

@@ -1641,6 +1641,14 @@ impl winit::application::ApplicationHandler for RunnerState {
                     let alt = self.modifiers.alt_key();
                     let cmd = self.modifiers.super_key();
 
+                    // The toast stack's focus shortcut moves keyboard focus
+                    // onto the newest toast and back, whatever has focus.
+                    #[cfg(feature = "toast")]
+                    if crate::widgets::toast_host::handle_focus_shortcut(key, ctrl, shift, alt, cmd)
+                    {
+                        return;
+                    }
+
                     // Global shortcuts fire even when a text widget has focus
                     for entry in &mut self.shortcuts {
                         if entry.global && entry.shortcut.matches(key, ctrl, shift, alt, cmd) {

@@ -29,8 +29,8 @@ use web_time::Instant;
 
 use lumina::a11y::Role;
 use lumina::layout::{
-    Backdrop, InteractiveDismiss, OverlayLayer, OverlayResolver, RenderTransform, ScreenTransition,
-    ScreenTransitionResolution, TextMeasurer,
+    Backdrop, InteractiveDismiss, OverlayFocus, OverlayLayer, OverlayResolver, RenderTransform,
+    ScreenTransition, ScreenTransitionResolution, TextMeasurer,
 };
 use lumina::{
     CalloutConfig, Color, Edge, EventResult, PanAxis, PanGesture, PanPhase, Radius, Rect, Space,
@@ -366,7 +366,7 @@ impl StandardResolver {
 
         let mut layer = OverlayLayer::new(key, overlay_tree)
             .blocks_pointer(true)
-            .traps_focus(reg.trap_focus)
+            .focus(container_focus(reg.trap_focus))
             .entry(entry)
             .spring(spring)
             .layout_size(layout_box.0, layout_box.1);
@@ -673,7 +673,7 @@ impl StandardResolver {
         let layer = if reg.interactive {
             OverlayLayer::new(key, overlay_tree)
                 .blocks_pointer(true)
-                .traps_focus(false)
+                .focus(OverlayFocus::Unreachable)
                 .entry(ViewTransition::fade().with_offset(0.0, 4.0))
                 .spring(TOOLTIP_SPRING)
         } else {
@@ -786,7 +786,7 @@ impl StandardResolver {
         Some(
             OverlayLayer::new(key, overlay_tree)
                 .blocks_pointer(false)
-                .traps_focus(false)
+                .focus(OverlayFocus::InTabOrder)
                 .hit_test_content(true)
                 .layout_size(vw, vh)
                 .entry(identity)
@@ -829,7 +829,7 @@ impl StandardResolver {
 
         let mut layer = OverlayLayer::new(key, overlay_tree).as_dropdown();
         if !reg.blocks_pointer {
-            layer = layer.blocks_pointer(false).traps_focus(false);
+            layer = layer.blocks_pointer(false).focus(OverlayFocus::Unreachable);
         }
         Some(layer)
     }
@@ -880,7 +880,7 @@ impl StandardResolver {
         Some(
             OverlayLayer::new(key, overlay_tree)
                 .blocks_pointer(true)
-                .traps_focus(reg.trap_focus)
+                .focus(container_focus(reg.trap_focus))
                 .entry(ViewTransition::modal(0.96, 0.0))
                 .spring(PANEL_SPRING)
                 .initial_velocity(3.0),
@@ -1318,6 +1318,17 @@ impl OverlayResolver for StandardResolver {
             }
         }
         earliest
+    }
+}
+
+/// How the keyboard reaches a container the user works in, a presentation
+/// or a popover. One that traps focus takes every key. One that does not is
+/// part of the window: Tab passes through it where it was opened.
+fn container_focus(trap_focus: bool) -> OverlayFocus {
+    if trap_focus {
+        OverlayFocus::Trapped
+    } else {
+        OverlayFocus::InTabOrder
     }
 }
 
@@ -1784,7 +1795,7 @@ mod tests {
     fn modal_is_centered_blocks_and_traps() {
         let layer = layer_for(Presentation::modal()).expect("visible modal yields a layer");
         assert!(layer.blocks_pointer);
-        assert!(layer.traps_focus);
+        assert_eq!(layer.focus, OverlayFocus::Trapped);
         assert!(layer.backdrop.is_some());
         // 200×120 content centered in 800×600 → (300, 240).
         let (ox, oy) = layer_offset(&layer);
@@ -2407,14 +2418,18 @@ mod tests {
             layer.blocks_pointer,
             "outside-click dismiss requires blocking"
         );
-        assert!(!layer.traps_focus, "focus trap is opt-in");
+        assert_eq!(
+            layer.focus,
+            OverlayFocus::InTabOrder,
+            "focus trap is opt-in: Tab passes through the popover"
+        );
 
         let trapping = popover_layer(&PopoverRegistration {
             trap_focus: true,
             ..popover_reg(true)
         })
         .unwrap();
-        assert!(trapping.traps_focus);
+        assert_eq!(trapping.focus, OverlayFocus::Trapped);
     }
 
     #[test]
@@ -3129,7 +3144,11 @@ mod tests {
 
             let layer = tree.overlays().next().expect("toast layer declared");
             assert!(!layer.blocks_pointer, "toasts never block the app");
-            assert!(!layer.traps_focus);
+            assert_eq!(
+                layer.focus,
+                OverlayFocus::InTabOrder,
+                "Tab reaches a toast's buttons"
+            );
             assert!(
                 layer.hit_test_content,
                 "only the cards themselves intercept input"

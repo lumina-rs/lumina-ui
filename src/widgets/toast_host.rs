@@ -30,6 +30,18 @@
 //! }
 //! ```
 //!
+//! # Keyboard
+//!
+//! A toast's buttons are stops in the window's Tab order, after its other
+//! controls, and Escape dismisses the toast whose button has focus. The
+//! focus shortcut, F6 unless [`ToastHost::focus_shortcut`] names another,
+//! moves focus onto the newest toast's first button and, pressed again, back
+//! to the view it came from; an app with its own key handling calls
+//! [`ToastHost::toggle_focus`]. When a focused toast goes, focus returns to
+//! that view, or to nothing, so the next Tab starts from the window's first
+//! control. A modal takes every key while it is open, so a toast cannot be
+//! reached from the keyboard until it closes.
+//!
 //! # Threading
 //!
 //! [`ToastHost::show`] (and every other method) is **main-thread-only**:
@@ -44,7 +56,8 @@ use std::fmt;
 use std::rc::Rc;
 use std::time::Duration;
 
-use lumina::{Signal, Space, TimerHandle};
+use lumina::api::shortcuts::Key;
+use lumina::{InteractionContext, Shortcut, Signal, Space, TimerHandle};
 
 use crate::widgets::toast::Toast;
 
@@ -147,6 +160,14 @@ struct ToastHostState {
     /// Explicit timer override ([`ToastHost::with_timer`]); falls back to the
     /// ambient [`crate::current_timer`] the app runner wires at startup.
     timer: Option<TimerHandle>,
+    /// The key that moves keyboard focus into the stack and back.
+    focus_shortcut: Option<Shortcut>,
+    /// [`ToastHost::toggle_focus`] was asked for and the stack has not moved
+    /// focus yet. A `Signal` so asking schedules the frame that moves it.
+    focus_toggle: Signal<bool>,
+    /// The view focus was on when the shortcut moved it into the stack, to
+    /// give it back to.
+    focus_return: Option<String>,
 }
 
 impl ToastHostState {
@@ -220,6 +241,9 @@ impl ToastHost {
                 position: ToastPosition::default(),
                 next_id: 0,
                 timer: None,
+                focus_shortcut: Some(Shortcut::key_only(Key::F6)),
+                focus_toggle: Signal::new(false),
+                focus_return: None,
             })),
         }
     }
@@ -336,6 +360,63 @@ impl ToastHost {
         signal.set_unchecked(active);
     }
 
+    /// Sets the key that moves keyboard focus onto the newest toast and back
+    /// ([`toggle_focus`](Self::toggle_focus)). It is F6 unless set; `None`
+    /// leaves the stack to Tab alone, which reaches its buttons after the
+    /// window's other controls.
+    pub fn focus_shortcut(&self, shortcut: Option<Shortcut>) {
+        self.inner.borrow_mut().focus_shortcut = shortcut;
+    }
+
+    /// Moves keyboard focus onto the newest toast's first button, or, with
+    /// focus already on a toast, back to the view it came from. Focus moves
+    /// on the next frame.
+    ///
+    /// Returns `false`, and does nothing, when no toast has a button.
+    pub fn toggle_focus(&self) -> bool {
+        if self.stops().is_empty() {
+            return false;
+        }
+        let toggle = self.inner.borrow().focus_toggle.clone();
+        toggle.set(true);
+        true
+    }
+
+    /// The keys of every visible toast's buttons, oldest toast first.
+    fn stops(&self) -> Vec<Vec<String>> {
+        let toasts = self.active_snapshot();
+        let stops = toasts
+            .iter()
+            .map(|t| t.toast.hosted_stops(t.sticky, &t.id.key()));
+        stops.filter(|stops| !stops.is_empty()).collect()
+    }
+
+    /// Carries out a [`toggle_focus`](Self::toggle_focus) that was asked for,
+    /// and takes focus off a toast that has gone: it returns to the view the
+    /// shortcut took it from, and otherwise nothing is focused, so the next
+    /// Tab starts from the window's first control.
+    fn settle_focus(&self, ctx: &mut InteractionContext) {
+        let stops = self.stops();
+        let on_a_toast = |key: &str| stops.iter().flatten().any(|stop| stop == key);
+        let toggle = self.inner.borrow().focus_toggle.clone();
+        let asked = toggle.get_untracked();
+        if asked {
+            toggle.set(false);
+        }
+
+        let focused = ctx.focused().map(str::to_owned);
+        let gone = focused.as_deref().is_some_and(is_toast_stop)
+            && !focused.as_deref().is_some_and(on_a_toast);
+        if gone || (asked && focused.as_deref().is_some_and(on_a_toast)) {
+            let back = self.inner.borrow_mut().focus_return.take();
+            ctx.set_focused(back);
+        } else if asked && let Some(first) = stops.last().and_then(|newest| newest.first()) {
+            self.inner.borrow_mut().focus_return = focused;
+            ctx.set_focused(Some(first.clone()));
+            ctx.set_focus_visible(true);
+        }
+    }
+
     /// The visible toasts, oldest first. Snapshot for the overlay resolver.
     pub(crate) fn active_snapshot(&self) -> Vec<ActiveToast> {
         self.inner.borrow().active.get()
@@ -355,6 +436,44 @@ impl ToastHost {
     pub fn queued_count(&self) -> usize {
         self.inner.borrow().queue.len()
     }
+}
+
+// =============================================================================
+// Keyboard focus
+// =============================================================================
+
+thread_local! {
+    /// The host whose stack was last built: the one on screen.
+    static SHOWN: RefCell<std::rc::Weak<RefCell<ToastHostState>>> =
+        const { RefCell::new(std::rc::Weak::new()) };
+}
+
+/// Whether `key` is one a hosted card gives a button of its own.
+fn is_toast_stop(key: &str) -> bool {
+    key.strip_prefix("toast-")
+        .and_then(|rest| rest.split_once('-'))
+        .is_some_and(|(id, button)| {
+            id.parse::<u64>().is_ok() && matches!(button, "action" | "dismiss")
+        })
+}
+
+/// Handles a key press as the focus shortcut of the toast stack on screen:
+/// [`ToastHost::toggle_focus`] when it is that host's shortcut. Returns
+/// whether the key was taken.
+pub(crate) fn handle_focus_shortcut(
+    key: Key,
+    ctrl: bool,
+    shift: bool,
+    alt: bool,
+    cmd: bool,
+) -> bool {
+    let Some(inner) = SHOWN.with(|shown| shown.borrow().upgrade()) else {
+        return false;
+    };
+    let host = ToastHost { inner };
+    let shortcut = host.inner.borrow().focus_shortcut.clone();
+    shortcut.is_some_and(|shortcut| shortcut.matches(key, ctrl, shift, alt, cmd))
+        && host.toggle_focus()
 }
 
 // =============================================================================
@@ -378,6 +497,15 @@ pub(crate) fn build_stack(host: &ToastHost) -> lumina::View {
 
     let position = host.position_snapshot();
     let entries = host.active_snapshot();
+
+    // Read so that asking for focus schedules this build, which hands the
+    // host the interaction state once the stack is laid out.
+    host.inner.borrow().focus_toggle.get();
+    SHOWN.with(|shown| *shown.borrow_mut() = Rc::downgrade(&host.inner));
+    crate::register_post_build({
+        let host = host.clone();
+        move |ctx| host.settle_focus(ctx)
+    });
 
     // Cards slide in from the screen edge the stack hugs; centered stacks
     // slide from the top/bottom edge they anchor to.

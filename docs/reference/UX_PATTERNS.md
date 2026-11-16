@@ -274,6 +274,21 @@ Don't override Tab for navigation within a component. Tab moves focus between co
 
 ---
 
+### What floats above the page is still reachable
+
+A control drawn in an overlay must be reachable without a pointer, in one of two ways.
+
+| Overlay | How the keyboard reaches it |
+|---|---|
+| A modal, or a popover built with `.trap_focus(true)` | It takes every key: Tab stays inside until it closes |
+| A popover or presentation that does not trap focus | Tab passes through it right after the control that opened it |
+| A toast | Tab reaches its buttons after the window's other controls; F6 jumps to the newest toast and back (`ToastHost::focus_shortcut` changes or removes the key); Escape dismisses the toast that has focus |
+| A tooltip, or a menu driven from its trigger | Not a stop: it holds nothing that is not reachable from its trigger |
+
+A toast's focus never strands: when the focused toast goes, focus returns to where F6 took it
+from, and otherwise the next Tab starts from the window's first control. A modal still cuts off
+everything beneath it, a toast included, until it closes.
+
 ## 8. Accessibility
 
 ### Minimum requirements for every interactive element

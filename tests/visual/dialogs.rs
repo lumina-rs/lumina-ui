@@ -371,3 +371,77 @@ fn dialog_dark() {
         "the dark page",
     );
 }
+
+// =============================================================================
+// Keyboard
+// =============================================================================
+
+/// Presses Tab `presses` times in `tree`, as a keyboard does, and returns
+/// the key of the view each press lands on.
+fn tab_lap(
+    harness: &mut crate::common::WidgetTestHarness,
+    tree: &mut lumina::layout::ViewTree,
+    presses: usize,
+) -> Vec<String> {
+    let state = harness.context_mut().interaction_state_mut();
+    (0..presses)
+        .map(|_| {
+            tree.handle_key_event(
+                state,
+                lumina::KeyEvent::down(lumina::Key::Tab, lumina::Modifiers::default()),
+            );
+            state.focused().expect("Tab focuses a view").to_owned()
+        })
+        .collect()
+}
+
+/// An open popover keyed `colour`, between a button before its trigger and
+/// one after.
+fn page_with_popover(open: &lumina::Signal<bool>, trap_focus: bool) -> lumina::View {
+    use lumina_ui::overlay::Popover;
+    use lumina_ui::widgets::button;
+    lumina::View::new()
+        .child(button("Before").key("before").build())
+        .child(
+            // The popover keys its trigger, the view that registers it.
+            Popover::new(open)
+                .key("colour")
+                .trigger(button("Colour").build())
+                .content(|| {
+                    lumina::View::new()
+                        .child(button("Red").key("red").build())
+                        .child(button("Blue").key("blue").build())
+                })
+                .trap_focus(trap_focus)
+                .build(),
+        )
+        .child(button("After").key("after").build())
+}
+
+/// A popover that does not trap focus is part of the page: Tab goes from
+/// its trigger through its controls and on to what follows the trigger.
+#[test]
+fn tab_passes_through_an_open_popover_after_its_trigger() {
+    let mut harness = crate::common::harness(480, 360);
+    let open = lumina::Signal::new(true);
+    let mut tree = harness
+        .view_to_tree(page_with_popover(&open, false))
+        .expect("tree");
+
+    assert_eq!(
+        tab_lap(&mut harness, &mut tree, 6),
+        ["before", "colour", "red", "blue", "after", "before"]
+    );
+}
+
+/// A popover that traps focus keeps Tab among its own controls.
+#[test]
+fn tab_stays_in_a_popover_that_traps_focus() {
+    let mut harness = crate::common::harness(480, 360);
+    let open = lumina::Signal::new(true);
+    let mut tree = harness
+        .view_to_tree(page_with_popover(&open, true))
+        .expect("tree");
+
+    assert_eq!(tab_lap(&mut harness, &mut tree, 3), ["red", "blue", "red"]);
+}

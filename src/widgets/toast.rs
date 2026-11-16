@@ -16,17 +16,20 @@
 #[cfg(feature = "toast")]
 use std::rc::Rc;
 
+use lumina::api::shortcuts::Key;
 use lumina::{
-    AlignItems, Color, CursorStyle, JustifyContent, Position, Radius, Space, Style, StyleOverride,
-    View,
+    AlignItems, Color, CursorStyle, EventResult, JustifyContent, KeyEvent, Position, Radius, Space,
+    Style, StyleOverride, View,
 };
 
 use lumina::{Live, Role};
 
 use crate::icons::WidgetIcons;
 use crate::theme::{
-    ControlPlacement, IconButtonMetrics, StyledText, TextMetrics, Theme, ThemeContext,
+    ControlPlacement, FocusRingTheme, IconButtonMetrics, StyledText, TextMetrics, Theme,
+    ThemeContext,
 };
+use crate::widgets::focus::focus_on_itself;
 use crate::widgets::icon::{IconSource, icon};
 
 // =============================================================================
@@ -86,7 +89,9 @@ struct ToastThemeColors {
     // Dismiss placement
     dismiss_placement: ControlPlacement,
     dismiss_inset: f32,
-    // Platform abstractions
+
+    // Focus indicator of the action and dismiss buttons
+    focus: FocusRingTheme,
 }
 
 impl ToastThemeColors {
@@ -124,6 +129,8 @@ impl ToastThemeColors {
 
             dismiss_placement: t.dismiss_placement,
             dismiss_inset: t.dismiss_inset,
+
+            focus: theme.focus_ring().clone(),
         }
     }
 }
@@ -160,7 +167,9 @@ struct CardSpec {
     action_label: Option<String>,
     on_action: Option<Box<dyn Fn() + 'static>>,
     dismissible: bool,
-    on_dismiss: Option<Box<dyn Fn() + 'static>>,
+    /// Runs when the card is dismissed: by its ✕, where `dismissible` shows
+    /// one, and by Escape while one of its buttons has keyboard focus.
+    on_dismiss: Option<Rc<dyn Fn() + 'static>>,
     /// Stable key prefix for the card's interactive children (`{prefix}-action`,
     /// `{prefix}-dismiss`). Hosted cards set this to the toast's id key so
     /// pointer state survives the resolver's per-frame overlay rebuilds;
@@ -264,7 +273,7 @@ impl Toast {
             action_label: self.action_label,
             on_action: self.on_action,
             dismissible: self.dismissible,
-            on_dismiss: self.on_dismiss,
+            on_dismiss: self.on_dismiss.map(Rc::from),
             key_prefix: None,
         })
     }
@@ -305,16 +314,16 @@ impl Toast {
         });
 
         let dismissible = toast.dismissible || force_dismissible;
-        let on_dismiss: Option<Box<dyn Fn() + 'static>> = dismissible.then(|| {
+        let on_dismiss: Rc<dyn Fn() + 'static> = {
             let toast = Rc::clone(toast);
             let leave = Rc::clone(&on_leave);
-            Box::new(move || {
+            Rc::new(move || {
                 leave();
                 if let Some(dismiss) = &toast.on_dismiss {
                     dismiss();
                 }
-            }) as Box<dyn Fn() + 'static>
-        });
+            })
+        };
 
         Self::assemble(CardSpec {
             colors,
@@ -325,9 +334,22 @@ impl Toast {
             action_label: toast.action_label.clone(),
             on_action,
             dismissible,
-            on_dismiss,
+            on_dismiss: Some(on_dismiss),
             key_prefix: Some(key_prefix.to_string()),
         })
+    }
+
+    /// The keys of the buttons [`build_hosted`](Self::build_hosted) gives this
+    /// toast's card, in the order Tab reaches them.
+    #[cfg(feature = "toast")]
+    pub(crate) fn hosted_stops(&self, force_dismissible: bool, key_prefix: &str) -> Vec<String> {
+        let action = self
+            .action_label
+            .is_some()
+            .then(|| format!("{key_prefix}-action"));
+        let dismiss =
+            (self.dismissible || force_dismissible).then(|| format!("{key_prefix}-dismiss"));
+        action.into_iter().chain(dismiss).collect()
     }
 
     /// Lays out one toast card from a [`CardSpec`] — the shared back half of
@@ -415,6 +437,7 @@ impl Toast {
                 .hover_style(StyleOverride::new().background(hover_bg))
                 .focusable(true)
                 .tab_index(0);
+            action_view = focused(action_view, &tc.focus);
 
             if let Some(prefix) = &spec.key_prefix {
                 action_view = action_view.key(format!("{prefix}-action"));
@@ -481,6 +504,7 @@ impl Toast {
                 .hover_style(StyleOverride::new().background(dismiss_hover))
                 .focusable(true)
                 .tab_index(0);
+            dismiss_view = focused(dismiss_view, &tc.focus);
 
             if let Some(prefix) = &spec.key_prefix {
                 dismiss_view = dismiss_view.key(format!("{prefix}-dismiss"));
@@ -490,8 +514,8 @@ impl Toast {
                 dismiss_view = dismiss_view.role(Role::Button).label("Dismiss");
             }
 
-            if let Some(handler) = spec.on_dismiss {
-                dismiss_view = dismiss_view.on_click(handler);
+            if let Some(dismiss) = spec.on_dismiss.clone() {
+                dismiss_view = dismiss_view.on_click(move || dismiss());
             }
 
             children.push(dismiss_view);
@@ -514,10 +538,21 @@ impl Toast {
             .corner_radius(Radius::Px(tc.corner_radius))
             .shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 3.0]);
 
-        View::new()
-            .style(toast_style)
-            .children(children)
-            .role(Role::Alert)
+        let mut card = View::new().style(toast_style).children(children);
+        if let Some(dismiss) = spec.on_dismiss {
+            // Escape reaches the card from whichever of its buttons has
+            // keyboard focus. The card hears keys and is no stop itself.
+            card = card
+                .on_key_down(move |event: &KeyEvent| match event.key() {
+                    Some(Key::Escape) if matches!(event, KeyEvent::Down { .. }) => {
+                        dismiss();
+                        EventResult::Consume
+                    }
+                    _ => EventResult::Propagate,
+                })
+                .focusable(false);
+        }
+        card.role(Role::Alert)
             .label(&spec.message)
             // Announce arrivals without stealing focus: polite for status
             // updates, assertive for errors the user must hear immediately.
@@ -526,6 +561,12 @@ impl Toast {
                 _ => Live::Polite,
             })
     }
+}
+
+/// Gives a toast's button the theme's focus indicator while it has keyboard
+/// focus.
+fn focused(button: View, focus: &FocusRingTheme) -> View {
+    focus_on_itself(button, focus.style, focus.width, focus.color, focus.offset)
 }
 
 impl From<Toast> for View {

@@ -699,3 +699,231 @@ fn toast_host_middle_dismiss() {
     )
     .expect("the stack settles as the two toasts shown alone");
 }
+
+// =============================================================================
+// Keyboard
+// =============================================================================
+
+/// A page of two buttons, keyed `before` and `after`, under a `ToastHost`,
+/// driven from the keyboard as the runner drives it.
+struct Keyboard {
+    harness: WidgetTestHarness,
+    tree: ViewTree,
+    host: ToastHost,
+}
+
+impl Keyboard {
+    fn new() -> Self {
+        use lumina_ui::widgets::button;
+        let mut harness = harness(HOST_WIDTH, HOST_HEIGHT);
+        let host = ToastHost::new();
+        let page = View::new()
+            .child(button("Before").key("before").build())
+            .child(button("After").key("after").build())
+            .toasts(&host);
+        let tree = harness.view_to_tree(page).expect("tree");
+        Self {
+            harness,
+            tree,
+            host,
+        }
+    }
+
+    /// Shows a toast that stays, offering `action`, and returns how often
+    /// the action has run.
+    fn show(&mut self, message: &str, action: &str) -> std::rc::Rc<std::cell::Cell<u32>> {
+        let runs = std::rc::Rc::new(std::cell::Cell::new(0));
+        let card = toast(message).action(action).on_action({
+            let runs = runs.clone();
+            move || runs.set(runs.get() + 1)
+        });
+        self.host.show(card, std::time::Duration::ZERO);
+        self.frame();
+        runs
+    }
+
+    /// One frame of the runner's loop as far as focus goes: the layout, where
+    /// the resolver rebuilds the stack, then the callbacks that build
+    /// registered.
+    fn frame(&mut self) {
+        self.harness.layout(&mut self.tree).expect("layout");
+        lumina_ui::run_post_build(self.harness.context_mut().interaction_state_mut());
+    }
+
+    fn press(&mut self, key: lumina::Key) {
+        let state = self.harness.context_mut().interaction_state_mut();
+        self.tree.handle_key_event(
+            state,
+            lumina::KeyEvent::down(key, lumina::Modifiers::default()),
+        );
+        self.frame();
+    }
+
+    fn focused(&mut self) -> Option<String> {
+        let state = self.harness.context_mut().interaction_state_mut();
+        state.focused().map(str::to_owned)
+    }
+
+    /// Presses Tab `presses` times and returns what each landed on.
+    fn tab(&mut self, presses: usize) -> Vec<String> {
+        (0..presses)
+            .map(|_| {
+                self.press(lumina::Key::Tab);
+                self.focused().expect("Tab focuses a view")
+            })
+            .collect()
+    }
+}
+
+/// Tab reaches a toast's buttons after the page's own controls, and goes on
+/// round to the first of those.
+#[test]
+fn tab_reaches_a_toasts_buttons_after_the_pages_controls() {
+    let mut keyboard = Keyboard::new();
+    keyboard.show("Item deleted", "Undo");
+
+    assert_eq!(
+        keyboard.tab(5),
+        [
+            "before",
+            "after",
+            "toast-0-action",
+            "toast-0-dismiss",
+            "before"
+        ]
+    );
+}
+
+/// Space on a toast's action runs it and the toast goes. Focus does not stay
+/// on a button that is gone: the next Tab starts from the page's first
+/// control.
+#[test]
+fn space_on_a_toasts_action_runs_it() {
+    let mut keyboard = Keyboard::new();
+    let undone = keyboard.show("Item deleted", "Undo");
+    assert_eq!(keyboard.tab(3)[2], "toast-0-action");
+
+    keyboard.press(lumina::Key::Space);
+
+    assert_eq!(undone.get(), 1);
+    assert_eq!(keyboard.host.visible_count(), 0);
+    assert_eq!(keyboard.focused(), None);
+    assert_eq!(keyboard.tab(1), ["before"]);
+}
+
+/// Escape dismisses the toast one of whose buttons has keyboard focus,
+/// without running its action.
+#[test]
+fn escape_dismisses_the_focused_toast() {
+    let mut keyboard = Keyboard::new();
+    let undone = keyboard.show("Item deleted", "Undo");
+    assert_eq!(keyboard.tab(3)[2], "toast-0-action");
+
+    keyboard.press(lumina::Key::Escape);
+
+    assert_eq!(keyboard.host.visible_count(), 0);
+    assert_eq!(undone.get(), 0);
+}
+
+/// The focus shortcut's action moves focus onto the newest toast's first
+/// button, and asked again moves it back to the view it came from.
+#[test]
+fn toggling_focus_goes_to_the_newest_toast_and_back() {
+    let mut keyboard = Keyboard::new();
+    keyboard.show("Item deleted", "Undo");
+    keyboard.show("Upload failed", "Retry");
+    assert_eq!(keyboard.tab(2)[1], "after");
+
+    assert!(keyboard.host.toggle_focus());
+    keyboard.frame();
+    assert_eq!(keyboard.focused().as_deref(), Some("toast-1-action"));
+
+    assert!(keyboard.host.toggle_focus());
+    keyboard.frame();
+    assert_eq!(keyboard.focused().as_deref(), Some("after"));
+}
+
+/// A toast dismissed from the keyboard gives focus back to the view the
+/// shortcut took it from.
+#[test]
+fn a_dismissed_toast_returns_focus_to_where_it_was_taken_from() {
+    let mut keyboard = Keyboard::new();
+    keyboard.show("Item deleted", "Undo");
+    assert_eq!(keyboard.tab(2)[1], "after");
+    assert!(keyboard.host.toggle_focus());
+    keyboard.frame();
+    assert_eq!(keyboard.focused().as_deref(), Some("toast-0-action"));
+
+    keyboard.press(lumina::Key::Escape);
+
+    assert_eq!(keyboard.host.visible_count(), 0);
+    assert_eq!(keyboard.focused().as_deref(), Some("after"));
+}
+
+/// With no toast to focus, asking for focus does nothing and says so.
+#[test]
+fn toggling_focus_without_a_toast_does_nothing() {
+    let mut keyboard = Keyboard::new();
+    assert_eq!(keyboard.tab(1), ["before"]);
+
+    assert!(!keyboard.host.toggle_focus());
+    keyboard.frame();
+
+    assert_eq!(keyboard.focused().as_deref(), Some("before"));
+}
+
+/// Tab onto a toast's action draws the theme's focus ring round it: the
+/// ring's band, its offset outside the button, over what the card showed
+/// there before.
+#[test]
+fn a_focused_toast_action_wears_the_focus_ring() {
+    use crate::common::inspect::onto;
+
+    let mut host = Host::new();
+    host.show(&SHOWN[1..2], "Undo");
+    host.settle();
+    let unfocused = host.draw();
+
+    let state = host.harness.context_mut().interaction_state_mut();
+    host.tree.handle_key_event(
+        state,
+        lumina::KeyEvent::down(lumina::Key::Tab, lumina::Modifiers::default()),
+    );
+    assert_eq!(state.focused(), Some("toast-0-action"));
+    host.settle();
+    // The runner's layout gives each overlay's views their state springs.
+    let state = host.harness.context_mut().interaction_state_mut();
+    let ambient = ThemeContext::current_theme().motion_profile().transition();
+    for overlay in host.tree.overlays() {
+        state.init_animations_from_tree(&overlay.tree, ambient);
+    }
+    state.settle_animations();
+    let focused = host.draw();
+    collect("toast_action_focused", &focused);
+
+    let focus = theme().focus_ring().clone();
+    let stack = host.stack();
+    let action = bounds(stack, keyed(stack, "toast-0-action"));
+    assert!(
+        [action.x, action.y, action.width]
+            .iter()
+            .all(|v| v.fract() == 0.0),
+        "the action sits on whole pixels: {action:?}"
+    );
+    // The band's middle row above the button's straight top edge is whole.
+    let x = (action.x + action.width / 2.0) as u32;
+    let y = action.y as u32 - (focus.offset + 1.0 + (focus.width / 2.0).floor()) as u32;
+    let before = pixel(&unfocused, HOST_WIDTH, x, y);
+    let ground = [before[0], before[1], before[2]].map(f32::from);
+    assert_reads(
+        pixel(&focused, HOST_WIDTH, x, y),
+        onto(focus.color, ground),
+        1.0,
+        "the band above the action",
+    );
+    assert_ne!(
+        pixel(&focused, HOST_WIDTH, x, y),
+        before,
+        "the ring shows against the card"
+    );
+}
