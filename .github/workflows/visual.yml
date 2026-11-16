@@ -86,13 +86,23 @@ jobs:
           cache-on-failure: true
           workspaces: lumina-ui
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      # nextest gives each test its own process; `cargo test` runs them as
+      # threads of one. Each test makes its own Vulkan instance and device,
+      # and the Vulkan loader from 1.3.283 to 1.4.341 is not safe with that
+      # across threads: while one thread enumerates devices the loader frees
+      # every installed driver that found no GPU, here all of Mesa's but
+      # lavapipe, and a thread naming an object at that moment walks the
+      # freed entries and takes SIGSEGV. Ubuntu 26.04 ships loader 1.4.341.
       - name: Run visual tests
-        run: cargo test --features testing --test visual
+        run: cargo nextest run --features testing --test visual --no-fail-fast
         env:
           # The runner has no GPU: Mesa's software rasterizer.
           LIBGL_ALWAYS_SOFTWARE: 1
           GALLIUM_DRIVER: llvmpipe
-          WGPU_BACKEND: vulkan
 
       # A failing reftest writes its reference, its render and their diff
       # under target/render-mismatch/<name>/.

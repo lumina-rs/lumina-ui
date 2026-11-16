@@ -7,6 +7,11 @@
 //! ```bash
 //! cargo test --features testing --test visual
 //!
+//! # A process per test, as CI runs them: on Linux the Vulkan loader from
+//! # 1.3.283 to 1.4.341 can crash when tests that each make a device share a
+//! # process
+//! cargo nextest run --features testing --test visual
+//!
 //! # Every scene the branch moved, against its merge-base, side by side
 //! scripts/review_renders.sh
 //! ```
