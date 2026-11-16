@@ -135,6 +135,37 @@ fn a_disabled_slider_takes_no_focus() {
 }
 
 // =============================================================================
+// Tab order
+// =============================================================================
+
+/// Tab reaches a value control where it is laid out. The controls ask for a
+/// tab index of zero, the web's "in document order", which must not move
+/// them ahead of the buttons around them.
+#[test]
+fn tab_reaches_value_controls_where_they_are_laid_out() {
+    let (volume, x, y) = (Signal::new(50.0), Signal::new(0.5), Signal::new(0.5));
+    let root = View::new()
+        .style(Style::new().width(400.0).height(600.0).column())
+        .children(vec![
+            lumina_ui::button("Before").key("before").build(),
+            slider(&volume),
+            lumina_ui::widgets::xy_pad(&x, &y).key("pad").build(),
+            lumina_ui::button("After").key("after").build(),
+        ]);
+    let mut tree = ViewTree::new(root).expect("builds a tree");
+    tree.compute_layout(400.0, 600.0).expect("layout");
+    let mut ctx = InteractionContext::new();
+
+    let lap: Vec<String> = (0..5)
+        .map(|_| {
+            press(&mut tree, &mut ctx, Key::Tab);
+            ctx.focused().expect("Tab focuses a control").to_owned()
+        })
+        .collect();
+    assert_eq!(lap, ["before", "volume", "pad", "after", "before"]);
+}
+
+// =============================================================================
 // number_input
 // =============================================================================
 
