@@ -122,6 +122,48 @@ impl MainThreadSender {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+thread_local! {
+    /// Set by [`request_close`], taken by the runner once per turn of its loop.
+    static CLOSE_REQUESTED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Asks the app to close its window, as the window's close button does.
+///
+/// The [`on_close`](AppBuilder::on_close) handler is asked first and can
+/// cancel it; with no handler the window closes. Call it from anything the
+/// runner runs on the main thread: a shortcut, a menu item's action, a
+/// button's `on_click`. The runner acts on it before it next waits for
+/// input, after the calling handler has returned.
+///
+/// This is how a Quit command closes the app. Ending the process instead
+/// skips `on_close`, and with it any unsaved-changes prompt.
+///
+/// # Example
+///
+/// ```ignore
+/// app("Editor")
+///     .shortcut(Shortcut::quit(), "Quit", lumina_ui::request_close)
+///     .on_close(move || !doc.is_dirty() || confirm_discard())
+/// ```
+#[cfg(not(target_arch = "wasm32"))]
+pub fn request_close() {
+    CLOSE_REQUESTED.set(true);
+}
+
+/// Whether [`request_close`] was called since the last take.
+#[cfg(not(target_arch = "wasm32"))]
+fn take_close_request() -> bool {
+    CLOSE_REQUESTED.replace(false)
+}
+
+/// Whether the window may close: the `on_close` handler's answer, or yes
+/// when the app registered none.
+#[cfg(not(target_arch = "wasm32"))]
+fn close_allowed(close_fn: &mut Option<Box<dyn FnMut() -> bool>>) -> bool {
+    close_fn.as_mut().is_none_or(|f| f())
+}
+
 /// An OS-level file drag-and-drop event.
 ///
 /// Winit sends one event per file, so multi-file drops produce
@@ -564,8 +606,9 @@ impl AppBuilder {
 
     /// Registers a close handler that can prevent the window from closing.
     ///
-    /// Return `true` to allow the close, `false` to cancel it.
-    /// If no handler is registered, the window closes immediately.
+    /// It is asked when the user closes the window and when the app calls
+    /// [`request_close`]. Return `true` to allow the close, `false` to cancel
+    /// it. If no handler is registered, the window closes immediately.
     ///
     /// # Example
     ///
@@ -1596,11 +1639,7 @@ impl winit::application::ApplicationHandler for RunnerState {
             WindowEvent::CloseRequested => {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
-                    let should_close = match &mut self.close_fn {
-                        Some(f) => f(),
-                        None => true,
-                    };
-                    if should_close {
+                    if close_allowed(&mut self.close_fn) {
                         event_loop.exit();
                     }
                 }
@@ -2227,6 +2266,13 @@ impl winit::application::ApplicationHandler for RunnerState {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // Acted on here, not inside `request_close`: its caller is a handler
+        // still running, which may hold the app state `on_close` reads.
+        #[cfg(not(target_arch = "wasm32"))]
+        if take_close_request() && close_allowed(&mut self.close_fn) {
+            event_loop.exit();
+        }
+
         let now = Instant::now();
 
         // Signal-driven rebuilds (e.g. cursor moved via arrow key) need an
@@ -2675,6 +2721,47 @@ mod tests {
             ),
             (Some(12), Some(2048), Some(8192))
         );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_close_request_is_taken_once() {
+        assert!(!take_close_request(), "nothing has asked to close");
+
+        request_close();
+        request_close();
+
+        assert!(take_close_request());
+        assert!(
+            !take_close_request(),
+            "a request the runner has answered must not close the window later"
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_window_with_no_close_handler_may_close() {
+        assert!(close_allowed(&mut None));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn the_close_handler_decides_each_time_it_is_asked() {
+        let asked = Rc::new(Cell::new(0u32));
+        let builder = crate::app("Test")
+            .on_close({
+                let asked = asked.clone();
+                move || {
+                    asked.set(asked.get() + 1);
+                    asked.get() > 1
+                }
+            })
+            .build(|_cx| View::new());
+        let mut close_fn = builder.close_fn;
+
+        assert!(!close_allowed(&mut close_fn), "the first answer is no");
+        assert!(close_allowed(&mut close_fn), "the second answer is yes");
+        assert_eq!(asked.get(), 2);
     }
 
     #[test]

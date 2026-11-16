@@ -123,7 +123,7 @@ pub use app::{AppBuilder, AppContext, AppRunError, SetupContext, app};
 #[cfg(feature = "app-runner")]
 mod app_root;
 #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
-pub use app::{FileDropEvent, MainThreadSender};
+pub use app::{FileDropEvent, MainThreadSender, request_close};
 #[cfg(feature = "app-runner")]
 pub use app_root::app_root;
 

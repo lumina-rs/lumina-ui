@@ -129,7 +129,7 @@ The order `window_event` handles one OS event:
 3. **`renderer.dispatch_event(tree, &event)`** routes pointer, keyboard, touch, IME, and scroll into the tree. Its return records whether the tree consumed the event — for a key, whether the focused view *or any ancestor it bubbled through* consumed it, so a widget that gives Escape no meaning must propagate it for the app's Escape and back to run. On cursor move, the overlay resolver's hover target is updated for tooltips.
 4. **`on_key_event`** closures fire for every press and release with the current modifiers, regardless of focus.
 5. **Built-in handling by kind:**
-   - *CloseRequested*: ask `on_close`; exit unless it returns `false`.
+   - *CloseRequested*: ask `on_close`; exit unless it returns `false`. `request_close()` from app code (a Quit shortcut, a menu item) is answered the same way, in `about_to_wait` of the same turn, once the handler that called it has returned.
    - *Key press*: F12 toggles the inspector and F9 the profiler (feature-gated). If the key is **Escape and the tree already consumed it** (a sheet closed, a drag cancelled), stop — closing a modal must not also trigger an app-level Escape. Then **global shortcuts**. Then, if the focused widget wants IME, stop — typing never triggers app shortcuts. Then **normal shortcuts**. Finally an unclaimed Escape pops the innermost back scope through `dispatch_back`. The runner never quits on Escape by itself; an app registers a shortcut for that.
    - *Mouse back button*: full system-back dispatch, topmost overlay first, then the innermost back scope.
    - *Resized*: `renderer.resize` immediately, stash `pending_resize`, request a redraw. The viewport signal is published during the frame (step 13), not here.
@@ -171,7 +171,7 @@ Signals are main-thread only. `cx.main_thread_sender()` returns a cloneable `Sen
 | Initial size | Builder size, then the real inner size is published | Browser viewport; canvas styled to fill it |
 | Idle | `Wait` / `WaitUntil` | Never schedules `WaitUntil`; deadlines fire in the next rAF frame |
 | Startup errors | Returned from `run()` as `AppRunError` | Logged to the browser console |
-| `on_close`, `on_file_drop`, `MainThreadSender` | Available | Not compiled |
+| `on_close`, `request_close`, `on_file_drop`, `MainThreadSender` | Available | Not compiled |
 | Time | `web_time::Instant` everywhere — `std::time::Instant` compiles on wasm and panics at runtime | |
 
 ---
