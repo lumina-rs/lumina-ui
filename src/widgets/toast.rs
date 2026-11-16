@@ -13,7 +13,6 @@
 //!     .build();
 //! ```
 
-#[cfg(feature = "toast")]
 use std::rc::Rc;
 
 use lumina::api::shortcuts::Key;
