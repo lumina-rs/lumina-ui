@@ -493,6 +493,59 @@ fn radio_focused() {
     assert_round_ring_band(&shown, control_of(&shown.tree, "Focused"), ring);
 }
 
+/// A focused slider rings its thumb, the part the keys move, and nothing
+/// rings the slider around it. Tab onto the slider draws that ring.
+#[test]
+fn slider_focused() {
+    let mut harness = harness(WIDGET_WIDTH, WIDGET_HEIGHT);
+    let shown = assert_tab_draws(
+        &mut harness,
+        "slider_focused",
+        scenes::slider_at_half(true),
+        scenes::slider_at_half(false),
+    );
+    let focus = theme().focus_ring().clone();
+    let thumb = keyed(&shown.tree, "slider__thumb");
+    let outline = style(&shown.tree, thumb);
+    assert_eq!(
+        (
+            outline.outline_width,
+            outline.outline_offset,
+            outline.outline_color
+        ),
+        (focus.width, focus.offset, focus.color),
+        "the ring is the thumb's own outline"
+    );
+    // The band is read above the thumb, where it lies on the page alone: the
+    // thumb's shadow falls under its lower half and the track runs behind its
+    // sides. A circle's band is whole only at its middle pixel.
+    let b = bounds(&shown.tree, thumb);
+    assert!(
+        [b.x, b.y, b.width].iter().all(|v| v.fract() == 0.0),
+        "the thumb sits on whole pixels: {b:?}"
+    );
+    let mid_x = (b.x + b.width / 2.0) as u32;
+    let middle = (focus.offset + 1.0 + (focus.width / 2.0).floor()) as u32;
+    assert_reads(
+        shown.pixel(mid_x, b.y as u32 - middle),
+        over(focus.color, page()),
+        1.0,
+        "the band above the thumb",
+    );
+
+    // Where a ring around the whole slider would run down its left side.
+    let slider = bounds(&shown.tree, keyed(&shown.tree, "slider"));
+    let mid_y = (slider.y + slider.height / 2.0) as u32;
+    for out in 1..=(focus.offset + focus.width) as u32 {
+        assert_reads(
+            shown.pixel(slider.x as u32 - out, mid_y),
+            srgb(page()),
+            0.5,
+            "the page beside the slider",
+        );
+    }
+}
+
 /// Where the pointer is put on a control's row.
 #[derive(Clone, Copy)]
 enum On {

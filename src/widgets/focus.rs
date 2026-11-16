@@ -31,8 +31,8 @@ pub(crate) fn mark_focused(
 }
 
 /// Gives `part`, the drawn part of a widget whose row takes focus (a
-/// checkbox's box, a toggle's track, a radio button's circle), the theme's
-/// focus indicator.
+/// checkbox's box, a toggle's track, a radio button's circle, a slider's
+/// thumb), the theme's focus indicator.
 ///
 /// The row is the part's interaction group, and the indicator follows its
 /// keyboard focus. `shown` draws it from the start, for a static

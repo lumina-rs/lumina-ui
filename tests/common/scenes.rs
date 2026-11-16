@@ -165,6 +165,23 @@ pub fn radio_focused() -> View {
 }
 
 // =============================================================================
+// Slider Scenes
+// =============================================================================
+
+/// A slider keyed `slider` at half its range, `focused` drawing its focus
+/// ring from the start. The thumb sits on whole pixels.
+pub fn slider_at_half(focused: bool) -> View {
+    use lumina_ui::widgets::slider;
+    center_in_frame(
+        slider(&Signal::new(50.0f32))
+            .key("slider")
+            .focused(focused)
+            .build()
+            .with_style(|s| s.width(280.0)),
+    )
+}
+
+// =============================================================================
 // Toggle Scenes
 // =============================================================================
 

@@ -418,6 +418,69 @@ fn hc_slider_thumb_follows_the_slider() {
     lumina::testing::capture("hc_slider_pressed", &pressed, width, height).expect("capture");
 }
 
+/// A focused thumb that grows under the pointer takes its ring with it: the
+/// ring is drawn at the thumb's scale, so the page still shows between the
+/// two and the band has not drifted outward from the thumb.
+#[test]
+fn hc_slider_ring_grows_with_the_thumb() {
+    use lumina::Signal;
+    use lumina_ui::theme::ThemeContext;
+    use lumina_ui::widgets::slider;
+
+    let theme = HighContrastTheme::new();
+    ThemeContext::set_current(ThemeContext::new(theme.clone(), theme.clone()));
+    let focus = theme.focus_ring().clone();
+    let (idle, hovered) = {
+        let thumb = &theme.slider().thumb;
+        let hovered = thumb.hover.as_ref().expect("a hover thumb");
+        (thumb.idle.size, hovered.size)
+    };
+    assert_eq!(
+        (idle, hovered, focus.offset, focus.width),
+        (22.0, 24.0, 2.0, 3.0),
+        "the sizes the pixels below are placed by"
+    );
+
+    let mut harness = harness(HC_WIDTH, HC_HEIGHT);
+    let mut tree = harness
+        .view_to_tree(scenes::center_in_frame(
+            slider(&Signal::new(50.0f32))
+                .theme(&theme)
+                .key("slider")
+                .focused(true)
+                .build()
+                .with_style(|s| s.width(280.0)),
+        ))
+        .expect("layout");
+    let (width, height) = harness.dimensions();
+    let slider = bounds(&tree, keyed(&tree, "slider"));
+    let thumb = bounds(&tree, keyed(&tree, "slider__thumb"));
+    assert!(
+        [thumb.x, thumb.y].iter().all(|v| v.fract() == 0.0),
+        "the thumb sits on whole pixels: {thumb:?}"
+    );
+    let on_track = PointerEvent::new(
+        slider.x + slider.width * 0.1,
+        slider.y + slider.height / 2.0,
+    );
+    harness.pointer(&mut tree, PointerEventKind::Move, on_track);
+    let frame = harness.draw(&tree).expect("render");
+    lumina::testing::capture("hc_slider_focused_hovered", &frame, width, height).expect("capture");
+
+    // Up from the thumb's centre, in px: the hovered thumb ends at 12, and
+    // at its scale of 24/22 the 2 px offset is a 2.2 px gap and the 3 px band
+    // runs from 14.2 to 17.5. The pixel from 13 to 14 is gap and the one from
+    // 15 to 16 is band, both whole.
+    let centre = (
+        (thumb.x + thumb.width / 2.0) as u32,
+        (thumb.y + thumb.height / 2.0) as u32,
+    );
+    let above = |px: u32| crate::common::pixel(&frame, width, centre.0, centre.1 - px - 1);
+    let page = crate::common::pixel(&frame, width, 0, 0);
+    assert_eq!(above(13), page, "the gap is the page");
+    assert_reads(above(15), srgb(focus.color), 0.5, "the band");
+}
+
 /// The tab bar keeps every tab rule of the ambient theme, here a 2 px black
 /// rule under an accent indicator. Progress fills 65% of its grey track with
 /// the accent, and the spinner's arc is the accent.

@@ -6,8 +6,9 @@
 //!
 //! # Architecture
 //!
-//! The container owns pointer capture and is the slider's interaction group;
-//! the thumb follows its hover and press. Lumina's animation system
+//! The container owns pointer capture and keyboard focus and is the slider's
+//! interaction group; the thumb follows its hover and press, and carries the
+//! focus indicator for its keyboard focus. Lumina's animation system
 //! (`apply_override` with spring interpolation) handles all visual transitions
 //! automatically — no manual lerp code needed.
 //!
@@ -35,8 +36,9 @@ use lumina::{
 
 use lumina::Role;
 
-use crate::theme::{Theme, ThemeContext, ThumbMaterial, ThumbVisuals};
+use crate::theme::{FocusIndicatorStyle, Theme, ThemeContext, ThumbMaterial, ThumbVisuals};
 
+use super::focus::focus_with_row;
 use super::generate_widget_key;
 
 // =============================================================================
@@ -59,10 +61,10 @@ struct SliderThemeData {
     pressed_thumb: Option<ThumbVisuals>,
     hover_thumb: Option<ThumbVisuals>,
     disabled_thumb: Option<ThumbVisuals>,
+    focus_style: FocusIndicatorStyle,
     focus_ring_color: Color,
     focus_ring_width: f32,
     focus_offset: f32,
-    // Platform abstractions
 }
 
 impl SliderThemeData {
@@ -81,6 +83,7 @@ impl SliderThemeData {
             pressed_thumb: slider.thumb.pressed,
             hover_thumb: slider.thumb.hover,
             disabled_thumb: slider.thumb.disabled,
+            focus_style: focus.style,
             focus_ring_color: focus.color,
             focus_ring_width: focus.width,
             focus_offset: focus.offset,
@@ -171,8 +174,6 @@ fn thumb_override(idle: &ThumbVisuals, target: &ThumbVisuals) -> StyleOverride {
     if (target.size - idle.size).abs() > f32::EPSILON && idle.size > 0.0 {
         let s = target.size / idle.size;
         ovr = ovr.scale_3d(s, s, 1.0);
-        // Push outline (focus ring) outward to clear the scaled visual boundary
-        ovr = ovr.outline_offset((target.size - idle.size) / 2.0);
     }
 
     // Corner radius scales with size, so override to keep it circular
@@ -274,7 +275,8 @@ impl Slider {
         self
     }
 
-    /// Sets the focused state (for focus ring visibility).
+    /// Draws the thumb's focus indicator from the start, as keyboard focus
+    /// on the slider does.
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = focused;
         self
@@ -434,14 +436,10 @@ impl Slider {
             thumb_style = thumb_style.backdrop(eff_blur);
         }
 
-        // Focus ring on the thumb
-        if focused && !disabled {
-            thumb_style = thumb_style.outline(td.focus_ring_width, td.focus_ring_color);
-        }
-
-        // The thumb takes no pointer events: the container owns the press and
-        // the capture wherever on the slider it lands. Its pressed and hover
-        // looks are the widget's, so they follow the container's state.
+        // The thumb takes no pointer events and no focus: the container owns
+        // the press and the capture wherever on the slider it lands, and the
+        // keys. Its pressed and hover looks and its focus indicator are the
+        // widget's, so they follow the container's state.
         let mut thumb_view = View::new()
             .key(thumb_key)
             .style(thumb_style.pointer_events(false));
@@ -457,6 +455,14 @@ impl Slider {
                     .hover_style(thumb_override(idle, hover))
                     .follow_group(InteractionState::Hover);
             }
+            thumb_view = focus_with_row(
+                thumb_view,
+                td.focus_style,
+                td.focus_ring_width,
+                td.focus_ring_color,
+                td.focus_offset,
+                focused,
+            );
         }
 
         let thumb_track = View::new()
@@ -475,11 +481,7 @@ impl Slider {
 
         // A control that answers only the pointer cannot be used without one.
         if !disabled {
-            container = container.focusable(true).tab_index(0).focused_style(
-                StyleOverride::new()
-                    .outline(td.focus_ring_width, td.focus_ring_color)
-                    .outline_offset(td.focus_offset),
-            );
+            container = container.focusable(true).tab_index(0);
         } else {
             // Its interactive styles would otherwise still let Tab land here.
             container = container.focusable(false);
@@ -721,6 +723,66 @@ mod tests {
         state.settle_animations();
         let springs = state.get_animation("s__thumb").expect("thumb springs");
         assert_eq!(springs.hover.position(), 0.0, "the pointer left the slider");
+    }
+
+    /// The slider takes Tab, and its thumb, the part the keys move, shows it:
+    /// keyboard focus draws the one ring a static `.focused(true)` draws, the
+    /// thumb's own outline at the theme's offset.
+    #[test]
+    fn tab_onto_the_slider_rings_its_thumb() {
+        use crate::theme::HighContrastTheme;
+        use crate::widgets::focus::tests::{assert_tab_draws_the_static_ring, focus_ring};
+        let theme = HighContrastTheme::new();
+        let value = Signal::new(0.75);
+        let build = |focused: bool| {
+            slider(&value)
+                .theme(&theme)
+                .range(0.0, 1.0)
+                .key("s")
+                .focused(focused)
+                .build()
+        };
+
+        let (slider, ring) = focus_ring(build(true));
+        let thumb = theme.slider().thumb.idle.size;
+        assert_eq!(ring.size, [thumb, thumb], "the ring is the thumb's");
+        assert!(slider.width > thumb, "and not the slider's");
+        assert_eq!(ring.style.outline_offset, theme.focus_ring().offset);
+
+        assert_tab_draws_the_static_ring(build(false), build(true));
+    }
+
+    /// A thumb that grows under the pointer takes its ring with it: the ring
+    /// is scaled with the thumb, so it stays the theme's offset outside the
+    /// thumb's edge at every size.
+    #[test]
+    fn a_thumb_that_grows_keeps_its_ring_at_the_themes_offset() {
+        use crate::theme::HighContrastTheme;
+        let theme = HighContrastTheme::new();
+        let thumb = &theme.slider().thumb;
+        let grown = thumb.hover.as_ref().expect("a hover thumb").size / thumb.idle.size;
+        assert!(grown > 1.0, "high contrast grows the hovered thumb");
+
+        let value = Signal::new(0.75);
+        let view = slider(&value)
+            .theme(&theme)
+            .range(0.0, 1.0)
+            .key("s")
+            .focused(true)
+            .build();
+        let mut tree = lumina::ViewTree::new(view).expect("tree");
+        tree.compute_layout(400.0, 100.0).expect("layout");
+        let mut state = lumina::InteractionContext::new();
+        pointer_on_the_track(&mut tree, &mut state, lumina::PointerEventKind::Move);
+
+        let rings: Vec<_> = tree
+            .generate_animated_quads(&state)
+            .into_iter()
+            .filter(|q| q.style.outline_only)
+            .collect();
+        assert_eq!(rings.len(), 1, "one ring");
+        assert_eq!(rings[0].style.scale_3d, [grown, grown, 1.0]);
+        assert_eq!(rings[0].style.outline_offset, theme.focus_ring().offset);
     }
 
     #[test]
