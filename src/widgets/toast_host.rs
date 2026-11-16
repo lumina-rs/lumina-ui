@@ -42,6 +42,12 @@
 //! control. A modal takes every key while it is open, so a toast cannot be
 //! reached from the keyboard until it closes.
 //!
+//! # Timing
+//!
+//! A toast's auto-dismiss timer runs only while nobody is attending to the
+//! stack. While the pointer is over a toast, or one has keyboard focus, every
+//! toast's timer is paused, and each resumes with the time it had left.
+//!
 //! # Threading
 //!
 //! [`ToastHost::show`] (and every other method) is **main-thread-only**:
@@ -168,6 +174,9 @@ struct ToastHostState {
     /// The view focus was on when the shortcut moved it into the stack, to
     /// give it back to.
     focus_return: Option<String>,
+    /// The pointer is over a toast or one has keyboard focus: no toast's
+    /// auto-dismiss timer runs.
+    held: bool,
 }
 
 impl ToastHostState {
@@ -193,6 +202,11 @@ impl ToastHostState {
                 Some(timer) => {
                     let host = host.clone();
                     timer.schedule(id.key(), duration, move || host.dismiss(id));
+                    // A toast that arrives while the stack is held waits
+                    // with the rest.
+                    if self.held {
+                        timer.pause(id.key());
+                    }
                 }
                 None => tracing::warn!(
                     %id,
@@ -244,6 +258,7 @@ impl ToastHost {
                 focus_shortcut: Some(Shortcut::key_only(Key::F6)),
                 focus_toggle: Signal::new(false),
                 focus_return: None,
+                held: false,
             })),
         }
     }
@@ -391,11 +406,15 @@ impl ToastHost {
         stops.filter(|stops| !stops.is_empty()).collect()
     }
 
+    /// Brings the stack in line with where the pointer and keyboard focus
+    /// are, once a frame.
+    ///
     /// Carries out a [`toggle_focus`](Self::toggle_focus) that was asked for,
     /// and takes focus off a toast that has gone: it returns to the view the
     /// shortcut took it from, and otherwise nothing is focused, so the next
-    /// Tab starts from the window's first control.
-    fn settle_focus(&self, ctx: &mut InteractionContext) {
+    /// Tab starts from the window's first control. Then holds every toast's
+    /// timer while the pointer is over a toast or one has focus.
+    fn settle(&self, ctx: &mut InteractionContext) {
         let stops = self.stops();
         let on_a_toast = |key: &str| stops.iter().flatten().any(|stop| stop == key);
         let toggle = self.inner.borrow().focus_toggle.clone();
@@ -414,6 +433,37 @@ impl ToastHost {
             self.inner.borrow_mut().focus_return = focused;
             ctx.set_focused(Some(first.clone()));
             ctx.set_focus_visible(true);
+        }
+
+        let focused = ctx.focused().is_some_and(on_a_toast);
+        let hovered = self
+            .active_snapshot()
+            .iter()
+            .any(|toast| ctx.is_hovered(&toast.id.key()));
+        self.hold(focused || hovered);
+    }
+
+    /// Pauses every toast's auto-dismiss timer, or lets them run again with
+    /// the time each had left.
+    ///
+    /// The whole stack waits, not only the toast under the pointer or with
+    /// focus: one expiring beside it would reflow the stack and move that
+    /// toast from under the pointer.
+    fn hold(&self, held: bool) {
+        let mut inner = self.inner.borrow_mut();
+        if inner.held == held {
+            return;
+        }
+        inner.held = held;
+        let Some(timer) = inner.timer() else {
+            return;
+        };
+        for toast in inner.active.get().iter().filter(|toast| !toast.sticky) {
+            if held {
+                timer.pause(toast.id.key());
+            } else {
+                timer.resume(toast.id.key());
+            }
         }
     }
 
@@ -504,7 +554,7 @@ pub(crate) fn build_stack(host: &ToastHost) -> lumina::View {
     SHOWN.with(|shown| *shown.borrow_mut() = Rc::downgrade(&host.inner));
     crate::register_post_build({
         let host = host.clone();
-        move |ctx| host.settle_focus(ctx)
+        move |ctx| host.settle(ctx)
     });
 
     // Cards slide in from the screen edge the stack hugs; centered stacks

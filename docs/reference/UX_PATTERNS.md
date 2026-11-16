@@ -285,8 +285,10 @@ A control drawn in an overlay must be reachable without a pointer, in one of two
 | A toast | Tab reaches its buttons after the window's other controls; F6 jumps to the newest toast and back (`ToastHost::focus_shortcut` changes or removes the key); Escape dismisses the toast that has focus |
 | A tooltip, or a menu driven from its trigger | Not a stop: it holds nothing that is not reachable from its trigger |
 
-A toast's focus never strands: when the focused toast goes, focus returns to where F6 took it
-from, and otherwise the next Tab starts from the window's first control. A modal still cuts off
+A toast does not expire while someone is attending to it: with the pointer over a toast, or
+keyboard focus on one, every toast's timer is paused, and each runs on afterwards with the time
+it had left. A toast's focus never strands either: when the focused toast goes, focus returns to
+where F6 took it from, and otherwise the next Tab starts from the window's first control. A modal still cuts off
 everything beneath it, a toast included, until it closes.
 
 ## 8. Accessibility

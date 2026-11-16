@@ -713,10 +713,24 @@ struct Keyboard {
 }
 
 impl Keyboard {
+    /// The page under a host with no timer: every toast stays.
     fn new() -> Self {
+        Self::under(|_| ToastHost::new())
+    }
+
+    /// The page under a host that dismisses its toasts on the harness's
+    /// timers, which [`advance`](Self::advance) runs.
+    fn timed() -> Self {
+        Self::under(|harness| {
+            let state = harness.context_mut().interaction_state_mut();
+            ToastHost::with_timer(state.timer_handle())
+        })
+    }
+
+    fn under(host: impl FnOnce(&mut WidgetTestHarness) -> ToastHost) -> Self {
         use lumina_ui::widgets::button;
         let mut harness = harness(HOST_WIDTH, HOST_HEIGHT);
-        let host = ToastHost::new();
+        let host = host(&mut harness);
         let page = View::new()
             .child(button("Before").key("before").build())
             .child(button("After").key("after").build())
@@ -740,6 +754,44 @@ impl Keyboard {
         self.host.show(card, std::time::Duration::ZERO);
         self.frame();
         runs
+    }
+
+    /// Shows a toast offering `action` that dismisses itself after `seconds`.
+    fn show_for(&mut self, message: &str, action: &str, seconds: u64) {
+        self.host.show(
+            toast(message).action(action),
+            std::time::Duration::from_secs(seconds),
+        );
+        self.frame();
+    }
+
+    /// Lets `seconds` pass on the timers, then runs a frame.
+    fn advance(&mut self, seconds: f32) {
+        let state = self.harness.context_mut().interaction_state_mut();
+        state.tick_timers(seconds);
+        self.frame();
+    }
+
+    /// Moves the pointer to (`x`, `y`) in the window, then runs a frame.
+    fn point_at(&mut self, x: f32, y: f32) {
+        self.harness.pointer(
+            &mut self.tree,
+            lumina::PointerEventKind::Move,
+            lumina::PointerEvent::new(x, y),
+        );
+        self.frame();
+    }
+
+    /// The middle of the card announcing `message`.
+    fn middle_of(&self, message: &str) -> (f32, f32) {
+        let stack = self
+            .tree
+            .overlays()
+            .map(|o| &o.tree)
+            .find(|t| t.find_view_by_key("toast-stack").is_some())
+            .expect("the stack is an overlay");
+        let card = bounds(stack, labelled(stack, message));
+        (card.x + card.width / 2.0, card.y + card.height / 2.0)
     }
 
     /// One frame of the runner's loop as far as focus goes: the layout, where
@@ -926,4 +978,63 @@ fn a_focused_toast_action_wears_the_focus_ring() {
         before,
         "the ring shows against the card"
     );
+}
+
+// =============================================================================
+// Timing
+// =============================================================================
+
+/// A toast with keyboard focus does not expire however long focus stays, and
+/// once focus leaves it runs out the time it had left.
+#[test]
+fn a_focused_toast_waits_and_then_runs_out_its_time() {
+    let mut keyboard = Keyboard::timed();
+    keyboard.show_for("Item deleted", "Undo", 4);
+    keyboard.advance(1.0);
+    assert_eq!(keyboard.tab(3)[2], "toast-0-action");
+
+    keyboard.advance(60.0);
+    assert_eq!(keyboard.host.visible_count(), 1, "held while focused");
+
+    // A timed toast has no dismiss button, so its action is the last stop
+    // and Tab goes on round to the page.
+    assert_eq!(keyboard.tab(1), ["before"]);
+    keyboard.advance(2.9);
+    assert_eq!(keyboard.host.visible_count(), 1, "3 s were left");
+    keyboard.advance(0.2);
+    assert_eq!(keyboard.host.visible_count(), 0);
+}
+
+/// The pointer over one toast holds every toast's timer, so none leaves and
+/// reflows the stack under it. When the pointer goes they all run on.
+#[test]
+fn the_pointer_over_a_toast_holds_the_whole_stack() {
+    let mut keyboard = Keyboard::timed();
+    keyboard.show_for("Item deleted", "Undo", 4);
+    keyboard.show_for("Upload failed", "Retry", 4);
+
+    let (x, y) = keyboard.middle_of("Upload failed");
+    keyboard.point_at(x, y);
+    keyboard.advance(60.0);
+    assert_eq!(keyboard.host.visible_count(), 2, "held while hovered");
+
+    keyboard.point_at(4.0, 4.0);
+    keyboard.advance(3.9);
+    assert_eq!(keyboard.host.visible_count(), 2, "4 s were left");
+    keyboard.advance(0.2);
+    assert_eq!(keyboard.host.visible_count(), 0);
+}
+
+/// A toast that arrives while the stack is held waits with the rest.
+#[test]
+fn a_toast_shown_while_the_stack_is_held_waits_too() {
+    let mut keyboard = Keyboard::timed();
+    keyboard.show_for("Item deleted", "Undo", 4);
+    let (x, y) = keyboard.middle_of("Item deleted");
+    keyboard.point_at(x, y);
+
+    keyboard.show_for("Upload failed", "Retry", 4);
+    keyboard.advance(60.0);
+
+    assert_eq!(keyboard.host.visible_count(), 2);
 }
