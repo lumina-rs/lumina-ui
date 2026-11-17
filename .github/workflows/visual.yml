@@ -30,7 +30,10 @@ concurrency:
 jobs:
   visual-tests:
     name: Visual Tests
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest: the image decides which Mesa and which
+    # Vulkan loader apt installs, and what the software rasterizer draws
+    # moves with them, so it changes only on purpose.
+    runs-on: ubuntu-26.04
     defaults:
       run:
         working-directory: lumina-ui
