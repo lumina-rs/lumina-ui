@@ -124,9 +124,7 @@ fn assert_held(
 /// `draggable` keeps its card's own style: at rest the cards draw exactly
 /// as the bare cards do. Hovered, a card lifts a pixel, and its shadow takes
 /// the theme's accent.
-#[test]
-fn drag_sources() {
-    let mut harness = harness(DRAG_WIDTH, DRAG_HEIGHT);
+fn check_drag_sources(harness: &mut WidgetTestHarness) {
     let rest = harness
         .render("drag_sources", scenes::drag_sources())
         .expect("render");
@@ -194,12 +192,10 @@ fn drag_sources() {
 /// Dragging the card over the middle slot highlights it, and only it: its
 /// border band takes the theme's highlight and its fill the highlight at
 /// the theme's alpha. The card, held, shrinks and fades.
-#[test]
-fn drop_zones() {
-    let mut harness = harness(DRAG_WIDTH, DRAG_HEIGHT);
+fn check_drop_zones(harness: &mut WidgetTestHarness) {
     let mut tree = harness.view_to_tree(scenes::drop_zones()).expect("layout");
     let rest = harness.draw(&tree).expect("render");
-    drag(&mut harness, &mut tree, "source", "slot-2");
+    drag(harness, &mut tree, "source", "slot-2");
     let scene = harness.render_tree("drop_zones", tree).expect("render");
 
     let drag = Drag::of(&*theme());
@@ -221,12 +217,10 @@ fn drop_zones() {
 
 /// A source and zone given the dark theme take its highlight under a drag,
 /// over the dark page the scene lays them on.
-#[test]
-fn drag_dark() {
-    let mut harness = harness(DRAG_WIDTH, DRAG_HEIGHT);
+fn check_drag_dark(harness: &mut WidgetTestHarness) {
     let mut tree = harness.view_to_tree(scenes::drag_dark()).expect("layout");
     let rest = harness.draw(&tree).expect("render");
-    drag(&mut harness, &mut tree, "source", "zone");
+    drag(harness, &mut tree, "source", "zone");
     let scene = harness.render_tree("drag_dark", tree).expect("render");
 
     let dark = Drag::of(&*ThemeContext::current_dark());
@@ -247,4 +241,16 @@ fn drag_dark() {
         scenes::DRAG_DARK_CARD,
         scenes::DRAG_DARK_PAGE,
     );
+}
+
+/// All drag-and-drop scenes (sources at rest and hovered, light drop zones,
+/// and dark drop zone) rendered on one shared GPU harness.
+#[test]
+fn drag_and_drop() {
+    let mut harness = harness(DRAG_WIDTH, DRAG_HEIGHT);
+    check_drag_sources(&mut harness);
+    harness.reset_interaction_state();
+    check_drop_zones(&mut harness);
+    harness.reset_interaction_state();
+    check_drag_dark(&mut harness);
 }

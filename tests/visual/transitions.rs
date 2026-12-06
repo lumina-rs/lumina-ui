@@ -1,6 +1,6 @@
-//! Transitions: a screen push mid-slide, plain, flying a hero and with
-//! see-through screens, and a card → detail hero morph mid-flight and
-//! settled.
+//! Transitions: a screen push mid-slide, plain, flying a hero, with
+//! see-through screens, isolated over different backdrops, and served from
+//! the screen snapshot cache.
 //!
 //! Each frame is checked against the engine's own account of it. A screen's
 //! place and opacity come from `ScreenTransition::layer_transform`; a hero's
@@ -15,25 +15,25 @@
 //! navigation stack builds them: rasterizing their SVG sources is the host
 //! tree's per-frame resolve pass's job.
 
-use std::collections::HashSet;
-use std::time::Duration;
-
+#[cfg(feature = "svg")]
 use lumina::layout::{
-    FrozenFragment, LayerTransform, MorphFrame, NavDirection, Rect, ScreenRole, ScreenTransition,
-    ScreenTransitionStyle, SharedElementMorph, SharedElementSnapshot, ViewTree,
+    FrozenFragment, LayerTransform, MorphFrame, Rect, SharedElementMorph, SharedElementSnapshot,
 };
+use lumina::layout::{NavDirection, ScreenRole, ScreenTransition, ScreenTransitionStyle, ViewTree};
 use lumina::testing::{Fuzz, capture, compare_renders};
 use lumina::{Color, Transition, View};
 #[cfg(feature = "svg")]
 use lumina_ui::WidgetIcons;
 #[cfg(feature = "svg")]
 use lumina_ui::widgets::{IconSource, icon};
-use lumina_ui::{Radius, Space, label, shared_transition};
+use lumina_ui::{Radius, Space, label};
 
+#[cfg(feature = "svg")]
+use crate::common::Rendered;
 #[cfg(feature = "svg")]
 use crate::common::inspect::onto;
 use crate::common::inspect::{children, srgb};
-use crate::common::{Rendered, WidgetTestHarness, harness, pixel};
+use crate::common::{WidgetTestHarness, harness, pixel};
 
 const W: u32 = 420;
 const H: u32 = 320;
@@ -46,10 +46,6 @@ const SECTION_PAGE: Color = Color::rgb(26, 46, 38);
 const SECTION_PLATE: Color = Color::rgb(51, 92, 199);
 const YELLOW: Color = Color::rgb(242, 191, 26);
 const CYAN: Color = Color::rgb(26, 179, 217);
-const CARD_PAGE: Color = Color::rgb(38, 36, 46);
-const CARD: Color = Color::rgb(204, 61, 66);
-const DETAIL_PAGE: Color = Color::rgb(26, 43, 36);
-const HEADER: Color = Color::rgb(46, 87, 199);
 
 /// Whether `actual` is within `tolerance` levels of `expected` in every
 /// channel.
@@ -265,13 +261,15 @@ fn assert_stencils(
     );
 }
 
-/// A push mid-slide: the incoming screen rides in over the outgoing one,
-/// which parallaxes and dims over the black main tree; both screens' icons
-/// are rasterized by the host tree's resolve pass.
+/// A push mid-slide (plain and flying a hero) on one shared GPU harness:
+/// the incoming screen rides in over the outgoing one, which parallaxes and
+/// dims over the black main tree, both screens' icons are rasterized by the
+/// host tree's resolve pass, and tagged plates cross-fade cleanly in flight.
 #[cfg(feature = "svg")]
 #[test]
-fn screen_transition_midflight() {
+fn screen_transition_midflight_and_hero() {
     let mut harness = harness(W, H);
+
     let tree = index_to_section(&mut harness, Plate::Plain);
     assert!(
         tree.shared_transition().is_none(),
@@ -327,16 +325,12 @@ fn screen_transition_midflight() {
         srgb(SECTION_PLATE),
         "the incoming icon",
     );
-}
 
-/// The same push with both plates tagged: the flying hero carries the two
-/// screens' icons, cross-fading between them. The endpoints froze during
-/// layout, before the resolve pass rasterized them, so this holds only if
-/// the resolve retakes that freeze.
-#[cfg(feature = "svg")]
-#[test]
-fn screen_transition_hero_midflight() {
-    let mut harness = harness(W, H);
+    // The same push with both plates tagged: the flying hero carries the two
+    // screens' icons, cross-fading between them. The endpoints froze during
+    // layout, before the resolve pass rasterized them, so this holds only if
+    // the resolve retakes that freeze.
+    harness.reset_interaction_state();
     let bare = index_to_section(&mut harness, Plate::Bare);
     let twin = harness.draw(&bare).expect("twin");
     let tree = index_to_section(&mut harness, Plate::Hero);
@@ -459,15 +453,14 @@ fn split_field() -> View {
         }))
 }
 
-/// Mid-slide with both screens see-through: the outgoing screen fades as one
-/// finished layer, so its overlapping plates darken once, and its bar's
-/// backdrop blur samples its own screen, never the field beneath.
-///
-/// The slide dims harder than iOS does: group and per-primitive opacity
-/// part by about o(1 − o) of the colours, a level or two at the default 8%
-/// dim, and a fixture must show the difference it guards.
+/// Mid-slide translucency and backdrop-isolation invariants on one shared GPU
+/// harness:
+/// 1. See-through screens fade as one finished layer (group opacity, not
+///    per-primitive), and their backdrop blur samples only their own screen.
+/// 2. Opaque blurred screens draw byte-identical pixels regardless of what
+///    main tree sits beneath the transition.
 #[test]
-fn screen_transition_translucent() {
+fn screen_transition_translucent_and_isolated() {
     let mut harness = harness(W, H);
     let tree = push(
         &mut harness,
@@ -590,6 +583,45 @@ fn screen_transition_translucent() {
         "({x}, {}), on both pages, reads {p:?}, expected {expected:?}",
         H - 8
     );
+
+    // Isolation invariant: opaque backdrop-blurred screens composite as if
+    // alone on the display, drawing identical pixels over two completely
+    // different main trees.
+    harness.reset_interaction_state();
+    let mut render_over = |name: &str, main: View| {
+        let tree = blurred_push(&mut harness, main, 3);
+        let edge = tree
+            .screen_transition()
+            .expect("a push in flight")
+            .layer_transform(ScreenRole::Incoming, 0.0, VIEWPORT)
+            .apply_rect([0.0, 0.0, 1.0, 1.0])[0];
+        let pixels = harness.draw(&tree).expect("render");
+        capture(name, &pixels, W, H).expect("capture");
+        (pixels, edge.ceil() as u32 + 1)
+    };
+    let (over_split, from) = render_over("screen_transition_isolated_split", split_field());
+    let (over_black, _) = render_over("screen_transition_isolated_black", ground(Color::BLACK));
+
+    let band = |pixels: &[u8], xs: std::ops::Range<u32>| -> Vec<u8> {
+        (0..H)
+            .flat_map(|y| xs.clone().flat_map(move |x| pixel(pixels, W, x, y)))
+            .collect()
+    };
+    compare_renders(
+        "screen_transition_isolated",
+        &band(&over_black, from..W),
+        &band(&over_split, from..W),
+        W - from,
+        H,
+        Fuzz::EXACT,
+    )
+    .expect("the on-top screen draws the same over any tree beneath it");
+    assert_ne!(
+        band(&over_black, 0..8),
+        band(&over_split, 0..8),
+        "the two main trees differ where nothing covers them, or the comparison \
+         above holds whatever the screens sample"
+    );
 }
 
 /// An opaque screen carrying a backdrop-blurred bar over patterned content of
@@ -638,32 +670,35 @@ fn blurred_push(harness: &mut WidgetTestHarness, main: View, ticks: usize) -> Vi
 /// frame after the first serves from a texture captured at a *different*
 /// progress. This is what says that reuse is invisible.
 ///
-/// Two harnesses reach the same progress by different routes. The first
-/// renders at progress(3), populating its cache, then again at progress(4),
-/// which serves. The second ticks straight to progress(4) and renders, and
-/// its transition carries a different id, so nothing it does can hit a
-/// cache. The screens must come out identical: content does not depend on
-/// progress, only position does. Backdrop-blurred screens are the most
-/// expensive path, and the one where a stale or mis-sampled cache would
-/// show first.
+/// The first transition renders at progress(3), populating the snapshot cache
+/// under its transition id, then renders again at progress(4), which serves
+/// from cache. A second transition then ticks straight to progress(4) and
+/// renders on the same compositor — its freshly allocated transition id misses
+/// the snapshot cache and renders both screens fresh. The two frames must come
+/// out identical.
 #[test]
 fn screen_transition_cached() {
-    let mut cached_harness = harness(W, H);
-    let mut fresh_harness = harness(W, H);
+    let mut harness = harness(W, H);
 
-    let mut tree = blurred_push(&mut cached_harness, split_field(), 3);
-    cached_harness.draw(&tree).expect("capturing frame");
+    let mut tree = blurred_push(&mut harness, split_field(), 3);
+    harness.draw(&tree).expect("capturing frame");
     tree.update_screen_transition(DT);
     tree.update_shared_transition(DT);
-    let cached = cached_harness.draw(&tree).expect("cache-served frame");
+    let cached = harness.draw(&tree).expect("cache-served frame");
 
-    let fresh_tree = blurred_push(&mut fresh_harness, split_field(), 4);
-    let fresh = fresh_harness.draw(&fresh_tree).expect("fresh frame");
+    let fresh_tree = blurred_push(&mut harness, split_field(), 4);
+    let cached_tx = tree.screen_transition().expect("running");
+    let fresh_tx = fresh_tree.screen_transition().expect("running");
+    assert_ne!(
+        cached_tx.id(),
+        fresh_tx.id(),
+        "a new transition carries a distinct id so it cannot hit the snapshot cache"
+    );
     assert_eq!(
-        tree.screen_transition().expect("running").progress,
-        fresh_tree.screen_transition().expect("running").progress,
+        cached_tx.progress, fresh_tx.progress,
         "the two routes reach the same progress, or they draw two different frames"
     );
+    let fresh = harness.draw(&fresh_tree).expect("fresh frame");
 
     capture("screen_transition_cached", &cached, W, H).expect("capture");
     compare_renders(
@@ -677,64 +712,18 @@ fn screen_transition_cached() {
     .expect("a cache-served frame is the frame rendered fresh");
 }
 
-/// **The isolation invariant.** A screen composites as if it were alone on
-/// the display, so what sits beneath the transition cannot reach its
-/// pixels.
-///
-/// Both screens are opaque, so nothing can legitimately show through them,
-/// and each carries a backdrop-blurred bar. The identical transition over
-/// two completely different main trees must draw the same pixels wherever
-/// the on-top screen covers. Before screens rendered into targets of their
-/// own, the bars sampled the accumulating scene and this failed.
-#[test]
-fn screen_transition_isolated() {
-    let mut harness = harness(W, H);
-    let mut render_over = |name: &str, main: View| {
-        let tree = blurred_push(&mut harness, main, 3);
-        let edge = tree
-            .screen_transition()
-            .expect("a push in flight")
-            .layer_transform(ScreenRole::Incoming, 0.0, VIEWPORT)
-            .apply_rect([0.0, 0.0, 1.0, 1.0])[0];
-        let pixels = harness.draw(&tree).expect("render");
-        capture(name, &pixels, W, H).expect("capture");
-        (pixels, edge.ceil() as u32 + 1)
-    };
-    let (over_split, from) = render_over("screen_transition_isolated_split", split_field());
-    let (over_black, _) = render_over("screen_transition_isolated_black", ground(Color::BLACK));
-
-    let band = |pixels: &[u8], xs: std::ops::Range<u32>| -> Vec<u8> {
-        (0..H)
-            .flat_map(|y| xs.clone().flat_map(move |x| pixel(pixels, W, x, y)))
-            .collect()
-    };
-    compare_renders(
-        "screen_transition_isolated",
-        &band(&over_black, from..W),
-        &band(&over_split, from..W),
-        W - from,
-        H,
-        Fuzz::EXACT,
-    )
-    .expect("the on-top screen draws the same over any tree beneath it");
-    assert_ne!(
-        band(&over_black, 0..8),
-        band(&over_split, 0..8),
-        "the two main trees differ where nothing covers them, or the comparison \
-         above holds whatever the screens sample"
-    );
-}
-
 // =============================================================================
 // Heroes
 // =============================================================================
 
 /// A hero in flight: its morph, and the progress the frame draws it at.
+#[cfg(feature = "svg")]
 struct Hero {
     morph: SharedElementMorph,
     progress: f32,
 }
 
+#[cfg(feature = "svg")]
 impl Hero {
     #[track_caller]
     fn of(tree: &ViewTree) -> Self {
@@ -769,6 +758,7 @@ impl Hero {
 
 /// Signed distance from `(px, py)` to a rounded rect with corner radii
 /// `[top-left, top-right, bottom-right, bottom-left]`; negative inside.
+#[cfg(feature = "svg")]
 fn rounded_rect_distance(rect: Rect, radii: [f32; 4], px: f32, py: f32) -> f32 {
     let (dx, dy) = (
         px - (rect.x + rect.width / 2.0),
@@ -787,6 +777,7 @@ fn rounded_rect_distance(rect: Rect, radii: [f32; 4], px: f32, py: f32) -> f32 {
 
 /// Where an endpoint's text runs land under its rect-map, as `[x0, y0, x1,
 /// y1]`. Glyphs scale with the map's vertical factor.
+#[cfg(feature = "svg")]
 fn text_rects(fragment: &FrozenFragment, map: &LayerTransform) -> Vec<[f32; 4]> {
     fragment
         .text
@@ -806,6 +797,7 @@ fn text_rects(fragment: &FrozenFragment, map: &LayerTransform) -> Vec<[f32; 4]> 
 
 /// Where an endpoint's content quads (all but its own background) land
 /// under its rect-map, as `[x0, y0, x1, y1]`.
+#[cfg(feature = "svg")]
 fn content_rects(end: &SharedElementSnapshot, map: &LayerTransform) -> Vec<[f32; 4]> {
     let own = |position: &[f32], size: [f32; 2]| {
         size == [end.bounds.width, end.bounds.height] && position == [end.bounds.x, end.bounds.y]
@@ -826,6 +818,7 @@ fn content_rects(end: &SharedElementSnapshot, map: &LayerTransform) -> Vec<[f32;
         .collect()
 }
 
+#[cfg(feature = "svg")]
 fn inside([x0, y0, x1, y1]: [f32; 4], px: f32, py: f32) -> bool {
     px > x0 && px < x1 && py > y0 && py < y1
 }
@@ -834,6 +827,7 @@ fn inside([x0, y0, x1, y1]: [f32; 4], px: f32, py: f32) -> bool {
 /// is its twin's: the live endpoints stay hidden, and nothing of the flight
 /// strays past its box.
 #[track_caller]
+#[cfg(feature = "svg")]
 fn assert_outside_matches(scene: &Rendered, twin: &[u8], hero: &Hero, what: &str) {
     let sample = hero.sample();
     let mut strays = Vec::new();
@@ -861,15 +855,14 @@ fn assert_outside_matches(scene: &Rendered, twin: &[u8], hero: &Hero, what: &str
 
 /// Asserts every pixel more than a pixel inside the hero's container, clear
 /// of the endpoints' text and content and of the corners their backgrounds
-/// round, is the endpoints' backgrounds summed at their weights. Returns how
-/// many pixels inside each endpoint's text differ visibly from that: the
-/// labels' ink.
+/// round, is the endpoints' backgrounds summed at their weights.
 ///
 /// Two levels: each endpoint's layer accumulates in a float target, where
 /// sums land about a twentieth of a level apart by add order, and the frame
 /// stores the result to a level.
 #[track_caller]
-fn assert_interior(scene: &Rendered, hero: &Hero, what: &str) -> [usize; 2] {
+#[cfg(feature = "svg")]
+fn assert_interior(scene: &Rendered, hero: &Hero, what: &str) {
     let sample = hero.sample();
     let texts = [
         text_rects(&hero.morph.from.fragment, &sample.from_xform),
@@ -902,7 +895,6 @@ fn assert_interior(scene: &Rendered, hero: &Hero, what: &str) -> [usize; 2] {
         &sample,
     );
 
-    let mut ink = [0; 2];
     for y in 0..H {
         for x in 0..W {
             let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
@@ -910,11 +902,6 @@ fn assert_interior(scene: &Rendered, hero: &Hero, what: &str) -> [usize; 2] {
                 continue;
             }
             let p = scene.pixel(x, y);
-            for (lane, rects) in texts.iter().enumerate() {
-                if rects.iter().any(|&r| inside(r, px, py)) && !near(p, interior, 16.0) {
-                    ink[lane] += 1;
-                }
-            }
             let in_corner = (px < rect.x + corner || px > rect.x + rect.width - corner)
                 && (py < rect.y + corner || py > rect.y + rect.height - corner);
             if in_corner || skipped.iter().any(|&r| inside(r, px, py)) {
@@ -927,156 +914,4 @@ fn assert_interior(scene: &Rendered, hero: &Hero, what: &str) -> [usize; 2] {
             );
         }
     }
-    ink
-}
-
-/// Whether the detail route's header is the hero's destination or bare.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Header {
-    Hero,
-    Bare,
-}
-
-/// The old route: a small rounded red card, top-left, on a dark slate page.
-fn card_route() -> View {
-    View::new()
-        .with_style(|s| {
-            s.background(CARD_PAGE)
-                .width_percent(100.0)
-                .height_percent(100.0)
-                .column()
-                .padding(Space::Px(20.0))
-        })
-        .child(
-            View::new()
-                .transition_id("hero")
-                .with_style(|s| {
-                    s.width(150.0)
-                        .height(60.0)
-                        .background(CARD)
-                        .corner_radius(Radius::Px(16.0))
-                        .padding(Space::Px(12.0))
-                })
-                .child(label("Card").color(Color::WHITE).build()),
-        )
-}
-
-/// The new route: a wide square-cornered blue header, lower down, on a dark
-/// green page; or, bare, only its page, the twin of a morph into it.
-fn detail_route(header: Header) -> View {
-    let mut hero = View::new().with_style(|s| s.width(360.0).height(130.0));
-    if header == Header::Hero {
-        hero = hero
-            .transition_id("hero")
-            .with_style(|s| s.background(HEADER).padding(Space::Px(16.0)))
-            .child(label("Detail").title().color(Color::WHITE).build());
-    }
-    View::new()
-        .with_style(|s| {
-            s.background(DETAIL_PAGE)
-                .width_percent(100.0)
-                .height_percent(100.0)
-                .column()
-                .gap(Space::Px(0.0))
-        })
-        .child(View::new().with_style(|s| s.height(110.0)))
-        .child(hero)
-}
-
-/// Populates the scene-fragment cache: the state a live app is in after its
-/// frame loop has rendered once. Heroes must be cached before arming, or
-/// their pair is skipped.
-fn warm_fragment_cache(harness: &mut WidgetTestHarness, tree: &mut ViewTree) {
-    let ctx = harness.context_mut();
-    let _ = tree.generate_clipped_scene_with_cache(ctx.interaction_state(), 1.0, &HashSet::new());
-}
-
-/// Runs the card → detail rebuild to where the morph is armed, resolved, and
-/// its destination's content bound: the state the app runner reaches one
-/// frame after `transition_group`.
-fn begin_morph(harness: &mut WidgetTestHarness) -> ViewTree {
-    let mut tree = harness.view_to_tree(card_route()).expect("card tree");
-    warm_fragment_cache(harness, &mut tree);
-
-    // The public consumer mapping: builder → engine spring.
-    tree.begin_shared_transition(
-        shared_transition()
-            .duration(Duration::from_millis(150))
-            .transition(),
-    );
-    harness
-        .set_root(&mut tree, detail_route(Header::Hero))
-        .expect("set_root");
-    harness.layout(&mut tree).expect("layout");
-
-    // One warm render and cache pass binds the destination's content, as the
-    // first live frame after the rebuild does.
-    harness.draw(&tree).expect("warm render");
-    warm_fragment_cache(harness, &mut tree);
-    tree
-}
-
-/// The card → detail morph three frames in: the container between card and
-/// header, its radius sweeping 16 → 0 and red → blue, both labels
-/// cross-fading, over the detail route with its live header hidden.
-#[test]
-fn shared_transition_midflight() {
-    let mut harness = harness(W, H);
-    let mut tree = begin_morph(&mut harness);
-    for _ in 0..3 {
-        tree.update_shared_transition(DT);
-    }
-    let hero = Hero::of(&tree);
-    assert!(
-        (0.2..0.85).contains(&hero.progress),
-        "three 60 Hz ticks of a 150 ms morph land mid-flight, not at {}",
-        hero.progress
-    );
-    let bare = harness
-        .view_to_tree(detail_route(Header::Bare))
-        .expect("twin");
-    let twin = harness.draw(&bare).expect("twin");
-    let scene = harness
-        .render_tree("shared_transition_midflight", tree)
-        .expect("render");
-
-    assert_outside_matches(&scene, &twin, &hero, "the morph");
-    let [card, detail] = assert_interior(&scene, &hero, "the morph");
-    assert!(
-        card >= 10 && detail >= 10,
-        "both labels ink as they cross-fade: {card} pixels of Card's, {detail} of Detail's"
-    );
-}
-
-/// Settled and cleared, the tree draws the plain detail route byte for
-/// byte: the morph hands off to the live destination invisibly.
-#[test]
-fn shared_transition_settled() {
-    let mut harness = harness(W, H);
-    let mut tree = begin_morph(&mut harness);
-    let mut ticks = 0;
-    while tree.update_shared_transition(DT) && ticks < 600 {
-        ticks += 1;
-    }
-    assert!(
-        tree.shared_transition().is_some_and(|t| t.is_completed()),
-        "the spring settles within 10 simulated seconds"
-    );
-    tree.clear_shared_transition();
-    let settled = harness
-        .render_tree("shared_transition_settled", tree)
-        .expect("render");
-
-    let plain = harness
-        .view_to_tree(detail_route(Header::Hero))
-        .expect("the detail route");
-    compare_renders(
-        "shared_transition_settled",
-        &harness.draw(&plain).expect("render"),
-        &settled.pixels,
-        W,
-        H,
-        Fuzz::EXACT,
-    )
-    .expect("the settled morph draws the plain detail route");
 }

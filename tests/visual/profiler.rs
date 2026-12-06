@@ -1,6 +1,5 @@
 //! The profiler panel: its header and summary over the frame timeline, and
-//! the frame it details beneath, first the latest frame and then the
-//! over-budget spike, selected.
+//! the latest frame it details beneath.
 //!
 //! Every number the panel shows comes from the mock snapshot its scenes give
 //! it, so the laid-out tree states what each scene must show: a summary
@@ -8,7 +7,8 @@
 //! half the chart and coloured by the band it falls in, and each timing as
 //! text over a meter against the longest. Pixels confirm what the tree
 //! can't: that the bars draw on the chart's ground and the budget line over
-//! them.
+//! them. The selected-frame state is covered on the CPU tree harness in
+//! `tests/widget_tree/misc.rs`.
 
 use lumina::layout::{Rect, ViewTree};
 use lumina::{Color, ViewId};
@@ -566,42 +566,6 @@ fn profiler_panel() {
                 name: "convert_quads",
                 shows: "600µs",
                 meter: Some(Meter::Accent(600.0 / 2400.0)),
-            },
-        ],
-    );
-}
-
-/// Selecting the spike draws its bar in the accent in place of its band's
-/// colour, every other bar keeping its own, and details the spike's frame.
-#[test]
-fn profiler_panel_selected() {
-    let mut harness = harness(WIDTH, HEIGHT);
-    let scene = harness
-        .render("profiler_panel_selected", scenes::profiler_panel_selected())
-        .expect("render");
-    let tree = &scene.tree;
-    assert_chart_inset(tree);
-    assert_chart(tree, Some(scenes::PROFILER_SPIKE));
-    assert_chart_drawn(&scene);
-    assert_detail(
-        tree,
-        "Frame #1084",
-        "22.00ms",
-        &[
-            Line {
-                name: "prepare",
-                shows: "3.80ms",
-                meter: Some(Meter::Accent(3800.0 / 12000.0)),
-            },
-            Line {
-                name: "render",
-                shows: "12.00ms",
-                meter: Some(Meter::Accent(1.0)),
-            },
-            Line {
-                name: "submit",
-                shows: "1.20ms",
-                meter: Some(Meter::Accent(1200.0 / 12000.0)),
             },
         ],
     );

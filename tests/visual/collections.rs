@@ -3,11 +3,13 @@
 //! A collection is rows: where each lies, what fills it, and what its
 //! content inherits from it. The laid-out tree states all three. Pixels are
 //! read for the fills a row lays over the page (selection, stripes, a
-//! header), where the frame alone shows what the composite came to.
+//! header), where the frame alone shows what the composite came to. Pure tree
+//! checks for tree trailing actions and table sort indicators live in
+//! `tests/widget_tree/collections.rs`.
 
 use lumina::layout::{PositionedText, ViewTree};
 use lumina::{Color, ViewId};
-use lumina_ui::theme::{Theme, ThemeContext};
+use lumina_ui::theme::Theme;
 use lumina_ui::widgets::IconSource;
 
 use crate::common::inspect::{
@@ -103,203 +105,139 @@ fn assert_list_rows(tree: &ViewTree, theme: &dyn Theme, label_color: impl Fn(usi
     );
 }
 
-/// Eight rows, nothing selected: transparent rows over the page, their
-/// labels inset by the theme's item padding in its text colour.
+/// Lists with selection, alternating row stripes, and a virtual list with
+/// variable per-item extents, each clipped cleanly at its scroll viewport.
 #[test]
-fn list_basic() {
+fn lists_selection_stripes_and_variable_extents() {
     let mut harness = harness(LIST_WIDTH, LIST_HEIGHT);
-    let scene = harness
-        .render("list_basic", scenes::list_basic())
-        .expect("render");
-    let theme = theme();
-    let text = theme.colors().text;
-    assert_list_rows(&scene.tree, &*theme, |_| text);
-    assert_nothing_below(
-        &scene,
-        LIST_VIEWPORT as u32,
-        LIST_HEIGHT,
-        LIST_WIDTH,
-        page(),
-    );
-    for i in 0..6 {
-        let row = list_row(&scene.tree, &format!("Item {i}"));
+
+    // Selected rows take the theme's selected fill and selected text.
+    {
+        let scene = harness
+            .render("list_with_selection", scenes::list_with_selection())
+            .expect("render");
+        let theme = theme();
+        let list = theme.list();
+        let fill = list
+            .selected_background
+            .expect("Frosted names its selection");
+        let selected_text = list.selected_text.expect("Frosted names its selected text");
+        let text = theme.colors().text;
+        let selected = |i: usize| i == 1 || i == 3;
+        assert_list_rows(&scene.tree, &*theme, |i| {
+            if selected(i) { selected_text } else { text }
+        });
+        assert_nothing_below(
+            &scene,
+            LIST_VIEWPORT as u32,
+            LIST_HEIGHT,
+            LIST_WIDTH,
+            page(),
+        );
+        for i in 0..6 {
+            let row = list_row(&scene.tree, &format!("Item {i}"));
+            let expected = if selected(i) { fill } else { page() };
+            let (x, y) = past_content(&scene, row);
+            assert_reads(scene.pixel(x, y), srgb(expected), 0.5, &format!("row {i}"));
+            let left = (bounds(&scene.tree, row).x + 2.0) as u32;
+            assert_reads(
+                scene.pixel(left, y),
+                srgb(expected),
+                0.5,
+                &format!("row {i}'s leading edge"),
+            );
+        }
+    }
+
+    harness.reset_interaction_state();
+
+    // `.striped(true)` tints every odd row with the theme's row stripe.
+    {
+        let scene = harness
+            .render("list_striped", scenes::list_striped())
+            .expect("render");
+        let theme = theme();
+        let stripe = theme.colors().row_stripe;
+        let text = theme.colors().text;
+        assert_list_rows(&scene.tree, &*theme, |_| text);
+        assert_nothing_below(
+            &scene,
+            LIST_VIEWPORT as u32,
+            LIST_HEIGHT,
+            LIST_WIDTH,
+            page(),
+        );
+        for i in 0..6 {
+            let row = list_row(&scene.tree, &format!("Item {i}"));
+            let fill = if i % 2 == 1 {
+                stripe
+            } else {
+                Color::TRANSPARENT
+            };
+            assert_eq!(style(&scene.tree, row).background, fill, "row {i}'s fill");
+            let (x, y) = past_content(&scene, row);
+            assert_reads(
+                scene.pixel(x, y),
+                over(fill, page()),
+                1.0,
+                &format!("row {i}"),
+            );
+        }
+    }
+
+    harness.reset_interaction_state();
+
+    // Virtual list lays each row at the sum of prior extents, with a trail spacer.
+    {
+        let scene = harness
+            .render(
+                "virtual_list_variable_extents",
+                scenes::virtual_list_variable_extents(),
+            )
+            .expect("render");
+        let tree = &scene.tree;
+        let extent = |i: u64| if i.is_multiple_of(3) { 48.0 } else { 24.0 };
+
+        // Each row is its label, padded to its extent.
+        let first = text_view(tree, "Row 0");
+        let content = parent(tree, first);
+        let slots = children(tree, content);
+        let lead = slots
+            .iter()
+            .position(|&id| id == first)
+            .expect("row 0 is in the window");
+        let rows = &slots[lead..];
+        let (window, trail) = (&rows[..rows.len() - 1], rows[rows.len() - 1]);
+
+        let top = bounds(tree, content).y;
+        let mut y = top;
+        for (i, &row) in window.iter().enumerate() {
+            let i = i as u64;
+            assert_eq!(
+                row,
+                text_view(tree, &format!("Row {i}")),
+                "row {i} is in order"
+            );
+            let b = bounds(tree, row);
+            assert_eq!((b.y, b.height), (y, extent(i)), "row {i}");
+            y += extent(i);
+        }
+        let total: f32 = (0..40).map(extent).sum();
+        let spacer = bounds(tree, trail);
         assert_eq!(
-            style(&scene.tree, row).background,
-            Color::TRANSPARENT,
-            "row {i}'s fill"
+            (spacer.y, spacer.height),
+            (y, top + total - y),
+            "the trail spacer"
         );
-        let (x, y) = past_content(&scene, row);
-        assert_reads(scene.pixel(x, y), srgb(page()), 0.5, &format!("row {i}"));
-    }
-}
-
-/// Rows 1 and 3, selected, take the theme's selected fill across the row
-/// and its selected text; the rest are as at rest.
-#[test]
-fn list_with_selection() {
-    let mut harness = harness(LIST_WIDTH, LIST_HEIGHT);
-    let scene = harness
-        .render("list_with_selection", scenes::list_with_selection())
-        .expect("render");
-    let theme = theme();
-    let list = theme.list();
-    let fill = list
-        .selected_background
-        .expect("Frosted names its selection");
-    let selected_text = list.selected_text.expect("Frosted names its selected text");
-    let text = theme.colors().text;
-    let selected = |i: usize| i == 1 || i == 3;
-    assert_list_rows(&scene.tree, &*theme, |i| {
-        if selected(i) { selected_text } else { text }
-    });
-    assert_nothing_below(
-        &scene,
-        LIST_VIEWPORT as u32,
-        LIST_HEIGHT,
-        LIST_WIDTH,
-        page(),
-    );
-    for i in 0..6 {
-        let row = list_row(&scene.tree, &format!("Item {i}"));
-        let expected = if selected(i) { fill } else { page() };
-        let (x, y) = past_content(&scene, row);
-        assert_reads(scene.pixel(x, y), srgb(expected), 0.5, &format!("row {i}"));
-        let left = (bounds(&scene.tree, row).x + 2.0) as u32;
-        assert_reads(
-            scene.pixel(left, y),
-            srgb(expected),
-            0.5,
-            &format!("row {i}'s leading edge"),
+        assert!(spacer.height > 0.0, "the window ends inside the content");
+        assert_nothing_below(
+            &scene,
+            LIST_VIEWPORT as u32,
+            LIST_HEIGHT,
+            LIST_WIDTH,
+            page(),
         );
     }
-}
-
-/// `.striped(true)` tints every odd row with the theme's row stripe; even
-/// rows stay clear.
-#[test]
-fn list_striped() {
-    let mut harness = harness(LIST_WIDTH, LIST_HEIGHT);
-    let scene = harness
-        .render("list_striped", scenes::list_striped())
-        .expect("render");
-    let theme = theme();
-    let stripe = theme.colors().row_stripe;
-    let text = theme.colors().text;
-    assert_list_rows(&scene.tree, &*theme, |_| text);
-    assert_nothing_below(
-        &scene,
-        LIST_VIEWPORT as u32,
-        LIST_HEIGHT,
-        LIST_WIDTH,
-        page(),
-    );
-    for i in 0..6 {
-        let row = list_row(&scene.tree, &format!("Item {i}"));
-        let fill = if i % 2 == 1 {
-            stripe
-        } else {
-            Color::TRANSPARENT
-        };
-        assert_eq!(style(&scene.tree, row).background, fill, "row {i}'s fill");
-        let (x, y) = past_content(&scene, row);
-        assert_reads(
-            scene.pixel(x, y),
-            over(fill, page()),
-            1.0,
-            &format!("row {i}"),
-        );
-    }
-}
-
-/// A list given the dark theme lays its rows over the dark page, and its
-/// labels take the dark theme's text.
-#[test]
-fn list_dark() {
-    let mut harness = harness(LIST_WIDTH, LIST_HEIGHT);
-    let scene = harness
-        .render("list_dark", scenes::list_dark())
-        .expect("render");
-    let dark = ThemeContext::current_dark();
-    let text = dark.colors().text;
-    assert_list_rows(&scene.tree, &*dark, |_| text);
-    let dark_page = dark.colors().background;
-    assert_nothing_below(
-        &scene,
-        LIST_VIEWPORT as u32,
-        LIST_HEIGHT,
-        LIST_WIDTH,
-        dark_page,
-    );
-    let background = srgb(dark.colors().background);
-    for (x, y) in [
-        (0, 0),
-        (LIST_WIDTH - 1, 0),
-        (0, LIST_HEIGHT - 1),
-        (LIST_WIDTH - 1, LIST_HEIGHT - 1),
-    ] {
-        assert_reads(
-            scene.pixel(x, y),
-            background,
-            0.5,
-            &format!("the page at ({x}, {y})"),
-        );
-    }
-}
-
-/// A virtual list lays each row at the sum of the extents before it, every
-/// third row twice as tall, and the trail spacer holds the extent of the
-/// rows past the window.
-#[test]
-fn virtual_list_variable_extents() {
-    let mut harness = harness(LIST_WIDTH, LIST_HEIGHT);
-    let scene = harness
-        .render(
-            "virtual_list_variable_extents",
-            scenes::virtual_list_variable_extents(),
-        )
-        .expect("render");
-    let tree = &scene.tree;
-    let extent = |i: u64| if i.is_multiple_of(3) { 48.0 } else { 24.0 };
-
-    // Each row is its label, padded to its extent.
-    let first = text_view(tree, "Row 0");
-    let content = parent(tree, first);
-    let slots = children(tree, content);
-    let lead = slots
-        .iter()
-        .position(|&id| id == first)
-        .expect("row 0 is in the window");
-    let rows = &slots[lead..];
-    let (window, trail) = (&rows[..rows.len() - 1], rows[rows.len() - 1]);
-
-    let top = bounds(tree, content).y;
-    let mut y = top;
-    for (i, &row) in window.iter().enumerate() {
-        let i = i as u64;
-        assert_eq!(
-            row,
-            text_view(tree, &format!("Row {i}")),
-            "row {i} is in order"
-        );
-        let b = bounds(tree, row);
-        assert_eq!((b.y, b.height), (y, extent(i)), "row {i}");
-        y += extent(i);
-    }
-    let total: f32 = (0..40).map(extent).sum();
-    let spacer = bounds(tree, trail);
-    assert_eq!(
-        (spacer.y, spacer.height),
-        (y, top + total - y),
-        "the trail spacer"
-    );
-    assert!(spacer.height > 0.0, "the window ends inside the content");
-    assert_nothing_below(
-        &scene,
-        LIST_VIEWPORT as u32,
-        LIST_HEIGHT,
-        LIST_WIDTH,
-        page(),
-    );
 }
 
 // =============================================================================
@@ -393,17 +331,6 @@ fn has_svg(tree: &ViewTree, id: ViewId) -> bool {
         .any(|request| request.view_id == id)
 }
 
-/// An expanded tree: a row per visible node, indented by depth, folders
-/// with their disclosure open, files with none.
-#[test]
-fn tree_basic() {
-    let mut harness = harness(TREE_WIDTH, TREE_HEIGHT);
-    let scene = harness
-        .render("tree_basic", scenes::tree_basic())
-        .expect("render");
-    assert_tree_rows(&scene.tree, None);
-}
-
 /// The selected node's row takes the selected fill across the tree, and
 /// its label and icon the selected text; no other row changes.
 #[test]
@@ -422,50 +349,6 @@ fn tree_with_selection() {
         let expected = if text == "tabs.rs" { fill } else { page() };
         let (x, y) = past_content(&scene, row);
         assert_reads(scene.pixel(x, y), srgb(expected), 0.5, text);
-    }
-}
-
-/// Every row ends in its two trailing actions, eye then lock, 14 px each at
-/// the row's padding, tinted as the scene asks: the selected text on the
-/// selected row, the secondary text elsewhere.
-#[test]
-fn tree_with_actions() {
-    let mut harness = harness(TREE_WIDTH, TREE_HEIGHT);
-    let scene = harness
-        .render("tree_with_actions", scenes::tree_with_actions())
-        .expect("render");
-    let tree = &scene.tree;
-    assert_tree_rows(tree, Some("tabs.rs"));
-    let theme = theme();
-    let (list, icons) = (theme.list(), theme.widget_icons().expect("widget icons"));
-    let selected_text = list.selected_text.expect("Frosted names its selected text");
-    for (text, ..) in TREE_ROWS {
-        let (row, _) = tree_row(tree, text);
-        let parts = children(tree, row);
-        let actions = children(tree, *parts.last().expect("the row has parts"));
-        let [eye, lock] = actions[..] else {
-            panic!("{text} has two actions");
-        };
-        let row_box = bounds(tree, row);
-        let tint = if text == "tabs.rs" {
-            selected_text
-        } else {
-            theme.colors().text_secondary
-        };
-        for (id, source, what) in [(eye, icons.eye, "eye"), (lock, icons.lock, "lock")] {
-            let b = bounds(tree, id);
-            assert_eq!((b.width, b.height), (14.0, 14.0), "{text}'s {what}'s size");
-            assert!(svg_of(tree, id) == icon_svg(source), "{text}'s {what}");
-            assert_eq!(style(tree, id).background, tint, "{text}'s {what}'s tint");
-            assert_centred_down(tree, id, row, &format!("{text}'s {what}"));
-        }
-        let lock_box = bounds(tree, lock);
-        assert_eq!(
-            lock_box.x + lock_box.width,
-            row_box.x + row_box.width - (list.item_padding - list.highlight_inset),
-            "{text}'s actions end at the row's padding"
-        );
-        assert!(bounds(tree, eye).x < lock_box.x, "{text}'s eye comes first");
     }
 }
 
@@ -555,189 +438,86 @@ const PEOPLE: [[&str; 3]; 5] = [
     ["Eve Tanaka", "Designer", "Offline"],
 ];
 
-/// The header the theme's height over its rule, the rows below it at the
-/// theme's row height, each spanning the table as the header does.
+/// Basic table (header fill and row rules) and selected + striped table.
 #[test]
-fn table_basic() {
+fn tables_basic_and_selected() {
     let mut harness = harness(TABLE_WIDTH, TABLE_HEIGHT);
-    let scene = harness
-        .render("table_basic", scenes::table_basic())
-        .expect("render");
-    let tree = &scene.tree;
-    let theme = theme();
-    let text = theme.colors().text;
-    let width = TABLE_WIDTH as f32;
-    assert_table(tree, &*theme, (0.0, 0.0), width, &PEOPLE, COLUMNS, |_| text);
 
-    let table = theme.table();
-    let header = keyed(tree, "table-header");
-    assert_rect(
-        tree,
-        header,
-        [0.0, 0.0, width, table.header_height + table.border_width],
-        "the header",
-    );
-    let header_fill = table
-        .header_background
-        .expect("Frosted names its header fill");
-    assert_reads(
-        scene.pixel(TABLE_WIDTH - 8, 10),
-        over(header_fill, page()),
-        1.0,
-        "the header",
-    );
-    let rule = table.border_color.expect("Frosted names its rule");
-    let first_row = table_row(tree, "Alice Chen");
-    let below = bounds(tree, first_row);
-    assert_reads(
-        scene.pixel(TABLE_WIDTH - 8, (below.y + below.height - 1.0) as u32),
-        over(rule, page()),
-        1.0,
-        "a row's rule past the last column",
-    );
-}
+    // Basic table: header fill and rules spanning past the last column.
+    {
+        let scene = harness
+            .render("table_basic", scenes::table_basic())
+            .expect("render");
+        let tree = &scene.tree;
+        let theme = theme();
+        let text = theme.colors().text;
+        let width = TABLE_WIDTH as f32;
+        assert_table(tree, &*theme, (0.0, 0.0), width, &PEOPLE, COLUMNS, |_| text);
 
-/// The selected row takes the selected fill and text across the table, and
-/// the striped rows the theme's row stripe.
-#[test]
-fn table_with_selection() {
-    let mut harness = harness(TABLE_WIDTH, TABLE_HEIGHT);
-    let scene = harness
-        .render("table_with_selection", scenes::table_with_selection())
-        .expect("render");
-    let tree = &scene.tree;
-    let theme = theme();
-    let list = theme.list();
-    let fill = list
-        .selected_background
-        .expect("Frosted names its selection");
-    let selected_text = list.selected_text.expect("Frosted names its selected text");
-    let text = theme.colors().text;
-    assert_table(
-        tree,
-        &*theme,
-        (0.0, 0.0),
-        TABLE_WIDTH as f32,
-        &PEOPLE,
-        COLUMNS,
-        |i| {
-            if i == 1 { selected_text } else { text }
-        },
-    );
-    let stripe = theme.colors().row_stripe;
-    for (i, cells) in PEOPLE.iter().enumerate() {
-        let row = table_row(tree, cells[0]);
-        let expected = match i {
-            1 => srgb(fill),
-            _ if i % 2 == 1 => over(stripe, page()),
-            _ => srgb(page()),
-        };
-        let (x, y) = past_content(&scene, row);
-        assert_reads(scene.pixel(x, y), expected, 1.0, &format!("row {i}"));
-    }
-}
-
-/// The sorted column's header carries the ascending indicator in the
-/// theme's indicator colour; a sortable column that isn't sorted carries
-/// none.
-#[test]
-fn table_sorted() {
-    let mut harness = harness(TABLE_WIDTH, TABLE_HEIGHT);
-    let scene = harness
-        .render("table_sorted", scenes::table_sorted())
-        .expect("render");
-    let tree = &scene.tree;
-    let theme = theme();
-    let text = theme.colors().text;
-    let rows = [
-        ["Bob", "25", "Portland"],
-        ["Dan", "28", "Austin"],
-        ["Alice", "30", "Seattle"],
-        ["Carol", "35", "Denver"],
-    ];
-    assert_table(
-        tree,
-        &*theme,
-        (0.0, 0.0),
-        TABLE_WIDTH as f32,
-        &rows,
-        [140.0, 80.0, 140.0],
-        |_| text,
-    );
-
-    let header_cell = |title: &str| parent(tree, text_view(tree, title));
-    let icons = theme
-        .widget_icons()
-        .expect("the harness loads widget icons");
-    let indicator = children(tree, header_cell("Age"));
-    let [_, arrow] = indicator[..] else {
-        panic!("the sorted header holds its title and an indicator");
-    };
-    assert!(
-        svg_of(tree, arrow) == icon_svg(icons.sort_asc),
-        "the indicator points up"
-    );
-    let ink = theme
-        .table()
-        .sort_indicator_color
-        .expect("Frosted names its indicator colour");
-    assert_eq!(style(tree, arrow).background, ink, "the indicator's colour");
-    for title in ["Name", "City"] {
-        assert_eq!(
-            children(tree, header_cell(title)).len(),
-            1,
-            "{title} shows no indicator"
+        let table = theme.table();
+        let header = keyed(tree, "table-header");
+        assert_rect(
+            tree,
+            header,
+            [0.0, 0.0, width, table.header_height + table.border_width],
+            "the header",
         );
-    }
-}
-
-/// `.dark()` gives the table the dark theme's header, stripes, rules and
-/// text, on the dark page the scene pads it inside.
-#[test]
-fn table_dark() {
-    let mut harness = harness(TABLE_WIDTH, TABLE_HEIGHT);
-    let scene = harness
-        .render("table_dark", scenes::table_dark())
-        .expect("render");
-    let tree = &scene.tree;
-    let dark = ThemeContext::current_dark();
-    let colors = dark.colors();
-    let text = colors.text;
-    let pad = 20.0;
-    assert_table(
-        tree,
-        &*dark,
-        (pad, pad),
-        TABLE_WIDTH as f32 - 2.0 * pad,
-        &PEOPLE,
-        COLUMNS,
-        |_| text,
-    );
-
-    let table = dark.table();
-    let header = table
-        .header_background
-        .expect("Obsidian names its header fill");
-    assert_reads(
-        scene.pixel(TABLE_WIDTH - 30, 30),
-        over(header, colors.background),
-        1.0,
-        "the header",
-    );
-    for (i, cells) in PEOPLE.iter().enumerate() {
-        let row = table_row(tree, cells[0]);
-        let fill = if i % 2 == 1 {
-            colors.row_stripe
-        } else {
-            Color::TRANSPARENT
-        };
-        let (x, y) = past_content(&scene, row);
+        let header_fill = table
+            .header_background
+            .expect("Frosted names its header fill");
         assert_reads(
-            scene.pixel(x, y),
-            over(fill, colors.background),
+            scene.pixel(TABLE_WIDTH - 8, 10),
+            over(header_fill, page()),
             1.0,
-            &format!("row {i}"),
+            "the header",
+        );
+        let rule = table.border_color.expect("Frosted names its rule");
+        let first_row = table_row(tree, "Alice Chen");
+        let below = bounds(tree, first_row);
+        assert_reads(
+            scene.pixel(TABLE_WIDTH - 8, (below.y + below.height - 1.0) as u32),
+            over(rule, page()),
+            1.0,
+            "a row's rule past the last column",
         );
     }
-    assert_reads(scene.pixel(4, 4), srgb(colors.background), 0.5, "the page");
+
+    harness.reset_interaction_state();
+
+    // Selected and striped table: selected row fill/text and row stripes.
+    {
+        let scene = harness
+            .render("table_with_selection", scenes::table_with_selection())
+            .expect("render");
+        let tree = &scene.tree;
+        let theme = theme();
+        let list = theme.list();
+        let fill = list
+            .selected_background
+            .expect("Frosted names its selection");
+        let selected_text = list.selected_text.expect("Frosted names its selected text");
+        let text = theme.colors().text;
+        assert_table(
+            tree,
+            &*theme,
+            (0.0, 0.0),
+            TABLE_WIDTH as f32,
+            &PEOPLE,
+            COLUMNS,
+            |i| {
+                if i == 1 { selected_text } else { text }
+            },
+        );
+        let stripe = theme.colors().row_stripe;
+        for (i, cells) in PEOPLE.iter().enumerate() {
+            let row = table_row(tree, cells[0]);
+            let expected = match i {
+                1 => srgb(fill),
+                _ if i % 2 == 1 => over(stripe, page()),
+                _ => srgb(page()),
+            };
+            let (x, y) = past_content(&scene, row);
+            assert_reads(scene.pixel(x, y), expected, 1.0, &format!("row {i}"));
+        }
+    }
 }

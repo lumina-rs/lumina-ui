@@ -11,7 +11,7 @@
 
 mod common;
 
-use common::{WidgetTestHarness, inspect};
+use common::{TreeTestHarness, WidgetTestHarness, inspect};
 use lumina::layout::ViewTree;
 use lumina::{Style, TextureId, View};
 use lumina_ui::{ToolbarItem, ToolbarOverflow, ToolbarPriority, toolbar};
@@ -29,6 +29,26 @@ fn items() -> Vec<ToolbarItem> {
         ToolbarItem::label("13 photographs").priority(ToolbarPriority::Low),
         ToolbarItem::text("Info", || {}).priority(ToolbarPriority::High),
     ]
+}
+
+/// Lays the bar out at `width` on CPU, feeds measured sizes back and rebuilds.
+fn settle_tree(
+    harness: &mut TreeTestHarness,
+    overflow: &ToolbarOverflow,
+    width: f32,
+    items: fn() -> Vec<ToolbarItem>,
+) -> ViewTree {
+    let bar = |items: Vec<ToolbarItem>| {
+        View::new()
+            .style(Style::new().width(width).column())
+            .child(toolbar(items).overflow(overflow).build())
+    };
+    let mut tree = harness.view_to_tree(bar(items())).expect("tree");
+    lumina_ui::apply_measured_sizes(&tree);
+    harness.set_root(&mut tree, bar(items())).expect("set_root");
+    harness.layout(&mut tree).expect("layout");
+    lumina_ui::apply_measured_sizes(&tree);
+    tree
 }
 
 /// Lays the bar out at `width`, feeds the measured sizes back and rebuilds —
@@ -101,9 +121,9 @@ fn has_more(tree: &ViewTree) -> bool {
 
 #[test]
 fn a_bar_with_room_folds_nothing() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(MAX_W, H)).expect("harness");
+    let mut harness = TreeTestHarness::new(MAX_W, H);
     let overflow = ToolbarOverflow::new();
-    let tree = settle(&mut harness, &overflow, 1200.0, items);
+    let tree = settle_tree(&mut harness, &overflow, 1200.0, items);
 
     let text = reachable_text(&tree);
     for expected in ["Open…", "Rotate", "13 photographs", "Info"] {
@@ -116,9 +136,9 @@ fn a_bar_with_room_folds_nothing() {
 /// from the trailing end it sits.
 #[test]
 fn the_lowest_priority_item_folds_first() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(MAX_W, H)).expect("harness");
+    let mut harness = TreeTestHarness::new(MAX_W, H);
     let overflow = ToolbarOverflow::new();
-    let tree = settle(&mut harness, &overflow, 260.0, items);
+    let tree = settle_tree(&mut harness, &overflow, 260.0, items);
 
     let text = reachable_text(&tree);
     assert!(
@@ -138,9 +158,9 @@ fn the_lowest_priority_item_folds_first() {
 /// nothing to put in the ⋯ — but the button that folds next does appear there.
 #[test]
 fn what_folds_is_offered_in_the_menu() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(MAX_W, H)).expect("harness");
+    let mut harness = TreeTestHarness::new(MAX_W, H);
     let overflow = ToolbarOverflow::new();
-    let tree = settle(&mut harness, &overflow, 170.0, items);
+    let tree = settle_tree(&mut harness, &overflow, 170.0, items);
 
     let text = reachable_text(&tree);
     assert!(has_more(&tree));
@@ -154,12 +174,12 @@ fn what_folds_is_offered_in_the_menu() {
 /// were measured all along, in the fold row.
 #[test]
 fn widening_brings_folded_items_back_in_one_frame() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(MAX_W, H)).expect("harness");
+    let mut harness = TreeTestHarness::new(MAX_W, H);
     let overflow = ToolbarOverflow::new();
-    let narrow = settle(&mut harness, &overflow, 170.0, items);
+    let narrow = settle_tree(&mut harness, &overflow, 170.0, items);
     assert!(has_more(&narrow), "a button folded, so there is a ⋯");
 
-    let wide = settle(&mut harness, &overflow, 1200.0, items);
+    let wide = settle_tree(&mut harness, &overflow, 1200.0, items);
     let text = reachable_text(&wide);
     assert!(
         text.iter().any(|t| t == "13 photographs"),
@@ -176,14 +196,14 @@ fn widening_brings_folded_items_back_in_one_frame() {
 /// never lays an item out past its own trailing edge.
 #[test]
 fn no_item_is_ever_past_the_bars_edge() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(MAX_W, H)).expect("harness");
+    let mut harness = TreeTestHarness::new(MAX_W, H);
 
     let mut width = 200.0_f32;
     while width <= 1200.0 {
         // One bar's measurements per width: a bar that has been through
         // another width is a different test.
         let overflow = ToolbarOverflow::new();
-        let tree = settle(&mut harness, &overflow, width, items);
+        let tree = settle_tree(&mut harness, &overflow, width, items);
 
         // Only the bar's own subtree: the runner's root viewport around it
         // spans the window.
@@ -250,10 +270,10 @@ fn titled_items() -> Vec<ToolbarItem> {
 /// around it, rather than pushing the trailing item past the bar's edge.
 #[test]
 fn a_title_gives_way_to_the_items_after_it() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(MAX_W, H)).expect("harness");
+    let mut harness = TreeTestHarness::new(MAX_W, H);
     for width in [240.0_f32, 320.0, 400.0] {
         let overflow = ToolbarOverflow::new();
-        let tree = settle(&mut harness, &overflow, width, titled_items);
+        let tree = settle_tree(&mut harness, &overflow, width, titled_items);
 
         let bounds_of = |text: &str| {
             let mut found = None;

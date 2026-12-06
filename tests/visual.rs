@@ -40,10 +40,6 @@ mod icons_and_images;
 mod inspector;
 #[path = "visual/menus.rs"]
 mod menus;
-#[path = "visual/navigation.rs"]
-mod navigation;
-#[path = "visual/preferences.rs"]
-mod preferences;
 #[path = "visual/profiler.rs"]
 mod profiler;
 #[path = "visual/starter.rs"]

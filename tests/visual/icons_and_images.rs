@@ -22,7 +22,7 @@ use crate::common::inspect::{
 use crate::common::{Rendered, harness, scenes};
 
 const ICONS_WIDTH: u32 = 700;
-const ICONS_HEIGHT: u32 = 420;
+const ICONS_HEIGHT: u32 = 460;
 const ICON_SIZE: f32 = 28.0;
 
 /// Whether `(x, y)`'s pixel lies in `rect`.
@@ -114,9 +114,11 @@ fn assert_cells(
 
 /// The catalog pages show every bundled icon: each cell its icon at 28 px in
 /// the theme's text colour over its name, nothing else drawn in it, and the
-/// pages together draw every SVG in `src/icons`.
+/// pages together draw every SVG in `src/icons`; followed by the dark theme's
+/// light-on-dark icon sample on the same shared GPU harness.
 #[test]
 fn icon_catalog() {
+    let mut harness = harness(ICONS_WIDTH, ICONS_HEIGHT);
     let theme = theme();
     let icons = theme
         .widget_icons()
@@ -125,7 +127,11 @@ fn icon_catalog() {
     let tint = theme.colors().text;
     let mut drawn = HashSet::new();
     for (name, shown, height) in scenes::ICON_PAGES {
-        let mut harness = harness(ICONS_WIDTH, height);
+        assert!(
+            height <= ICONS_HEIGHT,
+            "{name}'s height {height} exceeds shared harness height {ICONS_HEIGHT}"
+        );
+        harness.reset_interaction_state();
         let scene = harness
             .render(name, scenes::icon_page(shown))
             .expect("render");
@@ -163,20 +169,14 @@ fn icon_catalog() {
             path.display()
         );
     }
-}
 
-/// The dark theme's text tints the same icons light on its dark surface,
-/// which fills the page.
-#[test]
-fn icons_dark() {
-    let mut harness = harness(ICONS_WIDTH, ICONS_HEIGHT);
+    // The dark theme's text tints the same icons light on its dark surface,
+    // which fills the page.
+    harness.reset_interaction_state();
     let scene = harness
         .render("icons_dark", scenes::icons_dark())
         .expect("render");
     let dark = ThemeContext::current_dark();
-    let icons = theme()
-        .widget_icons()
-        .expect("the harness loads widget icons");
     let surface = dark.colors().surface;
     assert_cells(
         &scene,
@@ -311,12 +311,13 @@ fn assert_image(scene: &Rendered, frame: Rect, radius: f32, image: Rect) {
     }
 }
 
-/// The decoded BMP, upright, scaled to cover the rounded 160 × 120 tile and
-/// cropped equally at both sides, the page beyond the tile and its corners.
-/// Covering, it draws at its own size, a texel to a pixel.
+/// The decoded BMP, upright, tested under both Cover (rounded 160 × 120
+/// tile cropped equally at both sides) and Contain (letterboxed, centred
+/// down the box with page bands above and below) on one shared GPU harness.
 #[test]
-fn image_bytes_card() {
+fn image_bytes_fits() {
     let mut harness = harness(IMAGE_WIDTH, IMAGE_HEIGHT);
+
     let scene = harness
         .render("image_bytes_card", scenes::image_bytes_card())
         .expect("render");
@@ -332,18 +333,12 @@ fn image_bytes_card() {
         height: h,
     };
     assert_image(&scene, tile, 12.0, cover);
-}
 
-/// The same image letterboxed: scaled to fit inside the box, centred down
-/// it, and the page in the bands above and below.
-#[test]
-fn image_bytes_contain() {
-    let mut harness = harness(IMAGE_WIDTH, IMAGE_HEIGHT);
+    harness.reset_interaction_state();
     let scene = harness
         .render("image_bytes_contain", scenes::image_bytes_contain())
         .expect("render");
     let tile = bounds(&scene.tree, keyed(&scene.tree, "image"));
-    let (width, height) = scenes::GRADIENT_SIZE;
     let scale = (tile.width / width as f32).min(tile.height / height as f32);
     let (w, h) = (width as f32 * scale, height as f32 * scale);
     let contain = Rect {

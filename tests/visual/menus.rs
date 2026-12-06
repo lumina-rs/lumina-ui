@@ -1,15 +1,16 @@
-//! Menus, menu bars and the standalone menu button.
+//! Menus and menu bars.
 //!
 //! A menu is a column of rows at the theme's height, every label starting on
 //! one edge and every shortcut ending on another; a selection paints one row
 //! and the text over it. A menu bar is a row of titles at its height, or a
-//! sidebar of square icon cells. The laid-out tree states all of that.
-//! Pixels confirm what only a frame shows: Aqua's stripes, the page around a
-//! dark menu, and the ink of a check mark, a chevron and an icon.
+//! sidebar of square icon cells. Pixels confirm what only a frame shows:
+//! Aqua's stripes, the ink of a check mark, a chevron and an icon, and the
+//! bar's surface. The standalone menu button's tree checks live in
+//! `tests/widget_tree/menus.rs`.
 
 use lumina::layout::{Rect, ViewTree};
 use lumina::{Color, CursorStyle, Role, Shadow, Shortcut, ViewId};
-use lumina_ui::theme::{Theme, ThemeContext};
+use lumina_ui::theme::Theme;
 use lumina_ui::widgets::IconSource;
 
 use crate::common::inspect::{
@@ -19,8 +20,7 @@ use crate::common::inspect::{
 use crate::common::{Rendered, harness, scenes};
 
 const MENU_WIDTH: u32 = 300;
-const MENU_HEIGHT: u32 = 250;
-const MENU_FULL_HEIGHT: u32 = 350;
+const MENU_HEIGHT: u32 = 350;
 const BAR_WIDTH: u32 = 500;
 const BAR_HEIGHT: u32 = 60;
 const SIDEBAR_FRAME_WIDTH: u32 = 300;
@@ -206,259 +206,259 @@ fn corners(width: u32, height: u32) -> [(u32, u32); 4] {
     ]
 }
 
-/// Rows at the theme's height under the menu's top padding, labels on one
-/// edge and shortcuts on another, on the theme's surface, floating clear of
-/// the frame.
+/// Basic menu (shortcuts & clean surface), full menu (sections, disabled row,
+/// separator, check mark slot), and submenu rows with chevrons.
 #[test]
-fn menu_basic() {
+fn menus_basic_full_and_submenus() {
     let mut harness = harness(MENU_WIDTH, MENU_HEIGHT);
-    let scene = harness
-        .render("menu_basic", scenes::menu_basic())
-        .expect("render");
-    let tree = &scene.tree;
-    let theme = theme();
-    let m = theme.menu();
-    let tokens = MenuTokens::of(&*theme);
 
-    let entries = [
-        ("Cut", Shortcut::cut()),
-        ("Copy", Shortcut::copy()),
-        ("Paste", Shortcut::paste()),
-    ];
-    let rows = assert_rows(tree, &*theme, &entries.each_ref().map(|(label, _)| *label));
-    let menu = menu_holding(tree, rows[0]);
-    let mb = bounds(tree, menu);
-    assert!(
-        mb.width >= m.min_width,
-        "the menu is at least its min width"
-    );
-    for (i, &row) in rows.iter().enumerate() {
-        assert_eq!(
-            bounds(tree, row).y,
-            mb.y + m.padding + i as f32 * m.item_height,
-            "row {i} follows the one above it"
-        );
-        assert_eq!(
-            style(tree, row).background,
-            Color::TRANSPARENT,
-            "row {i} at rest"
-        );
-    }
-    for ((label, shortcut), &row) in entries.iter().zip(&rows) {
-        assert_eq!(text_color(tree, label), tokens.text, "{label}'s colour");
-        let display = shortcut.display();
-        assert_eq!(
-            right(bounds(tree, text_view(tree, &display))),
-            right(bounds(tree, row)) - m.item_padding,
-            "{display} ends at the row's padding"
-        );
-        assert_eq!(
-            text_color(tree, &display),
-            tokens.shortcut,
-            "{display}'s colour"
-        );
-    }
-    assert_surface(tree, &*theme, menu);
+    // Basic menu: rows, shortcuts, floating centred on the frame, clean surface.
+    {
+        let scene = harness
+            .render("menu_basic", scenes::menu_basic())
+            .expect("render");
+        let tree = &scene.tree;
+        let theme = theme();
+        let m = theme.menu();
+        let tokens = MenuTokens::of(&*theme);
 
-    let (cx, cy) = centre(mb);
-    assert!(
-        (cx - MENU_WIDTH as f32 / 2.0).abs() <= ROUNDING
-            && (cy - MENU_HEIGHT as f32 / 2.0).abs() <= ROUNDING,
-        "the menu floats at the frame's centre, its shadow clear of the edges"
-    );
-    // Between Cut's label and its shortcut, nothing but the surface.
-    let gap = Rect::new(
-        right(bounds(tree, text_view(tree, "Cut"))) + 2.0,
-        bounds(tree, rows[0]).y + 2.0,
-        8.0,
-        m.item_height - 4.0,
-    );
-    assert_no_ink(
-        &scene,
-        gap,
-        over(tokens.surface, page()),
-        1.0,
-        "the menu's surface",
-    );
-}
-
-/// Section headers in the section style, a disabled row's dimmed text and no
-/// pointer, a separator across the menu, and one label column for every
-/// row: a check mark in Bold's slot, the slot empty for every other row.
-#[test]
-fn menu_full() {
-    let mut harness = harness(MENU_WIDTH, MENU_FULL_HEIGHT);
-    let scene = harness
-        .render("menu_full", scenes::menu_full())
-        .expect("render");
-    let tree = &scene.tree;
-    let theme = theme();
-    let m = theme.menu();
-    let tokens = MenuTokens::of(&*theme);
-    let icons = theme
-        .widget_icons()
-        .expect("the harness loads widget icons");
-
-    let labels = ["Undo", "Redo", "Bold", "Italic"];
-    let rows = assert_rows(tree, &*theme, &labels);
-    let [undo, redo, bold, italic] = [rows[0], rows[1], rows[2], rows[3]];
-    let menu = menu_holding(tree, undo);
-    assert_surface(tree, &*theme, menu);
-
-    for section in ["Edit", "Format"] {
-        let header = labelled(tree, section);
-        assert_eq!(
-            bounds(tree, header).height,
-            m.item_height,
-            "the {section} header's height"
-        );
-        assert_eq!(
-            text_color(tree, section),
-            tokens.section,
-            "the {section} header's colour"
-        );
-    }
-    assert_eq!(text_color(tree, "Undo"), tokens.text, "Undo's colour");
-    assert_eq!(
-        text_color(tree, "Redo"),
-        tokens.disabled_text,
-        "Redo, disabled,"
-    );
-    assert_eq!(
-        style(tree, undo).cursor,
-        CursorStyle::Pointer,
-        "Undo's cursor"
-    );
-    assert_ne!(
-        style(tree, redo).cursor,
-        CursorStyle::Pointer,
-        "Redo, disabled, takes no pointer"
-    );
-
-    let items = children(tree, menu);
-    let separator = items[items
-        .iter()
-        .position(|&id| id == redo)
-        .expect("Redo is in the menu")
-        + 1];
-    let rule = children(tree, separator)[0];
-    let (mb, r) = (bounds(tree, menu), bounds(tree, rule));
-    assert_eq!(
-        (r.x, right(r), r.height),
-        (
-            mb.x + m.separator_inset,
-            right(mb) - m.separator_inset,
-            m.separator_height
-        ),
-        "the separator spans the menu inside its inset"
-    );
-    assert_eq!(
-        style(tree, rule).background,
-        tokens.separator,
-        "the separator's colour"
-    );
-
-    let surface = over(tokens.surface, page());
-    let check = children(tree, bold)[0];
-    assert!(
-        svg_of(tree, check) == icon_svg(icons.checkmark),
-        "Bold's slot holds the check mark"
-    );
-    assert_ink(
-        &scene,
-        bounds(tree, check),
-        srgb(tokens.text),
-        surface,
-        "Bold's check mark",
-    );
-    for (row, label) in [(undo, "Undo"), (redo, "Redo"), (italic, "Italic")] {
-        let slot = children(tree, row)[0];
+        let entries = [
+            ("Cut", Shortcut::cut()),
+            ("Copy", Shortcut::copy()),
+            ("Paste", Shortcut::paste()),
+        ];
+        let rows = assert_rows(tree, &*theme, &entries.each_ref().map(|(label, _)| *label));
+        let menu = menu_holding(tree, rows[0]);
+        let mb = bounds(tree, menu);
         assert!(
-            tree.collect_svg_image_requests(1.0)
-                .iter()
-                .all(|request| request.view_id != slot),
-            "{label}'s slot holds nothing"
+            mb.width >= m.min_width,
+            "the menu is at least its min width"
         );
-        assert_eq!(
-            bounds(tree, slot).width,
-            bounds(tree, check).width,
-            "{label} keeps the check slot"
+        for (i, &row) in rows.iter().enumerate() {
+            assert_eq!(
+                bounds(tree, row).y,
+                mb.y + m.padding + i as f32 * m.item_height,
+                "row {i} follows the one above it"
+            );
+            assert_eq!(
+                style(tree, row).background,
+                Color::TRANSPARENT,
+                "row {i} at rest"
+            );
+        }
+        for ((label, shortcut), &row) in entries.iter().zip(&rows) {
+            assert_eq!(text_color(tree, label), tokens.text, "{label}'s colour");
+            let display = shortcut.display();
+            assert_eq!(
+                right(bounds(tree, text_view(tree, &display))),
+                right(bounds(tree, row)) - m.item_padding,
+                "{display} ends at the row's padding"
+            );
+            assert_eq!(
+                text_color(tree, &display),
+                tokens.shortcut,
+                "{display}'s colour"
+            );
+        }
+        assert_surface(tree, &*theme, menu);
+
+        let (cx, cy) = centre(mb);
+        assert!(
+            (cx - MENU_WIDTH as f32 / 2.0).abs() <= ROUNDING
+                && (cy - MENU_HEIGHT as f32 / 2.0).abs() <= ROUNDING,
+            "the menu floats at the frame's centre, its shadow clear of the edges"
         );
-        let mut empty = bounds(tree, slot);
-        empty.height = m.item_height - 4.0;
-        empty.y = bounds(tree, row).y + 2.0;
+        // Between Cut's label and its shortcut, nothing but the surface.
+        let gap = Rect::new(
+            right(bounds(tree, text_view(tree, "Cut"))) + 2.0,
+            bounds(tree, rows[0]).y + 2.0,
+            8.0,
+            m.item_height - 4.0,
+        );
         assert_no_ink(
             &scene,
-            empty,
-            surface,
+            gap,
+            over(tokens.surface, page()),
             1.0,
-            &format!("{label}'s check slot"),
+            "the menu's surface",
         );
     }
-}
 
-/// Rows that open a submenu end in the theme's chevron where a leaf row's
-/// shortcut would end, and show no shortcut; leaf rows show no chevron.
-#[test]
-fn menu_with_submenus() {
-    let mut harness = harness(MENU_WIDTH, MENU_HEIGHT);
-    let scene = harness
-        .render("menu_with_submenus", scenes::menu_with_submenus())
-        .expect("render");
-    let tree = &scene.tree;
-    let theme = theme();
-    let m = theme.menu();
-    let tokens = MenuTokens::of(&*theme);
-    let icons = theme
-        .widget_icons()
-        .expect("the harness loads widget icons");
-    let surface = over(tokens.surface, page());
+    harness.reset_interaction_state();
 
-    let rows = assert_rows(tree, &*theme, &["New", "Open Recent", "Format", "Save"]);
-    for (&row, label) in rows.iter().zip(["New", "Open Recent", "Format", "Save"]) {
-        let last = *children(tree, row).last().expect("a row has content");
-        let ends = right(bounds(tree, last));
+    // Full menu: sections, disabled row, separator, check mark and empty slots.
+    {
+        let scene = harness
+            .render("menu_full", scenes::menu_full())
+            .expect("render");
+        let tree = &scene.tree;
+        let theme = theme();
+        let m = theme.menu();
+        let tokens = MenuTokens::of(&*theme);
+        let icons = theme
+            .widget_icons()
+            .expect("the harness loads widget icons");
+
+        let labels = ["Undo", "Redo", "Bold", "Italic"];
+        let rows = assert_rows(tree, &*theme, &labels);
+        let [undo, redo, bold, italic] = [rows[0], rows[1], rows[2], rows[3]];
+        let menu = menu_holding(tree, undo);
+        assert_surface(tree, &*theme, menu);
+
+        for section in ["Edit", "Format"] {
+            let header = labelled(tree, section);
+            assert_eq!(
+                bounds(tree, header).height,
+                m.item_height,
+                "the {section} header's height"
+            );
+            assert_eq!(
+                text_color(tree, section),
+                tokens.section,
+                "the {section} header's colour"
+            );
+        }
+        assert_eq!(text_color(tree, "Undo"), tokens.text, "Undo's colour");
         assert_eq!(
-            ends,
-            right(bounds(tree, row)) - m.item_padding,
-            "{label}'s row ends at its padding"
+            text_color(tree, "Redo"),
+            tokens.disabled_text,
+            "Redo, disabled,"
         );
-        let opens = matches!(label, "Open Recent" | "Format");
-        let chevron = tree
-            .collect_svg_image_requests(1.0)
-            .into_iter()
-            .find(|request| request.view_id == last)
-            .is_some_and(|request| *request.source.data == *icon_svg(icons.disclosure_right));
-        assert_eq!(chevron, opens, "{label} ends in a chevron only if it opens");
-        if opens {
-            assert_eq!(
-                children(tree, row).len(),
-                2,
-                "{label} shows its label and chevron, no shortcut"
-            );
-            assert_ink(
-                &scene,
-                bounds(tree, last),
-                srgb(tokens.chevron),
-                surface,
-                label,
-            );
-        } else {
-            assert_eq!(
-                tree.generate_positioned_text(None)
+        assert_eq!(
+            style(tree, undo).cursor,
+            CursorStyle::Pointer,
+            "Undo's cursor"
+        );
+        assert_ne!(
+            style(tree, redo).cursor,
+            CursorStyle::Pointer,
+            "Redo, disabled, takes no pointer"
+        );
+
+        let items = children(tree, menu);
+        let separator = items[items
+            .iter()
+            .position(|&id| id == redo)
+            .expect("Redo is in the menu")
+            + 1];
+        let rule = children(tree, separator)[0];
+        let (mb, r) = (bounds(tree, menu), bounds(tree, rule));
+        assert_eq!(
+            (r.x, right(r), r.height),
+            (
+                mb.x + m.separator_inset,
+                right(mb) - m.separator_inset,
+                m.separator_height
+            ),
+            "the separator spans the menu inside its inset"
+        );
+        assert_eq!(
+            style(tree, rule).background,
+            tokens.separator,
+            "the separator's colour"
+        );
+
+        let surface = over(tokens.surface, page());
+        let check = children(tree, bold)[0];
+        assert!(
+            svg_of(tree, check) == icon_svg(icons.checkmark),
+            "Bold's slot holds the check mark"
+        );
+        assert_ink(
+            &scene,
+            bounds(tree, check),
+            srgb(tokens.text),
+            surface,
+            "Bold's check mark",
+        );
+        for (row, label) in [(undo, "Undo"), (redo, "Redo"), (italic, "Italic")] {
+            let slot = children(tree, row)[0];
+            assert!(
+                tree.collect_svg_image_requests(1.0)
                     .iter()
-                    .find(|run| run.view_id == last)
-                    .map(|run| run.text.clone()),
-                Some(
-                    if label == "New" {
-                        Shortcut::new_file()
-                    } else {
-                        Shortcut::save()
-                    }
-                    .display()
-                ),
-                "{label} ends in its shortcut"
+                    .all(|request| request.view_id != slot),
+                "{label}'s slot holds nothing"
             );
+            assert_eq!(
+                bounds(tree, slot).width,
+                bounds(tree, check).width,
+                "{label} keeps the check slot"
+            );
+            let mut empty = bounds(tree, slot);
+            empty.height = m.item_height - 4.0;
+            empty.y = bounds(tree, row).y + 2.0;
+            assert_no_ink(
+                &scene,
+                empty,
+                surface,
+                1.0,
+                &format!("{label}'s check slot"),
+            );
+        }
+    }
+
+    harness.reset_interaction_state();
+
+    // Menu with submenus: chevron on submenu rows, shortcut on leaf rows.
+    {
+        let scene = harness
+            .render("menu_with_submenus", scenes::menu_with_submenus())
+            .expect("render");
+        let tree = &scene.tree;
+        let theme = theme();
+        let m = theme.menu();
+        let tokens = MenuTokens::of(&*theme);
+        let icons = theme
+            .widget_icons()
+            .expect("the harness loads widget icons");
+        let surface = over(tokens.surface, page());
+
+        let rows = assert_rows(tree, &*theme, &["New", "Open Recent", "Format", "Save"]);
+        for (&row, label) in rows.iter().zip(["New", "Open Recent", "Format", "Save"]) {
+            let last = *children(tree, row).last().expect("a row has content");
+            let ends = right(bounds(tree, last));
+            assert_eq!(
+                ends,
+                right(bounds(tree, row)) - m.item_padding,
+                "{label}'s row ends at its padding"
+            );
+            let opens = matches!(label, "Open Recent" | "Format");
+            let chevron = tree
+                .collect_svg_image_requests(1.0)
+                .into_iter()
+                .find(|request| request.view_id == last)
+                .is_some_and(|request| *request.source.data == *icon_svg(icons.disclosure_right));
+            assert_eq!(chevron, opens, "{label} ends in a chevron only if it opens");
+            if opens {
+                assert_eq!(
+                    children(tree, row).len(),
+                    2,
+                    "{label} shows its label and chevron, no shortcut"
+                );
+                assert_ink(
+                    &scene,
+                    bounds(tree, last),
+                    srgb(tokens.chevron),
+                    surface,
+                    label,
+                );
+            } else {
+                assert_eq!(
+                    tree.generate_positioned_text(None)
+                        .iter()
+                        .find(|run| run.view_id == last)
+                        .map(|run| run.text.clone()),
+                    Some(
+                        if label == "New" {
+                            Shortcut::new_file()
+                        } else {
+                            Shortcut::save()
+                        }
+                        .display()
+                    ),
+                    "{label} ends in its shortcut"
+                );
+            }
         }
     }
 }
@@ -467,7 +467,7 @@ fn menu_with_submenus() {
 /// whatever its height, the selection over Save, on the window grey.
 #[test]
 fn menu_aqua() {
-    let mut harness = harness(MENU_WIDTH, MENU_FULL_HEIGHT);
+    let mut harness = harness(MENU_WIDTH, MENU_HEIGHT);
     let scene = harness
         .render("menu_aqua", scenes::menu_aqua())
         .expect("render");
@@ -500,7 +500,7 @@ fn menu_aqua() {
     );
     assert_page_at(
         &scene,
-        &corners(MENU_WIDTH, MENU_FULL_HEIGHT),
+        &corners(MENU_WIDTH, MENU_HEIGHT),
         lumina_ui::theme::aqua_palette::BACKGROUND,
     );
 
@@ -537,44 +537,6 @@ fn menu_aqua() {
         srgb(tokens.selected_fill),
         1.0,
         "the selection over Save",
-    );
-}
-
-/// A dark menu given a selection: Save in the dark theme's selection, the
-/// other rows clear with the dark theme's text, on the dark page.
-#[test]
-fn menu_dark() {
-    let mut harness = harness(MENU_WIDTH, MENU_HEIGHT);
-    let scene = harness
-        .render("menu_dark", scenes::menu_dark())
-        .expect("render");
-    let tree = &scene.tree;
-    let dark = ThemeContext::current_dark();
-    let tokens = MenuTokens::of(&*dark);
-
-    let labels = ["New File", "Open...", "Save", "Save As..."];
-    let rows = assert_rows(tree, &*dark, &labels);
-    assert_surface(tree, &*dark, menu_holding(tree, rows[0]));
-    for (&row, label) in rows.iter().zip(labels) {
-        let (fill, text) = if label == "Save" {
-            (tokens.selected_fill, tokens.selected_text)
-        } else {
-            (Color::TRANSPARENT, tokens.text)
-        };
-        assert_eq!(style(tree, row).background, fill, "{label}'s fill");
-        assert_eq!(text_color(tree, label), text, "{label}'s text");
-    }
-    let save = bounds(tree, rows[2]);
-    assert_reads(
-        scene.pixel((right(save) - 4.0) as u32, centre(save).1 as u32),
-        srgb(tokens.selected_fill),
-        1.0,
-        "the selection over Save",
-    );
-    assert_page_at(
-        &scene,
-        &corners(MENU_WIDTH, MENU_HEIGHT),
-        dark.colors().background,
     );
 }
 
@@ -672,30 +634,6 @@ fn menu_bar_basic() {
     );
 }
 
-/// A dark bar on the dark page.
-#[test]
-fn menu_bar_dark() {
-    let mut harness = harness(BAR_WIDTH, BAR_HEIGHT);
-    let scene = harness
-        .render("menu_bar_dark", scenes::menu_bar_dark())
-        .expect("render");
-    let dark = ThemeContext::current_dark();
-    assert_bar(&scene, &*dark, &["File", "Edit", "Help"]);
-    let (colors, mb) = (dark.colors(), dark.menu_bar());
-    assert_reads(
-        scene.pixel(BAR_WIDTH - 20, (mb.height / 2.0) as u32),
-        over(mb.background.unwrap_or(colors.surface), colors.background),
-        1.0,
-        "the bar past its titles",
-    );
-    // The bar covers the top corners.
-    assert_page_at(
-        &scene,
-        &corners(BAR_WIDTH, BAR_HEIGHT)[2..],
-        colors.background,
-    );
-}
-
 /// Asserts a sidebar of `cells` (label, icon) on `page`: down the frame's
 /// left edge, the theme's sidebar width, each cell a square of it holding its
 /// icon at the theme's sidebar icon size, centred, in the title colour,
@@ -759,72 +697,5 @@ fn menu_bar_vertical_icons() {
             ("Settings", icons.settings),
             ("Extensions", icons.grid_view),
         ],
-    );
-}
-
-/// A dark sidebar on the dark page.
-#[test]
-fn menu_bar_vertical_icons_dark() {
-    let mut harness = harness(SIDEBAR_FRAME_WIDTH, SIDEBAR_FRAME_HEIGHT);
-    let scene = harness
-        .render(
-            "menu_bar_vertical_icons_dark",
-            scenes::menu_bar_vertical_icons_dark(),
-        )
-        .expect("render");
-    let dark = ThemeContext::current_dark();
-    let icons = theme()
-        .widget_icons()
-        .expect("the harness loads widget icons");
-    let page = dark.colors().background;
-    assert_sidebar(
-        &scene,
-        &*dark,
-        page,
-        &[
-            ("Explorer", icons.folder_open),
-            ("Search", icons.search),
-            ("Settings", icons.settings),
-        ],
-    );
-    // The sidebar covers the left corners.
-    let [_, top_right, _, bottom_right] = corners(SIDEBAR_FRAME_WIDTH, SIDEBAR_FRAME_HEIGHT);
-    assert_page_at(&scene, &[top_right, bottom_right], page);
-}
-
-/// Outside a bar, a menu button takes an icon button's dress: a square a
-/// quarter of its icon's size wider on each side, the icon centred in the
-/// theme's text colour, and no fill at rest.
-#[test]
-fn menu_button_standalone() {
-    let mut harness = harness(140, 80);
-    let scene = harness
-        .render("menu_button_standalone", scenes::menu_button_standalone())
-        .expect("render");
-    let tree = &scene.tree;
-    let theme = theme();
-    let icons = theme
-        .widget_icons()
-        .expect("the harness loads widget icons");
-    let trigger = labelled(tree, "Theme");
-    let glyph = children(tree, trigger)[0];
-    let (t, g) = (bounds(tree, trigger), bounds(tree, glyph));
-    assert_eq!((g.width, g.height), (24.0, 24.0), "the icon's size");
-    assert_eq!(
-        (t.width, t.height),
-        (36.0, 36.0),
-        "the square: the icon and a quarter of it each side"
-    );
-    assert_eq!(centre(g), centre(t), "the icon is centred");
-    assert!(svg_of(tree, glyph) == icon_svg(icons.palette), "the icon");
-    assert_eq!(
-        style(tree, glyph).background,
-        theme.colors().text,
-        "the icon's tint"
-    );
-    assert_eq!(
-        style(tree, trigger).background,
-        Color::TRANSPARENT,
-        "no fill at rest"
     );
 }

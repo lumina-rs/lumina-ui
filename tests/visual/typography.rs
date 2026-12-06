@@ -1,17 +1,14 @@
-//! Typography: each theme's type ramp, every tier's sample beside its spec,
-//! on the theme's page.
+//! Typography: the ambient theme's type ramp, every tier's sample beside its
+//! spec, on the theme's page.
 //!
 //! A ramp's values are the theme's tokens, unit-tested where they're
-//! defined. What these scenes guard is that the tokens reach a label through
-//! the tree: each sample's run carries its tier's size, weight, leading and
-//! tracking and is laid out at them, in the theme's text colour, inking the
-//! frame inside its box.
+//! defined. What this scene guards is that the tokens reach a label through
+//! the tree and ink the frame inside its box. Density and dark-ramp checks
+//! live on the CPU tree harness in `tests/widget_tree/misc.rs`.
 
 use lumina::layout::PositionedText;
 use lumina::{Color, View};
-use lumina_ui::theme::{
-    AquaTheme, BreezeTheme, DefaultTheme, EmberTheme, SolsticeTheme, TextTier, Theme, VistaTheme,
-};
+use lumina_ui::theme::TextTier;
 
 use crate::common::inspect::{assert_reads, bounds, children, page, parent, srgb, theme};
 use crate::common::{Rendered, harness, scenes};
@@ -23,7 +20,7 @@ const SAMPLE: &str = "Sphinx of black quartz, judge my vow";
 /// Renders the ramp `build` returns and checks it against the theme it set.
 /// The scene builds after the harness installs its ambient theme, so a scene
 /// that sets its own is the one whose tokens the tree resolves against.
-fn assert_ramp(name: &str, build: impl FnOnce() -> View) -> Rendered {
+fn assert_ramp(name: &str, build: impl FnOnce() -> View) {
     let mut harness = harness(WIDTH, HEIGHT);
     let scene = harness.render(name, build()).expect("render");
     let tree = &scene.tree;
@@ -101,7 +98,6 @@ fn assert_ramp(name: &str, build: impl FnOnce() -> View) -> Rendered {
 
         assert!(inks(&scene, run), "{what} inks the frame inside its box");
     }
-    scene
 }
 
 /// The sample runs, top to bottom.
@@ -145,85 +141,4 @@ fn inks(scene: &Rendered, run: &PositionedText) -> bool {
 #[test]
 fn typography_ramp() {
     assert_ramp("typography_ramp", scenes::typography_ramp);
-}
-
-/// Compact text density steps the tiers its ramp marks down from the
-/// standard density's and holds the rest.
-#[test]
-fn typography_ramp_compact() {
-    assert_ramp("typography_ramp_compact", scenes::typography_compact);
-    let (compact, standard) = (theme(), DefaultTheme::new());
-    let mut stepped = 0;
-    for tier in TextTier::ALL {
-        let step = compact.type_scale().ramp[tier].density_step;
-        let (small, regular) = (
-            compact.text_style(tier).size,
-            standard.text_style(tier).size,
-        );
-        assert_eq!(small, regular - step, "{}'s compact size", tier.name());
-        stepped += usize::from(step != 0.0);
-    }
-    assert!(stepped > 0, "compact steps some tier");
-    for end in [TextTier::Display, TextTier::Footnote] {
-        assert_eq!(
-            compact.text_style(end).size,
-            standard.text_style(end).size,
-            "the {} end holds",
-            end.name()
-        );
-    }
-}
-
-#[test]
-fn typography_aqua() {
-    assert_ramp(
-        "typography_aqua",
-        || scenes::typography_in(AquaTheme::new()),
-    );
-}
-
-#[test]
-fn typography_vista() {
-    assert_ramp("typography_vista", || {
-        scenes::typography_in(VistaTheme::new())
-    });
-}
-
-#[test]
-fn typography_ember() {
-    assert_ramp("typography_ember", || {
-        scenes::typography_in(EmberTheme::new())
-    });
-}
-
-#[test]
-fn typography_solstice() {
-    assert_ramp("typography_solstice", || {
-        scenes::typography_in(SolsticeTheme::new())
-    });
-}
-
-#[test]
-fn typography_breeze() {
-    assert_ramp("typography_breeze", || {
-        scenes::typography_in(BreezeTheme::new())
-    });
-}
-
-/// Breeze Dark's ramp is Breeze's; its page and text are its own.
-#[test]
-fn typography_breeze_dark() {
-    let dark = assert_ramp("typography_breeze_dark", || {
-        scenes::typography_in(BreezeTheme::dark())
-    });
-    let light = BreezeTheme::new();
-    for (tier, run) in TextTier::ALL.into_iter().zip(samples(&dark)) {
-        assert_eq!(
-            run.font_size,
-            light.text_style(tier).size,
-            "{}",
-            tier.name()
-        );
-    }
-    assert_ne!(page(), light.colors().background, "the dark page");
 }

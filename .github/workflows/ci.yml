@@ -74,3 +74,4 @@ jobs:
       - run: cargo check
         env: { RUSTFLAGS: "-D warnings" }
       - run: cargo test --lib
+      - run: cargo test --features testing --test widget_tree --test example_smoke_tests

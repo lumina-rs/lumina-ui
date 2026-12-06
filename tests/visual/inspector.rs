@@ -1,26 +1,23 @@
 //! The inspector panel: its element tree over the selected element's
-//! properties, dark and light, with nothing selected, searched, and on each
-//! property tab.
+//! properties, dark and light.
 //!
 //! Everything the panel shows comes from the mocks its scenes give it, so
 //! the laid-out tree states what each scene must show. Pixels confirm what
-//! the tree can't: that the light tree's labels ink on their ground, and
-//! that the style tab's swatch is the colour its hex names.
+//! the tree can't: that the dark and light trees' labels ink on their ground.
+//! Tree-only states (empty, search, Style tab, State tab) live in
+//! `tests/widget_tree/misc.rs`.
 
 use lumina::layout::{PositionedText, Rect, ViewTree};
 use lumina::{Color, ViewId};
 use lumina_ui::theme::{Theme, ThemeContext};
 
 use crate::common::inspect::{
-    assert_reads, bounds, children, contrast, labelled, parent, srgb, style, text_run, texts_under,
-    under,
+    bounds, children, contrast, labelled, parent, srgb, style, texts_under, under,
 };
 use crate::common::{Rendered, harness, scenes};
 
 const WIDTH: u32 = 280;
 const HEIGHT: u32 = 600;
-const EMPTY_HEIGHT: u32 = 400;
-const TAB_HEIGHT: u32 = 500;
 
 /// One row of the element tree the mock snapshot gives.
 struct Row {
@@ -86,14 +83,6 @@ fn property_text(tree: &ViewTree, text: &str) -> PositionedText {
         .collect();
     assert_eq!(runs.len(), 1, "exactly one property run reads {text:?}");
     runs.remove(0)
-}
-
-/// Whether any run outside the element tree reads `text`.
-fn shows_property(tree: &ViewTree, text: &str) -> bool {
-    let pane = labelled(tree, "Tree");
-    tree.generate_positioned_text(None)
-        .iter()
-        .any(|run| run.text == text && !under(tree, run.view_id, pane))
 }
 
 /// The value the property row named `name` shows.
@@ -257,9 +246,9 @@ fn assert_section(tree: &ViewTree, title: &str, open: bool) {
     );
 }
 
-/// The dark inspector with the Submit button selected, on the Layout tab:
-/// the tree with its row selected, the box model and dimensions the mock
-/// gives, and the panel's look for review.
+/// The inspector panel in dark and light modes on one shared harness:
+/// the tree with Submit selected, box model and dimensions on the Layout
+/// tab, and every unselected label reading on its dark or light ground.
 #[test]
 fn inspector_panel() {
     let mut harness = harness(WIDTH, HEIGHT);
@@ -312,142 +301,20 @@ fn inspector_panel() {
     ] {
         assert_section(tree, title, open);
     }
-}
 
-/// `set_dark_mode(false)` draws the whole panel in the light theme, its
-/// element tree included: every label reads on the light ground.
-#[test]
-fn inspector_panel_light() {
-    let mut harness = harness(WIDTH, HEIGHT);
-    let scene = harness
+    // `set_dark_mode(false)` draws the whole panel in the light theme, its
+    // element tree included: every label reads on the light ground.
+    harness.reset_interaction_state();
+    let light_scene = harness
         .render("inspector_panel_light", scenes::inspector_panel_light())
         .expect("render");
     let light = ThemeContext::current_light();
     assert_rows(
-        &scene.tree,
+        &light_scene.tree,
         &*light,
         &ROWS.each_ref(),
         Some(ROWS[SUBMIT].name),
     );
-    assert_labels_read(&scene, &*light, Some(ROWS[SUBMIT].name));
-    assert_active_tab(&scene.tree, "Layout");
-}
-
-/// With nothing selected, no row is, and the properties pane says so in
-/// its centre.
-#[test]
-fn inspector_empty() {
-    let mut harness = harness(WIDTH, EMPTY_HEIGHT);
-    let scene = harness
-        .render("inspector_empty", scenes::inspector_empty())
-        .expect("render");
-    let tree = &scene.tree;
-    let dark = ThemeContext::current_dark();
-    assert_rows(tree, &*dark, &ROWS.each_ref(), None);
-    assert_labels_read(&scene, &*dark, None);
-
-    let note = property_text(tree, "No element selected");
-    let hint = property_text(tree, "Click an element in the tree above");
-    let quiet = dark.colors().text_secondary;
-    for run in [&note, &hint] {
-        assert_eq!(
-            Color::from_linear_array(run.color),
-            quiet,
-            "{:?}'s colour",
-            run.text
-        );
-    }
-    let message = parent(tree, note.view_id);
-    assert_eq!(message, parent(tree, hint.view_id), "one message");
-    let (m, pane) = (bounds(tree, message), bounds(tree, parent(tree, message)));
-    for (inner, outer, axis) in [
-        (m.x + m.width / 2.0, pane.x + pane.width / 2.0, "across"),
-        (m.y + m.height / 2.0, pane.y + pane.height / 2.0, "down"),
-    ] {
-        assert!(
-            (inner - outer).abs() <= 0.5,
-            "the message is centred {axis} the pane: {inner} against {outer}"
-        );
-    }
-}
-
-/// A search keeps the rows that match and the ancestors that lead to them;
-/// one that matches nothing says so.
-#[test]
-fn inspector_search() {
-    let mut harness = harness(WIDTH, TAB_HEIGHT);
-    let scene = harness
-        .render("inspector_search", scenes::inspector_search("button"))
-        .expect("render");
-    let dark = ThemeContext::current_dark();
-    assert_rows(&scene.tree, &*dark, &[&ROWS[0], &ROWS[SUBMIT]], None);
-
-    let tree = harness
-        .view_to_tree(scenes::inspector_search("zzz"))
-        .expect("tree");
-    assert!(
-        ROWS.iter()
-            .all(|row| all_labelled(&tree, row.name).is_empty()),
-        "no row matches zzz"
-    );
-    let note = text_run(&tree, "No matching elements");
-    assert_eq!(
-        Color::from_linear_array(note.color),
-        dark.colors().text_secondary,
-        "the note's colour"
-    );
-}
-
-/// The Style tab: the background's swatch and its hex, which name the same
-/// colour, and the corner radius; borders, shadow and transform closed.
-#[test]
-fn inspector_style_tab() {
-    let mut harness = harness(WIDTH, TAB_HEIGHT);
-    let scene = harness
-        .render("inspector_style_tab", scenes::inspector_style_tab())
-        .expect("render");
-    let tree = &scene.tree;
-    assert_active_tab(tree, "Style");
-    assert_section(tree, "Appearance", true);
-    for title in ["Borders", "Shadow", "Transform"] {
-        assert_section(tree, title, false);
-    }
-    assert_eq!(value(tree, "Background"), "#0066FF", "the background's hex");
-    assert_eq!(value(tree, "Corner Radius"), "8px");
-
-    let background = Color::hex(0x0066FF);
-    let row = parent(tree, property_text(tree, "Background").view_id);
-    let swatch = children(tree, row)[2];
-    assert_eq!(style(tree, swatch).background, background, "the swatch");
-    let s = bounds(tree, swatch);
-    assert_reads(
-        scene.pixel((s.x + s.width / 2.0) as u32, (s.y + s.height / 2.0) as u32),
-        srgb(background),
-        0.5,
-        "the swatch's centre",
-    );
-}
-
-/// The State tab: the element's role and label under Accessibility; its
-/// text and element sections closed.
-#[test]
-fn inspector_state_tab() {
-    let mut harness = harness(WIDTH, TAB_HEIGHT);
-    let scene = harness
-        .render("inspector_state_tab", scenes::inspector_state_tab())
-        .expect("render");
-    let tree = &scene.tree;
-    assert_active_tab(tree, "State");
-    assert_section(tree, "Accessibility", true);
-    for title in ["Text", "Element"] {
-        assert_section(tree, title, false);
-    }
-    assert_eq!(value(tree, "Role"), "Button");
-    assert_eq!(value(tree, "Label"), "Submit");
-    for hidden in ["Content", "View ID"] {
-        assert!(
-            !shows_property(tree, hidden),
-            "{hidden} is in a closed section"
-        );
-    }
+    assert_labels_read(&light_scene, &*light, Some(ROWS[SUBMIT].name));
+    assert_active_tab(&light_scene.tree, "Layout");
 }

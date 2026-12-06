@@ -122,6 +122,7 @@ impl WidgetTestHarness {
         // space, so a frame here is what an app renders.
         let config = HeadlessConfig::new(width, height)
             .with_text()
+            .bundled_fonts_only()
             .format(wgpu::TextureFormat::Rgba8Unorm)
             .adapter(adapter());
 
@@ -287,6 +288,17 @@ impl WidgetTestHarness {
         &mut self.context
     }
 
+    /// Resets interaction state (hover, press, focus, active transitions) and
+    /// root scroll state so one GPU harness can test multiple independent
+    /// scenes without state leaking between deterministic keys.
+    pub fn reset_interaction_state(&mut self) {
+        self.context.reset_interaction_state();
+        self.scroll = self
+            .scroll
+            .is_some()
+            .then(|| Signal::new(ScrollState::new()));
+    }
+
     /// Converts a View into a laid-out ViewTree with text measurement.
     pub fn view_to_tree(&mut self, view: View) -> Result<ViewTree, WidgetTestError> {
         let mut tree = ViewTree::new(self.app_root(view))
@@ -355,6 +367,181 @@ impl Drop for WidgetTestHarness {
 /// without one.
 pub fn harness(width: u32, height: u32) -> WidgetTestHarness {
     pollster::block_on(WidgetTestHarness::new(width, height)).expect("test harness")
+}
+
+/// CPU-only widget layout and interaction harness using bundled Inter shaping
+/// with no GPU device, render target, or readback.
+///
+/// Matches [`WidgetTestHarness`]'s tree construction, overlay resolution,
+/// theme/preference setup, and interaction dispatch so tree/layout/token/focus
+/// tests run in milliseconds under `cargo test` instead of booting lavapipe.
+pub struct TreeTestHarness {
+    text_measurer: lumina::text::TextRenderer,
+    width: u32,
+    height: u32,
+    scroll: Option<Signal<ScrollState>>,
+    interaction_state: lumina::InteractionContext,
+    preferences: SystemPreferences,
+}
+
+impl TreeTestHarness {
+    /// Creates a CPU-only harness laying out scenes in a `width × height` viewport.
+    pub fn new(width: u32, height: u32) -> Self {
+        let mut text_measurer = lumina::text::TextRenderer::new_bundled();
+        text_measurer.set_family_default_features(
+            lumina_ui::theme::system_font_family(),
+            lumina_ui::theme::system_font_features(),
+        );
+        let preferences = SystemPreferences::default();
+        lumina_ui::follow_preferences(preferences);
+
+        let theme: Box<dyn lumina_ui::theme::Theme> = {
+            #[cfg(feature = "svg")]
+            {
+                Box::new(FrostedTheme::new().with_widget_icons(lumina_ui::WidgetIcons::builtin()))
+            }
+            #[cfg(not(feature = "svg"))]
+            {
+                Box::new(FrostedTheme::new())
+            }
+        };
+        ThemeContext::set_current(ThemeContext::from_boxed(
+            theme,
+            Box::new(ObsidianTheme::new()),
+        ));
+
+        Self {
+            text_measurer,
+            width,
+            height,
+            scroll: Some(Signal::new(ScrollState::new())),
+            interaction_state: lumina::InteractionContext::new(),
+            preferences,
+        }
+    }
+
+    /// Updates the display preferences followed by the UI and layout pass.
+    pub fn set_preferences(&mut self, preferences: SystemPreferences) {
+        self.preferences = preferences;
+        lumina_ui::follow_preferences(preferences);
+    }
+
+    /// Configures whether scenes are wrapped in the runner's root scroll viewport.
+    pub fn scroll(mut self, enabled: bool) -> Self {
+        self.scroll = enabled.then(|| Signal::new(ScrollState::new()));
+        self
+    }
+
+    /// Resets interaction and scroll state between independent scenes.
+    pub fn reset_interaction_state(&mut self) {
+        self.interaction_state = lumina::InteractionContext::new();
+        self.scroll = self
+            .scroll
+            .is_some()
+            .then(|| Signal::new(ScrollState::new()));
+    }
+
+    /// The root the app runner lays out for `view`.
+    pub fn app_root(&self, view: View) -> View {
+        app_root(view, self.scroll.as_ref())
+    }
+
+    /// Replaces `tree`'s root as the runner's rebuild does.
+    pub fn set_root(&self, tree: &mut ViewTree, view: View) -> Result<(), WidgetTestError> {
+        tree.set_root(self.app_root(view))
+            .map_err(|e| WidgetTestError::Layout(e.to_string()))
+    }
+
+    /// Re-lays-out `tree` at the harness dimensions.
+    pub fn layout(&mut self, tree: &mut ViewTree) -> Result<(), WidgetTestError> {
+        tree.set_design_tokens(ThemeContext::current_theme().tokens());
+        tree.set_motion_preference(self.preferences.motion);
+        tree.compute_layout_with_text(
+            self.width as f32,
+            self.height as f32,
+            &mut self.text_measurer,
+        )
+        .map_err(|e| WidgetTestError::Layout(e.to_string()))
+    }
+
+    /// Converts a `View` into a laid-out `ViewTree` with real text measurement.
+    pub fn view_to_tree(&mut self, view: View) -> Result<ViewTree, WidgetTestError> {
+        let mut tree = ViewTree::new(self.app_root(view))
+            .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
+        tree.set_overlay_resolver(Some(Box::new(lumina_ui::overlay::StandardResolver::new())));
+        tree.set_design_tokens(ThemeContext::current_theme().tokens());
+        tree.set_motion_preference(self.preferences.motion);
+        tree.compute_layout_with_text(
+            self.width as f32,
+            self.height as f32,
+            &mut self.text_measurer,
+        )
+        .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
+        settle_overlays(&mut tree);
+        lumina_ui::run_post_build(&mut self.interaction_state);
+        self.interaction_state.init_animations_from_tree(
+            &tree,
+            ThemeContext::current_theme().motion_profile().transition(),
+        );
+        self.interaction_state.settle_animations();
+        lumina_ui::scroll_registry::drive_fades(&mut tree);
+        Ok(tree)
+    }
+
+    /// Presses Tab in `tree` and settles focus animations.
+    pub fn press_tab(&mut self, tree: &mut ViewTree) {
+        use lumina::{Key, KeyEvent, Modifiers};
+        tree.handle_key_event(
+            &mut self.interaction_state,
+            KeyEvent::down(Key::Tab, Modifiers::default()),
+        );
+        self.interaction_state.init_animations_from_tree(
+            tree,
+            ThemeContext::current_theme().motion_profile().transition(),
+        );
+        self.interaction_state.settle_animations();
+    }
+
+    /// Delivers a pointer event to `tree` and settles animations.
+    pub fn pointer(&mut self, tree: &mut ViewTree, kind: PointerEventKind, event: PointerEvent) {
+        let (x, y) = (event.x, event.y);
+        tree.handle_pointer_event(&mut self.interaction_state, event, kind);
+        if kind == PointerEventKind::Move
+            && let Some(resolver) = tree.overlay_resolver()
+        {
+            resolver.set_hovered(tree.node_at(x, y));
+        }
+        self.interaction_state.init_animations_from_tree(
+            tree,
+            ThemeContext::current_theme().motion_profile().transition(),
+        );
+        self.interaction_state.settle_animations();
+    }
+
+    /// Direct mutable access to the interaction state.
+    pub fn interaction_state_mut(&mut self) -> &mut lumina::InteractionContext {
+        &mut self.interaction_state
+    }
+
+    /// Smoke-tests a view without initializing a GPU context.
+    pub fn smoke_test(&mut self, view: View) -> SmokeTestResult {
+        let tree = self
+            .view_to_tree(view)
+            .expect("View tree construction/layout failed");
+        let quad_count = tree.generate_quads().len();
+        SmokeTestResult { quad_count }
+    }
+}
+
+impl Drop for TreeTestHarness {
+    fn drop(&mut self) {
+        lumina_ui::follow_preferences(SystemPreferences::default());
+    }
+}
+
+/// A CPU-only harness laying out scenes in a `width × height` viewport.
+pub fn tree_harness(width: u32, height: u32) -> TreeTestHarness {
+    TreeTestHarness::new(width, height)
 }
 
 /// A scene as the harness laid it out and drew it.

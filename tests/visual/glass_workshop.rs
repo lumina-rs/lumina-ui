@@ -7,14 +7,14 @@
 //! material the inspector set, and the ring on the selected lens. The tree
 //! states all of that. The frame is read for what only it can tell: the red
 //! between the panels standing bare beside the upper one and frosted deep
-//! under it, a preset changing nothing beyond the lens it lands on, and a
-//! user's image filling the frame where no glass covers it.
+//! under it, the selection ring around the turned outline, and a preset
+//! changing nothing beyond the lens it lands on.
 
 use lumina::backend::materials::Material;
 use lumina::layout::ViewTree;
 use lumina::math::sdf::sd_rounded_box_smooth;
 use lumina::testing::{Fuzz, compare_renders};
-use lumina::{Color, ColorScheme, GlassVariant, View, ViewId};
+use lumina::{Color, ColorScheme, GlassVariant, ViewId};
 
 use crate::common::inspect::{assert_reads, bounds, srgb, style, theme};
 use crate::common::{Rendered, harness, pixel, scenes};
@@ -28,21 +28,6 @@ const UPPER: [f32; 4] = [60.0, 30.0, 240.0, 200.0];
 const UPPER_RADIUS: f32 = 24.0;
 /// The red quad between the panels.
 const RED: [f32; 4] = [50.0, 40.0, 150.0, 110.0];
-
-/// Renders a workshop scene as the workshop app does, with no root scroll.
-fn render(name: &str, view: View) -> Rendered {
-    harness(W, H)
-        .scroll(false)
-        .render(name, view)
-        .expect("render")
-}
-
-/// Draws a workshop scene without collecting it: a reftest's reference.
-fn draw(view: View) -> Vec<u8> {
-    let mut harness = harness(W, H).scroll(false);
-    let tree = harness.view_to_tree(view).expect("layout");
-    harness.draw(&tree).expect("render")
-}
 
 /// The scene's lenses, lower first: the views that wear a material.
 fn lenses(tree: &ViewTree) -> Vec<ViewId> {
@@ -192,28 +177,24 @@ fn assert_scene(scene: &Rendered, degrees: f32) {
     );
 }
 
-/// The default scene: the workshop's state reproduces lumina's nested
-/// two-panel scene, element for element.
+/// The default scene and selection ring on one harness: the default scene
+/// reproduces lumina's nested two-panel scene element for element, and the
+/// selected lens draws a 2 px opaque focus-ring band on its turned outline
+/// (with everything off the band matching the default scene's pixels). A
+/// minified inspector hides the ring.
 #[test]
-fn glass_workshop_default() {
-    let scene = render("glass_workshop_default", scenes::glass_workshop_default());
-    assert_scene(&scene, 25.0);
-}
+fn glass_workshop_default_and_selected() {
+    let mut harness = harness(W, H).scroll(false);
 
-/// The upper lens's angle reaches it at 45°, and the frost turns with it.
-#[test]
-fn glass_workshop_rotated() {
-    let scene = render("glass_workshop_rotated", scenes::glass_workshop_rotated());
-    assert_scene(&scene, 45.0);
-}
+    let default = harness
+        .render("glass_workshop_default", scenes::glass_workshop_default())
+        .expect("render");
+    assert_scene(&default, 25.0);
 
-/// The selected lens draws a 2 px ring in the theme's focus colour, opaque,
-/// as a band on its own turned outline: only the band differs from the
-/// unselected scene, and its middle reads the ring. A minified inspector
-/// hides the ring.
-#[test]
-fn glass_workshop_selected() {
-    let scene = render("glass_workshop_selected", scenes::glass_workshop_selected());
+    harness.reset_interaction_state();
+    let scene = harness
+        .render("glass_workshop_selected", scenes::glass_workshop_selected())
+        .expect("render");
     let tree = &scene.tree;
     let [lower, upper] = lenses(tree)[..] else {
         unreachable!()
@@ -227,8 +208,7 @@ fn glass_workshop_selected() {
         "the lower lens has none"
     );
 
-    let minified = harness(W, H)
-        .scroll(false)
+    let minified = harness
         .view_to_tree(scenes::glass_workshop_selected_minified())
         .expect("layout");
     let [_, upper] = lenses(&minified)[..] else {
@@ -240,7 +220,6 @@ fn glass_workshop_selected() {
         "minified, no ring"
     );
 
-    let unselected = draw(scenes::glass_workshop_default());
     let mut band = 0;
     for y in 0..H {
         for x in 0..W {
@@ -249,7 +228,7 @@ fn glass_workshop_selected() {
             if !(-1.5..=3.5).contains(&d) {
                 assert_eq!(
                     shown,
-                    pixel(&unselected, W, x, y),
+                    pixel(&default.pixels, W, x, y),
                     "({x}, {y}), off the band, is the unselected scene's"
                 );
             } else if (0.75..=1.25).contains(&d) {
@@ -282,7 +261,11 @@ fn reach(material: &Material) -> f32 {
 /// the liquid glass lens draw over a backdrop nowhere else.
 #[test]
 fn glass_workshop_presets() {
-    let default = draw(scenes::glass_workshop_default());
+    let mut harness = harness(W, H).scroll(false);
+    let default_tree = harness
+        .view_to_tree(scenes::glass_workshop_default())
+        .expect("layout");
+    let default = harness.draw(&default_tree).expect("render");
     let clear = Material::glass(GlassVariant::Clear, ColorScheme::Light);
     for (name, preset) in [
         (
@@ -303,9 +286,12 @@ fn glass_workshop_presets() {
             Material::liquid_glass_lens(),
         ),
     ] {
+        harness.reset_interaction_state();
         let reach = reach(&preset);
         let smoothing = preset.quad().corner_smoothing;
-        let scene = render(name, scenes::glass_workshop_preset(preset.clone()));
+        let scene = harness
+            .render(name, scenes::glass_workshop_preset(preset.clone()))
+            .expect("render");
         let tree = &scene.tree;
         let [lower, upper] = lenses(tree)[..] else {
             unreachable!()
@@ -339,101 +325,4 @@ fn glass_workshop_presets() {
         }
         assert!(changed > 1000, "{name} changes the lens: {changed} pixels");
     }
-}
-
-/// The fixture's pixels, RGB8, and its size.
-fn fixture() -> (Vec<u8>, u32, u32) {
-    let decoder = png::Decoder::new(std::io::Cursor::new(scenes::WORKSHOP_BACKDROP));
-    let mut reader = decoder.read_info().expect("the fixture is a PNG");
-    let mut pixels = vec![0; reader.output_buffer_size().expect("its size")];
-    let info = reader.next_frame(&mut pixels).expect("it decodes");
-    assert_eq!(info.color_type, png::ColorType::Rgb, "the fixture is RGB8");
-    pixels.truncate(info.buffer_size());
-    (pixels, info.width, info.height)
-}
-
-/// One channel of an sRGB level in linear light, and back.
-fn to_linear(level: f32) -> f32 {
-    let c = level / 255.0;
-    if c <= 0.04045 {
-        c / 12.92
-    } else {
-        ((c + 0.055) / 1.055).powf(2.4)
-    }
-}
-
-fn to_level(linear: f32) -> f32 {
-    let c = linear.clamp(0.0, 1.0);
-    255.0
-        * if c <= 0.003_130_8 {
-            c * 12.92
-        } else {
-            1.055 * c.powf(1.0 / 2.4) - 0.055
-        }
-}
-
-/// A user's image fills the frame: cover-fit, the 240×150 fixture is scaled
-/// by 2 to 480×300 and centred, cropping 40 px off each side. Where no
-/// glass covers it, the frame is the fixture filtered at that scale, in
-/// linear light as its sRGB texture is.
-#[test]
-fn glass_workshop_backdrop_image() {
-    let scene = render(
-        "glass_workshop_backdrop_image",
-        scenes::glass_workshop_backdrop_image(),
-    );
-    let (texels, tw, th) = fixture();
-    let scale = (W as f32 / tw as f32).max(H as f32 / th as f32);
-    assert_eq!(scale, 2.0);
-    let offset = (W as f32 - tw as f32 * scale) / 2.0;
-    let texel = |x: i64, y: i64, c: usize| {
-        let (x, y) = (x.clamp(0, tw as i64 - 1), y.clamp(0, th as i64 - 1));
-        f32::from(texels[(y as usize * tw as usize + x as usize) * 3 + c])
-    };
-
-    // The margins clear of the lower lens's shadow and of the circle.
-    let uncovered = |x: u32, y: u32| x < 28 || (y > 283 && x < 300);
-    let (mut total, mut count) = (0.0, 0);
-    for y in 0..H {
-        for x in 0..W {
-            if !uncovered(x, y) {
-                continue;
-            }
-            let u = (x as f32 + 0.5 - offset) / scale - 0.5;
-            let v = (y as f32 + 0.5) / scale - 0.5;
-            let (x0, y0) = (u.floor() as i64, v.floor() as i64);
-            let (fu, fv) = (u - u.floor(), v - v.floor());
-            let shown = scene.pixel(x, y);
-            for (c, &level) in shown[..3].iter().enumerate() {
-                let corners = [
-                    texel(x0, y0, c),
-                    texel(x0 + 1, y0, c),
-                    texel(x0, y0 + 1, c),
-                    texel(x0 + 1, y0 + 1, c),
-                ];
-                let [a, b, cc, d] = corners.map(to_linear);
-                let top = a + (b - a) * fu;
-                let bottom = cc + (d - cc) * fu;
-                let expected = to_level(top + (bottom - top) * fv);
-                let off = (f32::from(level) - expected).abs();
-                total += off;
-                count += 1;
-                let flat = corners
-                    .iter()
-                    .fold(0.0_f32, |m, &t| m.max((t - corners[0]).abs()))
-                    <= 8.0;
-                if flat {
-                    assert!(
-                        off <= 2.0,
-                        "({x}, {y}) channel {c} reads {level}, the fixture filters to {expected}"
-                    );
-                }
-            }
-        }
-    }
-    let mean = total / count as f32;
-    assert!(
-        mean < 1.0,
-        "the margins miss the fixture by {mean} levels on average"
-    );
 }

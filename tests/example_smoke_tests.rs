@@ -17,7 +17,7 @@
 
 mod common;
 
-use common::WidgetTestHarness;
+use common::TreeTestHarness;
 use lumina_ui::example_scenes;
 
 /// Generates a smoke test for an example scene function.
@@ -25,8 +25,7 @@ macro_rules! smoke_test {
     ($name:ident, $width:expr, $height:expr) => {
         #[test]
         fn $name() {
-            let mut harness = pollster::block_on(WidgetTestHarness::new($width, $height))
-                .expect("Failed to create test harness");
+            let mut harness = TreeTestHarness::new($width, $height);
 
             let view = example_scenes::$name();
             let result = harness.smoke_test(view);

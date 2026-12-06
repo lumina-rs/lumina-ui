@@ -13,11 +13,11 @@ use lumina::{
 use lumina_ui::theme::{Theme, ThemeContext};
 
 use crate::common::inspect::{
-    assert_border, assert_no_border, assert_reads, bounds, keyed, over, page, srgb, style,
-    text_color, theme,
+    assert_border, assert_no_border, assert_reads, bounds, keyed, over, srgb, style, text_color,
+    theme,
 };
 use crate::common::scenes::{GRAY_PAGE, TOOLTIP_GLASS_PAGE, TOOLTIP_GLASS_STRIP, TOOLTIP_TRIGGER};
-use crate::common::{Rendered, harness, scenes};
+use crate::common::{Rendered, WidgetTestHarness, harness, scenes};
 
 const TOOLTIP_WIDTH: u32 = 300;
 const TOOLTIP_HEIGHT: u32 = 120;
@@ -33,12 +33,11 @@ struct Hovered {
 }
 
 impl Hovered {
-    /// Lays out the scene `build` makes, rests the pointer on its trigger,
-    /// and draws the frame the tooltip shows in, collected for review as
-    /// `name`. The scene is built after the harness, which sets the app's
+    /// Lays out the scene `build` makes on `harness`, rests the pointer on its
+    /// trigger, and draws the frame the tooltip shows in, collected for review
+    /// as `name`. The scene is built after the harness, which sets the app's
     /// theme a scene may replace.
-    fn new(name: &str, build: fn() -> lumina::View) -> Self {
-        let mut harness = harness(TOOLTIP_WIDTH, TOOLTIP_HEIGHT);
+    fn on(harness: &mut WidgetTestHarness, name: &str, build: fn() -> lumina::View) -> Self {
         let mut tree = harness.view_to_tree(build()).expect("layout");
         let trigger = bounds(&tree, keyed(&tree, TOOLTIP_TRIGGER));
         let (x, y) = centre(trigger);
@@ -239,59 +238,67 @@ fn assert_pointer_drawn(hovered: &Hovered, theme: &dyn Theme, apex: (f32, f32), 
     }
 }
 
-/// Frosted's tooltip: its tokens over the trigger it points at.
+/// Frosted's tooltip: tokens, downward pointer, upward pointer, and clamped
+/// offset pointer when held inside the frame edge.
 #[test]
-fn tooltip_themed() {
-    let hovered = Hovered::new("tooltip_themed", scenes::tooltip_themed);
-    let theme = theme();
-    assert_tokens(&hovered, &*theme, "Save document (\u{2318}S)");
-    assert_points_at_trigger(&hovered, &*theme, Edge::Bottom);
-    // Inside the body, past the text's end, the tooltip's fill.
-    let p = hovered.placed();
-    let fill = theme
-        .tooltip_theme()
-        .background
-        .unwrap_or(theme.colors().surface_elevated);
-    let (x, y) = ((p.x + p.width - 3.0) as u32, (p.y + 2.0) as u32);
-    assert_reads(
-        hovered.scene.pixel(x, y),
-        srgb(fill),
-        1.0,
-        "the tooltip's fill",
-    );
-}
+fn tooltips_themed_and_arrows() {
+    let mut harness = harness(TOOLTIP_WIDTH, TOOLTIP_HEIGHT);
 
-/// Obsidian's tooltip in an app whose theme is Obsidian: its tokens, on the
-/// dark page.
-#[test]
-fn tooltip_dark() {
-    let hovered = Hovered::new("tooltip_dark", scenes::tooltip_dark);
-    let dark = ThemeContext::current_theme();
-    assert_eq!(
-        dark.colors().background,
-        lumina_ui::theme::ObsidianTheme::new().colors().background,
-        "the app's theme is Obsidian"
-    );
-    assert_tokens(&hovered, &*dark, "Delete permanently");
-    assert_points_at_trigger(&hovered, &*dark, Edge::Bottom);
-    let p = hovered.placed();
-    let fill = dark
-        .tooltip_theme()
-        .background
-        .unwrap_or(dark.colors().surface_elevated);
-    let (x, y) = ((p.x + p.width - 3.0) as u32, (p.y + 2.0) as u32);
-    assert_reads(
-        hovered.scene.pixel(x, y),
-        srgb(fill),
-        1.0,
-        "the tooltip's fill",
-    );
-    assert_reads(
-        hovered.scene.pixel(TOOLTIP_WIDTH - 1, 0),
-        srgb(page()),
-        0.5,
-        "the dark page",
-    );
+    // Themed tooltip above its trigger (downward pointer drawn + body fill).
+    {
+        let hovered = Hovered::on(&mut harness, "tooltip_themed", scenes::tooltip_themed);
+        let theme = theme();
+        assert_tokens(&hovered, &*theme, "Save document (\u{2318}S)");
+        let apex = assert_points_at_trigger(&hovered, &*theme, Edge::Bottom);
+        assert_pointer_drawn(&hovered, &*theme, apex, Edge::Bottom);
+        // Inside the body, past the text's end, the tooltip's fill.
+        let p = hovered.placed();
+        let fill = theme
+            .tooltip_theme()
+            .background
+            .unwrap_or(theme.colors().surface_elevated);
+        let (x, y) = ((p.x + p.width - 3.0) as u32, (p.y + 2.0) as u32);
+        assert_reads(
+            hovered.scene.pixel(x, y),
+            srgb(fill),
+            1.0,
+            "the tooltip's fill",
+        );
+    }
+
+    harness.reset_interaction_state();
+
+    // Placed below its trigger, the tooltip's pointer is on its top edge.
+    {
+        let hovered = Hovered::on(
+            &mut harness,
+            "tooltip_with_arrow_up",
+            scenes::tooltip_with_arrow_up,
+        );
+        let theme = theme();
+        let apex = assert_points_at_trigger(&hovered, &*theme, Edge::Top);
+        assert_pointer_drawn(&hovered, &*theme, apex, Edge::Top);
+    }
+
+    harness.reset_interaction_state();
+
+    // Clamped to the frame's left edge, its pointer shifts off centre to stay over the trigger.
+    {
+        let hovered = Hovered::on(
+            &mut harness,
+            "tooltip_arrow_offset",
+            scenes::tooltip_arrow_offset,
+        );
+        let theme = theme();
+        let apex = assert_points_at_trigger(&hovered, &*theme, Edge::Bottom);
+        let p = hovered.placed();
+        assert_eq!(p.x, 0.0, "the tooltip is held at the frame's edge");
+        assert!(
+            apex.0 < p.x + p.width / 2.0,
+            "its pointer moves left of its centre"
+        );
+        assert_pointer_drawn(&hovered, &*theme, apex, Edge::Bottom);
+    }
 }
 
 /// The glass theme's tooltip: its measured material, which samples what is
@@ -299,7 +306,8 @@ fn tooltip_dark() {
 /// page, while the page beyond its halo is untouched.
 #[test]
 fn tooltip_glass() {
-    let hovered = Hovered::new("tooltip_glass", scenes::tooltip_glass);
+    let mut harness = harness(TOOLTIP_WIDTH, TOOLTIP_HEIGHT);
+    let hovered = Hovered::on(&mut harness, "tooltip_glass", scenes::tooltip_glass);
     let glass = ThemeContext::current_theme();
     assert_tokens(&hovered, &*glass, "Delete permanently");
     assert_points_at_trigger(&hovered, &*glass, Edge::Bottom);
@@ -333,41 +341,6 @@ fn tooltip_glass() {
         0.5,
         "the page",
     );
-}
-
-/// Placed above its trigger, the tooltip's pointer is on its bottom edge,
-/// at its centre, and drawn there.
-#[test]
-fn tooltip_with_arrow_down() {
-    let hovered = Hovered::new("tooltip_with_arrow_down", scenes::tooltip_with_arrow_down);
-    let theme = theme();
-    let apex = assert_points_at_trigger(&hovered, &*theme, Edge::Bottom);
-    assert_pointer_drawn(&hovered, &*theme, apex, Edge::Bottom);
-}
-
-/// Placed below its trigger, the tooltip's pointer is on its top edge.
-#[test]
-fn tooltip_with_arrow_up() {
-    let hovered = Hovered::new("tooltip_with_arrow_up", scenes::tooltip_with_arrow_up);
-    let theme = theme();
-    let apex = assert_points_at_trigger(&hovered, &*theme, Edge::Top);
-    assert_pointer_drawn(&hovered, &*theme, apex, Edge::Top);
-}
-
-/// A tooltip with too little room left of its trigger is held inside the
-/// frame, and its pointer moves off its centre to stay over the trigger.
-#[test]
-fn tooltip_arrow_offset() {
-    let hovered = Hovered::new("tooltip_arrow_offset", scenes::tooltip_arrow_offset);
-    let theme = theme();
-    let apex = assert_points_at_trigger(&hovered, &*theme, Edge::Bottom);
-    let p = hovered.placed();
-    assert_eq!(p.x, 0.0, "the tooltip is held at the frame's edge");
-    assert!(
-        apex.0 < p.x + p.width / 2.0,
-        "its pointer moves left of its centre"
-    );
-    assert_pointer_drawn(&hovered, &*theme, apex, Edge::Bottom);
 }
 
 /// The panel every popover is drawn in: the theme's fill, radius, padding,
