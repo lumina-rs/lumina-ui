@@ -127,10 +127,11 @@ fn toast_with_action() {
         accent(&*theme, ToastVariant::Success),
         "the action's colour"
     );
+    let border_right = tree.get_computed_border(card).unwrap_or([0.0; 4])[1];
     assert_eq!(
         right(bounds(tree, action)),
-        right(bounds(tree, card)) - theme.toast().padding_horizontal,
-        "the action ends at the card's padding"
+        right(bounds(tree, card)) - border_right - theme.toast().padding_horizontal,
+        "the action ends at the card's border and padding"
     );
     assert_eq!(
         bounds(tree, parts[1]).x,

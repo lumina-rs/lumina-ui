@@ -713,10 +713,10 @@ fn tabs_variants() {
     }
 }
 
-/// A raised active tab stands on the bar's rule, its foot in the rule's row,
-/// so one line runs beneath it as beneath the other tabs. A bar padded by its
-/// rule lifts the tab off it, and the tab's own bottom edge draws a second
-/// line above the rule.
+/// A raised active tab overlaps the bar's bottom border by a negative margin
+/// and carries an open-bottom rounded outline (`top`, `left`, `right`), so its
+/// body covers the bar's rule and opens seamlessly into the pane below while
+/// the bar's rule stays visible beneath the inactive tabs.
 #[test]
 fn tabs_raised() {
     let mut harness = harness(TABS_WIDTH, TABS_HEIGHT);
@@ -727,6 +727,9 @@ fn tabs_raised() {
     let theme = theme();
     let t = theme.tabs();
     let (rule_width, rule_color) = t.border_bottom.expect("Vista's bar has a rule");
+    let (_, active_border_color) = t
+        .active_border
+        .expect("Vista's raised active tab has an open-bottom border");
     let face = t
         .active_gloss
         .as_ref()
@@ -740,31 +743,51 @@ fn tabs_raised() {
         .collect();
     let bar = bounds(tree, parent(tree, tabs[0]));
     let tab = bounds(tree, tabs[0]);
+    let inactive = bounds(tree, tabs[1]);
     assert_eq!(
         tab.y + tab.height,
         bar.y + bar.height,
-        "the raised tab {tab:?} reaches the bottom of its bar {bar:?}, where the rule is"
+        "the raised tab {tab:?} reaches the bottom of its bar {bar:?}, covering the rule"
+    );
+    assert_eq!(
+        inactive.y + inactive.height,
+        bar.y + bar.height - rule_width,
+        "inactive tab {inactive:?} stops above the bar's bottom rule"
     );
 
     let rule_y = (bar.y + bar.height - rule_width) as u32;
-    for &id in &tabs {
+    // Active tab opens through the bar's bottom rule: its face fills `rule_y`.
+    let active_x = (tab.x + tab.width / 2.0) as u32;
+    assert_reads(
+        scene.pixel(active_x, rule_y),
+        srgb(face),
+        2.0,
+        "the raised active tab's body covers the bar's rule",
+    );
+    // Inactive tabs leave the bar's bottom rule visible beneath them.
+    for &id in &tabs[1..] {
         let b = bounds(tree, id);
         let x = (b.x + b.width / 2.0) as u32;
         assert_reads(
             scene.pixel(x, rule_y),
             over(rule_color, page()),
             1.0,
-            "the bar's rule",
+            "the bar's rule under inactive tabs",
         );
     }
-    // The face's foot lies between its last two stops, which Vista sets a
-    // level apart.
-    let x = (tab.x + tab.width / 2.0) as u32;
+    // Active tab's open-bottom outline follows its rounded top corners:
+    // top border at midpoint, page background outside the top-left corner arc.
     assert_reads(
-        scene.pixel(x, rule_y - 1),
-        srgb(face),
+        scene.pixel(active_x, tab.y as u32),
+        over(active_border_color, page()),
+        2.0,
+        "the raised active tab's top border",
+    );
+    assert_reads(
+        scene.pixel(tab.x as u32, tab.y as u32),
+        srgb(page()),
         1.0,
-        "the raised tab's face just above the rule",
+        "outside the raised active tab's rounded top-left corner",
     );
 }
 
@@ -1074,7 +1097,11 @@ fn color_swatches() {
             assert_border(tree, panel, popover.border_width, border, "the panel");
         }
         let (p, inner) = (bounds(tree, panel), bounds(tree, picker));
-        assert_eq!(inner.x - p.x, popover.padding, "the panel's padding");
+        assert_eq!(
+            inner.x - p.x,
+            popover.border_width + popover.padding,
+            "the panel's border and padding"
+        );
         let well = bounds(
             &scene.tree,
             labelled(&scene.tree, Role::ColorWell, "Translucent"),

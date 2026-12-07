@@ -2350,9 +2350,14 @@ pub struct TabsTheme {
     ///
     /// Tabs are bodyless by default — the indicator strip carries the active
     /// state on its own. A theme that gives the active tab a raised body sets
-    /// this together with [`tab_corner_radii`](Self::tab_corner_radii), and
-    /// usually zeroes [`indicator_height`](Self::indicator_height).
+    /// this together with [`tab_corner_radii`](Self::tab_corner_radii) and
+    /// [`active_border`](Self::active_border), and usually zeroes
+    /// [`indicator_height`](Self::indicator_height).
     pub active_gloss: Option<Gloss>,
+    /// Open-bottom border `(width, color)` drawn around the top, left and
+    /// right edges of a raised active tab so the tab body opens seamlessly
+    /// through the tab bar's bottom border into its pane.
+    pub active_border: Option<(f32, Color)>,
     /// Per-corner radii `[top-left, top-right, bottom-right, bottom-left]` for
     /// a tab body. Only consulted when [`active_gloss`](Self::active_gloss) is
     /// set; a folder-tab look rounds the top two and leaves the bottom square.
@@ -2378,6 +2383,7 @@ impl Default for TabsTheme {
             border_left: None,
             indicator_radius: 1.0,
             active_gloss: None,
+            active_border: None,
             tab_corner_radii: [0.0; 4],
             text: TextTier::Control,
         }
@@ -3293,6 +3299,7 @@ impl TabsTheme {
             &self.border_right,
             &self.border_bottom,
             &self.border_left,
+            &self.active_border,
         ]
         .into_iter()
         .flatten()

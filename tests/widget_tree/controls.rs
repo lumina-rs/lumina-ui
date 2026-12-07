@@ -283,9 +283,10 @@ fn assert_trigger(tree: &ViewTree, value: &str, color: Color) -> ViewId {
         "{value}'s chevron colour"
     );
     let c = bounds(tree, chevron);
+    let border_right = tree.get_computed_border(trigger).unwrap_or([0.0; 4])[1];
     assert_eq!(
         c.x + c.width,
-        b.x + b.width - field.padding_horizontal,
+        b.x + b.width - border_right - field.padding_horizontal,
         "{value}'s chevron sits against the right padding"
     );
     trigger
@@ -476,7 +477,8 @@ fn text_input_with_icons() {
     let inner_right = |field: ViewId| {
         let f = bounds(&tree, field);
         let padding = tree.get_computed_padding(field).expect("laid out");
-        f.x + f.width - padding[1]
+        let border = tree.get_computed_border(field).unwrap_or([0.0; 4]);
+        f.x + f.width - padding[1] - border[1]
     };
 
     let search = keyed(&tree, "search");
@@ -610,7 +612,9 @@ fn text_area_resizable() {
 
     let grip_size = 12.0 * theme.density().scale;
     for key in ["at-rest", "dragged"] {
-        let area = bounds(&tree, keyed(&tree, key));
+        let area_id = keyed(&tree, key);
+        let area = bounds(&tree, area_id);
+        let [_, border_r, border_b, _] = tree.get_computed_border(area_id).unwrap_or([0.0; 4]);
         let grip = bounds(&tree, keyed(&tree, &format!("{key}-grip")));
         assert_eq!(
             (grip.width, grip.height),
@@ -619,8 +623,11 @@ fn text_area_resizable() {
         );
         assert_eq!(
             (grip.x + grip.width, grip.y + grip.height),
-            (area.x + area.width, area.y + area.height),
-            "{key}'s grip sits in its bottom-right corner"
+            (
+                area.x + area.width - border_r,
+                area.y + area.height - border_b
+            ),
+            "{key}'s grip sits in its bottom-right corner inside its border"
         );
     }
     for key in ["fixed", "disabled"] {
@@ -676,23 +683,28 @@ fn xy_pad_positions() {
         };
         let d = bounds(&tree, dot);
         assert_eq!(style(&tree, dot).background, colors.primary, "{key}'s dot");
-        let travel = p.width - d.width;
+        let [bt, br, bb, bl] = tree.get_computed_border(pad).unwrap_or([0.0; 4]);
+        let inner_x = p.x + bl;
+        let inner_y = p.y + bt;
+        let inner_w = p.width - bl - br;
+        let inner_h = p.height - bt - bb;
+        let travel = inner_w - d.width;
         // Layout rounds the dot's offset to a whole pixel.
         assert_at(
             (d.x, d.y),
-            (p.x + norm * travel, p.y + norm * travel),
+            (inner_x + norm * travel, inner_y + norm * travel),
             0.5,
             &format!("{key}'s dot"),
         );
         let (h, v) = (bounds(&tree, across), bounds(&tree, down));
         assert_eq!(
             (h.x, h.width),
-            (p.x, p.width),
-            "{key}'s horizontal guide spans it"
+            (inner_x, inner_w),
+            "{key}'s horizontal guide spans its padding box"
         );
         assert_eq!(
             (v.y, v.height),
-            (p.y, p.height),
+            (inner_y, inner_h),
             "{key}'s vertical guide spans it"
         );
         assert_at(
@@ -967,7 +979,8 @@ fn shortcut_overlay_panel() {
     );
 
     let p = bounds(&tree, panel);
-    let inner_right = p.x + p.width - shortcut.overlay_padding;
+    let panel_border_r = tree.get_computed_border(panel).unwrap_or([0.0; 4])[1];
+    let inner_right = p.x + p.width - panel_border_r - shortcut.overlay_padding;
     let keys_color = shortcut.text_color.unwrap_or(colors.text_secondary);
     let runs = tree.generate_positioned_text(None);
     let mut previous_y = bounds(&tree, parts[0]).y;

@@ -248,13 +248,18 @@ impl Toggle {
             tc.knob_color
         };
 
-        // Build knob (absolute-positioned pill/oval inside track)
+        // Build knob (absolute-positioned pill/oval inside track).
+        // Absolute insets are measured from the track's padding box (inside
+        // its border), so subtract `track_border_width` to keep `inset`
+        // measured from the track's outer edge.
+        let bw = tc.track_border_width;
         let knob_cr = tc.knob_radius.unwrap_or(kh / 2.0);
-        let knob_top = (th - kh) / 2.0;
+        let knob_top = (th - kh) / 2.0 - bw;
+        let knob_left = inset - bw;
         let mut knob_style = Style::new()
             .position(Position::Absolute)
             .size(kw, kh)
-            .left(inset)
+            .left(knob_left)
             .top(knob_top)
             .corner_radius(Radius::Px(knob_cr))
             .background(knob_bg)

@@ -241,9 +241,7 @@ impl Checkbox {
             .style(
                 Style::new()
                     .position(Position::Absolute)
-                    .size(size, size)
-                    .left(0.0)
-                    .top(0.0)
+                    .inset(0.0, 0.0, 0.0, 0.0)
                     .text_color(check_color.with_alpha(0.0))
                     .scale_uniform(0.4)
                     .pointer_events(false),
@@ -608,5 +606,32 @@ mod tests {
         crate::run_post_build(&mut state);
         assert!(state.is_selected(&check_mark_key("Terms")));
         assert!(!state.is_selected(&check_mark_key("Marketing")));
+    }
+
+    #[test]
+    fn check_mark_is_centered_inside_bordered_box() {
+        use lumina::ViewTree;
+
+        let hc = crate::theme::HighContrastTheme::new();
+        let view = checkbox(true, "HC").theme(&hc).build();
+        let box_id = view.child_views()[0].id();
+        let mark_id = view.child_views()[0].child_views()[0].id();
+        let mut tree = ViewTree::new(view).expect("tree");
+        tree.compute_layout(200.0, 60.0).expect("layout");
+
+        let box_b = tree.get_bounds(box_id).expect("box bounds");
+        let mark_b = tree.get_bounds(mark_id).expect("mark bounds");
+        assert!(
+            ((mark_b.x + mark_b.width / 2.0) - (box_b.x + box_b.width / 2.0)).abs() <= 0.5,
+            "mark cx {} != box cx {}",
+            mark_b.x + mark_b.width / 2.0,
+            box_b.x + box_b.width / 2.0
+        );
+        assert!(
+            ((mark_b.y + mark_b.height / 2.0) - (box_b.y + box_b.height / 2.0)).abs() <= 0.5,
+            "mark cy {} != box cy {}",
+            mark_b.y + mark_b.height / 2.0,
+            box_b.y + box_b.height / 2.0
+        );
     }
 }

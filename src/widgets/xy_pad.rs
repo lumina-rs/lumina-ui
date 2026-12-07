@@ -184,10 +184,13 @@ impl XyPad {
         let norm_x = normalize(cur_x, min_x, max_x);
         let norm_y = normalize(cur_y, min_y, max_y);
 
-        // The dot's center travels inside an inset track so it never
-        // overhangs the pad edge — same convention as the slider thumb.
+        // The dot's center travels inside an inset track within the padding
+        // box (inside the 1 px border) so it never overhangs or touches the
+        // border — same convention as the slider thumb.
+        const BORDER_WIDTH: f32 = 1.0;
+        let inner = (size - 2.0 * BORDER_WIDTH).max(0.0);
         let dot_radius = DOT_SIZE / 2.0;
-        let travel = size - DOT_SIZE;
+        let travel = (inner - DOT_SIZE).max(0.0);
         let dot_left = norm_x * travel;
         let dot_top = norm_y * travel;
 
@@ -195,7 +198,7 @@ impl XyPad {
             .size(size, size)
             .position(Position::Relative)
             .background(colors.background)
-            .border(1.0, colors.border)
+            .border(BORDER_WIDTH, colors.border)
             .corner_radius(Radius::Px(radius));
 
         if disabled {
@@ -213,17 +216,17 @@ impl XyPad {
             Style::new()
                 .position(Position::Absolute)
                 .left(0.0)
-                .top(size / 2.0 - 0.5)
-                .size(size, 1.0)
+                .top(inner / 2.0 - 0.5)
+                .size(inner, 1.0)
                 .background(guide_color)
                 .pointer_events(false),
         );
         let v_guide = View::new().style(
             Style::new()
                 .position(Position::Absolute)
-                .left(size / 2.0 - 0.5)
+                .left(inner / 2.0 - 0.5)
                 .top(0.0)
-                .size(1.0, size)
+                .size(1.0, inner)
                 .background(guide_color)
                 .pointer_events(false),
         );
@@ -275,8 +278,9 @@ impl XyPad {
         let write_from_pointer = {
             let write = write.clone();
             move |e: &PointerEvent| {
-                let new_x = value_from_local(e.local_x, e.view_width, dot_radius, min_x, max_x);
-                let new_y = value_from_local(e.local_y, e.view_height, dot_radius, min_y, max_y);
+                let inset = dot_radius + BORDER_WIDTH;
+                let new_x = value_from_local(e.local_x, e.view_width, inset, min_x, max_x);
+                let new_y = value_from_local(e.local_y, e.view_height, inset, min_y, max_y);
                 write(new_x, new_y);
             }
         };

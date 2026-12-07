@@ -205,16 +205,10 @@ fn timeline_chart(
             bar_color
         };
 
-        let left_pct = (i as f32 / bar_count as f32) * 100.0;
-        let width_pct = (1.0 / bar_count as f32) * 100.0;
-
         bars.push(
             View::new().style(
                 Style::new()
-                    .position(Position::Absolute)
-                    .left_percent(left_pct)
-                    .bottom(0.0)
-                    .width_percent(width_pct.max(0.5))
+                    .flex_grow(1.0)
                     .height(bar_h)
                     .background(final_color)
                     .pointer_events(false),
@@ -266,6 +260,9 @@ fn timeline_chart(
     View::new()
         .style(
             Style::new()
+                .row()
+                .gap(Space::Px(0.0))
+                .align(lumina::AlignItems::End)
                 .height(timeline_height)
                 .background(colors.timeline_bg)
                 .corner_radius(Radius::Px(4.0))

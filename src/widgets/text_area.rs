@@ -185,14 +185,24 @@ fn cursor_down_logical(text: &str, cursor: usize) -> usize {
 // Height helpers
 // =============================================================================
 
-/// Container height that shows exactly `rows` lines.
-fn rows_height(rows: usize, line_h: f32, pad_v: f32) -> f32 {
-    rows as f32 * line_h + pad_v * 2.0
+/// Total vertical border thickness the field variant adds to its container.
+fn vertical_border(variant: TextFieldVariant, border_width: f32) -> f32 {
+    match variant {
+        TextFieldVariant::Outlined => border_width * 2.0,
+        TextFieldVariant::Underlined => border_width,
+        TextFieldVariant::Filled => 0.0,
+    }
+}
+
+/// Container border-box height that shows exactly `rows` lines inside padding
+/// and vertical borders.
+fn rows_height(rows: usize, line_h: f32, pad_v: f32, border_v: f32) -> f32 {
+    rows as f32 * line_h + pad_v * 2.0 + border_v
 }
 
 /// Whole lines that fit inside a container of `height`; never fewer than one.
-fn rows_that_fit(height: f32, line_h: f32, pad_v: f32) -> usize {
-    (((height - pad_v * 2.0) / line_h).floor() as usize).max(1)
+fn rows_that_fit(height: f32, line_h: f32, pad_v: f32, border_v: f32) -> usize {
+    (((height - pad_v * 2.0 - border_v) / line_h).floor() as usize).max(1)
 }
 
 // =============================================================================
@@ -434,16 +444,17 @@ impl TextArea {
         // `max_rows` the height of the wrapped text clamped between them.
         // That one is layout's to settle; `natural_rows` is the same clamp
         // over the rows counted above, for scrolling and the grip.
+        let border_v = vertical_border(td.text_field_variant, td.border_width);
         let floor_rows = max_rows.map_or(rows, |max| rows.min(max));
         let natural_rows = max_rows.map_or(rows, |max| content_rows.clamp(floor_rows, max));
-        let natural_height = rows_height(natural_rows, line_h, pad_v);
-        let min_height = rows_height(1, line_h, pad_v);
+        let natural_height = rows_height(natural_rows, line_h, pad_v, border_v);
+        let min_height = rows_height(1, line_h, pad_v, border_v);
         let dragged_height = user_height
             .as_ref()
             .and_then(|h| h.get())
             .map(|h| h.max(min_height));
         let viewport_rows =
-            dragged_height.map_or(natural_rows, |h| rows_that_fit(h, line_h, pad_v));
+            dragged_height.map_or(natural_rows, |h| rows_that_fit(h, line_h, pad_v, border_v));
 
         // Stateless follow: the caret's row is the bottom one once it is
         // past the viewport.
@@ -482,8 +493,8 @@ impl TextArea {
         let mut container_style = match (dragged_height, max_rows) {
             (Some(height), _) => container_style.height(height),
             (None, Some(max)) => container_style
-                .min_height(rows_height(floor_rows, line_h, pad_v))
-                .max_height(rows_height(max, line_h, pad_v)),
+                .min_height(rows_height(floor_rows, line_h, pad_v, border_v))
+                .max_height(rows_height(max, line_h, pad_v, border_v)),
             (None, None) => container_style.height(natural_height),
         }
         .padding_edges(
@@ -1219,16 +1230,19 @@ mod tests {
 
     #[test]
     fn rows_that_fit_floors_partial_rows_and_keeps_one() {
-        assert_eq!(rows_that_fit(rows_height(3, 20.0, 8.0), 20.0, 8.0), 3);
         assert_eq!(
-            rows_that_fit(rows_height(3, 20.0, 8.0) + 19.0, 20.0, 8.0),
+            rows_that_fit(rows_height(3, 20.0, 8.0, 2.0), 20.0, 8.0, 2.0),
             3
         );
         assert_eq!(
-            rows_that_fit(rows_height(3, 20.0, 8.0) + 20.0, 20.0, 8.0),
+            rows_that_fit(rows_height(3, 20.0, 8.0, 2.0) + 19.0, 20.0, 8.0, 2.0),
+            3
+        );
+        assert_eq!(
+            rows_that_fit(rows_height(3, 20.0, 8.0, 2.0) + 20.0, 20.0, 8.0, 2.0),
             4
         );
-        assert_eq!(rows_that_fit(0.0, 20.0, 8.0), 1);
+        assert_eq!(rows_that_fit(0.0, 20.0, 8.0, 2.0), 1);
     }
 
     #[test]
@@ -1443,8 +1457,9 @@ mod tests {
     fn max_rows_grows_with_the_wrapped_text() {
         let td = TextAreaThemeData::from_theme(&*ThemeContext::current_theme());
         let pad = td.padding_v * td.density_scale;
-        let one = rows_height(1, td.line_height, pad);
-        let six = rows_height(6, td.line_height, pad);
+        let border_v = vertical_border(td.text_field_variant, td.border_width);
+        let one = rows_height(1, td.line_height, pad, border_v);
+        let six = rows_height(6, td.line_height, pad, border_v);
 
         let short = TextFieldState::new("short");
         let tree = laid_out(
@@ -1464,7 +1479,7 @@ mod tests {
         let tree = laid_out(text_area(&long).key("a").rows(1).max_rows(2).build(), 120.0);
         assert_px(
             tree.view_by_key("a").expect("area").1.height,
-            rows_height(2, td.line_height, pad),
+            rows_height(2, td.line_height, pad, border_v),
         );
     }
 
@@ -1472,11 +1487,12 @@ mod tests {
     fn fixed_rows_keep_their_height_when_text_wraps() {
         let td = TextAreaThemeData::from_theme(&*ThemeContext::current_theme());
         let pad = td.padding_v * td.density_scale;
+        let border_v = vertical_border(td.text_field_variant, td.border_width);
         let state = TextFieldState::new(LONG_LINE);
         let tree = laid_out(text_area(&state).key("a").rows(2).build(), 120.0);
         assert_px(
             tree.view_by_key("a").expect("area").1.height,
-            rows_height(2, td.line_height, pad),
+            rows_height(2, td.line_height, pad, border_v),
         );
     }
 

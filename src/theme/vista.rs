@@ -384,6 +384,10 @@ fn selection_gloss() -> Gloss {
 
 /// The active tab's raised body — white at the top, settling into the window
 /// body color so the tab and the pane below it read as one surface.
+///
+/// The open-bottom outline comes from `TabsTheme::active_border` (top, left
+/// and right per-edge borders following `tab_corner_radii`), leaving the
+/// bottom open to merge into the pane.
 fn tab_gloss() -> Gloss {
     Gloss::new(vec![
         (Color::WHITE, 0.0),
@@ -391,7 +395,7 @@ fn tab_gloss() -> Gloss {
         (Color::hex(0xEFEFEF), 0.5),
         (Color::hex(0xF0F0F0), 1.0),
     ])
-    .shadows(vec![rim(Color::hex(0x9EB6CE)), hairline(0.9)])
+    .shadows(vec![hairline(0.9)])
 }
 
 /// The Aero glass pane.
@@ -712,6 +716,7 @@ impl VistaTheme {
                 hover_background: Some(Color::hex(0xEAF6FD)),
                 border_bottom: Some((1.0, Color::hex(0x9EB6CE))),
                 active_gloss: Some(tab_gloss()),
+                active_border: Some((1.0, Color::hex(0x9EB6CE))),
                 tab_corner_radii: [4.0, 4.0, 0.0, 0.0],
                 ..Default::default()
             },

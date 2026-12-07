@@ -86,8 +86,11 @@ fn assert_rows(tree: &ViewTree, theme: &dyn Theme, labels: &[&str]) -> Vec<ViewI
         assert_eq!(r.height, m.item_height, "{label}'s row height");
         assert_eq!(
             (r.x, right(r)),
-            (menu.x + m.highlight_inset, right(menu) - m.highlight_inset),
-            "{label}'s row spans the menu inside its inset"
+            (
+                (menu.x + m.border_width + m.highlight_inset).round(),
+                (right(menu) - m.border_width - m.highlight_inset).round(),
+            ),
+            "{label}'s row spans the menu inside its border and inset"
         );
         assert_eq!(
             bounds(tree, text_view(tree, label)).x,
@@ -237,7 +240,7 @@ fn menus_basic_full_and_submenus() {
         for (i, &row) in rows.iter().enumerate() {
             assert_eq!(
                 bounds(tree, row).y,
-                mb.y + m.padding + i as f32 * m.item_height,
+                (mb.y + m.border_width + m.padding + i as f32 * m.item_height).round(),
                 "row {i} follows the one above it"
             );
             assert_eq!(
@@ -346,11 +349,11 @@ fn menus_basic_full_and_submenus() {
         assert_eq!(
             (r.x, right(r), r.height),
             (
-                mb.x + m.separator_inset,
-                right(mb) - m.separator_inset,
+                (mb.x + m.border_width + m.separator_inset).round(),
+                (right(mb) - m.border_width - m.separator_inset).round(),
                 m.separator_height
             ),
-            "the separator spans the menu inside its inset"
+            "the separator spans the menu inside its border and inset"
         );
         assert_eq!(
             style(tree, rule).background,
@@ -417,10 +420,10 @@ fn menus_basic_full_and_submenus() {
         for (&row, label) in rows.iter().zip(["New", "Open Recent", "Format", "Save"]) {
             let last = *children(tree, row).last().expect("a row has content");
             let ends = right(bounds(tree, last));
-            assert_eq!(
-                ends,
-                right(bounds(tree, row)) - m.item_padding,
-                "{label}'s row ends at its padding"
+            let expected_end = right(bounds(tree, row)) - m.item_padding;
+            assert!(
+                (ends - expected_end).abs() <= 1.0,
+                "{label}'s row ends at its padding (got {ends}, expected {expected_end} ± 1px for fractional border rounding)"
             );
             let opens = matches!(label, "Open Recent" | "Format");
             let chevron = tree

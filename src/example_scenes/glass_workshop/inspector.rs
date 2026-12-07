@@ -1119,10 +1119,10 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
             );
 
             let border_width =
-                lighting_f32_field("Border width", quad.border_width, 0.0, 8.0, 0.5, 1, {
+                lighting_f32_field("Border width", quad.border_widths[0], 0.0, 8.0, 0.5, 1, {
                     let sig = mat.clone();
                     move |v| {
-                        let c = color_from_array(read_quad(&sig).border_color);
+                        let c = color_from_array(read_quad(&sig).border_color_top);
                         update_material(&sig, |m| m.border(v, c));
                     }
                 });
@@ -1132,7 +1132,7 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
                     .key("shape-border-swatch")
                     .label("Border color")
                     .on_change(move |c| {
-                        let w = read_quad(&sig).border_width;
+                        let w = read_quad(&sig).border_widths[0];
                         update_material(&sig, |m| m.border(w, c));
                     })
                     .build();
@@ -1673,7 +1673,7 @@ fn reseed_color_pickers_if_changed(state: &WorkshopState, element: &Element) {
         state.inspector_rim_fill.seed(cfg.rim_fill_color);
         state
             .inspector_border_color
-            .seed(color_from_array(quad.border_color));
+            .seed(color_from_array(quad.border_color_top));
         state
             .inspector_shadow_color
             .seed(first_shadow(&lens.material).color);

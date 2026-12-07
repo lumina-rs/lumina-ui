@@ -2456,11 +2456,11 @@ mod tests {
         assert_eq!(bare_bounds.width, 160.0);
         assert_eq!(bare_bounds.height, 100.0);
 
-        let padding = crate::theme::ThemeContext::current_theme()
-            .popover_theme()
-            .padding;
-        assert_eq!(themed_bounds.width, 160.0 + 2.0 * padding);
-        assert_eq!(themed_bounds.height, 100.0 + 2.0 * padding);
+        let theme = crate::theme::ThemeContext::current_theme();
+        let popover = theme.popover_theme();
+        let inset = popover.padding + popover.border_width;
+        assert_eq!(themed_bounds.width, 160.0 + 2.0 * inset);
+        assert_eq!(themed_bounds.height, 100.0 + 2.0 * inset);
     }
 
     /// Builds a tree whose root carries a popover registration under `key`.

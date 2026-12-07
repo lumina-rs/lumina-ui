@@ -362,7 +362,8 @@ fn build_radio_view(
     if selected {
         let dot_size = tc.dot_size * density;
         let dot_radius = tc.dot_corner_radius.unwrap_or(dot_size / 2.0);
-        let dot_offset = (circle_size - dot_size) / 2.0;
+        // Absolute children position against the padding box (inside the circle border).
+        let dot_offset = (circle_size - dot_size) / 2.0 - circle_border_width;
 
         let dot_color = if disabled {
             tc.dot_color.with_alpha(0.3)
@@ -751,5 +752,31 @@ mod tests {
         let obsidian = ObsidianTheme::new();
         let view = radio_button("Obsidian", false).theme(&obsidian).build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn selected_dot_is_centered_inside_bordered_circle() {
+        use lumina::ViewTree;
+
+        let view = radio_button("Centered", true).build();
+        let circle_id = view.child_views()[0].id();
+        let dot_id = view.child_views()[0].child_views()[0].id();
+        let mut tree = ViewTree::new(view).expect("tree");
+        tree.compute_layout(200.0, 60.0).expect("layout");
+
+        let circle = tree.get_bounds(circle_id).expect("circle bounds");
+        let dot = tree.get_bounds(dot_id).expect("dot bounds");
+        assert!(
+            ((dot.x + dot.width / 2.0) - (circle.x + circle.width / 2.0)).abs() <= 0.5,
+            "dot cx {} != circle cx {}",
+            dot.x + dot.width / 2.0,
+            circle.x + circle.width / 2.0
+        );
+        assert!(
+            ((dot.y + dot.height / 2.0) - (circle.y + circle.height / 2.0)).abs() <= 0.5,
+            "dot cy {} != circle cy {}",
+            dot.y + dot.height / 2.0,
+            circle.y + circle.height / 2.0
+        );
     }
 }

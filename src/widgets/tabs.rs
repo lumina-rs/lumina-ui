@@ -50,6 +50,7 @@ struct TabsThemeColors {
     border_left: Option<(f32, Color)>,
     indicator_radius: f32,
     active_gloss: Option<Gloss>,
+    active_border: Option<(f32, Color)>,
     tab_corner_radii: [f32; 4],
     font: TextMetrics,
     font_family: String,
@@ -91,6 +92,7 @@ impl TabsThemeColors {
             border_left: t.border_left,
             indicator_radius: t.indicator_radius,
             active_gloss: t.active_gloss.clone(),
+            active_border: t.active_border,
             tab_corner_radii: t.tab_corner_radii,
             font: theme.text_style(t.text),
             font_family: theme.font_family().to_string(),
@@ -238,6 +240,24 @@ impl Tabs {
                 tab_style = gloss
                     .apply(tab_style)
                     .corner_radii(tc.tab_corner_radii.map(|r| r * density).map(Radius::Px));
+                if let Some((bw, bc)) = tc.active_border {
+                    tab_style = tab_style
+                        .border_top(bw, bc)
+                        .border_left(bw, bc)
+                        .border_right(bw, bc);
+                }
+                // Classic CSS raised tab: extend down through the bar's bottom
+                // border by a negative margin so the tab's body covers the
+                // rule and opens seamlessly into the pane below, while keeping
+                // the label vertically aligned with inactive tabs.
+                if let Some((rule_w, _)) = tc.border_bottom
+                    && rule_w > 0.0
+                {
+                    tab_style = tab_style
+                        .height(tc.height * density + rule_w)
+                        .padding_bottom(Space::Px(rule_w))
+                        .margin_bottom(-rule_w);
+                }
             }
 
             if !self.disabled {
@@ -446,32 +466,24 @@ impl Tabs {
             });
         }
 
-        // Tab bar container — per-edge borders let themes choose between a
-        // bottom rule (the common case), a full enclosing box, or no border
-        // at all. A border takes no layout space, so the bar pads each edge
-        // by its rule: the tabs, their hover fills and the indicator end
-        // where a rule begins instead of sharing its row. A raised active
-        // tab stands on the bottom rule instead, its foot in the rule's row:
-        // padded, the tab's own bottom edge and the rule would draw as two
-        // lines under it.
+        // Tab bar container — borders reserve their own layout space in Taffy,
+        // so tabs, hover fills and indicator strips sit cleanly inside them
+        // while a raised active tab overlaps the bottom rule via negative margin.
         let mut bar_style = Style::new()
             .row()
             .align(AlignItems::Stretch)
             .gap(Space::Px(tc.gap * density));
         if let Some((w, c)) = tc.border_top {
-            bar_style = bar_style.border_top(w, c).padding_top(Space::Px(w));
+            bar_style = bar_style.border_top(w, c);
         }
         if let Some((w, c)) = tc.border_right {
-            bar_style = bar_style.border_right(w, c).padding_right(Space::Px(w));
+            bar_style = bar_style.border_right(w, c);
         }
         if let Some((w, c)) = tc.border_bottom {
             bar_style = bar_style.border_bottom(w, c);
-            if tc.active_gloss.is_none() {
-                bar_style = bar_style.padding_bottom(Space::Px(w));
-            }
         }
         if let Some((w, c)) = tc.border_left {
-            bar_style = bar_style.border_left(w, c).padding_left(Space::Px(w));
+            bar_style = bar_style.border_left(w, c);
         }
 
         View::new()

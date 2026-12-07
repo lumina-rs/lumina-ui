@@ -27,10 +27,12 @@ enum Kind {
     Danger,
 }
 
-/// The rect inside `id`'s padding.
+/// The rect inside `id`'s border and padding.
 fn inner(tree: &ViewTree, id: ViewId) -> Rect {
     let b = bounds(tree, id);
-    let [top, right, bottom, left] = tree.get_computed_padding(id).expect("laid out");
+    let [pt, pr, pb, pl] = tree.get_computed_padding(id).expect("laid out");
+    let [bt, br, bb, bl] = tree.get_computed_border(id).unwrap_or([0.0; 4]);
+    let (top, right, bottom, left) = (pt + bt, pr + br, pb + bb, pl + bl);
     Rect::new(
         b.x + left,
         b.y + top,

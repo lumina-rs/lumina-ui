@@ -363,7 +363,12 @@ fn assert_summary(tree: &ViewTree, within: Color) {
         (frame.x, frame.width, frames.x),
         "the columns line up"
     );
-    assert_eq!(fps.width, budget.width, "the columns are equal");
+    assert!(
+        (fps.width - budget.width).abs() <= 1.0,
+        "the columns are equal within 1 px rounding ({} vs {})",
+        fps.width,
+        budget.width
+    );
     assert!(
         fps.y + fps.height < frame.y && fps.x + fps.width < budget.x,
         "the cells don't overlap"
@@ -404,20 +409,23 @@ fn assert_summary(tree: &ViewTree, within: Color) {
 /// above and below it, as the summary's cells are from theirs.
 #[track_caller]
 fn assert_chart_inset(tree: &ViewTree) {
-    let panel = bounds(tree, keyed(tree, "__profiler_panel"));
-    let rules: Vec<Rect> = children(tree, keyed(tree, "__profiler_panel"))
+    let panel_id = keyed(tree, "__profiler_panel");
+    let panel = bounds(tree, panel_id);
+    let [_, border_right, _, border_left] = tree.get_computed_border(panel_id).unwrap_or([0.0; 4]);
+    let inner_width = panel.width - border_left - border_right;
+    let rules: Vec<Rect> = children(tree, panel_id)
         .into_iter()
         .map(|id| bounds(tree, id))
-        .filter(|r| r.height == 1.0 && r.width == panel.width)
+        .filter(|r| r.height == 1.0 && r.width == inner_width)
         .collect();
     assert_eq!(rules.len(), 3, "rules under the header, summary and chart");
-    // [top, right, bottom, left]
+    // [top, right, bottom, left] inside the panel's border box.
     let inset = |top: f32, right: f32, bottom: f32, left: f32, above: Rect, below: Rect| {
         [
             top - (above.y + above.height),
-            panel.x + panel.width - right,
+            panel.x + panel.width - border_right - right,
             below.y - bottom,
-            left - panel.x,
+            left - (panel.x + border_left),
         ]
     };
     let (first, last) = (
