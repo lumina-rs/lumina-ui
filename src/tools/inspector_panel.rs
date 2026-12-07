@@ -29,7 +29,7 @@ use std::collections::HashSet;
 
 use lumina::tools::{Inspector, InspectorData, WidgetSnapshot};
 use lumina::{
-    AlignItems, Color, CursorStyle, Overflow, OverlayLayer, Position, Radius, Signal, Style,
+    AlignItems, Color, CursorStyle, Overflow, OverlayLayer, Position, Radius, Shape, Signal, Style,
     StyleOverride, Transition, View, ViewId, ViewTree,
 };
 
@@ -810,18 +810,8 @@ impl InspectorPanel {
                             .pointer_events(false),
                     ),
                 spacer().build(),
-                // Pick element button (cursor icon)
+                // Pick element button (target icon)
                 View::new()
-                    .text("\u{25CE}") // ◎
-                    // Glyph geometry, not typography: this is an icon drawn
-                    // from the font, so it sizes with the button, not the ramp.
-                    .font_size(14.0)
-                    .text_color(if is_picking {
-                        colors.badge_bg
-                    } else {
-                        colors.close_color
-                    })
-                    .text_centered()
                     .style(
                         Style::new()
                             .width(24.0)
@@ -834,6 +824,11 @@ impl InspectorPanel {
                     )
                     .hover_style(StyleOverride::new().background(colors.badge_bg.with_alpha(0.15)))
                     .transition(Transition::SNAPPY)
+                    .children([pick_icon_view(if is_picking {
+                        colors.badge_bg
+                    } else {
+                        colors.close_color
+                    })])
                     .on_click(move || {
                         picking.update(|p| *p = !*p);
                     }),
@@ -1071,6 +1066,29 @@ impl Default for InspectorPanel {
 // =============================================================================
 // Icon helpers
 // =============================================================================
+
+/// Builds a target/bullseye pick icon from SDF ellipses so chrome never depends
+/// on a host system font fallback.
+fn pick_icon_view(color: Color) -> View {
+    View::new()
+        .style(
+            Style::new()
+                .width(12.0)
+                .height(12.0)
+                .shape(Shape::Ellipse)
+                .border(1.25, color)
+                .center()
+                .pointer_events(false),
+        )
+        .children([View::new().style(
+            Style::new()
+                .width(4.0)
+                .height(4.0)
+                .shape(Shape::Ellipse)
+                .background(color)
+                .pointer_events(false),
+        )])
+}
 
 /// Builds a close icon view, preferring SVG texture when ambient icons are loaded.
 fn close_icon_view(color: Color) -> View {
