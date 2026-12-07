@@ -1016,6 +1016,15 @@ impl NumberInput {
                             }
                             state.bump();
                         }
+                        ImeEvent::SetSelection { .. } => {
+                            if !state.editing.get_untracked() {
+                                state.start_editing(precision);
+                            }
+                            state.field.with_field(|f| {
+                                f.handle_ime(event);
+                            });
+                            state.bump();
+                        }
                         _ => {}
                     }
                     EventResult::Consume

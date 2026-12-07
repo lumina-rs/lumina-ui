@@ -295,6 +295,99 @@ fn a_screen_reader_can_set_a_number() {
     assert_eq!(*heard.borrow(), [42.0]);
 }
 
+/// Lays `view` out and performs SetTextSelection on its first view with `role`.
+#[track_caller]
+fn set_text_selection(view: View, role: Role, anchor: usize, focus: usize) -> bool {
+    let mut tree = ViewTree::new(view).expect("widget builds a tree");
+    tree.compute_layout(400.0, 300.0).expect("layout succeeds");
+    let mut target = None;
+    tree.for_each_view(|v| {
+        if target.is_none() && v.a11y().role == role {
+            target = Some(v.id());
+        }
+    });
+    let target = target.unwrap_or_else(|| panic!("no view with role {role:?}"));
+    let mut ctx = InteractionContext::new();
+    tree.perform_accessibility_action(
+        &mut ctx,
+        AccessibilityAction::SetTextSelection {
+            view: target,
+            anchor,
+            focus,
+        },
+    )
+}
+
+fn edit_selection_of(view: View) -> Option<(usize, usize)> {
+    let mut tree = ViewTree::new(view).expect("rebuilt tree");
+    tree.compute_layout(400.0, 300.0).expect("layout");
+    let mut selection = None;
+    tree.for_each_view(|v| {
+        if let Some(info) = v.text_content().and_then(|t| t.edit_info.as_ref())
+            && let Some(sel) = info.selection.as_ref()
+        {
+            selection = Some((sel.anchor, sel.active));
+        }
+    });
+    selection
+}
+
+#[test]
+fn a_screen_reader_can_move_a_text_fields_caret_and_selection() {
+    let field = TextFieldState::new("Hello world");
+    let heard = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let view = lumina_ui::widgets::text_input(&field)
+        .on_change({
+            let heard = heard.clone();
+            move |text: &str| heard.borrow_mut().push(text.to_string())
+        })
+        .build();
+
+    assert!(set_text_selection(view, Role::TextField, 6, 11));
+
+    assert_eq!(field.cursor(), 11);
+    assert!(field.has_selection());
+    assert_eq!(
+        edit_selection_of(lumina_ui::widgets::text_input(&field).focused(true).build()),
+        Some((6, 11))
+    );
+    assert!(
+        heard.borrow().is_empty(),
+        "moving selection is not a text change"
+    );
+}
+
+#[test]
+fn a_screen_reader_can_move_a_text_areas_caret_and_selection() {
+    let field = TextFieldState::new("First\nSecond");
+    let view = lumina_ui::widgets::text_area(&field).build();
+
+    assert!(set_text_selection(view, Role::TextField, 12, 6));
+
+    assert_eq!(field.cursor(), 6);
+    assert!(field.has_selection());
+    assert_eq!(
+        edit_selection_of(lumina_ui::widgets::text_area(&field).focused(true).build()),
+        Some((12, 6))
+    );
+}
+
+#[test]
+fn a_screen_reader_can_select_inside_a_number_input() {
+    let state = lumina_ui::widgets::NumberInputState::new(12.34);
+    let view = lumina_ui::widgets::number_input(&state)
+        .range(0.0, 100.0)
+        .build();
+
+    assert!(set_text_selection(view, Role::TextField, 0, 2));
+
+    let rebuilt = lumina_ui::widgets::number_input(&state)
+        .range(0.0, 100.0)
+        .focused(true)
+        .build();
+    assert_eq!(edit_selection_of(rebuilt), Some((0, 2)));
+}
+
 // =============================================================================
 // Controls whose state is a choice, a colour, or a position
 // =============================================================================
