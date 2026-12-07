@@ -1,7 +1,8 @@
 //! Rich text label widget.
 //!
-//! Displays formatted text with multiple styles using Lumina's `RichText`.
-//! Each [`TextSpan`] becomes a child `View` with per-span styling applied.
+//! Displays formatted text with multiple styles using Lumina's `RichText`
+//! rendered as a single shaped text view with native inline wrapping,
+//! kerning, baseline alignment, and decorations.
 //!
 //! # Example
 //!
@@ -17,9 +18,7 @@
 //! let view = rich_label(text).build();
 //! ```
 
-use lumina::{
-    AlignItems, Color, FontWeight, RichText, Space, SpanStyle, Style, TextOverflow, View,
-};
+use lumina::{Color, RichText, Style, TextOverflow, View};
 
 use crate::theme::{TextMetrics, TextTier, Theme, ThemeContext};
 
@@ -179,11 +178,13 @@ impl RichLabel {
         self.theme(&*ThemeContext::current_dark())
     }
 
-    /// Builds the rich label into a [`View`].
-    ///
-    /// Each span becomes a child View with per-span font size, color, weight,
-    /// and style applied. The container is a wrapping row so spans flow inline.
+    /// Builds the rich label into a single [`View`] carrying styled spans.
     pub fn build(self) -> View {
+        let has_visible = self.content.spans.iter().any(|span| !span.text.is_empty());
+        if !has_visible {
+            return View::new();
+        }
+
         let theme_data = self
             .theme_data
             .unwrap_or_else(|| RichLabelThemeData::from_theme(&*ThemeContext::current_theme()));
@@ -194,99 +195,20 @@ impl RichLabel {
             .line_height
             .unwrap_or_else(|| td.font.with_size(base_size).line_height);
 
-        let children: Vec<View> = self
-            .content
-            .spans
-            .iter()
-            .filter(|span| !span.text.is_empty())
-            .map(|span| {
-                let (size, color, family) = resolve_span_style(
-                    span.span_style.as_ref(),
-                    base_size,
-                    base_color,
-                    &td.font_family,
-                );
-
-                let mut view = View::new()
-                    .text(&span.text)
-                    .font_size(size)
-                    .text_color(color)
-                    .font_family(&family)
-                    .line_height(line_height)
-                    .text_overflow(self.overflow);
-
-                // Apply weight via style if not Normal
-                if let Some(ref ss) = span.span_style
-                    && matches!(ss.weight, Some(FontWeight::Bold))
-                {
-                    view = view.style(
-                        Style::new()
-                            .pointer_events(self.selectable)
-                            .flex_shrink(0.0),
-                    );
-                }
-
-                if !self.selectable {
-                    view = view.with_style(|s| s.pointer_events(false).flex_shrink(0.0));
-                } else {
-                    view = view.with_style(|s| s.flex_shrink(0.0));
-                }
-
-                view
-            })
-            .collect();
-
-        // If there are no non-empty spans, return an empty view
-        if children.is_empty() {
-            return View::new();
-        }
-
-        // If there's only one span, skip the container
-        if children.len() == 1 {
-            // SAFETY: just checked len == 1
-            return children.into_iter().next().unwrap_or_default();
-        }
-
-        let container_style = Style::new()
-            .row()
-            .gap(Space::Px(0.0))
-            .align(AlignItems::Center);
-
-        if !self.selectable {
-            View::new()
-                .style(container_style.pointer_events(false))
-                .children(children)
-        } else {
-            View::new().style(container_style).children(children)
-        }
+        View::new()
+            .rich_text(self.content)
+            .font_size(base_size)
+            .text_color(base_color)
+            .font_family(&td.font_family)
+            .line_height(line_height)
+            .text_overflow(self.overflow)
+            .style(Style::new().pointer_events(self.selectable))
     }
 }
 
 impl From<RichLabel> for View {
     fn from(label: RichLabel) -> Self {
         label.build()
-    }
-}
-
-// =============================================================================
-// Helpers
-// =============================================================================
-
-/// Resolves a span's effective font size, color, and font family.
-fn resolve_span_style(
-    span_style: Option<&SpanStyle>,
-    base_size: f32,
-    base_color: Color,
-    base_family: &str,
-) -> (f32, Color, String) {
-    match span_style {
-        Some(ss) => {
-            let size = ss.font_size.unwrap_or(base_size);
-            let color = ss.color.unwrap_or(base_color);
-            let family = ss.font_family.as_deref().unwrap_or(base_family).to_string();
-            (size, color, family)
-        }
-        None => (base_size, base_color, base_family.to_string()),
     }
 }
 
@@ -432,18 +354,26 @@ mod tests {
     }
 
     #[test]
-    fn resolve_span_defaults() {
-        let (size, color, family) = resolve_span_style(None, 14.0, Color::BLACK, "sans-serif");
-        assert_eq!(size, 14.0);
-        assert_eq!(color, Color::BLACK);
-        assert_eq!(family, "sans-serif");
-    }
-
-    #[test]
-    fn resolve_span_overrides() {
-        let ss = SpanStyle::new().font_size(20.0).color(Color::hex(0xFF0000));
-        let (size, color, _) = resolve_span_style(Some(&ss), 14.0, Color::BLACK, "sans-serif");
-        assert_eq!(size, 20.0);
-        assert_eq!(color, Color::hex(0xFF0000));
+    fn builds_single_view_with_styled_spans() {
+        let view = rich_label(
+            RichText::new()
+                .text("Hello, ")
+                .bold("world")
+                .colored("!", Color::hex(0xFF0000)),
+        )
+        .font_size(18.0)
+        .build();
+        assert!(
+            view.child_views().is_empty(),
+            "rich_label should emit one View"
+        );
+        let tc = view.text_content().expect("text content");
+        assert_eq!(tc.text, "Hello, world!");
+        assert_eq!(tc.font_size, 18.0);
+        assert_eq!(tc.spans.len(), 2);
+        assert_eq!(tc.spans[0].range, 7..12);
+        assert_eq!(tc.spans[0].style.weight, Some(FontWeight::Bold));
+        assert_eq!(tc.spans[1].range, 12..13);
+        assert_eq!(tc.spans[1].style.color, Some(Color::hex(0xFF0000)));
     }
 }

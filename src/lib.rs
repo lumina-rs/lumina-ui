@@ -895,6 +895,7 @@ mod text_geometry_tests {
         TextHitCache {
             text_origin: [0.0, origin_y],
             rows,
+            row_bounds: Vec::new(),
             line_height: 20.0,
         }
     }

@@ -23,7 +23,7 @@ use std::rc::Rc;
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeContentKind, ImeContentType, ImeEvent,
     JustifyContent, KeyEvent, PointerEvent, Position, Radius, Signal, Space, Style, StyleOverride,
-    TextOverflow, View,
+    StyledSpan, TextOverflow, View,
 };
 
 use lumina::Role;
@@ -37,7 +37,7 @@ use crate::theme::{
     ControlShape, FocusIndicatorStyle, TextFieldVariant, TextTier, Theme, ThemeContext,
 };
 use crate::widgets::generate_widget_key;
-use crate::widgets::text_input::{CaretPaint, TextFieldState, field_edit_info};
+use crate::widgets::text_input::{CaretPaint, TextFieldState, field_edit_info, map_spans_for_ime};
 
 // =============================================================================
 // Theme data
@@ -293,6 +293,7 @@ pub struct TextArea {
     on_change: Option<Box<dyn Fn(&str) + 'static>>,
     theme_data: Option<TextAreaThemeData>,
     key: String,
+    spans: Vec<StyledSpan>,
 }
 
 impl TextArea {
@@ -308,6 +309,7 @@ impl TextArea {
             on_change: None,
             theme_data: None,
             key: generate_widget_key("text-area"),
+            spans: Vec::new(),
         }
     }
 
@@ -388,6 +390,17 @@ impl TextArea {
         self.theme(&*ThemeContext::current_dark())
     }
 
+    /// Applies styled byte-range spans over the area's committed text.
+    ///
+    /// Ranges are byte offsets into the committed string returned by
+    /// [`TextFieldState::get`]. During active IME composition, spans are
+    /// automatically shifted around the preedit text and the preedit receives
+    /// an underline span.
+    pub fn spans(mut self, spans: impl IntoIterator<Item = StyledSpan>) -> Self {
+        self.spans = spans.into_iter().collect();
+        self
+    }
+
     /// Builds the text area into a [`View`].
     pub fn build(mut self) -> View {
         let td = self
@@ -408,12 +421,23 @@ impl TextArea {
         let cursor_visible = focused && !disabled && state.cursor_visible(td.cursor_blink_ms);
 
         // Read current text and cursor position
-        let (text, cursor_pos, is_composing, display_text) = state.with_field_ref(|f| {
+        let (
+            text,
+            cursor_pos,
+            is_composing,
+            display_text,
+            preedit_range,
+            preedit_cursor,
+            preedit_style,
+        ) = state.with_field_ref(|f| {
             (
                 f.text().to_string(),
                 f.cursor(),
                 f.is_composing(),
                 f.display_text().to_string(),
+                f.preedit_byte_range(),
+                f.preedit_cursor(),
+                f.preedit_style().clone(),
             )
         });
 
@@ -618,25 +642,30 @@ impl TextArea {
                 }),
             );
 
+            let display_spans =
+                map_spans_for_ime(&self.spans, preedit_range, preedit_cursor, &preedit_style);
+
             // Wraps at the area's width, as a textarea does; the rows past
             // the viewport scroll. It never shrinks below its rows, so its box
             // is the whole text the translation moves.
-            vec![
-                View::new()
-                    .key(text_key.clone())
-                    .text(&display_text)
-                    .font_size(td.font_size)
-                    .font_family(&td.font_family)
-                    .line_height(td.line_height)
-                    .text_edit_info(Some(edit_info))
-                    .style(
-                        Style::new()
-                            .text_color(text_col)
-                            .pointer_events(false)
-                            .flex_shrink(0.0)
-                            .translation(0.0, -scroll_offset_y),
-                    ),
-            ]
+            let mut text_view = View::new()
+                .key(text_key.clone())
+                .text(&display_text)
+                .font_size(td.font_size)
+                .font_family(&td.font_family)
+                .line_height(td.line_height)
+                .text_edit_info(Some(edit_info))
+                .style(
+                    Style::new()
+                        .text_color(text_col)
+                        .pointer_events(false)
+                        .flex_shrink(0.0)
+                        .translation(0.0, -scroll_offset_y),
+                );
+            if !display_spans.is_empty() {
+                text_view = text_view.text_spans(display_spans);
+            }
+            vec![text_view]
         };
 
         if let Some(height) = user_height.filter(|_| !disabled) {
@@ -1353,6 +1382,7 @@ mod tests {
             key.to_string(),
             lumina::TextHitCache {
                 text_origin: [0.0, 0.0],
+                row_bounds: Vec::new(),
                 rows: vec![
                     vec![(0.0, 0), (10.0, 1), (20.0, 2), (30.0, 3)],
                     vec![(0.0, 4), (10.0, 5), (20.0, 6), (30.0, 7)],

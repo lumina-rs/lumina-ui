@@ -44,6 +44,8 @@ mod menus;
 mod profiler;
 #[path = "visual/starter.rs"]
 mod starter;
+#[path = "visual/styled_spans.rs"]
+mod styled_spans;
 #[path = "visual/themes.rs"]
 mod themes;
 #[path = "visual/toasts.rs"]

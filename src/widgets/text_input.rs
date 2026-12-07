@@ -28,8 +28,8 @@ use web_time::Instant;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeAction, ImeContentKind, ImeContentType,
-    ImeEvent, JustifyContent, Key, KeyEvent, Modifiers, PointerEvent, Radius, Signal, Space, Style,
-    StyleOverride, TextOverflow, View,
+    ImeEvent, JustifyContent, Key, KeyEvent, Modifiers, PointerEvent, PreeditStyle, Radius, Signal,
+    Space, SpanStyle, Style, StyleOverride, StyledSpan, TextOverflow, View,
 };
 
 use lumina::Role;
@@ -406,6 +406,7 @@ pub struct TextInput {
     trailing_icon_label: Option<String>,
     content_type: Option<ImeContentType>,
     revealed: bool,
+    spans: Vec<StyledSpan>,
 }
 
 impl TextInput {
@@ -429,6 +430,7 @@ impl TextInput {
             trailing_icon_label: None,
             content_type: None,
             revealed: false,
+            spans: Vec::new(),
         }
     }
 
@@ -646,6 +648,17 @@ impl TextInput {
         self
     }
 
+    /// Applies styled byte-range spans over the field's committed text.
+    ///
+    /// Ranges are byte offsets into the committed string returned by
+    /// [`TextFieldState::get`]. During active IME composition, spans are
+    /// automatically shifted around the preedit text and the preedit receives
+    /// an underline span. Spans are suppressed on masked password fields.
+    pub fn spans(mut self, spans: impl IntoIterator<Item = StyledSpan>) -> Self {
+        self.spans = spans.into_iter().collect();
+        self
+    }
+
     /// Builds the text input into a [`View`].
     ///
     /// The view includes a styled container with text content and a cursor.
@@ -667,13 +680,17 @@ impl TextInput {
 
         let cursor_visible = focused && !disabled && state.cursor_visible(td.cursor_blink_ms);
 
-        let (text, is_composing, display_text) = state.with_field_ref(|f| {
-            (
-                f.text().to_string(),
-                f.is_composing(),
-                f.display_text().to_string(),
-            )
-        });
+        let (text, is_composing, display_text, preedit_range, preedit_cursor, preedit_style) =
+            state.with_field_ref(|f| {
+                (
+                    f.text().to_string(),
+                    f.is_composing(),
+                    f.display_text().to_string(),
+                    f.preedit_byte_range(),
+                    f.preedit_cursor(),
+                    f.preedit_style().clone(),
+                )
+            });
 
         let show_placeholder = text.is_empty() && !is_composing;
         let password = self
@@ -857,24 +874,35 @@ impl TextInput {
             );
             // A masked field's text view holds only the mask, so the text
             // reaches neither layout nor any cache; the caret and selection
-            // are moved onto it.
+            // are moved onto it. Caller spans are suppressed while masked so
+            // token boundaries cannot leak through the mask.
             let masked =
                 mask.map(|mask| MaskedText::new(&display_text, mask, state.current_echo()));
-            let (shown, edit_info) = match &masked {
-                Some(masked) => (masked.shown(), masked.shown_edit_info(edit_info)),
-                None => (display_text.as_str(), edit_info),
+            let (shown, edit_info, display_spans) = match &masked {
+                Some(masked) => (
+                    masked.shown(),
+                    masked.shown_edit_info(edit_info),
+                    Vec::new(),
+                ),
+                None => (
+                    display_text.as_str(),
+                    edit_info,
+                    map_spans_for_ime(&self.spans, preedit_range, preedit_cursor, &preedit_style),
+                ),
             };
 
-            vec![
-                View::new()
-                    .key(format!("{}-text", key))
-                    .text(shown)
-                    .text_overflow(TextOverflow::Clip)
-                    .typography(td.font)
-                    .font_family(&td.font_family)
-                    .text_edit_info(Some(edit_info))
-                    .style(text_style.clone()),
-            ]
+            let mut text_view = View::new()
+                .key(format!("{}-text", key))
+                .text(shown)
+                .text_overflow(TextOverflow::Clip)
+                .typography(td.font)
+                .font_family(&td.font_family)
+                .text_edit_info(Some(edit_info))
+                .style(text_style.clone());
+            if !display_spans.is_empty() {
+                text_view = text_view.text_spans(display_spans);
+            }
+            vec![text_view]
         };
 
         // --- Icon views and text content wrapper ---
@@ -1488,6 +1516,70 @@ pub(crate) fn types_character(key: Key, modifiers: &Modifiers) -> bool {
     key.is_character() && !modifiers.ctrl && !modifiers.meta
 }
 
+/// Maps caller-provided byte-range spans (indexed against committed text) onto
+/// `display_text()` when an IME preedit composition is active, and appends the
+/// preedit underline (and active-segment highlight, if configured).
+pub(crate) fn map_spans_for_ime(
+    spans: &[StyledSpan],
+    preedit_range: Option<(usize, usize)>,
+    preedit_cursor: Option<(usize, usize)>,
+    preedit_style: &PreeditStyle,
+) -> Vec<StyledSpan> {
+    let Some((start, end)) = preedit_range else {
+        return spans.to_vec();
+    };
+    let preedit_len = end.saturating_sub(start);
+    if preedit_len == 0 {
+        return spans.to_vec();
+    }
+
+    let mut out = Vec::with_capacity(spans.len() + 2);
+    for span in spans {
+        let r = &span.range;
+        if r.start >= r.end {
+            continue;
+        }
+        if r.end <= start {
+            out.push(span.clone());
+        } else if r.start >= start {
+            out.push(StyledSpan::new(
+                (r.start + preedit_len)..(r.end + preedit_len),
+                span.style.clone(),
+            ));
+        } else {
+            // Span straddles the preedit insertion point: keep committed
+            // characters styled on both sides without styling the preedit.
+            out.push(StyledSpan::new(r.start..start, span.style.clone()));
+            out.push(StyledSpan::new(
+                end..(r.end + preedit_len),
+                span.style.clone(),
+            ));
+        }
+    }
+
+    if preedit_style.underline {
+        let mut style = SpanStyle::new().underline();
+        if let Some(color) = preedit_style.underline_color {
+            style = style.underline_color(color);
+        }
+        out.push(StyledSpan::new(start..end, style));
+    }
+    if let (Some((cs, ce)), Some(bg)) = (preedit_cursor, preedit_style.cursor_background)
+        && ce > cs
+    {
+        let seg_start = (start + cs).min(end);
+        let seg_end = (start + ce).min(end);
+        if seg_end > seg_start {
+            out.push(StyledSpan::new(
+                seg_start..seg_end,
+                SpanStyle::new().background(bg),
+            ));
+        }
+    }
+
+    out
+}
+
 /// What a password field does for `action`, or `None` to swallow it.
 ///
 /// A password is never copied or cut out, and word motion crosses it whole:
@@ -2051,6 +2143,7 @@ mod tests {
                 text_origin: [0.0, 0.0],
                 // "pä" masked: boundaries at 0, 3 and 6 drawn bytes.
                 rows: vec![vec![(0.0, 0), (8.0, 3), (16.0, 6)]],
+                row_bounds: Vec::new(),
                 line_height: 20.0,
             },
         )]));
@@ -2157,5 +2250,83 @@ mod tests {
         type_char(&mut tree, &mut ctx, 'x');
         assert_eq!(drawn_text(&password(&state).build()), "••••");
         lumina::platform::set_password_echo(None);
+    }
+
+    #[test]
+    fn map_spans_for_ime_shifts_splits_and_underlines_preedit() {
+        let red = Color::srgb(1.0, 0.0, 0.0);
+        let green = Color::srgb(0.0, 1.0, 0.0);
+        let blue = Color::srgb(0.0, 0.0, 1.0);
+        let spans = vec![
+            StyledSpan::color(0..3, red),   // before preedit
+            StyledSpan::color(3..8, green), // straddles insertion at 5
+            StyledSpan::color(8..12, blue), // after preedit
+        ];
+        let style = PreeditStyle {
+            underline: true,
+            underline_color: Some(Color::srgb(0.2, 0.6, 1.0)),
+            cursor_background: Some(Color::srgba(1.0, 1.0, 0.0, 0.3)),
+            ..PreeditStyle::default()
+        };
+
+        // Preedit of length 4 inserted at byte 5 => display range 5..9.
+        let mapped = map_spans_for_ime(&spans, Some((5, 9)), Some((1, 3)), &style);
+        assert_eq!(mapped.len(), 6);
+        assert_eq!(mapped[0].range, 0..3);
+        assert_eq!(mapped[0].style.color, Some(red));
+        assert_eq!(mapped[1].range, 3..5);
+        assert_eq!(mapped[1].style.color, Some(green));
+        assert_eq!(mapped[2].range, 9..12);
+        assert_eq!(mapped[2].style.color, Some(green));
+        assert_eq!(mapped[3].range, 12..16);
+        assert_eq!(mapped[3].style.color, Some(blue));
+        assert_eq!(mapped[4].range, 5..9);
+        assert!(mapped[4].style.underline);
+        assert_eq!(mapped[4].style.underline_color, style.underline_color);
+        assert_eq!(mapped[5].range, 6..8);
+        assert_eq!(mapped[5].style.background, style.cursor_background);
+    }
+
+    #[test]
+    fn password_field_suppresses_caller_spans_while_masked() {
+        let state = TextFieldState::new("secret");
+        let spans = vec![StyledSpan::color(0..6, Color::srgb(1.0, 0.0, 0.0))];
+
+        fn find_text_spans(view: &View) -> Vec<StyledSpan> {
+            if let Some(tc) = view.text_content()
+                && !tc.spans.is_empty()
+            {
+                return tc.spans.clone();
+            }
+            for child in view.child_views() {
+                let found = find_text_spans(child);
+                if !found.is_empty() {
+                    return found;
+                }
+            }
+            Vec::new()
+        }
+
+        let masked = text_input(&state)
+            .key("pw")
+            .content_type(ImeContentType::new(ImeContentKind::Password))
+            .spans(spans.clone())
+            .build();
+        assert!(
+            find_text_spans(&masked).is_empty(),
+            "masked password field must suppress caller spans"
+        );
+
+        let revealed = text_input(&state)
+            .key("pw")
+            .content_type(ImeContentType::new(ImeContentKind::Password))
+            .reveal(true)
+            .spans(spans)
+            .build();
+        assert_eq!(
+            find_text_spans(&revealed).len(),
+            1,
+            "revealed password field should render caller spans"
+        );
     }
 }
