@@ -1243,6 +1243,89 @@ impl RunnerState {
         }));
     }
 
+    /// Dispatches app-level key callbacks, inspector/profiler toggles, shortcuts,
+    /// and system-back for both physical `WindowEvent::KeyboardInput` events and
+    /// devtools-injected key events.
+    fn dispatch_app_key(&mut self, key: Key, pressed: bool, mods: Modifiers, tree_consumed: bool) {
+        for f in &mut self.key_event_fns {
+            f(key, pressed, mods);
+        }
+
+        if !pressed {
+            return;
+        }
+
+        // F12 toggles inspector (works even during text editing)
+        #[cfg(feature = "inspector")]
+        if key == Key::F12 {
+            self.inspector_panel.toggle();
+            return;
+        }
+        // F9 toggles profiler
+        #[cfg(feature = "profiler")]
+        if key == Key::F9 {
+            self.profiler_panel.toggle();
+            return;
+        }
+        // The tree just consumed this Escape during dispatch (an
+        // overlay closed itself or swallowed the key, a drag was
+        // cancelled, a focused widget took it). Don't also run app
+        // shortcuts or system back — closing a sheet/modal must
+        // not trigger a global Escape-to-quit/back. Deliberately
+        // Escape-scoped: for other keys, global shortcuts keep
+        // firing even when a widget handled the key.
+        if key == Key::Escape && tree_consumed {
+            return;
+        }
+
+        let ctrl = mods.ctrl;
+        let shift = mods.shift;
+        let alt = mods.alt;
+        let cmd = mods.meta;
+
+        // The toast stack's focus shortcut moves keyboard focus
+        // onto the newest toast and back, whatever has focus.
+        #[cfg(feature = "toast")]
+        if crate::widgets::toast_host::handle_focus_shortcut(key, ctrl, shift, alt, cmd) {
+            return;
+        }
+
+        // Global shortcuts fire even when a text widget has focus
+        for entry in &mut self.shortcuts {
+            if entry.global && entry.shortcut.matches(key, ctrl, shift, alt, cmd) {
+                (entry.handler)();
+                return;
+            }
+        }
+
+        // Skip normal shortcuts when a text widget has focus
+        if let (Some(renderer), Some(tree)) = (&self.renderer, &self.view_tree)
+            && tree.focused_view_wants_ime(renderer.interaction_state())
+        {
+            return;
+        }
+
+        for entry in &mut self.shortcuts {
+            if !entry.global && entry.shortcut.matches(key, ctrl, shift, alt, cmd) {
+                (entry.handler)();
+                return;
+            }
+        }
+
+        // Automatic system back: an Escape nothing else wanted —
+        // no overlay, no drag, no focused widget, no app shortcut
+        // — pops the most local back scope (a NavigationStack's
+        // registered handler). The overlay tier of dispatch_back
+        // is vacuous here: an open blocking overlay would have
+        // consumed the key during dispatch above. Apps opt into
+        // Escape-to-quit with a shortcut, which ran first.
+        if key == Key::Escape
+            && let Some(tree) = &mut self.view_tree
+        {
+            crate::back::dispatch_back(tree);
+        }
+    }
+
     /// Installs the pending view (produced by the build Effect) into the ViewTree.
     fn apply_pending_view(&mut self) {
         let view = match self.pending_view.borrow_mut().take() {
@@ -1630,9 +1713,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                 alt: self.modifiers.alt_key(),
                 meta: self.modifiers.super_key(),
             };
-            for f in &mut self.key_event_fns {
-                f(key, pressed, mods);
-            }
+            self.dispatch_app_key(key, pressed, mods, tree_consumed);
         }
 
         match event {
@@ -1645,85 +1726,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                 }
             }
 
-            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
-                if let PhysicalKey::Code(code) = event.physical_key {
-                    let key = match Key::from_winit(code) {
-                        Some(k) => k,
-                        None => return,
-                    };
-
-                    // F12 toggles inspector (works even during text editing)
-                    #[cfg(feature = "inspector")]
-                    if key == Key::F12 {
-                        self.inspector_panel.toggle();
-                        return;
-                    }
-                    // F9 toggles profiler
-                    #[cfg(feature = "profiler")]
-                    if key == Key::F9 {
-                        self.profiler_panel.toggle();
-                        return;
-                    }
-                    // The tree just consumed this Escape during dispatch (an
-                    // overlay closed itself or swallowed the key, a drag was
-                    // cancelled, a focused widget took it). Don't also run app
-                    // shortcuts or system back — closing a sheet/modal must
-                    // not trigger a global Escape-to-quit/back. Deliberately
-                    // Escape-scoped: for other keys, global shortcuts keep
-                    // firing even when a widget handled the key.
-                    if key == Key::Escape && tree_consumed {
-                        return;
-                    }
-
-                    let ctrl = self.modifiers.control_key();
-                    let shift = self.modifiers.shift_key();
-                    let alt = self.modifiers.alt_key();
-                    let cmd = self.modifiers.super_key();
-
-                    // The toast stack's focus shortcut moves keyboard focus
-                    // onto the newest toast and back, whatever has focus.
-                    #[cfg(feature = "toast")]
-                    if crate::widgets::toast_host::handle_focus_shortcut(key, ctrl, shift, alt, cmd)
-                    {
-                        return;
-                    }
-
-                    // Global shortcuts fire even when a text widget has focus
-                    for entry in &mut self.shortcuts {
-                        if entry.global && entry.shortcut.matches(key, ctrl, shift, alt, cmd) {
-                            (entry.handler)();
-                            return;
-                        }
-                    }
-
-                    // Skip normal shortcuts when a text widget has focus
-                    if let (Some(renderer), Some(tree)) = (&self.renderer, &self.view_tree)
-                        && tree.focused_view_wants_ime(renderer.interaction_state())
-                    {
-                        return;
-                    }
-
-                    for entry in &mut self.shortcuts {
-                        if !entry.global && entry.shortcut.matches(key, ctrl, shift, alt, cmd) {
-                            (entry.handler)();
-                            return;
-                        }
-                    }
-
-                    // Automatic system back: an Escape nothing else wanted —
-                    // no overlay, no drag, no focused widget, no app shortcut
-                    // — pops the most local back scope (a NavigationStack's
-                    // registered handler). The overlay tier of dispatch_back
-                    // is vacuous here: an open blocking overlay would have
-                    // consumed the key during dispatch above. Apps opt into
-                    // Escape-to-quit with a shortcut, which ran first.
-                    if key == Key::Escape
-                        && let Some(tree) = &mut self.view_tree
-                    {
-                        crate::back::dispatch_back(tree);
-                    }
-                }
-            }
+            WindowEvent::KeyboardInput { .. } => {}
 
             // The mouse back button (thumb button) is a discrete system-back
             // source: full dispatch — topmost open overlay first, then the
@@ -1801,10 +1804,25 @@ impl winit::application::ApplicationHandler for RunnerState {
                                 self.window_event(event_loop, window_id, event);
                             }
                             lumina_devtools::InjectedInput::Text(event) => {
-                                if let (Some(renderer), Some(tree)) =
+                                let key_info =
+                                    match &event {
+                                        lumina::api::TextInputEvent::Key(
+                                            lumina::KeyEvent::Down { key, modifiers },
+                                        ) => Some((*key, true, *modifiers)),
+                                        lumina::api::TextInputEvent::Key(
+                                            lumina::KeyEvent::Up { key, modifiers },
+                                        ) => Some((*key, false, *modifiers)),
+                                        _ => None,
+                                    };
+                                let tree_consumed = if let (Some(renderer), Some(tree)) =
                                     (&mut self.renderer, &mut self.view_tree)
                                 {
-                                    renderer.dispatch_text_input(tree, event);
+                                    renderer.dispatch_text_input(tree, event)
+                                } else {
+                                    false
+                                };
+                                if let Some((key, pressed, mods)) = key_info {
+                                    self.dispatch_app_key(key, pressed, mods, tree_consumed);
                                 }
                             }
                         }
