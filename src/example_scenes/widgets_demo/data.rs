@@ -358,6 +358,7 @@ fn tree_specimen(state: &WidgetsDemoState) -> View {
             };
             View::new()
                 .text(format!("{glyph} {data}"))
+                .truncate()
                 .text_tier(TextTier::Body)
                 .text_color(text)
         }

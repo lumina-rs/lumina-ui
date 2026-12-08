@@ -825,9 +825,14 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                 .size(tc.font.size)
                 .color(tc.chevron_color)
                 .build()
-                .with_style(|s| s.width(16.0).pointer_events(false))
+                .with_style(|s| s.width(16.0).flex_shrink(0.0).pointer_events(false))
         } else {
-            View::new().style(Style::new().width(16.0).pointer_events(false))
+            View::new().style(
+                Style::new()
+                    .width(16.0)
+                    .flex_shrink(0.0)
+                    .pointer_events(false),
+            )
         };
 
         // Node icon: custom icon_fn takes priority, then default folder/document from WidgetIcons
@@ -851,13 +856,21 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                 .size(tc.font.size)
                 .color(text)
                 .build()
-                .with_style(|s| s.pointer_events(false))
+                .with_style(|s| s.flex_shrink(0.0).pointer_events(false))
         });
 
-        // User content wrapped so pointer passes through to row for hover/click
+        // User content wrapped so pointer passes through to row for hover/click.
+        // `min_width(0.0)` and `overflow(Hidden)` let a truncating child shrink
+        // to the remaining width instead of pushing trailing actions off-row.
         let content_inner = render_fn(&node.data, depth, is_selected);
         let content = View::new()
-            .style(Style::new().pointer_events(false).flex_grow(1.0))
+            .style(
+                Style::new()
+                    .pointer_events(false)
+                    .flex_grow(1.0)
+                    .min_width(0.0)
+                    .overflow(Overflow::Hidden),
+            )
             .child(content_inner);
 
         // Row background
@@ -899,6 +912,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                         Style::new()
                             .row()
                             .align(AlignItems::Center)
+                            .flex_shrink(0.0)
                             .gap(Space::Px(4.0)),
                     )
                     .children(actions)
@@ -1596,5 +1610,82 @@ mod tests {
             .trailing_actions(|_data, _depth, _selected| vec![View::new().text("action")])
             .build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn narrow_row_shrinks_truncating_label_without_pushing_trailing_actions() {
+        use lumina::layout::{TextMeasurer, ViewTree};
+
+        struct FixedCharMeasurer;
+        impl TextMeasurer for FixedCharMeasurer {
+            fn measure_text(
+                &mut self,
+                text: &str,
+                _font_size: f32,
+                line_height: f32,
+                max_width: Option<f32>,
+                _font_weight: Option<u16>,
+                _font_family: Option<&str>,
+            ) -> (f32, f32) {
+                let w = text.chars().count() as f32 * 8.0;
+                match max_width {
+                    Some(max_w) if w > max_w => (max_w, line_height * (w / max_w).ceil()),
+                    _ => (w, line_height),
+                }
+            }
+        }
+
+        let nodes = vec![TreeNode::new(0, "Root").children(vec![
+            TreeNode::new(1, "Tasks").children(vec![TreeNode::leaf(
+                2,
+                "API authentication flow with very long name",
+            )]),
+        ])];
+        let expanded: HashSet<u64> = [0, 1].into_iter().collect();
+
+        let tv = tree_view(&nodes, |data, _, _| {
+            let mut v = crate::label(*data).truncate().build();
+            if data.starts_with("API") {
+                v = v.key("long-label");
+            }
+            v
+        })
+        .expanded(expanded)
+        .trailing_actions(|_, _, _| {
+            vec![
+                View::new().style(Style::new().size(16.0, 16.0)),
+                View::new().style(Style::new().size(16.0, 16.0)),
+            ]
+        })
+        .build();
+
+        let root = View::new().style(Style::new().width(200.0)).child(tv);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout_with_text(200.0, 400.0, &mut FixedCharMeasurer)
+            .expect("layout");
+
+        let lbl_id = tree.find_view_by_key("long-label").expect("long label");
+        let lbl = tree.get_bounds(lbl_id).expect("long label bounds");
+        let mut row_rect = None;
+        tree.for_each_view(|v| {
+            if v.a11y().label.as_deref() == Some("Tree item 2") {
+                row_rect = tree.get_bounds(v.id());
+            }
+        });
+        let row = row_rect.expect("row bounds");
+
+        assert!(
+            lbl.height <= row.height,
+            "truncating label ({}px) must stay single-line inside {}px row",
+            lbl.height,
+            row.height
+        );
+        // Trailing actions need 16 + 4 + 16 = 36px plus right padding (~6px).
+        assert!(
+            lbl.x + lbl.width <= row.x + row.width - 36.0,
+            "label right edge ({}) must leave room for trailing actions inside row right ({})",
+            lbl.x + lbl.width,
+            row.x + row.width
+        );
     }
 }
