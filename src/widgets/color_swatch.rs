@@ -75,11 +75,14 @@ impl ColorSwatchState {
 
     /// Reseeds the picker from an external color.
     ///
-    /// Call when the edited subject changes (a different element was
-    /// selected), **not** on every rebuild — `Hsv::from_color` loses hue
-    /// at zero saturation, so a per-rebuild round-trip would snap the
-    /// picker indicator while the user drags through gray.
+    /// Safe to call during reactive rebuilds: if the picker's current RGB/alpha
+    /// already matches `color` (to 8-bit channel precision), this is a no-op so
+    /// the picker's hue is preserved while dragging through zero-saturation
+    /// grays or black/white.
     pub fn seed(&self, color: Color) {
+        if srgba8_eq(self.hsv.get_untracked().to_color(), color) {
+            return;
+        }
         self.hsv.set(Hsv::from_color(color));
     }
 
@@ -87,6 +90,17 @@ impl ColorSwatchState {
     pub fn color(&self) -> Color {
         self.hsv.get_untracked().to_color()
     }
+}
+
+/// Returns `true` when two colors match to 8-bit sRGBA channel precision.
+fn srgba8_eq(a: Color, b: Color) -> bool {
+    let qa = a
+        .to_srgba()
+        .map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
+    let qb = b
+        .to_srgba()
+        .map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
+    qa == qb
 }
 
 /// Creates a color swatch bound to persistent state.
@@ -186,6 +200,7 @@ impl ColorSwatch {
         // swatches from disappearing into the panel behind them.
         let mut well_style = Style::new()
             .size(size, size)
+            .flex_shrink(0.0)
             .position(Position::Relative)
             .corner_radius(Radius::Px(radius))
             .clip_shape(Shape::RoundedRect)
@@ -295,6 +310,23 @@ mod tests {
         let c = state.color();
         assert!(c.b > 0.9 && c.r < 0.1, "seed replaced red with blue");
         assert!((c.a - 0.5).abs() < 1e-3);
+    }
+
+    #[test]
+    fn seed_preserves_hue_when_gray_matches() {
+        let state = ColorSwatchState::new(Color::WHITE);
+        state.hsv.set(Hsv {
+            h: 210.0,
+            s: 0.0,
+            v: 0.5,
+            a: 1.0,
+        });
+        let gray = state.color();
+        state.seed(gray);
+        assert!(
+            (state.hsv.get_untracked().h - 210.0).abs() < 1e-3,
+            "re-seeding the same gray must not snap hue to 0"
+        );
     }
 
     #[test]

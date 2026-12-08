@@ -131,8 +131,8 @@ pub use app_root::app_root;
 pub mod layout;
 pub use layout::{
     Divider, FormLayout, HStack, Label as LabelView, ListDetail, PageContainer, ResponsiveGrid,
-    Spacer, VStack, Viewport, ZStack, divider, field, form, hstack, label, list_detail, page,
-    responsive_grid, section, spacer, vstack, zstack,
+    Spacer, VStack, Viewport, ZStack, columns, divider, field, form, hstack, label, list_detail,
+    page, responsive_grid, section, spacer, vstack, zstack,
 };
 #[cfg(feature = "overlays")]
 pub use layout::{SidebarLayout, sidebar_layout};
@@ -163,7 +163,7 @@ pub use widgets::{
     ScrollController, ScrollState, ScrollbarConfig, ScrollbarState, Scroller, SelectionState,
     VELOCITY_THRESHOLD, VELOCITY_WINDOW, list_view, scrollbar_view,
 };
-pub use widgets::{Dialog, alert_dialog, confirm_dialog, input_dialog};
+pub use widgets::{Dialog, DialogShell, alert_dialog, confirm_dialog, dialog_shell, input_dialog};
 pub use widgets::{DragPreview, Draggable, DropZone, drag_preview, draggable, drop_zone};
 pub use widgets::{EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, icon, icon_button};
 pub use widgets::{EmptyState, empty_state};
@@ -601,6 +601,7 @@ pub mod prelude {
         Chip,
         ColorPicker,
         Dialog,
+        DialogShell,
         Divider,
         DragPreview,
         Draggable,
@@ -698,9 +699,11 @@ pub mod prelude {
         checkbox,
         chip,
         color_picker,
+        columns,
         // Component primitive
         component,
         confirm_dialog,
+        dialog_shell,
         divider,
         drag_preview,
         draggable,

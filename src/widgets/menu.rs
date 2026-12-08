@@ -2263,6 +2263,7 @@ impl MenuBar {
             Style::new()
                 .column()
                 .width(tc.sidebar_width)
+                .flex_shrink(0.0)
                 .align_self(AlignItems::Stretch)
                 .background(tc.background)
         } else {
@@ -2270,6 +2271,7 @@ impl MenuBar {
             Style::new()
                 .row()
                 .height(tc.height)
+                .flex_shrink(0.0)
                 .align(AlignItems::Center)
                 .align_self(AlignItems::Stretch)
                 .background(tc.background)

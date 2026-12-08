@@ -52,33 +52,28 @@ Lumina UI is a **widget toolkit** built on Lumina. Lumina handles rendering, lay
 
 ## Building Apps with Lumina UI (Consumer Quick Reference)
 
-If you are building or modifying an application that consumes `lumina-ui`, apply these invariants by default before diving into the longer reference docs:
+If you are building or modifying an application that consumes `lumina-ui`, reach for these primitives and invariants first:
 
-### Layout Invariants
-- **Scrollable regions inside bounded containers / modals (4-part recipe):**
-  1. Multi-column parent `hstack` MUST set `.align(AlignItems::Stretch)` (`hstack` defaults to `AlignItems::Center`, which collapses and misaligns columns).
-  2. The wrapper holding the scroller MUST set `.flex_grow(1.0).min_width(0.0).min_height(0.0).overflow(Overflow::Hidden)`.
-  3. `scroll_view(content)` MUST call `.fill()` — omitting `.fill()` falls back to a fixed 300px height and overflows headers/footers.
-  4. Sticky headers, search bars, and toolbars belong as `flex_shrink(0.0)` siblings **above** `scroll_view`, never inside it.
-- **`flex_shrink(0.0)` on fixed chrome and trailing controls:** Headers, 1px separators, footers, form labels, and buttons beside `flex_grow(1.0)` inputs/labels (`Browse…`, `Clear`, `×`) MUST set `.flex_shrink(0.0)`, or 1px separators collapse to `0px` and trailing buttons truncate.
-- **Horizontal truncation in flex rows:** Any truncating label or growing child inside a row needs `.min_width(0.0)` + `Overflow::Hidden` (or `ScrollAxis::Both` / `TreeView::horizontal_overflow(true)` when horizontal scrolling is preferred over ellipsis).
-- **`panel()` injects inner padding and gap:** Do not wrap custom flush cards/modals (e.g., command palettes) in `panel()` if you already pad the header/body — use a styled `View` with `column().gap(Space::Px(0.0))` and `tc.surface_elevated` + `tc.border`.
+### Layout Primitives & Invariants
+- **Structured custom dialogs:** Use `dialog_shell(title, body)` for Settings, Export, History, and info dialogs. It provides themed `flex_shrink(0.0)` header/dividers/footer chrome, density-scaled `.size(w, h)`, bounded body containment, and theme-ordered Cancel/Confirm footer buttons.
+- **Multi-column layouts:** Use `columns([...])` (which sets `AlignItems::Stretch`) for side-by-side panels, sidebars, and split dialog bodies; reserve `hstack([...])` (default `AlignItems::Center`) for inline rows (toolbars, form rows, icon + label). Also check `layout::composition` (`page`, `form`, `list_detail`, `sidebar_layout`).
+- **Scrollable regions:** `scroll_view(content)` fills its bounded parent automatically whenever no explicit `.viewport_height(...)` / `.viewport_width(...)` is configured (call `.fill()` only to override a `ScrollController` that carries a fixed viewport size). Keep sticky headers/search bars as `flex_shrink(0.0)` siblings **above** `scroll_view`, and give custom scroll wrappers `.flex_grow(1.0).min_width(0.0).min_height(0.0).overflow(Overflow::Hidden)`.
+- **Flush themed cards:** Use `panel().flush()` (zero padding and gap, keeping the theme's surface, border, elevation, and glass treatment) for custom cards with edge-to-edge headers or dividers (e.g. command palettes) instead of raw styled `View`s or double-padded `panel()`.
+- **Horizontal truncation in custom flex rows:** Any truncating label or growing child inside a custom row needs `.min_width(0.0)` + `Overflow::Hidden` (or `ScrollAxis::Both` / `TreeView::horizontal_overflow(true)` when horizontal scrolling is preferred over ellipsis). Built-in chrome (`divider`, `button`, `toggle`, `checkbox`, `color_swatch`, `toolbar`, `status_bar`, `menu_bar`) already sets `flex_shrink(0.0)` by default; call `button(...).truncate()` only when a button should yield space in a tight row.
 
 ### Reactivity, State, and Modals
 - **Reactive boundaries:** Top-level `build()` runs once. Chrome whose enabled/disabled state or labels depend on signals (e.g., `MenuBar` Undo/Redo, selection-gated actions) MUST be wrapped in `component("...", ...)` reading those signals.
 - **Single source of mutable state:** Never duplicate mutable state (e.g., settings) across separate `Rc<RefCell<...>>` cells — share one cell and bump a `Signal<u64>` revision on write.
-- **Modal cancel safety:** `Modal` defaults `dismiss_on_escape` and `dismiss_on_outside` to `true`. Any modal with live preview or Save/Cancel semantics MUST wire `.on_dismiss(...)` to the same cancel/revert path as the Cancel button. Actions that may open cancelable sub-dialogs (file pickers, confirmations) should return `bool` and only close the modal on `true`.
-- **Dialog layout:** Title in the header; primary action (trailing) + Cancel (before primary) in the bottom-right footer; optional destructive/secondary actions leading in the footer. Never use `"Done"` as an ambiguous save button.
+- **Modal cancel safety:** `Modal` defaults `dismiss_on_escape` and `dismiss_on_outside` to `true`. Any modal with live preview or Save/Cancel semantics MUST wire `.on_cancel(...)` (or `.on_dismiss(...)`) to the same cancel/revert path as the Cancel button. Actions that may open cancelable sub-dialogs (file pickers, confirmations) should return `bool` and only close the modal on `true`.
 
 ### Visual & Widget Rules
 - **Theme tokens only:** No hardcoded hex colors, no arbitrary pixel spacing outside `SpacingScale`, and no raw `.font_size(...)` literals (use `TextTier` / `.typography()`). Use `with_accent()` for custom accents so hover/pressed/subtle/contrast tokens cascade automatically.
 - **No non-functional UI:** Never render placeholder controls, disabled stubs for unimplemented features, or unwired toggles.
 - **Discrete actions use `on_click`, not `on_pointer_down`:** `on_pointer_down` is for drag initiation and press-and-hold only.
-- **Widget gotchas:**
-  - `NumberInput` defaults to 2 decimal places — call `.precision(0)` on integer fields.
+- **Widget notes:**
+  - `NumberInput` infers decimal precision from `.step(...)` (`1.0` → `0`, `0.5` → `1`, `0.25` → `2`); pass `.precision(n)` only to override.
   - `Select` inside toolbars or status bars MUST use `.in_toolbar()` or `.in_status_bar()`.
-  - `ColorSwatchState` should only be re-seeded when the external color actually differs from `state.color()` (prevents hue snapping while dragging through gray).
-  - `TextInput` consumes `Up`/`Down` keys and validates `ImeEvent::ReplaceRange` against `current.len()`.
+  - `TextInput` inside command palettes or filterable lists should set `.consume_vertical_arrows(false)` so `Up`/`Down` reach the list.
 - **Headless layout tests:** For modals and complex panels, add a headless `ViewTree::compute_layout` test asserting non-collapsed separators (`height >= 1.0`), non-overlapping header/scroller/footer bounds, and aligned column headers. These run in milliseconds without a GPU.
 
 Deep dives: `docs/reference/DESIGN_GUIDE.md`, `docs/reference/LAYOUT_PATTERNS.md`, and `docs/reference/UX_PATTERNS.md`.

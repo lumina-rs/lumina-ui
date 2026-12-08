@@ -203,6 +203,16 @@ impl Panel {
         self
     }
 
+    /// Removes internal padding and child gap while keeping the theme's surface,
+    /// border, elevation, and glass treatment. Useful for structured containers
+    /// with edge-to-edge headers, dividers, and scroll views (e.g. dialogs and
+    /// command palettes).
+    pub fn flush(mut self) -> Self {
+        self.padding = Some(Space::Px(0.0));
+        self.gap = Some(Space::Px(0.0));
+        self
+    }
+
     /// Enables glassmorphism (backdrop blur) effect.
     ///
     /// The `blur` value controls the blur radius in pixels. Typical values

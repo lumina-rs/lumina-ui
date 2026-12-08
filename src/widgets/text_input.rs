@@ -407,6 +407,7 @@ pub struct TextInput {
     content_type: Option<ImeContentType>,
     revealed: bool,
     spans: Vec<StyledSpan>,
+    consume_vertical_arrows: bool,
 }
 
 impl TextInput {
@@ -431,6 +432,7 @@ impl TextInput {
             content_type: None,
             revealed: false,
             spans: Vec::new(),
+            consume_vertical_arrows: true,
         }
     }
 
@@ -499,6 +501,16 @@ impl TextInput {
     /// ```
     pub fn reveal(mut self, revealed: bool) -> Self {
         self.revealed = revealed;
+        self
+    }
+
+    /// Controls whether unmodified `Up` and `Down` arrow keys move the caret to
+    /// the start/end of the field (default: `true`, macOS single-line behavior).
+    ///
+    /// Pass `false` for search fields inside command palettes, comboboxes, or
+    /// filterable lists so `Up` and `Down` propagate to the surrounding list.
+    pub fn consume_vertical_arrows(mut self, consume: bool) -> Self {
+        self.consume_vertical_arrows = consume;
         self
     }
 
@@ -1001,6 +1013,7 @@ impl TextInput {
                 self.on_submit.map(|f| Rc::from(f) as Rc<dyn Fn(&str)>);
 
             let echo_timer = format!("{key}-password-echo");
+            let consume_vertical_arrows = self.consume_vertical_arrows;
 
             // Keyboard input
             input_view = input_view.on_key_down({
@@ -1033,6 +1046,15 @@ impl TextInput {
                             EventResult::Consume
                         }
                         KeyEvent::Down { key, modifiers } => {
+                            if !consume_vertical_arrows
+                                && matches!(key, Key::Up | Key::Down)
+                                && !modifiers.shift
+                                && !modifiers.ctrl
+                                && !modifiers.alt
+                                && !modifiers.meta
+                            {
+                                return EventResult::Propagate;
+                            }
                             if let Some(action) = match_text_edit_action(
                                 *key,
                                 modifiers.shift,
@@ -1765,6 +1787,46 @@ mod tests {
         assert_eq!(state.cursor(), "hello".len());
 
         assert!(seen.borrow().is_empty(), "the pane saw {:?}", seen.borrow());
+    }
+
+    /// Search fields inside palettes or comboboxes opt out of vertical arrow
+    /// consumption so Up and Down reach the surrounding list.
+    #[test]
+    fn vertical_arrows_propagate_when_opted_out() {
+        use crate::widgets::pointer_test_support::{center_of, laid_out};
+
+        let state = TextFieldState::new("hello");
+        state.with_field(|f| f.set_cursor(2));
+        let seen: Rc<RefCell<Vec<KeyEvent>>> = Rc::new(RefCell::new(Vec::new()));
+        let pane = View::new()
+            .style(Style::new().width(300.0).height(100.0))
+            .on_key_down({
+                let seen = seen.clone();
+                move |e| {
+                    seen.borrow_mut().push(e.clone());
+                    EventResult::Consume
+                }
+            })
+            .child(
+                text_input(&state)
+                    .key("field")
+                    .consume_vertical_arrows(false)
+                    .build(),
+            );
+        let mut tree = laid_out(pane, 300.0, 100.0);
+        let (field, _) = tree.view_by_key("field").expect("field");
+        let (x, y) = center_of(&tree, field);
+        let mut ctx = InteractionContext::new();
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(x, y), PointerEventKind::Down);
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(x, y), PointerEventKind::Up);
+        state.with_field(|f| f.set_cursor(2));
+
+        let none = Modifiers::default();
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Down, none));
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Up, none));
+
+        assert_eq!(state.cursor(), 2, "caret stayed put");
+        assert_eq!(seen.borrow().len(), 2, "pane received both arrow keys");
     }
 
     /// Escape means nothing to a field, so the pane (a dialog, a rename

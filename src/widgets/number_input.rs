@@ -364,7 +364,7 @@ pub struct NumberInput {
     min: f32,
     max: f32,
     step: f32,
-    precision: usize,
+    precision: Option<usize>,
     disabled: bool,
     focused: bool,
     scroll_to_step: bool,
@@ -389,7 +389,7 @@ impl NumberInput {
             min: f32::NEG_INFINITY,
             max: f32::INFINITY,
             step: 1.0,
-            precision: 2,
+            precision: None,
             disabled: false,
             focused: false,
             scroll_to_step: false,
@@ -423,11 +423,20 @@ impl NumberInput {
         self
     }
 
-    /// Sets the number of decimal places displayed (default: 2), at most
+    /// Sets the number of decimal places displayed, at most
     /// [`MAX_PRECISION`](Self::MAX_PRECISION).
+    ///
+    /// When omitted, precision is inferred from [`step`](Self::step) (e.g.,
+    /// `1.0` → `0`, `0.5` → `1`, `0.25` → `2`).
     pub fn precision(mut self, precision: usize) -> Self {
-        self.precision = precision.min(Self::MAX_PRECISION);
+        self.precision = Some(precision.min(Self::MAX_PRECISION));
         self
+    }
+
+    /// Returns the effective decimal precision, either explicitly configured or
+    /// inferred from [`step`](Self::step).
+    pub fn effective_precision(&self) -> usize {
+        self.precision.unwrap_or_else(|| infer_precision(self.step))
     }
 
     /// Sets the disabled state.
@@ -495,11 +504,11 @@ impl NumberInput {
             .theme_data
             .take()
             .unwrap_or_else(|| NumberInputThemeData::from_theme(&*ThemeContext::current_theme()));
+        let precision = self.effective_precision();
         let state = self.state;
         let min = self.min;
         let max = self.max;
         let step = self.step;
-        let precision = self.precision;
         let disabled = self.disabled;
         let key = self.key;
         let placeholder = self.placeholder;
@@ -1142,6 +1151,21 @@ const SCROLL_PIXELS_PER_STEP: f32 = 50.0;
 /// than one step.
 const PAGE_STEP_FRACTION: f32 = 0.1;
 
+/// Infer sensible decimal places from a positive step size (`1.0` → 0,
+/// `0.5` → 1, `0.25` → 2, non-terminating steps fall back to 2).
+fn infer_precision(step: f32) -> usize {
+    if !step.is_finite() || step <= 0.0 {
+        return 2;
+    }
+    for places in 0..=6 {
+        let scaled = step * 10_f32.powi(places as i32);
+        if (scaled - scaled.round()).abs() <= 1e-4 {
+            return places;
+        }
+    }
+    2
+}
+
 /// Format a float value with the given decimal precision.
 fn format_value(value: f32, precision: usize) -> String {
     if value.is_nan() {
@@ -1471,9 +1495,29 @@ mod tests {
         let state = NumberInputState::new(0.0);
         let ni = number_input(&state);
         assert_eq!(ni.step, 1.0);
-        assert_eq!(ni.precision, 2);
+        assert_eq!(ni.effective_precision(), 0);
         assert_eq!(ni.min, f32::NEG_INFINITY);
         assert_eq!(ni.max, f32::INFINITY);
+    }
+
+    #[test]
+    fn precision_inferred_from_step() {
+        let state = NumberInputState::new(0.0);
+        assert_eq!(number_input(&state).step(1.0).effective_precision(), 0);
+        assert_eq!(number_input(&state).step(5.0).effective_precision(), 0);
+        assert_eq!(number_input(&state).step(0.5).effective_precision(), 1);
+        assert_eq!(number_input(&state).step(0.1).effective_precision(), 1);
+        assert_eq!(number_input(&state).step(0.25).effective_precision(), 2);
+        assert_eq!(number_input(&state).step(0.05).effective_precision(), 2);
+        assert_eq!(number_input(&state).step(0.125).effective_precision(), 3);
+        // Explicit precision overrides inference.
+        assert_eq!(
+            number_input(&state)
+                .step(1.0)
+                .precision(2)
+                .effective_precision(),
+            2
+        );
     }
 
     #[test]
@@ -1502,7 +1546,7 @@ mod tests {
     fn precision_setting() {
         let state = NumberInputState::new(0.0);
         let ni = number_input(&state).precision(3);
-        assert_eq!(ni.precision, 3);
+        assert_eq!(ni.effective_precision(), 3);
     }
 
     #[test]
@@ -1510,7 +1554,7 @@ mod tests {
         let state = NumberInputState::new(1.5);
         // Past 65,535 places `format!` panics.
         let ni = number_input(&state).precision(70_000);
-        assert_eq!(ni.precision, NumberInput::MAX_PRECISION);
+        assert_eq!(ni.effective_precision(), NumberInput::MAX_PRECISION);
         let _ = ni.build();
     }
 

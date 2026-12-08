@@ -215,6 +215,7 @@ impl Checkbox {
         let size = tc.size * density;
         let mut box_style = Style::new()
             .size(size, size)
+            .flex_shrink(0.0)
             .corner_radius(Radius::Px(box_radius))
             .border(box_border_width, box_border_color);
         box_style = match &box_gloss {
@@ -310,6 +311,7 @@ impl Checkbox {
         let mut row_style = Style::new()
             .row()
             .align(AlignItems::Center)
+            .flex_shrink(0.0)
             .gap(Space::Px(tc.label_gap * density))
             .min_width(tc.min_target)
             .min_height(tc.min_target);

@@ -88,7 +88,8 @@ If a modal changes state, the user must be able to back out. This means:
 - A visible Cancel button (or Close/X for non-destructive modals).
 - Escape key dismisses (`Modal` handles this automatically when `dismiss_on_escape` is enabled).
 - Clicking outside dismisses (`Modal` handles this automatically when `dismiss_on_outside` is enabled).
-- **Wire `Modal::on_dismiss(...)`** to the same cancel/revert handler as the Cancel button whenever the modal mutates live state — otherwise Escape and outside-click leave previewed changes applied.
+- **Wire `Modal::on_cancel(...)`** (or `on_dismiss(...)`) to the same cancel/revert handler as the Cancel button whenever the modal mutates live state — otherwise Escape and outside-click leave previewed changes applied.
+- **Prefer `dialog_shell(title, body)`** for custom modals — it provides `flex_shrink(0.0)` header/dividers/footer chrome, density-scaled dimensions, bounded body containment, and theme-ordered Cancel/Confirm buttons automatically.
 
 ### Dialog structure
 
@@ -109,21 +110,17 @@ If a modal changes state, the user must be able to back out. This means:
 
 ### Fixed layout, not resizable
 
-Preference dialogs, confirmation dialogs, and settings panels use fixed dimensions scaled by theme density. Don't use `split_view` for fixed navigation — it implies resizability that adds complexity for zero benefit. Use `hstack` with a fixed-width sidebar and `.align(AlignItems::Stretch)` (remember `hstack` defaults to `AlignItems::Center`).
+Preference dialogs, confirmation dialogs, and settings panels use fixed dimensions scaled by theme density. Don't use `split_view` for fixed navigation — it implies resizability that adds complexity for zero benefit. Use `columns(...)` (which defaults to `AlignItems::Stretch`) with a fixed-width sidebar.
 
 ```rust
 // Wrong: resizable divider for 3 static items
 split_view(sidebar, content).ratio(&signal).build()
 
 // Right: fixed sidebar stretched to fill dialog body height
-hstack(vec![sidebar, divider, content])
+columns([sidebar, Divider::vertical().build(), content])
+    .gap(Space::Px(0.0))
     .build()
-    .with_style(|s| {
-        s.align(AlignItems::Stretch)
-            .flex_grow(1.0)
-            .min_height(0.0)
-            .width_percent(100.0)
-    })
+    .with_style(|s| s.flex_grow(1.0).min_height(0.0).width_percent(100.0))
 ```
 
 ### Scale with density
@@ -220,14 +217,13 @@ This is especially important for:
 let panel = vstack(items).build()
     .with_style(|s| s.overflow(Overflow::Hidden));
 
-// Right: scrollable, filling its bounded parent
+// Right: scrollable, filling its bounded parent automatically
 let panel = scroll_view(vstack(items).build())
-    .fill()
     .key_prefix("panel-scroll")
     .build();
 ```
 
-Omitting `.fill()` falls back to a fixed 300px height and overflows headers or footers. Ensure the parent container bounds the scroller with `.flex_grow(1.0).min_width(0.0).min_height(0.0).overflow(Overflow::Hidden)`, and keep sticky headers or search bars as `.flex_shrink(0.0)` siblings above the `scroll_view`.
+`scroll_view` fills its parent automatically when no explicit `.viewport_height(...)` is given (pass `.fill()` only to override a `ScrollController` configured with a fixed viewport size). Ensure the parent container bounds the scroller with `.flex_grow(1.0).min_width(0.0).min_height(0.0).overflow(Overflow::Hidden)`, and keep sticky headers or search bars as `.flex_shrink(0.0)` siblings above the `scroll_view`.
 
 ### Scroll-linked visuals: state on the signal, style on the timeline
 

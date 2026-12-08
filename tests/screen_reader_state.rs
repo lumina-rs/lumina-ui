@@ -181,7 +181,7 @@ fn a_number_input_reports_its_value_and_its_range() {
             .build(),
         Role::TextField,
     );
-    assert_eq!(attrs.value.as_deref(), Some("7.00"), "the text it holds");
+    assert_eq!(attrs.value.as_deref(), Some("7"), "the text it holds");
     assert_eq!(attrs.numeric_value, Some(7.0), "the number that text means");
     assert_eq!((attrs.value_min, attrs.value_max), (Some(0.0), Some(10.0)));
 }

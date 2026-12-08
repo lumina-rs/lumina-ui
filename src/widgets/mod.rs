@@ -423,7 +423,7 @@ pub use checkbox::{Checkbox, checkbox};
 pub use color_picker::{ColorPicker, Hsl, Hsv, color_picker, color_picker_static};
 #[cfg(feature = "overlays")]
 pub use color_swatch::{ColorSwatch, ColorSwatchState, color_swatch};
-pub use dialog::{Dialog, alert_dialog, confirm_dialog, input_dialog};
+pub use dialog::{Dialog, DialogShell, alert_dialog, confirm_dialog, dialog_shell, input_dialog};
 pub use disclosure_group::{DisclosureGroup, disclosure_group, disclosure_group_static};
 pub use drag::{DragPreview, Draggable, DropZone, drag_preview, draggable, drop_zone};
 pub use empty_state::{EmptyState, empty_state};

@@ -170,6 +170,12 @@ impl Modal {
         self
     }
 
+    /// Shorthand for [`on_dismiss`](Self::on_dismiss) when all user dismissal
+    /// paths (Escape, click outside) share the same cancel/revert handler.
+    pub fn on_cancel<F: Fn() + 'static>(self, f: F) -> Self {
+        self.on_dismiss(move |_| f())
+    }
+
     /// Builds the modal container view.
     ///
     /// Returns the trigger (or an out-of-flow zero-size carrier when headless)

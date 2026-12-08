@@ -285,6 +285,7 @@ impl Toggle {
         let track_cr = tc.track_radius.unwrap_or(th / 2.0);
         let mut track_style = Style::new()
             .size(tw, th)
+            .flex_shrink(0.0)
             .corner_radius(Radius::Px(track_cr))
             .background(track_bg);
 
@@ -368,6 +369,7 @@ impl Toggle {
         let mut row_style = Style::new()
             .row()
             .align(AlignItems::Center)
+            .flex_shrink(0.0)
             .gap(Space::Px(tc.label_gap * density))
             .min_width(tc.min_target)
             .min_height(tc.min_target);

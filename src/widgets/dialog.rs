@@ -30,10 +30,11 @@
 
 use std::sync::Arc;
 
-use lumina::{AlignItems, Color, JustifyContent, Radius, Space, Style, View};
+use lumina::{AlignItems, Color, JustifyContent, Overflow, Radius, Space, Style, View};
 
 use lumina::Role;
 
+use crate::layout::{divider, spacer};
 use crate::theme::{ButtonOrder, ControlShape, StyledText, TextMetrics, Theme, ThemeContext};
 use crate::widgets::button::{Button, ButtonThemeColors, ButtonVariant, button};
 use crate::widgets::icon::{IconSource, icon};
@@ -120,6 +121,16 @@ struct CapturedTheme {
     field: TextInputThemeData,
 }
 
+impl CapturedTheme {
+    fn from_theme(theme: &dyn Theme) -> Self {
+        Self {
+            panel: DialogThemeColors::from_theme(theme),
+            buttons: ButtonThemeColors::from_theme(theme),
+            field: TextInputThemeData::from_theme(theme),
+        }
+    }
+}
+
 // =============================================================================
 // Dialog Builder
 // =============================================================================
@@ -167,11 +178,7 @@ impl Dialog {
     /// Draws the whole dialog in `theme`: its panel, its buttons and its
     /// field, whatever the ambient theme.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.theme = Some(CapturedTheme {
-            panel: DialogThemeColors::from_theme(theme),
-            buttons: ButtonThemeColors::from_theme(theme),
-            field: TextInputThemeData::from_theme(theme),
-        });
+        self.theme = Some(CapturedTheme::from_theme(theme));
         self
     }
 
@@ -436,6 +443,382 @@ impl From<Dialog> for View {
 // Public API
 // =============================================================================
 
+/// Structured chrome for custom modal dialogs (Preferences, Export, History, etc.).
+///
+/// Provides a themed elevated container with:
+/// - A non-shrinking header (title, optional subtitle, optional trailing slot)
+/// - A 1px top divider (`flex_shrink(0.0)`)
+/// - A bounded, overflow-contained body (`flex_grow(1.0).min_width(0.0).min_height(0.0)`)
+///   so child [`scroll_view`](crate::widgets::scroll_view)s and [`columns`](crate::layout::columns)
+///   fill cleanly without overflowing or collapsing chrome
+/// - An optional bottom divider and footer with leading slot (e.g. Reset or toggle)
+///   and trailing Cancel / Confirm actions respecting [`ButtonOrder`]
+///
+/// Dimensions passed to [`width`](Self::width), [`height`](Self::height), or
+/// [`size`](Self::size) are scaled by `theme.density().scale`.
+pub struct DialogShell {
+    title: String,
+    subtitle: Option<String>,
+    header_trailing: Option<View>,
+    body: View,
+    body_padding: Space,
+    footer_leading: Option<View>,
+    cancel_label: Option<String>,
+    on_cancel: Option<Arc<dyn Fn()>>,
+    confirm_label: Option<String>,
+    on_confirm: Option<Arc<dyn Fn()>>,
+    confirm_disabled: bool,
+    danger: bool,
+    width: Option<f32>,
+    height: Option<f32>,
+    theme: Option<CapturedTheme>,
+}
+
+impl DialogShell {
+    fn new(title: impl Into<String>, body: impl Into<View>) -> Self {
+        Self {
+            title: title.into(),
+            subtitle: None,
+            header_trailing: None,
+            body: body.into(),
+            body_padding: Space::Px(0.0),
+            footer_leading: None,
+            cancel_label: None,
+            on_cancel: None,
+            confirm_label: None,
+            on_confirm: None,
+            confirm_disabled: false,
+            danger: false,
+            width: None,
+            height: None,
+            theme: None,
+        }
+    }
+
+    /// Sets an optional muted subtitle below the title in the header.
+    pub fn subtitle(mut self, subtitle: impl Into<String>) -> Self {
+        self.subtitle = Some(subtitle.into());
+        self
+    }
+
+    /// Places a custom view on the trailing (right) side of the header.
+    pub fn header_trailing(mut self, view: impl Into<View>) -> Self {
+        self.header_trailing = Some(view.into());
+        self
+    }
+
+    /// Sets the dialog width and height in base logical pixels (scaled by theme density).
+    pub fn size(mut self, width: f32, height: f32) -> Self {
+        self.width = Some(width);
+        self.height = Some(height);
+        self
+    }
+
+    /// Sets the dialog width in base logical pixels (scaled by theme density).
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    /// Sets the dialog height in base logical pixels (scaled by theme density).
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height);
+        self
+    }
+
+    /// Sets padding inside the body container (default: `Space::Px(0.0)` so
+    /// multi-column bodies and full-bleed scroll views sit flush to dividers).
+    pub fn body_padding(mut self, padding: Space) -> Self {
+        self.body_padding = padding;
+        self
+    }
+
+    /// Places a view on the leading (left) side of the footer (e.g. a Reset
+    /// button, status message, or startup toggle).
+    pub fn footer_leading(mut self, view: impl Into<View>) -> Self {
+        self.footer_leading = Some(view.into());
+        self
+    }
+
+    /// Adds a Cancel/Close ghost button in the footer with the given label.
+    pub fn cancel_label(mut self, label: impl Into<String>) -> Self {
+        self.cancel_label = Some(label.into());
+        self
+    }
+
+    /// Sets the callback invoked when the Cancel/Close button is clicked.
+    ///
+    /// Wire the same handler to [`Modal::on_cancel`](crate::Modal::on_cancel)
+    /// so Escape and clicking outside match clicking Cancel.
+    pub fn on_cancel<F: Fn() + 'static>(mut self, f: F) -> Self {
+        self.on_cancel = Some(Arc::new(f));
+        self
+    }
+
+    /// Adds a primary confirm action button in the footer with the given label.
+    pub fn confirm_label(mut self, label: impl Into<String>) -> Self {
+        self.confirm_label = Some(label.into());
+        self
+    }
+
+    /// Sets the callback invoked when the primary confirm button is clicked.
+    pub fn on_confirm<F: Fn() + 'static>(mut self, f: F) -> Self {
+        self.on_confirm = Some(Arc::new(f));
+        self
+    }
+
+    /// Disables the primary confirm button when `true`.
+    pub fn confirm_disabled(mut self, disabled: bool) -> Self {
+        self.confirm_disabled = disabled;
+        self
+    }
+
+    /// Styles the primary confirm button as a destructive danger action.
+    pub fn danger(mut self, danger: bool) -> Self {
+        self.danger = danger;
+        self
+    }
+
+    /// Sets the theme for this dialog shell.
+    pub fn theme(mut self, theme: &dyn Theme) -> Self {
+        self.theme = Some(CapturedTheme::from_theme(theme));
+        self
+    }
+
+    /// Uses the dark theme for this dialog shell.
+    pub fn dark(self) -> Self {
+        self.theme(&*ThemeContext::current_dark())
+    }
+
+    /// Builds the structured dialog shell `View`.
+    pub fn build(self) -> View {
+        let colors = self.theme.as_ref().map_or_else(
+            || DialogThemeColors::from_theme(&*ThemeContext::current_theme()),
+            |theme| theme.panel.clone(),
+        );
+        let button_theme = self.theme.as_ref().map(|t| t.buttons.clone());
+        let make_button = |lbl: &str| {
+            let btn = button(lbl);
+            match &button_theme {
+                Some(tc) => btn.theme_colors(tc.clone()),
+                None => btn,
+            }
+        };
+        let tc = &colors;
+        let density = tc.density_scale;
+        let pad_x = tc.padding * density;
+        let pad_y = (tc.padding * 0.65).round() * density;
+
+        let title_view = View::new()
+            .text(&self.title)
+            .truncate()
+            .typography(tc.title_font)
+            .font_family(&tc.font_family)
+            .text_color(tc.title_color)
+            .with_style(|s| s.pointer_events(false));
+
+        let title_block = if let Some(ref sub) = self.subtitle {
+            let sub_view = View::new()
+                .text(sub)
+                .truncate()
+                .typography(tc.body_font)
+                .font_family(&tc.font_family)
+                .text_color(tc.body_color)
+                .with_style(|s| s.pointer_events(false));
+            View::new()
+                .style(
+                    Style::new()
+                        .column()
+                        .flex_grow(1.0)
+                        .min_width(0.0)
+                        .gap(Space::Px(2.0 * density)),
+                )
+                .children(vec![title_view, sub_view])
+        } else {
+            title_view.with_style(|s| s.flex_grow(1.0).min_width(0.0))
+        };
+
+        let mut header_children = vec![title_block];
+        if let Some(trailing) = self.header_trailing {
+            header_children.push(trailing);
+        }
+        let header = View::new()
+            .key("dialog-shell-header")
+            .style(
+                Style::new()
+                    .row()
+                    .align(AlignItems::Center)
+                    .width_percent(100.0)
+                    .flex_shrink(0.0)
+                    .padding_edges(
+                        Space::Px(pad_y),
+                        Space::Px(pad_x),
+                        Space::Px(pad_y),
+                        Space::Px(pad_x),
+                    )
+                    .gap(Space::Px(tc.button_gap * density)),
+            )
+            .children(header_children);
+
+        let top_sep = divider()
+            .color(tc.border_color)
+            .build()
+            .key("dialog-shell-top-sep");
+
+        let cancel_btn = self.cancel_label.as_deref().map(|lbl| {
+            let cb = self.on_cancel.clone();
+            make_button(lbl)
+                .variant(ButtonVariant::Ghost)
+                .build()
+                .on_click(move || {
+                    if let Some(ref f) = cb {
+                        f();
+                    }
+                })
+        });
+
+        let confirm_btn = self.confirm_label.as_deref().map(|lbl| {
+            let cb = self.on_confirm.clone();
+            let variant = if self.danger {
+                ButtonVariant::Danger
+            } else {
+                ButtonVariant::Primary
+            };
+            make_button(lbl)
+                .variant(variant)
+                .disabled(self.confirm_disabled)
+                .build()
+                .on_click(move || {
+                    if let Some(ref f) = cb {
+                        f();
+                    }
+                })
+        });
+
+        let body_wrap = View::new()
+            .key("dialog-shell-body")
+            .style(
+                Style::new()
+                    .column()
+                    .align(AlignItems::Stretch)
+                    .width_percent(100.0)
+                    .flex_grow(1.0)
+                    .min_width(0.0)
+                    .min_height(0.0)
+                    .overflow(Overflow::Hidden)
+                    .padding(self.body_padding),
+            )
+            .child(self.body);
+
+        let has_footer =
+            self.footer_leading.is_some() || cancel_btn.is_some() || confirm_btn.is_some();
+
+        let mut children = vec![header, top_sep, body_wrap];
+
+        if has_footer {
+            let bottom_sep = divider()
+                .color(tc.border_color)
+                .build()
+                .key("dialog-shell-bottom-sep");
+
+            let trailing_buttons: Vec<View> = match (cancel_btn, confirm_btn) {
+                (Some(c), Some(ok)) => match tc.button_order {
+                    ButtonOrder::ConfirmLeading => vec![ok, c],
+                    ButtonOrder::ConfirmTrailing | ButtonOrder::Stacked => vec![c, ok],
+                },
+                (Some(c), None) => vec![c],
+                (None, Some(ok)) => vec![ok],
+                (None, None) => vec![],
+            };
+
+            let mut footer_children = Vec::new();
+            if let Some(leading) = self.footer_leading {
+                footer_children.push(leading);
+            }
+            footer_children.push(spacer().build());
+            footer_children.extend(trailing_buttons);
+
+            let footer = View::new()
+                .key("dialog-shell-footer")
+                .style(
+                    Style::new()
+                        .row()
+                        .align(AlignItems::Center)
+                        .width_percent(100.0)
+                        .flex_shrink(0.0)
+                        .padding_edges(
+                            Space::Px(pad_y),
+                            Space::Px(pad_x),
+                            Space::Px(pad_y),
+                            Space::Px(pad_x),
+                        )
+                        .gap(Space::Px(tc.button_gap * density)),
+                )
+                .children(footer_children);
+
+            children.push(bottom_sep);
+            children.push(footer);
+        }
+
+        let radius = match tc.control_shape {
+            ControlShape::Rounded { radius } => radius.max(tc.corner_radius),
+            ControlShape::Pill => tc.corner_radius,
+            ControlShape::Sharp => 0.0,
+            ControlShape::Squircle { radius } => radius.max(tc.corner_radius),
+        };
+
+        let width = (self.width.unwrap_or(tc.width) * density).round();
+        let mut style = Style::new()
+            .column()
+            .align(AlignItems::Stretch)
+            .width(width)
+            .gap(Space::Px(0.0))
+            .background(tc.background)
+            .corner_radius(Radius::Px(radius))
+            .overflow(Overflow::Hidden);
+
+        if let Some(h) = self.height {
+            style = style.height((h * density).round());
+        }
+        if tc.border_width > 0.0 {
+            style = style.border(tc.border_width, tc.border_color);
+        }
+        if tc.shadow > 0.0 {
+            style = style.shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 4.0]);
+        }
+
+        View::new()
+            .style(style)
+            .children(children)
+            .role(Role::Dialog)
+            .label(&self.title)
+    }
+}
+
+impl From<DialogShell> for View {
+    fn from(shell: DialogShell) -> Self {
+        shell.build()
+    }
+}
+
+/// Creates a structured custom dialog shell with non-shrinking header, dividers,
+/// bounded body, and themed footer actions.
+///
+/// # Example
+///
+/// ```ignore
+/// let content = dialog_shell("Preferences", body)
+///     .size(640.0, 480.0)
+///     .cancel_label("Cancel")
+///     .on_cancel(cancel)
+///     .confirm_label("Save")
+///     .on_confirm(save)
+///     .build();
+/// ```
+pub fn dialog_shell(title: impl Into<String>, body: impl Into<View>) -> DialogShell {
+    DialogShell::new(title, body)
+}
+
 /// Creates a confirm dialog with Cancel and Confirm buttons.
 ///
 /// # Example
@@ -615,5 +998,60 @@ mod tests {
             .icon(IconSource::glyph('\u{2714}'))
             .build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn dialog_shell_preserves_chrome_around_tall_scroll_body() {
+        use crate::widgets::scroll_view;
+        use lumina::ViewTree;
+
+        let tall_content = View::new().style(Style::new().height(3000.0).width_percent(100.0));
+        // Deliberately omit `.fill()` to confirm fill-by-default works inside DialogShell.
+        let scroller = scroll_view(tall_content).key_prefix("shell-test").build();
+        let view = dialog_shell("Export", scroller)
+            .size(640.0, 480.0)
+            .cancel_label("Cancel")
+            .confirm_label("Export")
+            .build();
+
+        let mut tree = ViewTree::new(view).expect("tree");
+        tree.compute_layout(800.0, 600.0).expect("layout");
+
+        let (_, header) = tree.view_by_key("dialog-shell-header").expect("header");
+        let (_, top_sep) = tree.view_by_key("dialog-shell-top-sep").expect("top sep");
+        let (_, body) = tree.view_by_key("dialog-shell-body").expect("body");
+        let (_, scroller_b) = tree
+            .view_by_key("shell-test-scroll-viewport")
+            .expect("scroller");
+        let (_, bottom_sep) = tree
+            .view_by_key("dialog-shell-bottom-sep")
+            .expect("bottom sep");
+        let (_, footer) = tree.view_by_key("dialog-shell-footer").expect("footer");
+
+        assert!(
+            top_sep.height >= 1.0,
+            "top divider collapsed: {}",
+            top_sep.height
+        );
+        assert!(
+            bottom_sep.height >= 1.0,
+            "bottom divider collapsed: {}",
+            bottom_sep.height
+        );
+        assert!(header.y + header.height <= top_sep.y + 0.5);
+        assert!(top_sep.y + top_sep.height <= body.y + 0.5);
+        assert!(body.y + body.height <= bottom_sep.y + 0.5);
+        assert!(bottom_sep.y + bottom_sep.height <= footer.y + 0.5);
+        assert!(
+            (scroller_b.height - body.height).abs() <= 1.0,
+            "scroller ({}) should fill body ({})",
+            scroller_b.height,
+            body.height
+        );
+        assert!(
+            footer.y + footer.height <= 480.5,
+            "footer overflowed 480px dialog: bottom={}",
+            footer.y + footer.height
+        );
     }
 }

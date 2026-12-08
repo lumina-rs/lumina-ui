@@ -935,6 +935,7 @@ impl Toolbar {
             .row()
             .align(AlignItems::Center)
             .height(tc.height)
+            .flex_shrink(0.0)
             .padding_left(Space::Px(padding_horizontal))
             .padding_right(Space::Px(padding_horizontal))
             .gap(Space::Px(tc.item_gap))

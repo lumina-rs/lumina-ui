@@ -481,11 +481,13 @@ impl Divider {
             Style::new()
                 .width(self.thickness)
                 .height_percent(100.0)
+                .flex_shrink(0.0)
                 .background(color)
         } else {
             Style::new()
                 .height(self.thickness)
                 .width_percent(100.0)
+                .flex_shrink(0.0)
                 .background(color)
         };
 
@@ -862,6 +864,26 @@ pub fn hstack(children: impl IntoIterator<Item = View>) -> HStack {
     HStack::new(children)
 }
 
+/// Creates a multi-column horizontal layout with [`AlignItems::Stretch`].
+///
+/// Unlike [`hstack`] (which centers children vertically for inline rows),
+/// `columns` stretches each column to match the container height so sidebars,
+/// vertical dividers, and scrollable panes align at the top and share bounded
+/// vertical space.
+///
+/// # Example
+///
+/// ```ignore
+/// let body = columns([
+///     sidebar,
+///     Divider::vertical().build(),
+///     content,
+/// ]).gap(Space::Px(0.0));
+/// ```
+pub fn columns(children: impl IntoIterator<Item = View>) -> HStack {
+    HStack::new(children).align(AlignItems::Stretch)
+}
+
 /// Creates a z-axis stack layout (overlays).
 ///
 /// # Example
@@ -984,6 +1006,55 @@ mod tests {
     fn hstack_creates_view() {
         let view = hstack([View::new(), View::new()]).gap(Space::Md).build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn columns_stretches_children_to_container_height() {
+        use lumina::ViewTree;
+
+        let left = View::new().key("left").style(Style::new().width(120.0));
+        let sep = Divider::vertical().build().key("sep");
+        let right = View::new().key("right").style(Style::new().flex_grow(1.0));
+        let row = columns([left, sep, right])
+            .gap(Space::Px(0.0))
+            .build()
+            .with_style(|s| s.width(400.0).height(300.0));
+
+        let mut tree = ViewTree::new(row).expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+
+        let (_, left_b) = tree.view_by_key("left").expect("left");
+        let (_, sep_b) = tree.view_by_key("sep").expect("sep");
+        let (_, right_b) = tree.view_by_key("right").expect("right");
+        assert_eq!(left_b.y, 0.0);
+        assert_eq!(right_b.y, 0.0);
+        assert_eq!(left_b.height, 300.0);
+        assert_eq!(sep_b.width, 1.0);
+        assert_eq!(sep_b.height, 300.0);
+        assert_eq!(right_b.height, 300.0);
+    }
+
+    #[test]
+    fn horizontal_divider_does_not_collapse_beside_growing_sibling() {
+        use lumina::ViewTree;
+
+        let sep = divider().build().key("sep");
+        let body = View::new()
+            .key("body")
+            .style(Style::new().flex_grow(1.0).height(500.0));
+        let col = vstack([sep, body])
+            .gap(Space::Px(0.0))
+            .build()
+            .with_style(|s| s.width(300.0).height(200.0));
+
+        let mut tree = ViewTree::new(col).expect("tree");
+        tree.compute_layout(300.0, 200.0).expect("layout");
+        let (_, sep_b) = tree.view_by_key("sep").expect("sep");
+        assert!(
+            sep_b.height >= 1.0,
+            "1px divider must not collapse: got {}",
+            sep_b.height
+        );
     }
 
     #[test]

@@ -294,6 +294,7 @@ pub struct Button {
     focused: bool,
     colors: Option<ButtonThemeColors>,
     overflow: TextOverflow,
+    allow_shrink: bool,
     key: Option<String>,
     icon: Option<IconSource>,
     font_size_override: Option<f32>,
@@ -312,6 +313,7 @@ impl Button {
             focused: false,
             colors: None,
             overflow: TextOverflow::Ellipsis,
+            allow_shrink: false,
             key: None,
             icon: None,
             font_size_override: None,
@@ -412,10 +414,14 @@ impl Button {
         self
     }
 
-    /// Truncates the button label with ellipsis ("...") when it overflows.
+    /// Allows the button to shrink below its label width in narrow flex rows
+    /// and truncates the label with an ellipsis ("...") when it overflows.
     ///
-    /// Shorthand for `.overflow(TextOverflow::Ellipsis)`.
-    pub fn truncate(self) -> Self {
+    /// By default, buttons set `flex_shrink(0.0)` so they keep their full label
+    /// beside growing siblings such as text inputs. Call `.truncate()` when a
+    /// button should yield space in a tight row instead.
+    pub fn truncate(mut self) -> Self {
+        self.allow_shrink = true;
         self.overflow(TextOverflow::Ellipsis)
     }
 
@@ -555,6 +561,9 @@ impl Button {
             )
             .corner_radius(Radius::Px(corner_radius))
             .center();
+        if !self.allow_shrink {
+            style = style.flex_shrink(0.0);
+        }
 
         if let (Some(surf), Some(stacks)) = (&surface, &surface_stacks) {
             // Programmatic .hovered(true)/.pressed(true) render statically
@@ -1562,6 +1571,17 @@ mod tests {
             "hugs its label"
         );
         assert_eq!(width_in_row(gel(), 160.0), 60.0, "shrinks below it");
+    }
+
+    #[test]
+    fn default_button_keeps_intrinsic_width_in_a_narrow_row() {
+        let theme = gel_theme();
+        let wide = width_in_row(button("Browse...").theme(&theme).build(), 400.0);
+        let narrow = width_in_row(button("Browse...").theme(&theme).build(), 160.0);
+        assert_eq!(
+            narrow, wide,
+            "default buttons refuse to shrink unless .truncate() is opted into"
+        );
     }
 
     #[test]

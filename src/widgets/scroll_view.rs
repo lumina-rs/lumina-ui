@@ -251,10 +251,14 @@ impl ScrollViewBuilder {
         self
     }
 
-    /// Makes the scroll view fill available space in its parent flex container
-    /// instead of using a fixed viewport height. The parent must constrain
-    /// height (via fixed size, flex layout, or `min_height`) or the scroll
-    /// view will collapse.
+    /// Forces the scroll view to fill available space in its parent flex
+    /// container instead of using a fixed viewport size.
+    ///
+    /// Filling is already the default whenever no viewport size is configured
+    /// on the builder or its [`ScrollController`]; call `.fill()` explicitly to
+    /// override a controller that carries a fixed viewport size. The parent
+    /// must constrain size along the scroll axis (via fixed size, flex layout,
+    /// or `min_height`/`min_width`) or the scroll view will collapse.
     ///
     /// Like CSS `flex: 1`, the flex basis is zero: siblings that fill split
     /// the free space by their grow factors, so a long list never squeezes a
@@ -381,7 +385,15 @@ impl ScrollViewBuilder {
     /// geometry actually changes, never per scrolled pixel or faded frame.
     pub fn build(mut self) -> View {
         let axis = self.axis;
-        let fill = self.fill;
+        // Fill by default whenever the caller hasn't configured an explicit
+        // viewport size on this builder or its controller; otherwise honour
+        // the configured fixed size unless `.fill()` explicitly overrides it.
+        let fill = self.fill
+            || match axis {
+                ScrollAxis::Vertical => self.viewport_height.is_none(),
+                ScrollAxis::Horizontal => self.viewport_width.is_none(),
+                ScrollAxis::Both => self.viewport_height.is_none() && self.viewport_width.is_none(),
+            };
         let external_bounds = self.external_bounds;
         let viewport_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
             Some(prefix) => format!("{prefix}-scroll-viewport").into(),
@@ -1318,8 +1330,9 @@ mod tests {
         let key = "baked-scroll-viewport";
         let from_measurement = height_of(&build(None), key);
         assert!(
-            (from_measurement - DEFAULT_VIEWPORT_HEIGHT).abs() < 1.0,
-            "the runner's 184 px measurement must not become the style, got {from_measurement}"
+            (from_measurement - 1000.0).abs() < 1.0,
+            "without an explicit viewport size, scroll_view fills its 1000 px parent \
+             rather than baking the 184 px measurement into the style, got {from_measurement}"
         );
         let from_builder = height_of(&build(Some(184.0)), key);
         assert!((from_builder - 184.0).abs() < 1.0, "got {from_builder}");
