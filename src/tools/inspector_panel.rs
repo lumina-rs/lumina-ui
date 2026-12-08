@@ -41,9 +41,9 @@ use crate::widgets::{
     text_input, tree_view,
 };
 
-use super::ToolText;
 use super::element_tree::{RowColors, filter_nodes, render_element_node, snapshot_to_nodes};
 use super::property_panel::{PropertyColors, default_expanded_sections, property_tabs};
+use super::{DockSide, ToolText};
 
 // =============================================================================
 // Configuration
@@ -99,19 +99,6 @@ impl InspectorColors {
             rows: RowColors::from_theme(theme),
         }
     }
-}
-
-// =============================================================================
-// DockSide
-// =============================================================================
-
-/// Which edge of the screen the inspector panel is docked to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DockSide {
-    /// Right edge (default).
-    Right,
-    /// Left edge.
-    Left,
 }
 
 // =============================================================================

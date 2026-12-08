@@ -222,10 +222,12 @@ pub use overlay::{ToastLayerExt, ToastStackRegistration};
 // Developer tools (visual inspector panel, performance profiler)
 #[cfg(any(feature = "inspector", feature = "profiler"))]
 pub mod tools;
+#[cfg(any(feature = "inspector", feature = "profiler"))]
+pub use tools::DockSide;
 #[cfg(feature = "profiler")]
 pub use tools::ProfilerPanel;
 #[cfg(feature = "inspector")]
-pub use tools::{DockSide, ElementInfo, InspectorPanel, PropertyEdit};
+pub use tools::{ElementInfo, InspectorPanel, PropertyEdit};
 #[cfg(all(feature = "profiler", feature = "testing"))]
 pub use tools::{FrameDetail, ProfileSnapshot, TimelineBar};
 
@@ -492,9 +494,11 @@ thread_local! {
 /// Records a named phase duration from inside a build closure.
 ///
 /// Build closures run inside an `Effect` and don't have access to the
-/// renderer's profiler. This pushes the measurement into a thread-local
-/// accumulator that the app runner drains after `apply_pending_view()` and
-/// feeds into the profiler's span collector.
+/// renderer's profiler. When the `profiler` feature is enabled, this pushes
+/// the measurement into a thread-local accumulator that the app runner drains
+/// and feeds into the profiler's span collector. When the `profiler` feature
+/// is disabled, this compiles to a zero-cost no-op so callers never need
+/// `#[cfg(feature = "profiler")]` guards around instrumentation calls.
 ///
 /// Labels must be `&'static str` to match the profiler's zero-allocation API.
 ///
@@ -505,11 +509,16 @@ thread_local! {
 /// let content = self.render_node(root, theme);
 /// lumina_ui::record_build_phase("canvas:render_tree", start.elapsed());
 /// ```
-#[cfg(feature = "profiler")]
+#[inline]
 pub fn record_build_phase(label: &'static str, duration: std::time::Duration) {
+    #[cfg(feature = "profiler")]
     BUILD_PHASES.with(|phases| {
         phases.borrow_mut().push((label, duration));
     });
+    #[cfg(not(feature = "profiler"))]
+    {
+        let _ = (label, duration);
+    }
 }
 
 /// Drains all recorded build phases.

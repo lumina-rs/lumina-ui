@@ -19,6 +19,9 @@
 //! ```
 
 use std::collections::HashSet;
+use std::time::Duration;
+
+use web_time::Instant;
 
 use lumina::compositor::{
     CpuSpan, DeltaUploadStats, FrameProfile, GpuFrameTiming, ProfileSummary, Profiler,
@@ -33,8 +36,8 @@ use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::{Space, TextTier, Theme, ThemeContext};
 use crate::widgets::{IconSource, ScrollController, icon};
 
-use super::ToolText;
 use super::profiler_sections;
+use super::{DockSide, ToolText};
 
 // =============================================================================
 // Configuration
@@ -44,18 +47,9 @@ const DEFAULT_WIDTH: f32 = 320.0;
 const MIN_WIDTH: f32 = 240.0;
 const MAX_WIDTH_FRACTION: f32 = 0.5;
 const OVERLAY_KEY: &str = "__profiler_panel";
-
-// =============================================================================
-// DockSide (local to profiler)
-// =============================================================================
-
-/// Which edge of the screen the profiler panel is docked to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)]
-enum DockSide {
-    Right,
-    Left,
-}
+/// Minimum interval between live panel view-tree rebuilds (10 Hz).
+/// Keeps numbers readable and avoids rebuilding ~330 views at 60–120 Hz.
+const REFRESH_INTERVAL: Duration = Duration::from_millis(100);
 
 // =============================================================================
 // ProfilerColors
@@ -136,6 +130,9 @@ impl ProfilerColors {
 pub struct ProfileSnapshot {
     pub(super) summary: ProfileSummary,
     pub(super) timeline: Vec<TimelineBar>,
+    /// Full captured frame history aligned 1:1 with `timeline`, allowing
+    /// scrubbing across every bar while the panel is paused.
+    pub(super) captured_frames: Vec<FrameDetail>,
     pub(super) selected_detail: Option<FrameDetail>,
 }
 
@@ -188,6 +185,21 @@ impl FrameDetail {
 // ProfilerPanel
 // =============================================================================
 
+/// Interactive state signature used to detect when the panel must rebuild
+/// immediately (outside the 10 Hz data-refresh cadence).
+#[derive(Debug, Clone, PartialEq)]
+struct PanelUiSignature {
+    paused: bool,
+    selected_frame: Option<usize>,
+    expanded_count: usize,
+    expanded_mask: u8,
+    width_bits: u32,
+    viewport_bits: u32,
+    dock_side: DockSide,
+    dark_mode: bool,
+    target_fps_bits: u32,
+}
+
 /// Performance profiler panel for debugging lumina-ui applications.
 ///
 /// The panel manages its own [`ViewTree`] as an overlay on the application tree.
@@ -206,12 +218,17 @@ pub struct ProfilerPanel {
     target_fps: f32,
 
     // ── Widget State ────────────────────────────────────────────────────
+    paused: Signal<bool>,
     selected_frame: Signal<Option<usize>>,
     expanded_sections: Signal<HashSet<&'static str>>,
     content_scroll: ScrollController,
 
-    // ── Profiler Data (refreshed each frame) ────────────────────────────
+    // ── Profiler Data & Refresh Cadence ─────────────────────────────────
     snapshot: Option<ProfileSnapshot>,
+    last_refresh: Option<Instant>,
+    last_captured_frame: Option<u64>,
+    pending_refresh: bool,
+    last_ui_signature: Option<PanelUiSignature>,
 }
 
 impl ProfilerPanel {
@@ -231,11 +248,16 @@ impl ProfilerPanel {
 
             target_fps: 60.0,
 
+            paused: Signal::new(false),
             selected_frame: Signal::new(None),
             expanded_sections: Signal::new(default_expanded_sections()),
             content_scroll: ScrollController::new(400.0, 800.0).key_prefix("profiler"),
 
             snapshot: None,
+            last_refresh: None,
+            last_captured_frame: None,
+            pending_refresh: false,
+            last_ui_signature: None,
         }
     }
 
@@ -246,6 +268,11 @@ impl ProfilerPanel {
     /// Reads profiling data from `profiler`, builds the visualization, and
     /// manages the overlay on `tree`. Call this once per frame, typically
     /// right before rendering.
+    ///
+    /// Live data refreshes are throttled to 10 Hz so the panel stays readable
+    /// without rebuilding its view tree on every 60–120 Hz frame. Interactive
+    /// changes (pause/resume, scrubbing a bar, toggling sections, resizing)
+    /// rebuild immediately.
     pub fn update(&mut self, tree: &mut ViewTree, profiler: &Profiler) {
         // Sync visibility from signal (close button sets it)
         if !self.visible_signal.get() && self.visible {
@@ -254,20 +281,47 @@ impl ProfilerPanel {
 
         if !self.visible {
             tree.remove_overlay(OVERLAY_KEY);
+            self.pending_refresh = false;
+            self.last_ui_signature = None;
             return;
         }
-
-        // Capture lightweight snapshot from profiler
-        self.capture_snapshot(profiler);
 
         // Compute viewport width for resize handle
         let viewport_w = tree.cached_bounds().map(|b| b.width).unwrap_or(900.0);
         self.viewport_width.set(viewport_w);
 
-        // Build the panel view
-        let Some(overlay_view) = self.build_overlay_view() else {
-            return;
+        let paused = self.paused.get();
+        let ui_sig = self.current_ui_signature(viewport_w);
+        let ui_changed = self.last_ui_signature.as_ref() != Some(&ui_sig);
+        let overlay_exists = tree.overlay_mut(OVERLAY_KEY).is_some();
+
+        let now = Instant::now();
+        let latest_frame = profiler.latest().map(|f| f.frame_number);
+        let has_new_frame = latest_frame.is_some() && latest_frame != self.last_captured_frame;
+        let interval_elapsed = self
+            .last_refresh
+            .is_none_or(|t| now.duration_since(t) >= REFRESH_INTERVAL);
+
+        let should_capture = if paused {
+            // While paused, keep the frozen snapshot so timeline bars and
+            // selected frame stay locked. Capture once if we have nothing yet.
+            self.snapshot.is_none()
+        } else {
+            self.snapshot.is_none() || (has_new_frame && interval_elapsed)
         };
+
+        if should_capture {
+            self.capture_snapshot(profiler);
+            self.last_refresh = Some(now);
+            self.last_captured_frame = latest_frame;
+            self.pending_refresh = false;
+        } else if !paused && has_new_frame {
+            // A newer frame arrived inside the 100 ms throttle window; arm a
+            // trailing deadline so the panel shows it once the window ends.
+            self.pending_refresh = true;
+        }
+
+        let needs_rebuild = !overlay_exists || should_capture || ui_changed;
 
         // Position panel at the docked edge
         let panel_w = self.width.get();
@@ -275,6 +329,22 @@ impl ProfilerPanel {
             DockSide::Right => viewport_w - panel_w,
             DockSide::Left => 0.0,
         };
+
+        if !needs_rebuild {
+            // Keep scroll physics / fade responsive even between 10 Hz data refreshes.
+            if let Some(overlay_tree) = tree.overlay_mut(OVERLAY_KEY) {
+                crate::scroll_registry::drive_bounds(overlay_tree);
+                crate::scroll_registry::snap_offsets(overlay_tree);
+                crate::scroll_registry::drive_fades(overlay_tree);
+            }
+            return;
+        }
+
+        // Build the panel view
+        let Some(overlay_view) = self.build_overlay_view() else {
+            return;
+        };
+        self.last_ui_signature = Some(ui_sig);
 
         // Update or create the overlay
         if let Some(overlay_tree) = tree.overlay_mut(OVERLAY_KEY) {
@@ -303,6 +373,19 @@ impl ProfilerPanel {
         }
     }
 
+    /// Returns the next wall-clock deadline at which the panel wants a trailing
+    /// refresh frame, or `None` when idle or paused.
+    ///
+    /// Outer runners merge this into `about_to_wait`'s `ControlFlow::WaitUntil`
+    /// so an idle app stays asleep instead of spinning at 60 fps while the
+    /// profiler is open, yet still flushes the last frame of a burst.
+    pub fn next_refresh_deadline(&self) -> Option<Instant> {
+        if !self.visible || self.paused.get() || !self.pending_refresh {
+            return None;
+        }
+        self.last_refresh.map(|t| t + REFRESH_INTERVAL)
+    }
+
     // ── Visibility ──────────────────────────────────────────────────────
 
     /// Toggle panel visibility.
@@ -311,9 +394,29 @@ impl ProfilerPanel {
         self.visible_signal.set(self.visible);
     }
 
+    /// Sets panel visibility explicitly.
+    pub fn set_visible(&mut self, visible: bool) {
+        self.visible = visible;
+        self.visible_signal.set(visible);
+    }
+
     /// Whether the panel is currently visible.
     pub fn is_visible(&self) -> bool {
         self.visible
+    }
+
+    /// Whether live capture is currently paused for frame inspection.
+    pub fn is_paused(&self) -> bool {
+        self.paused.get()
+    }
+
+    /// Pauses or resumes live capture. Resuming clears any pinned timeline
+    /// selection and returns to following the latest frame.
+    pub fn set_paused(&mut self, paused: bool) {
+        self.paused.set(paused);
+        if !paused {
+            self.selected_frame.set(None);
+        }
     }
 
     // ── Configuration ────────────────────────────────────────────────────
@@ -330,6 +433,51 @@ impl ProfilerPanel {
         self.target_fps
     }
 
+    /// Sets which edge of the viewport the profiler panel docks to.
+    pub fn set_dock_side(&mut self, side: DockSide) {
+        self.dock_side = side;
+    }
+
+    /// Returns which edge the profiler panel docks to.
+    pub fn dock_side(&self) -> DockSide {
+        self.dock_side
+    }
+
+    /// Sets whether the profiler panel renders with the dark palette (default `true`).
+    pub fn set_dark_mode(&mut self, dark: bool) {
+        self.dark_mode = dark;
+    }
+
+    /// Returns whether the profiler panel uses the dark palette.
+    pub fn is_dark_mode(&self) -> bool {
+        self.dark_mode
+    }
+
+    fn current_ui_signature(&self, viewport_w: f32) -> PanelUiSignature {
+        let expanded = self.expanded_sections.get();
+        let mut mask = 0u8;
+        if expanded.contains("CPU Phases") {
+            mask |= 1;
+        }
+        if expanded.contains("GPU Passes") {
+            mask |= 2;
+        }
+        if expanded.contains("Resources") {
+            mask |= 4;
+        }
+        PanelUiSignature {
+            paused: self.paused.get(),
+            selected_frame: self.selected_frame.get(),
+            expanded_count: expanded.len(),
+            expanded_mask: mask,
+            width_bits: self.width.get().to_bits(),
+            viewport_bits: viewport_w.to_bits(),
+            dock_side: self.dock_side,
+            dark_mode: self.dark_mode,
+            target_fps_bits: self.target_fps.to_bits(),
+        }
+    }
+
     // ── Data Capture ────────────────────────────────────────────────────
 
     fn capture_snapshot(&mut self, profiler: &Profiler) {
@@ -338,29 +486,24 @@ impl ProfilerPanel {
             return;
         };
 
-        // Build timeline data from history
-        let timeline: Vec<TimelineBar> = profiler
-            .history()
-            .iter()
-            .map(|f| TimelineBar {
-                wall_time_us: f.wall_time_us,
-            })
-            .collect();
+        // Capture full timeline and per-frame detail together so pausing or
+        // clicking any bar inspects that exact frozen frame.
+        let history = profiler.history();
+        let mut timeline = Vec::with_capacity(history.len());
+        let mut captured_frames = Vec::with_capacity(history.len());
+        for frame in history.iter() {
+            timeline.push(TimelineBar {
+                wall_time_us: frame.wall_time_us,
+            });
+            captured_frames.push(FrameDetail::from_profile(frame));
+        }
 
-        // Get detail for selected frame or latest
-        let selected_detail = if let Some(idx) = self.selected_frame.get() {
-            profiler
-                .history()
-                .iter()
-                .nth(idx)
-                .map(FrameDetail::from_profile)
-        } else {
-            profiler.latest().map(FrameDetail::from_profile)
-        };
+        let selected_detail = None;
 
         self.snapshot = Some(ProfileSnapshot {
             summary,
             timeline,
+            captured_frames,
             selected_detail,
         });
     }
@@ -389,6 +532,7 @@ impl ProfilerPanel {
             profiler_sections::build_timeline(
                 &snapshot.timeline,
                 &self.selected_frame,
+                &self.paused,
                 self.target_fps,
                 &colors,
             ),
@@ -438,15 +582,37 @@ impl ProfilerPanel {
 
     fn build_header(&self, summary: &ProfileSummary, colors: &ProfilerColors) -> View {
         let visible = self.visible_signal.clone();
+        let paused_signal = self.paused.clone();
+        let selected_signal = self.selected_frame.clone();
+        let is_paused = self.paused.get();
 
-        // FPS badge color
+        // FPS readout: demand-driven apps report fps == 0.0 when sleeping
+        // between bursts; display neutral "Idle" instead of red "0 fps".
         let fps = summary.fps;
-        let fps_color = if fps >= 55.0 {
-            colors.bar_green
-        } else if fps >= 30.0 {
-            colors.bar_yellow
+        let is_idle = fps < 0.5 && summary.frame_count >= 2;
+        let (fps_text, fps_color) = if is_idle {
+            ("Idle".to_string(), colors.text_secondary)
         } else {
-            colors.bar_red
+            let color = if fps >= f64::from(self.target_fps) * 0.9 {
+                colors.bar_green
+            } else if fps >= f64::from(self.target_fps) * 0.5 {
+                colors.bar_yellow
+            } else {
+                colors.bar_red
+            };
+            (format!("{:.0} fps", fps), color)
+        };
+
+        let pause_label = if is_paused { "Resume" } else { "Pause" };
+        let pause_bg = if is_paused {
+            colors.badge_bg.with_alpha(0.22)
+        } else {
+            colors.timeline_bg
+        };
+        let pause_text_color = if is_paused {
+            colors.text_value
+        } else {
+            colors.text_secondary
         };
 
         hstack([
@@ -469,11 +635,46 @@ impl ProfilerPanel {
                 ),
             // FPS indicator
             View::new()
-                .text(format!("{:.0} fps", fps))
+                .text(fps_text)
                 .tool_tier(TextTier::Caption)
                 .text_color(fps_color)
                 .style(Style::new().pointer_events(false)),
             spacer().build(),
+            // Pause / Resume toggle
+            View::new()
+                .text(pause_label)
+                .tool_tier(TextTier::Footnote)
+                .text_color(pause_text_color)
+                .style(
+                    Style::new()
+                        .height(22.0)
+                        .center()
+                        .padding_edges(
+                            Space::Px(0.0),
+                            Space::Px(8.0),
+                            Space::Px(0.0),
+                            Space::Px(8.0),
+                        )
+                        .background(pause_bg)
+                        .corner_radius(Radius::Px(4.0))
+                        .cursor(CursorStyle::Pointer)
+                        .pointer_events(true),
+                )
+                .hover_style(StyleOverride::new().background(colors.badge_bg.with_alpha(0.3)))
+                .transition(Transition::SNAPPY)
+                .role(lumina::Role::Button)
+                .label(if is_paused {
+                    "Resume live profiling"
+                } else {
+                    "Pause profiler"
+                })
+                .on_click(move || {
+                    let next = !paused_signal.get();
+                    paused_signal.set(next);
+                    if !next {
+                        selected_signal.set(None);
+                    }
+                }),
             // Close button
             View::new()
                 .style(
@@ -508,7 +709,21 @@ impl ProfilerPanel {
     fn build_detail_content(&self, snapshot: &ProfileSnapshot, colors: &ProfilerColors) -> View {
         let mut sections: Vec<View> = Vec::new();
 
-        if let Some(detail) = &snapshot.selected_detail {
+        // Live snapshots store every captured frame so clicking any bar while
+        // paused inspects that exact frame; mock snapshots supply `selected_detail`.
+        let active_detail = if !snapshot.captured_frames.is_empty() {
+            match self.selected_frame.get() {
+                Some(idx) => snapshot
+                    .captured_frames
+                    .get(idx)
+                    .or_else(|| snapshot.captured_frames.last()),
+                None => snapshot.captured_frames.last(),
+            }
+        } else {
+            snapshot.selected_detail.as_ref()
+        };
+
+        if let Some(detail) = active_detail {
             // Frame info header
             sections.push(
                 hstack([
@@ -554,9 +769,11 @@ impl ProfilerPanel {
             );
         }
 
+        // Extra right padding keeps right-aligned metric values clear of both
+        // the scroll view's vertical scrollbar and the 6px dock resize handle.
         vstack(sections)
             .gap(Space::Md)
-            .padding_edges(Space::Md, Space::Md, Space::Lg, Space::Md)
+            .padding_edges(Space::Md, Space::Px(18.0), Space::Lg, Space::Md)
             .build()
             .with_style(|s| s.width_percent(100.0))
     }
@@ -731,6 +948,7 @@ impl ProfileSnapshot {
         Self {
             summary,
             timeline,
+            captured_frames: Vec::new(),
             selected_detail,
         }
     }
@@ -855,5 +1073,31 @@ mod tests {
         let sections = default_expanded_sections();
         assert!(sections.contains("CPU Phases"));
         assert!(sections.contains("Resources"));
+    }
+
+    #[test]
+    fn pause_and_resume_clears_selected_frame() {
+        let mut panel = ProfilerPanel::new();
+        assert!(!panel.is_paused());
+        panel.selected_frame.set(Some(12));
+        panel.set_paused(true);
+        assert!(panel.is_paused());
+        assert_eq!(panel.selected_frame.get(), Some(12));
+
+        panel.set_paused(false);
+        assert!(!panel.is_paused());
+        assert_eq!(panel.selected_frame.get(), None);
+    }
+
+    #[test]
+    fn dock_side_and_dark_mode_accessors() {
+        let mut panel = ProfilerPanel::new();
+        assert_eq!(panel.dock_side(), DockSide::Left);
+        assert!(panel.is_dark_mode());
+
+        panel.set_dock_side(DockSide::Right);
+        panel.set_dark_mode(false);
+        assert_eq!(panel.dock_side(), DockSide::Right);
+        assert!(!panel.is_dark_mode());
     }
 }

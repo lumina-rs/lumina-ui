@@ -288,6 +288,9 @@ pub struct AppBuilder {
     intervals: Vec<(Duration, Box<dyn FnMut()>)>,
     scrollable: bool,
     continuous_redraw: bool,
+    /// Optional explicit target FPS for the profiler panel (defaults to the
+    /// active monitor's refresh rate, or 60 fps if unavailable).
+    profiler_target_fps: Option<f32>,
     /// What the renderer the runner creates is built with: the builder's
     /// renderer options fill it.
     renderer_config: lumina::RendererConfig,
@@ -384,6 +387,7 @@ impl AppBuilder {
             intervals: Vec::new(),
             scrollable: true,
             continuous_redraw: false,
+            profiler_target_fps: None,
             renderer_config: lumina::RendererConfig {
                 blend_space: lumina::BlendSpace::Srgb,
                 ..Default::default()
@@ -535,6 +539,18 @@ impl AppBuilder {
     /// - Benchmarking sustained frame rates
     pub fn continuous_redraw(mut self) -> Self {
         self.continuous_redraw = true;
+        self
+    }
+
+    /// Sets the target FPS used by the F9 profiler panel's budget line and
+    /// color thresholds (e.g. `120.0` for ProMotion or `30.0` for power-saving
+    /// targets). When unset, the runner reads the window's display refresh
+    /// rate and falls back to `60.0`.
+    ///
+    /// Has no effect when built without the `profiler` feature, so callers do
+    /// not need `#[cfg(feature = "profiler")]` guards on their builder chain.
+    pub fn profiler_target_fps(mut self, fps: f32) -> Self {
+        self.profiler_target_fps = Some(fps.max(1.0));
         self
     }
 
@@ -1021,12 +1037,28 @@ impl AppBuilder {
             _build_effect: None,
             #[cfg(feature = "devtools")]
             devtools: None,
+            #[cfg(feature = "devtools")]
+            pending_frame_capture: Arc::new(std::sync::Mutex::new(None)),
             #[cfg(feature = "inspector")]
             inspector: lumina::Inspector::new(),
             #[cfg(feature = "inspector")]
             inspector_panel: crate::tools::InspectorPanel::new(),
             #[cfg(feature = "profiler")]
-            profiler_panel: crate::tools::ProfilerPanel::new(),
+            profiler_panel: {
+                let mut panel = crate::tools::ProfilerPanel::new();
+                if let Some(fps) = self.profiler_target_fps {
+                    panel.set_target_fps(fps);
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                if std::env::var("LUMINA_PROFILER")
+                    .is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                {
+                    panel.set_visible(true);
+                }
+                panel
+            },
+            #[cfg(all(feature = "profiler", not(target_arch = "wasm32")))]
+            profiler_target_fps_override: self.profiler_target_fps.is_some(),
             #[cfg(target_arch = "wasm32")]
             web_pending_init: Rc::new(RefCell::new(None)),
         };
@@ -1172,12 +1204,16 @@ struct RunnerState {
 
     #[cfg(feature = "devtools")]
     devtools: Option<lumina_devtools::DevToolsServer>,
+    #[cfg(feature = "devtools")]
+    pending_frame_capture: Arc<std::sync::Mutex<Option<lumina::FrameCapture>>>,
     #[cfg(feature = "inspector")]
     inspector: lumina::Inspector,
     #[cfg(feature = "inspector")]
     inspector_panel: crate::tools::InspectorPanel,
     #[cfg(feature = "profiler")]
     profiler_panel: crate::tools::ProfilerPanel,
+    #[cfg(all(feature = "profiler", not(target_arch = "wasm32")))]
+    profiler_target_fps_override: bool,
 
     // Web: async renderer initialization result
     #[cfg(target_arch = "wasm32")]
@@ -1443,6 +1479,17 @@ impl RunnerState {
             });
         }
 
+        // Auto-detect display refresh rate for the profiler's budget line
+        // unless the caller explicitly configured `profiler_target_fps`.
+        #[cfg(all(feature = "profiler", not(target_arch = "wasm32")))]
+        if !self.profiler_target_fps_override
+            && let Some(mh) = window
+                .current_monitor()
+                .and_then(|mon| mon.refresh_rate_millihertz())
+        {
+            self.profiler_panel.set_target_fps(mh as f32 / 1000.0);
+        }
+
         // Set up ambient timer for hover delays (menus, tooltips)
         crate::set_timer(renderer.interaction_state().timer_handle());
 
@@ -1462,6 +1509,14 @@ impl RunnerState {
                     // otherwise leave them queued until the next OS event.
                     let wake = window.clone();
                     dt.set_wake_hook(move || wake.request_redraw());
+                    let capture_slot = Arc::clone(&self.pending_frame_capture);
+                    if let Some(renderer) = &mut self.renderer {
+                        renderer.compositor_mut().on_frame_capture(move |capture| {
+                            if let Ok(mut slot) = capture_slot.lock() {
+                                *slot = Some(capture.clone());
+                            }
+                        });
+                    }
                     self.devtools = Some(dt);
                 }
                 Err(e) => eprintln!("Failed to start devtools server: {e}"),
@@ -1829,6 +1884,14 @@ impl winit::application::ApplicationHandler for RunnerState {
                     }
                 }
 
+                // Start profiler wall-clock timing before rebuild/tick/layout so
+                // FrameProfile::wall_time_us and budget percentages cover the
+                // full frame (Renderer::frame excludes passive vsync wait).
+                #[cfg(feature = "profiler")]
+                if let Some(renderer) = &mut self.renderer {
+                    renderer.begin_profiler_frame();
+                }
+
                 // Before the rebuild check: an override the app just set, or
                 // a system change the renderer read on a window event, re-runs
                 // the build here and is installed in this frame.
@@ -1838,6 +1901,8 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                 #[cfg(feature = "profiler")]
                 let rebuild_start = Instant::now();
+                #[cfg(feature = "profiler")]
+                let did_rebuild = self.needs_rebuild.get();
 
                 if self.needs_rebuild.get() {
                     self.needs_rebuild.set(false);
@@ -1856,9 +1921,6 @@ impl winit::application::ApplicationHandler for RunnerState {
                 if let (Some(renderer), Some(tree)) = (&self.renderer, &mut self.view_tree) {
                     self.profiler_panel
                         .update(tree, renderer.compositor().profiler());
-                    if self.profiler_panel.is_visible() {
-                        self.pacer.activity().request_frame();
-                    }
                 }
 
                 // Reset engine timing after an idle period — or after the
@@ -2123,17 +2185,16 @@ impl winit::application::ApplicationHandler for RunnerState {
                         profiler.record_phase(label, dur);
                     }
 
-                    // Log all phases on rebuild frames (rebuild_dur > 0 means
-                    // the build closure ran this frame).
-                    if rebuild_dur.as_micros() > 0 {
-                        tracing::info!(
+                    // Log all phases on rebuild frames.
+                    if did_rebuild {
+                        tracing::debug!(
                             rebuild_us = rebuild_dur.as_micros() as u64,
                             tick_us = tick_dur.as_micros() as u64,
                             layout_us = layout_dur.as_micros() as u64,
                             "rebuild frame"
                         );
                         for (label, dur) in &build_phases {
-                            tracing::info!(
+                            tracing::debug!(
                                 phase = label,
                                 us = dur.as_micros() as u64,
                                 "  build phase"
@@ -2246,6 +2307,11 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                 #[cfg(feature = "devtools")]
                 if let (Some(dt), Some(tree)) = (&self.devtools, &self.view_tree) {
+                    if let Ok(mut slot) = self.pending_frame_capture.lock()
+                        && let Some(capture) = slot.take()
+                    {
+                        dt.broadcast_frame_capture(&capture);
+                    }
                     dt.tick(tree, self.renderer.as_mut());
                 }
 
@@ -2316,6 +2382,17 @@ impl winit::application::ApplicationHandler for RunnerState {
         // RedrawRequested without WaitUntil scheduling.
         let external_deadline = self.next_external_deadline(now);
 
+        // While a connected devtools client is actively streaming frame
+        // captures (`get_frame_stats`), keep rendering so an idle app still
+        // satisfies the requested capture burst instead of timing out.
+        #[cfg(feature = "devtools")]
+        let devtools_capturing = self
+            .devtools
+            .as_ref()
+            .is_some_and(|dt| dt.frame_capture_enabled());
+        #[cfg(not(feature = "devtools"))]
+        let devtools_capturing = false;
+
         // continuous_redraw is expressed as a perpetual continuous animation
         // so the pacer still gates it on visibility — unlike the old
         // unconditional bypass, a hidden window now stops rendering.
@@ -2323,7 +2400,9 @@ impl winit::application::ApplicationHandler for RunnerState {
             now,
             DecideInputs {
                 animations_active: self.animations_active,
-                has_continuous: self.has_continuous_animations || self.continuous_redraw,
+                has_continuous: self.has_continuous_animations
+                    || self.continuous_redraw
+                    || devtools_capturing,
                 external_deadline,
             },
         );
@@ -2354,11 +2433,17 @@ impl RunnerState {
     /// these subsystems fire inside the next frame without a scheduled wake.
     #[cfg(not(target_arch = "wasm32"))]
     fn next_external_deadline(&self, now: Instant) -> Option<Instant> {
+        #[cfg(feature = "profiler")]
+        let profiler_wake = self.profiler_panel.next_refresh_deadline();
+        #[cfg(not(feature = "profiler"))]
+        let profiler_wake = None;
+
         let deadlines = [
             self.cursor_blink_next_wake(now),
             self.tooltip_next_wake(),
             self.widget_timer_next_wake(now),
             next_interval_wake(&self.intervals),
+            profiler_wake,
         ];
         earliest_wake(&deadlines)
     }

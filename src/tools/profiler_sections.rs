@@ -42,6 +42,12 @@ pub(super) fn build_summary(
         colors.bar_red
     };
 
+    let (fps_value, fps_color) = if summary.fps < 0.5 && summary.frame_count >= 2 {
+        ("Idle".to_string(), colors.text_secondary)
+    } else {
+        (format!("{:.0}", summary.fps), colors.text_value)
+    };
+
     // Row by row, so each row's cells stretch to the taller of the two: the
     // budget cell's bar makes its row taller than the frame row.
     View::new()
@@ -52,12 +58,7 @@ pub(super) fn build_summary(
                 .padding(Space::Md),
         )
         .children([
-            metric_cell(
-                "FPS",
-                &format!("{:.0}", summary.fps),
-                colors.text_value,
-                colors,
-            ),
+            metric_cell("FPS", &fps_value, fps_color, colors),
             budget_cell(budget_pct, budget_color, colors),
             metric_cell("Frame", &format_time(avg_us), colors.text_value, colors),
             metric_cell(
@@ -139,12 +140,19 @@ fn budget_cell(pct: f64, bar_color: Color, colors: &ProfilerColors) -> View {
 pub(super) fn build_timeline(
     timeline: &[TimelineBar],
     selected_frame: &Signal<Option<usize>>,
+    paused: &Signal<bool>,
     target_fps: f32,
     colors: &ProfilerColors,
 ) -> View {
     View::new()
         .style(Style::new().column().padding(Space::Md))
-        .children([timeline_chart(timeline, selected_frame, target_fps, colors)])
+        .children([timeline_chart(
+            timeline,
+            selected_frame,
+            paused,
+            target_fps,
+            colors,
+        )])
 }
 
 /// The timeline's chart: vertical bars showing frame times.
@@ -156,6 +164,7 @@ pub(super) fn build_timeline(
 fn timeline_chart(
     timeline: &[TimelineBar],
     selected_frame: &Signal<Option<usize>>,
+    paused: &Signal<bool>,
     target_fps: f32,
     colors: &ProfilerColors,
 ) -> View {
@@ -231,8 +240,10 @@ fn timeline_chart(
         ),
     );
 
-    // Click overlay for frame selection
+    // Click overlay for frame selection — auto-pauses so the clicked frame
+    // stays pinned instead of drifting every 16 ms.
     let sel = selected_frame.clone();
+    let pause_on_click = paused.clone();
     let count = bar_count;
     bars.push(
         View::new()
@@ -249,9 +260,10 @@ fn timeline_chart(
             .role(Role::Slider)
             .label("Frame timeline — click to select a frame")
             .on_pointer_up(move |e: &lumina::PointerEvent| {
-                let frac = e.local_x / e.view_width;
+                let frac = (e.local_x / e.view_width).clamp(0.0, 1.0);
                 let idx = (frac * count as f32) as usize;
                 let idx = idx.min(count.saturating_sub(1));
+                pause_on_click.set(true);
                 sel.set(Some(idx));
                 lumina::EventResult::Consume
             }),
@@ -360,9 +372,35 @@ pub(super) fn build_gpu_breakdown(
 /// A single phase/pass row: label + time + proportional bar.
 fn phase_bar(name: &str, duration_us: f64, max_us: f64, colors: &ProfilerColors) -> View {
     let bar_pct = if max_us > 0.0 {
-        ((duration_us / max_us) * 100.0) as f32
+        ((duration_us / max_us) * 100.0).clamp(0.0, 100.0) as f32
     } else {
         0.0
+    };
+
+    // Sub-percent widths round to 0 px and trigger layout_lint; render a 2 px
+    // sliver for tiny nonzero spans and an empty track for 0 µs spans.
+    let fill = if duration_us <= 0.0 {
+        Vec::new()
+    } else if bar_pct < 1.0 {
+        vec![
+            View::new().style(
+                Style::new()
+                    .height(4.0)
+                    .width(2.0)
+                    .background(colors.gauge_fill)
+                    .corner_radius(Radius::Px(2.0)),
+            ),
+        ]
+    } else {
+        vec![
+            View::new().style(
+                Style::new()
+                    .height(4.0)
+                    .width_percent(bar_pct)
+                    .background(colors.gauge_fill)
+                    .corner_radius(Radius::Px(2.0)),
+            ),
+        ]
     };
 
     View::new()
@@ -389,13 +427,7 @@ fn phase_bar(name: &str, duration_us: f64, max_us: f64, colors: &ProfilerColors)
                         .background(colors.gauge_bg)
                         .corner_radius(Radius::Px(2.0)),
                 )
-                .children([View::new().style(
-                    Style::new()
-                        .height(4.0)
-                        .width_percent(bar_pct)
-                        .background(colors.gauge_fill)
-                        .corner_radius(Radius::Px(2.0)),
-                )]),
+                .children(fill),
         ])
 }
 
