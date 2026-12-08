@@ -473,7 +473,7 @@ Nothing in the design guide was violated line by line. The tiers were right, the
 
 - **Words are `ToolbarItem::label`**, not a `Custom(label(..))`. The item carries the bar's padding and text tier, so it keeps a button's distance and a button's baseline.
 - **The bar's name is `ToolbarItem::title`**, not a `Custom` label with `flex_grow`. The bar wraps every item in a content-sized slot so it can measure what to fold, and an ellipsized label's min-content width is nothing: a custom title lays out 0px wide with the bar half empty. A title is the bar's free space, laid out the way a `Spacer` is, and it truncates before any control gives way.
-- **A select is `select(..).in_toolbar()`**, which dresses the trigger as one more button: the bar's height, padding, radius and hover, no border or fill, as wide as its value.
+- **A select is `select(..).in_toolbar()`** (or **`select(..).in_status_bar()`** in a status bar), which dresses the trigger as one more item in the bar: the bar's height, padding, radius and hover, no border or fill, as wide as its value.
 - **The first word sits on the content column.** `toolbar(..).content_inset(pad)` aligns the *text* with content padded by `pad`, not the highlight pill.
 - **If the bar needs a widget that has no toolbar form, that is the missing primitive.** Building it from `Custom` and a `Style` is how the four breaks above happen; add the form to the widget, so the next bar gets it for free.
 

@@ -234,6 +234,41 @@ impl SelectTriggerColors {
             focus_color: focus.color,
         }
     }
+
+    /// The trigger dressed as a status-bar item: fits inside the bar's inner
+    /// height (below its top border), matches the status bar's text tier and
+    /// colour, drops the field's border, fill and minimum width, and sizes to
+    /// its value.
+    fn for_status_bar(theme: &dyn Theme) -> Self {
+        let colors = theme.colors();
+        let sb = theme.status_bar();
+        let focus = theme.focus_ring();
+        let inner_height = (sb.height - sb.border_width).max(0.0);
+
+        Self {
+            background: Color::TRANSPARENT,
+            border: Color::TRANSPARENT,
+            text: sb.text_color.unwrap_or(colors.text_secondary),
+            placeholder: colors.text_tertiary,
+            hover_bg: colors.hover_overlay,
+
+            focus_border: Color::TRANSPARENT,
+
+            height: (inner_height - super::status_bar::ITEM_INSET * 2.0).max(0.0),
+            min_width: 0.0,
+            corner_radius: theme.radii().sm,
+            border_width: 0.0,
+            padding_horizontal: (sb.padding_horizontal * 0.75).max(4.0),
+            label_gap: TOOLBAR_LABEL_GAP,
+            font: theme.text_style(sb.text),
+            font_family: theme.font_family().to_string(),
+
+            focus_style: focus.style,
+            focus_width: focus.width,
+            focus_offset: focus.offset,
+            focus_color: focus.color,
+        }
+    }
 }
 
 /// Value-to-chevron gap in a field trigger. Only felt when the value fills
@@ -266,20 +301,29 @@ pub struct Select {
     disabled: bool,
     focused: bool,
     open: bool,
-    /// Trigger colours from an explicit theme, in both dresses — which one
-    /// is worn is decided at build, so `theme()` and `in_toolbar()` compose
-    /// in either order.
+    /// Trigger colours from an explicit theme, in every dress — which one is
+    /// worn is decided at build, so `theme()` and `in_toolbar()` /
+    /// `in_status_bar()` compose in either order.
     trigger_colors: Option<TriggerDresses>,
     menu_colors: Option<MenuThemeColors>,
     widget_icons: Option<WidgetIcons>,
     leading_icon: Option<IconSource>,
-    in_toolbar: bool,
+    dress: TriggerDress,
 }
 
-/// The two ways a trigger can be dressed, resolved from one theme.
+/// Which chrome dress a select trigger wears.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TriggerDress {
+    Field,
+    Toolbar,
+    StatusBar,
+}
+
+/// The ways a trigger can be dressed, resolved from one theme.
 struct TriggerDresses {
     field: SelectTriggerColors,
     toolbar: SelectTriggerColors,
+    status_bar: SelectTriggerColors,
 }
 
 impl TriggerDresses {
@@ -287,11 +331,16 @@ impl TriggerDresses {
         Self {
             field: SelectTriggerColors::from_theme(theme),
             toolbar: SelectTriggerColors::for_toolbar(theme),
+            status_bar: SelectTriggerColors::for_status_bar(theme),
         }
     }
 
-    fn wear(self, in_toolbar: bool) -> SelectTriggerColors {
-        if in_toolbar { self.toolbar } else { self.field }
+    fn wear(self, dress: TriggerDress) -> SelectTriggerColors {
+        match dress {
+            TriggerDress::Field => self.field,
+            TriggerDress::Toolbar => self.toolbar,
+            TriggerDress::StatusBar => self.status_bar,
+        }
     }
 }
 
@@ -312,7 +361,7 @@ impl Select {
             menu_colors: None,
             widget_icons: default_theme.widget_icons(),
             leading_icon: None,
-            in_toolbar: false,
+            dress: TriggerDress::Field,
         }
     }
 
@@ -331,7 +380,24 @@ impl Select {
     /// ])
     /// ```
     pub fn in_toolbar(mut self) -> Self {
-        self.in_toolbar = true;
+        self.dress = TriggerDress::Toolbar;
+        self
+    }
+
+    /// Dresses the trigger as a status-bar item instead of a form field.
+    ///
+    /// It fits inside the status bar's inner height, adopts the status bar's
+    /// text tier and colour, drops the field's border, fill and minimum width,
+    /// and sizes to its value — so it sits flush with adjacent status labels
+    /// instead of overflowing the bar. The menu it opens is unchanged.
+    ///
+    /// ```ignore
+    /// status_bar()
+    ///     .right(vec![select(&["Obsidian", "Frosted"], &sel, &open).in_status_bar().build()])
+    ///     .build()
+    /// ```
+    pub fn in_status_bar(mut self) -> Self {
+        self.dress = TriggerDress::StatusBar;
         self
     }
 
@@ -432,7 +498,7 @@ impl Select {
             .trigger_colors
             .take()
             .unwrap_or_else(|| TriggerDresses::from_theme(&*ThemeContext::current_theme()))
-            .wear(self.in_toolbar);
+            .wear(self.dress);
         let menu_colors = self
             .menu_colors
             .take()
@@ -451,7 +517,7 @@ impl Select {
             menu_colors: _,
             widget_icons,
             leading_icon,
-            in_toolbar: _,
+            dress: _,
         } = self;
         let tc = trigger_colors;
 
@@ -1015,5 +1081,33 @@ mod tests {
         )
         .build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn select_in_status_bar_composes_with_theme_in_either_order() {
+        use lumina::layout::ViewTree;
+
+        let dark = ObsidianTheme::new();
+        let theme_first = select_static(&["Obsidian", "Frosted"], Some(0))
+            .theme(&dark)
+            .in_status_bar()
+            .build();
+        let dress_first = select_static(&["Obsidian", "Frosted"], Some(0))
+            .in_status_bar()
+            .theme(&dark)
+            .build();
+
+        let id_a = theme_first.id();
+        let id_b = dress_first.id();
+        let tree_a = ViewTree::new(theme_first).expect("tree_a");
+        let tree_b = ViewTree::new(dress_first).expect("tree_b");
+        let style_a = tree_a.get_style(id_a).expect("style_a");
+        let style_b = tree_b.get_style(id_b).expect("style_b");
+
+        assert_eq!(style_a.height, style_b.height);
+        assert_eq!(style_a.border_widths(), style_b.border_widths());
+        assert_eq!(style_a.border_widths(), [0.0; 4]);
+        assert_eq!(style_a.background, Color::TRANSPARENT);
+        assert_eq!(style_b.background, Color::TRANSPARENT);
     }
 }

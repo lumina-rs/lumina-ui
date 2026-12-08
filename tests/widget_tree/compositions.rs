@@ -657,3 +657,56 @@ fn status_bar_basic() {
         assert_eq!(text_color(tree, item), text, "{item}'s colour");
     }
 }
+
+/// A status-bar-dressed select fits inside the bar's inner content box, wears
+/// no field border or fill, and sizes to its value instead of the field min
+/// width.
+#[test]
+fn status_bar_with_select() {
+    use lumina::Color;
+    use lumina_ui::widgets::{select_static, status_bar};
+
+    let bar_view = status_bar()
+        .left(vec![lumina_ui::layout::label("Ready").build()])
+        .right(vec![
+            select_static(&["Obsidian", "Frosted"], Some(0))
+                .in_status_bar()
+                .build(),
+            lumina_ui::layout::label("100%").build(),
+        ])
+        .build();
+
+    let mut harness = tree_harness(STATUS_BAR_WIDTH, STATUS_BAR_HEIGHT);
+    let tree = harness.view_to_tree(bar_view).expect("layout");
+    let tree = &tree;
+    let theme = theme();
+    let status = theme.status_bar();
+
+    let bar = parent(tree, parent(tree, text_view(tree, "Ready")));
+    let bar_rect = bounds(tree, bar);
+    let trigger = parent(tree, text_view(tree, "Obsidian"));
+    let trigger_rect = bounds(tree, trigger);
+
+    assert!(
+        trigger_rect.y >= bar_rect.y + status.border_width,
+        "select top ({}) must sit inside the status bar's top border ({})",
+        trigger_rect.y,
+        bar_rect.y + status.border_width
+    );
+    assert!(
+        trigger_rect.y + trigger_rect.height <= bar_rect.y + bar_rect.height,
+        "select bottom ({}) must not overflow the status bar ({})",
+        trigger_rect.y + trigger_rect.height,
+        bar_rect.y + bar_rect.height
+    );
+    assert!(
+        trigger_rect.width < theme.select().trigger_min_width,
+        "status-bar select ({}) should size to its value, not the field min width ({})",
+        trigger_rect.width,
+        theme.select().trigger_min_width
+    );
+    assert_eq!(style(tree, trigger).background, Color::TRANSPARENT);
+    assert_eq!(style(tree, trigger).border_widths(), [0.0; 4]);
+    let expected_text = status.text_color.unwrap_or(theme.colors().text_secondary);
+    assert_eq!(text_color(tree, "Obsidian"), expected_text);
+}

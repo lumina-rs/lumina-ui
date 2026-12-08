@@ -19,6 +19,11 @@ use lumina::Role;
 
 use crate::theme::{StyledText, TextMetrics, Theme, ThemeContext};
 
+/// How far an interactive item sits inside the bar's inner height, top and
+/// bottom, so its hover pill stays clear of the top border and the window's
+/// bottom edge. Shared with [`Select::in_status_bar`](super::select::Select::in_status_bar).
+pub(crate) const ITEM_INSET: f32 = 2.0;
+
 // =============================================================================
 // Theme Data
 // =============================================================================

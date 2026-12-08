@@ -172,21 +172,21 @@ impl Modal {
 
     /// Builds the modal container view.
     ///
-    /// Returns the trigger (or an empty headless view) with the modal
-    /// registration attached. If no content was set, returns the trigger
-    /// unchanged.
+    /// Returns the trigger (or an out-of-flow zero-size carrier when headless)
+    /// with the modal registration attached. If no content was set, returns
+    /// the trigger (or an out-of-flow empty view) unchanged.
     pub fn build(self) -> View {
         let Some(content) = self.content else {
             crate::diagnostics::warn_once!(
                 "Modal::build() called without .content() — modal will not appear"
             );
-            return self.trigger.unwrap_or_default();
+            return self.trigger.unwrap_or_else(headless_carrier);
         };
 
         let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("modal"));
 
         // A modal is a centered Presentation — one presentation code path.
-        let registration = OverlayRegistration::Presentation(PresentationRegistration {
+        let reg = PresentationRegistration {
             visible: self.visible.clone(),
             content,
             presentation: Presentation::modal(),
@@ -198,16 +198,20 @@ impl Modal {
             drag_release: Signal::new(None),
             trap_focus: self.trap_focus,
             on_dismiss: self.on_dismiss,
-        });
+        };
 
-        let trigger = self.trigger.unwrap_or_default();
-        let visible = self.visible;
-        trigger
-            .key(stable_key)
-            .user_data(registration)
-            .on_click(move || {
-                visible.set(true);
-            })
+        match self.trigger {
+            Some(trigger) => {
+                let visible = self.visible;
+                trigger
+                    .key(stable_key)
+                    .user_data(OverlayRegistration::Presentation(reg))
+                    .on_click(move || {
+                        visible.set(true);
+                    })
+            }
+            None => presentation_carrier(stable_key, reg),
+        }
     }
 }
 
@@ -797,9 +801,12 @@ const DEFAULT_DRAWER_SIZE: f32 = 280.0;
 /// Builds a zero-size carrier view that holds a [`PresentationRegistration`]
 /// for the resolver to discover. The carrier is absolutely positioned and
 /// sized to nothing, so it never disturbs the layout of whatever it rides on.
+fn headless_carrier() -> View {
+    View::new().style(Style::new().absolute().width(0.0).height(0.0))
+}
+
 fn presentation_carrier(key: String, reg: PresentationRegistration) -> View {
-    View::new()
-        .style(Style::new().absolute().width(0.0).height(0.0))
+    headless_carrier()
         .key(key)
         .user_data(OverlayRegistration::Presentation(reg))
 }
@@ -1240,6 +1247,43 @@ mod tests {
     fn modal_without_content_returns_trigger() {
         let visible = Signal::new(false);
         let _view = Modal::new(&visible).trigger(View::new()).build();
+    }
+
+    #[test]
+    fn headless_modal_is_out_of_flow_and_adds_no_gap() {
+        use lumina::layout::ViewTree;
+
+        let visible_a = Signal::new(false);
+        let visible_b = Signal::new(false);
+        let visible_empty = Signal::new(false);
+
+        let bar = View::new().style(Style::new().width(200.0).height(24.0));
+        let bar_id = bar.id();
+        let root = View::new()
+            .style(Style::new().column().width(200.0))
+            .children(vec![
+                bar,
+                Modal::new(&visible_a).content(View::new).build(),
+                Modal::new(&visible_b).content(View::new).build(),
+                Modal::new(&visible_empty).build(),
+            ]);
+        let root_id = root.id();
+
+        let mut tree = ViewTree::new(root).expect("view tree");
+        tree.compute_layout(200.0, 200.0).expect("layout");
+
+        let root_bounds = tree.get_bounds(root_id).expect("root bounds");
+        let bar_bounds = tree.get_bounds(bar_id).expect("bar bounds");
+        assert_eq!(bar_bounds.height, 24.0);
+        assert_eq!(
+            root_bounds.height, 24.0,
+            "headless modals must not occupy flex slots or add parent gaps"
+        );
+        assert_eq!(
+            tree.query_user_data::<OverlayRegistration>().count(),
+            2,
+            "headless modals with content still register overlays"
+        );
     }
 
     #[test]
