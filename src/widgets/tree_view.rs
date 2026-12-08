@@ -219,6 +219,8 @@ pub struct TreeView<T: Clone, F: Fn(&T, usize, bool) -> View> {
     on_context_menu: Option<Box<dyn Fn(u64, &PointerEvent) -> EventResult + 'static>>,
     colors: Option<TreeThemeColors>,
     widget_icons: Option<WidgetIcons>,
+    indent_width_override: Option<f32>,
+    horizontal_overflow: bool,
 
     // Virtualization fields
     viewport_height: Option<f32>,
@@ -248,6 +250,8 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             on_context_menu: None,
             colors: None,
             widget_icons: None,
+            indent_width_override: None,
+            horizontal_overflow: false,
 
             viewport_height: None,
             scroll: None,
@@ -396,6 +400,26 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         self
     }
 
+    /// Overrides the per-depth indentation width (default: 20.0px).
+    ///
+    /// Compact sidebars (like a Layers inspector) typically use 12.0px so
+    /// deeply nested trees stay readable without consuming the panel width.
+    pub fn indent_width(mut self, width: f32) -> Self {
+        self.indent_width_override = Some(width.max(0.0));
+        self
+    }
+
+    /// Allows rows to expand beyond the viewport width instead of clipping
+    /// their content to 100%, so a parent `scroll_view` with `ScrollAxis::Both`
+    /// can scroll horizontally across deeply nested or long layer names.
+    ///
+    /// Rows still stretch to at least 100% of the viewport width when all
+    /// content fits. Defaults to `false`.
+    pub fn horizontal_overflow(mut self, allow: bool) -> Self {
+        self.horizontal_overflow = allow;
+        self
+    }
+
     /// Sets the viewport height, enabling virtualization.
     ///
     /// When set, only rows visible within this height are rendered.
@@ -457,10 +481,13 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
     /// Builds the tree view `View`.
     pub fn build(mut self) -> View {
         let default_theme = ThemeContext::current_theme();
-        let colors = self
+        let mut colors = self
             .colors
             .take()
             .unwrap_or_else(|| TreeThemeColors::from_theme(&*default_theme));
+        if let Some(indent) = self.indent_width_override {
+            colors.indent_width = indent;
+        }
         let widget_icons = self
             .widget_icons
             .take()
@@ -490,6 +517,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         let trailing_actions_fn: Option<std::rc::Rc<dyn Fn(&T, usize, bool) -> Vec<View>>> =
             self.trailing_actions_fn.map(|f| std::rc::Rc::from(f));
 
+        let horizontal_overflow = self.horizontal_overflow;
         let mut rows: Vec<View> = Vec::new();
         Self::flatten_nodes(
             &self.nodes,
@@ -506,14 +534,18 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             &on_select,
             &on_context_menu,
             widget_icons,
+            horizontal_overflow,
             &mut rows,
             &self.pool,
         );
 
-        let container_style = Style::new()
-            .column()
-            .gap(Space::Px(0.0))
-            .width_percent(100.0);
+        let mut container_style = Style::new().column().gap(Space::Px(0.0));
+        if horizontal_overflow {
+            container_style.min_width = lumina::Dimension::Percent(100.0);
+            container_style = container_style.flex_shrink(0.0);
+        } else {
+            container_style = container_style.width_percent(100.0);
+        }
 
         View::new()
             .style(container_style)
@@ -591,6 +623,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                     &on_select,
                     &on_context_menu,
                     widget_icons,
+                    false,
                     &self.pool,
                 );
 
@@ -736,6 +769,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         on_select: &Option<std::rc::Rc<dyn Fn(u64)>>,
         on_context_menu: &Option<std::rc::Rc<dyn Fn(u64, &PointerEvent) -> EventResult>>,
         widget_icons: Option<WidgetIcons>,
+        horizontal_overflow: bool,
         rows: &mut Vec<View>,
         pool: &Option<SharedViewPool>,
     ) {
@@ -761,6 +795,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                 on_select,
                 on_context_menu,
                 widget_icons,
+                horizontal_overflow,
                 pool,
             ));
 
@@ -780,6 +815,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                     on_select,
                     on_context_menu,
                     widget_icons,
+                    horizontal_overflow,
                     rows,
                     pool,
                 );
@@ -804,6 +840,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         on_select: &Option<std::rc::Rc<dyn Fn(u64)>>,
         on_context_menu: &Option<std::rc::Rc<dyn Fn(u64, &PointerEvent) -> EventResult>>,
         widget_icons: Option<WidgetIcons>,
+        horizontal_overflow: bool,
         pool: &Option<SharedViewPool>,
     ) -> View {
         let indent = depth as f32 * tc.indent_width;
@@ -860,18 +897,17 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         });
 
         // User content wrapped so pointer passes through to row for hover/click.
-        // `min_width(0.0)` and `overflow(Hidden)` let a truncating child shrink
-        // to the remaining width instead of pushing trailing actions off-row.
+        // Unless horizontal overflow is enabled, `min_width(0.0)` and
+        // `overflow(Hidden)` let a truncating child shrink to the remaining
+        // width instead of pushing trailing actions off-row.
         let content_inner = render_fn(&node.data, depth, is_selected);
-        let content = View::new()
-            .style(
-                Style::new()
-                    .pointer_events(false)
-                    .flex_grow(1.0)
-                    .min_width(0.0)
-                    .overflow(Overflow::Hidden),
-            )
-            .child(content_inner);
+        let mut content_style = Style::new().pointer_events(false).flex_grow(1.0);
+        if horizontal_overflow {
+            content_style = content_style.flex_shrink(0.0);
+        } else {
+            content_style = content_style.min_width(0.0).overflow(Overflow::Hidden);
+        }
+        let content = View::new().style(content_style).child(content_inner);
 
         // Row background
         let bg = if is_selected {
@@ -1686,6 +1722,90 @@ mod tests {
             "label right edge ({}) must leave room for trailing actions inside row right ({})",
             lbl.x + lbl.width,
             row.x + row.width
+        );
+    }
+
+    #[test]
+    fn horizontal_overflow_tree_expands_inside_two_axis_scroll_view() {
+        use crate::widgets::{ScrollAxis, ScrollController, scroll_view};
+        use lumina::layout::{TextMeasurer, ViewTree};
+
+        struct FixedCharMeasurer;
+        impl TextMeasurer for FixedCharMeasurer {
+            fn measure_text(
+                &mut self,
+                text: &str,
+                _font_size: f32,
+                line_height: f32,
+                max_width: Option<f32>,
+                _font_weight: Option<u16>,
+                _font_family: Option<&str>,
+            ) -> (f32, f32) {
+                let w = text.chars().count() as f32 * 8.0;
+                match max_width {
+                    Some(max_w) if w > max_w => (max_w, line_height * (w / max_w).ceil()),
+                    _ => (w, line_height),
+                }
+            }
+        }
+
+        let nodes = vec![TreeNode::new(0, "Tasks").children(vec![
+            TreeNode::new(1, "Task List").children(vec![TreeNode::new(2, "ScrollView").children(
+                vec![TreeNode::new(3, "Tasks Repeater").children(vec![
+                        TreeNode::new(4, "Task Row Template")
+                            .children(vec![TreeNode::leaf(5, "Checkbox")]),
+                    ])],
+            )]),
+        ])];
+        let expanded: HashSet<u64> = [0, 1, 2, 3, 4].into_iter().collect();
+
+        let tv = tree_view(&nodes, |data, _, _| {
+            let mut v = crate::label(*data).build();
+            if *data == "Task Row Template" {
+                v = v.key("deep-label");
+            }
+            v
+        })
+        .expanded(expanded)
+        .indent_width(12.0)
+        .horizontal_overflow(true)
+        .trailing_actions(|_, _, _| {
+            vec![
+                View::new().style(Style::new().size(14.0, 14.0)),
+                View::new().style(Style::new().size(14.0, 14.0)),
+            ]
+        })
+        .build();
+
+        let controller = ScrollController::both(0.0, 0.0, 0.0, 0.0).key_prefix("layers");
+        let sv = scroll_view(tv)
+            .axis(ScrollAxis::Both)
+            .controller(&controller)
+            .fill()
+            .build();
+
+        let root = View::new()
+            .style(Style::new().column().width(194.0).height(240.0))
+            .child(sv);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout_with_text(194.0, 240.0, &mut FixedCharMeasurer)
+            .expect("layout");
+
+        let lbl_id = tree.find_view_by_key("deep-label").expect("deep label");
+        let lbl = tree.get_bounds(lbl_id).expect("deep label bounds");
+        let (content_w, _) = tree
+            .content_size_by_key("layers-scroll-viewport")
+            .expect("scroll viewport content size");
+
+        assert!(
+            lbl.width >= 17.0 * 8.0 - 1.0,
+            "deep label must keep its full untruncated width (~136px), got {}",
+            lbl.width
+        );
+        assert!(
+            content_w > 194.0,
+            "two-axis scroll view must measure horizontal overflow > 194px, got {}",
+            content_w
         );
     }
 }
