@@ -44,29 +44,66 @@ When building interfaces, visual or programmatic: every pixel, every parameter, 
 
 *The standard is not "does it work." The standard is "does it reflect that someone cared."*
 
-# Claude Code Context for Lumina UI
+# Lumina UI Agent Guide
 
-Lumina UI is a **widget toolkit** built on Lumina. Lumina handles rendering, layout, and effects; this crate provides interactive components (buttons, inputs, panels).
+Lumina UI is a **widget toolkit** built on Lumina. Lumina handles rendering, layout, and effects; this crate provides interactive components (buttons, inputs, panels, overlays, themes).
 
-**Rule of thumb:** If it's about *what* users interact with, it's lumina-ui. If it's about *how* pixels reach the screen, it's Lumina.
+**Rule of thumb:** If it's about *what* users interact with, it's `lumina-ui`. If it's about *how* pixels reach the screen, it's `lumina`.
 
-## Critical Warnings
+## Building Apps with Lumina UI (Consumer Quick Reference)
 
-### Think Before Acting
+If you are building or modifying an application that consumes `lumina-ui`, apply these invariants by default before diving into the longer reference docs:
+
+### Layout Invariants
+- **Scrollable regions inside bounded containers / modals (4-part recipe):**
+  1. Multi-column parent `hstack` MUST set `.align(AlignItems::Stretch)` (`hstack` defaults to `AlignItems::Center`, which collapses and misaligns columns).
+  2. The wrapper holding the scroller MUST set `.flex_grow(1.0).min_width(0.0).min_height(0.0).overflow(Overflow::Hidden)`.
+  3. `scroll_view(content)` MUST call `.fill()` — omitting `.fill()` falls back to a fixed 300px height and overflows headers/footers.
+  4. Sticky headers, search bars, and toolbars belong as `flex_shrink(0.0)` siblings **above** `scroll_view`, never inside it.
+- **`flex_shrink(0.0)` on fixed chrome and trailing controls:** Headers, 1px separators, footers, form labels, and buttons beside `flex_grow(1.0)` inputs/labels (`Browse…`, `Clear`, `×`) MUST set `.flex_shrink(0.0)`, or 1px separators collapse to `0px` and trailing buttons truncate.
+- **Horizontal truncation in flex rows:** Any truncating label or growing child inside a row needs `.min_width(0.0)` + `Overflow::Hidden` (or `ScrollAxis::Both` / `TreeView::horizontal_overflow(true)` when horizontal scrolling is preferred over ellipsis).
+- **`panel()` injects inner padding and gap:** Do not wrap custom flush cards/modals (e.g., command palettes) in `panel()` if you already pad the header/body — use a styled `View` with `column().gap(Space::Px(0.0))` and `tc.surface_elevated` + `tc.border`.
+
+### Reactivity, State, and Modals
+- **Reactive boundaries:** Top-level `build()` runs once. Chrome whose enabled/disabled state or labels depend on signals (e.g., `MenuBar` Undo/Redo, selection-gated actions) MUST be wrapped in `component("...", ...)` reading those signals.
+- **Single source of mutable state:** Never duplicate mutable state (e.g., settings) across separate `Rc<RefCell<...>>` cells — share one cell and bump a `Signal<u64>` revision on write.
+- **Modal cancel safety:** `Modal` defaults `dismiss_on_escape` and `dismiss_on_outside` to `true`. Any modal with live preview or Save/Cancel semantics MUST wire `.on_dismiss(...)` to the same cancel/revert path as the Cancel button. Actions that may open cancelable sub-dialogs (file pickers, confirmations) should return `bool` and only close the modal on `true`.
+- **Dialog layout:** Title in the header; primary action (trailing) + Cancel (before primary) in the bottom-right footer; optional destructive/secondary actions leading in the footer. Never use `"Done"` as an ambiguous save button.
+
+### Visual & Widget Rules
+- **Theme tokens only:** No hardcoded hex colors, no arbitrary pixel spacing outside `SpacingScale`, and no raw `.font_size(...)` literals (use `TextTier` / `.typography()`). Use `with_accent()` for custom accents so hover/pressed/subtle/contrast tokens cascade automatically.
+- **No non-functional UI:** Never render placeholder controls, disabled stubs for unimplemented features, or unwired toggles.
+- **Discrete actions use `on_click`, not `on_pointer_down`:** `on_pointer_down` is for drag initiation and press-and-hold only.
+- **Widget gotchas:**
+  - `NumberInput` defaults to 2 decimal places — call `.precision(0)` on integer fields.
+  - `Select` inside toolbars or status bars MUST use `.in_toolbar()` or `.in_status_bar()`.
+  - `ColorSwatchState` should only be re-seeded when the external color actually differs from `state.color()` (prevents hue snapping while dragging through gray).
+  - `TextInput` consumes `Up`/`Down` keys and validates `ImeEvent::ReplaceRange` against `current.len()`.
+- **Headless layout tests:** For modals and complex panels, add a headless `ViewTree::compute_layout` test asserting non-collapsed separators (`height >= 1.0`), non-overlapping header/scroller/footer bounds, and aligned column headers. These run in milliseconds without a GPU.
+
+Deep dives: `docs/reference/DESIGN_GUIDE.md`, `docs/reference/LAYOUT_PATTERNS.md`, and `docs/reference/UX_PATTERNS.md`.
+
+---
+
+## Contributing to Lumina UI
+
+### Critical Warnings
+
+#### Think Before Acting
 
 **Prefer minimal fixes over invasive changes.** If your solution touches 5+ files or changes core APIs, there's probably a simpler way.
 
 **Example (January 2026):** `tree.hovered()` was removed from Lumina. Wrong approach: add `InteractionContext` to the trait, to `compute_layout_with_text()`, to `layout_view_tree()`, and update 9 test/example files. Right approach: add `set_hovered()` to the resolver, delete one line. The wrong approach was 10x more invasive.
 
-### Git in Multi-Repo Projects
+#### Git in Multi-Repo Projects
 
 **NEVER `git checkout` files without examining the diff first.**
 
 Lumina (`<workspace>/lumina`) is under active development. A file showing `1799 lines removed` in `git diff --stat` is NOT your small change—it's hours of unrelated refactoring. Check `git diff <file> | head -100` before reverting. Use surgical edits to revert only YOUR lines.
 
-## Core Principles
+### Core Principles
 
-1. **Extend Lumina, Don't Compete** - Widget functions return `lumina::View`. Use `Signal<T>` for state. Never duplicate lumina concepts (ViewId, Layout, etc.)
+1. **Extend Lumina, Don't Compete** - Widget functions return `lumina::View`. Use `Signal<T>` for state. Never duplicate lumina concepts (`ViewId`, `Layout`, etc.)
 2. **No Workarounds** - If Lumina's API is wrong, fix it there. Don't hack around limitations here
 3. **Accessibility is Required** - Screen reader support is not optional. Widgets without proper `Role`, `label`, and keyboard support are incomplete
 4. **IME Support is Required** - 1.5 billion people use CJK input methods
@@ -111,7 +148,7 @@ Lumina (`<workspace>/lumina`) is under active development. A file showing `1799 
 ```rust
 pub fn toggle(enabled: &Signal<bool>, label: &str) -> View {
     View::new()
-        .style(Style::new().row().align_center().gap(8.0))
+        .style(Style::new().row().align(AlignItems::Center).gap(Space::Sm))
         .children(vec![
             View::new().style(track_style(enabled.get())),
             View::new().text(label),
@@ -120,10 +157,12 @@ pub fn toggle(enabled: &Signal<bool>, label: &str) -> View {
         .label(label)
         .on_click({
             let enabled = enabled.clone();
-            move |_| { enabled.set(!enabled.get()); EventResult::Consume }
+            move || enabled.set(!enabled.get())
         })
 }
 ```
+
+Use `.on_click_event(|_| EventResult::Consume)` when a handler needs access to the pointer event or explicit propagation control.
 
 ## Development Guidelines
 

@@ -1,6 +1,6 @@
 # Lumina UI: Lumina API Reference
 
-This document covers the Lumina APIs used by lumina-ui. For implementation status, see README.md. For coding guidelines, see CLAUDE.md.
+This document covers the Lumina APIs used by lumina-ui. For implementation status, see README.md. For coding guidelines, see AGENTS.md.
 
 **Principle:** Always use the highest-level API available. If a feature doesn't work with high-level APIs, flag it for fixing in Lumina rather than working around with low-level code.
 

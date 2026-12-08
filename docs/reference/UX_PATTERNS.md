@@ -1,6 +1,6 @@
 # UX Patterns Guide
 
-How features in Lumina Builder should **behave** — interaction models, event handling, state management, accessibility, and structural conventions. This is the behavioral counterpart to `DESIGN_SYSTEM.md` (which covers how things look).
+How features built with Lumina UI should **behave** — interaction models, event handling, state management, accessibility, and structural conventions. This is the behavioral counterpart to `DESIGN_GUIDE.md` (which covers how things look).
 
 Every rule here exists because the wrong choice was made at least once.
 
@@ -86,35 +86,44 @@ self.visible.set(false);
 
 If a modal changes state, the user must be able to back out. This means:
 - A visible Cancel button (or Close/X for non-destructive modals).
-- Escape key dismisses (Modal handles this automatically).
-- Clicking outside dismisses (acts as Cancel if state was changed).
+- Escape key dismisses (`Modal` handles this automatically when `dismiss_on_escape` is enabled).
+- Clicking outside dismisses (`Modal` handles this automatically when `dismiss_on_outside` is enabled).
+- **Wire `Modal::on_dismiss(...)`** to the same cancel/revert handler as the Cancel button whenever the modal mutates live state — otherwise Escape and outside-click leave previewed changes applied.
 
 ### Dialog structure
 
 ```
-+-- Header (title + action buttons) --------+
-|  Separator                                 |
-+-- Body ------------------------------------+
-|  Content (scrollable if needed)            |
-+-- Separator --------------------------------+
-+-- Footer (secondary actions) ---------------+
++-- Header (title, optional close button) ---------------------+
+|  Separator (1px, flex_shrink(0.0))                           |
++-- Body ------------------------------------------------------+
+|  Content (flex_grow(1.0), min_height(0.0), scroll_view.fill) |
++-- Separator (1px, flex_shrink(0.0)) -------------------------+
++-- Footer (optional destructive left, Cancel + Primary right) +
 ```
 
 - **Title** is a noun or noun phrase ("Preferences", "Export Settings"), not a verb.
-- **Primary action** (Save, Export, Confirm) is a Primary button, placed trailing (right side).
-- **Cancel** is a Ghost button, placed before the primary action.
-- **Destructive actions** (Delete, Reset All) go in the footer, separated from the primary flow.
+- **Primary action** (Save, Export, Confirm) is a Primary button, placed trailing (bottom-right of the footer).
+- **Cancel** is a Ghost button, placed immediately before the primary action in the footer.
+- **Destructive or reset actions** (Delete, Reset All) go on the leading (left) side of the footer, separated from the primary flow by a spacer.
+- **Chrome stays unshrunk:** Header, 1px separators, and footer MUST set `.flex_shrink(0.0)` so growing/scrollable bodies never collapse them.
 
 ### Fixed layout, not resizable
 
-Preference dialogs, confirmation dialogs, and settings panels use fixed dimensions scaled by theme density. Don't use `split_view` for fixed navigation — it implies resizability that adds complexity for zero benefit. Use `hstack` with a fixed-width sidebar.
+Preference dialogs, confirmation dialogs, and settings panels use fixed dimensions scaled by theme density. Don't use `split_view` for fixed navigation — it implies resizability that adds complexity for zero benefit. Use `hstack` with a fixed-width sidebar and `.align(AlignItems::Stretch)` (remember `hstack` defaults to `AlignItems::Center`).
 
 ```rust
 // Wrong: resizable divider for 3 static items
 split_view(sidebar, content).ratio(&signal).build()
 
-// Right: fixed sidebar
-hstack(vec![sidebar, divider, content]).build()
+// Right: fixed sidebar stretched to fill dialog body height
+hstack(vec![sidebar, divider, content])
+    .build()
+    .with_style(|s| {
+        s.align(AlignItems::Stretch)
+            .flex_grow(1.0)
+            .min_height(0.0)
+            .width_percent(100.0)
+    })
 ```
 
 ### Scale with density
@@ -211,11 +220,14 @@ This is especially important for:
 let panel = vstack(items).build()
     .with_style(|s| s.overflow(Overflow::Hidden));
 
-// Right: scrollable
+// Right: scrollable, filling its bounded parent
 let panel = scroll_view(vstack(items).build())
+    .fill()
     .key_prefix("panel-scroll")
     .build();
 ```
+
+Omitting `.fill()` falls back to a fixed 300px height and overflows headers or footers. Ensure the parent container bounds the scroller with `.flex_grow(1.0).min_width(0.0).min_height(0.0).overflow(Overflow::Hidden)`, and keep sticky headers or search bars as `.flex_shrink(0.0)` siblings above the `scroll_view`.
 
 ### Scroll-linked visuals: state on the signal, style on the timeline
 
@@ -388,17 +400,17 @@ Key rules:
 ### Section headings
 
 ```rust
-fn section_heading(text: &str, color: Color, font_size: f32) -> View {
+fn section_heading(text: &str, color: Color) -> View {
     label(text)
-        .font_size(font_size)
+        .typography(TextTier::Label)
         .color(color)
-        .weight(FontWeight::Bold)
+        .weight(FontWeight::SemiBold)
         .build()
         .with_style(|s| s.padding_top(Space::Sm))
 }
 ```
 
-Use section headings to group related controls (e.g., "Grid", "Rulers", "Zoom" in the Editor panel). Don't use them for single items.
+Use section headings to group related controls (e.g., "Appearance", "Canvas", "Projects" in a preferences panel). Don't use them for single items.
 
 ---
 
