@@ -316,6 +316,26 @@ pub fn drive_bounds(tree: &ViewTree) {
     }
 }
 
+/// Drives bounds, offsets, and scrollbar fades for every active overlay tree
+/// attached to `tree` (recursing into nested overlays).
+///
+/// Resolver-managed overlays (`Modal`, `Popover`, `Drawer`, `Sheet`,
+/// `Dropdown`) build fresh overlay `ViewTree`s during `layout_view_tree`, so
+/// their scroll containers must be measured and snapped right after layout —
+/// otherwise their bounds stay at zero and scroll offsets never reach the
+/// rendered overlay tree.
+pub fn drive_overlays(tree: &mut ViewTree) {
+    let keys: Vec<String> = tree.overlays().map(|o| o.key.clone()).collect();
+    for key in keys {
+        if let Some(overlay_tree) = tree.overlay_mut(&key) {
+            drive_bounds(overlay_tree);
+            snap_offsets(overlay_tree);
+            drive_fades(overlay_tree);
+            drive_overlays(overlay_tree);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -542,5 +562,48 @@ mod tests {
             tree.should_bypass_content_caches(&ctx),
             "a moving fade does change what is rendered"
         );
+    }
+
+    #[test]
+    fn drive_overlays_measures_bounds_and_applies_offsets_in_overlay() {
+        let signal = Signal::new(ScrollState::new());
+        let controller = vertical(&signal);
+        register_scroll_container(
+            ScrollContainer::new("ov-viewport", &controller).content_key("ov-content"),
+        );
+
+        let overlay_root = View::new()
+            .key("ov-viewport")
+            .style(
+                Style::new()
+                    .width(200.0)
+                    .height(100.0)
+                    .overflow(Overflow::Scroll)
+                    .column(),
+            )
+            .child(
+                View::new()
+                    .key("ov-content")
+                    .style(Style::new().width(200.0).height(600.0).flex_shrink(0.0)),
+            );
+        let mut overlay_tree = ViewTree::new(overlay_root).expect("overlay tree");
+        overlay_tree.compute_layout(200.0, 100.0).expect("layout");
+
+        let mut root_tree = ViewTree::new(View::new()).expect("root tree");
+        root_tree.compute_layout(400.0, 400.0).expect("layout");
+        root_tree.set_overlay(lumina::OverlayLayer::new("test-modal", overlay_tree));
+
+        drive_overlays(&mut root_tree);
+        assert_eq!(signal.get().viewport_height(), 100.0);
+        assert_eq!(signal.get().content_height(), 600.0);
+
+        let mut state = signal.get();
+        state.scroll_to(180.0, false);
+        signal.set(state);
+
+        drive_overlays(&mut root_tree);
+        let layer = root_tree.overlay("test-modal").expect("modal overlay");
+        let content_id = layer.tree.id_for_key("ov-content").expect("content");
+        assert_eq!(layer.tree.scroll_offset(content_id), Some((0.0, -180.0)));
     }
 }

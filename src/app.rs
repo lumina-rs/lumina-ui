@@ -2079,8 +2079,13 @@ impl winit::application::ApplicationHandler for RunnerState {
                 crate::run_post_build(renderer.interaction_state_mut());
 
                 // Registered scroll containers learn their laid-out bounds
-                // before the app's own after-layout callbacks run.
+                // before the app's own after-layout callbacks run. Drive active
+                // overlay trees here too: resolver-managed overlays (Modal,
+                // Popover, Drawer, etc.) build fresh trees inside
+                // `layout_view_tree`, so their bounds, offsets, and scrollbar
+                // fades must be applied right after layout.
                 crate::scroll_registry::drive_bounds(tree);
+                crate::scroll_registry::drive_overlays(tree);
 
                 // Scroll timelines read this frame's offsets (step 10) against
                 // this frame's bounds (step 14): both are current only here.
