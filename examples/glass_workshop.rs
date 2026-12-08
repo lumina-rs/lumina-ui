@@ -92,9 +92,17 @@ fn main() {
                 }
             }
         })
-        // Escape now belongs to the scene (clear selection) and the overlay
-        // system (dismiss popovers), so quit moves to the platform-standard
-        // chord.
+        // Escape clears selection even when no widget holds keyboard focus.
+        // Open overlays and editing number inputs consume Escape during tree
+        // dispatch before app shortcuts run.
+        .global_shortcut(Shortcut::key_only(Key::Escape), "Clear selection", {
+            let state = state.clone();
+            move || {
+                state.handle_escape();
+            }
+        })
+        // Quit moves to the platform-standard chord since Escape belongs to
+        // popover dismissal and selection clearing.
         .global_shortcut(Shortcut::new(Modifier::Primary, Key::Q), "Quit", || {
             std::process::exit(0)
         })

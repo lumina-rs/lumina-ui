@@ -16,12 +16,23 @@ use lumina_ui::theme::{Space, ThemeContext};
 use lumina_ui::widgets::{button, text_input, toggle};
 use lumina_ui::{ButtonVariant, TextFieldState, form, page, panel};
 
+/// Snapshot of the last saved backup settings, used by Cancel to revert edits.
+#[derive(Clone, PartialEq)]
+pub struct SavedSettings {
+    name: String,
+    destination: String,
+    schedule: String,
+    verify: bool,
+}
+
 /// The whole screen, as a pure function of its state.
 pub fn screen(
     name: &TextFieldState,
     destination: &TextFieldState,
     schedule: &TextFieldState,
     verify: &Signal<bool>,
+    saved: &Signal<SavedSettings>,
+    status: &Signal<String>,
 ) -> View {
     let theme = ThemeContext::current_theme();
     let background = theme.colors().background;
@@ -43,12 +54,55 @@ pub fn screen(
 
     let options = toggle(verify, "Verify each file after copying").build();
 
+    let cancel_btn = button("Cancel")
+        .variant(ButtonVariant::Ghost)
+        .build()
+        .on_click({
+            let name = name.clone();
+            let destination = destination.clone();
+            let schedule = schedule.clone();
+            let verify = verify.clone();
+            let saved = saved.clone();
+            let status = status.clone();
+            move || {
+                let s = saved.get_untracked();
+                name.set(&s.name);
+                destination.set(&s.destination);
+                schedule.set(&s.schedule);
+                verify.set(s.verify);
+                status.set("Reset to saved settings.".to_string());
+            }
+        });
+
+    let save_btn = button("Save")
+        .variant(ButtonVariant::Primary)
+        .build()
+        .on_click({
+            let name = name.clone();
+            let destination = destination.clone();
+            let schedule = schedule.clone();
+            let verify = verify.clone();
+            let saved = saved.clone();
+            let status = status.clone();
+            move || {
+                saved.set(SavedSettings {
+                    name: name.get(),
+                    destination: destination.get(),
+                    schedule: schedule.get(),
+                    verify: verify.get_untracked(),
+                });
+                status.set("Saved.".to_string());
+            }
+        });
+
     // The primary action sits at the trailing edge, the way a confirmation row
     // reads on every desktop platform.
+    let status_text = status.get();
     let actions = hstack([
+        label(status_text).caption().build(),
         spacer().into(),
-        button("Cancel").variant(ButtonVariant::Ghost).build(),
-        button("Save").variant(ButtonVariant::Primary).build(),
+        cancel_btn,
+        save_btn,
     ])
     .build()
     .with_style(|s| s.width_percent(100.0));
@@ -67,15 +121,23 @@ pub fn screen(
 }
 
 fn main() {
-    let name = TextFieldState::new("Nightly archive");
-    let destination = TextFieldState::new("/srv/backups");
-    let schedule = TextFieldState::new("Daily at 02:00");
-    let verify = Signal::new(true);
+    let initial = SavedSettings {
+        name: "Nightly archive".to_string(),
+        destination: "/srv/backups".to_string(),
+        schedule: "Daily at 02:00".to_string(),
+        verify: true,
+    };
+    let name = TextFieldState::new(&initial.name);
+    let destination = TextFieldState::new(&initial.destination);
+    let schedule = TextFieldState::new(&initial.schedule);
+    let verify = Signal::new(initial.verify);
+    let saved = Signal::new(initial);
+    let status = Signal::new(String::new());
 
     lumina_ui::app("Backup Settings")
         .size(900, 620)
         .min_size(360, 420)
-        .build(move |_cx| screen(&name, &destination, &schedule, &verify))
+        .build(move |_cx| screen(&name, &destination, &schedule, &verify, &saved, &status))
         .run()
         .expect("failed to run app");
 }

@@ -1,6 +1,8 @@
 //! The Navigation and Surfaces sections — moving between places, and the
 //! structures content sits in.
 
+use std::time::Duration;
+
 use lumina::{Key, Modifier, Overflow, Radius, Shortcut, Style, View};
 
 use super::WidgetsDemoState;
@@ -9,9 +11,9 @@ use crate::form;
 use crate::layout::{divider, hstack, label, vstack};
 use crate::theme::{Space, TextTier};
 use crate::widgets::{
-    ButtonVariant, ContextMenu, breadcrumb, button, disclosure_group, disclosure_group_static,
-    menu, menu_bar, menu_bar_item, menu_item, menu_section, menu_separator, split_view, tabs,
-    text_input,
+    ButtonVariant, ContextMenu, ToastVariant, breadcrumb, button, disclosure_group,
+    disclosure_group_static, menu, menu_bar, menu_bar_item, menu_item, menu_section,
+    menu_separator, split_view, tabs, text_input, toast,
 };
 
 // =============================================================================
@@ -23,8 +25,8 @@ pub(super) fn navigation(state: &WidgetsDemoState) -> View {
     specimens([
         tabs_specimen(state),
         breadcrumb_specimen(state),
-        menu_bar_specimen(),
-        menus_specimen(),
+        menu_bar_specimen(state),
+        menus_specimen(state),
     ])
 }
 
@@ -83,85 +85,180 @@ fn breadcrumb_specimen(state: &WidgetsDemoState) -> View {
     )
 }
 
-fn menu_bar_specimen() -> View {
+fn record_menu_action(state: &WidgetsDemoState, message: impl Into<String>) {
+    let msg = message.into();
+    state.last_action.set(msg.clone());
+    state.toasts.show(
+        toast(msg).variant(ToastVariant::Info).dismissible(true),
+        Duration::from_secs(3),
+    );
+}
+
+fn menu_bar_specimen(state: &WidgetsDemoState) -> View {
+    let fire = |label_text: &'static str| {
+        let state = state.clone();
+        move || record_menu_action(&state, label_text)
+    };
+    let toggle_action = |sig: &lumina::Signal<bool>, name: &'static str| {
+        let sig = sig.clone();
+        let state = state.clone();
+        move || {
+            let next = !sig.get_untracked();
+            sig.set(next);
+            record_menu_action(
+                &state,
+                format!("{name}: {}", if next { "shown" } else { "hidden" }),
+            );
+        }
+    };
+
     let bar = menu_bar(vec![
         menu_bar_item(
             "File",
             vec![
-                menu_item("New").shortcut(Shortcut::new_file()).into(),
-                menu_item("Open…").shortcut(Shortcut::open()).into(),
+                menu_item("New")
+                    .shortcut(Shortcut::new_file())
+                    .action(fire("File → New"))
+                    .into(),
+                menu_item("Open…")
+                    .shortcut(Shortcut::open())
+                    .action(fire("File → Open…"))
+                    .into(),
                 menu_item("Open Recent")
                     .submenu(vec![
-                        menu_item("project.rs").into(),
-                        menu_item("main.rs").into(),
-                        menu_item("lib.rs").into(),
+                        menu_item("project.rs")
+                            .action(fire("File → Open Recent → project.rs"))
+                            .into(),
+                        menu_item("main.rs")
+                            .action(fire("File → Open Recent → main.rs"))
+                            .into(),
+                        menu_item("lib.rs")
+                            .action(fire("File → Open Recent → lib.rs"))
+                            .into(),
                     ])
                     .into(),
                 menu_separator(),
-                menu_item("Save").shortcut(Shortcut::save()).into(),
+                menu_item("Save")
+                    .shortcut(Shortcut::save())
+                    .action(fire("File → Save"))
+                    .into(),
                 menu_item("Save As…")
                     .shortcut(Shortcut::with_modifiers(
                         [Modifier::Primary, Modifier::Shift],
                         Key::S,
                     ))
+                    .action(fire("File → Save As…"))
                     .into(),
             ],
         ),
         menu_bar_item(
             "Edit",
             vec![
-                menu_item("Undo").shortcut(Shortcut::undo()).into(),
+                menu_item("Undo")
+                    .shortcut(Shortcut::undo())
+                    .action(fire("Edit → Undo"))
+                    .into(),
                 menu_item("Redo")
                     .shortcut(Shortcut::redo())
                     .disabled(true)
                     .into(),
                 menu_separator(),
-                menu_item("Cut").shortcut(Shortcut::cut()).into(),
-                menu_item("Copy").shortcut(Shortcut::copy()).into(),
-                menu_item("Paste").shortcut(Shortcut::paste()).into(),
+                menu_item("Cut")
+                    .shortcut(Shortcut::cut())
+                    .action(fire("Edit → Cut"))
+                    .into(),
+                menu_item("Copy")
+                    .shortcut(Shortcut::copy())
+                    .action(fire("Edit → Copy"))
+                    .into(),
+                menu_item("Paste")
+                    .shortcut(Shortcut::paste())
+                    .action(fire("Edit → Paste"))
+                    .into(),
             ],
         ),
         menu_bar_item(
             "View",
             vec![
-                menu_item("Sidebar").checked(true).into(),
-                menu_item("Toolbar").checked(true).into(),
-                menu_item("Status Bar").checked(false).into(),
+                menu_item("Sidebar")
+                    .checked(state.menu_sidebar.get())
+                    .action(toggle_action(&state.menu_sidebar, "View → Sidebar"))
+                    .into(),
+                menu_item("Toolbar")
+                    .checked(state.menu_toolbar.get())
+                    .action(toggle_action(&state.menu_toolbar, "View → Toolbar"))
+                    .into(),
+                menu_item("Status Bar")
+                    .checked(state.menu_status_bar.get())
+                    .action(toggle_action(&state.menu_status_bar, "View → Status Bar"))
+                    .into(),
                 menu_separator(),
                 menu_item("Zoom In")
                     .shortcut(Shortcut::new(Modifier::Primary, Key::Plus))
+                    .action(fire("View → Zoom In"))
                     .into(),
                 menu_item("Zoom Out")
                     .shortcut(Shortcut::new(Modifier::Primary, Key::Minus))
+                    .action(fire("View → Zoom Out"))
                     .into(),
             ],
         ),
         menu_bar_item(
             "Help",
             vec![
-                menu_item("Documentation").into(),
-                menu_item("Release Notes").into(),
+                menu_item("Documentation")
+                    .action(fire("Help → Documentation"))
+                    .into(),
+                menu_item("Release Notes")
+                    .action(fire("Help → Release Notes"))
+                    .into(),
                 menu_separator(),
-                menu_item("About").into(),
+                menu_item("About").action(fire("Help → About")).into(),
             ],
         ),
     ])
     .build();
 
+    let last = state.last_action.get();
+    let status = if last.is_empty() {
+        note("Choose any item to trigger an action.")
+    } else {
+        note(format!("Last action: {last}"))
+    };
+
     specimen(
         "Menu bar",
         "Click a title to open; while one is open, hovering another switches \
          to it. Submenus open on hover after a short delay.",
-        bar,
+        vstack([bar, status]).gap(Space::Md).build(),
     )
 }
 
-fn menus_specimen() -> View {
+fn menus_specimen(state: &WidgetsDemoState) -> View {
     let colors = colors();
+    let fire = |label_text: &'static str| {
+        let state = state.clone();
+        move || record_menu_action(&state, label_text)
+    };
+    let toggle_fmt = |sig: &lumina::Signal<bool>, name: &'static str| {
+        let sig = sig.clone();
+        let state = state.clone();
+        move || {
+            let next = !sig.get_untracked();
+            sig.set(next);
+            record_menu_action(
+                &state,
+                format!("Format → {name}: {}", if next { "on" } else { "off" }),
+            );
+        }
+    };
 
     let standalone = menu(vec![
         menu_section("Edit"),
-        menu_item("Undo").shortcut(Shortcut::undo()).into(),
+        menu_item("Undo")
+            .shortcut(Shortcut::undo())
+            .action(fire("Standalone → Undo"))
+            .into(),
         menu_item("Redo")
             .shortcut(Shortcut::redo())
             .disabled(true)
@@ -170,19 +267,21 @@ fn menus_specimen() -> View {
         menu_section("Format"),
         menu_item("Bold")
             .shortcut(Shortcut::new(Modifier::Primary, Key::B))
-            .checked(true)
+            .checked(state.menu_bold.get())
+            .action(toggle_fmt(&state.menu_bold, "Bold"))
             .into(),
         menu_item("Italic")
             .shortcut(Shortcut::new(Modifier::Primary, Key::I))
-            .checked(false)
+            .checked(state.menu_italic.get())
+            .action(toggle_fmt(&state.menu_italic, "Italic"))
             .into(),
         menu_item("Underline")
             .shortcut(Shortcut::new(Modifier::Primary, Key::U))
-            .checked(false)
+            .checked(state.menu_underline.get())
+            .action(toggle_fmt(&state.menu_underline, "Underline"))
             .into(),
     ])
-    // Italic: the index counts the section headers and the separator.
-    .selected(Some(6))
+    .selected_signal(&state.standalone_menu_selected)
     .build();
 
     let target = ContextMenu::new()
@@ -204,20 +303,34 @@ fn menus_specimen() -> View {
                 ),
         )
         .items(vec![
-            menu_item("Cut").shortcut(Shortcut::cut()).into(),
-            menu_item("Copy").shortcut(Shortcut::copy()).into(),
-            menu_item("Paste").shortcut(Shortcut::paste()).into(),
+            menu_item("Cut")
+                .shortcut(Shortcut::cut())
+                .action(fire("Context → Cut"))
+                .into(),
+            menu_item("Copy")
+                .shortcut(Shortcut::copy())
+                .action(fire("Context → Copy"))
+                .into(),
+            menu_item("Paste")
+                .shortcut(Shortcut::paste())
+                .action(fire("Context → Paste"))
+                .into(),
             menu_separator(),
             menu_item("Select All")
                 .shortcut(Shortcut::select_all())
+                .action(fire("Context → Select All"))
                 .into(),
             menu_separator(),
             menu_section("Format"),
             menu_item("Bold")
                 .shortcut(Shortcut::new(Modifier::Primary, Key::B))
+                .checked(state.menu_bold.get())
+                .action(toggle_fmt(&state.menu_bold, "Bold"))
                 .into(),
             menu_item("Italic")
                 .shortcut(Shortcut::new(Modifier::Primary, Key::I))
+                .checked(state.menu_italic.get())
+                .action(toggle_fmt(&state.menu_italic, "Italic"))
                 .into(),
         ])
         .build();

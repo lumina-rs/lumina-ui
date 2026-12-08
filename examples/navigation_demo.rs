@@ -42,9 +42,69 @@ enum Route {
 fn route_title(route: &Route) -> String {
     match route {
         Route::Library => "Library".to_string(),
-        Route::Item(n) => format!("Item {n}"),
+        Route::Item(n) => catalog_item(*n)
+            .map(|item| item.title.to_string())
+            .unwrap_or_else(|| format!("Item {n}")),
         Route::Settings => "Settings".to_string(),
     }
+}
+
+/// Static catalog entry with metadata driven by the Filters sheet.
+struct CatalogItem {
+    id: u32,
+    title: &'static str,
+    available: bool,
+    recent: bool,
+    favorite: bool,
+}
+
+const CATALOG: &[CatalogItem] = &[
+    CatalogItem {
+        id: 1,
+        title: "Item 1 — Field Guide",
+        available: true,
+        recent: true,
+        favorite: true,
+    },
+    CatalogItem {
+        id: 2,
+        title: "Item 2 — Shader Notes",
+        available: true,
+        recent: true,
+        favorite: false,
+    },
+    CatalogItem {
+        id: 3,
+        title: "Item 3 — Layout Spec",
+        available: true,
+        recent: false,
+        favorite: true,
+    },
+    CatalogItem {
+        id: 4,
+        title: "Item 4 — Legacy Archive",
+        available: false,
+        recent: false,
+        favorite: false,
+    },
+    CatalogItem {
+        id: 5,
+        title: "Item 5 — Token Reference",
+        available: true,
+        recent: false,
+        favorite: false,
+    },
+    CatalogItem {
+        id: 6,
+        title: "Item 6 — Upcoming Draft",
+        available: false,
+        recent: true,
+        favorite: true,
+    },
+];
+
+fn catalog_item(id: u32) -> Option<&'static CatalogItem> {
+    CATALOG.iter().find(|item| item.id == id)
 }
 
 /// Shared app state, created once and cloned into the build closure.
@@ -181,19 +241,112 @@ fn library_screen(app: &App) -> View {
         move || menu_open.set(true)
     });
 
-    let items: Vec<View> = (1..=4)
-        .map(|n| {
-            list_row(&route_title(&Route::Item(n)), "Open").on_click({
-                let nav = app.nav.clone();
-                move || nav.push(Route::Item(n))
-            })
+    let only_available = app.filters[0].get();
+    let only_recent = app.filters[1].get();
+    let only_favorites = app.filters[2].get();
+
+    let active_names: Vec<&str> = FILTER_LABELS
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| app.filters[*i].get())
+        .map(|(_, name)| *name)
+        .collect();
+
+    let matching: Vec<&CatalogItem> = CATALOG
+        .iter()
+        .filter(|item| {
+            (!only_available || item.available)
+                && (!only_recent || item.recent)
+                && (!only_favorites || item.favorite)
         })
         .collect();
+
+    let filters_button = button(if active_names.is_empty() {
+        "Filters".to_string()
+    } else {
+        format!("Filters ({})", active_names.len())
+    })
+    .variant(ButtonVariant::Secondary)
+    .build()
+    .on_click({
+        let show_filters = app.show_filters.clone();
+        move || show_filters.set(true)
+    });
+
+    let summary_text = if active_names.is_empty() {
+        format!("Showing all {} items", CATALOG.len())
+    } else {
+        format!(
+            "Showing {} of {} items · Active: {}",
+            matching.len(),
+            CATALOG.len(),
+            active_names.join(", ")
+        )
+    };
+
+    let filter_bar = hstack([
+        secondary(summary_text).caption().build(),
+        spacer().build(),
+        filters_button,
+    ])
+    .gap(Space::Sm)
+    .build()
+    .with_style(|s| s.width_percent(100.0));
+
+    let list_body = if matching.is_empty() {
+        let clear_filters = button("Clear filters")
+            .variant(ButtonVariant::Primary)
+            .build()
+            .on_click({
+                let filters = app.filters.clone();
+                move || {
+                    for f in &filters {
+                        f.set(false);
+                    }
+                }
+            });
+        card(
+            vstack([
+                label("No matching items").build(),
+                secondary("No library entries match all active filters.").build(),
+                clear_filters,
+            ])
+            .gap(Space::Sm)
+            .build(),
+        )
+    } else {
+        let items: Vec<View> = matching
+            .into_iter()
+            .map(|item| {
+                let mut tags = Vec::new();
+                if item.available {
+                    tags.push("Available");
+                }
+                if item.recent {
+                    tags.push("Recent");
+                }
+                if item.favorite {
+                    tags.push("Favorite");
+                }
+                let action = if tags.is_empty() {
+                    "Open".to_string()
+                } else {
+                    format!("{} · Open", tags.join(" · "))
+                };
+                list_row(item.title, &action).on_click({
+                    let nav = app.nav.clone();
+                    let id = item.id;
+                    move || nav.push(Route::Item(id))
+                })
+            })
+            .collect();
+        vstack(items).gap(Space::Sm).build()
+    };
 
     scaffold(
         Some(menu_button),
         "Library",
-        vstack(items).gap(Space::Sm).build(),
+        vstack([filter_bar, list_body]).gap(Space::Md).build(),
     )
 }
 
@@ -228,8 +381,8 @@ fn item_screen(app: &App, id: u32, scope: &EntryScope) -> View {
 
     let body = vstack(vec![
         card(vstack(vec![
-            label(format!("Viewing item {id}")).build(),
-            secondary("Tap below, then open another item and come back — the count is kept. It's dropped when this screen is popped.")
+            label(format!("Viewing {}", route_title(&Route::Item(id)))).build(),
+            secondary("Tap below, then open Settings and come back — the count is kept. Going back to Library drops it.")
                 .build(),
             tap_button,
         ])
@@ -446,7 +599,13 @@ fn scaffold(leading: Option<View>, title: &str, body: View) -> View {
                         .padding(Space::Lg)
                         .gap(Space::Md),
                 )
-                .child(body),
+                .child(body)
+                .child(spacer().build())
+                .child(
+                    secondary("\u{2318}D: Toggle theme  ·  Esc: Back / close overlay")
+                        .caption()
+                        .build(),
+                ),
         )
 }
 

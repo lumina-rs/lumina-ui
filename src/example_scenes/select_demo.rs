@@ -356,10 +356,13 @@ pub fn scene(
     .gap(Space::Lg)
     .build();
 
+    let footer = label("\u{2318}D: Theme  |  Q / Esc: Quit").caption().into();
+
     // Main layout
-    let content = vstack([header, select_section, controls])
+    let content = vstack([header, select_section, controls, spacer().into(), footer])
         .gap(Space::Xl)
-        .build();
+        .build()
+        .with_style(|s| s.width_percent(100.0).flex_grow(1.0));
 
     View::new()
         .style(

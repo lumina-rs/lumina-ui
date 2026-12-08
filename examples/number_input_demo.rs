@@ -1,6 +1,14 @@
 //! Number Input Demo
 //!
-//! Standalone test for the number input widget with keyboard editing.
+//! Standalone test for the number input widget with keyboard editing and
+//! scroll-wheel stepping.
+//!
+//! # Controls
+//!
+//! - **Click**: Edit directly (**Enter** to commit, **Esc** to cancel)
+//! - **Up/Down** or **Scroll wheel**: Step value
+//! - **⌘D**: Toggle dark mode
+//! - **Q / ⌘Q**: Quit
 //!
 //! ```bash
 //! cargo run --example number_input_demo
@@ -19,10 +27,15 @@ fn main() {
     lumina_ui::app("Number Input Demo")
         .size(480, 400)
         .min_size(320, 300)
-        .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .global_shortcut(Shortcut::new(Modifier::Primary, Key::Q), "Quit", || {
             std::process::exit(0)
         })
-        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Toggle Dark Mode", lumina_ui::toggle_color_scheme)
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Toggle Dark Mode",
+            lumina_ui::toggle_color_scheme,
+        )
         .build({
             let temperature = temperature.clone();
             let quantity = quantity.clone();
@@ -34,9 +47,11 @@ fn main() {
 
                 let title = label("Number Input").title().build();
 
-                let hint = label("Click to edit \u{2022} Up/Down to step \u{2022} Enter to commit \u{2022} Esc to cancel")
-                    .caption()
-                    .build();
+                let hint = label(
+                    "Click to edit \u{2022} Up/Down or Scroll wheel: Step \u{2022} Enter: Commit \u{2022} Esc: Cancel",
+                )
+                .caption()
+                .build();
 
                 // Temperature (precision inferred as 1 from step 0.5)
                 let temp_label = label("Temperature (\u{00B0}F):").caption().build();
@@ -90,7 +105,13 @@ fn main() {
                 .caption()
                 .build();
 
-                vstack([title, hint, temp_row, qty_row, pct_row, dis_row, readout])
+                let footer = label("\u{2318}D: Theme  |  Q / \u{2318}Q: Quit")
+                    .caption()
+                    .build();
+
+                vstack([
+                    title, hint, temp_row, qty_row, pct_row, dis_row, readout, footer,
+                ])
                     .gap(Space::Lg)
                     .padding(Space::Xxl)
                     .build()

@@ -20,9 +20,10 @@ use lumina::{
     Color, EventResult, Key, KeyEvent, Overflow, PointerEvent, Radius, Signal, Space, Style, View,
 };
 
-use crate::layout::label;
-use crate::theme::ThemeContext;
-use crate::widgets::{rotatable, select};
+use crate::layout::{hstack, label, spacer, vstack};
+use crate::overlay::{Alignment, Popover};
+use crate::theme::{TextTier, ThemeContext};
+use crate::widgets::{ButtonVariant, button, rotatable, select};
 
 use super::backdrop::backdrop_view;
 use super::state::{
@@ -257,7 +258,56 @@ fn canvas_chrome(state: &WorkshopState) -> View {
         .child(pair("Zoom", zoom_select));
     #[cfg(all(feature = "file-dialogs", not(target_arch = "wasm32")))]
     let row = row.child(image_button(state));
-    row
+    row.child(shortcuts_popover(state))
+}
+
+/// Compact toolbar popover listing the workshop's keyboard and drag shortcuts.
+fn shortcuts_popover(state: &WorkshopState) -> View {
+    let trigger = button("? Shortcuts")
+        .variant(ButtonVariant::Secondary)
+        .build();
+
+    Popover::new(&state.shortcuts_open)
+        .key("workshop-shortcuts-popover")
+        .placement(Alignment::TopStart)
+        .trigger(trigger)
+        .content(|| {
+            let theme = ThemeContext::current_theme();
+            let colors = theme.colors();
+            let row = |keys: &str, desc: &str| {
+                hstack([
+                    label(keys)
+                        .tier(TextTier::Caption)
+                        .color(colors.text)
+                        .build(),
+                    spacer().build(),
+                    label(desc)
+                        .tier(TextTier::Caption)
+                        .color(colors.text_secondary)
+                        .build(),
+                ])
+                .gap(Space::Lg)
+                .build()
+            };
+
+            vstack([
+                label("Shortcuts")
+                    .tier(TextTier::Callout)
+                    .color(colors.text)
+                    .build(),
+                row("Shift+D", "Duplicate element"),
+                row("Delete / Backspace", "Delete element"),
+                row("[ / ]", "Send down / bring up z-order"),
+                row("Alt+drag · ← → · 0", "Rotate / reset angle"),
+                row("Drop image file", "Use as backdrop"),
+                row("Esc", "Close popover / deselect"),
+                row("Cmd/Ctrl+Q", "Quit"),
+            ])
+            .gap(Space::Xs)
+            .build()
+            .with_style(|s| s.min_width(240.0))
+        })
+        .build()
 }
 
 /// The **Image…** button: a tool action (secondary surface), not a sixth
@@ -432,10 +482,6 @@ fn wrap_interactive(
             return EventResult::Propagate;
         };
         match key {
-            Key::Escape => {
-                shortcuts.selected.set(None);
-                EventResult::Consume
-            }
             Key::D if modifiers.shift => {
                 shortcuts.duplicate_selected();
                 EventResult::Consume

@@ -90,7 +90,7 @@ fn main() {
 
             let header = label(format!(
                 "{ROWS} rows, every seventh {HEADING_ROW:.0}px, the rest {ROW:.0}px — \
-                 T/B/G jump, S toggles animation"
+                 T/B/G jump, S toggles animation, Q quits"
             ))
             .caption()
             .build();

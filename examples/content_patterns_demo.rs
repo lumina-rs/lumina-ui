@@ -4,8 +4,8 @@
 //! [`skeleton`] loading placeholders, and [`error_state`] — shown as the four
 //! states a real content region moves through: loading, loaded, empty, and
 //! failed. A segmented control at the top switches between them; each state's
-//! own action button also transitions (Retry and Clear reload; a loaded result
-//! can be cleared back to empty).
+//! own action button also transitions (Reload and Retry move to Loading; a
+//! loaded result can be cleared back to Empty).
 //!
 //! Every pattern fills and centers within the bounded content region below the
 //! toolbar — the height-bounded parent they need to center in.
@@ -89,15 +89,25 @@ fn content(theme: &dyn Theme, state: &Signal<State>) -> View {
             .padding(Space::Xl)
             .build()
             .with_style(|s| s.width_percent(100.0).height_percent(100.0)),
-        State::Loaded => vstack([
-            result_row(theme, "Design review notes", "Updated 2 hours ago"),
-            result_row(theme, "Q3 roadmap draft", "Updated yesterday"),
-            result_row(theme, "Onboarding checklist", "Updated last week"),
-        ])
-        .gap(Space::Lg)
-        .padding(Space::Xl)
-        .build()
-        .with_style(|s| s.width_percent(100.0).height_percent(100.0)),
+        State::Loaded => {
+            let clear = button("Clear")
+                .variant(ButtonVariant::Secondary)
+                .build()
+                .on_click({
+                    let state = state.clone();
+                    move || state.set(State::Empty)
+                });
+            vstack([
+                result_row(theme, "Design review notes", "Updated 2 hours ago"),
+                result_row(theme, "Q3 roadmap draft", "Updated yesterday"),
+                result_row(theme, "Onboarding checklist", "Updated last week"),
+                clear,
+            ])
+            .gap(Space::Lg)
+            .padding(Space::Xl)
+            .build()
+            .with_style(|s| s.width_percent(100.0).height_percent(100.0))
+        }
         State::Empty => {
             let state = state.clone();
             empty_state("No results")

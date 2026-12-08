@@ -1,6 +1,6 @@
 //! Scene for `examples/widgets_demo.rs` — the Lumina UI widget gallery.
 //!
-//! A [`NavigationStack`](crate::NavigationStack) over a gallery index and nine
+//! A [`NavigationStack`](crate::NavigationStack) over a gallery index and ten
 //! section screens. The index is a responsive grid of section cards; opening
 //! one drills into a [`page`](crate::page) of specimen cards, each pairing a
 //! widget with the one line that says what it is for.
@@ -227,7 +227,23 @@ pub struct WidgetsDemoState {
     pub demo_tab: Signal<usize>,
     /// Depth the breadcrumb specimen is showing.
     pub crumb_depth: Signal<usize>,
+    /// Toggle states for the Navigation section's menu specimens.
+    pub menu_sidebar: Signal<bool>,
+    /// Toggle state for `View → Toolbar` in the menu bar specimen.
+    pub menu_toolbar: Signal<bool>,
+    /// Toggle state for `View → Status Bar` in the menu bar specimen.
+    pub menu_status_bar: Signal<bool>,
+    /// Toggle state for `Format → Bold` in the menu specimens.
+    pub menu_bold: Signal<bool>,
+    /// Toggle state for `Format → Italic` in the menu specimens.
+    pub menu_italic: Signal<bool>,
+    /// Toggle state for `Format → Underline` in the menu specimens.
+    pub menu_underline: Signal<bool>,
+    /// Keyboard/hover selection state for the standalone menu specimen.
+    pub standalone_menu_selected: Signal<Option<usize>>,
 
+    /// Which of the four static toast cards have been dismissed.
+    pub dismissed_toasts: Signal<[bool; 4]>,
     /// Progress bar value.
     pub progress_value: Signal<f32>,
     /// Selected filter chip in the Feedback section.
@@ -334,7 +350,15 @@ impl WidgetsDemoState {
 
             demo_tab: Signal::new(1),
             crumb_depth: Signal::new(3),
+            menu_sidebar: Signal::new(true),
+            menu_toolbar: Signal::new(true),
+            menu_status_bar: Signal::new(false),
+            menu_bold: Signal::new(true),
+            menu_italic: Signal::new(false),
+            menu_underline: Signal::new(false),
+            standalone_menu_selected: Signal::new(Some(6)),
 
+            dismissed_toasts: Signal::new([false; 4]),
             progress_value: Signal::new(0.65),
             chip_selection: Signal::new(0),
             content_loaded: Signal::new(false),

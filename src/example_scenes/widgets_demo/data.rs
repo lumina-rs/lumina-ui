@@ -46,12 +46,43 @@ const TOAST_SAMPLES: [(ToastVariant, &str, &str); 4] = [
 ];
 
 fn toasts(state: &WidgetsDemoState) -> View {
-    let cards =
-        vstack(TOAST_SAMPLES.iter().map(|(variant, _, message)| {
-            toast(*message).variant(*variant).dismissible(true).build()
-        }))
-        .gap(Space::Md)
-        .build();
+    let dismissed = state.dismissed_toasts.get();
+    let visible_cards: Vec<View> = TOAST_SAMPLES
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| !dismissed[*i])
+        .map(|(i, (variant, _, message))| {
+            let dismissed_sig = state.dismissed_toasts.clone();
+            toast(*message)
+                .variant(*variant)
+                .dismissible(true)
+                .on_dismiss(move || {
+                    let mut next = dismissed_sig.get_untracked();
+                    next[i] = true;
+                    dismissed_sig.set(next);
+                })
+                .build()
+        })
+        .collect();
+
+    let any_dismissed = dismissed.iter().any(|&d| d);
+    let mut card_section = Vec::new();
+    if visible_cards.is_empty() {
+        card_section.push(note("All sample toasts dismissed."));
+    } else {
+        card_section.push(vstack(visible_cards).gap(Space::Md).build());
+    }
+    if any_dismissed {
+        let reset = button("Reset sample toasts")
+            .variant(ButtonVariant::Secondary)
+            .build()
+            .on_click({
+                let dismissed_sig = state.dismissed_toasts.clone();
+                move || dismissed_sig.set([false; 4])
+            });
+        card_section.push(actions([reset]));
+    }
+    let cards = vstack(card_section).gap(Space::Md).build();
 
     let triggers = hstack(TOAST_SAMPLES.iter().map(|(variant, name, message)| {
         button(*name)

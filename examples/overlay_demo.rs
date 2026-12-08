@@ -3,7 +3,6 @@
 //! Demonstrates the new declarative overlay API with:
 //! - Modal with trigger button and content builder
 //! - Tooltips on hover
-//! - Dropdowns for menus
 //!
 //! **Key Feature:** Zero overlay-specific code in the event loop!
 //! The app runner installs `set_overlay_resolver()` automatically, and the
@@ -20,6 +19,7 @@ use lumina::{Key, Modifier, Shortcut, Signal};
 
 fn main() {
     let show_modal = Signal::new(false);
+    let status = Signal::new("Ready".to_string());
 
     lumina_ui::app("High-Level Overlay Demo")
         .size(800, 600)
@@ -30,13 +30,19 @@ fn main() {
             "Toggle Dark Mode",
             lumina_ui::toggle_color_scheme,
         )
+        .shortcut(Shortcut::save(), "Save Document", {
+            let status = status.clone();
+            move || status.set("Document saved (shortcut).".to_string())
+        })
         .build({
             let show_modal = show_modal.clone();
+            let status = status.clone();
 
             move |_cx| {
                 lumina_ui::example_scenes::overlay_demo::scene(
                     lumina_ui::preferences().color_scheme.is_dark(),
                     &show_modal,
+                    &status,
                 )
             }
         })

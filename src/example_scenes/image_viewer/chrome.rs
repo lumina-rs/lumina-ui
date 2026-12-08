@@ -298,7 +298,8 @@ fn theme_item(state: &ViewerState) -> ToolbarItem {
         .map_or(IconSource::Svg(crate::icons::PALETTE_SVG), |set| {
             set.palette
         });
-    ToolbarItem::menu(source, "Theme", entries).with_tooltip("Theme (T)")
+    let theme_shortcut = lumina::Shortcut::new(lumina::Modifier::Primary, lumina::Key::D).display();
+    ToolbarItem::menu(source, "Theme", entries).with_tooltip(format!("Theme ({theme_shortcut})"))
 }
 
 /// The info panel: what the viewer knows about `described`, which is the

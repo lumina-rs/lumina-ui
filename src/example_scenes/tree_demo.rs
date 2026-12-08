@@ -163,7 +163,7 @@ pub fn scene(
 
     let title = label("Virtualized Tree View").title().build();
 
-    let subtitle = label("File browser with thousands of nodes — only visible rows are rendered")
+    let subtitle = label("Large virtualized file tree — only visible rows are rendered")
         .caption()
         .build();
 

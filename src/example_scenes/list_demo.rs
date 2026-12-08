@@ -71,7 +71,7 @@ pub fn scene(dark: bool, items: Rc<[ListItem<String>]>, list: &ListState, animat
         label("Arrows: Navigate | Page Up/Down: Page | Home/End: Jump")
             .caption()
             .build(),
-        label("\u{2318}D: Dark mode | Cmd+A: Select all | Escape: Clear")
+        label("\u{2318}D: Dark mode | Cmd+A: Select all | Escape: Clear | Q: Quit")
             .caption()
             .build(),
         label(format!(

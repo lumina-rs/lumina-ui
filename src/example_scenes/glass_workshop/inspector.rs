@@ -24,11 +24,14 @@
 //!
 //! # NumberInputState lifecycle
 //!
-//! Number inputs in Composite/Displacement are created per rebuild,
-//! seeded from the current `BackdropConfig` value. External writes to
-//! the material signal (preset buttons in commit 6) will reseed them —
-//! that's the intended UX. Only direct user edits produce mid-edit state
-//! we care about preserving, and those commit before rebuilding.
+//! Transform's X/Y/W/H/corner-radius fields bind directly to persistent
+//! [`NumberInputState`]s on [`Transform`]. Derived numeric fields (rotation
+//! in degrees, Composite/Displacement `BackdropConfig` fields, and Lighting
+//! `Material` fields) look up persistent [`NumberInputState`]s in
+//! [`WorkshopState::inspector_numbers`] keyed by field ID, syncing from the
+//! underlying signal only when not actively editing. Switching elements or
+//! clicking a preset clears the map so stale edit state never leaks across
+//! elements.
 
 use std::f32::consts::PI;
 
@@ -159,14 +162,12 @@ fn element_inspector(element: &Element, state: &WorkshopState) -> View {
             // Lenses get the Shape Styling group (mask smoothing, border,
             // shadow — Material chrome) under the shared transform fields.
             Element::Lens(lens) => vstack([
-                transform_tab(element.transform(), &state.inspector_shape_open),
+                transform_tab(element.transform(), state),
                 shape_styling_group(lens, state),
             ])
             .gap(Space::Lg)
             .build(),
-            Element::Decoration(_) => {
-                transform_tab(element.transform(), &state.inspector_shape_open)
-            }
+            Element::Decoration(_) => transform_tab(element.transform(), state),
         },
     };
 
@@ -241,7 +242,7 @@ fn decorations_no_glass(tab_name: &str) -> View {
 
 /// Transform section: position, size, corner radius, rotation (in degrees),
 /// and shape.
-fn transform_tab(transform: &Transform, shape_open: &Signal<bool>) -> View {
+fn transform_tab(transform: &Transform, state: &WorkshopState) -> View {
     let position_row = number_row("Position", [("X", &transform.x), ("Y", &transform.y)]);
     let size_row = number_row("Size", [("W", &transform.w), ("H", &transform.h)]);
     let radius_row = vstack([
@@ -250,12 +251,18 @@ fn transform_tab(transform: &Transform, shape_open: &Signal<bool>) -> View {
     ])
     .gap(Space::Xs)
     .build();
-    let rotation_row = vstack([caption("Rotation (deg)"), rotation_input(&transform.angle)])
-        .gap(Space::Xs)
-        .build();
-    let shape_row = vstack([caption("Shape"), shape_select(&transform.shape, shape_open)])
-        .gap(Space::Xs)
-        .build();
+    let rotation_row = vstack([
+        caption("Rotation (deg)"),
+        rotation_input(state, &transform.angle),
+    ])
+    .gap(Space::Xs)
+    .build();
+    let shape_row = vstack([
+        caption("Shape"),
+        shape_select(&transform.shape, &state.inspector_shape_open),
+    ])
+    .gap(Space::Xs)
+    .build();
 
     vstack([
         section("Transform").build(),
@@ -316,16 +323,13 @@ fn scalar_number_input(
 
 /// Rotation input shown in degrees with radian storage underneath.
 ///
-/// A fresh [`NumberInputState`] is built each render seeded from the
-/// authoritative radians signal; `on_change` converts back to radians and
-/// writes the signal. Rebuilds reseed the state — mid-edit external writes
-/// (e.g. `rotatable()` handle drag) will reset the field, but that's
-/// acceptable since users rarely edit rotation while dragging.
-fn rotation_input(angle_rad: &Signal<f32>) -> View {
-    let degrees_state = NumberInputState::new(rad_to_deg(angle_rad.get()));
+/// Uses a persistent [`NumberInputState`] in [`WorkshopState::inspector_numbers`]
+/// so keyboard typing survives the rebuilds triggered by entering edit mode.
+fn rotation_input(state: &WorkshopState, angle_rad: &Signal<f32>) -> View {
+    let degrees_state = state.inspector_number("tx-rot", rad_to_deg(angle_rad.get()));
     let angle = angle_rad.clone();
     number_input(&degrees_state)
-        .key(format!("tx-rot-{:p}", angle_rad))
+        .key("tx-rot")
         .range(-360.0, 360.0)
         .precision(1)
         .width(FIELD_WIDTH)
@@ -375,6 +379,7 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
     // vibrancy, brightness, effect strength) to an endpoint on a single
     // button press.
     let blur = backdrop_f32_field(
+        state,
         "Blur radius",
         &cfg,
         mat,
@@ -386,6 +391,7 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         |c, v| c.blur_radius = v,
     );
     let capture_scale = backdrop_f32_field(
+        state,
         "Capture scale",
         &cfg,
         mat,
@@ -403,6 +409,7 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
     .gap(Space::Xs)
     .build();
     let vibrancy = backdrop_f32_field(
+        state,
         "Vibrancy",
         &cfg,
         mat,
@@ -414,6 +421,7 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         |c, v| c.vibrancy = v,
     );
     let brightness = backdrop_f32_field(
+        state,
         "Brightness",
         &cfg,
         mat,
@@ -426,6 +434,7 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
     );
 
     let effect_strength = backdrop_f32_field(
+        state,
         "Effect strength",
         &cfg,
         mat,
@@ -517,6 +526,7 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
     .build();
 
     let corner_smoothing_row = backdrop_f32_field(
+        state,
         "Corner smoothing (SDF)",
         &cfg,
         mat,
@@ -530,6 +540,7 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
 
     let shape_specific = if shape_labels::is_edge_band(shape) {
         let pull = backdrop_f32_field(
+            state,
             "Pull at edge (px)",
             &cfg,
             mat,
@@ -541,6 +552,7 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
             |c, v| c.displacement_edge_pull = v,
         );
         let width = backdrop_f32_field(
+            state,
             "Band width (px)",
             &cfg,
             mat,
@@ -554,6 +566,7 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         vstack([pull, width]).gap(Space::Md).build()
     } else if shape_labels::displacement_visible(shape) {
         let strength = backdrop_f32_field(
+            state,
             shape_labels::strength_label(shape),
             &cfg,
             mat,
@@ -565,6 +578,7 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
             |c, v| c.displacement_strength = v,
         );
         let ior = backdrop_f32_field(
+            state,
             shape_labels::ior_label(shape),
             &cfg,
             mat,
@@ -577,6 +591,7 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         );
         let edge = if shape_labels::edge_enabled(shape) {
             backdrop_f32_field(
+                state,
                 "Edge refraction",
                 &cfg,
                 mat,
@@ -709,6 +724,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
     let mat = &lens.material;
 
     let spec_intensity = lighting_f32_field(
+        state,
         "Specular intensity",
         quad.specular_intensity,
         0.0,
@@ -723,20 +739,37 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
             }
         },
     );
-    let spec_power =
-        lighting_f32_field("Specular power", quad.specular_power, 1.0, 64.0, 1.0, 0, {
+    let spec_power = lighting_f32_field(
+        state,
+        "Specular power",
+        quad.specular_power,
+        1.0,
+        64.0,
+        1.0,
+        0,
+        {
             let sig = mat.clone();
             move |v| {
                 let intensity = read_quad(&sig).specular_intensity;
                 update_material(&sig, |m| m.specular(intensity, v));
             }
-        });
-    let fresnel = lighting_f32_field("Fresnel", quad.fresnel_intensity, 0.0, 2.0, 0.05, 2, {
-        let sig = mat.clone();
-        move |v| update_material(&sig, |m| m.fresnel(v))
-    });
+        },
+    );
+    let fresnel = lighting_f32_field(
+        state,
+        "Fresnel",
+        quad.fresnel_intensity,
+        0.0,
+        2.0,
+        0.05,
+        2,
+        {
+            let sig = mat.clone();
+            move |v| update_material(&sig, |m| m.fresnel(v))
+        },
+    );
 
-    let light_position = light_position_field(&quad, mat);
+    let light_position = light_position_field(state, &quad, mat);
 
     let mode_row = vstack([
         caption("Lighting mode"),
@@ -752,6 +785,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         )
     } else {
         lighting_f32_field(
+            state,
             "Dynamic strength",
             quad.lighting_strength,
             0.0,
@@ -772,6 +806,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
     // fine while the workshop doesn't expose bevel_color; revisit when it
     // does.
     let bevel_intensity = lighting_f32_field(
+        state,
         "Bevel intensity",
         quad.bevel_intensity,
         0.0,
@@ -786,14 +821,22 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
             }
         },
     );
-    let bevel_spread =
-        lighting_f32_field("Bevel spread (px)", quad.bevel_spread, 0.0, 64.0, 2.0, 0, {
+    let bevel_spread = lighting_f32_field(
+        state,
+        "Bevel spread (px)",
+        quad.bevel_spread,
+        0.0,
+        64.0,
+        2.0,
+        0,
+        {
             let sig = mat.clone();
             move |v| {
                 let intensity = read_quad(&sig).bevel_intensity;
                 update_material(&sig, |m| m.bevel(intensity, v));
             }
-        });
+        },
+    );
 
     vstack([
         section("Lighting").build(),
@@ -819,7 +862,11 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
 /// The pad's signals are recreated each rebuild, seeded from the material
 /// — safe because the pad writes absolute positions (no accumulated
 /// state) and its pointer capture survives rebuilds via the stable key.
-fn light_position_field(quad: &lumina::QuadMaterial, sig: &Signal<Material>) -> View {
+fn light_position_field(
+    state: &WorkshopState,
+    quad: &lumina::QuadMaterial,
+    sig: &Signal<Material>,
+) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
 
@@ -837,14 +884,14 @@ fn light_position_field(quad: &lumina::QuadMaterial, sig: &Signal<Material>) -> 
         })
         .build();
 
-    let x_field = lighting_f32_field("X", quad.light_position_x, 0.0, 1.0, 0.05, 2, {
+    let x_field = lighting_f32_field(state, "X", quad.light_position_x, 0.0, 1.0, 0.05, 2, {
         let sig = sig.clone();
         move |v| {
             let cy = read_quad(&sig).light_position_y;
             update_material(&sig, |m| m.light_position(v, cy));
         }
     });
-    let y_field = lighting_f32_field("Y", quad.light_position_y, -1.0, 1.0, 0.05, 2, {
+    let y_field = lighting_f32_field(state, "Y", quad.light_position_y, -1.0, 1.0, 0.05, 2, {
         let sig = sig.clone();
         move |v| {
             let cx = read_quad(&sig).light_position_x;
@@ -896,7 +943,9 @@ fn lighting_mode_from_u32(mode: u32) -> LightingMode {
 /// composite: the writer is a closure (not a `BackdropConfig` setter)
 /// because most lighting setters write paired values (`specular` takes
 /// intensity *and* power) and must read the partner at write time.
+#[allow(clippy::too_many_arguments)]
 fn lighting_f32_field(
+    workshop: &WorkshopState,
     label_text: &str,
     current: f32,
     min: f32,
@@ -905,9 +954,10 @@ fn lighting_f32_field(
     precision: usize,
     write: impl Fn(f32) + 'static,
 ) -> View {
-    let state = NumberInputState::new(current);
+    let key = format!("lit-{label_text}");
+    let state = workshop.inspector_number(&key, current);
     let input = number_input(&state)
-        .key(format!("lit-{}-{:p}", label_text, &state))
+        .key(key)
         .range(min, max)
         .step(step)
         .precision(precision)
@@ -1001,6 +1051,7 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
     let quad = read_quad(&lens.material);
     let mat = lens.material.clone();
     let open = state.inspector_surface_effect_mode_open.clone();
+    let workshop = state.clone();
 
     disclosure_group(
         "Surface Effect",
@@ -1031,6 +1082,7 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
                 )
             } else {
                 let intensity = lighting_f32_field(
+                    &workshop,
                     "Intensity",
                     quad.surface_effect_intensity,
                     0.0,
@@ -1046,6 +1098,7 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
                     },
                 );
                 let chromatic = lighting_f32_field(
+                    &workshop,
                     "Chromatic dispersion",
                     quad.surface_effect_chromatic,
                     1.0,
@@ -1057,11 +1110,19 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
                         move |v| update_material(&sig, |m| m.surface_effect_chromatic(v))
                     },
                 );
-                let speed =
-                    lighting_f32_field("Speed", quad.surface_effect_speed, 0.0, 5.0, 0.1, 1, {
+                let speed = lighting_f32_field(
+                    &workshop,
+                    "Speed",
+                    quad.surface_effect_speed,
+                    0.0,
+                    5.0,
+                    0.1,
+                    1,
+                    {
                         let sig = mat.clone();
                         move |v| update_material(&sig, |m| m.surface_effect_speed(v))
-                    });
+                    },
+                );
                 vstack([intensity, chromatic, speed]).gap(Space::Md).build()
             };
 
@@ -1092,12 +1153,14 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
     let mat = lens.material.clone();
     let border_swatch = state.inspector_border_color.clone();
     let shadow_swatch = state.inspector_shadow_color.clone();
+    let workshop = state.clone();
 
     disclosure_group(
         "Shape Styling",
         &state.inspector_shape_styling_expanded,
         move || {
             let smoothing = lighting_f32_field(
+                &workshop,
                 "Corner smoothing (mask)",
                 quad.corner_smoothing,
                 0.0,
@@ -1110,14 +1173,22 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
                 },
             );
 
-            let border_width =
-                lighting_f32_field("Border width", quad.border_widths[0], 0.0, 8.0, 0.5, 1, {
+            let border_width = lighting_f32_field(
+                &workshop,
+                "Border width",
+                quad.border_widths[0],
+                0.0,
+                8.0,
+                0.5,
+                1,
+                {
                     let sig = mat.clone();
                     move |v| {
                         let c = color_from_array(read_quad(&sig).border_color_top);
                         update_material(&sig, |m| m.border(v, c));
                     }
-                });
+                },
+            );
             let border_color = {
                 let sig = mat.clone();
                 let swatch_view = color_swatch(&border_swatch)
@@ -1133,30 +1204,54 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
                     .align(lumina::AlignItems::Center)
                     .build()
             };
-            let shadow_softness =
-                lighting_f32_field("Shadow softness", shadow.blur, 0.0, 40.0, 1.0, 0, {
+            let shadow_softness = lighting_f32_field(
+                &workshop,
+                "Shadow softness",
+                shadow.blur,
+                0.0,
+                40.0,
+                1.0,
+                0,
+                {
                     let sig = mat.clone();
                     move |v| {
                         let s = first_shadow(&sig);
                         update_material(&sig, |m| m.shadow(v, s.color, s.offset));
                     }
-                });
-            let shadow_x =
-                lighting_f32_field("Shadow offset X", shadow.offset[0], -40.0, 40.0, 1.0, 0, {
+                },
+            );
+            let shadow_x = lighting_f32_field(
+                &workshop,
+                "Shadow offset X",
+                shadow.offset[0],
+                -40.0,
+                40.0,
+                1.0,
+                0,
+                {
                     let sig = mat.clone();
                     move |v| {
                         let s = first_shadow(&sig);
                         update_material(&sig, |m| m.shadow(s.blur, s.color, [v, s.offset[1]]));
                     }
-                });
-            let shadow_y =
-                lighting_f32_field("Shadow offset Y", shadow.offset[1], -40.0, 40.0, 1.0, 0, {
+                },
+            );
+            let shadow_y = lighting_f32_field(
+                &workshop,
+                "Shadow offset Y",
+                shadow.offset[1],
+                -40.0,
+                40.0,
+                1.0,
+                0,
+                {
                     let sig = mat.clone();
                     move |v| {
                         let s = first_shadow(&sig);
                         update_material(&sig, |m| m.shadow(s.blur, s.color, [s.offset[0], v]));
                     }
-                });
+                },
+            );
             let shadow_color = {
                 let sig = mat.clone();
                 let swatch_view = color_swatch(&shadow_swatch)
@@ -1222,9 +1317,11 @@ fn rim_group(lens: &LensSpec, state: &WorkshopState) -> View {
     let cfg = read_backdrop(&lens.material);
     let mat = lens.material.clone();
     let swatch = state.inspector_rim_fill.clone();
+    let workshop = state.clone();
 
     disclosure_group("Rim band", &state.inspector_rim_expanded, move || {
         let width = backdrop_f32_field(
+            &workshop,
             "Width (px)",
             &cfg,
             &mat,
@@ -1244,6 +1341,7 @@ fn rim_group(lens: &LensSpec, state: &WorkshopState) -> View {
             |c, v| c.rim_fill_color = v,
         );
         let brightness = backdrop_f32_field(
+            &workshop,
             "Rim brightness",
             &cfg,
             &mat,
@@ -1262,9 +1360,11 @@ fn rim_group(lens: &LensSpec, state: &WorkshopState) -> View {
 fn noise_group(lens: &LensSpec, state: &WorkshopState) -> View {
     let cfg = read_backdrop(&lens.material);
     let mat = lens.material.clone();
+    let workshop = state.clone();
 
     disclosure_group("Noise", &state.inspector_noise_expanded, move || {
         let intensity = backdrop_f32_field(
+            &workshop,
             "Noise intensity",
             &cfg,
             &mat,
@@ -1295,6 +1395,7 @@ fn adaptive_vibrancy_group(lens: &LensSpec, state: &WorkshopState) -> View {
     let cfg = read_backdrop(&lens.material);
     let mat = lens.material.clone();
     let blend_open = state.inspector_blend_mode_open.clone();
+    let workshop = state.clone();
 
     disclosure_group(
         "Adaptive Vibrancy",
@@ -1319,6 +1420,7 @@ fn adaptive_vibrancy_group(lens: &LensSpec, state: &WorkshopState) -> View {
             };
 
             let sample_radius = backdrop_f32_field(
+                &workshop,
                 "Sample radius",
                 &cfg,
                 &mat,
@@ -1334,6 +1436,7 @@ fn adaptive_vibrancy_group(lens: &LensSpec, state: &WorkshopState) -> View {
                 },
             );
             let boost = backdrop_f32_field(
+                &workshop,
                 "Vibrancy boost",
                 &cfg,
                 &mat,
@@ -1349,6 +1452,7 @@ fn adaptive_vibrancy_group(lens: &LensSpec, state: &WorkshopState) -> View {
                 },
             );
             let border_blend = backdrop_f32_field(
+                &workshop,
                 "Border blend",
                 &cfg,
                 &mat,
@@ -1364,6 +1468,7 @@ fn adaptive_vibrancy_group(lens: &LensSpec, state: &WorkshopState) -> View {
                 },
             );
             let temporal = backdrop_f32_field(
+                &workshop,
                 "Temporal blend",
                 &cfg,
                 &mat,
@@ -1440,12 +1545,14 @@ fn advanced_group(lens: &LensSpec, state: &WorkshopState) -> View {
     let cfg = read_backdrop(&lens.material);
     let mat = lens.material.clone();
     let fallback_swatch = state.inspector_fallback_color.clone();
+    let workshop = state.clone();
 
     disclosure_group("Advanced", &state.inspector_advanced_expanded, move || {
         let theme = ThemeContext::current_theme();
         let colors = theme.colors();
 
         let layer = backdrop_f32_field(
+            &workshop,
             "Backdrop layer",
             &cfg,
             &mat,
@@ -1551,6 +1658,7 @@ fn update_backdrop<F: FnOnce(&mut BackdropConfig)>(sig: &Signal<Material>, f: F)
 /// values. Callers pick a step that covers the range in ~20–50 clicks.
 #[allow(clippy::too_many_arguments)]
 fn backdrop_f32_field(
+    workshop: &WorkshopState,
     label_text: &str,
     cfg: &BackdropConfig,
     sig: &Signal<Material>,
@@ -1561,10 +1669,11 @@ fn backdrop_f32_field(
     get: fn(&BackdropConfig) -> f32,
     set: fn(&mut BackdropConfig, f32),
 ) -> View {
-    let state = NumberInputState::new(get(cfg));
+    let key = format!("cpx-{label_text}");
+    let state = workshop.inspector_number(&key, get(cfg));
     let sig = sig.clone();
     let input = number_input(&state)
-        .key(format!("cpx-{}-{:p}", label_text, &state))
+        .key(key)
         .range(min, max)
         .step(step)
         .precision(precision)
@@ -1657,6 +1766,9 @@ fn reseed_color_pickers_if_changed(state: &WorkshopState, element: &Element) {
     if state.inspector_seeded_for.get() == Some(id) {
         return;
     }
+    // Clear cached inspector NumberInputStates so mid-edit text from the
+    // previous element or preset never leaks into the new one.
+    state.inspector_numbers.borrow_mut().clear();
     if let Element::Lens(lens) = element {
         let cfg = read_backdrop(&lens.material);
         let quad = read_quad(&lens.material);

@@ -17,27 +17,35 @@
 //! cargo run --example composition_demo
 //! ```
 
+use std::cell::Cell;
+
 use lumina::{Signal, View};
 use lumina_ui::theme::{Space, Theme, ThemeContext};
-use lumina_ui::widgets::{SelectionState, TextFieldState};
+use lumina_ui::widgets::{ButtonVariant, SelectionState, TextFieldState, button};
 use lumina_ui::{
-    ListItem, ListState, Radius, SizeClass, form, label, list_detail, list_view, page, panel,
-    section, sidebar_layout, text_input, vstack, width_class,
+    ListItem, ListState, Radius, SizeClass, form, hstack, label, list_detail, list_view, page,
+    panel, section, sidebar_layout, spacer, text_input, vstack, width_class,
 };
 
 const SECTIONS: [&str; 3] = ["Page", "Form", "List & Detail"];
 
 /// The section names as a filling `list_view` — its single selection is which
 /// section shows. Fills the sidebar / drawer height.
-fn nav(nav_list: &ListState) -> View {
+fn nav(nav_list: &ListState, sidebar_open: &Signal<bool>) -> View {
     let items: Vec<ListItem<String>> = SECTIONS
         .iter()
         .enumerate()
         .map(|(i, name)| ListItem::new(i as u64, name.to_string()))
         .collect();
     let text = ThemeContext::current_theme().colors().text;
+    let open = sidebar_open.clone();
     list_view(nav_list, items, move |data: &String, _selected| {
         label(data.clone()).color(text).build()
+    })
+    .on_activate(move |_| {
+        if width_class() == SizeClass::Compact {
+            open.set(false);
+        }
     })
     .build()
 }
@@ -183,22 +191,78 @@ fn main() {
         about: TextFieldState::new(""),
     });
     let ld_selection = Signal::new(None::<u64>);
+    let prev_class = Cell::new(width_class());
+    let last_section = Cell::new(0u64);
 
     lumina_ui::app("Composition Demo")
         .size(1024, 680)
         .min_size(360, 420)
         .build(move |_cx| {
             let theme = ThemeContext::current_theme();
-            let section_idx = nav_sel.get().selected.iter().copied().next().unwrap_or(0);
+            let current_class = width_class();
+            // Auto-reopen the docked sidebar when widening out of Compact mode
+            // so closing the Compact drawer never leaves the sidebar unreachable.
+            if prev_class.get() == SizeClass::Compact && current_class != SizeClass::Compact {
+                sidebar_open.set(true);
+            }
+            prev_class.set(current_class);
 
-            let main = match section_idx {
+            let section_idx = nav_sel.get().selected.iter().copied().next().unwrap_or(0);
+            if section_idx != last_section.get() {
+                last_section.set(section_idx);
+                if current_class == SizeClass::Compact && sidebar_open.get_untracked() {
+                    sidebar_open.set(false);
+                }
+            }
+
+            let class_label = match current_class {
+                SizeClass::Compact => "Compact (<600 px)",
+                SizeClass::Regular => "Regular (600–1024 px)",
+                SizeClass::Expanded => "Expanded (>1024 px)",
+            };
+            let hint = label(format!(
+                "{class_label} · Resize across 600 px / 1024 px breakpoints"
+            ))
+            .caption()
+            .build();
+
+            let header = if current_class == SizeClass::Compact {
+                hstack([hint])
+                    .padding(Space::Sm)
+                    .build()
+                    .with_style(|s| s.width_percent(100.0).flex_shrink(0.0))
+            } else {
+                let is_open = sidebar_open.get();
+                let open_toggle = sidebar_open.clone();
+                let toggle_btn = button(if is_open {
+                    "Hide sidebar"
+                } else {
+                    "Show sidebar"
+                })
+                .variant(ButtonVariant::Ghost)
+                .build()
+                .on_click(move || open_toggle.set(!is_open));
+                hstack([toggle_btn, spacer().build(), hint])
+                    .padding(Space::Sm)
+                    .build()
+                    .with_style(|s| s.width_percent(100.0).flex_shrink(0.0))
+            };
+
+            let body = match section_idx {
                 1 => form_section(&fields),
                 2 => list_detail_section(&*theme, &ld_selection),
                 _ => page_section(&*theme),
-            };
+            }
+            .with_style(|s| s.flex_grow(1.0).min_height(0.0).width_percent(100.0));
+
+            let main = vstack([header, body])
+                .gap(Space::Px(0.0))
+                .build()
+                .with_style(|s| s.fill());
 
             let nav_list = nav_list.clone();
-            sidebar_layout(move || nav(&nav_list), main)
+            let nav_open = sidebar_open.clone();
+            sidebar_layout(move || nav(&nav_list, &nav_open), main)
                 .sidebar_width(&sidebar_width)
                 .open(&sidebar_open)
                 .min_width(180.0)

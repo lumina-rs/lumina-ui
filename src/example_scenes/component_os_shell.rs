@@ -190,12 +190,19 @@ pub fn scene(state: &OsShellState, dark: bool) -> View {
     // `columns` stretches the window-area to the full row height so its
     // absolutely-positioned children sit at their intended (col*W, row*H)
     // offsets from the top-left.
+    let caption = label("Visual showcase (read-only) · Esc: Quit")
+        .caption()
+        .color(colors.text_secondary)
+        .build()
+        .with_style(|s| s.flex_shrink(0.0));
+
     vstack([
         taskbar,
         columns([window_area, sidebar])
             .gap(Space::Md)
             .build()
             .with_style(|s| s.flex_grow(1.0)),
+        caption,
     ])
     .gap(Space::Md)
     .padding(Space::Lg)

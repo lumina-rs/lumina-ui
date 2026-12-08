@@ -245,8 +245,11 @@ fn theme_hint(state: &WidgetsDemoState) -> View {
         .copied()
         .unwrap_or_default();
     let cycle = Shortcut::new(Modifier::Primary, Key::D).display();
+    let jump_start = Shortcut::new(Modifier::Primary, Key::Num1).display();
+    let quit = Shortcut::new(Modifier::Primary, Key::Q).display();
     label(format!(
-        "Showing the {name} theme — switch it in the top right, or press {cycle}."
+        "Showing the {name} theme — switch in the top right or press {cycle}  ·  \
+         {jump_start}–0: Jump section  ·  {quit}: Quit"
     ))
     .caption()
     .build()
@@ -288,10 +291,10 @@ fn index_card(state: &WidgetsDemoState, index: usize) -> View {
     .gap(Space::Sm)
     .build();
 
-    // A flat surface tile, not a `panel()`: these nine sit at the base layer,
+    // A flat surface tile, not a `panel()`: these ten sit at the base layer,
     // where depth belongs to the surface tier. (It is also what keeps the
     // index inside the compositor's backdrop-region budget — on the themes
-    // whose panels blur, nine blurred cards is nine regions.)
+    // whose panels blur, ten blurred cards is ten regions.)
     View::new()
         .style(
             Style::new()

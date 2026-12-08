@@ -1,7 +1,7 @@
 //! Virtualized Tree View Demo
 //!
 //! Demonstrates the tree view widget with viewport-culled virtualization:
-//! thousands of nodes in the tree, but only visible rows are rendered.
+//! hundreds of nodes in a large virtualized tree, where only visible rows are rendered.
 //!
 //! # Controls
 //!

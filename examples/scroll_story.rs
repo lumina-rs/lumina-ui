@@ -8,7 +8,7 @@
 //! # Controls
 //!
 //! - **Mouse wheel / arrows / Page Up/Down**: scroll the page
-//! - **Shift + wheel** or drag: scroll the card row
+//! - **Shift + wheel** or trackpad horizontal scroll: scroll the card row
 //! - **Q**: Quit
 
 use lumina::{Key, Shortcut, Signal};

@@ -9,7 +9,7 @@ use crate::widgets::{ButtonVariant, button, dialog_shell};
 use crate::{Alignment, ModalBackdrop};
 
 /// Builds modal content using `dialog_shell`.
-fn build_modal_content(dark_mode: bool, show_modal: Signal<bool>) -> View {
+fn build_modal_content(dark_mode: bool, show_modal: Signal<bool>, status: Signal<String>) -> View {
     let theme: Box<dyn Theme> = if dark_mode {
         Box::new(ObsidianTheme::new())
     } else {
@@ -23,7 +23,9 @@ fn build_modal_content(dark_mode: bool, show_modal: Signal<bool>) -> View {
         .build();
 
     let show_modal_cancel = show_modal.clone();
+    let status_cancel = status.clone();
     let show_modal_delete = show_modal;
+    let status_delete = status;
 
     dialog_shell("Confirm Action", body)
         .theme(&*theme)
@@ -31,17 +33,21 @@ fn build_modal_content(dark_mode: bool, show_modal: Signal<bool>) -> View {
         .body_padding(Space::Lg)
         .danger(true)
         .cancel_label("Cancel")
-        .on_cancel(move || show_modal_cancel.set(false))
+        .on_cancel(move || {
+            status_cancel.set("Delete cancelled.".to_string());
+            show_modal_cancel.set(false);
+        })
         .confirm_label("Delete")
         .on_confirm(move || {
             println!("Delete action confirmed!");
+            status_delete.set("Item deleted.".to_string());
             show_modal_delete.set(false);
         })
         .build()
 }
 
 /// Builds the overlay demo view.
-pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
+pub fn scene(dark: bool, show_modal: &Signal<bool>, status: &Signal<String>) -> View {
     let theme: Box<dyn Theme> = if dark {
         Box::new(ObsidianTheme::new())
     } else {
@@ -67,7 +73,8 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
         )
         .content({
             let show_modal = show_modal.clone();
-            move || build_modal_content(dark, show_modal.clone())
+            let status = status.clone();
+            move || build_modal_content(dark, show_modal.clone(), status.clone())
         })
         .backdrop(ModalBackdrop::Blur {
             radius: 4.0,
@@ -77,13 +84,17 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
         .dismiss_on_outside(true)
         .build();
 
-    let save_button = Tooltip::new("Save document (Cmd+S)")
+    let save_button = Tooltip::new("Save document (Cmd/Ctrl+S)")
         .key("save-tooltip")
         .trigger(
             button("Save")
                 .variant(ButtonVariant::Secondary)
                 .theme(&*theme)
-                .build(),
+                .build()
+                .on_click({
+                    let status = status.clone();
+                    move || status.set("Document saved.".to_string())
+                }),
         )
         .placement(Alignment::Top)
         .build();
@@ -94,7 +105,16 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
             button("Help")
                 .variant(ButtonVariant::Ghost)
                 .theme(&*theme)
-                .build(),
+                .build()
+                .on_click({
+                    let status = status.clone();
+                    move || {
+                        status.set(
+                            "Help: Open Modal launches a dialog; hover Save/Help for tooltips."
+                                .to_string(),
+                        );
+                    }
+                }),
         )
         .placement(Alignment::Bottom)
         .build();
@@ -125,13 +145,19 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>) -> View {
                 label("Hover over buttons to see tooltips.")
                     .caption()
                     .build(),
+                label(format!("Status: {}", status.get()))
+                    .body()
+                    .color(colors.text)
+                    .build(),
             ])
+            .gap(Space::Xs)
             .build()]),
         spacer().into(),
         vstack([
             label("Keyboard Controls:").body().build(),
+            label("  \u{2318}S: Save document").caption().build(),
             label("  \u{2318}D: Toggle dark mode").caption().build(),
-            label("  Escape: Close modal (or quit)").caption().build(),
+            label("  Escape: Close modal").caption().build(),
             label("  Q: Quit").caption().build(),
         ])
         .gap(Space::Sm)

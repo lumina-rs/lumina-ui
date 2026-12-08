@@ -9,9 +9,9 @@
 //! cargo run --example form_layout_demo
 //! ```
 
-use lumina_ui::theme::ThemeContext;
+use lumina_ui::theme::{Space, ThemeContext};
 use lumina_ui::widgets::text_input;
-use lumina_ui::{TextFieldState, form, page};
+use lumina_ui::{SizeClass, TextFieldState, form, label, page, vstack, width_class};
 
 fn main() {
     // Field state — the form is a pure function of these.
@@ -29,7 +29,24 @@ fn main() {
             let theme = ThemeContext::current_theme();
             let background = theme.colors().background;
 
-            let body = form()
+            let layout_mode = match width_class() {
+                SizeClass::Compact => "Compact (<600 px · stacked)",
+                SizeClass::Regular => "Regular (600–1024 px · shared gutter)",
+                SizeClass::Expanded => "Expanded (>1024 px · two columns)",
+            };
+
+            let header = vstack([
+                label("Form Layout Demo").title().build(),
+                label(format!(
+                    "{layout_mode} · Resize across 600 px / 1024 px breakpoints"
+                ))
+                .caption()
+                .build(),
+            ])
+            .gap(Space::Xs)
+            .build();
+
+            let fields = form()
                 .field("First name", text_input(&first).build())
                 .field("Last name", text_input(&last).build())
                 .field("Email address", text_input(&email).build())
@@ -39,6 +56,8 @@ fn main() {
                 .field("Notes", text_input(&notes).build())
                 .columns_when_wide(2)
                 .build();
+
+            let body = vstack([header, fields]).gap(Space::Lg).build();
 
             page(body)
                 .max_width(880.0)

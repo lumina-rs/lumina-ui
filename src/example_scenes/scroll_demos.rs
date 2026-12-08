@@ -142,12 +142,19 @@ pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
         .style(
             Style::new()
                 .width_percent(100.0)
+                .height_percent(100.0)
                 .flex_direction(FlexDirection::Column)
                 .padding(Space::Px(32.0))
                 .gap(Space::Px(16.0))
                 .background(colors.background),
         )
+        .child(label("Horizontal Scroll Demo").title().build())
         .child(scroll_container)
+        .child(
+            label("Wheel / Shift+Wheel / Left,Right / Home,End  |  Q: Quit")
+                .caption()
+                .build(),
+        )
 }
 
 // =============================================================================

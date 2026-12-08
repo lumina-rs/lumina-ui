@@ -8,6 +8,12 @@
 //! ```bash
 //! cargo run --example select_demo
 //! ```
+//!
+//! # Controls
+//!
+//! - **Click**: Open dropdown and pick an option, or drag theme sliders
+//! - **⌘D**: Toggle dark/light theme
+//! - **Q / Esc**: Quit
 
 use lumina::{Key, Modifier, Shortcut, Signal};
 use lumina_ui::WidgetIcons;

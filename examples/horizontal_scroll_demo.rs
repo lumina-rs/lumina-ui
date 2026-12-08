@@ -8,7 +8,7 @@
 //!
 //! # Controls
 //!
-//! - **Mouse wheel**: Scroll horizontally
+//! - **Mouse wheel / Shift + wheel**: Scroll horizontally
 //! - **Arrow Left/Right**: Scroll by step
 //! - **Home/End**: Jump to start/end
 //! - **Q**: Quit

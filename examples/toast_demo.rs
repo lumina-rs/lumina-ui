@@ -21,6 +21,7 @@ use lumina_ui::{IconSource, ToastHost, ToastPosition};
 fn main() {
     let toasts = ToastHost::new();
     let deleted_count = Signal::new(0u32);
+    let position = Signal::new(ToastPosition::BottomTrailing);
 
     lumina_ui::app("Toast Host Demo")
         .size(820, 560)
@@ -34,12 +35,14 @@ fn main() {
         .build({
             let toasts = toasts.clone();
             let deleted_count = deleted_count.clone();
+            let position = position.clone();
 
             move |_cx| {
                 scene(
                     lumina_ui::preferences().color_scheme.is_dark(),
                     &toasts,
                     &deleted_count,
+                    &position,
                 )
             }
         })
@@ -47,7 +50,12 @@ fn main() {
         .expect("failed to run app");
 }
 
-fn scene(dark: bool, toasts: &ToastHost, deleted_count: &Signal<u32>) -> View {
+fn scene(
+    dark: bool,
+    toasts: &ToastHost,
+    deleted_count: &Signal<u32>,
+    position: &Signal<ToastPosition>,
+) -> View {
     let save = button("Save file")
         .variant(ButtonVariant::Primary)
         .build()
@@ -110,15 +118,30 @@ fn scene(dark: bool, toasts: &ToastHost, deleted_count: &Signal<u32>) -> View {
         move || toasts.dismiss_all()
     });
 
-    let flip_position = button("Move to top center").build().on_click({
+    let current_pos = position.get();
+    let flip_label = if current_pos == ToastPosition::BottomTrailing {
+        "Move to top center"
+    } else {
+        "Move to bottom right"
+    };
+    let flip_position = button(flip_label).build().on_click({
         let toasts = toasts.clone();
-        move || toasts.position(ToastPosition::TopCenter)
+        let position = position.clone();
+        move || {
+            let next = if position.get_untracked() == ToastPosition::BottomTrailing {
+                ToastPosition::TopCenter
+            } else {
+                ToastPosition::BottomTrailing
+            };
+            position.set(next);
+            toasts.position(next);
+        }
     });
 
     let content = vstack([
         label("Toast Host Demo").title().into(),
         label(format!(
-            "Items: {}   |   {}",
+            "Deleted: {}   |   {}",
             deleted_count.get(),
             if dark { "Dark Mode" } else { "Light Mode" }
         ))

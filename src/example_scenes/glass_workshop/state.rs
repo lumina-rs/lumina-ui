@@ -8,7 +8,8 @@
 //! reduced bag — so every preset and every future field is reachable
 //! (see the rationale in `docs/completed/GLASS_WORKSHOP_PLAN.md`).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -440,6 +441,14 @@ pub struct WorkshopState {
     /// the just-written Color through `Hsv::from_color`, which is lossy at
     /// `s=0` and `v=0` and would snap the picker indicator).
     pub inspector_seeded_for: Rc<Cell<Option<ElementId>>>,
+    /// Persistent [`NumberInputState`] map for inspector fields that adapt
+    /// `Signal<Material>` or radian `Signal<f32>` values. Persisting these
+    /// across inspector rebuilds keeps keyboard edit mode and cursor state
+    /// intact instead of resetting on the rebuild triggered by entering edit
+    /// mode.
+    pub inspector_numbers: Rc<RefCell<HashMap<String, NumberInputState>>>,
+    /// Open state for the canvas toolbar's keyboard-shortcuts legend popover.
+    pub shortcuts_open: Signal<bool>,
 }
 
 impl WorkshopState {
@@ -543,7 +552,63 @@ impl WorkshopState {
             inspector_shadow_color: ColorSwatchState::new(Color::BLACK),
             inspector_fallback_color: ColorSwatchState::new(Color::BLACK),
             inspector_seeded_for: Rc::new(Cell::new(None)),
+            inspector_numbers: Rc::new(RefCell::new(HashMap::new())),
+            shortcuts_open: Signal::new(false),
         }
+    }
+
+    /// Returns the persistent [`NumberInputState`] for an inspector field,
+    /// creating it on first use and syncing its numeric value from `current`
+    /// whenever the user is not actively typing in that field.
+    pub fn inspector_number(&self, key: &str, current: f32) -> NumberInputState {
+        let mut map = self.inspector_numbers.borrow_mut();
+        let entry = map
+            .entry(key.to_string())
+            .or_insert_with(|| NumberInputState::new(current))
+            .clone();
+        drop(map);
+        if !entry.is_editing() && (entry.get_untracked() - current).abs() > 1e-5 {
+            entry.set(current);
+        }
+        entry
+    }
+
+    /// Handles `Escape` at the workshop level: closes any open popover or
+    /// dropdown first, otherwise clears the current canvas selection. Returns
+    /// `true` if any state changed.
+    pub fn handle_escape(&self) -> bool {
+        let popovers = [
+            &self.shortcuts_open,
+            &self.backdrop_select_open,
+            &self.zoom_select_open,
+            &self.inspector_shape_open,
+            &self.inspector_displacement_shape_open,
+            &self.inspector_algorithm_open,
+            &self.inspector_lighting_mode_open,
+            &self.inspector_surface_effect_mode_open,
+            &self.inspector_blend_mode_open,
+            &self.inspector_tint.open,
+            &self.inspector_glass_fill.open,
+            &self.inspector_rim_fill.open,
+            &self.inspector_border_color.open,
+            &self.inspector_shadow_color.open,
+            &self.inspector_fallback_color.open,
+        ];
+        let mut closed_any = false;
+        for open in popovers {
+            if open.get_untracked() {
+                open.set(false);
+                closed_any = true;
+            }
+        }
+        if closed_any {
+            return true;
+        }
+        if self.selected.get_untracked().is_some() {
+            self.selected.set(None);
+            return true;
+        }
+        false
     }
 
     /// The next unused element id (max existing + 1).

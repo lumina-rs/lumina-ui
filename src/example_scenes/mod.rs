@@ -50,7 +50,8 @@ pub use widgets_demo::WidgetsDemoState;
 
 /// Menu demo with light theme defaults.
 pub fn menu_demo() -> View {
-    menu_demo::scene(false)
+    let state = menu_demo::MenuDemoState::new();
+    menu_demo::scene(false, &state)
 }
 
 /// Effects showcase, first page, light theme.
@@ -86,7 +87,8 @@ pub fn scroll_story() -> View {
 /// Overlay demo with light theme defaults.
 pub fn overlay_demo() -> View {
     let show_modal = Signal::new(false);
-    overlay_demo::scene(false, &show_modal)
+    let status = Signal::new("Ready".to_string());
+    overlay_demo::scene(false, &show_modal, &status)
 }
 
 /// List demo with 10k items, light theme.

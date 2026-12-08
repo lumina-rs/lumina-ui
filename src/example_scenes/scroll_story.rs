@@ -249,6 +249,17 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
                 .z_index(1.0)
         });
 
+    let hint = label("Wheel: scroll page  ·  Shift+wheel / trackpad: scroll cards  ·  Q: quit")
+        .caption()
+        .color(colors.text_tertiary)
+        .build()
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .left(spacing.lg)
+                .bottom(spacing.sm)
+                .z_index(1.0)
+        });
+
     View::new()
         .style(
             Style::new()
@@ -258,5 +269,5 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
                 .position(Position::Relative)
                 .background(colors.background),
         )
-        .children([page, dot_nav, stats])
+        .children([page, dot_nav, stats, hint])
 }

@@ -473,13 +473,27 @@ fn color_specimen(state: &WidgetsDemoState) -> View {
     .gap(Space::Lg)
     .build();
 
-    let readout = note(format!(
-        "{}   ·   H {:.0}°   S {:.0}%   V {:.0}%",
-        hsv.to_hex_string(),
-        hsv.h,
-        hsv.s * 100.0,
-        hsv.v * 100.0,
-    ));
+    let live_color = state.picker_color.get();
+    let live_swatch = View::new().style(
+        Style::new()
+            .size(18.0, 18.0)
+            .background(live_color)
+            .corner_radius(Radius::Sm)
+            .border(1.0, colors().border),
+    );
+    let readout = hstack([
+        live_swatch,
+        note(format!(
+            "{}   ·   H {:.0}°   S {:.0}%   V {:.0}%",
+            hsv.to_hex_string(),
+            hsv.h,
+            hsv.s * 100.0,
+            hsv.v * 100.0,
+        )),
+    ])
+    .align(AlignItems::Center)
+    .gap(Space::Sm)
+    .build();
 
     specimen(
         "Color picker",

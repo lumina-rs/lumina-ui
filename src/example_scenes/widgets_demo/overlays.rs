@@ -1,13 +1,17 @@
 //! The Overlays section — everything that layers over the page and takes
 //! focus with it.
 
+use std::time::Duration;
+
 use lumina::{Key, Modifier, Shortcut, Signal, View};
 
 use super::WidgetsDemoState;
 use super::chrome::{actions, cell, colors, note, specimen, specimens};
 use crate::layout::{hstack, label, vstack};
 use crate::theme::Space;
-use crate::widgets::{ButtonVariant, alert_dialog, button, confirm_dialog, input_dialog};
+use crate::widgets::{
+    ButtonVariant, ToastVariant, alert_dialog, button, confirm_dialog, input_dialog, toast,
+};
 use crate::{Alignment, Modal, Popover, PresentExt, Tooltip};
 
 /// Dialogs, popovers, tooltips, and the sheet.
@@ -20,18 +24,49 @@ pub(super) fn overlays(state: &WidgetsDemoState) -> View {
     ])
 }
 
+fn close_with(
+    show: &Signal<bool>,
+    state: &WidgetsDemoState,
+    variant: ToastVariant,
+    message: impl Into<String>,
+) -> impl Fn() + 'static {
+    let show = show.clone();
+    let last_action = state.last_action.clone();
+    let toasts = state.toasts.clone();
+    let msg = message.into();
+    move || {
+        show.set(false);
+        last_action.set(msg.clone());
+        toasts.show(
+            toast(msg.clone()).variant(variant).dismissible(true),
+            Duration::from_secs(3),
+        );
+    }
+}
+
 fn dialogs(state: &WidgetsDemoState) -> View {
     let confirm = Modal::new(&state.show_confirm)
         .trigger(trigger("Confirm", ButtonVariant::Secondary))
         .content({
             let show = state.show_confirm.clone();
+            let state = state.clone();
             move || {
                 confirm_dialog(
                     "Publish these changes?",
                     "The gallery will rebuild and anyone with the link will see the update.",
                 )
-                .on_confirm(close(&show))
-                .on_cancel(close(&show))
+                .on_confirm(close_with(
+                    &show,
+                    &state,
+                    ToastVariant::Success,
+                    "Confirmed: published changes",
+                ))
+                .on_cancel(close_with(
+                    &show,
+                    &state,
+                    ToastVariant::Info,
+                    "Cancelled publish",
+                ))
                 .build()
             }
         })
@@ -41,6 +76,7 @@ fn dialogs(state: &WidgetsDemoState) -> View {
         .trigger(trigger("Delete", ButtonVariant::Danger))
         .content({
             let show = state.show_danger.clone();
+            let state = state.clone();
             move || {
                 confirm_dialog(
                     "Delete this workspace?",
@@ -48,8 +84,18 @@ fn dialogs(state: &WidgetsDemoState) -> View {
                 )
                 .danger(true)
                 .confirm_label("Delete")
-                .on_confirm(close(&show))
-                .on_cancel(close(&show))
+                .on_confirm(close_with(
+                    &show,
+                    &state,
+                    ToastVariant::Warning,
+                    "Confirmed: workspace deleted",
+                ))
+                .on_cancel(close_with(
+                    &show,
+                    &state,
+                    ToastVariant::Info,
+                    "Cancelled delete",
+                ))
                 .build()
             }
         })
@@ -59,9 +105,15 @@ fn dialogs(state: &WidgetsDemoState) -> View {
         .trigger(trigger("Alert", ButtonVariant::Secondary))
         .content({
             let show = state.show_alert.clone();
+            let state = state.clone();
             move || {
                 alert_dialog("Saved", "Your changes have been written to disk.")
-                    .on_confirm(close(&show))
+                    .on_confirm(close_with(
+                        &show,
+                        &state,
+                        ToastVariant::Info,
+                        "Alert acknowledged",
+                    ))
                     .build()
             }
         })
@@ -72,15 +124,41 @@ fn dialogs(state: &WidgetsDemoState) -> View {
         .content({
             let show = state.show_input.clone();
             let field = state.dialog_input_state.clone();
+            let state = state.clone();
             move || {
+                let show_ok = show.clone();
+                let field_ok = field.clone();
+                let last_ok = state.last_action.clone();
+                let toasts_ok = state.toasts.clone();
                 input_dialog("Rename file", "Enter the new filename:", &field)
                     .confirm_label("Rename")
-                    .on_confirm(close(&show))
-                    .on_cancel(close(&show))
+                    .on_confirm(move || {
+                        show_ok.set(false);
+                        let name = field_ok.get();
+                        let msg = format!("Confirmed: renamed to \"{name}\"");
+                        last_ok.set(msg.clone());
+                        toasts_ok.show(
+                            toast(msg).variant(ToastVariant::Success).dismissible(true),
+                            Duration::from_secs(3),
+                        );
+                    })
+                    .on_cancel(close_with(
+                        &show,
+                        &state,
+                        ToastVariant::Info,
+                        "Cancelled rename",
+                    ))
                     .build()
             }
         })
         .build();
+
+    let last = state.last_action.get();
+    let status = if last.is_empty() {
+        note("The destructive one puts the danger on the confirm button, never on cancel.")
+    } else {
+        note(format!("Last dialog result: {last}"))
+    };
 
     specimen(
         "Dialog",
@@ -90,7 +168,7 @@ fn dialogs(state: &WidgetsDemoState) -> View {
             hstack([confirm, danger, alert, input])
                 .gap(Space::Md)
                 .build(),
-            note("The destructive one puts the danger on the confirm button, never on cancel."),
+            status,
         ])
         .gap(Space::Md)
         .build(),
@@ -237,7 +315,7 @@ fn trigger(text: &str, variant: ButtonVariant) -> View {
     button(text).variant(variant).build()
 }
 
-/// The handler every dialog's confirm and cancel share: close it.
+/// Closes a visibility-signal overlay.
 fn close(show: &Signal<bool>) -> impl Fn() + 'static {
     let show = show.clone();
     move || show.set(false)

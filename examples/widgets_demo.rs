@@ -1,6 +1,6 @@
 //! Lumina UI Widget Gallery.
 //!
-//! A navigation-driven catalog of the toolkit: an index of nine sections, each
+//! A navigation-driven catalog of the toolkit: an index of ten sections, each
 //! drilling into a page of live specimens. Built from the same pieces an app
 //! would use — a `NavigationStack` for the screens, `page` for the bodies, a
 //! drawer for lateral movement, and a toast host at the root.
@@ -16,16 +16,16 @@
 //! - **Click a section card** to open it; **Escape**, the mouse back button, or
 //!   a swipe in from the leading edge goes back.
 //! - **⌘D** cycles the theme (the picker in the nav bar does the same).
-//! - **⌘1–⌘9** jump straight to a section.
+//! - **⌘1–⌘9, ⌘0** jump straight to sections 1–10.
 //! - **⌘Q** quits.
 
 use lumina::{Key, Modifier, Shortcut};
 use lumina_ui::example_scenes::widgets_demo::{self, Route, WidgetsDemoState};
 
-/// The chords that open each section, in [`SECTIONS`] order.
+/// The chords that open each section, in [`SECTIONS`] order (`1`–`9`, `0`).
 ///
 /// [`SECTIONS`]: lumina_ui::example_scenes::widgets_demo::SECTIONS
-const SECTION_KEYS: [Key; 9] = [
+const SECTION_KEYS: [Key; 10] = [
     Key::Num1,
     Key::Num2,
     Key::Num3,
@@ -35,6 +35,7 @@ const SECTION_KEYS: [Key; 9] = [
     Key::Num7,
     Key::Num8,
     Key::Num9,
+    Key::Num0,
 ];
 
 fn main() {

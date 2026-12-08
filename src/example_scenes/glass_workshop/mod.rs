@@ -24,7 +24,7 @@ pub use state::{
     SCENE_H, SCENE_W, WorkshopState, Zoom,
 };
 
-use lumina::{Style, View};
+use lumina::{EventResult, Key, KeyEvent, Style, View};
 
 use crate::widgets::split_view;
 
@@ -39,7 +39,7 @@ use crate::widgets::split_view;
 /// corner names the selection and restores the pane. `split_ratio` is
 /// never written, so expanding returns to the exact previous split.
 pub fn scene(state: &WorkshopState) -> View {
-    if state.inspector_minified.get() {
+    let root = if state.inspector_minified.get() {
         View::new()
             .style(Style::new().fill())
             .child(canvas::canvas(state))
@@ -48,5 +48,21 @@ pub fn scene(state: &WorkshopState) -> View {
         split_view(canvas::canvas(state), inspector::inspector(state))
             .ratio(&state.split_ratio)
             .build()
-    }
+    };
+
+    // Handle Escape at the root so clearing selection works regardless of
+    // whether focus is on a canvas element or inside the inspector pane.
+    // Popovers and active NumberInput edits consume Escape before bubbling
+    // here.
+    let escape_state = state.clone();
+    root.on_key_down(move |e: &KeyEvent| {
+        if let KeyEvent::Down {
+            key: Key::Escape, ..
+        } = e
+            && escape_state.handle_escape()
+        {
+            return EventResult::Consume;
+        }
+        EventResult::Propagate
+    })
 }

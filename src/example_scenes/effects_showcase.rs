@@ -311,7 +311,7 @@ pub fn scene(dark: bool, page: usize) -> View {
         build_shape_grid(entry, dark),
         spacer().min(12.0).into(),
         label(format!(
-            "← →  {}   |   D: Theme   |   Mouse: Hover shapes",
+            "← →  {}   |   \u{2318}D / Ctrl+D: Theme   |   Mouse: Hover shapes   |   Q/Esc: Quit",
             counter
         ))
         .caption()
