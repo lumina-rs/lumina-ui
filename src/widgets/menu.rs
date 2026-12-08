@@ -2005,8 +2005,12 @@ impl MenuBar {
             Alignment::BottomStart
         };
 
-        // Create a visibility signal per menu title
-        let signals: Rc<Vec<Signal<bool>>> = Rc::new((0..n).map(|_| Signal::new(false)).collect());
+        // Generate stable menu IDs first so each title's open and highlight
+        // signals survive reactive rebuilds (including the rebuild triggered
+        // by reading `close_visible.get()` for `a11y_expanded`).
+        let stable_ids: Vec<String> = (0..n).map(|_| generate_menu_id("menu")).collect();
+        let signals: Rc<Vec<Signal<bool>>> =
+            Rc::new(stable_ids.iter().map(|id| cached_open(id)).collect());
 
         // First pass: build NavStates for all menus so any title can delegate
         // to any other menu's NavState (needed when Left/Right switches titles).
@@ -2022,10 +2026,11 @@ impl MenuBar {
 
         let bar_entries: Vec<MenuBarEntry> = items
             .into_iter()
+            .zip(stable_ids)
             .enumerate()
-            .map(|(i, bar_item)| {
+            .map(|(i, (bar_item, stable_menu_id))| {
                 let visible = signals[i].clone();
-                let highlighted = Signal::new(None);
+                let highlighted = cached_highlight(&stable_menu_id);
                 let nav = NavState::from_entries(
                     &bar_item.entries,
                     highlighted.clone(),
@@ -2040,7 +2045,7 @@ impl MenuBar {
                     nav,
                     highlighted,
                     close_visible: visible,
-                    stable_menu_id: generate_menu_id("menu"),
+                    stable_menu_id,
                 }
             })
             .collect();
@@ -2102,10 +2107,22 @@ impl MenuBar {
                 .hover_style(StyleOverride::new().background(tc.hover_background))
                 .transition(Transition::SNAPPY);
 
+            // Snapshot open state at pointer-down: non-blocking overlays run
+            // outside-click dismissal on PointerUp *before* the main tree's
+            // on_click, which would otherwise see `false` and immediately reopen
+            // the menu the user just clicked to close.
+            let was_open_at_press = Rc::new(std::cell::Cell::new(false));
+            let sigs_down = signals.clone();
+            let press_flag_down = was_open_at_press.clone();
+            title_view = title_view.on_pointer_down(move |_: &PointerEvent| {
+                press_flag_down.set(sigs_down[i].get());
+                EventResult::Propagate
+            });
+
             // Click handler: toggle this menu, close others
             let sigs_click = signals.clone();
             title_view = title_view.on_click(move || {
-                let currently_open = sigs_click[i].get();
+                let currently_open = was_open_at_press.replace(false) || sigs_click[i].get();
                 for s in sigs_click.iter() {
                     s.set(false);
                 }
@@ -4030,6 +4047,74 @@ mod tests {
             resolve(&mut tree);
             assert_eq!(builds.get(), 2, "every resolve rebuilds overlay content");
             assert_eq!(row(&tree), tc.item_hover);
+        }
+
+        /// Clicking a menu bar title reads its open signal reactively (for
+        /// `a11y_expanded`), so opening a menu triggers a view-tree rebuild.
+        /// Cached open/highlight signals keep the dropdown open across that
+        /// rebuild instead of resetting to `false`.
+        #[test]
+        fn menu_bar_stays_open_across_reactive_rebuild() {
+            use lumina::{InteractionContext, PointerEvent, PointerEventKind};
+
+            // Flush any cached signals left on this thread by earlier tests.
+            crate::reset_build_ids();
+            crate::reset_build_ids();
+
+            let build_tree = || {
+                crate::reset_build_ids();
+                let view = menu_bar(vec![
+                    menu_bar_item("File", vec![menu_item("New").into()]),
+                    menu_bar_item("Edit", vec![menu_item("Undo").into()]),
+                ])
+                .build();
+                let mut tree = ViewTree::new(view).expect("tree");
+                tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+                tree.compute_layout_with_text(800.0, 600.0, &mut Measurer)
+                    .expect("layout");
+                tree
+            };
+
+            let title_info = |tree: &ViewTree, name: &str| {
+                let mut found = None;
+                tree.for_each_view(|v| {
+                    if v.a11y().role == Role::MenuItem && v.a11y().label.as_deref() == Some(name) {
+                        found = Some((tree.get_bounds(v.id()).expect("bounds"), v.a11y().expanded));
+                    }
+                });
+                found.expect("menu bar title")
+            };
+
+            let mut tree = build_tree();
+            assert_eq!(tree.overlays().count(), 0);
+            let (file_rect, file_exp) = title_info(&tree, "File");
+            assert_eq!(file_exp, Some(false));
+
+            // Click "File" — sets open signal true, then simulate the reactive rebuild.
+            let mut ctx = InteractionContext::new();
+            let (fx, fy) = (
+                file_rect.x + file_rect.width / 2.0,
+                file_rect.y + file_rect.height / 2.0,
+            );
+            tree.handle_pointer_event(&mut ctx, PointerEvent::new(fx, fy), PointerEventKind::Down);
+            tree.handle_pointer_event(&mut ctx, PointerEvent::new(fx, fy), PointerEventKind::Up);
+
+            let mut tree = build_tree();
+            assert_eq!(
+                tree.overlays().count(),
+                1,
+                "File dropdown must remain open after reactive rebuild"
+            );
+            assert_eq!(title_info(&tree, "File").1, Some(true));
+            assert_eq!(title_info(&tree, "Edit").1, Some(false));
+
+            // Click "File" again to toggle closed across the rebuild.
+            tree.handle_pointer_event(&mut ctx, PointerEvent::new(fx, fy), PointerEventKind::Down);
+            tree.handle_pointer_event(&mut ctx, PointerEvent::new(fx, fy), PointerEventKind::Up);
+
+            let tree = build_tree();
+            assert_eq!(tree.overlays().count(), 0);
+            assert_eq!(title_info(&tree, "File").1, Some(false));
         }
     }
 }
