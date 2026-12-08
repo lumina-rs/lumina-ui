@@ -24,10 +24,10 @@ mod state;
 pub use detail::transform_driver;
 pub use state::{Drag, Photo, ViewerState};
 
-use lumina::{AlignItems, ChildAnimation, Edge, Style, View};
+use lumina::{ChildAnimation, Edge, Style, View};
 
 use crate::example_scenes::themes;
-use crate::layout::hstack;
+use crate::layout::columns;
 use crate::theme::{Space, ThemeContext};
 
 /// Builds the viewer. The caller owns the [`ViewerState`] so the interactive
@@ -89,11 +89,10 @@ pub fn scene(state: &ViewerState) -> View {
         .style(Style::new().column().gap(Space::Px(0.0)).fill())
         .child(toolbar)
         .child(
-            // Stretch, or the panes collapse to their content height and an
-            // absolutely-positioned photograph renders in the middle of
-            // nowhere. See docs/reference/LAYOUT_PATTERNS.md.
-            hstack(row)
-                .align(AlignItems::Stretch)
+            // `columns` stretches each pane to the full row height so
+            // absolutely-positioned photographs fill the canvas. See
+            // docs/reference/LAYOUT_PATTERNS.md.
+            columns(row)
                 .build()
                 .key("viewer-row")
                 // The info panel arrives and leaves rather than blinking on

@@ -142,7 +142,6 @@ impl PageContainer {
         let viewport = crate::widgets::scroll_view(centered)
             .scroll(&scroll)
             .key_prefix(prefix)
-            .fill()
             .build();
         outer(viewport)
     }

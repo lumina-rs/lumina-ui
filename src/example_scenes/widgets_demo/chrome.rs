@@ -108,7 +108,6 @@ fn screen(
     // width itself or it would size to its own content and sit narrower than
     // the page.
     let scrolling = scroll_view(body.with_style(|s| s.width_percent(100.0)))
-        .fill()
         .controller(&state.scroll)
         .build();
     // Each screen paints its own backing rather than borrowing the root's: a

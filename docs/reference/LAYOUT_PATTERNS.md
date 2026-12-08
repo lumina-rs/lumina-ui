@@ -11,8 +11,8 @@ Non-obvious layout patterns in lumina-ui — how to express them, and which seam
 ### The full pattern
 
 ```rust
-use lumina::{AlignItems, Overflow, Position, Style, View};
-use lumina_ui::layout::{hstack, vstack};
+use lumina::{Overflow, Position, Style, View};
+use lumina_ui::layout::{columns, vstack};
 
 // The canvas itself: a box that stretches to fill its parent and
 // clips at its own edge. Children render at absolute positions
@@ -26,12 +26,11 @@ let canvas = View::new()
     )
     .children(absolutely_positioned_children);
 
-// The parent hstack: must use Stretch alignment, NOT the default
-// (Center). See "The HStack alignment footgun" below.
+// Use `columns(...)` (which sets `AlignItems::Stretch`), NOT `hstack(...)`
+// (which defaults to `AlignItems::Center`).
 vstack([
     header,
-    hstack([canvas, sidebar])
-        .align(AlignItems::Stretch)         // (4) ESSENTIAL — see below
+    columns([canvas, sidebar])              // (4) ESSENTIAL — Stretch alignment
         .build()
         .with_style(|s| s.flex_grow(1.0)),
 ])
@@ -72,7 +71,7 @@ The signal you've hit this:
 
 ### The fix
 
-`.align(AlignItems::Stretch)` on the parent hstack. With Stretch, the canvas takes the full hstack height regardless of its intrinsic content size. The absolute children then render at their intended `(col × W, row × H)` offsets from the canvas's top-left, and `Overflow::Hidden` clips at the actual canvas edge.
+Use `columns([canvas, sidebar])` (which sets `AlignItems::Stretch`), or `.align(AlignItems::Stretch)` on `hstack`. With Stretch, the canvas takes the full row height regardless of its intrinsic content size. The absolute children then render at their intended `(col × W, row × H)` offsets from the canvas's top-left, and `Overflow::Hidden` clips at the actual canvas edge.
 
 ### Why this isn't a bug in `HStack`
 

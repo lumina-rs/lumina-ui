@@ -76,18 +76,10 @@ pub fn inspector(state: &WorkshopState) -> View {
         None => empty_inspector(state),
     };
 
-    // `scroll_view(body).fill().controller(...)` so the inspector pane is
-    // scrollable when content overruns one viewport (short windows, and
-    // future tabs — Composite fits comfortably now that its three color
-    // fields are popover swatches). `.fill()` flex-grows the viewport to the pane's height
-    // rather than the scroll_view's hard-coded 300px default, and reports
-    // `external_bounds` so the binary's `after_layout` callback feeds back
-    // measured content/viewport sizes via `update_bounds(tree)`.
-    //
-    // The outer View owns the pane's surface paint + padding; the
-    // scroll_view owns overflow.
+    // The outer View owns the pane's surface paint + padding; `scroll_view`
+    // fills the pane height automatically because `inspector_scroll` has no
+    // fixed viewport height.
     let scrollable = scroll_view(body)
-        .fill()
         .controller(&state.inspector_scroll)
         .build();
 

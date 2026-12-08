@@ -928,7 +928,6 @@ impl InspectorPanel {
         }
 
         let mut sv = scroll_view(builder.build())
-            .fill()
             .scroll(&self.tree_scroll)
             .key_prefix("tree");
         if self.dark_mode {

@@ -5,63 +5,39 @@ use lumina::{Color, ColorScheme, Radius, Signal, Style, View};
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::overlay::{Modal, Tooltip};
 use crate::theme::{FrostedTheme, ObsidianTheme, Space, Theme, ThemeContext};
-use crate::widgets::{ButtonVariant, button};
+use crate::widgets::{ButtonVariant, button, dialog_shell};
 use crate::{Alignment, ModalBackdrop};
 
-/// Builds modal content as a free function.
+/// Builds modal content using `dialog_shell`.
 fn build_modal_content(dark_mode: bool, show_modal: Signal<bool>) -> View {
     let theme: Box<dyn Theme> = if dark_mode {
         Box::new(ObsidianTheme::new())
     } else {
         Box::new(FrostedTheme::new())
     };
-    let colors = theme.colors();
-    let text_secondary = colors.text_secondary;
-    let card_bg = colors.surface;
+    let text_secondary = theme.colors().text_secondary;
 
-    let cancel_btn = button("Cancel")
-        .variant(ButtonVariant::Secondary)
-        .theme(&*theme)
-        .build()
-        .key("modal-cancel-btn");
-    let delete_btn = button("Delete")
-        .variant(ButtonVariant::Danger)
-        .theme(&*theme)
-        .build()
-        .key("modal-delete-btn");
+    let body = label("Are you sure you want to proceed?\nThis action cannot be undone.")
+        .body()
+        .color(text_secondary)
+        .build();
 
     let show_modal_cancel = show_modal.clone();
     let show_modal_delete = show_modal;
 
-    vstack([
-        label("Confirm Action").title().build(),
-        spacer().min(12.0).into(),
-        label("Are you sure you want to proceed?\nThis action cannot be undone.")
-            .body()
-            .color(text_secondary)
-            .build(),
-        spacer().min(24.0).into(),
-        hstack([
-            cancel_btn.on_click(move || {
-                show_modal_cancel.set(false);
-            }),
-            delete_btn.on_click(move || {
-                println!("Delete action confirmed!");
-                show_modal_delete.set(false);
-            }),
-        ])
-        .gap(Space::Lg)
-        .build(),
-    ])
-    .gap(Space::Sm)
-    .build()
-    .with_style(|s| {
-        s.background(card_bg)
-            .corner_radius(Radius::Xl)
-            .padding(Space::Px(24.0))
-            .width(340.0)
-            .shadow(16.0, Color::BLACK.with_alpha(0.3), [0.0, 8.0])
-    })
+    dialog_shell("Confirm Action", body)
+        .theme(&*theme)
+        .width(360.0)
+        .body_padding(Space::Lg)
+        .danger(true)
+        .cancel_label("Cancel")
+        .on_cancel(move || show_modal_cancel.set(false))
+        .confirm_label("Delete")
+        .on_confirm(move || {
+            println!("Delete action confirmed!");
+            show_modal_delete.set(false);
+        })
+        .build()
 }
 
 /// Builds the overlay demo view.

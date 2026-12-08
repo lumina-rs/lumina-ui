@@ -376,7 +376,6 @@ fn number_inputs(state: &WidgetsDemoState) -> View {
                 .key("gallery-temperature")
                 .range(-40.0, 120.0)
                 .step(0.5)
-                .precision(1)
                 .build(),
         ),
         cell(
@@ -385,7 +384,6 @@ fn number_inputs(state: &WidgetsDemoState) -> View {
                 .key("gallery-quantity")
                 .range(1.0, 99.0)
                 .step(1.0)
-                .precision(0)
                 .build(),
         ),
         cell(

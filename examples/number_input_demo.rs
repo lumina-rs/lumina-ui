@@ -6,7 +6,7 @@
 //! cargo run --example number_input_demo
 //! ```
 
-use lumina::{AlignItems, Key, Modifier, Shortcut};
+use lumina::{Key, Modifier, Shortcut};
 use lumina_ui::layout::{hstack, label, vstack};
 use lumina_ui::theme::{Space, ThemeContext};
 use lumina_ui::{NumberInputState, number_input};
@@ -38,50 +38,38 @@ fn main() {
                     .caption()
                     .build();
 
-                // Temperature
+                // Temperature (precision inferred as 1 from step 0.5)
                 let temp_label = label("Temperature (\u{00B0}F):").caption().build();
                 let temp_input = number_input(&temperature)
                     .key("temperature")
                     .range(-40.0, 120.0)
                     .step(0.5)
-                    .precision(1)
                     .scroll_to_step(true)
                     .theme(&*theme)
                     .build();
-                let temp_row = hstack([temp_label, temp_input])
-                    .gap(Space::Lg)
-                    .align(AlignItems::Center)
-                    .build();
+                let temp_row = hstack([temp_label, temp_input]).gap(Space::Lg).build();
 
-                // Quantity
+                // Quantity (precision inferred as 0 from step 1.0)
                 let qty_label = label("Quantity:").caption().build();
                 let qty_input = number_input(&quantity)
                     .key("quantity")
                     .range(1.0, 99.0)
                     .step(1.0)
-                    .precision(0)
                     .scroll_to_step(true)
                     .theme(&*theme)
                     .build();
-                let qty_row = hstack([qty_label, qty_input])
-                    .gap(Space::Lg)
-                    .align(AlignItems::Center)
-                    .build();
+                let qty_row = hstack([qty_label, qty_input]).gap(Space::Lg).build();
 
-                // Percentage
+                // Percentage (precision inferred as 0 from step 5.0)
                 let pct_label = label("Percentage:").caption().build();
                 let pct_input = number_input(&percentage)
                     .key("percentage")
                     .range(0.0, 100.0)
                     .step(5.0)
-                    .precision(0)
                     .scroll_to_step(true)
                     .theme(&*theme)
                     .build();
-                let pct_row = hstack([pct_label, pct_input])
-                    .gap(Space::Lg)
-                    .align(AlignItems::Center)
-                    .build();
+                let pct_row = hstack([pct_label, pct_input]).gap(Space::Lg).build();
 
                 // Disabled
                 let dis_label = label("Disabled:").caption().build();
@@ -90,10 +78,7 @@ fn main() {
                     .disabled(true)
                     .theme(&*theme)
                     .build();
-                let dis_row = hstack([dis_label, dis_input])
-                    .gap(Space::Lg)
-                    .align(AlignItems::Center)
-                    .build();
+                let dis_row = hstack([dis_label, dis_input]).gap(Space::Lg).build();
 
                 // Current values readout
                 let readout = label(format!(

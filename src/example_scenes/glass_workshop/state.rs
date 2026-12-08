@@ -409,8 +409,8 @@ pub struct WorkshopState {
     /// Scroll controller for the inspector pane. The Composite +
     /// Displacement tabs host content (3 color pickers, several sliders,
     /// shape-dependent fields) that overruns one viewport at the default
-    /// 720px window height — a `scroll_view(...).fill().controller(...)`
-    /// in the inspector pane consumes this. Bounds are auto-measured each
+    /// 720px window height — `scroll_view(body).controller(...)` fills the
+    /// inspector pane automatically. Bounds are auto-measured each
     /// frame by `update_bounds(tree)` in an `after_layout` callback wired
     /// up in `examples/glass_workshop.rs`; physics tick by the same.
     /// `ScrollController` clones share the underlying signal state, so

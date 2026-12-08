@@ -29,7 +29,7 @@
 use lumina::{AlignItems, Color, ColorScheme, Overflow, Position, Radius, Signal, Style, View};
 
 use crate::component;
-use crate::layout::{hstack, label, spacer, vstack};
+use crate::layout::{columns, hstack, label, spacer, vstack};
 use crate::theme::{Space, Theme, ThemeContext};
 
 /// Per-window reactive state. Each `Signal` is read by exactly one
@@ -187,19 +187,13 @@ pub fn scene(state: &OsShellState, dark: bool) -> View {
     // sidebar in a row beneath. The shell itself reads no signals, so
     // the parent build closure runs once at startup.
     //
-    // The body hstack has `.align(AlignItems::Stretch)` because
-    // lumina-ui's HStack defaults to vertical centering — and the
-    // window-area's flow content is zero (all children are absolute),
-    // so center-aligning it would collapse it to height 0 and push
-    // its absolute children to the visual middle of the screen. With
-    // Stretch the window-area takes the full hstack height and the
-    // absolute children sit at their intended (col*W, row*H) offsets
-    // from the top-left.
+    // `columns` stretches the window-area to the full row height so its
+    // absolutely-positioned children sit at their intended (col*W, row*H)
+    // offsets from the top-left.
     vstack([
         taskbar,
-        hstack([window_area, sidebar])
+        columns([window_area, sidebar])
             .gap(Space::Md)
-            .align(AlignItems::Stretch)
             .build()
             .with_style(|s| s.flex_grow(1.0)),
     ])
