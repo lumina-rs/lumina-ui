@@ -3101,6 +3101,79 @@ mod tests {
             );
             assert!(tree.screen_transition().is_none());
         }
+
+        /// Reproduces an in-screen signal updating mid-transition (e.g. a
+        /// `ScrollView` learning its initial bounds on its first visit to a
+        /// screen): `patch_subtree` replaces the screen's root view, and the
+        /// `NavTransitionRegistration` must survive it so the transition
+        /// finishes cleanly instead of clearing early and stranding the live
+        /// screen hidden.
+        #[test]
+        fn mid_transition_patch_subtree_preserves_registration_and_reveals_screen() {
+            let nav = NavPath::new(R::Home);
+            let scroll_bounds_rev = lumina::Signal::new(0usize);
+            let build_with_signal = || {
+                let rev = scroll_bounds_rev.clone();
+                NavigationStack::new(&nav)
+                    .destination(move |route, _| match route {
+                        R::Home => View::new().text("home"),
+                        R::Detail => {
+                            let n = rev.get();
+                            View::new().text(format!("detail-{n}"))
+                        }
+                    })
+                    .build()
+            };
+
+            let mut tree = ViewTree::new(build_with_signal()).expect("tree");
+            crate::sync_components(&tree);
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut m = MockMeasurer;
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+
+            // Push Detail and start the transition.
+            nav.push(R::Detail);
+            tree.set_root(build_with_signal()).unwrap();
+            crate::sync_components(&tree);
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            assert!(tree.screen_transition().is_some());
+
+            // Simulate an in-screen signal update (e.g. `drive_bounds`) firing
+            // `patch_subtree` on the hidden destination screen mid-transition.
+            scroll_bounds_rev.set(1);
+            let patched = crate::process_partial_updates(&mut tree, |k, e| {
+                panic!("patch_subtree({k}) failed: {e}");
+            });
+            assert_eq!(patched, 1, "active screen component should patch");
+
+            // Next frame: the transition must still be running, not cleared.
+            tree.update_screen_transition(0.016);
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            assert!(
+                tree.screen_transition().is_some(),
+                "mid-transition patch_subtree must not drop NavTransitionRegistration"
+            );
+
+            // Settle, rebuild, and verify the destination screen is visible.
+            let mut guard = 0;
+            while tree.update_screen_transition(0.016) && guard < 600 {
+                guard += 1;
+            }
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            assert!(
+                nav.pending_transition().is_some_and(|p| p.completed.get()),
+                "transition must still reach completion handshake"
+            );
+            tree.set_root(build_with_signal()).unwrap();
+            crate::sync_components(&tree);
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            assert!(tree.screen_transition().is_none());
+            let final_text = tree.generate_positioned_text(None);
+            assert!(
+                !final_text.is_empty() && final_text.iter().all(|t| t.color[3] > 0.99),
+                "destination screen must not be stranded hidden after transition"
+            );
+        }
     }
 
     // --- nested overlay dismissal --------------------------------------------

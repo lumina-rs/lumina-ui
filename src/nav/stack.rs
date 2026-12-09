@@ -332,21 +332,16 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
         }
 
         // Always keep the live top screen mounted (so keys, focus, and a11y
-        // stay live), but hide it visually while the transition's snapshots
-        // composite in its place so the destination never shows stationary
-        // underneath dimmed, faded, or sliding screens.
+        // stay live), but attach the transition registration and hide the live
+        // screen *inside* the component closure so an in-screen `patch_subtree`
+        // (such as a ScrollView learning its initial bounds) cannot drop the
+        // registration and strand the screen hidden.
         let label = self
             .screen_label
             .as_ref()
             .map(|f| f(&top.route))
             .unwrap_or_default();
-        let hide_live = transition_reg.is_some();
-        let mut screen = self.build_screen(&destination, &top, &label, hide_live);
-        if let Some(reg) = transition_reg {
-            screen = screen.user_data(reg);
-        }
-
-        screen
+        self.build_screen(&destination, &top, &label, transition_reg)
     }
 
     /// Handles a settled interactive pop at the top of a build: commits the
@@ -380,7 +375,7 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
         destination: &Rc<dyn Fn(&R, &EntryScope) -> View>,
         entry: &NavEntry<R>,
         label: &str,
-        hide_live: bool,
+        transition_reg: Option<NavTransitionRegistration>,
     ) -> View {
         let scope = self.path.scope_for(entry.id);
         let route = entry.route.clone();
@@ -454,8 +449,10 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             if !label.is_empty() {
                 screen = screen.label(label.clone());
             }
-            if hide_live {
-                screen = screen.with_style(|s| s.subtree_opacity(0.0));
+            if let Some(reg) = &transition_reg {
+                screen = screen
+                    .user_data(reg.clone())
+                    .with_style(|s| s.subtree_opacity(0.0));
             }
             screen
         })
