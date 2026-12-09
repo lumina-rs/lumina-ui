@@ -15,13 +15,31 @@ use crate::theme::{ThemeContext, seed_text_color};
 /// Rendering a view anywhere but the runner — a test harness, a host that
 /// owns its own loop — goes through this to draw what an app draws.
 pub fn app_root(view: View, scroll: Option<&Signal<ScrollState>>) -> View {
-    let view = seed_text_color(view, ThemeContext::current_theme().colors().text);
+    let text_color = ThemeContext::current_theme().colors().text;
     // Which axes need help differs by mode: the scrollable wrapper stretches
     // width and must leave height content-driven, while an unwrapped root
     // fills both axes directly.
+    //
+    // Text colour must sit on a non-component ancestor: when `view` itself is
+    // a `component(...)` (such as a root `NavigationStack`), the first
+    // `patch_subtree` replaces `view` with its closure's output and would wipe
+    // anything attached to `view` directly.
     match scroll {
-        Some(scroll) => wrap_in_scroll_container(fill_auto_scroll_root(view), scroll),
-        None => fill_auto_root_axes(view),
+        Some(scroll) => seed_text_color(
+            wrap_in_scroll_container(fill_auto_scroll_root(view), scroll),
+            text_color,
+        ),
+        None if crate::component::is_registered(&view) => View::new()
+            .key("app-root-container")
+            .style(
+                Style::new()
+                    .column()
+                    .width_percent(100.0)
+                    .height_percent(100.0)
+                    .text_color(text_color),
+            )
+            .child(fill_auto_root_axes(view)),
+        None => fill_auto_root_axes(seed_text_color(view, text_color)),
     }
 }
 
@@ -192,6 +210,154 @@ mod root_fill_tests {
             caption.color,
             [1.0, 0.0, 0.0, 1.0],
             "the root's own colour wins"
+        );
+    }
+
+    /// Installs `ObsidianTheme` (dark background, light text) for the duration
+    /// of a test and restores the default thread-local theme on drop.
+    struct DarkThemeGuard;
+
+    impl DarkThemeGuard {
+        fn enter() -> (Self, lumina::Color) {
+            use crate::theme::Theme;
+            let dark = crate::theme::ObsidianTheme::new();
+            let expected = dark.colors().text;
+            ThemeContext::set_current(ThemeContext::new(dark.clone(), dark));
+            (Self, expected)
+        }
+    }
+
+    impl Drop for DarkThemeGuard {
+        fn drop(&mut self) {
+            ThemeContext::set_current(ThemeContext::system());
+        }
+    }
+
+    /// Asserts that a root `component(...)` keeps inheriting the seeded theme
+    /// text colour after an in-component signal triggers `patch_subtree`, in
+    /// both scrollable and non-scrollable `app_root` modes.
+    #[test]
+    fn component_root_keeps_theme_text_colour_after_patch_subtree() {
+        let (_guard, expected) = DarkThemeGuard::enter();
+        assert_ne!(
+            [expected.r, expected.g, expected.b],
+            [0.0, 0.0, 0.0],
+            "dark theme text must not be black"
+        );
+
+        for (mode, use_scroll) in [("scrollable", true), ("non-scrollable", false)] {
+            let count = Signal::new(0usize);
+            let comp_key = format!("root-comp-{mode}");
+            let count_for_build = count.clone();
+            let comp = crate::component(comp_key.clone(), move || {
+                let n = count_for_build.get();
+                View::new().child(View::new().key("caption").text(format!("tick {n}")))
+            });
+
+            let scroll = Signal::new(ScrollState::new());
+            let root = app_root(comp, use_scroll.then_some(&scroll));
+            let mut tree = ViewTree::new(root).expect("tree");
+            crate::sync_components(&tree);
+            tree.compute_layout(800.0, 600.0).expect("initial layout");
+
+            // Trigger an isolated subtree patch of the root component.
+            count.set(1);
+            let patched = crate::process_partial_updates(&mut tree, |k, e| {
+                panic!("{mode}: patch_subtree({k}) failed: {e}");
+            });
+            assert_eq!(patched, 1, "{mode}: root component should patch in place");
+            tree.compute_layout(800.0, 600.0).expect("patched layout");
+
+            let (caption_id, _) = tree.view_by_key("caption").expect("caption present");
+            let text = tree.generate_positioned_text(None);
+            let caption = text
+                .iter()
+                .find(|t| t.view_id == caption_id)
+                .expect("caption is positioned");
+            assert_eq!(
+                caption.color,
+                [expected.r, expected.g, expected.b, expected.a],
+                "{mode}: patched root component must still inherit theme text colour"
+            );
+        }
+    }
+
+    /// A root `NavigationStack` (whose screens are per-entry `component`s)
+    /// keeps inheriting the dark theme's text colour after an in-screen signal
+    /// patches the active screen.
+    #[test]
+    fn navigation_stack_root_keeps_theme_text_colour_after_screen_patch() {
+        let (_guard, expected) = DarkThemeGuard::enter();
+        let nav = crate::NavPath::new("Home");
+        let checked = Signal::new(false);
+        let checked_in_dest = checked.clone();
+        let stack = crate::NavigationStack::new(&nav)
+            .destination(move |_route, _scope| {
+                let state = if checked_in_dest.get() { "on" } else { "off" };
+                View::new().child(View::new().key("nav-label").text(state))
+            })
+            .build();
+
+        let scroll = Signal::new(ScrollState::new());
+        let mut tree = ViewTree::new(app_root(stack, Some(&scroll))).expect("tree");
+        crate::sync_components(&tree);
+        tree.compute_layout(800.0, 600.0).expect("initial layout");
+
+        checked.set(true);
+        let patched = crate::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch_subtree({k}) failed: {e}");
+        });
+        assert_eq!(patched, 1, "active screen component should patch");
+        tree.compute_layout(800.0, 600.0).expect("patched layout");
+
+        let (label_id, _) = tree.view_by_key("nav-label").expect("label present");
+        let text = tree.generate_positioned_text(None);
+        let entry = text
+            .iter()
+            .find(|t| t.view_id == label_id)
+            .expect("label positioned");
+        assert_eq!(
+            entry.color,
+            [expected.r, expected.g, expected.b, expected.a],
+            "patched NavigationStack screen must inherit theme text colour"
+        );
+    }
+
+    /// Even when wrapped by a seeded root container, a component that sets its
+    /// own explicit text colour still overrides the theme default after patch.
+    #[test]
+    fn component_root_explicit_text_colour_wins_after_patch() {
+        let (_guard, _) = DarkThemeGuard::enter();
+        let tick = Signal::new(0usize);
+        let tick_for_build = tick.clone();
+        let comp = crate::component("colored-root-comp", move || {
+            let n = tick_for_build.get();
+            View::new()
+                .style(Style::new().text_color(lumina::Color::RED))
+                .child(View::new().key("red-caption").text(format!("red {n}")))
+        });
+
+        let mut tree = ViewTree::new(app_root(comp, None)).expect("tree");
+        crate::sync_components(&tree);
+        tree.compute_layout(800.0, 600.0).expect("initial layout");
+
+        tick.set(1);
+        let patched = crate::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch_subtree({k}) failed: {e}");
+        });
+        assert_eq!(patched, 1);
+        tree.compute_layout(800.0, 600.0).expect("patched layout");
+
+        let (caption_id, _) = tree.view_by_key("red-caption").expect("caption present");
+        let text = tree.generate_positioned_text(None);
+        let caption = text
+            .iter()
+            .find(|t| t.view_id == caption_id)
+            .expect("caption positioned");
+        assert_eq!(
+            caption.color,
+            [1.0, 0.0, 0.0, 1.0],
+            "explicit text colour on root component must override seeded theme colour"
         );
     }
 

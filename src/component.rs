@@ -213,6 +213,18 @@ where
     view.key(key)
 }
 
+/// Returns `true` if `view` is the root node of a registered [`component`].
+///
+/// Used by [`crate::app_root`] to avoid attaching root-level inherited styles
+/// directly to a component node whose next `patch_subtree` would replace them.
+#[cfg(feature = "app-runner")]
+pub(crate) fn is_registered(view: &View) -> bool {
+    let Some(key) = view.get_key() else {
+        return false;
+    };
+    REGISTRY.with(|reg| reg.borrow().components.contains_key(key))
+}
+
 /// Drains the keys of installed, dirty components.
 ///
 /// Called once per frame by the app runner, before `apply_pending_view`,
