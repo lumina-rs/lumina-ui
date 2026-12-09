@@ -579,8 +579,7 @@ mod preferences {
     }
 
     fn borders(tree: &ViewTree, label: &str) -> [Option<(f32, lumina::Color)>; 4] {
-        let s = style(tree, text_view(tree, label));
-        [s.border_top, s.border_right, s.border_bottom, s.border_left]
+        style(tree, text_view(tree, label)).border_edges()
     }
 
     /// An app that sets no theme shows Frosted, Obsidian or high contrast in

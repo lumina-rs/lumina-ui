@@ -499,7 +499,7 @@ mod tests {
             let mark = tree.find_view_by_key(&check_mark_key(label)).expect("mark");
             let check_box = tree.find_parent(mark).expect("the box");
             let style = tree.get_style(check_box).expect("box style").clone();
-            (style.background, style.border_top, mark_color)
+            (style.background, style.border_edges()[0], mark_color)
         };
         let faded = |color: Color, factor: f32| color.with_alpha(color.a * factor);
         for (name, theme) in crate::theme::every_theme() {

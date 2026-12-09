@@ -572,7 +572,7 @@ mod tests {
             let track = tree.find_parent(knob).expect("track");
             let track = tree.get_style(track).expect("track style").clone();
             let knob = tree.get_style(knob).expect("knob style").background;
-            (track.background, track.border_top, knob)
+            (track.background, track.border_edges()[0], knob)
         };
         for (name, theme) in crate::theme::every_theme() {
             for on in [true, false] {

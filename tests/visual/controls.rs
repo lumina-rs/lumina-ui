@@ -621,7 +621,7 @@ pub(crate) fn assert_tabs(scene: &Rendered, labels: &[&str], active: usize) {
     // beneath every tab, the active one too.
     let bar_id = parent(tree, tabs[active]);
     let bar = bounds(tree, bar_id);
-    let rule = style(tree, bar_id).border_bottom;
+    let rule = style(tree, bar_id).border_edges()[2];
     assert_eq!(rule, t.border_bottom, "the bar's bottom rule");
     let rule_width = rule.map_or(0.0, |(width, _)| width);
     assert!(

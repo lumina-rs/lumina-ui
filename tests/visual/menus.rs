@@ -558,12 +558,12 @@ enum Edge {
 fn assert_rule(tree: &ViewTree, theme: &dyn Theme, id: ViewId, edge: Edge) {
     let (colors, mb) = (theme.colors(), theme.menu_bar());
     let rule = Some((mb.border_width, mb.border_color.unwrap_or(colors.border)));
-    let s = style(tree, id);
+    let [top, right, bottom, left] = style(tree, id).border_edges();
     for (side, border) in [
-        (Edge::Top, s.border_top),
-        (Edge::Right, s.border_right),
-        (Edge::Bottom, s.border_bottom),
-        (Edge::Left, s.border_left),
+        (Edge::Top, top),
+        (Edge::Right, right),
+        (Edge::Bottom, bottom),
+        (Edge::Left, left),
     ] {
         let expected = if side == edge { rule } else { None };
         assert_eq!(border, expected, "the bar's {side:?} border");

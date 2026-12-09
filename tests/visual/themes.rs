@@ -169,10 +169,7 @@ fn assert_high_contrast(harness: &mut WidgetTestHarness, scene: &Rendered, schem
         if paints(s.background) && !in_palette(s.background) {
             fault(format!("fills {:?}", s.background));
         }
-        for (width, color) in [s.border_top, s.border_right, s.border_bottom, s.border_left]
-            .into_iter()
-            .flatten()
-        {
+        for (width, color) in s.border_edges().into_iter().flatten() {
             if width > 0.0 && paints(color) && (width < 2.0 || !in_palette(color)) {
                 fault(format!("draws a {width} px border in {color:?}"));
             }

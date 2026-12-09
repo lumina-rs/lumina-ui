@@ -94,8 +94,7 @@ pub fn style(tree: &ViewTree, id: ViewId) -> &Style {
 /// No edge of `id` draws a border.
 #[track_caller]
 pub fn assert_no_border(tree: &ViewTree, id: ViewId, what: &str) {
-    let s = style(tree, id);
-    for edge in [s.border_top, s.border_right, s.border_bottom, s.border_left] {
+    for edge in style(tree, id).border_edges() {
         assert!(
             edge.is_none_or(|(width, color)| width == 0.0 || color.a == 0.0),
             "{what} draws no border, but has {edge:?}"
@@ -106,8 +105,7 @@ pub fn assert_no_border(tree: &ViewTree, id: ViewId, what: &str) {
 /// Every edge of `id` draws a `width` border in `color`.
 #[track_caller]
 pub fn assert_border(tree: &ViewTree, id: ViewId, width: f32, color: Color, what: &str) {
-    let s = style(tree, id);
-    for edge in [s.border_top, s.border_right, s.border_bottom, s.border_left] {
+    for edge in style(tree, id).border_edges() {
         assert_eq!(edge, Some((width, color)), "{what}'s border");
     }
 }
