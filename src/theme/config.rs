@@ -19,7 +19,7 @@
 //!   `tooltip.material`) accept an inline `MaterialConfig` table or `"$name"`
 //!   referencing an entry in top-level `[materials.<name>]`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::time::Duration;
 
@@ -28,6 +28,10 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 #[cfg(feature = "overlays")]
 use super::ContextMenuTheme;
+use super::color_math::{
+    Oklch, ThemeColorRole, ThemePolarity, best_ink, derive_hover, derive_pressed,
+    derive_semantic_harmonics, derive_surface_ramp, retint_hue,
+};
 use super::{
     AquaTheme, BadgeTheme, BreadcrumbTheme, BreezeTheme, ButtonOrder, ButtonTheme, CheckboxTheme,
     ControlShape, DefaultTheme, Density, DialogTheme, DragTheme, ElevationStyle, EmberTheme,
@@ -656,6 +660,115 @@ mod motion_serde {
 }
 
 // =============================================================================
+// ThemeSeed (Parametric DNA)
+// =============================================================================
+
+/// High-level perceptual parameters ("Theme DNA") that synthesize a cohesive
+/// palette, surface ramp, and geometry/spacing/type scaling before explicit
+/// token and widget overrides are applied.
+///
+/// Serialized as an optional `[seed]` table inside [`ThemeConfig`]. Any
+/// semantic token or widget field explicitly specified alongside `[seed]`
+/// takes precedence over the synthesized value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ThemeSeed {
+    /// Light or dark polarity (drives surface ramp and hover/press direction).
+    pub polarity: ThemePolarity,
+    /// OKLCH hue in degrees (`0.0..360.0`) for neutral grays.
+    pub neutral_hue: f32,
+    /// OKLCH chroma (`0.0..=0.04`) tinting neutral surfaces (`0.0` = pure gray).
+    pub neutral_chroma: f32,
+    /// Elevation stepping multiplier between `background`, `surface`, and
+    /// `surface_elevated` (`0.5..=2.0`, default `1.0`).
+    pub surface_contrast: f32,
+    /// Primary brand/accent color.
+    #[serde(with = "theme_color")]
+    pub accent: Color,
+    /// Optional explicit success color (`None` auto-harmonizes from `accent` and `polarity`).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "theme_color::opt"
+    )]
+    pub success: Option<Color>,
+    /// Optional explicit warning color (`None` auto-harmonizes from `accent` and `polarity`).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "theme_color::opt"
+    )]
+    pub warning: Option<Color>,
+    /// Optional explicit error color (`None` auto-harmonizes from `accent` and `polarity`).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "theme_color::opt"
+    )]
+    pub error: Option<Color>,
+    /// Multiplier applied to the base [`RadiusScale`] (`0.0..=2.5`, default `1.0`).
+    pub radius_scale: f32,
+    /// Multiplier applied to the base [`SpacingScale`] (`0.75..=1.5`, default `1.0`).
+    pub spacing_scale: f32,
+    /// Multiplier applied to the base [`TypeScale`] ramp (`0.8..=1.35`, default `1.0`).
+    pub type_scale_factor: f32,
+}
+
+impl Default for ThemeSeed {
+    fn default() -> Self {
+        Self {
+            polarity: ThemePolarity::Light,
+            neutral_hue: 250.0,
+            neutral_chroma: 0.0,
+            surface_contrast: 1.0,
+            accent: Color::hex(0x007AFF),
+            success: None,
+            warning: None,
+            error: None,
+            radius_scale: 1.0,
+            spacing_scale: 1.0,
+            type_scale_factor: 1.0,
+        }
+    }
+}
+
+impl ThemeSeed {
+    /// Infers a starting [`ThemeSeed`] from any existing [`Theme`].
+    pub fn from_theme(theme: &dyn Theme) -> Self {
+        let colors = theme.colors();
+        let polarity = ThemePolarity::from_background(colors.background);
+        let bg_ok = Oklch::from_color(colors.background);
+        let surf_ok = Oklch::from_color(colors.surface);
+        let step_ref = if polarity.is_dark() { 0.048 } else { 0.028 };
+        let diff = (surf_ok.l - bg_ok.l).abs();
+        let surface_contrast = if diff < 1e-4 {
+            1.0
+        } else {
+            (diff / step_ref).clamp(0.5, 2.0)
+        };
+        let neutral_chroma = surf_ok.c.min(0.04);
+        let neutral_hue = if neutral_chroma < 1e-4 {
+            Oklch::from_color(colors.primary).h
+        } else {
+            surf_ok.h
+        };
+        Self {
+            polarity,
+            neutral_hue,
+            neutral_chroma,
+            surface_contrast,
+            accent: colors.primary,
+            success: Some(colors.success),
+            warning: Some(colors.warning),
+            error: Some(colors.error),
+            radius_scale: 1.0,
+            spacing_scale: 1.0,
+            type_scale_factor: 1.0,
+        }
+    }
+}
+
+// =============================================================================
 // ThemeConfig
 // =============================================================================
 
@@ -674,6 +787,10 @@ pub struct ThemeConfig {
     /// Optional built-in theme name used as the inheritance base when loading.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base: Option<String>,
+    /// Optional parametric seed synthesizing core tokens before explicit
+    /// `[colors]`, scale, and widget overrides are applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<ThemeSeed>,
     /// Optional named color palette referenced via `"$name"` in color fields.
     #[serde(
         default,
@@ -806,6 +923,7 @@ impl ThemeConfig {
         Self {
             name: None,
             base: None,
+            seed: None,
             palette: BTreeMap::new(),
             materials: BTreeMap::new(),
             font_family,
@@ -906,6 +1024,38 @@ impl ThemeConfig {
         serde_json::to_string_pretty(self).map_err(|e| ThemeError::JsonSerialize(e.to_string()))
     }
 
+    /// Builds a resolved [`ThemeConfig`] directly from an optional built-in
+    /// `base_name` and a parametric [`ThemeSeed`] without round-tripping
+    /// through JSON or TOML.
+    pub fn from_seed(base_name: Option<&str>, seed: ThemeSeed) -> Result<Self, ThemeError> {
+        let base_cfg = match base_name {
+            Some(name) => {
+                let theme = resolve_builtin_theme(name)
+                    .ok_or_else(|| ThemeError::UnknownBaseTheme(name.to_string()))?;
+                Self::from_theme(theme.as_ref())
+            }
+            None => Self::default(),
+        };
+        let mut cfg = base_cfg.clone();
+        cfg.base = base_name.map(str::to_string);
+        cfg.seed = Some(seed);
+        apply_seed_and_cascade(&mut cfg, &base_cfg, &HashSet::new());
+        Ok(cfg)
+    }
+
+    /// Resolves a sparse JSON overlay value using `base` inheritance, optional
+    /// `[seed]` synthesis, semantic-to-widget cascading, and `$palette` /
+    /// `$material` reference expansion.
+    pub fn from_overlay_value(overlay: serde_json::Value) -> Result<Self, ThemeError> {
+        Self::from_json_value(overlay)
+    }
+
+    /// Returns the dotted `ThemeConfig` sub-theme paths automatically derived
+    /// from `role` when not explicitly overridden.
+    pub const fn role_consumers(role: ThemeColorRole) -> &'static [&'static str] {
+        role.consumers()
+    }
+
     /// Converts this configuration into a live [`CustomTheme`].
     pub fn into_theme(self) -> CustomTheme {
         CustomTheme::from_config(self)
@@ -917,21 +1067,664 @@ impl ThemeConfig {
     }
 
     fn from_json_value(overlay: serde_json::Value) -> Result<Self, ThemeError> {
-        let mut merged = if let Some(base_name) = overlay.get("base").and_then(|v| v.as_str()) {
-            let base_theme = resolve_builtin_theme(base_name)
-                .ok_or_else(|| ThemeError::UnknownBaseTheme(base_name.to_string()))?;
-            let base_cfg = Self::from_theme(base_theme.as_ref());
-            let mut base_val = serde_json::to_value(&base_cfg)
-                .map_err(|e| ThemeError::JsonSerialize(e.to_string()))?;
-            deep_merge(&mut base_val, overlay);
-            base_val
-        } else {
-            overlay
-        };
+        let mut explicit_paths = HashSet::new();
+        collect_explicit_paths(&overlay, "", &mut explicit_paths);
+
+        let (base_cfg, mut merged) =
+            if let Some(base_name) = overlay.get("base").and_then(|v| v.as_str()) {
+                let base_theme = resolve_builtin_theme(base_name)
+                    .ok_or_else(|| ThemeError::UnknownBaseTheme(base_name.to_string()))?;
+                let base_cfg = Self::from_theme(base_theme.as_ref());
+                let mut base_val = serde_json::to_value(&base_cfg)
+                    .map_err(|e| ThemeError::JsonSerialize(e.to_string()))?;
+                deep_merge(&mut base_val, overlay);
+                (base_cfg, base_val)
+            } else {
+                (Self::default(), overlay)
+            };
 
         resolve_references(&mut merged)?;
 
-        serde_json::from_value(merged).map_err(|e| ThemeError::JsonParse(e.to_string()))
+        let mut cfg: Self =
+            serde_json::from_value(merged).map_err(|e| ThemeError::JsonParse(e.to_string()))?;
+        apply_seed_and_cascade(&mut cfg, &base_cfg, &explicit_paths);
+        Ok(cfg)
+    }
+}
+
+/// Collects every dotted leaf path explicitly authored in a sparse overlay.
+fn collect_explicit_paths(value: &serde_json::Value, prefix: &str, out: &mut HashSet<String>) {
+    match value {
+        serde_json::Value::Object(map) => {
+            if map.is_empty() && !prefix.is_empty() {
+                out.insert(prefix.to_string());
+                return;
+            }
+            for (k, v) in map {
+                let next = if prefix.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{prefix}.{k}")
+                };
+                collect_explicit_paths(v, &next, out);
+            }
+        }
+        _ => {
+            if !prefix.is_empty() {
+                out.insert(prefix.to_string());
+            }
+        }
+    }
+}
+
+/// Returns `true` if `path` or any nested field beneath `path` was explicitly
+/// authored in the sparse overlay.
+fn is_explicit(paths: &HashSet<String>, path: &str) -> bool {
+    if paths.contains(path) {
+        return true;
+    }
+    let prefix = format!("{path}.");
+    paths.iter().any(|p| p.starts_with(&prefix))
+}
+
+fn color_approx_eq(a: Color, b: Color) -> bool {
+    const EPS: f32 = 2e-3;
+    (a.r - b.r).abs() < EPS
+        && (a.g - b.g).abs() < EPS
+        && (a.b - b.b).abs() < EPS
+        && (a.a - b.a).abs() < EPS
+}
+
+/// Applies optional [`ThemeSeed`] synthesis and cascades changed semantic
+/// tokens (`colors`, `radii`, `control_shape`) into un-overridden widget
+/// sub-themes while respecting every explicitly authored path in `explicit`.
+fn apply_seed_and_cascade(cfg: &mut ThemeConfig, base: &ThemeConfig, explicit: &HashSet<String>) {
+    let base_polarity = ThemePolarity::from_background(base.colors.background);
+
+    // Stage 1: Synthesize core tokens from `[seed]` for any un-overridden fields.
+    if let Some(seed) = cfg.seed.clone() {
+        let ramp = derive_surface_ramp(
+            seed.polarity,
+            seed.neutral_hue,
+            seed.neutral_chroma,
+            seed.surface_contrast,
+        );
+        let (harm_success, harm_warning, harm_error) =
+            derive_semantic_harmonics(seed.accent, seed.polarity);
+
+        let seed_colors = [
+            (ThemeColorRole::Primary, seed.accent),
+            (ThemeColorRole::Secondary, ramp.text_secondary),
+            (ThemeColorRole::Background, ramp.background),
+            (ThemeColorRole::Surface, ramp.surface),
+            (ThemeColorRole::SurfaceElevated, ramp.surface_elevated),
+            (ThemeColorRole::Text, ramp.text),
+            (ThemeColorRole::TextSecondary, ramp.text_secondary),
+            (ThemeColorRole::TextTertiary, ramp.text_tertiary),
+            (ThemeColorRole::Disabled, ramp.disabled),
+            (ThemeColorRole::Error, seed.error.unwrap_or(harm_error)),
+            (
+                ThemeColorRole::Success,
+                seed.success.unwrap_or(harm_success),
+            ),
+            (
+                ThemeColorRole::Warning,
+                seed.warning.unwrap_or(harm_warning),
+            ),
+            (ThemeColorRole::Border, ramp.border),
+            (ThemeColorRole::Divider, ramp.divider),
+            (ThemeColorRole::FocusRing, seed.accent.with_alpha(0.7)),
+            (ThemeColorRole::Selection, seed.accent.with_alpha(0.30)),
+            (ThemeColorRole::HoverOverlay, ramp.hover_overlay),
+            (ThemeColorRole::PressOverlay, ramp.press_overlay),
+            (ThemeColorRole::RowStripe, ramp.row_stripe),
+        ];
+
+        for (role, color) in seed_colors {
+            let path = format!("colors.{}", role.key());
+            if !is_explicit(explicit, &path) {
+                role.set(&mut cfg.colors, color);
+            }
+        }
+
+        let r_mul = if seed.radius_scale.is_finite() {
+            seed.radius_scale.clamp(0.0, 2.5)
+        } else {
+            1.0
+        };
+        if (r_mul - 1.0).abs() > 1e-4 {
+            if !is_explicit(explicit, "radii.sm") {
+                cfg.radii.sm = (base.radii.sm * r_mul).round();
+            }
+            if !is_explicit(explicit, "radii.md") {
+                cfg.radii.md = (base.radii.md * r_mul).round();
+            }
+            if !is_explicit(explicit, "radii.lg") {
+                cfg.radii.lg = (base.radii.lg * r_mul).round();
+            }
+            if !is_explicit(explicit, "radii.xl") {
+                cfg.radii.xl = (base.radii.xl * r_mul).round();
+            }
+        }
+
+        let s_mul = if seed.spacing_scale.is_finite() {
+            seed.spacing_scale.clamp(0.75, 1.5)
+        } else {
+            1.0
+        };
+        if (s_mul - 1.0).abs() > 1e-4 {
+            if !is_explicit(explicit, "spacing.xs") {
+                cfg.spacing.xs = (base.spacing.xs * s_mul).round();
+            }
+            if !is_explicit(explicit, "spacing.sm") {
+                cfg.spacing.sm = (base.spacing.sm * s_mul).round();
+            }
+            if !is_explicit(explicit, "spacing.md") {
+                cfg.spacing.md = (base.spacing.md * s_mul).round();
+            }
+            if !is_explicit(explicit, "spacing.lg") {
+                cfg.spacing.lg = (base.spacing.lg * s_mul).round();
+            }
+            if !is_explicit(explicit, "spacing.xl") {
+                cfg.spacing.xl = (base.spacing.xl * s_mul).round();
+            }
+            if !is_explicit(explicit, "spacing.xxl") {
+                cfg.spacing.xxl = (base.spacing.xxl * s_mul).round();
+            }
+        }
+
+        let t_mul = if seed.type_scale_factor.is_finite() {
+            seed.type_scale_factor.clamp(0.8, 1.35)
+        } else {
+            1.0
+        };
+        if (t_mul - 1.0).abs() > 1e-4 && !is_explicit(explicit, "type_scale.ramp") {
+            cfg.type_scale.ramp = base.type_scale.ramp.scaled(t_mul);
+        }
+
+        if seed.polarity != base_polarity && !is_explicit(explicit, "shadows") {
+            cfg.shadows = match seed.polarity {
+                ThemePolarity::Dark => ShadowScale::from_theme(&ObsidianTheme::new()),
+                ThemePolarity::Light => ShadowScale::from_theme(&FrostedTheme::new()),
+            };
+        }
+    }
+
+    // Stage 2: Cross-derive dependent core tokens when `[colors].primary` changed.
+    let polarity = cfg
+        .seed
+        .as_ref()
+        .map(|s| s.polarity)
+        .unwrap_or_else(|| ThemePolarity::from_background(cfg.colors.background));
+    let polarity_changed = polarity != base_polarity;
+
+    let primary_changed = !color_approx_eq(cfg.colors.primary, base.colors.primary);
+    if primary_changed && cfg.seed.is_none() {
+        if !is_explicit(explicit, "colors.focus_ring") {
+            cfg.colors.focus_ring = cfg.colors.primary.with_alpha(0.7);
+        }
+        if !is_explicit(explicit, "colors.selection") {
+            cfg.colors.selection = cfg.colors.primary.with_alpha(0.30);
+        }
+    }
+
+    let role_changed = |role: ThemeColorRole| -> bool {
+        !color_approx_eq(role.get(&cfg.colors), role.get(&base.colors))
+    };
+
+    // Stage 3: Cascade changed semantic tokens into un-overridden widget sub-themes.
+    if primary_changed {
+        let accent = cfg.colors.primary;
+        let accent_hover = derive_hover(accent, polarity);
+        let accent_pressed = derive_pressed(accent, polarity);
+        let on_accent = best_ink(accent);
+
+        if !is_explicit(explicit, "button.primary_background") {
+            cfg.button.primary_background = Some(accent);
+        }
+        if !is_explicit(explicit, "button.primary_hover") {
+            cfg.button.primary_hover = Some(accent_hover);
+        }
+        if !is_explicit(explicit, "button.primary_pressed") {
+            cfg.button.primary_pressed = Some(accent_pressed);
+        }
+        if !is_explicit(explicit, "button.primary_text") {
+            cfg.button.primary_text = Some(on_accent);
+        }
+        if !is_explicit(explicit, "button.secondary_text") {
+            cfg.button.secondary_text = Some(accent);
+        }
+        if !is_explicit(explicit, "button.primary_surface")
+            && let Some(ref mut surf) = cfg.button.primary_surface
+        {
+            for (c, _) in &mut surf.fill {
+                *c = retint_hue(*c, accent);
+            }
+            if let Some(ref mut hover_fill) = surf.hover_fill {
+                for (c, _) in hover_fill {
+                    *c = retint_hue(*c, accent_hover);
+                }
+            }
+            if let Some(ref mut pressed_fill) = surf.pressed_fill {
+                for (c, _) in pressed_fill {
+                    *c = retint_hue(*c, accent_pressed);
+                }
+            }
+            if let Some(ref mut focus_shadow) = surf.focus_shadow {
+                focus_shadow.color = retint_hue(focus_shadow.color, accent);
+            }
+        }
+        if !is_explicit(explicit, "text_input.focus_border_color") {
+            cfg.text_input.focus_border_color = Some(accent);
+        }
+        if !is_explicit(explicit, "text_input.cursor_color") {
+            cfg.text_input.cursor_color = Some(accent);
+        }
+        if !is_explicit(explicit, "checkbox.checked_background") {
+            cfg.checkbox.checked_background = Some(accent);
+        }
+        if !is_explicit(explicit, "checkbox.check_color") {
+            cfg.checkbox.check_color = Some(on_accent);
+        }
+        if !is_explicit(explicit, "slider.track_fill") {
+            cfg.slider.track_fill = Some(accent);
+        }
+        if !is_explicit(explicit, "list.selected_background") {
+            cfg.list.selected_background = Some(accent);
+        }
+        if !is_explicit(explicit, "list.selected_text") {
+            cfg.list.selected_text = Some(on_accent);
+        }
+        if !is_explicit(explicit, "menu.hover_background") {
+            cfg.menu.hover_background = Some(accent);
+        }
+        if !is_explicit(explicit, "menu.selected_background") {
+            cfg.menu.selected_background = Some(accent);
+        }
+        if !is_explicit(explicit, "menu.selected_text") {
+            cfg.menu.selected_text = Some(on_accent);
+        }
+        if !is_explicit(explicit, "tabs.indicator_color") {
+            cfg.tabs.indicator_color = Some(accent);
+        }
+        if !is_explicit(explicit, "tabs.active_text") {
+            cfg.tabs.active_text = Some(accent);
+        }
+        if !is_explicit(explicit, "toggle.on_color") {
+            cfg.toggle.on_color = Some(accent);
+        }
+        if !is_explicit(explicit, "radio.checked_border") {
+            cfg.radio.checked_border = Some(accent);
+        }
+        if !is_explicit(explicit, "progress.fill_color") {
+            cfg.progress.fill_color = Some(accent);
+        }
+        if !is_explicit(explicit, "progress.spinner_color") {
+            cfg.progress.spinner_color = Some(accent);
+        }
+        if !is_explicit(explicit, "split_view.divider_hover_color") {
+            cfg.split_view.divider_hover_color = Some(accent.with_alpha(0.3));
+        }
+        if !is_explicit(explicit, "split_view.divider_drag_color") {
+            cfg.split_view.divider_drag_color = Some(accent);
+        }
+        if !is_explicit(explicit, "table.resize_handle_color") {
+            cfg.table.resize_handle_color = Some(accent.with_alpha(0.4));
+        }
+        if !is_explicit(explicit, "toolbar.active_background") {
+            cfg.toolbar.active_background = Some(accent.with_alpha(0.18));
+        }
+        if !is_explicit(explicit, "toolbar.active_text") {
+            cfg.toolbar.active_text = Some(accent);
+        }
+    }
+
+    if (primary_changed || role_changed(ThemeColorRole::FocusRing))
+        && !is_explicit(explicit, "focus_ring.color")
+    {
+        cfg.focus_ring.color = cfg.colors.focus_ring;
+    }
+
+    if (primary_changed || role_changed(ThemeColorRole::Selection))
+        && !is_explicit(explicit, "text_input.selection_color")
+    {
+        cfg.text_input.selection_color = Some(cfg.colors.selection);
+    }
+
+    if role_changed(ThemeColorRole::Error) {
+        let err = cfg.colors.error;
+        if !is_explicit(explicit, "focus_ring.danger_color") {
+            cfg.focus_ring.danger_color = err.with_alpha(0.5);
+        }
+        if !is_explicit(explicit, "button.danger_background") {
+            cfg.button.danger_background = Some(err);
+        }
+        if !is_explicit(explicit, "button.danger_hover") {
+            cfg.button.danger_hover = Some(derive_hover(err, polarity));
+        }
+        if !is_explicit(explicit, "button.danger_pressed") {
+            cfg.button.danger_pressed = Some(derive_pressed(err, polarity));
+        }
+        if !is_explicit(explicit, "button.danger_text") {
+            cfg.button.danger_text = Some(best_ink(err));
+        }
+        if cfg.toast.error_background.is_some() && !is_explicit(explicit, "toast.error_background")
+        {
+            cfg.toast.error_background = Some(err);
+        }
+    }
+
+    if role_changed(ThemeColorRole::Success)
+        && cfg.toast.success_background.is_some()
+        && !is_explicit(explicit, "toast.success_background")
+    {
+        cfg.toast.success_background = Some(cfg.colors.success);
+    }
+
+    if role_changed(ThemeColorRole::Warning)
+        && cfg.toast.warning_background.is_some()
+        && !is_explicit(explicit, "toast.warning_background")
+    {
+        cfg.toast.warning_background = Some(cfg.colors.warning);
+    }
+
+    if role_changed(ThemeColorRole::Surface) {
+        let surf = cfg.colors.surface;
+        if !is_explicit(explicit, "panel.background") {
+            let alpha = base.panel.background.map_or(1.0, |c| c.a);
+            cfg.panel.background = Some(surf.with_alpha(alpha));
+        }
+        if !is_explicit(explicit, "menu_bar.background") {
+            let alpha = base.menu_bar.background.map_or(1.0, |c| c.a);
+            cfg.menu_bar.background = Some(surf.with_alpha(alpha));
+        }
+        if !is_explicit(explicit, "toolbar.background") {
+            cfg.toolbar.background = Some(surf);
+        }
+        if !is_explicit(explicit, "status_bar.background") {
+            cfg.status_bar.background = Some(surf);
+        }
+        if !is_explicit(explicit, "table.header_background") {
+            cfg.table.header_background = Some(surf);
+        }
+        if !is_explicit(explicit, "checkbox.unchecked_background") {
+            cfg.checkbox.unchecked_background = Some(surf);
+        }
+        if !is_explicit(explicit, "text_input.background") {
+            let step = if polarity.is_dark() { 0.04 } else { 0.02 };
+            let input_bg = Oklch::from_color(surf)
+                .shift_lightness(step)
+                .to_color_clamped(1.0);
+            cfg.text_input.background = Some(input_bg);
+        }
+    }
+
+    if role_changed(ThemeColorRole::SurfaceElevated) {
+        let elev = cfg.colors.surface_elevated;
+        if !is_explicit(explicit, "menu.background") {
+            let alpha = base.menu.background.map_or(1.0, |c| c.a);
+            cfg.menu.background = Some(elev.with_alpha(alpha));
+        }
+        if !is_explicit(explicit, "toast.background") {
+            cfg.toast.background = Some(elev);
+        }
+        if !is_explicit(explicit, "popover.background") {
+            cfg.popover.background = Some(elev);
+        }
+        if !is_explicit(explicit, "dialog.background") {
+            cfg.dialog.background = Some(elev);
+        }
+        if !is_explicit(explicit, "tooltip.background") {
+            cfg.tooltip.background = Some(elev);
+        }
+    }
+
+    if polarity_changed || role_changed(ThemeColorRole::Background) {
+        let subtle_track = if polarity.is_dark() {
+            Color::WHITE.with_alpha(0.11)
+        } else {
+            Color::BLACK.with_alpha(0.11)
+        };
+        if !is_explicit(explicit, "slider.track_background") {
+            cfg.slider.track_background = Some(subtle_track);
+        }
+        if !is_explicit(explicit, "progress.track_color") {
+            cfg.progress.track_color = Some(subtle_track);
+        }
+        if !is_explicit(explicit, "toggle.off_color") {
+            cfg.toggle.off_color = Some(subtle_track);
+        }
+        if polarity_changed {
+            if !is_explicit(explicit, "scroll_view.thumb_color") {
+                cfg.scroll_view.thumb_color = Some(if polarity.is_dark() {
+                    Color::WHITE.with_alpha(0.30)
+                } else {
+                    Color::BLACK.with_alpha(0.28)
+                });
+            }
+            if !is_explicit(explicit, "scroll_view.thumb_hover_color") {
+                cfg.scroll_view.thumb_hover_color = Some(if polarity.is_dark() {
+                    Color::WHITE.with_alpha(0.50)
+                } else {
+                    Color::BLACK.with_alpha(0.45)
+                });
+            }
+        }
+    }
+
+    if role_changed(ThemeColorRole::Text) {
+        let text = cfg.colors.text;
+        if !is_explicit(explicit, "label.color") {
+            cfg.label.color = Some(text);
+        }
+        if !is_explicit(explicit, "text_input.text_color") {
+            cfg.text_input.text_color = Some(text);
+        }
+        if !is_explicit(explicit, "menu_bar.title_color") {
+            cfg.menu_bar.title_color = Some(text);
+        }
+        if !is_explicit(explicit, "menu_bar.active_text") {
+            cfg.menu_bar.active_text = Some(text);
+        }
+        if !is_explicit(explicit, "toast.text_color") {
+            cfg.toast.text_color = Some(text);
+        }
+        if !is_explicit(explicit, "dialog.title_color") {
+            cfg.dialog.title_color = Some(text);
+        }
+        if !is_explicit(explicit, "tooltip.text_color") {
+            cfg.tooltip.text_color = Some(text);
+        }
+        if cfg.button.ghost_text_color.is_some()
+            && !is_explicit(explicit, "button.ghost_text_color")
+        {
+            cfg.button.ghost_text_color = Some(text);
+        }
+    }
+
+    if role_changed(ThemeColorRole::TextSecondary) {
+        let sec = cfg.colors.text_secondary;
+        if !is_explicit(explicit, "label.secondary_color") {
+            cfg.label.secondary_color = Some(sec);
+        }
+        if !is_explicit(explicit, "checkbox.unchecked_border") {
+            cfg.checkbox.unchecked_border = Some(sec);
+        }
+        if !is_explicit(explicit, "menu.shortcut_color") {
+            cfg.menu.shortcut_color = Some(sec);
+        }
+        if !is_explicit(explicit, "menu.chevron_color") {
+            cfg.menu.chevron_color = Some(sec);
+        }
+        if !is_explicit(explicit, "menu.section_color") {
+            cfg.menu.section_color = Some(sec);
+        }
+        if !is_explicit(explicit, "tabs.inactive_text") {
+            cfg.tabs.inactive_text = Some(sec);
+        }
+        if !is_explicit(explicit, "dialog.body_color") {
+            cfg.dialog.body_color = Some(sec);
+        }
+        if !is_explicit(explicit, "table.header_text_color") {
+            cfg.table.header_text_color = Some(sec);
+        }
+        if !is_explicit(explicit, "table.sort_indicator_color") {
+            cfg.table.sort_indicator_color = Some(sec);
+        }
+    }
+
+    if role_changed(ThemeColorRole::TextTertiary) {
+        let tert = cfg.colors.text_tertiary;
+        if !is_explicit(explicit, "text_input.placeholder_color") {
+            cfg.text_input.placeholder_color = Some(tert);
+        }
+        if !is_explicit(explicit, "split_view.handle_color") {
+            cfg.split_view.handle_color = Some(tert);
+        }
+        if !is_explicit(explicit, "button.disabled_text") {
+            cfg.button.disabled_text = Some(tert);
+        }
+    }
+
+    if role_changed(ThemeColorRole::Disabled)
+        && !is_explicit(explicit, "button.disabled_background")
+    {
+        cfg.button.disabled_background = Some(cfg.colors.disabled);
+    }
+
+    if role_changed(ThemeColorRole::Border) {
+        let border = cfg.colors.border;
+        if !is_explicit(explicit, "panel.border_color") {
+            cfg.panel.border_color = Some(border);
+        }
+        if !is_explicit(explicit, "text_input.border_color") {
+            cfg.text_input.border_color = Some(border);
+        }
+        if !is_explicit(explicit, "menu.border_color") {
+            cfg.menu.border_color = Some(border);
+        }
+        if !is_explicit(explicit, "menu_bar.border_color") {
+            cfg.menu_bar.border_color = Some(border);
+        }
+        if !is_explicit(explicit, "popover.border_color") {
+            cfg.popover.border_color = Some(border);
+        }
+        if !is_explicit(explicit, "dialog.border_color") {
+            cfg.dialog.border_color = Some(border);
+        }
+        if !is_explicit(explicit, "tooltip.border_color") {
+            cfg.tooltip.border_color = Some(border);
+        }
+        if !is_explicit(explicit, "toolbar.border_color") {
+            cfg.toolbar.border_color = Some(border);
+        }
+        if !is_explicit(explicit, "tabs.border_bottom")
+            && let Some((width, _)) = cfg.tabs.border_bottom
+        {
+            cfg.tabs.border_bottom = Some((width, border));
+        }
+    }
+
+    if role_changed(ThemeColorRole::Divider) {
+        let divider = cfg.colors.divider;
+        if !is_explicit(explicit, "menu.separator_color") {
+            cfg.menu.separator_color = Some(divider);
+        }
+        if !is_explicit(explicit, "toolbar.separator_color") {
+            cfg.toolbar.separator_color = Some(divider);
+        }
+        if !is_explicit(explicit, "split_view.divider_color") {
+            cfg.split_view.divider_color = Some(divider);
+        }
+        if !is_explicit(explicit, "table.border_color") {
+            cfg.table.border_color = Some(divider);
+        }
+    }
+
+    if role_changed(ThemeColorRole::HoverOverlay) {
+        let hover = cfg.colors.hover_overlay;
+        if !is_explicit(explicit, "button.ghost_hover_background") {
+            cfg.button.ghost_hover_background = Some(hover);
+        }
+        if !is_explicit(explicit, "checkbox.hover_background") {
+            cfg.checkbox.hover_background = Some(hover);
+        }
+        if !is_explicit(explicit, "list.hover_background") {
+            cfg.list.hover_background = Some(hover);
+        }
+        if !is_explicit(explicit, "menu_bar.hover_background") {
+            cfg.menu_bar.hover_background = Some(hover);
+        }
+        if !is_explicit(explicit, "tabs.hover_background") {
+            cfg.tabs.hover_background = Some(hover);
+        }
+    }
+
+    if role_changed(ThemeColorRole::RowStripe) {
+        let stripe = cfg.colors.row_stripe;
+        if !is_explicit(explicit, "table.stripe_color") {
+            cfg.table.stripe_color = Some(stripe);
+        }
+        if !is_explicit(explicit, "list.stripe_color") {
+            cfg.list.stripe_color = Some(stripe);
+        }
+    }
+
+    let radii_changed = cfg.radii != base.radii;
+    let shape_changed = cfg.control_shape != base.control_shape;
+    if radii_changed || shape_changed {
+        let (control_radius, is_sharp) = match cfg.control_shape {
+            ControlShape::Sharp => (0.0, true),
+            ControlShape::Pill => (999.0, false),
+            ControlShape::Rounded { radius } | ControlShape::Squircle { radius } => {
+                if shape_changed {
+                    (radius, false)
+                } else {
+                    (cfg.radii.md, false)
+                }
+            }
+        };
+        if !is_explicit(explicit, "button.corner_radius") {
+            cfg.button.corner_radius = if matches!(cfg.control_shape, ControlShape::Pill) {
+                cfg.button.height * 0.5
+            } else {
+                control_radius
+            };
+        }
+        if !is_explicit(explicit, "text_input.corner_radius") {
+            cfg.text_input.corner_radius = if matches!(cfg.control_shape, ControlShape::Pill) {
+                cfg.text_input.height * 0.5
+            } else {
+                control_radius
+            };
+        }
+        if !is_explicit(explicit, "checkbox.corner_radius") {
+            cfg.checkbox.corner_radius = if is_sharp { 0.0 } else { cfg.radii.sm.min(6.0) };
+        }
+        if !is_explicit(explicit, "panel.corner_radius") {
+            cfg.panel.corner_radius = if is_sharp { 0.0 } else { cfg.radii.lg };
+        }
+        if !is_explicit(explicit, "menu.corner_radius") {
+            cfg.menu.corner_radius = if is_sharp { 0.0 } else { cfg.radii.lg };
+        }
+        if !is_explicit(explicit, "toast.corner_radius") {
+            cfg.toast.corner_radius = if is_sharp { 0.0 } else { cfg.radii.lg };
+        }
+        if !is_explicit(explicit, "popover.corner_radius") {
+            cfg.popover.corner_radius = if is_sharp { 0.0 } else { cfg.radii.lg };
+        }
+        if !is_explicit(explicit, "dialog.corner_radius") {
+            cfg.dialog.corner_radius = if is_sharp { 0.0 } else { cfg.radii.xl };
+        }
+        if !is_explicit(explicit, "tooltip.corner_radius") {
+            cfg.tooltip.corner_radius = if is_sharp { 0.0 } else { cfg.radii.sm };
+        }
+        if !is_explicit(explicit, "list.item_radius") {
+            cfg.list.item_radius = if is_sharp { 0.0 } else { cfg.radii.sm };
+        }
+        if !is_explicit(explicit, "menu.item_radius") {
+            cfg.menu.item_radius = if is_sharp { 0.0 } else { cfg.radii.sm };
+        }
     }
 }
 
@@ -960,18 +1753,24 @@ fn resolve_references(root: &mut serde_json::Value) -> Result<(), ThemeError> {
     };
 
     // Build lookup tables from top-level [palette], [colors], and [materials].
+    // Palette is indexed first so `[colors]` entries pointing to `$palette` can
+    // in turn be referenced as `$primary`, `$surface`, etc.
     let mut color_refs: BTreeMap<String, serde_json::Value> = BTreeMap::new();
-    if let Some(colors) = obj.get("colors").and_then(|v| v.as_object()) {
-        for (k, v) in colors {
+    if let Some(palette) = obj.get("palette").and_then(|v| v.as_object()) {
+        for (k, v) in palette {
             if !v.as_str().is_some_and(|s| s.starts_with('$')) {
                 color_refs.insert(k.clone(), v.clone());
             }
         }
     }
-    if let Some(palette) = obj.get("palette").and_then(|v| v.as_object()) {
-        for (k, v) in palette {
-            if !v.as_str().is_some_and(|s| s.starts_with('$')) {
-                color_refs.insert(k.clone(), v.clone());
+    if let Some(colors) = obj.get("colors").and_then(|v| v.as_object()) {
+        for (k, v) in colors {
+            if let Some(ref_name) = v.as_str().and_then(|s| s.strip_prefix('$')) {
+                if let Some(resolved) = color_refs.get(ref_name).cloned() {
+                    color_refs.entry(k.clone()).or_insert(resolved);
+                }
+            } else {
+                color_refs.entry(k.clone()).or_insert_with(|| v.clone());
             }
         }
     }
@@ -1468,5 +2267,242 @@ fast = 80
             from_toml.colors().primary,
             Color::hex(0x00AA88)
         ));
+    }
+
+    #[test]
+    fn accent_change_cascades_across_widgets_and_respects_explicit_overrides() {
+        let toml = r##"
+base = "obsidian"
+
+[colors]
+primary = "#F1CF88"
+
+[checkbox]
+checked_background = "#22CC88"
+"##;
+
+        let theme = CustomTheme::from_toml(toml).expect("cascade theme parses");
+        let obsidian = ObsidianTheme::new();
+        let amber = Color::hex(0xF1CF88);
+        let dark_ink = Color::hex(0x111113);
+
+        // Un-overridden accent slots cascade automatically.
+        assert!(color_close(
+            theme.button().primary_background.unwrap(),
+            amber
+        ));
+        assert!(color_close(theme.button().secondary_text.unwrap(), amber));
+        assert!(color_close(theme.button().primary_text.unwrap(), dark_ink));
+        assert!(color_close(theme.toggle().on_color.unwrap(), amber));
+        assert!(color_close(theme.slider().track_fill.unwrap(), amber));
+        assert!(color_close(theme.tabs().indicator_color.unwrap(), amber));
+        assert!(color_close(theme.tabs().active_text.unwrap(), amber));
+        assert!(color_close(
+            theme.list().selected_background.unwrap(),
+            amber
+        ));
+        assert!(color_close(theme.list().selected_text.unwrap(), dark_ink));
+        assert!(color_close(
+            theme.menu().selected_background.unwrap(),
+            amber
+        ));
+        assert!(color_close(
+            theme.text_input().focus_border_color.unwrap(),
+            amber
+        ));
+        assert!(color_close(theme.text_input().cursor_color.unwrap(), amber));
+        assert!(color_close(theme.progress().fill_color.unwrap(), amber));
+        assert!(color_close(
+            theme.split_view().divider_drag_color.unwrap(),
+            amber
+        ));
+        assert!(color_close(theme.focus_ring().color, amber.with_alpha(0.7)));
+
+        // Explicit widget override takes precedence over cascade.
+        assert!(color_close(
+            theme.checkbox().checked_background.unwrap(),
+            Color::hex(0x22CC88)
+        ));
+
+        // Unchanged base tokens stay intact.
+        assert!(color_close(
+            theme.colors().background,
+            obsidian.colors().background
+        ));
+    }
+
+    #[test]
+    fn seed_synthesizes_polarity_scales_and_honors_precedence() {
+        let toml = r##"
+base = "frosted"
+
+[seed]
+polarity = "dark"
+neutral_hue = 240.0
+neutral_chroma = 0.015
+surface_contrast = 1.2
+accent = "#E06C75"
+radius_scale = 1.5
+spacing_scale = 1.25
+type_scale_factor = 1.1
+
+[colors]
+surface = "#222430"
+
+[button]
+primary_background = "#FFAA00"
+"##;
+
+        let theme = CustomTheme::from_toml(toml).expect("seeded theme parses");
+        let frosted = FrostedTheme::new();
+        let coral = Color::hex(0xE06C75);
+        let custom_surface = Color::hex(0x222430);
+
+        // Seed flipped polarity from light base to dark.
+        assert!(theme.colors().background.luminance() < 0.18);
+        assert!(theme.colors().text.luminance() > 0.5);
+
+        // Precedence: explicit [colors].surface beats [seed] and cascades to panels.
+        assert!(color_close(theme.colors().surface, custom_surface));
+        assert!(color_close(
+            theme.toolbar().background.unwrap(),
+            custom_surface
+        ));
+
+        // Precedence: explicit [button].primary_background beats [seed].accent,
+        // while un-overridden widgets still follow [seed].accent.
+        assert!(color_close(
+            theme.button().primary_background.unwrap(),
+            Color::hex(0xFFAA00)
+        ));
+        assert!(color_close(theme.toggle().on_color.unwrap(), coral));
+        assert!(color_close(theme.tabs().indicator_color.unwrap(), coral));
+
+        // Scales and radii propagated.
+        assert!(theme.radii().md > frosted.radii().md);
+        assert!(theme.spacing().md > frosted.spacing().md);
+        assert!(
+            theme.type_scale().ramp[crate::TextTier::Body].size
+                > frosted.type_scale().ramp[crate::TextTier::Body].size
+        );
+        assert_eq!(theme.panel().corner_radius, theme.radii().lg);
+    }
+
+    #[test]
+    fn from_seed_matches_toml_resolution() {
+        let seed = ThemeSeed {
+            polarity: ThemePolarity::Dark,
+            neutral_hue: 220.0,
+            neutral_chroma: 0.012,
+            surface_contrast: 1.0,
+            accent: Color::hex(0x52C4B0),
+            success: None,
+            warning: None,
+            error: None,
+            radius_scale: 1.25,
+            spacing_scale: 1.0,
+            type_scale_factor: 1.0,
+        };
+        let direct = ThemeConfig::from_seed(Some("obsidian"), seed).expect("from_seed succeeds");
+        let toml = r##"
+base = "obsidian"
+
+[seed]
+polarity = "dark"
+neutral_hue = 220.0
+neutral_chroma = 0.012
+surface_contrast = 1.0
+accent = "#52C4B0"
+radius_scale = 1.25
+"##;
+        let parsed = ThemeConfig::from_toml(toml).expect("toml parses");
+
+        assert!(color_close(direct.colors.primary, parsed.colors.primary));
+        assert!(color_close(
+            direct.colors.background,
+            parsed.colors.background
+        ));
+        assert!(color_close(direct.colors.surface, parsed.colors.surface));
+        assert!(color_close(
+            direct.button.primary_background.unwrap(),
+            parsed.button.primary_background.unwrap()
+        ));
+        assert_eq!(direct.radii, parsed.radii);
+        assert_eq!(direct.panel.corner_radius, parsed.panel.corner_radius);
+    }
+
+    #[test]
+    fn gel_button_surface_retints_hue_on_accent_change() {
+        let aqua_orig = AquaTheme::new();
+        let orig_stop = aqua_orig.button().primary_surface.as_ref().unwrap().fill[0].0;
+        let orig_hue = Oklch::from_color(orig_stop).h;
+
+        let toml = r##"
+base = "aqua"
+
+[colors]
+primary = "#E05A47"
+"##;
+        let retinted = CustomTheme::from_toml(toml).expect("aqua accent override parses");
+        let new_stop = retinted.button().primary_surface.as_ref().unwrap().fill[0].0;
+        let new_hue = Oklch::from_color(new_stop).h;
+        let target_hue = Oklch::from_color(Color::hex(0xE05A47)).h;
+
+        let diff_orig = ((new_hue - orig_hue + 540.0).rem_euclid(360.0) - 180.0).abs();
+        let diff_target = ((new_hue - target_hue + 540.0).rem_euclid(360.0) - 180.0).abs();
+        assert!(diff_orig > 90.0, "expected Aqua gel stop to shift hue");
+        assert!(
+            diff_target < 5.0,
+            "expected retinted stop near {target_hue}°, got {new_hue}°"
+        );
+    }
+
+    #[test]
+    fn chained_palette_to_colors_to_widget_ref_resolves() {
+        let toml = r##"
+base = "obsidian"
+
+[palette]
+brand = "#F1CF88"
+
+[colors]
+primary = "$brand"
+
+[button]
+ghost_text_color = "$primary"
+"##;
+        let theme = CustomTheme::from_toml(toml).expect("chained ref parses");
+        assert!(color_close(
+            theme.button().ghost_text_color.unwrap(),
+            Color::hex(0xF1CF88)
+        ));
+    }
+
+    #[test]
+    fn control_shape_sharp_and_pill_cascade_cleanly() {
+        let sharp = CustomTheme::from_toml("base = \"obsidian\"\ncontrol_shape = \"sharp\"\n")
+            .expect("sharp parses");
+        assert_eq!(sharp.button().corner_radius, 0.0);
+        assert_eq!(sharp.panel().corner_radius, 0.0);
+
+        let pill = CustomTheme::from_toml("base = \"obsidian\"\ncontrol_shape = \"pill\"\n")
+            .expect("pill parses");
+        assert_eq!(pill.button().corner_radius, pill.button().height * 0.5);
+        assert_eq!(pill.panel().corner_radius, pill.radii().lg);
+    }
+
+    #[test]
+    fn role_consumers_and_roundtrip_accessors() {
+        assert_eq!(ThemeColorRole::ALL.len(), 19);
+        assert!(!ThemeConfig::role_consumers(ThemeColorRole::Primary).is_empty());
+        assert!(!ThemeConfig::role_consumers(ThemeColorRole::Surface).is_empty());
+        assert!(!ThemeConfig::role_consumers(ThemeColorRole::Border).is_empty());
+
+        let mut colors = ObsidianTheme::new().colors().clone();
+        let probe = Color::hex(0x123456);
+        for &role in ThemeColorRole::ALL {
+            role.set(&mut colors, probe);
+            assert!(color_close(role.get(&colors), probe));
+        }
     }
 }

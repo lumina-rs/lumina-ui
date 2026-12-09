@@ -57,6 +57,7 @@
 
 mod aqua;
 mod breeze;
+pub mod color_math;
 #[cfg(feature = "serde")]
 mod config;
 mod ember;
@@ -69,9 +70,15 @@ mod vista;
 
 pub use aqua::{AquaTheme, palette as aqua_palette};
 pub use breeze::{BreezeTheme, palette as breeze_palette};
+pub use color_math::{
+    ContrastGrade, Oklch, SurfaceRamp, ThemeColorRole, ThemePolarity, best_ink, composite_over,
+    contrast_ratio, derive_hover, derive_pressed, derive_semantic_harmonics, derive_surface_ramp,
+    nudge_lightness_for_contrast, retint_hue,
+};
 #[cfg(feature = "serde")]
 pub use config::{
-    BUILTIN_THEME_NAMES, CustomTheme, ShadowScale, ThemeConfig, ThemeError, resolve_builtin_theme,
+    BUILTIN_THEME_NAMES, CustomTheme, ShadowScale, ThemeConfig, ThemeError, ThemeSeed,
+    resolve_builtin_theme,
 };
 pub use ember::{EmberTheme, palette as ember_palette};
 pub use frosted::{FrostedTheme, palette as frosted_palette};
@@ -5691,15 +5698,6 @@ pub(crate) fn every_theme() -> Vec<(&'static str, Box<dyn Theme>)> {
         ("High Contrast", Box::new(HighContrastTheme::new())),
         ("High Contrast Dark", Box::new(HighContrastTheme::dark())),
     ]
-}
-
-/// WCAG contrast ratio between two colors.
-#[cfg(test)]
-pub(crate) fn contrast_ratio(c1: Color, c2: Color) -> f32 {
-    let l1 = c1.luminance();
-    let l2 = c2.luminance();
-    let (lighter, darker) = if l1 > l2 { (l1, l2) } else { (l2, l1) };
-    (lighter + 0.05) / (darker + 0.05)
 }
 
 #[cfg(test)]

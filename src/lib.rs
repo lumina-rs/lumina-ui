@@ -84,19 +84,22 @@ pub use animation::{Animated, AnimationGroup, GroupMode, Interpolate, Tween};
 // Theming system
 pub mod theme;
 pub use theme::{
-    AquaTheme, BreezeTheme, ButtonOrder, ButtonSurface, ControlPlacement, ControlShape, Density,
-    DialogTheme, DragTheme, ElevationStyle, EmberTheme, FocusIndicatorStyle, FrostedTheme,
-    GlassTheme, Gloss, HighContrastTheme, HighlightAnchor, InteractionFeedback, MotionProfile,
-    ObsidianTheme, Radius, ScrollOverscroll, SeparatorStyle, ShadowLevel, ShadowPreset,
-    SolsticeTheme, Space, SpinnerStyle, StyledText, SurfaceHighlight, SurfaceLabel, TextDensity,
-    TextFieldVariant, TextMetrics, TextTier, TextTierStyle, TextWeightRole, ThemeContext, TypeRamp,
-    TypeScale, VistaTheme, aqua_palette, breeze_palette, ember_palette, frosted_palette,
-    glass_palette, high_contrast_palette, obsidian_palette, solstice_palette, system_font_family,
-    tonal_surface, vista_palette,
+    AquaTheme, BreezeTheme, ButtonOrder, ButtonSurface, ContrastGrade, ControlPlacement,
+    ControlShape, Density, DialogTheme, DragTheme, ElevationStyle, EmberTheme, FocusIndicatorStyle,
+    FrostedTheme, GlassTheme, Gloss, HighContrastTheme, HighlightAnchor, InteractionFeedback,
+    MotionProfile, ObsidianTheme, Oklch, Radius, ScrollOverscroll, SeparatorStyle, ShadowLevel,
+    ShadowPreset, SolsticeTheme, Space, SpinnerStyle, StyledText, SurfaceHighlight, SurfaceLabel,
+    SurfaceRamp, TextDensity, TextFieldVariant, TextMetrics, TextTier, TextTierStyle,
+    TextWeightRole, ThemeColorRole, ThemeContext, ThemePolarity, TypeRamp, TypeScale, VistaTheme,
+    aqua_palette, best_ink, breeze_palette, composite_over, contrast_ratio, derive_hover,
+    derive_pressed, derive_semantic_harmonics, derive_surface_ramp, ember_palette, frosted_palette,
+    glass_palette, high_contrast_palette, nudge_lightness_for_contrast, obsidian_palette,
+    retint_hue, solstice_palette, system_font_family, tonal_surface, vista_palette,
 };
 #[cfg(feature = "serde")]
 pub use theme::{
-    BUILTIN_THEME_NAMES, CustomTheme, ShadowScale, ThemeConfig, ThemeError, resolve_builtin_theme,
+    BUILTIN_THEME_NAMES, CustomTheme, ShadowScale, ThemeConfig, ThemeError, ThemeSeed,
+    resolve_builtin_theme,
 };
 #[cfg(feature = "overlays")]
 pub use theme::{ContextMenuTheme, PopoverTheme};
